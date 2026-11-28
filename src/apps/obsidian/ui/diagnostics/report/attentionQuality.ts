@@ -7,11 +7,9 @@ import {
   qualityScorecard,
   unavailableByBranch,
 } from "./quality";
-import { stageRows } from "./rows";
 import { DiagnosticReportV3 } from "./types";
 
 const QUALITY_ANCHOR = "dr-quality";
-const STAGES_ANCHOR = "dr-stages";
 const BRANCHES_ANCHOR = "dr-branches";
 
 export type AddAttention = (
@@ -63,16 +61,6 @@ export function qualityItems(report: DiagnosticReportV3, add: AddAttention): voi
     );
   }
   if (verification) verificationItems(verification, add);
-  const limited = stageRows(report).filter((stage) => (stage.limitedRequests ?? 0) > 0);
-  if (limited.length > 0) {
-    add(
-      "warning",
-      "stage-output-limited",
-      "Model output was cut at its limit",
-      limited.map((stage) => `${stage.stage} (${stage.limitedRequests})`).join(", "),
-      STAGES_ANCHOR,
-    );
-  }
 }
 
 function verificationItems(

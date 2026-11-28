@@ -1,6 +1,7 @@
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { sessionTrace, traceStep } from "../support/diagnosticReport";
 
 type Overrides = Record<string, unknown>;
 
@@ -252,5 +253,108 @@ describe("attention items", () => {
     ]);
     expect(attentionItems(withResearch({ works: "x" }))).toEqual([]);
     expect(headerMetrics(withResearch({ works: "x" }))).toEqual([]);
+  });
+});
+
+describe("attention items of tool calls, output limits and sub-agent sessions", () => {
+  const loop = (...calls: unknown[]) => ({
+    thinkingLoop: { rounds: [{ round: 2, toolCalls: calls }] },
+  });
+  const summary = (overrides: Overrides) =>
+    attentionItems(report(overrides)).map((item) => [
+      item.code,
+      item.severity,
+      item.title,
+      item.detail,
+      item.anchor,
+    ]);
+
+  it("lists failed tool calls as a warning and skipped ones as info with round and reason, skipping entries that are not records", () => {
+    const calls = [
+      { name: "search_web", status: "failed", reason: "timeout" },
+      { name: "fetch_url", status: "skipped" },
+      { name: 7, status: "failed" },
+      null,
+      "x",
+    ];
+
+    expect(summary({ reasoning: loop(...calls) })).toEqual([
+      [
+        "tool-calls-failed",
+        "warning",
+        "Tool calls failed: 2",
+        "search_web (round 2: timeout), unknown (round 2)",
+        "dr-run-trace",
+      ],
+      [
+        "tool-calls-skipped",
+        "info",
+        "Tool calls skipped: 1",
+        "fetch_url (round 2)",
+        "dr-run-trace",
+      ],
+    ]);
+    const many = Array.from({ length: 7 }, () => ({ name: "t", status: "failed" }));
+    expect(summary({ reasoning: loop(...many) })[0][3]).toContain("and 2 more");
+  });
+
+  it("reports output-limit hits from the run total only when no stage names them", () => {
+    const usage = { inputTokens: 1, outputTokens: 1, requests: 5, limitedRequests: 2 };
+    const stages = [{ stage: "writing", inputTokens: 1, outputTokens: 1, limitedRequests: 2 }];
+
+    expect(summary({ usage })).toEqual([
+      [
+        "output-limited",
+        "warning",
+        "Model output was cut at its limit",
+        "2 of 5 requests.",
+        undefined,
+      ],
+    ]);
+    expect(
+      summary({ usage, deepResearch: research({ tokensByStage: stages }) })[0].slice(0, 2),
+    ).toEqual(["stage-output-limited", "warning"]);
+    expect(summary({ usage: { ...usage, limitedRequests: 0 } })).toEqual([]);
+  });
+
+  it("groups the failed steps of each run of a sub-agent session by failure code and points at the branch or the sub-agent card", () => {
+    const failed = (failureCode: string) => traceStep({ status: "failed", failureCode });
+    const steps = [
+      failed("page-evidence-full"),
+      failed("page-evidence-full"),
+      failed("web-fetch-empty-content"),
+    ];
+    const branch = { ...sessionTrace("s-1", steps), branchId: "b-1" };
+    const lost = sessionTrace("s-2", [failed("x")], { status: "failed" });
+    const cut = sessionTrace("s-4", [
+      { kind: "request", stopReason: "length" },
+      { kind: "request", stopReason: "complete" },
+    ]);
+
+    const items = summary({ subAgents: [branch, lost, cut, sessionTrace("s-3", [traceStep()])] });
+
+    expect(items).toEqual([
+      [
+        "sub-agent-steps-failed",
+        "warning",
+        "Failed steps in s-2 (attempt 1): 1",
+        "x ×1",
+        "dr-sub-agents",
+      ],
+      [
+        "sub-agent-output-limited",
+        "warning",
+        "Model output cut at its limit in s-4 (attempt 1)",
+        "1 of 2 requests.",
+        "dr-sub-agents",
+      ],
+      [
+        "sub-agent-steps-failed",
+        "info",
+        "Failed steps in b-1 (attempt 1): 3",
+        "page-evidence-full ×2, web-fetch-empty-content ×1",
+        "dr-sub-agents",
+      ],
+    ]);
   });
 });

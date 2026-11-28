@@ -1,5 +1,6 @@
 import { DeepResearchDiagnostics, DeepResearchWorkDiagnostic } from "@core/diagnostics";
 import { qualityItems } from "./attentionQuality";
+import { runItems } from "./attentionRuns";
 import { recordsOf, textOf } from "./rowReaders";
 import { DiagnosticReportV3, Finding } from "./types";
 
@@ -33,9 +34,15 @@ export function attentionItems(report: DiagnosticReportV3): AttentionItem[] {
 
 function qualityAttention(report: DiagnosticReportV3): AttentionItem[] {
   const items: AttentionItem[] = [];
-  qualityItems(report, (severity, code, title, detail, anchor) =>
-    items.push({ severity, code, title, detail, anchor }),
-  );
+  const add = (
+    severity: AttentionSeverity,
+    code: string,
+    title: string,
+    detail: string,
+    anchor: string,
+  ) => items.push({ severity, code, title, detail, ...(anchor ? { anchor } : {}) });
+  qualityItems(report, add);
+  runItems(report, add);
   return items;
 }
 
