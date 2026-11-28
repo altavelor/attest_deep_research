@@ -57,6 +57,31 @@ describe("quality card groups", () => {
     expect(sparse).not.toContain("Objectives covered");
     expect(sparse).toContain("Sources cited by the report: not recorded");
     expect(sparse).toContain("Not recorded in this version: efficiency");
+    expect(textOf(scorecard({ citedByReport: 3 }))).not.toContain("Tokens per cited source");
+    const funnelOnly = (fields: object) =>
+      textOf(
+        scorecard({
+          funnel: [
+            row({ admitted: null, found: null, dropped: null, readPercent: null, ...fields }),
+          ],
+          total: row({
+            title: "Total",
+            admitted: null,
+            found: null,
+            dropped: null,
+            readPercent: null,
+            ...fields,
+          }),
+        }),
+      );
+    for (const only of [
+      { opened: 2, unread: null },
+      { opened: null, unread: 1 },
+    ]) {
+      expect(funnelOnly(only)).toContain("Pricing");
+      expect(funnelOnly(only)).not.toContain("source funnel");
+    }
+    expect(funnelOnly({ opened: null, unread: null })).toContain("source funnel");
     expect(sparse).not.toContain("Shallow branches");
     expect(sparse).not.toContain("citation integrity");
     expect(sparse).not.toContain("statement coverage");

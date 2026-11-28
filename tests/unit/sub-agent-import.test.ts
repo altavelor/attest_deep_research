@@ -141,7 +141,11 @@ describe("sub-agent evidence import", () => {
             ? "n?a=b#c"
             : index === 2
               ? "https://other.org/doc#frag?x=1"
-              : `${String(index).padStart(2, "0")}${"d".repeat(250)}`,
+              : index === 3
+                ? "http://x/y?k=1"
+                : index === 4
+                  ? "url:ftp://x/a#f"
+                  : `${String(index).padStart(2, "0")}${"d".repeat(250)}`,
         {
           source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
         },
@@ -158,9 +162,11 @@ describe("sub-agent evidence import", () => {
       "https://other.org/page",
       "n?a=b#c",
       "https://other.org/doc",
+      "http://x/y",
+      "url:ftp://x/a",
       ...Array.from(
-        { length: 17 },
-        (_, index) => `${String(index + 3).padStart(2, "0")}${"d".repeat(198)}`,
+        { length: 15 },
+        (_, index) => `${String(index + 5).padStart(2, "0")}${"d".repeat(198)}`,
       ),
     ]);
   });
