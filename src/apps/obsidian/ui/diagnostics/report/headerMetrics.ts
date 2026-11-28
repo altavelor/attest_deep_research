@@ -78,10 +78,12 @@ function deepResearchMetrics(
     if (id && id !== UNKNOWN_SESSION) sessions.add(id);
   }
   if (sessions.size > 0) metrics.push({ label: "Sessions", value: String(sessions.size) });
-  const runs = works.flatMap((work) => work.runs);
-  if (runs.some((run) => run.searches !== null)) {
-    const searches = runs.reduce((sum, run) => sum + (run.searches ?? 0), 0);
-    metrics.push({ label: "Searches", value: String(searches) });
+  const recorded = works
+    .flatMap((work) => work.runs ?? [])
+    .map((run) => run.searches)
+    .filter((searches): searches is number => typeof searches === "number");
+  if (recorded.length > 0) {
+    metrics.push({ label: "Searches", value: String(recorded.reduce((a, b) => a + b, 0)) });
   }
   return metrics;
 }

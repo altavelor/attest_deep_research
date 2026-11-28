@@ -188,12 +188,18 @@ describe("diagnostic report format helpers", () => {
     });
     const metrics = headerMetrics(
       metricsReport({
+        stats: { durationMs: 1_500 },
         deepResearch: {
           works: [
             work("a", "completed", "sub-agent s1", 1),
             work("b", "completed", "sub-agent s1", null),
             work("c", "failed", "sub-agent unknown", 4),
-            { ...work("d", "completed", "main", 0), kind: "test" },
+            {
+              ...work("d", "completed", "main", 0),
+              kind: "test",
+              findingChars: 5,
+              citationTokens: 0,
+            },
           ],
           tokensByStage: [{ stage: "gather", inputTokens: 2_000, outputTokens: 500 }],
         },
@@ -207,7 +213,29 @@ describe("diagnostic report format helpers", () => {
     expect(value("Total tokens")).toBe("2.0k / 500");
     expect(value("Cached input tokens")).toBeUndefined();
     expect(value("Errors")).toBe("1");
-    expect(value("Warnings")).toBeUndefined();
+    expect(value("Warnings")).toBe("1");
+    expect(value("Duration")).toBe("1.5 s");
+    expect(metrics.map((metric) => metric.label)).toEqual([
+      "Duration",
+      "Total tokens",
+      "Errors",
+      "Warnings",
+      "Branches",
+      "Sessions",
+      "Searches",
+    ]);
+
+    const partial = headerMetrics(
+      metricsReport({
+        deepResearch: {
+          works: [
+            { kind: "gather", state: "completed", runner: "main" },
+            { kind: "gather", state: "completed", runner: "main", runs: [{}] },
+          ],
+        },
+      }),
+    );
+    expect(partial.map((metric) => metric.label)).toEqual(["Branches"]);
   });
 });
 
