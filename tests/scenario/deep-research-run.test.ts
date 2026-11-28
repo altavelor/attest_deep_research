@@ -9,7 +9,7 @@ import {
   ResearchRegistry,
   deepResearchService,
 } from "../support/deepResearch";
-import { markdownSource, retrieved } from "../support/factories";
+import { fixedNow, markdownSource, retrieved } from "../support/factories";
 import { FakeRetriever } from "../support/researchFakes";
 
 const retriever = () =>
@@ -140,8 +140,14 @@ describe("deep research run", () => {
       outputTokens: 9,
       requests: 1,
       limitedRequests: 0,
-      startedAt: expect.any(String),
-      endedAt: expect.any(String),
+      startedAt: fixedNow().toISOString(),
+      endedAt: fixedNow().toISOString(),
+    });
+    expect(report.contextDiagnostics?.usage).toEqual({
+      inputTokens: 80,
+      outputTokens: 18,
+      requests: 8,
+      limitedRequests: 0,
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
   });

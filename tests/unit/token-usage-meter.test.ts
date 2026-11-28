@@ -113,14 +113,15 @@ describe("token usage meter", () => {
         stream("error"),
         stream("tool_calls"),
         stream("complete", "length"),
+        stream("length", "complete"),
       ),
     );
-    for (let call = 0; call < 4; call += 1) {
+    for (let call = 0; call < 5; call += 1) {
       await collectAsync(chat.streamChat({ model: "m", messages: [] }));
     }
     meter.add({ inputTokens: 1 });
-    expect(meter.requestTotals()).toEqual({ requests: 4, limitedRequests: 2 });
-    expect(meter.byStage()[0]).toMatchObject({ requests: 4, limitedRequests: 2 });
+    expect(meter.requestTotals()).toEqual({ requests: 5, limitedRequests: 3 });
+    expect(meter.byStage()[0]).toMatchObject({ requests: 5, limitedRequests: 3 });
     meter.reset();
     expect(meter.requestTotals()).toEqual({ requests: 0, limitedRequests: 0 });
   });

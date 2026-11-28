@@ -485,7 +485,17 @@ describe("ResearchService", () => {
           toolCalls: [{ id: "c1", name: "search_index", arguments: { query: "q" } }],
         },
       ],
-      [{ content: "Thinking answer [idx-1]", isComplete: true }],
+      [
+        {
+          content: "Thinking answer [idx-1]",
+          isComplete: true,
+          events: [
+            { type: "text-delta", text: "Thinking answer [idx-1]" },
+            usageEvent(7, 0),
+            { type: "complete", stopReason: "complete" },
+          ],
+        },
+      ],
     ]);
     const service = new ResearchService({
       toolsetFactory: createResearchToolRegistry,
@@ -523,6 +533,7 @@ describe("ResearchService", () => {
         contextDiagnostics: {
           executionStrategy: "thinking",
           thinking: { requiredTools: [] },
+          usage: { inputTokens: 7, outputTokens: 1, requests: 2, limitedRequests: 0 },
         },
       },
     });
