@@ -8,6 +8,8 @@ import { createContainer, installObsidianDomHelpers, resetDom } from "../../supp
 import {
   minimalDiagnostics,
   reportWithEverySection,
+  researchReport,
+  researchWork,
   twoBranchReport,
 } from "../../support/diagnosticReport";
 
@@ -86,10 +88,10 @@ describe("diagnostic report window", () => {
       "#dr-deep-research",
       "#dr-input",
     ]);
-    expect(container.querySelector('.dr-attention-link[href="#dr-branches"]')).not.toBeNull();
+    expect(section(container, "dr-branches")?.textContent).toContain("2 more works omitted");
   });
 
-  it("names the missing groups of a report saved before times were recorded instead of drawing empty rows", () => {
+  it("names the missing groups of a report saved before times were recorded, but not for a run that never started", () => {
     const container = createContainer();
 
     renderReport(container, twoBranchReport(false));
@@ -97,16 +99,21 @@ describe("diagnostic report window", () => {
     expect(section(container, "dr-timeline")?.textContent).toBe(
       "TimelineNot recorded in this version: timeline",
     );
+    const headers = (id: string) =>
+      Array.from(section(container, id)?.querySelectorAll("th") ?? []).map(
+        (header) => header.textContent,
+      );
     expect(section(container, "dr-branches")?.textContent).toContain("branch times");
     expect(section(container, "dr-stages")?.textContent).toContain("stage times");
-    for (const id of ["dr-branches", "dr-stages"]) {
-      const headers = Array.from(section(container, id)?.querySelectorAll("th") ?? []);
-      expect(
-        headers.map((header) => header.textContent),
-        id,
-      ).not.toContain("Duration");
-    }
+    expect(headers("dr-branches")).not.toContain("Duration");
+    expect(headers("dr-stages")).toEqual(["Stage", "Input", "Output"]);
     expect(section(container, "dr-stages")?.textContent).not.toContain("—");
+
+    const idle = createContainer();
+    renderReport(idle, researchReport({ works: [researchWork({ attempts: 0 })] }));
+    expect(section(idle, "dr-branches")).not.toBeNull();
+    expect(section(idle, "dr-timeline")).toBeNull();
+    expect(idle.textContent).not.toContain("Not recorded");
   });
 
   it("keeps the header and the run trace open and the reference cards closed", () => {

@@ -190,6 +190,7 @@ export function twoBranchReport(timed: boolean): DiagnosticReportV3 {
   const span = (start: number, end: number) => (timed ? timeSpanBetween(start, end) : {});
   const stageCounts = timed ? { requests: 4, limitedRequests: 1 } : {};
   return researchReport({
+    omittedWorks: 2,
     plan: {
       revision: 1,
       preset: "thorough",

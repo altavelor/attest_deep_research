@@ -16,6 +16,7 @@ describe("report rows", () => {
         { stage: "backwards", inputTokens: 1, outputTokens: 1, ...timed(9, 3) },
         { stage: "garbled", inputTokens: 1, outputTokens: 1, startedAt: "soon", endedAt: "later" },
         { stage: "wrong-type", inputTokens: "7" as never, outputTokens: 1 },
+        { stage: "out-of-range", inputTokens: -1, outputTokens: 1e999 },
         null as never,
         { inputTokens: 1, outputTokens: 1 } as never,
       ],
@@ -34,6 +35,7 @@ describe("report rows", () => {
       { stage: "backwards", ...timed(9, 3), inputTokens: 1, outputTokens: 1 },
       { stage: "garbled", inputTokens: 1, outputTokens: 1 },
       { stage: "wrong-type", inputTokens: 0, outputTokens: 1 },
+      { stage: "out-of-range", inputTokens: 0, outputTokens: 0 },
     ]);
   });
 
@@ -203,11 +205,12 @@ describe("timeline rows", () => {
       }),
     );
 
-  it("draws a sequential run as a staircase of stage and branch rows ordered by start", () => {
+  it("draws a sequential run as a staircase and a parallel branch as an overlapping bar, ordered by start", () => {
     const report = researchReport({
       tokensByStage: [{ stage: "writing", inputTokens: 3, outputTokens: 4, ...timed(30, 40) }],
       works: [
         ...worksAt([10, 20], [0, 10]),
+        researchWork({ workId: "w-4", runs: [researchRun(timed(3, 10))] }),
         researchWork({
           workId: "w-3",
           kind: "follow-up",
@@ -223,31 +226,23 @@ describe("timeline rows", () => {
     expect(model.totalMs).toBe(40_000);
     expect(model.rows.map((row) => [row.id, row.startColumn, row.spanColumns])).toEqual([
       ["w-2", 0, 13],
+      ["w-4", 3, 9],
       ["w-1", 12, 13],
       ["w-3", 25, 13],
       ["stage:writing", 37, 13],
     ]);
-    expect(model.rows[2]).toMatchObject({
+    expect(model.rows[3]).toMatchObject({
       kind: "follow-up",
       label: "b-1 · follow-up",
       state: "failed",
     });
-    expect(model.rows[3]).toMatchObject({
+    expect(model.rows[4]).toMatchObject({
       kind: "stage",
       label: "writing",
       tokens: 7,
       durationMs: 10_000,
     });
-    expect(model.rows[3]).not.toHaveProperty("state");
-  });
-
-  it("lets parallel branches overlap and rounds the start down and the width up", () => {
-    const model = timelineRows(researchReport({ works: worksAt([0, 20], [3, 10]) }));
-
-    expect(model.rows.map((row) => [row.startColumn, row.spanColumns])).toEqual([
-      [0, 50],
-      [7, 18],
-    ]);
+    expect(model.rows[4]).not.toHaveProperty("state");
   });
 
   it("gives a one-millisecond row one column and clamps a row that starts at the very end to the last column", () => {

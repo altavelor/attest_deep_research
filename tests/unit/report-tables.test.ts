@@ -111,14 +111,6 @@ describe("stage table", () => {
     ]);
     expect(rowTexts(node)[2].slice(-2)).toEqual(["2", "0"]);
     expect(plainText(node!)).not.toContain("Not recorded");
-  });
-
-  it("shows only the token columns of a report without times and says the stage times were not recorded", () => {
-    const node = stageTableNode(stageRows(twoBranchReport(false)));
-
-    expect(headers(node)).toEqual(["Stage", "Input", "Output"]);
-    expect(rowTexts(node)[1]).toEqual(["gather", "900", "100"]);
-    expect(plainText(node!)).toContain("Not recorded in this version: stage times");
     expect(stageTableNode([])).toBeNull();
   });
 });
