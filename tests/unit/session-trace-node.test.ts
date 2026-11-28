@@ -83,4 +83,22 @@ describe("sessionTraceNode", () => {
       false,
     ]);
   });
+
+  it("shows the stop reason of a request and marks a cut or failed one", () => {
+    const node = sessionTraceNode(
+      sessionTrace("s-1", [
+        { kind: "request", stopReason: "tool_calls" },
+        { kind: "request", stopReason: "length" },
+      ]),
+    );
+
+    const cells = findAll(
+      node,
+      (element) => element.tag === "td" && plainText(element).includes("stop:"),
+    );
+    expect(cells.map(plainText)).toEqual(["stop: tool_calls", "stop: length"]);
+    expect(findAll(node, (element) => element.cls === "dr-cell-warning").map(plainText)).toEqual([
+      "stop: length",
+    ]);
+  });
 });

@@ -129,6 +129,7 @@ export {
   subAgentInterruptedText,
   subAgentNoticeKey,
   SUB_AGENT_REDACTION_MARKER,
+  SUB_AGENT_STOP_REASONS,
   type SubAgentDispatchEntry,
   type SubAgentInitialPrompt,
   type SubAgentInitialPromptState,
@@ -139,6 +140,7 @@ export {
   type SubAgentPayloadState,
   type SubAgentPromptMessage,
   type SubAgentPromptRole,
+  type SubAgentStopReason,
   type SubAgentWorkflowItem,
 } from "./observationModel";
 export {

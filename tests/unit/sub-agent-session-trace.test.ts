@@ -56,6 +56,23 @@ describe("buildSessionTraces", () => {
     expect(buildSessionTraces({ ...traceInputs([own]), state: null }, "parent-1")).toEqual([]);
   });
 
+  it("keeps only the runs the parent started in a session that a later parent continued", () => {
+    const continued = traceSession(
+      "s-continued",
+      [
+        runSummary("r-old", "s-continued", { parentRunId: "parent-1" }),
+        runSummary("r-mid", "s-continued", { parentRunId: "parent-1" }),
+        runSummary("r-new", "s-continued", { parentRunId: "parent-2" }),
+      ],
+      { parentRunId: "parent-2" },
+    );
+
+    const [trace] = buildSessionTraces(traceInputs([continued]), "parent-2");
+
+    expect(trace.runs.map((run) => run.runId)).toEqual(["r-new"]);
+    expect(trace.omittedRuns).toBe(0);
+  });
+
   it("orders usage requests, then tools by sequence, then the phase, with request tokens", () => {
     const run = runSummary("r1", "s1");
     const observation = [
@@ -86,6 +103,20 @@ describe("buildSessionTraces", () => {
       { kind: "request", inputTokens: 20 },
       { kind: "request", inputTokens: 30 },
     ]);
+  });
+
+  it("carries the stop reason of a request and ignores a value that is not one", () => {
+    const observation = [
+      usageRow("r1", "q1", { inputTokens: 1 }, "s1", false, "length"),
+      usageRow("r1", "q2", { inputTokens: 2 }, "s1", false, "<b>made up</b>"),
+    ];
+
+    const [{ runs }] = buildSessionTraces(
+      traceInputs([traceSession("s1", [runSummary("r1", "s1")])], observation),
+      "parent-1",
+    );
+
+    expect(runs[0].steps.map((step) => step.stopReason)).toEqual(["length", undefined]);
   });
 
   it("drops evicted usage, marks evicted tools and phases, and omits debug fields without debug capture", () => {

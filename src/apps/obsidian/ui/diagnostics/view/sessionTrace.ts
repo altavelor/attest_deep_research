@@ -144,6 +144,14 @@ function detailCell(step: SubAgentStepTrace): ReportNode {
     step.label,
     step.message,
     step.failureCode && el("div", "dr-cell-warning", step.failureCode),
+    step.stopReason &&
+      el(
+        "div",
+        step.stopReason === "length" || step.stopReason === "error"
+          ? "dr-cell-warning"
+          : "dr-muted",
+        `stop: ${step.stopReason}`,
+      ),
     step.argsSummary && el("div", undefined, mono(step.argsSummary)),
     step.resultChars !== undefined && el("div", "dr-muted", `${step.resultChars} chars result`),
   );

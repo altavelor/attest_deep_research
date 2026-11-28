@@ -2,6 +2,7 @@ import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "
 import {
   capRedactedText,
   safeSubAgentCode,
+  SUB_AGENT_STOP_REASONS,
   UNAVAILABLE_CITATION,
   type SubAgentImportRecord,
   type SubAgentObservationRecord,
@@ -43,9 +44,9 @@ interface StepBudget {
 }
 
 /**
- * Projects the chat's sub-agent sessions of one parent run into bounded step traces: per-request
- * tokens, tool calls and the latest phase of each run, redacted and cut. Tool results, prompts
- * and answers are never copied, and steps beyond the per-run or total caps are only counted.
+ * Projects the chat's sub-agent sessions of one parent run into bounded step traces of the runs that
+ * parent started: per-request tokens, tool calls and the latest phase, redacted and cut. Tool results,
+ * prompts and answers are never copied, and steps beyond the per-run or total caps are only counted.
  */
 export function buildSessionTraces(
   inputs: SubAgentInspectionInputs,
@@ -63,7 +64,7 @@ export function buildSessionTraces(
     .map((entry) => entry.record);
   const observation = groupByRun(inputs.state?.observation ?? []);
   const budget: StepBudget = { remaining: MAX_TRACE_TOTAL_STEPS };
-  return records.map((record) => sessionTrace(record, inputs, observation, budget));
+  return records.map((record) => sessionTrace(record, inputs, observation, budget, parentRunId));
 }
 
 function groupByRun(
@@ -83,13 +84,15 @@ function sessionTrace(
   inputs: SubAgentInspectionInputs,
   observation: ReadonlyMap<string, readonly SubAgentObservationRecord[]>,
   budget: StepBudget,
+  parentRunId: string,
 ): SubAgentSessionTrace {
   const { session } = record;
   const scope =
     session.budgetPolicy.type === "required-scope"
       ? parseResearchScope(session.budgetPolicy.scopeId)
       : null;
-  const runs = record.runs.slice(-MAX_TRACE_RUNS);
+  const owned = record.runs.filter((run) => run.parentRunId === parentRunId);
+  const runs = owned.slice(-MAX_TRACE_RUNS);
   return {
     sessionId: boundDiagnosticId(session.subAgentSessionId),
     ...(scope ? { branchId: boundDiagnosticId(scope.branchId) } : {}),
@@ -98,7 +101,7 @@ function sessionTrace(
     runs: runs.map((run) =>
       runTrace(run, inputs, observation.get(run.subAgentRunId) ?? [], budget),
     ),
-    omittedRuns: record.runs.length - runs.length,
+    omittedRuns: owned.length - runs.length,
   };
 }
 
@@ -187,8 +190,15 @@ function requestStep(entry: SubAgentObservationRecord): SubAgentStepTrace[] {
       kind: "request",
       ...optionalCount("inputTokens", usage.inputTokens),
       ...optionalCount("outputTokens", usage.outputTokens),
+      ...stopReasonOf((entry.payload as Row | null)?.stopReason),
     },
   ];
+}
+
+function stopReasonOf(value: unknown): Pick<SubAgentStepTrace, "stopReason"> {
+  return SUB_AGENT_STOP_REASONS.includes(value as never)
+    ? { stopReason: value as SubAgentStepTrace["stopReason"] }
+    : {};
 }
 
 function toolOrder(entry: SubAgentObservationRecord, position: number): number {

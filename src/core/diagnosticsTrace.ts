@@ -21,6 +21,7 @@ export interface SubAgentStepTrace {
   failureCode?: string;
   inputTokens?: number;
   outputTokens?: number;
+  stopReason?: "complete" | "tool_calls" | "length" | "error";
   message?: string;
 }
 
