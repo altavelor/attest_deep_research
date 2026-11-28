@@ -11,6 +11,8 @@ const COVERAGE_THRESHOLD = 0.25;
 
 const MIN_CLAIM_STEMS = 3;
 
+const CLAIM_LOOKBACK_CHARS = 1200;
+
 export interface CitationVerificationOptions {
   urlToEvidenceId: ReadonlyMap<string, string>;
   onCitation?: (citation: { label: string; index: number }) => void;
@@ -51,7 +53,9 @@ export function verifyCitations(
       continue;
     }
 
-    const claim = claimBefore(answerText.slice(0, occurrence.index));
+    const claim = claimBefore(
+      answerText.slice(Math.max(0, occurrence.index - CLAIM_LOOKBACK_CHARS), occurrence.index),
+    );
     const claimStems = claim === null ? new Set<string>() : contentStems(claim);
     if (claim === null || claimStems.size < MIN_CLAIM_STEMS) {
       continue;

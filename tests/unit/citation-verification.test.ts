@@ -202,4 +202,26 @@ describe("verifyCitations", () => {
       "a'b 'c&d e &bogus;    f ",
     );
   });
+
+  it("judges a citation after a long text by its own sentence only", () => {
+    const evidence = [
+      chunk("e1", "Photosynthesis converts sunlight into chemical energy in plants."),
+    ];
+    const prefix = "Unrelated filler sentence about nothing in particular. ".repeat(100);
+
+    expect(
+      verifyCitations(
+        `${prefix}Photosynthesis converts sunlight into chemical energy [e1].`,
+        evidence,
+        noUrls,
+      ),
+    ).toEqual([]);
+    expect(
+      verifyCitations(
+        `${prefix}Quarterly revenue grew by forty percent in cloud sales [e1].`,
+        evidence,
+        noUrls,
+      ),
+    ).toEqual(["e1"]);
+  });
 });
