@@ -618,7 +618,7 @@
   border-radius: 3px;
 }
 .dr-root .dr-bar-stage {
-  background: var(--dr-border-2);
+  background: var(--dr-muted);
 }
 .dr-root .dr-bar-gather {
   background: var(--dr-accent);
