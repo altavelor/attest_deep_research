@@ -1,5 +1,18 @@
-import type { DeepResearchDiagnostics, RunUsageDiagnostics } from "@core/diagnostics";
+import type {
+  DeepResearchBranchDiagnostic,
+  DeepResearchChildRunDiagnostic,
+  DeepResearchDiagnostics,
+  DeepResearchWorkDiagnostic,
+  RunUsageDiagnostics,
+} from "@core/diagnostics";
+import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import {
+  MAX_DIAGNOSTIC_ENTRIES,
+  MAX_DIAGNOSTIC_RUNS_PER_WORK,
+  MAX_DIAGNOSTIC_WORKS,
+} from "@core/research/deepResearch";
 import { qualityOf } from "./qualityData";
+import { recordsOf } from "./rowReaders";
 
 type Check = (value: unknown) => boolean;
 
@@ -37,41 +50,53 @@ export function runUsageOf(value: unknown): RunUsageDiagnostics | null {
   };
 }
 
-/** Returns the Deep Research block with every saved-in-this-version field dropped when its type is wrong. */
+/** Returns the Deep Research block with every list read as records only, cut to the size the writer keeps, and every saved-in-this-version field dropped when its type is wrong. */
 export function withValidRunData(
   research: DeepResearchDiagnostics | undefined,
 ): DeepResearchDiagnostics | null {
   if (!research) return null;
   const valid: DeepResearchDiagnostics = {
     ...research,
-    ...(Array.isArray(research.tokensByStage)
-      ? { tokensByStage: research.tokensByStage.map((entry) => keepValid(entry, STAGE_FIELDS)) }
-      : {}),
-    ...(research.plan && Array.isArray(research.plan.branches)
-      ? {
-          plan: {
-            ...research.plan,
-            branches: research.plan.branches.map((branch) => keepValid(branch, BRANCH_FIELDS)),
+    works: recordList<DeepResearchWorkDiagnostic>(research.works, MAX_DIAGNOSTIC_WORKS).map(
+      (work) =>
+        keepValid(
+          {
+            ...work,
+            runs: recordList<DeepResearchChildRunDiagnostic>(
+              work.runs,
+              -MAX_DIAGNOSTIC_RUNS_PER_WORK,
+            ).map((run) => keepValid(run, RUN_FIELDS)),
           },
-        }
-      : {}),
-    ...(Array.isArray(research.works)
+          WORK_FIELDS,
+        ),
+    ),
+    hypotheses: recordList(research.hypotheses, MAX_DIAGNOSTIC_ENTRIES),
+    cycleDecisions: recordList(research.cycleDecisions, MAX_DIAGNOSTIC_ENTRIES),
+    plan: isRecord(research.plan)
       ? {
-          works: research.works.map((work) =>
-            keepValid(
-              isRecord(work) && Array.isArray(work.runs)
-                ? { ...work, runs: work.runs.map((run) => keepValid(run, RUN_FIELDS)) }
-                : work,
-              WORK_FIELDS,
-            ),
-          ),
+          ...research.plan,
+          branches: recordList<DeepResearchBranchDiagnostic>(
+            research.plan.branches,
+            MAX_DIAGNOSTIC_ENTRIES,
+          ).map((branch) => keepValid(branch, BRANCH_FIELDS)),
         }
-      : {}),
+      : null,
   };
+  if (Array.isArray(research.tokensByStage)) {
+    valid.tokensByStage = recordList<NonNullable<DeepResearchDiagnostics["tokensByStage"]>[number]>(
+      research.tokensByStage,
+      MAX_STAGE_ENTRIES,
+    ).map((entry) => keepValid(entry, STAGE_FIELDS));
+  }
   const quality = qualityOf(research.quality);
   if (quality) valid.quality = quality;
   else delete valid.quality;
   return valid;
+}
+
+function recordList<T>(value: unknown, limit: number): T[] {
+  const records = recordsOf(value) as unknown as T[];
+  return limit < 0 ? records.slice(limit) : records.slice(0, limit);
 }
 
 function keepValid<T>(entry: T, checks: Record<string, Check>): T {

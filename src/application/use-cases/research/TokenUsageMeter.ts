@@ -6,6 +6,7 @@ import type {
   ModelRoundRequest,
   ModelRoundResult,
 } from "@core/agent";
+import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 
 export interface TokenUsage {
   inputTokens: number;
@@ -28,7 +29,6 @@ interface StageRecord {
 }
 
 const FIRST_STAGE = "gathering";
-const MAX_STAGE_ENTRIES = 12;
 
 /**
  * Counts the input and output tokens the model providers of one answer report, in total and per

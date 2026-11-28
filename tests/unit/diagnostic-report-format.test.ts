@@ -6,6 +6,12 @@ import {
   isNoteworthyRound,
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
+import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import {
+  MAX_DIAGNOSTIC_ENTRIES,
+  MAX_DIAGNOSTIC_RUNS_PER_WORK,
+  MAX_DIAGNOSTIC_WORKS,
+} from "@core/research/deepResearch";
 import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
 import {
   buildReasoningSection,
@@ -135,7 +141,7 @@ describe("report run data", () => {
     }
   });
 
-  it("keeps stage, dependency and run fields of the right type and drops the others", () => {
+  it("keeps stage, dependency and run fields of the right type, drops the others and reads every list as records only", () => {
     const research = {
       tokensByStage: [
         {
@@ -202,16 +208,63 @@ describe("report run data", () => {
 
     expect(report.deepResearch).toEqual({
       ...research,
-      tokensByStage: [
-        research.tokensByStage[0],
-        { stage: "b", inputTokens: 1, outputTokens: 1 },
-        null,
-      ],
+      tokensByStage: [research.tokensByStage[0], { stage: "b", inputTokens: 1, outputTokens: 1 }],
+      hypotheses: [],
+      cycleDecisions: [],
       plan: {
         branches: [{ branchId: "b1", dependsOn: ["x"] }, { branchId: "b2" }, { branchId: "b3" }],
       },
-      works: [research.works[0], { runs: [{ attempt: 2 }] }, { runs: null }],
+      works: [research.works[0], { runs: [{ attempt: 2 }] }, { runs: [] }],
     });
+  });
+});
+
+describe("report run data bounds", () => {
+  const entries = (count: number, make: (index: number) => object) =>
+    Array.from({ length: count }, (_, index) => make(index));
+  const bounded = (extra: number) => {
+    const research = {
+      works: entries(MAX_DIAGNOSTIC_WORKS + extra, (index) => ({
+        workId: `w${index}`,
+        runs: entries(MAX_DIAGNOSTIC_RUNS_PER_WORK + extra, (run) => ({ attempt: run + 1 })),
+      })),
+      plan: {
+        branches: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ branchId: `${index}` })),
+      },
+      tokensByStage: entries(MAX_STAGE_ENTRIES + extra, (index) => ({ stage: `${index}` })),
+      hypotheses: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({
+        hypothesisId: `${index}`,
+      })),
+      cycleDecisions: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ ordinal: index })),
+    };
+    const saved = buildDiagnosticReportV3(
+      minimalDiagnostics({ deepResearch: research as never }),
+    ).deepResearch;
+    return {
+      lengths: [
+        saved?.works.length,
+        saved?.plan?.branches.length,
+        saved?.tokensByStage?.length,
+        saved?.hypotheses.length,
+        saved?.cycleDecisions.length,
+      ],
+      firstWorkRuns: saved?.works[0].runs.map((run) => run.attempt),
+    };
+  };
+
+  it("keeps exactly as many entries per list as the writer saves, the latest attempts of a work, and cuts the surplus", () => {
+    const caps = [
+      MAX_DIAGNOSTIC_WORKS,
+      MAX_DIAGNOSTIC_ENTRIES,
+      MAX_STAGE_ENTRIES,
+      MAX_DIAGNOSTIC_ENTRIES,
+      MAX_DIAGNOSTIC_ENTRIES,
+    ];
+
+    expect(bounded(0).lengths).toEqual(caps);
+    expect(bounded(0).firstWorkRuns).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(bounded(1).lengths).toEqual(caps);
+    expect(bounded(1).firstWorkRuns).toEqual([2, 3, 4, 5, 6, 7]);
   });
 });
 
