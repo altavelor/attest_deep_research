@@ -374,4 +374,22 @@ describe("diagnostic report modal", () => {
     ).toBe(true);
     controller.close();
   });
+
+  it("keeps the stop reason of a saved sub-agent request from the saved run to the window", () => {
+    const step = (stopReason: string) => ({
+      kind: "request" as const,
+      stopReason: stopReason as never,
+    });
+    const trace = sessionTrace("s-1", [step("length"), step("bogus")]);
+    const container = createContainer();
+
+    renderReport(
+      container,
+      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: [trace] })),
+    );
+
+    expect(container.textContent).toContain("stop: length");
+    expect(container.textContent).not.toContain("bogus");
+    expect(container.textContent).toContain("Model output cut at its limit in s-1");
+  });
 });

@@ -9,6 +9,7 @@ import {
   TRACE_DROPPED_LABEL_CHARS,
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
+import { SUB_AGENT_STOP_REASONS } from "@core/research";
 import { boundDiagnosticId, boundDiagnosticText } from "@core/research/deepResearch";
 import {
   Rec,
@@ -135,5 +136,9 @@ function stepOf(step: Rec): SubAgentStepTrace[] {
     if (count !== undefined) fields[key] = count;
   }
   if (status !== undefined && STEP_STATUSES.includes(status)) fields.status = status;
+  const stopReason = textOf(step.stopReason);
+  if (stopReason !== undefined && SUB_AGENT_STOP_REASONS.includes(stopReason as never)) {
+    fields.stopReason = stopReason;
+  }
   return [{ kind, ...fields } as SubAgentStepTrace];
 }
