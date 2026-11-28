@@ -7,7 +7,7 @@ import {
   callout,
   card,
   dataTable,
-  facts,
+  dl,
   mono,
   notRecorded,
   tag,
@@ -78,7 +78,7 @@ function branchNode(row: BranchRow, trace: ReportNode | undefined): ReportNode {
       badge(row.state, STATE_VARIANTS[row.state] ?? "neutral"),
     ),
     ids && el("p", "dr-muted", ids),
-    facts(pairs.filter((pair): pair is Fact => pair !== null)),
+    dl(pairs.filter((pair): pair is Fact => pair !== null)),
     tools.length > 0 && el("div", "dr-branch-tools", ...tools),
     row.errors.length > 0 &&
       callout("danger", ...row.errors.map((error) => el("div", undefined, error))),

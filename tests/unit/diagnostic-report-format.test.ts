@@ -675,7 +675,9 @@ describe("web source selection rendering", () => {
       ]),
     );
 
-    expect(html.match(/Web source selection/g)).toHaveLength(2);
+    expect(html).toContain("Web search 1 of 2");
+    expect(html).toContain("Web search 2 of 2");
+    expect(html).toContain('<span class="dr-panel-suffix">recent AI news</span>');
     expect(html).toContain("recent AI news");
     expect(html).toContain("arxiv retrieval augmentation");
     expect(html.indexOf("recent AI news")).toBeLessThan(
@@ -717,12 +719,12 @@ describe("web source selection rendering", () => {
     expect(rowsOf(webSourceSelectionNode(withSources(MAX_TRACED_WEB_SOURCES + 1)))).toBe(
       MAX_TRACED_WEB_SOURCES + 1,
     );
-    expect(searches(MAX_TRACED_WEB_SEARCHES).match(/Web source selection/g)).toHaveLength(
+    expect(searches(MAX_TRACED_WEB_SEARCHES).match(/Web search \d+ of/g)).toHaveLength(
       MAX_TRACED_WEB_SEARCHES,
     );
     expect(searches(MAX_TRACED_WEB_SEARCHES)).not.toContain("searches traced");
     const surplus = searches(MAX_TRACED_WEB_SEARCHES + 1);
-    expect(surplus.match(/Web source selection/g)).toHaveLength(MAX_TRACED_WEB_SEARCHES);
+    expect(surplus.match(/Web search \d+ of/g)).toHaveLength(MAX_TRACED_WEB_SEARCHES);
     expect(surplus).toContain(
       `${MAX_TRACED_WEB_SEARCHES} of ${MAX_TRACED_WEB_SEARCHES + 1} searches traced`,
     );

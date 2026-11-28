@@ -77,10 +77,9 @@ describe("diagnostic report window", () => {
     const ids = Array.from(container.querySelectorAll("[id^='dr-']")).map((element) => element.id);
     const research = ["dr-timeline", "dr-branches", "dr-stages", "dr-quality", "dr-deep-research"];
     expect(ids.filter((id) => research.includes(id))).toEqual(research);
-    for (const id of research.slice(0, 4)) {
+    for (const id of research) {
       expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
     }
-    expect(section(container, "dr-deep-research")?.hasAttribute("open")).toBe(false);
     const plan = section(container, "dr-deep-research")?.textContent ?? "";
     expect(plan).toContain("Plan revision 1");
     expect(plan).not.toContain("Works");
@@ -242,7 +241,7 @@ describe("diagnostic report window", () => {
     expect(container.textContent).not.toContain("Not recorded");
   });
 
-  it("keeps the header and the run trace open and the reference cards closed", () => {
+  it("keeps the header and every card open", () => {
     const container = createContainer();
 
     renderReport(container, reportWithEverySection("text"));
@@ -250,11 +249,14 @@ describe("diagnostic report window", () => {
     const header = section(container, "dr-header");
     expect(header?.closest("details:not([open])")).toBeNull();
     expect(header?.textContent).toContain("text");
-    for (const id of ["dr-attention", "dr-run-trace"]) {
+    for (const id of [
+      "dr-attention",
+      "dr-run-trace",
+      "dr-deep-research",
+      "dr-input",
+      "dr-internals",
+    ]) {
       expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
-    }
-    for (const id of ["dr-deep-research", "dr-input", "dr-internals"]) {
-      expect(section(container, id)?.hasAttribute("open"), id).toBe(false);
     }
   });
 

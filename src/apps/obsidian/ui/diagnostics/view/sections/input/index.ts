@@ -1,14 +1,14 @@
 import { DiagnosticReportV3 } from "../../../report/types";
-import { collapsedCard } from "../../primitives";
+import { card } from "../../primitives";
 import { SECTION_IDS } from "../../sectionIds";
 import { ReportNode } from "../../tree";
 import { contextNodes } from "./context";
 import { modelNodes } from "./model";
 import { policyNodes, retrievalNodes, warningNodes, webNodes } from "./request";
 
-/** Draws the collapsed input card holding the request policy, retrieval context, web search and model capability groups. */
+/** Draws the input card holding the request policy, retrieval context, web search and model capability groups. */
 export function inputNode(report: DiagnosticReportV3): ReportNode | null {
-  return collapsedCard(
+  return card(
     "Input",
     [
       ...policyNodes(report),

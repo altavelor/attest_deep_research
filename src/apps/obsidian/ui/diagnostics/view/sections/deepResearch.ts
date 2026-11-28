@@ -1,6 +1,6 @@
 import type { DeepResearchBranchDiagnostic, DeepResearchDiagnostics } from "@core/diagnostics";
 import { recordsOf } from "../../report/rowReaders";
-import { collapsedCard, dataTable, dl, sub } from "../primitives";
+import { card, dataTable, dl, sub } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ReportNode } from "../tree";
 
@@ -19,7 +19,7 @@ function shown(value: unknown): string {
 /** Draws the Deep Research card with every recorded text kept as plain text, or null without research data. */
 export function deepResearchNode(research: Research | null): ReportNode | null {
   if (!research) return null;
-  return collapsedCard(
+  return card(
     "Deep Research",
     [
       dl([

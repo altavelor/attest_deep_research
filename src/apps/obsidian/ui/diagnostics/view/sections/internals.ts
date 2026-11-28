@@ -5,7 +5,7 @@ import {
   bulletList,
   callout,
   code,
-  collapsedCard,
+  card,
   dataTable,
   dl,
   joined,
@@ -20,10 +20,10 @@ import { subAgentNodes } from "./subAgents";
 type Reasoning = DiagnosticReportV3["reasoning"];
 type Answer = DiagnosticReportV3["answer"];
 
-/** Draws the collapsed internals card, or null when the run recorded no stream, attempt or answer internals. */
+/** Draws the internals card, or null when the run recorded no stream, attempt or answer internals. */
 export function internalsNode(report: DiagnosticReportV3): ReportNode | null {
   const { reasoning, answer } = report;
-  return collapsedCard(
+  return card(
     "Internals",
     [
       ...streamNodes(reasoning),

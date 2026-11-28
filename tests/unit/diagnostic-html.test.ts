@@ -86,7 +86,7 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).not.toMatch(/(?:src|href)=["']https?:/);
   });
 
-  it("lays out the question, run identity, navigation and collapsed reference sections", () => {
+  it("lays out the question, run identity, navigation and open reference sections", () => {
     const html = formatDiagnosticReportHtml(diagnosticFixture());
     expect(html).toContain("What is the meaning of life?");
     expect(html).toContain("run-1");
@@ -98,7 +98,7 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).toContain('href="#dr-internals"');
     expect(html).toContain('id="dr-input"');
     expect(html).toContain('id="dr-internals"');
-    expect(html).toMatch(/<details class="dr-card" id="dr-input"><summary/);
+    expect(html).toMatch(/<details class="dr-card" id="dr-input" open=""><summary/);
     expect(html).not.toContain('id="dr-timeline"');
     expect(html).not.toContain('href="#dr-timeline"');
   });

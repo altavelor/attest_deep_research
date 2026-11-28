@@ -6,7 +6,7 @@ import {
 import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import { formatDuration } from "../report/format";
 import { recordsOf } from "../report/rowReaders";
-import { BadgeVariant, badge, code, dataTable, dl, mono, sub } from "./primitives";
+import { BadgeVariant, badge, dataTable, dl, mono, panel } from "./primitives";
 import { ReportChild, ReportNode, el } from "./tree";
 
 const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
@@ -44,6 +44,7 @@ function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
  */
 export function webSourceSelectionNode(
   selection: WebSourceSelectionDiagnostics | null | undefined,
+  title = "Web source selection",
 ): ReportNode | null {
   if (!selection || typeof selection !== "object") return null;
   const ordered = (
@@ -83,28 +84,28 @@ export function webSourceSelectionNode(
     ]);
   }
   if (selection.intentReason) rows.push(["Intent reason", selection.intentReason]);
-  if (selection.query) rows.unshift(["Query", code(selection.query)]);
 
-  return el(
-    "div",
-    "dr-group",
-    sub("Web source selection"),
-    dl(rows),
-    ordered.length > 0 &&
-      dataTable(
-        [
-          "#",
-          "Source",
-          "ID",
-          "Activation",
-          "Outcome",
-          "Returned",
-          "In prompt",
-          "Duration",
-          "Reason",
-        ],
-        ordered.map(sourceRow),
-      ),
+  return panel(
+    title,
+    [
+      dl(rows),
+      ordered.length > 0 &&
+        dataTable(
+          [
+            "#",
+            "Source",
+            "ID",
+            "Activation",
+            "Outcome",
+            "Returned",
+            "In prompt",
+            "Duration",
+            "Reason",
+          ],
+          ordered.map(sourceRow),
+        ),
+    ],
+    selection.query,
   );
 }
 
@@ -119,10 +120,13 @@ export function webSourceSelectionsNode(
   if (!Array.isArray(selections) || selections.length === 0) return null;
   const shown = selections.slice(0, MAX_TRACED_WEB_SEARCHES);
   const omittedTotal = omitted + selections.length - shown.length;
+  const total = shown.length + omittedTotal;
   return el(
     "div",
-    "dr-group",
-    ...shown.map((selection) => webSourceSelectionNode(selection)),
-    omittedTotal > 0 && sub(`${shown.length} of ${shown.length + omittedTotal} searches traced`),
+    "dr-panels",
+    ...shown.map((selection, index) =>
+      webSourceSelectionNode(selection, `Web search ${index + 1} of ${total}`),
+    ),
+    omittedTotal > 0 && el("p", "dr-note", `${shown.length} of ${total} searches traced`),
   );
 }

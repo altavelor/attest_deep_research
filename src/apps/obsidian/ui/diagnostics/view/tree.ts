@@ -85,6 +85,13 @@ export function compact(nodes: readonly (ReportNode | null | false)[]): ReportNo
   return nodes.filter(isBuilt);
 }
 
+/** Returns the number of text characters under a node. */
+export function textLength(node: ReportNode): number {
+  return "text" in node
+    ? node.text.length
+    : node.children.reduce((sum, child) => sum + textLength(child), 0);
+}
+
 export function isTextNode(node: ReportNode): node is TextNode {
   return "text" in node;
 }

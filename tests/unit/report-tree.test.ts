@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { FOREIGN_NODE } from "../support/diagnosticReport";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { card, notRecorded, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
+import {
+  card,
+  dl,
+  notRecorded,
+  panel,
+  sub,
+  utilizationBar,
+} from "@apps/obsidian/ui/diagnostics/view/primitives";
 import {
   ElementNode,
   ReportChild,
@@ -79,5 +86,36 @@ describe("report tree emitters", () => {
     expect(emitHtml([notRecorded("stage <times>")])).toBe(
       '<p class="dr-muted">Not recorded in this version: stage &lt;times&gt;</p>',
     );
+  });
+
+  it("wraps each sub heading and what follows it in a panel, keeping earlier nodes and ready panels apart", () => {
+    const body = (cls: string) => el("p", cls);
+    const node = card("T", [
+      body("before"),
+      sub("One"),
+      body("a"),
+      sub("Two"),
+      body("b"),
+      panel("Own", [body("c")], "q"),
+      body("tail"),
+    ]);
+
+    expect(emitHtml(compact([node]))).toContain(
+      '<div class="dr-card-body"><p class="before"></p><div class="dr-panel"><h4 class="dr-sub">One</h4><p class="a"></p></div>' +
+        '<div class="dr-panel"><h4 class="dr-sub">Two</h4><p class="b"></p></div>' +
+        '<div class="dr-panel"><h4 class="dr-sub">Own<span class="dr-panel-suffix">q</span></h4><p class="c"></p></div><p class="tail"></p></div>',
+    );
+  });
+
+  it("lets a fact with a value longer than forty characters take a whole row", () => {
+    const html = emitHtml([
+      dl([
+        ["Short", "x".repeat(40)],
+        ["Long", el("span", undefined, "y".repeat(41))],
+      ]),
+    ]);
+
+    expect(html).toContain("<div><dt>Short</dt>");
+    expect(html).toContain('<div class="dr-fact-wide"><dt>Long</dt>');
   });
 });

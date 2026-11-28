@@ -1,4 +1,6 @@
-import { ElementNode, ReportChild, ReportNode, el, withAttrs } from "./tree";
+import { ElementNode, ReportChild, ReportNode, el, textLength, withAttrs } from "./tree";
+
+const WIDE_FACT_CHARS = 40;
 
 export type BadgeVariant = "success" | "warning" | "danger" | "accent" | "neutral";
 
@@ -49,14 +51,69 @@ export function joined(items: readonly ReportChild[], separator = ", "): Element
   return el("span", undefined, ...parts);
 }
 
-export function dl(rows: readonly (readonly [string, ReportNode | string])[]): ReportNode {
+/** Draws label and value pairs as a grid of fact cells; a long value takes a whole row. */
+export function dl(rows: readonly (readonly [string, ReportChild])[]): ReportNode {
   return el(
     "dl",
-    "dr-dl",
-    ...rows.map(([label, value]) =>
-      el("div", undefined, el("dt", undefined, label), el("dd", undefined, value)),
-    ),
+    "dr-facts",
+    ...rows.map(([label, value]) => {
+      const length =
+        typeof value === "object" && value ? textLength(value) : String(value ?? "").length;
+      return el(
+        "div",
+        length > WIDE_FACT_CHARS ? "dr-fact-wide" : undefined,
+        el("dt", undefined, label),
+        el("dd", undefined, value),
+      );
+    }),
   );
+}
+
+/** Draws a titled panel; `suffix` follows the title in normal case, for example a query. */
+export function panel(
+  title: string,
+  children: readonly ReportChild[],
+  suffix?: string,
+): ReportNode {
+  return el(
+    "div",
+    "dr-panel",
+    el("h4", "dr-sub", title, suffix && el("span", "dr-panel-suffix", suffix)),
+    ...children,
+  );
+}
+
+function isSubHeading(node: ReportNode): node is ElementNode {
+  return !("text" in node) && node.tag === "h4" && node.cls === "dr-sub";
+}
+
+function isPanel(node: ReportNode): boolean {
+  return !("text" in node) && (node.cls === "dr-panel" || node.cls === "dr-panels");
+}
+
+/** Wraps each sub heading and the nodes after it, up to the next heading or panel, into one panel. */
+export function groupPanels(children: readonly ReportNode[]): ReportNode[] {
+  const result: ReportNode[] = [];
+  let open: { heading: ElementNode; body: ReportNode[] } | null = null;
+  const close = () => {
+    if (open) result.push(el("div", "dr-panel", open.heading, ...open.body));
+    open = null;
+  };
+  for (const node of children) {
+    if (isSubHeading(node)) {
+      close();
+      open = { heading: node, body: [] };
+    } else if (isPanel(node)) {
+      close();
+      result.push(node);
+    } else if (open) {
+      open.body.push(node);
+    } else {
+      result.push(node);
+    }
+  }
+  close();
+  return result;
 }
 
 export interface CardOptions {
@@ -79,18 +136,10 @@ export function card(
       "details",
       "dr-card",
       el("summary", "dr-card-title", title),
-      el("div", "dr-card-body", ...children),
+      el("div", "dr-card-body", ...groupPanels(children)),
     ),
     attrs,
   );
-}
-
-export function collapsedCard(
-  title: string,
-  children: readonly ReportNode[],
-  options: Pick<CardOptions, "id"> = {},
-): ReportNode | null {
-  return card(title, children, { ...options, open: false });
 }
 
 /** Draws a meter whose width is a pre-defined class for the percent rounded to the nearest five. */
@@ -127,17 +176,6 @@ export function dataTable(
     ...rows.map((cells) => el("tr", undefined, ...cells.map((cell) => el("td", undefined, cell)))),
   );
   return el("div", "dr-scroll", el("table", cls ? `dr-table ${cls}` : "dr-table", head, body));
-}
-
-/** Draws label and value pairs as a grid of fact cells that wrap to the window width. */
-export function facts(rows: readonly (readonly [string, ReportChild])[]): ReportNode {
-  return el(
-    "dl",
-    "dr-facts",
-    ...rows.map(([label, value]) =>
-      el("div", undefined, el("dt", undefined, label), el("dd", undefined, value)),
-    ),
-  );
 }
 
 export function mono(value: string | number): ElementNode {
