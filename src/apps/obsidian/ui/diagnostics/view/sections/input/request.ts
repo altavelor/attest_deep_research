@@ -63,7 +63,7 @@ export function retrievalNodes(report: DiagnosticReportV3): ReportNode[] {
             String(chunk.rank),
             mono(id),
             mono(chunk.path),
-            chunk.score.toFixed(3),
+            chunk.score === undefined ? "—" : chunk.score.toFixed(3),
             el(
               "span",
               undefined,

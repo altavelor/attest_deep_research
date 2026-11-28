@@ -107,6 +107,16 @@ export interface PreflightSection {
   warnings: string[];
 }
 
+export interface RankedChunkRow {
+  id: string;
+  path: string;
+  rank: number;
+  score?: number;
+  status: string;
+  reason?: string;
+  dropReason?: string;
+}
+
 export interface RequestSection {
   searchMode: string;
   thinkingPolicy: {
@@ -117,15 +127,7 @@ export interface RequestSection {
   retrieval: {
     queryVariants: string[];
     filteredSourcePaths: string[];
-    rankedChunks: Array<{
-      id: string;
-      path: string;
-      rank: number;
-      score: number;
-      status: "included" | "dropped" | "filtered";
-      reason?: string;
-      dropReason?: string;
-    }>;
+    rankedChunks: RankedChunkRow[];
     includedChunkIds: string[];
     droppedChunkIds: string[];
     scoreStats: { min: number; max: number; avg: number } | null;

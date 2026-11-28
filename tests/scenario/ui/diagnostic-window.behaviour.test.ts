@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createTranslator } from "@adapters/i18n";
+import { DiagnosticReportModalController } from "@apps/obsidian/ui/diagnostics/modal";
+import { App } from "../../support/obsidian";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import {
@@ -318,5 +321,62 @@ describe("diagnostic report window", () => {
     expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(click.defaultPrevented).toBe(true);
     expect(window.location.hash).toBe("");
+  });
+});
+
+describe("diagnostic report modal", () => {
+  beforeEach(installObsidianDomHelpers);
+  afterEach(resetDom);
+
+  const open = (diagnostics: ReturnType<typeof minimalDiagnostics>) => {
+    const controller = new DiagnosticReportModalController(
+      new App() as never,
+      createTranslator("en").t,
+    );
+    controller.open(diagnostics);
+    return controller;
+  };
+
+  it("draws the readable view and keeps Raw for a saved run whose chunk score is a string", () => {
+    const retrieval = {
+      queryVariants: [],
+      includedChunkIds: [],
+      droppedChunkIds: [],
+      filteredSourcePaths: [],
+      rankedChunks: [{ id: "c1", path: "a.md", rank: 1, score: "0.5", status: "included" }, null],
+    };
+
+    const controller = open(minimalDiagnostics({ retrieval: retrieval as never }));
+
+    const readable = document.querySelector(".attest-chat__diagnostic-readable");
+    expect(readable?.textContent).toContain("Ranked chunks");
+    expect(readable?.querySelector("table td:nth-child(4)")?.textContent).toBe("—");
+    expect(document.querySelector("pre")?.hasAttribute("hidden")).toBe(true);
+    controller.close();
+  });
+
+  it("says to use Raw and disables the download when the report cannot be built", () => {
+    let reads = 0;
+    const diagnostics = minimalDiagnostics();
+    Object.defineProperty(diagnostics, "modelName", {
+      enumerable: true,
+      get() {
+        reads += 1;
+        if (reads === 1) throw new Error("hostile");
+        return "m";
+      },
+    });
+
+    const controller = open(diagnostics);
+
+    expect(document.querySelector(".attest-chat__diagnostic-readable")?.textContent).toContain(
+      "Use Raw",
+    );
+    expect(document.querySelector("pre")?.textContent).toContain('"modelName": "m"');
+    expect(
+      (document.querySelector('button[title="Download readable HTML"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    controller.close();
   });
 });

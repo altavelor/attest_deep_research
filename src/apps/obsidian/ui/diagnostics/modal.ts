@@ -5,6 +5,7 @@ import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "../shared/clipboard";
 import { buildDiagnosticReportV3 } from "./report/build";
+import type { DiagnosticReportV3 } from "./report/types";
 import { browserDownloadEnvironment, downloadDiagnosticHtml } from "./download";
 import { renderDiagnosticHtmlDocument, renderReport } from "./view/render";
 
@@ -29,6 +30,23 @@ export class DiagnosticReportModalController {
   }
 }
 
+function tryBuildReport(diagnostics: ContextDiagnostics): DiagnosticReportV3 | null {
+  try {
+    return buildDiagnosticReportV3(diagnostics);
+  } catch {
+    return null;
+  }
+}
+
+function tryRenderReport(container: HTMLElement, report: DiagnosticReportV3): boolean {
+  try {
+    renderReport(container, report);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 class DiagnosticReportModal extends Modal {
   constructor(
     app: App,
@@ -41,8 +59,8 @@ class DiagnosticReportModal extends Modal {
 
   onOpen(): void {
     this.modalEl.setAttr("dir", this.getDirection?.() ?? "ltr");
-    const report = buildDiagnosticReportV3(this.diagnostics);
-    const rawJson = JSON.stringify(report, null, 2);
+    const report = tryBuildReport(this.diagnostics);
+    const rawJson = JSON.stringify(report ?? this.diagnostics, null, 2);
     this.modalEl.addClass("attest-chat__diagnostic-modal");
     this.setTitle("Diagnostic report");
     this.contentEl.empty();
@@ -82,6 +100,7 @@ class DiagnosticReportModal extends Modal {
     });
     setIcon(downloadButton, "download");
     downloadButton.addEventListener("click", () => {
+      if (!report) return;
       downloadDiagnosticHtml(
         renderDiagnosticHtmlDocument(report),
         report.stats.runId || undefined,
@@ -97,7 +116,14 @@ class DiagnosticReportModal extends Modal {
     const readablePanel = this.contentEl.createDiv({
       cls: "attest-chat__diagnostic-readable",
     });
-    renderReport(readablePanel, report);
+    const readable = report !== null && tryRenderReport(readablePanel, report);
+    if (!readable) {
+      readablePanel.empty();
+      readablePanel.createEl("p", {
+        text: "The readable report could not be drawn for this saved run. Use Raw to read the data.",
+      });
+      downloadButton.disabled = true;
+    }
     const rawPanel = this.contentEl.createEl("pre", {
       cls: "attest-chat__diagnostic-modal-report",
       text: rawJson,
