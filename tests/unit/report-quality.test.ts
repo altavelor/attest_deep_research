@@ -24,14 +24,28 @@ function codes(report: Parameters<typeof attentionItems>[0]): string[] {
 }
 
 describe("quality scorecard funnel", () => {
-  it("adds admitted and dropped per gather branch, falls back to the child evidence count, rounds the read share and guards a zero denominator", () => {
+  it("adds admitted and dropped per gather branch with its follow-ups, keeps an import without a dropped count unknown, rounds the read share and guards a zero denominator", () => {
+    const row = (branchId: string, fields: object) => ({
+      branchId,
+      title: branchId,
+      found: null,
+      admitted: null,
+      dropped: null,
+      opened: null,
+      citedByFinding: 0,
+      unread: null,
+      readPercent: null,
+      ...fields,
+    });
     const report = qualityReport({
       works: [
         gatherWork("b-1", [{ fetches: 3 }, { fetches: 1 }], { citationTokens: 3 }),
+        gatherWork("b-1", [{ fetches: 1 }], { workId: "w-b-1-fu", kind: "follow-up" }),
         gatherWork("b-2", [{ fetches: 2, childEvidence: 3 }], { citationTokens: 0 }),
         gatherWork("b-3", [{ fetches: 0 }], { unreadSources: 2, citationTokens: 1 }),
         gatherWork("b-4", [], { attempts: 0 }),
         gatherWork("b-5", [{ fetches: 9 }], { kind: "follow-up" }),
+        gatherWork("b-6", [{ fetches: 1 }], { citationTokens: 2 }),
       ],
       traces: [
         {
@@ -44,57 +58,44 @@ describe("quality scorecard funnel", () => {
         },
         branchTrace("b-2", { evidenceCount: 7 }),
         { ...branchTrace("b-3", { admittedEvidence: 0, droppedEvidence: 5 }), branchId: undefined },
+        branchTrace("b-6", { admittedEvidence: 3, droppedEvidence: 0 }),
       ],
     });
 
     const { funnel, total } = qualityScorecard(report)!;
 
     expect(funnel).toEqual([
-      {
-        branchId: "b-1",
-        title: "b-1",
+      row("b-1", {
         found: 10,
         admitted: 8,
         dropped: 2,
-        opened: 4,
+        opened: 5,
         citedByFinding: 3,
-        unread: null,
-        readPercent: 50,
-      },
-      {
-        branchId: "b-2",
-        title: "b-2",
-        found: null,
+        readPercent: 63,
+      }),
+      row("b-2", { admitted: 3, opened: 2, readPercent: 67 }),
+      row("b-3", { found: 5, admitted: 0, dropped: 5, opened: 0, citedByFinding: 1, unread: 2 }),
+      row("b-6", {
+        found: 3,
         admitted: 3,
-        dropped: null,
-        opened: 2,
-        citedByFinding: 0,
-        unread: null,
-        readPercent: 67,
-      },
-      {
-        branchId: "b-3",
-        title: "b-3",
-        found: 5,
-        admitted: 0,
-        dropped: 5,
-        opened: 0,
-        citedByFinding: 1,
-        unread: 2,
-        readPercent: null,
-      },
+        dropped: 0,
+        opened: 1,
+        citedByFinding: 2,
+        readPercent: 33,
+      }),
     ]);
-    expect(total).toEqual({
-      branchId: "",
-      title: "Total",
-      found: 18,
-      admitted: 11,
-      dropped: 7,
-      opened: 6,
-      citedByFinding: 4,
-      unread: 2,
-      readPercent: 55,
-    });
+    expect(total).toEqual(
+      row("", {
+        title: "Total",
+        found: 21,
+        admitted: 14,
+        dropped: 7,
+        opened: 8,
+        citedByFinding: 6,
+        unread: 2,
+        readPercent: 57,
+      }),
+    );
   });
 });
 
@@ -153,6 +154,8 @@ describe("quality scorecard figures", () => {
         gatherWork("opened-two", [run(4, 2)]),
         gatherWork("unknown-opened", [run(4, undefined)]),
         gatherWork("split", [run(1, 0), run(2, 1)]),
+        gatherWork("deepened", [run(1, 0)]),
+        gatherWork("deepened", [{ searches: 6 }], { workId: "w-deepened-fu", kind: "follow-up" }),
       ],
     });
 
@@ -202,6 +205,35 @@ describe("quality scorecard figures", () => {
     });
     expect(qualityScorecard(noCited)!.efficiency.tokensPerCitedSource).toBeNull();
     expect(qualityScorecard(buildDiagnosticReportV3(minimalDiagnostics()))).toBeNull();
+  });
+});
+
+describe("quality scorecard overflow", () => {
+  it("caps hostile counts at one billion before they are summed", () => {
+    const huge = 1e308;
+    const report = qualityReport({
+      works: [gatherWork("b-1", [{ fetches: huge }, { fetches: huge }], { unreadSources: huge })],
+      traces: [branchTrace("b-1", { admittedEvidence: huge, droppedEvidence: huge })],
+      usage: { inputTokens: huge, outputTokens: huge, requests: 1, limitedRequests: 0 },
+      quality: {
+        report: { ...counts, sourcesCited: huge, uncitedBranches: [] },
+        verification: { ...verification, supported: huge },
+      },
+    });
+
+    const scorecard = qualityScorecard(report)!;
+
+    expect(scorecard.funnel[0]).toMatchObject({
+      found: 2e9,
+      admitted: 1e9,
+      dropped: 1e9,
+      opened: 2e9,
+      unread: 1e9,
+      readPercent: 200,
+    });
+    expect(scorecard.citedByReport).toBe(1e9);
+    expect(scorecard.verification?.supported).toBe(1e9);
+    expect(scorecard.efficiency.tokensPerCitedSource).toBe(1e9);
   });
 });
 

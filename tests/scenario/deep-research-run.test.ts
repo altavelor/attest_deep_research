@@ -2,6 +2,11 @@ import type { ResearchRequest, ResearchStreamEvent } from "@application/contract
 import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
 import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import {
+  bindAnswerToConversationRegistry,
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+} from "@core/chat/sourceRegistry";
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
@@ -173,6 +178,23 @@ describe("deep research run", () => {
       (finding) => finding.code,
     );
     expect(codes).not.toContain("unknown-citations");
+    const registered = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      report.evidence ?? [],
+      report.createdAt,
+    );
+    const bound = bindAnswerToConversationRegistry(
+      report,
+      registered.registry,
+      registered.revisionIdByEvidenceId,
+    );
+    expect(bound.contextDiagnostics?.answer).toEqual(diagnostics.answer);
+    expect(bound.contextDiagnostics?.answer?.citations.uncitedPromptSourceIds).toEqual([]);
+    expect(
+      buildDiagnosticReportV3(bound.contextDiagnostics!).findings.findings.map(
+        (finding) => finding.code,
+      ),
+    ).toEqual(["citation-verification-not-run"]);
   });
 
   it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {

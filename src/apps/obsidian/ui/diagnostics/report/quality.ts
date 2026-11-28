@@ -1,6 +1,6 @@
 import type { DeepResearchQuality, SubAgentSessionTrace } from "@core/diagnostics";
 import { BranchRow, branchRows } from "./rows";
-import { Rec, countOf, recordsOf, sumCounts, textOf } from "./rowReaders";
+import { MAX_READ_COUNT, Rec, countOf, recordsOf, sumCounts, textOf } from "./rowReaders";
 import { totalTokens } from "./totals";
 import { DiagnosticReportV3 } from "./types";
 
@@ -92,15 +92,18 @@ export function unavailableByBranch(
 
 function gatherBranches(report: DiagnosticReportV3, rows: readonly BranchRow[]): BranchData[] {
   const works = new Map<string, Rec>();
+  const runsOfBranch = new Map<string, Rec[]>();
   for (const work of recordsOf(report.deepResearch?.works)) {
     const workId = textOf(work.workId);
     if (workId !== undefined) works.set(workId, work);
+    const branchId = textOf(work.branchId) ?? "";
+    runsOfBranch.set(branchId, [...(runsOfBranch.get(branchId) ?? []), ...recordsOf(work.runs)]);
   }
   return rows
     .filter((row) => row.kind === "gather" && row.attempts > 0)
     .map((row) => {
       const work = works.get(row.workId) ?? {};
-      const runs = recordsOf(work.runs);
+      const runs = runsOfBranch.get(row.branchId) ?? [];
       const sessions = new Set([row.sessionId, ...runs.map((run) => textOf(run.sessionId))]);
       const traces = (report.subAgents ?? []).filter(
         (trace) => trace.branchId === row.branchId || sessions.has(trace.sessionId),
@@ -174,5 +177,5 @@ function tokensPerSource(report: DiagnosticReportV3, cited: number): number | nu
   const tokens = totalTokens(report);
   if (!tokens || cited <= 0) return null;
   const total = tokens.inputTokens + tokens.outputTokens;
-  return total > 0 ? Math.round(total / cited) : null;
+  return total > 0 ? Math.min(MAX_READ_COUNT, Math.round(total / cited)) : null;
 }

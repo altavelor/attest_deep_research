@@ -27,8 +27,13 @@ export function textOf(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+export const MAX_READ_COUNT = 1_000_000_000;
+
+/** Returns the value when it is a finite non-negative number, cut to one billion so sums of hostile counts stay printable. */
 export function countOf(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.min(value, MAX_READ_COUNT)
+    : undefined;
 }
 
 /** Returns the text when it parses as a point in time, else undefined. */

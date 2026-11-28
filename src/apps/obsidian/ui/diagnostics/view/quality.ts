@@ -85,67 +85,78 @@ function funnelNodes({ funnel, total, citedByReport }: Scorecard): ReportNode[] 
   ];
 }
 
+type Row = readonly [string, string];
+
+function present(rows: readonly (Row | null)[]): Row[] {
+  return rows.filter((row): row is Row => row !== null);
+}
+
+function group(title: string, rows: readonly (Row | null)[], missing: string): ReportNode[] {
+  const shown = present(rows);
+  return shown.length === 0 ? [sub(title), notRecorded(missing)] : [sub(title), dl(shown)];
+}
+
+function valued(label: string, value: number | null, suffix = ""): Row | null {
+  return value === null ? null : [label, `${value}${suffix}`];
+}
+
 function integrityNodes({ integrity, citedByReport }: Scorecard): ReportNode[] {
   if (integrity.unavailableCitations === null && integrity.removedCitations === null) {
     return [sub("Citation integrity"), notRecorded("citation integrity")];
   }
-  return [
-    sub("Citation integrity"),
-    dl([
-      ["Unavailable citations", shown(integrity.unavailableCitations)],
-      ["Citations removed from the report", shown(integrity.removedCitations)],
+  return group(
+    "Citation integrity",
+    [
+      valued("Unavailable citations", integrity.unavailableCitations),
+      valued("Citations removed from the report", integrity.removedCitations),
       ["Findings without citations", String(integrity.uncitedFindings)],
-      ...(citedByReport === null
-        ? []
-        : ([["Branches without cited sources", String(integrity.uncitedBranches)]] as const)),
-    ]),
-  ];
+      citedByReport === null
+        ? null
+        : ["Branches without cited sources", String(integrity.uncitedBranches)],
+    ],
+    "citation integrity",
+  );
 }
 
 function coverageNodes(scorecard: Scorecard): ReportNode[] {
-  const { statementCoveragePercent: coverage, citationsPer100Words: density } = scorecard;
-  if (coverage === null && density === null) {
-    return [sub("Statement coverage"), notRecorded("statement coverage")];
-  }
-  return [
-    sub("Statement coverage"),
-    dl([
-      ["Sentences with a citation", coverage === null ? NONE : `${coverage}%`],
-      ["Citations per 100 words", shown(density)],
-    ]),
-  ];
+  return group(
+    "Statement coverage",
+    [
+      valued("Sentences with a citation", scorecard.statementCoveragePercent, "%"),
+      valued("Citations per 100 words", scorecard.citationsPer100Words),
+    ],
+    "statement coverage",
+  );
 }
 
 function verificationNodes({ verification }: Scorecard): ReportNode[] {
   if (!verification) return [sub("Verification"), notRecorded("verification")];
-  return [
-    sub("Verification"),
-    dl([
-      ["Supported", String(verification.supported)],
-      ["Conflicted", String(verification.conflicted)],
-      ["Unsupported", String(verification.unsupported)],
-      ["Unresolved", String(verification.unresolved)],
-      ["Objectives not covered", String(verification.uncoveredObjectives)],
-      ...(verification.coveredObjectives === undefined
-        ? []
-        : ([["Objectives covered", String(verification.coveredObjectives)]] as const)),
-    ]),
-  ];
+  return group(
+    "Verification",
+    [
+      valued("Supported", verification.supported),
+      valued("Conflicted", verification.conflicted),
+      valued("Unsupported", verification.unsupported),
+      valued("Unresolved", verification.unresolved),
+      valued("Objectives not covered", verification.uncoveredObjectives),
+      valued("Objectives covered", verification.coveredObjectives ?? null),
+    ],
+    "verification",
+  );
 }
 
 function efficiencyNodes({ efficiency, citedByReport }: Scorecard): ReportNode[] {
   const { tokensPerCitedSource, shallowBranches } = efficiency;
-  if (tokensPerCitedSource === null && citedByReport === null) {
-    return [sub("Efficiency"), notRecorded("efficiency")];
-  }
-  return [
-    sub("Efficiency"),
-    dl([
-      [
-        "Tokens per cited source",
-        tokensPerCitedSource === null ? NONE : formatCount(tokensPerCitedSource),
-      ],
-      ["Shallow branches", shallowBranches.length === 0 ? NONE : shallowBranches.join(", ")],
-    ]),
-  ];
+  return group(
+    "Efficiency",
+    [
+      tokensPerCitedSource !== null
+        ? ["Tokens per cited source", formatCount(tokensPerCitedSource)]
+        : citedByReport === 0
+          ? ["Tokens per cited source", "no cited sources"]
+          : null,
+      shallowBranches.length === 0 ? null : ["Shallow branches", shallowBranches.join(", ")],
+    ],
+    "efficiency",
+  );
 }
