@@ -1,0 +1,171 @@
+import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
+import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+
+type Overrides = Record<string, unknown>;
+
+function work(overrides: Overrides = {}): Overrides {
+  return {
+    workId: "w-1",
+    kind: "gather",
+    branchId: "b-1",
+    runner: "main",
+    state: "completed",
+    terminalReason: null,
+    attempts: 1,
+    findingChars: 0,
+    citationTokens: 0,
+    partial: false,
+    runs: [],
+    ...overrides,
+  };
+}
+
+function research(overrides: Overrides = {}): Overrides {
+  return {
+    phaseAfter: "synthesizing",
+    terminalReason: null,
+    summaryFailure: null,
+    budget: null,
+    works: [],
+    omittedWorks: 0,
+    hypotheses: [],
+    cycleDecisions: [],
+    ...overrides,
+  };
+}
+
+function report(overrides: Overrides = {}): DiagnosticReportV3 {
+  return {
+    findings: { findings: [] },
+    deepResearch: null,
+    ...overrides,
+  } as unknown as DiagnosticReportV3;
+}
+
+function withResearch(overrides: Overrides): DiagnosticReportV3 {
+  return report({ deepResearch: research(overrides) });
+}
+
+const finding = (severity: string, code: string) => ({
+  severity,
+  code,
+  title: code,
+  detail: `detail of ${code}`,
+  affectedSection: "request",
+  evidence: {},
+});
+
+describe("attention items", () => {
+  const rows: [string, DiagnosticReportV3, [string, string, string][]][] = [
+    [
+      "a recorded finding",
+      report({ findings: { findings: [finding("warning", "all-chunks-dropped")] } }),
+      [["all-chunks-dropped", "warning", "detail of all-chunks-dropped"]],
+    ],
+    [
+      "a failed branch",
+      withResearch({ works: [work({ state: "failed", terminalReason: "limit hit" })] }),
+      [["branch-failed", "error", "limit hit"]],
+    ],
+    [
+      "a terminal reason",
+      withResearch({ terminalReason: "user-cancelled" }),
+      [["research-terminal", "error", "user-cancelled"]],
+    ],
+    [
+      "a summary failure",
+      withResearch({ summaryFailure: "model refused" }),
+      [["summary-failed", "error", "model refused"]],
+    ],
+    [
+      "skipped and blocked branches",
+      withResearch({
+        works: [
+          work({ state: "skipped", terminalReason: "no budget" }),
+          work({ workId: "w-2", state: "blocked", terminalReason: "dependency failed" }),
+        ],
+      }),
+      [
+        ["branch-skipped", "warning", "no budget"],
+        ["branch-blocked", "warning", "dependency failed"],
+      ],
+    ],
+    [
+      "work left running after the research finished",
+      withResearch({ phaseAfter: "completed", works: [work({ state: "running" })] }),
+      [["work-unfinished", "warning", "w-1"]],
+    ],
+    [
+      "a partial finding",
+      withResearch({ works: [work({ partial: true })] }),
+      [["branch-partial", "warning", "w-1"]],
+    ],
+    [
+      "a finding without citations",
+      withResearch({ works: [work({ findingChars: 10, citationTokens: 0 })] }),
+      [["finding-uncited", "warning", "w-1"]],
+    ],
+    [
+      "an attempt error",
+      withResearch({ works: [work({ runs: [{ attempt: 2, error: "timeout" }] })] }),
+      [["attempt-error", "warning", "timeout"]],
+    ],
+    [
+      "a closed budget",
+      withResearch({ budget: { closedReason: "exhausted", closedDimension: "searches" } }),
+      [["budget-closed", "warning", "exhausted searches"]],
+    ],
+    [
+      "exhausted discovery cycles",
+      withResearch({
+        cycleDecisions: [
+          { ordinal: 1, decision: "exhausted", reason: "early" },
+          { ordinal: 2, decision: "exhausted", reason: "no new tests" },
+        ],
+      }),
+      [["cycles-exhausted", "warning", "no new tests"]],
+    ],
+    [
+      "inconclusive hypotheses",
+      withResearch({
+        hypotheses: [
+          { hypothesisId: "h1", status: "inconclusive" },
+          { hypothesisId: "h2", status: "supported" },
+          { hypothesisId: "h3", status: "inconclusive" },
+        ],
+      }),
+      [["hypotheses-open", "warning", "2"]],
+    ],
+    ["omitted works", withResearch({ omittedWorks: 4 }), [["works-omitted", "info", "4"]]],
+  ];
+
+  it.each(rows)("reports %s with its severity and detail", (_name, input, expected) => {
+    expect(attentionItems(input).map((i) => [i.code, i.severity, i.detail])).toEqual(expected);
+  });
+
+  it("lists errors before warnings before info and keeps the recorded order inside a severity", () => {
+    const items = attentionItems(
+      report({
+        findings: {
+          findings: [
+            finding("info", "i1"),
+            finding("warning", "w1"),
+            finding("error", "e1"),
+            finding("warning", "w0"),
+            finding("error", "e0"),
+          ],
+        },
+      }),
+    );
+
+    expect(items.map((item) => item.code)).toEqual(["e1", "e0", "w1", "w0", "i1"]);
+  });
+
+  it("reports a budget closed by the user as info", () => {
+    const [item] = attentionItems(
+      withResearch({ budget: { closedReason: "user", closedDimension: null } }),
+    );
+
+    expect([item.severity, item.detail]).toEqual(["info", "user"]);
+  });
+});

@@ -1,6 +1,6 @@
 export const SECTION_IDS = {
   header: "dr-header",
-  findings: "dr-findings",
+  attention: "dr-attention",
   runTrace: "dr-run-trace",
   deepResearch: "dr-deep-research",
   input: "dr-input",

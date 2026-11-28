@@ -460,52 +460,24 @@
   margin-bottom: 8px;
 }
 
-.dr-root .dr-findings-summary {
+.dr-root .dr-attention-summary {
   font-size: 15px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
-.dr-root .dr-finding {
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--dr-border);
-  margin-bottom: 10px;
-  border-left-width: 4px;
-}
-.dr-root .dr-finding-error {
-  border-left-color: var(--dr-danger);
-  background: var(--dr-danger-bg);
-}
-.dr-root .dr-finding-warning {
-  border-left-color: var(--dr-warning);
-  background: var(--dr-warning-bg);
-}
-.dr-root .dr-finding-info {
-  border-left-color: var(--dr-border-2);
-  background: var(--dr-surface-2);
-}
-.dr-root .dr-finding-header {
+.dr-root .dr-attention-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 6px;
 }
-.dr-root .dr-finding-detail {
+.dr-root .dr-attention-detail {
   font-size: 13px;
-  color: var(--dr-muted);
   margin: 4px 0;
   overflow-wrap: anywhere;
 }
-.dr-root .dr-finding-evidence {
+.dr-root .dr-attention-link {
   font-size: 12px;
-  margin-top: 6px;
-  overflow-wrap: anywhere;
-}
-.dr-root .dr-finding-evidence code {
-  margin-right: 6px;
-  background: var(--dr-surface-2);
-  padding: 1px 5px;
-  border-radius: 4px;
 }
 
 .dr-root .dr-trace-round {

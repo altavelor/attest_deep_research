@@ -1,4 +1,5 @@
 import { DeepResearchDiagnostics } from "@core/diagnostics";
+import { attentionItems } from "./attention";
 import { SummaryMetric, formatCount, formatDuration } from "./format";
 import { TotalTokens, totalTokens } from "./totals";
 import { DiagnosticReportV3 } from "./types";
@@ -16,6 +17,7 @@ export function headerMetrics(report: DiagnosticReportV3): SummaryMetric[] {
   metrics.push(...thinkingMetrics(report), ...deepResearchMetrics(report.deepResearch));
   const usedTokens = report.preflight?.context?.budget?.usedTokens ?? 0;
   if (usedTokens > 0) metrics.push({ label: "Context tokens", value: formatCount(usedTokens) });
+  metrics.push(...severityMetrics(report));
   return metrics;
 }
 
@@ -78,6 +80,19 @@ function deepResearchMetrics(
   if (runs.some((run) => run.searches !== null)) {
     const searches = runs.reduce((sum, run) => sum + (run.searches ?? 0), 0);
     metrics.push({ label: "Searches", value: String(searches) });
+  }
+  return metrics;
+}
+
+function severityMetrics(report: DiagnosticReportV3): SummaryMetric[] {
+  const items = attentionItems(report);
+  const metrics: SummaryMetric[] = [];
+  for (const [severity, label] of [
+    ["error", "Errors"],
+    ["warning", "Warnings"],
+  ] as const) {
+    const count = items.filter((item) => item.severity === severity).length;
+    if (count > 0) metrics.push({ label, value: String(count) });
   }
   return metrics;
 }

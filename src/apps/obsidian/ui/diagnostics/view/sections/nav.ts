@@ -14,7 +14,7 @@ export function navFromSections(sections: readonly ReportSection[]): ReportNode 
         "div",
         "dr-nav-anchors",
         ...sections
-          .filter((section) => section.node !== null)
+          .filter((section) => section.node !== null && section.inNav !== false)
           .map((section) =>
             withAttrs(el("a", "dr-nav-anchor", section.label), { href: `#${section.id}` }),
           ),

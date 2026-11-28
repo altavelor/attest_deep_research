@@ -27,13 +27,13 @@ describe("diagnostic report window", () => {
     expect(container.querySelector(".dr-root.dr-auto")).toBeNull();
     expect(container.querySelector("script, style")).toBeNull();
     expect(container.querySelector(".dr-question")?.textContent).toBe(HOSTILE);
-    expect(section(container, "dr-findings")?.textContent).toContain(HOSTILE);
+    expect(section(container, "dr-attention")?.textContent).toContain(HOSTILE);
     expect(section(container, "dr-run-trace")?.textContent).toContain(
       JSON.stringify({ query: HOSTILE }),
     );
   });
 
-  it("draws neither findings nor deep research for a report that lacks them", () => {
+  it("draws no attention card and no deep research for a report that lacks them", () => {
     const container = createContainer();
 
     renderReport(
@@ -41,7 +41,7 @@ describe("diagnostic report window", () => {
       buildDiagnosticReportV3(minimalDiagnostics({ question: "Q", executionStrategy: "instant" })),
     );
 
-    expect(section(container, "dr-findings")).toBeNull();
+    expect(section(container, "dr-attention")).toBeNull();
     expect(section(container, "dr-deep-research")).toBeNull();
     const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
       anchor.getAttribute("href"),
@@ -57,7 +57,7 @@ describe("diagnostic report window", () => {
     const header = section(container, "dr-header");
     expect(header?.closest("details:not([open])")).toBeNull();
     expect(header?.textContent).toContain("text");
-    for (const id of ["dr-findings", "dr-run-trace"]) {
+    for (const id of ["dr-attention", "dr-run-trace"]) {
       expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
     }
     for (const id of ["dr-deep-research", "dr-input", "dr-internals"]) {

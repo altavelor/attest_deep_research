@@ -194,6 +194,8 @@ describe("diagnostic report format helpers", () => {
     expect(value("Searches")).toBe("13");
     expect(value("Total tokens")).toBe("2.0k / 500");
     expect(value("Cached input tokens")).toBeUndefined();
+    expect(value("Errors")).toBe("1");
+    expect(value("Warnings")).toBeUndefined();
   });
 });
 

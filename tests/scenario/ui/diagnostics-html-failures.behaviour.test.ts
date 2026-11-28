@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitDom } from "@apps/obsidian/ui/diagnostics/view/emitDom";
-import { findingsNode } from "@apps/obsidian/ui/diagnostics/view/sections/findings";
+import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
+import { attentionNode } from "@apps/obsidian/ui/diagnostics/view/sections/attention";
 import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import { inputNode } from "@apps/obsidian/ui/diagnostics/view/sections/input";
 import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
@@ -118,32 +119,30 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(badges).toContain(`fallback: ${HOSTILE}`);
   });
 
-  it("renders each finding with a severity class, section badge and escaped detail", () => {
+  it("renders each attention item with a severity class, its code badge and escaped detail", () => {
     const report = failingReport();
-    const container = parse(findingsNode(report.findings));
+    const items = attentionItems(report);
+    const container = parse(attentionNode(items));
 
     expect(container.querySelector("script")).toBeNull();
-    const findings = Array.from(container.querySelectorAll(".dr-finding"));
-    expect(findings.length).toBe(report.findings.findings.length);
-    expect(findings.length).toBeGreaterThan(0);
-    for (const [index, element] of findings.entries()) {
-      const source = report.findings.findings[index];
-      expect(element.classList.contains(`dr-finding-${source.severity}`)).toBe(true);
-      expect(element.querySelector(".dr-finding-header strong")?.textContent).toBe(source.title);
-      expect(element.querySelector(".dr-finding-detail")?.textContent).toBe(source.detail);
-      expect(element.querySelector(".dr-finding-header .dr-badge")?.textContent).toBe(
-        source.affectedSection,
-      );
+    const callouts = Array.from(container.querySelectorAll(".dr-callout"));
+    expect(callouts.length).toBe(items.length);
+    expect(items.length).toBeGreaterThan(0);
+    const classes = { error: "danger", warning: "warning", info: "neutral" };
+    for (const [index, element] of callouts.entries()) {
+      const source = items[index];
+      expect(element.classList.contains(`dr-callout-${classes[source.severity]}`)).toBe(true);
+      expect(element.querySelector(".dr-attention-head strong")?.textContent).toBe(source.title);
+      expect(element.querySelector(".dr-attention-detail")?.textContent).toBe(source.detail);
+      expect(element.querySelector(".dr-attention-head .dr-badge")?.textContent).toBe(source.code);
     }
-    expect(container.querySelector(".dr-findings-summary")?.textContent).toBe(
-      report.findings.summary,
-    );
+    expect(container.querySelector(".dr-attention-summary")?.textContent).toMatch(/^\d+ errors?/);
   });
 
-  it("renders nothing for a report without findings and lists only the sections it renders", () => {
+  it("says nothing needs attention for a clean report and lists only the sections it renders", () => {
     const report = buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }));
 
-    expect(findingsNode(report.findings)).toBeNull();
+    expect(parse(attentionNode(attentionItems(report))).textContent).toBe("No issues detected.");
     const anchors = Array.from(parse(navNode(report)).querySelectorAll(".dr-nav-anchor")).map(
       (anchor) => anchor.textContent,
     );
