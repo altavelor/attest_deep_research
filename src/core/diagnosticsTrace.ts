@@ -1,3 +1,11 @@
+export const MAX_TRACE_SESSIONS = 12;
+export const MAX_TRACE_RUNS = 6;
+export const MAX_TRACE_STEPS = 80;
+export const MAX_TRACE_TOTAL_STEPS = 1500;
+export const MAX_TRACE_TOOL_COUNTS = 20;
+export const TRACE_ARGS_CHARS = 160;
+export const TRACE_LABEL_CHARS = 120;
+
 export interface SubAgentStepTrace {
   kind: "request" | "tool" | "phase";
   round?: number;

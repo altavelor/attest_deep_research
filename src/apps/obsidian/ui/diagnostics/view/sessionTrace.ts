@@ -96,6 +96,8 @@ function sameCall(left: SubAgentStepTrace, right: SubAgentStepTrace): boolean {
   return (
     left.kind === "tool" &&
     right.kind === "tool" &&
+    left.message === undefined &&
+    right.message === undefined &&
     left.round === right.round &&
     left.name === right.name &&
     left.status === right.status

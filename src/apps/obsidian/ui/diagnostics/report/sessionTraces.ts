@@ -1,9 +1,25 @@
 import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
+import {
+  MAX_TRACE_RUNS,
+  MAX_TRACE_SESSIONS,
+  MAX_TRACE_STEPS,
+  MAX_TRACE_TOOL_COUNTS,
+  TRACE_ARGS_CHARS,
+  TRACE_LABEL_CHARS,
+} from "@core/diagnosticsTrace";
+import { boundDiagnosticId, boundDiagnosticText } from "@core/research/deepResearch";
 import { Rec, countOf, mergeToolCounts, recordOf, recordsOf, textOf, timeText } from "./rowReaders";
 
 const STEP_KINDS: readonly string[] = ["request", "tool", "phase"];
 const STEP_STATUSES: readonly string[] = ["pending", "complete", "failed"];
-const STEP_TEXTS = ["name", "label", "startedAt", "argsSummary", "failureCode", "message"] as const;
+const STEP_TEXT_BOUNDS = {
+  name: (text: string) => text.slice(0, TRACE_LABEL_CHARS),
+  label: (text: string) => text.slice(0, TRACE_LABEL_CHARS),
+  startedAt: boundDiagnosticId,
+  argsSummary: (text: string) => text.slice(0, TRACE_ARGS_CHARS),
+  failureCode: boundDiagnosticId,
+  message: boundDiagnosticText,
+};
 const STEP_COUNTS = ["round", "durationMs", "resultChars", "inputTokens", "outputTokens"] as const;
 const USAGE_COUNTS = [
   "inputTokens",
@@ -15,21 +31,23 @@ const USAGE_COUNTS = [
 
 /** Returns the saved session traces whose fields have the expected types; an unreadable entry or field is left out. */
 export function sessionTracesOf(value: unknown): SubAgentSessionTrace[] {
-  return recordsOf(value).flatMap((session) => {
-    const sessionId = textOf(session.sessionId);
-    if (sessionId === undefined) return [];
-    const branchId = textOf(session.branchId);
-    return [
-      {
-        sessionId,
-        ...(branchId === undefined ? {} : { branchId }),
-        description: textOf(session.description) ?? "",
-        status: textOf(session.status) ?? "",
-        runs: recordsOf(session.runs).flatMap(runTraceOf),
-        omittedRuns: countOf(session.omittedRuns) ?? 0,
-      },
-    ];
-  });
+  return recordsOf(value)
+    .slice(-MAX_TRACE_SESSIONS)
+    .flatMap((session) => {
+      const sessionId = textOf(session.sessionId);
+      if (sessionId === undefined) return [];
+      const branchId = textOf(session.branchId);
+      return [
+        {
+          sessionId: boundDiagnosticId(sessionId),
+          ...(branchId === undefined ? {} : { branchId: boundDiagnosticId(branchId) }),
+          description: boundDiagnosticText(textOf(session.description) ?? ""),
+          status: boundDiagnosticId(textOf(session.status) ?? ""),
+          runs: recordsOf(session.runs).slice(-MAX_TRACE_RUNS).flatMap(runTraceOf),
+          omittedRuns: countOf(session.omittedRuns) ?? 0,
+        },
+      ];
+    });
 }
 
 function runTraceOf(run: Rec): SubAgentRunTrace[] {
@@ -39,17 +57,17 @@ function runTraceOf(run: Rec): SubAgentRunTrace[] {
   const unavailable = countOf(run.unavailableCitations);
   return [
     {
-      runId,
+      runId: boundDiagnosticId(runId),
       attempt: countOf(run.attempt) ?? 0,
-      status: textOf(run.status) ?? "",
+      status: boundDiagnosticId(textOf(run.status) ?? ""),
       startedAt: timeText(run.startedAt) ?? null,
       completedAt: timeText(run.completedAt) ?? null,
       usage: usageOf(recordOf(run.usage) ?? {}),
-      terminalReason: textOf(run.terminalReason) ?? null,
+      terminalReason: boundDiagnosticId(textOf(run.terminalReason) ?? "") || null,
       evidenceCount: countOf(run.evidenceCount) ?? 0,
       ...(admitted === undefined ? {} : { admittedEvidence: admitted }),
       ...(unavailable === undefined ? {} : { unavailableCitations: unavailable }),
-      steps: recordsOf(run.steps).flatMap(stepOf),
+      steps: recordsOf(run.steps).slice(0, MAX_TRACE_STEPS).flatMap(stepOf),
       omittedSteps: countOf(run.omittedSteps) ?? 0,
     },
   ];
@@ -62,7 +80,13 @@ function usageOf(usage: Rec): SubAgentRunTrace["usage"] {
       return count === undefined ? [] : [[key, count]];
     }),
   );
-  const toolCounts = recordOf(usage.toolCounts) ? mergeToolCounts([usage.toolCounts]) : undefined;
+  const toolCounts = recordOf(usage.toolCounts)
+    ? Object.fromEntries(
+        Object.entries(mergeToolCounts([usage.toolCounts]))
+          .slice(0, MAX_TRACE_TOOL_COUNTS)
+          .map(([name, count]) => [boundDiagnosticId(name), count]),
+      )
+    : undefined;
   return {
     ...counts,
     requestCount: countOf(usage.requestCount) ?? 0,
@@ -78,9 +102,9 @@ function stepOf(step: Rec): SubAgentStepTrace[] {
   if (kind === undefined || !STEP_KINDS.includes(kind)) return [];
   const status = textOf(step.status);
   const fields: Record<string, unknown> = {};
-  for (const key of STEP_TEXTS) {
+  for (const [key, bound] of Object.entries(STEP_TEXT_BOUNDS)) {
     const text = textOf(step[key]);
-    if (text !== undefined) fields[key] = text;
+    if (text !== undefined) fields[key] = bound(text);
   }
   for (const key of STEP_COUNTS) {
     const count = countOf(step[key]);

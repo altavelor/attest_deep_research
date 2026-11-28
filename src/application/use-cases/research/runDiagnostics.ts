@@ -1,5 +1,6 @@
 import type { ContextDiagnostics } from "@core/diagnostics";
 import type { ResearchRequest } from "@application/contracts/research";
+import type { ResearchAnswer } from "@core/answer";
 import type { TokenUsageMeter } from "./TokenUsageMeter";
 
 /**
@@ -36,4 +37,16 @@ export async function attachSubAgentTraces(
   } catch {
     return diagnostics;
   }
+}
+
+/** Adds the run's token usage, its usage per stage and the sub-agent traces to the diagnostics of an answer. */
+export async function withRunDiagnostics(
+  answer: ResearchAnswer,
+  meter: TokenUsageMeter,
+  request: ResearchRequest,
+): Promise<ResearchAnswer> {
+  const diagnostics = answer.contextDiagnostics;
+  if (!diagnostics) return answer;
+  const withUsage = attachRunUsage(diagnostics, meter);
+  return { ...answer, contextDiagnostics: await attachSubAgentTraces(withUsage, request) };
 }

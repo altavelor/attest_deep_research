@@ -1,6 +1,6 @@
 import type { ChatPageCaches } from "@application/ports/pageCache";
 import { TokenUsageMeter } from "./TokenUsageMeter";
-import { attachRunUsage, attachSubAgentTraces } from "./runDiagnostics";
+import { withRunDiagnostics } from "./runDiagnostics";
 import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCompaction";
 import { SearchProvider } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
@@ -402,16 +402,4 @@ export class ResearchService implements ConversationEngine {
       now: this.now,
     });
   }
-}
-
-/** Adds the run's token usage, its usage per stage and the sub-agent traces to the diagnostics of an answer. */
-async function withRunDiagnostics(
-  answer: ResearchAnswer,
-  meter: TokenUsageMeter,
-  request: ResearchRequest,
-): Promise<ResearchAnswer> {
-  const diagnostics = answer.contextDiagnostics;
-  if (!diagnostics) return answer;
-  const withUsage = attachRunUsage(diagnostics, meter);
-  return { ...answer, contextDiagnostics: await attachSubAgentTraces(withUsage, request) };
 }

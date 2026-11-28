@@ -14,14 +14,24 @@ import {
   parseResearchScope,
 } from "@core/research/deepResearch";
 import { optionalCount, runUsage, text } from "./sessionTraceFields";
+import {
+  MAX_TRACE_RUNS,
+  MAX_TRACE_SESSIONS,
+  MAX_TRACE_STEPS,
+  MAX_TRACE_TOTAL_STEPS,
+  TRACE_ARGS_CHARS,
+  TRACE_LABEL_CHARS,
+} from "@core/diagnosticsTrace";
 import { ownRecords, sessionDescription, type SubAgentInspectionInputs } from "./inspectionView";
 
-export const MAX_TRACE_SESSIONS = 12;
-export const MAX_TRACE_RUNS = 6;
-export const MAX_TRACE_STEPS = 80;
-export const MAX_TRACE_TOTAL_STEPS = 1500;
-export const TRACE_ARGS_CHARS = 160;
-export const TRACE_LABEL_CHARS = 120;
+export {
+  MAX_TRACE_RUNS,
+  MAX_TRACE_SESSIONS,
+  MAX_TRACE_STEPS,
+  MAX_TRACE_TOTAL_STEPS,
+  TRACE_ARGS_CHARS,
+  TRACE_LABEL_CHARS,
+};
 
 type Row = Record<string, unknown>;
 type Redact = (text: string) => string;
