@@ -192,6 +192,22 @@ describe("attention items", () => {
     expect(items).toEqual([]);
   });
 
+  it("points branch items at the branch table and the other research items at the research card", () => {
+    const items = attentionItems(
+      withResearch({
+        terminalReason: "stopped",
+        omittedWorks: 2,
+        works: [work({ state: "failed" })],
+      }),
+    );
+
+    expect(items.map((item) => [item.code, item.anchor])).toEqual([
+      ["research-terminal", "dr-deep-research"],
+      ["branch-failed", "dr-branches"],
+      ["works-omitted", "dr-branches"],
+    ]);
+  });
+
   it("reports a budget closed by the user as info", () => {
     const [item] = attentionItems(
       withResearch({ budget: { closedReason: "user", closedDimension: null } }),
