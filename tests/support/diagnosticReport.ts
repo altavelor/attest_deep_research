@@ -1,4 +1,9 @@
-import { ContextDiagnostics } from "@core/diagnostics";
+import {
+  ContextDiagnostics,
+  DeepResearchChildRunDiagnostic,
+  DeepResearchDiagnostics,
+  DeepResearchWorkDiagnostic,
+} from "@core/diagnostics";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
 
@@ -107,4 +112,67 @@ export function reportWithEverySection(text: string): DiagnosticReportV3 {
     cycleDecisions: [],
   };
   return report;
+}
+
+export function researchRun(
+  overrides: Partial<DeepResearchChildRunDiagnostic> = {},
+): DeepResearchChildRunDiagnostic {
+  return {
+    attempt: 1,
+    path: "sub-agent",
+    rounds: 1,
+    searches: 1,
+    evidenceItems: 1,
+    allocatedRounds: 3,
+    allocatedSearches: 3,
+    ...overrides,
+  };
+}
+
+export function researchWork(
+  overrides: Partial<DeepResearchWorkDiagnostic> = {},
+): DeepResearchWorkDiagnostic {
+  return {
+    workId: "w-1",
+    kind: "gather",
+    branchId: "b-1",
+    runner: "main",
+    state: "completed",
+    terminalReason: null,
+    attempts: 1,
+    findingChars: 10,
+    citationTokens: 1,
+    partial: false,
+    runs: [],
+    ...overrides,
+  };
+}
+
+export function researchDiagnostics(
+  overrides: Partial<DeepResearchDiagnostics> = {},
+): DeepResearchDiagnostics {
+  return {
+    researchId: "r-1",
+    turnKind: "continue",
+    phaseBefore: null,
+    phaseAfter: null,
+    terminalReason: null,
+    stopReason: null,
+    plan: null,
+    budget: null,
+    works: [],
+    omittedWorks: 0,
+    hypotheses: [],
+    cycleDecisions: [],
+    ...overrides,
+  };
+}
+
+/** Builds the report of a Deep Research run from the given research block fields. */
+export function researchReport(
+  overrides: Partial<DeepResearchDiagnostics> = {},
+): DiagnosticReportV3 {
+  return buildDiagnosticReportV3(
+    minimalDiagnostics({ deepResearch: researchDiagnostics(overrides) }),
+  );
 }
