@@ -7,6 +7,7 @@ import type {
   BranchUsage,
   ResearchWork,
 } from "@core/research/deepResearch";
+import type { RetrievedChunk } from "@core/model";
 import type { ResearchEvidenceSnapshot } from "@application/sources";
 
 export const RESEARCH_BRANCH_MAX_RESULT_CHARS = 120_000;
@@ -64,13 +65,38 @@ export function openedDocuments(snapshot: ResearchEvidenceSnapshot): number {
   ).length;
 }
 
-function unreadWebChunks(snapshot: ResearchEvidenceSnapshot) {
-  const opened = new Set(
+function openedEvidenceIds(snapshot: ResearchEvidenceSnapshot): Set<string> {
+  return new Set(
     snapshot.provenance
       .filter((entry) => entry.calls.some((call) => isDocumentReadTool(call.tool)))
       .map((entry) => entry.evidenceId),
   );
+}
+
+function unreadWebChunks(snapshot: ResearchEvidenceSnapshot) {
+  const opened = openedEvidenceIds(snapshot);
   return snapshot.evidence.filter((chunk) => chunk.source.kind === "web" && !opened.has(chunk.id));
+}
+
+/**
+ * Counts the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
+ * whose address the branch never opened.
+ */
+export function countCitedUnreadWebPages(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+): number {
+  const opened = openedEvidenceIds(snapshot);
+  const openedUrls = new Set(
+    snapshot.evidence.flatMap((chunk) =>
+      chunk.source.kind === "web" && opened.has(chunk.id) ? [chunk.source.url] : [],
+    ),
+  );
+  return new Set(
+    citedChunks
+      .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
+      .map((chunk) => chunk.id),
+  ).size;
 }
 
 /** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */

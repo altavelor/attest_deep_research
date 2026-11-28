@@ -27,7 +27,7 @@ import {
   openedDocuments,
   unreadWebSources,
   type BranchRunner,
-  countCitedUnreadWebSources,
+  countCitedUnreadWebPages,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -130,13 +130,15 @@ export class MainBranchRunner implements BranchRunner {
     const bounded = boundFindingText(registered.answer);
     const cited = citationIdsFromText(bounded);
     const unread = unreadWebSources(result.snapshot, cited);
+    const citedChunks = (registered.evidence ?? []).filter((chunk) => cited.has(chunk.id));
     return {
       text: bounded,
-      citationTokens: [...new Set((registered.evidence ?? []).map((chunk) => chunk.id))]
-        .filter((id) => cited.has(id))
-        .slice(0, MAX_FINDING_CITATION_TOKENS),
+      citationTokens: [...new Set(citedChunks.map((chunk) => chunk.id))].slice(
+        0,
+        MAX_FINDING_CITATION_TOKENS,
+      ),
       partial: telemetry?.failureReason !== undefined,
-      citedUnreadSources: countCitedUnreadWebSources(result.snapshot, cited),
+      citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
     };
   }
