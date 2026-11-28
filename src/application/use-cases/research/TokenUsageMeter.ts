@@ -14,31 +14,67 @@ export interface TokenUsage {
 
 export interface StageTokenUsage extends TokenUsage {
   stage: string;
+  requests: number;
+  limitedRequests: number;
+  startedAt: string;
+  endedAt: string;
+}
+
+interface StageRecord {
+  startedAt: Date;
+  endedAt: Date;
+  requests: number;
+  limitedRequests: number;
 }
 
 const FIRST_STAGE = "gathering";
+const MAX_STAGE_ENTRIES = 12;
 
 /**
  * Counts the input and output tokens the model providers of one answer report, in total and per
- * stage of the answer. Wrapped providers add the usage their streams or rounds report; counts that
- * are not non-negative safe integers are ignored.
+ * stage of the answer, with the requests each stage made and the times it ran. Wrapped providers add
+ * the usage their streams or rounds report and count every call as one request; counts that are not
+ * non-negative safe integers are ignored.
  */
 export class TokenUsageMeter {
   private usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
   private reported = false;
+  private requests = 0;
+  private limitedRequests = 0;
   private stage = FIRST_STAGE;
   private stages = new Map<string, TokenUsage>();
+  private records = new Map<string, StageRecord>();
+
+  constructor(private readonly now: () => Date = () => new Date()) {
+    this.reset();
+  }
 
   reset(): void {
     this.usage = { inputTokens: 0, outputTokens: 0 };
     this.reported = false;
+    this.requests = 0;
+    this.limitedRequests = 0;
     this.stage = FIRST_STAGE;
     this.stages = new Map();
+    this.records = new Map([[FIRST_STAGE, newRecord(this.now())]]);
   }
 
-  /** Charges later usage to the named stage. */
+  /** Charges later usage and requests to the named stage and closes the stage being left. */
   enter(stage: string): void {
+    const at = this.now();
+    this.records.get(this.stage)!.endedAt = at;
+    if (!this.records.has(stage)) this.records.set(stage, newRecord(at));
     this.stage = stage;
+  }
+
+  /** Counts one model call in the current stage and in the run, whether or not it reported usage. */
+  noteRequest(limited: boolean): void {
+    const record = this.records.get(this.stage)!;
+    record.requests += 1;
+    this.requests += 1;
+    if (!limited) return;
+    record.limitedRequests += 1;
+    this.limitedRequests += 1;
   }
 
   add(usage: { inputTokens?: unknown; outputTokens?: unknown } | null | undefined): void {
@@ -52,9 +88,23 @@ export class TokenUsageMeter {
     this.stages.set(this.stage, sum(stage, input, output));
   }
 
-  /** Returns the counted usage of each stage that reported any, in the order the stages began. */
+  /**
+   * Returns the counted usage, requests and times of each stage that reported usage, in the order
+   * the stages first reported, at most twelve; the current stage ends now.
+   */
   byStage(): StageTokenUsage[] {
-    return [...this.stages].map(([stage, usage]) => ({ stage, ...usage }));
+    const closedAt = this.now();
+    return [...this.stages].slice(0, MAX_STAGE_ENTRIES).map(([stage, usage]) => {
+      const record = this.records.get(stage)!;
+      return {
+        stage,
+        ...usage,
+        requests: record.requests,
+        limitedRequests: record.limitedRequests,
+        startedAt: record.startedAt.toISOString(),
+        endedAt: (stage === this.stage ? closedAt : record.endedAt).toISOString(),
+      };
+    });
   }
 
   /** Returns the counted usage, or null when no provider reported any. */
@@ -62,14 +112,28 @@ export class TokenUsageMeter {
     return this.reported ? { ...this.usage } : null;
   }
 
+  /** Returns the model calls of the run and how many of them stopped at the output limit. */
+  requestTotals(): { requests: number; limitedRequests: number } {
+    return { requests: this.requests, limitedRequests: this.limitedRequests };
+  }
+
   chatModel(provider: ChatModelProvider): ChatModelProvider {
     const add = (usage: TokenUsage): void => this.add(usage);
+    const noteRequest = (limited: boolean): void => this.noteRequest(limited);
     return {
       listModels: () => provider.listModels(),
       async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
-        for await (const chunk of provider.streamChat(request)) {
-          for (const event of chunk.events ?? []) if (event.type === "usage") add(event);
-          yield chunk;
+        let limited = false;
+        try {
+          for await (const chunk of provider.streamChat(request)) {
+            for (const event of chunk.events ?? []) {
+              if (event.type === "usage") add(event);
+              if (event.type === "complete" && event.stopReason === "length") limited = true;
+            }
+            yield chunk;
+          }
+        } finally {
+          noteRequest(limited);
         }
       },
     };
@@ -79,12 +143,22 @@ export class TokenUsageMeter {
     return {
       listModels: () => provider.listModels(),
       runRound: async (request: ModelRoundRequest): Promise<ModelRoundResult> => {
-        const result = await provider.runRound(request);
-        this.add(result.usage);
-        return result;
+        let limited = false;
+        try {
+          const result = await provider.runRound(request);
+          this.add(result.usage);
+          limited = result.stopReason === "length";
+          return result;
+        } finally {
+          this.noteRequest(limited);
+        }
       },
     };
   }
+}
+
+function newRecord(startedAt: Date): StageRecord {
+  return { startedAt, endedAt: startedAt, requests: 0, limitedRequests: 0 };
 }
 
 function sum(usage: TokenUsage, input: number | null, output: number | null): TokenUsage {

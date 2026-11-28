@@ -1,5 +1,8 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
+import type { RunUsageDiagnostics } from "./diagnosticsRun";
+
+export type { RunUsageDiagnostics } from "./diagnosticsRun";
 
 export type ContextMode = "include" | "filter";
 
@@ -157,6 +160,7 @@ export interface ContextDiagnostics {
   delivery?: DeliveryDiagnostics;
   answer?: AnswerDiagnostics;
   deepResearch?: DeepResearchDiagnostics;
+  usage?: RunUsageDiagnostics;
 }
 
 export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel";
@@ -167,6 +171,7 @@ export interface DeepResearchBranchDiagnostic {
   sourceScope: string;
   enabled: boolean;
   priority: string;
+  dependsOn?: string[];
 }
 
 export interface DeepResearchChildRunDiagnostic {
@@ -181,6 +186,10 @@ export interface DeepResearchChildRunDiagnostic {
   childOutcome?: string;
   childEvidence?: number;
   error?: string;
+  startedAt?: string;
+  endedAt?: string;
+  sessionId?: string;
+  runId?: string;
 }
 
 export interface DeepResearchWorkDiagnostic {
@@ -205,7 +214,15 @@ export interface DeepResearchDiagnostics {
   terminalReason: string | null;
   stopReason: string | null;
   summaryFailure?: string | null;
-  tokensByStage?: Array<{ stage: string; inputTokens: number; outputTokens: number }>;
+  tokensByStage?: Array<{
+    stage: string;
+    inputTokens: number;
+    outputTokens: number;
+    requests?: number;
+    limitedRequests?: number;
+    startedAt?: string;
+    endedAt?: string;
+  }>;
   plan: {
     revision: number;
     preset: string;

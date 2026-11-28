@@ -239,6 +239,12 @@ describe("ResearchService", () => {
       { type: "usage", inputTokens: 12, outputTokens: 1 },
     ]);
     expect(completion.answer.contextDiagnostics?.executionStrategy).toBe("instant");
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 12,
+      outputTokens: 1,
+      requests: 1,
+      limitedRequests: 0,
+    });
     expect(completion.answer.contextDiagnostics?.thinking).toBeUndefined();
     expect(completion.answer.contextDiagnostics?.answer).toMatchObject({
       citations: { verificationRan: true, occurrences: 0 },
@@ -283,6 +289,7 @@ describe("ResearchService", () => {
     const completion = events.at(-1);
     if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
     expect(events.some((event) => event.type === "usage")).toBe(false);
+    expect(completion.answer.contextDiagnostics?.usage).toBeUndefined();
 
     expect(completion.answer).toMatchObject({
       answer: "Evidence [local-source-1], unknown , web .",

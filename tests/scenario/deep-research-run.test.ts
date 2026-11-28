@@ -138,6 +138,10 @@ describe("deep research run", () => {
       stage: "writing",
       inputTokens: 40,
       outputTokens: 9,
+      requests: 1,
+      limitedRequests: 0,
+      startedAt: expect.any(String),
+      endedAt: expect.any(String),
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
   });

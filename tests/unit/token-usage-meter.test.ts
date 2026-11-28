@@ -1,8 +1,71 @@
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
+import type { ChatResponseChunk, ModelRoundResult } from "@core/agent";
+import { collectAsync } from "../support/async";
+
+type StopReason = ModelRoundResult["stopReason"];
+
+const FIXED = new Date("2026-01-01T00:00:00.000Z");
+const USAGE = { inputTokens: 3, outputTokens: 1, reasoningTokens: 0, cachedInputTokens: 0 };
+
+function steppedClock(): { now: () => Date; at: (seconds: number) => void } {
+  let seconds = 0;
+  return {
+    now: () => new Date(FIXED.getTime() + seconds * 1000),
+    at: (value) => {
+      seconds = value;
+    },
+  };
+}
+
+function iso(seconds: number): string {
+  return new Date(FIXED.getTime() + seconds * 1000).toISOString();
+}
+
+function stream(...stops: StopReason[]): ChatResponseChunk[] {
+  return [
+    {
+      content: "x",
+      isComplete: false,
+      events: [
+        { type: "usage", ...USAGE },
+        { type: "usage", ...USAGE },
+      ],
+    },
+    {
+      content: "",
+      isComplete: true,
+      events: stops.map((stopReason) => ({ type: "complete" as const, stopReason })),
+    },
+  ];
+}
+
+function chatModelOf(...streams: Array<ChatResponseChunk[] | Error>) {
+  const calls = [...streams];
+  return {
+    listModels: async () => [],
+    async *streamChat() {
+      const next = calls.shift()!;
+      if (next instanceof Error) throw next;
+      yield* next;
+    },
+  };
+}
+
+function roundsOf(...results: Array<Partial<ModelRoundResult> | Error>) {
+  const calls = [...results];
+  return {
+    listModels: async () => [],
+    runRound: async (): Promise<ModelRoundResult> => {
+      const next = calls.shift()!;
+      if (next instanceof Error) throw next;
+      return { items: [], stopReason: "complete", ...next };
+    },
+  };
+}
 
 describe("token usage meter", () => {
   it("adds the usage of model rounds per stage and ignores counts that are not token counts", async () => {
-    const meter = new TokenUsageMeter();
+    const meter = new TokenUsageMeter(() => FIXED);
     const usages = [
       { inputTokens: 30, outputTokens: 5, reasoningTokens: 0, cachedInputTokens: 0 },
       { inputTokens: -1, outputTokens: 2.5, reasoningTokens: 0, cachedInputTokens: 0 },
@@ -19,11 +82,103 @@ describe("token usage meter", () => {
     expect(meter.total()).toEqual({ inputTokens: 31, outputTokens: 5 });
     meter.enter("writing");
     meter.add({ outputTokens: 7 });
+    const times = { startedAt: FIXED.toISOString(), endedAt: FIXED.toISOString() };
     expect(meter.byStage()).toEqual([
-      { stage: "gathering", inputTokens: 31, outputTokens: 5 },
-      { stage: "writing", inputTokens: 0, outputTokens: 7 },
+      {
+        stage: "gathering",
+        inputTokens: 31,
+        outputTokens: 5,
+        requests: 3,
+        limitedRequests: 0,
+        ...times,
+      },
+      {
+        stage: "writing",
+        inputTokens: 0,
+        outputTokens: 7,
+        requests: 0,
+        limitedRequests: 0,
+        ...times,
+      },
     ]);
     meter.reset();
     expect(meter.byStage()).toEqual([]);
+  });
+
+  it("counts one request per stream, limited only when a complete event stopped at the length limit", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const chat = meter.chatModel(
+      chatModelOf(
+        stream("length"),
+        stream("error"),
+        stream("tool_calls"),
+        stream("complete", "length"),
+      ),
+    );
+    for (let call = 0; call < 4; call += 1) {
+      await collectAsync(chat.streamChat({ model: "m", messages: [] }));
+    }
+    meter.add({ inputTokens: 1 });
+    expect(meter.requestTotals()).toEqual({ requests: 4, limitedRequests: 2 });
+    expect(meter.byStage()[0]).toMatchObject({ requests: 4, limitedRequests: 2 });
+    meter.reset();
+    expect(meter.requestTotals()).toEqual({ requests: 0, limitedRequests: 0 });
+  });
+
+  it("counts a round as limited when it stopped at the length limit, with or without usage", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const rounds = meter.roundProvider(
+      roundsOf({ stopReason: "length", usage: USAGE }, { stopReason: "error" }, {}),
+    );
+    for (let call = 0; call < 3; call += 1) await rounds.runRound({ model: "m", messages: [] });
+    expect(meter.requestTotals()).toEqual({ requests: 3, limitedRequests: 1 });
+    expect(meter.byStage()[0]).toMatchObject({ requests: 3, limitedRequests: 1 });
+  });
+
+  it("counts a call that fails or is abandoned as a request and keeps the failure", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const chat = meter.chatModel(chatModelOf(new Error("stream failed"), stream("complete")));
+    await expect(collectAsync(chat.streamChat({ model: "m", messages: [] }))).rejects.toThrow(
+      "stream failed",
+    );
+    for await (const _chunk of chat.streamChat({ model: "m", messages: [] })) break;
+    const rounds = meter.roundProvider(roundsOf(new Error("round failed")));
+    await expect(rounds.runRound({ model: "m", messages: [] })).rejects.toThrow("round failed");
+    expect(meter.requestTotals()).toEqual({ requests: 3, limitedRequests: 0 });
+  });
+
+  it("chains stage times through the clock, keeping the first start of a re-entered stage", () => {
+    const clock = steppedClock();
+    const meter = new TokenUsageMeter(clock.now);
+    meter.add({ inputTokens: 1 });
+    clock.at(10);
+    meter.enter("writing");
+    meter.add({ inputTokens: 1 });
+    clock.at(20);
+    meter.enter("quiet");
+    clock.at(30);
+    meter.enter("gathering");
+    meter.add({ inputTokens: 1 });
+    clock.at(40);
+    meter.enter("writing");
+    clock.at(50);
+
+    expect(
+      meter.byStage().map(({ stage, startedAt, endedAt }) => [stage, startedAt, endedAt]),
+    ).toEqual([
+      ["gathering", iso(0), iso(40)],
+      ["writing", iso(10), iso(50)],
+    ]);
+  });
+
+  it("lists at most twelve stages", () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    for (let stage = 0; stage < 13; stage += 1) {
+      meter.enter(`stage-${stage}`);
+      meter.add({ inputTokens: 1 });
+    }
+    const stages = meter.byStage().map((entry) => entry.stage);
+    expect(stages).toHaveLength(12);
+    expect(stages.at(-1)).toBe("stage-11");
   });
 });

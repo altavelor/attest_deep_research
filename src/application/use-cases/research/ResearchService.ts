@@ -1,5 +1,6 @@
 import type { ChatPageCaches } from "@application/ports/pageCache";
-import { TokenUsageMeter, type StageTokenUsage } from "./TokenUsageMeter";
+import { TokenUsageMeter } from "./TokenUsageMeter";
+import { attachRunUsage } from "./runDiagnostics";
 import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCompaction";
 import { SearchProvider } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
@@ -131,9 +132,10 @@ export class ResearchService implements ConversationEngine {
   >;
   private readonly now: () => Date;
 
-  private readonly usage = new TokenUsageMeter();
+  private readonly usage: TokenUsageMeter;
 
   constructor(unmetered: ResearchServiceOptions) {
+    this.usage = new TokenUsageMeter(unmetered.now);
     const options: ResearchServiceOptions = {
       ...unmetered,
       chatModel: this.usage.chatModel(unmetered.chatModel),
@@ -263,7 +265,8 @@ export class ResearchService implements ConversationEngine {
 
   /**
    * Answers one request in its research mode and reports the tokens its model calls used, child
-   * runs included, just before the final answer, whose deep research diagnostics get them per stage.
+   * runs included, just before the final answer, whose diagnostics get the run total and, for
+   * deep research, the usage per stage.
    */
   async *answer(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     this.usage.reset();
@@ -274,7 +277,7 @@ export class ResearchService implements ConversationEngine {
       }
       const usage = this.usage.total();
       if (usage) yield { type: "usage", ...usage };
-      yield { ...event, answer: withStageUsage(event.answer, this.usage.byStage()) };
+      yield { ...event, answer: withRunUsage(event.answer, this.usage) };
     }
   }
 
@@ -401,15 +404,9 @@ export class ResearchService implements ConversationEngine {
   }
 }
 
-/** Adds the token usage per stage to the deep research diagnostics of an answer that has them. */
-function withStageUsage(answer: ResearchAnswer, stages: StageTokenUsage[]): ResearchAnswer {
+/** Adds the run's token usage, and for Deep Research its usage per stage, to the diagnostics of an answer. */
+function withRunUsage(answer: ResearchAnswer, meter: TokenUsageMeter): ResearchAnswer {
   const diagnostics = answer.contextDiagnostics;
-  if (!diagnostics?.deepResearch || stages.length === 0) return answer;
-  return {
-    ...answer,
-    contextDiagnostics: {
-      ...diagnostics,
-      deepResearch: { ...diagnostics.deepResearch, tokensByStage: stages },
-    },
-  };
+  if (!diagnostics) return answer;
+  return { ...answer, contextDiagnostics: attachRunUsage(diagnostics, meter) };
 }
