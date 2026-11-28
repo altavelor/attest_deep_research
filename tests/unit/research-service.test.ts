@@ -335,7 +335,12 @@ describe("ResearchService", () => {
     const completion = events.at(-1);
     if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
     expect(events.some((event) => event.type === "usage")).toBe(false);
-    expect(completion.answer.contextDiagnostics?.usage).toBeUndefined();
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      requests: 1,
+      limitedRequests: 0,
+    });
 
     expect(completion.answer).toMatchObject({
       answer: "Evidence [local-source-1], unknown , web .",

@@ -1,4 +1,8 @@
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
+import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
+import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
+import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { minimalDiagnostics } from "../support/diagnosticReport";
 import type { ChatResponseChunk, ModelRoundResult } from "@core/agent";
 import { collectAsync } from "../support/async";
 
@@ -134,6 +138,26 @@ describe("token usage meter", () => {
     for (let call = 0; call < 3; call += 1) await rounds.runRound({ model: "m", messages: [] });
     expect(meter.requestTotals()).toEqual({ requests: 3, limitedRequests: 1 });
     expect(meter.byStage()[0]).toMatchObject({ requests: 3, limitedRequests: 1 });
+  });
+
+  it("keeps the request counts of a run whose providers reported no tokens and raises the output-limit item from them", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const rounds = meter.roundProvider(roundsOf({ stopReason: "length" }));
+    await rounds.runRound({ model: "m", messages: [] });
+    const untouched = minimalDiagnostics();
+
+    const attached = attachRunUsage(untouched, meter);
+
+    expect(attached.usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      requests: 1,
+      limitedRequests: 1,
+    });
+    expect(attachRunUsage(untouched, new TokenUsageMeter(() => FIXED))).toBe(untouched);
+    expect(
+      attentionItems(buildDiagnosticReportV3(attached)).map((item) => [item.code, item.detail]),
+    ).toContainEqual(["output-limited", "1 of 1 requests."]);
   });
 
   it("counts a call that fails or is abandoned as a request and keeps the failure", async () => {
