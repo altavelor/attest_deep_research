@@ -235,16 +235,17 @@ describe("attention items", () => {
         "w",
       ],
       hypotheses: { status: "inconclusive" },
-      cycleDecisions: { decision: "exhausted" },
+      cycleDecisions: [{ decision: "exhausted", reason: ["r"] }, null],
     });
 
     expect(attentionItems(hostile).map((item) => [item.code, item.detail])).toEqual([
       ["branch-failed", "w-1"],
       ["attempt-error", "boom"],
+      ["cycles-exhausted", ""],
     ]);
     expect(headerMetrics(hostile).map((metric) => [metric.label, metric.value])).toEqual([
       ["Errors", "1"],
-      ["Warnings", "1"],
+      ["Warnings", "2"],
       ["Branches", "0 / 1"],
       ["Sessions", "1"],
       ["Searches", "3"],

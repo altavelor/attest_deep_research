@@ -19,7 +19,13 @@ export function headerNode(report: DiagnosticReportV3): ElementNode {
       "header",
       "dr-header",
       el("p", "dr-eyebrow", `Attest diagnostic report · v${report.schemaVersion}`),
-      el("p", "dr-question", report.question || "(no question recorded)"),
+      el(
+        "p",
+        "dr-question",
+        typeof report.question === "string" && report.question
+          ? report.question
+          : "(no question recorded)",
+      ),
       el(
         "div",
         "dr-badges",

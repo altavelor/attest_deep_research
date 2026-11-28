@@ -68,7 +68,12 @@ function researchItems(research: DeepResearchDiagnostics | null | undefined): At
   budgetItem(research, add);
   const lastCycle = recordsOf(research.cycleDecisions).at(-1);
   if (lastCycle?.decision === "exhausted") {
-    add("warning", "cycles-exhausted", "Discovery cycles exhausted", String(lastCycle.reason));
+    add(
+      "warning",
+      "cycles-exhausted",
+      "Discovery cycles exhausted",
+      textOf(lastCycle.reason) ?? "",
+    );
   }
   const open = recordsOf(research.hypotheses).filter((item) => item.status === "inconclusive");
   if (open.length > 0) {

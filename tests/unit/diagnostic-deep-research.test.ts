@@ -39,9 +39,12 @@ describe("deep research plan card", () => {
         ...others,
       } as never);
 
-    expect(rowTexts(card([null, branch, 5]))).toEqual([
+    expect(
+      rowTexts(card([null, branch, 5, { branchId: "b-2", title: {}, sourceScope: "web" }])),
+    ).toEqual([
       ["Branch", "Title", "Scope", "Priority", "Enabled"],
       ["b-1", "T", "web", "high", "true"],
+      ["b-2", "—", "web", "—", "—"],
     ]);
     const without = card("x", { hypotheses: "x", cycleDecisions: [null] });
     expect(rowTexts(without)).toEqual([["Branch", "Title", "Scope", "Priority", "Enabled"]]);

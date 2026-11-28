@@ -10,8 +10,10 @@ function entriesOf<T>(value: unknown): T[] {
   return recordsOf(value) as unknown as T[];
 }
 
-function shown(value: string | number | null | undefined): string {
-  return String(value ?? "—");
+function shown(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : "—";
 }
 
 /** Draws the Deep Research card with every recorded text kept as plain text, or null without research data. */
@@ -44,11 +46,11 @@ function planNodes(research: Research): ReportNode[] {
     dataTable(
       ["Branch", "Title", "Scope", "Priority", "Enabled"],
       entriesOf<DeepResearchBranchDiagnostic>(research.plan.branches).map((branch) => [
-        branch.branchId,
-        branch.title,
-        branch.sourceScope,
-        String(branch.priority),
-        String(branch.enabled),
+        shown(branch.branchId),
+        shown(branch.title),
+        shown(branch.sourceScope),
+        shown(branch.priority),
+        shown(branch.enabled),
       ]),
     ),
   ];
