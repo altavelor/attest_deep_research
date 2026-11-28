@@ -30,6 +30,8 @@ export class DiagnosticReportModalController {
   }
 }
 
+const REPORT_FAILURE = "The diagnostic report could not be built for this saved run.";
+
 function tryBuildReport(diagnostics: ContextDiagnostics): DiagnosticReportV3 | null {
   try {
     return buildDiagnosticReportV3(diagnostics);
@@ -60,7 +62,7 @@ class DiagnosticReportModal extends Modal {
   onOpen(): void {
     this.modalEl.setAttr("dir", this.getDirection?.() ?? "ltr");
     const report = tryBuildReport(this.diagnostics);
-    const rawJson = JSON.stringify(report ?? this.diagnostics, null, 2);
+    const rawJson = JSON.stringify(report ?? { error: REPORT_FAILURE }, null, 2);
     this.modalEl.addClass("attest-chat__diagnostic-modal");
     this.setTitle("Diagnostic report");
     this.contentEl.empty();
@@ -120,7 +122,7 @@ class DiagnosticReportModal extends Modal {
     if (!readable) {
       readablePanel.empty();
       readablePanel.createEl("p", {
-        text: "The readable report could not be drawn for this saved run. Use Raw to read the data.",
+        text: "The readable report could not be drawn for this saved run.",
       });
       downloadButton.disabled = true;
     }

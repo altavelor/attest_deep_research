@@ -355,17 +355,12 @@ describe("diagnostic report modal", () => {
     controller.close();
   });
 
-  it("says to use Raw and disables the download when the report cannot be built", () => {
-    let reads = 0;
-    const diagnostics = minimalDiagnostics();
-    Object.defineProperty(diagnostics, "modelName", {
-      enumerable: true,
-      get() {
-        reads += 1;
-        if (reads === 1) throw new Error("hostile");
-        return "m";
-      },
-    });
+  it("shows no saved content, only a note, in Raw and keeps the download disabled when the report cannot be built", () => {
+    const secret = "sk-test-1234567890abcdefghij";
+    const diagnostics = minimalDiagnostics({
+      tools: secret,
+      question: `key ${secret}`,
+    } as never);
 
     const controller = open(diagnostics);
 
