@@ -398,14 +398,6 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     if (degradation && !diagnostics.warnings.includes(degradation)) {
       diagnostics.warnings.push(degradation);
     }
-    if (unverifiedCitations.length > 0) {
-      const warning =
-        `${unverifiedCitations.length} citation(s) share few words with the cited source text — ` +
-        "compare the claim with the source before relying on it.";
-      if (!diagnostics.warnings.includes(warning)) {
-        diagnostics.warnings.push(warning);
-      }
-    }
     const subAgentTelemetry = summarizeSubAgentTelemetry(result.diagnostics);
     diagnostics.thinking = {
       policyReason: policy.reason,
