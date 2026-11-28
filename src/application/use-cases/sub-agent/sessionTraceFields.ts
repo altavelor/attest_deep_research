@@ -1,4 +1,5 @@
 import type { SubAgentRunTrace } from "@core/diagnostics";
+import { MAX_TRACE_TOOL_COUNTS } from "@core/diagnosticsTrace";
 import { capRedactedText, type NormalizedUsage } from "@core/research";
 import { boundDiagnosticId } from "@core/research/deepResearch";
 
@@ -23,7 +24,9 @@ export function runUsage(usage: NormalizedUsage): SubAgentRunTrace["usage"] {
 function toolCounts(counts: Readonly<Record<string, number>>): Record<string, number> {
   const bounded: Record<string, number> = {};
   for (const [name, value] of Object.entries(counts)) {
-    if (isCount(value)) bounded[boundDiagnosticId(name)] = value;
+    if (!isCount(value)) continue;
+    if (Object.keys(bounded).length >= MAX_TRACE_TOOL_COUNTS) break;
+    bounded[boundDiagnosticId(name)] = value;
   }
   return bounded;
 }

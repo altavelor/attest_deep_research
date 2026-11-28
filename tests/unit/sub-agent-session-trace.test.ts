@@ -9,6 +9,7 @@ import {
   TRACE_LABEL_CHARS,
   buildSessionTraces,
 } from "@application/use-cases/sub-agent/sessionTrace";
+import { MAX_TRACE_TOOL_COUNTS } from "@core/diagnosticsTrace";
 import type { SubAgentObservationRecord } from "@core/research";
 import { AT } from "../support/subAgentSessions";
 import {
@@ -303,7 +304,11 @@ describe("buildSessionTraces", () => {
     expect(traces[0].omittedRuns).toBe(0);
   });
 
-  it("reports the run header with reported counts only and a safe terminal reason", () => {
+  it("reports the run header with reported counts only, at most twenty tool counts and a safe terminal reason", () => {
+    const tools = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, index) => [`tool_${index}`, 1]));
+    const surplusTools = tools(MAX_TRACE_TOOL_COUNTS);
+    const keptTools = tools(MAX_TRACE_TOOL_COUNTS - 1);
     const run = runSummary("r1", "s1", {
       attempt: 2,
       status: "failed",
@@ -313,7 +318,7 @@ describe("buildSessionTraces", () => {
         inputTokens: 100,
         outputTokens: -1,
         searchCalls: 3,
-        toolCounts: { search_web: 2, bad: -4 },
+        toolCounts: { search_web: 2, bad: -4, ...surplusTools },
         requestCount: 2,
         modelRounds: 1,
         toolCalls: 2,
@@ -333,7 +338,7 @@ describe("buildSessionTraces", () => {
       usage: {
         inputTokens: 100,
         searchCalls: 3,
-        toolCounts: { search_web: 2 },
+        toolCounts: { search_web: 2, ...keptTools },
         requestCount: 2,
         modelRounds: 1,
         toolCalls: 2,
