@@ -2,7 +2,12 @@ import { DeepResearchTurnRecorder } from "@application/use-cases/research/deep-r
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ResearchExecutionContext } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { deepResearchTurnDiagnostics } from "@core/research/deepResearch";
-import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
+import {
+  finishedReport,
+  gatheringResearch,
+  researchBranch,
+  researchPlan,
+} from "../support/deepResearch";
 
 describe("deep research turn diagnostics", () => {
   it("names the session a running work uses and no session for a finished work without a reference", () => {
@@ -35,6 +40,87 @@ describe("deep research turn diagnostics", () => {
       "sub-agent session-new",
       "sub-agent unknown",
     ]);
+  });
+
+  it("counts the unread sources of a stored finding and leaves the field out of a finding without the list", () => {
+    const start = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
+    const finding = { text: "F", citationTokens: [], partial: false };
+    const after = {
+      ...start,
+      executions: [
+        { ...start.executions[0]!, finding: { ...finding, unreadSources: ["a", "b", "c"] } },
+        { ...start.executions[1]!, finding },
+      ],
+    };
+
+    const works = deepResearchTurnDiagnostics({
+      turnKind: "continue",
+      before: start,
+      after,
+      runs: new Map(),
+    }).works;
+
+    expect(works[0]!.unreadSources).toBe(3);
+    expect(works[1]).not.toHaveProperty("unreadSources");
+  });
+
+  it("copies the report stats and the verification counts, reducing the uncovered objectives to their number and bounding the unquoted branches", () => {
+    const start = gatheringResearch(researchPlan([researchBranch(1)]));
+    const uncited = Array.from({ length: 11 }, (_, index) => ({
+      branchId: `b${index}`,
+      title: index === 0 ? "t".repeat(201) : `T${index}`,
+    }));
+    const report = {
+      ...finishedReport("md"),
+      stats: {
+        sourcesFound: 12,
+        sourcesCited: 5,
+        documentsOpened: 7,
+        removedCitations: 2,
+        uncitedBranches: uncited,
+      },
+      verification: {
+        supported: 4,
+        conflicted: 1,
+        unsupported: 2,
+        unresolved: 3,
+        uncoveredObjectives: ["one", "two"],
+        coveredObjectives: 6,
+      },
+    };
+    const diagnose = (state: typeof start) =>
+      deepResearchTurnDiagnostics({
+        turnKind: "start",
+        before: null,
+        after: state,
+        runs: new Map(),
+      }).quality;
+
+    expect(diagnose({ ...start, report })).toEqual({
+      report: {
+        sourcesFound: 12,
+        sourcesCited: 5,
+        documentsOpened: 7,
+        removedCitations: 2,
+        uncitedBranches: [
+          { branchId: "b0", title: `${"t".repeat(199)}…` },
+          ...uncited.slice(1, 10),
+        ],
+      },
+      verification: {
+        supported: 4,
+        conflicted: 1,
+        unsupported: 2,
+        unresolved: 3,
+        uncoveredObjectives: 2,
+        coveredObjectives: 6,
+      },
+    });
+    expect(diagnose({ ...start, report: finishedReport("md") })).toEqual({
+      report: null,
+      verification: null,
+    });
+    expect(diagnose(start)).toBeUndefined();
   });
 
   it("maps branch dependencies, at most ten of at most 64 characters each", () => {
@@ -106,5 +192,45 @@ describe("deep research turn diagnostics", () => {
     ]);
     expect(runs[0]).toMatchObject({ sessionId: `${"s".repeat(79)}…`, runId: "r".repeat(80) });
     expect(runs[1]).toMatchObject({ error: "boom", sessionId: `${"s".repeat(79)}…` });
+  });
+
+  it("records the fetches and the sources a runner reports for an attempt and leaves them out when it reports none", async () => {
+    const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
+    const recorder = new DeepResearchTurnRecorder(
+      { request: { question: "Q" }, question: "Q", searchMode: "none" } as ResearchExecutionContext,
+      { read: () => ({ status: "ready", active: null }), commit: async () => undefined } as never,
+      { name: "model", toolCapabilities: {} as never },
+      () => new Date(0),
+    );
+    const usage = [
+      { modelRounds: 2, searches: 3, evidenceItems: 4, fetches: 0, sources: 9 },
+      { modelRounds: 2, searches: 3, evidenceItems: 4 },
+    ];
+    for (const [index, execution] of state.executions.entries()) {
+      const runner: BranchRunner = {
+        path: "main",
+        run: async () => ({ text: "F", citationTokens: [], partial: false }),
+        usage: () => usage[index],
+      };
+      await recorder
+        .observeRunner(runner)
+        .run(
+          { ...execution, cycle: 0, kind: "gather", task: "t" },
+          { ...execution, attempt: 1, modelRounds: 1, searches: 1 },
+          new AbortController().signal,
+        );
+    }
+    await recorder
+      .observePort({
+        read: () => ({ status: "ready", active: null }) as never,
+        commit: async () => undefined,
+      })
+      .commit(state, null);
+
+    const runs = recorder.diagnostics().deepResearch!.works.map((work) => work.runs[0]!);
+
+    expect(runs[0]).toMatchObject({ fetches: 0, sources: 9 });
+    expect(runs[1]).not.toHaveProperty("fetches");
+    expect(runs[1]).not.toHaveProperty("sources");
   });
 });

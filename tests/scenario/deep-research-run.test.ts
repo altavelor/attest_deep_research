@@ -1,6 +1,7 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
 import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
 import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
@@ -150,6 +151,28 @@ describe("deep research run", () => {
       limitedRequests: 0,
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
+    const diagnostics = report.contextDiagnostics!;
+    expect(diagnostics.deepResearch?.quality).toEqual({
+      report: {
+        sourcesFound: 3,
+        sourcesCited: 1,
+        documentsOpened: 0,
+        removedCitations: 1,
+        uncitedBranches: [],
+      },
+      verification: null,
+    });
+    expect(diagnostics.answer?.citations).toMatchObject({
+      occurrences: 1,
+      sentenceCoverage: 25,
+      verificationRan: false,
+      uncitedPromptSourceIds: [],
+      unknownCitationIds: [],
+    });
+    const codes = buildDiagnosticReportV3(diagnostics).findings?.findings.map(
+      (finding) => finding.code,
+    );
+    expect(codes).not.toContain("unknown-citations");
   });
 
   it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {

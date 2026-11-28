@@ -1,10 +1,18 @@
 import type {
   DeepResearchChildRunDiagnostic,
   DeepResearchDiagnostics,
+  DeepResearchQuality,
   DeepResearchTurnKind,
   DeepResearchWorkDiagnostic,
 } from "@core/diagnostics";
-import type { BranchExecution, BudgetDimension, ResearchLimits, ResearchState } from "./types";
+import { MAX_QUALITY_UNCITED_BRANCHES } from "@core/diagnosticsQuality";
+import type {
+  BranchExecution,
+  BudgetDimension,
+  ResearchLimits,
+  ResearchReport,
+  ResearchState,
+} from "./types";
 import { budgetLimits } from "./budgetLimits";
 import { stopReasonOf } from "./report";
 import { ENGLISH_RESEARCH_LABELS } from "./reportLabels";
@@ -64,6 +72,7 @@ export function deepResearchTurnDiagnostics(
     terminalReason: optionalText(state?.terminalReason ?? null),
     stopReason: state?.budget ? stopReasonOf(state.budget, ENGLISH_RESEARCH_LABELS) : null,
     summaryFailure: optionalText(state?.report?.summaryFailure ?? null),
+    ...(state?.report ? { quality: qualityDiagnostics(state.report) } : {}),
     plan: plan && {
       revision: plan.revision,
       preset: plan.preset,
@@ -150,8 +159,42 @@ function workDiagnostic(
     attempts: execution.attempts,
     findingChars: execution.finding?.text.length ?? 0,
     citationTokens: execution.finding?.citationTokens.length ?? 0,
+    ...(execution.finding?.unreadSources
+      ? { unreadSources: execution.finding.unreadSources.length }
+      : {}),
     partial: execution.finding?.partial ?? false,
     runs: runs.slice(-MAX_DIAGNOSTIC_RUNS_PER_WORK),
+  };
+}
+
+function qualityDiagnostics({ stats, verification }: ResearchReport): DeepResearchQuality {
+  return {
+    report: stats
+      ? {
+          sourcesFound: stats.sourcesFound,
+          sourcesCited: stats.sourcesCited,
+          documentsOpened: stats.documentsOpened,
+          removedCitations: stats.removedCitations,
+          uncitedBranches: stats.uncitedBranches
+            .slice(0, MAX_QUALITY_UNCITED_BRANCHES)
+            .map((branch) => ({
+              branchId: boundDiagnosticText(branch.branchId),
+              title: boundDiagnosticText(branch.title),
+            })),
+        }
+      : null,
+    verification: verification
+      ? {
+          supported: verification.supported,
+          conflicted: verification.conflicted,
+          unsupported: verification.unsupported,
+          unresolved: verification.unresolved,
+          uncoveredObjectives: verification.uncoveredObjectives.length,
+          ...(verification.coveredObjectives === undefined
+            ? {}
+            : { coveredObjectives: verification.coveredObjectives }),
+        }
+      : null,
   };
 }
 

@@ -166,9 +166,35 @@ describe("report run data", () => {
         ],
       },
       works: [
-        { runs: [{ attempt: 1, startedAt: "t", endedAt: "u", sessionId: "s", runId: "r" }] },
-        { runs: [{ attempt: 2, startedAt: 3, endedAt: {}, sessionId: 4, runId: ["r"] }] },
-        { runs: null },
+        {
+          unreadSources: 2,
+          runs: [
+            {
+              attempt: 1,
+              startedAt: "t",
+              endedAt: "u",
+              sessionId: "s",
+              runId: "r",
+              fetches: 0,
+              sources: 5,
+            },
+          ],
+        },
+        {
+          unreadSources: "x",
+          runs: [
+            {
+              attempt: 2,
+              startedAt: 3,
+              endedAt: {},
+              sessionId: 4,
+              runId: ["r"],
+              fetches: "3",
+              sources: -1,
+            },
+          ],
+        },
+        { unreadSources: -1, runs: null },
       ],
     };
 
@@ -186,6 +212,53 @@ describe("report run data", () => {
       },
       works: [research.works[0], { runs: [{ attempt: 2 }] }, { runs: null }],
     });
+  });
+});
+
+describe("report quality data", () => {
+  const counts = { sourcesFound: 9, sourcesCited: 4, documentsOpened: 3, removedCitations: 1 };
+  const verification = { supported: 5, conflicted: 0, unsupported: 1, unresolved: 2 };
+  const quality = (value: unknown) =>
+    buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: { quality: value } as never }))
+      .deepResearch?.quality;
+
+  it("keeps each quality group only when it is an object of valid counts and bounds the uncited branch list", () => {
+    const long = "x".repeat(500);
+    const uncited = Array.from({ length: 12 }, (_, index) => ({
+      branchId: index === 0 ? long : `b${index}`,
+      title: index === 0 ? long : `T${index}`,
+    }));
+
+    expect(
+      quality({
+        report: { ...counts, uncitedBranches: [...uncited, null, { branchId: 3 }] },
+        verification: { ...verification, uncoveredObjectives: 2, coveredObjectives: 4 },
+      }),
+    ).toEqual({
+      report: {
+        ...counts,
+        uncitedBranches: [
+          { branchId: `${"x".repeat(199)}…`, title: `${"x".repeat(199)}…` },
+          ...uncited.slice(1, 10),
+        ],
+      },
+      verification: { ...verification, uncoveredObjectives: 2, coveredObjectives: 4 },
+    });
+    expect(
+      quality({
+        report: { ...counts, sourcesCited: -1 },
+        verification: { ...verification, uncoveredObjectives: 0, coveredObjectives: "4" },
+      }),
+    ).toEqual({
+      report: null,
+      verification: { ...verification, uncoveredObjectives: 0 },
+    });
+    expect(quality({ report: [], verification: "x" })).toEqual({
+      report: null,
+      verification: null,
+    });
+    expect(quality("x")).toBeUndefined();
+    expect(quality(undefined)).toBeUndefined();
   });
 });
 

@@ -1,9 +1,11 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
+import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
+export type { DeepResearchQuality } from "./diagnosticsQuality";
 export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
 
 export type ContextMode = "include" | "filter";
@@ -188,6 +190,8 @@ export interface DeepResearchChildRunDiagnostic {
   allocatedSearches: number;
   childOutcome?: string;
   childEvidence?: number;
+  fetches?: number;
+  sources?: number;
   error?: string;
   startedAt?: string;
   endedAt?: string;
@@ -205,6 +209,7 @@ export interface DeepResearchWorkDiagnostic {
   attempts: number;
   findingChars: number;
   citationTokens: number;
+  unreadSources?: number;
   partial: boolean;
   runs: DeepResearchChildRunDiagnostic[];
 }
@@ -217,6 +222,7 @@ export interface DeepResearchDiagnostics {
   terminalReason: string | null;
   stopReason: string | null;
   summaryFailure?: string | null;
+  quality?: DeepResearchQuality;
   tokensByStage?: Array<{
     stage: string;
     inputTokens: number;

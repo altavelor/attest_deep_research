@@ -1,4 +1,5 @@
 import type { DeepResearchDiagnostics, RunUsageDiagnostics } from "@core/diagnostics";
+import { qualityOf } from "./qualityData";
 
 type Check = (value: unknown) => boolean;
 
@@ -13,7 +14,15 @@ const STAGE_FIELDS = {
   endedAt: isText,
 };
 const BRANCH_FIELDS = { dependsOn: isTextList };
-const RUN_FIELDS = { startedAt: isText, endedAt: isText, sessionId: isText, runId: isText };
+const RUN_FIELDS = {
+  startedAt: isText,
+  endedAt: isText,
+  sessionId: isText,
+  runId: isText,
+  fetches: isCount,
+  sources: isCount,
+};
+const WORK_FIELDS = { unreadSources: isCount };
 
 /** Returns the run's token and request totals when all four counts are valid, else null. */
 export function runUsageOf(value: unknown): RunUsageDiagnostics | null {
@@ -33,7 +42,7 @@ export function withValidRunData(
   research: DeepResearchDiagnostics | undefined,
 ): DeepResearchDiagnostics | null {
   if (!research) return null;
-  return {
+  const valid: DeepResearchDiagnostics = {
     ...research,
     ...(Array.isArray(research.tokensByStage)
       ? { tokensByStage: research.tokensByStage.map((entry) => keepValid(entry, STAGE_FIELDS)) }
@@ -49,13 +58,20 @@ export function withValidRunData(
     ...(Array.isArray(research.works)
       ? {
           works: research.works.map((work) =>
-            isRecord(work) && Array.isArray(work.runs)
-              ? { ...work, runs: work.runs.map((run) => keepValid(run, RUN_FIELDS)) }
-              : work,
+            keepValid(
+              isRecord(work) && Array.isArray(work.runs)
+                ? { ...work, runs: work.runs.map((run) => keepValid(run, RUN_FIELDS)) }
+                : work,
+              WORK_FIELDS,
+            ),
           ),
         }
       : {}),
   };
+  const quality = qualityOf(research.quality);
+  if (quality) valid.quality = quality;
+  else delete valid.quality;
+  return valid;
 }
 
 function keepValid<T>(entry: T, checks: Record<string, Check>): T {
