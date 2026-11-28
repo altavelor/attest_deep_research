@@ -14,7 +14,7 @@ export function headerMetrics(report: DiagnosticReportV3): SummaryMetric[] {
   const durationMs = report.stats?.durationMs ?? 0;
   if (durationMs > 0) metrics.push({ label: "Duration", value: formatDuration(durationMs) });
   const tokens = totalTokens(report);
-  if (tokens) metrics.push(totalTokensMetric(tokens));
+  if (tokens) metrics.push(...totalTokensMetric(tokens));
   metrics.push(...severityMetrics(report));
   if (tokens) metrics.push(...cachedInputMetrics(tokens));
   metrics.push(...thinkingMetrics(report), ...deepResearchMetrics(report.deepResearch));
@@ -23,17 +23,30 @@ export function headerMetrics(report: DiagnosticReportV3): SummaryMetric[] {
   return metrics;
 }
 
-function totalTokensMetric(tokens: TotalTokens): SummaryMetric {
+function totalTokensMetric(tokens: TotalTokens): SummaryMetric[] {
   const parts = [tokens.inputTokens, tokens.outputTokens];
-  if (tokens.reasoningTokens !== undefined) parts.push(tokens.reasoningTokens);
-  return { label: "Total tokens", value: parts.map(formatCount).join(" / ") };
+  const mainLoop = tokens.source !== "reasoning";
+  if (tokens.reasoningTokens !== undefined && !mainLoop) parts.push(tokens.reasoningTokens);
+  const metrics = [{ label: "Total tokens", value: parts.map(formatCount).join(" / ") }];
+  if (tokens.reasoningTokens && mainLoop) {
+    metrics.push({
+      label: "Reasoning tokens (main loop)",
+      value: formatCount(tokens.reasoningTokens),
+    });
+  }
+  return metrics;
 }
 
 function cachedInputMetrics(tokens: TotalTokens): SummaryMetric[] {
   const cached = tokens.cachedInputTokens;
-  if (cached === undefined || tokens.inputTokens <= 0) return [];
-  const share = Math.round((cached / tokens.inputTokens) * 100);
-  return [{ label: "Cached input tokens", value: `${formatCount(cached)} (${share}%)` }];
+  const base = tokens.mainLoopInputTokens ?? tokens.inputTokens;
+  if (cached === undefined || base <= 0) return [];
+  const share = Math.round((cached / base) * 100);
+  const label =
+    tokens.mainLoopInputTokens === undefined
+      ? "Cached input tokens"
+      : "Cached input tokens (main loop)";
+  return [{ label, value: `${formatCount(cached)} (${share}%)` }];
 }
 
 function thinkingMetrics(report: DiagnosticReportV3): SummaryMetric[] {

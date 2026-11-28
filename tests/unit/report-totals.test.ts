@@ -20,15 +20,26 @@ describe("total tokens", () => {
     { stage: "gather", inputTokens: 200, outputTokens: 20 },
   ];
 
-  it("prefers the reasoning meter over the run usage and the stage meter and keeps its reasoning and cached figures", () => {
+  it("takes input and output from the run usage that counts child requests and keeps the main loop's reasoning and cached figures apart", () => {
+    expect(
+      totalTokens(report([50, 5, 7, 20], stages, { inputTokens: 400, outputTokens: 40 })),
+    ).toEqual({
+      inputTokens: 400,
+      outputTokens: 40,
+      reasoningTokens: 7,
+      cachedInputTokens: 20,
+      mainLoopInputTokens: 50,
+      source: "usage",
+    });
+  });
+
+  it("falls back to the reasoning meter with its own reasoning and cached figures when no usage was recorded", () => {
     for (const meter of [
       [1, 0, 0, 0],
       [0, 1, 0, 0],
       [0, 0, 1, 0],
     ] as const) {
-      expect(
-        totalTokens(report([...meter], stages, { inputTokens: 9, outputTokens: 9 }))?.source,
-      ).toBe("reasoning");
+      expect(totalTokens(report([...meter], stages))?.source).toBe("reasoning");
     }
     expect(totalTokens(report([50, 5, 7, 20], stages))).toEqual({
       inputTokens: 50,

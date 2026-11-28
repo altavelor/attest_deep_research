@@ -751,3 +751,22 @@ describe("web source selection rendering", () => {
     expect(buildRequestSection({} as ContextDiagnostics).webSourceSelection).toBeNull();
   });
 });
+
+describe("header token metrics with child requests", () => {
+  it("shows the run total of input and output tokens and marks reasoning and cached figures as the main loop's", () => {
+    const report = {
+      reasoning: {
+        tokens: { inputTokens: 100, outputTokens: 10, reasoningTokens: 7, cachedInputTokens: 50 },
+      },
+      usage: { inputTokens: 400, outputTokens: 40 },
+    } as unknown as DiagnosticReportV3;
+
+    const metrics = headerMetrics(report);
+
+    expect(metrics).toEqual([
+      { label: "Total tokens", value: "400 / 40" },
+      { label: "Reasoning tokens (main loop)", value: "7" },
+      { label: "Cached input tokens (main loop)", value: "50 (50%)" },
+    ]);
+  });
+});

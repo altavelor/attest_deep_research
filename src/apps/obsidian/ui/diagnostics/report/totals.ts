@@ -5,28 +5,39 @@ export interface TotalTokens {
   outputTokens: number;
   reasoningTokens?: number;
   cachedInputTokens?: number;
+  mainLoopInputTokens?: number;
   source: "reasoning" | "usage" | "stages";
 }
 
-/** Returns the run's token total from the reasoning meter, else the run usage meter, else the Deep Research stage meter, else null. */
+/**
+ * Returns the run's input and output total from the run usage meter, which also counts sub-agent
+ * and Deep Research stage requests, else from the reasoning meter, else from the stage meter, else
+ * null. Reasoning and cached tokens come from the reasoning meter and cover the main loop only.
+ */
 export function totalTokens(report: DiagnosticReportV3): TotalTokens | null {
   const tokens = report.reasoning?.tokens;
-  if (tokens) {
-    const inputTokens = tokenCount(tokens.inputTokens);
-    const outputTokens = tokenCount(tokens.outputTokens);
-    const reasoningTokens = tokenCount(tokens.reasoningTokens);
-    if (inputTokens + outputTokens + reasoningTokens > 0) {
-      return {
-        inputTokens,
-        outputTokens,
-        reasoningTokens,
-        cachedInputTokens: tokenCount(tokens.cachedInputTokens),
-        source: "reasoning",
-      };
-    }
-  }
+  const main = tokens && {
+    inputTokens: tokenCount(tokens.inputTokens),
+    outputTokens: tokenCount(tokens.outputTokens),
+    reasoningTokens: tokenCount(tokens.reasoningTokens),
+    cachedInputTokens: tokenCount(tokens.cachedInputTokens),
+  };
+  const mainRecorded = main && main.inputTokens + main.outputTokens + main.reasoningTokens > 0;
   const usage = sumOf(report.usage ? [report.usage] : []);
-  if (usage) return { ...usage, source: "usage" };
+  if (usage) {
+    return {
+      ...usage,
+      ...(mainRecorded
+        ? {
+            reasoningTokens: main.reasoningTokens,
+            cachedInputTokens: main.cachedInputTokens,
+            mainLoopInputTokens: main.inputTokens,
+          }
+        : {}),
+      source: "usage",
+    };
+  }
+  if (mainRecorded) return { ...main, source: "reasoning" };
   const stages = report.deepResearch?.tokensByStage;
   const summed = sumOf(Array.isArray(stages) ? stages : []);
   return summed && { ...summed, source: "stages" };
