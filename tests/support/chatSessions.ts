@@ -133,7 +133,15 @@ class FakeChildHost implements SubAgentHost {
       getSession: async () => null,
       subscribe: () => () => undefined,
       stopFromUser: async () => "stale",
-      traces: async () => [],
+      traces: async (parentRunId) => [
+        {
+          sessionId: `traced-${parentRunId}`,
+          description: "",
+          status: "ready",
+          runs: [],
+          omittedRuns: 0,
+        },
+      ],
     };
   }
 

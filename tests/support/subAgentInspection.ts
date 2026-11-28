@@ -5,8 +5,17 @@ import type {
 } from "@application/contracts/subAgentInspection";
 import type { SubAgentInspectionPort, SubAgentUserStopResult } from "@application/ports/subAgent";
 import type { SubAgentSessionTrace } from "@core/diagnostics";
-import type { SubAgentRunSummary, SubAgentWorkflowItem } from "@core/research";
-import { AT, sourcePolicy } from "./subAgentSessions";
+import type { SubAgentInspectionInputs } from "@application/use-cases/sub-agent/inspectionView";
+import type {
+  SubAgentImportRecord,
+  SubAgentObservationRecord,
+  SubAgentRunSummary,
+  SubAgentSessionRecord,
+  SubAgentSessionSummary,
+  SubAgentWorkflowItem,
+  ValidatedJsonValue,
+} from "@core/research";
+import { AT, readySubAgentRecord, sourcePolicy } from "./subAgentSessions";
 
 type Reply<T> = () => Promise<T>;
 
@@ -146,5 +155,145 @@ export function workItem(
     startedAt: AT,
     payloadState: "captured",
     ...overrides,
+  };
+}
+
+export function traceInputs(
+  records: SubAgentSessionRecord[],
+  observation: SubAgentObservationRecord[] = [],
+  options: {
+    imports?: SubAgentImportRecord[];
+    debug?: boolean;
+    redact?: (text: string) => string;
+  } = {},
+): SubAgentInspectionInputs {
+  return {
+    state: {
+      version: 1,
+      chatId: "chat-1",
+      revision: 1,
+      records,
+      creates: [],
+      submissions: [],
+      imports: options.imports ?? [],
+      pendingActions: [],
+      recoveryMarkers: [],
+      observation,
+    },
+    revision: 1,
+    debug: options.debug ?? false,
+    redact: options.redact ?? ((text) => text),
+    elapsed: () => 0,
+    liveRevision: () => 0,
+    parentLive: () => true,
+  };
+}
+
+export function traceSession(
+  sessionId: string,
+  runs: SubAgentRunSummary[],
+  overrides: Partial<SubAgentSessionSummary> = {},
+): SubAgentSessionRecord {
+  const record = readySubAgentRecord(sessionId);
+  return { session: { ...record.session, ...overrides }, runs };
+}
+
+function observationRow(
+  kind: SubAgentObservationRecord["kind"],
+  observationId: string,
+  runId: string,
+  payload: object | null,
+  sessionId: string,
+): SubAgentObservationRecord {
+  return {
+    kind,
+    observationId,
+    sessionId,
+    runId,
+    cited: false,
+    payload: payload as ValidatedJsonValue,
+  };
+}
+
+export function usageRow(
+  runId: string,
+  requestId: string,
+  usage: object,
+  sessionId = "s1",
+): SubAgentObservationRecord {
+  return observationRow(
+    "usage",
+    `usage:${runId}:${requestId}`,
+    runId,
+    { requestId, usage, final: false },
+    sessionId,
+  );
+}
+
+export function toolRow(
+  runId: string,
+  id: string,
+  sequence: number,
+  overrides: Partial<SubAgentWorkflowItem> = {},
+  sessionId = "s1",
+): SubAgentObservationRecord {
+  return observationRow(
+    "tool-end",
+    `tool:${runId}:${id}`,
+    runId,
+    { ...workItem(id, runId, sequence, { sessionId }), ...overrides },
+    sessionId,
+  );
+}
+
+export function phaseRow(
+  runId: string,
+  phase: string,
+  sessionId = "s1",
+): SubAgentObservationRecord {
+  return observationRow("phase", `phase:${runId}`, runId, { phase, occurredAt: AT }, sessionId);
+}
+
+export function evictedRow(
+  kind: "usage" | "tool-end" | "phase",
+  observationId: string,
+  runId: string,
+  sessionId = "s1",
+): SubAgentObservationRecord {
+  return {
+    ...observationRow(kind, observationId, runId, null, sessionId),
+    evicted: { reason: "chat size limit" },
+  };
+}
+
+export function importRow(
+  runId: string,
+  state: SubAgentImportRecord["state"],
+  aliasCount: number,
+  answerText: string,
+  sessionId = "s1",
+): SubAgentImportRecord {
+  return {
+    state,
+    importId: `import-${runId}-${state}`,
+    chatId: "chat-1",
+    sessionId,
+    runId,
+    evidenceDigest: "digest",
+    generation: 1,
+    evidence: [],
+    aliases: Array.from({ length: aliasCount }, (_, index) => ({
+      conversationEvidenceId: `e${index}`,
+      conversationSourceId: `src${index}`,
+      conversationRevisionId: `rev${index}`,
+      subAgentEvidenceId: `ev${index}`,
+      subAgentSessionId: sessionId,
+      subAgentRunId: runId,
+      collectedAt: AT,
+      attempt: 1,
+      incomplete: false,
+    })),
+    answerText,
+    createdAt: AT,
   };
 }

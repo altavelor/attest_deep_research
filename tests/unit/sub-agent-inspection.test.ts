@@ -18,6 +18,7 @@ import {
   launchChild,
   managerHarness,
   managerParts,
+  nextParentRun,
   readySubAgentRecord,
 } from "../support/subAgentSessions";
 import {
@@ -458,6 +459,22 @@ describe("sub-agent user stop", () => {
     expect((await failureOf(inspection.stopFromUser("session-foreign", null))).error.code).toBe(
       "not-authorized",
     );
+  });
+
+  it("traces the sessions of one parent run with their observed tool calls", async () => {
+    const harness = managerHarness();
+    const { session } = await launchChild(harness.delegator(), "alpha");
+    const { delegator } = nextParentRun(harness);
+    const later = await launchChild(delegator, "beta");
+    observe(harness, 0, { type: "tool-start", item: toolItem(harness, 0, "c1") });
+
+    const first = await harness.manager.inspection().traces("parent-1");
+    const second = await harness.manager.inspection().traces("parent-2");
+
+    expect(first.map((trace) => trace.sessionId)).toEqual([session.subAgentSessionId]);
+    expect(first[0].runs[0].steps).toMatchObject([{ kind: "tool", label: "Search c1" }]);
+    expect(second.map((trace) => trace.sessionId)).toEqual([later.session.subAgentSessionId]);
+    expect(await harness.manager.inspection().traces("parent-3")).toEqual([]);
   });
 
   it("archives running and importing sessions, leaves idle ones and keeps the fence when the archive save fails", async () => {

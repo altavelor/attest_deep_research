@@ -25,6 +25,7 @@ import { collectAsync, settle } from "../support/async";
 import { FakeChatModel, FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 import type { SearchProvider, SearchProviderResult } from "@application/ports/web";
 import { ChatModelProvider } from "@core/agent";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { MemoryContextFiles } from "../support/noteFakes";
 function usageEvent(inputTokens: number, cachedInputTokens: number) {
   return {
@@ -252,6 +253,47 @@ describe("ResearchService", () => {
     expect(completion.answer.contextDiagnostics?.capabilityProvenance).toEqual({ calls: "probe" });
     expect(chatModel.requests[0].tools).toBeUndefined();
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
+  });
+
+  it("attaches the sub-agent traces on completion and keeps the answer when the read fails", async () => {
+    const trace: SubAgentSessionTrace = {
+      sessionId: "s1",
+      description: "Task",
+      status: "ready",
+      runs: [],
+      omittedRuns: 0,
+    };
+    const answerWith = async (traceSessions: () => Promise<readonly SubAgentSessionTrace[]>) => {
+      const service = new ResearchService({
+        toolsetFactory: createResearchToolRegistry,
+        runToolLoop,
+        modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+        retriever: new FakeRetriever(emptyRetrieval()),
+        chatModel: new FakeChatModel([{ content: "Done.", isComplete: true }]),
+        chatModelName: "qwen",
+        now: fixedNow,
+      });
+      const events = await collectAsync(
+        service.answer({
+          question: "Delegate",
+          mode: "instant",
+          searchMode: "none",
+          includeContextDiagnostics: true,
+          subAgentParent: { ...fakeParentRun().parent, traceSessions },
+        }),
+      );
+      const completion = events.at(-1);
+      if (completion?.type !== "complete") throw new Error("The run did not complete.");
+      return completion.answer;
+    };
+
+    const traced = await answerWith(async () => [trace]);
+    const failed = await answerWith(() => Promise.reject(new Error("state unavailable")));
+
+    expect(traced.contextDiagnostics?.subAgentSessions).toEqual([trace]);
+    expect(failed.answer).toBe("Done.");
+    expect(failed.contextDiagnostics).toBeDefined();
+    expect(failed.contextDiagnostics).not.toHaveProperty("subAgentSessions");
   });
 
   it("records normalized, unknown and web-reference citation diagnostics for Instant", async () => {
