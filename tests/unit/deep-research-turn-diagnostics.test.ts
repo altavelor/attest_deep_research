@@ -42,7 +42,7 @@ describe("deep research turn diagnostics", () => {
     ]);
   });
 
-  it("counts the unread sources of a stored finding and leaves the field out of a finding without the list", () => {
+  it("counts the unread sources of a stored finding and records none for a finding without the list", () => {
     const start = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
     const finding = { text: "F", citationTokens: [], partial: false };
     const after = {
@@ -61,7 +61,7 @@ describe("deep research turn diagnostics", () => {
     }).works;
 
     expect(works[0]!.unreadSources).toBe(3);
-    expect(works[1]).not.toHaveProperty("unreadSources");
+    expect(works[1]!.unreadSources).toBe(0);
   });
 
   it("copies the report stats and the verification counts, reducing the uncovered objectives to their number and bounding the unquoted branches", () => {

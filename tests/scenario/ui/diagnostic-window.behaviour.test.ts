@@ -135,7 +135,7 @@ describe("diagnostic report window", () => {
     const report = qualityReport({
       works: [
         gatherWork("b-1", [{ fetches: 2 }], { citationTokens: 3, unreadSources: 2 }),
-        gatherWork("b-2", [{ fetches: 2 }], { citationTokens: 1 }),
+        gatherWork("b-2", [{ fetches: 2 }], { citationTokens: 1, unreadSources: 0 }),
       ],
       traces: [
         branchTrace("b-1", { admittedEvidence: 8, droppedEvidence: 3 }),
@@ -161,13 +161,13 @@ describe("diagnostic report window", () => {
       Array.from(row.children).map((cell) => cell.textContent),
     );
     expect(rows).toEqual([
-      ["b-1", "11", "8", "3", "2", "25%", "3", "2"],
-      ["b-2", "5", "5", "0", "2", "40%", "1", "—"],
-      ["Total", "16", "13", "3", "4", "31%", "4", "2"],
+      ["b-1", "11", "8", "3", "2", "33%", "3", "2"],
+      ["b-2", "5", "5", "0", "2", "100%", "1", "0"],
+      ["Total", "16", "13", "3", "4", "50%", "4", "2"],
     ]);
     expect(
       Array.from(quality.querySelectorAll(".dr-cell-warning")).map((cell) => cell.textContent),
-    ).toEqual(["3", "25%", "2", "3", "31%", "2"]);
+    ).toEqual(["3", "33%", "2", "3", "2"]);
     expect(quality.textContent).toContain("Sources cited by the report: 4");
     expect(quality.textContent).toContain("Not recorded in this version: verification");
   });

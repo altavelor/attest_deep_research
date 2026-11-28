@@ -34,6 +34,7 @@ describe("quality scorecard funnel", () => {
       opened: null,
       citedByFinding: 0,
       unread: null,
+      openedPercent: null,
       readPercent: null,
       ...fields,
     });
@@ -45,7 +46,7 @@ describe("quality scorecard funnel", () => {
         gatherWork("b-3", [{ fetches: 0 }], { unreadSources: 2, citationTokens: 1 }),
         gatherWork("b-4", [], { attempts: 0 }),
         gatherWork("b-5", [{ fetches: 9 }], { kind: "follow-up" }),
-        gatherWork("b-6", [{ fetches: 1 }], { citationTokens: 2 }),
+        gatherWork("b-6", [{ fetches: 1 }], { citationTokens: 2, unreadSources: 1 }),
       ],
       traces: [
         {
@@ -65,37 +66,48 @@ describe("quality scorecard funnel", () => {
     const { funnel, total } = qualityScorecard(report)!;
 
     expect(funnel).toEqual([
-      row("b-1", {
-        found: 10,
-        admitted: 8,
-        dropped: 2,
-        opened: 5,
-        citedByFinding: 3,
-        readPercent: 63,
+      row("b-1", { admitted: 8, opened: 5, citedByFinding: 3, openedPercent: 63 }),
+      row("b-2", { admitted: 3, opened: 2, openedPercent: 67 }),
+      row("b-3", {
+        found: 5,
+        admitted: 0,
+        dropped: 5,
+        opened: 0,
+        citedByFinding: 1,
+        unread: 2,
+        readPercent: 0,
       }),
-      row("b-2", { admitted: 3, opened: 2, readPercent: 67 }),
-      row("b-3", { found: 5, admitted: 0, dropped: 5, opened: 0, citedByFinding: 1, unread: 2 }),
       row("b-6", {
         found: 3,
         admitted: 3,
         dropped: 0,
         opened: 1,
         citedByFinding: 2,
-        readPercent: 33,
+        unread: 1,
+        openedPercent: 33,
+        readPercent: 50,
       }),
     ]);
     expect(total).toEqual(
-      row("", {
-        title: "Total",
-        found: 21,
-        admitted: 14,
-        dropped: 7,
-        opened: 8,
-        citedByFinding: 6,
-        unread: 2,
-        readPercent: 57,
-      }),
+      row("", { title: "Total", admitted: 14, opened: 8, citedByFinding: 6, openedPercent: 57 }),
     );
+  });
+
+  it("adds found, dropped, unread and the cited-read share into the total only when every branch knows them", () => {
+    const report = qualityReport({
+      works: [
+        gatherWork("b-1", [{ fetches: 1 }], { citationTokens: 4, unreadSources: 1 }),
+        gatherWork("b-2", [{ fetches: 1 }], { citationTokens: 4, unreadSources: 3 }),
+      ],
+      traces: [
+        branchTrace("b-1", { admittedEvidence: 5, droppedEvidence: 1 }),
+        branchTrace("b-2", { admittedEvidence: 2, droppedEvidence: 0 }),
+      ],
+    });
+
+    const { total } = qualityScorecard(report)!;
+
+    expect(total).toMatchObject({ found: 8, dropped: 1, unread: 4, readPercent: 50 });
   });
 });
 
@@ -229,7 +241,7 @@ describe("quality scorecard overflow", () => {
       dropped: 1e9,
       opened: 2e9,
       unread: 1e9,
-      readPercent: 200,
+      openedPercent: 200,
     });
     expect(scorecard.citedByReport).toBe(1e9);
     expect(scorecard.verification?.supported).toBe(1e9);

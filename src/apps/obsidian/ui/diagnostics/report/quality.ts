@@ -18,6 +18,7 @@ export interface FunnelRow {
   opened: number | null;
   citedByFinding: number;
   unread: number | null;
+  openedPercent: number | null;
   readPercent: number | null;
 }
 
@@ -118,11 +119,13 @@ function traceRuns(traces: readonly SubAgentSessionTrace[] | undefined) {
 
 function funnelRow({ row, runs, traces, work }: BranchData): FunnelRow {
   const imports = traceRuns(traces);
+  const imported = imports.filter((run) => countOf(run.admittedEvidence) !== undefined);
   const admitted =
     sumCounts(imports.map((run) => run.admittedEvidence)) ??
     sumCounts(runs.map((run) => run.childEvidence));
-  const dropped = sumCounts(imports.map((run) => run.droppedEvidence));
+  const dropped = imported.length > 0 ? sumAll(imported.map((run) => run.droppedEvidence)) : null;
   const opened = sumCounts(runs.map((run) => run.fetches));
+  const unread = countOf(work.unreadSources) ?? null;
   return {
     branchId: row.branchId,
     title: row.title,
@@ -131,32 +134,49 @@ function funnelRow({ row, runs, traces, work }: BranchData): FunnelRow {
     dropped,
     opened,
     citedByFinding: row.citations,
-    unread: countOf(work.unreadSources) ?? null,
-    readPercent: readPercent(opened, admitted),
+    unread,
+    openedPercent: share(opened, admitted),
+    readPercent: readShare(row.citations, unread),
   };
 }
 
 function totalRow(funnel: readonly FunnelRow[]): FunnelRow {
   const sum = (pick: (row: FunnelRow) => number | null) => sumCounts(funnel.map(pick));
+  const sumKnown = (pick: (row: FunnelRow) => number | null) => sumAll(funnel.map(pick));
   const admitted = sum((row) => row.admitted);
-  const dropped = sum((row) => row.dropped);
   const opened = sum((row) => row.opened);
+  const unread = sumKnown((row) => row.unread);
+  const cited = funnel.reduce((count, row) => count + row.citedByFinding, 0);
   return {
     branchId: "",
     title: "Total",
-    found: admitted === null || dropped === null ? null : admitted + dropped,
+    found: sumKnown((row) => row.found),
     admitted,
-    dropped,
+    dropped: sumKnown((row) => row.dropped),
     opened,
-    citedByFinding: funnel.reduce((count, row) => count + row.citedByFinding, 0),
-    unread: sum((row) => row.unread),
-    readPercent: readPercent(opened, admitted),
+    citedByFinding: cited,
+    unread,
+    openedPercent: share(opened, admitted),
+    readPercent: readShare(cited, unread),
   };
 }
 
-function readPercent(opened: number | null, admitted: number | null): number | null {
-  if (opened === null || admitted === null || admitted <= 0) return null;
-  return Math.round((100 * opened) / admitted);
+/** Returns the sum when every value is a valid count, else null, so one unknown part keeps the whole unknown. */
+function sumAll(values: readonly unknown[]): number | null {
+  return values.length > 0 && values.every((value) => countOf(value) !== undefined)
+    ? sumCounts(values)
+    : null;
+}
+
+function share(part: number | null, whole: number | null): number | null {
+  if (part === null || whole === null || whole <= 0) return null;
+  return Math.round((100 * part) / whole);
+}
+
+/** Returns the percent of cited sources that were opened, from the cited count and the cited-but-unopened count. */
+function readShare(cited: number, unread: number | null): number | null {
+  if (unread === null || cited <= 0) return null;
+  return Math.max(0, Math.min(100, Math.round((100 * (cited - unread)) / cited)));
 }
 
 function isShallow({ runs }: BranchData): boolean {

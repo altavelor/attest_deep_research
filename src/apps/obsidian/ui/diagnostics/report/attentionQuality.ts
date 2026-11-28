@@ -40,14 +40,14 @@ export function qualityItems(report: DiagnosticReportV3, add: AddAttention): voi
   if (
     total.admitted !== null &&
     total.admitted >= MIN_ADMITTED_FOR_READ_CHECK &&
-    total.readPercent !== null &&
-    total.readPercent < LOW_READ_PERCENT
+    total.openedPercent !== null &&
+    total.openedPercent < LOW_READ_PERCENT
   ) {
     add(
       "warning",
       "low-read-percent",
       "Few admitted sources were opened",
-      `${total.opened} of ${total.admitted} admitted sources opened (${total.readPercent}%, below ${LOW_READ_PERCENT}%).`,
+      `${total.opened} of ${total.admitted} admitted sources opened (${total.openedPercent}%, below ${LOW_READ_PERCENT}%).`,
       QUALITY_ANCHOR,
     );
   }

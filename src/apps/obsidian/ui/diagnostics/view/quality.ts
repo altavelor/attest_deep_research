@@ -11,7 +11,7 @@ const FUNNEL_HEADERS = [
   "Admitted",
   "Dropped",
   "Opened",
-  "Read %",
+  "Cited read %",
   "Cited by finding",
   "Unread",
 ];
