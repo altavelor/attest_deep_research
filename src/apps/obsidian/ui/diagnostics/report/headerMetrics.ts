@@ -13,24 +13,26 @@ export function headerMetrics(report: DiagnosticReportV3): SummaryMetric[] {
   const durationMs = report.stats?.durationMs ?? 0;
   if (durationMs > 0) metrics.push({ label: "Duration", value: formatDuration(durationMs) });
   const tokens = totalTokens(report);
-  if (tokens) metrics.push(...tokenMetrics(tokens));
+  if (tokens) metrics.push(totalTokensMetric(tokens));
+  metrics.push(...severityMetrics(report));
+  if (tokens) metrics.push(...cachedInputMetrics(tokens));
   metrics.push(...thinkingMetrics(report), ...deepResearchMetrics(report.deepResearch));
   const usedTokens = report.preflight?.context?.budget?.usedTokens ?? 0;
   if (usedTokens > 0) metrics.push({ label: "Context tokens", value: formatCount(usedTokens) });
-  metrics.push(...severityMetrics(report));
   return metrics;
 }
 
-function tokenMetrics(tokens: TotalTokens): SummaryMetric[] {
+function totalTokensMetric(tokens: TotalTokens): SummaryMetric {
   const parts = [tokens.inputTokens, tokens.outputTokens];
   if (tokens.reasoningTokens !== undefined) parts.push(tokens.reasoningTokens);
-  const metrics = [{ label: "Total tokens", value: parts.map(formatCount).join(" / ") }];
+  return { label: "Total tokens", value: parts.map(formatCount).join(" / ") };
+}
+
+function cachedInputMetrics(tokens: TotalTokens): SummaryMetric[] {
   const cached = tokens.cachedInputTokens;
-  if (cached !== undefined && tokens.inputTokens > 0) {
-    const share = Math.round((cached / tokens.inputTokens) * 100);
-    metrics.push({ label: "Cached input tokens", value: `${formatCount(cached)} (${share}%)` });
-  }
-  return metrics;
+  if (cached === undefined || tokens.inputTokens <= 0) return [];
+  const share = Math.round((cached / tokens.inputTokens) * 100);
+  return [{ label: "Cached input tokens", value: `${formatCount(cached)} (${share}%)` }];
 }
 
 function thinkingMetrics(report: DiagnosticReportV3): SummaryMetric[] {

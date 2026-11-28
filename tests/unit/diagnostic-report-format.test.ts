@@ -142,18 +142,30 @@ describe("diagnostic report format helpers", () => {
   });
 
   it("shows the cached share of input tokens whenever any input was sent", () => {
-    const cachedRow = (inputTokens: number, cachedInputTokens: number) =>
+    const metrics = (inputTokens: number, cachedInputTokens: number) =>
       headerMetrics(
         metricsReport({
           reasoning: {
-            thinkingLoop: null,
+            thinkingLoop: { totalRounds: 1, totalCalls: 2, duplicateCalls: 0, budgets: null },
             tokens: { inputTokens, outputTokens: 10, reasoningTokens: 0, cachedInputTokens },
           },
+          findings: { findings: [{ severity: "error", code: "e", affectedSection: "model" }] },
         }),
-      ).find((metric) => metric.label === "Cached input tokens");
+      );
+    const cachedRow = (inputTokens: number, cachedInputTokens: number) =>
+      metrics(inputTokens, cachedInputTokens).find(
+        (metric) => metric.label === "Cached input tokens",
+      );
 
     expect(cachedRow(200, 50)?.value).toBe("50 (25%)");
     expect(cachedRow(0, 0)).toBeUndefined();
+    expect(metrics(200, 50).map((metric) => metric.label)).toEqual([
+      "Total tokens",
+      "Errors",
+      "Cached input tokens",
+      "Rounds",
+      "Tool calls",
+    ]);
   });
 
   it("shows context tokens only when a retrieval context was used", () => {
