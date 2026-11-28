@@ -136,7 +136,11 @@ describe("diagnostic html rendering of a failing report", () => {
       expect(element.querySelector(".dr-attention-detail")?.textContent).toBe(source.detail);
       expect(element.querySelector(".dr-attention-head .dr-badge")?.textContent).toBe(source.code);
     }
-    expect(container.querySelector(".dr-attention-summary")?.textContent).toMatch(/^\d+ errors?/);
+    expect(container.querySelector(".dr-attention-summary")?.textContent).toBe(
+      "2 errors · 1 warning · 1 note",
+    );
+    const links = Array.from(container.querySelectorAll("a.dr-attention-link"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["#dr-input", "#dr-input"]);
   });
 
   it("says nothing needs attention for a clean report and lists only the sections it renders", () => {

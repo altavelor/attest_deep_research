@@ -19,6 +19,13 @@ describe("total tokens", () => {
   ];
 
   it("prefers the reasoning meter over the stage meter and keeps its reasoning and cached figures", () => {
+    for (const meter of [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0],
+      [0, 0, 1, 0],
+    ] as const) {
+      expect(totalTokens(report([...meter], stages))?.source).toBe("reasoning");
+    }
     expect(totalTokens(report([50, 5, 7, 20], stages))).toEqual({
       inputTokens: 50,
       outputTokens: 5,
@@ -34,6 +41,9 @@ describe("total tokens", () => {
       outputTokens: 30,
       source: "stages",
     });
+    expect(
+      totalTokens(report([0, 0, 0, 0], [{ stage: "plan", inputTokens: 0, outputTokens: 5 }])),
+    ).toEqual({ inputTokens: 0, outputTokens: 5, source: "stages" });
   });
 
   it("returns null when neither meter recorded tokens", () => {

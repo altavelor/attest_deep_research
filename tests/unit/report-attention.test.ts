@@ -91,8 +91,19 @@ describe("attention items", () => {
       ],
     ],
     [
-      "work left running after the research finished",
-      withResearch({ phaseAfter: "completed", works: [work({ state: "running" })] }),
+      "works left running or pending after the research completed",
+      withResearch({
+        phaseAfter: "completed",
+        works: [work({ state: "running" }), work({ workId: "w-2", state: "pending" })],
+      }),
+      [
+        ["work-unfinished", "warning", "w-1"],
+        ["work-unfinished", "warning", "w-2"],
+      ],
+    ],
+    [
+      "a work left pending after the research failed",
+      withResearch({ phaseAfter: "failed", works: [work({ state: "pending" })] }),
       [["work-unfinished", "warning", "w-1"]],
     ],
     [
@@ -101,8 +112,13 @@ describe("attention items", () => {
       [["branch-partial", "warning", "w-1"]],
     ],
     [
-      "a finding without citations",
-      withResearch({ works: [work({ findingChars: 10, citationTokens: 0 })] }),
+      "a finding without citations next to a cited one",
+      withResearch({
+        works: [
+          work({ findingChars: 10, citationTokens: 0 }),
+          work({ workId: "w-2", findingChars: 10, citationTokens: 1 }),
+        ],
+      }),
       [["finding-uncited", "warning", "w-1"]],
     ],
     [
@@ -126,17 +142,17 @@ describe("attention items", () => {
       [["cycles-exhausted", "warning", "no new tests"]],
     ],
     [
-      "inconclusive hypotheses",
+      "a single inconclusive hypothesis next to settled ones",
       withResearch({
         hypotheses: [
           { hypothesisId: "h1", status: "inconclusive" },
           { hypothesisId: "h2", status: "supported" },
-          { hypothesisId: "h3", status: "inconclusive" },
+          { hypothesisId: "h3", status: "refuted" },
         ],
       }),
-      [["hypotheses-open", "warning", "2"]],
+      [["hypotheses-open", "warning", "1"]],
     ],
-    ["omitted works", withResearch({ omittedWorks: 4 }), [["works-omitted", "info", "4"]]],
+    ["omitted works", withResearch({ omittedWorks: 1 }), [["works-omitted", "info", "1"]]],
   ];
 
   it.each(rows)("reports %s with its severity and detail", (_name, input, expected) => {
@@ -159,6 +175,21 @@ describe("attention items", () => {
     );
 
     expect(items.map((item) => item.code)).toEqual(["e1", "e0", "w1", "w0", "i1"]);
+  });
+
+  it("ignores unfinished works while the research runs and exhausted cycles that were followed by another", () => {
+    const items = attentionItems(
+      withResearch({
+        phaseAfter: "synthesizing",
+        works: [work({ state: "running" })],
+        cycleDecisions: [
+          { ordinal: 1, decision: "exhausted", reason: "early" },
+          { ordinal: 2, decision: "continue", reason: "more tests" },
+        ],
+      }),
+    );
+
+    expect(items).toEqual([]);
   });
 
   it("reports a budget closed by the user as info", () => {

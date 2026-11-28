@@ -147,8 +147,9 @@ describe("diagnostic report format helpers", () => {
         metricsReport({
           reasoning: {
             thinkingLoop: { totalRounds: 1, totalCalls: 2, duplicateCalls: 0, budgets: null },
-            tokens: { inputTokens, outputTokens: 10, reasoningTokens: 0, cachedInputTokens },
+            tokens: { inputTokens, outputTokens: 10, reasoningTokens: 5, cachedInputTokens },
           },
+          stats: { durationMs: 2_000 },
           findings: { findings: [{ severity: "error", code: "e", affectedSection: "model" }] },
         }),
       );
@@ -159,7 +160,11 @@ describe("diagnostic report format helpers", () => {
 
     expect(cachedRow(200, 50)?.value).toBe("50 (25%)");
     expect(cachedRow(0, 0)).toBeUndefined();
+    expect(metrics(200, 50).find((metric) => metric.label === "Total tokens")?.value).toBe(
+      "200 / 10 / 5",
+    );
     expect(metrics(200, 50).map((metric) => metric.label)).toEqual([
+      "Duration",
       "Total tokens",
       "Errors",
       "Cached input tokens",
