@@ -11,6 +11,7 @@ import {
 import { computeFindings } from "./findings";
 import { DiagnosticReportV3 } from "./types";
 import { runUsageOf, withValidRunData } from "./runData";
+import { sessionTracesOf } from "./sessionTraces";
 import { redactSensitiveData } from "@shared";
 
 export function buildDiagnosticReportV3(saved: ContextDiagnostics): DiagnosticReportV3 {
@@ -35,5 +36,6 @@ export function buildDiagnosticReportV3(saved: ContextDiagnostics): DiagnosticRe
     stats,
     deepResearch: withValidRunData(diagnostics.deepResearch),
     usage: runUsageOf(diagnostics.usage),
+    subAgents: sessionTracesOf(diagnostics.subAgentSessions),
   });
 }

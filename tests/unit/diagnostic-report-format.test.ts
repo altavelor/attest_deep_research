@@ -179,6 +179,66 @@ describe("report run data", () => {
   });
 });
 
+describe("report sub-agent traces", () => {
+  it("defaults to no traces and keeps only the well-typed saved entries and fields", () => {
+    const build = (value: unknown) =>
+      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
+    const run = {
+      runId: "r1",
+      attempt: 1,
+      status: "completed",
+      startedAt: "2026-10-26T10:00:00.000Z",
+      completedAt: "not a time",
+      usage: {
+        requestCount: 1,
+        modelRounds: 1,
+        toolCalls: 1,
+        durationMs: 5,
+        inputTokens: "9",
+        toolCounts: { search_web: 2, broken: "x" },
+      },
+      steps: [{ kind: "tool", name: "x", round: -1, status: "bogus" }, { kind: "other" }, null],
+    };
+
+    expect(build(undefined)).toEqual([]);
+    expect(build({ sessionId: "s1" })).toEqual([]);
+    expect(
+      build([
+        { sessionId: 4 },
+        null,
+        { sessionId: "s1", omittedRuns: 3, runs: [{ runId: 3 }, null, run] },
+      ]),
+    ).toEqual([
+      {
+        sessionId: "s1",
+        description: "",
+        status: "",
+        omittedRuns: 3,
+        runs: [
+          {
+            runId: "r1",
+            attempt: 1,
+            status: "completed",
+            startedAt: "2026-10-26T10:00:00.000Z",
+            completedAt: null,
+            usage: {
+              requestCount: 1,
+              modelRounds: 1,
+              toolCalls: 1,
+              toolCounts: { search_web: 2 },
+              durationMs: 5,
+            },
+            terminalReason: null,
+            evidenceCount: 0,
+            steps: [{ kind: "tool", name: "x" }],
+            omittedSteps: 0,
+          },
+        ],
+      },
+    ]);
+  });
+});
+
 describe("diagnostic report format helpers", () => {
   it("detects an empty keyword search result", () => {
     const empty = call({

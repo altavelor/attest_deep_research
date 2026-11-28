@@ -7,6 +7,7 @@ import {
   RunUsageDiagnostics,
   SubAgentGroupSummary,
   SubAgentRunSummary,
+  SubAgentSessionTrace,
   ToolCallDiagnostic,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
@@ -23,6 +24,7 @@ export interface DiagnosticReportV3 {
   stats: StatsSection;
   deepResearch: DeepResearchDiagnostics | null;
   usage: RunUsageDiagnostics | null;
+  subAgents: SubAgentSessionTrace[];
 }
 
 export interface FindingsSection {
