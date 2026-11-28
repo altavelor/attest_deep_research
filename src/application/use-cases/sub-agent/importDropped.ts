@@ -13,15 +13,15 @@ export interface DroppedEvidenceSummary {
 export function droppedFieldsOf(prepared: DroppedEvidenceSummary): DroppedEvidenceSummary {
   const { droppedEvidence, droppedLabels } = prepared;
   return {
-    ...(droppedEvidence ? { droppedEvidence } : {}),
+    ...(droppedEvidence !== undefined ? { droppedEvidence } : {}),
     ...(droppedLabels ? { droppedLabels } : {}),
   };
 }
 
 /**
- * Summarises the child evidence an import did not admit: the number of dropped items and the
- * bounded ids of the first ones. An import that dropped nothing returns an empty summary, and
- * URLs are never stored.
+ * Summarises the child evidence an import did not admit: the number of dropped items, zero
+ * included, and the bounded ids of the first ones. An id that is a URL is cut at its query or
+ * fragment so a secret in it is never stored.
  */
 export function droppedEvidenceSummary(
   items: readonly SubAgentChildEvidence[],
@@ -29,11 +29,17 @@ export function droppedEvidenceSummary(
 ): DroppedEvidenceSummary {
   const kept = new Set(admitted);
   const dropped = items.filter((item) => !kept.has(item));
-  if (dropped.length === 0) return {};
   return {
     droppedEvidence: dropped.length,
-    droppedLabels: dropped
-      .slice(0, MAX_DROPPED_LABELS)
-      .map((item) => item.id.slice(0, MAX_DROPPED_LABEL_CHARS)),
+    ...(dropped.length > 0
+      ? {
+          droppedLabels: dropped.slice(0, MAX_DROPPED_LABELS).map((item) => storedLabel(item.id)),
+        }
+      : {}),
   };
+}
+
+function storedLabel(id: string): string {
+  const cut = id.includes("://") ? id.split(/[?#]/u)[0]! : id;
+  return cut.slice(0, MAX_DROPPED_LABEL_CHARS);
 }

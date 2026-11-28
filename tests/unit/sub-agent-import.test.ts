@@ -126,7 +126,7 @@ describe("sub-agent evidence import", () => {
     const alias = state.outcome.evidence[0].conversationEvidenceId;
     const whole = Math.floor(MAX_IMPORTED_ANSWER_CHARS / (alias.length + 2));
     expect(state.outcome.answerText).toBe(`[${alias}]`.repeat(whole));
-    expect(importDeltas(harness)[0]).not.toHaveProperty("droppedEvidence");
+    expect(importDeltas(harness)[0].droppedEvidence).toBe(0);
     expect(importDeltas(harness)[0]).not.toHaveProperty("droppedLabels");
   });
 
@@ -134,9 +134,18 @@ describe("sub-agent evidence import", () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
     const foreign = Array.from({ length: 25 }, (_, index) =>
-      childEvidence(`${String(index).padStart(2, "0")}${"d".repeat(250)}`, {
-        source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
-      }),
+      childEvidence(
+        index === 0
+          ? "https://other.org/page?token=SECRET#part"
+          : index === 1
+            ? "n?a=b#c"
+            : index === 2
+              ? "https://other.org/doc#frag?x=1"
+              : `${String(index).padStart(2, "0")}${"d".repeat(250)}`,
+        {
+          source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
+        },
+      ),
     );
     harness.execution.finish(0, result("[e1]", [childEvidence("e1"), ...foreign]));
     await settle();
@@ -145,13 +154,15 @@ describe("sub-agent evidence import", () => {
 
     const [stored] = importDeltas(harness);
     expect(stored.droppedEvidence).toBe(25);
-    expect(stored.droppedLabels).toEqual(
-      Array.from(
-        { length: 20 },
-        (_, index) => `${String(index).padStart(2, "0")}${"d".repeat(198)}`,
+    expect(stored.droppedLabels).toEqual([
+      "https://other.org/page",
+      "n?a=b#c",
+      "https://other.org/doc",
+      ...Array.from(
+        { length: 17 },
+        (_, index) => `${String(index + 3).padStart(2, "0")}${"d".repeat(198)}`,
       ),
-    );
-    expect(JSON.stringify(stored.droppedLabels)).not.toContain("other.org");
+    ]);
   });
 
   it("U1: drops web sources beyond the parent's remaining capacity at prepare", async () => {

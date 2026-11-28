@@ -54,7 +54,7 @@ function runNode(run: SubAgentRunTrace): ReportNode {
     `${run.evidenceCount} evidence`,
     run.admittedEvidence !== undefined && `${run.admittedEvidence} admitted`,
     run.unavailableCitations !== undefined && `${run.unavailableCitations} unavailable citations`,
-    run.droppedEvidence !== undefined && `${run.droppedEvidence} dropped`,
+    !!run.droppedEvidence && `${run.droppedEvidence} dropped`,
     run.terminalReason !== null && `ended: ${run.terminalReason}`,
   ];
   return el(

@@ -218,13 +218,19 @@ describe("buildSessionTraces", () => {
   });
 
   it("reads admitted evidence and unavailable citations from the committed import only", () => {
-    const records = [traceSession("s1", [runSummary("r1", "s1"), runSummary("r2", "s1")])];
+    const records = [
+      traceSession("s1", [runSummary("r1", "s1"), runSummary("r2", "s1"), runSummary("r3", "s1")]),
+    ];
     const imports = [
       importRow("r1", "committed", 2, "a [source unavailable] b [source unavailable]"),
       {
         ...importRow("r1", "committed", 3, "a [source unavailable] b [source unavailable]"),
         droppedEvidence: 22,
-        droppedLabels: ["SECRET-id", ...Array.from({ length: 20 }, (_, index) => `d${index}`)],
+        droppedLabels: [
+          "SECRET-id",
+          "L".repeat(300),
+          ...Array.from({ length: 20 }, (_, index) => `d${index}`),
+        ],
       },
       importRow(
         "r1",
@@ -232,6 +238,12 @@ describe("buildSessionTraces", () => {
         9,
         "[source unavailable] [source unavailable] [source unavailable]",
       ),
+      { ...importRow("r3", "committed", 1, "text"), droppedEvidence: 0 },
+      {
+        ...importRow("r2", "prepared", 9, "[source unavailable]"),
+        droppedEvidence: 4,
+        droppedLabels: ["x"],
+      },
       {
         ...importRow("r2", "tombstoned", 9, "[source unavailable]"),
         droppedEvidence: 4,
@@ -248,8 +260,14 @@ describe("buildSessionTraces", () => {
       admittedEvidence: 3,
       unavailableCitations: 2,
       droppedEvidence: 22,
-      droppedLabels: ["[redacted]-id", ...Array.from({ length: 19 }, (_, index) => `d${index}`)],
+      droppedLabels: [
+        "[redacted]-id",
+        "L".repeat(200),
+        ...Array.from({ length: 18 }, (_, index) => `d${index}`),
+      ],
     });
+    expect(trace.runs[2]).toMatchObject({ droppedEvidence: 0 });
+    expect(trace.runs[2]).not.toHaveProperty("droppedLabels");
     expect(trace.runs[1]).not.toHaveProperty("admittedEvidence");
     expect(trace.runs[1]).not.toHaveProperty("unavailableCitations");
     expect(trace.runs[1]).not.toHaveProperty("droppedEvidence");

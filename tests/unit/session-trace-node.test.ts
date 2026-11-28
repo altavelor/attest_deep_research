@@ -68,6 +68,8 @@ describe("sessionTraceNode", () => {
     const labels = findAll(node, (element) => element.tag === "details" && element !== node)[0];
     expect(plainText(labels)).toBe("Dropped evidence labels (2 of 22)gone-1, gone-2");
     expect(isOpen(labels)).toBe(false);
+    const clean = sessionTrace("s-2", [], { droppedEvidence: 0 });
+    expect(plainText(sessionTraceNode(clean))).not.toContain("dropped");
   });
 
   it("opens a trace with a failed step or a failed run and closes a clean one", () => {

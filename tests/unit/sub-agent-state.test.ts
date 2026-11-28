@@ -157,7 +157,9 @@ describe("sub-agent section validation", () => {
         { ...linked, imports: [{ ...imported, droppedLabels: Array(21).fill("x") }] },
         {
           ...linked,
-          imports: [{ ...imported, droppedEvidence: 21, droppedLabels: ["x".repeat(200)] }],
+          imports: [
+            { ...imported, droppedEvidence: 21, droppedLabels: Array(20).fill("x".repeat(200)) },
+          ],
         },
         { ...linked, pendingActions: [{ ...action, runId: "run-9" }] },
         {
