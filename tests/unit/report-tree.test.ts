@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { card } from "@apps/obsidian/ui/diagnostics/view/primitives";
+import { card, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
 import {
   ElementNode,
   ReportTag,
@@ -44,5 +44,18 @@ describe("report tree emitters", () => {
   it("removes absent children and cards without content", () => {
     expect(compact([null, false, text("kept"), card("Empty", [])])).toEqual([text("kept")]);
     expect(emitHtml([el("div", undefined, null, false, "", "x")])).toBe("<div>x</div>");
+  });
+
+  it("draws a meter width class rounded to the nearest five and clamped to 0-100", () => {
+    const fillClass = (percent: number): string => {
+      const html = emitHtml([utilizationBar(percent, "success")]);
+      return /dr-fill (dr-fill-\d+)/.exec(html)?.[1] ?? "";
+    };
+
+    expect(fillClass(37)).toBe("dr-fill-35");
+    expect(fillClass(38)).toBe("dr-fill-40");
+    expect(fillClass(130)).toBe("dr-fill-100");
+    expect(fillClass(-5)).toBe("dr-fill-0");
+    expect(emitHtml([utilizationBar(37, "success")])).not.toContain("style");
   });
 });

@@ -23,6 +23,8 @@ describe("diagnostic report window", () => {
     renderReport(container, reportWithEverySection(HOSTILE));
 
     expect(container.shadowRoot).toBeNull();
+    expect(container.querySelector(".dr-root")).not.toBeNull();
+    expect(container.querySelector(".dr-root.dr-auto")).toBeNull();
     expect(container.querySelector("script, style")).toBeNull();
     expect(container.querySelector(".dr-question")?.textContent).toBe(HOSTILE);
     expect(section(container, "dr-findings")?.textContent).toContain(HOSTILE);

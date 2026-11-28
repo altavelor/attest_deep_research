@@ -139,6 +139,7 @@ describe("readable diagnostic HTML (v3)", () => {
     const html = formatDiagnosticReportHtml(diagnosticFixture());
     expect(html).toContain("<style>");
     expect(html).toContain(".dr-root");
+    expect(html).toContain('class="dr-root dr-auto"');
     expect(html).not.toMatch(/<link\s+rel=["']stylesheet/);
     expect(html).not.toMatch(/@import\s+url\(/);
   });
