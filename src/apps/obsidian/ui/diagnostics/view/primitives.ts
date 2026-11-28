@@ -134,3 +134,8 @@ export function mono(value: string | number): ElementNode {
 export function muted(value: string | number): ElementNode {
   return el("span", "dr-muted", value);
 }
+
+/** Draws the one muted line a section shows for a data group that reports saved before this version lack. */
+export function notRecorded(group: string): ReportNode {
+  return el("p", "dr-muted", `Not recorded in this version: ${group}`);
+}

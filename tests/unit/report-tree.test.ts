@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { card, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
+import { card, notRecorded, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
 import {
   ElementNode,
   ReportTag,
@@ -57,5 +57,11 @@ describe("report tree emitters", () => {
     expect(fillClass(130)).toBe("dr-fill-100");
     expect(fillClass(-5)).toBe("dr-fill-0");
     expect(emitHtml([utilizationBar(37, "success")])).not.toContain("style");
+  });
+
+  it("names the missing data group in one muted line and escapes it", () => {
+    expect(emitHtml([notRecorded("stage <times>")])).toBe(
+      '<p class="dr-muted">Not recorded in this version: stage &lt;times&gt;</p>',
+    );
   });
 });

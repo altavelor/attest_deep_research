@@ -8,6 +8,7 @@ import type {
   ToolCallDiagnostic,
 } from "@core/diagnostics";
 import {
+  boundDiagnosticId,
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
   type BranchAllocation,
@@ -48,6 +49,7 @@ export class DeepResearchTurnRecorder {
     readonly ctx: ResearchExecutionContext,
     port: ResearchStatePort,
     private readonly model: DeepResearchTurnModel,
+    private readonly now: () => Date,
   ) {
     const view = port.read();
     this.before = view.status === "ready" ? view.active : null;
@@ -72,9 +74,15 @@ export class DeepResearchTurnRecorder {
 
   /** Wraps a branch runner so each attempt records its measured usage and failure. */
   observeRunner<T extends BranchRunner>(runner: T): BranchRunner {
-    const record = (work: ResearchWork, allocation: BranchAllocation, error?: unknown): void => {
+    const record = (
+      work: ResearchWork,
+      allocation: BranchAllocation,
+      startedAt: Date,
+      error?: unknown,
+    ): void => {
       const usage = runner.usage?.(work.workId) ?? null;
       const child = runner.childRun?.(work.workId) ?? null;
+      const ref = runner.runRef?.(work.workId) ?? null;
       const entry: DeepResearchChildRunDiagnostic = {
         attempt: allocation.attempt,
         path: runner.path,
@@ -84,6 +92,11 @@ export class DeepResearchTurnRecorder {
         ...(usage?.toolCounts ? { tools: { ...usage.toolCounts } } : {}),
         allocatedRounds: allocation.modelRounds,
         allocatedSearches: allocation.searches,
+        startedAt: startedAt.toISOString(),
+        endedAt: this.now().toISOString(),
+        ...(ref
+          ? { sessionId: boundDiagnosticId(ref.sessionId), runId: boundDiagnosticId(ref.runId) }
+          : {}),
         ...(child
           ? { childOutcome: boundDiagnosticText(child.outcome), childEvidence: child.evidenceCount }
           : {}),
@@ -96,12 +109,13 @@ export class DeepResearchTurnRecorder {
     return {
       path: runner.path,
       run: async (work, allocation, signal) => {
+        const startedAt = this.now();
         try {
           const finding = await runner.run(work, allocation, signal);
-          record(work, allocation);
+          record(work, allocation, startedAt);
           return finding;
         } catch (error) {
-          record(work, allocation, error);
+          record(work, allocation, startedAt, error);
           throw error;
         }
       },

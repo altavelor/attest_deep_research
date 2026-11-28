@@ -139,6 +139,7 @@ export {
   type ResearchExportInput,
 } from "./reportExport";
 export {
+  boundDiagnosticId,
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
   type DeepResearchTurnRecord,

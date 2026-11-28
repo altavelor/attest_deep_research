@@ -11,13 +11,16 @@ import {
   buildReasoningSection,
   buildRequestSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
+import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import {
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import { minimalDiagnostics } from "../support/diagnosticReport";
 import {
   ContextDiagnostics,
   ToolCallDiagnostic,
@@ -95,6 +98,84 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
 
     expect(section.thinkingLoop?.totalCalls).toBe(5);
     expect(section.thinkingLoop?.totalRounds).toBe(3);
+  });
+});
+
+describe("report run data", () => {
+  const usage = { inputTokens: 12, outputTokens: 3, requests: 2, limitedRequests: 1 };
+
+  it("builds a schema 5 report that prints its version and copies the run usage only when all four counts are valid", () => {
+    const report = buildDiagnosticReportV3(minimalDiagnostics({ usage }));
+
+    expect(report.schemaVersion).toBe(5);
+    expect(report.usage).toEqual(usage);
+    expect(emitHtml([headerNode(report)])).toContain("· v5");
+    const metrics = headerMetrics(report);
+    expect(metrics.find((metric) => metric.label === "Total tokens")?.value).toBe("12 / 3");
+    expect(metrics.map((metric) => metric.label)).not.toContain("Cached input tokens");
+    for (const broken of [
+      undefined,
+      { ...usage, requests: -1 },
+      { ...usage, limitedRequests: "1" },
+      { ...usage, inputTokens: Number.NaN },
+      "12",
+    ]) {
+      const diagnostics = minimalDiagnostics({ usage: broken as never });
+      expect(buildDiagnosticReportV3(diagnostics).usage).toBeNull();
+    }
+  });
+
+  it("keeps stage, dependency and run fields of the right type and drops the others", () => {
+    const research = {
+      tokensByStage: [
+        {
+          stage: "a",
+          inputTokens: 1,
+          outputTokens: 1,
+          requests: 2,
+          limitedRequests: 0,
+          startedAt: "t0",
+          endedAt: "t1",
+        },
+        {
+          stage: "b",
+          inputTokens: 1,
+          outputTokens: 1,
+          requests: "2",
+          limitedRequests: -1,
+          startedAt: 5,
+          endedAt: null,
+        },
+        null,
+      ],
+      plan: {
+        branches: [
+          { branchId: "b1", dependsOn: ["x"] },
+          { branchId: "b2", dependsOn: "x" },
+          { branchId: "b3", dependsOn: ["x", 1] },
+        ],
+      },
+      works: [
+        { runs: [{ attempt: 1, startedAt: "t", endedAt: "u", sessionId: "s", runId: "r" }] },
+        { runs: [{ attempt: 2, startedAt: 3, endedAt: {}, sessionId: 4, runId: ["r"] }] },
+        { runs: null },
+      ],
+    };
+
+    const report = buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: research as never }));
+
+    expect(report.deepResearch).toEqual({
+      ...research,
+      tokensByStage: [
+        research.tokensByStage[0],
+        { stage: "b", inputTokens: 1, outputTokens: 1 },
+        null,
+      ],
+      plan: {
+        branches: [{ branchId: "b1", dependsOn: ["x"] }, { branchId: "b2" }, { branchId: "b3" }],
+      },
+      works: [research.works[0], { runs: [{ attempt: 2 }] }, { runs: null }],
+    });
   });
 });
 

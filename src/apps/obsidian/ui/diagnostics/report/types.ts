@@ -4,6 +4,7 @@ import {
   ContextDiagnostics,
   DeepResearchDiagnostics,
   RoundPromptDeltaDiagnostic,
+  RunUsageDiagnostics,
   SubAgentGroupSummary,
   SubAgentRunSummary,
   ToolCallDiagnostic,
@@ -11,7 +12,7 @@ import {
 } from "@core/diagnostics";
 
 export interface DiagnosticReportV3 {
-  schemaVersion: 4;
+  schemaVersion: 5;
   question: string;
   findings: FindingsSection;
   model: ModelSection;
@@ -21,6 +22,7 @@ export interface DiagnosticReportV3 {
   answer: AnswerSection;
   stats: StatsSection;
   deepResearch: DeepResearchDiagnostics | null;
+  usage: RunUsageDiagnostics | null;
 }
 
 export interface FindingsSection {

@@ -13,6 +13,9 @@ export const MAX_DIAGNOSTIC_TEXT_CHARS = 200;
 export const MAX_DIAGNOSTIC_WORKS = 60;
 export const MAX_DIAGNOSTIC_RUNS_PER_WORK = 6;
 export const MAX_DIAGNOSTIC_ENTRIES = 40;
+export const MAX_DIAGNOSTIC_ID_CHARS = 80;
+export const MAX_DIAGNOSTIC_DEPENDENCIES = 10;
+export const MAX_DIAGNOSTIC_DEPENDENCY_CHARS = 64;
 
 const LIMIT_OF: Record<BudgetDimension, keyof ResearchLimits> = {
   branchAttempts: "attemptsTotal",
@@ -30,9 +33,16 @@ export interface DeepResearchTurnRecord {
 
 /** Cuts an untrusted or free-form text to the diagnostic bound. */
 export function boundDiagnosticText(text: string): string {
-  return text.length <= MAX_DIAGNOSTIC_TEXT_CHARS
-    ? text
-    : `${text.slice(0, MAX_DIAGNOSTIC_TEXT_CHARS - 1)}…`;
+  return cutText(text, MAX_DIAGNOSTIC_TEXT_CHARS);
+}
+
+/** Cuts a session or run id to the diagnostic id bound. */
+export function boundDiagnosticId(id: string): string {
+  return cutText(id, MAX_DIAGNOSTIC_ID_CHARS);
+}
+
+function cutText(text: string, limit: number): string {
+  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 }
 
 /**
@@ -64,6 +74,13 @@ export function deepResearchTurnDiagnostics(
         sourceScope: branch.sourceScope,
         enabled: branch.enabled,
         priority: branch.priority,
+        ...(branch.dependsOn.length > 0
+          ? {
+              dependsOn: branch.dependsOn
+                .slice(0, MAX_DIAGNOSTIC_DEPENDENCIES)
+                .map((id) => cutText(id, MAX_DIAGNOSTIC_DEPENDENCY_CHARS)),
+            }
+          : {}),
       })),
     },
     budget: state?.budget
