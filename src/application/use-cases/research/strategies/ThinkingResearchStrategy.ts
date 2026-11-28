@@ -1,6 +1,7 @@
 import { formatCitation } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
   estimateTextTokens,
@@ -40,7 +41,6 @@ import {
 import { verifyCitations } from "./citationVerification";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
 
-const MAX_TRACED_WEB_SEARCHES = 20;
 import {
   thinkingBudgets,
   createEmptyContextDiagnostics,

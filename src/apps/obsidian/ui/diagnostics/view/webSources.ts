@@ -3,6 +3,7 @@ import {
   WebSourceOutcome,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
+import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import { formatDuration } from "../report/format";
 import { recordsOf } from "../report/rowReaders";
 import { BadgeVariant, badge, code, dataTable, dl, mono, sub } from "./primitives";
@@ -45,7 +46,12 @@ export function webSourceSelectionNode(
   selection: WebSourceSelectionDiagnostics | null | undefined,
 ): ReportNode | null {
   if (!selection || typeof selection !== "object") return null;
-  const ordered = (recordsOf(selection.sources) as unknown as WebSourceDiagnostic[]).sort(
+  const ordered = (
+    recordsOf(selection.sources).slice(
+      0,
+      MAX_TRACED_WEB_SOURCES,
+    ) as unknown as WebSourceDiagnostic[]
+  ).sort(
     (a, b) => (a.queryOrder ?? Number.MAX_SAFE_INTEGER) - (b.queryOrder ?? Number.MAX_SAFE_INTEGER),
   );
   const rows: Array<[string, ReportNode | string]> = [
@@ -111,10 +117,12 @@ export function webSourceSelectionsNode(
   omitted = 0,
 ): ReportNode | null {
   if (!Array.isArray(selections) || selections.length === 0) return null;
+  const shown = selections.slice(0, MAX_TRACED_WEB_SEARCHES);
+  const omittedTotal = omitted + selections.length - shown.length;
   return el(
     "div",
     "dr-group",
-    ...selections.map((selection) => webSourceSelectionNode(selection)),
-    omitted > 0 && sub(`${selections.length} of ${selections.length + omitted} searches traced`),
+    ...shown.map((selection) => webSourceSelectionNode(selection)),
+    omittedTotal > 0 && sub(`${shown.length} of ${shown.length + omittedTotal} searches traced`),
   );
 }

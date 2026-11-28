@@ -7,6 +7,7 @@ import {
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import {
   MAX_DIAGNOSTIC_ENTRIES,
   MAX_DIAGNOSTIC_RUNS_PER_WORK,
@@ -694,6 +695,37 @@ describe("web source selection rendering", () => {
     expect(webSourceSelectionsNode([])).toBeNull();
     expect(webSourceSelectionsNode(undefined)).toBeNull();
     expect(webSourceSelectionsNode(null)).toBeNull();
+    expect(webSourceSelectionsNode("x" as never)).toBeNull();
+  });
+
+  it("draws at most the traced number of searches and sources the writer saves and counts the rest as untraced", () => {
+    const withSources = (count: number) => ({
+      ...selection,
+      sources: Array.from({ length: count }, (_, index) => ({
+        ...selection.sources[0],
+        sourceId: `src-${index}`,
+        queryOrder: index,
+      })),
+    });
+    const rowsOf = (node: ReportNode | null) => markup(node).match(/<tr>/g)?.length;
+    const searches = (count: number) =>
+      markup(webSourceSelectionsNode(Array.from({ length: count }, () => withSources(1))));
+
+    expect(rowsOf(webSourceSelectionNode(withSources(MAX_TRACED_WEB_SOURCES)))).toBe(
+      MAX_TRACED_WEB_SOURCES + 1,
+    );
+    expect(rowsOf(webSourceSelectionNode(withSources(MAX_TRACED_WEB_SOURCES + 1)))).toBe(
+      MAX_TRACED_WEB_SOURCES + 1,
+    );
+    expect(searches(MAX_TRACED_WEB_SEARCHES).match(/Web source selection/g)).toHaveLength(
+      MAX_TRACED_WEB_SEARCHES,
+    );
+    expect(searches(MAX_TRACED_WEB_SEARCHES)).not.toContain("searches traced");
+    const surplus = searches(MAX_TRACED_WEB_SEARCHES + 1);
+    expect(surplus.match(/Web source selection/g)).toHaveLength(MAX_TRACED_WEB_SEARCHES);
+    expect(surplus).toContain(
+      `${MAX_TRACED_WEB_SEARCHES} of ${MAX_TRACED_WEB_SEARCHES + 1} searches traced`,
+    );
   });
 
   it("carries Thinking selections into the request section", () => {
