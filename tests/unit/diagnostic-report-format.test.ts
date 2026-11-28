@@ -280,7 +280,7 @@ describe("report sub-agent traces", () => {
         inputTokens: "9",
         toolCounts: { search_web: 2, broken: "x" },
       },
-      droppedEvidence: "9",
+      droppedEvidence: -4,
       droppedLabels: [3, "kept"],
       steps: [
         { kind: "tool", name: "x", label: 5, round: -1, status: "bogus" },

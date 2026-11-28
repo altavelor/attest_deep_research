@@ -1,4 +1,5 @@
 import { DeepResearchDiagnostics, DeepResearchWorkDiagnostic } from "@core/diagnostics";
+import { qualityItems } from "./attentionQuality";
 import { DiagnosticReportV3, Finding } from "./types";
 
 export type AttentionSeverity = "error" | "warning" | "info";
@@ -21,8 +22,20 @@ const FINDING_ANCHORS: Partial<Record<Finding["affectedSection"], string>> = {
 
 /** Lists every problem of the run, errors first, then warnings, then info, keeping the original order inside a severity. */
 export function attentionItems(report: DiagnosticReportV3): AttentionItem[] {
-  const items = [...findingItems(report.findings?.findings), ...researchItems(report.deepResearch)];
+  const items = [
+    ...findingItems(report.findings?.findings),
+    ...researchItems(report.deepResearch),
+    ...qualityAttention(report),
+  ];
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
+
+function qualityAttention(report: DiagnosticReportV3): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  qualityItems(report, (severity, code, title, detail, anchor) =>
+    items.push({ severity, code, title, detail, anchor }),
+  );
+  return items;
 }
 
 function findingItems(findings: readonly Finding[] | undefined): AttentionItem[] {

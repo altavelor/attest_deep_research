@@ -175,7 +175,7 @@ export class DeepResearchTurnRecorder {
       runs: this.runs,
     });
     const report = (this.after ?? this.before)?.report;
-    if (answer && report && this.turnKind !== "cancel") {
+    if (answer && report) {
       diagnostics.answer = deepResearchAnswerDiagnostics(answer, report.verification !== null);
     }
     return diagnostics;

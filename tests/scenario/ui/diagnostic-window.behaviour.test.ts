@@ -12,6 +12,9 @@ import {
   researchWork,
   sessionTrace,
   traceStep,
+  branchTrace,
+  gatherWork,
+  qualityReport,
   twoBranchReport,
 } from "../../support/diagnosticReport";
 
@@ -66,9 +69,9 @@ describe("diagnostic report window", () => {
     renderReport(container, twoBranchReport(true));
 
     const ids = Array.from(container.querySelectorAll("[id^='dr-']")).map((element) => element.id);
-    const research = ["dr-timeline", "dr-branches", "dr-stages", "dr-deep-research"];
+    const research = ["dr-timeline", "dr-branches", "dr-stages", "dr-quality", "dr-deep-research"];
     expect(ids.filter((id) => research.includes(id))).toEqual(research);
-    for (const id of research.slice(0, 3)) {
+    for (const id of research.slice(0, 4)) {
       expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
     }
     expect(section(container, "dr-deep-research")?.hasAttribute("open")).toBe(false);
@@ -87,6 +90,7 @@ describe("diagnostic report window", () => {
       "#dr-timeline",
       "#dr-branches",
       "#dr-stages",
+      "#dr-quality",
       "#dr-deep-research",
       "#dr-input",
     ]);
@@ -116,6 +120,68 @@ describe("diagnostic report window", () => {
     expect(section(idle, "dr-branches")).not.toBeNull();
     expect(section(idle, "dr-timeline")).toBeNull();
     expect(idle.textContent).not.toContain("Not recorded");
+  });
+
+  it("draws the source funnel with a total row and highlights the low read share, the dropped and the unread sources", () => {
+    const container = createContainer();
+    const report = qualityReport({
+      works: [
+        gatherWork("b-1", [{ fetches: 2 }], { citationTokens: 3, unreadSources: 2 }),
+        gatherWork("b-2", [{ fetches: 2 }], { citationTokens: 1 }),
+      ],
+      traces: [
+        branchTrace("b-1", { admittedEvidence: 8, droppedEvidence: 3 }),
+        branchTrace("b-2", { admittedEvidence: 5, droppedEvidence: 0 }),
+      ],
+      quality: {
+        report: {
+          sourcesFound: 16,
+          sourcesCited: 4,
+          documentsOpened: 7,
+          removedCitations: 0,
+          uncitedBranches: [],
+        },
+        verification: null,
+      },
+    });
+
+    renderReport(container, report);
+
+    const quality = section(container, "dr-quality") as HTMLElement;
+    expect(quality.hasAttribute("open")).toBe(true);
+    const rows = Array.from(quality.querySelectorAll("tbody tr")).map((row) =>
+      Array.from(row.children).map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["b-1", "11", "8", "3", "2", "25%", "3", "2"],
+      ["b-2", "5", "5", "0", "2", "40%", "1", "—"],
+      ["Total", "16", "13", "3", "4", "31%", "4", "2"],
+    ]);
+    expect(
+      Array.from(quality.querySelectorAll(".dr-cell-warning")).map((cell) => cell.textContent),
+    ).toEqual(["3", "25%", "2", "3", "31%", "2"]);
+    expect(quality.textContent).toContain("Sources cited by the report: 4");
+    expect(quality.textContent).toContain("Not recorded in this version: verification");
+  });
+
+  it("names each quality group a report saved before this version lacks and draws no Quality card for a run without works", () => {
+    const container = createContainer();
+
+    renderReport(container, twoBranchReport(true));
+
+    const notes = Array.from(
+      section(container, "dr-quality")?.querySelectorAll("p.dr-muted") ?? [],
+    ).map((note) => note.textContent);
+    expect(notes).toEqual([
+      "Not recorded in this version: source funnel",
+      "Not recorded in this version: citation integrity",
+      "Not recorded in this version: statement coverage",
+      "Not recorded in this version: verification",
+      "Not recorded in this version: efficiency",
+    ]);
+    const empty = createContainer();
+    renderReport(empty, researchReport({ works: [] }));
+    expect(section(empty, "dr-quality")).toBeNull();
   });
 
   it("draws a session trace below the branch row that names it, with hostile text as text, and the other traces in a Sub-agents card", () => {

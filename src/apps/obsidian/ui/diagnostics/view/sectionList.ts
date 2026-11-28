@@ -1,4 +1,5 @@
 import { attentionItems } from "../report/attention";
+import { qualityScorecard } from "../report/quality";
 import { branchRows, stageRows, timelineRows } from "../report/rows";
 import { DiagnosticReportV3 } from "../report/types";
 import { branchTableNode, stageTableNode, unmatchedTraces } from "./branches";
@@ -8,6 +9,7 @@ import { deepResearchNode } from "./sections/deepResearch";
 import { inputNode } from "./sections/input";
 import { internalsNode } from "./sections/internals";
 import { runTraceNode } from "./sections/runTrace";
+import { qualityNode } from "./quality";
 import { missingTimelineNode, timelineNode } from "./timeline";
 import { card } from "./primitives";
 import { sessionTraceNode } from "./sessionTrace";
@@ -25,6 +27,7 @@ export function reportSections(report: DiagnosticReportV3): ReportSection[] {
   const attention = attentionItems(report);
   const stages = stageRows(report);
   const branches = branchRows(report);
+  const scorecard = qualityScorecard(report);
   const ran = stages.length > 0 || branches.some((row) => row.attempts > 0);
   return [
     {
@@ -44,6 +47,7 @@ export function reportSections(report: DiagnosticReportV3): ReportSection[] {
       node: branchTableNode(branches, report.deepResearch?.omittedWorks, report.subAgents),
     },
     { id: SECTION_IDS.stages, label: "Stages", node: stageTableNode(stages) },
+    { id: SECTION_IDS.quality, label: "Quality", node: scorecard && qualityNode(scorecard) },
     {
       id: SECTION_IDS.subAgents,
       label: "Sub-agents",

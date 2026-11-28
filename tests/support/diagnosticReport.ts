@@ -1,8 +1,11 @@
 import {
+  AnswerDiagnostics,
   ContextDiagnostics,
   DeepResearchChildRunDiagnostic,
   DeepResearchDiagnostics,
+  DeepResearchQuality,
   DeepResearchWorkDiagnostic,
+  RunUsageDiagnostics,
   SubAgentRunTrace,
   SubAgentSessionTrace,
   SubAgentStepTrace,
@@ -274,4 +277,86 @@ export function sessionTrace(
     ],
     omittedRuns: 0,
   };
+}
+
+/** Builds a gather work of a branch whose attempts carry the given run fields. */
+export function gatherWork(
+  branchId: string,
+  runs: Partial<DeepResearchChildRunDiagnostic>[],
+  overrides: Partial<DeepResearchWorkDiagnostic> = {},
+): DeepResearchWorkDiagnostic {
+  return researchWork({
+    workId: `w-${branchId}`,
+    branchId,
+    runner: `sub-agent s-${branchId}`,
+    runs: runs.map((run) => researchRun({ sessionId: `s-${branchId}`, ...run })),
+    ...overrides,
+  });
+}
+
+/** Builds the saved trace of a branch's session with one run per given import summary. */
+export function branchTrace(
+  branchId: string,
+  ...runs: Partial<SubAgentRunTrace>[]
+): SubAgentSessionTrace {
+  const base = sessionTrace(`s-${branchId}`);
+  return {
+    ...base,
+    branchId,
+    runs: runs.map((run, index) => ({ ...base.runs[0], runId: `r-${index + 1}`, ...run })),
+  };
+}
+
+/** Builds the answer statistics of a final text with the given citation coverage and density. */
+export function answerStats(sentenceCoverage: number, per100Words: number): AnswerDiagnostics {
+  return {
+    characters: 100,
+    words: 20,
+    sentences: 4,
+    citations: {
+      occurrences: 1,
+      uniqueLabels: 1,
+      per100Words,
+      sentenceCoverage,
+      maxLabelsPerSentence: 1,
+      byLabel: {},
+      uncitedPromptSourceIds: [],
+      collapsedOccurrences: 0,
+      verificationRan: true,
+      unknownCitationIds: [],
+      unverifiedCitations: [],
+    },
+  };
+}
+
+export interface QualityReportParts {
+  works?: DeepResearchWorkDiagnostic[];
+  traces?: SubAgentSessionTrace[];
+  quality?: DeepResearchQuality;
+  stages?: DeepResearchDiagnostics["tokensByStage"];
+  answer?: AnswerDiagnostics;
+  usage?: RunUsageDiagnostics;
+}
+
+/** Builds the report of a Deep Research run from works, saved traces, quality counts, stages, answer statistics and run usage. */
+export function qualityReport(parts: QualityReportParts = {}): DiagnosticReportV3 {
+  return buildDiagnosticReportV3(
+    minimalDiagnostics({
+      executionStrategy: "deep-research",
+      toolCapabilities: {
+        calls: true,
+        choiceRequired: false,
+        choiceSpecific: false,
+        parallelCalls: false,
+      },
+      deepResearch: researchDiagnostics({
+        works: parts.works ?? [],
+        ...(parts.quality ? { quality: parts.quality } : {}),
+        ...(parts.stages ? { tokensByStage: parts.stages } : {}),
+      }),
+      ...(parts.traces ? { subAgentSessions: parts.traces } : {}),
+      ...(parts.answer ? { answer: parts.answer } : {}),
+      ...(parts.usage ? { usage: parts.usage } : {}),
+    }),
+  );
 }
