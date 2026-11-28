@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FOREIGN_NODE } from "../support/diagnosticReport";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { card, notRecorded, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
 import {
@@ -53,7 +54,7 @@ describe("report tree emitters", () => {
   });
 
   it("drops a child that this module did not build instead of taking its tag, class or attributes", () => {
-    const foreign = { tag: "div", cls: "x", attrs: { id: "app" }, children: [] };
+    const foreign = FOREIGN_NODE;
     const foreignText = { text: "forged" };
     const children = [foreign, foreignText, ["x"], true, {}] as unknown as ReportChild[];
 
