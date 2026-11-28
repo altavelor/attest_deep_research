@@ -221,21 +221,39 @@ describe("buildSessionTraces", () => {
     const records = [traceSession("s1", [runSummary("r1", "s1"), runSummary("r2", "s1")])];
     const imports = [
       importRow("r1", "committed", 2, "a [source unavailable] b [source unavailable]"),
-      importRow("r1", "committed", 3, "a [source unavailable] b [source unavailable]"),
+      {
+        ...importRow("r1", "committed", 3, "a [source unavailable] b [source unavailable]"),
+        droppedEvidence: 22,
+        droppedLabels: ["SECRET-id", ...Array.from({ length: 20 }, (_, index) => `d${index}`)],
+      },
       importRow(
         "r1",
         "tombstoned",
         9,
         "[source unavailable] [source unavailable] [source unavailable]",
       ),
-      importRow("r2", "tombstoned", 9, "[source unavailable]"),
+      {
+        ...importRow("r2", "tombstoned", 9, "[source unavailable]"),
+        droppedEvidence: 4,
+        droppedLabels: ["x"],
+      },
     ];
 
-    const [trace] = buildSessionTraces(traceInputs(records, [], { imports }), "parent-1");
+    const [trace] = buildSessionTraces(
+      traceInputs(records, [], { imports, redact: redactSecret }),
+      "parent-1",
+    );
 
-    expect(trace.runs[0]).toMatchObject({ admittedEvidence: 3, unavailableCitations: 2 });
+    expect(trace.runs[0]).toMatchObject({
+      admittedEvidence: 3,
+      unavailableCitations: 2,
+      droppedEvidence: 22,
+      droppedLabels: ["[redacted]-id", ...Array.from({ length: 19 }, (_, index) => `d${index}`)],
+    });
     expect(trace.runs[1]).not.toHaveProperty("admittedEvidence");
     expect(trace.runs[1]).not.toHaveProperty("unavailableCitations");
+    expect(trace.runs[1]).not.toHaveProperty("droppedEvidence");
+    expect(trace.runs[1]).not.toHaveProperty("droppedLabels");
     expect(JSON.stringify(trace)).not.toContain("a [source");
   });
 

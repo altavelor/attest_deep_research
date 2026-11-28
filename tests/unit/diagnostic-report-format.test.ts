@@ -24,7 +24,9 @@ import {
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
   MAX_TRACE_STEPS,
+  MAX_TRACE_DROPPED_LABELS,
   MAX_TRACE_TOOL_COUNTS,
+  TRACE_DROPPED_LABEL_CHARS,
   TRACE_ARGS_CHARS,
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
@@ -205,6 +207,8 @@ describe("report sub-agent traces", () => {
         inputTokens: "9",
         toolCounts: { search_web: 2, broken: "x" },
       },
+      droppedEvidence: "9",
+      droppedLabels: [3, "kept"],
       steps: [
         { kind: "tool", name: "x", label: 5, round: -1, status: "bogus" },
         { kind: "other" },
@@ -223,6 +227,8 @@ describe("report sub-agent traces", () => {
             Array.from({ length: MAX_TRACE_TOOL_COUNTS + 1 }, (__, key) => [`t${key}`, key]),
           ),
         },
+        droppedEvidence: 7,
+        droppedLabels: Array.from({ length: MAX_TRACE_DROPPED_LABELS + 1 }, () => long),
         steps: Array.from({ length: MAX_TRACE_STEPS + 1 }, (__, step) => ({
           kind: "tool",
           name: long,
@@ -248,6 +254,10 @@ describe("report sub-agent traces", () => {
     expect(kept.description).toHaveLength(200);
     expect(kept.runs.map((run) => run.runId)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6"]);
     expect(Object.keys(kept.runs[0].usage.toolCounts ?? {})).toHaveLength(MAX_TRACE_TOOL_COUNTS);
+    expect(kept.runs[0].droppedEvidence).toBe(7);
+    expect(kept.runs[0].droppedLabels).toEqual(
+      Array(MAX_TRACE_DROPPED_LABELS).fill("x".repeat(TRACE_DROPPED_LABEL_CHARS)),
+    );
     const steps = kept.runs[0].steps;
     expect(steps.map((step) => step.round)).toEqual(
       Array.from({ length: MAX_TRACE_STEPS }, (_, index) => index),
@@ -288,6 +298,7 @@ describe("report sub-agent traces", () => {
             },
             terminalReason: null,
             evidenceCount: 0,
+            droppedLabels: ["kept"],
             steps: [{ kind: "tool", name: "x" }],
             omittedSteps: 0,
           },

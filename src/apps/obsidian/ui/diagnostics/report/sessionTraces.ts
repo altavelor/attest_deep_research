@@ -1,14 +1,25 @@
 import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
 import {
+  MAX_TRACE_DROPPED_LABELS,
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
   MAX_TRACE_STEPS,
   MAX_TRACE_TOOL_COUNTS,
   TRACE_ARGS_CHARS,
+  TRACE_DROPPED_LABEL_CHARS,
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
 import { boundDiagnosticId, boundDiagnosticText } from "@core/research/deepResearch";
-import { Rec, countOf, mergeToolCounts, recordOf, recordsOf, textOf, timeText } from "./rowReaders";
+import {
+  Rec,
+  countOf,
+  listOf,
+  mergeToolCounts,
+  recordOf,
+  recordsOf,
+  textOf,
+  timeText,
+} from "./rowReaders";
 
 const STEP_KINDS: readonly string[] = ["request", "tool", "phase"];
 const STEP_STATUSES: readonly string[] = ["pending", "complete", "failed"];
@@ -55,6 +66,8 @@ function runTraceOf(run: Rec): SubAgentRunTrace[] {
   if (runId === undefined) return [];
   const admitted = countOf(run.admittedEvidence);
   const unavailable = countOf(run.unavailableCitations);
+  const dropped = countOf(run.droppedEvidence);
+  const labels = droppedLabelsOf(run.droppedLabels);
   return [
     {
       runId: boundDiagnosticId(runId),
@@ -67,10 +80,21 @@ function runTraceOf(run: Rec): SubAgentRunTrace[] {
       evidenceCount: countOf(run.evidenceCount) ?? 0,
       ...(admitted === undefined ? {} : { admittedEvidence: admitted }),
       ...(unavailable === undefined ? {} : { unavailableCitations: unavailable }),
+      ...(dropped === undefined ? {} : { droppedEvidence: dropped }),
+      ...(labels.length > 0 ? { droppedLabels: labels } : {}),
       steps: recordsOf(run.steps).slice(0, MAX_TRACE_STEPS).flatMap(stepOf),
       omittedSteps: countOf(run.omittedSteps) ?? 0,
     },
   ];
+}
+
+function droppedLabelsOf(value: unknown): string[] {
+  return listOf(value)
+    .slice(0, MAX_TRACE_DROPPED_LABELS)
+    .flatMap((label) => {
+      const text = textOf(label);
+      return text === undefined ? [] : [text.slice(0, TRACE_DROPPED_LABEL_CHARS)];
+    });
 }
 
 function usageOf(usage: Rec): SubAgentRunTrace["usage"] {

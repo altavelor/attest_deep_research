@@ -268,6 +268,8 @@ export interface SubAgentPreparedImport {
   items: readonly SubAgentImportItem[];
   answerText: string;
   evidenceBudgetExhausted: boolean;
+  droppedEvidence?: number;
+  droppedLabels?: string[];
   repairOnly?: boolean;
 }
 

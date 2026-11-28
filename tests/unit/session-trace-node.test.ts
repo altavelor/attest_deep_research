@@ -28,7 +28,14 @@ describe("sessionTraceNode", () => {
         { kind: "tool", message: "evicted" },
         { kind: "phase", message: "writing" },
       ],
-      { admittedEvidence: 3, unavailableCitations: 1, terminalReason: "cap", omittedSteps: 5 },
+      {
+        admittedEvidence: 3,
+        unavailableCitations: 1,
+        droppedEvidence: 22,
+        droppedLabels: ["gone-1", "gone-2"],
+        terminalReason: "cap",
+        omittedSteps: 5,
+      },
     );
 
     const node = sessionTraceNode({ ...trace, omittedRuns: 2 });
@@ -54,10 +61,13 @@ describe("sessionTraceNode", () => {
     expect(rows[6][5]).toBe("Searchtimeout");
     const text = plainText(node);
     expect(text).toContain(
-      "Run r-1 · attempt 1 · completed · 2.0 s · — / — tokens · 1 requests · 2 evidence · 3 admitted · 1 unavailable citations · ended: cap",
+      "Run r-1 · attempt 1 · completed · 2.0 s · — / — tokens · 1 requests · 2 evidence · 3 admitted · 1 unavailable citations · 22 dropped · ended: cap",
     );
     expect(text).toContain("2 earlier runs omitted");
     expect(text).toContain("5 more steps omitted");
+    const labels = findAll(node, (element) => element.tag === "details" && element !== node)[0];
+    expect(plainText(labels)).toBe("Dropped evidence labels (2 of 22)gone-1, gone-2");
+    expect(isOpen(labels)).toBe(false);
   });
 
   it("opens a trace with a failed step or a failed run and closes a clean one", () => {

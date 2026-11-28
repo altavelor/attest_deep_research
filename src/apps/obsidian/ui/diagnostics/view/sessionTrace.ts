@@ -54,6 +54,7 @@ function runNode(run: SubAgentRunTrace): ReportNode {
     `${run.evidenceCount} evidence`,
     run.admittedEvidence !== undefined && `${run.admittedEvidence} admitted`,
     run.unavailableCitations !== undefined && `${run.unavailableCitations} unavailable citations`,
+    run.droppedEvidence !== undefined && `${run.droppedEvidence} dropped`,
     run.terminalReason !== null && `ended: ${run.terminalReason}`,
   ];
   return el(
@@ -73,6 +74,17 @@ function runNode(run: SubAgentRunTrace): ReportNode {
         groupSteps(run.steps).map(stepCells),
       ),
     run.omittedSteps > 0 && el("p", "dr-note", `${run.omittedSteps} more steps omitted`),
+    run.droppedLabels && droppedLabelsNode(run.droppedLabels, run.droppedEvidence),
+  );
+}
+
+function droppedLabelsNode(labels: readonly string[], total: number | undefined): ReportNode {
+  const more = total !== undefined && total > labels.length ? ` of ${total}` : "";
+  return el(
+    "details",
+    undefined,
+    el("summary", undefined, `Dropped evidence labels (${labels.length}${more})`),
+    el("p", "dr-muted", joined(labels.map(mono), ", ")),
   );
 }
 

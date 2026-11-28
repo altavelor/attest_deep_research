@@ -15,11 +15,13 @@ import {
 } from "@core/research/deepResearch";
 import { optionalCount, runUsage, text } from "./sessionTraceFields";
 import {
+  MAX_TRACE_DROPPED_LABELS,
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
   MAX_TRACE_STEPS,
   MAX_TRACE_TOTAL_STEPS,
   TRACE_ARGS_CHARS,
+  TRACE_DROPPED_LABEL_CHARS,
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
 import { ownRecords, sessionDescription, type SubAgentInspectionInputs } from "./inspectionView";
@@ -123,10 +125,24 @@ function runTrace(
       ? {
           admittedEvidence: imported.aliases.length,
           unavailableCitations: imported.answerText.split(UNAVAILABLE_CITATION).length - 1,
+          ...droppedTrace(imported, inputs.redact),
         }
       : {}),
     steps: steps.slice(0, kept),
     omittedSteps: steps.length - kept,
+  };
+}
+
+function droppedTrace(
+  imported: SubAgentImportRecord,
+  redact: Redact,
+): Pick<SubAgentRunTrace, "droppedEvidence" | "droppedLabels"> {
+  const labels = (imported.droppedLabels ?? [])
+    .slice(0, MAX_TRACE_DROPPED_LABELS)
+    .map((label) => capRedactedText(redact(label), TRACE_DROPPED_LABEL_CHARS).text);
+  return {
+    ...optionalCount("droppedEvidence", imported.droppedEvidence),
+    ...(labels.length > 0 ? { droppedLabels: labels } : {}),
   };
 }
 

@@ -111,6 +111,7 @@ describe("sub-agent evidence import", () => {
     expect(harness.chat.registry.sources[0].id).toBe(
       state.outcome.evidence[0].conversationSourceId,
     );
+    expect(importDeltas(harness)[0]).toMatchObject({ droppedEvidence: 1, droppedLabels: ["e2"] });
     expect(JSON.stringify(harness.writer.deltas)).not.toMatch(/\[(e1|e2|parent-src|url:[^\]]*)\]/);
   });
 
@@ -125,6 +126,32 @@ describe("sub-agent evidence import", () => {
     const alias = state.outcome.evidence[0].conversationEvidenceId;
     const whole = Math.floor(MAX_IMPORTED_ANSWER_CHARS / (alias.length + 2));
     expect(state.outcome.answerText).toBe(`[${alias}]`.repeat(whole));
+    expect(importDeltas(harness)[0]).not.toHaveProperty("droppedEvidence");
+    expect(importDeltas(harness)[0]).not.toHaveProperty("droppedLabels");
+  });
+
+  it("U1: stores the number of dropped candidates and only the first twenty of their ids, cut to 200 characters", async () => {
+    const harness = importHarness();
+    const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
+    const foreign = Array.from({ length: 25 }, (_, index) =>
+      childEvidence(`${String(index).padStart(2, "0")}${"d".repeat(250)}`, {
+        source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
+      }),
+    );
+    harness.execution.finish(0, result("[e1]", [childEvidence("e1"), ...foreign]));
+    await settle();
+
+    await delegator.getResult(sessionId, runId);
+
+    const [stored] = importDeltas(harness);
+    expect(stored.droppedEvidence).toBe(25);
+    expect(stored.droppedLabels).toEqual(
+      Array.from(
+        { length: 20 },
+        (_, index) => `${String(index).padStart(2, "0")}${"d".repeat(198)}`,
+      ),
+    );
+    expect(JSON.stringify(stored.droppedLabels)).not.toContain("other.org");
   });
 
   it("U1: drops web sources beyond the parent's remaining capacity at prepare", async () => {

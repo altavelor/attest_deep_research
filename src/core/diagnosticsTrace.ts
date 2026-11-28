@@ -3,6 +3,8 @@ export const MAX_TRACE_RUNS = 6;
 export const MAX_TRACE_STEPS = 80;
 export const MAX_TRACE_TOTAL_STEPS = 1500;
 export const MAX_TRACE_TOOL_COUNTS = 20;
+export const MAX_TRACE_DROPPED_LABELS = 20;
+export const TRACE_DROPPED_LABEL_CHARS = 200;
 export const TRACE_ARGS_CHARS = 160;
 export const TRACE_LABEL_CHARS = 120;
 
@@ -44,6 +46,8 @@ export interface SubAgentRunTrace {
   evidenceCount: number;
   admittedEvidence?: number;
   unavailableCitations?: number;
+  droppedEvidence?: number;
+  droppedLabels?: string[];
   steps: SubAgentStepTrace[];
   omittedSteps: number;
 }
