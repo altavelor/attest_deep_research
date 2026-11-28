@@ -360,3 +360,63 @@ export function qualityReport(parts: QualityReportParts = {}): DiagnosticReportV
     }),
   );
 }
+
+export const FOREIGN_NODE = { tag: "div", cls: "x", attrs: { id: "app" }, children: [] };
+
+/** Builds the report of a saved chat whose pass-through fields hold an array, an object or a boolean where text belongs. */
+export function wrongTypedReport(): DiagnosticReportV3 {
+  const wrong = [["x"], FOREIGN_NODE, true];
+  const [asArray, asObject, asBoolean] = wrong;
+  const source = {
+    sourceId: asObject,
+    label: asArray,
+    activation: asBoolean,
+    outcome: asObject,
+    reason: asArray,
+  };
+  const selection = (sources: unknown) => ({
+    mode: asBoolean,
+    deadlineMs: asArray,
+    perSourceLimit: asObject,
+    query: asArray,
+    intent: asObject,
+    language: asBoolean,
+    sources,
+  });
+  const research = {
+    ...researchDiagnostics({
+      terminalReason: asObject as never,
+      phaseAfter: "failed",
+      plan: {
+        revision: 1,
+        preset: "thorough",
+        limits: {},
+        branches: [
+          { branchId: asArray, title: asObject, sourceScope: asBoolean, enabled: true },
+        ] as never,
+      },
+      works: [
+        researchWork({
+          workId: asObject as never,
+          terminalReason: asArray as never,
+          state: "failed",
+          runs: [researchRun({ error: asObject as never })],
+        }),
+      ],
+      hypotheses: [{ hypothesisId: asObject, status: asBoolean }] as never,
+    }),
+  };
+  return buildDiagnosticReportV3(
+    minimalDiagnostics({
+      question: asArray as never,
+      executionStrategy: asObject as never,
+      webSourceSelections: [
+        selection([source, null]),
+        selection(undefined),
+        selection("x"),
+        5,
+      ] as never,
+      deepResearch: research,
+    }),
+  );
+}

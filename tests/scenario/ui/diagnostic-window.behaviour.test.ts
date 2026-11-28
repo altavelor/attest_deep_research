@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { renderReport, reportNodes } from "@apps/obsidian/ui/diagnostics/view/render";
+import {
+  renderDiagnosticHtmlDocument,
+  renderReport,
+  reportNodes,
+} from "@apps/obsidian/ui/diagnostics/view/render";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import {
   minimalDiagnostics,
@@ -16,6 +20,7 @@ import {
   gatherWork,
   qualityReport,
   twoBranchReport,
+  wrongTypedReport,
 } from "../../support/diagnosticReport";
 
 const HOSTILE = '<script>alert("x")</script>';
@@ -264,6 +269,18 @@ describe("diagnostic report window", () => {
     reference.innerHTML = emitHtml(reportNodes(report));
 
     expect(container.textContent).toBe(reference.textContent);
+  });
+
+  it("draws a saved chat whose text fields hold arrays, objects or booleans as the same text in the window and the download", () => {
+    const report = wrongTypedReport();
+    const container = createContainer();
+    const reference = createContainer();
+
+    renderReport(container, report);
+    reference.innerHTML = emitHtml(reportNodes(report));
+
+    expect(container.textContent).toBe(reference.textContent);
+    expect(renderDiagnosticHtmlDocument(report)).toContain("<body>");
   });
 
   it("scrolls to the clicked section inside the report and leaves the page hash alone", () => {

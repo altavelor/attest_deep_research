@@ -4,6 +4,7 @@ import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { card, notRecorded, utilizationBar } from "@apps/obsidian/ui/diagnostics/view/primitives";
 import {
   ElementNode,
+  ReportChild,
   ReportTag,
   compact,
   el,
@@ -27,9 +28,14 @@ describe("report tree emitters", () => {
       "aria-label": "Sections",
     });
     const local = withAttrs(el("a", undefined, "go"), { href: "#dr-input", style: "width:1px" });
+    const anchorTo = (href: string) => emitHtml([withAttrs(el("a", undefined, "go"), { href })]);
 
     expect(emitHtml([node])).toBe('<a aria-label="Sections">go</a>');
     expect(emitHtml([local])).toBe('<a href="#dr-input">go</a>');
+    expect(anchorTo("#dr-run-2")).toBe('<a href="#dr-run-2">go</a>');
+    for (const href of ["#", "#top", "#DR-input", "#dr-in put", "#dr-x?y", "#dr-"]) {
+      expect(anchorTo(href), href).toBe("<a>go</a>");
+    }
   });
 
   it("replaces an unknown tag with a span", () => {
@@ -44,6 +50,15 @@ describe("report tree emitters", () => {
   it("removes absent children and cards without content", () => {
     expect(compact([null, false, text("kept"), card("Empty", [])])).toEqual([text("kept")]);
     expect(emitHtml([el("div", undefined, null, false, "", "x")])).toBe("<div>x</div>");
+  });
+
+  it("drops a child that this module did not build instead of taking its tag, class or attributes", () => {
+    const foreign = { tag: "div", cls: "x", attrs: { id: "app" }, children: [] };
+    const foreignText = { text: "forged" };
+    const children = [foreign, foreignText, ["x"], true, {}] as unknown as ReportChild[];
+
+    expect(emitHtml([el("div", undefined, ...children, "kept", 7)])).toBe("<div>kept7</div>");
+    expect(compact([foreign as unknown as ElementNode, text("kept")])).toEqual([text("kept")]);
   });
 
   it("draws a meter width class rounded to the nearest five and clamped to 0-100", () => {

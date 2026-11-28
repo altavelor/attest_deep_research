@@ -4,6 +4,7 @@ import {
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
 import { formatDuration } from "../report/format";
+import { recordsOf } from "../report/rowReaders";
 import { BadgeVariant, badge, code, dataTable, dl, mono, sub } from "./primitives";
 import { ReportChild, ReportNode, el } from "./tree";
 
@@ -43,8 +44,8 @@ function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
 export function webSourceSelectionNode(
   selection: WebSourceSelectionDiagnostics | null | undefined,
 ): ReportNode | null {
-  if (!selection) return null;
-  const ordered = [...selection.sources].sort(
+  if (!selection || typeof selection !== "object") return null;
+  const ordered = (recordsOf(selection.sources) as unknown as WebSourceDiagnostic[]).sort(
     (a, b) => (a.queryOrder ?? Number.MAX_SAFE_INTEGER) - (b.queryOrder ?? Number.MAX_SAFE_INTEGER),
   );
   const rows: Array<[string, ReportNode | string]> = [
@@ -109,7 +110,7 @@ export function webSourceSelectionsNode(
   selections: readonly WebSourceSelectionDiagnostics[] | null | undefined,
   omitted = 0,
 ): ReportNode | null {
-  if (!selections || selections.length === 0) return null;
+  if (!Array.isArray(selections) || selections.length === 0) return null;
   return el(
     "div",
     "dr-group",

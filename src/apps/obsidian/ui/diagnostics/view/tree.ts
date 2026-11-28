@@ -45,8 +45,19 @@ export type ReportChild = ReportNode | string | number | null | undefined | fals
 
 const TAG_SET: ReadonlySet<string> = new Set(REPORT_TAGS);
 const ATTRIBUTE_NAME = /^(?:id|href|title|colspan|open|dir|role|aria-[a-z]+)$/;
+const SECTION_HREF = /^#dr-[a-z0-9-]+$/;
+const BUILT_NODES = new WeakSet<object>();
 
-/** Creates an element node; strings and numbers become text nodes while null, undefined, false and empty-string children are dropped. */
+function built<T extends ReportNode>(node: T): T {
+  BUILT_NODES.add(node);
+  return node;
+}
+
+function isBuilt(value: unknown): value is ReportNode {
+  return typeof value === "object" && value !== null && BUILT_NODES.has(value);
+}
+
+/** Creates an element node; strings and numbers become text nodes, while any child not produced by this module, including null, false and empty text, is dropped. */
 export function el(
   tag: ReportTag,
   cls: string | undefined,
@@ -54,23 +65,24 @@ export function el(
 ): ElementNode {
   const nodes: ReportNode[] = [];
   for (const child of children) {
-    if (child === null || child === undefined || child === false || child === "") continue;
-    nodes.push(typeof child === "string" || typeof child === "number" ? text(child) : child);
+    if (child === "") continue;
+    if (typeof child === "string" || typeof child === "number") nodes.push(text(child));
+    else if (isBuilt(child)) nodes.push(child);
   }
-  return cls ? { tag, cls, children: nodes } : { tag, children: nodes };
+  return built(cls ? { tag, cls, children: nodes } : { tag, children: nodes });
 }
 
 export function text(value: string | number): TextNode {
-  return { text: String(value) };
+  return built({ text: String(value) });
 }
 
 /** Returns a copy of the element carrying the given attributes in addition to its own. */
 export function withAttrs(node: ElementNode, attrs: Record<string, string>): ElementNode {
-  return { ...node, attrs: { ...node.attrs, ...attrs } };
+  return built({ ...node, attrs: { ...node.attrs, ...attrs } });
 }
 
 export function compact(nodes: readonly (ReportNode | null | false)[]): ReportNode[] {
-  return nodes.filter((node): node is ReportNode => node !== null && node !== false);
+  return nodes.filter(isBuilt);
 }
 
 export function isTextNode(node: ReportNode): node is TextNode {
@@ -88,7 +100,7 @@ export function sanitize(node: ElementNode): SanitizedElement {
   const attrs: [string, string][] = [];
   for (const [name, value] of Object.entries(node.attrs ?? {})) {
     if (!ATTRIBUTE_NAME.test(name) || typeof value !== "string") continue;
-    if (name === "href" && !value.startsWith("#")) continue;
+    if (name === "href" && !SECTION_HREF.test(value)) continue;
     attrs.push([name, value]);
   }
   return { tag, attrs };
