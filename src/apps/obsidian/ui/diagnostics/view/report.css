@@ -578,6 +578,77 @@
   overflow-wrap: anywhere;
 }
 
+.dr-root .dr-timeline {
+  width: 100%;
+  min-width: 560px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 3px;
+  font-size: 12px;
+}
+.dr-root .dr-timeline-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 150px;
+  padding: 0 8px 0 0;
+  background: var(--dr-surface);
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dr-root .dr-timeline-tick {
+  padding: 0 0 2px 4px;
+  border-left: 1px solid var(--dr-border);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dr-muted);
+  white-space: nowrap;
+}
+.dr-root .dr-timeline-gap {
+  padding: 0;
+  background: var(--dr-surface-2);
+}
+.dr-root .dr-timeline-bar {
+  height: 16px;
+  padding: 0;
+  border-radius: 3px;
+}
+.dr-root .dr-bar-stage {
+  background: var(--dr-border-2);
+}
+.dr-root .dr-bar-gather {
+  background: var(--dr-accent);
+}
+.dr-root .dr-bar-test {
+  background: var(--dr-success);
+}
+.dr-root .dr-bar-follow-up {
+  background: var(--dr-warning);
+}
+.dr-root .dr-bar-failed {
+  background: var(--dr-danger);
+}
+.dr-root .dr-cell-warning {
+  padding: 0 6px;
+  border: 1px solid var(--dr-warning-border);
+  border-radius: 4px;
+  background: var(--dr-warning-bg);
+  color: var(--dr-warning);
+  font-weight: 600;
+}
+.dr-root .dr-more {
+  margin-top: 8px;
+}
+.dr-root .dr-more > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--dr-muted);
+}
+
 @media print {
   .dr-root .dr-nav {
     display: none;

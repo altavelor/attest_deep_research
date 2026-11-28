@@ -11,6 +11,11 @@ export function formatDuration(ms: number): string {
   return ms < 1_000 ? `${ms} ms` : `${(ms / 1_000).toFixed(1)} s`;
 }
 
+/** Formats a point in time as the UTC clock time of day, or a dash when it is absent. */
+export function formatClock(time: string | undefined): string {
+  return time === undefined ? "—" : new Date(Date.parse(time)).toISOString().slice(11, 19);
+}
+
 /** True for a successful keyword search that surfaced zero results. */
 export function isEmptySearchResult(call: ToolCallDiagnostic): boolean {
   if (call.status !== "success") return false;

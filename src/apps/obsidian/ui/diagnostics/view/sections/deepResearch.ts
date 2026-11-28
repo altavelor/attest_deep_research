@@ -1,10 +1,9 @@
 import type { DeepResearchDiagnostics } from "@core/diagnostics";
 import { collapsedCard, dataTable, dl, sub } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
-import { ReportNode, el } from "../tree";
+import { ReportNode } from "../tree";
 
 type Research = DeepResearchDiagnostics;
-type WorkRun = Research["works"][number]["runs"][number];
 
 function shown(value: string | number | null | undefined): string {
   return String(value ?? "—");
@@ -26,10 +25,8 @@ export function deepResearchNode(research: Research | null): ReportNode | null {
       ]),
       ...planNodes(research),
       ...budgetNodes(research),
-      ...worksNodes(research),
       ...hypothesisNodes(research),
       ...cycleNodes(research),
-      ...stageNodes(research),
     ],
     { id: SECTION_IDS.deepResearch },
   );
@@ -71,43 +68,6 @@ function budgetNodes(research: Research): ReportNode[] {
   ];
 }
 
-function worksNodes(research: Research): ReportNode[] {
-  if (research.works.length === 0) return [];
-  const nodes: ReportNode[] = [
-    sub("Works"),
-    dataTable(
-      ["Work", "Kind", "Branch", "Runner", "State", "Reason", "Attempts", "Finding", "Runs"],
-      research.works.map((work) => [
-        work.workId,
-        work.kind,
-        work.branchId,
-        work.runner,
-        work.state,
-        shown(work.terminalReason),
-        String(work.attempts),
-        `${work.findingChars} chars · ${work.citationTokens} cites${work.partial ? " · partial" : ""}`,
-        el("div", undefined, ...work.runs.map((run) => el("div", undefined, runLine(run)))),
-      ]),
-    ),
-  ];
-  if (research.omittedWorks > 0)
-    nodes.push(el("p", "dr-note", `${research.omittedWorks} more omitted`));
-  return nodes;
-}
-
-function runLine(run: WorkRun): string {
-  const tools = run.tools ? ` · tools ${toolCounts(run.tools)}` : "";
-  const child = run.childOutcome
-    ? ` · child ${run.childOutcome}, ${run.childEvidence} evidence`
-    : "";
-  const error = run.error ? ` · ${run.error}` : "";
-  return (
-    `#${run.attempt} ${run.path} rounds ${shown(run.rounds)}/${run.allocatedRounds} ` +
-    `searches ${shown(run.searches)}/${run.allocatedSearches} evidence ${shown(run.evidenceItems)}` +
-    `${tools}${child}${error}`
-  );
-}
-
 function hypothesisNodes(research: Research): ReportNode[] {
   if (research.hypotheses.length === 0) return [];
   return [
@@ -127,25 +87,4 @@ function cycleNodes(research: Research): ReportNode[] {
       ]),
     ),
   ];
-}
-
-function stageNodes(research: Research): ReportNode[] {
-  if (!research.tokensByStage || research.tokensByStage.length === 0) return [];
-  return [
-    sub("Tokens by stage"),
-    dataTable(
-      ["Stage", "Input", "Output"],
-      research.tokensByStage.map((entry) => [
-        entry.stage,
-        String(entry.inputTokens),
-        String(entry.outputTokens),
-      ]),
-    ),
-  ];
-}
-
-function toolCounts(tools: Record<string, number>): string {
-  return Object.entries(tools)
-    .map(([name, count]) => `${name} ${count}`)
-    .join(", ");
 }

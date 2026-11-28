@@ -5,7 +5,11 @@ import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/bu
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { renderReport, reportNodes } from "@apps/obsidian/ui/diagnostics/view/render";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
-import { minimalDiagnostics, reportWithEverySection } from "../../support/diagnosticReport";
+import {
+  minimalDiagnostics,
+  reportWithEverySection,
+  twoBranchReport,
+} from "../../support/diagnosticReport";
 
 const HOSTILE = '<script>alert("x")</script>';
 
@@ -43,10 +47,66 @@ describe("diagnostic report window", () => {
 
     expect(section(container, "dr-attention")).toBeNull();
     expect(section(container, "dr-deep-research")).toBeNull();
+    for (const id of ["dr-timeline", "dr-branches", "dr-stages"]) {
+      expect(section(container, id), id).toBeNull();
+    }
     const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
       anchor.getAttribute("href"),
     );
     expect(anchors).toEqual(["#dr-input"]);
+  });
+
+  it("draws the timeline, the branch table and the stage table open ahead of a plan card that no longer repeats them", () => {
+    const container = createContainer();
+
+    renderReport(container, twoBranchReport(true));
+
+    const ids = Array.from(container.querySelectorAll("[id^='dr-']")).map((element) => element.id);
+    const research = ["dr-timeline", "dr-branches", "dr-stages", "dr-deep-research"];
+    expect(ids.filter((id) => research.includes(id))).toEqual(research);
+    for (const id of research.slice(0, 3)) {
+      expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
+    }
+    expect(section(container, "dr-deep-research")?.hasAttribute("open")).toBe(false);
+    const plan = section(container, "dr-deep-research")?.textContent ?? "";
+    expect(plan).toContain("Plan revision 1");
+    expect(plan).not.toContain("Works");
+    expect(plan).not.toContain("Tokens by stage");
+    const timeline = section(container, "dr-timeline") as HTMLElement;
+    expect(timeline.querySelectorAll("td[colspan]").length).toBeGreaterThan(5);
+    expect(container.querySelector("[style]")).toBeNull();
+    const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
+      anchor.getAttribute("href"),
+    );
+    expect(anchors).toEqual([
+      "#dr-attention",
+      "#dr-timeline",
+      "#dr-branches",
+      "#dr-stages",
+      "#dr-deep-research",
+      "#dr-input",
+    ]);
+    expect(container.querySelector('.dr-attention-link[href="#dr-branches"]')).not.toBeNull();
+  });
+
+  it("names the missing groups of a report saved before times were recorded instead of drawing empty rows", () => {
+    const container = createContainer();
+
+    renderReport(container, twoBranchReport(false));
+
+    expect(section(container, "dr-timeline")?.textContent).toBe(
+      "TimelineNot recorded in this version: timeline",
+    );
+    expect(section(container, "dr-branches")?.textContent).toContain("branch times");
+    expect(section(container, "dr-stages")?.textContent).toContain("stage times");
+    for (const id of ["dr-branches", "dr-stages"]) {
+      const headers = Array.from(section(container, id)?.querySelectorAll("th") ?? []);
+      expect(
+        headers.map((header) => header.textContent),
+        id,
+      ).not.toContain("Duration");
+    }
+    expect(section(container, "dr-stages")?.textContent).not.toContain("—");
   });
 
   it("keeps the header and the run trace open and the reference cards closed", () => {

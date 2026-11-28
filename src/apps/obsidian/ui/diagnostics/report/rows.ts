@@ -63,6 +63,7 @@ export interface TimelineRow {
   spanColumns: number;
   state?: string;
   tokens?: number;
+  durationMs?: number;
 }
 
 export interface TimelineModel {
@@ -169,7 +170,7 @@ function issuesOf(runs: readonly Rec[], state: string, terminalReason: unknown):
 }
 
 interface Placed {
-  row: Omit<TimelineRow, "startColumn" | "spanColumns">;
+  row: Omit<TimelineRow, "startColumn" | "spanColumns" | "durationMs">;
   startMs: number;
   durationMs: number;
 }
@@ -214,7 +215,12 @@ export function timelineRows(report: DiagnosticReportV3): TimelineModel {
         Math.floor((TIMELINE_COLUMNS * (startMs - origin)) / scale),
       );
       const span = Math.max(1, Math.ceil((TIMELINE_COLUMNS * durationMs) / scale));
-      return { ...row, startColumn, spanColumns: Math.min(span, TIMELINE_COLUMNS - startColumn) };
+      return {
+        ...row,
+        durationMs,
+        startColumn,
+        spanColumns: Math.min(span, TIMELINE_COLUMNS - startColumn),
+      };
     });
   return { columns: TIMELINE_COLUMNS, rows, totalMs };
 }

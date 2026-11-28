@@ -148,7 +148,7 @@ export function researchWork(
   };
 }
 
-export function researchDiagnostics(
+function researchDiagnostics(
   overrides: Partial<DeepResearchDiagnostics> = {},
 ): DeepResearchDiagnostics {
   return {
@@ -175,4 +175,60 @@ export function researchReport(
   return buildDiagnosticReportV3(
     minimalDiagnostics({ deepResearch: researchDiagnostics(overrides) }),
   );
+}
+
+export function isoAt(seconds: number): string {
+  return new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
+}
+
+export function timeSpanBetween(startSeconds: number, endSeconds: number) {
+  return { startedAt: isoAt(startSeconds), endedAt: isoAt(endSeconds) };
+}
+
+/** Builds a Deep Research report with two branches (the second depends on the first, one failed) and two stages, with or without recorded times. */
+export function twoBranchReport(timed: boolean): DiagnosticReportV3 {
+  const span = (start: number, end: number) => (timed ? timeSpanBetween(start, end) : {});
+  const stageCounts = timed ? { requests: 4, limitedRequests: 1 } : {};
+  return researchReport({
+    plan: {
+      revision: 1,
+      preset: "thorough",
+      limits: {},
+      branches: [
+        {
+          branchId: "b-1",
+          title: "Pricing",
+          sourceScope: "webOnly",
+          enabled: true,
+          priority: "required",
+        },
+        {
+          branchId: "b-2",
+          title: "Limits",
+          sourceScope: "indexOnly",
+          enabled: true,
+          priority: "optional",
+          dependsOn: timed ? ["b-1"] : undefined,
+        },
+      ],
+    },
+    tokensByStage: [
+      { stage: "gather", inputTokens: 900, outputTokens: 100, ...stageCounts, ...span(0, 20) },
+      { stage: "writing", inputTokens: 40, outputTokens: 9, ...span(20, 30) },
+    ],
+    works: [
+      researchWork({
+        workId: "w-1",
+        runner: "sub-agent s-1",
+        runs: [researchRun({ tools: { search_web: 2 }, sessionId: "s-1", ...span(0, 10) })],
+      }),
+      researchWork({
+        workId: "w-2",
+        branchId: "b-2",
+        state: "failed",
+        terminalReason: "out of searches",
+        runs: [researchRun({ error: "timeout <b>", ...span(10, 20) })],
+      }),
+    ],
+  });
 }

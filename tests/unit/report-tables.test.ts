@@ -1,0 +1,170 @@
+import { branchRows, stageRows, timelineRows } from "@apps/obsidian/ui/diagnostics/report/rows";
+import { branchTableNode, stageTableNode } from "@apps/obsidian/ui/diagnostics/view/branches";
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { timelineNode } from "@apps/obsidian/ui/diagnostics/view/timeline";
+import { findAll, plainText, rowTexts } from "../support/reportTree";
+import { researchReport, researchWork, twoBranchReport } from "../support/diagnosticReport";
+
+const headers = (node: Parameters<typeof findAll>[0]) =>
+  findAll(node, (element) => element.tag === "th").map(plainText);
+
+describe("branch table", () => {
+  it("shows one row per work with session, time, tool mix, issues and dependencies", () => {
+    const rows = branchRows(twoBranchReport(true));
+
+    const node = branchTableNode(rows);
+
+    expect(headers(node)).toEqual([
+      "Branch",
+      "Kind",
+      "Runner / session",
+      "State",
+      "Attempts",
+      "Start (UTC)",
+      "Duration",
+      "Rounds",
+      "Searches",
+      "Tools",
+      "Evidence",
+      "Finding",
+      "Depends on",
+      "Issues",
+    ]);
+    const [, first, second] = rowTexts(node);
+    expect(first).toEqual([
+      "Pricingb-1 · w-1 · webOnly · required",
+      "gather",
+      "sub-agents-1",
+      "completed",
+      "1",
+      "00:00:00",
+      "10.0 s",
+      "1",
+      "1",
+      "search_web 2",
+      "1",
+      "10 chars · 1 cites",
+      "",
+      "",
+    ]);
+    expect(second.slice(3, 4)).toEqual(["failed"]);
+    expect(second.slice(-2)).toEqual(["b-1", "timeout <b>out of searches"]);
+    expect(emitHtml(node ? [node] : [])).toContain("dr-badge-danger");
+  });
+
+  it("shows ten rows, folds the rest and counts the works left out of the diagnostics", () => {
+    const works = (count: number) =>
+      Array.from({ length: count }, (_, index) => researchWork({ workId: `w-${index + 1}` }));
+    const table = (count: number, omitted: number) =>
+      branchTableNode(branchRows(researchReport({ works: works(count) })), omitted);
+
+    const eleven = table(11, 1);
+    const ten = table(10, 0);
+
+    expect(
+      findAll(eleven, (element) => element.tag === "details" && element.cls === "dr-more"),
+    ).toHaveLength(1);
+    expect(plainText(eleven!)).toContain("Show 1 more");
+    expect(plainText(eleven!)).toContain("1 more works omitted");
+    expect(findAll(ten, (element) => element.cls === "dr-more")).toHaveLength(0);
+    expect(plainText(ten!)).not.toContain("more");
+  });
+
+  it("drops the columns nothing fills and says the times were not recorded only for works that ran", () => {
+    const ran = branchTableNode(branchRows(twoBranchReport(false)));
+    const idle = branchTableNode(
+      branchRows(researchReport({ works: [researchWork({ attempts: 0 })] })),
+    );
+    const timed = branchTableNode(branchRows(twoBranchReport(true)));
+
+    expect(headers(ran)).not.toEqual(expect.arrayContaining(["Start (UTC)"]));
+    expect(headers(ran)).not.toContain("Duration");
+    expect(headers(ran)).not.toContain("Depends on");
+    expect(headers(idle)).not.toContain("Issues");
+    expect(plainText(ran!)).toContain("Not recorded in this version: branch times");
+    expect(plainText(idle!)).not.toContain("Not recorded");
+    expect(plainText(timed!)).not.toContain("Not recorded");
+    expect(branchTableNode([])).toBeNull();
+  });
+});
+
+describe("stage table", () => {
+  it("highlights output-limited stages above zero and lists requests only when recorded", () => {
+    const report = twoBranchReport(true);
+    const rows = stageRows(report);
+    rows[1].requests = 2;
+    rows[1].limitedRequests = 0;
+
+    const node = stageTableNode(rows);
+
+    expect(headers(node)).toEqual([
+      "Stage",
+      "Start (UTC)",
+      "Duration",
+      "Input",
+      "Output",
+      "Requests",
+      "Output-limited",
+    ]);
+    expect(findAll(node, (element) => element.cls === "dr-cell-warning").map(plainText)).toEqual([
+      "1",
+    ]);
+    expect(rowTexts(node)[2].slice(-2)).toEqual(["2", "0"]);
+    expect(plainText(node!)).not.toContain("Not recorded");
+  });
+
+  it("shows only the token columns of a report without times and says the stage times were not recorded", () => {
+    const node = stageTableNode(stageRows(twoBranchReport(false)));
+
+    expect(headers(node)).toEqual(["Stage", "Input", "Output"]);
+    expect(rowTexts(node)[1]).toEqual(["gather", "900", "100"]);
+    expect(plainText(node!)).toContain("Not recorded in this version: stage times");
+    expect(stageTableNode([])).toBeNull();
+  });
+});
+
+describe("timeline", () => {
+  it("lays each bar on the 50-column grid with colspans, drops zero-width gaps and carries no style", () => {
+    const model = timelineRows(twoBranchReport(true));
+
+    const node = timelineNode(model);
+
+    const bodyRows = findAll(node, (element) => element.tag === "tbody").flatMap((body) =>
+      body.children.map((row) =>
+        findAll(row, (element) => element.tag === "td").map((cell) => [
+          cell.cls,
+          cell.attrs?.colspan,
+        ]),
+      ),
+    );
+    expect(headers(node)).toEqual([
+      ...["", "+0 ms", "+6.0 s", "+12.0 s", "+18.0 s", "+24.0 s"],
+      ...["gather", "Pricing", "Limits", "writing"],
+    ]);
+    expect(bodyRows).toEqual([
+      [
+        ["dr-timeline-bar dr-bar-stage", "34"],
+        ["dr-timeline-gap", "16"],
+      ],
+      [
+        ["dr-timeline-bar dr-bar-gather", "17"],
+        ["dr-timeline-gap", "33"],
+      ],
+      [
+        ["dr-timeline-gap", "16"],
+        ["dr-timeline-bar dr-bar-gather dr-bar-failed", "17"],
+        ["dr-timeline-gap", "17"],
+      ],
+      [
+        ["dr-timeline-gap", "33"],
+        ["dr-timeline-bar dr-bar-stage", "17"],
+      ],
+    ]);
+    const bars = findAll(node, (element) => element.cls?.includes("dr-timeline-bar") ?? false);
+    expect(bars[2].attrs?.title).toBe("Limits · 10.0 s · failed");
+    expect(bars[0].attrs?.title).toBe("gather · 20.0 s · 1.0k tokens");
+    expect(emitHtml(node ? [node] : [])).not.toContain("style");
+    expect(plainText(node!)).toContain("Total span 30.0 s");
+    expect(timelineNode({ columns: 50, rows: [], totalMs: 0 })).toBeNull();
+  });
+});

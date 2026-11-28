@@ -1,10 +1,11 @@
 import { branchRows, stageRows, timelineRows } from "@apps/obsidian/ui/diagnostics/report/rows";
-import { researchReport, researchRun, researchWork } from "../support/diagnosticReport";
-
-const at = (seconds: number): string =>
-  new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
-
-const timed = (start: number, end: number) => ({ startedAt: at(start), endedAt: at(end) });
+import {
+  isoAt as at,
+  researchReport,
+  researchRun,
+  researchWork,
+  timeSpanBetween as timed,
+} from "../support/diagnosticReport";
 
 describe("report rows", () => {
   it("measures a stage only when both its times are readable and ordered, and skips unreadable entries", () => {
@@ -231,7 +232,12 @@ describe("timeline rows", () => {
       label: "b-1 · follow-up",
       state: "failed",
     });
-    expect(model.rows[3]).toMatchObject({ kind: "stage", label: "writing", tokens: 7 });
+    expect(model.rows[3]).toMatchObject({
+      kind: "stage",
+      label: "writing",
+      tokens: 7,
+      durationMs: 10_000,
+    });
     expect(model.rows[3]).not.toHaveProperty("state");
   });
 
