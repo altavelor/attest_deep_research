@@ -72,6 +72,7 @@ function runNode(run: SubAgentRunTrace): ReportNode {
       dataTable(
         ["Step", "Round", "Status", "Duration", "In / out", "Detail"],
         groupSteps(run.steps).map(stepCells),
+        "dr-steps",
       ),
     run.omittedSteps > 0 && el("p", "dr-note", `${run.omittedSteps} more steps omitted`),
     run.droppedLabels && droppedLabelsNode(run.droppedLabels, run.droppedEvidence),

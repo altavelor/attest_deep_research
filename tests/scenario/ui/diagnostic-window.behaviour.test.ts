@@ -209,10 +209,7 @@ describe("diagnostic report window", () => {
     const traces = branches.querySelectorAll("details.dr-trace");
     expect(traces).toHaveLength(1);
     expect(traces[0].hasAttribute("open")).toBe(true);
-    expect(traces[0].closest("tr")?.previousElementSibling?.textContent).toContain("Pricing");
-    expect(traces[0].closest("td")?.getAttribute("colspan")).toBe(
-      String(branches.querySelector("thead")?.querySelectorAll("th").length),
-    );
+    expect(traces[0].closest(".dr-branch")?.textContent).toContain("Pricing");
     expect(traces[0].textContent).toContain(HOSTILE);
     expect(container.querySelector("script")).toBeNull();
     expect(branches.textContent).not.toContain("sub-agent traces");

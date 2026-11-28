@@ -107,11 +107,11 @@ export function utilizationBar(percent: number, tone: string): ReportNode {
   );
 }
 
-/** Draws a table whose row at an index of `below` is followed by a full-width row holding that node. */
+/** Draws a table in a scrolling wrapper; `cls` adds a modifier class to the table. */
 export function dataTable(
   headers: readonly string[],
   rows: readonly (readonly ReportChild[])[],
-  below: readonly (ReportNode | null)[] = [],
+  cls?: string,
 ): ReportNode {
   const head =
     headers.length > 0
@@ -124,18 +124,20 @@ export function dataTable(
   const body = el(
     "tbody",
     undefined,
-    ...rows.flatMap((cells, index) => [
-      el("tr", undefined, ...cells.map((cell) => el("td", undefined, cell))),
-      below[index]
-        ? el(
-            "tr",
-            undefined,
-            withAttrs(el("td", undefined, below[index]), { colspan: String(headers.length) }),
-          )
-        : null,
-    ]),
+    ...rows.map((cells) => el("tr", undefined, ...cells.map((cell) => el("td", undefined, cell)))),
   );
-  return el("div", "dr-scroll", el("table", "dr-table", head, body));
+  return el("div", "dr-scroll", el("table", cls ? `dr-table ${cls}` : "dr-table", head, body));
+}
+
+/** Draws label and value pairs as a grid of fact cells that wrap to the window width. */
+export function facts(rows: readonly (readonly [string, ReportChild])[]): ReportNode {
+  return el(
+    "dl",
+    "dr-facts",
+    ...rows.map(([label, value]) =>
+      el("div", undefined, el("dt", undefined, label), el("dd", undefined, value)),
+    ),
+  );
 }
 
 export function mono(value: string | number): ElementNode {

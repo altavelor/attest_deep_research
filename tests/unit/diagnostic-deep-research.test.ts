@@ -7,7 +7,7 @@ import { plainText, rowTexts } from "../support/reportTree";
 import { researchReport, researchRun, researchWork } from "../support/diagnosticReport";
 
 describe("deep research branch table", () => {
-  it("lists the tool counts of each work in the tools cell with the names escaped", () => {
+  it("lists the tool counts of each work as tags with the names escaped", () => {
     const report = researchReport({
       works: [
         researchWork({
@@ -18,7 +18,9 @@ describe("deep research branch table", () => {
 
     const html = emitHtml(compact([branchTableNode(branchRows(report))]));
 
-    expect(html).toContain("<td>search_web 1, find_in_pages 4, &lt;b&gt; 2</td>");
+    expect(html).toContain(
+      '<div class="dr-branch-tools"><span class="dr-tag">search_web 1</span><span class="dr-tag">find_in_pages 4</span><span class="dr-tag">&lt;b&gt; 2</span></div>',
+    );
   });
 });
 

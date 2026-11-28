@@ -10,50 +10,47 @@ import {
   twoBranchReport,
 } from "../support/diagnosticReport";
 
+const labels = (node: Parameters<typeof findAll>[0]) =>
+  findAll(
+    node,
+    (element) =>
+      element.tag === "div" &&
+      element.children.length === 2 &&
+      findAll(element, (inner) => inner.tag === "dt").length === 1,
+  ).map((fact) => fact.children.map(plainText));
+
 const headers = (node: Parameters<typeof findAll>[0]) =>
   findAll(node, (element) => element.tag === "th").map(plainText);
 
 describe("branch table", () => {
-  it("shows one row per work with session, time, tool mix, issues and dependencies", () => {
+  it("shows one block per work with session, time, tool mix, issues and dependencies", () => {
     const rows = branchRows(twoBranchReport(true));
 
     const node = branchTableNode(rows);
 
-    expect(headers(node)).toEqual([
-      "Branch",
-      "Kind",
-      "Runner / session",
-      "State",
-      "Attempts",
-      "Start (UTC)",
-      "Duration",
-      "Rounds",
-      "Searches",
-      "Tools",
-      "Evidence",
-      "Finding",
-      "Depends on",
-      "Issues",
+    const [first, second] = findAll(node, (element) => element.cls === "dr-branch");
+    expect(labels(first)).toEqual([
+      ["Runner", "sub-agent"],
+      ["Session", "s-1"],
+      ["Attempts", "1"],
+      ["Start (UTC)", "00:00:00"],
+      ["Duration", "10.0 s"],
+      ["Rounds", "1"],
+      ["Searches", "1"],
+      ["Evidence", "1"],
+      ["Finding", "10 chars · 1 cites"],
     ]);
-    const [, first, second] = rowTexts(node);
-    expect(first).toEqual([
-      "Pricingb-1 · w-1 · webOnly · required",
-      "gather",
-      "sub-agents-1",
-      "completed",
-      "1",
-      "00:00:00",
-      "10.0 s",
-      "1",
-      "1",
-      "search_web 2",
-      "1",
-      "10 chars · 1 cites",
-      "",
-      "",
-    ]);
-    expect(second.slice(3, 4)).toEqual(["failed"]);
-    expect(second.slice(-2)).toEqual(["b-1", "timeout <b>out of searches"]);
+    expect(plainText(findAll(first, (element) => element.cls === "dr-branch-head")[0])).toBe(
+      "Pricinggathercompleted",
+    );
+    expect(plainText(first)).toContain("b-1 · w-1 · webOnly · required");
+    expect(
+      findAll(first, (element) => element.cls === "dr-tag").map((tool) => plainText(tool)),
+    ).toEqual(["search_web 2"]);
+    expect(labels(second).at(-1)).toEqual(["Depends on", "b-1"]);
+    expect(
+      plainText(findAll(second, (element) => element.cls?.includes("dr-callout") ?? false)[0]),
+    ).toBe("timeout <b>out of searches");
     expect(emitHtml(node ? [node] : [])).toContain("dr-badge-danger");
   });
 
@@ -82,10 +79,13 @@ describe("branch table", () => {
     );
     const timed = branchTableNode(branchRows(twoBranchReport(true)), 0, [sessionTrace("s-1")]);
 
-    expect(headers(ran)).not.toEqual(expect.arrayContaining(["Start (UTC)"]));
-    expect(headers(ran)).not.toContain("Duration");
-    expect(headers(ran)).not.toContain("Depends on");
-    expect(headers(idle)).not.toContain("Issues");
+    const names = (node: Parameters<typeof findAll>[0]) => labels(node).map(([name]) => name);
+    expect(names(ran)).not.toEqual(expect.arrayContaining(["Start (UTC)"]));
+    expect(names(ran)).not.toContain("Duration");
+    expect(names(ran)).not.toContain("Depends on");
+    expect(findAll(idle, (element) => element.cls?.includes("dr-callout") ?? false)).toHaveLength(
+      0,
+    );
     expect(plainText(ran!)).toContain("Not recorded in this version: branch times");
     expect(plainText(ran!).split("sub-agent traces")).toHaveLength(2);
     expect(plainText(idle!)).not.toContain("Not recorded");
