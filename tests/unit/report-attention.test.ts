@@ -1,4 +1,5 @@
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
+import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
 
 type Overrides = Record<string, unknown>;
@@ -214,5 +215,41 @@ describe("attention items", () => {
     );
 
     expect([item.severity, item.detail]).toEqual(["info", "user"]);
+  });
+
+  it("skips null, scalar and non-array entries of saved works, runs, hypotheses and cycles and reads text fields as text only", () => {
+    const hostile = withResearch({
+      works: [
+        null,
+        work({
+          state: "failed",
+          terminalReason: ["r"],
+          runner: "sub-agent s-1",
+          runs: [
+            null,
+            5,
+            { attempt: 2, error: { e: 1 }, searches: 3 },
+            { attempt: 3, error: "boom" },
+          ],
+        }),
+        "w",
+      ],
+      hypotheses: { status: "inconclusive" },
+      cycleDecisions: { decision: "exhausted" },
+    });
+
+    expect(attentionItems(hostile).map((item) => [item.code, item.detail])).toEqual([
+      ["branch-failed", "w-1"],
+      ["attempt-error", "boom"],
+    ]);
+    expect(headerMetrics(hostile).map((metric) => [metric.label, metric.value])).toEqual([
+      ["Errors", "1"],
+      ["Warnings", "1"],
+      ["Branches", "0 / 1"],
+      ["Sessions", "1"],
+      ["Searches", "3"],
+    ]);
+    expect(attentionItems(withResearch({ works: "x" }))).toEqual([]);
+    expect(headerMetrics(withResearch({ works: "x" }))).toEqual([]);
   });
 });

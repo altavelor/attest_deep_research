@@ -1,9 +1,14 @@
-import type { DeepResearchDiagnostics } from "@core/diagnostics";
+import type { DeepResearchBranchDiagnostic, DeepResearchDiagnostics } from "@core/diagnostics";
+import { recordsOf } from "../../report/rowReaders";
 import { collapsedCard, dataTable, dl, sub } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ReportNode } from "../tree";
 
 type Research = DeepResearchDiagnostics;
+
+function entriesOf<T>(value: unknown): T[] {
+  return recordsOf(value) as unknown as T[];
+}
 
 function shown(value: string | number | null | undefined): string {
   return String(value ?? "—");
@@ -38,7 +43,7 @@ function planNodes(research: Research): ReportNode[] {
     sub(`Plan revision ${research.plan.revision} · ${research.plan.preset}`),
     dataTable(
       ["Branch", "Title", "Scope", "Priority", "Enabled"],
-      research.plan.branches.map((branch) => [
+      entriesOf<DeepResearchBranchDiagnostic>(research.plan.branches).map((branch) => [
         branch.branchId,
         branch.title,
         branch.sourceScope,
@@ -69,22 +74,16 @@ function budgetNodes(research: Research): ReportNode[] {
 }
 
 function hypothesisNodes(research: Research): ReportNode[] {
-  if (research.hypotheses.length === 0) return [];
-  return [
-    sub("Hypotheses"),
-    dl(research.hypotheses.map((entry) => [entry.hypothesisId, entry.status])),
-  ];
+  const hypotheses = entriesOf<Research["hypotheses"][number]>(research.hypotheses);
+  if (hypotheses.length === 0) return [];
+  return [sub("Hypotheses"), dl(hypotheses.map((entry) => [entry.hypothesisId, entry.status]))];
 }
 
 function cycleNodes(research: Research): ReportNode[] {
-  if (research.cycleDecisions.length === 0) return [];
+  const cycles = entriesOf<Research["cycleDecisions"][number]>(research.cycleDecisions);
+  if (cycles.length === 0) return [];
   return [
     sub("Cycles"),
-    dl(
-      research.cycleDecisions.map((cycle) => [
-        `Cycle ${cycle.ordinal}`,
-        `${cycle.decision} · ${cycle.reason}`,
-      ]),
-    ),
+    dl(cycles.map((cycle) => [`Cycle ${cycle.ordinal}`, `${cycle.decision} · ${cycle.reason}`])),
   ];
 }

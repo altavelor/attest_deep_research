@@ -1,5 +1,6 @@
 import { DeepResearchDiagnostics, DeepResearchWorkDiagnostic } from "@core/diagnostics";
 import { qualityItems } from "./attentionQuality";
+import { recordsOf, textOf } from "./rowReaders";
 import { DiagnosticReportV3, Finding } from "./types";
 
 export type AttentionSeverity = "error" | "warning" | "info";
@@ -61,13 +62,15 @@ function researchItems(research: DeepResearchDiagnostics | null | undefined): At
   if (research.summaryFailure) {
     add("error", "summary-failed", "Summary failed", research.summaryFailure);
   }
-  for (const work of research.works ?? []) workItems(work, research.phaseAfter, addForBranches);
-  budgetItem(research, add);
-  const lastCycle = research.cycleDecisions?.at(-1);
-  if (lastCycle?.decision === "exhausted") {
-    add("warning", "cycles-exhausted", "Discovery cycles exhausted", lastCycle.reason);
+  for (const work of recordsOf(research.works)) {
+    workItems(work as unknown as DeepResearchWorkDiagnostic, research.phaseAfter, addForBranches);
   }
-  const open = (research.hypotheses ?? []).filter((item) => item.status === "inconclusive");
+  budgetItem(research, add);
+  const lastCycle = recordsOf(research.cycleDecisions).at(-1);
+  if (lastCycle?.decision === "exhausted") {
+    add("warning", "cycles-exhausted", "Discovery cycles exhausted", String(lastCycle.reason));
+  }
+  const open = recordsOf(research.hypotheses).filter((item) => item.status === "inconclusive");
   if (open.length > 0) {
     add("warning", "hypotheses-open", "Inconclusive hypotheses", String(open.length));
   }
@@ -91,7 +94,7 @@ type Add = (
 ) => void;
 
 function workItems(work: DeepResearchWorkDiagnostic, phaseAfter: string | null, add: Add): void {
-  const reason = work.terminalReason ?? work.workId;
+  const reason = textOf(work.terminalReason) ?? String(work.workId);
   const label = `${work.branchId} (${work.workId})`;
   if (work.state === "failed") add("error", "branch-failed", `Branch failed: ${label}`, reason);
   if (work.state === "skipped")
@@ -106,9 +109,9 @@ function workItems(work: DeepResearchWorkDiagnostic, phaseAfter: string | null, 
   if (work.findingChars > 0 && work.citationTokens === 0) {
     add("warning", "finding-uncited", `Finding without citations: ${label}`, work.workId);
   }
-  for (const run of work.runs ?? []) {
-    if (run.error)
-      add("warning", "attempt-error", `Attempt ${run.attempt} failed: ${label}`, run.error);
+  for (const run of recordsOf(work.runs)) {
+    const error = textOf(run.error);
+    if (error) add("warning", "attempt-error", `Attempt ${run.attempt} failed: ${label}`, error);
   }
 }
 

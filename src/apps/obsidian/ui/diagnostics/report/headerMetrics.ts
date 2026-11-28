@@ -1,6 +1,7 @@
 import { DeepResearchDiagnostics } from "@core/diagnostics";
 import { attentionItems } from "./attention";
 import { SummaryMetric, formatCount, formatDuration } from "./format";
+import { recordsOf, textOf } from "./rowReaders";
 import { TotalTokens, totalTokens } from "./totals";
 import { DiagnosticReportV3 } from "./types";
 
@@ -65,7 +66,7 @@ function thinkingMetrics(report: DiagnosticReportV3): SummaryMetric[] {
 function deepResearchMetrics(
   research: DeepResearchDiagnostics | null | undefined,
 ): SummaryMetric[] {
-  const works = research?.works ?? [];
+  const works = recordsOf(research?.works);
   const gathers = works.filter((work) => work.kind === "gather");
   const metrics: SummaryMetric[] = [];
   if (gathers.length > 0) {
@@ -74,12 +75,12 @@ function deepResearchMetrics(
   }
   const sessions = new Set<string>();
   for (const work of works) {
-    const id = SUB_AGENT_RUNNER.exec(work.runner)?.[1];
+    const id = SUB_AGENT_RUNNER.exec(textOf(work.runner) ?? "")?.[1];
     if (id && id !== UNKNOWN_SESSION) sessions.add(id);
   }
   if (sessions.size > 0) metrics.push({ label: "Sessions", value: String(sessions.size) });
   const recorded = works
-    .flatMap((work) => work.runs ?? [])
+    .flatMap((work) => recordsOf(work.runs))
     .map((run) => run.searches)
     .filter((searches): searches is number => typeof searches === "number");
   if (recorded.length > 0) {
