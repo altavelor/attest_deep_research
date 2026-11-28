@@ -1,7 +1,9 @@
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { formatClock, formatDuration } from "../report/format";
 import { BranchRow, StageRow } from "../report/rows";
 import { BadgeVariant, badge, card, dataTable, notRecorded } from "./primitives";
 import { SECTION_IDS } from "./sectionIds";
+import { sessionTraceNode } from "./sessionTrace";
 import { ReportChild, ReportNode, compact, el } from "./tree";
 
 const SHOWN_ROWS = 10;
@@ -20,10 +22,15 @@ interface Column<Row> {
   drawn?(rows: readonly Row[]): boolean;
 }
 
-function columnTable<Row>(columns: readonly Column<Row>[], rows: readonly Row[]): ReportNode {
+function columnTable<Row>(
+  columns: readonly Column<Row>[],
+  rows: readonly Row[],
+  below: (row: Row) => ReportNode | null = () => null,
+): ReportNode {
   return dataTable(
     columns.map((column) => column.header),
     rows.map((row) => columns.map((column) => column.cell(row))),
+    rows.map(below),
   );
 }
 
@@ -125,26 +132,54 @@ const STAGE_COLUMNS: Column<StageRow>[] = [
   },
 ];
 
-/** Draws one row per work, the first ten visible and the rest behind a closed disclosure, or null without rows. */
-export function branchTableNode(rows: readonly BranchRow[], omittedWorks = 0): ReportNode | null {
+/** Returns the traces that no branch row names as its session, in their original order. */
+export function unmatchedTraces(
+  rows: readonly BranchRow[],
+  traces: readonly SubAgentSessionTrace[],
+): SubAgentSessionTrace[] {
+  const named = new Set(rows.map((row) => row.sessionId));
+  return traces.filter((trace) => !named.has(trace.sessionId));
+}
+
+/**
+ * Draws one row per work, the first ten visible and the rest behind a closed disclosure, or null
+ * without rows. The trace of a row's session is drawn below the first row naming it.
+ */
+export function branchTableNode(
+  rows: readonly BranchRow[],
+  omittedWorks = 0,
+  traces: readonly SubAgentSessionTrace[] = [],
+): ReportNode | null {
   if (rows.length === 0) return null;
   const columns = drawnColumns(BRANCH_COLUMNS, rows);
+  const claimed = new Map<BranchRow, ReportNode>();
+  const placed = new Set<string>();
+  for (const row of rows) {
+    const trace = traces.find((entry) => entry.sessionId === row.sessionId);
+    if (!trace || placed.has(trace.sessionId)) continue;
+    placed.add(trace.sessionId);
+    claimed.set(row, sessionTraceNode(trace));
+  }
+  const below = (row: BranchRow) => claimed.get(row) ?? null;
   const rest = rows.slice(SHOWN_ROWS);
   const attempted = rows.some((row) => row.attempts > 0);
   const timed = rows.some((row) => row.startedAt !== undefined || row.endedAt !== undefined);
   return card(
     "Branches",
     compact([
-      columnTable(columns, rows.slice(0, SHOWN_ROWS)),
+      columnTable(columns, rows.slice(0, SHOWN_ROWS), below),
       rest.length > 0 &&
         el(
           "details",
           "dr-more",
           el("summary", undefined, `Show ${rest.length} more`),
-          columnTable(columns, rest),
+          columnTable(columns, rest, below),
         ),
       omittedWorks > 0 && el("p", "dr-note", `${omittedWorks} more works omitted`),
       attempted && !timed && notRecorded("branch times"),
+      traces.length === 0 &&
+        rows.some((row) => row.runner === "sub-agent") &&
+        notRecorded("sub-agent traces"),
     ]),
     { id: SECTION_IDS.branches },
   );

@@ -3,7 +3,12 @@ import { branchTableNode, stageTableNode } from "@apps/obsidian/ui/diagnostics/v
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { timelineNode } from "@apps/obsidian/ui/diagnostics/view/timeline";
 import { findAll, plainText, rowTexts } from "../support/reportTree";
-import { researchReport, researchWork, twoBranchReport } from "../support/diagnosticReport";
+import {
+  researchReport,
+  researchWork,
+  sessionTrace,
+  twoBranchReport,
+} from "../support/diagnosticReport";
 
 const headers = (node: Parameters<typeof findAll>[0]) =>
   findAll(node, (element) => element.tag === "th").map(plainText);
@@ -70,21 +75,36 @@ describe("branch table", () => {
     expect(plainText(ten!)).not.toContain("more");
   });
 
-  it("drops the columns nothing fills and says the times were not recorded only for works that ran", () => {
+  it("drops the columns nothing fills and says the times and the sub-agent traces were not recorded only where they should exist", () => {
     const ran = branchTableNode(branchRows(twoBranchReport(false)));
     const idle = branchTableNode(
       branchRows(researchReport({ works: [researchWork({ attempts: 0 })] })),
     );
-    const timed = branchTableNode(branchRows(twoBranchReport(true)));
+    const timed = branchTableNode(branchRows(twoBranchReport(true)), 0, [sessionTrace("s-1")]);
 
     expect(headers(ran)).not.toEqual(expect.arrayContaining(["Start (UTC)"]));
     expect(headers(ran)).not.toContain("Duration");
     expect(headers(ran)).not.toContain("Depends on");
     expect(headers(idle)).not.toContain("Issues");
     expect(plainText(ran!)).toContain("Not recorded in this version: branch times");
+    expect(plainText(ran!).split("sub-agent traces")).toHaveLength(2);
     expect(plainText(idle!)).not.toContain("Not recorded");
     expect(plainText(timed!)).not.toContain("Not recorded");
     expect(branchTableNode([])).toBeNull();
+  });
+});
+
+describe("branch table traces", () => {
+  it("draws a session trace once below the first row naming it and leaves the unmatched ones out", () => {
+    const [first, second] = branchRows(twoBranchReport(true));
+    const rows = [first, { ...second, workId: "w-3", sessionId: first.sessionId }];
+
+    const node = branchTableNode(rows, 0, [sessionTrace("s-1"), sessionTrace("s-9")]);
+
+    const traces = findAll(node, (element) => element.cls === "dr-trace");
+    expect(traces).toHaveLength(1);
+    expect(plainText(traces[0])).toContain("Task s-1");
+    expect(plainText(node!)).not.toContain("Task s-9");
   });
 });
 

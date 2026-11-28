@@ -4,6 +4,7 @@ export const SECTION_IDS = {
   timeline: "dr-timeline",
   branches: "dr-branches",
   stages: "dr-stages",
+  subAgents: "dr-sub-agents",
   runTrace: "dr-run-trace",
   deepResearch: "dr-deep-research",
   input: "dr-input",

@@ -10,6 +10,8 @@ import {
   reportWithEverySection,
   researchReport,
   researchWork,
+  sessionTrace,
+  traceStep,
   twoBranchReport,
 } from "../../support/diagnosticReport";
 
@@ -114,6 +116,61 @@ describe("diagnostic report window", () => {
     expect(section(idle, "dr-branches")).not.toBeNull();
     expect(section(idle, "dr-timeline")).toBeNull();
     expect(idle.textContent).not.toContain("Not recorded");
+  });
+
+  it("draws a session trace below the branch row that names it, with hostile text as text, and the other traces in a Sub-agents card", () => {
+    const container = createContainer();
+    const hostile = traceStep({
+      name: HOSTILE,
+      label: HOSTILE,
+      argsSummary: HOSTILE,
+      status: "failed",
+    });
+    const report = {
+      ...twoBranchReport(true),
+      subAgents: [sessionTrace("s-1", [hostile]), sessionTrace("s-9", [traceStep()])],
+    };
+
+    renderReport(container, report);
+
+    const branches = section(container, "dr-branches")!;
+    const traces = branches.querySelectorAll("details.dr-trace");
+    expect(traces).toHaveLength(1);
+    expect(traces[0].hasAttribute("open")).toBe(true);
+    expect(traces[0].closest("tr")?.previousElementSibling?.textContent).toContain("Pricing");
+    expect(traces[0].closest("td")?.getAttribute("colspan")).toBe(
+      String(branches.querySelector("thead")?.querySelectorAll("th").length),
+    );
+    expect(traces[0].textContent).toContain(HOSTILE);
+    expect(container.querySelector("script")).toBeNull();
+    expect(branches.textContent).not.toContain("sub-agent traces");
+    const card = section(container, "dr-sub-agents")!;
+    expect(card.hasAttribute("open")).toBe(true);
+    expect(card.textContent).toContain("Task s-9");
+    expect(card.textContent).not.toContain("Task s-1");
+    const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
+      anchor.getAttribute("href"),
+    );
+    expect(anchors).toContain("#dr-sub-agents");
+  });
+
+  it("draws the sessions of a report without branch rows in the Sub-agents card alone", () => {
+    const container = createContainer();
+
+    renderReport(
+      container,
+      buildDiagnosticReportV3(
+        minimalDiagnostics({
+          executionStrategy: "thinking",
+          subAgentSessions: [sessionTrace("s-5", [traceStep()])],
+        }),
+      ),
+    );
+
+    expect(section(container, "dr-sub-agents")?.textContent).toContain("Task s-5");
+    expect(section(container, "dr-sub-agents")?.querySelector("details.dr-trace")).not.toBeNull();
+    expect(section(container, "dr-branches")).toBeNull();
+    expect(container.textContent).not.toContain("Not recorded");
   });
 
   it("keeps the header and the run trace open and the reference cards closed", () => {

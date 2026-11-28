@@ -1,7 +1,7 @@
 import { attentionItems } from "../report/attention";
 import { branchRows, stageRows, timelineRows } from "../report/rows";
 import { DiagnosticReportV3 } from "../report/types";
-import { branchTableNode, stageTableNode } from "./branches";
+import { branchTableNode, stageTableNode, unmatchedTraces } from "./branches";
 import { SECTION_IDS } from "./sectionIds";
 import { attentionNode } from "./sections/attention";
 import { deepResearchNode } from "./sections/deepResearch";
@@ -9,6 +9,8 @@ import { inputNode } from "./sections/input";
 import { internalsNode } from "./sections/internals";
 import { runTraceNode } from "./sections/runTrace";
 import { missingTimelineNode, timelineNode } from "./timeline";
+import { card } from "./primitives";
+import { sessionTraceNode } from "./sessionTrace";
 import { ReportNode } from "./tree";
 
 export interface ReportSection {
@@ -39,9 +41,18 @@ export function reportSections(report: DiagnosticReportV3): ReportSection[] {
     {
       id: SECTION_IDS.branches,
       label: "Branches",
-      node: branchTableNode(branches, report.deepResearch?.omittedWorks),
+      node: branchTableNode(branches, report.deepResearch?.omittedWorks, report.subAgents),
     },
     { id: SECTION_IDS.stages, label: "Stages", node: stageTableNode(stages) },
+    {
+      id: SECTION_IDS.subAgents,
+      label: "Sub-agents",
+      node: card(
+        "Sub-agent sessions",
+        unmatchedTraces(branches, report.subAgents).map(sessionTraceNode),
+        { id: SECTION_IDS.subAgents },
+      ),
+    },
     { id: SECTION_IDS.runTrace, label: "Run trace", node: runTraceNode(report) },
     {
       id: SECTION_IDS.deepResearch,

@@ -1,0 +1,69 @@
+import { sessionTraceNode } from "@apps/obsidian/ui/diagnostics/view/sessionTrace";
+import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
+import { findAll, plainText, rowTexts } from "../support/reportTree";
+import { sessionTrace, traceStep } from "../support/diagnosticReport";
+
+const isOpen = (node: ReportNode) =>
+  (node as { attrs?: Record<string, string> }).attrs?.open === "";
+
+describe("sessionTraceNode", () => {
+  it("summarises steps, requests, tokens and failures and collapses repeated calls but not failed ones", () => {
+    const search = traceStep({ durationMs: 100 });
+    const failed = traceStep({ name: "fetch_web_page", status: "failed", failureCode: "timeout" });
+    const trace = sessionTrace(
+      "s-1",
+      [
+        { kind: "request", inputTokens: 1200, outputTokens: 300 },
+        { kind: "request", inputTokens: 300, outputTokens: 40 },
+        search,
+        search,
+        search,
+        { ...search, status: "pending" },
+        { ...search, status: "pending", name: "fetch_web_page" },
+        { ...search, status: "pending", name: "fetch_web_page", round: 2 },
+        failed,
+        failed,
+        { kind: "phase", message: "writing" },
+      ],
+      { admittedEvidence: 3, unavailableCitations: 1, terminalReason: "cap", omittedSteps: 5 },
+    );
+
+    const node = sessionTraceNode({ ...trace, omittedRuns: 2 });
+
+    expect(plainText(findAll(node, (element) => element.tag === "summary")[0])).toBe(
+      "11 steps · 2 requests · 1.5k / 340 tokens · 2 failed",
+    );
+    const [, ...rows] = rowTexts(node);
+    expect(rows.map((row) => row.slice(0, 5))).toEqual([
+      ["request", "—", "—", "—", "1.2k / 300"],
+      ["request", "—", "—", "—", "300 / 40"],
+      ["search_web ×3", "1", "complete", "300 ms", "—"],
+      ["search_web", "1", "pending", "100 ms", "—"],
+      ["fetch_web_page", "1", "pending", "100 ms", "—"],
+      ["fetch_web_page", "2", "pending", "100 ms", "—"],
+      ["fetch_web_page", "1", "failed", "—", "—"],
+      ["fetch_web_page", "1", "failed", "—", "—"],
+      ["phase", "—", "—", "—", "—"],
+    ]);
+    expect(rows[2][5]).toBe("—");
+    expect(rows[6][5]).toBe("Searchtimeout");
+    const text = plainText(node);
+    expect(text).toContain(
+      "Run r-1 · attempt 1 · completed · 2.0 s · — / — tokens · 1 requests · 2 evidence · 3 admitted · 1 unavailable citations · ended: cap",
+    );
+    expect(text).toContain("2 earlier runs omitted");
+    expect(text).toContain("5 more steps omitted");
+  });
+
+  it("opens a trace with a failed step or a failed run and closes a clean one", () => {
+    const failedStep = sessionTrace("s-1", [traceStep({ status: "failed" })]);
+    const failedRun = sessionTrace("s-2", [traceStep()], { status: "failed" });
+    const clean = sessionTrace("s-3", [traceStep({ status: "pending" })]);
+
+    expect([failedStep, failedRun, clean].map((trace) => isOpen(sessionTraceNode(trace)))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+});

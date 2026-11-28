@@ -3,6 +3,9 @@ import {
   DeepResearchChildRunDiagnostic,
   DeepResearchDiagnostics,
   DeepResearchWorkDiagnostic,
+  SubAgentRunTrace,
+  SubAgentSessionTrace,
+  SubAgentStepTrace,
 } from "@core/diagnostics";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
@@ -232,4 +235,43 @@ export function twoBranchReport(timed: boolean): DiagnosticReportV3 {
       }),
     ],
   });
+}
+
+export function traceStep(overrides: Partial<SubAgentStepTrace> = {}): SubAgentStepTrace {
+  return {
+    kind: "tool",
+    name: "search_web",
+    label: "Search",
+    round: 1,
+    status: "complete",
+    ...overrides,
+  };
+}
+
+export function sessionTrace(
+  sessionId: string,
+  steps: SubAgentStepTrace[] = [],
+  run: Partial<SubAgentRunTrace> = {},
+): SubAgentSessionTrace {
+  return {
+    sessionId,
+    description: `Task ${sessionId}`,
+    status: "ready",
+    runs: [
+      {
+        runId: "r-1",
+        attempt: 1,
+        status: "completed",
+        startedAt: isoAt(0),
+        completedAt: isoAt(2),
+        usage: { requestCount: 1, modelRounds: 1, toolCalls: 0, durationMs: 2000 },
+        terminalReason: null,
+        evidenceCount: 2,
+        steps,
+        omittedSteps: 0,
+        ...run,
+      },
+    ],
+    omittedRuns: 0,
+  };
 }

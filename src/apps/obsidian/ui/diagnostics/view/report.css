@@ -640,8 +640,13 @@
   color: var(--dr-warning);
   font-weight: 600;
 }
-.dr-root .dr-more {
+.dr-root .dr-more,
+.dr-root .dr-trace {
   margin-top: 8px;
+}
+.dr-root .dr-trace > summary {
+  cursor: pointer;
+  font-size: 12px;
 }
 .dr-root .dr-more > summary {
   cursor: pointer;

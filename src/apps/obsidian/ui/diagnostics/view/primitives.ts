@@ -107,9 +107,11 @@ export function utilizationBar(percent: number, tone: string): ReportNode {
   );
 }
 
+/** Draws a table whose row at an index of `below` is followed by a full-width row holding that node. */
 export function dataTable(
   headers: readonly string[],
   rows: readonly (readonly ReportChild[])[],
+  below: readonly (ReportNode | null)[] = [],
 ): ReportNode {
   const head =
     headers.length > 0
@@ -122,7 +124,16 @@ export function dataTable(
   const body = el(
     "tbody",
     undefined,
-    ...rows.map((cells) => el("tr", undefined, ...cells.map((cell) => el("td", undefined, cell)))),
+    ...rows.flatMap((cells, index) => [
+      el("tr", undefined, ...cells.map((cell) => el("td", undefined, cell))),
+      below[index]
+        ? el(
+            "tr",
+            undefined,
+            withAttrs(el("td", undefined, below[index]), { colspan: String(headers.length) }),
+          )
+        : null,
+    ]),
   );
   return el("div", "dr-scroll", el("table", "dr-table", head, body));
 }
