@@ -28,6 +28,7 @@ import type {
   ValidatedJsonValue,
   SubAgentPromptSession,
 } from "@core/research";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { SourceReference } from "@core/model";
 import type { BranchAllocation, ResearchBranch } from "@core/research/deepResearch";
@@ -105,6 +106,7 @@ export interface SubAgentInspectionPort {
   getSession(sessionId: string): Promise<SubAgentInspectionDetail | null>;
   subscribe(listener: (snapshot: SubAgentInspectionSnapshot) => void): () => void;
   stopFromUser(sessionId: string, expectedRunId: string | null): Promise<SubAgentUserStopResult>;
+  traces(parentRunId: string): Promise<readonly SubAgentSessionTrace[]>;
 }
 
 export interface SubAgentHost extends SubAgentLifecycle {
@@ -160,6 +162,7 @@ export interface SubAgentParentRun {
   bindExecution(execution: SubAgentExecutionPort): void;
   attachEvidence(capacity: { remainingWebCapacity?(): number }): void;
   listSessions?(): Promise<readonly SubAgentPromptSession[]>;
+  traceSessions?(): Promise<readonly SubAgentSessionTrace[]>;
 }
 
 export type SubAgentMainEventIntent =

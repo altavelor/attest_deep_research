@@ -1,4 +1,5 @@
 import type { ContextDiagnostics } from "@core/diagnostics";
+import type { ResearchRequest } from "@application/contracts/research";
 import type { TokenUsageMeter } from "./TokenUsageMeter";
 
 /**
@@ -19,4 +20,20 @@ export function attachRunUsage(
       ? { deepResearch: { ...diagnostics.deepResearch, tokensByStage: stages } }
       : {}),
   };
+}
+
+/**
+ * Returns the diagnostics with the bounded traces of the sub-agent sessions of the request's parent
+ * run. A missing parent, an empty trace list or a failing read leaves the diagnostics unchanged.
+ */
+export async function attachSubAgentTraces(
+  diagnostics: ContextDiagnostics,
+  request: ResearchRequest,
+): Promise<ContextDiagnostics> {
+  try {
+    const sessions = await request.subAgentParent?.traceSessions?.();
+    return sessions ? { ...diagnostics, subAgentSessions: [...sessions] } : diagnostics;
+  } catch {
+    return diagnostics;
+  }
 }

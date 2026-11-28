@@ -4,6 +4,7 @@ import type {
   SubAgentSessionCard,
 } from "@application/contracts/subAgentInspection";
 import type { SubAgentInspectionPort, SubAgentUserStopResult } from "@application/ports/subAgent";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import type { SubAgentRunSummary, SubAgentWorkflowItem } from "@core/research";
 import { AT, sourcePolicy } from "./subAgentSessions";
 
@@ -32,6 +33,10 @@ export class FakeInspectionPort implements SubAgentInspectionPort {
     this.sessionCalls.push(sessionId);
     if (this.sessionReply) return this.sessionReply(sessionId);
     return Promise.resolve(this.details.get(sessionId) ?? null);
+  }
+
+  traces(): Promise<readonly SubAgentSessionTrace[]> {
+    return Promise.resolve([]);
   }
 
   subscribe(listener: (snapshot: SubAgentInspectionSnapshot) => void): () => void {

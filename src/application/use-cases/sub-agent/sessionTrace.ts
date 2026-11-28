@@ -1,0 +1,221 @@
+import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
+import {
+  capRedactedText,
+  safeSubAgentCode,
+  UNAVAILABLE_CITATION,
+  type SubAgentImportRecord,
+  type SubAgentObservationRecord,
+  type SubAgentRunSummary,
+  type SubAgentSessionRecord,
+} from "@core/research";
+import {
+  boundDiagnosticId,
+  boundDiagnosticText,
+  parseResearchScope,
+} from "@core/research/deepResearch";
+import { optionalCount, runUsage, text } from "./sessionTraceFields";
+import { ownRecords, sessionDescription, type SubAgentInspectionInputs } from "./inspectionView";
+
+export const MAX_TRACE_SESSIONS = 12;
+export const MAX_TRACE_RUNS = 6;
+export const MAX_TRACE_STEPS = 80;
+export const MAX_TRACE_TOTAL_STEPS = 1500;
+export const TRACE_ARGS_CHARS = 160;
+export const TRACE_LABEL_CHARS = 120;
+
+type Row = Record<string, unknown>;
+type Redact = (text: string) => string;
+
+interface StepBudget {
+  remaining: number;
+}
+
+/**
+ * Projects the chat's sub-agent sessions of one parent run into bounded step traces: per-request
+ * tokens, tool calls and the latest phase of each run, redacted and cut. Tool results, prompts
+ * and answers are never copied, and steps beyond the per-run or total caps are only counted.
+ */
+export function buildSessionTraces(
+  inputs: SubAgentInspectionInputs,
+  parentRunId: string,
+): SubAgentSessionTrace[] {
+  const records = ownRecords(inputs.state)
+    .filter((record) => record.session.parentRunId === parentRunId)
+    .map((record, position) => ({ record, position }))
+    .sort(
+      (left, right) =>
+        left.record.session.createdAt.localeCompare(right.record.session.createdAt) ||
+        left.position - right.position,
+    )
+    .slice(-MAX_TRACE_SESSIONS)
+    .map((entry) => entry.record);
+  const observation = groupByRun(inputs.state?.observation ?? []);
+  const budget: StepBudget = { remaining: MAX_TRACE_TOTAL_STEPS };
+  return records.map((record) => sessionTrace(record, inputs, observation, budget));
+}
+
+function groupByRun(
+  observation: readonly SubAgentObservationRecord[],
+): Map<string, SubAgentObservationRecord[]> {
+  const byRun = new Map<string, SubAgentObservationRecord[]>();
+  for (const entry of observation) {
+    const group = byRun.get(entry.runId);
+    if (group) group.push(entry);
+    else byRun.set(entry.runId, [entry]);
+  }
+  return byRun;
+}
+
+function sessionTrace(
+  record: SubAgentSessionRecord,
+  inputs: SubAgentInspectionInputs,
+  observation: ReadonlyMap<string, readonly SubAgentObservationRecord[]>,
+  budget: StepBudget,
+): SubAgentSessionTrace {
+  const { session } = record;
+  const scope =
+    session.budgetPolicy.type === "required-scope"
+      ? parseResearchScope(session.budgetPolicy.scopeId)
+      : null;
+  const runs = record.runs.slice(-MAX_TRACE_RUNS);
+  return {
+    sessionId: boundDiagnosticId(session.subAgentSessionId),
+    ...(scope ? { branchId: boundDiagnosticId(scope.branchId) } : {}),
+    description: boundDiagnosticText(sessionDescription(record, inputs.redact)),
+    status: session.status,
+    runs: runs.map((run) =>
+      runTrace(run, inputs, observation.get(run.subAgentRunId) ?? [], budget),
+    ),
+    omittedRuns: record.runs.length - runs.length,
+  };
+}
+
+function runTrace(
+  run: SubAgentRunSummary,
+  inputs: SubAgentInspectionInputs,
+  observation: readonly SubAgentObservationRecord[],
+  budget: StepBudget,
+): SubAgentRunTrace {
+  const steps = runSteps(run, observation, inputs);
+  const kept = Math.min(steps.length, MAX_TRACE_STEPS, budget.remaining);
+  budget.remaining -= kept;
+  const imported = committedImport(inputs, run);
+  return {
+    runId: boundDiagnosticId(run.subAgentRunId),
+    attempt: run.attempt,
+    status: run.status,
+    startedAt: run.startedAt,
+    completedAt: run.completedAt,
+    usage: runUsage(run.usage),
+    terminalReason: run.terminalReason === null ? null : safeSubAgentCode(run.terminalReason),
+    evidenceCount: run.evidenceCount,
+    ...(imported
+      ? {
+          admittedEvidence: imported.aliases.length,
+          unavailableCitations: imported.answerText.split(UNAVAILABLE_CITATION).length - 1,
+        }
+      : {}),
+    steps: steps.slice(0, kept),
+    omittedSteps: steps.length - kept,
+  };
+}
+
+function committedImport(
+  inputs: SubAgentInspectionInputs,
+  run: SubAgentRunSummary,
+): SubAgentImportRecord | undefined {
+  return (inputs.state?.imports ?? [])
+    .filter(
+      (entry) =>
+        entry.state === "committed" &&
+        entry.sessionId === run.subAgentSessionId &&
+        entry.runId === run.subAgentRunId,
+    )
+    .pop();
+}
+
+function runSteps(
+  run: SubAgentRunSummary,
+  observation: readonly SubAgentObservationRecord[],
+  inputs: SubAgentInspectionInputs,
+): SubAgentStepTrace[] {
+  const own = observation.filter((entry) => entry.sessionId === run.subAgentSessionId);
+  const requests = own.filter((entry) => entry.kind === "usage").flatMap(requestStep);
+  const tools = own
+    .filter((entry) => entry.kind === "tool-start" || entry.kind === "tool-end")
+    .map((entry, position) => ({ entry, position, order: toolOrder(entry, position) }))
+    .sort((left, right) => left.order - right.order || left.position - right.position)
+    .map(({ entry }) => toolStep(entry, inputs));
+  const phases = own
+    .filter((entry) => entry.kind === "phase")
+    .map((entry) => phaseStep(entry, inputs.redact));
+  return [...requests, ...tools, ...phases];
+}
+
+function requestStep(entry: SubAgentObservationRecord): SubAgentStepTrace[] {
+  if (entry.evicted) return [];
+  const usage = (entry.payload as Row | null)?.usage as Row | undefined;
+  if (typeof usage !== "object" || usage === null) return [];
+  return [
+    {
+      kind: "request",
+      ...optionalCount("inputTokens", usage.inputTokens),
+      ...optionalCount("outputTokens", usage.outputTokens),
+    },
+  ];
+}
+
+function toolOrder(entry: SubAgentObservationRecord, position: number): number {
+  const sequence = (entry.payload as Row | null)?.sequence;
+  return typeof sequence === "number" && Number.isFinite(sequence) ? sequence : position + 1;
+}
+
+function toolStep(
+  entry: SubAgentObservationRecord,
+  inputs: SubAgentInspectionInputs,
+): SubAgentStepTrace {
+  const payload = entry.payload as Row | null;
+  if (!payload || entry.evicted) return { kind: "tool", message: "evicted" };
+  const { redact, debug } = inputs;
+  const status = payload.status;
+  const known = status === "pending" || status === "complete" || status === "failed";
+  const started = typeof payload.startedAt === "string" ? payload.startedAt : undefined;
+  const completed = typeof payload.completedAt === "string" ? payload.completedAt : undefined;
+  const duration = started && completed ? Date.parse(completed) - Date.parse(started) : NaN;
+  const badge = payload.badge as Row | undefined;
+  const round = payload.round;
+  return {
+    kind: "tool",
+    ...text("name", payload.name, redact, TRACE_LABEL_CHARS),
+    ...text("label", payload.label, redact, TRACE_LABEL_CHARS),
+    ...(typeof round === "number" && Number.isSafeInteger(round) && round >= 0 ? { round } : {}),
+    ...(known ? { status } : {}),
+    ...(started ? { startedAt: boundDiagnosticId(started) } : {}),
+    ...(Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}),
+    ...(debug && typeof payload.args === "object" && payload.args !== null
+      ? {
+          argsSummary: capRedactedText(redact(JSON.stringify(payload.args)), TRACE_ARGS_CHARS).text,
+        }
+      : {}),
+    ...(debug && typeof payload.resultJson === "string"
+      ? { resultChars: payload.resultJson.length }
+      : {}),
+    ...(status === "failed" && typeof badge?.text === "string"
+      ? { failureCode: safeSubAgentCode(redact(badge.text)) }
+      : {}),
+  };
+}
+
+function phaseStep(entry: SubAgentObservationRecord, redact: Redact): SubAgentStepTrace {
+  const payload = entry.payload as Row | null;
+  if (!payload || entry.evicted) return { kind: "phase", message: "evicted" };
+  return {
+    kind: "phase",
+    ...(typeof payload.phase === "string"
+      ? { message: boundDiagnosticText(redact(payload.phase)) }
+      : {}),
+    ...(typeof payload.occurredAt === "string"
+      ? { startedAt: boundDiagnosticId(payload.occurredAt) }
+      : {}),
+  };
+}

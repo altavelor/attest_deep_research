@@ -1,8 +1,10 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
+import type { SubAgentSessionTrace } from "./diagnosticsTrace";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
+export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
 
 export type ContextMode = "include" | "filter";
 
@@ -161,6 +163,7 @@ export interface ContextDiagnostics {
   answer?: AnswerDiagnostics;
   deepResearch?: DeepResearchDiagnostics;
   usage?: RunUsageDiagnostics;
+  subAgentSessions?: SubAgentSessionTrace[];
 }
 
 export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel";
