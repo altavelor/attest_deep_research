@@ -34,6 +34,7 @@ describe("quality scorecard funnel", () => {
       opened: null,
       citedByFinding: 0,
       unread: null,
+      citedUnread: null,
       openedPercent: null,
       readPercent: null,
       ...fields,
@@ -43,10 +44,18 @@ describe("quality scorecard funnel", () => {
         gatherWork("b-1", [{ fetches: 3 }, { fetches: 1 }], { citationTokens: 3 }),
         gatherWork("b-1", [{ fetches: 1 }], { workId: "w-b-1-fu", kind: "follow-up" }),
         gatherWork("b-2", [{ fetches: 2, childEvidence: 3 }], { citationTokens: 0 }),
-        gatherWork("b-3", [{ fetches: 0 }], { unreadSources: 2, citationTokens: 1 }),
+        gatherWork("b-3", [{ fetches: 0 }], {
+          unreadSources: 2,
+          citedUnreadSources: 2,
+          citationTokens: 1,
+        }),
         gatherWork("b-4", [], { attempts: 0 }),
         gatherWork("b-5", [{ fetches: 9 }], { kind: "follow-up" }),
-        gatherWork("b-6", [{ fetches: 1 }], { citationTokens: 2, unreadSources: 1 }),
+        gatherWork("b-6", [{ fetches: 1 }], {
+          citationTokens: 2,
+          unreadSources: 3,
+          citedUnreadSources: 1,
+        }),
       ],
       traces: [
         {
@@ -75,6 +84,7 @@ describe("quality scorecard funnel", () => {
         opened: 0,
         citedByFinding: 1,
         unread: 2,
+        citedUnread: 2,
         readPercent: 0,
       }),
       row("b-6", {
@@ -83,7 +93,8 @@ describe("quality scorecard funnel", () => {
         dropped: 0,
         opened: 1,
         citedByFinding: 2,
-        unread: 1,
+        unread: 3,
+        citedUnread: 1,
         openedPercent: 33,
         readPercent: 50,
       }),
@@ -96,8 +107,16 @@ describe("quality scorecard funnel", () => {
   it("adds found, dropped, unread and the cited-read share into the total only when every branch knows them", () => {
     const report = qualityReport({
       works: [
-        gatherWork("b-1", [{ fetches: 1 }], { citationTokens: 4, unreadSources: 1 }),
-        gatherWork("b-2", [{ fetches: 1 }], { citationTokens: 4, unreadSources: 3 }),
+        gatherWork("b-1", [{ fetches: 1 }], {
+          citationTokens: 4,
+          unreadSources: 5,
+          citedUnreadSources: 1,
+        }),
+        gatherWork("b-2", [{ fetches: 1 }], {
+          citationTokens: 4,
+          unreadSources: 5,
+          citedUnreadSources: 3,
+        }),
       ],
       traces: [
         branchTrace("b-1", { admittedEvidence: 5, droppedEvidence: 1 }),
@@ -107,7 +126,13 @@ describe("quality scorecard funnel", () => {
 
     const { total } = qualityScorecard(report)!;
 
-    expect(total).toMatchObject({ found: 8, dropped: 1, unread: 4, readPercent: 50 });
+    expect(total).toMatchObject({
+      found: 8,
+      dropped: 1,
+      unread: 10,
+      citedUnread: 4,
+      readPercent: 50,
+    });
   });
 });
 
@@ -224,7 +249,12 @@ describe("quality scorecard overflow", () => {
   it("caps hostile counts at one billion before they are summed", () => {
     const huge = 1e308;
     const report = qualityReport({
-      works: [gatherWork("b-1", [{ fetches: huge }, { fetches: huge }], { unreadSources: huge })],
+      works: [
+        gatherWork("b-1", [{ fetches: huge }, { fetches: huge }], {
+          unreadSources: huge,
+          citedUnreadSources: huge,
+        }),
+      ],
       traces: [branchTrace("b-1", { admittedEvidence: huge, droppedEvidence: huge })],
       usage: { inputTokens: huge, outputTokens: huge, requests: 1, limitedRequests: 0 },
       quality: {

@@ -210,6 +210,7 @@ export interface DeepResearchWorkDiagnostic {
   findingChars: number;
   citationTokens: number;
   unreadSources?: number;
+  citedUnreadSources?: number;
   partial: boolean;
   runs: DeepResearchChildRunDiagnostic[];
 }

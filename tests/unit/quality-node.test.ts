@@ -11,6 +11,7 @@ const row = (overrides: Partial<Scorecard["total"]> = {}) => ({
   opened: 2,
   citedByFinding: 1,
   unread: null,
+  citedUnread: null,
   openedPercent: 50,
   readPercent: 50,
   ...overrides,

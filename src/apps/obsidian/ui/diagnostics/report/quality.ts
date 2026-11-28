@@ -18,6 +18,7 @@ export interface FunnelRow {
   opened: number | null;
   citedByFinding: number;
   unread: number | null;
+  citedUnread: number | null;
   openedPercent: number | null;
   readPercent: number | null;
 }
@@ -126,6 +127,7 @@ function funnelRow({ row, runs, traces, work }: BranchData): FunnelRow {
   const dropped = imported.length > 0 ? sumAll(imported.map((run) => run.droppedEvidence)) : null;
   const opened = sumCounts(runs.map((run) => run.fetches));
   const unread = countOf(work.unreadSources) ?? null;
+  const citedUnread = countOf(work.citedUnreadSources) ?? null;
   return {
     branchId: row.branchId,
     title: row.title,
@@ -135,8 +137,9 @@ function funnelRow({ row, runs, traces, work }: BranchData): FunnelRow {
     opened,
     citedByFinding: row.citations,
     unread,
+    citedUnread,
     openedPercent: share(opened, admitted),
-    readPercent: readShare(row.citations, unread),
+    readPercent: readShare(row.citations, citedUnread),
   };
 }
 
@@ -146,6 +149,7 @@ function totalRow(funnel: readonly FunnelRow[]): FunnelRow {
   const admitted = sum((row) => row.admitted);
   const opened = sum((row) => row.opened);
   const unread = sumKnown((row) => row.unread);
+  const citedUnread = sumKnown((row) => row.citedUnread);
   const cited = funnel.reduce((count, row) => count + row.citedByFinding, 0);
   return {
     branchId: "",
@@ -156,8 +160,9 @@ function totalRow(funnel: readonly FunnelRow[]): FunnelRow {
     opened,
     citedByFinding: cited,
     unread,
+    citedUnread,
     openedPercent: share(opened, admitted),
-    readPercent: readShare(cited, unread),
+    readPercent: readShare(cited, citedUnread),
   };
 }
 
@@ -173,7 +178,7 @@ function share(part: number | null, whole: number | null): number | null {
   return Math.round((100 * part) / whole);
 }
 
-/** Returns the percent of cited sources that were opened, from the cited count and the cited-but-unopened count. */
+/** Returns the percent of cited sources that were opened, from the cited count and the count of cited sources never opened. */
 function readShare(cited: number, unread: number | null): number | null {
   if (unread === null || cited <= 0) return null;
   return Math.max(0, Math.min(100, Math.round((100 * (cited - unread)) / cited)));

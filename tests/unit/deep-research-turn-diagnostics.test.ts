@@ -48,7 +48,10 @@ describe("deep research turn diagnostics", () => {
     const after = {
       ...start,
       executions: [
-        { ...start.executions[0]!, finding: { ...finding, unreadSources: ["a", "b", "c"] } },
+        {
+          ...start.executions[0]!,
+          finding: { ...finding, unreadSources: ["a", "b", "c"], citedUnreadSources: 2 },
+        },
         { ...start.executions[1]!, finding },
       ],
     };
@@ -62,6 +65,8 @@ describe("deep research turn diagnostics", () => {
 
     expect(works[0]!.unreadSources).toBe(3);
     expect(works[1]!.unreadSources).toBe(0);
+    expect(works[0]!.citedUnreadSources).toBe(2);
+    expect(works[1]).not.toHaveProperty("citedUnreadSources");
   });
 
   it("copies the report stats and the verification counts, reducing the uncovered objectives to their number and bounding the unquoted branches", () => {

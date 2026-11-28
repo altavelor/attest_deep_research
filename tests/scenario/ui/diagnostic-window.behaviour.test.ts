@@ -134,8 +134,16 @@ describe("diagnostic report window", () => {
     const container = createContainer();
     const report = qualityReport({
       works: [
-        gatherWork("b-1", [{ fetches: 2 }], { citationTokens: 3, unreadSources: 2 }),
-        gatherWork("b-2", [{ fetches: 2 }], { citationTokens: 1, unreadSources: 0 }),
+        gatherWork("b-1", [{ fetches: 2 }], {
+          citationTokens: 3,
+          unreadSources: 2,
+          citedUnreadSources: 2,
+        }),
+        gatherWork("b-2", [{ fetches: 2 }], {
+          citationTokens: 1,
+          unreadSources: 0,
+          citedUnreadSources: 0,
+        }),
       ],
       traces: [
         branchTrace("b-1", { admittedEvidence: 8, droppedEvidence: 3 }),
@@ -365,9 +373,11 @@ describe("diagnostic report modal", () => {
     const controller = open(diagnostics);
 
     expect(document.querySelector(".attest-chat__diagnostic-readable")?.textContent).toContain(
-      "Use Raw",
+      "could not be drawn",
     );
-    expect(document.querySelector("pre")?.textContent).toContain('"modelName": "m"');
+    const raw = document.querySelector("pre")?.textContent ?? "";
+    expect(raw).toContain("could not be built");
+    expect(raw).not.toContain(secret);
     expect(
       (document.querySelector('button[title="Download readable HTML"]') as HTMLButtonElement)
         .disabled,

@@ -159,7 +159,14 @@ function workDiagnostic(
     attempts: execution.attempts,
     findingChars: execution.finding?.text.length ?? 0,
     citationTokens: execution.finding?.citationTokens.length ?? 0,
-    ...(execution.finding ? { unreadSources: execution.finding.unreadSources?.length ?? 0 } : {}),
+    ...(execution.finding
+      ? {
+          unreadSources: execution.finding.unreadSources?.length ?? 0,
+          ...(execution.finding.citedUnreadSources === undefined
+            ? {}
+            : { citedUnreadSources: execution.finding.citedUnreadSources }),
+        }
+      : {}),
     partial: execution.finding?.partial ?? false,
     runs: runs.slice(-MAX_DIAGNOSTIC_RUNS_PER_WORK),
   };

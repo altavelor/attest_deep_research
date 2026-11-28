@@ -769,6 +769,26 @@ describe("deep research section validation", () => {
         }),
       ],
       [
+        "a negative count of cited unread sources",
+        section({
+          ...approved,
+          executions: [
+            { ...done, finding: { ...done!.finding!, citedUnreadSources: -1 } },
+            running,
+          ],
+        }),
+      ],
+      [
+        "more cited unread sources than citations may exist",
+        section({
+          ...approved,
+          executions: [
+            { ...done, finding: { ...done!.finding!, citedUnreadSources: 201 } },
+            running,
+          ],
+        }),
+      ],
+      [
         "an over-long unread source",
         section({
           ...approved,
@@ -823,7 +843,11 @@ describe("deep research section validation", () => {
         {
           ...done!,
           path: "sub-agent",
-          finding: { ...done!.finding!, unreadSources: ["https://e.test/a"] },
+          finding: {
+            ...done!.finding!,
+            unreadSources: ["https://e.test/a"],
+            citedUnreadSources: 1,
+          },
           runRef: { sessionId: "session-1", runId: "run-1", resultRevision: 2 },
         },
         running,

@@ -27,6 +27,7 @@ import {
   openedDocuments,
   unreadWebSources,
   type BranchRunner,
+  countCitedUnreadWebSources,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -135,6 +136,7 @@ export class MainBranchRunner implements BranchRunner {
         .filter((id) => cited.has(id))
         .slice(0, MAX_FINDING_CITATION_TOKENS),
       partial: telemetry?.failureReason !== undefined,
+      citedUnreadSources: countCitedUnreadWebSources(result.snapshot, cited),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
     };
   }
