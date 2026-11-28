@@ -57,14 +57,19 @@ describe("Obsidian review compliance", () => {
   it("uses Obsidian CSS helpers and avoids innerHTML assignment in reviewed files", () => {
     const composer = read("src/apps/obsidian/ui/chat/ChatComposer.ts");
     const controller = read("src/apps/obsidian/ui/chat/ChatComposerController.ts");
-    const readable = read("src/apps/obsidian/ui/diagnostics/readable.ts");
+    const reportFiles = ["emitDom", "emitHtml", "render"].map((name) =>
+      read(`src/apps/obsidian/ui/diagnostics/view/${name}.ts`),
+    );
 
     expect(composer).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
     expect(controller).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
-    expect(readable).not.toMatch(/\.innerHTML\s*=/);
-    expect(readable).not.toContain("attachShadow");
-    expect(readable).not.toContain('createElement("style")');
-    expect(readable).not.toContain("createContextualFragment");
+    for (const source of reportFiles) {
+      expect(source).not.toMatch(/\.(?:inner|outer)HTML\s*=/);
+      expect(source).not.toContain("attachShadow");
+      expect(source).not.toContain('createElement("style")');
+      expect(source).not.toContain("createContextualFragment");
+      expect(source).not.toContain("insertAdjacentHTML");
+    }
   });
 });
 

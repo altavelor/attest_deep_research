@@ -5,9 +5,8 @@ import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "../shared/clipboard";
 import { buildDiagnosticReportV3 } from "./report/build";
-import { renderDiagnosticHtmlDocument } from "./view/render";
 import { browserDownloadEnvironment, downloadDiagnosticHtml } from "./download";
-import { renderReadableDiagnosticReport } from "./readable";
+import { renderDiagnosticHtmlDocument, renderReport } from "./view/render";
 
 export class DiagnosticReportModalController {
   private modal: DiagnosticReportModal | null = null;
@@ -98,7 +97,7 @@ class DiagnosticReportModal extends Modal {
     const readablePanel = this.contentEl.createDiv({
       cls: "attest-chat__diagnostic-readable",
     });
-    renderReadableDiagnosticReport(readablePanel, report);
+    renderReport(readablePanel, report);
     const rawPanel = this.contentEl.createEl("pre", {
       cls: "attest-chat__diagnostic-modal-report",
       text: rawJson,
