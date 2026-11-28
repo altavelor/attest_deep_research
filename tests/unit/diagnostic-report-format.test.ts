@@ -4,9 +4,9 @@ import {
   groupToolCalls,
   isEmptySearchResult,
   isNoteworthyRound,
-  summaryMetrics,
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
+import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
 import {
   buildReasoningSection,
   buildRequestSection,
@@ -142,22 +142,72 @@ describe("diagnostic report format helpers", () => {
   });
 
   it("shows the cached share of input tokens whenever any input was sent", () => {
-    const report = (inputTokens: number, cachedInputTokens: number) =>
-      ({
-        reasoning: {
-          thinkingLoop: null,
-          tokens: { inputTokens, outputTokens: 10, reasoningTokens: 0, cachedInputTokens },
-        },
-        stats: { durationMs: 0 },
-        preflight: { context: { budget: { usedTokens: 0 } } },
-      }) as unknown as DiagnosticReportV3;
-    const cachedRow = (metrics: ReturnType<typeof summaryMetrics>) =>
-      metrics.find((metric) => metric.label === "Cached input tokens");
+    const cachedRow = (inputTokens: number, cachedInputTokens: number) =>
+      headerMetrics(
+        metricsReport({
+          reasoning: {
+            thinkingLoop: null,
+            tokens: { inputTokens, outputTokens: 10, reasoningTokens: 0, cachedInputTokens },
+          },
+        }),
+      ).find((metric) => metric.label === "Cached input tokens");
 
-    expect(cachedRow(summaryMetrics(report(200, 50)))?.value).toBe("50 (25%)");
-    expect(cachedRow(summaryMetrics(report(0, 0)))).toBeUndefined();
+    expect(cachedRow(200, 50)?.value).toBe("50 (25%)");
+    expect(cachedRow(0, 0)).toBeUndefined();
+  });
+
+  it("shows context tokens only when a retrieval context was used", () => {
+    const contextRow = (usedTokens: number) =>
+      headerMetrics(metricsReport({ preflight: { context: { budget: { usedTokens } } } })).find(
+        (metric) => metric.label === "Context tokens",
+      );
+
+    expect(contextRow(0)).toBeUndefined();
+    expect(contextRow(1_500)?.value).toBe("1.5k");
+  });
+
+  it("counts branches, distinct sub-agent sessions and searches of a Deep Research run", () => {
+    const work = (workId: string, state: string, runner: string, searches: number | null) => ({
+      workId,
+      kind: "gather",
+      state,
+      runner,
+      runs: [{ searches }, { searches: 2 }],
+    });
+    const metrics = headerMetrics(
+      metricsReport({
+        deepResearch: {
+          works: [
+            work("a", "completed", "sub-agent s1", 1),
+            work("b", "completed", "sub-agent s1", null),
+            work("c", "failed", "sub-agent unknown", 4),
+            { ...work("d", "completed", "main", 0), kind: "test" },
+          ],
+          tokensByStage: [{ stage: "gather", inputTokens: 2_000, outputTokens: 500 }],
+        },
+      }),
+    );
+    const value = (label: string) => metrics.find((metric) => metric.label === label)?.value;
+
+    expect(value("Branches")).toBe("2 / 3");
+    expect(value("Sessions")).toBe("1");
+    expect(value("Searches")).toBe("13");
+    expect(value("Total tokens")).toBe("2.0k / 500");
+    expect(value("Cached input tokens")).toBeUndefined();
   });
 });
+
+function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
+  return {
+    reasoning: {
+      thinkingLoop: null,
+      tokens: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 },
+    },
+    stats: { durationMs: 0 },
+    preflight: { context: { budget: { usedTokens: 0 } } },
+    ...overrides,
+  } as unknown as DiagnosticReportV3;
+}
 
 function markup(node: ReportNode | null): string {
   return node ? emitHtml([node]) : "";

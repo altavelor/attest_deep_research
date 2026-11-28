@@ -1,5 +1,5 @@
 import { DiagnosticReportV3 } from "../../report/types";
-import { summaryMetrics } from "../../report/format";
+import { headerMetrics } from "../../report/headerMetrics";
 import { BadgeVariant, badge } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ElementNode, el, withAttrs } from "../tree";
@@ -32,7 +32,7 @@ export function headerNode(report: DiagnosticReportV3): ElementNode {
       el(
         "div",
         "dr-metrics",
-        ...summaryMetrics(report).map((metric) =>
+        ...headerMetrics(report).map((metric) =>
           el(
             "div",
             "dr-metric",

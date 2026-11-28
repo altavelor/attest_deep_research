@@ -1,5 +1,5 @@
 import { ToolCallDiagnostic } from "@core/diagnostics";
-import { ThinkingLoopRound, DiagnosticReportV3 } from "./types";
+import { ThinkingLoopRound } from "./types";
 
 export function formatCount(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
@@ -79,52 +79,4 @@ export function isNoteworthyRound(round: ThinkingLoopRound): boolean {
 export interface SummaryMetric {
   label: string;
   value: string;
-}
-
-/** Headline metrics for the summary strip. */
-export function summaryMetrics(report: DiagnosticReportV3): SummaryMetric[] {
-  const metrics: SummaryMetric[] = [];
-  const loop = report.reasoning.thinkingLoop;
-  if (loop) {
-    metrics.push({
-      label: "Rounds",
-      value: loop.budgets
-        ? `${loop.totalRounds} / ${loop.budgets.maxRounds}`
-        : String(loop.totalRounds),
-    });
-    metrics.push({
-      label: "Tool calls",
-      value:
-        loop.duplicateCalls > 0
-          ? `${loop.totalCalls} (${loop.duplicateCalls} dup)`
-          : String(loop.totalCalls),
-    });
-    if (loop.budgets) {
-      metrics.push({
-        label: "Result chars",
-        value: `${formatCount(loop.budgets.usedResultChars)} / ${formatCount(loop.budgets.maxResultChars)}`,
-      });
-    }
-  }
-  if (report.stats.durationMs > 0) {
-    metrics.push({ label: "Duration", value: formatDuration(report.stats.durationMs) });
-  }
-  const tokens = report.reasoning.tokens;
-  if (tokens.inputTokens + tokens.outputTokens + tokens.reasoningTokens > 0) {
-    metrics.push({
-      label: "Tokens in / out / think",
-      value: `${formatCount(tokens.inputTokens)} / ${formatCount(tokens.outputTokens)} / ${formatCount(tokens.reasoningTokens)}`,
-    });
-  }
-  if (tokens.inputTokens > 0) {
-    metrics.push({
-      label: "Cached input tokens",
-      value: `${formatCount(tokens.cachedInputTokens)} (${Math.round((tokens.cachedInputTokens / tokens.inputTokens) * 100)}%)`,
-    });
-  }
-  metrics.push({
-    label: "Context tokens",
-    value: formatCount(report.preflight.context.budget.usedTokens),
-  });
-  return metrics;
 }
