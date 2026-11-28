@@ -1,23 +1,24 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
-import {
-  renderFindings,
-  renderHeader,
-  renderInput,
-  renderInternals,
-  renderNav,
-} from "@apps/obsidian/ui/diagnostics/html/sections";
-import { renderRunTrace } from "@apps/obsidian/ui/diagnostics/html/trace";
+import { emitDom } from "@apps/obsidian/ui/diagnostics/view/emitDom";
+import { findingsNode } from "@apps/obsidian/ui/diagnostics/view/sections/findings";
+import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
+import { inputNode } from "@apps/obsidian/ui/diagnostics/view/sections/input";
+import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
+import { navNode } from "@apps/obsidian/ui/diagnostics/view/sections/nav";
+import { runTraceNode } from "@apps/obsidian/ui/diagnostics/view/sections/runTrace";
+import type { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
 import { ContextDiagnostics } from "@core/diagnostics";
+import { createContainer, resetDom } from "../../support/domHarness";
 
 const HOSTILE = "<script>alert(\"x\")</script> & 'quoted'";
 
-function parse(html: string): HTMLElement {
-  const host = document.createElement("div");
-  host.innerHTML = html;
+function parse(node: ReportNode | null): HTMLElement {
+  const host = createContainer();
+  if (node) emitDom(host, [node]);
   return host;
 }
 
@@ -102,13 +103,15 @@ function failingReport(): DiagnosticReportV3 {
 }
 
 describe("diagnostic html rendering of a failing report", () => {
+  afterEach(resetDom);
+
   it("escapes untrusted question, model name and fallback text in the header", () => {
     const report = failingReport();
-    const header = parse(renderHeader(report));
+    const header = parse(headerNode(report));
 
     expect(header.querySelector("script")).toBeNull();
-    expect(header.querySelector(".question-text")?.textContent).toBe(HOSTILE);
-    const badges = Array.from(header.querySelectorAll(".header-badges .badge")).map(
+    expect(header.querySelector(".dr-question")?.textContent).toBe(HOSTILE);
+    const badges = Array.from(header.querySelectorAll(".dr-badges .dr-badge")).map(
       (badge) => badge.textContent,
     );
     expect(badges).toContain(HOSTILE);
@@ -117,52 +120,54 @@ describe("diagnostic html rendering of a failing report", () => {
 
   it("renders each finding with a severity class, section badge and escaped detail", () => {
     const report = failingReport();
-    const container = parse(renderFindings(report.findings));
+    const container = parse(findingsNode(report.findings));
 
     expect(container.querySelector("script")).toBeNull();
-    const findings = Array.from(container.querySelectorAll(".finding"));
+    const findings = Array.from(container.querySelectorAll(".dr-finding"));
     expect(findings.length).toBe(report.findings.findings.length);
     expect(findings.length).toBeGreaterThan(0);
     for (const [index, element] of findings.entries()) {
       const source = report.findings.findings[index];
-      expect(element.classList.contains(`finding-${source.severity}`)).toBe(true);
-      expect(element.querySelector(".finding-header strong")?.textContent).toBe(source.title);
-      expect(element.querySelector(".finding-detail")?.textContent).toBe(source.detail);
-      expect(element.querySelector(".finding-header .badge")?.textContent).toBe(
+      expect(element.classList.contains(`dr-finding-${source.severity}`)).toBe(true);
+      expect(element.querySelector(".dr-finding-header strong")?.textContent).toBe(source.title);
+      expect(element.querySelector(".dr-finding-detail")?.textContent).toBe(source.detail);
+      expect(element.querySelector(".dr-finding-header .dr-badge")?.textContent).toBe(
         source.affectedSection,
       );
     }
-    expect(container.querySelector(".findings-summary")?.textContent).toBe(report.findings.summary);
+    expect(container.querySelector(".dr-findings-summary")?.textContent).toBe(
+      report.findings.summary,
+    );
   });
 
   it("renders nothing for a report without findings and lists only the sections it renders", () => {
     const report = buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }));
 
-    expect(renderFindings(report.findings)).toBe("");
-    const anchors = Array.from(parse(renderNav(report)).querySelectorAll(".nav-anchor")).map(
+    expect(findingsNode(report.findings)).toBeNull();
+    const anchors = Array.from(parse(navNode(report)).querySelectorAll(".dr-nav-anchor")).map(
       (anchor) => anchor.textContent,
     );
-    expect(anchors).toEqual(["input", "internals"]);
+    expect(anchors).toEqual(["Input"]);
   });
 
   it("escapes untrusted index errors, warnings and chunk paths in the input card", () => {
-    const container = parse(renderInput(failingReport()));
+    const container = parse(inputNode(failingReport()));
 
     expect(container.querySelector("script")).toBeNull();
-    expect(container.querySelector(".callout-danger")?.textContent).toContain(HOSTILE);
-    expect(container.querySelector(".callout-warning li")?.textContent).toBe(HOSTILE);
-    const chunkCells = Array.from(container.querySelectorAll("table.data-table td")).map(
+    expect(container.querySelector(".dr-callout-danger")?.textContent).toContain(HOSTILE);
+    expect(container.querySelector(".dr-callout-warning li")?.textContent).toBe(HOSTILE);
+    const chunkCells = Array.from(container.querySelectorAll("table.dr-table td")).map(
       (cell) => cell.textContent,
     );
     expect(chunkCells).toContain(HOSTILE);
-    expect(container.querySelector("ol li")?.textContent).toBe(HOSTILE);
+    expect(container.querySelector("ul.dr-list li")?.textContent).toBe(HOSTILE);
   });
 
   it("omits optional input sub-sections that the report does not carry", () => {
     const container = parse(
-      renderInput(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
+      inputNode(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
     );
-    const headings = Array.from(container.querySelectorAll(".sub-heading")).map(
+    const headings = Array.from(container.querySelectorAll(".dr-sub")).map(
       (heading) => heading.textContent,
     );
 
@@ -174,16 +179,16 @@ describe("diagnostic html rendering of a failing report", () => {
   });
 
   it("renders unknown citation ids as escaped code chips in the internals card", () => {
-    const container = parse(renderInternals(failingReport()));
+    const container = parse(internalsNode(failingReport()));
 
     expect(container.querySelector("script")).toBeNull();
-    expect(container.querySelector(".callout-danger code")?.textContent).toBe(HOSTILE);
+    expect(container.querySelector(".dr-callout-danger code")?.textContent).toBe(HOSTILE);
   });
 
   it("renders no internals card when the report has no internals data", () => {
     expect(
-      renderInternals(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
-    ).toBe("");
+      internalsNode(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
+    ).toBeNull();
   });
 
   it("renders answer citation statistics and omits them for legacy diagnostics", () => {
@@ -209,13 +214,11 @@ describe("diagnostic html rendering of a failing report", () => {
         },
       }),
     );
-    const html = renderInternals(report);
-    expect(html).toContain("Answer and citations");
-    expect(html).toContain("source-1: 2");
-    expect(html).toContain("source-2");
-    expect(renderInternals(buildDiagnosticReportV3(diagnostics()))).not.toContain(
-      "Answer and citations",
-    );
+    const text = parse(internalsNode(report)).textContent;
+    expect(text).toContain("Answer and citations");
+    expect(text).toContain("source-1: 2");
+    expect(text).toContain("source-2");
+    expect(internalsNode(buildDiagnosticReportV3(diagnostics()))).toBeNull();
   });
 
   it("renders a rich trace with stream, probe audit, web results, and answer delivery", () => {
@@ -288,8 +291,8 @@ describe("diagnostic html rendering of a failing report", () => {
     };
     mutable.answer.unverifiedCitations = ["citation-1"];
 
-    const input = parse(renderInput(report));
-    const internals = parse(renderInternals(report));
+    const input = parse(inputNode(report));
+    const internals = parse(internalsNode(report));
 
     expect(input.textContent).toContain("Web search (preflight)");
     expect(input.textContent).toContain("1 included / 1 dropped of 2");
@@ -340,14 +343,14 @@ describe("diagnostic html rendering of a failing report", () => {
       stopReasons: ["completed"],
     };
 
-    const trace = parse(renderRunTrace(report));
-    expect(trace.querySelector(".trace-round")?.hasAttribute("open")).toBe(true);
+    const trace = parse(runTraceNode(report));
+    expect(trace.querySelector(".dr-trace-round")?.hasAttribute("open")).toBe(true);
     expect(trace.textContent).toContain("continuation");
     expect(trace.textContent).toContain("timeout");
     expect(trace.textContent).toContain("text output → final");
-    expect(trace.querySelector(".trace-call.is-empty")).not.toBeNull();
-    expect(trace.querySelector(".trace-call.is-failed")).not.toBeNull();
-    expect(trace.querySelector(".trace-call-args")?.textContent).toContain("…");
+    expect(trace.querySelector(".dr-trace-call.dr-is-empty")).not.toBeNull();
+    expect(trace.querySelector(".dr-trace-call.dr-is-failed")).not.toBeNull();
+    expect(trace.querySelector(".dr-trace-args")?.textContent).toContain("…");
   });
 
   it("renders context budget groups and source statuses for an operator to inspect", () => {
@@ -383,22 +386,22 @@ describe("diagnostic html rendering of a failing report", () => {
       ],
     };
 
-    const input = parse(renderInput(report));
+    const input = parse(inputNode(report));
     expect(input.textContent).toContain("900 / 1000 tokens (90%)");
     expect(input.textContent).toContain("Explicit");
     expect(input.textContent).toContain("Retrieved");
-    expect(input.querySelectorAll(".badge-success")).not.toHaveLength(0);
-    expect(input.querySelectorAll(".badge-danger")).not.toHaveLength(0);
-    expect(input.querySelectorAll(".badge-neutral")).not.toHaveLength(0);
+    expect(input.querySelectorAll(".dr-badge-success")).not.toHaveLength(0);
+    expect(input.querySelectorAll(".dr-badge-danger")).not.toHaveLength(0);
+    expect(input.querySelectorAll(".dr-badge-neutral")).not.toHaveLength(0);
     expect(input.textContent).toContain("…");
   });
 
   it("uses safe header fallbacks when a run has no question, model, or identifiers", () => {
     const report = buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }));
-    const header = parse(renderHeader(report));
+    const header = parse(headerNode(report));
 
-    expect(header.querySelector(".question-text")?.textContent).toBe("(no question recorded)");
-    expect(header.querySelector(".header-badges")?.textContent).toContain("unknown");
-    expect(header.querySelector(".meta")).toBeNull();
+    expect(header.querySelector(".dr-question")?.textContent).toBe("(no question recorded)");
+    expect(header.querySelector(".dr-badges")?.textContent).toContain("unknown");
+    expect(header.querySelector(".dr-meta")).toBeNull();
   });
 });

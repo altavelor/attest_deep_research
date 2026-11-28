@@ -6,13 +6,17 @@ import {
   isNoteworthyRound,
   summaryMetrics,
   toolCallSummary,
-  webSourceSelectionHtml,
-  webSourceSelectionsHtml,
 } from "@apps/obsidian/ui/diagnostics/report/format";
 import {
   buildReasoningSection,
   buildRequestSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import {
+  webSourceSelectionNode,
+  webSourceSelectionsNode,
+} from "@apps/obsidian/ui/diagnostics/view/webSources";
+import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
   ContextDiagnostics,
@@ -155,6 +159,10 @@ describe("diagnostic report format helpers", () => {
   });
 });
 
+function markup(node: ReportNode | null): string {
+  return node ? emitHtml([node]) : "";
+}
+
 describe("web source selection rendering", () => {
   const selection = {
     mode: "thinking",
@@ -197,7 +205,7 @@ describe("web source selection rendering", () => {
   } satisfies WebSourceSelectionDiagnostics;
 
   it("renders limits, deadline state, intent and every source outcome", () => {
-    const html = webSourceSelectionHtml(selection);
+    const html = markup(webSourceSelectionNode(selection));
 
     expect(html).toContain("Web source selection");
     expect(html).toContain("thinking");
@@ -221,15 +229,17 @@ describe("web source selection rendering", () => {
   });
 
   it("renders nothing when the run carries no source selection", () => {
-    expect(webSourceSelectionHtml(undefined)).toBe("");
-    expect(webSourceSelectionHtml(null)).toBe("");
+    expect(webSourceSelectionNode(undefined)).toBeNull();
+    expect(webSourceSelectionNode(null)).toBeNull();
   });
 
   it("renders one block per Thinking search, labelled with its query", () => {
-    const html = webSourceSelectionsHtml([
-      { ...selection, query: "recent AI news" },
-      { ...selection, query: "arxiv retrieval augmentation", intent: "academic" },
-    ]);
+    const html = markup(
+      webSourceSelectionsNode([
+        { ...selection, query: "recent AI news" },
+        { ...selection, query: "arxiv retrieval augmentation", intent: "academic" },
+      ]),
+    );
 
     expect(html.match(/Web source selection/g)).toHaveLength(2);
     expect(html).toContain("recent AI news");
@@ -240,17 +250,17 @@ describe("web source selection rendering", () => {
   });
 
   it("notes how many Thinking searches were left untraced", () => {
-    const html = webSourceSelectionsHtml([{ ...selection, query: "q" }], 4);
+    const html = markup(webSourceSelectionsNode([{ ...selection, query: "q" }], 4));
     expect(html).toContain("1 of 5 searches traced");
-    expect(webSourceSelectionsHtml([{ ...selection, query: "q" }])).not.toContain(
+    expect(markup(webSourceSelectionsNode([{ ...selection, query: "q" }]))).not.toContain(
       "searches traced",
     );
   });
 
   it("renders nothing for an empty or missing Thinking selection list", () => {
-    expect(webSourceSelectionsHtml([])).toBe("");
-    expect(webSourceSelectionsHtml(undefined)).toBe("");
-    expect(webSourceSelectionsHtml(null)).toBe("");
+    expect(webSourceSelectionsNode([])).toBeNull();
+    expect(webSourceSelectionsNode(undefined)).toBeNull();
+    expect(webSourceSelectionsNode(null)).toBeNull();
   });
 
   it("carries Thinking selections into the request section", () => {

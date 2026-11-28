@@ -1,0 +1,119 @@
+import {
+  WebSourceDiagnostic,
+  WebSourceOutcome,
+  WebSourceSelectionDiagnostics,
+} from "@core/diagnostics";
+import { formatDuration } from "../report/format";
+import { BadgeVariant, badge, code, dataTable, dl, mono, sub } from "./primitives";
+import { ReportChild, ReportNode, el } from "./tree";
+
+const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
+  queried: "success",
+  excluded: "neutral",
+  "intent-filtered": "neutral",
+  "health-skipped": "warning",
+  "deadline-exceeded": "warning",
+  cancelled: "neutral",
+  failed: "danger",
+};
+
+function optional(value: string | number | undefined): string | number {
+  return value === undefined ? "—" : value;
+}
+
+function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
+  return [
+    optional(source.queryOrder),
+    source.label,
+    mono(source.sourceId),
+    badge(source.activation, "neutral"),
+    badge(source.outcome, SOURCE_OUTCOME_VARIANT[source.outcome] ?? "neutral"),
+    optional(source.returnedResults),
+    optional(source.promptResults),
+    source.durationMs === undefined ? "—" : formatDuration(source.durationMs),
+    source.reason ?? "—",
+  ];
+}
+
+/**
+ * Draws the per-source web selection block: run-wide limits and deadline,
+ * the resolved intent for Thinking runs, and the outcome of every source.
+ * Returns null when the run carries no selection diagnostics.
+ */
+export function webSourceSelectionNode(
+  selection: WebSourceSelectionDiagnostics | null | undefined,
+): ReportNode | null {
+  if (!selection) return null;
+  const ordered = [...selection.sources].sort(
+    (a, b) => (a.queryOrder ?? Number.MAX_SAFE_INTEGER) - (b.queryOrder ?? Number.MAX_SAFE_INTEGER),
+  );
+  const rows: Array<[string, ReportNode | string]> = [
+    ["Mode", badge(selection.mode, "accent")],
+    [
+      "Deadline",
+      el(
+        "span",
+        undefined,
+        formatDuration(selection.deadlineMs),
+        selection.deadlineExceeded && badge("exceeded", "warning"),
+        selection.cancelled && badge("cancelled", "neutral"),
+      ),
+    ],
+    ["Per-source limit", String(selection.perSourceLimit)],
+  ];
+  if (selection.mergedLimit !== undefined)
+    rows.push(["Merged limit", String(selection.mergedLimit)]);
+  if (selection.language) rows.push(["Language", selection.language]);
+  if (selection.intent !== undefined) {
+    rows.push([
+      "Intent",
+      el(
+        "span",
+        undefined,
+        selection.intent,
+        selection.intentOrigin && badge(selection.intentOrigin, "neutral"),
+      ),
+    ]);
+  }
+  if (selection.intentReason) rows.push(["Intent reason", selection.intentReason]);
+  if (selection.query) rows.unshift(["Query", code(selection.query)]);
+
+  return el(
+    "div",
+    "dr-group",
+    sub("Web source selection"),
+    dl(rows),
+    ordered.length > 0 &&
+      dataTable(
+        [
+          "#",
+          "Source",
+          "ID",
+          "Activation",
+          "Outcome",
+          "Returned",
+          "In prompt",
+          "Duration",
+          "Reason",
+        ],
+        ordered.map(sourceRow),
+      ),
+  );
+}
+
+/**
+ * Draws one block per Thinking-mode `search_web` call. Each call runs its own
+ * source selection, so they are listed in call order rather than merged.
+ */
+export function webSourceSelectionsNode(
+  selections: readonly WebSourceSelectionDiagnostics[] | null | undefined,
+  omitted = 0,
+): ReportNode | null {
+  if (!selections || selections.length === 0) return null;
+  return el(
+    "div",
+    "dr-group",
+    ...selections.map((selection) => webSourceSelectionNode(selection)),
+    omitted > 0 && sub(`${selections.length} of ${selections.length + omitted} searches traced`),
+  );
+}

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
-import { renderInternals } from "@apps/obsidian/ui/diagnostics/html/sections";
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
+import type { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { compact } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { SUB_AGENT_RESULTS_PREAMBLE } from "@application/research";
 import type { ContextDiagnostics, ThinkingAttemptDiagnostics } from "@core/diagnostics";
 
@@ -77,6 +80,10 @@ function diagnostics(overrides: Partial<ContextDiagnostics> = {}): ContextDiagno
     warnings: [],
     ...overrides,
   };
+}
+
+function renderInternals(report: DiagnosticReportV3): string {
+  return emitHtml(compact([internalsNode(report)]));
 }
 
 describe("sub-agent telemetry in the diagnostic report", () => {

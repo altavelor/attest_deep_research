@@ -1,4 +1,4 @@
-import { formatDiagnosticReportHtml } from "@apps/obsidian/ui/diagnostics/html/document";
+import { formatDiagnosticReportHtml } from "@apps/obsidian/ui/diagnostics/view/render";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { deepResearchTurnDiagnostics, emptyBudgetState } from "@core/research/deepResearch";
 import {
@@ -90,17 +90,17 @@ describe("readable diagnostic HTML (v3)", () => {
     const html = formatDiagnosticReportHtml(diagnosticFixture());
     expect(html).toContain("What is the meaning of life?");
     expect(html).toContain("run-1");
-    expect(html).toContain("top-nav");
+    expect(html).toContain("dr-nav");
     for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
       expect(html).toContain(`id="${target}"`);
     }
-    expect(html).toContain('href="#input"');
-    expect(html).toContain('href="#internals"');
-    expect(html).toContain('id="input"');
-    expect(html).toContain('id="internals"');
-    expect(html).toMatch(/<details class="card card-collapsed" id="input">/);
-    expect(html).not.toContain('id="timeline"');
-    expect(html).not.toContain('href="#timeline"');
+    expect(html).toContain('href="#dr-input"');
+    expect(html).toContain('href="#dr-internals"');
+    expect(html).toContain('id="dr-input"');
+    expect(html).toContain('id="dr-internals"');
+    expect(html).toMatch(/<details class="dr-card" id="dr-input"><summary/);
+    expect(html).not.toContain('id="dr-timeline"');
+    expect(html).not.toContain('href="#dr-timeline"');
   });
 
   it("renders the per-round incremental prompt delta", () => {
@@ -138,6 +138,7 @@ describe("readable diagnostic HTML (v3)", () => {
   it("is a self-contained single HTML file with inlined CSS", () => {
     const html = formatDiagnosticReportHtml(diagnosticFixture());
     expect(html).toContain("<style>");
+    expect(html).toContain(".dr-root");
     expect(html).not.toMatch(/<link\s+rel=["']stylesheet/);
     expect(html).not.toMatch(/@import\s+url\(/);
   });
@@ -168,7 +169,7 @@ describe("readable diagnostic HTML (v3)", () => {
         tokensByStage: [{ stage: "writing", inputTokens: 40, outputTokens: 9 }],
       },
     });
-    expect(html).toContain('id="deep-research"');
+    expect(html).toContain('id="dr-deep-research"');
     expect(html).toContain("exhausted searches");
     expect(html).toContain("<tr><td>writing</td><td>40</td><td>9</td></tr>");
     expect(html).toContain("<dt>Summary failure</dt><dd>The report came back &lt;empty&gt;.</dd>");

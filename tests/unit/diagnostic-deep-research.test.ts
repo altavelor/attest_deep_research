@@ -1,8 +1,10 @@
-import { renderDeepResearch } from "@apps/obsidian/ui/diagnostics/html/deepResearch";
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { compact } from "@apps/obsidian/ui/diagnostics/view/tree";
+import { deepResearchNode } from "@apps/obsidian/ui/diagnostics/view/sections/deepResearch";
 
 describe("deep research diagnostics card", () => {
   it("lists the tool counts of each run with the names escaped", () => {
-    const html = renderDeepResearch({
+    const node = deepResearchNode({
       researchId: "r-1",
       turnKind: "continue",
       phaseBefore: null,
@@ -41,6 +43,7 @@ describe("deep research diagnostics card", () => {
       hypotheses: [],
       cycleDecisions: [],
     });
+    const html = emitHtml(compact([node]));
     expect(html).toContain("tools search_web 1, find_in_pages 4, &lt;b&gt; 2");
   });
 });

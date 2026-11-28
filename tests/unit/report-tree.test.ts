@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { card } from "@apps/obsidian/ui/diagnostics/view/primitives";
+import {
+  ElementNode,
+  ReportTag,
+  compact,
+  el,
+  text,
+  withAttrs,
+} from "@apps/obsidian/ui/diagnostics/view/tree";
+
+describe("report tree emitters", () => {
+  it("escapes markup characters in text and attribute values", () => {
+    const node = withAttrs(el("div", 'a"b', text('<b>&"x"</b>')), { title: '"><script>' });
+
+    expect(emitHtml([node])).toBe(
+      '<div class="a&quot;b" title="&quot;&gt;&lt;script&gt;">&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt;</div>',
+    );
+  });
+
+  it("drops links that leave the page and attributes outside the whitelist", () => {
+    const node = withAttrs(el("a", undefined, "go"), {
+      href: "https://example.com/x",
+      onclick: "alert(1)",
+      "aria-label": "Sections",
+    });
+    const local = withAttrs(el("a", undefined, "go"), { href: "#dr-input", style: "width:1px" });
+
+    expect(emitHtml([node])).toBe('<a aria-label="Sections">go</a>');
+    expect(emitHtml([local])).toBe('<a href="#dr-input">go</a>');
+  });
+
+  it("replaces an unknown tag with a span", () => {
+    const hostile = { tag: "script", children: [text("alert(1)")] } as unknown as ElementNode;
+
+    expect(emitHtml([hostile])).toBe("<span>alert(1)</span>");
+    expect(emitHtml([el("strong" satisfies ReportTag, undefined, "ok")])).toBe(
+      "<strong>ok</strong>",
+    );
+  });
+
+  it("removes absent children and cards without content", () => {
+    expect(compact([null, false, text("kept"), card("Empty", [])])).toEqual([text("kept")]);
+    expect(emitHtml([el("div", undefined, null, false, "", "x")])).toBe("<div>x</div>");
+  });
+});

@@ -5,7 +5,7 @@ import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "../shared/clipboard";
 import { buildDiagnosticReportV3 } from "./report/build";
-import { renderDiagnosticHtmlDocument } from "./html/document";
+import { renderDiagnosticHtmlDocument } from "./view/render";
 import { browserDownloadEnvironment, downloadDiagnosticHtml } from "./download";
 import { renderReadableDiagnosticReport } from "./readable";
 
