@@ -85,7 +85,10 @@ describe("buildSessionTraces", () => {
 
   it("drops evicted usage, marks evicted tools and phases, and omits debug fields without debug capture", () => {
     const observation = [
-      { ...usageRow("r1", "q1", { inputTokens: 1 }), evicted: { reason: "chat size limit" } },
+      {
+        ...usageRow("r1", "q1", { inputTokens: 1 }),
+        evicted: { reason: "chat size limit" as const },
+      },
       evictedRow("tool-end", "tool:r1:t1", "r1"),
       evictedRow("phase", "phase:r1", "r1"),
       toolRow("r1", "t2", 5, { args: { q: "x" }, resultJson: '{"a":1}' }),
