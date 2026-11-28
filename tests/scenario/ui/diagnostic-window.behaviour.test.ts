@@ -21,6 +21,7 @@ import {
   qualityReport,
   twoBranchReport,
   wrongTypedReport,
+  fullResearchReport,
 } from "../../support/diagnosticReport";
 
 const HOSTILE = '<script>alert("x")</script>';
@@ -260,27 +261,49 @@ describe("diagnostic report window", () => {
     }
   });
 
-  it("shows the same text as the downloaded document body", () => {
-    const report = reportWithEverySection(HOSTILE);
-    const container = createContainer();
-    const reference = createContainer();
+  it("shows the same text as the downloaded document body, also for a saved chat with arrays, objects and booleans in its text fields", () => {
+    for (const report of [
+      reportWithEverySection(HOSTILE),
+      wrongTypedReport(),
+      fullResearchReport(),
+    ]) {
+      const container = createContainer();
+      const reference = createContainer();
 
-    renderReport(container, report);
-    reference.innerHTML = emitHtml(reportNodes(report));
+      renderReport(container, report);
+      const body = emitHtml(reportNodes(report));
+      reference.innerHTML = body;
 
-    expect(container.textContent).toBe(reference.textContent);
+      expect(container.textContent).toBe(reference.textContent);
+      expect(renderDiagnosticHtmlDocument(report)).toContain(body);
+    }
   });
 
-  it("draws a saved chat whose text fields hold arrays, objects or booleans as the same text in the window and the download", () => {
-    const report = wrongTypedReport();
+  it("links every anchor of a completely recorded Deep Research report to one drawn section and names no missing data", () => {
     const container = createContainer();
-    const reference = createContainer();
 
-    renderReport(container, report);
-    reference.innerHTML = emitHtml(reportNodes(report));
+    renderReport(container, fullResearchReport());
 
-    expect(container.textContent).toBe(reference.textContent);
-    expect(renderDiagnosticHtmlDocument(report)).toContain("<body>");
+    const ids = Array.from(container.querySelectorAll("[id]")).map((element) => element.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const links = Array.from(container.querySelectorAll('a[href^="#dr-"]')).map((link) =>
+      link.getAttribute("href")?.slice(1),
+    );
+    expect(new Set(links)).toEqual(
+      new Set([
+        "dr-attention",
+        "dr-timeline",
+        "dr-branches",
+        "dr-stages",
+        "dr-quality",
+        "dr-sub-agents",
+        "dr-deep-research",
+        "dr-input",
+        "dr-internals",
+      ]),
+    );
+    for (const id of links) expect(ids, `${id}`).toContain(id);
+    expect(container.textContent).not.toContain("Not recorded in this version");
   });
 
   it("scrolls to the clicked section inside the report and leaves the page hash alone", () => {

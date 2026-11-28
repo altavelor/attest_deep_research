@@ -420,3 +420,98 @@ export function wrongTypedReport(): DiagnosticReportV3 {
     }),
   );
 }
+
+/** Builds the report of a Deep Research run with every data group recorded: times, funnel, traces, citation integrity, verification, usage and failures that link into the page. */
+export function fullResearchReport(): DiagnosticReportV3 {
+  const branch = (branchId: string, title: string, dependsOn?: string[]) => ({
+    branchId,
+    title,
+    sourceScope: "webOnly",
+    enabled: true,
+    priority: "required",
+    ...(dependsOn ? { dependsOn } : {}),
+  });
+  return buildDiagnosticReportV3(
+    minimalDiagnostics({
+      question: "Compare the plans",
+      executionStrategy: "deep-research",
+      toolCapabilities: {
+        calls: true,
+        choiceRequired: false,
+        choiceSpecific: false,
+        parallelCalls: false,
+      },
+      answer: answerStats(80, 5),
+      usage: { inputTokens: 3000, outputTokens: 400, requests: 5, limitedRequests: 1 },
+      subAgentSessions: [
+        branchTrace(
+          "b-1",
+          { admittedEvidence: 8, droppedEvidence: 3, unavailableCitations: 1 },
+          { admittedEvidence: 2, droppedEvidence: 0, unavailableCitations: 0 },
+        ),
+        branchTrace("b-2", { admittedEvidence: 5, droppedEvidence: 1, unavailableCitations: 0 }),
+        sessionTrace("s-9", [traceStep()]),
+      ],
+      deepResearch: researchDiagnostics({
+        phaseAfter: "failed",
+        terminalReason: "out of budget",
+        plan: {
+          revision: 1,
+          preset: "thorough",
+          limits: {},
+          branches: [branch("b-1", "Pricing"), branch("b-2", "Limits", ["b-1"])],
+        },
+        tokensByStage: [
+          {
+            stage: "gathering",
+            inputTokens: 2900,
+            outputTokens: 300,
+            requests: 4,
+            limitedRequests: 1,
+            ...timeSpanBetween(0, 20),
+          },
+          {
+            stage: "writing",
+            inputTokens: 100,
+            outputTokens: 100,
+            requests: 1,
+            limitedRequests: 0,
+            ...timeSpanBetween(20, 30),
+          },
+        ],
+        works: [
+          gatherWork(
+            "b-1",
+            [
+              { fetches: 2, sources: 6, ...timeSpanBetween(0, 10) },
+              { fetches: 1, sources: 2, ...timeSpanBetween(10, 12) },
+            ],
+            { citationTokens: 3, unreadSources: 2 },
+          ),
+          gatherWork("b-2", [{ fetches: 2, sources: 5, ...timeSpanBetween(12, 20) }], {
+            state: "failed",
+            terminalReason: "out of searches",
+            citationTokens: 1,
+          }),
+        ],
+        quality: {
+          report: {
+            sourcesFound: 16,
+            sourcesCited: 4,
+            documentsOpened: 7,
+            removedCitations: 2,
+            uncitedBranches: [],
+          },
+          verification: {
+            supported: 5,
+            conflicted: 0,
+            unsupported: 1,
+            unresolved: 2,
+            uncoveredObjectives: 1,
+            coveredObjectives: 3,
+          },
+        },
+      }),
+    }),
+  );
+}
