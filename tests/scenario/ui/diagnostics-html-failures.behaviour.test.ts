@@ -406,5 +406,7 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(header.querySelector(".dr-question")?.textContent).toBe("(no question recorded)");
     expect(header.querySelector(".dr-badges")?.textContent).toContain("unknown");
     expect(header.querySelector(".dr-meta")).toBeNull();
+    expect(header.querySelector(".dr-metrics")).toBeNull();
+    expect(parse(headerNode(failingReport())).querySelector(".dr-metrics")).not.toBeNull();
   });
 });

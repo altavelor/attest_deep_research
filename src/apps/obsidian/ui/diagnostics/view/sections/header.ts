@@ -12,6 +12,7 @@ export function headerNode(report: DiagnosticReportV3): ElementNode {
   const strategyVariant: BadgeVariant =
     model.executionStrategy === "thinking" ? "accent" : "neutral";
   const fallback = report.reasoning.thinkingLoop?.fallbackReason;
+  const metrics = headerMetrics(report);
 
   return withAttrs(
     el(
@@ -29,18 +30,19 @@ export function headerNode(report: DiagnosticReportV3): ElementNode {
       ),
       stats.runId &&
         el("p", "dr-meta dr-mono", `${stats.runId}${stats.answerId ? ` · ${stats.answerId}` : ""}`),
-      el(
-        "div",
-        "dr-metrics",
-        ...headerMetrics(report).map((metric) =>
-          el(
-            "div",
-            "dr-metric",
-            el("span", undefined, metric.label),
-            el("strong", undefined, metric.value),
+      metrics.length > 0 &&
+        el(
+          "div",
+          "dr-metrics",
+          ...metrics.map((metric) =>
+            el(
+              "div",
+              "dr-metric",
+              el("span", undefined, metric.label),
+              el("strong", undefined, metric.value),
+            ),
           ),
         ),
-      ),
     ),
     { id: SECTION_IDS.header },
   );
