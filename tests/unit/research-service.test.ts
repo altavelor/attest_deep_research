@@ -255,7 +255,7 @@ describe("ResearchService", () => {
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
   });
 
-  it("attaches the sub-agent traces on completion and keeps the answer when the read fails", async () => {
+  it("attaches the sub-agent traces on completion, also an empty list, and keeps the answer when the read fails or is missing", async () => {
     const trace: SubAgentSessionTrace = {
       sessionId: "s1",
       description: "Task",
@@ -263,7 +263,7 @@ describe("ResearchService", () => {
       runs: [],
       omittedRuns: 0,
     };
-    const answerWith = async (traceSessions: () => Promise<readonly SubAgentSessionTrace[]>) => {
+    const answerWith = async (traceSessions?: () => Promise<readonly SubAgentSessionTrace[]>) => {
       const service = new ResearchService({
         toolsetFactory: createResearchToolRegistry,
         runToolLoop,
@@ -289,11 +289,15 @@ describe("ResearchService", () => {
 
     const traced = await answerWith(async () => [trace]);
     const failed = await answerWith(() => Promise.reject(new Error("state unavailable")));
+    const empty = await answerWith(async () => []);
+    const unread = await answerWith();
 
     expect(traced.contextDiagnostics?.subAgentSessions).toEqual([trace]);
     expect(failed.answer).toBe("Done.");
     expect(failed.contextDiagnostics).toBeDefined();
     expect(failed.contextDiagnostics).not.toHaveProperty("subAgentSessions");
+    expect(empty.contextDiagnostics?.subAgentSessions).toEqual([]);
+    expect(unread.contextDiagnostics).not.toHaveProperty("subAgentSessions");
   });
 
   it("records normalized, unknown and web-reference citation diagnostics for Instant", async () => {

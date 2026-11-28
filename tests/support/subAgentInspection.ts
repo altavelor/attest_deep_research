@@ -220,12 +220,13 @@ export function usageRow(
   requestId: string,
   usage: object,
   sessionId = "s1",
+  final = false,
 ): SubAgentObservationRecord {
   return observationRow(
     "usage",
     `usage:${runId}:${requestId}`,
     runId,
-    { requestId, usage, final: false },
+    { requestId, usage, final },
     sessionId,
   );
 }

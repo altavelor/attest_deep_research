@@ -23,6 +23,9 @@ describe("sessionTraceNode", () => {
         { ...search, status: "pending", name: "fetch_web_page", round: 2 },
         failed,
         failed,
+        { kind: "tool", message: "evicted" },
+        { kind: "tool", message: "evicted" },
+        { kind: "tool", message: "evicted" },
         { kind: "phase", message: "writing" },
       ],
       { admittedEvidence: 3, unavailableCitations: 1, terminalReason: "cap", omittedSteps: 5 },
@@ -31,7 +34,7 @@ describe("sessionTraceNode", () => {
     const node = sessionTraceNode({ ...trace, omittedRuns: 2 });
 
     expect(plainText(findAll(node, (element) => element.tag === "summary")[0])).toBe(
-      "11 steps · 2 requests · 1.5k / 340 tokens · 2 failed",
+      "14 steps · 2 requests · 1.5k / 340 tokens · 2 failed",
     );
     const [, ...rows] = rowTexts(node);
     expect(rows.map((row) => row.slice(0, 5))).toEqual([
@@ -43,8 +46,10 @@ describe("sessionTraceNode", () => {
       ["fetch_web_page", "2", "pending", "100 ms", "—"],
       ["fetch_web_page", "1", "failed", "—", "—"],
       ["fetch_web_page", "1", "failed", "—", "—"],
+      ...Array(3).fill(["tool", "—", "—", "—", "—"]),
       ["phase", "—", "—", "—", "—"],
     ]);
+    expect(rows.slice(8, 11).map((row) => row[5])).toEqual(["evicted", "evicted", "evicted"]);
     expect(rows[2][5]).toBe("—");
     expect(rows[6][5]).toBe("Searchtimeout");
     const text = plainText(node);

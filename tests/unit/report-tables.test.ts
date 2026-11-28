@@ -95,15 +95,27 @@ describe("branch table", () => {
 });
 
 describe("branch table traces", () => {
-  it("draws a session trace once below the first row naming it and leaves the unmatched ones out", () => {
+  it("draws a session trace once below the first row naming it, also beyond the first ten rows, and leaves the unmatched ones out", () => {
     const [first, second] = branchRows(twoBranchReport(true));
-    const rows = [first, { ...second, workId: "w-3", sessionId: first.sessionId }];
+    const rows = Array.from({ length: 11 }, (_, index) => ({
+      ...(index === 0 ? first : second),
+      workId: `w-${index + 1}`,
+      ...(index === 1 ? { sessionId: first.sessionId } : {}),
+      ...(index === 10 ? { sessionId: "s-11" } : {}),
+    }));
 
-    const node = branchTableNode(rows, 0, [sessionTrace("s-1"), sessionTrace("s-9")]);
+    const node = branchTableNode(rows, 0, [
+      sessionTrace("s-1"),
+      sessionTrace("s-11"),
+      sessionTrace("s-9"),
+    ]);
 
     const traces = findAll(node, (element) => element.cls === "dr-trace");
-    expect(traces).toHaveLength(1);
+    expect(traces).toHaveLength(2);
     expect(plainText(traces[0])).toContain("Task s-1");
+    expect(plainText(traces[0])).not.toContain("Task s-11");
+    const folded = findAll(node, (element) => element.cls === "dr-more");
+    expect(plainText(folded[0])).toContain("Task s-11");
     expect(plainText(node!)).not.toContain("Task s-9");
   });
 });

@@ -20,6 +20,14 @@ import {
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import {
+  MAX_TRACE_RUNS,
+  MAX_TRACE_SESSIONS,
+  MAX_TRACE_STEPS,
+  MAX_TRACE_TOOL_COUNTS,
+  TRACE_ARGS_CHARS,
+  TRACE_LABEL_CHARS,
+} from "@core/diagnosticsTrace";
 import { minimalDiagnostics } from "../support/diagnosticReport";
 import {
   ContextDiagnostics,
@@ -197,9 +205,59 @@ describe("report sub-agent traces", () => {
         inputTokens: "9",
         toolCounts: { search_web: 2, broken: "x" },
       },
-      steps: [{ kind: "tool", name: "x", round: -1, status: "bogus" }, { kind: "other" }, null],
+      steps: [
+        { kind: "tool", name: "x", label: 5, round: -1, status: "bogus" },
+        { kind: "other" },
+        null,
+      ],
     };
 
+    const long = "x".repeat(500);
+    const heavy = {
+      sessionId: "s12",
+      description: long,
+      runs: Array.from({ length: MAX_TRACE_RUNS + 1 }, (_, index) => ({
+        runId: `r${index}`,
+        usage: {
+          toolCounts: Object.fromEntries(
+            Array.from({ length: MAX_TRACE_TOOL_COUNTS + 1 }, (__, key) => [`t${key}`, key]),
+          ),
+        },
+        steps: Array.from({ length: MAX_TRACE_STEPS + 1 }, (__, step) => ({
+          kind: "tool",
+          name: long,
+          label: long,
+          argsSummary: long,
+          message: long,
+          failureCode: long,
+          round: step,
+        })),
+      })),
+    };
+    const light = Array.from({ length: MAX_TRACE_SESSIONS }, (_, index) => ({
+      sessionId: `s${index}`,
+    }));
+
+    const bounded = build([...light, heavy]);
+
+    expect(bounded.map((trace) => trace.sessionId)).toEqual([
+      ...light.slice(1).map((entry) => entry.sessionId),
+      "s12",
+    ]);
+    const kept = bounded.at(-1)!;
+    expect(kept.description).toHaveLength(200);
+    expect(kept.runs.map((run) => run.runId)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6"]);
+    expect(Object.keys(kept.runs[0].usage.toolCounts ?? {})).toHaveLength(MAX_TRACE_TOOL_COUNTS);
+    const steps = kept.runs[0].steps;
+    expect(steps.map((step) => step.round)).toEqual(
+      Array.from({ length: MAX_TRACE_STEPS }, (_, index) => index),
+    );
+    expect([steps[0].name, steps[0].label, steps[0].argsSummary]).toEqual([
+      "x".repeat(TRACE_LABEL_CHARS),
+      "x".repeat(TRACE_LABEL_CHARS),
+      "x".repeat(TRACE_ARGS_CHARS),
+    ]);
+    expect([steps[0].message?.length, steps[0].failureCode?.length]).toEqual([200, 80]);
     expect(build(undefined)).toEqual([]);
     expect(build({ sessionId: "s1" })).toEqual([]);
     expect(

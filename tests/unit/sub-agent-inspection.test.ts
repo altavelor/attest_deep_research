@@ -475,6 +475,12 @@ describe("sub-agent user stop", () => {
     expect(first[0].runs[0].steps).toMatchObject([{ kind: "tool", label: "Search c1" }]);
     expect(second.map((trace) => trace.sessionId)).toEqual([later.session.subAgentSessionId]);
     expect(await harness.manager.inspection().traces("parent-3")).toEqual([]);
+    const reloaded = managerHarness({
+      load: async () => managerParts(harness.manager).store.state!,
+    });
+    expect(
+      (await reloaded.manager.inspection().traces("parent-1")).map((trace) => trace.sessionId),
+    ).toEqual([session.subAgentSessionId]);
   });
 
   it("archives running and importing sessions, leaves idle ones and keeps the fence when the archive save fails", async () => {

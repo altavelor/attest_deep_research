@@ -10,6 +10,7 @@ import {
   buildSessionTraces,
 } from "@application/use-cases/sub-agent/sessionTrace";
 import type { SubAgentObservationRecord } from "@core/research";
+import { AT } from "../support/subAgentSessions";
 import {
   evictedRow,
   importRow,
@@ -62,6 +63,7 @@ describe("buildSessionTraces", () => {
       usageRow("r1", "q1", { inputTokens: 10, outputTokens: 3 }),
       toolRow("r1", "early", 1, { label: "first" }),
       usageRow("r1", "q2", { inputTokens: 20 }),
+      usageRow("r1", "q3", { inputTokens: 30 }, "s1", true),
       toolRow("r1", "foreign", 3, { label: "foreign" }, "s9"),
     ];
 
@@ -73,13 +75,15 @@ describe("buildSessionTraces", () => {
     expect(runs[0].steps.map((step) => [step.kind, step.label ?? step.message])).toEqual([
       ["request", undefined],
       ["request", undefined],
+      ["request", undefined],
       ["tool", "first"],
       ["tool", "second"],
       ["phase", "writing"],
     ]);
-    expect(runs[0].steps.slice(0, 2)).toEqual([
+    expect(runs[0].steps.slice(0, 3)).toEqual([
       { kind: "request", inputTokens: 10, outputTokens: 3 },
       { kind: "request", inputTokens: 20 },
+      { kind: "request", inputTokens: 30 },
     ]);
   });
 
@@ -124,6 +128,7 @@ describe("buildSessionTraces", () => {
       }),
       toolRow("r1", "t2", 2, { label: exactLabel }),
       toolRow("r1", "t3", 3, { label: "label SECRET" }),
+      toolRow("r1", "t4", 4, { name: "n".repeat(TRACE_LABEL_CHARS + 1) }),
       phaseRow("r1", "phase SECRET"),
     ];
     const record = traceSession("s1", [runSummary("r1", "s1", { command: "do SECRET" })]);
@@ -132,12 +137,13 @@ describe("buildSessionTraces", () => {
       traceInputs([record], observation, { debug: true, redact: redactSecret }),
       "parent-1",
     );
-    const [first, second, third, phase] = trace.runs[0].steps;
+    const [first, second, third, fourth, phase] = trace.runs[0].steps;
 
     expect(first.name).toBe("name [redacted]");
     expect(first.label).toBe(exactLabel);
     expect(second.label).toBe(exactLabel);
     expect(third.label).toBe("label [redacted]");
+    expect(fourth.name).toBe("n".repeat(TRACE_LABEL_CHARS));
     expect(first.argsSummary).toHaveLength(TRACE_ARGS_CHARS);
     expect(first.argsSummary).toBe(`{"q":"[redacted] ${"a".repeat(TRACE_ARGS_CHARS - 17)}`);
     expect(phase.message).toBe("phase [redacted]");
@@ -152,6 +158,8 @@ describe("buildSessionTraces", () => {
         badge: { text: "web-fetch-failed" },
       }),
       toolRow("r1", "ok", 2, { badge: { text: "notice" } }),
+      toolRow("r1", "zero", 3, { completedAt: AT, round: 0 }),
+      toolRow("r1", "backwards", 4, { completedAt: "2026-10-26T09:59:00.000Z", round: -1 }),
     ];
 
     const [trace] = buildSessionTraces(
@@ -166,6 +174,9 @@ describe("buildSessionTraces", () => {
     });
     expect(trace.runs[0].steps[1]).not.toHaveProperty("failureCode");
     expect(trace.runs[0].steps[1]).not.toHaveProperty("durationMs");
+    expect(trace.runs[0].steps[2]).toMatchObject({ durationMs: 0, round: 0 });
+    expect(trace.runs[0].steps[3]).not.toHaveProperty("durationMs");
+    expect(trace.runs[0].steps[3]).not.toHaveProperty("round");
   });
 
   it("keeps the first steps of a run up to the cap and counts the rest as omitted", () => {
@@ -209,6 +220,7 @@ describe("buildSessionTraces", () => {
   it("reads admitted evidence and unavailable citations from the committed import only", () => {
     const records = [traceSession("s1", [runSummary("r1", "s1"), runSummary("r2", "s1")])];
     const imports = [
+      importRow("r1", "committed", 2, "a [source unavailable] b [source unavailable]"),
       importRow("r1", "committed", 3, "a [source unavailable] b [source unavailable]"),
       importRow(
         "r1",
