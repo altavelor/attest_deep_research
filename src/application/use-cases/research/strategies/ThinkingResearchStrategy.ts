@@ -400,8 +400,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     }
     if (unverifiedCitations.length > 0) {
       const warning =
-        `${unverifiedCitations.length} citation(s) could not be verified against the cited ` +
-        "source text — the claim may be misattributed. Re-read the source before relying on it.";
+        `${unverifiedCitations.length} citation(s) share few words with the cited source text — ` +
+        "compare the claim with the source before relying on it.";
       if (!diagnostics.warnings.includes(warning)) {
         diagnostics.warnings.push(warning);
       }
