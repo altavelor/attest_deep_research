@@ -10,6 +10,7 @@ import {
   answerMessageId,
   attachAnswerDetailsToLastAssistantMessage,
   attachAnswerUsage,
+  attachContextDiagnostics,
   attachResearchReference,
   completeAssistantCheckpoint,
   finalizeLastAssistantReasoning,
@@ -313,7 +314,10 @@ export class ChatSessionRuntime {
       return;
     }
 
-    if (event.type === "context") return;
+    if (event.type === "context") {
+      this.state.messages = attachContextDiagnostics(this.state.messages, event.diagnostics);
+      return;
+    }
 
     if (event.type === "usage") {
       this.state.messages = attachAnswerUsage(this.state.messages, event);

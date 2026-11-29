@@ -5,6 +5,7 @@ import type { ChatSessionManager } from "@application/use-cases/chat";
 import type { ResearchService, ResearchStreamEvent } from "@application/use-cases/research";
 import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchAnswer } from "@core/answer";
+import { createEmptyContextDiagnostics } from "@application/use-cases/research/strategies/ResearchDiagnostics";
 import { AttestError } from "@core/errors";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { parentWorkflowChain, type ChainItem } from "@core/conversation";
@@ -119,6 +120,31 @@ describe("chat session runtime streaming", () => {
     expect(harness.state.messages.at(-1)?.content).toBe("Final");
     expect(harness.state.lastAnswer?.answer).toBe("Final");
     expect(harness.state.status).toBe("completed");
+  });
+
+  it("keeps the diagnostics a failed turn emitted before any text on its own message, not the previous answer's", async () => {
+    const diagnostics = createEmptyContextDiagnostics("include", "deep-research");
+    let turn = 0;
+    const harness = createHarness(async function* events() {
+      turn += 1;
+      if (turn === 1) {
+        yield { type: "complete", answer: answerFor("First") };
+        return;
+      }
+      yield { type: "context", diagnostics };
+      throw new Error("The active research state is malformed.");
+    });
+
+    await harness.start();
+    await settle();
+    await harness.start();
+    await settle();
+
+    const assistants = harness.state.messages.filter((message) => message.role === "assistant");
+    expect(harness.state.status).toBe("failed");
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0]?.contextDiagnostics).toBeUndefined();
+    expect(assistants[1]?.contextDiagnostics).toEqual(diagnostics);
   });
 
   it("shows a streaming round as the provisional body and demotes it when it is not final", async () => {

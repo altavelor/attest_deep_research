@@ -1,4 +1,7 @@
-import { DeepResearchTurnRecorder } from "@application/use-cases/research/deep-research/DeepResearchTurnRecorder";
+import {
+  DeepResearchTurnRecorder,
+  withTurnDiagnostics,
+} from "@application/use-cases/research/deep-research/DeepResearchTurnRecorder";
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ResearchExecutionContext } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { deepResearchTurnDiagnostics } from "@core/research/deepResearch";
@@ -197,6 +200,36 @@ describe("deep research turn diagnostics", () => {
     ]);
     expect(runs[0]).toMatchObject({ sessionId: `${"s".repeat(79)}…`, runId: "r".repeat(80) });
     expect(runs[1]).toMatchObject({ error: "boom", sessionId: `${"s".repeat(79)}…` });
+  });
+
+  it("emits the diagnostics of a turn that fails, before the failure", async () => {
+    const recorder = new DeepResearchTurnRecorder(
+      { request: { question: "Q" }, question: "Q", searchMode: "none" } as ResearchExecutionContext,
+      { read: () => ({ status: "ready", active: null }), commit: async () => undefined } as never,
+      { name: "model", toolCapabilities: {} as never },
+      () => new Date(0),
+    );
+    recorder.setTurnKind("continue");
+    const failure = new Error("commit rejected");
+    const turn = (async function* () {
+      yield { type: "status", message: "Working" } as const;
+      throw failure;
+    })();
+    const events: unknown[] = [];
+    const outcome = (async () => {
+      for await (const event of withTurnDiagnostics(turn, recorder)) events.push(event);
+    })();
+
+    await expect(outcome).rejects.toBe(failure);
+    expect(events).toEqual([
+      { type: "status", message: "Working" },
+      {
+        type: "context",
+        diagnostics: expect.objectContaining({
+          deepResearch: expect.objectContaining({ turnKind: "continue" }),
+        }),
+      },
+    ]);
   });
 
   it("records the fetches and the sources a runner reports for an attempt and leaves them out when it reports none", async () => {
