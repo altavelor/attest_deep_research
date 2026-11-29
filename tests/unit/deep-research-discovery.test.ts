@@ -3,6 +3,7 @@ import {
   USER_OBSERVATION_LIMITATION,
   acceptHypothesisDraft,
   hypothesesSection,
+  noProposalReason,
   parseHypothesisProposals,
   validateResearchSection,
   contestedPoints,
@@ -134,6 +135,27 @@ describe("deep research discovery rules", () => {
     expect(acceptHypothesisDraft({ ...draft, alternative: " " })).toBeNull();
     expect(acceptHypothesisDraft({ ...draft, disconfirmation: undefined })).toBeNull();
     expect(acceptHypothesisDraft(draft)).not.toBeNull();
+  });
+
+  it("tells an empty reply, a malformed one, no proposals and only invalid proposals apart", () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const invalid = JSON.stringify({
+      hypotheses: [
+        { claim: "No alternative", branch: 1 },
+        { ...hypothesis, branch: 9, test: { kind: "literature" } },
+      ],
+    });
+    const rows: [string, string][] = [
+      ["  ", "The proposal reply was empty or the call failed."],
+      ["no json here", "The proposal reply was not a hypotheses object."],
+      [JSON.stringify({ hypotheses: [] }), "The model proposed no hypotheses."],
+      [invalid, "All 2 proposed hypotheses were invalid or bound to no branch."],
+    ];
+    for (const [reply, reason] of rows) {
+      const parsed = parseHypothesisProposals(reply, plan, [], 8);
+      expect(parsed.proposals, reply).toEqual([]);
+      expect(noProposalReason(parsed), reply).toBe(reason);
+    }
   });
 
   it("continues a progressing cycle inside the cycle cap", () => {
