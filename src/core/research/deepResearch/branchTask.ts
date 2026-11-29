@@ -1,4 +1,4 @@
-import { branchLanguageInstruction } from "./researchLanguage";
+import { branchLanguageInstruction, MAX_LANGUAGE_TAG_CHARS } from "./researchLanguage";
 
 export const SOURCE_READING_INSTRUCTION =
   "Open every web page you cite with fetch_web_page and read every note you cite before citing it. " +
@@ -12,3 +12,8 @@ export const SOURCE_READING_INSTRUCTION =
 export function branchTaskText(task: string, language: string): string {
   return `${task}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction(language)}`;
 }
+
+export const BRANCH_TASK_WRAPPER_CHARS = branchTaskText(
+  "",
+  "x".repeat(MAX_LANGUAGE_TAG_CHARS),
+).length;

@@ -13,7 +13,7 @@ const QUALITY_ANCHOR = "dr-quality";
 const BRANCHES_ANCHOR = "dr-branches";
 
 export type AddAttention = (
-  severity: "warning" | "info",
+  severity: "error" | "warning" | "info",
   code: string,
   title: string,
   detail: string,

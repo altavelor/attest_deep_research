@@ -113,6 +113,7 @@ export function readSessionByBranch(value: unknown): Record<string, string> | un
  * planned branches of an approved plan, child sessions belong to distinct planned branches within
  * the session ceiling, a run reference names its branch's session, every open allocation belongs to
  * a running execution, and an active research holds no report because a written report ends it.
+ * Test executions count their attempts under their own work id, the others under their branch.
  */
 export function executionConsistent(
   plan: ResearchPlan | null,
@@ -121,6 +122,7 @@ export function executionConsistent(
   budget: ResearchBudgetState | null,
   report: unknown,
   followUps: readonly BranchExecution[] = [],
+  tests: readonly BranchExecution[] = [],
 ): boolean {
   if (report !== null) return false;
   if (executions.length > 0 && !plan?.approvedAt) return false;
@@ -141,7 +143,7 @@ export function executionConsistent(
     if (!runRefConsistent(execution, sessionByBranch)) return false;
   }
   if (
-    !followUps.every(
+    ![...followUps, ...tests].every(
       (execution) =>
         branchIds.has(execution.branchId) &&
         !seen.has(execution.workId) &&
@@ -150,9 +152,9 @@ export function executionConsistent(
   ) {
     return false;
   }
-  const all = [...executions, ...followUps];
+  const all = [...executions, ...followUps, ...tests];
   if (!budget) return all.every((execution) => execution.attempts === 0);
-  if (plan && !budgetConsistent(plan, all, budget)) return false;
+  if (plan && !budgetConsistent(plan, [...executions, ...followUps], tests, budget)) return false;
   return budget.openAllocations.every((allocation) =>
     all.some(
       (execution) =>
@@ -184,6 +186,7 @@ function runRefConsistent(
 function budgetConsistent(
   plan: ResearchPlan,
   executions: readonly BranchExecution[],
+  tests: readonly BranchExecution[],
   budget: ResearchBudgetState,
 ): boolean {
   const limits = budgetLimits(plan);
@@ -196,6 +199,9 @@ function budgetConsistent(
     counts.every((count) => count <= limits.attemptsPerBranch) &&
     executions.every(
       (execution) => execution.attempts <= (budget.attemptsByBranch[execution.branchId] ?? 0),
+    ) &&
+    tests.every(
+      (execution) => execution.attempts <= (budget.attemptsByBranch[execution.workId] ?? 0),
     ) &&
     budget.consumed.modelRounds + open("modelRounds") <= limits.modelRoundsTotal &&
     budget.consumed.searches + open("searches") <= limits.searchesTotal

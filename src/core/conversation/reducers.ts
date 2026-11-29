@@ -111,6 +111,18 @@ export function attachAnswerDetailsToLastAssistantMessage(
   return messages;
 }
 
+/** Attaches the context diagnostics of a turn to the last assistant message without touching its answer. */
+export function attachContextDiagnostics(
+  messages: ChatDisplayMessage[],
+  contextDiagnostics: ContextDiagnostics,
+): ChatDisplayMessage[] {
+  const index = messages.map((message) => message.role).lastIndexOf("assistant");
+  if (index < 0) return messages;
+  return messages.map((message, at) =>
+    at === index ? { ...message, contextDiagnostics } : message,
+  );
+}
+
 /** Points the last assistant message at the research artifact its card renders. */
 export function attachResearchReference(
   messages: ChatDisplayMessage[],

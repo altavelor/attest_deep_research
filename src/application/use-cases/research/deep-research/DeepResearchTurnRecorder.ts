@@ -184,14 +184,21 @@ export class DeepResearchTurnRecorder {
 
 /**
  * Forwards the events of a turn to the recorder and attaches the turn's diagnostics to its
- * completed answer, so the assistant message carries them like a Thinking answer does.
+ * completed answer, so the assistant message carries them like a Thinking answer does. A turn that
+ * fails first emits its diagnostics as a context event, so its report can still be opened.
  */
 export async function* withTurnDiagnostics<R>(
   events: AsyncGenerator<ResearchStreamEvent, R>,
   recorder: DeepResearchTurnRecorder,
 ): AsyncGenerator<ResearchStreamEvent, R> {
   for (;;) {
-    const next = await events.next();
+    let next: IteratorResult<ResearchStreamEvent, R>;
+    try {
+      next = await events.next();
+    } catch (error) {
+      yield { type: "context", diagnostics: recorder.diagnostics() };
+      throw error;
+    }
     if (next.done) return next.value;
     const event = next.value;
     recorder.observeEvent(event);
