@@ -220,6 +220,39 @@ describe("deep research report writing", () => {
     ]).toEqual([1, [{ branchId: second!.branchId, title: plan.branches[1]!.title }], 1, 0]);
   });
 
+  it("tells the writer that no source check ran when no point is contested, and lists the points otherwise", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const point = {
+      claim: "The moon causes tides",
+      alternative: "Wind causes tides",
+      status: "supported" as const,
+      citationTokens: [],
+      quotes: [],
+      userReports: [],
+    };
+    const request = async (contested: (typeof point)[]) => {
+      const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
+      await new ReportSynthesisService({
+        chatModel: model,
+        model: "m",
+        chatOptions: {},
+      }).synthesize({
+        question: "Tides?",
+        plan,
+        findings: [],
+        contested,
+        omissions: [],
+        now: new Date("2026-11-25T00:00:00.000Z"),
+      });
+      return String(model.requests[0]!.messages.at(-1)!.content);
+    };
+
+    expect(await request([])).toContain("Contested points: none; no source check ran.");
+    const listed = await request([point]);
+    expect(listed).toContain("<position>The moon causes tides</position>");
+    expect(listed).not.toContain("no source check ran");
+  });
+
   it("counts a source once when the report cites several of its revisions", () => {
     const resolveEvidence = (tokens: readonly string[]) =>
       tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x"));
