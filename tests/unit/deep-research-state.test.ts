@@ -204,8 +204,13 @@ const assessedDiscovery = {
 const assessedBudget = {
   ...discovering.budget,
   consumed: { ...approved.budget.consumed, branchAttempts: 3 },
-  attemptsByBranch: { "branch-1": 2, "branch-2": 1 },
+  attemptsByBranch: { "branch-1": 1, "branch-2": 1, "t-1": 1 },
 };
+const retriedBudget = (attempts: number) => ({
+  ...assessedBudget,
+  consumed: { ...assessedBudget.consumed, branchAttempts: 2 + attempts },
+  attemptsByBranch: { ...assessedBudget.attemptsByBranch, "t-1": attempts },
+});
 
 const userReport = {
   ...sourceObservation,
@@ -260,7 +265,7 @@ function discoveryStages(): unknown[] {
     {
       ...discovering,
       budget: {
-        ...assessedBudget,
+        ...retriedBudget(2),
         openAllocations: [
           { workId: "t-1", branchId: "branch-1", attempt: 2, modelRounds: 12, searches: 10 },
         ],
@@ -271,6 +276,17 @@ function discoveryStages(): unknown[] {
         executions: [{ ...testWork, state: "running", attempts: 2 }],
       },
     },
+    ...[1, 2, 3].map((attempts) => ({
+      ...discovering,
+      budget: retriedBudget(attempts),
+      discovery: {
+        ...proposedDiscovery,
+        tests: [literature, supplied],
+        executions: [
+          { ...testWork, state: "pending", attempts, terminalReason: "Attempt failed: invalid" },
+        ],
+      },
+    })),
     { ...discovering, budget: assessedBudget, discovery: assessedDiscovery },
     {
       ...discovering,
@@ -335,6 +351,34 @@ function discoveryRows(): [string, unknown][] {
         pending: { ...observationPending, subjectId: "t-1" },
         budget: assessedBudget,
         discovery: assessedDiscovery,
+      }),
+    ],
+    [
+      "test attempt over its own counter while its branch counts more",
+      section({
+        ...discovering,
+        budget: {
+          ...retriedBudget(1),
+          consumed: { ...assessedBudget.consumed, branchAttempts: 4 },
+          attemptsByBranch: { "branch-1": 2, "branch-2": 1, "t-1": 1 },
+        },
+        discovery: {
+          ...proposedDiscovery,
+          tests: [literature, supplied],
+          executions: [{ ...testWork, state: "pending", attempts: 2 }],
+        },
+      }),
+    ],
+    [
+      "test counter over the attempt cap",
+      section({
+        ...discovering,
+        budget: retriedBudget(5),
+        discovery: {
+          ...proposedDiscovery,
+          tests: [literature, supplied],
+          executions: [{ ...testWork, state: "pending", attempts: 5 }],
+        },
       }),
     ],
     withDiscovery("status its observations do not give", {
