@@ -5,6 +5,7 @@
   "src/apps/obsidian/ui/onboarding/onboarding.css",
   "src/apps/obsidian/ui/chat/chat-shell.css",
   "src/apps/obsidian/ui/chat/history/saved-chats.css",
+  "src/apps/obsidian/ui/chat/chat-setup.css",
   "src/apps/obsidian/ui/chat/chat-transcript.css",
   "src/apps/obsidian/ui/diagnostics/modal.css",
   "src/apps/obsidian/ui/diagnostics/view/report.css",

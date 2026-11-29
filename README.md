@@ -53,10 +53,11 @@ Attest is available in the Obsidian Community plugin catalog. Open **Settings �
 plugins → Browse**, search for **Attest**, select **Add to Obsidian**, and enable it. Then open
 **Settings → Attest**.
 
-On first launch, when no server profile has been configured, Attest opens a setup wizard. It guides
-you through connecting a chat model, choosing where answers should come from, configuring an
-embedding model and folders when vault search is needed, and starting the first index. You can
-skip the wizard and configure profiles manually if you prefer.
+Attest does not open anything on its own. While no chat model is configured, the Attest chat window
+shows a single button that opens the setup wizard, and every other control stays disabled. The
+wizard guides you through connecting a chat model, choosing where answers should come from,
+configuring an embedding model and folders when vault search is needed, and starting the first
+index. You can skip the wizard and configure profiles manually if you prefer.
 
 ## Quick start: get your first cited answer
 

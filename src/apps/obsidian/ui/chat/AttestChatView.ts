@@ -72,6 +72,7 @@ import { contextWindowUsage } from "./contextWindowUsage";
 import { ChatDisplayMessage, latestResearchRevisions } from "@core/conversation";
 import { citationTarget } from "./conversationFormatting";
 import { renderSavedChatsEmptyState } from "./history/SavedChatsPanel";
+import { renderChatSetupRequired } from "./ChatSetupRequired";
 import { SavedChatSessionController } from "./history/SavedChatSessionController";
 import { SavedChatsPopoverController } from "./history/SavedChatsPopoverController";
 import { ChatComposerController } from "./ChatComposerController";
@@ -108,6 +109,7 @@ export interface AttestChatViewServices {
   getIndexSearchEmbedderWarning(indexProfileId: string): string | undefined;
 
   openIndexSettings(): void;
+  openSetup(): void;
   openExternalUrl?(url: string): void | Promise<void>;
 
   resolveDocumentImage?: DocumentImageResolver["resolve"];
@@ -225,6 +227,7 @@ export class AttestChatView extends ItemView {
       getActiveFilePath: () => this.app.workspace.getActiveFile()?.path,
       shouldIncludeActiveFileContext: () => this.services.shouldIncludeActiveFileContext(),
       isRunning: () => this.isRunning,
+      isLocked: () => this.isSetupRequired,
       getDraft: () => this.session.draft,
       onDraftChange: (draft) => this.sessions.update(this.session.sessionId, { draft }),
       getContextWindowUsage: () => this.getContextWindowUsage(),
@@ -400,6 +403,10 @@ export class AttestChatView extends ItemView {
     return this.currentChatSettings.researchMode ?? "instant";
   }
 
+  private get isSetupRequired(): boolean {
+    return this.services.getChatModelProfiles().length === 0;
+  }
+
   private get isRunning(): boolean {
     return isNonTerminalChatSessionStatus(this.session.status);
   }
@@ -518,7 +525,8 @@ export class AttestChatView extends ItemView {
     this.toolbarEl = null;
     this.contentEl.addClass("attest-chat-view");
     this.contentEl.setAttr("dir", this.services.getTranslator().direction);
-    if (!this.services.isDebugMode()) {
+    this.adoptDefaultsAfterSetup();
+    if (!this.services.isDebugMode() || this.isSetupRequired) {
       this.activePanel = "chat";
     }
 
@@ -546,7 +554,7 @@ export class AttestChatView extends ItemView {
     this.composer.render(chatPanel);
     this.subAgents.composerRendered();
 
-    if (this.services.isDebugMode()) {
+    if (this.services.isDebugMode() && !this.isSetupRequired) {
       const indexSearchRoot = root.createDiv({
         cls: `attest-index-search${this.activePanel === "indexSearch" ? "" : " is-hidden"}`,
       });
@@ -573,6 +581,7 @@ export class AttestChatView extends ItemView {
         ),
       isDebugMode: this.services.isDebugMode(),
       historyActivity: this.sessions.activity(this.savedChatSession.savedChats),
+      disabled: this.isSetupRequired,
       t: this.t,
       onPanelChange: (panel) => {
         this.activePanel = this.services.isDebugMode() ? panel : "chat";
@@ -659,7 +668,30 @@ export class AttestChatView extends ItemView {
       return;
     }
 
+    if (this.isSetupRequired) {
+      disposeChatTranscript(this.transcriptEl);
+      this.transcriptEl.empty();
+      renderChatSetupRequired(this.transcriptEl, {
+        t: this.t,
+        onOpenSetup: () => this.services.openSetup(),
+      });
+      return;
+    }
+
     renderChatTranscript(this.transcriptEl, this.transcriptOptions());
+  }
+
+  /** A chat created before any model existed picks up the defaults once setup has produced them. */
+  private adoptDefaultsAfterSetup(): void {
+    const session = this.session;
+    if (
+      this.isSetupRequired ||
+      session.messages.length > 0 ||
+      session.chatSettings.chatModelProfileId !== ""
+    ) {
+      return;
+    }
+    this.currentChatSettings = createDefaultChatSettings(this.services);
   }
 
   /** Ticks the clocks of running research stages once a second while research activity exists. */
@@ -760,7 +792,7 @@ export class AttestChatView extends ItemView {
 
   private renderAnswerDetails(): void {
     this.renderToolbarActions();
-    this.renderFollowUps(this.lastAnswer?.followUpQuestions ?? []);
+    this.renderFollowUps(this.isSetupRequired ? [] : (this.lastAnswer?.followUpQuestions ?? []));
   }
 
   private renderEmptyChatState(containerEl: HTMLElement): void {
@@ -1085,6 +1117,9 @@ export class AttestChatView extends ItemView {
   }
 
   private getSearchUnavailableMessage(): string | null {
+    if (this.isSetupRequired) {
+      return this.t("chat.status.noChatModel");
+    }
     return searchUnavailableMessage(
       {
         chatModelProfileId: this.currentChatSettings.chatModelProfileId,
