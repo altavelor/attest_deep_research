@@ -6,7 +6,7 @@ export const RESEARCH_LANGUAGE_RULE =
   "Write every text you produce in the language of the research question. Keep direct quotations and source titles in their original language.";
 
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/iu;
-const MAX_LANGUAGE_TAG_CHARS = 35;
+export const MAX_LANGUAGE_TAG_CHARS = 35;
 const MIN_STOP_WORD_MARGIN = 2;
 
 const SCRIPT_LANGUAGES: readonly [RegExp, string][] = [
