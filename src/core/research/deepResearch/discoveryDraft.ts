@@ -22,6 +22,19 @@ export interface HypothesisProposal {
 export interface ParsedProposals {
   proposals: HypothesisProposal[];
   omissions: string[];
+  reply: "empty" | "unparsable" | "parsed";
+  received: number;
+}
+
+/**
+ * Explains why a proposal reply produced no hypothesis to test: the reply was empty or the call
+ * failed, it was not a hypotheses object, the model proposed none, or every proposal was invalid.
+ */
+export function noProposalReason(parsed: ParsedProposals): string {
+  if (parsed.reply === "empty") return "The proposal reply was empty or the call failed.";
+  if (parsed.reply === "unparsable") return "The proposal reply was not a hypotheses object.";
+  if (parsed.received === 0) return "The model proposed no hypotheses.";
+  return `All ${parsed.received} proposed hypotheses were invalid or bound to no branch.`;
 }
 
 /**
@@ -36,8 +49,10 @@ export function parseHypothesisProposals(
   max: number,
 ): ParsedProposals {
   const raw = firstJsonObject(reply);
-  const result: ParsedProposals = { proposals: [], omissions: [] };
-  if (!raw || !Array.isArray(raw.hypotheses)) return result;
+  const result: ParsedProposals = { proposals: [], omissions: [], reply: "parsed", received: 0 };
+  if (reply.trim() === "") return { ...result, reply: "empty" };
+  if (!raw || !Array.isArray(raw.hypotheses)) return { ...result, reply: "unparsable" };
+  result.received = raw.hypotheses.length;
   const branches = plan.branches.filter((branch) => branch.enabled);
   const revisable = new Set(
     current

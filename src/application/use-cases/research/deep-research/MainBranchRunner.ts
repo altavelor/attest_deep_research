@@ -28,6 +28,7 @@ import {
   unreadWebSources,
   type BranchRunner,
   countCitedUnreadWebPages,
+  countUnreadWebSources,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -139,6 +140,7 @@ export class MainBranchRunner implements BranchRunner {
       ),
       partial: telemetry?.failureReason !== undefined,
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
+      unreadSourceCount: countUnreadWebSources(result.snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
     };
   }

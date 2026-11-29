@@ -59,7 +59,8 @@ function branchNode(row: BranchRow, trace: ReportNode | undefined): ReportNode {
     row.durationMs === undefined ? null : ["Duration", formatDuration(row.durationMs)],
     ["Rounds", orNone(row.rounds)],
     ["Searches", orNone(row.searches)],
-    ["Evidence", orNone(row.evidenceItems)],
+    ["Pages opened", orNone(row.opened)],
+    ["Sources found", orNone(row.sources)],
     [
       "Finding",
       `${row.findingChars} chars · ${row.citations} cites${row.partial ? " · partial" : ""}`,
