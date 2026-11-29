@@ -1,0 +1,2 @@
+export const MAX_TRACED_WEB_SEARCHES = 20;
+export const MAX_TRACED_WEB_SOURCES = 40;

@@ -1,10 +1,18 @@
 import type {
   DeepResearchChildRunDiagnostic,
   DeepResearchDiagnostics,
+  DeepResearchQuality,
   DeepResearchTurnKind,
   DeepResearchWorkDiagnostic,
 } from "@core/diagnostics";
-import type { BranchExecution, BudgetDimension, ResearchLimits, ResearchState } from "./types";
+import { MAX_QUALITY_UNCITED_BRANCHES } from "@core/diagnosticsQuality";
+import type {
+  BranchExecution,
+  BudgetDimension,
+  ResearchLimits,
+  ResearchReport,
+  ResearchState,
+} from "./types";
 import { budgetLimits } from "./budgetLimits";
 import { stopReasonOf } from "./report";
 import { ENGLISH_RESEARCH_LABELS } from "./reportLabels";
@@ -13,6 +21,9 @@ export const MAX_DIAGNOSTIC_TEXT_CHARS = 200;
 export const MAX_DIAGNOSTIC_WORKS = 60;
 export const MAX_DIAGNOSTIC_RUNS_PER_WORK = 6;
 export const MAX_DIAGNOSTIC_ENTRIES = 40;
+export const MAX_DIAGNOSTIC_ID_CHARS = 80;
+export const MAX_DIAGNOSTIC_DEPENDENCIES = 10;
+export const MAX_DIAGNOSTIC_DEPENDENCY_CHARS = 64;
 
 const LIMIT_OF: Record<BudgetDimension, keyof ResearchLimits> = {
   branchAttempts: "attemptsTotal",
@@ -30,9 +41,16 @@ export interface DeepResearchTurnRecord {
 
 /** Cuts an untrusted or free-form text to the diagnostic bound. */
 export function boundDiagnosticText(text: string): string {
-  return text.length <= MAX_DIAGNOSTIC_TEXT_CHARS
-    ? text
-    : `${text.slice(0, MAX_DIAGNOSTIC_TEXT_CHARS - 1)}…`;
+  return cutText(text, MAX_DIAGNOSTIC_TEXT_CHARS);
+}
+
+/** Cuts a session or run id to the diagnostic id bound. */
+export function boundDiagnosticId(id: string): string {
+  return cutText(id, MAX_DIAGNOSTIC_ID_CHARS);
+}
+
+function cutText(text: string, limit: number): string {
+  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 }
 
 /**
@@ -54,6 +72,7 @@ export function deepResearchTurnDiagnostics(
     terminalReason: optionalText(state?.terminalReason ?? null),
     stopReason: state?.budget ? stopReasonOf(state.budget, ENGLISH_RESEARCH_LABELS) : null,
     summaryFailure: optionalText(state?.report?.summaryFailure ?? null),
+    ...(state?.report ? { quality: qualityDiagnostics(state.report) } : {}),
     plan: plan && {
       revision: plan.revision,
       preset: plan.preset,
@@ -64,6 +83,13 @@ export function deepResearchTurnDiagnostics(
         sourceScope: branch.sourceScope,
         enabled: branch.enabled,
         priority: branch.priority,
+        ...(branch.dependsOn.length > 0
+          ? {
+              dependsOn: branch.dependsOn
+                .slice(0, MAX_DIAGNOSTIC_DEPENDENCIES)
+                .map((id) => cutText(id, MAX_DIAGNOSTIC_DEPENDENCY_CHARS)),
+            }
+          : {}),
       })),
     },
     budget: state?.budget
@@ -133,8 +159,47 @@ function workDiagnostic(
     attempts: execution.attempts,
     findingChars: execution.finding?.text.length ?? 0,
     citationTokens: execution.finding?.citationTokens.length ?? 0,
+    ...(execution.finding
+      ? {
+          unreadSources: execution.finding.unreadSources?.length ?? 0,
+          ...(execution.finding.citedUnreadSources === undefined
+            ? {}
+            : { citedUnreadSources: execution.finding.citedUnreadSources }),
+        }
+      : {}),
     partial: execution.finding?.partial ?? false,
     runs: runs.slice(-MAX_DIAGNOSTIC_RUNS_PER_WORK),
+  };
+}
+
+function qualityDiagnostics({ stats, verification }: ResearchReport): DeepResearchQuality {
+  return {
+    report: stats
+      ? {
+          sourcesFound: stats.sourcesFound,
+          sourcesCited: stats.sourcesCited,
+          documentsOpened: stats.documentsOpened,
+          removedCitations: stats.removedCitations,
+          uncitedBranches: stats.uncitedBranches
+            .slice(0, MAX_QUALITY_UNCITED_BRANCHES)
+            .map((branch) => ({
+              branchId: boundDiagnosticText(branch.branchId),
+              title: boundDiagnosticText(branch.title),
+            })),
+        }
+      : null,
+    verification: verification
+      ? {
+          supported: verification.supported,
+          conflicted: verification.conflicted,
+          unsupported: verification.unsupported,
+          unresolved: verification.unresolved,
+          uncoveredObjectives: verification.uncoveredObjectives.length,
+          ...(verification.coveredObjectives === undefined
+            ? {}
+            : { coveredObjectives: verification.coveredObjectives }),
+        }
+      : null,
   };
 }
 

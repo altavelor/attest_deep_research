@@ -393,12 +393,23 @@ function readFinding(value: unknown): BranchFinding | undefined {
   }
   const unread = value.unreadSources;
   if (unread !== undefined && !isUnreadSourceList(unread)) return undefined;
+  const citedUnread = value.citedUnreadSources;
+  if (citedUnread !== undefined && !isCitedUnreadCount(citedUnread)) return undefined;
   return {
     text: value.text,
     citationTokens: [...value.citationTokens],
     partial: value.partial,
     ...(unread ? { unreadSources: [...unread] } : {}),
+    ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
   };
+}
+
+function isCitedUnreadCount(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= MAX_FINDING_CITATION_TOKENS
+  );
 }
 
 function isUnreadSourceList(value: unknown): value is string[] {

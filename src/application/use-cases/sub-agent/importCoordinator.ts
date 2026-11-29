@@ -19,6 +19,7 @@ import {
 } from "@core/research";
 import { settleWithin } from "./deadline";
 import { checkedAliases } from "./importAliases";
+import { droppedFieldsOf } from "./importDropped";
 import {
   importedRunSummary,
   matchesImportDigest,
@@ -109,6 +110,7 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
       answerText: prepared.answerText,
       createdAt: timestamp(this.parts),
       ...(prepared.evidenceBudgetExhausted ? { evidenceBudgetExhausted: true } : {}),
+      ...droppedFieldsOf(prepared),
     });
   }
 

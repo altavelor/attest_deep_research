@@ -21,13 +21,15 @@ interface Span {
  * Removes pseudo tool-call markup that a model wrote as answer text for tools
  * in `known`: `<tool_call>` blocks, `<tool_NAME>` tags, `tool_code` fences and
  * bare `{"name": …}` objects. Fenced code blocks and inline code are never
- * rewritten, unknown names stay untouched, and the scan runs in linear time.
+ * rewritten, unknown names stay untouched, and the scan runs in linear time. Text longer
+ * than `scanLimit` characters is returned unchanged.
  */
 export function stripPseudoToolCalls(
   text: string,
   known: ReadonlySet<string>,
+  scanLimit = PSEUDO_TOOL_SCAN_LIMIT,
 ): PseudoToolCallStrip {
-  if (known.size === 0 || text.length > PSEUDO_TOOL_SCAN_LIMIT) return { text, toolNames: [] };
+  if (known.size === 0 || text.length > scanLimit) return { text, toolNames: [] };
   const scanner = new PseudoToolScanner(text, known);
   return scanner.run();
 }

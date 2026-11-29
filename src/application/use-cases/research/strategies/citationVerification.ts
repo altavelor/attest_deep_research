@@ -5,13 +5,13 @@ import {
   markdownCodeRanges,
 } from "@core/research";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
+import { claimBefore, contentStems, coverage, dominantScript } from "./citationSupport";
 
-const SHINGLE_SIZE = 3;
-const OVERLAP_THRESHOLD = 0.18;
+const COVERAGE_THRESHOLD = 0.25;
 
-const MIN_CLAIM_SHINGLES = 3;
+const MIN_CLAIM_STEMS = 3;
 
-const CLAIM_WINDOW_CHARS = 240;
+const CLAIM_LOOKBACK_CHARS = 1200;
 
 export interface CitationVerificationOptions {
   urlToEvidenceId: ReadonlyMap<string, string>;
@@ -19,19 +19,23 @@ export interface CitationVerificationOptions {
 }
 
 /**
- * Returns the distinct evidence ids for which at least one occurrence's surrounding
- * claim does not lexically overlap the cited chunk. Aggregation is conservative: a
- * label with mixed occurrences counts as unverified. Unknown ids are handled
- * separately (unknownCitationIds).
+ * Returns the distinct evidence ids for which at least one occurrence's claim, the sentence before
+ * the citation, shares too few word stems with the cited chunk and its source title. A label with
+ * mixed occurrences counts as unverified; claims in another script than the source are not judged.
+ * Unknown ids are handled separately (unknownCitationIds).
  */
 export function verifyCitations(
   answerText: string,
   evidence: readonly RetrievedChunk[],
   options: CitationVerificationOptions,
 ): string[] {
-  const chunkShingles = new Map<string, Set<string>>();
+  const chunkSupport = new Map<
+    string,
+    { stems: Set<string>; script: ReturnType<typeof dominantScript> }
+  >();
   for (const chunk of evidence) {
-    chunkShingles.set(chunk.id, shingles(chunk.text));
+    const text = `${chunk.source.title} ${chunk.text}`;
+    chunkSupport.set(chunk.id, { stems: contentStems(text), script: dominantScript(text) });
   }
 
   const unverified = new Set<string>();
@@ -44,19 +48,24 @@ export function verifyCitations(
     if (!evidenceId) {
       continue;
     }
-    const target = chunkShingles.get(evidenceId);
+    const target = chunkSupport.get(evidenceId);
     if (!target) {
       continue;
     }
 
-    const claimStart = Math.max(0, occurrence.index - CLAIM_WINDOW_CHARS);
-    const claim = answerText.slice(claimStart, occurrence.index);
-    const claimShingles = shingles(claim);
-    if (claimShingles.size < MIN_CLAIM_SHINGLES) {
+    const claim = claimBefore(
+      answerText.slice(Math.max(0, occurrence.index - CLAIM_LOOKBACK_CHARS), occurrence.index),
+    );
+    const claimStems = claim === null ? new Set<string>() : contentStems(claim);
+    if (claim === null || claimStems.size < MIN_CLAIM_STEMS) {
+      continue;
+    }
+    const claimScript = dominantScript(claim);
+    if (claimScript !== null && target.script !== null && claimScript !== target.script) {
       continue;
     }
 
-    if (overlapRatio(claimShingles, target) < OVERLAP_THRESHOLD) {
+    if (coverage(claimStems, target.stems) < COVERAGE_THRESHOLD) {
       unverified.add(evidenceId);
     }
   }
@@ -89,32 +98,4 @@ function resolveToken(token: string, urlToEvidenceId: ReadonlyMap<string, string
     return validated.ok ? (urlToEvidenceId.get(validated.url) ?? null) : null;
   }
   return token;
-}
-
-function overlapRatio(claim: Set<string>, chunk: Set<string>): number {
-  let shared = 0;
-  for (const shingle of claim) {
-    if (chunk.has(shingle)) {
-      shared += 1;
-    }
-  }
-  return claim.size === 0 ? 0 : shared / claim.size;
-}
-
-function shingles(text: string): Set<string> {
-  const tokens = text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((token) => token.length >= 2);
-  const result = new Set<string>();
-  if (tokens.length < SHINGLE_SIZE) {
-    for (const token of tokens) {
-      result.add(token);
-    }
-    return result;
-  }
-  for (let index = 0; index + SHINGLE_SIZE <= tokens.length; index += 1) {
-    result.add(tokens.slice(index, index + SHINGLE_SIZE).join(" "));
-  }
-  return result;
 }

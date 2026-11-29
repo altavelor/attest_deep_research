@@ -164,10 +164,10 @@ export function computeFindings(sections: ReportSections): FindingsSection {
 
   if (answer.unverifiedCitations.length > 0) {
     findings.push({
-      severity: "warning",
+      severity: "info",
       code: "unverified-citations",
-      title: "Answer cites sources whose text does not support the claim",
-      detail: `${answer.unverifiedCitations.length} citation(s) point to a real evidence chunk whose wording does not lexically overlap the surrounding claim. The citation may be misattributed — verify against the source before relying on it.`,
+      title: "Some citations share few words with their claim",
+      detail: `${answer.unverifiedCitations.length} citation(s) point to evidence that shares few words with the sentence before the citation. The check compares words, not meaning, and skips claims written in a different script than the source; compare these claims with their sources.`,
       affectedSection: "answer",
       evidence: { ids: answer.unverifiedCitations },
     });

@@ -82,11 +82,16 @@ export class DeepResearchStrategy implements ResearchStrategy {
     const port = ctx.request.researchState;
     if (!port || ctx.request.includeContextDiagnostics !== true) return yield* this.turn(ctx);
     const observed: ResearchExecutionContext = { ...ctx };
-    const recorder = new DeepResearchTurnRecorder(observed, port, {
-      name: this.deps.chatModelName,
-      ...(this.deps.apiFormat ? { apiFormat: this.deps.apiFormat } : {}),
-      toolCapabilities: this.deps.toolCapabilities,
-    });
+    const recorder = new DeepResearchTurnRecorder(
+      observed,
+      port,
+      {
+        name: this.deps.chatModelName,
+        ...(this.deps.apiFormat ? { apiFormat: this.deps.apiFormat } : {}),
+        toolCapabilities: this.deps.toolCapabilities,
+      },
+      () => this.deps.now(),
+    );
     observed.request = { ...ctx.request, researchState: recorder.observePort(port) };
     return yield* withTurnDiagnostics(this.turn(observed), recorder);
   }

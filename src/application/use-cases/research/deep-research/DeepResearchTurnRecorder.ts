@@ -1,4 +1,5 @@
 import type { ApiFormat, ToolCallingCapabilities } from "@core/agent";
+import type { ResearchAnswer } from "@core/answer";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type {
@@ -8,12 +9,14 @@ import type {
   ToolCallDiagnostic,
 } from "@core/diagnostics";
 import {
+  boundDiagnosticId,
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
   type BranchAllocation,
   type ResearchState,
   type ResearchWork,
 } from "@core/research/deepResearch";
+import { deepResearchAnswerDiagnostics } from "./answerStats";
 import { createEmptyContextDiagnostics } from "../strategies/ResearchDiagnostics";
 import type { ResearchExecutionContext } from "../strategies/ResearchStrategy";
 import type { BranchRunner } from "./branchRunner";
@@ -48,6 +51,7 @@ export class DeepResearchTurnRecorder {
     readonly ctx: ResearchExecutionContext,
     port: ResearchStatePort,
     private readonly model: DeepResearchTurnModel,
+    private readonly now: () => Date,
   ) {
     const view = port.read();
     this.before = view.status === "ready" ? view.active : null;
@@ -72,9 +76,15 @@ export class DeepResearchTurnRecorder {
 
   /** Wraps a branch runner so each attempt records its measured usage and failure. */
   observeRunner<T extends BranchRunner>(runner: T): BranchRunner {
-    const record = (work: ResearchWork, allocation: BranchAllocation, error?: unknown): void => {
+    const record = (
+      work: ResearchWork,
+      allocation: BranchAllocation,
+      startedAt: Date,
+      error?: unknown,
+    ): void => {
       const usage = runner.usage?.(work.workId) ?? null;
       const child = runner.childRun?.(work.workId) ?? null;
+      const ref = runner.runRef?.(work.workId) ?? null;
       const entry: DeepResearchChildRunDiagnostic = {
         attempt: allocation.attempt,
         path: runner.path,
@@ -82,8 +92,15 @@ export class DeepResearchTurnRecorder {
         searches: usage?.searches ?? null,
         evidenceItems: usage?.evidenceItems ?? null,
         ...(usage?.toolCounts ? { tools: { ...usage.toolCounts } } : {}),
+        ...(usage?.fetches === undefined ? {} : { fetches: usage.fetches }),
+        ...(usage?.sources === undefined ? {} : { sources: usage.sources }),
         allocatedRounds: allocation.modelRounds,
         allocatedSearches: allocation.searches,
+        startedAt: startedAt.toISOString(),
+        endedAt: this.now().toISOString(),
+        ...(ref
+          ? { sessionId: boundDiagnosticId(ref.sessionId), runId: boundDiagnosticId(ref.runId) }
+          : {}),
         ...(child
           ? { childOutcome: boundDiagnosticText(child.outcome), childEvidence: child.evidenceCount }
           : {}),
@@ -96,12 +113,13 @@ export class DeepResearchTurnRecorder {
     return {
       path: runner.path,
       run: async (work, allocation, signal) => {
+        const startedAt = this.now();
         try {
           const finding = await runner.run(work, allocation, signal);
-          record(work, allocation);
+          record(work, allocation, startedAt);
           return finding;
         } catch (error) {
-          record(work, allocation, error);
+          record(work, allocation, startedAt, error);
           throw error;
         }
       },
@@ -135,7 +153,8 @@ export class DeepResearchTurnRecorder {
     }
   }
 
-  diagnostics(): ContextDiagnostics {
+  /** Returns the turn's diagnostics; the answer text is measured only when this turn holds a finished report. */
+  diagnostics(answer?: ResearchAnswer): ContextDiagnostics {
     const diagnostics = createEmptyContextDiagnostics(
       this.ctx.request.contextMode ?? "include",
       "deep-research",
@@ -155,6 +174,10 @@ export class DeepResearchTurnRecorder {
       after: this.after,
       runs: this.runs,
     });
+    const report = (this.after ?? this.before)?.report;
+    if (answer && report) {
+      diagnostics.answer = deepResearchAnswerDiagnostics(answer, report.verification !== null);
+    }
     return diagnostics;
   }
 }
@@ -173,7 +196,10 @@ export async function* withTurnDiagnostics<R>(
     const event = next.value;
     recorder.observeEvent(event);
     yield event.type === "complete"
-      ? { ...event, answer: { ...event.answer, contextDiagnostics: recorder.diagnostics() } }
+      ? {
+          ...event,
+          answer: { ...event.answer, contextDiagnostics: recorder.diagnostics(event.answer) },
+        }
       : event;
   }
 }

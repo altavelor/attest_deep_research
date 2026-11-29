@@ -1,6 +1,7 @@
 import { formatCitation } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
   estimateTextTokens,
@@ -40,7 +41,6 @@ import {
 import { verifyCitations } from "./citationVerification";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
 
-const MAX_TRACED_WEB_SEARCHES = 20;
 import {
   thinkingBudgets,
   createEmptyContextDiagnostics,
@@ -397,14 +397,6 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     );
     if (degradation && !diagnostics.warnings.includes(degradation)) {
       diagnostics.warnings.push(degradation);
-    }
-    if (unverifiedCitations.length > 0) {
-      const warning =
-        `${unverifiedCitations.length} citation(s) could not be verified against the cited ` +
-        "source text — the claim may be misattributed. Re-read the source before relying on it.";
-      if (!diagnostics.warnings.includes(warning)) {
-        diagnostics.warnings.push(warning);
-      }
     }
     const subAgentTelemetry = summarizeSubAgentTelemetry(result.diagnostics);
     diagnostics.thinking = {
