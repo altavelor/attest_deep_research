@@ -74,6 +74,9 @@ export const chat: EnChatMessages = {
   "chat.composer.submit.ask": "Preguntar",
   "chat.composer.submit.stop": "Detener la respuesta actual",
 
+  "chat.setup.description": "Configura un modelo de chat para empezar a usar Attest.",
+  "chat.setup.open": "Abrir el asistente de configuración",
+
   "chat.status.noChatModel":
     "Crear y seleccionar un perfil de modelo de chat en los ajustes de Attest.",
   "chat.status.noIndex": "Crear y seleccionar un índice activo en los ajustes de Attest.",

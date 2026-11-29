@@ -256,6 +256,7 @@ export default class AttestPlugin extends Plugin {
           getIndexSearchEmbedderWarning: (indexProfileId) =>
             indexSearchEmbedderWarning(this.settings, this.translate, indexProfileId),
           openIndexSettings: () => this.openSettingsTab(),
+          openSetup: () => this.openOnboarding(),
           resolveDocumentImage: (documentPath, locator, contentHash) =>
             createDocumentImageResolver(this.composition).resolve(
               documentPath,
@@ -288,24 +289,6 @@ export default class AttestPlugin extends Plugin {
       },
     );
     this.addSettingTab(new AttestSettingTab(this.app, this));
-    this.app.workspace.onLayoutReady(() => this.openOnboardingOnFirstRun());
-  }
-
-  /**
-   * Shows the first-run wizard once, and only for a vault that has never had a
-   * server profile: an upgrade from a configured installation must not be
-   * interrupted by it.
-   */
-  private openOnboardingOnFirstRun(): void {
-    if (
-      this.unloaded ||
-      this.settings.onboardingCompleted ||
-      this.settings.serverProfiles.length > 0
-    ) {
-      return;
-    }
-
-    this.openOnboarding();
   }
 
   openOnboarding(onClosed?: () => void): void {
@@ -377,6 +360,7 @@ export default class AttestPlugin extends Plugin {
     await this.saveData(nextSettings);
     if (!this.unloaded) {
       this.settings = nextSettings;
+      this.refreshChatViews();
     }
     return applied;
   }
