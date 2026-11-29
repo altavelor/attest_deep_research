@@ -48,7 +48,8 @@ export interface BranchRow {
   rounds: number | null;
   searches: number | null;
   tools: Record<string, number>;
-  evidenceItems: number | null;
+  opened: number | null;
+  sources: number | null;
   findingChars: number;
   citations: number;
   partial: boolean;
@@ -140,7 +141,8 @@ function branchRow(work: Rec, workId: string, branch: Rec | undefined): BranchRo
     rounds: sumCounts(runs.map((run) => run.rounds)),
     searches: sumCounts(runs.map((run) => run.searches)),
     tools: mergeToolCounts(runs.map((run) => run.tools)),
-    evidenceItems: sumCounts(runs.map((run) => run.evidenceItems)),
+    opened: sumCounts(runs.map((run) => run.fetches)),
+    sources: sumCounts(runs.map((run) => run.sources)),
     findingChars: countOf(work.findingChars) ?? 0,
     citations: countOf(work.citationTokens) ?? 0,
     partial: work.partial === true,

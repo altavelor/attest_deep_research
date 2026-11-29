@@ -22,6 +22,7 @@ import {
   branchLanguageInstruction,
 } from "@core/research/deepResearch";
 import { executionConsistent } from "@core/research/deepResearch/executionValidation";
+import { countUnreadWebSources } from "@application/use-cases/research/deep-research/branchRunner";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { runSummary } from "../support/subAgentInspection";
@@ -114,6 +115,20 @@ describe("deep research scheduling rules", () => {
     );
     expect(isPlanStale(mixed, "2026-01-07T23:59:59.999Z")).toBe(false);
     expect(isPlanStale(mixed, "2026-01-08T00:00:00.000Z")).toBe(true);
+  });
+});
+
+describe("unread source count", () => {
+  it("counts each unread page once and stops at the bound a stored finding accepts", () => {
+    const chunk = (index: number) =>
+      retrieved(`chunk-${index}`, webSource(`https://e.test/${index}`), "T");
+    const evidence = Array.from({ length: 205 }, (_, index) => chunk(index));
+    const snapshot = { evidence, citations: [], provenance: [] };
+
+    expect(countUnreadWebSources({ ...snapshot, evidence: [chunk(1), chunk(1), chunk(2)] })).toBe(
+      2,
+    );
+    expect(countUnreadWebSources(snapshot)).toBe(200);
   });
 });
 
@@ -559,6 +574,7 @@ describe("deep research child session scheduling", () => {
       const finding = await runner.run(work, allocation, new AbortController().signal);
 
       expect(finding.unreadSources).toEqual(["https://e.test/cited", "https://e.test/uncited"]);
+      expect(finding.unreadSourceCount).toBe(2);
       expect(runner.usage("w-1")).toEqual({
         modelRounds: 2,
         searches,

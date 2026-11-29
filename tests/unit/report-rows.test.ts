@@ -68,7 +68,8 @@ describe("report rows", () => {
             researchRun({
               rounds: 2,
               searches: null,
-              evidenceItems: 1,
+              fetches: 1,
+              sources: 9,
               tools: { search_web: 1, fetch_web_page: 1 },
               sessionId: "s-first",
               ...timed(10, 20),
@@ -77,7 +78,6 @@ describe("report rows", () => {
               attempt: 2,
               rounds: 3,
               searches: 4,
-              evidenceItems: null,
               tools: { search_web: 2 },
               sessionId: "s-last",
               ...timed(25, 40),
@@ -89,7 +89,7 @@ describe("report rows", () => {
           kind: "test",
           branchId: "ghost",
           runner: "none",
-          runs: [researchRun({ rounds: null, searches: null, evidenceItems: null })],
+          runs: [researchRun({ rounds: null, searches: null })],
         }),
       ],
     });
@@ -113,7 +113,8 @@ describe("report rows", () => {
       rounds: 5,
       searches: 4,
       tools: { search_web: 3, fetch_web_page: 1 },
-      evidenceItems: 1,
+      opened: 1,
+      sources: 9,
       findingChars: 40,
       citations: 3,
       partial: true,
@@ -126,7 +127,8 @@ describe("report rows", () => {
       kind: "test",
       rounds: null,
       searches: null,
-      evidenceItems: null,
+      opened: null,
+      sources: null,
       tools: {},
     });
   });

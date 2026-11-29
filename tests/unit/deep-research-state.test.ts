@@ -833,6 +833,23 @@ describe("deep research section validation", () => {
         }),
       ],
       [
+        "a negative count of unread sources",
+        section({
+          ...approved,
+          executions: [{ ...done, finding: { ...done!.finding!, unreadSourceCount: -1 } }, running],
+        }),
+      ],
+      [
+        "more unread sources than the stored bound",
+        section({
+          ...approved,
+          executions: [
+            { ...done, finding: { ...done!.finding!, unreadSourceCount: 201 } },
+            running,
+          ],
+        }),
+      ],
+      [
         "an over-long unread source",
         section({
           ...approved,
@@ -891,6 +908,7 @@ describe("deep research section validation", () => {
             ...done!.finding!,
             unreadSources: ["https://e.test/a"],
             citedUnreadSources: 1,
+            unreadSourceCount: 31,
           },
           runRef: { sessionId: "session-1", runId: "run-1", resultRevision: 2 },
         },

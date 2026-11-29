@@ -58,6 +58,16 @@ describe("deep research turn diagnostics", () => {
         { ...start.executions[1]!, finding },
       ],
     };
+    const counted = {
+      ...after,
+      executions: [
+        {
+          ...after.executions[0]!,
+          finding: { ...after.executions[0]!.finding!, unreadSourceCount: 31 },
+        },
+        after.executions[1]!,
+      ],
+    };
 
     const works = deepResearchTurnDiagnostics({
       turnKind: "continue",
@@ -65,7 +75,14 @@ describe("deep research turn diagnostics", () => {
       after,
       runs: new Map(),
     }).works;
+    const real = deepResearchTurnDiagnostics({
+      turnKind: "continue",
+      before: start,
+      after: counted,
+      runs: new Map(),
+    }).works;
 
+    expect(real[0]!.unreadSources).toBe(31);
     expect(works[0]!.unreadSources).toBe(3);
     expect(works[1]!.unreadSources).toBe(0);
     expect(works[0]!.citedUnreadSources).toBe(2);
@@ -200,6 +217,33 @@ describe("deep research turn diagnostics", () => {
     ]);
     expect(runs[0]).toMatchObject({ sessionId: `${"s".repeat(79)}…`, runId: "r".repeat(80) });
     expect(runs[1]).toMatchObject({ error: "boom", sessionId: `${"s".repeat(79)}…` });
+  });
+
+  it("reports the question of the research, not the text of the turn that approved or continued it", async () => {
+    const stored = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const context = {
+      request: { question: "Approve the research plan" },
+      question: "Approve the research plan",
+      searchMode: "none",
+    } as ResearchExecutionContext;
+    const recorder = (active: typeof stored | null) =>
+      new DeepResearchTurnRecorder(
+        context,
+        { read: () => ({ status: "ready", active }), commit: async () => undefined } as never,
+        { name: "model", toolCapabilities: {} as never },
+        () => new Date(0),
+      );
+
+    expect(recorder(stored).diagnostics().question).toBe(stored.question);
+    expect(recorder(null).diagnostics().question).toBe("Approve the research plan");
+    const starting = recorder(null);
+    await starting
+      .observePort({
+        read: () => ({ status: "ready", active: null }),
+        commit: async () => undefined,
+      } as never)
+      .commit(stored, 0);
+    expect(starting.diagnostics().question).toBe(stored.question);
   });
 
   it("emits the diagnostics of a turn that fails, before the failure", async () => {

@@ -141,6 +141,23 @@ describe("deep research discovery", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
   });
 
+  it("records why a cycle ended when the model proposes no hypotheses", async () => {
+    const port = stored("balanced");
+    const researchId = port.commits[0]!.researchId;
+    await answer(new DiscoveryModel([], []), new ResearchRegistry(), {
+      question: "Continue",
+      researchState: port,
+      research: { type: "continue", researchId },
+    });
+
+    const discovery = [...port.commits].reverse().find((state) => state.discovery)!.discovery!;
+    expect(discovery.cycles.at(-1)).toMatchObject({
+      decision: "finish",
+      reason: "The model proposed no hypotheses.",
+    });
+    expect(discovery.notes.at(-1)!.outcome).toBe("The model proposed no hypotheses.");
+  });
+
   it("waits for a supplied observation across a reload and resumes once on a valid decision", async () => {
     const model = new DiscoveryModel(["observation"], ["supports"]);
     const registry = new ResearchRegistry();

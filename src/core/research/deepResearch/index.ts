@@ -121,6 +121,7 @@ export {
   discoveryText,
 } from "./discoveryBounds";
 export {
+  noProposalReason,
   parseHypothesisProposals,
   parseObservationVerdict,
   parseReportVerdict,
