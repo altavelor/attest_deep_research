@@ -21,6 +21,7 @@ import {
   SOURCE_READING_INSTRUCTION,
   branchLanguageInstruction,
 } from "@core/research/deepResearch";
+import { executionConsistent } from "@core/research/deepResearch/executionValidation";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { runSummary } from "../support/subAgentInspection";
@@ -285,6 +286,64 @@ describe("deep research child session scheduling", () => {
 
     expect(orphans).toEqual([]);
     expect(executions.map((entry) => entry.state)).toEqual(["completed", "failed"]);
+  });
+
+  it("keeps every barrier of a retried test work valid, counting its attempts apart from the branch gather", async () => {
+    const one = researchPlan([researchBranch(1)], "balanced", {
+      approvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
+    owner.open(null);
+    const gathered = owner.allocate("branch-1-gather-1", "branch-1");
+    if (gathered.ok)
+      owner.settle(gathered.allocation, { modelRounds: 1, searches: 1, evidenceItems: 0 });
+    const gather: BranchExecution = {
+      ...initialExecutions(one)[0]!,
+      state: "completed",
+      path: "main",
+      attempts: 1,
+      finding,
+    };
+    const testExecution: BranchExecution = {
+      ...gather,
+      workId: "t-1",
+      state: "pending",
+      attempts: 0,
+      finding: null,
+    };
+    const invalid: string[] = [];
+    let calls = 0;
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: () => (++calls === 1 ? Promise.reject(new Error("failed")) : Promise.resolve(finding)),
+      usage: () => ({ modelRounds: 1, searches: 1, evidenceItems: 0 }),
+    };
+    const executions = await new ResearchScheduler({
+      plan: one,
+      executions: [gather, testExecution],
+      owner,
+      runners: { main: child, subAgent: child },
+      waveSize: 1,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async (saved) => {
+        const consistent = executionConsistent(
+          one,
+          [gather],
+          {},
+          owner.snapshot(),
+          null,
+          [],
+          saved.filter((entry) => entry.workId === "t-1"),
+        );
+        if (!consistent)
+          invalid.push(saved.map((entry) => `${entry.workId}:${entry.attempts}`).join());
+      },
+    }).run([{ workId: "t-1", branchId: "branch-1", cycle: 2, kind: "test", task: "T" }]);
+
+    expect(executions.at(-1)).toMatchObject({ workId: "t-1", state: "completed", attempts: 2 });
+    expect(owner.snapshot().attemptsByBranch).toEqual({ "branch-1": 1, "t-1": 2 });
+    expect(invalid).toEqual([]);
   });
 
   it.each([

@@ -269,6 +269,21 @@ describe("attention items of tool calls, output limits and sub-agent sessions", 
       item.anchor,
     ]);
 
+  it("lists a failed turn as an error with its recorded reason and says when none was recorded", () => {
+    const failed = (extra: Overrides) => report({ stats: { status: "failed", ...extra } });
+
+    expect(attentionItems(failed({ terminalReason: "Rejected (research-invalid-plan)" }))).toEqual([
+      {
+        severity: "error",
+        code: "run-failed",
+        title: "The turn failed",
+        detail: "Rejected (research-invalid-plan)",
+      },
+    ]);
+    expect(attentionItems(failed({}))[0]?.detail).toBe("No reason was recorded.");
+    expect(attentionItems(report({ stats: { status: "completed" } }))).toEqual([]);
+  });
+
   it("lists failed tool calls as a warning and skipped ones as info with round and reason, skipping entries that are not records", () => {
     const calls = [
       { name: "search_web", status: "failed", reason: "timeout" },

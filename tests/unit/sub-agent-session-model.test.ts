@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SubAgentSessionFailure,
   applySubAgentTransition,
+  subAgentSessionError,
   deriveSubAgentTitle,
   readSubAgentSearchBudget,
   reduceSubAgentSourcePolicy,
@@ -35,6 +37,17 @@ describe("sub-agent tool input validation", () => {
     });
     expect(validateSubAgentTaskInput("a".repeat(8_192), "map_sources").ok).toBe(true);
     expect(validateSubAgentTaskInput("a".repeat(8_193), "map_sources").ok).toBe(false);
+  });
+
+  it("names the rejection reason in the failure message and keeps the fixed text without one", () => {
+    const withReason = new SubAgentSessionFailure(
+      subAgentSessionError("invalid-input", { reason: "task-too-long" }),
+    );
+    const without = new SubAgentSessionFailure(subAgentSessionError("invalid-input"));
+
+    expect(withReason.message).toBe("Недопустимые параметры команды. (task-too-long)");
+    expect(withReason.error.message).toBe("Недопустимые параметры команды.");
+    expect(without.message).toBe("Недопустимые параметры команды.");
   });
 
   it("defaults, clamps and rejects search budgets and resources with stable codes", () => {

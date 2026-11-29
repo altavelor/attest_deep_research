@@ -9,12 +9,14 @@ import {
   cycleDecisionReason,
   nextCycleDecision,
   reduceHypothesis,
+  branchTaskText,
   testWorkTask,
   userObservation,
   type ResearchHypothesis,
   type ResearchObservation,
   type ResearchTest,
 } from "@core/research/deepResearch";
+import { validateSubAgentTaskInput } from "@core/research";
 import { ResearchDiscoveryService } from "@application/use-cases/research/deep-research";
 import { suppliedObservation } from "@application/use-cases/research/deep-research/strategyHelpers";
 import { runDiscoveryPhase } from "@application/use-cases/research/deep-research/researchDiscoveryPhase";
@@ -80,6 +82,36 @@ describe("deep research discovery rules", () => {
     expect(withGaps).toContain("fetch_url");
     expect(testWorkTask(hypothesis, proposed)).not.toContain("unread-sources");
     expect(testWorkTask(hypothesis, proposed, ["not a url"])).not.toContain("unread-sources");
+  });
+
+  it("keeps the wrapped test task within the sub-agent limit, keeping the hypothesis and dropping unread sources first", () => {
+    const heavy: ResearchHypothesis = {
+      ...hypothesis,
+      claim: "<&".repeat(300),
+      prediction: "p".repeat(600),
+      disconfirmation: "😀".repeat(300),
+    };
+    const urls = Array.from(
+      { length: 5 },
+      (_, index) => `https://e.test/${index}/${"u".repeat(480)}`,
+    );
+    const wrapped = (task: string) => branchTaskText(task, "x".repeat(35));
+
+    const withUrls = testWorkTask(heavy, { ...proposed, method: "m".repeat(600) }, urls);
+    const light = testWorkTask(hypothesis, proposed, urls.slice(0, 1));
+
+    expect(validateSubAgentTaskInput(wrapped(withUrls)).ok).toBe(true);
+    expect(withUrls).not.toContain("unread-sources");
+    expect(withUrls).toContain("Claim: &lt;&amp;&lt;&amp;");
+    expect(withUrls).toContain("Method: mmm");
+    for (let method = 40; method < 70; method += 1) {
+      const task = testWorkTask(heavy, { ...proposed, method: "m".repeat(method) });
+      expect(task).not.toMatch(/&(?!amp;|lt;)/);
+      expect(task).not.toMatch(/&(amp|lt)?$/m);
+      expect(task).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    }
+    expect(light).toContain(urls[0]);
+    expect(validateSubAgentTaskInput(wrapped(light)).ok).toBe(true);
   });
 
   it("disconfirms a favoured hypothesis on one contradicting observation", () => {

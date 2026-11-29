@@ -169,7 +169,15 @@ function readState(value: unknown): ResearchState | undefined {
     budget === undefined ||
     executions === undefined ||
     sessionByBranch === undefined ||
-    !executionConsistent(plan, executions, sessionByBranch, budget, value.report, extraWorks)
+    !executionConsistent(
+      plan,
+      executions,
+      sessionByBranch,
+      budget,
+      value.report,
+      verification?.followUps ?? [],
+      discovery?.executions ?? [],
+    )
   ) {
     return undefined;
   }
