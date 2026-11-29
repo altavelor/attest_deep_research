@@ -11,11 +11,23 @@ const SUB_AGENTS_ANCHOR = "dr-sub-agents";
 const LISTED_CALLS = 5;
 const LISTED_CODES = 5;
 
-/** Adds the tool calls that failed or were skipped, the output-limit hits and the failed steps of sub-agent sessions. */
+/** Adds the failure of the turn, the tool calls that failed or were skipped, the output-limit hits and the failed steps of sub-agent sessions. */
 export function runItems(report: DiagnosticReportV3, add: AddAttention): void {
+  failedRunItem(report, add);
   toolCallItems(report, add);
   outputLimitItem(report, add);
   sessionFailureItems(report, add);
+}
+
+function failedRunItem(report: DiagnosticReportV3, add: AddAttention): void {
+  if (report.stats?.status !== "failed") return;
+  add(
+    "error",
+    "run-failed",
+    "The turn failed",
+    report.stats.terminalReason ?? "No reason was recorded.",
+    "",
+  );
 }
 
 function toolCallItems(report: DiagnosticReportV3, add: AddAttention): void {

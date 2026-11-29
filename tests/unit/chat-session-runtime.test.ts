@@ -7,6 +7,7 @@ import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchAnswer } from "@core/answer";
 import { createEmptyContextDiagnostics } from "@application/use-cases/research/strategies/ResearchDiagnostics";
 import { AttestError } from "@core/errors";
+import { deepResearchRejected } from "@core/research/deepResearch";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { parentWorkflowChain, type ChainItem } from "@core/conversation";
 import { buildThinkingResearchMessages } from "@core/research";
@@ -45,7 +46,7 @@ interface Harness {
   requests: ResearchRequest[];
   changes: ChatSessionChange[];
   logged: unknown[];
-  start(question?: string): Promise<void>;
+  start(question?: string, includeContextDiagnostics?: boolean): Promise<void>;
 }
 
 function createHarness(
@@ -79,14 +80,14 @@ function createHarness(
     requests,
     changes,
     logged,
-    start: async (question = "Question?") => {
+    start: async (question = "Question?", includeContextDiagnostics = false) => {
       await manager.start(state.sessionId, {
         question,
         chatHistory: [],
         appendQuestion: true,
         contextPaths: [],
         includeActiveFile: false,
-        includeContextDiagnostics: false,
+        includeContextDiagnostics,
         modelLabel: "Model Label",
       });
     },
@@ -122,7 +123,7 @@ describe("chat session runtime streaming", () => {
     expect(harness.state.status).toBe("completed");
   });
 
-  it("keeps the diagnostics a failed turn emitted before any text on its own message, not the previous answer's", async () => {
+  it("keeps the diagnostics a failed turn emitted before any text on its own message, marked failed with the reason", async () => {
     const diagnostics = createEmptyContextDiagnostics("include", "deep-research");
     let turn = 0;
     const harness = createHarness(async function* events() {
@@ -132,19 +133,38 @@ describe("chat session runtime streaming", () => {
         return;
       }
       yield { type: "context", diagnostics };
-      throw new Error("The active research state is malformed.");
+      throw deepResearchRejected(
+        "research-invalid-plan",
+        "The active research state is malformed.",
+      );
     });
 
-    await harness.start();
+    await harness.start("Question?", true);
     await settle();
-    await harness.start();
+    await harness.start("Question?", true);
     await settle();
 
     const assistants = harness.state.messages.filter((message) => message.role === "assistant");
     expect(harness.state.status).toBe("failed");
     expect(assistants).toHaveLength(2);
     expect(assistants[0]?.contextDiagnostics).toBeUndefined();
-    expect(assistants[1]?.contextDiagnostics).toEqual(diagnostics);
+    expect(assistants[1]?.contextDiagnostics?.run).toMatchObject({
+      status: "failed",
+      terminalReason: "The active research state is malformed. (research-invalid-plan)",
+    });
+  });
+
+  it("drops the preliminary diagnostics of a failed turn that did not ask for them", async () => {
+    const harness = createHarness(async function* events() {
+      yield { type: "context", diagnostics: createEmptyContextDiagnostics("include", "instant") };
+      throw new Error("network down");
+    });
+
+    await harness.start();
+    await settle();
+
+    expect(harness.state.status).toBe("failed");
+    expect(harness.state.messages.at(-1)?.contextDiagnostics).toBeUndefined();
   });
 
   it("shows a streaming round as the provisional body and demotes it when it is not final", async () => {

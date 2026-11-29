@@ -6,6 +6,9 @@ import { chatHistoryForPrompt } from "./ChatCompaction";
 import { parseSubAgentDirective } from "@core/research";
 import type { ResearchMode } from "@core/research";
 import { ResearchAnswer } from "@core/answer";
+import type { ContextDiagnostics } from "@core/diagnostics";
+import { isAttestError, toUserMessage } from "@core/errors";
+import { boundDiagnosticText } from "@core/research/deepResearch";
 import {
   answerMessageId,
   attachAnswerDetailsToLastAssistantMessage,
@@ -64,6 +67,7 @@ export interface ChatSessionRuntimeHost {
 export class ChatSessionRuntime {
   private controller: AbortController | null = null;
   private diagnostics: AgentRunDiagnosticCollector | null = null;
+  private keptContext: ContextDiagnostics | null = null;
   private fencedRunIds = new Set<string>();
   private readonly writes: ChatWriteBuffer;
   private readonly subAgents: ChatSubAgents;
@@ -259,7 +263,12 @@ export class ChatSessionRuntime {
         if (event.type === "complete" && event.answer.contextDiagnostics) {
           diagnostics.complete(event.answer.contextDiagnostics);
         }
-        this.applyEvent(event, runId, request.modelLabel);
+        this.applyEvent(
+          event,
+          runId,
+          request.modelLabel,
+          request.includeContextDiagnostics === true,
+        );
         if (!this.isFenced(runId)) stampRunChain(this.state, runId);
         if (event.type === "complete") completed = true;
       }
@@ -268,8 +277,10 @@ export class ChatSessionRuntime {
     } catch (error) {
       if (isAbortError(error)) return { outcome: "interrupted" };
       this.host.environment.logError?.(error);
+      if (this.keptContext) diagnostics.fail(this.keptContext, failureReason(error));
       return { outcome: "failed", error };
     } finally {
+      this.keptContext = null;
       this.controller = null;
       this.diagnostics = null;
     }
@@ -305,7 +316,12 @@ export class ChatSessionRuntime {
     return boundAnswer;
   }
 
-  private applyEvent(event: ResearchStreamEvent, runId: string, modelLabel: string): void {
+  private applyEvent(
+    event: ResearchStreamEvent,
+    runId: string,
+    modelLabel: string,
+    keepContext: boolean,
+  ): void {
     if (this.isFenced(runId)) return;
 
     if (event.type === "status") {
@@ -315,6 +331,8 @@ export class ChatSessionRuntime {
     }
 
     if (event.type === "context") {
+      if (!keepContext) return;
+      this.keptContext = event.diagnostics;
       this.state.messages = attachContextDiagnostics(this.state.messages, event.diagnostics);
       return;
     }
@@ -456,4 +474,10 @@ export function isAbortError(error: unknown): boolean {
 
 function pageCachesOf(caches: ChatPageCaches | undefined): { pageCaches?: ChatPageCaches } {
   return caches ? { pageCaches: caches } : {};
+}
+
+function failureReason(error: unknown): string {
+  const reason = isAttestError(error) ? error.details?.reason : undefined;
+  const message = toUserMessage(error);
+  return boundDiagnosticText(typeof reason === "string" ? `${message} (${reason})` : message);
 }
