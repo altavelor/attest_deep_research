@@ -202,6 +202,33 @@ describe("deep research turn diagnostics", () => {
     expect(runs[1]).toMatchObject({ error: "boom", sessionId: `${"s".repeat(79)}…` });
   });
 
+  it("reports the question of the research, not the text of the turn that approved or continued it", async () => {
+    const stored = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const context = {
+      request: { question: "Approve the research plan" },
+      question: "Approve the research plan",
+      searchMode: "none",
+    } as ResearchExecutionContext;
+    const recorder = (active: typeof stored | null) =>
+      new DeepResearchTurnRecorder(
+        context,
+        { read: () => ({ status: "ready", active }), commit: async () => undefined } as never,
+        { name: "model", toolCapabilities: {} as never },
+        () => new Date(0),
+      );
+
+    expect(recorder(stored).diagnostics().question).toBe(stored.question);
+    expect(recorder(null).diagnostics().question).toBe("Approve the research plan");
+    const starting = recorder(null);
+    await starting
+      .observePort({
+        read: () => ({ status: "ready", active: null }),
+        commit: async () => undefined,
+      } as never)
+      .commit(stored, 0);
+    expect(starting.diagnostics().question).toBe(stored.question);
+  });
+
   it("emits the diagnostics of a turn that fails, before the failure", async () => {
     const recorder = new DeepResearchTurnRecorder(
       { request: { question: "Q" }, question: "Q", searchMode: "none" } as ResearchExecutionContext,
