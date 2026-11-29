@@ -3,6 +3,7 @@ import {
   applyPlanEdit,
   parsePlanDecisionPayload,
   parsePlanDraft,
+  planGenerationPrompt,
   presetLimits,
   validatePlan,
 } from "@core/research/deepResearch";
@@ -199,6 +200,7 @@ describe("deep research untrusted plan input", () => {
     const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
 
     expect(parsed.ok && parsed.value.branches.map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(planGenerationPrompt(3)).not.toContain("dependsOn");
   });
 
   it("rejects a generated plan above the preset branch count", () => {

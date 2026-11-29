@@ -16,6 +16,7 @@ export interface ContestedPoint {
 export interface VerifiedClaim {
   claim: string;
   quotes: string[];
+  userReports: string[];
   citationTokens: string[];
 }
 
@@ -43,14 +44,7 @@ export function contestedPoints(discovery: ResearchDiscovery | null): ContestedP
           .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
           .slice(0, MAX_CONTESTED_QUOTES)
           .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
-        userReports: discovery.observations
-          .filter(
-            (entry) =>
-              entry.producer === "user" && hypothesis.observationIds.includes(entry.observationId),
-          )
-          .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
-          .slice(0, MAX_CONTESTED_QUOTES)
-          .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
+        userReports: userReportsOf(discovery, hypothesis),
         citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
           0,
           MAX_CLAIM_TOKENS,
@@ -76,6 +70,7 @@ export function verifiedClaims(discovery: ResearchDiscovery | null): VerifiedCla
           .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
           .slice(0, MAX_CONTESTED_QUOTES)
           .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
+        userReports: userReportsOf(discovery, hypothesis),
         citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
           0,
           MAX_CLAIM_TOKENS,
@@ -176,6 +171,17 @@ function skippedTest(discovery: ResearchDiscovery, hypothesis: ResearchHypothesi
         test.hypothesisRevision === hypothesis.revision,
     )
   );
+}
+
+function userReportsOf(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): string[] {
+  return discovery.observations
+    .filter(
+      (entry) =>
+        entry.producer === "user" && hypothesis.observationIds.includes(entry.observationId),
+    )
+    .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
+    .slice(0, MAX_CONTESTED_QUOTES)
+    .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS));
 }
 
 function isVerified(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): boolean {

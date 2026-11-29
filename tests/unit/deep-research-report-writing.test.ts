@@ -98,7 +98,7 @@ describe("deep research report writing", () => {
     const request = String(model.requests[0]!.messages.at(-1)!.content);
     expect(request).toContain("The moon causes tides [t1].");
     expect(request).toContain(
-      "Verified claims:\n<verified>\n<claim>Wind lifts waves.</claim>\n<quote>Wind builds waves.</quote>\n[t2]\n</verified>",
+      "Verified claims:\n<verified>\n<claim>Wind lifts waves.</claim>\n<quote>Wind builds waves.</quote>\n<user-report>My tide log agrees.</user-report>\n[t2]\n</verified>",
     );
     expect(request).not.toContain("<contested");
     expect(request).toContain("<omission>The wind test was skipped.</omission>");
@@ -257,6 +257,7 @@ describe("deep research report writing", () => {
     const checked = {
       claim: "Checked claim",
       quotes: ["Exact words"],
+      userReports: [],
       citationTokens: ["source-1:revision-1"],
     };
     const request = async (contested: (typeof point)[], verified: (typeof checked)[] = []) => {
@@ -278,6 +279,7 @@ describe("deep research report writing", () => {
       });
       return {
         text: String(model.requests[0]!.messages.at(-1)!.content),
+        system: String(model.requests[0]!.messages[0]!.content),
         markdown: written.markdown,
       };
     };
@@ -290,6 +292,7 @@ describe("deep research report writing", () => {
       "Verified claims:\n<verified>\n<claim>Checked claim</claim>\n<quote>Exact words</quote>\n[source-1:revision-1]\n</verified>",
     );
     expect(verifiedOnly).toContain("Contested points: none.");
+    expect(none.system).toContain("Verified claims were checked against the sources and held");
     expect(verifiedOnly).not.toContain("no source check ran");
     expect((await request([], [checked])).markdown).toBe("Report [source-1:revision-1].");
     const listed = (await request([point])).text;
