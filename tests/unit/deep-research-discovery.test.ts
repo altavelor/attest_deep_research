@@ -289,6 +289,52 @@ describe("deep research discovery rules", () => {
     expect(unset.requests[0]!.maxTokens).toBe(24_000);
   });
 
+  it("shows the proposal each finding's branch number and the pages that branch never opened", async () => {
+    const model = new FakeChatModel([[{ content: '{"hypotheses": []}', isComplete: true }]]);
+    const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+    const [first, second] = gatheringResearch(plan).executions;
+    const unread = ["https://eur-lex.example/ai-act", "https://law.example/art-53"];
+    await new ResearchDiscoveryService({
+      chatModel: model,
+      model: "model",
+      chatOptions: {},
+      resolveEvidence: () => [],
+      spendRound: () => true,
+      createId: (prefix) => `${prefix}-1`,
+      now: () => "2026-01-01T00:00:00.000Z",
+    }).propose(
+      "Tides?",
+      plan,
+      [
+        { ...first!, finding: { text: "Plain.", citationTokens: [], partial: false } },
+        {
+          ...first!,
+          branchId: "removed",
+          finding: { text: "Orphan.", citationTokens: [], partial: false },
+        },
+        {
+          ...second!,
+          finding: {
+            text: "Secondary.",
+            citationTokens: [],
+            partial: false,
+            unreadSources: unread,
+          },
+        },
+      ],
+      [],
+      3,
+    );
+
+    const request = String(model.requests[0]!.messages.at(-1)!.content);
+    expect(request).toContain(
+      `<finding branch="2">\nSecondary.\n</finding>\n<unread-sources>\n${unread.join("\n")}\n</unread-sources>`,
+    );
+    expect(request).toContain('<finding branch="1">\nPlain.\n</finding>');
+    expect(request).toContain("<finding>\nOrphan.\n</finding>");
+    expect(request).not.toContain('<finding branch="1">\nPlain.\n</finding>\n<unread-sources>');
+  });
+
   it("keeps a late user report as inconclusive text when no discovery round remains", async () => {
     const model = new FakeChatModel([]);
     const observation = await new ResearchDiscoveryService({
