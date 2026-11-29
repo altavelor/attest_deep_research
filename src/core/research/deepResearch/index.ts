@@ -129,7 +129,13 @@ export {
   type HypothesisProposal,
   type ParsedProposals,
 } from "./discoveryDraft";
-export { contestedPoints, hypothesesSection, type ContestedPoint } from "./discoveryReport";
+export {
+  contestedPoints,
+  hypothesesSection,
+  verifiedClaims,
+  type ContestedPoint,
+  type VerifiedClaim,
+} from "./discoveryReport";
 export {
   DEFAULT_RESEARCH_EXPORT_FOLDER,
   MAX_EXPORT_NAME_ATTEMPTS,
