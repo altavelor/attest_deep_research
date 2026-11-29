@@ -85,7 +85,7 @@ export function pendingResearch(plan: ResearchPlan = researchPlan()): ResearchSt
   );
 }
 
-/** Returns the model reply of a valid plan as the plan generator expects it; the second branch depends on the first. */
+/** Returns the model reply of a valid plan as the plan generator expects it; the second branch still asks for a dependency, which the parser ignores. */
 export function planReply(branchCount: 2 | 3 = 2): string {
   const branches = [
     { title: "Background", task: "Collect background", expectedOutput: "Notes", objectives: [1] },

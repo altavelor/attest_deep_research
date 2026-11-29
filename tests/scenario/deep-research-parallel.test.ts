@@ -159,10 +159,13 @@ describe("deep research branches as child sessions", () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const plan = researchPlan(
-      [researchBranch(1), researchBranch(2), researchBranch(3, { dependsOn: ["branch-1"] })],
+      [researchBranch(1), researchBranch(2), researchBranch(3)],
       "balanced",
     );
-    const state = gatheringResearch({ ...plan, limits: { ...plan.limits, evidenceItemsTotal: 1 } });
+    const state = gatheringResearch({
+      ...plan,
+      limits: { ...plan.limits, evidenceItemsTotal: 1, childSessions: 2 },
+    });
     const rounds = new BranchModelRounds();
     rounds.hang.add("aspect 2");
     rounds.tool = "read_note";
@@ -181,6 +184,25 @@ describe("deep research branches as child sessions", () => {
     expect(rounds.startedRounds).toBeGreaterThan(startedAtClosure);
     expect(final.executions.map((entry) => entry.attempts)).toEqual([1, 1, 0]);
     expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2"]);
+  });
+
+  it("starts the branches of a stored plan together although one depends on another", async () => {
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const plan = researchPlan(
+      [researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })],
+      "balanced",
+    );
+    const state = gatheringResearch(plan);
+    const rounds = new BranchModelRounds();
+    rounds.hang.add("aspect 1");
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const run = researchRun(request, state, rounds, undefined, { toolCapabilities: PARALLEL });
+
+    await eventually(() => expect(run.port.commits.at(-1)!.executions[1]!.state).toBe("completed"));
+    expect(run.port.commits.at(-1)!.executions[0]!.state).not.toBe("completed");
+    rounds.releaseHangs();
+    await run.events;
   });
 
   it("never runs two model rounds at once on a provider without parallel requests", async () => {

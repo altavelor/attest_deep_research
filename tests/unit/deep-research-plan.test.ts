@@ -191,6 +191,16 @@ describe("deep research untrusted plan input", () => {
     expect(parsed.value.branches[0]!.title).toHaveLength(200);
   });
 
+  it("ignores the dependencies a model sends because branches run in parallel", () => {
+    const branches = [
+      { title: "A", task: "Do", objectives: [1] },
+      { title: "B", task: "Do", objectives: [1], dependsOn: [1] },
+    ];
+    const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
+
+    expect(parsed.ok && parsed.value.branches.map((branch) => branch.dependsOn)).toEqual([[], []]);
+  });
+
   it("rejects a generated plan above the preset branch count", () => {
     const branches = Array.from({ length: 7 }, () => ({ title: "T", task: "Do", objectives: [1] }));
     const reply = JSON.stringify({ objectives: ["Goal"], branches });
