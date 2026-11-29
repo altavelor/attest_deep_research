@@ -29,13 +29,16 @@ interface CollapsibleSection {
   headerEl: HTMLButtonElement;
   summaryEl: HTMLElement;
   bodyEl: HTMLElement;
+  chevronEl: HTMLElement;
   open: boolean;
+  settled: boolean;
 }
 
 /**
  * Renders the details screen of one child session in place: the header, four metrics, the
- * run selector, the two collapsible sections and the stop area. Live updates rewrite the
- * parts but keep the sections' open state and the selector's choice.
+ * run selector, the three collapsible sections and the stop area. The work log and the final
+ * answer open once when they first have content, unless the user already chose. Live updates
+ * rewrite the parts but keep the sections' open state and the selector's choice.
  */
 export class SessionDetailView {
   private readonly backEl: HTMLButtonElement;
@@ -109,6 +112,7 @@ export class SessionDetailView {
       this.prompt.bodyEl.empty();
       if (this.prompt.open) renderPromptBody(this.prompt.bodyEl, prompt, t);
     }
+    this.openOnFirstContent(this.work, detail.lifetime.length > 0);
     this.work.summaryEl.setText(
       t("chat.subAgents.work.summary", {
         runs: detail.runs.length,
@@ -118,6 +122,7 @@ export class SessionDetailView {
     );
     this.renderWorkLog();
     const answer = detail.answers.find((entry) => entry.runId === state.selectedRunId);
+    this.openOnFirstContent(this.answer, (answer?.text.length ?? 0) > 0);
     this.answer.summaryEl.setText(answerSummary(answer, runIndex + 1, t));
     const answerKey = this.answer.open
       ? `${state.selectedRunId}\u0000${JSON.stringify(answer)}`
@@ -182,16 +187,34 @@ export class SessionDetailView {
     headerEl.createSpan({ cls: "attest-sub-agents__section-title", text: title });
     const summaryEl = headerEl.createSpan({ cls: "attest-sub-agents__section-summary" });
     const bodyEl = sectionEl.createDiv({ cls: "attest-sub-agents__section-body is-hidden" });
-    const section: CollapsibleSection = { headerEl, summaryEl, bodyEl, open: false };
+    const section: CollapsibleSection = {
+      headerEl,
+      summaryEl,
+      bodyEl,
+      chevronEl,
+      open: false,
+      settled: false,
+    };
     headerEl.addEventListener("click", () => {
-      section.open = !section.open;
-      headerEl.setAttr("aria-expanded", String(section.open));
-      bodyEl.toggleClass("is-hidden", !section.open);
-      chevronEl.empty();
-      setIcon(chevronEl, section.open ? "chevron-down" : "chevron-right");
+      section.settled = true;
+      this.setOpen(section, !section.open);
       if (this.detail && this.state) this.update(this.detail, this.state);
     });
     return section;
+  }
+
+  private openOnFirstContent(section: CollapsibleSection, hasContent: boolean): void {
+    if (section.settled || !hasContent) return;
+    section.settled = true;
+    this.setOpen(section, true);
+  }
+
+  private setOpen(section: CollapsibleSection, open: boolean): void {
+    section.open = open;
+    section.headerEl.setAttr("aria-expanded", String(open));
+    section.bodyEl.toggleClass("is-hidden", !open);
+    section.chevronEl.empty();
+    setIcon(section.chevronEl, open ? "chevron-down" : "chevron-right");
   }
 
   private renderMetrics(detail: SubAgentInspectionDetail, state: DetailState): void {
