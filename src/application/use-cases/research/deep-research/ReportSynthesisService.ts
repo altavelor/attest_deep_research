@@ -5,6 +5,7 @@ import {
   deepResearchRejected,
   escapePromptText,
   type ContestedPoint,
+  type VerifiedClaim,
   type ResearchPlan,
   RESEARCH_LANGUAGE_RULE,
 } from "@core/research/deepResearch";
@@ -27,6 +28,7 @@ export interface ReportSynthesisInput {
   plan: ResearchPlan;
   findings: readonly ReportFinding[];
   contested: readonly ContestedPoint[];
+  verified: readonly VerifiedClaim[];
   omissions: readonly string[];
   now: Date;
   signal?: AbortSignal;
@@ -49,6 +51,7 @@ const SYSTEM_PROMPT = [
   "give each position with its citations, then what the source check settled and what stayed open.",
   "Where the source check held one position, state it in every section as the finding and never present the other position as established; where it stayed open, say so wherever the point matters.",
   "Use the contested points listed and add any other disagreement you notice between findings.",
+  "Verified claims were checked against the sources and held: state each as established in the sections where it matters, with its citations, and never list one as contested or give it an opposing position of your own.",
   "Write a section of contested points only for a real disagreement between findings or sources; when there is none, write no such section even if the outline lists one, and never list an agreement, a change over time or a missing definition as contested.",
   "Mention a source check only for a contested point that lists an outcome; when the request says no source check ran, never claim that sources were checked or verified.",
   "An earlier and a later version of the same text, or a proposal and what was adopted, are a change over time and not two positions: describe the change and say which version applies.",
@@ -104,6 +107,7 @@ export class ReportSynthesisService {
     const known = new Set([
       ...input.findings.flatMap((finding) => finding.tokens),
       ...input.contested.flatMap((point) => point.citationTokens),
+      ...input.verified.flatMap((claim) => claim.citationTokens),
     ]);
     const normalized = normalizeCitationTokens(reply, new Map(), {
       allowUnregisteredWebReferences: false,
@@ -150,14 +154,25 @@ function synthesisRequest(input: ReportSynthesisInput): string {
       "</contested>",
     ].join("\n");
   });
+  const verified = input.verified.map((claim) => {
+    const tokens = claim.citationTokens.map((token) => `[${token}]`).join(" ");
+    return [
+      "<verified>",
+      `<claim>${escapePromptText(claim.claim)}</claim>`,
+      ...claim.quotes.map((quote) => `<quote>${escapePromptText(quote)}</quote>`),
+      ...(tokens === "" ? [] : [tokens]),
+      "</verified>",
+    ].join("\n");
+  });
   return [
     `Question: ${escapePromptText(input.question)}`,
     `Objectives:\n${input.plan.objectives.map((objective) => `- ${escapePromptText(objective)}`).join("\n")}`,
     `Report outline:\n${input.plan.reportOutline.map((heading) => `- ${escapePromptText(heading)}`).join("\n")}`,
     `Findings:\n${findings.join("\n\n")}`,
+    ...(verified.length > 0 ? [`Verified claims:\n${verified.join("\n\n")}`] : []),
     contested.length > 0
       ? `Contested points:\n${contested.join("\n\n")}`
-      : "Contested points: none; no source check ran.",
+      : `Contested points: none${verified.length > 0 ? "" : "; no source check ran"}.`,
     ...(input.omissions.length > 0
       ? [
           `Known omissions:\n${input.omissions.map((entry) => `<omission>${escapePromptText(entry)}</omission>`).join("\n")}`,

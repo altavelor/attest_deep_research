@@ -7,6 +7,7 @@ import {
   parseHypothesisProposals,
   validateResearchSection,
   contestedPoints,
+  verifiedClaims,
   cycleDecisionReason,
   nextCycleDecision,
   reduceHypothesis,
@@ -430,6 +431,56 @@ describe("deep research discovery rules", () => {
       },
     ]);
     expect(contestedPoints(null)).toEqual([]);
+  });
+
+  it("keeps the claims a source check supported out of the contested points", () => {
+    const discovery = {
+      hypotheses: [
+        {
+          ...hypothesis,
+          hypothesisId: "h-a",
+          claim: "Checked claim",
+          status: "supported" as const,
+          observationIds: ["o-1"],
+        },
+        {
+          ...hypothesis,
+          hypothesisId: "h-b",
+          claim: "Reported claim",
+          status: "supported" as const,
+          observationIds: ["o-2"],
+        },
+        {
+          ...hypothesis,
+          hypothesisId: "h-c",
+          claim: "Open claim",
+          status: "inconclusive" as const,
+          observationIds: [],
+        },
+      ],
+      tests: [],
+      observations: [
+        observation("o-1", "supports"),
+        { ...observation("o-2", "supports"), producer: "user" as const, quote: "Own result" },
+      ],
+      cycles: [],
+      notes: [],
+      executions: [],
+      omissions: [],
+    };
+
+    expect(verifiedClaims(discovery)).toEqual([
+      {
+        claim: "Checked claim",
+        quotes: ["Tides follow the moon closely."],
+        citationTokens: ["e1"],
+      },
+    ]);
+    expect(contestedPoints(discovery).map((point) => point.claim)).toEqual([
+      "Reported claim",
+      "Open claim",
+    ]);
+    expect(verifiedClaims(null)).toEqual([]);
   });
 
   it("ends the cycle as exhausted with a note when an assessment round is refused", async () => {
