@@ -24,7 +24,9 @@ const headers = (node: Parameters<typeof findAll>[0]) =>
 
 describe("branch table", () => {
   it("shows one block per work with session, time, tool mix, issues and dependencies", () => {
-    const rows = branchRows(twoBranchReport(true));
+    const rows = branchRows(twoBranchReport(true)).map((row, index) =>
+      index === 0 ? { ...row, opened: 3, sources: 20 } : row,
+    );
 
     const node = branchTableNode(rows);
 
@@ -37,7 +39,8 @@ describe("branch table", () => {
       ["Duration", "10.0 s"],
       ["Rounds", "1"],
       ["Searches", "1"],
-      ["Evidence", "1"],
+      ["Pages opened", "3"],
+      ["Sources found", "20"],
       ["Finding", "10 chars · 1 cites"],
     ]);
     expect(plainText(findAll(first, (element) => element.cls === "dr-branch-head")[0])).toBe(

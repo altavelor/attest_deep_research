@@ -159,7 +159,7 @@ export class DeepResearchTurnRecorder {
       this.ctx.request.contextMode ?? "include",
       "deep-research",
     );
-    diagnostics.question = this.ctx.question;
+    diagnostics.question = (this.after ?? this.before)?.question ?? this.ctx.question;
     diagnostics.modelName = this.model.name;
     if (this.model.apiFormat) diagnostics.modelApiFormat = this.model.apiFormat;
     diagnostics.toolCapabilities = this.model.toolCapabilities;

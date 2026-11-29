@@ -3,6 +3,7 @@ import {
   MAX_RESEARCH_HYPOTHESES,
   MAX_RESEARCH_TESTS,
   MAX_UNREAD_SOURCES,
+  noProposalReason,
   boundDiscovery,
   currentHypotheses,
   discoveryText,
@@ -107,13 +108,14 @@ export async function runDiscoveryPhase(deps: DiscoveryPhaseDeps): Promise<Disco
         omissions: [...discovery.omissions, ...proposed.omissions].slice(0, 8),
       };
       if (planned.hypotheses.length === 0) {
+        const reason = noProposalReason(proposed);
         const noted = withNote(discovery, ordinal, {
           attempted: "Proposed hypotheses",
-          outcome: "No hypothesis helps this plan",
+          outcome: reason,
           decision: "finish",
           nextAction: "Verify the findings",
         });
-        await commit(withCycle(noted, ordinal, "finish", "No hypothesis helps this plan."));
+        await commit(withCycle(noted, ordinal, "finish", reason));
         continue;
       }
       await commit(discovery);

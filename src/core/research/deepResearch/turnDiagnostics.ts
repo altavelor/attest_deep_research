@@ -161,7 +161,8 @@ function workDiagnostic(
     citationTokens: execution.finding?.citationTokens.length ?? 0,
     ...(execution.finding
       ? {
-          unreadSources: execution.finding.unreadSources?.length ?? 0,
+          unreadSources:
+            execution.finding.unreadSourceCount ?? execution.finding.unreadSources?.length ?? 0,
           ...(execution.finding.citedUnreadSources === undefined
             ? {}
             : { citedUnreadSources: execution.finding.citedUnreadSources }),
