@@ -219,4 +219,16 @@ describe("deep research report writing", () => {
       citedSourceCount(written.markdown, undefined),
     ]).toEqual([1, [{ branchId: second!.branchId, title: plan.branches[1]!.title }], 1, 0]);
   });
+
+  it("counts a source once when the report cites several of its revisions", () => {
+    const resolveEvidence = (tokens: readonly string[]) =>
+      tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x"));
+
+    expect(
+      citedSourceCount(
+        "A [source-7:revision-1] B [source-7:revision-2] C [source-10:revision-1] D [source-10:revision-3]",
+        resolveEvidence,
+      ),
+    ).toBe(2);
+  });
 });

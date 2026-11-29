@@ -108,13 +108,17 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
   }
 }
 
-/** Counts the distinct sources the report text cites that resolve in the source registry. */
+/** Counts the distinct sources the report text cites that resolve in the source registry, a source once however many of its revisions are cited. */
 export function citedSourceCount(
   markdown: string,
   resolve: ReportWritingInput["resolveEvidence"],
 ): number {
   if (!resolve) return 0;
-  return new Set(resolve([...citationIdsFromText(markdown)]).map((chunk) => chunk.id)).size;
+  return new Set(
+    resolve([...citationIdsFromText(markdown)]).map((chunk) =>
+      chunk.id.replace(/:revision-\d+$/u, ""),
+    ),
+  ).size;
 }
 
 function resolvedContested(input: ReportWritingInput): ContestedPoint[] {
