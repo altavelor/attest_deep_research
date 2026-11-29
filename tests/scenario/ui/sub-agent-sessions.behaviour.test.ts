@@ -62,6 +62,7 @@ function createHarness() {
     getIndexProfiles: () => [],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
+    openSetup: () => {},
     searchIndex: async () => ({ chunks: [] }),
     sessions: manager,
     listSavedChats: () => repository.listChats(),

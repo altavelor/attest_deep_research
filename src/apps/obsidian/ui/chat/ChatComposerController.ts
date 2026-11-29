@@ -26,6 +26,7 @@ export interface ChatComposerControllerOptions {
   getActiveFilePath: () => string | undefined;
   shouldIncludeActiveFileContext: () => boolean;
   isRunning: () => boolean;
+  isLocked?: () => boolean;
   getDraft: () => string;
   onDraftChange: (draft: string) => void;
   getContextWindowUsage: () => ContextWindowUsage | null;
@@ -88,7 +89,7 @@ export class ChatComposerController {
     const refs = this.refs;
     if (!refs) return;
     const buttonEl = refs.subAgentsButtonEl;
-    if (!this.options.hasSubAgentRuns()) {
+    if (this.isLocked() || !this.options.hasSubAgentRuns()) {
       buttonEl.remove();
       return;
     }
@@ -181,8 +182,9 @@ export class ChatComposerController {
     refs.submitButtonEl.dataset.mode = running ? "stop" : "ask";
     refs.submitButtonEl.empty();
     setIcon(refs.submitButtonEl, running ? "square" : "arrow-up");
-    refs.textareaEl.disabled = running;
-    refs.controls.setDisabled(running);
+    const disabled = running || this.isLocked();
+    refs.textareaEl.disabled = disabled;
+    refs.controls.setDisabled(disabled);
     this.updateSubmitAvailability();
   }
 
@@ -205,7 +207,7 @@ export class ChatComposerController {
     }
 
     const activeFilePathForDisplay = this.activeFilePathForDisplay(activeFilePath);
-    const explicitlyAttachedPaths = this.options.getAttachedContextPaths();
+    const explicitlyAttachedPaths = this.isLocked() ? [] : this.options.getAttachedContextPaths();
     const paths = [...explicitlyAttachedPaths];
     if (activeFilePathForDisplay && !paths.includes(activeFilePathForDisplay)) {
       paths.push(activeFilePathForDisplay);
@@ -223,8 +225,12 @@ export class ChatComposerController {
     refs.controls.setAttachmentsPresent(paths.length > 0);
   }
 
+  private isLocked(): boolean {
+    return this.options.isLocked?.() === true;
+  }
+
   private activeFilePathForDisplay(activeFilePath?: string | null): string | undefined {
-    if (!this.options.shouldIncludeActiveFileContext()) {
+    if (this.isLocked() || !this.options.shouldIncludeActiveFileContext()) {
       return undefined;
     }
 
