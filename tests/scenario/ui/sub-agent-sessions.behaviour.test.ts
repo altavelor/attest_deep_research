@@ -383,8 +383,8 @@ describe("sub-agent sessions button and modal", () => {
     ).toBe("auto");
     expect(sectionHeaders().map((header) => header.getAttribute("aria-expanded"))).toEqual([
       "false",
-      "false",
-      "false",
+      "true",
+      "true",
     ]);
     expect(modalText()).toContain("Models changed");
 
@@ -423,8 +423,8 @@ describe("sub-agent sessions button and modal", () => {
     await settle();
     expect(sectionHeaders().map((header) => header.getAttribute("aria-expanded"))).toEqual([
       "true",
-      "false",
-      "false",
+      "true",
+      "true",
     ]);
     expect(
       document.body.querySelector<HTMLSelectElement>(".attest-sub-agents__run-select")!.value,
@@ -479,7 +479,6 @@ describe("sub-agent sessions button and modal", () => {
     };
     const write = vi.spyOn(adapter, "write");
     const { view, port } = await openDetail(harness, detail);
-    sectionHeaders()[1].click();
     const timeline = () => document.body.querySelector(".attest-sub-agents__timeline")!;
     expect(timeline().classList.contains("attest-sub-agents__work-gutter")).toBe(true);
     expect(timeline().querySelector(".attest-chat__workflow-node--pending")).not.toBeNull();
@@ -623,7 +622,6 @@ describe("sub-agent sessions button and modal", () => {
     const harness = createHarness();
     const detail = runningDetail();
     const { view, port } = await openDetail(harness, detail);
-    sectionHeaders()[1].click();
     const before = document.body.querySelector(
       ".attest-sub-agents__metric .attest-sub-agents__numeric",
     )!;
@@ -732,7 +730,6 @@ describe("sub-agent sessions button and modal", () => {
     const harness = createHarness();
     await openDetail(harness, runningDetail());
 
-    sectionHeaders()[2].click();
     const body = () => sectionHeaders()[2].nextElementSibling!;
     expect(body().querySelector("img")).toBeNull();
     expect(body().querySelector("pre")?.textContent).toBe("Done <img src=x onerror=alert(1)>");
@@ -745,6 +742,25 @@ describe("sub-agent sessions button and modal", () => {
     expect(body().textContent).toBe("This run has no final answer yet.");
   });
 
+  it("S10 opens the work log and the final answer once they have content and keeps a section the user closed", async () => {
+    const harness = createHarness();
+    const detail = runningDetail();
+    const { port } = await openDetail(harness, { ...detail, lifetime: [], answers: [] });
+    const states = () => sectionHeaders().map((header) => header.getAttribute("aria-expanded"));
+    expect(states()).toEqual(["false", "false", "false"]);
+    sectionHeaders()[1].click();
+    sectionHeaders()[1].click();
+
+    port.emit(inspectionSnapshot([detail.card], { revision: 2 }), [detail]);
+    await settle();
+    expect(states()).toEqual(["false", "false", "true"]);
+
+    sectionHeaders()[2].click();
+    port.emit(inspectionSnapshot([detail.card], { revision: 3 }), [detail]);
+    await settle();
+    expect(states()).toEqual(["false", "false", "false"]);
+  });
+
   it("S8 pages a long run of pending tool calls instead of rendering them all", async () => {
     const harness = createHarness();
     const detail = runningDetail();
@@ -752,7 +768,6 @@ describe("sub-agent sessions button and modal", () => {
       workItem(`p${i}`, "run-2", i + 1, { status: "pending" }),
     );
     await openDetail(harness, { ...detail, lifetime: pending });
-    sectionHeaders()[1].click();
     const nodes = () => document.body.querySelectorAll(".attest-chat__workflow-node--pending");
     expect(nodes()).toHaveLength(50);
     document.body.querySelector<HTMLButtonElement>(".attest-sub-agents__more")!.focus();
