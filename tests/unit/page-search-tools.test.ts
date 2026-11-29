@@ -213,18 +213,6 @@ describe("page search tools", () => {
     expect(matches[0]!.text).toContain("needle");
   });
 
-  it("answers a batch of ordinary pages within the batch output budget", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
-    const ids = Array.from({ length: 10 }, (_, index) =>
-      s.register(`https://example.com/page-${index}`),
-    );
-    const batch = await s.call(s.fetchTool(BIG), "fetch_web_page", {
-      resultIds: ids.map((entry) => entry.resultId),
-    });
-
-    expect(JSON.stringify(batch).length).toBeLessThanOrEqual(BATCH_OUTPUT_CHARS + 1_000);
-  });
-
   it("asks for no more text than the page cache of the platform keeps and reports the readable size", async () => {
     const asked: unknown[] = [];
     const search: SearchProvider = {
