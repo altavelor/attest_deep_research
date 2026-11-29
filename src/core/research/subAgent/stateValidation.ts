@@ -3,6 +3,7 @@ import { isSubAgentModelSnapshot } from "./observationModel";
 import { toValidatedJson } from "./stateSnapshot";
 import { isSubAgentStateId } from "./stateIds";
 import { checkMapSourcesBatches } from "./batchState";
+import { MAX_DROPPED_LABEL_CHARS, MAX_DROPPED_LABELS } from "./importItems";
 import { readSubAgentSearchBudget, validateSubAgentResources } from "./validation";
 
 export type SubAgentStateValidationCode = "unsupported-state-version" | "invalid-state-field";
@@ -234,6 +235,15 @@ function checkImport(entry: Rec, path: string): void {
     typeof entry.evidenceBudgetExhausted !== "boolean"
   )
     invalid(`${path}.evidenceBudgetExhausted`);
+  if (entry.droppedEvidence !== undefined) count(entry.droppedEvidence, `${path}.droppedEvidence`);
+  if (entry.droppedLabels !== undefined) {
+    const labels = entry.droppedLabels as unknown[];
+    list(labels, `${path}.droppedLabels`, (label, labelPath) => {
+      text(label, labelPath);
+      if ((label as string).length > MAX_DROPPED_LABEL_CHARS) invalid(labelPath);
+    });
+    if (labels.length > MAX_DROPPED_LABELS) invalid(`${path}.droppedLabels`);
+  }
 }
 
 function checkRunReference(

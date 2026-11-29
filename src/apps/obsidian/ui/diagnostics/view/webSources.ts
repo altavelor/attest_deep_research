@@ -1,0 +1,132 @@
+import {
+  WebSourceDiagnostic,
+  WebSourceOutcome,
+  WebSourceSelectionDiagnostics,
+} from "@core/diagnostics";
+import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
+import { formatDuration } from "../report/format";
+import { recordsOf } from "../report/rowReaders";
+import { BadgeVariant, badge, dataTable, dl, mono, panel } from "./primitives";
+import { ReportChild, ReportNode, el } from "./tree";
+
+const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
+  queried: "success",
+  excluded: "neutral",
+  "intent-filtered": "neutral",
+  "health-skipped": "warning",
+  "deadline-exceeded": "warning",
+  cancelled: "neutral",
+  failed: "danger",
+};
+
+function optional(value: string | number | undefined): string | number {
+  return value === undefined ? "—" : value;
+}
+
+function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
+  return [
+    optional(source.queryOrder),
+    source.label,
+    mono(source.sourceId),
+    badge(source.activation, "neutral"),
+    badge(source.outcome, SOURCE_OUTCOME_VARIANT[source.outcome] ?? "neutral"),
+    optional(source.returnedResults),
+    optional(source.promptResults),
+    source.durationMs === undefined ? "—" : formatDuration(source.durationMs),
+    source.reason ?? "—",
+  ];
+}
+
+/**
+ * Draws the per-source web selection block: run-wide limits and deadline,
+ * the resolved intent for Thinking runs, and the outcome of every source.
+ * Returns null when the run carries no selection diagnostics.
+ */
+export function webSourceSelectionNode(
+  selection: WebSourceSelectionDiagnostics | null | undefined,
+  title = "Web source selection",
+): ReportNode | null {
+  if (!selection || typeof selection !== "object") return null;
+  const ordered = (
+    recordsOf(selection.sources).slice(
+      0,
+      MAX_TRACED_WEB_SOURCES,
+    ) as unknown as WebSourceDiagnostic[]
+  ).sort(
+    (a, b) => (a.queryOrder ?? Number.MAX_SAFE_INTEGER) - (b.queryOrder ?? Number.MAX_SAFE_INTEGER),
+  );
+  const rows: Array<[string, ReportNode | string]> = [
+    ["Mode", badge(selection.mode, "accent")],
+    [
+      "Deadline",
+      el(
+        "span",
+        undefined,
+        formatDuration(selection.deadlineMs),
+        selection.deadlineExceeded && badge("exceeded", "warning"),
+        selection.cancelled && badge("cancelled", "neutral"),
+      ),
+    ],
+    ["Per-source limit", String(selection.perSourceLimit)],
+  ];
+  if (selection.mergedLimit !== undefined)
+    rows.push(["Merged limit", String(selection.mergedLimit)]);
+  if (selection.language) rows.push(["Language", selection.language]);
+  if (selection.intent !== undefined) {
+    rows.push([
+      "Intent",
+      el(
+        "span",
+        undefined,
+        selection.intent,
+        selection.intentOrigin && badge(selection.intentOrigin, "neutral"),
+      ),
+    ]);
+  }
+  if (selection.intentReason) rows.push(["Intent reason", selection.intentReason]);
+
+  return panel(
+    title,
+    [
+      dl(rows),
+      ordered.length > 0 &&
+        dataTable(
+          [
+            "#",
+            "Source",
+            "ID",
+            "Activation",
+            "Outcome",
+            "Returned",
+            "In prompt",
+            "Duration",
+            "Reason",
+          ],
+          ordered.map(sourceRow),
+        ),
+    ],
+    selection.query,
+  );
+}
+
+/**
+ * Draws one block per Thinking-mode `search_web` call. Each call runs its own
+ * source selection, so they are listed in call order rather than merged.
+ */
+export function webSourceSelectionsNode(
+  selections: readonly WebSourceSelectionDiagnostics[] | null | undefined,
+  omitted = 0,
+): ReportNode | null {
+  if (!Array.isArray(selections) || selections.length === 0) return null;
+  const shown = selections.slice(0, MAX_TRACED_WEB_SEARCHES);
+  const omittedTotal = omitted + selections.length - shown.length;
+  const total = shown.length + omittedTotal;
+  return el(
+    "div",
+    "dr-panels",
+    ...shown.map((selection, index) =>
+      webSourceSelectionNode(selection, `Web search ${index + 1} of ${total}`),
+    ),
+    omittedTotal > 0 && el("p", "dr-note", `${shown.length} of ${total} searches traced`),
+  );
+}

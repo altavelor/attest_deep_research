@@ -186,6 +186,7 @@ export class ChatSubAgents {
           if (this.binding?.parentRunId === runId) this.capacity = capacity;
         },
         ...(host.promptSessions ? { listSessions: () => host.promptSessions!() } : {}),
+        traceSessions: () => host.inspection().traces(runId),
       },
     };
   }

@@ -57,6 +57,7 @@ const context = await esbuild.context({
     "@lezer/lr",
   ],
   format: "cjs",
+  loader: { ".css": "text" },
   logLevel: "info",
   minify: production,
   metafile: analyze,

@@ -3,11 +3,13 @@ import type {
   SubAgentInspectionSnapshot,
 } from "@application/contracts/subAgentInspection";
 import type { SubAgentInspectionPort, SubAgentUserStopResult } from "@application/ports/subAgent";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import {
   buildInspectionDetail,
   buildInspectionSnapshot,
   type SubAgentInspectionInputs,
 } from "./inspectionView";
+import { buildSessionTraces } from "./sessionTrace";
 
 export interface SubAgentInspectionSource {
   load(): Promise<unknown>;
@@ -36,6 +38,11 @@ export class SubAgentInspectionService implements SubAgentInspectionPort {
   async getSession(sessionId: string): Promise<SubAgentInspectionDetail | null> {
     await this.source.load();
     return buildInspectionDetail(this.source.inputs(), sessionId);
+  }
+
+  async traces(parentRunId: string): Promise<readonly SubAgentSessionTrace[]> {
+    await this.source.load();
+    return buildSessionTraces(this.source.inputs(), parentRunId);
   }
 
   subscribe(listener: (snapshot: SubAgentInspectionSnapshot) => void): () => void {

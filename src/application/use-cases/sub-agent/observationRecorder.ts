@@ -6,6 +6,7 @@ import {
   MAX_RUN_PAYLOAD_CHARS,
   sanitizeSubAgentPrompt,
   sanitizeSubAgentToolItem,
+  SUB_AGENT_STOP_REASONS,
   type NormalizedUsage,
   type SubAgentObservationEvent,
   type SubAgentObservationRecord,
@@ -142,6 +143,9 @@ export class SubAgentObservationRecorder {
       requestId: event.requestId,
       usage,
       final: event.final === true,
+      ...(SUB_AGENT_STOP_REASONS.includes(event.stopReason as never)
+        ? { stopReason: event.stopReason }
+        : {}),
     });
     return true;
   }

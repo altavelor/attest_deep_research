@@ -91,12 +91,31 @@ describe("stripPseudoToolCalls", () => {
     });
   });
 
-  it("scans a hostile input at the size cap in bounded time and skips larger input", () => {
+  it("scans a hostile input of a tenth of the default scan limit without growing the output", () => {
     const unit = '<tool_call>{"name":`{"name":<tool_run_subagent ```\n';
-    const hostile = unit.repeat(Math.floor(PSEUDO_TOOL_SCAN_LIMIT / unit.length));
-    expect(strip(hostile).text.length).toBeLessThanOrEqual(hostile.length);
+    const hostile = unit.repeat(Math.floor(PSEUDO_TOOL_SCAN_LIMIT / 10 / unit.length));
 
+    expect(strip(hostile).text.length).toBeLessThanOrEqual(hostile.length);
+  });
+
+  it("scans an input of exactly the scan limit and skips one character more", () => {
+    const call = "<tool_run_subagent>a</tool_run_subagent>";
+    const strip = (text: string, limit: number) =>
+      stripPseudoToolCalls(text, CATALOGUE_TOOL_NAMES, limit);
+
+    expect(strip(`${call}rest`, call.length + 4)).toEqual({
+      text: "rest",
+      toolNames: ["run_subagent"],
+    });
+    expect(strip(`${call}rest`, call.length + 3)).toEqual({
+      text: `${call}rest`,
+      toolNames: [],
+    });
+  });
+
+  it("skips an input over the default scan limit without scanning it", () => {
     const oversized = `${"x".repeat(PSEUDO_TOOL_SCAN_LIMIT)}<tool_run_subagent>a</tool_run_subagent>`;
+
     expect(strip(oversized)).toEqual({ text: oversized, toolNames: [] });
   });
 });

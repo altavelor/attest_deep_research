@@ -151,6 +151,16 @@ describe("sub-agent section validation", () => {
       [
         { ...linked, imports: [{ ...imported, chatId: "chat-2" }] },
         { ...linked, imports: [{ ...imported, sessionId: "session-9" }] },
+        { ...linked, imports: [{ ...imported, droppedEvidence: -1 }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: ["x".repeat(201)] }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: [5] }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: Array(21).fill("x") }] },
+        {
+          ...linked,
+          imports: [
+            { ...imported, droppedEvidence: 21, droppedLabels: Array(20).fill("x".repeat(200)) },
+          ],
+        },
         { ...linked, pendingActions: [{ ...action, runId: "run-9" }] },
         {
           ...linked,
@@ -165,6 +175,11 @@ describe("sub-agent section validation", () => {
     ).toEqual([
       "Sub-agent state has an invalid field: imports[0].chatId.",
       "Sub-agent state has an invalid field: imports[0].sessionId.",
+      "Sub-agent state has an invalid field: imports[0].droppedEvidence.",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels[0].",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels[0].",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels.",
+      "valid",
       "Sub-agent state has an invalid field: pendingActions[0].runId.",
       "Sub-agent state has an invalid field: batches[0].refs[0].ref.",
       "Sub-agent state has an invalid field: batches[0].error.",
@@ -357,6 +372,14 @@ describe("sub-agent section validation", () => {
     expect(checkSubAgentDelta({ op: "set", entity: "batch", id: "b", fields: { rows: [] } })).toBe(
       "Field rows is not allowed for batch",
     );
+    expect(
+      checkSubAgentDelta({
+        op: "set",
+        entity: "import",
+        id: "i",
+        fields: { droppedEvidence: 2, droppedLabels: ["x"] },
+      }),
+    ).toBeNull();
     const linked = { ...withRun(subAgentSection(), () => undefined), batches: [batchRecord()] };
     const { batchId, ...record } = batchRecord({ batchId: "batch-2" });
     const fields = record as unknown as Readonly<Record<string, never>>;

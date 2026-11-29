@@ -19,6 +19,7 @@ import {
 } from "@core/research";
 import { sha256Hex } from "@shared";
 import { digestOf } from "./digest";
+import { droppedEvidenceSummary } from "./importDropped";
 
 export interface SubAgentImportPlanInput {
   chatId: string;
@@ -108,6 +109,7 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
       items,
       answerText,
       evidenceBudgetExhausted,
+      ...droppedEvidenceSummary(parsed, admitted),
     },
   };
 }

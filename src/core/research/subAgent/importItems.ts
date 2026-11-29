@@ -11,6 +11,8 @@ export const MAX_IMPORTED_TEXT_CHARS = 20_000;
 export const MAX_IMPORTED_ANSWER_CHARS = 50_000;
 export const MAX_REGISTERED_SNIPPET_CHARS = 2_000;
 export const UNAVAILABLE_CITATION = "[source unavailable]";
+export const MAX_DROPPED_LABELS = 20;
+export const MAX_DROPPED_LABEL_CHARS = 200;
 
 const MAX_TITLE_CHARS = 300;
 const MAX_QUERY_CHARS = 500;

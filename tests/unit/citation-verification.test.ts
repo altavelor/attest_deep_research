@@ -1,19 +1,25 @@
 import { verifyCitations } from "@application/use-cases/research/strategies/citationVerification";
 import type { RetrievedChunk } from "@core/model";
+import { plainSourceText } from "@application/use-cases/research/strategies/citationSupport";
 
-function chunk(id: string, text: string, kind: "pdf" | "web" = "pdf"): RetrievedChunk {
+function chunk(
+  id: string,
+  text: string,
+  kind: "pdf" | "web" = "pdf",
+  title: string = id,
+): RetrievedChunk {
   const source =
     kind === "web"
       ? {
           id,
           kind: "web" as const,
-          title: id,
+          title,
           url: `https://example.com/${id}`,
           snippet: "",
           retrievedAt: "2026-01-01T00:00:00.000Z",
           wasContentFetched: false,
         }
-      : { id, kind: "pdf" as const, title: id, path: `${id}.pdf`, pageNumber: 1 };
+      : { id, kind: "pdf" as const, title, path: `${id}.pdf`, pageNumber: 1 };
   return { id, text, contentHash: id, score: 1, source };
 }
 
@@ -51,7 +57,7 @@ describe("verifyCitations", () => {
     ).toEqual(["e1"]);
   });
 
-  it("flags a claim that does not lexically overlap the cited chunk", () => {
+  it("flags a claim that shares no words with the cited chunk", () => {
     const evidence = [
       chunk("e1", "The document discusses medieval agricultural crop rotation techniques."),
     ];
@@ -141,5 +147,81 @@ describe("verifyCitations", () => {
     ].join("\n");
 
     expect(verifyCitations(answer, evidence, noUrls)).toEqual([]);
+  });
+
+  it("passes a paraphrase that inflects the words of a snippet carrying HTML tags and entities", () => {
+    const evidence = [
+      chunk(
+        "e1",
+        "6.2.5 Обозначение &quot;Пешеходный переход&quot; <strong>горизонтальной разметки проезжей части</strong> по ГОСТ 32953.",
+      ),
+    ];
+    const answer =
+      "Стандарт требует обозначать переход горизонтальной разметкой проезжей части по ГОСТ 32953 [e1].";
+    expect(verifyCitations(answer, evidence, noUrls)).toEqual([]);
+  });
+
+  it("counts the source title as support and judges the sentence before the citation only", () => {
+    const evidence = [
+      chunk("e1", "Menu Home Login Search.", "pdf", "Photosynthesis converts sunlight into energy"),
+    ];
+    const supported = "Photosynthesis converts sunlight into chemical energy [e1].";
+    const masked =
+      "Photosynthesis converts sunlight into energy. Quarterly revenue grew by forty percent in cloud sales [e1].";
+    expect(verifyCitations(supported, evidence, noUrls)).toEqual([]);
+    expect(verifyCitations(masked, evidence, noUrls)).toEqual(["e1"]);
+  });
+
+  it("passes a claim at one quarter coverage and flags one below", () => {
+    const evidence = [chunk("e1", "alpha")];
+    expect(verifyCitations("alpha bravo charlie delta [e1].", evidence, noUrls)).toEqual([]);
+    expect(verifyCitations("alpha bravo charlie delta echoes [e1].", evidence, noUrls)).toEqual([
+      "e1",
+    ]);
+  });
+
+  it("does not judge a claim written in another script than its source or a pointer ending with a colon", () => {
+    const evidence = [chunk("e1", "SQLite writes changes to a separate write-ahead log file.")];
+    const russian = "Изменения дописываются в отдельный файл журнала предзаписи [e1].";
+    const pointer = "The full standard is available in the vendor archive here: [e1].";
+    expect(verifyCitations(russian, evidence, noUrls)).toEqual([]);
+    expect(verifyCitations(pointer, evidence, noUrls)).toEqual([]);
+  });
+
+  it("verifies adjacent citations against the same sentence", () => {
+    const evidence = [
+      chunk("e1", "Photosynthesis converts sunlight into chemical energy in plants."),
+      chunk("e2", "Medieval agricultural crop rotation techniques."),
+    ];
+    const answer = "Photosynthesis converts sunlight into chemical energy [e1] [e2].";
+    expect(verifyCitations(answer, evidence, noUrls)).toEqual(["e2"]);
+  });
+
+  it("decodes numeric, hexadecimal and named entities and keeps unknown ones", () => {
+    expect(plainSourceText("a&#39;b &#x27;c&amp;d&nbsp;e &bogus; &#0; <b>f</b>")).toBe(
+      "a'b 'c&d e &bogus;    f ",
+    );
+  });
+
+  it("judges a citation after a long text by its own sentence only", () => {
+    const evidence = [
+      chunk("e1", "Photosynthesis converts sunlight into chemical energy in plants."),
+    ];
+    const prefix = "Unrelated filler sentence about nothing in particular. ".repeat(100);
+
+    expect(
+      verifyCitations(
+        `${prefix}Photosynthesis converts sunlight into chemical energy [e1].`,
+        evidence,
+        noUrls,
+      ),
+    ).toEqual([]);
+    expect(
+      verifyCitations(
+        `${prefix}Quarterly revenue grew by forty percent in cloud sales [e1].`,
+        evidence,
+        noUrls,
+      ),
+    ).toEqual(["e1"]);
   });
 });

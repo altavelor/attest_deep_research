@@ -56,6 +56,11 @@ export class Modal {
     this.containerEl.remove();
   }
 
+  setTitle(title: string): this {
+    this.titleEl.textContent = title;
+    return this;
+  }
+
   onOpen(): void {}
 
   onClose(): void {}

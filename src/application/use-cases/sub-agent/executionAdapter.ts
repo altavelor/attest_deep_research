@@ -131,6 +131,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
           requestId,
           usage,
           final: true,
+          stopReason: result.stopReason,
         });
         return result;
       },

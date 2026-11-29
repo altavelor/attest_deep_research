@@ -139,6 +139,10 @@ export {
   type ResearchExportInput,
 } from "./reportExport";
 export {
+  MAX_DIAGNOSTIC_ENTRIES,
+  MAX_DIAGNOSTIC_RUNS_PER_WORK,
+  MAX_DIAGNOSTIC_WORKS,
+  boundDiagnosticId,
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
   type DeepResearchTurnRecord,

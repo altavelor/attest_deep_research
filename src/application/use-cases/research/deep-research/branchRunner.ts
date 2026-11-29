@@ -7,6 +7,7 @@ import type {
   BranchUsage,
   ResearchWork,
 } from "@core/research/deepResearch";
+import type { RetrievedChunk } from "@core/model";
 import type { ResearchEvidenceSnapshot } from "@application/sources";
 
 export const RESEARCH_BRANCH_MAX_RESULT_CHARS = 120_000;
@@ -64,6 +65,52 @@ export function openedDocuments(snapshot: ResearchEvidenceSnapshot): number {
   ).length;
 }
 
+function openedEvidenceIds(snapshot: ResearchEvidenceSnapshot): Set<string> {
+  return new Set(
+    snapshot.provenance
+      .filter((entry) => entry.calls.some((call) => isDocumentReadTool(call.tool)))
+      .map((entry) => entry.evidenceId),
+  );
+}
+
+function unreadWebChunks(snapshot: ResearchEvidenceSnapshot) {
+  const opened = openedEvidenceIds(snapshot);
+  return snapshot.evidence.filter((chunk) => chunk.source.kind === "web" && !opened.has(chunk.id));
+}
+
+/**
+ * Counts the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
+ * whose address the branch never opened.
+ */
+export function countCitedUnreadWebPages(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+): number {
+  const opened = openedEvidenceIds(snapshot);
+  const openedUrls = new Set(
+    snapshot.evidence.flatMap((chunk) =>
+      chunk.source.kind === "web" && opened.has(chunk.id) ? [chunk.source.url] : [],
+    ),
+  );
+  return new Set(
+    citedChunks
+      .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
+      .map((chunk) => chunk.id),
+  ).size;
+}
+
+/** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */
+export function countCitedUnreadWebSources(
+  snapshot: ResearchEvidenceSnapshot,
+  citedEvidenceIds: ReadonlySet<string>,
+): number {
+  return new Set(
+    unreadWebChunks(snapshot)
+      .filter((chunk) => citedEvidenceIds.has(chunk.id))
+      .map((chunk) => chunk.id),
+  ).size;
+}
+
 /**
  * Lists the web pages a branch found in search hits and never opened, those its finding cites
  * first, as the gaps a later check of the branch should close. The list is bounded and has no repeats.
@@ -72,14 +119,7 @@ export function unreadWebSources(
   snapshot: ResearchEvidenceSnapshot,
   citedEvidenceIds: ReadonlySet<string>,
 ): string[] {
-  const opened = new Set(
-    snapshot.provenance
-      .filter((entry) => entry.calls.some((call) => isDocumentReadTool(call.tool)))
-      .map((entry) => entry.evidenceId),
-  );
-  const unread = snapshot.evidence.filter(
-    (chunk) => chunk.source.kind === "web" && !opened.has(chunk.id),
-  );
+  const unread = unreadWebChunks(snapshot);
   const ordered = [
     ...unread.filter((chunk) => citedEvidenceIds.has(chunk.id)),
     ...unread.filter((chunk) => !citedEvidenceIds.has(chunk.id)),

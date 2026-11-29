@@ -10,7 +10,7 @@ import { FakeSearchProvider, scriptedModelRounds } from "../support/researchFake
 import { AT, importHarness, launchChild } from "../support/subAgentSessions";
 
 describe("sub-agent observation through the execution adapter", () => {
-  it("records the first request, model, usage, tool payloads and imported evidence of a real runner", async () => {
+  it("records the first request, model, usage with its stop reason, tool payloads and imported evidence of a real runner", async () => {
     const modelRound = scriptedModelRounds((_request, index) =>
       index === 1
         ? {
@@ -98,6 +98,10 @@ describe("sub-agent observation through the execution adapter", () => {
       payloadState: "captured",
     });
     expect(detail.lifetime[0].resultJson).toContain("https://e.com/x");
+    const [trace] = await inspection.traces("parent-1");
+    expect(
+      trace.runs[0].steps.filter((step) => step.kind === "request").map((step) => step.stopReason),
+    ).toEqual(["tool_calls", "complete"]);
     const result = await harness.delegator().getResult(session.subAgentSessionId, receipt.runId);
     expect(result.state === "completed" && result.outcome.evidence).toHaveLength(1);
   });

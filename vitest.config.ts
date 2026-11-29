@@ -1,7 +1,27 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+
+const CSS_TEXT_PREFIX = "\0css-text:";
+const CSS_TEXT_SUFFIX = ".js";
+
+const cssAsText: Plugin = {
+  name: "css-as-text",
+  enforce: "pre",
+  async resolveId(source, importer, options) {
+    if (!source.endsWith(".css") || !importer) return null;
+    const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+    return resolved ? `${CSS_TEXT_PREFIX}${resolved.id}${CSS_TEXT_SUFFIX}` : null;
+  },
+  load(id) {
+    if (!id.startsWith(CSS_TEXT_PREFIX)) return null;
+    const file = id.slice(CSS_TEXT_PREFIX.length, -CSS_TEXT_SUFFIX.length);
+    return `export default ${JSON.stringify(readFileSync(file, "utf8"))};`;
+  },
+};
 
 export default defineConfig({
+  plugins: [cssAsText],
   resolve: {
     alias: {
       "@core": resolve("src/core"),
