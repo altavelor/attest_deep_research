@@ -161,6 +161,10 @@ export async function runResearch(
     setTimer: deps.setTimer,
     onStatus: deps.onStatus,
   };
+  const unordered = {
+    ...plan,
+    branches: plan.branches.map((branch) => ({ ...branch, dependsOn: [] })),
+  };
   const stopped = (): boolean => deps.signal?.aborted === true;
   try {
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
@@ -187,7 +191,7 @@ export async function runResearch(
     }
     await runSchedulingPhase({
       ...phase,
-      plan,
+      plan: unordered,
       executions: current.executions,
       works: openWorks(current),
       barrier: async (next) => void (await commit({ executions: next })),
@@ -195,10 +199,6 @@ export async function runResearch(
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
     if (discovery && !turn.signal.aborted) {
       deps.onStatus("Testing hypotheses…");
-      const testPlan = {
-        ...plan,
-        branches: plan.branches.map((branch) => ({ ...branch, dependsOn: [] })),
-      };
       const result = await runDiscoveryPhase({
         question: start.question,
         plan,
@@ -209,7 +209,7 @@ export async function runResearch(
           (
             await runSchedulingPhase({
               ...phase,
-              plan: testPlan,
+              plan: unordered,
               executions,
               works,
               barrier: async (next) =>
