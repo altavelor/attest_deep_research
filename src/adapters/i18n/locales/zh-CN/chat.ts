@@ -73,6 +73,9 @@ export const chat: EnChatMessages = {
   "chat.composer.submit.ask": "提问",
   "chat.composer.submit.stop": "停止当前回答",
 
+  "chat.setup.description": "请先设置聊天模型，然后开始使用 Attest。",
+  "chat.setup.open": "打开设置向导",
+
   "chat.status.noChatModel": "请在 Attest 设置中创建并选择聊天模型配置。",
   "chat.status.noIndex": "请在 Attest 设置中创建并选择一个启用中的索引。",
   "chat.status.webSearchDisabled": "请在 Attest 设置中启用网络搜索以使用该搜索模式。",

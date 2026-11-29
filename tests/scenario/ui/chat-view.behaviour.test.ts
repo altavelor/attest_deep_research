@@ -126,6 +126,7 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
+    openSetup: () => {},
     searchIndex: async () => ({ chunks: [] }),
     sessions,
     listSavedChats: async () => [summary],
@@ -858,6 +859,84 @@ describe("chat view clarification card", () => {
     expect(card().querySelector("textarea")!.value).toBe("Postgres");
     send().click();
     await eventually(() => expect(start).toHaveBeenCalledTimes(2));
+    await leaf.detach();
+  });
+});
+
+describe("chat view without a configured chat model", () => {
+  function enabledControls(view: AttestChatView): HTMLElement[] {
+    return [
+      ...view.contentEl.querySelectorAll<
+        HTMLButtonElement | HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement
+      >("button, textarea, input, select"),
+    ].filter((control) => !control.disabled);
+  }
+
+  it("offers only the setup button, which opens the wizard", async () => {
+    const openSetup = vi.fn();
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [],
+      getDefaultChatModelProfileId: () => "",
+      openSetup,
+    });
+
+    const enabled = enabledControls(view);
+    expect(enabled.map((control) => control.className)).toEqual([
+      "mod-cta attest-chat__setup-button",
+    ]);
+    expect(enabled[0].textContent).toBe("Open setup wizard");
+    expect(view.contentEl.querySelector(".attest-chat__setup-text")?.textContent).toBe(
+      "Set up a chat model to start using Attest.",
+    );
+    expect(view.contentEl.querySelector(".attest-chat__saved-item")).toBeNull();
+    expect(view.contentEl.querySelector(".attest-index-search")).toBeNull();
+    enabled[0].click();
+    expect(openSetup).toHaveBeenCalledTimes(1);
+    await leaf.detach();
+  });
+
+  it("keeps the question from starting a run", async () => {
+    const createResearchService = vi.fn();
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [],
+      getDefaultChatModelProfileId: () => "",
+      createResearchService,
+    });
+
+    await view.runCommand({ contextPaths: [], question: "Anything?", submit: true });
+
+    expect(createResearchService).not.toHaveBeenCalled();
+    await leaf.detach();
+  });
+
+  it("becomes usable once a profile exists and the view is redisplayed", async () => {
+    let profiles: { id: string; name: string }[] = [];
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => profiles,
+      getDefaultChatModelProfileId: () => profiles[0]?.id ?? "",
+    });
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("");
+
+    profiles = [{ id: "model", name: "Model" }];
+    view.redisplay();
+
+    expect(view.contentEl.querySelector(".attest-chat__setup")).toBeNull();
+    expect(view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")?.disabled).toBe(
+      false,
+    );
+    expect(view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")?.disabled).toBe(
+      false,
+    );
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("model");
+    await leaf.detach();
+  });
+
+  it("treats a suspended profile as configured", async () => {
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [{ id: "model", name: "Model", isSuspended: true }],
+    });
+
+    expect(view.contentEl.querySelector(".attest-chat__setup")).toBeNull();
     await leaf.detach();
   });
 });
