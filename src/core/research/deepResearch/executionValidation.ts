@@ -401,12 +401,15 @@ function readFinding(value: unknown): BranchFinding | undefined {
   if (unread !== undefined && !isUnreadSourceList(unread)) return undefined;
   const citedUnread = value.citedUnreadSources;
   if (citedUnread !== undefined && !isCitedUnreadCount(citedUnread)) return undefined;
+  const unreadCount = value.unreadSourceCount;
+  if (unreadCount !== undefined && !isCitedUnreadCount(unreadCount)) return undefined;
   return {
     text: value.text,
     citationTokens: [...value.citationTokens],
     partial: value.partial,
     ...(unread ? { unreadSources: [...unread] } : {}),
     ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
+    ...(unreadCount !== undefined ? { unreadSourceCount: unreadCount } : {}),
   };
 }
 

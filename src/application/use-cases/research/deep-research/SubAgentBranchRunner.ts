@@ -30,6 +30,7 @@ import {
   UnusableBranchSessionError,
   openedDocuments,
   countCitedUnreadWebSources,
+  countUnreadWebSources,
   unreadWebSources,
   type BranchChildRun,
   type BranchRunner,
@@ -215,6 +216,7 @@ export class SubAgentBranchRunner implements BranchRunner {
         .slice(0, MAX_FINDING_CITATION_TOKENS),
       partial: outcome.evidenceBudgetExhausted === true,
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
+      unreadSourceCount: countUnreadWebSources(snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
     };
   }

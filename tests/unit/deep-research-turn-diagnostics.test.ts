@@ -58,6 +58,16 @@ describe("deep research turn diagnostics", () => {
         { ...start.executions[1]!, finding },
       ],
     };
+    const counted = {
+      ...after,
+      executions: [
+        {
+          ...after.executions[0]!,
+          finding: { ...after.executions[0]!.finding!, unreadSourceCount: 31 },
+        },
+        after.executions[1]!,
+      ],
+    };
 
     const works = deepResearchTurnDiagnostics({
       turnKind: "continue",
@@ -65,7 +75,14 @@ describe("deep research turn diagnostics", () => {
       after,
       runs: new Map(),
     }).works;
+    const real = deepResearchTurnDiagnostics({
+      turnKind: "continue",
+      before: start,
+      after: counted,
+      runs: new Map(),
+    }).works;
 
+    expect(real[0]!.unreadSources).toBe(31);
     expect(works[0]!.unreadSources).toBe(3);
     expect(works[1]!.unreadSources).toBe(0);
     expect(works[0]!.citedUnreadSources).toBe(2);

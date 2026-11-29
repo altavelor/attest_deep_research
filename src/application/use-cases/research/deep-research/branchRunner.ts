@@ -1,5 +1,9 @@
 import { isDocumentReadTool } from "@core/research";
-import { MAX_UNREAD_SOURCE_CHARS, MAX_UNREAD_SOURCES } from "@core/research/deepResearch";
+import {
+  MAX_FINDING_CITATION_TOKENS,
+  MAX_UNREAD_SOURCE_CHARS,
+  MAX_UNREAD_SOURCES,
+} from "@core/research/deepResearch";
 import type {
   BranchAllocation,
   BranchFinding,
@@ -97,6 +101,12 @@ export function countCitedUnreadWebPages(
       .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
       .map((chunk) => chunk.id),
   ).size;
+}
+
+/** Counts the distinct web pages a branch found in search hits and never opened, up to the stored count bound. */
+export function countUnreadWebSources(snapshot: ResearchEvidenceSnapshot): number {
+  const count = new Set(unreadWebChunks(snapshot).map((chunk) => chunk.id)).size;
+  return Math.min(count, MAX_FINDING_CITATION_TOKENS);
 }
 
 /** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */

@@ -324,6 +324,7 @@ describe("main branch runner findings", () => {
 
     expect(finding.citationTokens).toHaveLength(2);
     expect(finding.citedUnreadSources).toBe(1);
+    expect(finding.unreadSourceCount).toBe(1);
     expect(finding.unreadSources).toEqual(["https://e.test/unread"]);
   });
 
