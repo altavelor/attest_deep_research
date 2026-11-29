@@ -127,6 +127,9 @@ describe("diagnostic findings for a failing run", () => {
     expect(codes).toContain("stream-terminal-missing");
     expect(codes).toContain("unknown-citations");
     expect(codes).toContain("unverified-citations");
+    expect(
+      report.findings.findings.find((finding) => finding.code === "unverified-citations")?.severity,
+    ).toBe("info");
     expect(codes).toContain("index-stale");
 
     const unknownCitation = report.findings.findings.find(

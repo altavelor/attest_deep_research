@@ -1,5 +1,12 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
+import type { RunUsageDiagnostics } from "./diagnosticsRun";
+import type { DeepResearchQuality } from "./diagnosticsQuality";
+import type { SubAgentSessionTrace } from "./diagnosticsTrace";
+
+export type { RunUsageDiagnostics } from "./diagnosticsRun";
+export type { DeepResearchQuality } from "./diagnosticsQuality";
+export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
 
 export type ContextMode = "include" | "filter";
 
@@ -157,6 +164,8 @@ export interface ContextDiagnostics {
   delivery?: DeliveryDiagnostics;
   answer?: AnswerDiagnostics;
   deepResearch?: DeepResearchDiagnostics;
+  usage?: RunUsageDiagnostics;
+  subAgentSessions?: SubAgentSessionTrace[];
 }
 
 export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel";
@@ -167,6 +176,7 @@ export interface DeepResearchBranchDiagnostic {
   sourceScope: string;
   enabled: boolean;
   priority: string;
+  dependsOn?: string[];
 }
 
 export interface DeepResearchChildRunDiagnostic {
@@ -180,7 +190,13 @@ export interface DeepResearchChildRunDiagnostic {
   allocatedSearches: number;
   childOutcome?: string;
   childEvidence?: number;
+  fetches?: number;
+  sources?: number;
   error?: string;
+  startedAt?: string;
+  endedAt?: string;
+  sessionId?: string;
+  runId?: string;
 }
 
 export interface DeepResearchWorkDiagnostic {
@@ -193,6 +209,8 @@ export interface DeepResearchWorkDiagnostic {
   attempts: number;
   findingChars: number;
   citationTokens: number;
+  unreadSources?: number;
+  citedUnreadSources?: number;
   partial: boolean;
   runs: DeepResearchChildRunDiagnostic[];
 }
@@ -205,7 +223,16 @@ export interface DeepResearchDiagnostics {
   terminalReason: string | null;
   stopReason: string | null;
   summaryFailure?: string | null;
-  tokensByStage?: Array<{ stage: string; inputTokens: number; outputTokens: number }>;
+  quality?: DeepResearchQuality;
+  tokensByStage?: Array<{
+    stage: string;
+    inputTokens: number;
+    outputTokens: number;
+    requests?: number;
+    limitedRequests?: number;
+    startedAt?: string;
+    endedAt?: string;
+  }>;
   plan: {
     revision: number;
     preset: string;

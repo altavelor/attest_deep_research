@@ -29,6 +29,7 @@ import {
   BranchNoFindingsError,
   UnusableBranchSessionError,
   openedDocuments,
+  countCitedUnreadWebSources,
   unreadWebSources,
   type BranchChildRun,
   type BranchRunner,
@@ -203,16 +204,17 @@ export class SubAgentBranchRunner implements BranchRunner {
     if (text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(text);
     const cited = citationIdsFromText(bounded);
-    const unread = unreadWebSources(
-      snapshot,
-      new Set([...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id)),
+    const citedEvidenceIds = new Set(
+      [...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id),
     );
+    const unread = unreadWebSources(snapshot, citedEvidenceIds);
     return {
       text: bounded,
       citationTokens: [...new Set(revisionOf.values())]
         .filter((id) => cited.has(id))
         .slice(0, MAX_FINDING_CITATION_TOKENS),
       partial: outcome.evidenceBudgetExhausted === true,
+      citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
     };
   }

@@ -1,4 +1,9 @@
 import type { ChatPageCaches } from "@application/ports";
+import {
+  bindAnswerToConversationRegistry,
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+} from "@core/chat/sourceRegistry";
 import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import {
   DeepResearchStrategy,
@@ -263,6 +268,63 @@ describe("main branch runner findings", () => {
     expect(finding.citationTokens).toEqual([kept.id]);
     expect(finding.unreadSources).toEqual(["https://e.test/unread"]);
     expect(runner.usage("w-1")).toMatchObject({ evidenceItems: 1, fetches: 1 });
+  });
+
+  it("counts the cited pages it never opened under the ids the source registry gave them", async () => {
+    const opened = retrieved("web-opened", webSource("https://e.test/opened"), "Opened page");
+    const unread = retrieved("web-unread", webSource("https://e.test/unread"), "Search hit");
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: `Read [${opened.id}]. Not read [${unread.id}].`,
+          snapshot: {
+            evidence: [opened, unread],
+            citations: [],
+            provenance: [
+              { evidenceId: opened.id, calls: [{ callId: "c1", tool: "fetch_web_page" as const }] },
+              { evidenceId: unread.id, calls: [{ callId: "c2", tool: "search_web" as const }] },
+            ],
+          },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: (answer) => {
+        const registered = registerConversationEvidence(
+          createConversationSourceRegistry(),
+          answer.evidence ?? [],
+          answer.createdAt,
+        );
+        return bindAnswerToConversationRegistry(
+          answer,
+          registered.registry,
+          registered.revisionIdByEvidenceId,
+        );
+      },
+    });
+    const work = {
+      workId: "w-1",
+      branchId: "branch-1",
+      cycle: 1,
+      kind: "gather" as const,
+      task: "T",
+    };
+    const allocation = {
+      workId: "w-1",
+      branchId: "branch-1",
+      attempt: 1,
+      modelRounds: 2,
+      searches: 2,
+    };
+
+    const finding = await runner.run(work, allocation, new AbortController().signal);
+
+    expect(finding.citationTokens).toHaveLength(2);
+    expect(finding.citedUnreadSources).toBe(1);
+    expect(finding.unreadSources).toEqual(["https://e.test/unread"]);
   });
 
   it("gives each run its own page cache, closes it after a failure, and widens the output budget", async () => {

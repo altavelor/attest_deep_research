@@ -25,6 +25,7 @@ import { collectAsync, settle } from "../support/async";
 import { FakeChatModel, FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 import type { SearchProvider, SearchProviderResult } from "@application/ports/web";
 import { ChatModelProvider } from "@core/agent";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { MemoryContextFiles } from "../support/noteFakes";
 function usageEvent(inputTokens: number, cachedInputTokens: number) {
   return {
@@ -239,6 +240,12 @@ describe("ResearchService", () => {
       { type: "usage", inputTokens: 12, outputTokens: 1 },
     ]);
     expect(completion.answer.contextDiagnostics?.executionStrategy).toBe("instant");
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 12,
+      outputTokens: 1,
+      requests: 1,
+      limitedRequests: 0,
+    });
     expect(completion.answer.contextDiagnostics?.thinking).toBeUndefined();
     expect(completion.answer.contextDiagnostics?.answer).toMatchObject({
       citations: { verificationRan: true, occurrences: 0 },
@@ -246,6 +253,51 @@ describe("ResearchService", () => {
     expect(completion.answer.contextDiagnostics?.capabilityProvenance).toEqual({ calls: "probe" });
     expect(chatModel.requests[0].tools).toBeUndefined();
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
+  });
+
+  it("attaches the sub-agent traces on completion, also an empty list, and keeps the answer when the read fails or is missing", async () => {
+    const trace: SubAgentSessionTrace = {
+      sessionId: "s1",
+      description: "Task",
+      status: "ready",
+      runs: [],
+      omittedRuns: 0,
+    };
+    const answerWith = async (traceSessions?: () => Promise<readonly SubAgentSessionTrace[]>) => {
+      const service = new ResearchService({
+        toolsetFactory: createResearchToolRegistry,
+        runToolLoop,
+        modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+        retriever: new FakeRetriever(emptyRetrieval()),
+        chatModel: new FakeChatModel([{ content: "Done.", isComplete: true }]),
+        chatModelName: "qwen",
+        now: fixedNow,
+      });
+      const events = await collectAsync(
+        service.answer({
+          question: "Delegate",
+          mode: "instant",
+          searchMode: "none",
+          includeContextDiagnostics: true,
+          subAgentParent: { ...fakeParentRun().parent, traceSessions },
+        }),
+      );
+      const completion = events.at(-1);
+      if (completion?.type !== "complete") throw new Error("The run did not complete.");
+      return completion.answer;
+    };
+
+    const traced = await answerWith(async () => [trace]);
+    const failed = await answerWith(() => Promise.reject(new Error("state unavailable")));
+    const empty = await answerWith(async () => []);
+    const unread = await answerWith();
+
+    expect(traced.contextDiagnostics?.subAgentSessions).toEqual([trace]);
+    expect(failed.answer).toBe("Done.");
+    expect(failed.contextDiagnostics).toBeDefined();
+    expect(failed.contextDiagnostics).not.toHaveProperty("subAgentSessions");
+    expect(empty.contextDiagnostics?.subAgentSessions).toEqual([]);
+    expect(unread.contextDiagnostics).not.toHaveProperty("subAgentSessions");
   });
 
   it("records normalized, unknown and web-reference citation diagnostics for Instant", async () => {
@@ -283,6 +335,12 @@ describe("ResearchService", () => {
     const completion = events.at(-1);
     if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
     expect(events.some((event) => event.type === "usage")).toBe(false);
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      requests: 1,
+      limitedRequests: 0,
+    });
 
     expect(completion.answer).toMatchObject({
       answer: "Evidence [local-source-1], unknown , web .",
@@ -478,7 +536,17 @@ describe("ResearchService", () => {
           toolCalls: [{ id: "c1", name: "search_index", arguments: { query: "q" } }],
         },
       ],
-      [{ content: "Thinking answer [idx-1]", isComplete: true }],
+      [
+        {
+          content: "Thinking answer [idx-1]",
+          isComplete: true,
+          events: [
+            { type: "text-delta", text: "Thinking answer [idx-1]" },
+            usageEvent(7, 0),
+            { type: "complete", stopReason: "complete" },
+          ],
+        },
+      ],
     ]);
     const service = new ResearchService({
       toolsetFactory: createResearchToolRegistry,
@@ -516,6 +584,7 @@ describe("ResearchService", () => {
         contextDiagnostics: {
           executionStrategy: "thinking",
           thinking: { requiredTools: [] },
+          usage: { inputTokens: 7, outputTokens: 1, requests: 2, limitedRequests: 0 },
         },
       },
     });

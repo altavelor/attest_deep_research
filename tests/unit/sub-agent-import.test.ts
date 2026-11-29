@@ -111,6 +111,7 @@ describe("sub-agent evidence import", () => {
     expect(harness.chat.registry.sources[0].id).toBe(
       state.outcome.evidence[0].conversationSourceId,
     );
+    expect(importDeltas(harness)[0]).toMatchObject({ droppedEvidence: 1, droppedLabels: ["e2"] });
     expect(JSON.stringify(harness.writer.deltas)).not.toMatch(/\[(e1|e2|parent-src|url:[^\]]*)\]/);
   });
 
@@ -125,6 +126,49 @@ describe("sub-agent evidence import", () => {
     const alias = state.outcome.evidence[0].conversationEvidenceId;
     const whole = Math.floor(MAX_IMPORTED_ANSWER_CHARS / (alias.length + 2));
     expect(state.outcome.answerText).toBe(`[${alias}]`.repeat(whole));
+    expect(importDeltas(harness)[0].droppedEvidence).toBe(0);
+    expect(importDeltas(harness)[0]).not.toHaveProperty("droppedLabels");
+  });
+
+  it("U1: stores the number of dropped candidates and only the first twenty of their ids, cut to 200 characters", async () => {
+    const harness = importHarness();
+    const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
+    const foreign = Array.from({ length: 25 }, (_, index) =>
+      childEvidence(
+        index === 0
+          ? "https://other.org/page?token=SECRET#part"
+          : index === 1
+            ? "n?a=b#c"
+            : index === 2
+              ? "https://other.org/doc#frag?x=1"
+              : index === 3
+                ? "http://x/y?k=1"
+                : index === 4
+                  ? "url:ftp://x/a#f"
+                  : `${String(index).padStart(2, "0")}${"d".repeat(250)}`,
+        {
+          source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
+        },
+      ),
+    );
+    harness.execution.finish(0, result("[e1]", [childEvidence("e1"), ...foreign]));
+    await settle();
+
+    await delegator.getResult(sessionId, runId);
+
+    const [stored] = importDeltas(harness);
+    expect(stored.droppedEvidence).toBe(25);
+    expect(stored.droppedLabels).toEqual([
+      "https://other.org/page",
+      "n?a=b#c",
+      "https://other.org/doc",
+      "http://x/y",
+      "url:ftp://x/a",
+      ...Array.from(
+        { length: 15 },
+        (_, index) => `${String(index + 5).padStart(2, "0")}${"d".repeat(198)}`,
+      ),
+    ]);
   });
 
   it("U1: drops web sources beyond the parent's remaining capacity at prepare", async () => {

@@ -4,16 +4,40 @@ import {
   groupToolCalls,
   isEmptySearchResult,
   isNoteworthyRound,
-  summaryMetrics,
   toolCallSummary,
-  webSourceSelectionHtml,
-  webSourceSelectionsHtml,
 } from "@apps/obsidian/ui/diagnostics/report/format";
+import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
+import {
+  MAX_DIAGNOSTIC_ENTRIES,
+  MAX_DIAGNOSTIC_RUNS_PER_WORK,
+  MAX_DIAGNOSTIC_WORKS,
+} from "@core/research/deepResearch";
+import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
 import {
   buildReasoningSection,
   buildRequestSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
+import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
+import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
+import {
+  webSourceSelectionNode,
+  webSourceSelectionsNode,
+} from "@apps/obsidian/ui/diagnostics/view/webSources";
+import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import {
+  MAX_TRACE_RUNS,
+  MAX_TRACE_SESSIONS,
+  MAX_TRACE_STEPS,
+  MAX_TRACE_DROPPED_LABELS,
+  MAX_TRACE_TOOL_COUNTS,
+  TRACE_DROPPED_LABEL_CHARS,
+  TRACE_ARGS_CHARS,
+  TRACE_LABEL_CHARS,
+} from "@core/diagnosticsTrace";
+import { minimalDiagnostics } from "../support/diagnosticReport";
 import {
   ContextDiagnostics,
   ToolCallDiagnostic,
@@ -94,6 +118,323 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
   });
 });
 
+describe("report run data", () => {
+  const usage = { inputTokens: 12, outputTokens: 3, requests: 2, limitedRequests: 1 };
+
+  it("builds a schema 5 report that prints its version and copies the run usage only when all four counts are valid", () => {
+    const report = buildDiagnosticReportV3(minimalDiagnostics({ usage }));
+
+    expect(report.schemaVersion).toBe(5);
+    expect(report.usage).toEqual(usage);
+    expect(emitHtml([headerNode(report)])).toContain("· v5");
+    const metrics = headerMetrics(report);
+    expect(metrics.find((metric) => metric.label === "Total tokens")?.value).toBe("12 / 3");
+    expect(metrics.map((metric) => metric.label)).not.toContain("Cached input tokens");
+    for (const broken of [
+      undefined,
+      { ...usage, requests: -1 },
+      { ...usage, limitedRequests: "1" },
+      { ...usage, inputTokens: Number.NaN },
+      "12",
+    ]) {
+      const diagnostics = minimalDiagnostics({ usage: broken as never });
+      expect(buildDiagnosticReportV3(diagnostics).usage).toBeNull();
+    }
+  });
+
+  it("keeps stage, dependency and run fields of the right type, drops the others and reads every list as records only", () => {
+    const research = {
+      tokensByStage: [
+        {
+          stage: "a",
+          inputTokens: 1,
+          outputTokens: 1,
+          requests: 2,
+          limitedRequests: 0,
+          startedAt: "t0",
+          endedAt: "t1",
+        },
+        {
+          stage: "b",
+          inputTokens: 1,
+          outputTokens: 1,
+          requests: "2",
+          limitedRequests: -1,
+          startedAt: 5,
+          endedAt: null,
+        },
+        null,
+      ],
+      plan: {
+        branches: [
+          { branchId: "b1", dependsOn: ["x"] },
+          { branchId: "b2", dependsOn: "x" },
+          { branchId: "b3", dependsOn: ["x", 1] },
+        ],
+      },
+      works: [
+        {
+          unreadSources: 2,
+          runs: [
+            {
+              attempt: 1,
+              startedAt: "t",
+              endedAt: "u",
+              sessionId: "s",
+              runId: "r",
+              fetches: 0,
+              sources: 5,
+            },
+          ],
+        },
+        {
+          unreadSources: "x",
+          runs: [
+            {
+              attempt: 2,
+              startedAt: 3,
+              endedAt: {},
+              sessionId: 4,
+              runId: ["r"],
+              fetches: "3",
+              sources: -1,
+            },
+          ],
+        },
+        { unreadSources: -1, runs: null },
+      ],
+    };
+
+    const report = buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: research as never }));
+
+    expect(report.deepResearch).toEqual({
+      ...research,
+      tokensByStage: [research.tokensByStage[0], { stage: "b", inputTokens: 1, outputTokens: 1 }],
+      hypotheses: [],
+      cycleDecisions: [],
+      plan: {
+        branches: [{ branchId: "b1", dependsOn: ["x"] }, { branchId: "b2" }, { branchId: "b3" }],
+      },
+      works: [research.works[0], { runs: [{ attempt: 2 }] }, { runs: [] }],
+    });
+  });
+});
+
+describe("report run data bounds", () => {
+  const entries = (count: number, make: (index: number) => object) =>
+    Array.from({ length: count }, (_, index) => make(index));
+  const bounded = (extra: number) => {
+    const research = {
+      works: entries(MAX_DIAGNOSTIC_WORKS + extra, (index) => ({
+        workId: `w${index}`,
+        runs: entries(MAX_DIAGNOSTIC_RUNS_PER_WORK + extra, (run) => ({ attempt: run + 1 })),
+      })),
+      plan: {
+        branches: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ branchId: `${index}` })),
+      },
+      tokensByStage: entries(MAX_STAGE_ENTRIES + extra, (index) => ({ stage: `${index}` })),
+      hypotheses: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({
+        hypothesisId: `${index}`,
+      })),
+      cycleDecisions: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ ordinal: index })),
+    };
+    const saved = buildDiagnosticReportV3(
+      minimalDiagnostics({ deepResearch: research as never }),
+    ).deepResearch;
+    return {
+      lengths: [
+        saved?.works.length,
+        saved?.plan?.branches.length,
+        saved?.tokensByStage?.length,
+        saved?.hypotheses.length,
+        saved?.cycleDecisions.length,
+      ],
+      firstWorkRuns: saved?.works[0].runs.map((run) => run.attempt),
+    };
+  };
+
+  it("keeps exactly as many entries per list as the writer saves, the latest attempts of a work, and cuts the surplus", () => {
+    const caps = [
+      MAX_DIAGNOSTIC_WORKS,
+      MAX_DIAGNOSTIC_ENTRIES,
+      MAX_STAGE_ENTRIES,
+      MAX_DIAGNOSTIC_ENTRIES,
+      MAX_DIAGNOSTIC_ENTRIES,
+    ];
+
+    expect(bounded(0).lengths).toEqual(caps);
+    expect(bounded(0).firstWorkRuns).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(bounded(1).lengths).toEqual(caps);
+    expect(bounded(1).firstWorkRuns).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe("report quality data", () => {
+  const counts = { sourcesFound: 9, sourcesCited: 4, documentsOpened: 3, removedCitations: 1 };
+  const verification = { supported: 5, conflicted: 0, unsupported: 1, unresolved: 2 };
+  const quality = (value: unknown) =>
+    buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: { quality: value } as never }))
+      .deepResearch?.quality;
+
+  it("keeps each quality group only when it is an object of valid counts and bounds the uncited branch list", () => {
+    const long = "x".repeat(500);
+    const uncited = Array.from({ length: 12 }, (_, index) => ({
+      branchId: index === 0 ? long : `b${index}`,
+      title: index === 0 ? long : `T${index}`,
+    }));
+
+    expect(
+      quality({
+        report: { ...counts, uncitedBranches: [...uncited, null, { branchId: 3 }] },
+        verification: { ...verification, uncoveredObjectives: 2, coveredObjectives: 4 },
+      }),
+    ).toEqual({
+      report: {
+        ...counts,
+        uncitedBranches: [
+          { branchId: `${"x".repeat(199)}…`, title: `${"x".repeat(199)}…` },
+          ...uncited.slice(1, 10),
+        ],
+      },
+      verification: { ...verification, uncoveredObjectives: 2, coveredObjectives: 4 },
+    });
+    expect(
+      quality({
+        report: { ...counts, sourcesCited: -1 },
+        verification: { ...verification, uncoveredObjectives: 0, coveredObjectives: "4" },
+      }),
+    ).toEqual({
+      report: null,
+      verification: { ...verification, uncoveredObjectives: 0 },
+    });
+    expect(quality({ report: [], verification: "x" })).toEqual({
+      report: null,
+      verification: null,
+    });
+    expect(quality("x")).toBeUndefined();
+    expect(quality(undefined)).toBeUndefined();
+  });
+});
+
+describe("report sub-agent traces", () => {
+  it("defaults to no traces and keeps only the well-typed saved entries and fields", () => {
+    const build = (value: unknown) =>
+      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
+    const run = {
+      runId: "r1",
+      attempt: 1,
+      status: "completed",
+      startedAt: "2026-10-26T10:00:00.000Z",
+      completedAt: "not a time",
+      usage: {
+        requestCount: 1,
+        modelRounds: 1,
+        toolCalls: 1,
+        durationMs: 5,
+        inputTokens: "9",
+        toolCounts: { search_web: 2, broken: "x" },
+      },
+      droppedEvidence: -4,
+      droppedLabels: [3, "kept"],
+      steps: [
+        { kind: "tool", name: "x", label: 5, round: -1, status: "bogus" },
+        { kind: "other" },
+        null,
+      ],
+    };
+
+    const long = "x".repeat(500);
+    const heavy = {
+      sessionId: "s12",
+      description: long,
+      runs: Array.from({ length: MAX_TRACE_RUNS + 1 }, (_, index) => ({
+        runId: `r${index}`,
+        usage: {
+          toolCounts: Object.fromEntries(
+            Array.from({ length: MAX_TRACE_TOOL_COUNTS + 1 }, (__, key) => [`t${key}`, key]),
+          ),
+        },
+        droppedEvidence: 7,
+        droppedLabels: Array.from({ length: MAX_TRACE_DROPPED_LABELS + 1 }, () => long),
+        steps: Array.from({ length: MAX_TRACE_STEPS + 1 }, (__, step) => ({
+          kind: "tool",
+          name: long,
+          label: long,
+          argsSummary: long,
+          message: long,
+          failureCode: long,
+          round: step,
+        })),
+      })),
+    };
+    const light = Array.from({ length: MAX_TRACE_SESSIONS }, (_, index) => ({
+      sessionId: `s${index}`,
+    }));
+
+    const bounded = build([...light, heavy]);
+
+    expect(bounded.map((trace) => trace.sessionId)).toEqual([
+      ...light.slice(1).map((entry) => entry.sessionId),
+      "s12",
+    ]);
+    const kept = bounded.at(-1)!;
+    expect(kept.description).toHaveLength(200);
+    expect(kept.runs.map((run) => run.runId)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6"]);
+    expect(Object.keys(kept.runs[0].usage.toolCounts ?? {})).toHaveLength(MAX_TRACE_TOOL_COUNTS);
+    expect(kept.runs[0].droppedEvidence).toBe(7);
+    expect(kept.runs[0].droppedLabels).toEqual(
+      Array(MAX_TRACE_DROPPED_LABELS).fill("x".repeat(TRACE_DROPPED_LABEL_CHARS)),
+    );
+    const steps = kept.runs[0].steps;
+    expect(steps.map((step) => step.round)).toEqual(
+      Array.from({ length: MAX_TRACE_STEPS }, (_, index) => index),
+    );
+    expect([steps[0].name, steps[0].label, steps[0].argsSummary]).toEqual([
+      "x".repeat(TRACE_LABEL_CHARS),
+      "x".repeat(TRACE_LABEL_CHARS),
+      "x".repeat(TRACE_ARGS_CHARS),
+    ]);
+    expect([steps[0].message?.length, steps[0].failureCode?.length]).toEqual([200, 80]);
+    expect(build(undefined)).toEqual([]);
+    expect(build({ sessionId: "s1" })).toEqual([]);
+    expect(
+      build([
+        { sessionId: 4 },
+        null,
+        { sessionId: "s1", omittedRuns: 3, runs: [{ runId: 3 }, null, run] },
+      ]),
+    ).toEqual([
+      {
+        sessionId: "s1",
+        description: "",
+        status: "",
+        omittedRuns: 3,
+        runs: [
+          {
+            runId: "r1",
+            attempt: 1,
+            status: "completed",
+            startedAt: "2026-10-26T10:00:00.000Z",
+            completedAt: null,
+            usage: {
+              requestCount: 1,
+              modelRounds: 1,
+              toolCalls: 1,
+              toolCounts: { search_web: 2 },
+              durationMs: 5,
+            },
+            terminalReason: null,
+            evidenceCount: 0,
+            droppedLabels: ["kept"],
+            steps: [{ kind: "tool", name: "x" }],
+            omittedSteps: 0,
+          },
+        ],
+      },
+    ]);
+  });
+});
+
 describe("diagnostic report format helpers", () => {
   it("detects an empty keyword search result", () => {
     const empty = call({
@@ -138,22 +479,123 @@ describe("diagnostic report format helpers", () => {
   });
 
   it("shows the cached share of input tokens whenever any input was sent", () => {
-    const report = (inputTokens: number, cachedInputTokens: number) =>
-      ({
-        reasoning: {
-          thinkingLoop: null,
-          tokens: { inputTokens, outputTokens: 10, reasoningTokens: 0, cachedInputTokens },
-        },
-        stats: { durationMs: 0 },
-        preflight: { context: { budget: { usedTokens: 0 } } },
-      }) as unknown as DiagnosticReportV3;
-    const cachedRow = (metrics: ReturnType<typeof summaryMetrics>) =>
-      metrics.find((metric) => metric.label === "Cached input tokens");
+    const metrics = (inputTokens: number, cachedInputTokens: number) =>
+      headerMetrics(
+        metricsReport({
+          reasoning: {
+            thinkingLoop: { totalRounds: 1, totalCalls: 2, duplicateCalls: 0, budgets: null },
+            tokens: { inputTokens, outputTokens: 10, reasoningTokens: 5, cachedInputTokens },
+          },
+          stats: { durationMs: 2_000 },
+          findings: { findings: [{ severity: "error", code: "e", affectedSection: "model" }] },
+        }),
+      );
+    const cachedRow = (inputTokens: number, cachedInputTokens: number) =>
+      metrics(inputTokens, cachedInputTokens).find(
+        (metric) => metric.label === "Cached input tokens",
+      );
 
-    expect(cachedRow(summaryMetrics(report(200, 50)))?.value).toBe("50 (25%)");
-    expect(cachedRow(summaryMetrics(report(0, 0)))).toBeUndefined();
+    expect(cachedRow(200, 50)?.value).toBe("50 (25%)");
+    expect(cachedRow(0, 0)).toBeUndefined();
+    expect(metrics(200, 50).find((metric) => metric.label === "Total tokens")?.value).toBe(
+      "200 / 10 / 5",
+    );
+    expect(metrics(200, 50).map((metric) => metric.label)).toEqual([
+      "Duration",
+      "Total tokens",
+      "Errors",
+      "Cached input tokens",
+      "Rounds",
+      "Tool calls",
+    ]);
+  });
+
+  it("shows context tokens only when a retrieval context was used", () => {
+    const contextRow = (usedTokens: number) =>
+      headerMetrics(metricsReport({ preflight: { context: { budget: { usedTokens } } } })).find(
+        (metric) => metric.label === "Context tokens",
+      );
+
+    expect(contextRow(0)).toBeUndefined();
+    expect(contextRow(1_500)?.value).toBe("1.5k");
+  });
+
+  it("counts branches, distinct sub-agent sessions and searches of a Deep Research run", () => {
+    const work = (workId: string, state: string, runner: string, searches: number | null) => ({
+      workId,
+      kind: "gather",
+      state,
+      runner,
+      runs: [{ searches }, { searches: 2 }],
+    });
+    const metrics = headerMetrics(
+      metricsReport({
+        stats: { durationMs: 1_500 },
+        deepResearch: {
+          works: [
+            work("a", "completed", "sub-agent s1", 1),
+            work("b", "completed", "sub-agent s1", null),
+            work("c", "failed", "sub-agent unknown", 4),
+            {
+              ...work("d", "completed", "main", 0),
+              kind: "test",
+              findingChars: 5,
+              citationTokens: 0,
+            },
+          ],
+          tokensByStage: [{ stage: "gather", inputTokens: 2_000, outputTokens: 500 }],
+        },
+      }),
+    );
+    const value = (label: string) => metrics.find((metric) => metric.label === label)?.value;
+
+    expect(value("Branches")).toBe("2 / 3");
+    expect(value("Sessions")).toBe("1");
+    expect(value("Searches")).toBe("13");
+    expect(value("Total tokens")).toBe("2.0k / 500");
+    expect(value("Cached input tokens")).toBeUndefined();
+    expect(value("Errors")).toBe("1");
+    expect(value("Warnings")).toBe("1");
+    expect(value("Duration")).toBe("1.5 s");
+    expect(metrics.map((metric) => metric.label)).toEqual([
+      "Duration",
+      "Total tokens",
+      "Errors",
+      "Warnings",
+      "Branches",
+      "Sessions",
+      "Searches",
+    ]);
+
+    const partial = headerMetrics(
+      metricsReport({
+        deepResearch: {
+          works: [
+            { kind: "gather", state: "completed", runner: "main" },
+            { kind: "gather", state: "completed", runner: "main", runs: [{}] },
+          ],
+        },
+      }),
+    );
+    expect(partial.map((metric) => metric.label)).toEqual(["Branches"]);
   });
 });
+
+function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
+  return {
+    reasoning: {
+      thinkingLoop: null,
+      tokens: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 },
+    },
+    stats: { durationMs: 0 },
+    preflight: { context: { budget: { usedTokens: 0 } } },
+    ...overrides,
+  } as unknown as DiagnosticReportV3;
+}
+
+function markup(node: ReportNode | null): string {
+  return node ? emitHtml([node]) : "";
+}
 
 describe("web source selection rendering", () => {
   const selection = {
@@ -197,7 +639,7 @@ describe("web source selection rendering", () => {
   } satisfies WebSourceSelectionDiagnostics;
 
   it("renders limits, deadline state, intent and every source outcome", () => {
-    const html = webSourceSelectionHtml(selection);
+    const html = markup(webSourceSelectionNode(selection));
 
     expect(html).toContain("Web source selection");
     expect(html).toContain("thinking");
@@ -221,17 +663,21 @@ describe("web source selection rendering", () => {
   });
 
   it("renders nothing when the run carries no source selection", () => {
-    expect(webSourceSelectionHtml(undefined)).toBe("");
-    expect(webSourceSelectionHtml(null)).toBe("");
+    expect(webSourceSelectionNode(undefined)).toBeNull();
+    expect(webSourceSelectionNode(null)).toBeNull();
   });
 
   it("renders one block per Thinking search, labelled with its query", () => {
-    const html = webSourceSelectionsHtml([
-      { ...selection, query: "recent AI news" },
-      { ...selection, query: "arxiv retrieval augmentation", intent: "academic" },
-    ]);
+    const html = markup(
+      webSourceSelectionsNode([
+        { ...selection, query: "recent AI news" },
+        { ...selection, query: "arxiv retrieval augmentation", intent: "academic" },
+      ]),
+    );
 
-    expect(html.match(/Web source selection/g)).toHaveLength(2);
+    expect(html).toContain("Web search 1 of 2");
+    expect(html).toContain("Web search 2 of 2");
+    expect(html).toContain('<span class="dr-panel-suffix">recent AI news</span>');
     expect(html).toContain("recent AI news");
     expect(html).toContain("arxiv retrieval augmentation");
     expect(html.indexOf("recent AI news")).toBeLessThan(
@@ -240,17 +686,48 @@ describe("web source selection rendering", () => {
   });
 
   it("notes how many Thinking searches were left untraced", () => {
-    const html = webSourceSelectionsHtml([{ ...selection, query: "q" }], 4);
+    const html = markup(webSourceSelectionsNode([{ ...selection, query: "q" }], 4));
     expect(html).toContain("1 of 5 searches traced");
-    expect(webSourceSelectionsHtml([{ ...selection, query: "q" }])).not.toContain(
+    expect(markup(webSourceSelectionsNode([{ ...selection, query: "q" }]))).not.toContain(
       "searches traced",
     );
   });
 
   it("renders nothing for an empty or missing Thinking selection list", () => {
-    expect(webSourceSelectionsHtml([])).toBe("");
-    expect(webSourceSelectionsHtml(undefined)).toBe("");
-    expect(webSourceSelectionsHtml(null)).toBe("");
+    expect(webSourceSelectionsNode([])).toBeNull();
+    expect(webSourceSelectionsNode(undefined)).toBeNull();
+    expect(webSourceSelectionsNode(null)).toBeNull();
+    expect(webSourceSelectionsNode("x" as never)).toBeNull();
+  });
+
+  it("draws at most the traced number of searches and sources the writer saves and counts the rest as untraced", () => {
+    const withSources = (count: number) => ({
+      ...selection,
+      sources: Array.from({ length: count }, (_, index) => ({
+        ...selection.sources[0],
+        sourceId: `src-${index}`,
+        queryOrder: index,
+      })),
+    });
+    const rowsOf = (node: ReportNode | null) => markup(node).match(/<tr>/g)?.length;
+    const searches = (count: number) =>
+      markup(webSourceSelectionsNode(Array.from({ length: count }, () => withSources(1))));
+
+    expect(rowsOf(webSourceSelectionNode(withSources(MAX_TRACED_WEB_SOURCES)))).toBe(
+      MAX_TRACED_WEB_SOURCES + 1,
+    );
+    expect(rowsOf(webSourceSelectionNode(withSources(MAX_TRACED_WEB_SOURCES + 1)))).toBe(
+      MAX_TRACED_WEB_SOURCES + 1,
+    );
+    expect(searches(MAX_TRACED_WEB_SEARCHES).match(/Web search \d+ of/g)).toHaveLength(
+      MAX_TRACED_WEB_SEARCHES,
+    );
+    expect(searches(MAX_TRACED_WEB_SEARCHES)).not.toContain("searches traced");
+    const surplus = searches(MAX_TRACED_WEB_SEARCHES + 1);
+    expect(surplus.match(/Web search \d+ of/g)).toHaveLength(MAX_TRACED_WEB_SEARCHES);
+    expect(surplus).toContain(
+      `${MAX_TRACED_WEB_SEARCHES} of ${MAX_TRACED_WEB_SEARCHES + 1} searches traced`,
+    );
   });
 
   it("carries Thinking selections into the request section", () => {
@@ -272,5 +749,24 @@ describe("web source selection rendering", () => {
     } as unknown as ContextDiagnostics);
     expect(without.webSourceSelection).toBeNull();
     expect(buildRequestSection({} as ContextDiagnostics).webSourceSelection).toBeNull();
+  });
+});
+
+describe("header token metrics with child requests", () => {
+  it("shows the run total of input and output tokens and marks reasoning and cached figures as the main loop's", () => {
+    const report = {
+      reasoning: {
+        tokens: { inputTokens: 100, outputTokens: 10, reasoningTokens: 7, cachedInputTokens: 50 },
+      },
+      usage: { inputTokens: 400, outputTokens: 40 },
+    } as unknown as DiagnosticReportV3;
+
+    const metrics = headerMetrics(report);
+
+    expect(metrics).toEqual([
+      { label: "Total tokens", value: "400 / 40" },
+      { label: "Reasoning tokens (main loop)", value: "7" },
+      { label: "Cached input tokens (main loop)", value: "50 (50%)" },
+    ]);
   });
 });

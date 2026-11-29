@@ -145,7 +145,7 @@ function publicRun(run: SubAgentRunSummary, redact: (text: string) => string): S
   };
 }
 
-function ownRecords(state: SubAgentStateSnapshot | null): readonly SubAgentSessionRecord[] {
+export function ownRecords(state: SubAgentStateSnapshot | null): readonly SubAgentSessionRecord[] {
   if (!state) return [];
   return state.records.filter((record) => record.session.chatSessionId === state.chatId);
 }
