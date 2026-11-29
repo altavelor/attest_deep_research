@@ -98,7 +98,7 @@ export class ResearchDiscoveryService {
       .filter((execution) => execution.finding)
       .map((execution) => {
         const number = enabled.findIndex((branch) => branch.branchId === execution.branchId) + 1;
-        const unread = execution.finding!.unreadSources ?? [];
+        const unread = (execution.finding!.unreadSources ?? []).filter((url) => /^\S+$/u.test(url));
         return [
           `<finding${number > 0 ? ` branch="${number}"` : ""}>`,
           escapePromptText(execution.finding!.text.slice(0, MAX_FINDING_CHARS)),
