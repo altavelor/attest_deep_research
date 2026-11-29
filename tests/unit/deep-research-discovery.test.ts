@@ -441,7 +441,7 @@ describe("deep research discovery rules", () => {
           hypothesisId: "h-a",
           claim: "Checked claim",
           status: "supported" as const,
-          observationIds: ["o-1"],
+          observationIds: ["o-1", "o-3"],
         },
         {
           ...hypothesis,
@@ -462,6 +462,7 @@ describe("deep research discovery rules", () => {
       observations: [
         observation("o-1", "supports"),
         { ...observation("o-2", "supports"), producer: "user" as const, quote: "Own result" },
+        { ...observation("o-3", "supports"), producer: "user" as const, quote: "Agreeing log" },
       ],
       cycles: [],
       notes: [],
@@ -473,6 +474,7 @@ describe("deep research discovery rules", () => {
       {
         claim: "Checked claim",
         quotes: ["Tides follow the moon closely."],
+        userReports: ["Agreeing log"],
         citationTokens: ["e1"],
       },
     ]);
