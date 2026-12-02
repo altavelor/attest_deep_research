@@ -2,10 +2,12 @@ import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
   contestedPoints,
+  verifiedClaims,
   formatWithoutModel,
   label,
   type BranchExecution,
   type ContestedPoint,
+  type VerifiedClaim,
   type ResearchDiscovery,
   type ResearchLabels,
   type ResearchPlan,
@@ -84,6 +86,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
       plan,
       findings,
       contested: resolvedContested(input),
+      verified: resolvedVerified(input),
       omissions: input.discovery?.omissions ?? [],
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
@@ -131,6 +134,19 @@ function resolvedContested(input: ReportWritingInput): ContestedPoint[] {
   return points.map((point) => ({
     ...point,
     citationTokens: point.citationTokens.filter((token) => known.has(token)),
+  }));
+}
+
+function resolvedVerified(input: ReportWritingInput): VerifiedClaim[] {
+  const claims = verifiedClaims(input.discovery);
+  const known = new Set(
+    (input.resolveEvidence?.(claims.flatMap((claim) => claim.citationTokens)) ?? []).map(
+      (chunk) => chunk.id,
+    ),
+  );
+  return claims.map((claim) => ({
+    ...claim,
+    citationTokens: claim.citationTokens.filter((token) => known.has(token)),
   }));
 }
 

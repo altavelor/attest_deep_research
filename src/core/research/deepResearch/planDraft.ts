@@ -25,11 +25,11 @@ export function planGenerationPrompt(maxBranches: number): string {
     "You plan a multi-branch research task. Reply with one JSON object only, no prose.",
     'Shape: {"objectives": string[], "reportOutline": string[], "knownOmissions": string[],',
     '"branches": [{"title": string, "task": string, "expectedOutput": string,',
-    '"priority": "required" | "optional", "objectives": number[], "dependsOn": number[],',
+    '"priority": "required" | "optional", "objectives": number[],',
     '"sourceScope": "indexOnly" | "webOnly" | "indexAndWeb"}]}.',
-    "Objective and dependency numbers are 1-based positions in their lists.",
+    "Objective numbers are 1-based positions in the objectives list.",
     `Use between 1 and ${maxBranches} branches; tasks must be self-contained instructions.`,
-    "A branch runs alone and sees no other branch: a task never refers to the results of another branch, and dependsOn only orders the runs.",
+    "Branches run in parallel and each sees no other branch: a task never refers to the results of another branch.",
     RESEARCH_LANGUAGE_RULE,
   ].join("\n");
 }
@@ -63,7 +63,7 @@ export function parsePlanDraft(
         positions(value.objectives, rawObjectives.length).map((at) => rawObjectives[at]!),
       ),
       sourceScope: clampScope(value.sourceScope, context.chatScope),
-      dependsOn: positions(value.dependsOn, branchValues.length).map((at) => `branch-${at + 1}`),
+      dependsOn: [],
     });
   }
   const plan: ResearchPlan = {

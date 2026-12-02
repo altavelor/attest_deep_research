@@ -159,10 +159,13 @@ describe("deep research branches as child sessions", () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const plan = researchPlan(
-      [researchBranch(1), researchBranch(2), researchBranch(3, { dependsOn: ["branch-1"] })],
+      [researchBranch(1), researchBranch(2), researchBranch(3)],
       "balanced",
     );
-    const state = gatheringResearch({ ...plan, limits: { ...plan.limits, evidenceItemsTotal: 1 } });
+    const state = gatheringResearch({
+      ...plan,
+      limits: { ...plan.limits, evidenceItemsTotal: 1, childSessions: 2 },
+    });
     const rounds = new BranchModelRounds();
     rounds.hang.add("aspect 2");
     rounds.tool = "read_note";
@@ -181,6 +184,29 @@ describe("deep research branches as child sessions", () => {
     expect(rounds.startedRounds).toBeGreaterThan(startedAtClosure);
     expect(final.executions.map((entry) => entry.attempts)).toEqual([1, 1, 0]);
     expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2"]);
+  });
+
+  it("holds a branch of a stored plan back until the one it depends on completes", async () => {
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const plan = researchPlan(
+      [researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })],
+      "balanced",
+    );
+    const state = gatheringResearch(plan);
+    const rounds = new BranchModelRounds();
+    rounds.hang.add("aspect 1");
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const run = researchRun(request, state, rounds, undefined, { toolCapabilities: PARALLEL });
+
+    await eventually(() => expect(rounds.startedRounds).toBeGreaterThan(0));
+    await settle();
+    expect(run.port.commits.at(-1)!.executions[1]!.attempts).toBe(0);
+    rounds.releaseHangs();
+    await run.events;
+
+    const final = run.port.commits.find((entry) => entry.phase === "synthesizing")!;
+    expect(final.executions.map((entry) => entry.state)).toEqual(["completed", "completed"]);
   });
 
   it("never runs two model rounds at once on a provider without parallel requests", async () => {

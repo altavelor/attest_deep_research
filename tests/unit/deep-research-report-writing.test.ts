@@ -98,15 +98,16 @@ describe("deep research report writing", () => {
     const request = String(model.requests[0]!.messages.at(-1)!.content);
     expect(request).toContain("The moon causes tides [t1].");
     expect(request).toContain(
-      '<contested outcome="the first position held in the source check">\n<position>Wind lifts waves.</position>\n<other-position>Only the moon lifts waves.</other-position>\n<quote>Wind builds waves.</quote>\n<user-report>My tide log agrees.</user-report>\n[t2]',
+      "Verified claims:\n<verified>\n<claim>Wind lifts waves.</claim>\n<quote>Wind builds waves.</quote>\n<user-report>My tide log agrees.</user-report>\n[t2]\n</verified>",
     );
+    expect(request).not.toContain("<contested");
     expect(request).toContain("<omission>The wind test was skipped.</omission>");
     expect(written.synthesized).toBe(true);
     expect(written.markdown).toContain("wind lifts waves [t2].");
     expect(written.markdown).toContain("Stop reason: Stop.");
   });
 
-  it("removes the citation tokens of contested points that no registry lookup resolves", async () => {
+  it("removes the citation tokens of contested points and verified claims that no registry lookup resolves", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
@@ -138,6 +139,18 @@ describe("deep research report writing", () => {
             status: "supported",
             observationIds: ["o-1"],
           },
+          {
+            hypothesisId: "h-2",
+            revision: 1,
+            previousRevision: null,
+            branchId: execution.branchId,
+            claim: "C",
+            alternative: "D",
+            prediction: "p",
+            disconfirmation: "d",
+            status: "inconclusive",
+            observationIds: ["o-2"],
+          },
         ],
         tests: [],
         observations: [
@@ -147,6 +160,17 @@ describe("deep research report writing", () => {
             producer: "source",
             citationTokens: ["source-2:revision-2"],
             verdict: "supports",
+            quote: null,
+            limitations: [],
+            observedAt: null,
+            receivedAt: "2026-11-25T00:00:00.000Z",
+          },
+          {
+            observationId: "o-2",
+            testId: "t-2",
+            producer: "source",
+            citationTokens: ["source-2:revision-2"],
+            verdict: "inconclusive",
             quote: null,
             limitations: [],
             observedAt: null,
@@ -230,9 +254,17 @@ describe("deep research report writing", () => {
       quotes: [],
       userReports: [],
     };
-    const request = async (contested: (typeof point)[]) => {
-      const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
-      await new ReportSynthesisService({
+    const checked = {
+      claim: "Checked claim",
+      quotes: ["Exact words"],
+      userReports: [],
+      citationTokens: ["source-1:revision-1"],
+    };
+    const request = async (contested: (typeof point)[], verified: (typeof checked)[] = []) => {
+      const model = new FakeChatModel([
+        [{ content: "Report [source-1:revision-1].", isComplete: true }],
+      ]);
+      const written = await new ReportSynthesisService({
         chatModel: model,
         model: "m",
         chatOptions: {},
@@ -241,14 +273,29 @@ describe("deep research report writing", () => {
         plan,
         findings: [],
         contested,
+        verified,
         omissions: [],
         now: new Date("2026-11-25T00:00:00.000Z"),
       });
-      return String(model.requests[0]!.messages.at(-1)!.content);
+      return {
+        text: String(model.requests[0]!.messages.at(-1)!.content),
+        system: String(model.requests[0]!.messages[0]!.content),
+        markdown: written.markdown,
+      };
     };
 
-    expect(await request([])).toContain("Contested points: none; no source check ran.");
-    const listed = await request([point]);
+    const none = await request([]);
+    expect(none.text).toContain("Contested points: none; no source check ran.");
+    expect(none.markdown).toBe("Report .");
+    const verifiedOnly = (await request([], [checked])).text;
+    expect(verifiedOnly).toContain(
+      "Verified claims:\n<verified>\n<claim>Checked claim</claim>\n<quote>Exact words</quote>\n[source-1:revision-1]\n</verified>",
+    );
+    expect(verifiedOnly).toContain("Contested points: none.");
+    expect(none.system).toContain("Verified claims were checked against the sources and held");
+    expect(verifiedOnly).not.toContain("no source check ran");
+    expect((await request([], [checked])).markdown).toBe("Report [source-1:revision-1].");
+    const listed = (await request([point])).text;
     expect(listed).toContain("<position>The moon causes tides</position>");
     expect(listed).not.toContain("no source check ran");
   });

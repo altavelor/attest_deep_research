@@ -13,18 +13,26 @@ export interface ContestedPoint {
   citationTokens: string[];
 }
 
+export interface VerifiedClaim {
+  claim: string;
+  quotes: string[];
+  userReports: string[];
+  citationTokens: string[];
+}
+
 const MAX_CONTESTED_POINTS = 12;
 const MAX_CONTESTED_QUOTES = 2;
 const MAX_CONTESTED_QUOTE_CHARS = 400;
 
 /**
- * Lists the points the sources disagree on: each current hypothesis with its alternative, its
- * status after the source checks, the quotes and citation tokens of its source observations, and
- * the results the user reported for it.
+ * Lists the points the sources disagree on: each current hypothesis that no source check
+ * supported, with its alternative, its status after the checks, the quotes and citation tokens of
+ * its source observations, and the results the user reported for it.
  */
 export function contestedPoints(discovery: ResearchDiscovery | null): ContestedPoint[] {
   if (!discovery) return [];
   return currentHypotheses(discovery.hypotheses)
+    .filter((hypothesis) => !isVerified(discovery, hypothesis))
     .slice(0, MAX_CONTESTED_POINTS)
     .map((hypothesis) => {
       const sources = sourceObservations(discovery, hypothesis);
@@ -36,14 +44,33 @@ export function contestedPoints(discovery: ResearchDiscovery | null): ContestedP
           .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
           .slice(0, MAX_CONTESTED_QUOTES)
           .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
-        userReports: discovery.observations
-          .filter(
-            (entry) =>
-              entry.producer === "user" && hypothesis.observationIds.includes(entry.observationId),
-          )
+        userReports: userReportsOf(discovery, hypothesis),
+        citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
+          0,
+          MAX_CLAIM_TOKENS,
+        ),
+      };
+    });
+}
+
+/**
+ * Lists the claims a source check supported with a quote from the sources: the claim, the quotes
+ * and the citation tokens of its source observations. They are checked statements, not disputes.
+ */
+export function verifiedClaims(discovery: ResearchDiscovery | null): VerifiedClaim[] {
+  if (!discovery) return [];
+  return currentHypotheses(discovery.hypotheses)
+    .filter((hypothesis) => isVerified(discovery, hypothesis))
+    .slice(0, MAX_CONTESTED_POINTS)
+    .map((hypothesis) => {
+      const sources = sourceObservations(discovery, hypothesis);
+      return {
+        claim: hypothesis.claim,
+        quotes: sources
           .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
           .slice(0, MAX_CONTESTED_QUOTES)
           .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
+        userReports: userReportsOf(discovery, hypothesis),
         citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
           0,
           MAX_CLAIM_TOKENS,
@@ -144,6 +171,21 @@ function skippedTest(discovery: ResearchDiscovery, hypothesis: ResearchHypothesi
         test.hypothesisRevision === hypothesis.revision,
     )
   );
+}
+
+function userReportsOf(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): string[] {
+  return discovery.observations
+    .filter(
+      (entry) =>
+        entry.producer === "user" && hypothesis.observationIds.includes(entry.observationId),
+    )
+    .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
+    .slice(0, MAX_CONTESTED_QUOTES)
+    .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS));
+}
+
+function isVerified(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): boolean {
+  return hypothesis.status === "supported" && sourceObservations(discovery, hypothesis).length > 0;
 }
 
 function sourceObservations(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis) {
