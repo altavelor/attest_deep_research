@@ -73,6 +73,9 @@ export const chat: EnChatMessages = {
   "chat.composer.submit.ask": "اسأل",
   "chat.composer.submit.stop": "أوقف الإجابة الحالية",
 
+  "chat.setup.description": "اضبط نموذج محادثة لبدء استخدام Attest.",
+  "chat.setup.open": "فتح معالج الإعداد",
+
   "chat.status.noChatModel": "أنشئ واختر ملف نموذج محادثة في إعدادات Attest.",
   "chat.status.noIndex": "أنشئ واختر فهرسًا نشطًا في إعدادات Attest.",
   "chat.status.webSearchDisabled": "فعّل البحث على الويب في إعدادات Attest لاستخدام وضع البحث هذا.",

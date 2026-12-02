@@ -90,6 +90,7 @@ function createHarness() {
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
+    openSetup: () => {},
     searchIndex: async () => ({ chunks: [] }),
     sessions: manager,
     listSavedChats: () => repository.listChats(),

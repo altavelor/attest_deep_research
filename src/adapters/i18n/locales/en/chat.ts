@@ -72,6 +72,9 @@ export const chat = {
   "chat.composer.submit.ask": "Ask",
   "chat.composer.submit.stop": "Stop the current answer",
 
+  "chat.setup.description": "Set up a chat model to start using Attest.",
+  "chat.setup.open": "Open setup wizard",
+
   "chat.status.noChatModel": "Create and select a chat model profile in Attest settings.",
   "chat.status.noIndex": "Create and select an active index in Attest settings.",
   "chat.status.webSearchDisabled": "Enable web search in Attest settings to use this search mode.",

@@ -37,6 +37,7 @@ function createServices(getTranslator: () => UiTranslator): AttestChatViewServic
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
+    openSetup: () => {},
     searchIndex: async () => ({ chunks: [] }),
     sessions: createTestSessionManager().manager,
     listSavedChats: async () => [],
