@@ -119,7 +119,9 @@ export {
   HANDOFF_RULES,
   applyPriorCitations,
   composeHandoff,
+  holdsIndexResults,
   priorPassages,
+  receivesIndexResults,
   sendsIndexResultsToWeb,
   type BranchHandoff,
 } from "./handoff";

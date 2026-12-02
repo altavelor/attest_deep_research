@@ -6,8 +6,9 @@ import {
   RESEARCH_LANGUAGE_RULE,
   addedStepRoom,
   escapePromptText,
+  holdsIndexResults,
   parsePlanProposal,
-  sendsIndexResultsToWeb,
+  receivesIndexResults,
   type BranchClaim,
   type PlanProposal,
   type ProposedStep,
@@ -57,7 +58,7 @@ export class ResearchReviewService {
     if (!this.options.spendRound()) return { add: [], cancel: [] };
     const claimed = claimedBranches(state);
     const proposal = parsePlanProposal(await this.call(reviewRequest(state, claimed)), state);
-    const indexClaimsShown = claimed.some(({ branch }) => branch.sourceScope !== "webOnly");
+    const indexClaimsShown = claimed.some(({ branch }) => holdsIndexResults(state.plan!, branch));
     return {
       add: proposal.add.map((step) => this.withHostFacts(step, state, indexClaimsShown)),
       cancel: proposal.cancel,
@@ -74,8 +75,8 @@ export class ResearchReviewService {
       ...step,
       evidence: { ...step.evidence, sites },
       mayCarryNotes:
-        (indexClaimsShown && step.branch.sourceScope !== "indexOnly") ||
-        sendsIndexResultsToWeb(state.plan!, step.branch),
+        step.branch.sourceScope !== "indexOnly" &&
+        (indexClaimsShown || receivesIndexResults(state.plan!, step.branch)),
     };
   }
 

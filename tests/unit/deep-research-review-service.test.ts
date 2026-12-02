@@ -35,6 +35,26 @@ describe("research plan review request", () => {
     ...reviewableResearch([researchBranch(1, { sourceScope: "webOnly" }), researchBranch(2)]),
     executions: [claimed(1, "w1", webQuote), claimed(2, "n1", indexQuote)],
   });
+  const relay = (index: number, from: number) =>
+    researchBranch(index, {
+      sourceScope: "webOnly",
+      dependsOn: [`branch-${from}`],
+      handoffFrom: [`branch-${from}`],
+    });
+  const chain = (endQuote: string | null): ResearchState => ({
+    ...reviewableResearch([
+      researchBranch(1, { sourceScope: "webOnly" }),
+      researchBranch(2),
+      relay(3, 2),
+      relay(4, 3),
+    ]),
+    executions: [
+      claimed(1, "w1", webQuote),
+      claimed(2, "n1", null),
+      claimed(3, "w3", null),
+      claimed(4, "w4", endQuote),
+    ],
+  });
   const evidence = [
     retrieved("w1", webSource("https://tides.example.org/a?q=1"), "Web"),
     retrieved("n1", markdownSource("Notes/tides.md"), "Note"),
@@ -58,21 +78,29 @@ describe("research plan review request", () => {
     const escaped = "Tides &lt;rise> &amp; fall";
     const web = reviewStep("branch-1", escaped);
     const handed = reviewStep("branch-1", escaped, { handoffFrom: ["branch-2"] });
-    const flags = async (indexQuote: string | null, ...add: object[]) => {
+    const flags = async (shown: ResearchState, ...add: object[]) => {
       const model = new ReviewModel([reviewReply(...add)]);
-      const proposal = await review(model).propose(state(indexQuote));
+      const proposal = await review(model).propose(shown);
       expect(String(model.reviews[0]!.messages[1]!.content)).toContain(`<quote>${escaped}</quote>`);
       return proposal.add.map((step) => [step.evidence.sites, step.mayCarryNotes]);
     };
     const sites = ["tides.example.org", "Notes/tides.md"];
 
-    expect(await flags(null, web, handed)).toEqual([
+    expect(await flags(state(null), web, handed)).toEqual([
       [sites, false],
       [sites, true],
     ]);
-    expect(await flags(REVIEW_QUOTE, web, reviewStep("branch-2"))).toEqual([
+    expect(await flags(state(REVIEW_QUOTE), web, reviewStep("branch-2"))).toEqual([
       [sites, true],
       [["Notes/tides.md", "tides.example.org"], false],
+    ]);
+    const warned = async (shown: ResearchState, ...add: object[]) =>
+      (await flags(shown, ...add)).map(([, mayCarryNotes]) => mayCarryNotes);
+    const fromEnd = reviewStep("branch-1", escaped, { handoffFrom: ["branch-4"] });
+    expect(await warned(chain(null), web, fromEnd)).toEqual([false, true]);
+    expect(await warned(chain(webQuote), web, reviewStep("branch-4", escaped))).toEqual([
+      true,
+      true,
     ]);
   });
 
