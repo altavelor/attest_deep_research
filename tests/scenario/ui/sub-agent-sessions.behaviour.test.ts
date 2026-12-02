@@ -129,9 +129,8 @@ function sectionHeaders(): HTMLButtonElement[] {
 
 const CITATION_SECTION = "## Citations\nCite <b>every</b> source.";
 
-/** Composes the task of a branch that received from two branches, with markup in a title and a claim. */
-function receivingTask(): string {
-  const sources = ["branch-1", "branch-2"];
+/** Composes the task of a branch that received from the sources, with markup in a title and a claim. */
+function receivingTask(sources = ["branch-1", "branch-2"]): string {
   const plan = researchPlan([
     researchBranch(1, { title: "Prices <img src=y>" }),
     researchBranch(2, { title: "Sizes" }),
@@ -154,6 +153,19 @@ function receivingTask(): string {
   )!;
   const task = `<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
   return branchTaskText([task, handoff.text, BRANCH_CLAIMS_INSTRUCTION].join("\n\n"), "en");
+}
+
+/** Returns a detail whose first run captured a prompt holding only the given task. */
+function firstRunTask(detail: SubAgentInspectionDetail, task: string): SubAgentInspectionDetail {
+  const prompt = {
+    runId: "run-1",
+    capturedAt: AT,
+    state: "captured" as const,
+    messages: [{ role: "user" as const, content: task }],
+    redacted: false,
+    truncated: false,
+  };
+  return { ...detail, runs: [detail.runs[0]], selectedRunId: "run-1", initialPrompts: [prompt] };
 }
 
 function runningDetail(): SubAgentInspectionDetail {
@@ -379,6 +391,8 @@ describe("sub-agent sessions button and modal", () => {
   it("S3 opens details in the same modal, keeps sections and run choice, and returns to the list", async () => {
     const harness = createHarness();
     const detail = runningDetail();
+    const single = sessionCard("s2", { usageIncomplete: true });
+    const second = { ...detail, card: single };
     const saved = await harness.repository.saveChat({
       messages: [{ id: "m-user", role: "user", content: "Compare dates", createdAt: AT }],
       lastAnswer: null,
@@ -399,10 +413,9 @@ describe("sub-agent sessions button and modal", () => {
       timelineSequence: 5,
     });
     harness.state.prepare = (port) => {
-      const single = sessionCard("s2", { usageIncomplete: true });
       port.current = inspectionSnapshot([detail.card, single, sessionCard("s3")]);
       port.details.set("s1", detail);
-      port.details.set("s2", { ...detail, card: single, runs: [detail.runs[0]] });
+      port.details.set("s2", firstRunTask(second, receivingTask(["branch-1"])));
     };
     const view = await openView(harness);
     view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__icon-button")[0].click();
@@ -529,6 +542,13 @@ describe("sub-agent sessions button and modal", () => {
     expect(document.body.querySelector(".attest-sub-agents__metrics")?.textContent).toContain(
       "Partial",
     );
+    expect(sectionHeaders()[0].textContent).toContain("source branches: 1");
+    port.emit(inspectionSnapshot([detail.card, single, sessionCard("s3")], { revision: 5 }), [
+      firstRunTask(second, "Summarise the tides"),
+    ]);
+    await settle();
+    expect(sectionHeaders()[0].textContent).toContain("Run 1 · 1 messages");
+    expect(sectionHeaders()[0].textContent).not.toContain("source branches");
     clickByText("Back to agents");
     expect(list.scrollTop).toBe(30);
     cards()[2].click();
