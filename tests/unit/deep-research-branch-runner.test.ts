@@ -28,6 +28,7 @@ describe("claims of a branch finding", () => {
       { text: "Tides rise", citationTokens: ["s1r1"], quote: "The second passage of the page." },
     ]);
     expect(claimsField({ ...gatherWork, kind: "test" }, text, passages)).toEqual({});
+    expect(claimsField({ ...gatherWork, kind: "follow-up" }, text, passages)).toEqual({});
     expect(claimsField(gatherWork, "Found [s1r1].", passages)).toEqual({});
   });
 

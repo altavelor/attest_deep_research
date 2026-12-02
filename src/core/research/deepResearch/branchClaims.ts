@@ -17,8 +17,9 @@ const QUOTE_SEPARATOR = "||";
 export const BRANCH_CLAIMS_INSTRUCTION =
   `After the findings, add a line containing only ${CLAIMS_HEADING}, ` +
   `followed by at most ${MAX_BRANCH_CLAIMS} lines of this form:\n` +
-  `${CLAIM_BULLET}<claim> [source] ${QUOTE_SEPARATOR} "<exact quote from that source>"\n` +
+  `${CLAIM_BULLET}<claim> [source] ${QUOTE_SEPARATOR} “<exact quote from that source>”\n` +
   "Replace [source] with the citation of the source as the findings write it. " +
+  "A claim line cites at most three sources. " +
   `Copy the quote word for word, ${MIN_CLAIM_QUOTE_CHARS} to ${MAX_CLAIM_QUOTE_CHARS} characters. ` +
   `Write the heading ${CLAIMS_HEADING} literally and never translate it, ` +
   "even when the findings are written in another language.";
@@ -41,10 +42,14 @@ export function parseBranchClaims(
   const lines = findingText.split("\n");
   const heading = claimsHeadingIndex(lines);
   if (heading < 0) return [];
-  return lines
-    .slice(heading + 1)
-    .flatMap((line) => claimOf(line.trim(), passagesByToken) ?? [])
-    .slice(0, MAX_BRANCH_CLAIMS);
+  const labels = new Set(passagesByToken.keys());
+  const claims: BranchClaim[] = [];
+  for (let index = heading + 1; index < lines.length; index += 1) {
+    if (claims.length === MAX_BRANCH_CLAIMS) break;
+    const claim = claimOf(lines[index]!.trim(), labels, passagesByToken);
+    if (claim) claims.push(claim);
+  }
+  return claims;
 }
 
 /**
@@ -74,10 +79,11 @@ function isClaimLine(line: string): boolean {
 /** Reads one claim line, whose quote follows the first separator after its first source. */
 function claimOf(
   line: string,
+  labels: ReadonlySet<string>,
   passagesByToken: ReadonlyMap<string, readonly string[]>,
 ): BranchClaim | null {
   if (!isClaimLine(line)) return null;
-  const sources = markdownCitationOccurrences(line, new Set(passagesByToken.keys()));
+  const sources = markdownCitationOccurrences(line, labels);
   const first = sources[0];
   if (!first) return null;
   const separator = line.indexOf(QUOTE_SEPARATOR, first.index + first.length);
@@ -101,11 +107,21 @@ function claimOf(
     quote:
       separator < 0
         ? null
-        : containedQuote(
-            unquoted(line.slice(separator + QUOTE_SEPARATOR.length).trim()),
+        : verifiedQuote(
+            line.slice(separator + QUOTE_SEPARATOR.length).trim(),
             citationTokens.flatMap((token) => passagesByToken.get(token)!),
           ),
   };
+}
+
+/**
+ * Returns the stated quote when a passage contains it, or null otherwise. Its whitespace runs are
+ * collapsed first, so that padding cannot take up the stored length, and the cut never leaves half
+ * a character.
+ */
+function verifiedQuote(stated: string, passages: readonly string[]): string | null {
+  const quote = containedQuote(unquoted(stated).replace(/\s+/gu, " "), passages);
+  return quote === null ? null : withoutHalfCharacter(quote);
 }
 
 /** Returns what the outer quote marks enclose, or the whole text when it does not open with one. */
@@ -114,8 +130,9 @@ function unquoted(text: string): string {
 }
 
 function cutClaimText(text: string): string {
-  return text
-    .slice(0, MAX_BRANCH_CLAIM_CHARS)
-    .replace(/[\ud800-\udbff]$/, "")
-    .trimEnd();
+  return withoutHalfCharacter(text.slice(0, MAX_BRANCH_CLAIM_CHARS)).trimEnd();
+}
+
+function withoutHalfCharacter(text: string): string {
+  return text.replace(/[\ud800-\udbff]$/, "");
 }

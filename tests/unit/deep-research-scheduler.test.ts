@@ -20,6 +20,7 @@ import {
   reportDecision,
   SOURCE_READING_INSTRUCTION,
   BRANCH_CLAIMS_INSTRUCTION,
+  type ResearchWork,
   branchLanguageInstruction,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   BRANCH_TASK_WRAPPER_CHARS,
@@ -337,7 +338,7 @@ describe("deep research child session scheduling", () => {
     const one = researchPlan([researchBranch(1)], "balanced", {
       approvedAt: "2026-01-01T00:00:00.000Z",
     });
-    const dispatch = async (task: string, kind: "gather" | "test" = "gather") => {
+    const dispatch = async (task: string, kind: ResearchWork["kind"] = "gather") => {
       const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
       owner.open(null);
       let dispatched = "";
@@ -364,6 +365,7 @@ describe("deep research child session scheduling", () => {
 
     const heavy = await dispatch("token:x;".repeat(2_000));
     const heavyTest = await dispatch("token:x;".repeat(2_000), "test");
+    const followUp = await dispatch("Do", "follow-up");
     const open = await dispatch("Check the token:");
     const cutOpen = await dispatch(`${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 1)}:b`);
     const straddling = await dispatch(
@@ -375,6 +377,7 @@ describe("deep research child session scheduling", () => {
     expect(heavy).toHaveLength(MAX_BRANCH_BRIEF_CHARS + claimsPart + BRANCH_TASK_WRAPPER_CHARS);
     expect(redactSensitiveText(heavy)).toContain(`\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n`);
     expect(heavyTest).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
+    expect(followUp).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
     expect(heavyTest).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
     expect(
       validateSubAgentTaskInput(redactSensitiveText(heavy), "direct", "deep-research").ok,
@@ -759,7 +762,7 @@ describe("deep research child session scheduling", () => {
           resultRevision: 1,
           outcome: {
             run,
-            answerText: "Opened [chunk-1] and heard [chunk-2].",
+            answerText: `Opened [chunk-1] and heard [chunk-2].${" x".repeat(15_000)}\n\nKEY CLAIMS\n- Opened [chunk-1]`,
             importId: "import-1",
             evidence: ["chunk-1", "chunk-2"].map((id) => ({
               conversationEvidenceId: id,
@@ -808,6 +811,9 @@ describe("deep research child session scheduling", () => {
 
       expect(finding.unreadSources).toEqual(["https://e.test/cited", "https://e.test/uncited"]);
       expect(finding.unreadSourceCount).toBe(2);
+      expect(finding.claims).toEqual([
+        { text: "Opened", citationTokens: ["chunk-1:revision-1"], quote: null },
+      ]);
       expect(runner.usage("w-1")).toEqual({
         modelRounds: 2,
         searches,

@@ -66,21 +66,25 @@ describe("claims of a finding", () => {
     }
   });
 
-  it("cuts the claims, their text and their sources to the bounds and bounds the instruction", () => {
+  it("cuts claims, text, sources and quotes to their bounds and bounds the instruction", () => {
     const many = new Map(
       Array.from({ length: 9 }, (_, index) => [`source-${index + 1}:revision-1`, [`${index}`]]),
     );
-    many.set("source-9:revision-1", [MOON]);
+    const wave = `${"w".repeat(499)}\u{1f30a}`;
+    many.set("source-9:revision-1", [MOON, wave]);
+    const ninth = "[source-9:revision-1]";
     const sources = [...many.keys()].map((token) => `[${token}]`).join("");
 
     const nine = parseBranchClaims(
       block(...Array.from({ length: 9 }, (_, index) => `- Claim ${index} ${moon}`)),
       passages,
     );
-    const [long, split] = parseBranchClaims(
+    const [long, split, padded, halved] = parseBranchClaims(
       block(
         `- ${"x".repeat(301)} ${sources} || "${MOON}"`,
         `- ${"y".repeat(299)}\u{1f30a} ${moon}`,
+        `- Padded ${ninth} || "${MOON.replace(" ", " ".repeat(600))}"`,
+        `- Halved ${ninth} || "${wave}"`,
       ),
       many,
     );
@@ -92,7 +96,12 @@ describe("claims of a finding", () => {
     expect(long!.citationTokens).toEqual([...many.keys()].slice(0, 8));
     expect(long!.quote).toBeNull();
     expect(split!.text).toBe("y".repeat(299));
+    expect(padded!.quote).toBe(MOON);
+    expect(halved!.quote).toBe("w".repeat(499));
     expect(BRANCH_CLAIMS_INSTRUCTION.length).toBeLessThanOrEqual(MAX_CLAIMS_INSTRUCTION_CHARS);
     expect(redactSensitiveText(BRANCH_CLAIMS_INSTRUCTION)).toBe(BRANCH_CLAIMS_INSTRUCTION);
+    expect(redactSensitiveText(`"password": "abc\n\n${BRANCH_CLAIMS_INSTRUCTION}`)).toContain(
+      BRANCH_CLAIMS_INSTRUCTION,
+    );
   });
 });
