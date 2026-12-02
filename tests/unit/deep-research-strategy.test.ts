@@ -153,6 +153,11 @@ function staleTurn(state: ResearchState, payload: unknown, model = new FakeChatM
   return { port, model, events: collectAsync(answer) };
 }
 
+function withAttempts(state: ResearchState, branchAttempts: number): ResearchState {
+  const budget = state.budget!;
+  return { ...state, budget: { ...budget, consumed: { ...budget.consumed, branchAttempts } } };
+}
+
 describe("deep research stale plan", () => {
   it("asks about an old plan on continue without contacting the model", async () => {
     const port = new MemoryResearchState();
@@ -179,7 +184,7 @@ describe("deep research stale plan", () => {
   });
 
   it("replans into a new plan for review with no executions and the same budget", async () => {
-    const paused = pausedResearch(true);
+    const paused = withAttempts(pausedResearch(true), 11);
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const { port, events } = staleTurn(paused, { action: "replan" }, model);
     await events;
@@ -212,6 +217,11 @@ describe("deep research stale plan", () => {
         },
         { action: "replan" },
         "The research budget is closed",
+      ],
+      [
+        withAttempts(closed, 12),
+        { action: "replan" },
+        "The research used more branch attempts than a new plan allows; continue or cancel instead.",
       ],
       [closed, { action: "later" }, "The decision is malformed."],
     ];

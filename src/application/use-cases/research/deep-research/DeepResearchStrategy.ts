@@ -42,6 +42,7 @@ import {
 } from "./strategyHelpers";
 import {
   abandonsPlanning,
+  checkReplanBudget,
   checkTurnText,
   preflightScope,
   resolveResearchTurn,
@@ -282,12 +283,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
         "No plan generations remain; continue the old plan or cancel the research.",
       );
     }
-    if (active.budget?.closed) {
-      throw deepResearchRejected(
-        "research-generation-limit",
-        "The research budget is closed, so a new plan could not run; continue or cancel instead.",
-      );
-    }
+    checkReplanBudget(active.budget);
     const scope = preflightScope(ctx.searchMode, this.sources());
     yield { type: "status", message: "Regenerating the research plan…" };
     const regenerated = await this.planService(
