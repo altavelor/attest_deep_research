@@ -1,5 +1,5 @@
 import { MAX_PLAN_LIST_ITEMS, MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS } from "./limits";
-import { validatePlan } from "./planValidation";
+import { isResearchId, validatePlan } from "./planValidation";
 import type {
   PlanBranchAddition,
   PlanBranchEdit,
@@ -25,7 +25,7 @@ export function applyPlanEdit(plan: ResearchPlan, edit: PlanEdit): PlanEditResul
   }
   const kept = plan.branches
     .filter((branch) => !removed.has(branch.branchId))
-    .map((branch) => editedBranch(branch, edits.get(branch.branchId)));
+    .map((branch) => editedBranch(branch, edits.get(branch.branchId), known));
   const added = addedBranches(plan.branches, edit.added ?? []);
   const ordered = edit.order ? orderedBranches(kept, added, edit.order) : [...kept, ...added];
   if (!ordered) return invalid("The edit order does not match the branches.");
@@ -68,7 +68,11 @@ function invalid(message: string): PlanEditResult {
   return { ok: false, code: "research-invalid-plan", message };
 }
 
-function editedBranch(branch: ResearchBranch, change: PlanBranchEdit | undefined): ResearchBranch {
+function editedBranch(
+  branch: ResearchBranch,
+  change: PlanBranchEdit | undefined,
+  existing: ReadonlySet<string>,
+): ResearchBranch {
   if (!change) return branch;
   return {
     ...branch,
@@ -76,12 +80,20 @@ function editedBranch(branch: ResearchBranch, change: PlanBranchEdit | undefined
     ...(change.task !== undefined ? { task: change.task } : {}),
     ...(change.enabled !== undefined ? { enabled: change.enabled } : {}),
     ...(change.priority !== undefined ? { priority: change.priority } : {}),
+    ...(change.dependsOn !== undefined
+      ? { dependsOn: existingDependencies(change.dependsOn, existing) }
+      : {}),
   };
 }
 
+/** Returns the identifiers of an edit that name a branch the plan already has, each once. */
+function existingDependencies(ids: readonly string[], existing: ReadonlySet<string>): string[] {
+  return [...new Set(ids)].filter((id) => existing.has(id));
+}
+
 /**
- * Builds the branches a user added in an edit: optional, independent, tied to no objective, with
- * fresh host identifiers and the widest source scope the plan already uses.
+ * Builds the branches a user added in an edit: optional, tied to no objective and waiting only for
+ * saved branches, with fresh host identifiers and the widest source scope the plan already uses.
  */
 function addedBranches(
   existing: readonly ResearchBranch[],
@@ -106,7 +118,7 @@ function addedBranches(
       enabled: true,
       objectives: [],
       sourceScope,
-      dependsOn: [],
+      dependsOn: existingDependencies(addition.dependsOn ?? [], used),
     };
   });
 }
@@ -165,17 +177,19 @@ function parseBranchEdits(value: unknown): PlanBranchEdit[] | null {
   const edits: PlanBranchEdit[] = [];
   for (const entry of value) {
     if (!isRecord(entry) || typeof entry.branchId !== "string") return null;
-    const { title, task, enabled, priority } = entry;
+    const { title, task, enabled, priority, dependsOn } = entry;
     if (title !== undefined && !boundedText(title)) return null;
     if (task !== undefined && !boundedText(task)) return null;
     if (enabled !== undefined && typeof enabled !== "boolean") return null;
     if (priority !== undefined && priority !== "required" && priority !== "optional") return null;
+    if (dependsOn !== undefined && !dependencyList(dependsOn)) return null;
     edits.push({
       branchId: entry.branchId,
       ...(title !== undefined ? { title: title as string } : {}),
       ...(task !== undefined ? { task: task as string } : {}),
       ...(enabled !== undefined ? { enabled: enabled as boolean } : {}),
       ...(priority !== undefined ? { priority: priority as "required" | "optional" } : {}),
+      ...(dependsOn !== undefined ? { dependsOn } : {}),
     });
   }
   return edits;
@@ -186,7 +200,13 @@ function parseBranchAdditions(value: unknown): PlanBranchAddition[] | null {
   const additions: PlanBranchAddition[] = [];
   for (const entry of value) {
     if (!isRecord(entry) || !boundedText(entry.title) || !boundedText(entry.task)) return null;
-    additions.push({ title: entry.title, task: entry.task });
+    const { dependsOn } = entry;
+    if (dependsOn !== undefined && !dependencyList(dependsOn)) return null;
+    additions.push({
+      title: entry.title,
+      task: entry.task,
+      ...(dependsOn !== undefined ? { dependsOn } : {}),
+    });
   }
   return additions;
 }
@@ -195,6 +215,10 @@ function boundedList(value: unknown, item: (entry: unknown) => boolean, factor =
   return (
     Array.isArray(value) && value.length <= MAX_RESEARCH_BRANCHES * factor && value.every(item)
   );
+}
+
+function dependencyList(value: unknown): value is string[] {
+  return boundedList(value, isResearchId);
 }
 
 function isString(value: unknown): value is string {

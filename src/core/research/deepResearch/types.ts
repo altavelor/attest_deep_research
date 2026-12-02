@@ -300,11 +300,13 @@ export interface PlanBranchEdit {
   task?: string;
   enabled?: boolean;
   priority?: "required" | "optional";
+  dependsOn?: readonly string[];
 }
 
 export interface PlanBranchAddition {
   title: string;
   task: string;
+  dependsOn?: readonly string[];
 }
 
 export interface PlanEdit {
