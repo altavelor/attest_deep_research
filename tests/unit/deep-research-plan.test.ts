@@ -250,14 +250,26 @@ describe("deep research untrusted plan input", () => {
     expect(parsed.value.branches[0]!.title).toHaveLength(200);
   });
 
-  it("ignores the dependencies a model sends because branches run in parallel", () => {
-    const branches = [
-      { title: "A", task: "Do", objectives: [1] },
-      { title: "B", task: "Do", objectives: [1], dependsOn: [1] },
+  it("links a branch only to the earlier branches it builds on and hands it their results", () => {
+    const rows: [Record<string, unknown>, string[] | undefined][] = [
+      [{ buildsOn: [1, 2] }, undefined],
+      [{ buildsOn: [1] }, ["branch-1"]],
+      [{ dependsOn: [1] }, undefined],
+      [{ buildsOn: [4, 5, 99, 0, -1, 1.5, "2", 3, 3] }, ["branch-3"]],
+      [{ buildsOn: [1, 1, 2, 3, 4] }, ["branch-1", "branch-2", "branch-3"]],
+      [{ buildsOn: 1 }, undefined],
     ];
+    const branches = rows.map(([links]) => ({ title: "T", task: "Do", objectives: [1], ...links }));
     const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
+    if (!parsed.ok) throw new Error(parsed.message);
 
-    expect(parsed.ok && parsed.value.branches.map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(parsed.value.branches.map((branch) => branch.handoffFrom)).toEqual(
+      rows.map(([, linked]) => linked),
+    );
+    expect(parsed.value.branches.map((branch) => branch.dependsOn)).toEqual(
+      rows.map(([, linked]) => linked ?? []),
+    );
+    expect(planGenerationPrompt(3)).toContain('"buildsOn": number[]');
     expect(planGenerationPrompt(3)).not.toContain("dependsOn");
   });
 
