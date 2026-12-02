@@ -2,6 +2,8 @@ import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
   contestedPoints,
+  findingCharShare,
+  findingExcerpt,
   verifiedClaims,
   formatWithoutModel,
   label,
@@ -12,7 +14,7 @@ import {
   type ResearchLabels,
   type ResearchPlan,
 } from "@core/research/deepResearch";
-import type { ReportSynthesisService } from "./ReportSynthesisService";
+import type { ReportFinding, ReportSynthesisService } from "./ReportSynthesisService";
 import { citationIdsFromText, removeUnknownCitationTokens } from "../strategies/citations";
 
 export interface ReportWritingInput {
@@ -91,12 +93,13 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
     });
+    const noted = withCitationNotes(
+      `${synthesized.markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`,
+      synthesized.removedTokens + cited.removedTokens,
+      labels,
+    );
     return {
-      markdown: withCitationNotes(
-        `${synthesized.markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`,
-        synthesized.removedTokens + cited.removedTokens,
-        labels,
-      ),
+      markdown: withShortenedNote(noted, findings, labels),
       synthesized: true,
       removedCitations: synthesized.removedTokens + cited.removedTokens,
       uncitedBranches,
@@ -203,5 +206,20 @@ function withCitationNotes(
 ): string {
   return removedTokens > 0
     ? `${markdown}\n\n> ${label(labels, "removedCitations", { count: removedTokens })}`
+    : markdown;
+}
+
+/** Appends the line naming the branches whose findings the synthesis request carried only in part. */
+function withShortenedNote(
+  markdown: string,
+  findings: readonly ReportFinding[],
+  labels: ResearchLabels,
+): string {
+  const share = findingCharShare(findings.length);
+  const branches = findings
+    .filter((finding) => findingExcerpt(finding.text, share).omitted > 0)
+    .map((finding) => finding.title);
+  return branches.length > 0
+    ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { branches: branches.join(", ") })}`
     : markdown;
 }

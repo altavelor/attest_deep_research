@@ -65,7 +65,14 @@ export {
   stopReasonOf,
   type ReportDecision,
 } from "./report";
-export { boundFindingText } from "./findingBounds";
+export {
+  FINDINGS_TOTAL_CHARS,
+  MIN_FINDING_SHARE_CHARS,
+  boundFindingText,
+  findingCharShare,
+  findingExcerpt,
+  findingPromptText,
+} from "./findingBounds";
 export { MAX_BRANCH_BRIEF_CHARS, branchBriefText } from "./branchBrief";
 export {
   BRANCH_TASK_WRAPPER_CHARS,

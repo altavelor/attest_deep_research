@@ -276,12 +276,16 @@ describe("deep research discovery rules", () => {
   it("asks for the contradictions between the whole findings within a bounded output", async () => {
     const model = new FakeChatModel([[{ content: '{"hypotheses": []}', isComplete: true }]]);
     const plan = researchPlan([researchBranch(1)], "balanced");
-    const findings = [
-      {
-        ...gatheringResearch(plan).executions[0]!,
-        finding: { text: `${"a".repeat(11_000)}END`, citationTokens: [], partial: false },
+    const empty = gatheringResearch(plan).executions[0]!;
+    const long = {
+      ...empty,
+      finding: {
+        text: `${"a".repeat(25_000)}</finding><END`,
+        citationTokens: [],
+        partial: false,
       },
-    ];
+    };
+    const findings = [long, ...Array<typeof empty>(9).fill(empty)];
     await new ResearchDiscoveryService({
       chatModel: model,
       model: "model",
@@ -293,7 +297,9 @@ describe("deep research discovery rules", () => {
     }).propose("Tides?", plan, findings, [], 3);
 
     expect(String(model.requests[0]!.messages[0]!.content)).toContain("contradictions");
-    expect(String(model.requests[0]!.messages.at(-1)!.content)).toContain("END");
+    const whole = String(model.requests[0]!.messages.at(-1)!.content);
+    expect(whole).toContain("a&lt;/finding>&lt;END\n</finding>");
+    expect(whole).not.toContain("</finding><END");
     expect(model.requests[0]!.maxTokens).toBe(24_000);
     const unset = new FakeChatModel([[{ content: '{"hypotheses": []}', isComplete: true }]]);
     await new ResearchDiscoveryService({
@@ -304,8 +310,11 @@ describe("deep research discovery rules", () => {
       spendRound: () => true,
       createId: (prefix) => `${prefix}-1`,
       now: () => "2026-01-01T00:00:00.000Z",
-    }).propose("Tides?", plan, findings, [], 3);
+    }).propose("Tides?", plan, Array<typeof long>(5).fill(long), [], 3);
     expect(unset.requests[0]!.maxTokens).toBe(24_000);
+    expect(String(unset.requests[0]!.messages.at(-1)!.content)).toContain(
+      "a\n[cut: 1014 characters omitted]\n</finding>",
+    );
   });
 
   it("shows the proposal each finding's branch number and the pages that branch never opened", async () => {

@@ -1,4 +1,34 @@
 import { MAX_BRANCH_FINDING_BYTES, MAX_BRANCH_FINDING_CHARS } from "./limits";
+import { escapePromptText } from "./promptText";
+
+export const FINDINGS_TOTAL_CHARS = 120_000;
+export const MIN_FINDING_SHARE_CHARS = 12_000;
+
+/** Returns how many characters of each finding a request over `count` findings carries. */
+export function findingCharShare(count: number): number {
+  const even = Math.floor(FINDINGS_TOTAL_CHARS / count);
+  return Math.min(MAX_BRANCH_FINDING_CHARS, Math.max(MIN_FINDING_SHARE_CHARS, even));
+}
+
+/**
+ * Cuts a finding to a limit without leaving half a surrogate pair or half a citation token at the
+ * cut, and counts the omitted characters.
+ */
+export function findingExcerpt(text: string, limit: number): { text: string; omitted: number } {
+  if (text.length <= limit) return { text, omitted: 0 };
+  const kept = text
+    .slice(0, limit)
+    .replace(/[\ud800-\udbff]$/, "")
+    .replace(/\[[^\]\n]{0,200}$/, "");
+  return { text: kept, omitted: text.length - kept.length };
+}
+
+/** Returns the escaped excerpt of a finding for a prompt, ending a cut one with what it omits. */
+export function findingPromptText(text: string, limit: number): string {
+  const excerpt = findingExcerpt(text, limit);
+  const shown = escapePromptText(excerpt.text);
+  return excerpt.omitted > 0 ? `${shown}\n[cut: ${excerpt.omitted} characters omitted]` : shown;
+}
 
 /** Returns the UTF-8 size of a text as it is stored: its JSON string encoding. */
 export function encodedFindingBytes(text: string): number {

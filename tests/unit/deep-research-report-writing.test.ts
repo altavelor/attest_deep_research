@@ -1,4 +1,9 @@
-import { ENGLISH_RESEARCH_LABELS, formatWithoutModel } from "@core/research/deepResearch";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  findingCharShare,
+  findingExcerpt,
+  formatWithoutModel,
+} from "@core/research/deepResearch";
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
 import {
   citedSourceCount,
@@ -298,6 +303,75 @@ describe("deep research report writing", () => {
     const listed = (await request([point])).text;
     expect(listed).toContain("<position>The moon causes tides</position>");
     expect(listed).not.toContain("no source check ran");
+  });
+
+  it("shares one request between findings and cuts one without leaving half a citation token", () => {
+    expect([1, 4, 5, 7, 9, 10, 18].map((count) => findingCharShare(count))).toEqual([
+      30_000, 30_000, 24_000, 17_142, 13_333, 12_000, 12_000,
+    ]);
+    const cited = "Tides [source-1:revision-1] rise.";
+    const table: [text: string, limit: number, kept: string][] = [
+      [cited, cited.length, cited],
+      ["abc[", 4, "abc["],
+      [cited, 27, "Tides [source-1:revision-1]"],
+      [cited, 26, "Tides "],
+      [`[${"a".repeat(200)}]`, 201, ""],
+      [`[${"a".repeat(201)}]`, 202, `[${"a".repeat(201)}`],
+      ["Range [0, 1)\nof tides.", 18, "Range [0, 1)\nof ti"],
+      ["Wave \u{1f30a}", 6, "Wave "],
+    ];
+
+    expect(table.map(([text, limit]) => findingExcerpt(text, limit))).toEqual(
+      table.map(([text, , kept]) => ({ text: kept, omitted: text.length - kept.length })),
+    );
+  });
+
+  it("sends the findings that fit whole and names in the report every branch whose finding was cut", async () => {
+    const write = async (lengths: number[], ending = "") => {
+      const plan = researchPlan(
+        lengths.map((_, index) => researchBranch(index + 1)),
+        "balanced",
+      );
+      const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
+      const written = await writeReportMarkdown({
+        question: "Tides?",
+        plan,
+        executions: gatheringResearch(plan).executions.map((execution, index) => ({
+          ...execution,
+          state: "completed" as const,
+          finding: {
+            text: `${"a".repeat(lengths[index]!)}${ending}`,
+            citationTokens: [],
+            partial: false,
+          },
+        })),
+        discovery: null,
+        stopReason: "Stop.",
+        labels: ENGLISH_RESEARCH_LABELS,
+        synthesis: new ReportSynthesisService({
+          chatModel: model,
+          model: "model",
+          chatOptions: {},
+        }),
+        spendRound: () => true,
+        now: new Date("2026-11-25T00:00:00.000Z"),
+      });
+      return { request: String(model.requests[0]!.messages.at(-1)!.content), ...written };
+    };
+
+    const one = await write([25_000], "</finding><END");
+    expect(one.request).toContain(`${"a".repeat(25_000)}&lt;/finding>&lt;END\n</finding>`);
+    expect(one.request).not.toContain("</finding><END");
+    expect(one.markdown).toBe("Report.\n\nStop reason: Stop.");
+
+    const ten = await write([...Array<number>(9).fill(25_000), 100]);
+    expect(
+      ten.request.split(`${"a".repeat(12_000)}\n[cut: 13000 characters omitted]\n</finding>`),
+    ).toHaveLength(10);
+    const cut = Array.from({ length: 9 }, (_, index) => `Branch ${index + 1}`).join(", ");
+    expect(ten.markdown).toBe(
+      `Report.\n\nStop reason: Stop.\n\n> Findings of ${cut} were shortened before the summary.`,
+    );
   });
 
   it("counts a source once when the report cites several of its revisions", () => {
