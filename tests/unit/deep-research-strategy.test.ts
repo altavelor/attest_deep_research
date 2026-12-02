@@ -9,7 +9,11 @@ import {
   DeepResearchStrategy,
   MainBranchRunner,
 } from "@application/use-cases/research/deep-research";
-import { boundFindingText, initialExecutions } from "@core/research/deepResearch";
+import {
+  boundFindingText,
+  initialExecutions,
+  initialPlanReview,
+} from "@core/research/deepResearch";
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import { markdownSource, retrieved, webSource } from "../support/factories";
@@ -184,13 +188,17 @@ describe("deep research stale plan", () => {
   });
 
   it("replans into a new plan for review with no executions and the same budget", async () => {
-    const paused = withAttempts(pausedResearch(true), 11);
+    const paused = {
+      ...withAttempts(pausedResearch(true), 11),
+      review: initialPlanReview(),
+    };
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const { port, events } = staleTurn(paused, { action: "replan" }, model);
     await events;
     expect(port.commits.at(-1)).toMatchObject({
       phase: "awaiting-approval",
       executions: [],
+      review: null,
       budget: { consumed: paused.budget!.consumed },
       plan: { approvedAt: null, generationsUsed: 2 },
     });

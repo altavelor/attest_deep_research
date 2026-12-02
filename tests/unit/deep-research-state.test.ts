@@ -671,11 +671,17 @@ const proposed = {
   rounds: 3,
   proposal: { add: [proposedStep], cancel: [cancelled] },
 };
+const reviewDecision = {
+  decisionId: "decision-review",
+  kind: "plan-review" as const,
+  artifactRevision: reviewable.plan.revision,
+};
+const awaitingReview = { ...reviewable, pending: reviewDecision };
 
 function reviewRows(): [string, unknown][] {
   const withReview = (label: string, patch: object): [string, unknown] => [
     label,
-    section({ ...reviewable, review: { ...proposed, ...patch } }),
+    section({ ...awaitingReview, review: { ...proposed, ...patch } }),
   ];
   const withProposal = (label: string, patch: object) =>
     withReview(label, { proposal: { ...proposed.proposal, ...patch } });
@@ -688,6 +694,20 @@ function reviewRows(): [string, unknown][] {
   const second = { ...proposedBranch, branchId: "branch-5" };
   return [
     ["review before approval", section({ ...pending, review: { ...proposed, proposal: null } })],
+    ["proposal without its review decision", section({ ...reviewable, review: proposed })],
+    withReview("review decision without a proposal", { proposal: null }),
+    [
+      "review decision after gathering",
+      section({ ...awaitingReview, phase: "synthesizing", review: proposed }),
+    ],
+    [
+      "review decision on another plan revision",
+      section({
+        ...awaitingReview,
+        pending: { ...reviewDecision, artifactRevision: reviewDecision.artifactRevision + 1 },
+        review: proposed,
+      }),
+    ],
     withReview("reviewed level below the start", { reviewedLevel: -2 }),
     withReview("reviewed level no plan can reach", { reviewedLevel: 10 }),
     withReview("more review rounds than the preset", { rounds: 4 }),
@@ -1078,7 +1098,7 @@ describe("deep research section validation", () => {
       ),
     };
     expect(validateResearchSection(section(grown)).ok).toBe(true);
-    const reserved = section({ ...reviewable, budget: reservedBudget, review: proposed });
+    const reserved = section({ ...awaitingReview, budget: reservedBudget, review: proposed });
     const readReserved = validateResearchSection(reserved);
     expect(readReserved.ok && readReserved.value).toEqual(reserved);
     for (const review of [initialPlanReview(), { ...proposed, reviewedLevel: 9, proposal: null }]) {

@@ -4,6 +4,7 @@ import { MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS, PLAN_REVIEW_LIMITS } fr
 import { isResearchId, isRevision, validatePlan } from "./planValidation";
 import { MAX_CLAIM_QUOTE_CHARS, MAX_CLAIM_TOKENS } from "./verification";
 import type {
+  PendingDecision,
   PlanProposal,
   ProposalEvidence,
   ProposedCancel,
@@ -39,6 +40,14 @@ export function readPlanReview(
   const proposal = value.proposal === null ? null : readProposal(value.proposal, plan);
   if (proposal === undefined) return undefined;
   return { reviewedLevel: reviewedLevel as number, rounds, proposal };
+}
+
+/** Tells whether a stored proposal waits for exactly a plan review decision, and none for it. */
+export function reviewDecisionConsistent(
+  pending: PendingDecision | null,
+  review: ResearchPlanReview | null,
+): boolean {
+  return (pending?.kind === "plan-review") === Boolean(review?.proposal);
 }
 
 function readProposal(value: unknown, plan: ResearchPlan): PlanProposal | undefined {

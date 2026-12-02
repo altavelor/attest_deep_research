@@ -39,10 +39,19 @@ export interface ResearchLimits {
 
 export interface PendingDecision {
   decisionId: string;
-  kind: "plan" | "clarification" | "observation" | "stale-plan";
+  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review";
   artifactRevision: number;
   subjectId?: string;
 }
+
+export type ResearchRuleCode =
+  | "research-stale-decision"
+  | "research-invalid-decision"
+  | "research-generation-limit"
+  | "research-invalid-plan";
+
+export type ResearchTransition =
+  { ok: true; state: ResearchState } | { ok: false; code: ResearchRuleCode; message: string };
 
 export interface ResearchDecision {
   researchId: string;

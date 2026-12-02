@@ -3,7 +3,6 @@ import { discoveryText } from "./discoveryBounds";
 import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { addedBranches } from "./planEdit";
-import type { ResearchTransition } from "./planRules";
 import { isResearchId } from "./planValidation";
 import { escapePromptText } from "./promptText";
 import { boundedReason } from "./rejection";
@@ -22,6 +21,7 @@ import type {
   ResearchPlan,
   ResearchPlanReview,
   ResearchState,
+  ResearchTransition,
 } from "./types";
 
 export { PLAN_REVIEW_LIMITS };
