@@ -67,7 +67,7 @@ describe("deep research plan card", () => {
             dependsOn: ["branch-3"],
             handoffFrom: ["branch-3"],
           }),
-          researchBranch(3),
+          researchBranch(3, { dependsOn: ["branch-1"] }),
         ],
         "conservative",
       ),
@@ -127,6 +127,7 @@ describe("deep research plan card", () => {
       "Dependency on “Branch 3”": "Waits and receives its results",
     });
     expect(warned()).toEqual([false, true, false]);
+    expect(waits(items()[2]!)["Dependency on “Branch 1”"]).toBe("Waits for it");
     expect(host.querySelectorAll("li textarea")).toHaveLength(3);
     expect(host.querySelector("li textarea")!.getAttribute("maxlength")).toBe("4000");
     click("Cancel editing");

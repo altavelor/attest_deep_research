@@ -302,7 +302,13 @@ describe("deep research untrusted plan input", () => {
         limits: { searchesTotal: 999 },
         edit: {
           branches: [
-            { branchId: "branch-1", enabled: false, dependsOn: ids(10), handoffFrom: ids(10) },
+            {
+              branchId: "branch-1",
+              enabled: false,
+              dependsOn: ids(10),
+              handoffFrom: ids(10),
+              limits: {},
+            },
           ],
           added: [{ title: "A", task: "Do", dependsOn: ["branch-1"], handoffFrom: [], limits: {} }],
         },
