@@ -184,6 +184,7 @@ export class BranchModelRounds implements ModelRoundProvider {
   tool: "search_index" | "read_note" = "search_index";
   readonly hang = new Set<string>();
   onHang: () => void = () => undefined;
+  closing: (task: string, evidenceId: string) => string = () => "";
   peakConcurrentRounds = 0;
   startedRounds = 0;
   private activeRounds = 0;
@@ -213,8 +214,10 @@ export class BranchModelRounds implements ModelRoundProvider {
     const last = request.messages.at(-1);
     if (last?.role === "tool") {
       const id = /"evidenceId"\s*:\s*"([^"]+)"/u.exec(String(last.content))?.[1] ?? "missing";
+      const task = String(request.messages.find((message) => message.role === "user")?.content);
+      const text = `The moon pulls the oceans and causes tides [${id}].${this.closing(task, id)}`;
       return {
-        items: [{ type: "text", text: `The moon pulls the oceans and causes tides [${id}].` }],
+        items: [{ type: "text", text }],
         stopReason: "complete",
       };
     }

@@ -24,6 +24,7 @@ import {
   BranchNoFindingsError,
   BranchUnavailableError,
   RESEARCH_BRANCH_MAX_RESULT_CHARS,
+  claimsField,
   openedDocuments,
   unreadWebSources,
   type BranchRunner,
@@ -142,6 +143,11 @@ export class MainBranchRunner implements BranchRunner {
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
       unreadSourceCount: countUnreadWebSources(result.snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...claimsField(
+        work,
+        registered.answer,
+        (registered.evidence ?? []).map((chunk) => ({ token: chunk.id, text: chunk.text })),
+      ),
     };
   }
 

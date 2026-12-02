@@ -28,6 +28,7 @@ import { MAX_WAIT_MS } from "@application/use-cases/sub-agent";
 import {
   BranchNoFindingsError,
   UnusableBranchSessionError,
+  claimsField,
   openedDocuments,
   countCitedUnreadWebSources,
   countUnreadWebSources,
@@ -86,7 +87,7 @@ export class SubAgentBranchRunner implements BranchRunner {
     if (result.state !== "completed") {
       throw new Error(boundedReason(`The child session ${result.state}: ${result.error.message}`));
     }
-    return this.finding(work.workId, result.outcome);
+    return this.finding(work, result.outcome);
   }
 
   usage(workId: string): BranchUsage | null {
@@ -181,13 +182,13 @@ export class SubAgentBranchRunner implements BranchRunner {
   }
 
   private async finding(
-    workId: string,
+    work: ResearchWork,
     outcome: ImportedSubAgentRunOutcome,
   ): Promise<BranchFinding> {
     const snapshot = await this.deps.resolver.resolve(outcome);
-    const usage = this.usages.get(workId);
+    const usage = this.usages.get(work.workId);
     if (usage)
-      this.usages.set(workId, {
+      this.usages.set(work.workId, {
         ...usage,
         fetches: openedDocuments(snapshot),
         sources: outcome.evidence.length,
@@ -218,6 +219,14 @@ export class SubAgentBranchRunner implements BranchRunner {
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
       unreadSourceCount: countUnreadWebSources(snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...claimsField(
+        work,
+        text,
+        snapshot.evidence.flatMap((chunk) => {
+          const token = revisionOf.get(chunk.id);
+          return token ? [{ token, text: chunk.text }] : [];
+        }),
+      ),
     };
   }
 }

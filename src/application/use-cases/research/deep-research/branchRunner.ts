@@ -3,6 +3,7 @@ import {
   MAX_FINDING_CITATION_TOKENS,
   MAX_UNREAD_SOURCE_CHARS,
   MAX_UNREAD_SOURCES,
+  parseBranchClaims,
 } from "@core/research/deepResearch";
 import type {
   BranchAllocation,
@@ -60,6 +61,24 @@ export class UnusableBranchSessionError extends Error {
     super("The branch session can no longer be continued.");
     this.name = "UnusableBranchSessionError";
   }
+}
+
+/**
+ * Returns the claims field of a finding: the claims a gather work lists, with quotes checked against
+ * the passages of the cited sources. It is empty for other works and for a text without claims.
+ */
+export function claimsField(
+  work: ResearchWork,
+  text: string,
+  passages: readonly { token: string; text: string }[],
+): Pick<BranchFinding, "claims"> {
+  if (work.kind !== "gather") return {};
+  const byToken = new Map<string, string[]>();
+  for (const passage of passages) {
+    byToken.set(passage.token, [...(byToken.get(passage.token) ?? []), passage.text]);
+  }
+  const claims = parseBranchClaims(text, byToken);
+  return claims.length > 0 ? { claims } : {};
 }
 
 /** Counts the evidence items of a snapshot whose content a branch opened rather than found in a search hit. */
