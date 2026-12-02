@@ -116,6 +116,20 @@ function chatTurn(
   return { port, rounds, events };
 }
 
+const decision = (state: ResearchState, payload: unknown): Partial<ResearchRequest> => ({
+  question: "Decide",
+  researchPlanModeOf: () => "propose",
+  research: {
+    type: "decision",
+    decision: {
+      researchId: state.researchId,
+      decisionId: state.pending!.decisionId,
+      expectedRevision: state.revision,
+      payload,
+    },
+  },
+});
+
 async function pausedOnProposal() {
   const registry = new ResearchRegistry();
   const model = new ReviewModel([reply(addedStep("branch-1"))]);
@@ -268,6 +282,43 @@ describe("deep research plan review", () => {
       research: undefined,
     });
     await expect(typed.events).rejects.toMatchObject({ details: { reason: "research-active" } });
+  });
+
+  it("applies the decided choice without asking about that level again", async () => {
+    const { paused, registry } = await pausedOnProposal();
+    const model = new ReviewModel();
+    const accepted = chatTurn(
+      paused,
+      model,
+      registry,
+      decision(paused, { add: ["branch-3"], cancel: [] }),
+    );
+    await accepted.events;
+    const final = accepted.port.commits.at(-1)!;
+
+    expect(accepted.port.commits[1]).toMatchObject({ pending: null, review: { proposal: null } });
+    expect(final).toMatchObject({ phase: "completed", review: { reviewedLevel: 1, rounds: 2 } });
+    expect(model.reviews).toHaveLength(1);
+    expect(accepted.rounds.tasks.find((task) => task.includes("solar tide"))).toContain(
+      "{{prior 1}}",
+    );
+    expect(grants(accepted.port.commits)).toContain("branch-3#1:6 reserved");
+
+    const rejected = chatTurn(
+      paused,
+      new ReviewModel(),
+      registry,
+      decision(paused, { add: [], cancel: [] }),
+    );
+    await rejected.events;
+    expect(rejected.port.commits.at(-1)!.executions.map((entry) => entry.branchId)).toEqual([
+      "branch-1",
+      "branch-2",
+    ]);
+    expect(rejected.rounds.tasks).toHaveLength(1);
+    const malformed = chatTurn(paused, model, registry, decision(paused, { add: ["branch-3"] }));
+    await expect(malformed.events).rejects.toThrow("The decision is malformed.");
+    expect(malformed.port.commits).toHaveLength(1);
   });
 
   it("obeys a mode switched while a level runs or after it was held back", async () => {

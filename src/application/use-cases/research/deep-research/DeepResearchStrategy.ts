@@ -33,6 +33,7 @@ import { ResearchPlanService } from "./ResearchPlanService";
 import { ResearchClarificationService } from "./ResearchClarificationService";
 import { clarificationTurn, startTurn, type PlanningTurnContext } from "./researchPlanningTurn";
 import { finish, runApprovedTurn, type TurnEvents } from "./deepResearchRun";
+import { planReviewTurn } from "./planReviewTurn";
 import {
   isAbort,
   isExecuting,
@@ -168,6 +169,11 @@ export class DeepResearchStrategy implements ResearchStrategy {
     if (decisionMismatch(active, decision)) throw stale();
     if (active.pending?.kind === "stale-plan") {
       return yield* this.decideStale(ctx, port, active, decision);
+    }
+    if (active.pending?.kind === "plan-review") {
+      return yield* planReviewTurn(this.deps, ctx, port, active, decision, (prefix) =>
+        this.createId(prefix),
+      );
     }
     if (active.pending?.kind === "observation") {
       const supplied = suppliedObservation(active, decision);
