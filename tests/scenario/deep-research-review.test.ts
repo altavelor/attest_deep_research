@@ -343,6 +343,15 @@ describe("deep research plan review", () => {
     });
     await reopened.result;
     expect(reopened.log).toEqual(["branch-1", "branch-2"]);
+
+    mode = "strict";
+    const budget = emptyBudgetState();
+    const released = gather(
+      { ...approved(), budget: { ...budget, consumed: { ...budget.consumed, searches: 48 } } },
+      { mode: () => mode, onRun: () => (mode = "propose") },
+    );
+    await released.result;
+    expect(released.log).toEqual(["branch-1", "branch-2"]);
   });
 
   it("reviews around a retry the reserve defers, runs the review steps from it and retries after the release", async () => {
@@ -465,12 +474,17 @@ describe("research plan review request", () => {
     retrieved("n1", markdownSource("Notes/tides.md"), "Note"),
     retrieved("w2", webSource("https://tides.example.org/b"), "Web"),
   ];
-  const review = (model: ChatModelProvider, spendRound = () => true) =>
+  const review = (
+    model: ChatModelProvider,
+    spendRound = () => true,
+    resolveEvidence = (tokens: readonly string[]) =>
+      evidence.filter((chunk) => [...tokens, "w2"].includes(chunk.id)),
+  ) =>
     new ResearchReviewService({
       chatModel: model,
       model: "model",
       chatOptions: {},
-      resolveEvidence: (tokens) => evidence.filter((chunk) => [...tokens, "w2"].includes(chunk.id)),
+      resolveEvidence,
       spendRound,
     });
 
@@ -494,6 +508,19 @@ describe("research plan review request", () => {
       [sites, true],
       [["Notes/tides.md", "tides.example.org"], false],
     ]);
+  });
+
+  it("keeps the named sites within what a stored proposal can hold", async () => {
+    const paths = ["p".repeat(4001), ...Array.from({ length: 8 }, (_, index) => `${index}.md`)];
+    const many = () => [
+      retrieved("file", webSource("file:///tides"), "No host"),
+      ...paths.map((path) => retrieved(path, markdownSource(path), "Note")),
+    ];
+    const model = new ReviewModel([reply(addedStep("branch-2"))]);
+    const proposal = await review(model, undefined, many).propose(state(QUOTE));
+    const { sites } = proposal.add[0]!.evidence;
+
+    expect(sites.map((site) => site.length)).toEqual([4000, 4, 4, 4, 4, 4, 4, 4]);
   });
 
   it("proposes nothing without a model round or after a failed reply", async () => {
