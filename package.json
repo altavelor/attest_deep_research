@@ -34,7 +34,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@typescript/typescript6": "^6.0.2",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^5.1.2",
     "dependency-cruiser": "^18.9.0",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
@@ -42,7 +42,7 @@
     "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "franc-min": "^6.2.0"
