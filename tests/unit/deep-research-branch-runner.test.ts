@@ -1,4 +1,8 @@
-import { MainBranchRunner } from "@application/use-cases/research/deep-research";
+import {
+  MainBranchRunner,
+  SubAgentBranchRunner,
+} from "@application/use-cases/research/deep-research";
+import type { SubAgentDelegator } from "@application/ports/subAgent";
 import {
   claimsField,
   countCitedUnreadWebSources,
@@ -118,6 +122,7 @@ describe("handed-over sources of a branch", () => {
       `Moon [${note.id}][{{prior 1}}].\n\nKEY CLAIMS\n` +
       "- Sun adds force [{{prior 2}}] || \u201cSay 'yes' to &lt;the> force of the sun.\u201d\n" +
       "- Tides vary {{prior 1}} || \u201cNothing upstream states this at all.\u201d";
+    answer += `\n${"x".repeat(30_000)} {{prior 3}}`;
     const registry = new ResearchRegistry();
     const runner = new MainBranchRunner({
       engine: {
@@ -152,9 +157,26 @@ describe("handed-over sources of a branch", () => {
       { text: "Tides vary", citationTokens: ["source-7:revision-1"], quote: null },
     ]);
     answer = "{{prior 99}}";
-    await expect(runner.run(work, allocation, new AbortController().signal)).rejects.toThrow(
-      "The branch produced no findings.",
-    );
+    const delegated = new SubAgentBranchRunner({
+      branches: pendingResearch().plan!.branches,
+      delegator: () =>
+        ({
+          create: async () => ({ subAgentSessionId: "s-1" }),
+          run: async () => ({ sessionId: "s-1", runId: "r-1" }),
+          getResult: async () => ({
+            state: "completed",
+            resultRevision: 1,
+            outcome: { run: {}, answerText: answer, evidence: [] },
+          }),
+        }) as unknown as SubAgentDelegator,
+      resolver: { resolve: async () => ({ evidence: [], citations: [], provenance: [] }) },
+      sessionOf: () => null,
+    });
+    for (const emptied of [runner, delegated]) {
+      await expect(emptied.run(work, allocation, new AbortController().signal)).rejects.toThrow(
+        "The branch produced no findings.",
+      );
+    }
   });
 });
 

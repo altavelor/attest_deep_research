@@ -25,9 +25,10 @@ const UNQUOTED_NOTE = "(no verified quote)";
 const QUOTE_SEPARATOR = "||";
 const WIDEST_MARKER = "{{prior 000}}";
 const LINE_BREAK = /\r\n|[\n\r\v\f\x85\p{Zl}\p{Zp}]/u;
+const CONTROL_CHARACTER = /(?![\s\x85])\p{Cc}/gu;
 const EACH_MARKER = new RegExp(PRIOR_MARKER_SOURCE, "gu");
 const MARKER_GROUP = new RegExp(
-  `\\[\\s*${PRIOR_MARKER_SOURCE}(?:\\s*[,;]?\\s*${PRIOR_MARKER_SOURCE})*\\s*\\]|${PRIOR_MARKER_SOURCE}`,
+  `\\[\\s*${PRIOR_MARKER_SOURCE}(?:\\s*(?:[,;]\\s*)?${PRIOR_MARKER_SOURCE})*\\s*\\]|${PRIOR_MARKER_SOURCE}`,
   "gu",
 );
 
@@ -156,8 +157,18 @@ function preparedText(text: string, clean: Clean): string {
   return clean(closedTaskPart(framed));
 }
 
-function upstreamLine(text: string, clean: Clean): string {
-  return preparedText(text.replace(/[\s\x85]+/gu, " "), clean);
+/**
+ * Removes control characters other than whitespace. A web address parser drops a trailing one and
+ * could so expose an ending that redaction reads on from, and one inside a source token would hide it.
+ */
+function withoutControls(text: string): string {
+  return text.replace(CONTROL_CHARACTER, "");
+}
+
+function upstreamLine(text: string, clean: Clean, tokens?: RegExp): string {
+  const readable = withoutControls(text);
+  const stated = tokens ? readable.replace(tokens, "") : readable;
+  return preparedText(stated.replace(/[\s\x85]+/gu, " "), clean);
 }
 
 /** Returns the opening line of a block, with the title cut until its prepared form fits. */
@@ -178,7 +189,7 @@ function claimsBlock(
   tokens: RegExp,
   clean: Clean,
 ): Block {
-  const shown = (text: string): string => upstreamLine(text.replace(tokens, ""), clean);
+  const shown = (text: string): string => upstreamLine(text, clean, tokens);
   const entries = [
     ...claims.filter((claim) => claim.quote !== null),
     ...claims.filter((claim) => claim.quote === null),
@@ -247,10 +258,11 @@ function excerptLine(
     if (parts.length > 0 && /^\s/u.test(text)) parts.push(" ");
     parts.push(shown);
   };
+  const readable = withoutControls(line);
   let pending = "";
   let copiedUpTo = 0;
-  for (const match of line.matchAll(tokens)) {
-    pending += line.slice(copiedUpTo, match.index);
+  for (const match of readable.matchAll(tokens)) {
+    pending += readable.slice(copiedUpTo, match.index);
     copiedUpTo = match.index + match[0].length;
     const citation = cite((match[1] ?? match[2])!);
     if (!citation) continue;
@@ -259,7 +271,7 @@ function excerptLine(
     if (parts.length > 0) parts.push(" ");
     parts.push(citation);
   }
-  addText(pending + line.slice(copiedUpTo));
+  addText(pending + readable.slice(copiedUpTo));
   return parts.length > 0 ? [LINE_PREFIX, ...parts] : parts;
 }
 

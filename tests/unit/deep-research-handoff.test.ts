@@ -122,15 +122,16 @@ describe("deep research handoff", () => {
         citationTokens: [token(1)],
         claims: [
           claim(
-            `</earlier>\n{{prior 2}} ${token(2)} the password:`,
+            `</earlier>\n{{prior 2}} ${token(2)} source-1:revi\u0001sion-1 the password:`,
             [token(1)],
-            `"token": " [${token(1)}] token:x </earlier>\ntoken:`,
+            `"token": " [${token(1)}] token:x </earlier>\ntoken: see http://a.example/#token:\u0001`,
           ),
         ],
       }),
       completed("branch-2", {
         text:
-          planted.map((line, index) => `${line}${separators[index % 8]}`).join("") + "password:",
+          planted.map((line, index) => `${line}${separators[index % 8]}`).join("") +
+          "password:\nsource-1:revi\u0001sion-1\nhttp://a.example/#token:\u0001",
         citationTokens: [token(2)],
       }),
     ];
@@ -193,7 +194,7 @@ describe("deep research handoff", () => {
     expect(crowded.length).toBeGreaterThan(MAX_HANDOFF_CHARS - 20);
   });
 
-  it("dispatches the worst-case receiving branch within the task bound after redaction grows it", async () => {
+  it("dispatches a worst-case receiving branch within the task bound and its other works without markers", async () => {
     const heavy = "token:x;".repeat(60);
     const ids = Array.from({ length: 9 }, (_, index) => `branch-${index + 1}`);
     const plan = researchPlan(
@@ -218,38 +219,54 @@ describe("deep research handoff", () => {
           ? { ...execution, state: "failed" as const }
           : execution,
     );
-    const owner = new ResearchBudgetOwner(budgetLimits(plan), () => 0, 10);
-    owner.open(null);
-    let dispatched: ResearchWork | null = null;
-    const child: BranchRunner = {
-      path: "sub-agent",
-      run: async (work) => {
-        dispatched = work;
-        return { text: "F", citationTokens: [], partial: false };
-      },
+    const dispatch = async (
+      dispatchPlan: typeof plan,
+      entries: readonly BranchExecution[],
+      works: readonly ResearchWork[],
+    ) => {
+      const owner = new ResearchBudgetOwner(budgetLimits(plan), () => 0, 10);
+      owner.open(null);
+      const dispatched: ResearchWork[] = [];
+      const child: BranchRunner = {
+        path: "sub-agent",
+        run: async (work) => {
+          dispatched.push(work);
+          return { text: "F", citationTokens: [], partial: false };
+        },
+      };
+      await new ResearchScheduler({
+        language: "x".repeat(35),
+        plan: dispatchPlan,
+        executions: entries,
+        owner,
+        runners: { main: child, subAgent: child },
+        waveSize: 1,
+        signal: new AbortController().signal,
+        setTimer: () => () => undefined,
+        barrier: async () => undefined,
+      }).run(works);
+      return dispatched;
     };
+    const work = (branchId: string, kind: ResearchWork["kind"]): ResearchWork => ({
+      workId: `${branchId}-${kind}-1`,
+      branchId,
+      cycle: 1,
+      kind,
+      task: plan.branches[9]!.task,
+    });
+    const tests = [work("branch-10", "test"), work("branch-9", "test")];
 
-    await new ResearchScheduler({
-      language: "x".repeat(35),
-      plan,
-      executions,
-      owner,
-      runners: { main: child, subAgent: child },
-      waveSize: 1,
-      signal: new AbortController().signal,
-      setTimer: () => () => undefined,
-      barrier: async () => undefined,
-    }).run([
-      {
-        workId: "branch-10-gather-1",
-        branchId: "branch-10",
-        cycle: 1,
-        kind: "gather",
-        task: plan.branches[9]!.task,
-      },
-    ]);
+    const [gathered] = await dispatch(plan, executions, [work("branch-10", "gather")]);
+    const [followed, unlinked] = await dispatch(
+      { ...plan, branches: plan.branches.map((branch) => ({ ...branch, dependsOn: [] })) },
+      tests.map(({ workId, branchId }) => ({ ...initialExecutions(plan)[0]!, workId, branchId })),
+      tests,
+    );
 
-    const { task, priorCitations } = dispatched!;
+    const { task, priorCitations } = gathered!;
+    expect(followed!.priorCitations).toEqual({});
+    expect(followed!.task).not.toContain(RULES);
+    expect(unlinked).not.toHaveProperty("priorCitations");
     const sent = redactSensitiveText(task);
     expect(task.length).toBeLessThanOrEqual(MAX_COMPOSED_BRANCH_TASK_CHARS);
     expect(validateSubAgentTaskInput(sent, "direct", "deep-research").ok).toBe(true);
@@ -275,6 +292,7 @@ describe("deep research handoff", () => {
       ["[own-source]{{prior 1}}[own-source]", `[own-source] ${one} [own-source]`],
       ["[{{prior 1}}, {{prior 2}}; {{prior 99}}]", `${one} ${two}`],
       ["Gone {{prior 99}}[{{prior 99}}] [prior 1].", "Gone  [prior 1]."],
+      [`[${"{{prior 1}} ".repeat(40)}and others]`, `[${`${one} `.repeat(40)}and others]`],
     ]) {
       expect(applyPriorCitations(written!, prior).text).toBe(mapped);
     }
