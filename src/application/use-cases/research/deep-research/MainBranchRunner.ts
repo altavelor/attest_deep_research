@@ -4,6 +4,7 @@ import {
   MAX_FINDING_CITATION_TOKENS,
   boundFindingText,
   intersectScope,
+  separateClaimLines,
   type BranchAllocation,
   type BranchFinding,
   type BranchUsage,
@@ -24,6 +25,7 @@ import {
   BranchNoFindingsError,
   BranchUnavailableError,
   RESEARCH_BRANCH_MAX_RESULT_CHARS,
+  claimsField,
   openedDocuments,
   unreadWebSources,
   type BranchRunner,
@@ -121,7 +123,7 @@ export class MainBranchRunner implements BranchRunner {
     if (text === "") throw new BranchNoFindingsError();
     const answer: ResearchAnswer = {
       question: work.task,
-      answer: text,
+      answer: separateClaimLines(text),
       citations: [...result.snapshot.citations],
       evidence,
       followUpQuestions: [],
@@ -142,6 +144,11 @@ export class MainBranchRunner implements BranchRunner {
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
       unreadSourceCount: countUnreadWebSources(result.snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...claimsField(
+        work,
+        registered.answer,
+        (registered.evidence ?? []).map((chunk) => ({ token: chunk.id, text: chunk.text })),
+      ),
     };
   }
 

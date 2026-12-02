@@ -1,6 +1,7 @@
 import {
   blockDependants,
   boundedReason,
+  BRANCH_CLAIMS_INSTRUCTION,
   DEFAULT_RESEARCH_LANGUAGE,
   ENGLISH_RESEARCH_LABELS,
   label,
@@ -240,7 +241,7 @@ export class ResearchScheduler {
 
   /**
    * Returns the bounded task of a work as it is dispatched. A gather brief is followed by the note on
-   * the optional branches it waits for that did not complete.
+   * the optional branches it waits for that did not complete and by the request for key claims.
    */
   private dispatchedTask(work: ResearchWork): string {
     if (work.kind !== "gather") {
@@ -249,7 +250,7 @@ export class ResearchScheduler {
     const missing = dependencyGapTitles(this.deps.plan, work.branchId, this.executions);
     const gap = dependencyGapText(missing.map((title) => redactSensitiveText(title)));
     const brief = dispatchedPart(work.task, MAX_BRANCH_BRIEF_CHARS);
-    return gap ? `${brief}\n\n${gap}` : brief;
+    return [brief, gap, BRANCH_CLAIMS_INSTRUCTION].filter(Boolean).join("\n\n");
   }
 
   /** Returns the runner for the next work, or null when none may take it now. */

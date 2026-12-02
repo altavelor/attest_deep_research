@@ -603,6 +603,30 @@ function briefAndVerificationRows(): [string, unknown][] {
   ];
 }
 
+const storedClaim = { text: "Found", citationTokens: ["s1r1"], quote: "Found in the source" };
+
+function claimRows(): [string, unknown][] {
+  const withClaims = (claims: unknown) =>
+    section({
+      ...approved,
+      executions: [{ ...done, finding: { ...done!.finding!, claims } }, running],
+    });
+  const broken: [string, unknown][] = [
+    ["claims that are not a list", {}],
+    ["more claims than the bound", Array.from({ length: 9 }, () => storedClaim)],
+    ["a claim that is not an object", [null]],
+    ["an empty claim", [{ ...storedClaim, text: "" }]],
+    ["an over-long claim", [{ ...storedClaim, text: "x".repeat(301) }]],
+    ["claim sources that are not a list", [{ ...storedClaim, citationTokens: "s1r1" }]],
+    ["a claim without a source", [{ ...storedClaim, citationTokens: [] }]],
+    ["more claim sources than the bound", [{ ...storedClaim, citationTokens: tokens(9, 8) }]],
+    ["an over-long claim source", [{ ...storedClaim, citationTokens: tokens(1, 201) }]],
+    ["an over-long claim quote", [{ ...storedClaim, quote: "q".repeat(501) }]],
+    ["a claim without a quote field", [{ text: "Found", citationTokens: ["s1r1"] }]],
+  ];
+  return broken.map(([label, claims]) => [label, withClaims(claims)]);
+}
+
 function section(active: unknown, history: unknown[] = []) {
   return { schema: 1, active, history };
 }
@@ -862,6 +886,7 @@ describe("deep research section validation", () => {
           ],
         }),
       ],
+      ...claimRows(),
       [
         "finding over the encoded size",
         section({
@@ -909,6 +934,15 @@ describe("deep research section validation", () => {
             unreadSources: ["https://e.test/a"],
             citedUnreadSources: 1,
             unreadSourceCount: 31,
+            claims: [
+              {
+                text: "x".repeat(300),
+                citationTokens: tokens(8, 200),
+                quote: "q".repeat(500),
+              },
+              { ...storedClaim, quote: null },
+              ...Array.from({ length: 6 }, () => storedClaim),
+            ],
           },
           runRef: { sessionId: "session-1", runId: "run-1", resultRevision: 2 },
         },

@@ -64,7 +64,7 @@ function researchRun(
 }
 
 describe("deep research branches as child sessions", () => {
-  it("runs two branches in one child session each and cites their imported evidence", async () => {
+  it("runs two branches in one child session each and cites and quotes their imported evidence", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const state = gatheringResearch(
@@ -74,7 +74,12 @@ describe("deep research branches as child sessions", () => {
       ),
     );
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
-    const run = researchRun(request, state, new BranchModelRounds());
+    const rounds = new BranchModelRounds();
+    rounds.closing = (task, id) =>
+      task.includes("aspect 1")
+        ? `\n\nKEY CLAIMS\n- The moon matters [${id}] || "The moon causes tides."`
+        : "";
+    const run = researchRun(request, state, rounds);
     await run.events;
     const final = run.port.commits.at(-1)!;
     expect(final.phase).toBe("completed");
@@ -89,6 +94,11 @@ describe("deep research branches as child sessions", () => {
     const tokens = settled.flatMap((entry) => entry.finding!.citationTokens);
     expect(tokens).toHaveLength(2);
     expect(request.resolveEvidence!(tokens)).toHaveLength(1);
+    expect(tokens[0]).toMatch(/:revision-\d+$/u);
+    expect(settled.map((entry) => entry.finding!.claims)).toEqual([
+      [{ text: "The moon matters", citationTokens: [tokens[0]], quote: "The moon causes tides." }],
+      undefined,
+    ]);
     expect(final.report!.markdown).toContain(`Fact [${tokens[0]}].`);
   });
 

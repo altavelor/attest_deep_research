@@ -1,3 +1,4 @@
+import type { BranchClaim } from "./branchClaims";
 import type {
   ResearchCycle,
   ResearchHypothesis,
@@ -227,6 +228,7 @@ export interface BranchFinding {
   text: string;
   citationTokens: readonly string[];
   partial: boolean;
+  claims?: readonly BranchClaim[];
   unreadSources?: readonly string[];
   citedUnreadSources?: number;
   unreadSourceCount?: number;

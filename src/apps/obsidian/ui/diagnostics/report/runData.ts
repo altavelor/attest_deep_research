@@ -34,6 +34,8 @@ const RUN_FIELDS = {
   runId: isText,
   fetches: isCount,
   sources: isCount,
+  claims: isCount,
+  quotedClaims: isCount,
 };
 const WORK_FIELDS = { unreadSources: isCount };
 

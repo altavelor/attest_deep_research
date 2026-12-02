@@ -87,6 +87,15 @@ export {
   branchTaskText,
   closedTaskPart,
 } from "./branchTask";
+export {
+  BRANCH_CLAIMS_INSTRUCTION,
+  MAX_BRANCH_CLAIMS,
+  MAX_BRANCH_CLAIM_CHARS,
+  MAX_CLAIMS_INSTRUCTION_CHARS,
+  parseBranchClaims,
+  separateClaimLines,
+  type BranchClaim,
+} from "./branchClaims";
 export { parseResearchScope, researchScopeId, waveSize } from "./waves";
 export {
   MAX_BRIEF_PROMPT_CHARS,
