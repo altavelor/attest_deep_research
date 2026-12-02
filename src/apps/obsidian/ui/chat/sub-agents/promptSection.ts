@@ -1,25 +1,48 @@
-import type { Translate } from "@adapters/i18n";
-import type { SubAgentInitialPrompt } from "@core/research";
+import type { MessageKey, Translate } from "@adapters/i18n";
+import {
+  splitSystemPrompt,
+  type PromptPart,
+  type PromptPartKind,
+  type SubAgentInitialPrompt,
+  type SubAgentPromptMessage,
+} from "@core/research";
+import { splitBranchTask } from "@core/research/deepResearch";
 
-/** Short header summary of the selected run's initial prompt. */
+const PART_NAMES: Record<Exclude<PromptPartKind, "section">, MessageKey> = {
+  rules: "chat.subAgents.prompt.part.rules",
+  framing: "chat.subAgents.prompt.part.framing",
+  task: "chat.subAgents.prompt.part.task",
+  objectives: "chat.subAgents.prompt.part.objectives",
+  "expected-output": "chat.subAgents.prompt.part.expectedOutput",
+  gaps: "chat.subAgents.prompt.part.gaps",
+  "handoff-rules": "chat.subAgents.prompt.part.handoffRules",
+  handoff: "chat.subAgents.prompt.part.handoff",
+  "claims-format": "chat.subAgents.prompt.part.claimsFormat",
+  "source-reading": "chat.subAgents.prompt.part.sourceReading",
+  language: "chat.subAgents.prompt.part.language",
+  hypothesis: "chat.subAgents.prompt.part.hypothesis",
+  "unread-sources": "chat.subAgents.prompt.part.unreadSources",
+  "earlier-runs": "chat.subAgents.prompt.part.earlierRuns",
+};
+
+/** Short header summary of the selected run's initial prompt, with the branches it received from. */
 export function promptSummary(
   prompt: SubAgentInitialPrompt | undefined,
   runNumber: number,
   t: Translate,
 ): string {
-  const parts = [
-    t("chat.subAgents.prompt.summary", {
-      run: runNumber,
-      count: prompt?.state === "captured" ? prompt.messages.length : 0,
-    }),
-  ];
+  const messages = prompt?.state === "captured" ? prompt.messages : [];
+  const parts = [t("chat.subAgents.prompt.summary", { run: runNumber, count: messages.length })];
+  const received = messages.flatMap(messageParts).filter((part) => part.kind === "handoff").length;
+  if (received > 0) parts.push(t("chat.subAgents.prompt.received", { count: received }));
   if (prompt?.redacted) parts.push(t("chat.subAgents.prompt.redacted"));
   return parts.join(" · ");
 }
 
 /**
- * Renders the redacted initial prompt as plain text with its role labels and markers.
- * A run without a captured prompt gets an explicit explanation instead of an empty field.
+ * Renders the redacted initial prompt as plain text with its role labels and markers, a recognised
+ * message as one collapsible row per part. A run without a captured prompt gets an explicit
+ * explanation instead of an empty field.
  */
 export function renderPromptBody(
   bodyEl: HTMLElement,
@@ -41,10 +64,9 @@ export function renderPromptBody(
       cls: "attest-sub-agents__prompt-role",
       text: t(`chat.subAgents.role.${message.role}`),
     });
-    rowEl.createEl("pre", {
-      cls: "attest-sub-agents__prompt-content",
-      attr: { dir: "auto" },
-    }).textContent = message.content;
+    const parts = messageParts(message);
+    if (parts.length === 0) renderContent(rowEl, message.content);
+    for (const part of parts) renderPart(rowEl, part, t);
   }
   if (prompt.redacted) {
     listEl.createSpan({
@@ -58,4 +80,35 @@ export function renderPromptBody(
       text: t("chat.subAgents.prompt.truncated"),
     });
   }
+}
+
+/** Splits a system or user message into its named parts; any other message has none. */
+function messageParts({ role, content }: SubAgentPromptMessage): PromptPart[] {
+  if (role === "system") return splitSystemPrompt(content);
+  return role === "user" ? splitBranchTask(content) : [];
+}
+
+/** Renders one part as a native disclosure row, open for a task and for handed-over results. */
+function renderPart(parentEl: HTMLElement, part: PromptPart, t: Translate): void {
+  const partEl = parentEl.createEl("details", { cls: "attest-sub-agents__prompt-part" });
+  partEl.open = part.kind === "task" || part.kind === "handoff";
+  const summaryEl = partEl.createEl("summary");
+  const title = part.title ?? "";
+  summaryEl.createSpan({
+    text: part.kind === "section" ? title : t(PART_NAMES[part.kind], { title }),
+    attr: { dir: "auto" },
+  });
+  summaryEl.appendText(" ");
+  summaryEl.createSpan({
+    cls: "attest-sub-agents__prompt-part-size",
+    text: t("chat.subAgents.prompt.part.size", { count: part.text.length }),
+  });
+  renderContent(partEl, part.text);
+}
+
+function renderContent(parentEl: HTMLElement, text: string): void {
+  parentEl.createEl("pre", {
+    cls: "attest-sub-agents__prompt-content",
+    attr: { dir: "auto" },
+  }).textContent = text;
 }
