@@ -1,5 +1,8 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
-import { ResearchReviewService } from "@application/use-cases/research/deep-research";
+import {
+  ResearchReviewService,
+  type AttachedResearchBudget,
+} from "@application/use-cases/research/deep-research";
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
@@ -9,6 +12,7 @@ import {
   emptyBudgetState,
   initialPlanReview,
   nextResearchSection,
+  researchScopeId,
   validateResearchSection,
   type ResearchBranch,
   type ResearchPlanMode,
@@ -17,6 +21,7 @@ import {
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
+  DiscoveryModel,
   MemoryResearchState,
   REVIEW_QUOTE,
   ResearchRegistry,
@@ -106,6 +111,7 @@ interface Gathering {
   onRun?: (branchId: string) => void;
   signal?: AbortSignal;
   model?: ReviewModel;
+  documentReads?: number;
 }
 
 function gather(state: ResearchState, options: Gathering = {}) {
@@ -113,11 +119,17 @@ function gather(state: ResearchState, options: Gathering = {}) {
   const port = new MemoryResearchState();
   const failing = new Set(options.failing);
   let failed = false;
+  let permits: AttachedResearchBudget | undefined;
   const runner: BranchRunner = {
     path: "main",
     run: async (work) => {
       log.push(work.branchId);
       options.onRun?.(work.branchId);
+      await permits?.reserve(researchScopeId(state.researchId, work.branchId), {
+        actionKey: work.workId,
+        action: "evidence-append",
+        units: { documentReads: options.documentReads! },
+      });
       failed = failing.delete(work.branchId);
       if (failed) throw new Error("No luck.");
       return {
@@ -138,6 +150,17 @@ function gather(state: ResearchState, options: Gathering = {}) {
       synthesize: async () => ({ markdown: "Report", removedTokens: 0 }),
     } as unknown as ReportSynthesisService,
     labels: ENGLISH_RESEARCH_LABELS,
+    ...(options.documentReads
+      ? {
+          subAgents: {
+            attach: (budget) => {
+              permits = budget;
+              return () => undefined;
+            },
+            createRunner: () => ({ ...runner, path: "sub-agent" as const }),
+          },
+        }
+      : {}),
     planReview: {
       mode: options.mode ?? (() => "propose"),
       createService: (calls) =>
@@ -179,7 +202,7 @@ const commitTrace = (commits: readonly ResearchState[]) =>
   });
 
 describe("deep research plan review", () => {
-  it("gathers a strict research in the order of a research without reviews, searching its share outside the reserve", async () => {
+  it("gathers a strict research in the order of a research without reviews, holding the reserve only while gathering", async () => {
     const model = new ReviewModel();
     const run = chatTurn(approved(), model);
     const events = await run.events;
@@ -214,6 +237,17 @@ describe("deep research plan review", () => {
       "complete",
     ]);
     expect(model.reviews).toHaveLength(0);
+
+    const tested = chatTurn(
+      approved(),
+      new ReviewModel([], undefined, new DiscoveryModel(["literature"], ["supports"])),
+    );
+    await tested.events;
+    expect(grants(tested.port.commits)).toEqual([
+      "branch-1#1:24",
+      "branch-2#1:24",
+      "branch-1#1:30",
+    ]);
   });
 
   it("pauses after the first level with a proposal that survives a reload and only a decision answers", async () => {
@@ -408,7 +442,7 @@ describe("deep research plan review", () => {
     }
   });
 
-  it("stores neither a round nor a level when the user stops during the review", async () => {
+  it("stores neither a round nor a level when the user stops a review or the budget closes first", async () => {
     for (const ending of ["reply", "failure"]) {
       const stop = new AbortController();
       const model = new ReviewModel([reviewReply(reviewStep("branch-1"))], () => {
@@ -420,5 +454,11 @@ describe("deep research plan review", () => {
       await expect(run.result, ending).rejects.toMatchObject({ name: "AbortError" });
       expect(run.port.commits.at(-1)!.review, ending).toEqual(initialPlanReview());
     }
+
+    const full = gather(approved(), { documentReads: 120 });
+    const { state } = await full.result;
+    expect(full.log).toEqual(["branch-1"]);
+    expect(state.budget!.closed).toEqual({ reason: "exhausted", dimension: "evidenceItems" });
+    expect(state.review).toEqual(initialPlanReview());
   });
 });
