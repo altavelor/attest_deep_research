@@ -10,26 +10,26 @@ const SCALED_LIMITS = [
 ] as const satisfies readonly (keyof ResearchLimits)[];
 
 /**
- * Returns the limits a plan runs under: its preset row, with every shared total and the child
- * session ceiling grown by one preset branch's share for each enabled branch above the preset's
- * branch count, so added branches keep the preset's share of the totals. A plan that tests
- * hypotheses, each test counting its attempts apart from its branch, gives every branch one more
- * attempt and the total one attempt per planned verification follow-up, as earlier runs stored
- * budgets within these grown limits; the tests may use all of them. Every enabled branch keeps
- * its own child session, so the session ceiling never falls below the number of enabled branches.
+ * Returns a plan's preset limits, with shared totals grown by one preset branch's share for each
+ * enabled branch of the user's plan above the preset's count, and never fewer child sessions than
+ * enabled branches. A plan that tests hypotheses gives every branch one more attempt and the total
+ * one per planned verification follow-up, as stored budgets rely on that. A branch added by a plan
+ * review grows only the total attempts, by its own attempt cap, because the budget reserve pays it.
  */
 export function budgetLimits(plan: ResearchPlan): ResearchLimits {
   const { limits } = plan;
-  const enabled = plan.branches.filter((branch) => branch.enabled).length;
-  const extra = limits.branches > 0 ? Math.max(0, enabled - limits.branches) : 0;
+  const enabled = plan.branches.filter((branch) => branch.enabled);
+  const added = enabled.filter((branch) => branch.origin === "review").length;
+  const extra = limits.branches > 0 ? Math.max(0, enabled.length - added - limits.branches) : 0;
   const grown = { ...limits };
   for (const key of SCALED_LIMITS) {
     grown[key] = limits[key] + Math.ceil((limits[key] * extra) / Math.max(1, limits.branches));
   }
-  grown.childSessions = Math.max(grown.childSessions, enabled);
+  grown.childSessions = Math.max(grown.childSessions, enabled.length);
   if (limits.researchCycles > 1) {
     grown.attemptsPerBranch += 1;
     grown.attemptsTotal += limits.verificationFollowUps;
   }
+  grown.attemptsTotal += added * grown.attemptsPerBranch;
   return grown;
 }

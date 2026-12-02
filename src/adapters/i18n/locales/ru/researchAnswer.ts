@@ -47,6 +47,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "источники",
   dimensionBudget: "бюджет",
   dependsOnFailed: "Зависит от «{title}», которая не завершилась.",
+  cancelledByReview: "Отменено проверкой плана: {reason}",
   attemptAbandoned: "Попытка не остановилась вовремя и была прервана.",
   attemptFailed: "Попытка не удалась: {reason}",
   attemptFailedPlain: "Попытка не удалась.",

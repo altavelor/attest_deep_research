@@ -46,6 +46,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "عناصر الأدلة",
   dimensionBudget: "الميزانية",
   dependsOnFailed: "يعتمد على «{title}» الذي لم يكتمل.",
+  cancelledByReview: "ألغتها مراجعة الخطة: {reason}",
   attemptAbandoned: "لم تتوقف المحاولة في الوقت المناسب فتم التخلي عنها.",
   attemptFailed: "فشلت المحاولة: {reason}",
   attemptFailedPlain: "فشلت المحاولة.",

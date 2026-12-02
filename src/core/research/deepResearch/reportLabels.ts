@@ -47,6 +47,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   dimensionEvidenceItems: "evidence items",
   dimensionBudget: "budget",
   dependsOnFailed: 'Depends on "{title}", which did not complete.',
+  cancelledByReview: "Cancelled by the plan review: {reason}",
   attemptAbandoned: "The attempt did not stop in time and was abandoned.",
   attemptFailed: "The attempt failed: {reason}",
   attemptFailedPlain: "The attempt failed.",

@@ -18,8 +18,8 @@ export interface PlanDraftContext {
   generationsUsed: number;
 }
 
-const MAX_TITLE = 200;
-const MAX_TEXT = 2000;
+export const MAX_PLAN_TITLE_CHARS = 200;
+export const MAX_PLAN_TASK_CHARS = 2000;
 
 /** Builds the system prompt asking the model for a reviewable research plan as JSON. */
 export function planGenerationPrompt(maxBranches: number): string {
@@ -47,7 +47,7 @@ export function parsePlanDraft(
 ): ResearchRuleResult<ResearchPlan> {
   const raw = firstJsonObject(text);
   if (!raw) return { ok: false, message: "The model did not return a plan." };
-  const rawObjectives = rawTexts(raw.objectives, MAX_TEXT);
+  const rawObjectives = rawTexts(raw.objectives, MAX_PLAN_TASK_CHARS);
   const objectives = distinct(rawObjectives);
   const branchValues = Array.isArray(raw.branches)
     ? raw.branches.slice(0, MAX_RESEARCH_BRANCHES + 1)
@@ -58,9 +58,9 @@ export function parsePlanDraft(
     const predecessors = plannedPredecessors(value.buildsOn, index);
     branches.push({
       branchId: generatedBranchId(index),
-      title: boundedText(value.title, MAX_TITLE),
-      task: boundedText(value.task, MAX_TEXT),
-      expectedOutput: boundedText(value.expectedOutput, MAX_TEXT),
+      title: boundedText(value.title, MAX_PLAN_TITLE_CHARS),
+      task: boundedText(value.task, MAX_PLAN_TASK_CHARS),
+      expectedOutput: boundedText(value.expectedOutput, MAX_PLAN_TASK_CHARS),
       priority: value.priority === "optional" ? "optional" : "required",
       enabled: true,
       objectives: distinct(
@@ -75,9 +75,9 @@ export function parsePlanDraft(
     planId: context.planId,
     revision: 1,
     objectives,
-    reportOutline: textList(raw.reportOutline, MAX_TITLE),
+    reportOutline: textList(raw.reportOutline, MAX_PLAN_TITLE_CHARS),
     branches,
-    knownOmissions: textList(raw.knownOmissions, MAX_TEXT),
+    knownOmissions: textList(raw.knownOmissions, MAX_PLAN_TASK_CHARS),
     preset: context.preset,
     limits: presetLimits(context.preset),
     generationsUsed: context.generationsUsed,
@@ -91,7 +91,8 @@ export function parsePlanDraft(
   return problem ? { ok: false, message: problem } : { ok: true, value: plan };
 }
 
-function firstJsonObject(text: string): Record<string, unknown> | null {
+/** Reads the outermost JSON object of a model reply, or returns null when it holds none. */
+export function firstJsonObject(text: string): Record<string, unknown> | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -121,7 +122,8 @@ function plannedPredecessors(value: unknown, index: number): string[] {
   return positions(value, index).slice(0, MAX_PLANNED_PREDECESSORS).map(generatedBranchId);
 }
 
-function positions(value: unknown, length: number): number[] {
+/** Returns the zero-based positions a model named as 1-based numbers, each once and in range. */
+export function positions(value: unknown, length: number): number[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<number>();
   for (const entry of value) {

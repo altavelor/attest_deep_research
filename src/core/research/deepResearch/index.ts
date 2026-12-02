@@ -46,7 +46,19 @@ export {
   emptyBudgetState,
   type AllocationResult,
   type BranchUsage,
+  type BudgetReserve,
 } from "./budget";
+export { RESEARCH_PLAN_MODES, type ResearchPlanMode } from "./planMode";
+export {
+  admittedLevel,
+  applyPlanProposal,
+  branchLevels,
+  initialPlanReview,
+  parsePlanProposal,
+  parsePlanReviewChoice,
+  reviewDue,
+} from "./planReview";
+export { readPlanReview } from "./planReviewValidation";
 export {
   blockDependants,
   dependencyGapTitles,

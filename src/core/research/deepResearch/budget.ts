@@ -16,9 +16,22 @@ export interface BranchUsage {
   toolCounts?: Readonly<Record<string, number>>;
 }
 
+export interface BudgetReserve {
+  searches: number;
+  modelRounds: number;
+  steps: number;
+}
+
 export type AllocationResult =
   | { ok: true; allocation: BranchAllocation }
-  | { ok: false; dimension: BudgetDimension | "branch-attempts" | "closed" | "reserved" };
+  | {
+      ok: false;
+      dimension: BudgetDimension | "branch-attempts" | "closed" | "reserved" | "plan-reserve";
+    };
+
+type ReserveUse = NonNullable<ResearchBudgetState["reserveUsed"]>;
+
+const NO_RESERVE_USE: ReserveUse = { searches: 0, modelRounds: 0 };
 
 /** Returns the budget snapshot of a research that has not spent anything yet. */
 export function emptyBudgetState(): ResearchBudgetState {
@@ -33,40 +46,54 @@ export function emptyBudgetState(): ResearchBudgetState {
 }
 
 /**
- * The in-memory budget of one research turn and its only admission authority. It opens from the
- * stored snapshot, consumes in full every allocation a dead turn left open, grants attempts within
- * the caps outside the finalization reserve, settles actual use, and counts active time only
- * between `open` and the latest snapshot. Each attempt gets at most an even share of the searches
- * over the enabled branches.
+ * The in-memory budget of one research turn and its only admission authority: it opens from the
+ * stored snapshot, consumes in full every allocation a dead turn left open, and counts active time
+ * between `open` and the latest snapshot. Attempts are granted outside the finalization reserve
+ * with at most an even share of the searches over the enabled branches. A plan review reserve, when
+ * held, is open only to the attempts and the review rounds that are paid from it.
  */
 export class ResearchBudgetOwner {
   private state: ResearchBudgetState = emptyBudgetState();
   private openedAtMs = 0;
+  private reserve: BudgetReserve | null;
 
   constructor(
     private readonly limits: ResearchLimits,
     private readonly nowMs: () => number,
     private readonly enabledBranches: number = limits.branches,
-  ) {}
+    reserve?: BudgetReserve,
+  ) {
+    this.reserve = reserve ?? null;
+  }
 
   /** Opens the turn's budget from a snapshot and returns the allocations of a dead turn it consumed. */
   open(snapshot: ResearchBudgetState | null): readonly BranchAllocation[] {
     const base = snapshot ?? emptyBudgetState();
     let consumed = { ...base.consumed };
+    let reserveUsed = base.reserveUsed;
     for (const allocation of base.openAllocations) {
       consumed = addUse(consumed, allocation.modelRounds, allocation.searches, 0);
+      if (allocation.reserved) {
+        reserveUsed = addReserveUse(reserveUsed, allocation.modelRounds, allocation.searches);
+      }
     }
-    this.state = { ...base, consumed, openAllocations: [] };
+    this.state = { ...base, consumed, openAllocations: [], ...(reserveUsed && { reserveUsed }) };
     this.openedAtMs = this.nowMs();
     return base.openAllocations;
   }
 
   /**
-   * Grants one attempt of a branch work or names the dimension that denies it. Rounds or searches
-   * held only by open allocations are waited for and leave the budget open. Attempts are capped
-   * per key, the branch by default.
+   * Grants one attempt of a branch work, capped per key, or names the dimension that denies it.
+   * Rounds or searches held only by open allocations are waited for, and those held only by the
+   * plan review reserve are refused as `plan-reserve`; both leave the budget open. An attempt paid
+   * from the reserve may use everything left.
    */
-  allocate(workId: string, branchId: string, attemptKey = branchId): AllocationResult {
+  allocate(
+    workId: string,
+    branchId: string,
+    attemptKey = branchId,
+    fromReserve = false,
+  ): AllocationResult {
     const { consumed, attemptsByBranch, openAllocations } = this.state;
     if (!this.state.closed && this.remainingMs() <= 0) this.close("time");
     if (this.state.closed) return { ok: false, dimension: "closed" };
@@ -100,16 +127,23 @@ export class ResearchBudgetOwner {
       this.close("exhausted", denied);
       return { ok: false, dimension: denied };
     }
+    const paid = fromReserve && this.reserve !== null;
+    const kept = paid ? NO_RESERVE_USE : this.unusedReserve(openAllocations);
+    if (rounds <= kept.modelRounds || searches <= kept.searches) {
+      const later = this.unusedReserve([]);
+      const waits =
+        rounds + openRounds > later.modelRounds &&
+        searches + sum(openAllocations, "searches") > later.searches;
+      return { ok: false, dimension: waits ? "reserved" : "plan-reserve" };
+    }
     const attempt = (attemptsByBranch[attemptKey] ?? 0) + 1;
     const allocation: BranchAllocation = {
       workId,
       branchId,
       attempt,
-      modelRounds: Math.min(this.limits.modelRoundsPerAttempt, rounds),
-      searches: Math.min(
-        Math.ceil(this.limits.searchesTotal / Math.max(1, this.enabledBranches)),
-        searches,
-      ),
+      modelRounds: Math.min(this.limits.modelRoundsPerAttempt, rounds - kept.modelRounds),
+      searches: Math.min(this.searchShare(paid), searches - kept.searches),
+      ...(paid && { reserved: true as const }),
     };
     this.state = {
       ...this.state,
@@ -133,6 +167,9 @@ export class ResearchBudgetOwner {
       openAllocations: this.state.openAllocations.filter(
         (entry) => entry.workId !== allocation.workId || entry.attempt !== allocation.attempt,
       ),
+      ...(allocation.reserved && {
+        reserveUsed: addReserveUse(this.state.reserveUsed, rounds, searches),
+      }),
       diagnostics: {
         inputTokens: addOptional(diagnostics.inputTokens, usage?.inputTokens),
         outputTokens: addOptional(diagnostics.outputTokens, usage?.outputTokens),
@@ -165,6 +202,22 @@ export class ResearchBudgetOwner {
    * they never eat the finalization reserve; false when the budget is closed or no round remains.
    */
   spendDiscovery(rounds: number): boolean {
+    return this.spendGathering(rounds);
+  }
+
+  /** Spends the model round of a plan review, which may come out of the reserve and counts as its use. */
+  spendReview(): boolean {
+    if (!this.spendGathering(1)) return false;
+    this.state = { ...this.state, reserveUsed: addReserveUse(this.state.reserveUsed, 1, 0) };
+    return true;
+  }
+
+  /** Gives up the plan review reserve, so that every later attempt may use all that is left. */
+  releaseReserve(): void {
+    this.reserve = null;
+  }
+
+  private spendGathering(rounds: number): boolean {
     if (!this.state.closed && this.remainingMs() <= 0) this.close("time");
     if (this.state.closed) return false;
     const available =
@@ -202,9 +255,40 @@ export class ResearchBudgetOwner {
     return { ...this.state, activeMs: this.activeMs() };
   }
 
+  /** Returns the part of the held reserve that neither its use nor open reserved attempts cover. */
+  private unusedReserve(openAllocations: readonly BranchAllocation[]): ReserveUse {
+    if (!this.reserve) return NO_RESERVE_USE;
+    const used = this.state.reserveUsed ?? NO_RESERVE_USE;
+    const open = openAllocations.filter((allocation) => allocation.reserved);
+    return {
+      modelRounds: Math.max(
+        0,
+        this.reserve.modelRounds - used.modelRounds - sum(open, "modelRounds"),
+      ),
+      searches: Math.max(0, this.reserve.searches - used.searches - sum(open, "searches")),
+    };
+  }
+
+  private searchShare(paid: boolean): number {
+    if (paid) return Math.ceil(this.reserve!.searches / Math.max(1, this.reserve!.steps));
+    const shared = this.limits.searchesTotal - (this.reserve?.searches ?? 0);
+    return Math.ceil(shared / Math.max(1, this.enabledBranches));
+  }
+
   private activeMs(): number {
     return this.state.activeMs + Math.max(0, this.nowMs() - this.openedAtMs);
   }
+}
+
+function addReserveUse(
+  used: ReserveUse | undefined,
+  modelRounds: number,
+  searches: number,
+): ReserveUse {
+  return {
+    modelRounds: (used?.modelRounds ?? 0) + modelRounds,
+    searches: (used?.searches ?? 0) + searches,
+  };
 }
 
 function addUse(

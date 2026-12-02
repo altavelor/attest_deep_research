@@ -1,0 +1,341 @@
+import type { BranchClaim } from "./branchClaims";
+import { discoveryText } from "./discoveryBounds";
+import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
+import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
+import { addedBranches } from "./planEdit";
+import type { ResearchTransition } from "./planRules";
+import { isResearchId } from "./planValidation";
+import { escapePromptText } from "./promptText";
+import { boundedReason } from "./rejection";
+import { label, type ResearchLabels } from "./reportLabels";
+import { SETTLED_STATES, initialExecutions } from "./schedule";
+import type {
+  BranchExecution,
+  BranchFinding,
+  PlanBranchAddition,
+  PlanProposal,
+  PlanReviewChoice,
+  ProposalEvidence,
+  ProposedCancel,
+  ProposedStep,
+  ResearchBranch,
+  ResearchPlan,
+  ResearchPlanReview,
+  ResearchState,
+} from "./types";
+
+export { PLAN_REVIEW_LIMITS };
+export type {
+  PlanProposal,
+  PlanReviewChoice,
+  ProposalEvidence,
+  ProposedCancel,
+  ProposedStep,
+  ResearchPlanReview,
+};
+
+const MAX_PROPOSAL_REASON_CHARS = 500;
+
+interface StepDraft {
+  addition: PlanBranchAddition;
+  expectedOutput: string;
+  objectives: readonly string[];
+  sourceScope: ResearchBranch["sourceScope"];
+  reason: string;
+  evidence: ProposalEvidence;
+}
+
+/** Returns the review state of a freshly approved research, with no level reviewed yet. */
+export function initialPlanReview(): ResearchPlanReview {
+  return { reviewedLevel: -1, rounds: 0, proposal: null };
+}
+
+/**
+ * Returns the dependency level of every branch of a validated plan: zero without dependencies,
+ * otherwise one more than its highest predecessor.
+ */
+export function branchLevels(plan: ResearchPlan): ReadonlyMap<string, number> {
+  const byId = new Map(plan.branches.map((branch) => [branch.branchId, branch]));
+  const levels = new Map<string, number>();
+  const levelOf = (branchId: string): number => {
+    const known = levels.get(branchId);
+    if (known !== undefined) return known;
+    const level = Math.max(-1, ...(byId.get(branchId)?.dependsOn ?? []).map(levelOf)) + 1;
+    levels.set(branchId, level);
+    return level;
+  };
+  for (const branch of plan.branches) levelOf(branch.branchId);
+  return levels;
+}
+
+/**
+ * Returns the highest level whose branches may start while plan changes can still be proposed: the
+ * one after the reviewed level, or a higher one where an attempt has already been made.
+ */
+export function admittedLevel(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  review: ResearchPlanReview,
+): number {
+  const levels = branchLevels(plan);
+  const started = executions
+    .filter((execution) => execution.attempts > 0)
+    .map((execution) => levels.get(execution.branchId)!);
+  return Math.max(review.reviewedLevel + 1, ...started);
+}
+
+/**
+ * Returns the highest unreviewed level up to which every execution is settled or held by the budget
+ * reserve, or null when there is none or the preset's reviews are used up. The deferred set names
+ * the works the reserve denied; their pending dependants are held with them.
+ */
+export function reviewDue(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  review: ResearchPlanReview,
+  deferred: ReadonlySet<string>,
+): number | null {
+  if (review.rounds >= PLAN_REVIEW_LIMITS[plan.preset].reviews) return null;
+  const levels = branchLevels(plan);
+  const levelOf = (execution: BranchExecution): number => levels.get(execution.branchId)!;
+  const held = new Set<string>();
+  const unfinished: number[] = [];
+  for (const execution of [...executions].sort((left, right) => levelOf(left) - levelOf(right))) {
+    const waits = plan.branches
+      .find((branch) => branch.branchId === execution.branchId)!
+      .dependsOn.some((id) => held.has(id));
+    if (deferred.has(execution.workId) || (execution.state === "pending" && waits)) {
+      held.add(execution.branchId);
+    } else if (!SETTLED_STATES.includes(execution.state)) {
+      unfinished.push(levelOf(execution));
+    }
+  }
+  const finished =
+    unfinished.length > 0 ? Math.min(...unfinished) - 1 : Math.max(-1, ...executions.map(levelOf));
+  return finished > review.reviewedLevel ? finished : null;
+}
+
+/**
+ * Reads the untrusted reply of a plan review, `{"add": [{title, task, expectedOutput, reason,
+ * evidence: {branch, quote}, objectives, dependsOn, handoffFrom}], "cancel": [{branch, reason}]}`,
+ * dropping every invalid item. An added step must quote a verified claim of a completed branch,
+ * keeps that branch's source scope and fits the room left in the plan.
+ */
+export function parsePlanProposal(text: string, state: ResearchState): PlanProposal {
+  const raw = firstJsonObject(text);
+  const plan = state.plan;
+  if (!raw || !plan) return { add: [], cancel: [] };
+  return {
+    add: proposedSteps(raw.add, plan, state.executions),
+    cancel: proposedCancels(raw.cancel, plan, state.executions),
+  };
+}
+
+/** Reads the untrusted choice of a plan review decision, or returns null when it is malformed. */
+export function parsePlanReviewChoice(value: unknown): PlanReviewChoice | null {
+  if (!isRecord(value) || !isIdList(value.add) || !isIdList(value.cancel)) return null;
+  return { add: [...value.add], cancel: [...value.cancel] };
+}
+
+/**
+ * Applies the accepted part of the stored proposal as a new plan revision: accepted steps are
+ * appended with pending executions and accepted cancellations skip executions that never started.
+ * The proposal is cleared, and a choice naming anything it cannot do is refused.
+ */
+export function applyPlanProposal(
+  state: ResearchState,
+  choice: PlanReviewChoice,
+  now: string,
+  labels: ResearchLabels,
+): ResearchTransition {
+  const { plan, review } = state;
+  const proposal = review?.proposal;
+  if (!plan || !proposal) return unofferedChoice();
+  const added = proposal.add
+    .map((step) => step.branch)
+    .filter((branch) => choice.add.includes(branch.branchId));
+  const cancels = new Map(
+    proposal.cancel
+      .filter(
+        ({ branchId }) =>
+          choice.cancel.includes(branchId) && isCancellable(plan, state.executions, branchId),
+      )
+      .map(({ branchId, reason }) => [branchId, reason]),
+  );
+  if (
+    !choice.add.every((id) => added.some((branch) => branch.branchId === id)) ||
+    !choice.cancel.every((id) => cancels.has(id))
+  ) {
+    return unofferedChoice();
+  }
+  const executions = state.executions.map((execution): BranchExecution => {
+    const reason = cancels.get(execution.branchId);
+    if (reason === undefined) return execution;
+    return {
+      ...execution,
+      state: "skipped",
+      terminalReason: boundedReason(label(labels, "cancelledByReview", { reason })),
+    };
+  });
+  return {
+    ok: true,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      pending: null,
+      plan: { ...plan, revision: plan.revision + 1, branches: [...plan.branches, ...added] },
+      executions: [...executions, ...initialExecutions({ ...plan, branches: added })],
+      review: { ...review, proposal: null },
+      updatedAt: now,
+    },
+  };
+}
+
+function unofferedChoice(): ResearchTransition {
+  return {
+    ok: false,
+    code: "research-invalid-decision",
+    message: "The decision names a change the proposal does not offer.",
+  };
+}
+
+/** Accepts the valid proposed steps within the review's remaining cap and the plan's branch total. */
+function proposedSteps(
+  value: unknown,
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+): ProposedStep[] {
+  const completed = new Map(
+    executions
+      .filter((execution) => execution.state === "completed")
+      .map((execution) => [execution.branchId, execution.finding!]),
+  );
+  const added = plan.branches.filter((branch) => branch.origin === "review").length;
+  const room = Math.max(
+    0,
+    Math.min(
+      PLAN_REVIEW_LIMITS[plan.preset].addedBranches - added,
+      MAX_RESEARCH_BRANCHES - plan.branches.length,
+    ),
+  );
+  const drafts = list(value)
+    .flatMap((entry) => stepDraft(entry, plan, completed) ?? [])
+    .slice(0, room);
+  return addedBranches(
+    plan.branches,
+    drafts.map((draft) => draft.addition),
+  ).map((branch, index) => {
+    const { expectedOutput, objectives, sourceScope, reason, evidence } = drafts[index]!;
+    return {
+      branch: { ...branch, expectedOutput, objectives, sourceScope, origin: "review" },
+      reason,
+      evidence,
+      mayCarryNotes: false,
+    };
+  });
+}
+
+function stepDraft(
+  value: unknown,
+  plan: ResearchPlan,
+  completed: ReadonlyMap<string, BranchFinding>,
+): StepDraft | null {
+  if (!isRecord(value) || !isRecord(value.evidence)) return null;
+  const source = plan.branches.find(
+    (branch) => branch.branchId === (value.evidence as Record<string, unknown>).branch,
+  );
+  const claim = source && quotedClaim(completed.get(source.branchId), value.evidence.quote);
+  const title = modelText(value.title, MAX_PLAN_TITLE_CHARS);
+  const task = modelText(value.task, MAX_PLAN_TASK_CHARS);
+  const reason = modelText(value.reason, MAX_PROPOSAL_REASON_CHARS);
+  if (!source || !claim || !title || !task || !reason) return null;
+  const finished = (ids: unknown): string[] =>
+    list(ids).filter((id): id is string => completed.has(id as string));
+  const handoffFrom = [source.branchId, ...finished(value.handoffFrom)];
+  return {
+    addition: {
+      title,
+      task,
+      dependsOn: [...handoffFrom, ...finished(value.dependsOn)],
+      handoffFrom,
+    },
+    expectedOutput: modelText(value.expectedOutput, MAX_PLAN_TASK_CHARS),
+    objectives: positions(value.objectives, plan.objectives.length).map(
+      (at) => plan.objectives[at]!,
+    ),
+    sourceScope: source.sourceScope,
+    reason,
+    evidence: {
+      branchId: source.branchId,
+      claim: claim.text,
+      quote: claim.quote,
+      citationTokens: [...claim.citationTokens],
+      sites: [],
+    },
+  };
+}
+
+/** Returns the claim of a finding whose verified quote the reply repeats, as stored or as escaped. */
+function quotedClaim(
+  finding: BranchFinding | undefined,
+  stated: unknown,
+): (BranchClaim & { quote: string }) | undefined {
+  if (typeof stated !== "string") return undefined;
+  const wanted = stated.trim();
+  return finding?.claims?.find(
+    (claim): claim is BranchClaim & { quote: string } =>
+      claim.quote !== null &&
+      [claim.quote, escapePromptText(claim.quote)].some((quote) => quote.trim() === wanted),
+  );
+}
+
+function proposedCancels(
+  value: unknown,
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+): ProposedCancel[] {
+  const cancels = new Map<string, ProposedCancel>();
+  for (const entry of list(value)) {
+    if (!isRecord(entry) || typeof entry.branch !== "string") continue;
+    const reason = modelText(entry.reason, MAX_PROPOSAL_REASON_CHARS);
+    if (reason && isCancellable(plan, executions, entry.branch)) {
+      cancels.set(entry.branch, { branchId: entry.branch, reason });
+    }
+  }
+  return [...cancels.values()];
+}
+
+/** Tells whether a branch is optional and its execution still waits for its first attempt. */
+function isCancellable(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  branchId: string,
+): boolean {
+  return (
+    plan.branches.some(
+      (branch) => branch.branchId === branchId && branch.priority === "optional",
+    ) &&
+    executions.some(
+      (execution) =>
+        execution.branchId === branchId &&
+        execution.state === "pending" &&
+        execution.attempts === 0,
+    )
+  );
+}
+
+function modelText(value: unknown, max: number): string {
+  return typeof value === "string" ? discoveryText(value.replace(/\p{Cc}/gu, " "), max) : "";
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= MAX_RESEARCH_BRANCHES && value.every(isResearchId);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

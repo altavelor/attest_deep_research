@@ -9,7 +9,7 @@ import type {
   ResearchWork,
 } from "./types";
 
-const SETTLED_STATES: readonly BranchExecution["state"][] = [
+export const SETTLED_STATES: readonly BranchExecution["state"][] = [
   "completed",
   "failed",
   "skipped",

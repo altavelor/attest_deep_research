@@ -49,6 +49,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "Belege",
   dimensionBudget: "Budget",
   dependsOnFailed: "Hängt von „{title}“ ab, das nicht abgeschlossen wurde.",
+  cancelledByReview: "Durch die Planprüfung abgebrochen: {reason}",
   attemptAbandoned: "Der Versuch stoppte nicht rechtzeitig und wurde aufgegeben.",
   attemptFailed: "Der Versuch ist fehlgeschlagen: {reason}",
   attemptFailedPlain: "Der Versuch ist fehlgeschlagen.",
