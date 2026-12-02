@@ -38,13 +38,37 @@ export function parseBranchClaims(
   findingText: string,
   passagesByToken: ReadonlyMap<string, readonly string[]>,
 ): BranchClaim[] {
-  const lines = findingText.split("\n").map((line) => line.trim());
-  const heading = lines.lastIndexOf(CLAIMS_HEADING);
+  const lines = findingText.split("\n");
+  const heading = claimsHeadingIndex(lines);
   if (heading < 0) return [];
   return lines
     .slice(heading + 1)
-    .flatMap((line) => claimOf(line, passagesByToken) ?? [])
+    .flatMap((line) => claimOf(line.trim(), passagesByToken) ?? [])
     .slice(0, MAX_BRANCH_CLAIMS);
+}
+
+/**
+ * Puts every claim line after the last claims heading into its own paragraph, so that citation
+ * density rules, which work within a paragraph, judge each claim alone. A text without the heading
+ * is returned unchanged.
+ */
+export function separateClaimLines(findingText: string): string {
+  const lines = findingText.split("\n");
+  const heading = claimsHeadingIndex(lines);
+  if (heading < 0) return findingText;
+  return lines
+    .map((line, index) =>
+      index > heading && isClaimLine(line.trim()) && lines[index - 1] !== "" ? `\n${line}` : line,
+    )
+    .join("\n");
+}
+
+function claimsHeadingIndex(lines: readonly string[]): number {
+  return lines.map((line) => line.trim()).lastIndexOf(CLAIMS_HEADING);
+}
+
+function isClaimLine(line: string): boolean {
+  return line.startsWith(CLAIM_BULLET);
 }
 
 /** Reads one claim line, whose quote follows the first separator after its first source. */
@@ -52,7 +76,7 @@ function claimOf(
   line: string,
   passagesByToken: ReadonlyMap<string, readonly string[]>,
 ): BranchClaim | null {
-  if (!line.startsWith(CLAIM_BULLET)) return null;
+  if (!isClaimLine(line)) return null;
   const sources = markdownCitationOccurrences(line, new Set(passagesByToken.keys()));
   const first = sources[0];
   if (!first) return null;

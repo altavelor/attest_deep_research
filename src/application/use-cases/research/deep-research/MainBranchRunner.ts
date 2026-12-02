@@ -4,6 +4,7 @@ import {
   MAX_FINDING_CITATION_TOKENS,
   boundFindingText,
   intersectScope,
+  separateClaimLines,
   type BranchAllocation,
   type BranchFinding,
   type BranchUsage,
@@ -122,7 +123,7 @@ export class MainBranchRunner implements BranchRunner {
     if (text === "") throw new BranchNoFindingsError();
     const answer: ResearchAnswer = {
       question: work.task,
-      answer: text,
+      answer: separateClaimLines(text),
       citations: [...result.snapshot.citations],
       evidence,
       followUpQuestions: [],

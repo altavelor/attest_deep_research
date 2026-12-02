@@ -4,6 +4,7 @@ import {
   countCitedUnreadWebSources,
   unreadWebSources,
 } from "@application/use-cases/research/deep-research/branchRunner";
+import { separateClaimLines } from "@core/research/deepResearch";
 import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 
@@ -59,6 +60,44 @@ describe("claims of a branch finding", () => {
         quote: "The moon causes the tides.",
       },
     ]);
+  });
+
+  it("keeps the sources of every claim line of a main run through the citation density rules", async () => {
+    const moon = retrieved("chunk-moon-1", markdownSource("a.md"), "The moon causes the tides.");
+    const sun = retrieved("chunk-sun-2", markdownSource("b.md"), "The sun adds a smaller force.");
+    const answer = (first: string, second: string, gap: string) => {
+      const claims = [first, second, first, second, first].map(
+        (id, index) => `- Claim ${index} [${id}] || "${id === first ? moon.text : sun.text}"`,
+      );
+      return `Findings:\n- Tides [${first}].\n- Force [${second}].\n\nKEY CLAIMS${gap}${claims.join(gap)}`;
+    };
+    const registry = new ResearchRegistry();
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: answer(moon.id, sun.id, "\n"),
+          snapshot: { evidence: [moon, sun], citations: [], provenance: [] },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: registry.finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
+
+    expect(finding.text).toBe(answer("source-1:revision-1", "source-2:revision-1", "\n\n"));
+    expect(finding.claims?.map((claim) => [claim.citationTokens.length, claim.quote])).toEqual(
+      [moon, sun, moon, sun, moon].map((chunk) => [1, chunk.text]),
+    );
+    expect(separateClaimLines(`Findings.\n- Tides\n\nKEY CLAIMS\n\n- One\nNote`)).toBe(
+      `Findings.\n- Tides\n\nKEY CLAIMS\n\n- One\nNote`,
+    );
+    expect(separateClaimLines("Findings.\r\n- Tides")).toBe("Findings.\r\n- Tides");
   });
 });
 
