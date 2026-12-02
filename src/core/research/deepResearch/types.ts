@@ -70,6 +70,7 @@ export interface ResearchBranch {
   sourceScope: ResearchSourceScope;
   dependsOn: readonly string[];
   handoffFrom?: readonly string[];
+  origin?: "review";
 }
 
 export interface ResearchPlan {
@@ -104,6 +105,43 @@ export interface ResearchState {
   verification: ResearchVerification | null;
   discovery: ResearchDiscovery | null;
   language?: string;
+  review?: ResearchPlanReview | null;
+}
+
+export interface ResearchPlanReview {
+  reviewedLevel: number;
+  rounds: number;
+  proposal: PlanProposal | null;
+}
+
+export interface ProposalEvidence {
+  branchId: string;
+  claim: string;
+  quote: string;
+  citationTokens: readonly string[];
+  sites: readonly string[];
+}
+
+export interface ProposedStep {
+  branch: ResearchBranch;
+  reason: string;
+  evidence: ProposalEvidence;
+  mayCarryNotes: boolean;
+}
+
+export interface ProposedCancel {
+  branchId: string;
+  reason: string;
+}
+
+export interface PlanProposal {
+  add: readonly ProposedStep[];
+  cancel: readonly ProposedCancel[];
+}
+
+export interface PlanReviewChoice {
+  add: readonly string[];
+  cancel: readonly string[];
 }
 
 export interface ClarificationQuestion {

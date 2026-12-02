@@ -46,6 +46,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "证据条目",
   dimensionBudget: "预算",
   dependsOnFailed: "依赖于“{title}”，但它未完成。",
+  cancelledByReview: "已被计划审查取消：{reason}",
   attemptAbandoned: "该尝试未能及时停止，已被放弃。",
   attemptFailed: "尝试失败：{reason}",
   attemptFailedPlain: "尝试失败。",

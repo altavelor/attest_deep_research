@@ -49,6 +49,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "elementos de evidencia",
   dimensionBudget: "presupuesto",
   dependsOnFailed: "Depende de «{title}», que no se completó.",
+  cancelledByReview: "Cancelada por la revisión del plan: {reason}",
   attemptAbandoned: "El intento no se detuvo a tiempo y se abandonó.",
   attemptFailed: "El intento falló: {reason}",
   attemptFailedPlain: "El intento falló.",

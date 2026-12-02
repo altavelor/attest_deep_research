@@ -227,5 +227,12 @@ describe("research budget limits", () => {
       evidenceItemsTotal: 200,
       activeExecutionMs: 50 * 60_000,
     });
+    const added = [8, 9].map((index) => researchBranch(index, { origin: "review" }));
+    expect(budgetLimits(researchPlan([...branches.slice(1, 7), ...added], "balanced"))).toEqual({
+      ...preset,
+      childSessions: 8,
+      attemptsPerBranch: 3,
+      attemptsTotal: 17,
+    });
   });
 });

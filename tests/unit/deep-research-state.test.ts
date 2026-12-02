@@ -639,6 +639,92 @@ const reservedBudget = {
   openAllocations: [{ ...approved.budget.openAllocations[0]!, reserved: true }],
 };
 
+const reviewable = {
+  ...approved,
+  plan: {
+    ...approved.plan,
+    branches: [...approved.plan.branches, researchBranch(3, { priority: "optional" })],
+  },
+};
+const proposedBranch = researchBranch(4, {
+  priority: "optional",
+  origin: "review",
+  dependsOn: ["branch-1"],
+  handoffFrom: ["branch-1"],
+});
+const proposedStep = {
+  branch: proposedBranch,
+  reason: "Tables disagree",
+  evidence: {
+    branchId: "branch-1",
+    claim: "x".repeat(300),
+    quote: "q".repeat(500),
+    citationTokens: tokens(8, 200),
+    sites: Array.from({ length: 8 }, () => "example.test"),
+  },
+  mayCarryNotes: true,
+};
+const cancelled = { branchId: "branch-3", reason: "Answered" };
+const proposed = {
+  reviewedLevel: 0,
+  rounds: 3,
+  proposal: { add: [proposedStep], cancel: [cancelled] },
+};
+
+function reviewRows(): [string, unknown][] {
+  const withReview = (label: string, patch: object): [string, unknown] => [
+    label,
+    section({ ...reviewable, review: { ...proposed, ...patch } }),
+  ];
+  const withProposal = (label: string, patch: object) =>
+    withReview(label, { proposal: { ...proposed.proposal, ...patch } });
+  const withStep = (label: string, patch: object) =>
+    withProposal(label, { add: [{ ...proposedStep, ...patch }] });
+  const withBranch = (label: string, patch: object) =>
+    withStep(label, { branch: { ...proposedBranch, ...patch } });
+  const withEvidence = (label: string, patch: object) =>
+    withStep(label, { evidence: { ...proposedStep.evidence, ...patch } });
+  const second = { ...proposedBranch, branchId: "branch-5" };
+  return [
+    ["review before approval", section({ ...pending, review: { ...proposed, proposal: null } })],
+    withReview("reviewed level below the start", { reviewedLevel: -2 }),
+    withReview("reviewed level no plan can reach", { reviewedLevel: 10 }),
+    withReview("more review rounds than the preset", { rounds: 4 }),
+    withReview("proposal that is not an object", { proposal: 7 }),
+    withProposal("added steps that are not a list", { add: {} }),
+    withProposal("cancelling a required branch", {
+      cancel: [{ ...cancelled, branchId: "branch-2" }],
+    }),
+    withProposal("cancelling a branch twice", { cancel: [cancelled, cancelled] }),
+    withProposal("more steps than reviews may add", {
+      add: [4, 5, 6, 7].map((index) => ({
+        ...proposedStep,
+        branch: { ...proposedBranch, branchId: `branch-${index}` },
+      })),
+    }),
+    withProposal("step waiting for another proposed step", {
+      add: [
+        proposedStep,
+        { ...proposedStep, branch: { ...second, dependsOn: ["branch-1", "branch-4"] } },
+      ],
+    }),
+    withBranch("step passing as a planned branch", { origin: undefined }),
+    withBranch("branch of an unknown origin", { origin: "model" }),
+    withBranch("required step", { priority: "required" }),
+    withBranch("disabled step", { enabled: false }),
+    withBranch("step wider than its evidence", { sourceScope: "indexAndWeb" }),
+    withBranch("step without the handoff of its evidence", { handoffFrom: [] }),
+    withStep("step without a reason", { reason: "" }),
+    withStep("notes flag that is not boolean", { mayCarryNotes: "no" }),
+    withEvidence("over-long evidence claim", { claim: "x".repeat(301) }),
+    withEvidence("over-long evidence quote", { quote: "q".repeat(501) }),
+    withEvidence("more evidence sources than the bound", { citationTokens: tokens(9, 8) }),
+    withEvidence("more evidence sites than the bound", {
+      sites: Array.from({ length: 9 }, () => "example.test"),
+    }),
+  ];
+}
+
 function section(active: unknown, history: unknown[] = []) {
   return { schema: 1, active, history };
 }
@@ -899,6 +985,7 @@ describe("deep research section validation", () => {
         }),
       ],
       ...claimRows(),
+      ...reviewRows(),
       [
         "finding over the encoded size",
         section({
@@ -975,7 +1062,7 @@ describe("deep research section validation", () => {
       ),
     };
     expect(validateResearchSection(section(grown)).ok).toBe(true);
-    const reserved = section({ ...approved, budget: reservedBudget });
+    const reserved = section({ ...reviewable, budget: reservedBudget, review: proposed });
     const readReserved = validateResearchSection(reserved);
     expect(readReserved.ok && readReserved.value).toEqual(reserved);
     const midWave = validateResearchSection(section(wave));
