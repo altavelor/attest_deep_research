@@ -400,7 +400,11 @@ describe("deep research plan review", () => {
     expect(state.executions.map((entry) => entry.state)).toEqual(Array(5).fill("completed"));
   });
 
-  it("opens the gate when the searches run out, so the budget closes as exhausted", async () => {
+  it("opens the gate when no review can follow, with the reviews or the searches used up", async () => {
+    const used = gather({ ...approved(), review: { ...initialPlanReview(), rounds: 2 } });
+    await used.result;
+    expect(used.log).toEqual(["branch-1", "branch-2"]);
+
     const budget = emptyBudgetState();
     const run = gather({
       ...approved(),
