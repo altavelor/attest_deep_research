@@ -316,8 +316,8 @@ function readBranch(value: unknown): ResearchBranch | undefined {
     typeof value.enabled !== "boolean" ||
     !isTextList(value.objectives) ||
     !SCOPES.includes(value.sourceScope as ResearchBranch["sourceScope"]) ||
-    !Array.isArray(value.dependsOn) ||
-    !value.dependsOn.every(isResearchId)
+    !isIdList(value.dependsOn) ||
+    !(value.handoffFrom === undefined || isIdList(value.handoffFrom))
   ) {
     return undefined;
   }
@@ -330,7 +330,8 @@ function readBranch(value: unknown): ResearchBranch | undefined {
     enabled: value.enabled,
     objectives: [...value.objectives],
     sourceScope: value.sourceScope as ResearchBranch["sourceScope"],
-    dependsOn: [...(value.dependsOn as string[])],
+    dependsOn: [...value.dependsOn],
+    ...(value.handoffFrom !== undefined ? { handoffFrom: [...value.handoffFrom] } : {}),
   };
 }
 
@@ -362,6 +363,10 @@ function readHistoryEntry(value: unknown): ResearchHistoryEntry | null {
 
 function isTimestamp(value: unknown): value is string {
   return isText(value, MAX_TIMESTAMP) && !Number.isNaN(Date.parse(value));
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isResearchId);
 }
 
 function isTextList(value: unknown): value is string[] {

@@ -8,6 +8,7 @@ import {
   branchTaskText,
   BRANCH_TASK_WRAPPER_CHARS,
   closedTaskPart,
+  composeHandoff,
   dependencyGapText,
   dependencyGapTitles,
   MAX_BRANCH_BRIEF_CHARS,
@@ -15,6 +16,7 @@ import {
   nextReadyExecution,
   type BranchAllocation,
   type BranchExecution,
+  type BranchHandoff,
   type ResearchBudgetOwner,
   type ResearchPlan,
   type ResearchWork,
@@ -214,43 +216,61 @@ export class ResearchScheduler {
         flight.abandon = () =>
           resolve({ flight, finding: null, error: this.deps.signal.reason, abandoned: true });
       });
-      const ran = runner
-        .run(
-          {
-            ...work,
-            task: branchTaskText(
-              this.dispatchedTask(work),
-              this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
-            ),
-          },
-          allocation,
-          this.deps.signal,
-        )
-        .then(
-          (finding): FlightResult => ({ flight, finding, error: null }),
-          (error: unknown): FlightResult => ({
-            flight,
-            finding: null,
-            error: error ?? new Error("failed"),
-          }),
-        );
+      const ran = runner.run(this.dispatchedWork(work), allocation, this.deps.signal).then(
+        (finding): FlightResult => ({ flight, finding, error: null }),
+        (error: unknown): FlightResult => ({
+          flight,
+          finding: null,
+          error: error ?? new Error("failed"),
+        }),
+      );
       flight.done = Promise.race([ran, abandoned]);
       this.flights.set(work.workId, flight);
     }
   }
 
   /**
-   * Returns the bounded task of a work as it is dispatched. A gather brief is followed by the note on
-   * the optional branches it waits for that did not complete and by the request for key claims.
+   * Returns a work as it is dispatched: with its full task and, when its branch receives results, the
+   * sources behind the markers its answer may hold.
    */
-  private dispatchedTask(work: ResearchWork): string {
+  private dispatchedWork(work: ResearchWork): ResearchWork {
+    const handoff = this.handoffOf(work);
+    return {
+      ...work,
+      task: branchTaskText(
+        this.dispatchedTask(work, handoff?.text ?? ""),
+        this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
+      ),
+      ...(handoff ? { priorCitations: handoff.priorCitations } : {}),
+    };
+  }
+
+  /**
+   * Returns what a work receives from other branches, or null for a work of a branch that receives
+   * nothing. Only a gather work is handed results; another work of a receiving branch gets no source
+   * for any marker, so that markers it repeats from the branch session are removed.
+   */
+  private handoffOf(work: ResearchWork): BranchHandoff | null {
+    const { plan } = this.deps;
+    if (work.kind === "gather") {
+      return composeHandoff(plan, work.branchId, this.executions, redactSensitiveText);
+    }
+    const branch = plan.branches.find((entry) => entry.branchId === work.branchId);
+    return branch?.handoffFrom?.length ? { text: "", priorCitations: {} } : null;
+  }
+
+  /**
+   * Returns the bounded task of a work. A gather brief is followed by the note on the optional
+   * branches it waits for that did not complete, the handed-over results and the request for claims.
+   */
+  private dispatchedTask(work: ResearchWork, handoff: string): string {
     if (work.kind !== "gather") {
       return dispatchedPart(work.task, MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS);
     }
     const missing = dependencyGapTitles(this.deps.plan, work.branchId, this.executions);
     const gap = dependencyGapText(missing.map((title) => redactSensitiveText(title)));
     const brief = dispatchedPart(work.task, MAX_BRANCH_BRIEF_CHARS);
-    return [brief, gap, BRANCH_CLAIMS_INSTRUCTION].filter(Boolean).join("\n\n");
+    return [brief, gap, handoff, BRANCH_CLAIMS_INSTRUCTION].filter(Boolean).join("\n\n");
   }
 
   /** Returns the runner for the next work, or null when none may take it now. */

@@ -60,7 +60,15 @@ describe("deep research plan card", () => {
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {
     const state = pendingResearch(
       researchPlan(
-        [researchBranch(1), researchBranch(2, { dependsOn: ["branch-3"] }), researchBranch(3)],
+        [
+          researchBranch(1),
+          researchBranch(2, {
+            sourceScope: "indexAndWeb",
+            dependsOn: ["branch-3"],
+            handoffFrom: ["branch-3"],
+          }),
+          researchBranch(3, { dependsOn: ["branch-1"] }),
+        ],
         "conservative",
       ),
     );
@@ -97,18 +105,29 @@ describe("deep research plan card", () => {
           line.querySelector("select")!.selectedOptions[0]!.textContent!,
         ]),
       );
-    const wait = (item: Element, title: string): void => {
-      [...item.querySelectorAll("label")]
+    const wait = (item: Element, title: string, choice = "wait"): void => {
+      const select = [...item.querySelectorAll("label")]
         .find((line) => line.textContent!.includes(`“${title}”`))!
-        .querySelector("select")!.value = "wait";
+        .querySelector("select")!;
+      select.value = choice;
+      select.dispatchEvent(new Event("change"));
     };
+    const warned = (): boolean[] =>
+      items().map((item) =>
+        item.textContent!.includes(
+          "Results from your notes will reach a branch that searches the web.",
+        ),
+      );
 
-    expect(host.textContent).toContain("After: Branch 3");
+    expect(host.textContent).toContain("After: Branch 3 · Receives results from: Branch 3");
+    expect(warned()).toEqual([false, true, false]);
     click("Edit");
     expect(waits(items()[1]!)).toEqual({
       "Dependency on “Branch 1”": "Does not wait",
-      "Dependency on “Branch 3”": "Waits for it",
+      "Dependency on “Branch 3”": "Waits and receives its results",
     });
+    expect(warned()).toEqual([false, true, false]);
+    expect(waits(items()[2]!)["Dependency on “Branch 1”"]).toBe("Waits for it");
     expect(host.querySelectorAll("li textarea")).toHaveLength(3);
     expect(host.querySelector("li textarea")!.getAttribute("maxlength")).toBe("4000");
     click("Cancel editing");
@@ -137,12 +156,18 @@ describe("deep research plan card", () => {
     click("Add branch");
     fill(items()[2]!, "Dropped", "Gone");
     click("Remove", items()[2]);
-    wait(items()[1]!, "Branch 1");
+    expect(warned()).toEqual([false, false]);
+    wait(items()[1]!, "Branch 1", "receive");
+    expect(warned()).toEqual([false, true]);
     expect(Object.keys(waits(items()[1]!))).toEqual(["Dependency on “Branch 1”"]);
     click("Add branch");
     fill(items()[2]!, "Costs", "Compare costs");
     expect(Object.keys(waits(items()[2]!))).toHaveLength(2);
     wait(items()[2]!, "Branch 2");
+    expect(warned()).toEqual([false, true, false]);
+    wait(items()[2]!, "Branch 1", "receive");
+    expect(warned()).toEqual([false, true, true]);
+    wait(items()[2]!, "Branch 1", "none");
     click("Add branch");
     click("↑", items()[2]);
     expect(items()[1]!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("Costs");
@@ -174,6 +199,7 @@ describe("deep research plan card", () => {
           task: "Measure tides",
           priority: "required",
           dependsOn: [],
+          handoffFrom: [],
         },
         {
           branchId: "branch-2",
@@ -182,9 +208,10 @@ describe("deep research plan card", () => {
           task: "Investigate aspect 2",
           priority: "optional",
           dependsOn: ["branch-1"],
+          handoffFrom: ["branch-1"],
         },
       ],
-      added: [{ title: "Costs", task: "Compare costs", dependsOn: ["branch-2"] }],
+      added: [{ title: "Costs", task: "Compare costs", dependsOn: ["branch-2"], handoffFrom: [] }],
       removed: ["branch-3"],
       order: ["branch-1", 0, "branch-2"],
       knownOmissions: ["No budget"],

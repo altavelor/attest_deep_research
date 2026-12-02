@@ -36,7 +36,7 @@ export {
   type ResearchRuleCode,
   type ResearchTransition,
 } from "./planRules";
-export { applyPlanEdit, type PlanEditResult } from "./planEdit";
+export { addedBranches, applyPlanEdit, type PlanEditResult } from "./planEdit";
 export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
 export { nextResearchSection, validateResearchSection } from "./sectionValidation";
 export { fitResearchSection } from "./sectionSize";
@@ -96,6 +96,15 @@ export {
   separateClaimLines,
   type BranchClaim,
 } from "./branchClaims";
+export {
+  MAX_HANDOFF_CHARS,
+  MAX_HANDOFF_EXCERPT_CHARS,
+  applyPriorCitations,
+  composeHandoff,
+  priorPassages,
+  sendsIndexResultsToWeb,
+  type BranchHandoff,
+} from "./handoff";
 export { parseResearchScope, researchScopeId, waveSize } from "./waves";
 export {
   MAX_BRIEF_PROMPT_CHARS,

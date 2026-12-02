@@ -99,6 +99,12 @@
   max-width: 100%;
 }
 
+.attest-research-card__handoff-warning {
+  margin-top: var(--size-4-1);
+  color: var(--text-warning, var(--color-orange));
+  font-size: var(--font-ui-small);
+}
+
 .attest-research-card__omissions {
   margin: 0;
   padding-inline-start: var(--size-4-5);

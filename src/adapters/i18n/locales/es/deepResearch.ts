@@ -6,6 +6,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.card.meta": "Revisión {revision} · generación {used} de {max}",
   "chat.deepResearch.card.optional": "Opcional",
   "chat.deepResearch.card.dependsOn": "Después de: {branches}",
+  "chat.deepResearch.card.receives": "Recibe resultados de: {branches}",
+  "chat.deepResearch.card.notesToWeb":
+    "Los resultados de sus notas llegarán a una rama que busca en la web.",
   "chat.deepResearch.card.omissions": "Omisiones conocidas",
   "chat.deepResearch.action.approve": "Aprobar",
   "chat.deepResearch.action.edit": "Editar",
@@ -24,6 +27,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.dependency": "Dependencia de «{title}»",
   "chat.deepResearch.editor.dependencyNone": "No espera",
   "chat.deepResearch.editor.dependencyWait": "Espera a que termine",
+  "chat.deepResearch.editor.dependencyReceive": "Espera y recibe sus resultados",
   "chat.deepResearch.action.addOmission": "Añadir omisión",
   "chat.deepResearch.editor.omissionPlaceholder": "Lo que la investigación no cubre",
   "chat.deepResearch.action.addBranch": "Añadir rama",

@@ -1,4 +1,4 @@
-import { isMarkdownCodeIndex, markdownCodeRanges } from "./citationTokens";
+import { isMarkdownCodeIndex, isPriorMarker, markdownCodeRanges } from "./citationTokens";
 import {
   markdownBracketScanner,
   type MarkdownBracketMatch,
@@ -114,7 +114,8 @@ function markdownProtectedBracketStarts(
     const secondStart = text.indexOf("[", firstStart + 1);
     const [firstLabel, secondLabel] = match.labels;
     const referenceId = normalizeReferenceId(secondLabel || firstLabel);
-    if (!allowedLabels.has(secondLabel.trim()) || definitions.has(referenceId) || image) {
+    const cites = allowedLabels.has(secondLabel.trim()) || isPriorMarker(secondLabel.trim());
+    if (!cites || definitions.has(referenceId) || image) {
       protectedStarts.add(firstStart);
       if (secondStart !== -1) protectedStarts.add(secondStart);
     }

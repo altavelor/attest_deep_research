@@ -68,14 +68,19 @@ export function validatePlan(plan: ResearchPlan): string | null {
   }
   const objectives = new Set(plan.objectives);
   for (const branch of branches) {
+    const handoffFrom = branch.handoffFrom ?? [];
     if (
       branch.objectives.length > MAX_PLAN_LIST_ITEMS ||
-      branch.dependsOn.length > branches.length
+      branch.dependsOn.length > branches.length ||
+      handoffFrom.length > branches.length
     ) {
       return `Branch "${branch.title}" lists too many objectives or dependencies.`;
     }
     if (branch.objectives.some((objective) => !objectives.has(objective))) {
       return `Branch "${branch.title}" refers to an unknown objective.`;
+    }
+    if (handoffFrom.some((id) => !branch.dependsOn.includes(id))) {
+      return `Branch "${branch.title}" receives results from a branch it does not wait for.`;
     }
     for (const dependency of branch.dependsOn) {
       const target = byId.get(dependency);

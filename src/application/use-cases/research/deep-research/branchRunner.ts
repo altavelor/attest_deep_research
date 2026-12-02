@@ -3,7 +3,9 @@ import {
   MAX_FINDING_CITATION_TOKENS,
   MAX_UNREAD_SOURCE_CHARS,
   MAX_UNREAD_SOURCES,
+  applyPriorCitations,
   parseBranchClaims,
+  priorPassages,
 } from "@core/research/deepResearch";
 import type {
   BranchAllocation,
@@ -14,6 +16,7 @@ import type {
 } from "@core/research/deepResearch";
 import type { RetrievedChunk } from "@core/model";
 import type { ResearchEvidenceSnapshot } from "@application/sources";
+import { redactSensitiveText } from "@shared";
 
 export const RESEARCH_BRANCH_MAX_RESULT_CHARS = 120_000;
 
@@ -64,8 +67,34 @@ export class UnusableBranchSessionError extends Error {
 }
 
 /**
+ * Returns an answer with the markers of handed-over sources turned into citations of those sources,
+ * and the tokens it now cites that way. An answer of a work without a handoff is returned unchanged.
+ */
+export function withPriorCitations(
+  work: ResearchWork,
+  answer: string,
+): { text: string; tokens: readonly string[] } {
+  if (!work.priorCitations) return { text: answer, tokens: [] };
+  const applied = applyPriorCitations(answer, work.priorCitations);
+  return { text: applied.text.trim(), tokens: applied.tokens };
+}
+
+/** Lists the sources of a finding: its own first, then the handed-over ones its text still cites. */
+export function findingCitationTokens(
+  own: readonly string[],
+  handedOver: readonly string[],
+  cited: ReadonlySet<string>,
+): string[] {
+  return [...new Set([...own, ...handedOver.filter((token) => cited.has(token))])].slice(
+    0,
+    MAX_FINDING_CITATION_TOKENS,
+  );
+}
+
+/**
  * Returns the claims field of a finding: the claims a gather work lists, with quotes checked against
- * the passages of the cited sources. It is empty for other works and for a text without claims.
+ * the passages of the cited sources, handed-over ones included. It is empty for other works and for
+ * a text without claims.
  */
 export function claimsField(
   work: ResearchWork,
@@ -74,7 +103,8 @@ export function claimsField(
 ): Pick<BranchFinding, "claims"> {
   if (work.kind !== "gather") return {};
   const byToken = new Map<string, string[]>();
-  for (const passage of passages) {
+  const handedOver = priorPassages(work.priorCitations ?? {}, redactSensitiveText);
+  for (const passage of [...passages, ...handedOver]) {
     byToken.set(passage.token, [...(byToken.get(passage.token) ?? []), passage.text]);
   }
   const claims = parseBranchClaims(text, byToken);

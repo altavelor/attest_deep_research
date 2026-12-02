@@ -6,6 +6,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.card.meta": "Ревизия {revision} · генерация {used} из {max}",
   "chat.deepResearch.card.optional": "Необязательно",
   "chat.deepResearch.card.dependsOn": "После: {branches}",
+  "chat.deepResearch.card.receives": "Получает результаты от: {branches}",
+  "chat.deepResearch.card.notesToWeb":
+    "Результаты из ваших заметок попадут в пункт, который ищет в интернете.",
   "chat.deepResearch.card.omissions": "Известные пропуски",
   "chat.deepResearch.action.approve": "Утвердить",
   "chat.deepResearch.action.edit": "Изменить",
@@ -24,6 +27,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.dependency": "Зависимость от «{title}»",
   "chat.deepResearch.editor.dependencyNone": "Не ждёт",
   "chat.deepResearch.editor.dependencyWait": "Ждёт завершения",
+  "chat.deepResearch.editor.dependencyReceive": "Ждёт и получает результаты",
   "chat.deepResearch.action.addOmission": "Добавить пропуск",
   "chat.deepResearch.editor.omissionPlaceholder": "Что исследование не охватывает",
   "chat.deepResearch.action.addBranch": "Добавить пункт",

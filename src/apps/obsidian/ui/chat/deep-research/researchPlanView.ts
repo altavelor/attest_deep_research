@@ -1,6 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import {
   MAX_PLAN_GENERATIONS,
+  sendsIndexResultsToWeb,
   type ResearchBranch,
   type ResearchPlan,
 } from "@core/research/deepResearch";
@@ -18,10 +19,12 @@ export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate
     const notes = [
       branch.priority === "optional" ? t("chat.deepResearch.card.optional") : "",
       dependencyNote(plan, branch, t),
+      handoffNote(plan, branch, t),
     ].filter((note) => note !== "");
     if (notes.length > 0) {
       itemEl.createDiv({ cls: "attest-research-card__branch-notes", text: notes.join(" · ") });
     }
+    if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
   }
   if (plan.knownOmissions.length === 0) return;
   cardEl.createDiv({
@@ -48,10 +51,30 @@ export function renderPlanHeader(cardEl: HTMLElement, plan: ResearchPlan, t: Tra
 /** Describes the branches a branch waits for, or returns an empty string when it waits for none. */
 export function dependencyNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
   if (branch.dependsOn.length === 0) return "";
-  const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
   return t("chat.deepResearch.card.dependsOn", {
-    branches: branch.dependsOn.map((id) => titles.get(id) ?? id).join(", "),
+    branches: branchTitles(plan, branch.dependsOn),
   });
+}
+
+/** Warns below a branch that results from notes will reach a branch that searches the web. */
+export function renderHandoffWarning(itemEl: HTMLElement, t: Translate): HTMLElement {
+  return itemEl.createDiv({
+    cls: "attest-research-card__handoff-warning",
+    text: t("chat.deepResearch.card.notesToWeb"),
+  });
+}
+
+/** Describes the branches a branch receives results from, or returns an empty string for none. */
+function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
+  if (!branch.handoffFrom?.length) return "";
+  return t("chat.deepResearch.card.receives", {
+    branches: branchTitles(plan, branch.handoffFrom),
+  });
+}
+
+function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
+  const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
+  return branchIds.map((id) => titles.get(id) ?? id).join(", ");
 }
 
 /** Returns the list-item class of a branch, struck through when it is disabled. */
