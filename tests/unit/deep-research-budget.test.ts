@@ -160,15 +160,22 @@ describe("research budget reserve", () => {
     expect(released).toMatchObject({ allocation: { modelRounds: 7, searches: 4 } });
     expect(released.ok && released.allocation.reserved).toBeUndefined();
 
-    const searched = emptyBudgetState();
-    const bySearches = reservedOwner({
-      ...searched,
-      consumed: { ...searched.consumed, searches: 14 },
-    });
-    expect(bySearches.allocate("w-1", "branch-1")).toEqual({
-      ok: false,
-      dimension: "plan-reserve",
-    });
+    const base = emptyBudgetState();
+    const spent = (modelRounds: number, searches: number, reserveSearches = 0) =>
+      reservedOwner({
+        ...base,
+        consumed: { ...base.consumed, modelRounds, searches },
+        reserveUsed: { modelRounds: 0, searches: reserveSearches },
+      });
+    const denied = { ok: false, dimension: "plan-reserve" };
+    expect(spent(0, 14).allocate("w-1", "branch-1")).toEqual(denied);
+    expect(spent(18, 0).allocate("w-1", "branch-1")).toEqual(denied);
+    const fourLeft = { allocation: { searches: 4 } };
+    expect(spent(0, 10).allocate("w-1", "branch-1")).toMatchObject(fourLeft);
+    expect(spent(0, 14, 4).allocate("w-1", "branch-1")).toMatchObject(fourLeft);
+    const paying = spent(0, 10);
+    paying.allocate("r-1", "branch-1", "r-1", true);
+    expect(paying.allocate("w-1", "branch-2")).toMatchObject(fourLeft);
     const held = reservedOwner();
     held.allocate("r-1", "branch-1", "r-1", true);
     expect(held.allocate("w-1", "branch-2")).toMatchObject({ allocation: { modelRounds: 12 } });

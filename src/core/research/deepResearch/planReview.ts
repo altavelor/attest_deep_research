@@ -325,7 +325,7 @@ function isCancellable(
 }
 
 function modelText(value: unknown, max: number): string {
-  return typeof value === "string" ? discoveryText(value, max) : "";
+  return typeof value === "string" ? discoveryText(value.replace(/\p{Cc}/gu, " "), max) : "";
 }
 
 function list(value: unknown): unknown[] {

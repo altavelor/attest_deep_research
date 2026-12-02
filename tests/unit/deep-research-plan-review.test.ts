@@ -187,6 +187,21 @@ describe("research plan proposal", () => {
       ],
       cancel: [],
     });
+    const verbatim = step({
+      title: "t".repeat(201),
+      task: "a".repeat(2001),
+      expectedOutput: "e".repeat(2001),
+      reason: "r".repeat(501),
+      evidence: { branch: "branch-1", quote: QUOTE },
+    });
+    const noisy = step({ title: "Check\u0000the\u0085harbour\u001b" });
+    const [long, clean] = proposalOf(found, { add: [verbatim, noisy] }).add;
+    expect(
+      [long!.branch.title, long!.branch.task, long!.branch.expectedOutput, long!.reason].map(
+        (text) => text.length,
+      ),
+    ).toEqual([200, 2000, 2000, 500]);
+    expect(clean!.branch.title).toBe("Check the harbour");
   });
 
   it("drops each added step that lacks a part or a quote of a completed branch, and only it", () => {
@@ -220,8 +235,13 @@ describe("research plan proposal", () => {
         researchBranch(3, { priority: "optional" }),
         researchBranch(4, { priority: "optional" }),
         researchBranch(5, { priority: "optional" }),
+        researchBranch(6, { priority: "optional" }),
       ],
-      [...states("completed", "pending", "pending", "completed"), execution(5, "pending", 1)],
+      [
+        ...states("completed", "pending", "pending", "completed"),
+        execution(5, "pending", 1),
+        execution(6, "blocked"),
+      ],
     );
     const kept = { branch: "branch-3", reason: "Answered" };
     const invalid: [string, unknown][] = [
@@ -230,6 +250,7 @@ describe("research plan proposal", () => {
       ["required branch", { branch: "branch-2", reason: "Answered" }],
       ["completed branch", { branch: "branch-4", reason: "Answered" }],
       ["interrupted branch", { branch: "branch-5", reason: "Answered" }],
+      ["branch blocked before it started", { branch: "branch-6", reason: "Answered" }],
       ["no reason", { branch: "branch-3", reason: "" }],
     ];
     for (const [name, entry] of invalid) {
@@ -285,7 +306,11 @@ describe("research plan review decision", () => {
     add: [step({ dependsOn: [] })],
     cancel: [{ branch: "branch-3", reason: "Answered" }],
   });
-  const offered: ResearchState = { ...state, review: { ...reviewed(0, 1), proposal } };
+  const offered: ResearchState = {
+    ...state,
+    pending: { decisionId: "decision-2", kind: "stale-plan", artifactRevision: 1 },
+    review: { ...reviewed(0, 1), proposal },
+  };
   const apply = (from: ResearchState, add: string[], cancel: string[]) =>
     applyPlanProposal(from, { add, cancel }, NOW, ENGLISH_RESEARCH_LABELS);
 
@@ -293,7 +318,11 @@ describe("research plan review decision", () => {
     const result = apply(offered, ["branch-8"], ["branch-3"]);
     if (!result.ok) throw new Error(result.message);
     const next = result.state;
-    expect(next).toMatchObject({ revision: offered.revision + 1, review: { proposal: null } });
+    expect(next).toMatchObject({
+      revision: offered.revision + 1,
+      pending: null,
+      review: { proposal: null },
+    });
     expect(next.plan!.revision).toBe(state.plan!.revision + 1);
     expect(next.plan!.branches).toEqual([...state.plan!.branches, proposal.add[0]!.branch]);
     expect(next.executions).toEqual([
@@ -335,6 +364,8 @@ describe("research plan review decision", () => {
   it("reads a choice only as two bounded lists of identifiers", () => {
     const choice = { add: ["branch-8"], cancel: [] };
     expect(parsePlanReviewChoice({ ...choice, extra: 1 })).toEqual(choice);
+    const widest = { add: [], cancel: Array.from({ length: 10 }, () => "branch-1") };
+    expect(parsePlanReviewChoice(widest)).toEqual(widest);
     const malformed = [
       null,
       { add: [] },

@@ -1,5 +1,6 @@
 import {
   emptyBudgetState,
+  initialPlanReview,
   presetLimits,
   validateResearchSection,
 } from "@core/research/deepResearch";
@@ -664,7 +665,7 @@ const proposedStep = {
   },
   mayCarryNotes: true,
 };
-const cancelled = { branchId: "branch-3", reason: "Answered" };
+const cancelled = { branchId: "branch-3", reason: "r".repeat(4000) };
 const proposed = {
   reviewedLevel: 0,
   rounds: 3,
@@ -709,7 +710,22 @@ function reviewRows(): [string, unknown][] {
       ],
     }),
     withBranch("step passing as a planned branch", { origin: undefined }),
-    withBranch("branch of an unknown origin", { origin: "model" }),
+    [
+      "plan branch of an unknown origin",
+      section({
+        ...reviewable,
+        plan: {
+          ...reviewable.plan,
+          branches: [
+            { ...reviewable.plan.branches[0], origin: "model" },
+            ...reviewable.plan.branches.slice(1),
+          ],
+        },
+      }),
+    ],
+    withProposal("over-long cancel reason", {
+      cancel: [{ ...cancelled, reason: "r".repeat(4001) }],
+    }),
     withBranch("required step", { priority: "required" }),
     withBranch("disabled step", { enabled: false }),
     withBranch("step wider than its evidence", { sourceScope: "indexAndWeb" }),
@@ -1065,6 +1081,11 @@ describe("deep research section validation", () => {
     const reserved = section({ ...reviewable, budget: reservedBudget, review: proposed });
     const readReserved = validateResearchSection(reserved);
     expect(readReserved.ok && readReserved.value).toEqual(reserved);
+    for (const review of [initialPlanReview(), { ...proposed, reviewedLevel: 9, proposal: null }]) {
+      const stored = section({ ...reviewable, review });
+      const read = validateResearchSection(stored);
+      expect(read.ok && read.value).toEqual(stored);
+    }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const legacy = { ...approved } as Partial<typeof approved>;
