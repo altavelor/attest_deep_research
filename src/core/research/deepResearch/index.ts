@@ -48,7 +48,7 @@ export {
   type BranchUsage,
   type BudgetReserve,
 } from "./budget";
-export { RESEARCH_PLAN_MODES, type ResearchPlanMode } from "./planMode";
+export { RESEARCH_PLAN_MODES, planModeOf, type ResearchPlanMode } from "./planMode";
 export {
   admittedLevel,
   applyPlanProposal,

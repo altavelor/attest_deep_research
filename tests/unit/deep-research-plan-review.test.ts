@@ -6,6 +6,7 @@ import {
   initialPlanReview,
   parsePlanProposal,
   parsePlanReviewChoice,
+  planModeOf,
   reviewDue,
   validatePlan,
   validateResearchSection,
@@ -109,6 +110,23 @@ const step = (patch: object = {}) => ({
 
 const proposalOf = (state: ResearchState, reply: object) =>
   parsePlanProposal(`Here it is: ${JSON.stringify(reply)}`, state);
+
+describe("research plan mode", () => {
+  it("reads as strict unless the stored choice names this research and a known mode", () => {
+    const stored = { researchId: "research-1", mode: "propose" };
+    expect(planModeOf(stored, "research-1")).toBe("propose");
+    const strict: [string, unknown][] = [
+      ["nothing stored", undefined],
+      ["null", null],
+      ["not an object", "propose"],
+      ["no research id", { mode: "propose" }],
+      ["another research", { ...stored, researchId: "research-2" }],
+      ["unknown mode", { ...stored, mode: "automatic" }],
+    ];
+    for (const [name, value] of strict)
+      expect(planModeOf(value, "research-1"), name).toBe("strict");
+  });
+});
 
 describe("research plan review levels", () => {
   it("admits the level after the reviewed one, or a higher one that already made an attempt", () => {
