@@ -1,0 +1,47 @@
+import { closedTaskPart } from "./branchTask";
+import type { ResearchBranch } from "./types";
+
+export const MAX_BRANCH_BRIEF_CHARS = 8_000;
+
+const OBJECTIVES_HEADING = "Objectives this branch serves:";
+const EXPECTED_OUTPUT_PREFIX = "Expected output: ";
+
+/**
+ * Returns the brief of a gather branch: its task, the objectives it serves and its expected output,
+ * with empty parts omitted. Objectives are listed in order while the brief stays within its bound
+ * and the rest are counted as omitted, after which the end of the brief is cut at the bound.
+ */
+export function branchBriefText(branch: ResearchBranch): string {
+  const objectives = branch.objectives.filter(isFilled);
+  const expected = isFilled(branch.expectedOutput)
+    ? `${EXPECTED_OUTPUT_PREFIX}${branch.expectedOutput}`
+    : "";
+  const compose = (listed: number): string =>
+    joinClosed(
+      [branch.task, objectivesBlock(objectives, listed), expected].filter(isFilled),
+      "\n\n",
+    );
+  let listed = objectives.length;
+  while (listed > 0 && compose(listed).length > MAX_BRANCH_BRIEF_CHARS) listed -= 1;
+  return compose(listed).slice(0, MAX_BRANCH_BRIEF_CHARS);
+}
+
+/** Builds the objectives block with the first `listed` objectives and the count of the others. */
+function objectivesBlock(objectives: readonly string[], listed: number): string {
+  if (objectives.length === 0) return "";
+  const lines = objectives.slice(0, listed).map((objective) => `- ${objective}`);
+  const omitted = objectives.length - listed;
+  if (omitted > 0) lines.push(`(${omitted} more objectives omitted)`);
+  return `${OBJECTIVES_HEADING}\n${joinClosed(lines, "\n")}`;
+}
+
+/** Joins task parts, closing every part that another one follows. */
+function joinClosed(parts: readonly string[], separator: string): string {
+  return parts
+    .map((part, index) => (index < parts.length - 1 ? closedTaskPart(part) : part))
+    .join(separator);
+}
+
+function isFilled(text: string): boolean {
+  return text.trim() !== "";
+}

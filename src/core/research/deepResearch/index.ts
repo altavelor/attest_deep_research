@@ -66,6 +66,7 @@ export {
   type ReportDecision,
 } from "./report";
 export { boundFindingText } from "./findingBounds";
+export { MAX_BRANCH_BRIEF_CHARS, branchBriefText } from "./branchBrief";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,

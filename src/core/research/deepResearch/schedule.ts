@@ -1,3 +1,4 @@
+import { branchBriefText } from "./branchBrief";
 import { label, type ResearchLabels } from "./reportLabels";
 import type {
   BranchExecution,
@@ -31,7 +32,7 @@ export function initialExecutions(plan: ResearchPlan): BranchExecution[] {
     }));
 }
 
-/** Returns the work of every execution that has not settled yet, with the branch task. */
+/** Returns the work of every execution that has not settled yet, with the branch brief as its task. */
 export function openWorks(state: ResearchState): ResearchWork[] {
   const branches = new Map(state.plan?.branches.map((branch) => [branch.branchId, branch]) ?? []);
   return state.executions
@@ -45,7 +46,7 @@ export function openWorks(state: ResearchState): ResearchWork[] {
               branchId: execution.branchId,
               cycle: 1,
               kind: "gather" as const,
-              task: branch.task,
+              task: branchBriefText(branch),
             },
           ]
         : [];

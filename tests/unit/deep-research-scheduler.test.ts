@@ -23,6 +23,11 @@ import {
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   BRANCH_TASK_WRAPPER_CHARS,
   closedTaskPart,
+  MAX_BRANCH_BRIEF_CHARS,
+  branchBriefText,
+  branchTaskText,
+  openWorks,
+  type ResearchBranch,
 } from "@core/research/deepResearch";
 import { validateSubAgentTaskInput } from "@core/research";
 import { redactSensitiveText } from "@shared";
@@ -255,11 +260,64 @@ describe("deep research child session scheduling", () => {
     );
   });
 
-  it("redacts a work task, cuts it to the composed bound and closes its ending within it", async () => {
+  it("composes the brief of a gather work from its filled parts and keeps them through redaction", () => {
+    const brief = (patch: Partial<ResearchBranch>) =>
+      openWorks(gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])))[0]!
+        .task;
+
+    expect(brief({ objectives: ["Objective", " "], expectedOutput: "A table" })).toBe(
+      "Do\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table",
+    );
+    expect(brief({ task: "Check the token:", objectives: [], expectedOutput: " " })).toBe(
+      "Check the token:",
+    );
+    expect(brief({ expectedOutput: "" })).toBe("Do\n\nObjectives this branch serves:\n- Objective");
+    expect(brief({ objectives: [], expectedOutput: "A table" })).toBe(
+      "Do\n\nExpected output: A table",
+    );
+    expect(
+      redactSensitiveText(
+        branchBriefText(
+          researchBranch(1, {
+            task: "Check the token:",
+            objectives: ["Find the password:", "Name the secret="],
+          }),
+        ),
+      ),
+    ).toBe(
+      "Check the token=[redacted]\n\nObjectives this branch serves:\n" +
+        "- Find the password=[redacted]\n- Name the secret=[redacted]\n\nExpected output: Findings",
+    );
+  });
+
+  it("keeps the brief within its bound with the whole task and counts the omitted objectives", () => {
+    const task = "t".repeat(4_000);
+    const brief = (objectives: string[], expectedOutput: string) =>
+      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }));
+    const long = Array.from({ length: 12 }, (_, index) => `${index}${"o".repeat(999)}`);
+    const room = MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
+
+    const many = brief(long, "A table");
+    const cut = brief(long, "e".repeat(5_000));
+
+    expect(many.startsWith(`${task}\n\n`)).toBe(true);
+    expect(
+      many.endsWith(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: A table`),
+    ).toBe(true);
+    expect(cut).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(cut).toContain("(12 more objectives omitted)\n\nExpected output: eee");
+    expect(brief(["o".repeat(room)], "")).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(brief(["o".repeat(room + 1)], "").endsWith("(1 more objectives omitted)")).toBe(true);
+    expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
+      MAX_COMPOSED_BRANCH_TASK_CHARS,
+    );
+  });
+
+  it("redacts a work task, cuts it to the bound of its kind and closes its ending within it", async () => {
     const one = researchPlan([researchBranch(1)], "balanced", {
       approvedAt: "2026-01-01T00:00:00.000Z",
     });
-    const dispatch = async (task: string) => {
+    const dispatch = async (task: string, kind: "gather" | "test" = "gather") => {
       const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
       owner.open(null);
       let dispatched = "";
@@ -280,25 +338,25 @@ describe("deep research child session scheduling", () => {
         signal: new AbortController().signal,
         setTimer: () => () => undefined,
         barrier: async () => undefined,
-      }).run([{ ...gatherWorks(one)[0]!, task }]);
+      }).run([{ ...gatherWorks(one)[0]!, kind, task }]);
       return dispatched;
     };
 
     const heavy = await dispatch("token:x;".repeat(2_000));
+    const heavyTest = await dispatch("token:x;".repeat(2_000), "test");
     const open = await dispatch("Check the token:");
-    const cutOpen = await dispatch(
-      `${"a".repeat(MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS - 1)}:b`,
-    );
+    const cutOpen = await dispatch(`${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 1)}:b`);
 
     expect(heavy.startsWith("token=[redacted];token=[redacted];")).toBe(true);
-    expect(heavy).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
+    expect(heavy).toHaveLength(MAX_BRANCH_BRIEF_CHARS + BRANCH_TASK_WRAPPER_CHARS);
+    expect(heavyTest).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
     expect(
       validateSubAgentTaskInput(redactSensitiveText(heavy), "direct", "deep-research").ok,
     ).toBe(true);
     expect(redactSensitiveText(open)).toContain(
       `Check the token=[redacted]\n\n${SOURCE_READING_INSTRUCTION}`,
     );
-    expect(cutOpen).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS - 1);
+    expect(cutOpen).toHaveLength(MAX_BRANCH_BRIEF_CHARS + BRANCH_TASK_WRAPPER_CHARS - 1);
   });
 
   it("closes a task part whose ending would let the redaction swallow the next one", () => {

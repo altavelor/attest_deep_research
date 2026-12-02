@@ -7,6 +7,7 @@ import {
   branchTaskText,
   BRANCH_TASK_WRAPPER_CHARS,
   closedTaskPart,
+  MAX_BRANCH_BRIEF_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   nextReadyExecution,
   type BranchAllocation,
@@ -213,7 +214,12 @@ export class ResearchScheduler {
           {
             ...work,
             task: branchTaskText(
-              dispatchedPart(work.task, MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS),
+              dispatchedPart(
+                work.task,
+                work.kind === "gather"
+                  ? MAX_BRANCH_BRIEF_CHARS
+                  : MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS,
+              ),
               this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
             ),
           },
