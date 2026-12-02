@@ -197,12 +197,18 @@ export interface BranchAllocation {
   searches: number;
 }
 
+export interface PriorCitation {
+  token: string;
+  quote: string | null;
+}
+
 export interface ResearchWork {
   workId: string;
   branchId: string;
   cycle: number;
   kind: "gather" | "follow-up" | "test";
   task: string;
+  priorCitations?: Readonly<Record<string, PriorCitation>>;
 }
 
 export type BranchExecutionState =

@@ -3,7 +3,6 @@ import type {
   SubAgentImportedEvidenceResolver,
 } from "@application/ports/subAgent";
 import {
-  MAX_FINDING_CITATION_TOKENS,
   boundFindingText,
   boundedReason,
   type BranchAllocation,
@@ -29,7 +28,9 @@ import {
   BranchNoFindingsError,
   UnusableBranchSessionError,
   claimsField,
+  findingCitationTokens,
   openedDocuments,
+  withPriorCitations,
   countCitedUnreadWebSources,
   countUnreadWebSources,
   unreadWebSources,
@@ -199,10 +200,11 @@ export class SubAgentBranchRunner implements BranchRunner {
         .filter((entry) => present.has(entry.conversationEvidenceId))
         .map((entry) => [entry.conversationEvidenceId, entry.conversationRevisionId]),
     );
-    const text = replaceMarkdownCitationTokens(
+    const ownText = replaceMarkdownCitationTokens(
       removeUnknownCitationTokens(outcome.answerText, new Set(revisionOf.keys())),
       revisionOf,
     ).trim();
+    const { text, tokens: handedOver } = withPriorCitations(work, ownText);
     if (text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(text);
     const cited = citationIdsFromText(bounded);
@@ -212,9 +214,11 @@ export class SubAgentBranchRunner implements BranchRunner {
     const unread = unreadWebSources(snapshot, citedEvidenceIds);
     return {
       text: bounded,
-      citationTokens: [...new Set(revisionOf.values())]
-        .filter((id) => cited.has(id))
-        .slice(0, MAX_FINDING_CITATION_TOKENS),
+      citationTokens: findingCitationTokens(
+        [...revisionOf.values()].filter((id) => cited.has(id)),
+        handedOver,
+        cited,
+      ),
       partial: outcome.evidenceBudgetExhausted === true,
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
       unreadSourceCount: countUnreadWebSources(snapshot),

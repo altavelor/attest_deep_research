@@ -102,6 +102,62 @@ describe("claims of a branch finding", () => {
   });
 });
 
+describe("handed-over sources of a branch", () => {
+  it("cites them after registration of its own and checks claims against their upstream quotes", async () => {
+    const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
+    const quote = 'Say "yes" to <the> force of the sun.';
+    const work = {
+      ...gatherWork,
+      priorCitations: {
+        "{{prior 1}}": { token: "source-7:revision-1", quote: null },
+        "{{prior 2}}": { token: "source-8:revision-1", quote },
+        "{{prior 3}}": { token: "source-9:revision-1", quote: null },
+      },
+    };
+    let answer =
+      `Moon [${note.id}][{{prior 1}}].\n\nKEY CLAIMS\n` +
+      "- Sun adds force [{{prior 2}}] || \u201cSay 'yes' to &lt;the> force of the sun.\u201d\n" +
+      "- Tides vary {{prior 1}} || \u201cNothing upstream states this at all.\u201d";
+    const registry = new ResearchRegistry();
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: answer,
+          snapshot: { evidence: [note], citations: [], provenance: [] },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: registry.finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    const finding = await runner.run(work, allocation, new AbortController().signal);
+
+    expect(finding.text.startsWith("Moon [source-1:revision-1] [source-7:revision-1].")).toBe(true);
+    expect(finding.citationTokens).toEqual([
+      "source-1:revision-1",
+      "source-7:revision-1",
+      "source-8:revision-1",
+    ]);
+    expect(finding.claims).toEqual([
+      {
+        text: "Sun adds force",
+        citationTokens: ["source-8:revision-1"],
+        quote: "Say 'yes' to &lt;the> force of the sun.",
+      },
+      { text: "Tides vary", citationTokens: ["source-7:revision-1"], quote: null },
+    ]);
+    answer = "{{prior 99}}";
+    await expect(runner.run(work, allocation, new AbortController().signal)).rejects.toThrow(
+      "The branch produced no findings.",
+    );
+  });
+});
+
 describe("unread web sources of a branch", () => {
   it("keeps at most five distinct addresses within the length bound and drops opened pages", () => {
     const page = (id: string, url: string) => retrieved(id, webSource(url), "Body");

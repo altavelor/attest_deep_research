@@ -13,6 +13,15 @@ export function isCitationHandle(token: string): boolean {
   return CITATION_HANDLE.test(token);
 }
 
+export const PRIOR_MARKER_SOURCE = "\\{\\{prior \\d+\\}\\}";
+
+const PRIOR_MARKER = new RegExp(`^${PRIOR_MARKER_SOURCE}$`, "u");
+
+/** Tells whether a bracket label is a marker the host put in place of an earlier branch's source. */
+export function isPriorMarker(label: string): boolean {
+  return PRIOR_MARKER.test(label);
+}
+
 export interface MarkdownCodeRange {
   start: number;
   end: number;

@@ -5,6 +5,7 @@ import {
   CITATION_TOKEN_SOURCE,
   isCitationHandle,
   isMarkdownCodeIndex,
+  isPriorMarker,
   markdownCodeRanges,
 } from "@core/research";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
@@ -213,9 +214,11 @@ function protectedMarkdownBracketStarts(
     const secondStart = text.indexOf("[", firstStart + 1);
     const referenceId = normalizeReferenceId(match[2] || match[1]);
     const secondLabel = match[2].trim();
-    const referenceIsCitation = citationLabels
-      ? citationLabels.has(secondLabel)
-      : isCitationHandle(secondLabel) || secondLabel.startsWith("url:");
+    const referenceIsCitation =
+      isPriorMarker(secondLabel) ||
+      (citationLabels
+        ? citationLabels.has(secondLabel)
+        : isCitationHandle(secondLabel) || secondLabel.startsWith("url:"));
     const clearlyReference =
       match[0].startsWith("!") ||
       secondLabel.length === 0 ||
