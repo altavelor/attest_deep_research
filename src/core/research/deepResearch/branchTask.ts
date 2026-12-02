@@ -1,4 +1,7 @@
+import { MAX_RESEARCH_BRANCH_TASK_CHARS } from "../subAgent/validation";
 import { branchLanguageInstruction, MAX_LANGUAGE_TAG_CHARS } from "./researchLanguage";
+
+export const MAX_COMPOSED_BRANCH_TASK_CHARS = MAX_RESEARCH_BRANCH_TASK_CHARS - 1_024;
 
 export const SOURCE_READING_INSTRUCTION =
   "Open every web page you cite with fetch_web_page and read every note you cite before citing it. " +

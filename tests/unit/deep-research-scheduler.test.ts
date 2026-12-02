@@ -20,7 +20,10 @@ import {
   reportDecision,
   SOURCE_READING_INSTRUCTION,
   branchLanguageInstruction,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
 } from "@core/research/deepResearch";
+import { validateSubAgentTaskInput } from "@core/research";
+import { redactSensitiveText } from "@shared";
 import { executionConsistent } from "@core/research/deepResearch/executionValidation";
 import { countUnreadWebSources } from "@application/use-cases/research/deep-research/branchRunner";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
@@ -248,6 +251,40 @@ describe("deep research child session scheduling", () => {
     expect(executions.map((entry) => [entry.state, entry.path])).toEqual(
       Array(5).fill(["completed", "sub-agent"]),
     );
+  });
+
+  it("redacts a work task before cutting it to the composed branch task bound", async () => {
+    const one = researchPlan([researchBranch(1)], "balanced", {
+      approvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
+    owner.open(null);
+    let dispatched = "";
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async (work) => {
+        dispatched = work.task;
+        return finding;
+      },
+    };
+
+    await new ResearchScheduler({
+      language: "x".repeat(35),
+      plan: one,
+      executions: initialExecutions(one),
+      owner,
+      runners: { main: child, subAgent: child },
+      waveSize: 1,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async () => undefined,
+    }).run([{ ...gatherWorks(one)[0]!, task: "token:x;".repeat(2_000) }]);
+
+    expect(dispatched.startsWith("token=[redacted];token=[redacted];")).toBe(true);
+    expect(dispatched).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
+    expect(
+      validateSubAgentTaskInput(redactSensitiveText(dispatched), "direct", "deep-research").ok,
+    ).toBe(true);
   });
 
   it("runs the works one at a time on the main path when no sub-agent runner exists", async () => {

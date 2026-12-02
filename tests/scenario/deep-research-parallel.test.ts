@@ -68,7 +68,10 @@ describe("deep research branches as child sessions", () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const state = gatheringResearch(
-      researchPlan([researchBranch(1), researchBranch(2)], "balanced"),
+      researchPlan(
+        [researchBranch(1), researchBranch(2, { task: "token:x;".repeat(500) })],
+        "balanced",
+      ),
     );
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
     const run = researchRun(request, state, new BranchModelRounds());

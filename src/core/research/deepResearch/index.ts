@@ -66,7 +66,12 @@ export {
   type ReportDecision,
 } from "./report";
 export { boundFindingText } from "./findingBounds";
-export { SOURCE_READING_INSTRUCTION, branchTaskText } from "./branchTask";
+export {
+  BRANCH_TASK_WRAPPER_CHARS,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
+  SOURCE_READING_INSTRUCTION,
+  branchTaskText,
+} from "./branchTask";
 export { parseResearchScope, researchScopeId, waveSize } from "./waves";
 export {
   MAX_BRIEF_PROMPT_CHARS,
