@@ -111,9 +111,18 @@ describe("deep research decisions", () => {
     ]);
     const edit = {
       removed: ["branch-1"],
-      branches: [{ branchId: "branch-3", priority: "optional" as const }],
-      added: [{ title: " Costs ", task: "Compare costs" }],
-      order: ["branch-3", 0, "branch-2"],
+      branches: [
+        {
+          branchId: "branch-3",
+          priority: "optional" as const,
+          dependsOn: ["branch-2", "branch-2", "branch-1", "branch-4"],
+        },
+      ],
+      added: [
+        { title: " Costs ", task: "Compare costs", dependsOn: ["branch-3", "branch-4"] },
+        { title: "Risks", task: "List risks" },
+      ],
+      order: ["branch-3", 0, "branch-2", 1],
     };
     const edited = applyPlanEdit(plan, edit);
     if (!edited.ok) throw new Error(edited.message);
@@ -121,8 +130,12 @@ describe("deep research decisions", () => {
       "branch-3",
       "branch-4",
       "branch-2",
+      "branch-5",
     ]);
-    expect(edited.plan.branches[0]!.priority).toBe("optional");
+    expect(edited.plan.branches[0]).toMatchObject({
+      priority: "optional",
+      dependsOn: ["branch-2"],
+    });
     expect(edited.plan.branches[1]).toEqual({
       branchId: "branch-4",
       title: "Costs",
@@ -132,10 +145,13 @@ describe("deep research decisions", () => {
       enabled: true,
       objectives: [],
       sourceScope: "indexAndWeb",
-      dependsOn: [],
+      dependsOn: ["branch-3"],
     });
-    expect(edited.plan.branches[2]!.dependsOn).toEqual([]);
-    expect(applyPlanEdit(plan, { ...edit, order: ["branch-3", 0, 0] })).toMatchObject({
+    expect(edited.plan.branches.slice(2).map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(
+      applyPlanEdit(plan, { branches: [{ branchId: "branch-1", dependsOn: ["branch-2"] }] }),
+    ).toMatchObject({ ok: false, message: "Branch dependencies form a cycle." });
+    expect(applyPlanEdit(plan, { ...edit, order: ["branch-3", 0, 0, 1] })).toMatchObject({
       ok: false,
       message: "The edit order does not match the branches.",
     });
@@ -222,12 +238,16 @@ describe("deep research untrusted plan input", () => {
   });
 
   it("rejects malformed decision payloads and ignores extra fields", () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `branch-${index}`);
     for (const payload of [
       { action: "launch" },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", enabled: "yes" }] } },
       { action: "edit", edit: { added: [{ title: 1, task: "Do" }] } },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", priority: "high" }] } },
       { action: "edit", edit: { order: [-1] } },
+      { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: "branch-2" }] } },
+      { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: ["no id"] }] } },
+      { action: "edit", edit: { added: [{ title: "A", task: "Do", dependsOn: ids(11) }] } },
       { action: "regenerate", instruction: "x".repeat(4001) },
     ]) {
       expect(parsePlanDecisionPayload(payload), JSON.stringify(payload).slice(0, 40)).toBeNull();
@@ -236,9 +256,18 @@ describe("deep research untrusted plan input", () => {
       parsePlanDecisionPayload({
         action: "edit",
         limits: { searchesTotal: 999 },
-        edit: { branches: [{ branchId: "branch-1", enabled: false, limits: {} }] },
+        edit: {
+          branches: [{ branchId: "branch-1", enabled: false, dependsOn: ids(10), limits: {} }],
+          added: [{ title: "A", task: "Do", dependsOn: ["branch-1"] }],
+        },
       }),
-    ).toEqual({ action: "edit", edit: { branches: [{ branchId: "branch-1", enabled: false }] } });
+    ).toEqual({
+      action: "edit",
+      edit: {
+        branches: [{ branchId: "branch-1", enabled: false, dependsOn: ids(10) }],
+        added: [{ title: "A", task: "Do", dependsOn: ["branch-1"] }],
+      },
+    });
     expect(applyPlanEdit(researchPlan(), { branches: [{ branchId: "branch-9" }] })).toEqual({
       ok: false,
       code: "research-invalid-plan",

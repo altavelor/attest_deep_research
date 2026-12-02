@@ -7,6 +7,8 @@ import {
   branchTaskText,
   BRANCH_TASK_WRAPPER_CHARS,
   closedTaskPart,
+  dependencyGapText,
+  dependencyGapTitles,
   MAX_BRANCH_BRIEF_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   nextReadyExecution,
@@ -105,7 +107,7 @@ export class ResearchScheduler {
       if (blocked.some((entry, index) => entry !== this.executions[index])) {
         await this.commit(blocked);
       }
-      if (!signal.aborted) await this.launch(byId);
+      if (!signal.aborted && (await this.launch(byId))) continue;
       if (this.flights.size === 0) break;
       const settled = await Promise.race([...this.flights.values()].map((flight) => flight.done));
       this.flights.delete(settled.flight.work.workId);
@@ -126,7 +128,8 @@ export class ResearchScheduler {
     this.deps.signal.removeEventListener("abort", this.onAbort);
   }
 
-  private async launch(byId: ReadonlyMap<string, ResearchWork>): Promise<void> {
+  /** Starts every ready work that may start; true when it closed a work that is out of attempts. */
+  private async launch(byId: ReadonlyMap<string, ResearchWork>): Promise<boolean> {
     const { plan, owner } = this.deps;
     const admitted: Admission[] = [];
     const exhaustedWorks = new Map<string, Partial<BranchExecution>>();
@@ -170,6 +173,7 @@ export class ResearchScheduler {
       admitted.push({ work, allocation: granted.allocation, runner });
     }
     await this.start(admitted, exhaustedWorks);
+    return exhaustedWorks.size > 0;
   }
 
   private async start(
@@ -214,12 +218,7 @@ export class ResearchScheduler {
           {
             ...work,
             task: branchTaskText(
-              dispatchedPart(
-                work.task,
-                work.kind === "gather"
-                  ? MAX_BRANCH_BRIEF_CHARS
-                  : MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS,
-              ),
+              this.dispatchedTask(work),
               this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
             ),
           },
@@ -237,6 +236,20 @@ export class ResearchScheduler {
       flight.done = Promise.race([ran, abandoned]);
       this.flights.set(work.workId, flight);
     }
+  }
+
+  /**
+   * Returns the bounded task of a work as it is dispatched. A gather brief is followed by the note on
+   * the optional branches it waits for that did not complete.
+   */
+  private dispatchedTask(work: ResearchWork): string {
+    if (work.kind !== "gather") {
+      return dispatchedPart(work.task, MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS);
+    }
+    const missing = dependencyGapTitles(this.deps.plan, work.branchId, this.executions);
+    const gap = dependencyGapText(missing.map((title) => redactSensitiveText(title)));
+    const brief = dispatchedPart(work.task, MAX_BRANCH_BRIEF_CHARS);
+    return gap ? `${brief}\n\n${gap}` : brief;
   }
 
   /** Returns the runner for the next work, or null when none may take it now. */

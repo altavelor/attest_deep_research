@@ -21,6 +21,9 @@ export const deepResearch: EnDeepResearchMessages = {
     "Включённых пунктов не больше {max}: отключите или удалите пункт, чтобы добавить новый.",
   "chat.deepResearch.editor.totalLimit":
     "В плане не больше {max} пунктов: удалите пункт, чтобы добавить новый.",
+  "chat.deepResearch.editor.dependency": "Зависимость от «{title}»",
+  "chat.deepResearch.editor.dependencyNone": "Не ждёт",
+  "chat.deepResearch.editor.dependencyWait": "Ждёт завершения",
   "chat.deepResearch.action.addOmission": "Добавить пропуск",
   "chat.deepResearch.editor.omissionPlaceholder": "Что исследование не охватывает",
   "chat.deepResearch.action.addBranch": "Добавить пункт",

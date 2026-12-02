@@ -1,10 +1,16 @@
 import { closedTaskPart } from "./branchTask";
+import { fitEscapedTexts } from "./taskBudget";
 import type { ResearchBranch } from "./types";
 
 export const MAX_BRANCH_BRIEF_CHARS = 8_000;
+export const MAX_GAP_TEXT_CHARS = 600;
 
 const OBJECTIVES_HEADING = "Objectives this branch serves:";
 const EXPECTED_OUTPUT_PREFIX = "Expected output: ";
+const GAP_PREFIX =
+  "These branches this one builds on did not complete, so their results are missing: ";
+const GAP_SUFFIX = ". Say what stays unknown because of that.";
+const GAP_SEPARATOR = ", ";
 
 /**
  * Returns the brief of a gather branch: its task, the objectives it serves and its expected output,
@@ -24,6 +30,19 @@ export function branchBriefText(branch: ResearchBranch): string {
   let listed = objectives.length;
   while (listed > 0 && compose(listed).length > MAX_BRANCH_BRIEF_CHARS) listed -= 1;
   return compose(listed).slice(0, MAX_BRANCH_BRIEF_CHARS);
+}
+
+/**
+ * Tells a branch agent which branches it builds on did not complete, or returns an empty string for
+ * none. The titles, which the caller has already redacted, are put on one line, escaped and cut so
+ * that the whole text stays within its bound.
+ */
+export function dependencyGapText(titles: readonly string[]): string {
+  if (titles.length === 0) return "";
+  const frame = GAP_PREFIX.length + GAP_SUFFIX.length + GAP_SEPARATOR.length * (titles.length - 1);
+  const lines = titles.map((title) => title.replace(/\s+/gu, " "));
+  const fitted = fitEscapedTexts(lines, MAX_GAP_TEXT_CHARS - frame);
+  return `${GAP_PREFIX}${fitted.join(GAP_SEPARATOR)}${GAP_SUFFIX}`;
 }
 
 /** Builds the objectives block with the first `listed` objectives and the count of the others. */

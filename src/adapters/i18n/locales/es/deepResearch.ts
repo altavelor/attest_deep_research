@@ -21,6 +21,9 @@ export const deepResearch: EnDeepResearchMessages = {
     "Como máximo {max} ramas activas; desactiva o quita una para añadir otra.",
   "chat.deepResearch.editor.totalLimit":
     "Un plan tiene como máximo {max} ramas; quita una para añadir otra.",
+  "chat.deepResearch.editor.dependency": "Dependencia de «{title}»",
+  "chat.deepResearch.editor.dependencyNone": "No espera",
+  "chat.deepResearch.editor.dependencyWait": "Espera a que termine",
   "chat.deepResearch.action.addOmission": "Añadir omisión",
   "chat.deepResearch.editor.omissionPlaceholder": "Lo que la investigación no cubre",
   "chat.deepResearch.action.addBranch": "Añadir rama",

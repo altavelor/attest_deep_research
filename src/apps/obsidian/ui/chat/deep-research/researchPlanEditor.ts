@@ -9,8 +9,9 @@ import {
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
+import { renderDependencyEditor, type DependencyEditor } from "./researchDependencyEditor";
 import { renderOmissionsEditor } from "./researchOmissionsEditor";
-import { DISABLED_BRANCH, branchClass, dependencyNote, renderPlanHeader } from "./researchPlanView";
+import { DISABLED_BRANCH, branchClass, renderPlanHeader } from "./researchPlanView";
 
 const MAX_TITLE_CHARS = 200;
 
@@ -21,14 +22,15 @@ interface EditorRow {
   title: HTMLInputElement;
   task: HTMLTextAreaElement;
   priority: HTMLSelectElement | null;
+  dependencies: DependencyEditor;
   up: HTMLButtonElement;
   down: HTMLButtonElement;
 }
 
 /**
  * Renders the in-place editor of a pending plan. Branches can be switched off, renamed, rewritten,
- * reprioritised, reordered, deleted and added, known omissions edited, and saving commits one
- * manual edit; nothing changes until then.
+ * reprioritised, reordered, deleted, added and told which saved branches to wait for, and known
+ * omissions edited; saving commits one manual edit and nothing changes until then.
  */
 export function renderPlanEditor(
   parentEl: HTMLElement,
@@ -79,12 +81,17 @@ export function renderPlanEditor(
   };
   const remove = (row: EditorRow): void => {
     rows.splice(rows.indexOf(row), 1);
-    if (row.branch) removed.push(row.branch.branchId);
+    if (row.branch) {
+      const { branchId } = row.branch;
+      removed.push(branchId);
+      for (const other of rows) other.dependencies.drop(branchId);
+    }
     row.itemEl.remove();
     refresh();
   };
   const addRow = (branch: ResearchBranch | null): EditorRow => {
-    const row = renderRow(listEl, plan, branch, t, { move, remove, refresh });
+    const saved = plan.branches.filter((entry) => !removed.includes(entry.branchId));
+    const row = renderRow(listEl, saved, branch, t, { move, remove, refresh });
     rows.push(row);
     return row;
   };
@@ -104,7 +111,7 @@ export function renderPlanEditor(
 
 function renderRow(
   listEl: HTMLElement,
-  plan: ResearchPlan,
+  saved: readonly ResearchBranch[],
   branch: ResearchBranch | null,
   t: Translate,
   actions: {
@@ -150,9 +157,8 @@ function renderRow(
     },
   });
   task.value = branch?.task ?? "";
-  const note = branch ? dependencyNote(plan, branch, t) : "";
-  if (note) itemEl.createDiv({ cls: "attest-research-card__branch-notes", text: note });
-  const row: EditorRow = { itemEl, branch, enabled, title, task, priority, up, down };
+  const dependencies = renderDependencyEditor(itemEl, saved, branch, t);
+  const row: EditorRow = { itemEl, branch, enabled, title, task, priority, dependencies, up, down };
   enabled?.addEventListener("change", () => {
     itemEl.toggleClass(DISABLED_BRANCH, !enabled.checked);
     actions.refresh();
@@ -186,11 +192,16 @@ function editRequest(
               title: row.title.value,
               task: row.task.value,
               priority: row.priority!.value === "optional" ? "optional" : "required",
+              dependsOn: row.dependencies.selected(),
             } as const,
           ]
         : [],
     ),
-    added: added.map((row) => ({ title: row.title.value, task: row.task.value })),
+    added: added.map((row) => ({
+      title: row.title.value,
+      task: row.task.value,
+      dependsOn: row.dependencies.selected(),
+    })),
     removed,
     order: kept.map((row) => row.branch?.branchId ?? added.indexOf(row)),
     knownOmissions,

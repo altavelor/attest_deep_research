@@ -79,6 +79,26 @@
   min-width: 0;
 }
 
+.attest-research-card__dependency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-1) var(--size-4-2);
+  margin-top: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.attest-research-card__dependency-title {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.attest-research-card__dependency select {
+  max-width: 100%;
+}
+
 .attest-research-card__omissions {
   margin: 0;
   padding-inline-start: var(--size-4-5);

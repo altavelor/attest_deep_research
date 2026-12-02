@@ -27,6 +27,8 @@ import {
   branchBriefText,
   branchTaskText,
   openWorks,
+  dependencyGapText,
+  MAX_GAP_TEXT_CHARS,
   type ResearchBranch,
 } from "@core/research/deepResearch";
 import { validateSubAgentTaskInput } from "@core/research";
@@ -66,23 +68,38 @@ const settled = (states: Record<string, string>) =>
 const RU_LABELS = createResearchLabelCatalogue().labelsFor("ru");
 
 describe("deep research scheduling rules", () => {
-  it("blocks the dependants of a failed branch while a skipped optional one blocks nothing", () => {
-    const executions = blockDependants(
-      settled({ "branch-1": "failed", "branch-3": "skipped" }),
-      plan,
-      RU_LABELS,
-    );
-    expect(executions.map((execution) => execution.state)).toEqual([
-      "failed",
-      "blocked",
-      "skipped",
-      "pending",
-    ]);
-    expect(executions[1]!.terminalReason).toBe(
-      label(RU_LABELS, "dependsOnFailed", { title: plan.branches[0]!.title }),
-    );
-    expect(nextReadyExecution(executions, plan)?.branchId).toBe("branch-4");
-  });
+  it.each([
+    ["required", ["failed", "blocked", "skipped", "pending"], "branch-4"],
+    ["optional", ["failed", "pending", "skipped", "pending"], "branch-2"],
+  ] as const)(
+    "lets the dependants of a failed %s branch block or go on",
+    (priority, states, next) => {
+      const ranked = {
+        ...plan,
+        branches: [{ ...plan.branches[0]!, priority }, ...plan.branches.slice(1)],
+      };
+      const executions = blockDependants(
+        settled({ "branch-1": "failed", "branch-3": "skipped" }),
+        ranked,
+        RU_LABELS,
+      );
+
+      expect(executions.map((execution) => execution.state)).toEqual(states);
+      expect(executions[1]!.terminalReason).toBe(
+        priority === "required"
+          ? label(RU_LABELS, "dependsOnFailed", { title: plan.branches[0]!.title })
+          : null,
+      );
+      expect(nextReadyExecution(executions, ranked)?.branchId).toBe(next);
+      expect(blockDependants(settled({}).slice(1), ranked, RU_LABELS)[0]!.state).toBe("blocked");
+      expect(
+        nextReadyExecution(
+          settled({ "branch-1": "running", "branch-3": "completed", "branch-4": "completed" }),
+          ranked,
+        ),
+      ).toBeNull();
+    },
+  );
 
   it("reports partial when a required branch is missing and failed when none completed", () => {
     expect(
@@ -362,6 +379,84 @@ describe("deep research child session scheduling", () => {
     expect(cutOpen).toHaveLength(MAX_BRANCH_BRIEF_CHARS + BRANCH_TASK_WRAPPER_CHARS - 1);
     expect(straddling).toContain('"token": "[redacted]"');
     expect(straddling).not.toContain("zq");
+  });
+
+  it("runs the dependant of optional branches that did not complete and names them in its task", async () => {
+    const waiting = researchPlan(
+      [
+        researchBranch(1, { title: "password=hunter2", priority: "optional" }),
+        researchBranch(2, { title: "Done", priority: "optional" }),
+        researchBranch(3, { title: "Costs", priority: "optional" }),
+        researchBranch(4, { title: "the API token:", priority: "optional" }),
+        researchBranch(5, {
+          task: "Check the secret:",
+          dependsOn: ["branch-1", "branch-2", "branch-3", "branch-4"],
+        }),
+      ],
+      "balanced",
+      { approvedAt: "2026-01-01T00:00:00.000Z" },
+    );
+    const owner = new ResearchBudgetOwner(budgetLimits(waiting), () => 0, 5);
+    owner.open(null);
+    for (let attempt = 0; attempt < budgetLimits(waiting).attemptsPerBranch; attempt += 1) {
+      const used = owner.allocate(`old-${attempt}`, "branch-1", "branch-1");
+      if (used.ok) owner.settle(used.allocation, { modelRounds: 1, searches: 1, evidenceItems: 0 });
+    }
+    const states = ["pending", "completed", "blocked", "failed", "pending"] as const;
+    const tasks: string[] = [];
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async (work) => {
+        tasks.push(work.task);
+        return finding;
+      },
+    };
+    const works = gatherWorks(waiting).map((work, index) => ({
+      ...work,
+      task: waiting.branches[index]!.task,
+    }));
+
+    await new ResearchScheduler({
+      plan: waiting,
+      executions: initialExecutions(waiting).map((execution, index) => ({
+        ...execution,
+        state: states[index]!,
+      })),
+      owner,
+      runners: { main: child, subAgent: child },
+      waveSize: 2,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async () => undefined,
+    }).run([works[0]!, works[4]!]);
+
+    const tail = `${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`;
+    const missing =
+      "These branches this one builds on did not complete, so their results are missing: ";
+    const ask = "Say what stays unknown because of that.";
+    expect(tasks).toEqual([
+      `Check the secret:.\n\n${missing}password=[redacted], Costs, the API token:. ${ask}\n\n${tail}`,
+    ]);
+    expect(redactSensitiveText(tasks[0]!)).toBe(
+      `Check the secret=[redacted]\n\n${missing}password=[redacted], Costs, the API token=[redacted] ${ask}\n\n${tail}`,
+    );
+  });
+
+  it("escapes the missing titles and cuts them so the note stays within its bound", () => {
+    const frame = dependencyGapText([""]).length;
+    const whole = "t".repeat(MAX_GAP_TEXT_CHARS - frame);
+
+    expect(dependencyGapText([])).toBe("");
+    expect(dependencyGapText(["Tide\n\n  tables\r\n\tnow"])).toContain(
+      "missing: Tide tables now. Say",
+    );
+    expect(dependencyGapText([whole])).toHaveLength(MAX_GAP_TEXT_CHARS);
+    expect(dependencyGapText([`${whole}u`])).toBe(dependencyGapText([whole]));
+    const many = dependencyGapText(Array.from({ length: 9 }, () => "<a".repeat(200)));
+    expect(many.length).toBeLessThanOrEqual(MAX_GAP_TEXT_CHARS);
+    expect(many).toContain("&lt;a&lt;a");
+    expect(many).not.toContain("<");
+    expect(many.endsWith(". Say what stays unknown because of that.")).toBe(true);
   });
 
   it("closes a task part whose ending would let the redaction swallow the next one", () => {

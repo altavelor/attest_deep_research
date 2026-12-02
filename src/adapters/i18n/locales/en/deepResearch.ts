@@ -19,6 +19,9 @@ export const deepResearch = {
     "At most {max} enabled branches; disable or remove one to add another.",
   "chat.deepResearch.editor.totalLimit":
     "A plan holds at most {max} branches; remove one to add another.",
+  "chat.deepResearch.editor.dependency": "Dependency on “{title}”",
+  "chat.deepResearch.editor.dependencyNone": "Does not wait",
+  "chat.deepResearch.editor.dependencyWait": "Waits for it",
   "chat.deepResearch.action.addOmission": "Add omission",
   "chat.deepResearch.editor.omissionPlaceholder": "What the research leaves out",
   "chat.deepResearch.action.addBranch": "Add branch",
