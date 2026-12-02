@@ -17,7 +17,11 @@ import {
 import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
-import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
+import {
+  splitBranchTask,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -150,6 +154,16 @@ describe("deep research branches as child sessions", () => {
       "\n> The moon matters {{prior 1}} || The moon causes tides.\n</earlier>\n\n",
     );
     expect(rounds.tasks[1]).not.toContain(upstream);
+    expect(splitBranchTask(rounds.tasks[1]!).map(({ kind, title }) => title ?? kind)).toEqual([
+      "task",
+      "objectives",
+      "expected-output",
+      "handoff-rules",
+      "Branch 1",
+      "claims-format",
+      "source-reading",
+      "language",
+    ]);
     expect(own).not.toBe(upstream);
     expect(second!.finding!.citationTokens).toEqual([own, upstream]);
     expect(second!.finding!.text).toContain(`Compare [${own}] [${upstream}].`);

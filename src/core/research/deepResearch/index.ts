@@ -79,7 +79,11 @@ export {
   MAX_GAP_TEXT_CHARS,
   branchBriefText,
   dependencyGapText,
+  BRIEF_EXPECTED_OUTPUT_PREFIX,
+  BRIEF_OBJECTIVES_HEADING,
+  DEPENDENCY_GAP_OPENING,
 } from "./branchBrief";
+export { splitBranchTask } from "./taskParts";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
@@ -99,6 +103,7 @@ export {
 export {
   MAX_HANDOFF_CHARS,
   MAX_HANDOFF_EXCERPT_CHARS,
+  HANDOFF_RULES,
   applyPriorCitations,
   composeHandoff,
   priorPassages,
@@ -159,6 +164,8 @@ export {
   discoveryText,
 } from "./discoveryBounds";
 export {
+  HYPOTHESIS_TEST_OPENING,
+  UNREAD_SOURCES_OPENING,
   noProposalReason,
   parseHypothesisProposals,
   parseObservationVerdict,
@@ -201,6 +208,7 @@ export {
 } from "./reportLabels";
 export {
   DEFAULT_RESEARCH_LANGUAGE,
+  LANGUAGE_INSTRUCTION_OPENING,
   RESEARCH_LANGUAGE_RULE,
   branchLanguageInstruction,
   detectResearchLanguage,
