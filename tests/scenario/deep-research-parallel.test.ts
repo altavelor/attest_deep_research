@@ -186,7 +186,7 @@ describe("deep research branches as child sessions", () => {
     expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2"]);
   });
 
-  it("starts the branches of a stored plan together although one depends on another", async () => {
+  it("holds a branch of a stored plan back until the one it depends on completes", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const plan = researchPlan(
@@ -199,10 +199,14 @@ describe("deep research branches as child sessions", () => {
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
     const run = researchRun(request, state, rounds, undefined, { toolCapabilities: PARALLEL });
 
-    await eventually(() => expect(run.port.commits.at(-1)!.executions[1]!.state).toBe("completed"));
-    expect(run.port.commits.at(-1)!.executions[0]!.state).not.toBe("completed");
+    await eventually(() => expect(rounds.startedRounds).toBeGreaterThan(0));
+    await settle();
+    expect(run.port.commits.at(-1)!.executions[1]!.attempts).toBe(0);
     rounds.releaseHangs();
     await run.events;
+
+    const final = run.port.commits.find((entry) => entry.phase === "synthesizing")!;
+    expect(final.executions.map((entry) => entry.state)).toEqual(["completed", "completed"]);
   });
 
   it("never runs two model rounds at once on a provider without parallel requests", async () => {
