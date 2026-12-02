@@ -25,6 +25,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   observationLimitation: "reported, not independently checked",
   partialReport: "Partial report: required branches are missing ({branches}).",
   removedCitations: "{count} citation(s) without a source in the findings were removed.",
+  shortenedFindings: "Findings of {branches} were shortened before the summary.",
   turnCancelled: "Research cancelled.",
   turnPlanUpdated: "Plan updated to revision {revision}.",
   turnPlanRegenerated: "Plan regenerated (generation {used} of {max}).",

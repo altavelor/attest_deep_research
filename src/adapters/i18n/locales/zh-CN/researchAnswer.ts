@@ -25,6 +25,7 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "用户报告，未经独立核实",
   partialReport: "部分报告：缺少必需分支（{branches}）。",
   removedCitations: "已从发现中移除 {count} 条无来源的引用。",
+  shortenedFindings: "以下分支的发现在总结前已被缩短：{branches}。",
   turnCancelled: "研究已取消。",
   turnPlanUpdated: "计划已更新到修订 {revision}。",
   turnPlanRegenerated: "计划已重新生成（第 {used} 次，共 {max} 次）。",

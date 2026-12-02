@@ -25,6 +25,8 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "berichtet, nicht unabhängig geprüft",
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
+  shortenedFindings:
+    "Die Ergebnisse folgender Zweige wurden vor der Zusammenfassung gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",
   turnPlanUpdated: "Plan auf Revision {revision} aktualisiert.",
   turnPlanRegenerated: "Plan neu erstellt (Generierung {used} von {max}).",
