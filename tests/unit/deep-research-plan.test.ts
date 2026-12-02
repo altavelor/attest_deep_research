@@ -118,8 +118,11 @@ describe("deep research decisions", () => {
           dependsOn: ["branch-2", "branch-2", "branch-1", "branch-4"],
         },
       ],
-      added: [{ title: " Costs ", task: "Compare costs", dependsOn: ["branch-3", "branch-4"] }],
-      order: ["branch-3", 0, "branch-2"],
+      added: [
+        { title: " Costs ", task: "Compare costs", dependsOn: ["branch-3", "branch-4"] },
+        { title: "Risks", task: "List risks" },
+      ],
+      order: ["branch-3", 0, "branch-2", 1],
     };
     const edited = applyPlanEdit(plan, edit);
     if (!edited.ok) throw new Error(edited.message);
@@ -127,6 +130,7 @@ describe("deep research decisions", () => {
       "branch-3",
       "branch-4",
       "branch-2",
+      "branch-5",
     ]);
     expect(edited.plan.branches[0]).toMatchObject({
       priority: "optional",
@@ -143,11 +147,11 @@ describe("deep research decisions", () => {
       sourceScope: "indexAndWeb",
       dependsOn: ["branch-3"],
     });
-    expect(edited.plan.branches[2]!.dependsOn).toEqual([]);
+    expect(edited.plan.branches.slice(2).map((branch) => branch.dependsOn)).toEqual([[], []]);
     expect(
       applyPlanEdit(plan, { branches: [{ branchId: "branch-1", dependsOn: ["branch-2"] }] }),
     ).toMatchObject({ ok: false, message: "Branch dependencies form a cycle." });
-    expect(applyPlanEdit(plan, { ...edit, order: ["branch-3", 0, 0] })).toMatchObject({
+    expect(applyPlanEdit(plan, { ...edit, order: ["branch-3", 0, 0, 1] })).toMatchObject({
       ok: false,
       message: "The edit order does not match the branches.",
     });

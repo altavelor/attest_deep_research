@@ -447,6 +447,9 @@ describe("deep research child session scheduling", () => {
     const whole = "t".repeat(MAX_GAP_TEXT_CHARS - frame);
 
     expect(dependencyGapText([])).toBe("");
+    expect(dependencyGapText(["Tide\n\n  tables\r\n\tnow"])).toContain(
+      "missing: Tide tables now. Say",
+    );
     expect(dependencyGapText([whole])).toHaveLength(MAX_GAP_TEXT_CHARS);
     expect(dependencyGapText([`${whole}u`])).toBe(dependencyGapText([whole]));
     const many = dependencyGapText(Array.from({ length: 9 }, () => "<a".repeat(200)));

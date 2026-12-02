@@ -34,13 +34,14 @@ export function branchBriefText(branch: ResearchBranch): string {
 
 /**
  * Tells a branch agent which branches it builds on did not complete, or returns an empty string for
- * none. The titles, which the caller has already redacted, are escaped and cut so that the whole
- * text stays within its bound.
+ * none. The titles, which the caller has already redacted, are put on one line, escaped and cut so
+ * that the whole text stays within its bound.
  */
 export function dependencyGapText(titles: readonly string[]): string {
   if (titles.length === 0) return "";
   const frame = GAP_PREFIX.length + GAP_SUFFIX.length + GAP_SEPARATOR.length * (titles.length - 1);
-  const fitted = fitEscapedTexts(titles, MAX_GAP_TEXT_CHARS - frame);
+  const lines = titles.map((title) => title.replace(/\s+/gu, " "));
+  const fitted = fitEscapedTexts(lines, MAX_GAP_TEXT_CHARS - frame);
   return `${GAP_PREFIX}${fitted.join(GAP_SEPARATOR)}${GAP_SUFFIX}`;
 }
 
