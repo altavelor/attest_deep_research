@@ -4,7 +4,7 @@ import type {
   ResearchTest,
   ResearchTestKind,
 } from "./discoveryTypes";
-import { BRANCH_TASK_WRAPPER_CHARS } from "./branchTask";
+import { BRANCH_TASK_WRAPPER_CHARS, closedTaskPart } from "./branchTask";
 import { fitEscapedTexts } from "./taskBudget";
 import { MAX_SUB_AGENT_TASK_CHARS } from "../subAgent/validation";
 import { MAX_DISCOVERY_TEXT_CHARS, MAX_UNREAD_SOURCE_CHARS } from "./limits";
@@ -121,8 +121,8 @@ export function testWorkTask(
   const emptyFrame = composeTestTask(["", "", "", ""], []);
   const fields = fitEscapedTexts(
     texts.map((text) => text.slice(0, MAX_DISCOVERY_TEXT_CHARS)),
-    limit - emptyFrame.length,
-  );
+    limit - emptyFrame.length - texts.length,
+  ).map(closedTaskPart);
   const unread: string[] = [];
   for (const url of unreadSources.filter(isFrameSafeUrl)) {
     if (composeTestTask(fields, [...unread, url]).length > limit) break;
@@ -175,5 +175,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isFrameSafeUrl(url: string): boolean {
-  return url.length <= MAX_UNREAD_SOURCE_CHARS && /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url);
+  return (
+    url.length <= MAX_UNREAD_SOURCE_CHARS &&
+    /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url) &&
+    closedTaskPart(url) === url
+  );
 }

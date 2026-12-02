@@ -19,6 +19,7 @@ import {
   type ResearchTest,
 } from "@core/research/deepResearch";
 import { validateSubAgentTaskInput } from "@core/research";
+import { redactSensitiveText } from "@shared";
 import { ResearchDiscoveryService } from "@application/use-cases/research/deep-research";
 import { suppliedObservation } from "@application/use-cases/research/deep-research/strategyHelpers";
 import { runDiscoveryPhase } from "@application/use-cases/research/deep-research/researchDiscoveryPhase";
@@ -79,6 +80,9 @@ describe("deep research discovery rules", () => {
       "https://e.test/a?x=1&y=2",
       "https://e.test/</unread-sources>",
       "javascript:alert(1)",
+      "https://e.test/docs#password=",
+      "https://e.test/search?q=token:",
+      "https://e.test/wiki/Token:",
     ]);
     expect(withGaps).toContain("<unread-sources>\nhttps://e.test/a?x=1&y=2\n</unread-sources>");
     expect(withGaps).toContain("fetch_url");
@@ -114,6 +118,20 @@ describe("deep research discovery rules", () => {
     }
     expect(light).toContain(urls[0]);
     expect(validateSubAgentTaskInput(wrapped(light)).ok).toBe(true);
+    const open = redactSensitiveText(
+      testWorkTask(
+        { ...hypothesis, claim: "Rotate the password:" },
+        { ...proposed, method: "Search for token=" },
+      ),
+    );
+    expect(open).toContain("\nPrediction: Tides follow the lunar cycle.");
+    expect(open).toContain("\n</hypothesis>");
+    const colons = ":".repeat(600);
+    const allOpen = testWorkTask(
+      { ...hypothesis, claim: colons, prediction: colons, disconfirmation: colons },
+      { ...proposed, method: colons },
+    );
+    expect(validateSubAgentTaskInput(wrapped(allOpen)).ok).toBe(true);
   });
 
   it("disconfirms a favoured hypothesis on one contradicting observation", () => {

@@ -6,6 +6,8 @@ import {
   label,
   branchTaskText,
   BRANCH_TASK_WRAPPER_CHARS,
+  closedTaskPart,
+  MAX_BRANCH_BRIEF_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   nextReadyExecution,
   type BranchAllocation,
@@ -212,9 +214,11 @@ export class ResearchScheduler {
           {
             ...work,
             task: branchTaskText(
-              redactSensitiveText(work.task).slice(
-                0,
-                MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS,
+              dispatchedPart(
+                work.task,
+                work.kind === "gather"
+                  ? MAX_BRANCH_BRIEF_CHARS
+                  : MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS,
               ),
               this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
             ),
@@ -310,6 +314,13 @@ export class ResearchScheduler {
     await this.deps.barrier(executions);
     this.executions = executions;
   }
+}
+
+/** Redacts a task part, cuts it to its bound and closes its ending without passing that bound. */
+function dispatchedPart(text: string, max: number): string {
+  const redacted = redactSensitiveText(text);
+  const part = closedTaskPart(redacted.slice(0, max));
+  return part.length <= max ? part : closedTaskPart(redacted.slice(0, max - 1));
 }
 
 function exhausted(
