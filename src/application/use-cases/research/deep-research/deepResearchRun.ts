@@ -14,12 +14,14 @@ import { ReportSynthesisService } from "./ReportSynthesisService";
 import { ResearchDiscoveryService } from "./ResearchDiscoveryService";
 import { ResearchReviewService } from "./ResearchReviewService";
 import { pumpEvents } from "./eventPump";
-import { runResearch, type ResearchRunResult, type SuppliedObservation } from "./researchRun";
+import { runResearch, type ResearchRunDeps, type ResearchRunResult } from "./researchRun";
 import { defaultTimer, referenceEvent } from "./strategyHelpers";
 import { preflightScope } from "./deepResearchTurns";
 import { turnRecorderOf } from "./DeepResearchTurnRecorder";
 
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
+
+export type AnsweredDecision = Pick<ResearchRunDeps, "observation" | "planReviewAnswered">;
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
@@ -32,7 +34,7 @@ export async function* runApprovedTurn(
   port: ResearchStatePort,
   approved: ResearchState,
   createId: (prefix: string) => string,
-  observation?: SuppliedObservation,
+  answered: AnsweredDecision = {},
 ): TurnEvents {
   const scope = preflightScope(ctx.searchMode, sourcesOf(deps));
   const signal = ctx.request.signal;
@@ -100,7 +102,7 @@ export async function* runApprovedTurn(
             ...options,
           }),
       },
-      ...(observation ? { observation } : {}),
+      ...answered,
       ...(signal ? { signal } : {}),
       ...(ctx.request.resolveEvidence ? { resolveEvidence: ctx.request.resolveEvidence } : {}),
       finalizeReport: (markdown) => {
@@ -127,7 +129,11 @@ export async function* runApprovedTurn(
     });
   });
   if (result.state.pending?.kind === "stale-plan") {
-    return yield* finish(ctx, result.state, labels.turnObservationStale);
+    return yield* finish(
+      ctx,
+      result.state,
+      answered.observation ? labels.turnObservationStale : labels.turnPlanStale,
+    );
   }
   if (result.state.phase === "awaiting-observation") {
     const test = result.state.discovery!.tests.find(

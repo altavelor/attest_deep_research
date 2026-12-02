@@ -183,7 +183,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
         port,
         active,
         (prefix) => this.createId(prefix),
-        supplied,
+        { observation: supplied },
       );
     }
     if (active.pending?.kind === "clarification") {

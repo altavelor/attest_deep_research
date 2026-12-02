@@ -56,6 +56,7 @@ export interface ResearchRunDeps {
   createDiscovery?(options: ResearchDiscoveryFactoryOptions): ResearchDiscoveryService;
   planReview?: ResearchRunPlanReview;
   observation?: SuppliedObservation;
+  planReviewAnswered?: true;
   signal?: AbortSignal;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
   finalizeReport?(markdown: string): string;
@@ -182,7 +183,8 @@ export async function runResearch(
       executions: resumeExecutions(start.executions),
       discovery: observed,
     });
-    if (deps.observation && isPlanStale(plan, deps.now().toISOString())) {
+    const answered = deps.observation !== undefined || deps.planReviewAnswered === true;
+    if (answered && isPlanStale(plan, deps.now().toISOString())) {
       const state = await commit({
         pending: {
           decisionId: deps.createId("decision"),

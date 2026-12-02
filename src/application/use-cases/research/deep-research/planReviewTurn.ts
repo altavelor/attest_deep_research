@@ -13,7 +13,8 @@ import { runApprovedTurn, type TurnEvents } from "./deepResearchRun";
 
 /**
  * Applies the user's choice on the pending plan review proposal, commits it and runs the research
- * from the new plan, so that runners, session ceiling and budget are built from it.
+ * from the new plan, so that runners, session ceiling and budget are built from it. An old approved
+ * plan asks about its age before any branch starts.
  */
 export async function* planReviewTurn(
   deps: DeepResearchStrategyDeps,
@@ -35,5 +36,7 @@ export async function* planReviewTurn(
   );
   if (!applied.ok) throw deepResearchRejected(applied.code, applied.message);
   await port.commit(applied.state, active.revision);
-  return yield* runApprovedTurn(deps, ctx, port, applied.state, createId);
+  return yield* runApprovedTurn(deps, ctx, port, applied.state, createId, {
+    planReviewAnswered: true,
+  });
 }

@@ -277,6 +277,17 @@ describe("deep research plan review", () => {
     const malformed = chatTurn(paused, model, registry, decision(paused, { add: ["branch-3"] }));
     await expect(malformed.events).rejects.toThrow("The decision is malformed.");
     expect(malformed.port.commits).toHaveLength(1);
+
+    const aged = { ...paused, plan: { ...paused.plan!, approvedAt: "2025-12-01T00:00:00.000Z" } };
+    const old = chatTurn(aged, model, registry, decision(aged, { add: ["branch-3"], cancel: [] }));
+    expect((await old.events).at(-1)).toMatchObject({
+      answer: { answer: ENGLISH_RESEARCH_LABELS.turnPlanStale },
+    });
+    expect(stored(old.port.commits.at(-1)!)).toMatchObject({
+      pending: { kind: "stale-plan" },
+      plan: { revision: 2 },
+    });
+    expect(old.rounds.tasks).toEqual([]);
   });
 
   it("obeys a mode switched while a level runs or after it was held back", async () => {
