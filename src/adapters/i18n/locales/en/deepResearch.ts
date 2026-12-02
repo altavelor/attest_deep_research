@@ -4,6 +4,9 @@ export const deepResearch = {
   "chat.deepResearch.card.meta": "Revision {revision} · generation {used} of {max}",
   "chat.deepResearch.card.optional": "Optional",
   "chat.deepResearch.card.dependsOn": "After: {branches}",
+  "chat.deepResearch.card.receives": "Receives results from: {branches}",
+  "chat.deepResearch.card.notesToWeb":
+    "Results from your notes will reach a branch that searches the web.",
   "chat.deepResearch.card.omissions": "Known omissions",
   "chat.deepResearch.action.approve": "Approve",
   "chat.deepResearch.action.edit": "Edit",
@@ -22,6 +25,7 @@ export const deepResearch = {
   "chat.deepResearch.editor.dependency": "Dependency on “{title}”",
   "chat.deepResearch.editor.dependencyNone": "Does not wait",
   "chat.deepResearch.editor.dependencyWait": "Waits for it",
+  "chat.deepResearch.editor.dependencyReceive": "Waits and receives its results",
   "chat.deepResearch.action.addOmission": "Add omission",
   "chat.deepResearch.editor.omissionPlaceholder": "What the research leaves out",
   "chat.deepResearch.action.addBranch": "Add branch",

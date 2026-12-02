@@ -91,7 +91,7 @@ export function renderPlanEditor(
   };
   const addRow = (branch: ResearchBranch | null): EditorRow => {
     const saved = plan.branches.filter((entry) => !removed.includes(entry.branchId));
-    const row = renderRow(listEl, saved, branch, t, { move, remove, refresh });
+    const row = renderRow(listEl, plan, saved, branch, t, { move, remove, refresh });
     rows.push(row);
     return row;
   };
@@ -111,6 +111,7 @@ export function renderPlanEditor(
 
 function renderRow(
   listEl: HTMLElement,
+  plan: ResearchPlan,
   saved: readonly ResearchBranch[],
   branch: ResearchBranch | null,
   t: Translate,
@@ -157,7 +158,7 @@ function renderRow(
     },
   });
   task.value = branch?.task ?? "";
-  const dependencies = renderDependencyEditor(itemEl, saved, branch, t);
+  const dependencies = renderDependencyEditor(itemEl, plan, saved, branch, t);
   const row: EditorRow = { itemEl, branch, enabled, title, task, priority, dependencies, up, down };
   enabled?.addEventListener("change", () => {
     itemEl.toggleClass(DISABLED_BRANCH, !enabled.checked);
@@ -192,7 +193,7 @@ function editRequest(
               title: row.title.value,
               task: row.task.value,
               priority: row.priority!.value === "optional" ? "optional" : "required",
-              dependsOn: row.dependencies.selected(),
+              ...row.dependencies.selected(),
             } as const,
           ]
         : [],
@@ -200,7 +201,7 @@ function editRequest(
     added: added.map((row) => ({
       title: row.title.value,
       task: row.task.value,
-      dependsOn: row.dependencies.selected(),
+      ...row.dependencies.selected(),
     })),
     removed,
     order: kept.map((row) => row.branch?.branchId ?? added.indexOf(row)),

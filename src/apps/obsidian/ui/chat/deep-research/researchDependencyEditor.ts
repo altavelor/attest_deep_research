@@ -1,26 +1,49 @@
 import type { Translate } from "@adapters/i18n";
-import type { ResearchBranch } from "@core/research/deepResearch";
+import {
+  addedBranches,
+  sendsIndexResultsToWeb,
+  type ResearchBranch,
+  type ResearchPlan,
+} from "@core/research/deepResearch";
+import { renderHandoffWarning } from "./researchPlanView";
 
 const WAITS = "wait";
+const RECEIVES = "receive";
 const DOES_NOT_WAIT = "none";
+
+export interface DependencySelection {
+  dependsOn: string[];
+  handoffFrom: string[];
+}
 
 export interface DependencyEditor {
   drop(branchId: string): void;
-  selected(): string[];
+  selected(): DependencySelection;
 }
 
 /**
- * Renders one line per other saved branch with a selector of whether the edited row waits for it.
- * A line is dropped when its branch is removed from the plan, and the selected branches are read
- * back in plan order.
+ * Renders one line per other saved branch with a selector of whether the edited row waits for it
+ * and receives its results, and warns when that would send results from notes to a web search. A
+ * line is dropped when its branch is removed, and the selected branches are read in plan order.
  */
 export function renderDependencyEditor(
   itemEl: HTMLElement,
+  plan: ResearchPlan,
   saved: readonly ResearchBranch[],
   branch: ResearchBranch | null,
   t: Translate,
 ): DependencyEditor {
+  const edited = branch ?? addedBranches(plan.branches, [{ title: "", task: "" }])[0]!;
   const lines = new Map<string, { lineEl: HTMLElement; select: HTMLSelectElement }>();
+  const chosen = (...values: string[]): string[] =>
+    [...lines].flatMap(([id, line]) => (values.includes(line.select.value) ? [id] : []));
+  let warningEl: HTMLElement | null = null;
+  const warn = (): void => {
+    warningEl?.remove();
+    warningEl = sendsIndexResultsToWeb(plan, { ...edited, handoffFrom: chosen(RECEIVES) })
+      ? renderHandoffWarning(itemEl, t)
+      : null;
+  };
   for (const other of saved) {
     if (other.branchId === branch?.branchId) continue;
     const lineEl = itemEl.createEl("label", { cls: "attest-research-card__dependency" });
@@ -34,14 +57,25 @@ export function renderDependencyEditor(
       text: t("chat.deepResearch.editor.dependencyNone"),
     });
     select.createEl("option", { value: WAITS, text: t("chat.deepResearch.editor.dependencyWait") });
-    select.value = branch?.dependsOn.includes(other.branchId) ? WAITS : DOES_NOT_WAIT;
+    select.createEl("option", {
+      value: RECEIVES,
+      text: t("chat.deepResearch.editor.dependencyReceive"),
+    });
+    select.value = branch?.handoffFrom?.includes(other.branchId)
+      ? RECEIVES
+      : branch?.dependsOn.includes(other.branchId)
+        ? WAITS
+        : DOES_NOT_WAIT;
+    select.addEventListener("change", warn);
     lines.set(other.branchId, { lineEl, select });
   }
+  warn();
   return {
     drop(branchId) {
       lines.get(branchId)?.lineEl.remove();
       lines.delete(branchId);
+      warn();
     },
-    selected: () => [...lines].flatMap(([id, line]) => (line.select.value === WAITS ? [id] : [])),
+    selected: () => ({ dependsOn: chosen(WAITS, RECEIVES), handoffFrom: chosen(RECEIVES) }),
   };
 }
