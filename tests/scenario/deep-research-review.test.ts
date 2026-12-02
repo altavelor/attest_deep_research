@@ -3,16 +3,13 @@ import { ResearchReviewService } from "@application/use-cases/research/deep-rese
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
-import type { ChatModelProvider, ChatRequest, ChatResponseChunk } from "@core/agent";
 import {
   ENGLISH_RESEARCH_LABELS,
   applyPlanProposal,
   emptyBudgetState,
-  initialExecutions,
   initialPlanReview,
   nextResearchSection,
   validateResearchSection,
-  type BranchExecution,
   type ResearchBranch,
   type ResearchPlanMode,
   type ResearchState,
@@ -20,62 +17,23 @@ import {
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
-  CitingReportModel,
   MemoryResearchState,
+  REVIEW_QUOTE,
   ResearchRegistry,
+  ReviewModel,
   deepResearchService,
-  gatheringResearch,
   researchBranch,
-  researchPlan,
+  reviewReply,
+  reviewStep,
+  reviewableResearch,
 } from "../support/deepResearch";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, retrieved } from "../support/factories";
 import { FakeRetriever } from "../support/researchFakes";
 
 const NOW = "2026-01-01T01:00:00.000Z";
-const QUOTE = "The moon causes tides.";
 const LEVELS = [researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })];
 
-const addedStep = (evidence: string, quote = QUOTE, patch: object = {}) => ({
-  title: "Check the sun",
-  task: "Compare the solar tide",
-  reason: "The sun is missing",
-  evidence: { branch: evidence, quote },
-  objectives: [1],
-  ...patch,
-});
-
-const reply = (...add: object[]) => JSON.stringify({ add, cancel: [] });
-
-class ReviewModel implements ChatModelProvider {
-  readonly reviews: ChatRequest[] = [];
-  private readonly report = new CitingReportModel();
-
-  constructor(
-    private readonly replies: string[] = [],
-    private readonly onReview: () => void = () => undefined,
-  ) {}
-
-  async listModels(): Promise<string[]> {
-    return ["model"];
-  }
-
-  async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
-    if (!String(request.messages[0]!.content).startsWith("You review the plan")) {
-      yield* this.report.streamChat(request);
-      return;
-    }
-    this.reviews.push(request);
-    this.onReview();
-    yield { content: this.replies.shift() ?? "{}", isComplete: true };
-  }
-}
-
-function approved(branches: readonly ResearchBranch[] = LEVELS): ResearchState {
-  return {
-    ...gatheringResearch(researchPlan(branches, "balanced")),
-    review: initialPlanReview(),
-  };
-}
+const approved = (branches: readonly ResearchBranch[] = LEVELS) => reviewableResearch(branches);
 
 function stored(state: ResearchState): ResearchState {
   const section = JSON.parse(JSON.stringify(nextResearchSection(null, state)));
@@ -93,11 +51,11 @@ function chatTurn(
   const port = new MemoryResearchState();
   port.commits.push(state);
   const rounds = new BranchModelRounds();
-  rounds.closing = (_task, id) => `\n\nKEY CLAIMS\n- The moon matters [${id}] || "${QUOTE}"`;
+  rounds.closing = (_task, id) => `\n\nKEY CLAIMS\n- The moon matters [${id}] || "${REVIEW_QUOTE}"`;
   const events = collectAsync(
     deepResearchService(model, {
       retriever: new FakeRetriever({
-        chunks: [retrieved("chunk-tides-1", markdownSource("Notes/tides.md"), QUOTE)],
+        chunks: [retrieved("chunk-tides-1", markdownSource("Notes/tides.md"), REVIEW_QUOTE)],
         citations: [],
         usedFallback: false,
       }),
@@ -132,7 +90,7 @@ const decision = (state: ResearchState, payload: unknown): Partial<ResearchReque
 
 async function pausedOnProposal() {
   const registry = new ResearchRegistry();
-  const model = new ReviewModel([reply(addedStep("branch-1"))]);
+  const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
   const run = chatTurn(approved(), model, registry, {
     researchPlanModeOf: () => "propose",
     chatHistory: [{ role: "user", content: "Earlier talk" }],
@@ -166,7 +124,7 @@ function gather(state: ResearchState, options: Gathering = {}) {
         text: "Found [s1r1].",
         citationTokens: ["s1r1"],
         partial: false,
-        claims: [{ text: "The moon matters", citationTokens: ["s1r1"], quote: QUOTE }],
+        claims: [{ text: "The moon matters", citationTokens: ["s1r1"], quote: REVIEW_QUOTE }],
       };
     },
     usage: () => (failed ? null : { modelRounds: 1, searches: 1, evidenceItems: 0 }),
@@ -372,7 +330,7 @@ describe("deep research plan review", () => {
         ...approved(branches),
         budget: { ...budget, consumed: { ...budget.consumed, searches: 31 } },
       },
-      { failing: ["branch-2"], replies: ["{}", reply(addedStep("branch-4"))] },
+      { failing: ["branch-2"], replies: ["{}", reviewReply(reviewStep("branch-4"))] },
     );
     const paused = (await first.result).state;
 
@@ -442,7 +400,7 @@ describe("deep research plan review", () => {
   it("stores neither a round nor a level when the user stops during the review", async () => {
     for (const ending of ["reply", "failure"]) {
       const stop = new AbortController();
-      const model = new ReviewModel([reply(addedStep("branch-1"))], () => {
+      const model = new ReviewModel([reviewReply(reviewStep("branch-1"))], () => {
         stop.abort();
         if (ending === "failure") throw new Error("Socket closed.");
       });
@@ -451,91 +409,5 @@ describe("deep research plan review", () => {
       await expect(run.result, ending).rejects.toMatchObject({ name: "AbortError" });
       expect(run.port.commits.at(-1)!.review, ending).toEqual(initialPlanReview());
     }
-  });
-});
-
-describe("research plan review request", () => {
-  const claimed = (index: number, token: string, quote: string | null): BranchExecution => ({
-    ...initialExecutions(researchPlan([researchBranch(index)]))[0]!,
-    state: "completed",
-    attempts: 1,
-    finding: {
-      text: "Found",
-      citationTokens: [token],
-      partial: false,
-      ...(quote
-        ? { claims: [{ text: "The moon matters", citationTokens: [token, "n1"], quote }] }
-        : {}),
-    },
-  });
-  const webQuote = "Tides <rise> & fall";
-  const state = (indexQuote: string | null): ResearchState => ({
-    ...approved([researchBranch(1, { sourceScope: "webOnly" }), researchBranch(2)]),
-    executions: [claimed(1, "w1", webQuote), claimed(2, "n1", indexQuote)],
-  });
-  const evidence = [
-    retrieved("w1", webSource("https://tides.example.org/a?q=1"), "Web"),
-    retrieved("n1", markdownSource("Notes/tides.md"), "Note"),
-    retrieved("w2", webSource("https://tides.example.org/b"), "Web"),
-  ];
-  const review = (
-    model: ChatModelProvider,
-    spendRound = () => true,
-    resolveEvidence = (tokens: readonly string[]) =>
-      evidence.filter((chunk) => [...tokens, "w2"].includes(chunk.id)),
-  ) =>
-    new ResearchReviewService({
-      chatModel: model,
-      model: "model",
-      chatOptions: {},
-      resolveEvidence,
-      spendRound,
-    });
-
-  it("shows claims escaped, names their sites and warns when a web step may carry notes", async () => {
-    const escaped = "Tides &lt;rise> &amp; fall";
-    const web = addedStep("branch-1", escaped);
-    const handed = addedStep("branch-1", escaped, { handoffFrom: ["branch-2"] });
-    const flags = async (indexQuote: string | null, ...add: object[]) => {
-      const model = new ReviewModel([reply(...add)]);
-      const proposal = await review(model).propose(state(indexQuote));
-      expect(String(model.reviews[0]!.messages[1]!.content)).toContain(`<quote>${escaped}</quote>`);
-      return proposal.add.map((step) => [step.evidence.sites, step.mayCarryNotes]);
-    };
-    const sites = ["tides.example.org", "Notes/tides.md"];
-
-    expect(await flags(null, web, handed)).toEqual([
-      [sites, false],
-      [sites, true],
-    ]);
-    expect(await flags(QUOTE, web, addedStep("branch-2"))).toEqual([
-      [sites, true],
-      [["Notes/tides.md", "tides.example.org"], false],
-    ]);
-  });
-
-  it("keeps the named sites within what a stored proposal can hold", async () => {
-    const paths = ["p".repeat(4001), ...Array.from({ length: 8 }, (_, index) => `${index}.md`)];
-    const many = () => [
-      retrieved("file", webSource("file:///tides"), "No host"),
-      ...paths.map((path) => retrieved(path, markdownSource(path), "Note")),
-    ];
-    const model = new ReviewModel([reply(addedStep("branch-2"))]);
-    const proposal = await review(model, undefined, many).propose(state(QUOTE));
-    const { sites } = proposal.add[0]!.evidence;
-
-    expect(sites.map((site) => site.length)).toEqual([4000, 4, 4, 4, 4, 4, 4, 4]);
-  });
-
-  it("proposes nothing without a model round or after a failed reply", async () => {
-    const silent = new ReviewModel([reply(addedStep("branch-2"))]);
-    const empty = { add: [], cancel: [] };
-
-    expect(await review(silent, () => false).propose(state(QUOTE))).toEqual(empty);
-    expect(silent.reviews).toHaveLength(0);
-    const broken = new ReviewModel([], () => {
-      throw new Error("Server busy.");
-    });
-    expect(await review(broken).propose(state(QUOTE))).toEqual(empty);
   });
 });
