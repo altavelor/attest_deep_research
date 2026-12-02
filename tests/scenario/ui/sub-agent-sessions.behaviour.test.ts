@@ -129,27 +129,27 @@ function sectionHeaders(): HTMLButtonElement[] {
 
 const CITATION_SECTION = "## Citations\nCite <b>every</b> source.";
 
-/** Composes the task of a branch that received one claim, with markup in the branch title and claim. */
+/** Composes the task of a branch that received from two branches, with markup in a title and a claim. */
 function receivingTask(): string {
+  const sources = ["branch-1", "branch-2"];
   const plan = researchPlan([
     researchBranch(1, { title: "Prices <img src=y>" }),
-    researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
+    researchBranch(2, { title: "Sizes" }),
+    researchBranch(3, { dependsOn: sources, handoffFrom: sources }),
   ]);
   const claim = { text: "<img src=z> costs ten", citationTokens: [], quote: null };
   const handoff = composeHandoff(
     plan,
-    "branch-2",
-    [
-      {
-        workId: "branch-1-gather-1",
-        branchId: "branch-1",
-        state: "completed",
-        path: "sub-agent",
-        attempts: 1,
-        terminalReason: null,
-        finding: { text: "F", citationTokens: [], partial: false, claims: [claim] },
-      },
-    ],
+    "branch-3",
+    sources.map((branchId) => ({
+      workId: `${branchId}-gather-1`,
+      branchId,
+      state: "completed" as const,
+      path: "sub-agent" as const,
+      attempts: 1,
+      terminalReason: null,
+      finding: { text: "F", citationTokens: [], partial: false, claims: [claim] },
+    })),
     redactSensitiveText,
   )!;
   const task = `<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
@@ -434,7 +434,7 @@ describe("sub-agent sessions button and modal", () => {
     )!;
     expect(select.value).toBe("run-2");
     expect(sectionHeaders()[0].textContent).toContain(
-      "Run 2 · 3 messages · source branches: 1 · redacted",
+      "Run 2 · 3 messages · source branches: 2 · redacted",
     );
     sectionHeaders()[0].click();
     const prompt = () => document.body.querySelector(".attest-sub-agents__section-body")!;
@@ -450,6 +450,7 @@ describe("sub-agent sessions button and modal", () => {
       ["Task", true],
       ["Handoff rules", false],
       ["Received from “Prices <img src=y>”", true],
+      ["Received from “Sizes”", true],
       ["Claims format", false],
       ["Source reading", false],
       ["Language", false],

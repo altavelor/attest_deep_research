@@ -58,22 +58,31 @@ export function splitBranchTask(content: string): PromptPart[] {
   ]);
 }
 
-/** Finds the first wrapper that ends the text or is followed by what an earlier run appends. */
+/**
+ * Finds the first wrapper that ends the text or is followed by what an earlier run appends. A
+ * wrapper counts only when it starts before anything appended, so appended text cannot forge one.
+ */
 function findWrapper(content: string): Wrapper | null {
+  const appended = appendixStart(content);
   for (
     let reading = content.indexOf(WRAPPER_OPENING);
-    reading >= 0;
+    reading >= 0 && reading < appended;
     reading = content.indexOf(WRAPPER_OPENING, reading + 1)
   ) {
     const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
     const lineEnd = content.indexOf("\n", language);
     if (lineEnd < 0) return { reading, language, appendix: content.length };
-    const appended = Object.values(EARLIER_RUN_HEADINGS).some((heading) =>
-      content.startsWith(`\n\n${heading}`, lineEnd),
-    );
-    if (appended) return { reading, language, appendix: lineEnd + 2 };
+    if (lineEnd === appended) return { reading, language, appendix: lineEnd + 2 };
   }
   return null;
+}
+
+/** Returns where the first blank line before an earlier-run heading starts, or the text's length. */
+function appendixStart(content: string): number {
+  const found = Object.values(EARLIER_RUN_HEADINGS)
+    .map((heading) => content.indexOf(`\n\n${heading}`))
+    .filter((at) => at >= 0);
+  return Math.min(content.length, ...found);
 }
 
 /**
