@@ -127,6 +127,22 @@ export function sendsIndexResultsToWeb(plan: ResearchPlan, branch: ResearchBranc
   });
 }
 
+/**
+ * Tells whether a branch receives from a branch that holds index results: one that reads the index
+ * or receives from such a branch in turn. A validated plan has no cycle, so this ends.
+ */
+export function receivesIndexResults(plan: ResearchPlan, branch: ResearchBranch): boolean {
+  return (branch.handoffFrom ?? []).some((id) => {
+    const source = branchOf(plan, id);
+    return source !== undefined && holdsIndexResults(plan, source);
+  });
+}
+
+/** Tells whether the results of a branch may repeat index content, read by it or handed to it. */
+export function holdsIndexResults(plan: ResearchPlan, branch: ResearchBranch): boolean {
+  return branch.sourceScope !== "webOnly" || receivesIndexResults(plan, branch);
+}
+
 function branchOf(plan: ResearchPlan, branchId: string): ResearchBranch | undefined {
   return plan.branches.find((branch) => branch.branchId === branchId);
 }

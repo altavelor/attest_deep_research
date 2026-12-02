@@ -4,6 +4,7 @@ import { MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS, PLAN_REVIEW_LIMITS } fr
 import { isResearchId, isRevision, validatePlan } from "./planValidation";
 import { MAX_CLAIM_QUOTE_CHARS, MAX_CLAIM_TOKENS } from "./verification";
 import type {
+  PendingDecision,
   PlanProposal,
   ProposalEvidence,
   ProposedCancel,
@@ -12,8 +13,8 @@ import type {
   ResearchPlanReview,
 } from "./types";
 
+export const MAX_PROPOSAL_SITES = 8;
 const MAX_TOKEN_CHARS = 200;
-const MAX_SITES = 8;
 
 /**
  * Reads the stored plan review of an approved plan; a state without one reads as null. Returns
@@ -39,6 +40,14 @@ export function readPlanReview(
   const proposal = value.proposal === null ? null : readProposal(value.proposal, plan);
   if (proposal === undefined) return undefined;
   return { reviewedLevel: reviewedLevel as number, rounds, proposal };
+}
+
+/** Tells whether a stored proposal waits for exactly a plan review decision, and none for it. */
+export function reviewDecisionConsistent(
+  pending: PendingDecision | null,
+  review: ResearchPlanReview | null,
+): boolean {
+  return (pending?.kind === "plan-review") === Boolean(review?.proposal);
 }
 
 function readProposal(value: unknown, plan: ResearchPlan): PlanProposal | undefined {
@@ -91,7 +100,7 @@ function readEvidence(value: unknown): ProposalEvidence | undefined {
     !isText(value.claim, MAX_BRANCH_CLAIM_CHARS) ||
     !isText(value.quote, MAX_CLAIM_QUOTE_CHARS) ||
     !isTextList(value.citationTokens, MAX_CLAIM_TOKENS, MAX_TOKEN_CHARS) ||
-    !isTextList(value.sites, MAX_SITES, MAX_RESEARCH_TEXT_CHARS)
+    !isTextList(value.sites, MAX_PROPOSAL_SITES, MAX_RESEARCH_TEXT_CHARS)
   ) {
     return undefined;
   }

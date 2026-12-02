@@ -36,6 +36,7 @@ export const researchAnswer = researchAnswerMessages({
   turnFailed: "فشل البحث: {reason}",
   turnNeedsClarification: "يحتاج البحث إلى توضيح: {count} سؤال.",
   turnPlanReady: "خطة البحث جاهزة للمراجعة: {count} فروع.",
+  turnPlanReview: "يقترح البحث تغييرات على الخطة لتقرر بشأنها: {count}.",
   cancelledByUser: "ألغاه المستخدم.",
   interruptedPlanning: "توقف أثناء التخطيط.",
   stoppedDrafting: "توقف أثناء صياغة الخطة.",

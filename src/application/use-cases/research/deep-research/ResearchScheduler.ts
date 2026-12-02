@@ -48,6 +48,7 @@ export interface ResearchSchedulerDeps {
   setTimer(delayMs: number, callback: () => void): () => void;
   barrier(executions: readonly BranchExecution[]): Promise<void>;
   onStatus?(message: string): void;
+  admit?(execution: BranchExecution): boolean;
 }
 
 interface Flight {
@@ -75,19 +76,17 @@ interface FlightResult {
 export const STOP_SETTLE_MS = 10_000;
 
 /**
- * Runs research works in waves in dependency and priority order. With a sub-agent runner every
- * work runs in its branch's child session, a free slot is filled in one step and the works beyond
- * the wave size wait for a slot; without one the works run one at a time on the main path. Each
- * attempt is admitted by the budget owner and committed as a wave barrier before it starts and as a
- * branch barrier when it settles; a user stop waits for the wave and leaves its open allocations for
- * the next turn to consume, while a budget closure settles them and ends the run. An attempt that
- * has not settled within the settle deadline after the abort is abandoned and consumes its whole
- * allocation.
+ * Runs research works in waves in dependency and priority order, in child sessions with a sub-agent
+ * runner and otherwise one at a time on the main path, with a barrier before and after each attempt.
+ * A user stop leaves its open allocations for the next turn, a budget closure settles them, and an
+ * attempt still unsettled at the settle deadline is abandoned. Unadmitted works stay pending, and
+ * works only the plan review reserve denies are set aside as deferred.
  */
 export class ResearchScheduler {
   private executions: BranchExecution[];
   private readonly flights = new Map<string, Flight>();
   private readonly renewed = new Set<string>();
+  private readonly deferredWorks = new Set<string>();
   private cancelDeadline: (() => void) | null = null;
   private readonly onAbort = (): void => {
     this.cancelDeadline ??= this.deps.setTimer(STOP_SETTLE_MS, () => {
@@ -104,6 +103,7 @@ export class ResearchScheduler {
   async run(works: readonly ResearchWork[]): Promise<readonly BranchExecution[]> {
     const { signal } = this.deps;
     const byId = new Map(works.map((work) => [work.workId, work]));
+    this.deferredWorks.clear();
     let userStop: unknown = null;
     for (;;) {
       const blocked = blockDependants(this.executions, this.deps.plan, this.labels());
@@ -122,6 +122,11 @@ export class ResearchScheduler {
       throw userStop;
     }
     return this.executions;
+  }
+
+  /** Returns the works of the last run that only the plan review reserve denied. */
+  deferred(): ReadonlySet<string> {
+    return new Set(this.deferredWorks);
   }
 
   /** Waits until every attempt still in flight has settled or was abandoned after the caller aborted the signal. */
@@ -144,7 +149,9 @@ export class ResearchScheduler {
             entry.state !== "pending" ||
             (byId.has(entry.workId) &&
               !this.flights.has(entry.workId) &&
-              !claimed.has(entry.workId)),
+              !claimed.has(entry.workId) &&
+              !this.deferredWorks.has(entry.workId) &&
+              (this.deps.admit?.(entry) ?? true)),
         ),
         plan,
       );
@@ -156,8 +163,13 @@ export class ResearchScheduler {
         work.workId,
         work.branchId,
         work.kind === "test" ? work.workId : work.branchId,
+        plan.branches.find((branch) => branch.branchId === work.branchId)?.origin === "review",
       );
       if (!granted.ok) {
+        if (granted.dimension === "plan-reserve") {
+          this.deferredWorks.add(work.workId);
+          continue;
+        }
         if (granted.dimension !== "branch-attempts") break;
         claimed.add(work.workId);
         exhaustedWorks.set(

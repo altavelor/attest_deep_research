@@ -441,10 +441,19 @@ describe("deep research discovery", () => {
     const resumed = reloaded(port.commits.at(-1)!);
     const rounds = new BranchModelRounds();
     const later = () => new Date(fixedNow().getTime() + 30 * 24 * 3_600_000);
-    await answer(model, registry, { question: "It held.", researchState: resumed }, rounds, later);
+    const asked = await answer(
+      model,
+      registry,
+      { question: "It held.", researchState: resumed },
+      rounds,
+      later,
+    );
 
     const final = resumed.commits.at(-1)!;
     expect(final.pending).toMatchObject({ kind: "stale-plan" });
+    expect(asked.at(-1)).toMatchObject({
+      answer: { answer: ENGLISH_RESEARCH_LABELS.turnObservationStale },
+    });
     expect(final.discovery!.observations).toMatchObject([{ producer: "user", quote: "It held." }]);
     expect(rounds.tasks).toEqual([]);
 

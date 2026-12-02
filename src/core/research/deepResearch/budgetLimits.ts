@@ -16,7 +16,7 @@ const SCALED_LIMITS = [
  * one per planned verification follow-up, as stored budgets rely on that. A branch added by a plan
  * review grows only the total attempts, by its own attempt cap, because the budget reserve pays it.
  */
-export function budgetLimits(plan: ResearchPlan): ResearchLimits {
+export function budgetLimits(plan: Pick<ResearchPlan, "limits" | "branches">): ResearchLimits {
   const { limits } = plan;
   const enabled = plan.branches.filter((branch) => branch.enabled);
   const added = enabled.filter((branch) => branch.origin === "review").length;

@@ -7,6 +7,7 @@ import {
   presetLimits,
   validatePlan,
   validateResearchSection,
+  initialPlanReview,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
 
@@ -72,6 +73,7 @@ describe("deep research decisions", () => {
     const approved = applyDecision(state, decision, CONTEXT);
     if (!approved.ok) throw new Error(approved.message);
     expect(approved.state.plan?.approvedAt).toBe(CONTEXT.now);
+    expect(approved.state.review).toEqual(initialPlanReview());
     expect(applyDecision(approved.state, decision, CONTEXT)).toMatchObject({
       ok: false,
       code: "research-stale-decision",

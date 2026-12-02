@@ -9,7 +9,11 @@ import {
   DeepResearchStrategy,
   MainBranchRunner,
 } from "@application/use-cases/research/deep-research";
-import { boundFindingText, initialExecutions } from "@core/research/deepResearch";
+import {
+  boundFindingText,
+  initialExecutions,
+  initialPlanReview,
+} from "@core/research/deepResearch";
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import { markdownSource, retrieved, webSource } from "../support/factories";
@@ -153,6 +157,11 @@ function staleTurn(state: ResearchState, payload: unknown, model = new FakeChatM
   return { port, model, events: collectAsync(answer) };
 }
 
+function withAttempts(state: ResearchState, branchAttempts: number): ResearchState {
+  const budget = state.budget!;
+  return { ...state, budget: { ...budget, consumed: { ...budget.consumed, branchAttempts } } };
+}
+
 describe("deep research stale plan", () => {
   it("asks about an old plan on continue without contacting the model", async () => {
     const port = new MemoryResearchState();
@@ -179,13 +188,17 @@ describe("deep research stale plan", () => {
   });
 
   it("replans into a new plan for review with no executions and the same budget", async () => {
-    const paused = pausedResearch(true);
+    const paused = {
+      ...withAttempts(pausedResearch(true), 11),
+      review: initialPlanReview(),
+    };
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const { port, events } = staleTurn(paused, { action: "replan" }, model);
     await events;
     expect(port.commits.at(-1)).toMatchObject({
       phase: "awaiting-approval",
       executions: [],
+      review: null,
       budget: { consumed: paused.budget!.consumed },
       plan: { approvedAt: null, generationsUsed: 2 },
     });
@@ -212,6 +225,11 @@ describe("deep research stale plan", () => {
         },
         { action: "replan" },
         "The research budget is closed",
+      ],
+      [
+        withAttempts(closed, 12),
+        { action: "replan" },
+        "The research used more branch attempts than a new plan allows; continue or cancel instead.",
       ],
       [closed, { action: "later" }, "The decision is malformed."],
     ];

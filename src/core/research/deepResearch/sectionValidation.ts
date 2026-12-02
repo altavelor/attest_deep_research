@@ -19,7 +19,7 @@ import { readBrief, readVerification } from "./briefValidation";
 import { normalizeResearchLanguage } from "./researchLanguage";
 import { readDiscovery } from "./discoveryValidation";
 import { readBranch } from "./branchValidation";
-import { readPlanReview } from "./planReviewValidation";
+import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -65,7 +65,14 @@ const DECISION_KINDS: readonly PendingDecision["kind"][] = [
   "clarification",
   "observation",
   "stale-plan",
+  "plan-review",
 ];
+const EXECUTION_DECISION_PHASES: Partial<
+  Record<PendingDecision["kind"], readonly ResearchPhase[]>
+> = {
+  "stale-plan": EXECUTING,
+  "plan-review": ["gathering"],
+};
 const PRESETS: readonly ResearchPreset[] = ["conservative", "balanced", "thorough"];
 const MAX_QUESTION = MAX_RESEARCH_QUESTION_CHARS;
 const MAX_TEXT = MAX_RESEARCH_TEXT_CHARS;
@@ -164,6 +171,7 @@ function readState(value: unknown): ResearchState | undefined {
     !consistent(phase, pending, plan) ||
     brief === undefined ||
     review === undefined ||
+    !reviewDecisionConsistent(pending, review) ||
     verification === undefined ||
     discovery === undefined ||
     !discoveryPhaseConsistent(phase, pending, discovery) ||
@@ -246,9 +254,9 @@ function consistent(
   const required = REQUIRED_DECISION[phase];
   if (required !== undefined && pending?.kind !== required) return false;
   if (required === undefined && pending !== null) {
-    if (pending.kind !== "stale-plan" || !EXECUTING.includes(phase)) return false;
+    if (!EXECUTION_DECISION_PHASES[pending.kind]?.includes(phase)) return false;
   }
-  if (pending?.kind === "plan" || pending?.kind === "stale-plan") {
+  if (pending && (pending.kind === "plan" || EXECUTION_DECISION_PHASES[pending.kind])) {
     if (!plan || pending.artifactRevision !== plan.revision) return false;
   }
   if (pending?.kind === "plan" && plan?.approvedAt !== null) return false;

@@ -99,6 +99,14 @@ describe("chat rendering helpers", () => {
         searchMode: "indexOnly",
       }).researchMode,
     ).toBe("instant");
+    const researchPlanMode = { researchId: "research-1", mode: "propose" as const };
+    expect(
+      resolveChatSettings(services, {
+        chatModelProfileId: "model",
+        searchMode: "indexOnly",
+        researchPlanMode,
+      }).researchPlanMode,
+    ).toEqual(researchPlanMode);
   });
 
   it("keeps included context paths, a clarification reply and the research mark on the sent user message", () => {

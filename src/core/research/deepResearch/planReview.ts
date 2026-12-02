@@ -3,7 +3,6 @@ import { discoveryText } from "./discoveryBounds";
 import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { addedBranches } from "./planEdit";
-import type { ResearchTransition } from "./planRules";
 import { isResearchId } from "./planValidation";
 import { escapePromptText } from "./promptText";
 import { boundedReason } from "./rejection";
@@ -22,6 +21,7 @@ import type {
   ResearchPlan,
   ResearchPlanReview,
   ResearchState,
+  ResearchTransition,
 } from "./types";
 
 export { PLAN_REVIEW_LIMITS };
@@ -199,6 +199,18 @@ function unofferedChoice(): ResearchTransition {
   };
 }
 
+/** Returns how many steps reviews may still add within the preset's cap and the plan's branch total. */
+export function addedStepRoom(plan: ResearchPlan): number {
+  const added = plan.branches.filter((branch) => branch.origin === "review").length;
+  return Math.max(
+    0,
+    Math.min(
+      PLAN_REVIEW_LIMITS[plan.preset].addedBranches - added,
+      MAX_RESEARCH_BRANCHES - plan.branches.length,
+    ),
+  );
+}
+
 /** Accepts the valid proposed steps within the review's remaining cap and the plan's branch total. */
 function proposedSteps(
   value: unknown,
@@ -210,17 +222,9 @@ function proposedSteps(
       .filter((execution) => execution.state === "completed")
       .map((execution) => [execution.branchId, execution.finding!]),
   );
-  const added = plan.branches.filter((branch) => branch.origin === "review").length;
-  const room = Math.max(
-    0,
-    Math.min(
-      PLAN_REVIEW_LIMITS[plan.preset].addedBranches - added,
-      MAX_RESEARCH_BRANCHES - plan.branches.length,
-    ),
-  );
   const drafts = list(value)
     .flatMap((entry) => stepDraft(entry, plan, completed) ?? [])
-    .slice(0, room);
+    .slice(0, addedStepRoom(plan));
   return addedBranches(
     plan.branches,
     drafts.map((draft) => draft.addition),

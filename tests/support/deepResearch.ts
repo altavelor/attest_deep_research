@@ -1,6 +1,7 @@
 import {
   emptyBudgetState,
   initialExecutions,
+  initialPlanReview,
   presetLimits,
   withPlanForReview,
   startResearchState,
@@ -575,5 +576,63 @@ export function tidesNoteTools(): NoteToolService {
         ],
       }),
     }),
+  };
+}
+
+export const REVIEW_QUOTE = "The moon causes tides.";
+
+/** Builds one added step of a plan review reply, resting on a quoted claim of the evidence branch. */
+export function reviewStep(evidence: string, quote = REVIEW_QUOTE, patch: object = {}) {
+  return {
+    title: "Check the sun",
+    task: "Compare the solar tide",
+    reason: "The sun is missing",
+    evidence: { branch: evidence, quote },
+    objectives: [1],
+    ...patch,
+  };
+}
+
+/** Returns the model reply of a plan review that adds the given steps. */
+export function reviewReply(...add: object[]): string {
+  return JSON.stringify({ add, cancel: [] });
+}
+
+/**
+ * Answers plan reviews from a scripted queue, an empty object once it runs out, after calling
+ * `onReview`; every other call goes to the given research model.
+ */
+export class ReviewModel implements ChatModelProvider {
+  readonly reviews: ChatRequest[] = [];
+
+  constructor(
+    private readonly replies: string[] = [],
+    private readonly onReview: () => void = () => undefined,
+    private readonly research: ChatModelProvider = new CitingReportModel(),
+  ) {}
+
+  async listModels(): Promise<string[]> {
+    return ["model"];
+  }
+
+  async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
+    if (!String(request.messages[0]!.content).startsWith("You review the plan")) {
+      yield* this.research.streamChat(request);
+      return;
+    }
+    this.reviews.push(request);
+    this.onReview();
+    yield { content: this.replies.shift() ?? "{}", isComplete: true };
+  }
+}
+
+/** Builds an approved research of the given branches that is gathering with an unused plan review. */
+export function reviewableResearch(
+  branches: readonly ResearchBranch[],
+  preset: ResearchPreset = "balanced",
+): ResearchState {
+  return {
+    ...gatheringResearch(researchPlan(branches, preset)),
+    review: initialPlanReview(),
   };
 }
