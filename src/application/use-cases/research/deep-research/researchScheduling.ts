@@ -20,6 +20,12 @@ export interface SchedulingPhase {
   setTimer(delayMs: number, callback: () => void): () => void;
   barrier(executions: readonly BranchExecution[]): Promise<void>;
   onStatus(message: string): void;
+  admit?(execution: BranchExecution): boolean;
+}
+
+export interface ScheduledWorks {
+  executions: readonly BranchExecution[];
+  deferred: ReadonlySet<string>;
 }
 
 /**
@@ -27,9 +33,7 @@ export interface SchedulingPhase {
  * stop and time signal. Every exit, also a failed barrier, aborts the attempts still in flight and
  * waits until each of them has settled before it returns or rethrows.
  */
-export async function runSchedulingPhase(
-  phase: SchedulingPhase,
-): Promise<readonly BranchExecution[]> {
+export async function runSchedulingPhase(phase: SchedulingPhase): Promise<ScheduledWorks> {
   const work = new AbortController();
   const follow = (): void => work.abort(phase.turnSignal.reason);
   if (phase.turnSignal.aborted) follow();
@@ -46,9 +50,10 @@ export async function runSchedulingPhase(
     setTimer: phase.setTimer,
     barrier: phase.barrier,
     onStatus: phase.onStatus,
+    ...(phase.admit ? { admit: phase.admit } : {}),
   });
   try {
-    return await scheduler.run(phase.works);
+    return { executions: await scheduler.run(phase.works), deferred: scheduler.deferred() };
   } finally {
     if (!work.signal.aborted)
       work.abort(new DOMException("Research scheduling ended", "AbortError"));

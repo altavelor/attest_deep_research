@@ -50,6 +50,7 @@ export {
 } from "./budget";
 export { RESEARCH_PLAN_MODES, planModeOf, type ResearchPlanMode } from "./planMode";
 export {
+  addedStepRoom,
   admittedLevel,
   applyPlanProposal,
   branchLevels,
@@ -58,7 +59,7 @@ export {
   parsePlanReviewChoice,
   reviewDue,
 } from "./planReview";
-export { readPlanReview } from "./planReviewValidation";
+export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";
 export {
   blockDependants,
   dependencyGapTitles,

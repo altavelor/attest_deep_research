@@ -1,6 +1,5 @@
 import type { RetrievedChunk } from "@core/model";
 import {
-  ResearchBudgetOwner,
   budgetLimits,
   boundTestExecution,
   boundedReason,
@@ -16,6 +15,8 @@ import {
   stopReasonOf,
   waveSize,
   type ResearchActivity,
+  type ResearchBudgetOwner,
+  type ResearchPlanMode,
   type ResearchReport,
   type ResearchLabels,
   type ResearchState,
@@ -36,6 +37,8 @@ import { isAbort, suppliedObservation, type SuppliedObservation } from "./resear
 export type { SuppliedObservation } from "./researchObservation";
 import { researchResumeEntry } from "./researchResume";
 import { ResearchActivityReporter } from "./researchActivityReporter";
+import { gatherUnderReview, gathersUnderReview, turnBudget } from "./researchPlanReview";
+import type { ResearchReviewService } from "./ResearchReviewService";
 
 export interface ResearchDiscoveryFactoryOptions {
   resolveEvidence(tokens: readonly string[]): RetrievedChunk[];
@@ -51,6 +54,7 @@ export interface ResearchRunDeps {
   synthesis: ReportSynthesisService;
   labels: ResearchLabels;
   createDiscovery?(options: ResearchDiscoveryFactoryOptions): ResearchDiscoveryService;
+  planReview?: ResearchRunPlanReview;
   observation?: SuppliedObservation;
   signal?: AbortSignal;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
@@ -68,16 +72,21 @@ export interface ResearchRunSubAgents {
   createRunner(sessionOf: (branchId: string) => string | null): BranchRunner;
 }
 
+export interface ResearchRunPlanReview {
+  mode(): ResearchPlanMode;
+  createService(options: ResearchDiscoveryFactoryOptions): Pick<ResearchReviewService, "propose">;
+}
+
 export interface ResearchRunResult {
   state: ResearchState;
   report: ResearchReport | null;
 }
 
 /**
- * Executes an approved research from its last barrier to its end within one turn: it reopens the
- * budget, gathers every unsettled work, looks for contradictions between the findings with
- * hypothesis tests, and writes the report from the findings while finalization rounds remain. The time limit
- * covers the whole turn; a user stop rethrows and leaves the research at its last barrier.
+ * Executes an approved research from its last barrier to its end within one turn: it gathers every
+ * unsettled work, pausing on a plan change a review proposes, looks for contradictions between the
+ * findings with hypothesis tests, and writes the report while finalization rounds remain. The time
+ * limit covers the whole turn; a user stop rethrows and leaves the research at its last barrier.
  */
 export async function runResearch(
   start: ResearchState,
@@ -85,11 +94,9 @@ export async function runResearch(
 ): Promise<ResearchRunResult> {
   const plan = start.plan!;
   const limits = budgetLimits(plan);
-  const owner = new ResearchBudgetOwner(
-    limits,
-    () => deps.now().getTime(),
-    plan.branches.filter((branch) => branch.enabled).length,
-  );
+  const entry = researchResumeEntry(start);
+  const underReview = gathersUnderReview(start, entry);
+  const owner = turnBudget(plan, () => deps.now().getTime(), underReview);
   owner.open(start.budget);
   const activity = new ResearchActivityReporter(
     start.researchId,
@@ -124,12 +131,12 @@ export async function runResearch(
     deps.onState(next);
     return next;
   };
-  const entry = researchResumeEntry(start);
-  const discovery = deps.createDiscovery?.({
+  const modelCalls = (spendRound: () => boolean): ResearchDiscoveryFactoryOptions => ({
     resolveEvidence: deps.resolveEvidence ?? (() => []),
-    spendRound: () => owner.spendDiscovery(1),
+    spendRound,
     signal: turn.signal,
   });
+  const discovery = deps.createDiscovery?.(modelCalls(() => owner.spendDiscovery(1)));
   if (entry.synthesizing) {
     await commit({ pending: null, executions: resumeExecutions(start.executions) });
     return writeReport(start, current, owner, deps, commit, activity);
@@ -185,13 +192,30 @@ export async function runResearch(
       });
       return { state, report: null };
     }
-    await runSchedulingPhase({
+    const gathering = {
       ...phase,
       plan,
-      executions: current.executions,
-      works: openWorks(current),
-      barrier: async (next) => void (await commit({ executions: next })),
-    });
+      barrier: async (next: ResearchState["executions"]) =>
+        void (await commit({ executions: next })),
+    };
+    if (underReview) {
+      const paused = await gatherUnderReview({
+        phase: gathering,
+        state: () => current,
+        commit,
+        mode: () => deps.planReview?.mode() ?? "strict",
+        propose: (state) =>
+          deps.planReview!.createService(modelCalls(() => owner.spendReview())).propose(state),
+        createId: deps.createId,
+      });
+      if (paused) return { state: paused, report: null };
+    } else {
+      await runSchedulingPhase({
+        ...gathering,
+        executions: current.executions,
+        works: openWorks(current),
+      });
+    }
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
     if (discovery && !turn.signal.aborted) {
       deps.onStatus("Testing hypotheses…");
@@ -220,7 +244,7 @@ export async function runResearch(
                   },
                 })),
             })
-          ).map(boundTestExecution),
+          ).executions.map(boundTestExecution),
         commit: async (next) => void (await commit({ phase: "discovering", discovery: next })),
         budgetClosed: () => owner.snapshot().closed !== null,
         aborted: () => turn.signal.aborted,

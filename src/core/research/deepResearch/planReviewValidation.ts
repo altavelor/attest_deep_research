@@ -13,8 +13,8 @@ import type {
   ResearchPlanReview,
 } from "./types";
 
+export const MAX_PROPOSAL_SITES = 8;
 const MAX_TOKEN_CHARS = 200;
-const MAX_SITES = 8;
 
 /**
  * Reads the stored plan review of an approved plan; a state without one reads as null. Returns
@@ -100,7 +100,7 @@ function readEvidence(value: unknown): ProposalEvidence | undefined {
     !isText(value.claim, MAX_BRANCH_CLAIM_CHARS) ||
     !isText(value.quote, MAX_CLAIM_QUOTE_CHARS) ||
     !isTextList(value.citationTokens, MAX_CLAIM_TOKENS, MAX_TOKEN_CHARS) ||
-    !isTextList(value.sites, MAX_SITES, MAX_RESEARCH_TEXT_CHARS)
+    !isTextList(value.sites, MAX_PROPOSAL_SITES, MAX_RESEARCH_TEXT_CHARS)
   ) {
     return undefined;
   }
