@@ -175,5 +175,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isFrameSafeUrl(url: string): boolean {
-  return url.length <= MAX_UNREAD_SOURCE_CHARS && /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url);
+  return (
+    url.length <= MAX_UNREAD_SOURCE_CHARS &&
+    /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url) &&
+    closedTaskPart(url) === url
+  );
 }

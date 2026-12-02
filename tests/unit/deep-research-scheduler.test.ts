@@ -346,6 +346,9 @@ describe("deep research child session scheduling", () => {
     const heavyTest = await dispatch("token:x;".repeat(2_000), "test");
     const open = await dispatch("Check the token:");
     const cutOpen = await dispatch(`${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 1)}:b`);
+    const straddling = await dispatch(
+      `${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 25)}"token": "${"zq".repeat(20)}"`,
+    );
 
     expect(heavy.startsWith("token=[redacted];token=[redacted];")).toBe(true);
     expect(heavy).toHaveLength(MAX_BRANCH_BRIEF_CHARS + BRANCH_TASK_WRAPPER_CHARS);
@@ -357,6 +360,8 @@ describe("deep research child session scheduling", () => {
       `Check the token=[redacted]\n\n${SOURCE_READING_INSTRUCTION}`,
     );
     expect(cutOpen).toHaveLength(MAX_BRANCH_BRIEF_CHARS + BRANCH_TASK_WRAPPER_CHARS - 1);
+    expect(straddling).toContain('"token": "[redacted]"');
+    expect(straddling).not.toContain("zq");
   });
 
   it("closes a task part whose ending would let the redaction swallow the next one", () => {

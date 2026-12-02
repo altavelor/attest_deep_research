@@ -80,6 +80,9 @@ describe("deep research discovery rules", () => {
       "https://e.test/a?x=1&y=2",
       "https://e.test/</unread-sources>",
       "javascript:alert(1)",
+      "https://e.test/docs#password=",
+      "https://e.test/search?q=token:",
+      "https://e.test/wiki/Token:",
     ]);
     expect(withGaps).toContain("<unread-sources>\nhttps://e.test/a?x=1&y=2\n</unread-sources>");
     expect(withGaps).toContain("fetch_url");
