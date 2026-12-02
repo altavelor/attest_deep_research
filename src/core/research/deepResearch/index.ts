@@ -49,6 +49,7 @@ export {
 } from "./budget";
 export {
   blockDependants,
+  dependencyGapTitles,
   initialExecutions,
   intersectScope,
   nextReadyExecution,
@@ -73,7 +74,12 @@ export {
   findingExcerpt,
   findingPromptText,
 } from "./findingBounds";
-export { MAX_BRANCH_BRIEF_CHARS, branchBriefText } from "./branchBrief";
+export {
+  MAX_BRANCH_BRIEF_CHARS,
+  MAX_GAP_TEXT_CHARS,
+  branchBriefText,
+  dependencyGapText,
+} from "./branchBrief";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
