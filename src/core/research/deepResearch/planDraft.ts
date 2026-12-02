@@ -9,6 +9,8 @@ import type {
   ResearchSourceScope,
 } from "./types";
 
+export const MAX_PLANNED_PREDECESSORS = 3;
+
 export interface PlanDraftContext {
   planId: string;
   preset: ResearchPreset;
@@ -26,10 +28,11 @@ export function planGenerationPrompt(maxBranches: number): string {
     'Shape: {"objectives": string[], "reportOutline": string[], "knownOmissions": string[],',
     '"branches": [{"title": string, "task": string, "expectedOutput": string,',
     '"priority": "required" | "optional", "objectives": number[],',
-    '"sourceScope": "indexOnly" | "webOnly" | "indexAndWeb"}]}.',
+    '"sourceScope": "indexOnly" | "webOnly" | "indexAndWeb", "buildsOn": number[]}]}.',
     "Objective numbers are 1-based positions in the objectives list.",
     `Use between 1 and ${maxBranches} branches; tasks must be self-contained instructions.`,
-    "Branches run in parallel and each sees no other branch: a task never refers to the results of another branch.",
+    "Branches run in parallel. buildsOn lists the 1-based numbers of earlier branches whose results the branch must receive: use it only when the task cannot be done without them, otherwise leave it empty.",
+    "A task may refer to the results of the branches it builds on and of no other branch.",
     RESEARCH_LANGUAGE_RULE,
   ].join("\n");
 }
@@ -52,8 +55,9 @@ export function parsePlanDraft(
   const branches: ResearchBranch[] = [];
   for (const [index, value] of branchValues.entries()) {
     if (!isRecord(value)) return { ok: false, message: "The plan has a malformed branch." };
+    const predecessors = plannedPredecessors(value.buildsOn, index);
     branches.push({
-      branchId: `branch-${index + 1}`,
+      branchId: generatedBranchId(index),
       title: boundedText(value.title, MAX_TITLE),
       task: boundedText(value.task, MAX_TEXT),
       expectedOutput: boundedText(value.expectedOutput, MAX_TEXT),
@@ -63,7 +67,8 @@ export function parsePlanDraft(
         positions(value.objectives, rawObjectives.length).map((at) => rawObjectives[at]!),
       ),
       sourceScope: clampScope(value.sourceScope, context.chatScope),
-      dependsOn: [],
+      dependsOn: predecessors,
+      ...(predecessors.length > 0 ? { handoffFrom: predecessors } : {}),
     });
   }
   const plan: ResearchPlan = {
@@ -101,6 +106,19 @@ function firstJsonObject(text: string): Record<string, unknown> | null {
 function clampScope(value: unknown, chatScope: ResearchSourceScope): ResearchSourceScope {
   if (chatScope !== "indexAndWeb") return chatScope;
   return value === "indexOnly" || value === "webOnly" ? value : "indexAndWeb";
+}
+
+/** Returns the host identifier of the generated branch at a position of the model's list. */
+function generatedBranchId(index: number): string {
+  return `branch-${index + 1}`;
+}
+
+/**
+ * Returns the earlier branches a generated branch builds on, as the model numbered them and at most
+ * the bound. Only earlier positions count, so a generated plan cannot hold a dependency cycle.
+ */
+function plannedPredecessors(value: unknown, index: number): string[] {
+  return positions(value, index).slice(0, MAX_PLANNED_PREDECESSORS).map(generatedBranchId);
 }
 
 function positions(value: unknown, length: number): number[] {
