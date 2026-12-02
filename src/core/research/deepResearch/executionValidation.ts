@@ -8,6 +8,7 @@ import {
 } from "./limits";
 import { budgetLimits } from "./budgetLimits";
 import { isFindingText } from "./findingBounds";
+import { readBranchClaims } from "./claimValidation";
 import { MAX_RESEARCH_CLAIMS } from "./verification";
 import { isResearchId, isRevision } from "./planValidation";
 import { readReportStats } from "./reportStats";
@@ -403,6 +404,8 @@ function readFinding(value: unknown): BranchFinding | undefined {
   if (citedUnread !== undefined && !isCitedUnreadCount(citedUnread)) return undefined;
   const unreadCount = value.unreadSourceCount;
   if (unreadCount !== undefined && !isCitedUnreadCount(unreadCount)) return undefined;
+  const claims = value.claims === undefined ? null : readBranchClaims(value.claims);
+  if (claims === undefined) return undefined;
   return {
     text: value.text,
     citationTokens: [...value.citationTokens],
@@ -410,6 +413,7 @@ function readFinding(value: unknown): BranchFinding | undefined {
     ...(unread ? { unreadSources: [...unread] } : {}),
     ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
     ...(unreadCount !== undefined ? { unreadSourceCount: unreadCount } : {}),
+    ...(claims ? { claims } : {}),
   };
 }
 
