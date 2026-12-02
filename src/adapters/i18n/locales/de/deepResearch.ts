@@ -22,6 +22,9 @@ export const deepResearch: EnDeepResearchMessages = {
     "Höchstens {max} aktive Zweige; deaktivieren oder entfernen Sie einen, um einen weiteren hinzuzufügen.",
   "chat.deepResearch.editor.totalLimit":
     "Ein Plan enthält höchstens {max} Zweige; entfernen Sie einen, um einen weiteren hinzuzufügen.",
+  "chat.deepResearch.editor.dependency": "Abhängigkeit von „{title}“",
+  "chat.deepResearch.editor.dependencyNone": "Wartet nicht",
+  "chat.deepResearch.editor.dependencyWait": "Wartet darauf",
   "chat.deepResearch.action.addOmission": "Lücke hinzufügen",
   "chat.deepResearch.editor.omissionPlaceholder": "Was die Recherche nicht abdeckt",
   "chat.deepResearch.action.addBranch": "Zweig hinzufügen",

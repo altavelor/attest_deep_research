@@ -21,6 +21,9 @@ export const deepResearch: EnDeepResearchMessages = {
     "{max} فروع مفعّلة كحد أقصى؛ عطّل فرعًا أو أزله لإضافة فرع آخر.",
   "chat.deepResearch.editor.totalLimit":
     "تتضمن الخطة {max} فروع كحد أقصى؛ أزل فرعًا لإضافة فرع آخر.",
+  "chat.deepResearch.editor.dependency": "الاعتماد على «{title}»",
+  "chat.deepResearch.editor.dependencyNone": "لا ينتظر",
+  "chat.deepResearch.editor.dependencyWait": "ينتظر اكتماله",
   "chat.deepResearch.action.addOmission": "إضافة إغفال",
   "chat.deepResearch.editor.omissionPlaceholder": "ما لا يغطيه البحث",
   "chat.deepResearch.action.addBranch": "إضافة فرع",
