@@ -5,6 +5,8 @@ import {
   ENGLISH_RESEARCH_LABELS,
   label,
   branchTaskText,
+  BRANCH_TASK_WRAPPER_CHARS,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
   nextReadyExecution,
   type BranchAllocation,
   type BranchExecution,
@@ -13,6 +15,7 @@ import {
   type ResearchWork,
   type ResearchLabels,
 } from "@core/research/deepResearch";
+import { redactSensitiveText } from "@shared";
 import {
   BranchNoFindingsError,
   BranchUnavailableError,
@@ -208,7 +211,13 @@ export class ResearchScheduler {
         .run(
           {
             ...work,
-            task: branchTaskText(work.task, this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE),
+            task: branchTaskText(
+              redactSensitiveText(work.task).slice(
+                0,
+                MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS,
+              ),
+              this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
+            ),
           },
           allocation,
           this.deps.signal,

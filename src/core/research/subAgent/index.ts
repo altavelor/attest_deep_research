@@ -3,6 +3,7 @@ export * from "./subAgentFraming";
 export * from "./subAgentTelemetrySummary";
 export {
   DEFAULT_SUB_AGENT_SEARCHES,
+  MAX_RESEARCH_BRANCH_TASK_CHARS,
   MAX_SUB_AGENT_RESOURCE_CHARS,
   MAX_SUB_AGENT_RESOURCES,
   MAX_SUB_AGENT_SEARCHES,
