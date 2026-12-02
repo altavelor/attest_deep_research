@@ -6,6 +6,7 @@ import {
   planGenerationPrompt,
   presetLimits,
   validatePlan,
+  validateResearchSection,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
 
@@ -84,15 +85,30 @@ describe("deep research decisions", () => {
   it("removes a branch that others depend on and records its objective as omitted", () => {
     const plan = researchPlan([
       researchBranch(1),
-      researchBranch(2, { objectives: [], dependsOn: ["branch-1"] }),
-      researchBranch(3, { objectives: [], dependsOn: ["branch-1", "branch-2"] }),
-      researchBranch(4, { enabled: false, objectives: [], dependsOn: ["branch-1"] }),
+      researchBranch(2, { objectives: [], dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
+      researchBranch(3, {
+        objectives: [],
+        dependsOn: ["branch-1", "branch-2"],
+        handoffFrom: ["branch-1", "branch-2"],
+      }),
+      researchBranch(4, {
+        enabled: false,
+        objectives: [],
+        dependsOn: ["branch-1"],
+        handoffFrom: ["branch-1"],
+      }),
     ]);
     const removed = applyPlanEdit(plan, { branches: [{ branchId: "branch-1", enabled: false }] });
     if (!removed.ok) throw new Error(removed.message);
     expect(removed.plan.branches.map((branch) => branch.dependsOn)).toEqual([
       [],
       [],
+      ["branch-2"],
+      ["branch-1"],
+    ]);
+    expect(removed.plan.branches.map((branch) => branch.handoffFrom)).toEqual([
+      undefined,
+      undefined,
       ["branch-2"],
       ["branch-1"],
     ]);
@@ -106,7 +122,7 @@ describe("deep research decisions", () => {
   it("removes, reprioritises, adds and reorders branches in one edit", () => {
     const plan = researchPlan([
       researchBranch(1),
-      researchBranch(2, { dependsOn: ["branch-1"] }),
+      researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
       researchBranch(3, { sourceScope: "webOnly" }),
     ]);
     const edit = {
@@ -116,10 +132,16 @@ describe("deep research decisions", () => {
           branchId: "branch-3",
           priority: "optional" as const,
           dependsOn: ["branch-2", "branch-2", "branch-1", "branch-4"],
+          handoffFrom: ["branch-2", "branch-9"],
         },
       ],
       added: [
-        { title: " Costs ", task: "Compare costs", dependsOn: ["branch-3", "branch-4"] },
+        {
+          title: " Costs ",
+          task: "Compare costs",
+          dependsOn: ["branch-3", "branch-4"],
+          handoffFrom: ["branch-3", "branch-4"],
+        },
         { title: "Risks", task: "List risks" },
       ],
       order: ["branch-3", 0, "branch-2", 1],
@@ -135,6 +157,7 @@ describe("deep research decisions", () => {
     expect(edited.plan.branches[0]).toMatchObject({
       priority: "optional",
       dependsOn: ["branch-2"],
+      handoffFrom: ["branch-2"],
     });
     expect(edited.plan.branches[1]).toEqual({
       branchId: "branch-4",
@@ -146,8 +169,27 @@ describe("deep research decisions", () => {
       objectives: [],
       sourceScope: "indexAndWeb",
       dependsOn: ["branch-3"],
+      handoffFrom: ["branch-3"],
     });
     expect(edited.plan.branches.slice(2).map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(edited.plan.branches[2]).not.toHaveProperty("handoffFrom");
+    const stored = (plan: unknown) =>
+      validateResearchSection({ schema: 1, active: pendingResearch(plan as never), history: [] });
+    expect(stored(edited.plan)).toMatchObject({ value: { active: { plan: edited.plan } } });
+    expect(
+      stored({ ...plan, branches: [{ ...plan.branches[0], handoffFrom: "branch-2" }] }).ok,
+    ).toBe(false);
+    const unlinked = applyPlanEdit(plan, { branches: [{ branchId: "branch-2", dependsOn: [] }] });
+    if (!unlinked.ok) throw new Error(unlinked.message);
+    expect(unlinked.plan.branches[1]).not.toHaveProperty("handoffFrom");
+    expect(
+      applyPlanEdit(plan, {
+        branches: [{ branchId: "branch-2", dependsOn: [], handoffFrom: ["branch-1"] }],
+      }),
+    ).toMatchObject({
+      ok: false,
+      message: 'Branch "Branch 2" receives results from a branch it does not wait for.',
+    });
     expect(
       applyPlanEdit(plan, { branches: [{ branchId: "branch-1", dependsOn: ["branch-2"] }] }),
     ).toMatchObject({ ok: false, message: "Branch dependencies form a cycle." });
@@ -248,6 +290,8 @@ describe("deep research untrusted plan input", () => {
       { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: "branch-2" }] } },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: ["no id"] }] } },
       { action: "edit", edit: { added: [{ title: "A", task: "Do", dependsOn: ids(11) }] } },
+      { action: "edit", edit: { branches: [{ branchId: "branch-1", handoffFrom: "branch-2" }] } },
+      { action: "edit", edit: { added: [{ title: "A", task: "Do", handoffFrom: ids(11) }] } },
       { action: "regenerate", instruction: "x".repeat(4001) },
     ]) {
       expect(parsePlanDecisionPayload(payload), JSON.stringify(payload).slice(0, 40)).toBeNull();
@@ -257,15 +301,19 @@ describe("deep research untrusted plan input", () => {
         action: "edit",
         limits: { searchesTotal: 999 },
         edit: {
-          branches: [{ branchId: "branch-1", enabled: false, dependsOn: ids(10), limits: {} }],
-          added: [{ title: "A", task: "Do", dependsOn: ["branch-1"] }],
+          branches: [
+            { branchId: "branch-1", enabled: false, dependsOn: ids(10), handoffFrom: ids(10) },
+          ],
+          added: [{ title: "A", task: "Do", dependsOn: ["branch-1"], handoffFrom: [], limits: {} }],
         },
       }),
     ).toEqual({
       action: "edit",
       edit: {
-        branches: [{ branchId: "branch-1", enabled: false, dependsOn: ids(10) }],
-        added: [{ title: "A", task: "Do", dependsOn: ["branch-1"] }],
+        branches: [
+          { branchId: "branch-1", enabled: false, dependsOn: ids(10), handoffFrom: ids(10) },
+        ],
+        added: [{ title: "A", task: "Do", dependsOn: ["branch-1"], handoffFrom: [] }],
       },
     });
     expect(applyPlanEdit(researchPlan(), { branches: [{ branchId: "branch-9" }] })).toEqual({

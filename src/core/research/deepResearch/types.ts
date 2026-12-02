@@ -69,6 +69,7 @@ export interface ResearchBranch {
   objectives: readonly string[];
   sourceScope: ResearchSourceScope;
   dependsOn: readonly string[];
+  handoffFrom?: readonly string[];
 }
 
 export interface ResearchPlan {
@@ -303,12 +304,14 @@ export interface PlanBranchEdit {
   enabled?: boolean;
   priority?: "required" | "optional";
   dependsOn?: readonly string[];
+  handoffFrom?: readonly string[];
 }
 
 export interface PlanBranchAddition {
   title: string;
   task: string;
   dependsOn?: readonly string[];
+  handoffFrom?: readonly string[];
 }
 
 export interface PlanEdit {
