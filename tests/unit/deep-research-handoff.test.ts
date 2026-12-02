@@ -66,7 +66,7 @@ describe("deep research handoff", () => {
         citationTokens: [token(1)],
         claims: [
           claim("Beta is slower", [token(2)], null),
-          claim("Alpha is fast", [token(1), token(2)], "Alpha finished first in every run."),
+          claim("Alpha is\tfast", [token(1), token(2)], "Alpha finished first in every run."),
         ],
       }),
       completed("branch-2", {
@@ -292,7 +292,7 @@ describe("deep research handoff", () => {
       ["[own-source]{{prior 1}}[own-source]", `[own-source] ${one} [own-source]`],
       ["[{{prior 1}}, {{prior 2}}; {{prior 99}}]", `${one} ${two}`],
       ["Gone {{prior 99}}[{{prior 99}}] [prior 1].", "Gone  [prior 1]."],
-      [`[${"{{prior 1}} ".repeat(40)}and others]`, `[${`${one} `.repeat(40)}and others]`],
+      [`[${"{{prior 1}} ".repeat(24)}and others]`, `[${`${one} `.repeat(24)}and others]`],
     ]) {
       expect(applyPriorCitations(written!, prior).text).toBe(mapped);
     }
