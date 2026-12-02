@@ -21,6 +21,8 @@ import {
   SOURCE_READING_INSTRUCTION,
   branchLanguageInstruction,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
+  BRANCH_TASK_WRAPPER_CHARS,
+  closedTaskPart,
 } from "@core/research/deepResearch";
 import { validateSubAgentTaskInput } from "@core/research";
 import { redactSensitiveText } from "@shared";
@@ -253,38 +255,66 @@ describe("deep research child session scheduling", () => {
     );
   });
 
-  it("redacts a work task before cutting it to the composed branch task bound", async () => {
+  it("redacts a work task, cuts it to the composed bound and closes its ending within it", async () => {
     const one = researchPlan([researchBranch(1)], "balanced", {
       approvedAt: "2026-01-01T00:00:00.000Z",
     });
-    const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
-    owner.open(null);
-    let dispatched = "";
-    const child: BranchRunner = {
-      path: "sub-agent",
-      run: async (work) => {
-        dispatched = work.task;
-        return finding;
-      },
+    const dispatch = async (task: string) => {
+      const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
+      owner.open(null);
+      let dispatched = "";
+      const child: BranchRunner = {
+        path: "sub-agent",
+        run: async (work) => {
+          dispatched = work.task;
+          return finding;
+        },
+      };
+      await new ResearchScheduler({
+        language: "x".repeat(35),
+        plan: one,
+        executions: initialExecutions(one),
+        owner,
+        runners: { main: child, subAgent: child },
+        waveSize: 1,
+        signal: new AbortController().signal,
+        setTimer: () => () => undefined,
+        barrier: async () => undefined,
+      }).run([{ ...gatherWorks(one)[0]!, task }]);
+      return dispatched;
     };
 
-    await new ResearchScheduler({
-      language: "x".repeat(35),
-      plan: one,
-      executions: initialExecutions(one),
-      owner,
-      runners: { main: child, subAgent: child },
-      waveSize: 1,
-      signal: new AbortController().signal,
-      setTimer: () => () => undefined,
-      barrier: async () => undefined,
-    }).run([{ ...gatherWorks(one)[0]!, task: "token:x;".repeat(2_000) }]);
+    const heavy = await dispatch("token:x;".repeat(2_000));
+    const open = await dispatch("Check the token:");
+    const cutOpen = await dispatch(
+      `${"a".repeat(MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS - 1)}:b`,
+    );
 
-    expect(dispatched.startsWith("token=[redacted];token=[redacted];")).toBe(true);
-    expect(dispatched).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
+    expect(heavy.startsWith("token=[redacted];token=[redacted];")).toBe(true);
+    expect(heavy).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
     expect(
-      validateSubAgentTaskInput(redactSensitiveText(dispatched), "direct", "deep-research").ok,
+      validateSubAgentTaskInput(redactSensitiveText(heavy), "direct", "deep-research").ok,
     ).toBe(true);
+    expect(redactSensitiveText(open)).toContain(
+      `Check the token=[redacted]\n\n${SOURCE_READING_INSTRUCTION}`,
+    );
+    expect(cutOpen).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS - 1);
+  });
+
+  it("closes a task part whose ending would let the redaction swallow the next one", () => {
+    for (const part of [
+      "Check the token:",
+      "password= ",
+      "Send a bearer",
+      "token: Basic",
+      "api key: Token",
+      "secret: DIGEST",
+    ]) {
+      expect(redactSensitiveText(`${closedTaskPart(part)}\n\nNext`)).toMatch(/\n\nNext$/);
+    }
+    for (const part of ["Rotate the subtoken", "Read the notes "]) {
+      expect(closedTaskPart(part)).toBe(part);
+    }
   });
 
   it("runs the works one at a time on the main path when no sub-agent runner exists", async () => {

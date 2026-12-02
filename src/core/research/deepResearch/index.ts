@@ -71,6 +71,7 @@ export {
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   SOURCE_READING_INSTRUCTION,
   branchTaskText,
+  closedTaskPart,
 } from "./branchTask";
 export { parseResearchScope, researchScopeId, waveSize } from "./waves";
 export {
