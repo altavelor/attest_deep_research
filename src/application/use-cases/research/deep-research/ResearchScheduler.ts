@@ -76,11 +76,11 @@ interface FlightResult {
 export const STOP_SETTLE_MS = 10_000;
 
 /**
- * Runs research works in waves in dependency and priority order, each attempt granted by the budget
- * owner between a wave barrier and a branch barrier, in child sessions with a sub-agent runner and
- * otherwise one at a time on the main path. A user stop waits for the wave and leaves its open
- * allocations for the next turn, while a budget closure settles them and ends the run. An unadmitted
- * work stays pending, one only the review reserve denies is deferred, and one deaf to a stop is dropped.
+ * Runs research works in waves in dependency and priority order, in child sessions with a sub-agent
+ * runner and otherwise one at a time on the main path, with a barrier before and after each attempt.
+ * A user stop leaves its open allocations for the next turn, a budget closure settles them, and an
+ * attempt still unsettled at the settle deadline is abandoned. Unadmitted works stay pending, and
+ * works only the plan review reserve denies are set aside as deferred.
  */
 export class ResearchScheduler {
   private executions: BranchExecution[];
