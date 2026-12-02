@@ -9,6 +9,7 @@ import {
 import { budgetLimits } from "./budgetLimits";
 import { isFindingText } from "./findingBounds";
 import { readBranchClaims } from "./claimValidation";
+import { readReserveUsed } from "./reserveValidation";
 import { MAX_RESEARCH_CLAIMS } from "./verification";
 import { isResearchId, isRevision } from "./planValidation";
 import { readReportStats } from "./reportStats";
@@ -43,6 +44,7 @@ export function readBudget(value: unknown): ResearchBudgetState | null | undefin
   if (value === null) return null;
   if (!isRecord(value) || !isRecord(value.consumed) || !isRecord(value.attemptsByBranch)) return;
   const { consumed, attemptsByBranch, diagnostics, closed } = value;
+  const reserveUsed = readReserveUsed(value.reserveUsed);
   const allocations = Array.isArray(value.openAllocations)
     ? value.openAllocations.map(readAllocation)
     : null;
@@ -58,6 +60,7 @@ export function readBudget(value: unknown): ResearchBudgetState | null | undefin
     allocations.length > MAX_RESEARCH_BRANCHES ||
     allocations.includes(undefined) ||
     !(closed === null || readClosed(closed)) ||
+    reserveUsed === undefined ||
     !isRecord(diagnostics) ||
     !(diagnostics.inputTokens === null || isRevision(diagnostics.inputTokens)) ||
     !(diagnostics.outputTokens === null || isRevision(diagnostics.outputTokens)) ||
@@ -77,6 +80,7 @@ export function readBudget(value: unknown): ResearchBudgetState | null | undefin
     activeMs: value.activeMs,
     openAllocations: allocations as BranchAllocation[],
     closed: closed === null ? null : readClosed(closed)!,
+    ...(reserveUsed && { reserveUsed }),
     diagnostics: {
       inputTokens: diagnostics.inputTokens as number | null,
       outputTokens: diagnostics.outputTokens as number | null,
@@ -314,7 +318,8 @@ function readAllocation(value: unknown): BranchAllocation | undefined {
     !isResearchId(value.branchId) ||
     !isRevision(value.attempt) ||
     !isRevision(value.modelRounds) ||
-    !isRevision(value.searches)
+    !isRevision(value.searches) ||
+    !(value.reserved === undefined || value.reserved === true)
   ) {
     return undefined;
   }
@@ -324,6 +329,7 @@ function readAllocation(value: unknown): BranchAllocation | undefined {
     attempt: value.attempt,
     modelRounds: value.modelRounds,
     searches: value.searches,
+    ...(value.reserved && { reserved: true as const }),
   };
 }
 

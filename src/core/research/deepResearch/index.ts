@@ -46,6 +46,7 @@ export {
   emptyBudgetState,
   type AllocationResult,
   type BranchUsage,
+  type BudgetReserve,
 } from "./budget";
 export {
   blockDependants,

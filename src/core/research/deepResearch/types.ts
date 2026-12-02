@@ -181,6 +181,7 @@ export interface ResearchBudgetState {
   activeMs: number;
   openAllocations: readonly BranchAllocation[];
   closed: { reason: "exhausted" | "time" | "user"; dimension: string | null } | null;
+  reserveUsed?: { searches: number; modelRounds: number };
   diagnostics: {
     inputTokens: number | null;
     outputTokens: number | null;
@@ -195,6 +196,7 @@ export interface BranchAllocation {
   attempt: number;
   modelRounds: number;
   searches: number;
+  reserved?: true;
 }
 
 export interface PriorCitation {

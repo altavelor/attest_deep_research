@@ -496,6 +496,12 @@ function budgetRows(): [string, unknown][] {
     withBudget("negative source counter", {
       diagnostics: { ...budget.diagnostics, sources: -1 },
     }),
+    withBudget("an allocation mark other than reserved", {
+      openAllocations: [{ ...budget.openAllocations[0]!, reserved: false }],
+    } as never),
+    withBudget("negative use of the reserve", {
+      reserveUsed: { searches: -1, modelRounds: 0 },
+    } as never),
     withBudget("closure the owner never writes", {
       openAllocations: [],
       closed: { reason: "user", dimension: null },
@@ -626,6 +632,12 @@ function claimRows(): [string, unknown][] {
   ];
   return broken.map(([label, claims]) => [label, withClaims(claims)]);
 }
+
+const reservedBudget = {
+  ...approved.budget,
+  reserveUsed: { searches: 2, modelRounds: 3 },
+  openAllocations: [{ ...approved.budget.openAllocations[0]!, reserved: true }],
+};
 
 function section(active: unknown, history: unknown[] = []) {
   return { schema: 1, active, history };
@@ -963,6 +975,9 @@ describe("deep research section validation", () => {
       ),
     };
     expect(validateResearchSection(section(grown)).ok).toBe(true);
+    const reserved = section({ ...approved, budget: reservedBudget });
+    const readReserved = validateResearchSection(reserved);
+    expect(readReserved.ok && readReserved.value).toEqual(reserved);
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const legacy = { ...approved } as Partial<typeof approved>;

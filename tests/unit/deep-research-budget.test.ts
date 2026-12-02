@@ -3,6 +3,7 @@ import {
   budgetLimits,
   emptyBudgetState,
   presetLimits,
+  type ResearchBudgetState,
   type ResearchLimits,
 } from "@core/research/deepResearch";
 import { researchBranch, researchPlan } from "../support/deepResearch";
@@ -119,6 +120,84 @@ describe("research budget owner", () => {
     now = limits.activeExecutionMs;
     expect(budget.allocate("w-1", "branch-1")).toEqual({ ok: false, dimension: "closed" });
     expect(budget.snapshot().closed).toEqual({ reason: "time", dimension: null });
+  });
+});
+
+const reserve = { searches: 6, modelRounds: 12, steps: 2 };
+const reservedLimits: ResearchLimits = { ...limits, searchesTotal: 20, modelRoundsTotal: 46 };
+
+function reservedOwner(snapshot: ResearchBudgetState | null = null): ResearchBudgetOwner {
+  const budget = new ResearchBudgetOwner(reservedLimits, () => 0, 2, reserve);
+  budget.open(snapshot);
+  return budget;
+}
+
+describe("research budget reserve", () => {
+  it("keeps the unused reserve from planned attempts until it is released", () => {
+    const budget = reservedOwner();
+    const planned = (work: string) => budget.allocate(work, work);
+    const paid = (work: string) => budget.allocate(work, work, work, true);
+    const settle = (result: ReturnType<typeof planned>, modelRounds: number, searches: number) => {
+      if (!result.ok) throw new Error(result.dimension);
+      budget.settle(result.allocation, { modelRounds, searches, evidenceItems: 0 });
+    };
+    const first = planned("w-1");
+    const second = planned("w-2");
+    expect(first).toMatchObject({ allocation: { modelRounds: 12, searches: 7 } });
+    expect(second).toMatchObject({ allocation: { modelRounds: 6, searches: 7 } });
+    expect(planned("w-3")).toEqual({ ok: false, dimension: "reserved" });
+    settle(first, 12, 7);
+    settle(second, 6, 7);
+    expect(planned("w-3")).toEqual({ ok: false, dimension: "plan-reserve" });
+    expect(budget.snapshot().closed).toBeNull();
+    const step = paid("r-1");
+    expect(step).toMatchObject({ allocation: { modelRounds: 12, searches: 3, reserved: true } });
+    settle(step, 5, 2);
+    expect(budget.snapshot().reserveUsed).toEqual({ modelRounds: 5, searches: 2 });
+    expect(planned("w-3")).toEqual({ ok: false, dimension: "plan-reserve" });
+    budget.releaseReserve();
+    const released = paid("w-3");
+    expect(released).toMatchObject({ allocation: { modelRounds: 7, searches: 4 } });
+    expect(released.ok && released.allocation.reserved).toBeUndefined();
+
+    const searched = emptyBudgetState();
+    const bySearches = reservedOwner({
+      ...searched,
+      consumed: { ...searched.consumed, searches: 14 },
+    });
+    expect(bySearches.allocate("w-1", "branch-1")).toEqual({
+      ok: false,
+      dimension: "plan-reserve",
+    });
+    const held = reservedOwner();
+    held.allocate("r-1", "branch-1", "r-1", true);
+    expect(held.allocate("w-1", "branch-2")).toMatchObject({ allocation: { modelRounds: 12 } });
+  });
+
+  it("counts a dead reserved attempt and a review round as use of the reserve", () => {
+    const base = emptyBudgetState();
+    const budget = reservedOwner({
+      ...base,
+      consumed: { ...base.consumed, modelRounds: 21 },
+      openAllocations: [
+        {
+          workId: "r-1",
+          branchId: "branch-1",
+          attempt: 1,
+          modelRounds: 8,
+          searches: 3,
+          reserved: true,
+        },
+      ],
+    });
+    expect(budget.snapshot().reserveUsed).toEqual({ modelRounds: 8, searches: 3 });
+    expect(budget.allocate("w-1", "branch-2")).toEqual({ ok: false, dimension: "plan-reserve" });
+    expect(budget.spendReview()).toBe(true);
+    expect(budget.spendReview()).toBe(false);
+    expect(budget.snapshot()).toMatchObject({
+      consumed: { modelRounds: 30 },
+      reserveUsed: { modelRounds: 9, searches: 3 },
+    });
   });
 });
 
