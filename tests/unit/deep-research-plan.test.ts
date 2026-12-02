@@ -3,6 +3,7 @@ import {
   applyPlanEdit,
   parsePlanDecisionPayload,
   parsePlanDraft,
+  planGenerationPrompt,
   presetLimits,
   validatePlan,
 } from "@core/research/deepResearch";
@@ -189,6 +190,17 @@ describe("deep research untrusted plan input", () => {
       sourceScope: "indexOnly",
     });
     expect(parsed.value.branches[0]!.title).toHaveLength(200);
+  });
+
+  it("ignores the dependencies a model sends because branches run in parallel", () => {
+    const branches = [
+      { title: "A", task: "Do", objectives: [1] },
+      { title: "B", task: "Do", objectives: [1], dependsOn: [1] },
+    ];
+    const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
+
+    expect(parsed.ok && parsed.value.branches.map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(planGenerationPrompt(3)).not.toContain("dependsOn");
   });
 
   it("rejects a generated plan above the preset branch count", () => {

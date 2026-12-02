@@ -60,8 +60,11 @@ function answer(
   );
 }
 
-function stored(preset: "balanced" | "thorough"): MemoryResearchState {
-  const state = gatheringResearch(researchPlan([researchBranch(1)], preset));
+function stored(
+  preset: "balanced" | "thorough",
+  branches = [researchBranch(1)],
+): MemoryResearchState {
+  const state = gatheringResearch(researchPlan(branches, preset));
   const port = new MemoryResearchState();
   port.commits.push({ ...state, plan: { ...state.plan!, approvedAt: fixedNow().toISOString() } });
   return port;
@@ -79,7 +82,10 @@ function reloaded(state: ResearchState): MemoryResearchState {
 describe("deep research discovery", () => {
   it("tests a hypothesis against sources and revises it across cycles of one budget", async () => {
     const model = new DiscoveryModel(["literature", "literature"], ["inconclusive", "supports"]);
-    const port = stored("thorough");
+    const port = stored("thorough", [
+      researchBranch(1, { dependsOn: ["branch-2"] }),
+      researchBranch(2),
+    ]);
     const researchId = port.commits[0]!.researchId;
     const rounds = new BranchModelRounds();
     const events = await answer(
@@ -129,13 +135,12 @@ describe("deep research discovery", () => {
     const tested = discovery.tests.map((test) => test.testId);
     expect(final.budget!.attemptsByBranch).toEqual({
       "branch-1": 1,
+      "branch-2": 1,
       ...Object.fromEntries(tested.map((testId) => [testId, 1])),
     });
     const request = String(model.requests.at(-1)!.messages.at(-1)!.content);
-    expect(request).toContain(
-      '<contested outcome="the first position held in the source check">\n<position>The moon causes tides',
-    );
-    expect(request).toContain("<other-position>Wind causes tides");
+    expect(request).toContain("Verified claims:\n<verified>\n<claim>The moon causes tides");
+    expect(request).not.toContain("<contested");
     const spent = port.commits.map((state) => state.budget?.consumed.modelRounds ?? 0);
     expect(spent.every((value, index) => index === 0 || value >= spent[index - 1]!)).toBe(true);
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
