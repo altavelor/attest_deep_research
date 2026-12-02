@@ -9,6 +9,11 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.card.receives": "Recibe resultados de: {branches}",
   "chat.deepResearch.card.notesToWeb":
     "Los resultados de sus notas llegarán a una rama que busca en la web.",
+  "chat.deepResearch.mode.label": "Modo del plan",
+  "chat.deepResearch.mode.value.strict": "Estrictamente según el plan",
+  "chat.deepResearch.mode.value.propose": "Proponer pasos",
+  "chat.deepResearch.mode.hint.noReviewPoints": "Ya no quedan puntos de revisión",
+  "chat.deepResearch.mode.hint.newResearches": "Disponible para investigaciones recién aprobadas",
   "chat.deepResearch.card.omissions": "Omisiones conocidas",
   "chat.deepResearch.action.approve": "Aprobar",
   "chat.deepResearch.action.edit": "Editar",

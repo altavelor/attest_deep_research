@@ -7,6 +7,11 @@ export const deepResearch = {
   "chat.deepResearch.card.receives": "Receives results from: {branches}",
   "chat.deepResearch.card.notesToWeb":
     "Results from your notes will reach a branch that searches the web.",
+  "chat.deepResearch.mode.label": "Plan mode",
+  "chat.deepResearch.mode.value.strict": "Strictly by plan",
+  "chat.deepResearch.mode.value.propose": "Propose steps",
+  "chat.deepResearch.mode.hint.noReviewPoints": "No review points remain",
+  "chat.deepResearch.mode.hint.newResearches": "Available for newly approved researches",
   "chat.deepResearch.card.omissions": "Known omissions",
   "chat.deepResearch.action.approve": "Approve",
   "chat.deepResearch.action.edit": "Edit",

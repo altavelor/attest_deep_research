@@ -6,9 +6,19 @@ import { createTranslator } from "@adapters/i18n";
 import { renderResearchCard } from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
 import { tickStageClocks } from "@apps/obsidian/ui/chat/deep-research/researchStageProgress";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
-import { pendingResearch, researchBranch, researchPlan } from "../../support/deepResearch";
+import {
+  pendingResearch,
+  researchBranch,
+  researchPlan,
+  reviewableResearch,
+} from "../../support/deepResearch";
 import { settle } from "../../support/async";
-import { initialExecutions, startResearchState } from "@core/research/deepResearch";
+import {
+  initialExecutions,
+  startResearchState,
+  type ResearchState,
+} from "@core/research/deepResearch";
+import { planModeControls } from "../../support/researchCards";
 
 const t = createTranslator("en").t;
 
@@ -23,6 +33,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: state, history: [] },
       t,
       sentTurns: new Set<string>(),
+      ...planModeControls(),
       onTurn,
     };
     const reference = { researchId: state.researchId, artifact: "plan", revision: state.revision };
@@ -85,6 +96,7 @@ describe("deep research plan card", () => {
         view: { status: "ready", active: state, history: [] },
         t,
         sentTurns: new Set(),
+        ...planModeControls(),
         onTurn,
         onEditPlan,
       },
@@ -218,6 +230,108 @@ describe("deep research plan card", () => {
     });
   });
 
+  it("draws the plan mode selector by research state and hands a chosen mode to its research", () => {
+    const gathering = reviewableResearch([researchBranch(1), researchBranch(2)]);
+    const discovery = {
+      hypotheses: [],
+      tests: [],
+      observations: [],
+      cycles: [],
+      notes: [],
+      executions: [],
+      omissions: [],
+    };
+    const asked = (kind: "plan-review" | "clarification") => ({
+      decisionId: "decision-r",
+      kind,
+      artifactRevision: 1,
+    });
+    const planning = startResearchState("research-1", "Question", "2026-01-01T00:00:00.000Z");
+    const render = (
+      state: ResearchState | null,
+      running = false,
+      controls = planModeControls(),
+    ) => {
+      const host = document.createElement("div");
+      const revision = state?.revision ?? 1;
+      renderResearchCard(
+        host,
+        { researchId: "research-1", artifact: "plan", revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set(),
+          running,
+          ...controls,
+          onTurn: vi.fn(),
+        },
+      );
+      return host;
+    };
+    const dropdown = (host: HTMLElement) =>
+      host.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown");
+    const selector = (state: ResearchState | null, running = false) => {
+      const host = render(state, running);
+      const button = dropdown(host);
+      const hint = host.querySelector(".attest-research-mode__hint")?.textContent ?? null;
+      return button && [button.textContent, button.disabled, hint];
+    };
+    const enabled = ["Strictly by plan", false, null];
+    const spent = ["Strictly by plan", true, "No review points remain"];
+
+    expect({
+      awaitingApproval: selector(pendingResearch()),
+      running: selector(gathering, true),
+      paused: selector(gathering),
+      awaitingReview: selector({
+        ...gathering,
+        pending: asked("plan-review"),
+        review: { reviewedLevel: 0, rounds: 1, proposal: { add: [], cancel: [] } },
+      }),
+      discoveryStored: selector({ ...gathering, discovery }),
+      discovering: selector({ ...gathering, phase: "discovering", discovery }),
+      awaitingObservation: selector({ ...gathering, phase: "awaiting-observation" }),
+      verifying: selector({ ...gathering, phase: "verifying" }),
+      synthesizing: selector({ ...gathering, phase: "synthesizing" }, true),
+      approvedWithoutReview: selector({ ...gathering, review: null }),
+      planning: selector(planning),
+      clarification: selector({
+        ...planning,
+        phase: "awaiting-clarification",
+        pending: asked("clarification"),
+        brief: { questions: [], answers: {}, assumptions: [] },
+      }),
+      ended: selector(null),
+    }).toEqual({
+      awaitingApproval: enabled,
+      running: enabled,
+      paused: enabled,
+      awaitingReview: enabled,
+      discoveryStored: spent,
+      discovering: spent,
+      awaitingObservation: spent,
+      verifying: spent,
+      synthesizing: spent,
+      approvedWithoutReview: ["Strictly by plan", true, "Available for newly approved researches"],
+      planning: null,
+      clarification: null,
+      ended: null,
+    });
+
+    const controls = planModeControls("propose");
+    const shown = dropdown(render(gathering, true, controls))!;
+    expect(shown.textContent).toBe("Propose steps");
+    shown.click();
+    render(gathering, true, controls);
+    const items = [...document.querySelectorAll<HTMLElement>(".menu .menu-item")];
+    expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
+      ["Strictly by plan", "false"],
+      ["Propose steps", "true"],
+    ]);
+    items[0]!.click();
+    expect(controls.onPlanMode.mock.calls).toEqual([["research-1", "strict"]]);
+  });
+
   it("sends the regeneration instruction typed under the plan", () => {
     const state = pendingResearch();
     const onTurn = vi.fn();
@@ -225,7 +339,13 @@ describe("deep research plan card", () => {
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      { view: { status: "ready", active: state, history: [] }, t, sentTurns: new Set(), onTurn },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planModeControls(),
+        onTurn,
+      },
     );
     host.querySelector("textarea")!.value = " Focus on costs ";
     [...host.querySelectorAll("button")]
@@ -252,7 +372,13 @@ describe("deep research plan card", () => {
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      { view: { status: "ready", active: state, history: [] }, t, sentTurns: new Set(), onTurn },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planModeControls(),
+        onTurn,
+      },
     );
     const buttons = [...host.querySelectorAll("button")];
     expect(buttons.map((button) => button.textContent)).toEqual(["Cancel research"]);
@@ -300,6 +426,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: state, history: [] },
       t,
       sentTurns: new Set<string>(),
+      ...planModeControls(),
       expandedBranches: new Set<string>(),
       onTurn,
       onOpenSubAgentSession,
@@ -406,6 +533,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: state, history: [] },
       t,
       sentTurns: new Set<string>(),
+      ...planModeControls(),
       expandedBranches: new Set<string>(),
       running: true,
       activity,
@@ -523,6 +651,7 @@ describe("deep research plan card", () => {
           view: { status: "ready", active: state, history: [] },
           t,
           sentTurns: new Set(),
+          ...planModeControls(),
           running: true,
           activity: {
             researchId: state.researchId,
@@ -605,7 +734,13 @@ describe("deep research plan card", () => {
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      { view: { status: "ready", active: state, history: [] }, t, sentTurns: new Set(), onTurn },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planModeControls(),
+        onTurn,
+      },
     );
     expect(host.querySelector("b")).toBeNull();
     expect(host.textContent).toContain("<b>Moon</b> drives tides");
@@ -632,7 +767,13 @@ describe("deep research plan card", () => {
     renderResearchCard(
       skipHost,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      { view: { status: "ready", active: state, history: [] }, t, sentTurns: new Set(), onTurn },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planModeControls(),
+        onTurn,
+      },
     );
     [...skipHost.querySelectorAll("button")]
       .find((button) => button.textContent === "Skip observations")!
@@ -684,6 +825,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: null, history: [entry] },
       t,
       sentTurns: new Set<string>(),
+      ...planModeControls(),
       latestRevisions: new Map([["research-1", 9]]),
       onTurn: vi.fn(),
     };

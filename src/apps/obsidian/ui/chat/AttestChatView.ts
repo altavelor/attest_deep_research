@@ -12,7 +12,11 @@ import {
   finishedResearchReport,
   type ResearchExportContext,
 } from "@application/use-cases/research/deep-research";
-import type { ResearchReport } from "@core/research/deepResearch";
+import {
+  planModeOf,
+  type ResearchPlanMode,
+  type ResearchReport,
+} from "@core/research/deepResearch";
 import type {
   ChatRunRequest,
   ChatRunStartResult,
@@ -733,6 +737,7 @@ export class AttestChatView extends ItemView {
 
   private transcriptOptions(): ChatTranscriptOptions {
     if (!this.isRunning) this.sentResearchTurns.clear();
+    const { sessionId } = this.session;
     return {
       app: this.app,
       markdownContext: this,
@@ -767,6 +772,10 @@ export class AttestChatView extends ItemView {
         latestRevisions: latestResearchRevisions(this.session.messages),
         running: this.isRunning,
         activity: this.session.researchActivity,
+        planMode: (researchId) =>
+          planModeOf(this.settingsOf(sessionId).researchPlanMode, researchId),
+        onPlanMode: (researchId, mode) =>
+          void this.updateResearchPlanMode(sessionId, researchId, mode),
         onTurn: (input, label) => void this.researchController.submitResearchTurn(input, label),
         onEditPlan: (request) => this.sessions.editResearchPlan(this.session.sessionId, request),
         onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
@@ -1110,6 +1119,24 @@ export class AttestChatView extends ItemView {
     const researchMode = availableResearchMode(mode);
     this.currentChatSettings = { ...this.currentChatSettings, researchMode };
     await this.saveCurrentChat();
+  }
+
+  /**
+   * Stores the plan mode of a research in the settings of the chat that owns its card and saves the
+   * chat. A plan awaiting approval is not redrawn, so an open editor and a typed instruction stay.
+   */
+  private async updateResearchPlanMode(
+    sessionId: string,
+    researchId: string,
+    mode: ResearchPlanMode,
+  ): Promise<void> {
+    this.sessions.update(sessionId, {
+      chatSettings: { ...this.settingsOf(sessionId), researchPlanMode: { researchId, mode } },
+    });
+    const view = researchSectionView(this.settingsOwner(sessionId).deepResearch);
+    const awaitsApproval = view.status === "ready" && view.active?.phase === "awaiting-approval";
+    if (this.isSessionDisplayed(sessionId) && !awaitsApproval) this.renderMessages();
+    await this.saveCurrentChat(sessionId);
   }
 
   private getSearchMode(): ResearchSearchMode {

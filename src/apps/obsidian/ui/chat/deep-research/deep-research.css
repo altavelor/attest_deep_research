@@ -105,6 +105,40 @@
   font-size: var(--font-ui-small);
 }
 
+.attest-research-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1) var(--size-4-2);
+  min-width: 0;
+  font-size: var(--font-ui-small);
+}
+
+.attest-research-mode__label,
+.attest-research-mode__hint {
+  color: var(--text-muted);
+}
+
+.attest-research-mode__dropdown {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.attest-research-mode__dropdown:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+body.is-mobile .attest-research-mode__dropdown {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .attest-research-card__omissions {
   margin: 0;
   padding-inline-start: var(--size-4-5);
