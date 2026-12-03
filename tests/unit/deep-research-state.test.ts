@@ -630,6 +630,14 @@ function claimRows(): [string, unknown][] {
     ["an over-long claim source", [{ ...storedClaim, citationTokens: tokens(1, 201) }]],
     ["an over-long claim quote", [{ ...storedClaim, quote: "q".repeat(501) }]],
     ["a claim without a quote field", [{ text: "Found", citationTokens: ["s1r1"] }]],
+    ["quote sources that are not a list", [{ ...storedClaim, quoteTokens: "s1r1" }]],
+    ["an empty list of quote sources", [{ ...storedClaim, quoteTokens: [] }]],
+    ["a quote source the claim does not cite", [{ ...storedClaim, quoteTokens: ["s2r1"] }]],
+    ["more quote sources than claim sources", [{ ...storedClaim, quoteTokens: ["s1r1", "s1r1"] }]],
+    [
+      "quote sources of an unquoted claim",
+      [{ ...storedClaim, quote: null, quoteTokens: ["s1r1"] }],
+    ],
   ];
   return broken.map(([label, claims]) => [label, withClaims(claims)]);
 }
@@ -1074,6 +1082,7 @@ describe("deep research section validation", () => {
                 text: "x".repeat(300),
                 citationTokens: tokens(8, 200),
                 quote: "q".repeat(500),
+                quoteTokens: tokens(8, 200).slice(1),
               },
               { ...storedClaim, quote: null },
               ...Array.from({ length: 6 }, () => storedClaim),

@@ -26,7 +26,16 @@ describe("research plan review request", () => {
       citationTokens: [token],
       partial: false,
       ...(quote
-        ? { claims: [{ text: "The moon matters", citationTokens: [token, "n1"], quote }] }
+        ? {
+            claims: [
+              {
+                text: "The moon matters",
+                citationTokens: [token, "n1"],
+                quote,
+                quoteTokens: [token],
+              },
+            ],
+          }
         : {}),
     },
   });
@@ -84,7 +93,7 @@ describe("research plan review request", () => {
       expect(String(model.reviews[0]!.messages[1]!.content)).toContain(`<quote>${escaped}</quote>`);
       return proposal.add.map((step) => [step.evidence.sites, step.mayCarryNotes]);
     };
-    const sites = ["tides.example.org", "Notes/tides.md"];
+    const sites = ["tides.example.org"];
 
     expect(await flags(state(null), web, handed)).toEqual([
       [sites, false],

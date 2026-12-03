@@ -29,7 +29,12 @@ describe("claims of a branch finding", () => {
     ];
 
     expect(claimsField(gatherWork, text, passages).claims).toEqual([
-      { text: "Tides rise", citationTokens: ["s1r1"], quote: "The second passage of the page." },
+      {
+        text: "Tides rise",
+        citationTokens: ["s1r1"],
+        quote: "The second passage of the page.",
+        quoteTokens: ["s1r1"],
+      },
     ]);
     expect(claimsField({ ...gatherWork, kind: "test" }, text, passages)).toEqual({});
     expect(claimsField({ ...gatherWork, kind: "follow-up" }, text, passages)).toEqual({});
@@ -63,6 +68,7 @@ describe("claims of a branch finding", () => {
         text: "Moon",
         citationTokens: ["source-1:revision-1"],
         quote: "The moon causes the tides.",
+        quoteTokens: ["source-1:revision-1"],
       },
     ]);
   });
@@ -153,6 +159,7 @@ describe("handed-over sources of a branch", () => {
         text: "Sun adds force",
         citationTokens: ["source-8:revision-1"],
         quote: "Say 'yes' to &lt;the> force of the sun.",
+        quoteTokens: ["source-8:revision-1"],
       },
       { text: "Tides vary", citationTokens: ["source-7:revision-1"], quote: null },
     ]);

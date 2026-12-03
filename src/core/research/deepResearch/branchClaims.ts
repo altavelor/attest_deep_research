@@ -13,6 +13,7 @@ export const MAX_CLAIMS_INSTRUCTION_CHARS = 600;
 const CLAIMS_HEADING = "KEY CLAIMS";
 const CLAIM_BULLET = "- ";
 const QUOTE_SEPARATOR = "||";
+const NO_QUOTE = { quote: null } as const;
 
 export const BRANCH_CLAIMS_INSTRUCTION =
   `After the findings, add a line containing only ${CLAIMS_HEADING}, ` +
@@ -28,12 +29,19 @@ export interface BranchClaim {
   text: string;
   citationTokens: readonly string[];
   quote: string | null;
+  quoteTokens?: readonly string[];
+}
+
+/** Returns the sources a claim's quote belongs to: the stored ones, else the claim's only source. */
+export function quoteSourcesOf(claim: BranchClaim): readonly string[] {
+  if (claim.quote === null) return [];
+  return claim.quoteTokens ?? (claim.citationTokens.length === 1 ? claim.citationTokens : []);
 }
 
 /**
  * Reads the claim lines after the last claims heading of a finding, keeping those that state
- * something and cite a known source. A quote is kept only when a passage of the claim's own
- * sources contains it, and text, sources and claims are cut to their bounds.
+ * something and cite a known source. A quote is kept only when a passage of one of the claim's
+ * sources contains it, with those sources, and text, sources and claims are cut to their bounds.
  */
 export function parseBranchClaims(
   findingText: string,
@@ -101,17 +109,29 @@ function claimOf(
     0,
     MAX_CLAIM_TOKENS,
   );
-  return {
-    text,
-    citationTokens,
-    quote:
-      separator < 0
-        ? null
-        : verifiedQuote(
-            line.slice(separator + QUOTE_SEPARATOR.length).trim(),
-            citationTokens.flatMap((token) => passagesByToken.get(token)!),
-          ),
-  };
+  const quoted =
+    separator < 0
+      ? NO_QUOTE
+      : quotedBy(
+          line.slice(separator + QUOTE_SEPARATOR.length).trim(),
+          citationTokens,
+          passagesByToken,
+        );
+  return { text, citationTokens, ...quoted };
+}
+
+/** Returns the stated quote with the sources whose own passages contain it, or no quote without one. */
+function quotedBy(
+  stated: string,
+  citationTokens: readonly string[],
+  passagesByToken: ReadonlyMap<string, readonly string[]>,
+): Pick<BranchClaim, "quote" | "quoteTokens"> {
+  const found = citationTokens.flatMap((token) => {
+    const quote = verifiedQuote(stated, passagesByToken.get(token)!);
+    return quote === null ? [] : [{ token, quote }];
+  });
+  if (found.length === 0) return NO_QUOTE;
+  return { quote: found[0]!.quote, quoteTokens: found.map((entry) => entry.token) };
 }
 
 /**

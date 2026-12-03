@@ -1,5 +1,5 @@
 import { PRIOR_MARKER_SOURCE } from "../citationTokens";
-import type { BranchClaim } from "./branchClaims";
+import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { closedTaskPart } from "./branchTask";
 import { findingExcerpt } from "./findingBounds";
 import { escapePromptText } from "./promptText";
@@ -22,7 +22,7 @@ const MAX_HANDOFF_TITLE_CHARS = 200;
 const BLOCK_CLOSE = "</earlier>";
 const LINE_PREFIX = "> ";
 const EXCERPT_NOTE = "(unverified excerpt of its findings)";
-const UNQUOTED_NOTE = "(no verified quote)";
+const UNQUOTED_NOTE = "no verified quote";
 const QUOTE_SEPARATOR = "||";
 const WIDEST_MARKER = "{{prior 000}}";
 const LINE_BREAK = /\r\n|[\n\r\v\f\x85\p{Zl}\p{Zp}]/u;
@@ -207,14 +207,11 @@ function claimsBlock(
   clean: Clean,
 ): Block {
   const shown = (text: string): string => upstreamLine(text, clean, tokens);
+  const attributed = claims.map((claim) => ({ claim, backing: quoteSourcesOf(claim) }));
   const entries = [
-    ...claims.filter((claim) => claim.quote !== null),
-    ...claims.filter((claim) => claim.quote === null),
-  ].map(({ text, citationTokens, quote }): Line => [
-    `${LINE_PREFIX}${shown(text)}`,
-    ...[...new Set(citationTokens)].flatMap((token) => [" ", { token, quote }]),
-    quote === null ? ` ${UNQUOTED_NOTE}` : ` ${QUOTE_SEPARATOR} ${shown(quote)}`,
-  ]);
+    ...attributed.filter((entry) => entry.backing.length > 0),
+    ...attributed.filter((entry) => entry.backing.length === 0),
+  ].map(({ claim, backing }): Line => claimLine(claim, backing, shown));
   return (room) => {
     const whole: Line[] = [[open], ...entries, [BLOCK_CLOSE]];
     if (blockSize(whole) <= room) return whole;
@@ -229,6 +226,32 @@ function claimsBlock(
     }
     return [[open], ...kept, omission(entries.length - kept.length), [BLOCK_CLOSE]];
   };
+}
+
+/**
+ * Writes one claim as a line. Only the sources its quote belongs to stand before that quote, and
+ * every other source follows it, named as one without a verified quote.
+ */
+function claimLine(
+  { text, citationTokens, quote }: BranchClaim,
+  backing: readonly string[],
+  shown: (text: string) => string,
+): Line {
+  const markers = (tokens: readonly string[], of: string | null): Line =>
+    tokens.flatMap((token) => [" ", { token, quote: of }]);
+  const cited = [...new Set(citationTokens)];
+  const statement = `${LINE_PREFIX}${shown(text)}`;
+  if (backing.length === 0) return [statement, ...markers(cited, null), ` (${UNQUOTED_NOTE})`];
+  const others = cited.filter((token) => !backing.includes(token));
+  return [
+    statement,
+    ...markers(
+      cited.filter((token) => backing.includes(token)),
+      quote,
+    ),
+    ` ${QUOTE_SEPARATOR} ${shown(quote!)}`,
+    ...(others.length > 0 ? [` (${UNQUOTED_NOTE}:`, ...markers(others, null), ")"] : []),
+  ];
 }
 
 /** Shows the start of a finding without claims, shortened until the block fits. */

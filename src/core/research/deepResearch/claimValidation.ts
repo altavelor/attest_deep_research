@@ -18,7 +18,11 @@ function readClaim(value: unknown): BranchClaim | undefined {
     value.citationTokens.length === 0 ||
     value.citationTokens.length > MAX_CLAIM_TOKENS ||
     !value.citationTokens.every((token) => isBoundedText(token, MAX_TOKEN_CHARS)) ||
-    !(value.quote === null || isBoundedText(value.quote, MAX_CLAIM_QUOTE_CHARS))
+    !(value.quote === null || isBoundedText(value.quote, MAX_CLAIM_QUOTE_CHARS)) ||
+    !(
+      value.quoteTokens === undefined ||
+      (value.quote !== null && isSubset(value.quoteTokens, value.citationTokens))
+    )
   ) {
     return undefined;
   }
@@ -26,7 +30,19 @@ function readClaim(value: unknown): BranchClaim | undefined {
     text: value.text,
     citationTokens: [...(value.citationTokens as string[])],
     quote: value.quote,
+    ...(value.quoteTokens === undefined
+      ? {}
+      : { quoteTokens: [...(value.quoteTokens as string[])] }),
   };
+}
+
+function isSubset(value: unknown, of: readonly unknown[]): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= of.length &&
+    value.every((entry) => of.includes(entry))
+  );
 }
 
 function isBoundedText(value: unknown, max: number): value is string {
