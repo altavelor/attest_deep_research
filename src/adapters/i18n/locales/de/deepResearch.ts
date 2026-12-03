@@ -79,6 +79,17 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.priority": "Priorität",
   "chat.deepResearch.editor.moveUp": "Nach oben",
   "chat.deepResearch.editor.moveDown": "Nach unten",
+  "chat.deepResearch.editor.priorityHint":
+    "Die Reihenfolge innerhalb einer Phase bestimmt die Startpriorität. Erforderliche Punkte starten vor optionalen.",
+  "chat.deepResearch.editor.drag": "Punkt {number} ziehen",
+  "chat.deepResearch.editor.menu": "Aktionen für Punkt {number}",
+  "chat.deepResearch.editor.moveFirst": "An den Anfang der Phase verschieben",
+  "chat.deepResearch.editor.runAfter": "Ausführen nach…",
+  "chat.deepResearch.editor.runNow": "Sofort ausführen",
+  "chat.deepResearch.editor.enable": "Punkt aktivieren",
+  "chat.deepResearch.editor.disable": "Punkt deaktivieren",
+  "chat.deepResearch.editor.delete": "Löschen",
+  "chat.deepResearch.editor.moved": "Punkt auf Position {number} verschoben",
   "chat.deepResearch.editor.enabledLimit":
     "Höchstens {max} aktive Zweige; deaktivieren oder entfernen Sie einen, um einen weiteren hinzuzufügen.",
   "chat.deepResearch.editor.totalLimit":

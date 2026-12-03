@@ -75,3 +75,29 @@ export function orderByStage<Node extends StageNode>(nodes: readonly Node[]): re
   const levels = stageLevels(nodes);
   return [...nodes].sort((left, right) => levels.get(left.branchId)! - levels.get(right.branchId)!);
 }
+
+/** Moves the node to a zero-based position in its stage, leaving other stages in their original slots. */
+export function moveWithinStage<Node extends StageNode>(
+  order: readonly Node[],
+  branchId: string,
+  position: number,
+): readonly Node[] {
+  const levels = stageLevels(order);
+  const level = levels.get(branchId);
+  if (level === undefined || Number.isNaN(position)) return order;
+  const slots = order.flatMap((node, index) =>
+    levels.get(node.branchId) === level ? [index] : [],
+  );
+  const from = slots.findIndex((index) => order[index]!.branchId === branchId);
+  const to = Math.max(0, Math.min(slots.length - 1, Math.trunc(position)));
+  if (from === to) return order;
+
+  const stage = slots.map((index) => order[index]!);
+  const [moved] = stage.splice(from, 1);
+  stage.splice(to, 0, moved!);
+  const reordered = [...order];
+  slots.forEach((slot, index) => {
+    reordered[slot] = stage[index]!;
+  });
+  return reordered;
+}

@@ -80,6 +80,17 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.priority": "Priorité",
   "chat.deepResearch.editor.moveUp": "Monter",
   "chat.deepResearch.editor.moveDown": "Descendre",
+  "chat.deepResearch.editor.priorityHint":
+    "L’ordre au sein d’une étape détermine la priorité de lancement. Les éléments requis démarrent avant les éléments facultatifs.",
+  "chat.deepResearch.editor.drag": "Faire glisser l’élément {number}",
+  "chat.deepResearch.editor.menu": "Actions de l’élément {number}",
+  "chat.deepResearch.editor.moveFirst": "Déplacer au début de l’étape",
+  "chat.deepResearch.editor.runAfter": "Exécuter après…",
+  "chat.deepResearch.editor.runNow": "Exécuter immédiatement",
+  "chat.deepResearch.editor.enable": "Activer l’élément",
+  "chat.deepResearch.editor.disable": "Désactiver l’élément",
+  "chat.deepResearch.editor.delete": "Supprimer",
+  "chat.deepResearch.editor.moved": "Élément déplacé à la position {number}",
   "chat.deepResearch.editor.enabledLimit":
     "Au plus {max} branches actives ; désactivez ou retirez-en une pour en ajouter une autre.",
   "chat.deepResearch.editor.totalLimit":

@@ -4,6 +4,7 @@ import {
   addedBranches,
   MAX_RESEARCH_BRANCHES,
   maxEnabledBranches,
+  moveWithinStage,
   planStages,
   sendsIndexResultsToWeb,
   withoutInactiveDependencies,
@@ -15,8 +16,19 @@ import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderOmissionsEditor } from "./researchOmissionsEditor";
 import { renderPlanEditorRow, type EditorRow } from "./researchPlanEditorRow";
+import { bindResearchRowDrag } from "./researchRowDrag";
+import { createResearchRowMenu } from "./researchRowMenu";
 
 const EDITOR = "attest-research-editor";
+const editorDisposers = new WeakMap<HTMLElement, () => void>();
+
+/** Releases active gestures and the row menu before a plan editor is replaced. */
+export function disposePlanEditors(container: HTMLElement): void {
+  for (const editor of container.querySelectorAll<HTMLElement>(`.${EDITOR}`)) {
+    editorDisposers.get(editor)?.();
+    editorDisposers.delete(editor);
+  }
+}
 
 interface StageGroup {
   readonly section: HTMLElement;
@@ -40,10 +52,27 @@ export function renderPlanEditor(
   });
   const stagesEl = editor.createDiv({ cls: `${EDITOR}__stages` });
   const groups = new Map<number, StageGroup>();
-  const rows: EditorRow[] = [];
+  let rows: EditorRow[] = [];
   const removed: string[] = [];
   let displayOrder: EditorRow[] = [];
-  let stageRows = new Map<string, readonly EditorRow[]>();
+  let effectiveOrder: readonly ResearchBranch[] = [];
+  const live = editor.createDiv({
+    cls: `${EDITOR}__move-status`,
+    attr: { role: "status", "aria-live": "polite" },
+  });
+  const rowMenu = createResearchRowMenu(t);
+  const rowDrag = bindResearchRowDrag(stagesEl, (branchId, position, handle) => {
+    const row = rows.find((item) => item.branchId === branchId);
+    if (row) move(row, position, handle);
+  });
+  const closeInteractions = (): void => {
+    rowDrag.cancel();
+    rowMenu.close();
+  };
+  editorDisposers.set(editor, () => {
+    rowDrag.dispose();
+    rowMenu.close();
+  });
 
   const addButton = editor.createEl("button", {
     cls: `${EDITOR}__add-branch`,
@@ -60,14 +89,15 @@ export function renderPlanEditor(
     refresh();
   };
   const refresh = (): void => {
+    closeInteractions();
     const active = stagesEl.ownerDocument.activeElement as HTMLElement | null;
     const activeRow = rows.find((row) => row.itemEl.contains(active));
     const rowById = new Map(rows.map((row) => [row.branchId, row]));
     const draft = rows.map((row) => row.read());
     const draftById = new Map(draft.map((branch) => [branch.branchId, branch]));
-    const effective = withoutInactiveDependencies(draft);
-    const displayedPlan = { ...plan, branches: effective };
-    const stages = planStages(effective);
+    effectiveOrder = withoutInactiveDependencies(draft);
+    const displayedPlan = { ...plan, branches: effectiveOrder };
+    const stages = planStages(effectiveOrder);
     const displayed = stages.flatMap((stage) => stage.nodes);
     const numbered = displayed.map((branch, index) => ({ branch, number: index + 1 }));
     const savedSources = new Map(
@@ -78,14 +108,11 @@ export function renderPlanEditor(
           { branch: draftById.get(branch.branchId)!, number },
         ]),
     );
-    stageRows = new Map();
     displayOrder = displayed.map(({ branchId }) => rowById.get(branchId)!);
     for (const { level, nodes } of stages) {
       const group = stageGroup(stagesEl, groups, level, t);
-      const members = nodes.map(({ branchId }) => rowById.get(branchId)!);
       nodes.forEach((branch, index) => {
-        const row = members[index]!;
-        stageRows.set(row.branchId, members);
+        const row = rowById.get(branch.branchId)!;
         const next = group.list.children.item(index);
         if (next !== row.itemEl) group.list.insertBefore(row.itemEl, next);
         row.update({
@@ -96,8 +123,8 @@ export function renderPlanEditor(
           dependants: numbered
             .filter(({ branch: other }) => other.dependsOn.includes(branch.branchId))
             .map(({ number }) => number),
-          up: index > 0,
-          down: index < nodes.length - 1,
+          position: index,
+          stageSize: nodes.length,
           warning: branch.enabled && sendsIndexResultsToWeb(displayedPlan, branch),
           nodes: draft,
           savedSources,
@@ -124,15 +151,14 @@ export function renderPlanEditor(
     if (active && activeRow) activeRow.restoreFocus(active);
   };
 
-  const move = (row: EditorRow, direction: -1 | 1): void => {
-    const stage = stageRows.get(row.branchId)!;
-    const other = stage[stage.indexOf(row) + direction];
-    if (!other) return;
-    const from = rows.indexOf(row);
-    const to = rows.indexOf(other);
-    rows[from] = other;
-    rows[to] = row;
+  const move = (row: EditorRow, position: number, control: HTMLElement): void => {
+    const ordered = moveWithinStage(effectiveOrder, row.branchId, position);
+    if (ordered === effectiveOrder) return;
+    const byId = new Map(rows.map((item) => [item.branchId, item]));
+    rows = ordered.map(({ branchId }) => byId.get(branchId)!);
     change();
+    row.restoreFocus(control);
+    live.setText(t("chat.deepResearch.editor.moved", { number: displayOrder.indexOf(row) + 1 }));
   };
   const remove = (row: EditorRow): void => {
     const index = rows.indexOf(row);
@@ -152,6 +178,7 @@ export function renderPlanEditor(
       change,
       move,
       remove,
+      openMenu: rowMenu.open,
     });
     rows.push(row);
     return row;
@@ -178,9 +205,10 @@ export function renderPlanEditor(
     markChanged();
   });
   updateOmissionsCount();
-  const markChanged = renderSaveControls(editor, context, onCancel, () =>
-    editRequest(state, displayOrder, removed, omissions()),
-  );
+  const markChanged = renderSaveControls(editor, context, onCancel, () => {
+    closeInteractions();
+    return editRequest(state, displayOrder, removed, omissions());
+  });
   refresh();
 }
 
@@ -201,6 +229,12 @@ function stageGroup(
   );
   if (following) host.insertBefore(section, following);
   section.createEl("h4", { text: t("chat.deepResearch.stage.title", { number: level + 1 }) });
+  if (level === 0) {
+    section.createDiv({
+      cls: `${EDITOR}__priority-hint`,
+      text: t("chat.deepResearch.editor.priorityHint"),
+    });
+  }
   const list = section.createEl("ol", { cls: `${EDITOR}__stage-items`, attr: { role: "list" } });
   groups.set(level, { section, list });
   return { section, list };

@@ -109,12 +109,17 @@ function dropdownItemTitle(
   return fragment;
 }
 
-export function showDropdownMenu(buttonEl: HTMLElement, configure: (menu: Menu) => void): void {
-  const menu = prepareMenu(new Menu());
+export function showDropdownMenu(
+  buttonEl: HTMLElement,
+  configure: (menu: Menu) => void,
+  menuCls?: string,
+): Menu {
+  const menu = prepareMenu(new Menu(), menuCls);
   configure(menu);
   const rect = buttonEl.getBoundingClientRect();
-  menu.showAtPosition({ x: rect.left, y: rect.bottom });
-  decorateShownMenu(menu, buttonEl.ownerDocument);
+  menu.showAtPosition({ x: rect.left, y: rect.bottom }, buttonEl.ownerDocument);
+  decorateShownMenu(menu, buttonEl.ownerDocument, menuCls);
+  return menu;
 }
 
 /**

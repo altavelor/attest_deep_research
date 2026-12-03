@@ -2,6 +2,8 @@ import type { Translate } from "@adapters/i18n";
 import { MAX_RESEARCH_TEXT_CHARS, type ResearchBranch } from "@core/research/deepResearch";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { renderEditorSources, type EditorSource } from "./researchSourcePicker";
+import { ROW_DRAG_HANDLE_CLASS } from "./researchRowDrag";
+import type { createResearchRowMenu } from "./researchRowMenu";
 
 const MAX_TITLE_CHARS = 200;
 const ROW = "attest-research-editor__item";
@@ -22,8 +24,8 @@ interface RowView {
   readonly number: number;
   readonly sources: readonly number[];
   readonly dependants: readonly number[];
-  readonly up: boolean;
-  readonly down: boolean;
+  readonly position: number;
+  readonly stageSize: number;
   readonly warning: boolean;
   readonly nodes: readonly ResearchBranch[];
   readonly savedSources: ReadonlyMap<string, EditorSource>;
@@ -32,8 +34,9 @@ interface RowView {
 interface RowActions {
   refresh(): void;
   change(): void;
-  move(row: EditorRow, direction: -1 | 1): void;
+  move(row: EditorRow, position: number, control: HTMLElement): void;
   remove(row: EditorRow): void;
+  openMenu: ReturnType<typeof createResearchRowMenu>["open"];
 }
 
 /** Creates a draft row whose inputs stay in place when its stage, labels or sources change. */
@@ -49,6 +52,8 @@ export function renderPlanEditorRow(
   itemEl.className = saved ? ROW : `${ROW} ${ROW}--added`;
   itemEl.dataset.branchId = branchId;
   const headEl = itemEl.createDiv({ cls: "attest-research-editor__row-head" });
+  const handle = rowButton(headEl, "⠿");
+  handle.classList.add(ROW_DRAG_HANDLE_CLASS);
   const enabled = saved ? headEl.createEl("input", { attr: { type: "checkbox" } }) : null;
   if (enabled) enabled.checked = branch.enabled;
   const number = headEl.createSpan({ cls: "attest-research-editor__number" });
@@ -72,10 +77,9 @@ export function renderPlanEditorRow(
   });
   const summary = headEl.createSpan({ cls: "attest-research-editor__summary" });
   const controls = headEl.createDiv({ cls: "attest-research-editor__controls" });
-  const up = rowButton(controls, "↑", t("chat.deepResearch.editor.moveUp"));
-  const down = rowButton(controls, "↓", t("chat.deepResearch.editor.moveDown"));
-  const remove = rowButton(controls, "×", t("chat.deepResearch.action.removeBranch"));
-  const expand = rowButton(controls, "", "");
+  const menu = rowButton(controls, "⋯");
+  menu.setAttribute("aria-haspopup", "menu");
+  const expand = rowButton(controls, "");
 
   const body = itemEl.createDiv({ cls: "attest-research-editor__body" });
   const priority = saved ? renderPriority(body, branch, t) : null;
@@ -91,6 +95,9 @@ export function renderPlanEditorRow(
   task.value = branch.task;
   let open = !saved;
   let pickerOpen = false;
+  let position = 0;
+  let stageSize = 1;
+  let canPickSource = false;
   let dependsOn = branch.dependsOn;
   let handoffFrom = branch.handoffFrom ?? [];
   const sourceControls = renderEditorSources(
@@ -151,16 +158,18 @@ export function renderPlanEditorRow(
       optional.hidden = open || branch.priority !== "optional";
       updateSummary(summary, view, t);
       summary.hidden = open || (!view.sources.length && !view.dependants.length);
-      up.disabled = !view.up;
-      down.disabled = !view.down;
+      position = view.position;
+      stageSize = view.stageSize;
+      canPickSource = view.savedSources.size > (saved ? 1 : 0);
+      labelButton(handle, t("chat.deepResearch.editor.drag", values));
+      labelButton(menu, t("chat.deepResearch.editor.menu", values));
       const expandText = t(
         open ? "chat.deepResearch.editor.collapse" : "chat.deepResearch.editor.expand",
         values,
       );
       expand.setText(open ? "▾" : "▸");
-      expand.setAttribute("aria-label", expandText);
+      labelButton(expand, expandText);
       expand.setAttribute("aria-expanded", String(open));
-      expand.title = expandText;
       body.hidden = !open;
       if (open) {
         sourceControls.update(branch, view.number, view.nodes, view.savedSources, pickerOpen);
@@ -173,11 +182,7 @@ export function renderPlanEditorRow(
         ? ([...itemEl.querySelectorAll<HTMLElement>("[data-editor-focus]")].find(
             (element) => element.dataset.editorFocus === key,
           ) ?? (sourceControls.add.hidden ? expand : sourceControls.add))
-        : control === up && up.disabled
-          ? down
-          : control === down && down.disabled
-            ? up
-            : control;
+        : control;
       if (target !== itemEl.ownerDocument.activeElement) target.focus({ preventScroll: true });
     },
   };
@@ -185,9 +190,44 @@ export function renderPlanEditorRow(
   for (const field of [title, task]) field.addEventListener("input", actions.change);
   enabled?.addEventListener("change", actions.change);
   priority?.addEventListener("change", actions.change);
-  up.addEventListener("click", () => actions.move(row, -1));
-  down.addEventListener("click", () => actions.move(row, 1));
-  remove.addEventListener("click", () => actions.remove(row));
+  for (const control of [handle, menu, expand]) {
+    control.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+    control.addEventListener("keydown", (event) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      event.stopPropagation();
+      actions.move(row, position + (event.key === "ArrowUp" ? -1 : 1), control);
+    });
+  }
+  menu.addEventListener("click", () => {
+    actions.openMenu(menu, {
+      position,
+      stageSize,
+      saved,
+      enabled: enabled?.checked ?? branch.enabled,
+      canPickSource,
+      hasSources: dependsOn.length > 0,
+      move: (position) => actions.move(row, position, menu),
+      openSources() {
+        open = true;
+        pickerOpen = true;
+        actions.refresh();
+        sourceControls.add.focus({ preventScroll: true });
+      },
+      clearSources() {
+        dependsOn = [];
+        handoffFrom = [];
+        actions.change();
+      },
+      toggleEnabled() {
+        if (!enabled) return;
+        enabled.checked = !enabled.checked;
+        actions.change();
+      },
+      remove: () => actions.remove(row),
+    });
+  });
   expand.addEventListener("click", () => {
     open = !open;
     if (!open) {
@@ -227,12 +267,17 @@ function updateSummary(summary: HTMLElement, view: RowView, t: Translate): void 
   summary.setAttribute("aria-label", label);
 }
 
-function rowButton(parent: HTMLElement, text: string, label: string): HTMLButtonElement {
+function rowButton(parent: HTMLElement, text: string): HTMLButtonElement {
   return parent.createEl("button", {
     cls: "attest-research-editor__icon",
     text,
-    attr: { type: "button", "aria-label": label, title: label },
+    attr: { type: "button" },
   });
+}
+
+function labelButton(button: HTMLButtonElement, label: string): void {
+  button.setAttribute("aria-label", label);
+  button.title = label;
 }
 
 function selectSource(ids: readonly string[], id: string, selected: boolean): readonly string[] {

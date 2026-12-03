@@ -75,6 +75,17 @@ export const deepResearch = {
   "chat.deepResearch.editor.priority": "Priority",
   "chat.deepResearch.editor.moveUp": "Move up",
   "chat.deepResearch.editor.moveDown": "Move down",
+  "chat.deepResearch.editor.priorityHint":
+    "Order within a stage sets launch priority; required items start before optional ones.",
+  "chat.deepResearch.editor.drag": "Drag item {number}",
+  "chat.deepResearch.editor.menu": "Actions for item {number}",
+  "chat.deepResearch.editor.moveFirst": "Move to first in stage",
+  "chat.deepResearch.editor.runAfter": "Run after…",
+  "chat.deepResearch.editor.runNow": "Run immediately",
+  "chat.deepResearch.editor.enable": "Enable item",
+  "chat.deepResearch.editor.disable": "Disable item",
+  "chat.deepResearch.editor.delete": "Delete",
+  "chat.deepResearch.editor.moved": "Item moved to position {number}",
   "chat.deepResearch.editor.enabledLimit":
     "At most {max} enabled branches; disable or remove one to add another.",
   "chat.deepResearch.editor.totalLimit":

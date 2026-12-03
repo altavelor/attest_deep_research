@@ -20,6 +20,7 @@ import {
 import { disposeAnswerArtifacts, renderAnswerArtifacts } from "./artifacts";
 import { renderResearchCard } from "./deep-research/researchPlanCard";
 import { disposePlanObservers } from "./deep-research/researchPlanObservers";
+import { disposePlanEditors } from "./deep-research/researchPlanEditor";
 import { renderClarificationCard } from "./clarificationCard";
 
 const renderVersionsByAnswer = new WeakMap<HTMLElement, RenderVersionTracker>();
@@ -72,6 +73,7 @@ export function patchAssistantMessageContent(
   }
   disposeAnswerArtifacts(answerEl);
   disposePlanObservers(answerEl);
+  disposePlanEditors(answerEl);
   answerEl.empty();
   renderAssistantAnswer(answerEl, message, options, hasWorkflow);
   return true;
