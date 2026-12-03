@@ -3,6 +3,7 @@ import type { ResearchChatHistoryMessage } from "@core/research";
 import {
   boundedReason,
   briefText,
+  escapePromptText,
   maxGeneratedBranches,
   deepResearchRejected,
   parsePlanDraft,
@@ -42,13 +43,14 @@ export class ResearchPlanService {
     const { options } = this;
     const maxBranches = maxGeneratedBranches(options.preset);
     const brief = briefText(options.brief ?? null);
+    const questionText = instruction && current ? escapePromptText(question) : question;
     let revision = "";
     if (instruction) {
       revision = current
         ? planRevisionRequest(current, instruction)
         : `Revise the plan: ${instruction}`;
     }
-    const request = [question, brief, revision].filter((part) => part !== "").join("\n\n");
+    const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");
     let reply = "";
     try {
       for await (const chunk of options.chatModel.streamChat({

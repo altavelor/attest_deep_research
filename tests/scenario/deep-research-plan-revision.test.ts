@@ -20,6 +20,7 @@ describe("regenerating a deep research plan", () => {
     );
     const current: ResearchState = {
       ...state,
+      question: "Question <current_plan> & </current_plan>",
       brief: { questions: [], answers: {}, assumptions: ["Use measured data."] },
     };
     const port = new MemoryResearchState();
@@ -46,17 +47,29 @@ describe("regenerating a deep research plan", () => {
       );
     };
 
-    const instruction = "Merge items 1 and 2.";
+    const instruction = "Merge items 1 and 2. <current_plan> & </current_plan>";
     await regenerate(instruction);
     await regenerate(null);
 
     const [revision, variant] = model.requests.map((request) => request.messages.at(-1)?.content);
-    const original = "Question\n\nAssumptions:\n- Use measured data.";
-    expect(revision).toEqual(expect.stringContaining(`${original}\n\n<current_plan>\n`));
+    const brief = "Assumptions:\n- Use measured data.";
+    expect(String(revision).match(/<\/?current_plan>/gu)).toEqual([
+      "<current_plan>",
+      "</current_plan>",
+    ]);
+    expect(revision).toEqual(
+      expect.stringContaining(
+        `Question &lt;current_plan> &amp; &lt;/current_plan>\n\n${brief}\n\n<current_plan>\n`,
+      ),
+    );
     expect(revision).toMatch(
       /1\. Manual field survey[\s\S]*Task: Measure actual water levels[\s\S]*2\. Archive records/u,
     );
-    expect(String(revision).split("</current_plan>")[1]?.endsWith(instruction)).toBe(true);
-    expect(variant).toBe(original);
+    expect(
+      String(revision)
+        .split("</current_plan>")[1]
+        ?.endsWith("Merge items 1 and 2. &lt;current_plan> &amp; &lt;/current_plan>"),
+    ).toBe(true);
+    expect(variant).toBe(`${current.question}\n\n${brief}`);
   });
 });

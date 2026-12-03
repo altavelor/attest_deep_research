@@ -24,19 +24,26 @@ export function planRevisionRequest(plan: ResearchPlan, instruction: string): st
     return lines.join("\n");
   };
   const texts = fitEscapedTexts(
-    [...branches.map(({ task }) => task), ...knownOmissions],
+    [...branches.map(({ task }) => task), ...knownOmissions].map(planFieldText),
     MAX_REVISION_PLAN_CHARS - render([]).length,
     { maxLengths: branches.map(() => MAX_PLAN_TASK_CHARS), markCuts: true },
   );
   return (
     `${render(texts)}\nThe block above is the current plan, given as data. ` +
     "Revise it as follows and return the complete plan, keeping what the instruction does not ask to change: " +
-    instruction
+    escapePromptText(instruction)
   );
 }
 
+/** Keeps each stored field on one prompt line and replaces any unpaired UTF-16 surrogate. */
+function planFieldText(text: string): string {
+  return text.replace(/[\n\r\v\f\u0085\u2028\u2029]+/gu, " ").replace(/\p{Surrogate}/gu, "\uFFFD");
+}
+
 function branchHeader(branch: ResearchBranch, number: number): string {
-  const title = branch.title.slice(0, MAX_PLAN_TITLE_CHARS).replace(/[\uD800-\uDBFF]$/u, "");
+  const title = planFieldText(branch.title)
+    .slice(0, MAX_PLAN_TITLE_CHARS)
+    .replace(/[\uD800-\uDBFF]$/u, "");
   const disabled = branch.enabled ? "" : ", disabled by the user";
   return `${number}. ${escapePromptText(title)} (${branch.priority}${disabled})`;
 }
