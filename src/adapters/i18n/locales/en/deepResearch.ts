@@ -1,7 +1,7 @@
 export const deepResearch = {
   "chat.composer.researchMode.deepResearch": "Deep Research",
   "chat.deepResearch.card.title": "Research plan",
-  "chat.deepResearch.card.meta": "Revision {revision} · generation {used} of {max}",
+  "chat.deepResearch.card.meta": "Revision {revision}",
   "chat.deepResearch.card.optional": "Optional",
   "chat.deepResearch.card.dependsOn": "After: {branches}",
   "chat.deepResearch.card.receives": "Receives results from: {branches}",

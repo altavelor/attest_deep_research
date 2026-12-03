@@ -187,9 +187,9 @@ describe("deep research stale plan", () => {
     expect(port.commits.at(-1)!.phase).toBe("completed");
   });
 
-  it("replans into a new plan for review with no executions and the same budget", async () => {
+  it("replans at the stored counter cap with no executions and the same budget", async () => {
     const paused = {
-      ...withAttempts(pausedResearch(true), 11),
+      ...withAttempts(pausedResearch(true, { generationsUsed: 3 }), 11),
       review: initialPlanReview(),
     };
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
@@ -200,7 +200,7 @@ describe("deep research stale plan", () => {
       executions: [],
       review: null,
       budget: { consumed: paused.budget!.consumed },
-      plan: { approvedAt: null, generationsUsed: 2 },
+      plan: { approvedAt: null, revision: paused.plan!.revision + 1, generationsUsed: 3 },
     });
   });
 
@@ -211,31 +211,28 @@ describe("deep research stale plan", () => {
   });
 
   it("refuses a replan it cannot run and a malformed choice without spending a generation", async () => {
-    const closed = pausedResearch(true);
-    const rows: [ResearchState, unknown, string][] = [
-      [
-        pausedResearch(true, { generationsUsed: 3 }),
-        { action: "replan" },
-        "No plan generations remain",
-      ],
+    const closed = pausedResearch(true, { generationsUsed: 3 });
+    const rows = [
       [
         {
           ...closed,
           budget: { ...closed.budget!, closed: { reason: "exhausted", dimension: "searches" } },
         },
         { action: "replan" },
-        "The research budget is closed",
+        "The research budget is closed, so a new plan could not run; continue or cancel instead.",
+        "research-generation-limit",
       ],
       [
         withAttempts(closed, 12),
         { action: "replan" },
         "The research used more branch attempts than a new plan allows; continue or cancel instead.",
+        "research-generation-limit",
       ],
-      [closed, { action: "later" }, "The decision is malformed."],
-    ];
-    for (const [state, payload, message] of rows) {
+      [closed, { action: "later" }, "The decision is malformed.", "research-invalid-decision"],
+    ] as const;
+    for (const [state, payload, message, reason] of rows) {
       const { port, model, events } = staleTurn(state, payload);
-      await expect(events, message).rejects.toThrow(message);
+      await expect(events, message).rejects.toMatchObject({ message, details: { reason } });
       expect(port.commits).toHaveLength(1);
       expect(model.requests).toHaveLength(0);
     }

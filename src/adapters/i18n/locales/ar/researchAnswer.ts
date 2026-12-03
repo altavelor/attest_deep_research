@@ -29,7 +29,7 @@ export const researchAnswer = researchAnswerMessages({
   shortenedStoredFindings: "اختُصرت نتائج الفروع التالية عند حفظها: {branches}.",
   turnCancelled: "أُلغي البحث.",
   turnPlanUpdated: "حُدّثت الخطة إلى المراجعة {revision}.",
-  turnPlanRegenerated: "أُعيد إنشاء الخطة (التوليد {used} من {max}).",
+  turnPlanRegenerated: "أُعيد إنشاء الخطة (المراجعة {revision}).",
   turnPlanStale: "الخطة المعتمدة قديمة؛ تابع أو أعد التخطيط أو ألغِ البحث.",
   turnObservationStale: "سُجلت الملاحظة. الخطة المعتمدة قديمة؛ تابع أو أعد التخطيط أو ألغِ البحث.",
   turnNewPlan: "خطة جديدة جاهزة للمراجعة.",

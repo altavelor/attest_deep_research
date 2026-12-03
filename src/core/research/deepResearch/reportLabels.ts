@@ -29,7 +29,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   shortenedStoredFindings: "Findings of {branches} were shortened when they were stored.",
   turnCancelled: "Research cancelled.",
   turnPlanUpdated: "Plan updated to revision {revision}.",
-  turnPlanRegenerated: "Plan regenerated (generation {used} of {max}).",
+  turnPlanRegenerated: "Plan regenerated (revision {revision}).",
   turnPlanStale: "The approved plan is old; continue anyway, replan or cancel the research.",
   turnObservationStale:
     "Observation recorded. The approved plan is old; continue anyway, replan or cancel the research.",

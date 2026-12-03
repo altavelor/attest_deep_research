@@ -1,4 +1,4 @@
-import { DEEP_RESEARCH_SCHEMA, MAX_PLAN_GENERATIONS, MAX_RESEARCH_TEXT_CHARS } from "./limits";
+import { DEEP_RESEARCH_SCHEMA, MAX_RESEARCH_TEXT_CHARS, STORED_GENERATIONS_CAP } from "./limits";
 import { boundedReason } from "./rejection";
 import { applyPlanEdit, parsePlanEdit } from "./planEdit";
 import { initialPlanReview } from "./planReview";
@@ -82,11 +82,6 @@ export function endResearch(
   };
 }
 
-/** Tells whether one more plan generation is allowed. */
-export function canRegenerate(plan: ResearchPlan): boolean {
-  return plan.generationsUsed < MAX_PLAN_GENERATIONS;
-}
-
 /** Checks that a decision answers the pending decision of this exact state revision. */
 export function decisionMismatch(state: ResearchState, decision: ResearchDecision): string | null {
   const pending = state.pending;
@@ -103,8 +98,8 @@ export function decisionMismatch(state: ResearchState, decision: ResearchDecisio
 
 /**
  * Applies a plan decision to a research state. Approval sets `approvedAt` and clears the
- * pending decision, an edit creates a new validated plan revision, and a regeneration takes
- * the regenerated plan or, when the generation failed, only consumes one generation.
+ * pending decision, and an edit creates a new validated plan revision. Regeneration increments
+ * the stored counter up to its cap and keeps the previous plan when generation fails.
  */
 export function applyDecision(
   state: ResearchState,
@@ -141,14 +136,7 @@ export function applyDecision(
       state: withPlanForReview(state, edited.plan, context.nextDecisionId, context.now),
     };
   }
-  if (!canRegenerate(plan)) {
-    return {
-      ok: false,
-      code: "research-generation-limit",
-      message: "All plan generations are used; edit the plan manually.",
-    };
-  }
-  const consumed = plan.generationsUsed + 1;
+  const generationsUsed = Math.min(plan.generationsUsed + 1, STORED_GENERATIONS_CAP);
   const next = context.regenerated
     ? { ...context.regenerated, planId: plan.planId, revision: plan.revision + 1 }
     : plan;
@@ -156,7 +144,7 @@ export function applyDecision(
     ok: true,
     state: withPlanForReview(
       state,
-      { ...next, generationsUsed: consumed },
+      { ...next, generationsUsed },
       context.nextDecisionId,
       context.now,
     ),

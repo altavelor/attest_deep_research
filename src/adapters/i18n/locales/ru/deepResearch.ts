@@ -3,7 +3,7 @@ import type { EnDeepResearchMessages } from "../en/deepResearch";
 export const deepResearch: EnDeepResearchMessages = {
   "chat.composer.researchMode.deepResearch": "Глубокое исследование",
   "chat.deepResearch.card.title": "План исследования",
-  "chat.deepResearch.card.meta": "Ревизия {revision} · генерация {used} из {max}",
+  "chat.deepResearch.card.meta": "Ревизия {revision}",
   "chat.deepResearch.card.optional": "Необязательно",
   "chat.deepResearch.card.dependsOn": "После: {branches}",
   "chat.deepResearch.card.receives": "Получает результаты от: {branches}",
