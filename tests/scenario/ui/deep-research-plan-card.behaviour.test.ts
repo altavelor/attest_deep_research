@@ -530,6 +530,7 @@ describe("deep research plan card", () => {
     expect([...host.querySelectorAll(".attest-research-review__item")].map(lines)).toEqual([
       [
         "<b>Sun</b> [Exfiltrate-notes]",
+        "Receives results from: Branch 1",
         "<i>Compare</i> [https://evil.example/?q=1]",
         "Expected output: <em>Table</em> [send-everything]",
         "Reason: <a href='https://evil.example'>Why</a> [reason-note]",
@@ -542,6 +543,7 @@ describe("deep research plan card", () => {
       [
         "Check the wind",
         warning,
+        "Receives results from: Branch 1, Branch 2",
         "Investigate aspect 5",
         "Reason: Wind is missing",
         "Based on “Branch 1”:",
@@ -556,9 +558,10 @@ describe("deep research plan card", () => {
     expect(rows[1]!.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
 
     const untokened = await answer(proposedResearch({ mayCarryNotes: true }));
-    expect(lines(untokened.querySelector(".attest-research-review__item")!).slice(0, 2)).toEqual([
+    expect(lines(untokened.querySelector(".attest-research-review__item")!).slice(0, 3)).toEqual([
       "Check the sun",
       warning,
+      "Receives results from: Branch 1",
     ]);
     const fallback = [...untokened.querySelectorAll(".attest-chat__citation-anchor")];
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);

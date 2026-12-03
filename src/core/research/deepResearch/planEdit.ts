@@ -107,21 +107,23 @@ function existingDependencies(ids: readonly string[], existing: ReadonlySet<stri
 }
 
 /**
- * Builds the branches a user added in an edit: optional, tied to no objective and waiting only for
- * saved branches, with fresh host identifiers and the widest source scope the plan already uses.
+ * Builds added branches: optional, tied to no objective and waiting only for saved branches, with
+ * the widest source scope the plan already uses. Their fresh host identifiers also skip `reserved`.
  */
 export function addedBranches(
   existing: readonly ResearchBranch[],
   additions: readonly PlanBranchAddition[],
+  reserved: readonly string[] = [],
 ): ResearchBranch[] {
   const used = new Set(existing.map((branch) => branch.branchId));
+  const taken = new Set([...used, ...reserved]);
   const scopes = new Set(existing.map((branch) => branch.sourceScope));
   const index = scopes.has("indexAndWeb") || scopes.has("indexOnly");
   const web = scopes.has("indexAndWeb") || scopes.has("webOnly");
   const sourceScope = index && web ? "indexAndWeb" : web ? "webOnly" : "indexOnly";
   let next = existing.length + 1;
   return additions.map((addition) => {
-    while (used.has(`branch-${next}`)) next += 1;
+    while (taken.has(`branch-${next}`)) next += 1;
     const branchId = `branch-${next}`;
     next += 1;
     return withHandoff(

@@ -228,6 +228,26 @@ describe("research plan proposal", () => {
       "Read the log",
       "Hidden tag",
     ]);
+
+    const budget = found.budget!;
+    const replanned: ResearchState = {
+      ...found,
+      budget: {
+        ...budget,
+        consumed: { ...budget.consumed, branchAttempts: 5 },
+        attemptsByBranch: { ...budget.attemptsByBranch, "branch-4": 2, "branch-6": 1 },
+      },
+    };
+    const paused: ResearchState = {
+      ...replanned,
+      pending: { decisionId: "decision-2", kind: "plan-review", artifactRevision: 1 },
+      review: { ...reviewed(0, 1), proposal: proposalOf(replanned, { add: [step(), step()] }) },
+    };
+    const stored = validateResearchSection({ schema: 1, active: paused, history: [] });
+
+    expect(
+      stored.ok && stored.value.active!.review!.proposal!.add.map((entry) => entry.branch.branchId),
+    ).toEqual(["branch-5", "branch-7"]);
   });
 
   it("drops each added step that lacks a part or a quote of a completed branch, and only it", () => {

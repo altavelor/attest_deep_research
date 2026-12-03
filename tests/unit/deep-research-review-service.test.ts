@@ -123,9 +123,14 @@ describe("research plan review request", () => {
 
     expect(await review(silent, () => false).propose(state(REVIEW_QUOTE))).toEqual(empty);
     expect(silent.reviews).toHaveLength(0);
-    const broken = new ReviewModel([], () => {
-      throw new Error("Server busy.");
-    });
-    expect(await review(broken).propose(state(REVIEW_QUOTE))).toEqual(empty);
+    for (const failure of [
+      new Error("Server busy."),
+      new DOMException("Socket closed.", "AbortError"),
+    ]) {
+      const broken = new ReviewModel([], () => {
+        throw failure;
+      });
+      expect(await review(broken).propose(state(REVIEW_QUOTE)), failure.name).toEqual(empty);
+    }
   });
 });

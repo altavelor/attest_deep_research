@@ -10,7 +10,7 @@ import {
 import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
 import { cancelAction, renderActions } from "./researchCardActions";
-import { branchTitles, renderHandoffWarning } from "./researchPlanView";
+import { branchTitles, handoffNote, renderHandoffWarning } from "./researchPlanView";
 
 /**
  * Renders the pending proposal of a plan review, each added step and cancellation with a checkbox and
@@ -116,6 +116,8 @@ function renderStep(
 ): void {
   const { branch, evidence } = step;
   if (step.mayCarryNotes || sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
+  const receives = handoffNote(plan, branch, t);
+  if (receives) renderNote(itemEl, receives);
   itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
   if (branch.expectedOutput) {
     renderNote(

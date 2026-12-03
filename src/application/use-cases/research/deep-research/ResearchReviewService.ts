@@ -15,7 +15,6 @@ import {
   type ResearchBranch,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { isAbort } from "./strategyHelpers";
 
 export interface ResearchReviewOptions {
   chatModel: ChatModelProvider;
@@ -53,7 +52,10 @@ const REVIEW_PROMPT = [
 export class ResearchReviewService {
   constructor(private readonly options: ResearchReviewOptions) {}
 
-  /** Returns the proposal, empty without a model round or a readable reply; an abort rethrows. */
+  /**
+   * Returns the proposal, empty without a model round or a readable reply. Only an aborted signal
+   * rethrows; any other failed call is an empty proposal.
+   */
   async propose(state: ResearchState): Promise<PlanProposal> {
     if (!this.options.spendRound()) return { add: [], cancel: [] };
     const claimed = claimedBranches(state);
@@ -96,9 +98,8 @@ export class ResearchReviewService {
       })) {
         reply += chunk.content;
       }
-    } catch (error) {
+    } catch {
       options.signal?.throwIfAborted();
-      if (isAbort(error)) throw error;
       return "";
     }
     options.signal?.throwIfAborted();

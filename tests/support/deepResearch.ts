@@ -305,6 +305,7 @@ export class PlanAndReportModel implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
   onReport: () => void = () => undefined;
   cutReport = false;
+  plan = planReply(3);
 
   async listModels(): Promise<string[]> {
     return ["model"];
@@ -318,7 +319,7 @@ export class PlanAndReportModel implements ChatModelProvider {
       return;
     }
     if (String(request.messages[0]?.content).startsWith("You plan")) {
-      yield { content: planReply(3), isComplete: true };
+      yield { content: this.plan, isComplete: true };
       return;
     }
     this.onReport();
