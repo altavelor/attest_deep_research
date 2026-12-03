@@ -302,6 +302,9 @@ describe("deep research untrusted plan input", () => {
     );
     expect(planGenerationPrompt(3)).toContain('"buildsOn": number[]');
     expect(planGenerationPrompt(3)).not.toContain("dependsOn");
+    expect(planGenerationPrompt(3)).toMatch(
+      /refer to another branch by its title.*never by its number or position/iu,
+    );
   });
 
   it("rejects a generated plan above the preset branch count", () => {

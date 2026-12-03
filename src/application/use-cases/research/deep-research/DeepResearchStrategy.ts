@@ -212,6 +212,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       regenerated = await this.planService(ctx, scope, generationsUsed, active.brief).generate(
         active.question,
         payload.instruction,
+        payload.instruction ? active.plan! : undefined,
       );
     } catch (error) {
       if (!isAbort(error)) await port.commit(consumed.state, active.revision);

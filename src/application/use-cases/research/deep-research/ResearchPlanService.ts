@@ -3,10 +3,12 @@ import type { ResearchChatHistoryMessage } from "@core/research";
 import {
   boundedReason,
   briefText,
+  escapePromptText,
   maxGeneratedBranches,
   deepResearchRejected,
   parsePlanDraft,
   planGenerationPrompt,
+  planRevisionRequest,
   type ResearchBrief,
   type ResearchPlan,
   type ResearchPreset,
@@ -33,13 +35,22 @@ export interface ResearchPlanServiceOptions {
 export class ResearchPlanService {
   constructor(private readonly options: ResearchPlanServiceOptions) {}
 
-  async generate(question: string, instruction: string | null): Promise<ResearchPlan> {
+  async generate(
+    question: string,
+    instruction: string | null,
+    current?: ResearchPlan,
+  ): Promise<ResearchPlan> {
     const { options } = this;
     const maxBranches = maxGeneratedBranches(options.preset);
     const brief = briefText(options.brief ?? null);
-    const request = [question, brief, instruction ? `Revise the plan: ${instruction}` : ""]
-      .filter((part) => part !== "")
-      .join("\n\n");
+    const questionText = instruction && current ? escapePromptText(question) : question;
+    let revision = "";
+    if (instruction) {
+      revision = current
+        ? planRevisionRequest(current, instruction)
+        : `Revise the plan: ${instruction}`;
+    }
+    const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");
     let reply = "";
     try {
       for await (const chunk of options.chatModel.streamChat({
