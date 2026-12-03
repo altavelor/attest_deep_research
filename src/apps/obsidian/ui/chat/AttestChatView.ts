@@ -144,7 +144,12 @@ interface ResearchTurnMarks {
   sentDecisions: Map<string, SentPlanDecision>;
 }
 
-const researchSubmissionsByManager = new WeakMap<ChatSessionManager, Set<string>>();
+interface ResearchSubmissions {
+  pending: Set<string>;
+  views: Set<AttestChatView>;
+}
+
+const researchSubmissionsByManager = new WeakMap<ChatSessionManager, ResearchSubmissions>();
 
 export class AttestChatView extends ItemView {
   private readonly services: AttestChatViewServices;
@@ -165,7 +170,7 @@ export class AttestChatView extends ItemView {
   private selectedSessionId: string | null = null;
   private toolbarEl: HTMLElement | null = null;
   private readonly researchTurnMarks = new Map<string, ResearchTurnMarks>();
-  private readonly researchSubmissions: Set<string>;
+  private readonly researchSubmissions: ResearchSubmissions;
   private readonly researchRegenerate: ResearchRegenerateController;
   private readonly researchReviewExclusions = new Map<string, Set<string>>();
   private readonly researchPlanViews = new Map<string, Map<string, PlanViewState>>();
@@ -187,7 +192,10 @@ export class AttestChatView extends ItemView {
   constructor(leaf: WorkspaceLeaf, services: AttestChatViewServices) {
     super(leaf);
     this.services = services;
-    this.researchSubmissions = researchSubmissionsByManager.get(services.sessions) ?? new Set();
+    this.researchSubmissions = researchSubmissionsByManager.get(services.sessions) ?? {
+      pending: new Set(),
+      views: new Set(),
+    };
     researchSubmissionsByManager.set(services.sessions, this.researchSubmissions);
     this.citationPopover = new CitationPopoverController({
       hostEl: this.contentEl,
@@ -460,6 +468,7 @@ export class AttestChatView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    this.researchSubmissions.views.add(this);
     this.selectedSessionId = this.sessions.resumableSessionId;
     this.detachSessionView = this.sessions.attachView(() => this.selectedSessionId);
     this.unsubscribeSessions = this.sessions.subscribe((change) => this.onSessionChange(change));
@@ -473,6 +482,7 @@ export class AttestChatView extends ItemView {
    * closing the tab must never cancel a run or drop session state.
    */
   async onClose(): Promise<void> {
+    this.researchSubmissions.views.delete(this);
     this.unsubscribeSessions?.();
     this.unsubscribeSessions = null;
     this.detachSessionView?.();
@@ -1006,7 +1016,7 @@ export class AttestChatView extends ItemView {
   private researchTurnInProgress(sessionId: string): boolean {
     const session = this.sessions.getSession(sessionId);
     return (
-      this.researchSubmissions.has(sessionId) ||
+      this.researchSubmissions.pending.has(sessionId) ||
       this.sessions.isRunStarting(sessionId) ||
       (session !== undefined && isNonTerminalChatSessionStatus(session.status))
     );
@@ -1026,15 +1036,17 @@ export class AttestChatView extends ItemView {
     label: string,
   ): Promise<void> {
     if (!this.isSessionDisplayed(sessionId) || this.researchTurnInProgress(sessionId)) return;
-    this.researchSubmissions.add(sessionId);
+    this.researchSubmissions.pending.add(sessionId);
     try {
       await this.researchController.submitResearchTurn(input, label);
     } catch (error) {
       new Notice(toUserMessage(error));
     } finally {
-      this.researchSubmissions.delete(sessionId);
+      this.researchSubmissions.pending.delete(sessionId);
       this.clearIdleResearchTurnMarks(sessionId);
-      if (this.isSessionDisplayed(sessionId) && !this.isRunning) this.renderMessages();
+      for (const view of this.researchSubmissions.views) {
+        if (view.isSessionDisplayed(sessionId) && !view.isRunning) view.renderMessages();
+      }
     }
   }
 

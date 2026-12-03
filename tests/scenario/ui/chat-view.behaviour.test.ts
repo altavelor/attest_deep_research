@@ -1106,7 +1106,10 @@ describe("chat view plan regeneration", () => {
     await plan.leaf.detach();
   });
 
-  it("refuses a second view while the same chat saves a regeneration", async () => {
+  it.each([
+    { startup: "successful", refused: false },
+    { startup: "refused", refused: true },
+  ])("guards both views through a $startup regeneration startup", async ({ refused }) => {
     const runs = gatedResearch();
     const first = await openPendingPlan({ createResearchService: runs.service });
     const second = await openView({ sessions: first.manager });
@@ -1136,6 +1139,7 @@ describe("chat view plan regeneration", () => {
       if (input.chat?.lastRun?.status === "running" && !runSavePaused) {
         runSavePaused = true;
         await runGate;
+        if (refused) throw new Error("Run startup save failed");
       } else if (!modelSavePaused) {
         modelSavePaused = true;
         await modelGate;
@@ -1167,11 +1171,19 @@ describe("chat view plan regeneration", () => {
     } finally {
       releaseModel();
       releaseRun();
-      await eventually(() => expect(runs.requests).toHaveLength(1));
-      runs.end(0);
-      await eventually(() => expect(regenerateInSecondView().disabled).toBe(false));
-      await first.leaf.detach();
-      await second.leaf.detach();
+      try {
+        if (refused) {
+          await eventually(() => expect(first.regenerate().disabled).toBe(false));
+          expect(runs.requests).toHaveLength(0);
+        } else {
+          await eventually(() => expect(runs.requests).toHaveLength(1));
+          runs.end(0);
+        }
+        await eventually(() => expect(regenerateInSecondView().disabled).toBe(false));
+      } finally {
+        await first.leaf.detach();
+        await second.leaf.detach();
+      }
     }
 
     expect(start).toHaveBeenCalledTimes(1);
