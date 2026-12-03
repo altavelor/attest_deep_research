@@ -1,0 +1,32 @@
+import { orderByStage, planStages } from "@core/research/deepResearch";
+
+describe("research plan stages", () => {
+  it("groups by level and lists enabled predecessors once in original plan order", () => {
+    const nodes = [
+      { branchId: "final", dependsOn: ["compare", "notes"], enabled: true },
+      { branchId: "notes", dependsOn: [], enabled: true },
+      { branchId: "check", dependsOn: ["sources"], enabled: true },
+      { branchId: "context", dependsOn: [], enabled: true },
+      { branchId: "compare", dependsOn: ["sources", "notes"], enabled: true },
+      { branchId: "sources", dependsOn: [], enabled: true },
+      { branchId: "disabled", dependsOn: ["context"], enabled: false },
+    ];
+
+    expect(planStages(nodes)).toEqual([
+      { level: 0, nodes: [nodes[1], nodes[3], nodes[5]], after: [] },
+      { level: 1, nodes: [nodes[2], nodes[4], nodes[6]], after: ["notes", "sources"] },
+      { level: 2, nodes: [nodes[0]], after: ["notes", "compare"] },
+    ]);
+  });
+
+  it("sorts by level without changing node order within either stage or mutating the input", () => {
+    const nodes = Object.freeze([
+      { branchId: "d", dependsOn: ["a"] },
+      { branchId: "b", dependsOn: [] },
+      { branchId: "c", dependsOn: ["b"] },
+      { branchId: "a", dependsOn: [] },
+    ]);
+
+    expect(orderByStage(nodes)).toEqual([nodes[1], nodes[3], nodes[0], nodes[2]]);
+  });
+});

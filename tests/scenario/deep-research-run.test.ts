@@ -92,7 +92,7 @@ function completeAnswer(events: readonly ResearchStreamEvent[]) {
 }
 
 describe("deep research run", () => {
-  it("runs three approved branches one after another and ends in a cited report", async () => {
+  it("runs approved branches in stage order and ends in a cited report", async () => {
     const run = harness();
     const drafted = JSON.parse(run.model.plan) as { branches: { buildsOn?: number[] }[] };
     drafted.branches[1]!.buildsOn = [1];
@@ -110,12 +110,12 @@ describe("deep research run", () => {
     const statuses = events.flatMap((event) => (event.type === "status" ? [event.message] : []));
     expect(statuses).toEqual([
       "Researching: Background",
-      "Researching: Details",
       "Researching: Context",
+      "Researching: Details",
       "Testing hypotheses…",
       "Writing the research report…",
     ]);
-    expect(run.rounds.tasks[1]).toContain(
+    expect(run.rounds.tasks[2]).toContain(
       '<earlier branch="Background ">\n(unverified excerpt of its findings)\n' +
         "> The moon pulls the oceans and causes tides {{prior 1}}.",
     );
@@ -128,7 +128,7 @@ describe("deep research run", () => {
     const final = port.commits.at(-1)!;
     expect(final.report).toMatchObject({
       quality: "complete",
-      completedBranches: ["branch-1", "branch-2", "branch-3"],
+      completedBranches: ["branch-1", "branch-3", "branch-2"],
       scale: { objectives: final.plan!.objectives.length },
       stats: {
         sourcesFound: 3,

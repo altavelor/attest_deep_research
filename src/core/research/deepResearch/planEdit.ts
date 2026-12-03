@@ -1,4 +1,5 @@
 import { MAX_PLAN_LIST_ITEMS, MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS } from "./limits";
+import { orderByStage } from "./planStages";
 import { isResearchId, validatePlan } from "./planValidation";
 import type {
   PlanBranchAddition,
@@ -13,8 +14,8 @@ export type PlanEditResult =
 
 /**
  * Applies a manual edit to a plan, producing a new validated revision without a model call. Branch
- * changes, removals, additions and the new order are applied in that order; dependencies on removed
- * or disabled branches are dropped and the objectives left uncovered become known omissions.
+ * changes, removals, additions and the requested order are applied before sorting by stage.
+ * Dependencies on removed or disabled branches are dropped and uncovered objectives become omissions.
  */
 export function applyPlanEdit(plan: ResearchPlan, edit: PlanEdit): PlanEditResult {
   const known = new Set(plan.branches.map((branch) => branch.branchId));
@@ -37,7 +38,9 @@ export function applyPlanEdit(plan: ResearchPlan, edit: PlanEdit): PlanEditResul
     knownOmissions: omissionsAfterEdit(plan, branches, edit.knownOmissions ?? plan.knownOmissions),
   };
   const problem = validatePlan(next);
-  return problem ? invalid(problem) : { ok: true, plan: next };
+  return problem
+    ? invalid(problem)
+    : { ok: true, plan: { ...next, branches: orderByStage(branches) } };
 }
 
 /** Reads the untrusted edit of an edit decision, or returns null when it is malformed. */

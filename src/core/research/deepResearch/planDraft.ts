@@ -1,5 +1,6 @@
 import { RESEARCH_LANGUAGE_RULE } from "./researchLanguage";
 import { MAX_PLAN_LIST_ITEMS, MAX_RESEARCH_BRANCHES, presetLimits } from "./limits";
+import { orderByStage } from "./planStages";
 import { maxGeneratedBranches, validatePlan } from "./planValidation";
 import type {
   ResearchBranch,
@@ -89,7 +90,9 @@ export function parsePlanDraft(
     return { ok: false, message: `A generated plan has at most ${generated} branches.` };
   }
   const problem = validatePlan(plan);
-  return problem ? { ok: false, message: problem } : { ok: true, value: plan };
+  return problem
+    ? { ok: false, message: problem }
+    : { ok: true, value: { ...plan, branches: orderByStage(branches) } };
 }
 
 /** Reads the outermost JSON object of a model reply, or returns null when it holds none. */
