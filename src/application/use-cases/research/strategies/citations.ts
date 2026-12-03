@@ -2,7 +2,7 @@ import { AnswerWebReference, WEB_REFERENCE_ID_PREFIX } from "@core/answer";
 import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
 import {
-  CITATION_TOKEN_SOURCE,
+  MARKDOWN_CITATION_TOKEN_SOURCE,
   isCitationHandle,
   isMarkdownCodeIndex,
   isPriorMarker,
@@ -278,12 +278,12 @@ function collapseAdjacentTokens(
   const countsByLabel = new Map<string, number>();
   return {
     text: text.replace(
-      new RegExp(`(${CITATION_TOKEN_SOURCE})(?:[ \\t]*\\1)+`, "g"),
+      new RegExp(`(${MARKDOWN_CITATION_TOKEN_SOURCE})(?:[ \\t]*\\1)+`, "g"),
       (whole, first: string, _label: string, start: number) => {
         if (isMarkdownCodeIndex(start, codeRanges) || protectedStarts.has(start)) return whole;
         const collapsedCount = Math.max(
           0,
-          (whole.match(new RegExp(CITATION_TOKEN_SOURCE, "g")) ?? []).length - 1,
+          (whole.match(new RegExp(MARKDOWN_CITATION_TOKEN_SOURCE, "g")) ?? []).length - 1,
         );
         occurrences += collapsedCount;
         const label = first.slice(1, -1);

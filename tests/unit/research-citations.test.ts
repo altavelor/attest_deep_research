@@ -43,6 +43,11 @@ describe("removeUnknownCitationTokens", () => {
     expect(removeUnknownCitationTokens(text, new Set())).toBe(
       "Unknown . [documentation](https://example.com) ![illustration](image.png) [reference][target].\n\n[target]: https://example.com",
     );
+    const joined = "fake0000\u2060id99";
+    expect(removeUnknownCitationTokens(`Unknown [${joined}].`, new Set())).toBe("Unknown .");
+    const counted = normalizeCitationTokens(`Unknown [${joined}] [${joined}].`, new Map());
+    expect([...counted.ids]).toEqual([joined]);
+    expect(counted.collapsedOccurrences).toBe(1);
   });
 
   it("preserves citation-shaped text inside inline and fenced code", () => {
