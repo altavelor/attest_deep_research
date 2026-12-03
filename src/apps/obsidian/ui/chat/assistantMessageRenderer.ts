@@ -19,6 +19,7 @@ import {
 } from "./workflowRenderer";
 import { disposeAnswerArtifacts, renderAnswerArtifacts } from "./artifacts";
 import { renderResearchCard } from "./deep-research/researchPlanCard";
+import { disposePlanTaskObservers } from "./deep-research/researchPlanTask";
 import { renderClarificationCard } from "./clarificationCard";
 
 const renderVersionsByAnswer = new WeakMap<HTMLElement, RenderVersionTracker>();
@@ -70,6 +71,7 @@ export function patchAssistantMessageContent(
     renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
   }
   disposeAnswerArtifacts(answerEl);
+  disposePlanTaskObservers(answerEl);
   answerEl.empty();
   renderAssistantAnswer(answerEl, message, options, hasWorkflow);
   return true;

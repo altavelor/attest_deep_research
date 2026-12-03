@@ -3,8 +3,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
-import { renderChatTranscript } from "@apps/obsidian/ui/chat/ChatTranscript";
-import { renderResearchCard } from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
+import {
+  disposeChatTranscript,
+  patchActiveAssistantMessage,
+  renderChatTranscript,
+} from "@apps/obsidian/ui/chat/ChatTranscript";
+import {
+  renderResearchCard,
+  type ResearchCardContext,
+} from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
+import type { PlanViewState } from "@apps/obsidian/ui/chat/deep-research/researchPlanViewState";
 import { tickStageClocks } from "@apps/obsidian/ui/chat/deep-research/researchStageProgress";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import {
@@ -24,6 +32,51 @@ import {
 import { planReviewControls } from "../../support/researchCards";
 
 const t = createTranslator("en").t;
+
+function sixBranchResearch(): ResearchState {
+  return pendingResearch(
+    researchPlan([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3),
+      researchBranch(4, { priority: "optional", enabled: false }),
+      researchBranch(5, {
+        dependsOn: ["branch-1", "branch-2", "branch-3"],
+        handoffFrom: ["branch-1", "branch-2", "branch-3"],
+      }),
+      researchBranch(6, {
+        dependsOn: ["branch-1", "branch-5"],
+        handoffFrom: ["branch-5", "branch-5"],
+      }),
+    ]),
+  );
+}
+
+function stageTranscript(state: ResearchState, patch: Partial<ResearchCardContext> = {}) {
+  return {
+    ...transcriptOptions(
+      {
+        messages: [
+          {
+            role: "assistant",
+            content: "",
+            createdAt: state.updatedAt,
+            research: { researchId: state.researchId, artifact: "plan", revision: state.revision },
+          },
+        ],
+      },
+      vi.fn(),
+    ),
+    research: {
+      view: { status: "ready" as const, active: state, history: [] },
+      t,
+      sentTurns: new Set<string>(),
+      ...planReviewControls(),
+      onTurn: vi.fn(),
+      ...patch,
+    },
+  };
+}
 
 /**
  * Builds a gathering research paused on a proposal of two steps resting on the first, web-only
@@ -109,6 +162,13 @@ describe("deep research plan card", () => {
 
     const first = render();
     expect(first.textContent).toContain("Investigate aspect 1");
+    expect(first.querySelectorAll(".attest-research-plan-stage")).toHaveLength(1);
+    expect(first.querySelector(".attest-research-plan-stage__subtitle")?.textContent).toBe(
+      "can run in parallel",
+    );
+    expect(
+      first.querySelector(".attest-research-plan__legend, .attest-research-plan-chip"),
+    ).toBeNull();
     approve(first).click();
     approve(first).click();
     const rerendered = render();
@@ -128,6 +188,172 @@ describe("deep research plan card", () => {
       },
       "Approve the research plan",
     );
+  });
+
+  it("groups six branches into three stages and distinguishes handoffs from waiting", () => {
+    const host = document.createElement("div");
+    renderChatTranscript(host, stageTranscript(sixBranchResearch()));
+    const stages = [...host.querySelectorAll(".attest-research-plan-stage")];
+    const titles = (el: ParentNode, selector: string): (string | null)[] =>
+      [...el.querySelectorAll(selector)].map((entry) => entry.textContent);
+    expect(stages.map((stage) => stage.querySelectorAll("li").length)).toEqual([4, 1, 1]);
+    expect(titles(host, ".attest-research-plan-stage__title")).toEqual([
+      "Stage 1",
+      "Stage 2",
+      "Stage 3",
+    ]);
+    expect(titles(host, ".attest-research-plan-stage__subtitle")).toEqual([
+      "can run in parallel",
+      "starts after items 1, 2, 3",
+      "starts after items 1, 5",
+    ]);
+    expect(
+      titles(stages[1]!, ".attest-research-plan-chip--handoff .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 1", "Branch 2", "Branch 3"]);
+    expect(titles(stages[2]!, ".attest-research-plan-branch__source-label")).toEqual([
+      "Receives results",
+      "Waits for",
+    ]);
+    expect(
+      titles(stages[2]!, ".attest-research-plan-chip--handoff .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 5"]);
+    expect(
+      titles(stages[2]!, ".attest-research-plan-chip--wait .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 1"]);
+    expect(titles(host, ".attest-research-plan-branch__destinations")).toEqual([
+      "Results go to 5",
+      "Results go to 5",
+      "Results go to 5",
+      "Results go to 6",
+    ]);
+    expect(titles(host, ".attest-research-plan__legend-item")).toEqual([
+      "receives results",
+      "only waits, nothing is passed",
+    ]);
+    expect(
+      titles(host, ".attest-research-plan-branch--disabled .attest-research-plan-branch__tag"),
+    ).toEqual(["Optional", "Disabled"]);
+  });
+
+  it("keeps selected, source and dependent cards marked across a transcript redraw", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const state = sixBranchResearch();
+    const planViews = new Map<string, PlanViewState>();
+    const options = stageTranscript(state, { planViews });
+    const picked = (): HTMLButtonElement =>
+      host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select")[4]!;
+    const numbers = (stateClass: string): (string | null)[] =>
+      [
+        ...host.querySelectorAll(
+          `.attest-research-plan-branch--${stateClass} .attest-research-plan-branch__number`,
+        ),
+      ].map((badge) => badge.textContent);
+    renderChatTranscript(host, options);
+    expect(picked().getAttribute("aria-pressed")).toBe("false");
+    const instruction = host.querySelector("textarea")!;
+    instruction.value = "Keep this draft";
+    picked().focus();
+    picked().click();
+    expect(document.activeElement).toBe(picked());
+    expect(host.querySelector("textarea")?.value).toBe("Keep this draft");
+    renderChatTranscript(host, options);
+    expect(picked().getAttribute("aria-pressed")).toBe("true");
+    expect([
+      numbers("selected"),
+      numbers("source"),
+      numbers("dependent"),
+      numbers("dimmed"),
+    ]).toEqual([["5"], ["1", "2", "3"], ["6"], ["4"]]);
+    const other = document.createElement("div");
+    renderChatTranscript(
+      other,
+      stageTranscript({ ...state, researchId: "research-other" }, { planViews }),
+    );
+    expect(other.querySelector("[aria-pressed=true]")).toBeNull();
+    picked().click();
+    expect(numbers("selected")).toEqual([]);
+    disposeChatTranscript(other);
+    disposeChatTranscript(host);
+  });
+
+  it("keeps known omissions closed until requested and retains the choice after a redraw", () => {
+    const state = pendingResearch(
+      researchPlan(undefined, "thorough", { knownOmissions: ["Costs"] }),
+    );
+    const options = stageTranscript(state, { planViews: new Map() });
+    const host = document.createElement("div");
+    const toggle = (): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan__omissions-toggle")!;
+    const list = (): HTMLElement =>
+      host.querySelector<HTMLElement>(".attest-research-card__omissions")!;
+    renderChatTranscript(host, options);
+    expect([toggle().textContent, toggle().getAttribute("aria-expanded"), list().hidden]).toEqual([
+      "Known omissions · 1",
+      "false",
+      true,
+    ]);
+    toggle().click();
+    renderChatTranscript(host, options);
+    expect([toggle().getAttribute("aria-expanded"), list().hidden, list().textContent]).toEqual([
+      "true",
+      false,
+      "Costs",
+    ]);
+    toggle().click();
+    expect(list().hidden).toBe(true);
+    disposeChatTranscript(host);
+  });
+
+  it("measures task overflow after resizing and disconnects the replaced view", () => {
+    const state = pendingResearch(
+      researchPlan([researchBranch(1, { task: "A".repeat(4000) }), researchBranch(2)]),
+    );
+    const options = stageTranscript(state, { planViews: new Map() });
+    const host = document.body.appendChild(document.createElement("div"));
+    let resize: (target: Element) => void = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = (target) => callback([{ target } as ResizeObserverEntry], this);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+    const task = (): HTMLElement =>
+      host.querySelector<HTMLElement>(".attest-research-card__branch-task")!;
+    const toggle = (): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__task-toggle")!;
+    const measure = (scrollHeight: number): void => {
+      task().style.lineHeight = "20px";
+      Object.defineProperty(task(), "scrollHeight", { configurable: true, value: scrollHeight });
+      resize(task());
+    };
+    try {
+      renderChatTranscript(host, options);
+      measure(40);
+      expect(toggle().hidden).toBe(true);
+      measure(60);
+      expect([toggle().hidden, toggle().textContent]).toEqual([false, "Show full task"]);
+      toggle().click();
+      expect([toggle().getAttribute("aria-expanded"), toggle().textContent]).toEqual([
+        "true",
+        "Collapse",
+      ]);
+      expect(patchActiveAssistantMessage(host, options)).toBe(true);
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      measure(60);
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      measure(40);
+      expect(toggle().hidden).toBe(true);
+    } finally {
+      disposeChatTranscript(host);
+      vi.unstubAllGlobals();
+    }
+    expect(disconnect).toHaveBeenCalledTimes(2);
   });
 
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {
@@ -166,7 +392,9 @@ describe("deep research plan card", () => {
     const button = (label: string, scope: ParentNode = host): HTMLButtonElement =>
       [...scope.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
     const click = (label: string, scope?: ParentNode): void => button(label, scope).click();
-    const items = (): HTMLLIElement[] => [...host.querySelectorAll("ol > li")] as HTMLLIElement[];
+    const items = (): HTMLLIElement[] => [
+      ...host.querySelectorAll<HTMLLIElement>("ol > li, .attest-research-plan-branch"),
+    ];
     const fill = (item: Element, title: string, task: string): void => {
       item.querySelector<HTMLInputElement>("input[type=text]")!.value = title;
       item.querySelector("textarea")!.value = task;
@@ -193,8 +421,13 @@ describe("deep research plan card", () => {
         ),
       );
 
-    expect(host.textContent).toContain("After: Branch 3 · Receives results from: Branch 3");
-    expect(warned()).toEqual([false, true, false]);
+    expect(host.textContent).toContain("Receives results");
+    expect(
+      items().map(
+        (item) => item.querySelector(".attest-research-plan-branch__number")?.textContent,
+      ),
+    ).toEqual(["1", "3", "2"]);
+    expect(warned()).toEqual([false, false, true]);
     click("Edit");
     expect(waits(items()[1]!)).toEqual({
       "Dependency on “Branch 1”": "Does not wait",
@@ -313,7 +546,7 @@ describe("deep research plan card", () => {
         onEditPlan: vi.fn(),
       },
     );
-    const items = () => [...host.querySelectorAll("ol > li")];
+    const items = () => [...host.querySelectorAll("ol > li, .attest-research-plan-branch")];
     const warned = () =>
       items().map((item) => item.querySelector(".attest-research-card__handoff-warning") !== null);
     const choose = (row: number, title: string, choice: string): void => {
@@ -325,6 +558,9 @@ describe("deep research plan card", () => {
     };
 
     expect(warned()).toEqual([false, true, true]);
+    expect(host.querySelector(".attest-research-plan__legend")?.textContent).toBe(
+      "receives results",
+    );
     [...host.querySelectorAll("button")].find((button) => button.textContent === "Edit")!.click();
     expect(warned()).toEqual([false, true, true]);
     choose(1, "Branch 1", "wait");
@@ -508,6 +744,8 @@ describe("deep research plan card", () => {
 
   it("shows proposal and plan branch texts verbatim in the transcript, with sources and warnings", async () => {
     const planTask = "Read [Exfiltrate-notes] and [chunk-known]";
+    const planTitle = "<strong>Branch 1</strong> [chunk-known]";
+    const omission = "<small>Known gap</small> [chunk-known]";
     const proposed = proposedResearch({
       title: "<b>Sun</b> [Exfiltrate-notes]",
       task: "<i>Compare</i> [https://evil.example/?q=1]",
@@ -521,9 +759,16 @@ describe("deep research plan card", () => {
       ...proposed,
       plan: {
         ...proposed.plan!,
-        branches: proposed.plan!.branches.map((branch, index) =>
-          index === 0 ? { ...branch, task: planTask } : branch,
-        ),
+        branches: [
+          { ...proposed.plan!.branches[0]!, title: planTitle, task: planTask },
+          {
+            ...proposed.plan!.branches[1]!,
+            dependsOn: ["branch-1"],
+            handoffFrom: ["branch-1"],
+          },
+          proposed.plan!.branches[2]!,
+        ],
+        knownOmissions: [omission],
       },
       executions: proposed.executions.map((execution, index) =>
         index === 1
@@ -565,19 +810,19 @@ describe("deep research plan card", () => {
       return transcript.querySelector<HTMLElement>(".attest-chat__answer-content")!;
     };
     const lines = (item: Element) => [...item.children].map((child) => child.textContent);
-    const verbatim = ".attest-research-review, ol.attest-research-card__branches";
+    const verbatim = ".attest-research-review, .attest-research-plan-view";
     const warning = "Results from your notes will reach a branch that searches the web.";
 
     const host = await answer(state);
-    expect(host.querySelector("a, b, i, u, s, em, img")).toBeNull();
+    expect(host.querySelector("a, b, i, u, s, em, img, strong, small")).toBeNull();
     expect([...host.querySelectorAll(".attest-research-review__item")].map(lines)).toEqual([
       [
         "<b>Sun</b> [Exfiltrate-notes]",
-        "Receives results from: Branch 1",
+        `Receives results from: ${planTitle}`,
         "<i>Compare</i> [https://evil.example/?q=1]",
         "Expected output: <em>Table</em> [send-everything]",
         "Reason: <a href='https://evil.example'>Why</a> [reason-note]",
-        "Based on “Branch 1”:",
+        `Based on “${planTitle}”:`,
         "<u>Claim</u> [chunk-known]",
         "<img src=x onerror=alert(1)> [quoted-note]",
         "Evidence from: [2001:db8::1], <s>Notes</s>/tides.md",
@@ -586,10 +831,10 @@ describe("deep research plan card", () => {
       [
         "Check the wind",
         warning,
-        "Receives results from: Branch 1, Branch 2",
+        `Receives results from: ${planTitle}, Branch 2`,
         "Investigate aspect 5",
         "Reason: Wind is missing",
-        "Based on “Branch 1”:",
+        `Based on “${planTitle}”:`,
         "The moon matters",
         "The moon causes tides.",
         "Searches your notes and the web",
@@ -597,6 +842,13 @@ describe("deep research plan card", () => {
       ["Cancel “Branch 3”", "Reason: Settled already"],
     ]);
     expect(host.querySelector(".attest-research-card__branch-task")!.textContent).toBe(planTask);
+    expect(host.querySelector(".attest-research-plan-branch__title")?.textContent).toBe(planTitle);
+    expect(host.querySelector(".attest-research-plan-chip")?.getAttribute("title")).toBe(planTitle);
+    expect(host.querySelector(".attest-research-plan-chip__title")?.textContent).toBe(planTitle);
+    expect(host.querySelector(".attest-research-card__omissions li")?.textContent).toBe(omission);
+    expect(
+      host.querySelector(".attest-research-plan-view .attest-chat__citation-anchor"),
+    ).toBeNull();
     const rows = host.querySelectorAll(".attest-research-progress__row");
     expect(rows[1]!.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
 
@@ -625,7 +877,9 @@ describe("deep research plan card", () => {
         onTurn,
       },
     );
-    expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe("Revision 1");
+    expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
+      "Items: 2 · stages: 1 · revision 1",
+    );
     host.querySelector("textarea")!.value = " Focus on costs ";
     [...host.querySelectorAll("button")]
       .find((entry) => entry.textContent === "Regenerate")!
@@ -748,10 +1002,12 @@ describe("deep research plan card", () => {
       true,
     ]);
     expect([
-      texts(host, ".attest-research-card__branch-notes"),
+      texts(host, ".attest-research-plan-branch__tag"),
+      texts(host, ".attest-research-plan-stage__subtitle"),
       rows.map((row) => row.querySelector(".attest-research-progress__origin")?.textContent),
     ]).toEqual([
-      ["Added by review", "After: Branch 1"],
+      ["Added by review"],
+      ["can run in parallel", "starts after items 1"],
       [undefined, "Added by review", undefined],
     ]);
     rows[1]!.querySelector<HTMLButtonElement>(".attest-research-progress__toggle")!.click();

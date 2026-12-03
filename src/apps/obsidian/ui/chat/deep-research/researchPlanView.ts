@@ -1,64 +1,97 @@
 import type { Translate } from "@adapters/i18n";
-import {
-  sendsIndexResultsToWeb,
-  type ResearchBranch,
-  type ResearchPlan,
-} from "@core/research/deepResearch";
+import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
+import type { ResearchCardContext } from "./researchCardContext";
+import { renderPlanStages } from "./researchPlanStagesView";
+import { planViewState, type PlanViewState } from "./researchPlanViewState";
+
+export { renderHandoffWarning } from "./researchPlanHandoffWarning";
 
 export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
+let nextOmissionsId = 0;
 
-/** Renders the read-only plan: its header, the ordered branch list and the known omissions. */
-export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
-  renderPlanHeader(cardEl, plan, t);
-  const listEl = cardEl.createEl("ol", { cls: "attest-research-card__branches" });
-  markVerbatim(listEl);
-  for (const branch of plan.branches) {
-    const itemEl = listEl.createEl("li", { cls: branchClass(branch.enabled) });
-    itemEl.createDiv({ cls: "attest-research-card__branch-title", text: branch.title });
-    itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
-    const notes = [
-      branch.priority === "optional" ? t("chat.deepResearch.card.optional") : "",
-      branch.origin === "review" ? t("chat.deepResearch.review.added") : "",
-      dependencyNote(plan, branch, t),
-      handoffNote(plan, branch, t),
-    ].filter((note) => note !== "");
-    if (notes.length > 0) {
-      itemEl.createDiv({ cls: "attest-research-card__branch-notes", text: notes.join(" · ") });
-    }
-    if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
+/** Renders the read-only plan with its stages and known omissions. */
+export function renderPlan(
+  cardEl: HTMLElement,
+  plan: ResearchPlan,
+  context: ResearchCardContext,
+  researchId: string,
+): void {
+  const { t } = context;
+  const viewEl = cardEl.createDiv({ cls: "attest-research-plan-view" });
+  markVerbatim(viewEl);
+  const stages = planStages(plan.branches);
+  const state = planViewState(context.planViews, researchId);
+  if (!plan.branches.some((branch) => branch.branchId === state.selected)) {
+    state.selected = null;
   }
-  if (plan.knownOmissions.length === 0) return;
-  cardEl.createDiv({
+  renderPlanHeader(viewEl, plan, t, stages.length);
+  const updateSelection = renderPlanStages(viewEl, plan, stages, state, t, (branchId) => {
+    state.selected = state.selected === branchId ? null : branchId;
+    updateSelection();
+  });
+  renderOmissions(viewEl, plan.knownOmissions, state, t);
+}
+
+/** Renders the plan title and revision, with the item and stage counts in the read-only view. */
+export function renderPlanHeader(
+  cardEl: HTMLElement,
+  plan: ResearchPlan,
+  t: Translate,
+  stageCount?: number,
+): void {
+  const headerEl =
+    stageCount === undefined ? cardEl : cardEl.createDiv({ cls: "attest-research-plan__header" });
+  headerEl.createEl(stageCount === undefined ? "div" : "h3", {
+    cls: "attest-research-card__title",
+    text: t("chat.deepResearch.card.title"),
+  });
+  headerEl.createDiv({
     cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.omissions"),
-  });
-  const omissionsEl = cardEl.createEl("ul", { cls: "attest-research-card__omissions" });
-  for (const omission of plan.knownOmissions) omissionsEl.createEl("li", { text: omission });
-}
-
-/** Renders the plan title and revision. */
-export function renderPlanHeader(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
-  cardEl.createDiv({ cls: "attest-research-card__title", text: t("chat.deepResearch.card.title") });
-  cardEl.createDiv({
-    cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.meta", { revision: plan.revision }),
+    text:
+      stageCount === undefined
+        ? t("chat.deepResearch.card.meta", { revision: plan.revision })
+        : t("chat.deepResearch.stage.meta", {
+            items: plan.branches.length,
+            stages: stageCount,
+            revision: plan.revision,
+          }),
   });
 }
 
-/** Describes the branches a branch waits for, or returns an empty string when it waits for none. */
-export function dependencyNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
-  if (branch.dependsOn.length === 0) return "";
-  return t("chat.deepResearch.card.dependsOn", {
-    branches: branchTitles(plan, branch.dependsOn),
+function renderOmissions(
+  viewEl: HTMLElement,
+  omissions: readonly string[],
+  state: PlanViewState,
+  t: Translate,
+): void {
+  if (omissions.length === 0) return;
+  const sectionEl = viewEl.createDiv({ cls: "attest-research-plan__omissions" });
+  const id = `attest-plan-omissions-${++nextOmissionsId}`;
+  const button = sectionEl.createEl("button", {
+    cls: "attest-research-plan__omissions-toggle",
+    attr: { type: "button", "aria-controls": id },
   });
-}
-
-/** Warns below a branch that results from notes will reach a branch that searches the web. */
-export function renderHandoffWarning(itemEl: HTMLElement, t: Translate): HTMLElement {
-  return itemEl.createDiv({
-    cls: "attest-research-card__handoff-warning",
-    text: t("chat.deepResearch.card.notesToWeb"),
+  button.createSpan({
+    cls: "attest-research-plan__omissions-chevron",
+    attr: { "aria-hidden": "true" },
+  });
+  button.createSpan({
+    text: t("chat.deepResearch.stage.omissions", { count: omissions.length }),
+  });
+  const list = sectionEl.createEl("ul", {
+    cls: "attest-research-card__omissions",
+    attr: { id },
+  });
+  for (const text of omissions) list.createEl("li", { text, attr: { dir: "auto" } });
+  const update = (): void => {
+    list.hidden = !state.omissionsOpen;
+    button.setAttribute("aria-expanded", String(state.omissionsOpen));
+  };
+  update();
+  button.addEventListener("click", () => {
+    state.omissionsOpen = !state.omissionsOpen;
+    update();
   });
 }
 
