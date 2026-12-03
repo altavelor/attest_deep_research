@@ -3,6 +3,7 @@ import { Menu, setIcon } from "obsidian";
 export interface DropdownItem {
   id: string;
   name: string;
+  description?: string;
 }
 
 export interface MenuDropdownHandle {
@@ -31,7 +32,7 @@ export function createMenuDropdown(
   const wrapEl = parentEl.createSpan({ cls: "attest-chat__dropdown-wrap" });
   const buttonEl = wrapEl.createEl("button", {
     cls: `attest-chat__dropdown ${config.cls}`,
-    attr: { type: "button", "aria-label": config.ariaLabel },
+    attr: { type: "button", "aria-label": config.ariaLabel, "aria-haspopup": "menu" },
   });
   const valueEl = buttonEl.createSpan({ cls: "attest-chat__dropdown-value" });
   const caretEl = buttonEl.createSpan({ cls: "attest-chat__dropdown-caret" });
@@ -53,7 +54,7 @@ export function createMenuDropdown(
       const reason = disabledReasons.get(item.id);
       menu.addItem((entry) => {
         entry
-          .setTitle(reason ? `${item.name} — ${reason}` : item.name)
+          .setTitle(dropdownItemTitle(buttonEl.ownerDocument, item, reason))
           .setChecked(item.id === currentId);
         if (reason) {
           entry.setDisabled(true);
@@ -68,7 +69,7 @@ export function createMenuDropdown(
     }
     const rect = buttonEl.getBoundingClientRect();
     menu.showAtPosition({ x: rect.left, y: rect.bottom });
-    decorateShownMenu(menu, config.menuCls);
+    decorateShownMenu(menu, buttonEl.ownerDocument, config.menuCls);
   });
 
   return {
@@ -90,12 +91,30 @@ export function createMenuDropdown(
   };
 }
 
+/** Builds a text-only menu title with an optional description on its own line. */
+function dropdownItemTitle(
+  ownerDocument: Document,
+  item: DropdownItem,
+  reason: string | undefined,
+): string | DocumentFragment {
+  const name = reason ? `${item.name} — ${reason}` : item.name;
+  if (!item.description) return name;
+  const fragment = ownerDocument.createDocumentFragment();
+  const title = ownerDocument.createElement("span");
+  title.textContent = name;
+  const description = ownerDocument.createElement("span");
+  description.className = "attest-chat__research-menu-description";
+  description.textContent = item.description;
+  fragment.append(title, description);
+  return fragment;
+}
+
 export function showDropdownMenu(buttonEl: HTMLElement, configure: (menu: Menu) => void): void {
   const menu = prepareMenu(new Menu());
   configure(menu);
   const rect = buttonEl.getBoundingClientRect();
   menu.showAtPosition({ x: rect.left, y: rect.bottom });
-  decorateShownMenu(menu);
+  decorateShownMenu(menu, buttonEl.ownerDocument);
 }
 
 /**
@@ -109,10 +128,10 @@ function prepareMenu(menu: Menu, extraCls?: string): Menu {
   return menu;
 }
 
-function decorateShownMenu(menu: Menu, extraCls?: string): void {
+function decorateShownMenu(menu: Menu, ownerDocument: Document, extraCls?: string): void {
   decorateMenuEl(
     (menu as unknown as { dom?: HTMLElement }).dom ??
-      (Array.from(document.querySelectorAll(".menu")).pop() as HTMLElement | undefined),
+      (Array.from(ownerDocument.querySelectorAll(".menu")).pop() as HTMLElement | undefined),
     extraCls,
   );
 }

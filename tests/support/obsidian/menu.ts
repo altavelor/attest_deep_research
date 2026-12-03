@@ -15,9 +15,9 @@ export class MenuItem {
     });
   }
 
-  setTitle(title: string): this {
-    this.title = title;
-    this.itemEl.textContent = title;
+  setTitle(title: string | DocumentFragment): this {
+    this.title = typeof title === "string" ? title : (title.textContent ?? "");
+    this.itemEl.replaceChildren(title);
     return this;
   }
 

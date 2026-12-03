@@ -34,12 +34,9 @@ export function renderActions(
   const key = turnKey(state);
   const buttons: HTMLButtonElement[] = [];
   const send = (action: CardAction): void => {
-    if (context.sentTurns.has(key)) return;
-    context.sentTurns.add(key);
-    for (const button of buttons) button.disabled = true;
-    const input = typeof action.input === "function" ? action.input() : action.input;
-    const label = typeof action.turnLabel === "function" ? action.turnLabel() : action.turnLabel;
-    context.onTurn(input, label);
+    sendCardAction(state, context, action, () => {
+      for (const button of buttons) button.disabled = true;
+    });
   };
   const add = (label: string, primary: boolean, disabled: boolean, onClick: () => void): void => {
     const button = actionsEl.createEl("button", {
@@ -58,6 +55,22 @@ export function renderActions(
     add(preview.label, true, false, () => send(lateAction()));
   }
   return actionsEl;
+}
+
+/** Sends a card action once for its research revision. */
+export function sendCardAction(
+  state: ResearchState,
+  context: ResearchCardContext,
+  action: CardAction,
+  onSent: () => void,
+): void {
+  const key = turnKey(state);
+  if (context.sentTurns.has(key)) return;
+  context.sentTurns.add(key);
+  onSent();
+  const input = typeof action.input === "function" ? action.input() : action.input;
+  const label = typeof action.turnLabel === "function" ? action.turnLabel() : action.turnLabel;
+  context.onTurn(input, label);
 }
 
 /** Identifies the research revision a card action belongs to. */

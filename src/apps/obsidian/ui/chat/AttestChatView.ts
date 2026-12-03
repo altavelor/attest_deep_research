@@ -16,6 +16,7 @@ import {
   planModeOf,
   type ResearchPlanMode,
   type ResearchReport,
+  type ResearchTurnInput,
 } from "@core/research/deepResearch";
 import type {
   ChatRunRequest,
@@ -60,6 +61,8 @@ import {
   IndexSearchResult,
 } from "@apps/obsidian/ui/index/IndexSearchController";
 import { ResearchQuestionController } from "./research/ResearchQuestionController";
+import type { SentPlanDecision } from "./deep-research/researchCardContext";
+import { ResearchRegenerateController } from "./deep-research/researchRegenerateController";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
 import { researchStepText } from "./deep-research/researchActivityText";
@@ -136,6 +139,12 @@ export interface AttestChatViewServices {
   shouldIncludeActiveFileContext(): boolean;
 }
 
+interface ResearchTurnMarks {
+  sentTurns: Set<string>;
+  sentDecisions: Map<string, SentPlanDecision>;
+  submitting: boolean;
+}
+
 export class AttestChatView extends ItemView {
   private readonly services: AttestChatViewServices;
 
@@ -154,7 +163,8 @@ export class AttestChatView extends ItemView {
   private detachSessionView: (() => void) | null = null;
   private selectedSessionId: string | null = null;
   private toolbarEl: HTMLElement | null = null;
-  private readonly sentResearchTurns = new Set<string>();
+  private readonly researchTurnMarks = new Map<string, ResearchTurnMarks>();
+  private readonly researchRegenerate: ResearchRegenerateController;
   private readonly researchReviewExclusions = new Map<string, Set<string>>();
   private readonly researchPlanViews = new Map<string, PlanViewState>();
   private readonly expandedResearchBranches = new Set<string>();
@@ -267,6 +277,18 @@ export class AttestChatView extends ItemView {
           requestRedisplay: () => this.renderMessages(),
         })
       : null;
+    this.researchRegenerate = new ResearchRegenerateController({
+      app: this.app,
+      t: this.t,
+      getDirection: () => this.services.getTranslator().direction,
+      getActiveResearch: () => {
+        const research = researchSectionView(this.displayedSession?.deepResearch);
+        return research.status === "ready" ? research.active : null;
+      },
+      isRunning: () => this.researchTurnInProgress(this.session.sessionId),
+      hasSentTurn: (key) =>
+        this.researchTurnMarks.get(this.session.sessionId)?.sentTurns.has(key) === true,
+    });
     this.researchController = new ResearchQuestionController({
       getSessionId: () => this.session.sessionId,
       isSessionDisplayed: (sessionId) => this.isSessionDisplayed(sessionId),
@@ -357,7 +379,10 @@ export class AttestChatView extends ItemView {
   }
 
   private selectSession(sessionId: string): void {
+    const previous = this.selectedSessionId;
+    if (previous !== sessionId) this.researchRegenerate.close();
     this.selectedSessionId = sessionId;
+    if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
     this.sessions.noteDisplayed(sessionId);
   }
@@ -463,10 +488,13 @@ export class AttestChatView extends ItemView {
     }
     this.citationPopover.close();
     this.diagnosticModal.close();
+    this.researchRegenerate.dispose();
+    this.researchTurnMarks.clear();
     this.savedChatsPopover.close();
     this.subAgents.dispose();
     if (this.transcriptEl) {
       disposeChatTranscript(this.transcriptEl);
+      this.transcriptEl = null;
     }
     this.toolbarEl = null;
     this.contentEl.empty();
@@ -739,8 +767,13 @@ export class AttestChatView extends ItemView {
   }
 
   private transcriptOptions(): ChatTranscriptOptions {
-    if (!this.isRunning) this.sentResearchTurns.clear();
-    const { sessionId } = this.session;
+    const { sessionId, deepResearch } = this.session;
+    this.clearIdleResearchTurnMarks(sessionId);
+    const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
+    const researchTurnInProgress = () => this.researchTurnInProgress(sessionId);
+    const research = researchSectionView(deepResearch);
+    const activeResearch = research.status === "ready" ? research.active : null;
+    this.researchRegenerate.sync(activeResearch);
     return {
       app: this.app,
       markdownContext: this,
@@ -768,20 +801,27 @@ export class AttestChatView extends ItemView {
       onOpenToolOutput: (item) => void this.openToolOutput(item),
       onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
       research: {
-        view: researchSectionView(this.session.deepResearch),
+        view: research,
         t: this.t,
-        sentTurns: this.sentResearchTurns,
+        sentTurns,
+        sentDecisions,
         reviewExclusions: this.researchReviewExclusions,
         planViews: this.researchPlanViews,
         expandedBranches: this.expandedResearchBranches,
         latestRevisions: latestResearchRevisions(this.session.messages),
-        running: this.isRunning,
+        get running() {
+          return researchTurnInProgress();
+        },
         activity: this.session.researchActivity,
         planMode: (researchId) =>
           planModeOf(this.settingsOf(sessionId).researchPlanMode, researchId),
         onPlanMode: (researchId, mode) =>
           void this.updateResearchPlanMode(sessionId, researchId, mode),
-        onTurn: (input, label) => void this.researchController.submitResearchTurn(input, label),
+        onTurn: (input, label) => void this.submitResearchTurn(sessionId, input, label),
+        onRegeneratePlan: (request) => {
+          if (this.isSessionDisplayed(sessionId))
+            this.researchRegenerate.open(request, activeResearch);
+        },
         onEditPlan: (request) => this.sessions.editResearchPlan(this.session.sessionId, request),
         onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
         ...(this.researchExports ? { exports: this.researchExports } : {}),
@@ -947,6 +987,50 @@ export class AttestChatView extends ItemView {
     if (session) this.stopChatSession(session.sessionId);
   }
 
+  private researchTurnsOf(sessionId: string): ResearchTurnMarks {
+    let turns = this.researchTurnMarks.get(sessionId);
+    if (!turns) {
+      turns = { sentTurns: new Set(), sentDecisions: new Map(), submitting: false };
+      this.researchTurnMarks.set(sessionId, turns);
+    }
+    return turns;
+  }
+
+  private researchTurnInProgress(sessionId: string): boolean {
+    const session = this.sessions.getSession(sessionId);
+    return (
+      this.researchTurnMarks.get(sessionId)?.submitting === true ||
+      (session !== undefined && isNonTerminalChatSessionStatus(session.status))
+    );
+  }
+
+  private clearIdleResearchTurnMarks(sessionId: string): void {
+    if (this.researchTurnInProgress(sessionId)) return;
+    const turns = this.researchTurnMarks.get(sessionId);
+    turns?.sentTurns.clear();
+    turns?.sentDecisions.clear();
+    if (!this.isSessionDisplayed(sessionId)) this.researchTurnMarks.delete(sessionId);
+  }
+
+  private async submitResearchTurn(
+    sessionId: string,
+    input: ResearchTurnInput,
+    label: string,
+  ): Promise<void> {
+    if (!this.isSessionDisplayed(sessionId) || this.researchTurnInProgress(sessionId)) return;
+    const turns = this.researchTurnsOf(sessionId);
+    turns.submitting = true;
+    try {
+      await this.researchController.submitResearchTurn(input, label);
+    } catch (error) {
+      new Notice(toUserMessage(error));
+    } finally {
+      turns.submitting = false;
+      this.clearIdleResearchTurnMarks(sessionId);
+      if (this.isSessionDisplayed(sessionId) && !this.isRunning) this.renderMessages();
+    }
+  }
+
   private stopChatSession(sessionId: string): void {
     this.sessions.stop(sessionId);
     if (this.session.sessionId === sessionId) {
@@ -973,6 +1057,7 @@ export class AttestChatView extends ItemView {
       return;
     }
 
+    if (change.kind === "status") this.clearIdleResearchTurnMarks(change.sessionId);
     if (change.sessionId !== this.session.sessionId) {
       if (change.kind === "status") void this.refreshChatActivity();
       return;
@@ -1128,7 +1213,7 @@ export class AttestChatView extends ItemView {
 
   /**
    * Stores the plan mode of a research in the settings of the chat that owns its card and saves the
-   * chat. A plan awaiting approval is not redrawn, so an open editor and a typed instruction stay.
+   * chat. A plan awaiting approval is not redrawn, so an open editor stays.
    */
   private async updateResearchPlanMode(
     sessionId: string,

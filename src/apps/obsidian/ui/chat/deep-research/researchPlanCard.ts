@@ -1,18 +1,17 @@
 import {
-  MAX_RESEARCH_TEXT_CHARS,
   isResearchId,
   isRevision,
   type ResearchArtifactReference,
   type ResearchPlan,
   type ResearchState,
-  type ResearchTurnInput,
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderPlan } from "./researchPlanView";
 import { disposePlanObservers } from "./researchPlanObservers";
 import { renderPlanEditor } from "./researchPlanEditor";
 import { renderPlanModeSelector } from "./researchPlanModeSelector";
-import { cancelAction, renderActions, turnKey } from "./researchCardActions";
+import { cancelAction, renderActions } from "./researchCardActions";
+import { renderPlanDecisionPanel } from "./researchPlanDecisionPanel";
 import { renderProgress } from "./researchProgressCard";
 import { renderEarlierTurn, renderEndedResearch } from "./researchReportCard";
 import { renderBrief } from "./researchBriefCard";
@@ -20,10 +19,9 @@ import { renderBrief } from "./researchBriefCard";
 export type { ResearchCardContext } from "./researchCardContext";
 
 /**
- * Renders the card of one research reference from the current section state. Only the card of
- * the current revision of a pending plan has controls; every other card is read-only, and a sent
- * turn stays disabled across rerenders. A finished research shows its report once, in its latest
- * turn, and a compact link to it in earlier turns.
+ * Renders a research reference against the current section state. The latest pending plan owns
+ * its decision controls. A finished research shows its report in its latest turn and a compact
+ * link to it in earlier turns.
  */
 export function renderResearchCard(
   containerEl: HTMLElement,
@@ -56,7 +54,7 @@ export function renderResearchCard(
     );
     return;
   }
-  if (active.revision !== reference.revision) {
+  if (active.revision !== reference.revision && !isLatestPendingPlan(active, reference, context)) {
     cardEl.createDiv({
       cls: "attest-research-card__notice",
       text: t("chat.deepResearch.superseded"),
@@ -84,74 +82,35 @@ function renderPendingPlan(
   plan: ResearchPlan,
   context: ResearchCardContext,
 ): void {
+  cardEl.addClass("attest-research-card--pending");
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
-  renderPlanModeSelector(cardEl, state, context);
   const show = (editing: boolean): void => {
     disposePlanObservers(bodyEl);
     bodyEl.empty();
     if (editing) {
+      renderPlanModeSelector(bodyEl, state, context);
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }
     renderPlan(bodyEl, plan, context, state.researchId, cardEl);
-    renderPlanControls(bodyEl, state, context, () => show(true));
+    renderPlanDecisionPanel(bodyEl, state, plan.revision, context, () => show(true));
   };
   show(false);
 }
 
-function renderPlanControls(
-  parentEl: HTMLElement,
+/** Keeps the last plan card actionable when a failed turn advances the state without a new card. */
+function isLatestPendingPlan(
   state: ResearchState,
+  reference: ResearchArtifactReference,
   context: ResearchCardContext,
-  onEdit: () => void,
-): void {
-  const { t } = context;
-  const decide = (payload: unknown): ResearchTurnInput => ({
-    type: "decision",
-    decision: {
-      researchId: state.researchId,
-      decisionId: state.pending!.decisionId,
-      expectedRevision: state.revision,
-      payload,
-    },
-  });
-  const instructionEl = parentEl.createEl("textarea", {
-    cls: "attest-research-card__editor-task attest-research-card__instruction",
-    attr: {
-      maxlength: String(MAX_RESEARCH_TEXT_CHARS),
-      rows: "2",
-      placeholder: t("chat.deepResearch.regenerateInstruction"),
-    },
-  });
-  const instruction = (): string | null => instructionEl.value.trim() || null;
-  const actionsEl = renderActions(parentEl, state, context, [
-    {
-      label: t("chat.deepResearch.action.approve"),
-      turnLabel: t("chat.deepResearch.turn.approve"),
-      input: decide({ action: "approve" }),
-      primary: true,
-    },
-    {
-      label: t("chat.deepResearch.action.regenerate"),
-      turnLabel: () => {
-        const text = instruction();
-        return text
-          ? t("chat.deepResearch.turn.regenerateWith", { instruction: text })
-          : t("chat.deepResearch.turn.regenerate");
-      },
-      input: () => decide({ action: "regenerate", instruction: instruction() }),
-    },
-    cancelAction(state, t),
-  ]);
-  if (!context.onEditPlan) return;
-  const editButton = actionsEl.createEl("button", {
-    cls: "attest-research-card__action",
-    text: t("chat.deepResearch.action.edit"),
-  });
-  editButton.disabled = context.running === true || context.sentTurns.has(turnKey(state));
-  editButton.addEventListener("click", () => {
-    if (!context.sentTurns.has(turnKey(state))) onEdit();
-  });
+): boolean {
+  return (
+    state.phase === "awaiting-approval" &&
+    state.pending?.kind === "plan" &&
+    state.pending.artifactRevision === state.plan?.revision &&
+    reference.revision < state.revision &&
+    reference.revision === context.latestRevisions?.get(state.researchId)
+  );
 }
 
 function isReference(value: unknown): value is ResearchArtifactReference {
