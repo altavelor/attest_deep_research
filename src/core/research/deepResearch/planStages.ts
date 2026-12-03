@@ -55,6 +55,21 @@ export function planStages<Node extends StageNode & { enabled: boolean }>(
     });
 }
 
+/** Returns why a saved item cannot be used as a source, including cycles through disabled items. */
+export function sourceBlocker(
+  nodes: readonly (StageNode & { enabled: boolean })[],
+  branchId: string,
+  sourceId: string,
+): "cycle" | "disabled" | null {
+  const byId = new Map(nodes.map((node) => [node.branchId, node]));
+  const reached = new Set([sourceId]);
+  for (const id of reached) {
+    if (id === branchId) return "cycle";
+    for (const predecessor of byId.get(id)?.dependsOn ?? []) reached.add(predecessor);
+  }
+  return byId.get(branchId)?.enabled && byId.get(sourceId)?.enabled === false ? "disabled" : null;
+}
+
 /** Stably sorts nodes by stage, preserving their order within each stage. */
 export function orderByStage<Node extends StageNode>(nodes: readonly Node[]): readonly Node[] {
   const levels = stageLevels(nodes);

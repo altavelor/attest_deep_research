@@ -88,7 +88,6 @@ function renderPendingPlan(
     disposePlanObservers(bodyEl);
     bodyEl.empty();
     if (editing) {
-      renderPlanModeSelector(bodyEl, state, context);
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }

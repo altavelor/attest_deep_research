@@ -1,37 +1,29 @@
 import type { Translate } from "@adapters/i18n";
 import type { ResearchPlanEditRequest } from "@application/use-cases/chat";
 import {
+  addedBranches,
   MAX_RESEARCH_BRANCHES,
-  MAX_RESEARCH_TEXT_CHARS,
   maxEnabledBranches,
+  planStages,
+  sendsIndexResultsToWeb,
+  withoutInactiveDependencies,
   type ResearchBranch,
   type ResearchPlan,
   type ResearchState,
 } from "@core/research/deepResearch";
+import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
-import { renderDependencyEditor, type DependencyEditor } from "./researchDependencyEditor";
 import { renderOmissionsEditor } from "./researchOmissionsEditor";
-import { DISABLED_BRANCH, branchClass, renderPlanHeader } from "./researchPlanView";
+import { renderPlanEditorRow, type EditorRow } from "./researchPlanEditorRow";
 
-const MAX_TITLE_CHARS = 200;
+const EDITOR = "attest-research-editor";
 
-interface EditorRow {
-  itemEl: HTMLLIElement;
-  branch: ResearchBranch | null;
-  enabled: HTMLInputElement | null;
-  title: HTMLInputElement;
-  task: HTMLTextAreaElement;
-  priority: HTMLSelectElement | null;
-  dependencies: DependencyEditor;
-  up: HTMLButtonElement;
-  down: HTMLButtonElement;
+interface StageGroup {
+  readonly section: HTMLElement;
+  readonly list: HTMLOListElement;
 }
 
-/**
- * Renders the in-place editor of a pending plan. Branches can be switched off, renamed, rewritten,
- * reprioritised, reordered, deleted, added and told which saved branches to wait for, and known
- * omissions edited; saving commits one manual edit and nothing changes until then.
- */
+/** Renders the unsaved plan and moves its existing editor rows as sources change their stages. */
 export function renderPlanEditor(
   parentEl: HTMLElement,
   state: ResearchState,
@@ -40,21 +32,85 @@ export function renderPlanEditor(
   onCancel: () => void,
 ): void {
   const { t } = context;
-  renderPlanHeader(parentEl, plan, t);
-  const listEl = parentEl.createEl("ol", { cls: "attest-research-card__branches" });
+  const editor = parentEl.createDiv({ cls: EDITOR });
+  markVerbatim(editor);
+  editor.createEl("h3", {
+    cls: `${EDITOR}__heading attest-research-card__title`,
+    text: t("chat.deepResearch.editor.heading"),
+  });
+  const stagesEl = editor.createDiv({ cls: `${EDITOR}__stages` });
+  const groups = new Map<number, StageGroup>();
   const rows: EditorRow[] = [];
   const removed: string[] = [];
-  const addEl = parentEl.createDiv({
-    cls: "attest-research-card__actions attest-research-card__add",
-  });
-  const addButton = addEl.createEl("button", {
-    cls: "attest-research-card__action",
+  let displayOrder: EditorRow[] = [];
+  let stageRows = new Map<string, readonly EditorRow[]>();
+
+  const addButton = editor.createEl("button", {
+    cls: `${EDITOR}__add-branch`,
     text: t("chat.deepResearch.action.addBranch"),
+    attr: { type: "button" },
   });
-  const limitEl = addEl.createDiv({ cls: "attest-research-card__notice" });
+  const limitEl = editor.createDiv({
+    cls: "attest-research-card__notice",
+    attr: { role: "status" },
+  });
   const maxEnabled = maxEnabledBranches(plan);
+  const change = (): void => {
+    markChanged();
+    refresh();
+  };
   const refresh = (): void => {
-    const enabled = rows.filter((row) => row.enabled?.checked ?? true).length;
+    const active = stagesEl.ownerDocument.activeElement as HTMLElement | null;
+    const activeRow = rows.find((row) => row.itemEl.contains(active));
+    const rowById = new Map(rows.map((row) => [row.branchId, row]));
+    const draft = rows.map((row) => row.read());
+    const draftById = new Map(draft.map((branch) => [branch.branchId, branch]));
+    const effective = withoutInactiveDependencies(draft);
+    const displayedPlan = { ...plan, branches: effective };
+    const stages = planStages(effective);
+    const displayed = stages.flatMap((stage) => stage.nodes);
+    const numbered = displayed.map((branch, index) => ({ branch, number: index + 1 }));
+    const savedSources = new Map(
+      numbered
+        .filter(({ branch }) => rowById.get(branch.branchId)?.saved)
+        .map(({ branch, number }) => [
+          branch.branchId,
+          { branch: draftById.get(branch.branchId)!, number },
+        ]),
+    );
+    stageRows = new Map();
+    displayOrder = displayed.map(({ branchId }) => rowById.get(branchId)!);
+    for (const { level, nodes } of stages) {
+      const group = stageGroup(stagesEl, groups, level, t);
+      const members = nodes.map(({ branchId }) => rowById.get(branchId)!);
+      nodes.forEach((branch, index) => {
+        const row = members[index]!;
+        stageRows.set(row.branchId, members);
+        const next = group.list.children.item(index);
+        if (next !== row.itemEl) group.list.insertBefore(row.itemEl, next);
+        row.update({
+          number: displayOrder.indexOf(row) + 1,
+          sources: numbered
+            .filter(({ branch: source }) => branch.dependsOn.includes(source.branchId))
+            .map(({ number }) => number),
+          dependants: numbered
+            .filter(({ branch: other }) => other.dependsOn.includes(branch.branchId))
+            .map(({ number }) => number),
+          up: index > 0,
+          down: index < nodes.length - 1,
+          warning: branch.enabled && sendsIndexResultsToWeb(displayedPlan, branch),
+          nodes: draft,
+          savedSources,
+        });
+      });
+    }
+    for (const [level, group] of groups) {
+      if (stages.some((stage) => stage.level === level)) continue;
+      group.section.remove();
+      groups.delete(level);
+    }
+
+    const enabled = draft.filter((branch) => branch.enabled).length;
     const limit =
       rows.length >= MAX_RESEARCH_BRANCHES
         ? t("chat.deepResearch.editor.totalLimit", { max: MAX_RESEARCH_BRANCHES })
@@ -63,113 +119,91 @@ export function renderPlanEditor(
           : "";
     addButton.disabled = limit !== "";
     limitEl.setText(limit);
+    limitEl.hidden = !limit;
     limitEl.toggleClass("attest-research-card__notice--error", enabled > maxEnabled);
-    const onScreen = { ...plan, branches: rows.map((row) => row.dependencies.shown()) };
-    rows.forEach((row, index) => {
-      row.up.disabled = index === 0;
-      row.down.disabled = index === rows.length - 1;
-      row.dependencies.warn(onScreen);
-    });
+    if (active && activeRow) activeRow.restoreFocus(active);
   };
-  const move = (row: EditorRow, step: -1 | 1): void => {
-    const from = rows.indexOf(row);
-    const other = rows[from + step];
+
+  const move = (row: EditorRow, direction: -1 | 1): void => {
+    const stage = stageRows.get(row.branchId)!;
+    const other = stage[stage.indexOf(row) + direction];
     if (!other) return;
+    const from = rows.indexOf(row);
+    const to = rows.indexOf(other);
     rows[from] = other;
-    rows[from + step] = row;
-    if (step < 0) listEl.insertBefore(row.itemEl, other.itemEl);
-    else listEl.insertBefore(other.itemEl, row.itemEl);
-    refresh();
+    rows[to] = row;
+    change();
   };
   const remove = (row: EditorRow): void => {
-    rows.splice(rows.indexOf(row), 1);
-    if (row.branch) {
-      const { branchId } = row.branch;
-      removed.push(branchId);
-      for (const other of rows) other.dependencies.drop(branchId);
+    const index = rows.indexOf(row);
+    const hadFocus = row.itemEl.contains(editor.ownerDocument.activeElement);
+    rows.splice(index, 1);
+    if (row.saved) {
+      removed.push(row.branchId);
+      for (const other of rows) other.dropSource(row.branchId);
     }
     row.itemEl.remove();
-    refresh();
+    change();
+    if (hadFocus) addButton.focus({ preventScroll: true });
   };
-  const addRow = (branch: ResearchBranch | null): EditorRow => {
-    const saved = plan.branches.filter((entry) => !removed.includes(entry.branchId));
-    const row = renderRow(listEl, plan, saved, branch, t, { move, remove, refresh });
+  const newRow = (branch: ResearchBranch, saved: boolean): EditorRow => {
+    const row = renderPlanEditorRow(editor.ownerDocument, branch, saved, t, {
+      refresh,
+      change,
+      move,
+      remove,
+    });
     rows.push(row);
     return row;
   };
-  for (const branch of plan.branches) addRow(branch);
+  for (const branch of plan.branches) newRow(branch, true);
   addButton.addEventListener("click", () => {
     if (addButton.disabled) return;
-    const row = addRow(null);
-    refresh();
+    const [branch] = addedBranches(
+      plan.branches,
+      [{ title: "", task: "" }],
+      rows.map((row) => row.branchId),
+    );
+    const row = newRow(branch!, false);
+    change();
     row.title.focus();
   });
-  refresh();
-  const omissions = renderOmissionsEditor(parentEl, plan.knownOmissions, t);
-  renderSaveControls(parentEl, context, onCancel, () =>
-    editRequest(state, rows, removed, omissions()),
+
+  const omissionsEl = editor.createEl("details", { cls: `${EDITOR}__omissions` });
+  const omissionsToggle = omissionsEl.createEl("summary");
+  const updateOmissionsCount = (): void =>
+    omissionsToggle.setText(t("chat.deepResearch.stage.omissions", { count: omissions().length }));
+  const omissions = renderOmissionsEditor(omissionsEl, plan.knownOmissions, t, () => {
+    updateOmissionsCount();
+    markChanged();
+  });
+  updateOmissionsCount();
+  const markChanged = renderSaveControls(editor, context, onCancel, () =>
+    editRequest(state, displayOrder, removed, omissions()),
   );
+  refresh();
 }
 
-function renderRow(
-  listEl: HTMLElement,
-  plan: ResearchPlan,
-  saved: readonly ResearchBranch[],
-  branch: ResearchBranch | null,
+function stageGroup(
+  host: HTMLElement,
+  groups: Map<number, StageGroup>,
+  level: number,
   t: Translate,
-  actions: {
-    move(row: EditorRow, step: -1 | 1): void;
-    remove(row: EditorRow): void;
-    refresh(): void;
-  },
-): EditorRow {
-  const itemEl = listEl.createEl("li", { cls: branchClass(branch?.enabled ?? true) });
-  const headEl = itemEl.createDiv({ cls: "attest-research-card__editor-row" });
-  const enabled = branch ? headEl.createEl("input", { attr: { type: "checkbox" } }) : null;
-  if (enabled) enabled.checked = branch!.enabled;
-  const title = headEl.createEl("input", {
-    cls: "attest-research-card__editor-title",
-    attr: {
-      type: "text",
-      maxlength: String(MAX_TITLE_CHARS),
-      placeholder: t("chat.deepResearch.editor.titlePlaceholder"),
-    },
+): StageGroup {
+  const existing = groups.get(level);
+  if (existing) return existing;
+  const section = host.createEl("section", {
+    cls: `${EDITOR}__stage`,
+    attr: { "data-stage": String(level) },
   });
-  title.value = branch?.title ?? "";
-  const priority = branch ? headEl.createEl("select", { cls: "dropdown" }) : null;
-  if (priority) {
-    priority.createEl("option", { value: "required", text: t("chat.deepResearch.card.required") });
-    priority.createEl("option", { value: "optional", text: t("chat.deepResearch.card.optional") });
-    priority.value = branch!.priority;
-  }
-  const button = (text: string, label: string): HTMLButtonElement =>
-    headEl.createEl("button", {
-      cls: "attest-research-card__action",
-      text,
-      attr: { "aria-label": label },
-    });
-  const up = button("↑", t("chat.deepResearch.editor.moveUp"));
-  const down = button("↓", t("chat.deepResearch.editor.moveDown"));
-  const deleteLabel = t("chat.deepResearch.action.removeBranch");
-  const del = button(deleteLabel, deleteLabel);
-  const task = itemEl.createEl("textarea", {
-    cls: "attest-research-card__editor-task",
-    attr: {
-      maxlength: String(MAX_RESEARCH_TEXT_CHARS),
-      placeholder: t("chat.deepResearch.editor.taskPlaceholder"),
-    },
-  });
-  task.value = branch?.task ?? "";
-  const dependencies = renderDependencyEditor(itemEl, plan, saved, branch, t, actions.refresh);
-  const row: EditorRow = { itemEl, branch, enabled, title, task, priority, dependencies, up, down };
-  enabled?.addEventListener("change", () => {
-    itemEl.toggleClass(DISABLED_BRANCH, !enabled.checked);
-    actions.refresh();
-  });
-  up.addEventListener("click", () => actions.move(row, -1));
-  down.addEventListener("click", () => actions.move(row, 1));
-  del.addEventListener("click", () => actions.remove(row));
-  return row;
+  const following = [...host.children].find(
+    (child) => Number(child.getAttribute("data-stage")) > level,
+  );
+  if (following) host.insertBefore(section, following);
+  section.createEl("h4", { text: t("chat.deepResearch.stage.title", { number: level + 1 }) });
+  const list = section.createEl("ol", { cls: `${EDITOR}__stage-items`, attr: { role: "list" } });
+  groups.set(level, { section, list });
+  return { section, list };
 }
 
 function editRequest(
@@ -178,71 +212,72 @@ function editRequest(
   removed: readonly string[],
   knownOmissions: readonly string[],
 ): ResearchPlanEditRequest {
-  const kept = rows.filter(
-    (row) => row.branch || row.title.value.trim() !== "" || row.task.value.trim() !== "",
-  );
-  const added = kept.filter((row) => !row.branch);
+  const branches: ResearchPlanEditRequest["branches"][number][] = [];
+  const added: NonNullable<ResearchPlanEditRequest["added"]>[number][] = [];
+  const order: (string | number)[] = [];
+  for (const row of rows) {
+    const { branchId, title, task, priority, enabled, dependsOn, handoffFrom } = row.read();
+    if (row.saved) {
+      branches.push({ branchId, title, task, priority, enabled, dependsOn, handoffFrom });
+      order.push(branchId);
+    } else if (title.trim() || task.trim()) {
+      order.push(added.length);
+      added.push({ title, task, dependsOn, handoffFrom });
+    }
+  }
   return {
     researchId: state.researchId,
     decisionId: state.pending!.decisionId,
     expectedRevision: state.revision,
-    branches: kept.flatMap((row) =>
-      row.branch
-        ? [
-            {
-              branchId: row.branch.branchId,
-              enabled: row.enabled!.checked,
-              title: row.title.value,
-              task: row.task.value,
-              priority: row.priority!.value === "optional" ? "optional" : "required",
-              ...row.dependencies.selected(),
-            } as const,
-          ]
-        : [],
-    ),
-    added: added.map((row) => ({
-      title: row.title.value,
-      task: row.task.value,
-      ...row.dependencies.selected(),
-    })),
-    removed,
-    order: kept.map((row) => row.branch?.branchId ?? added.indexOf(row)),
+    branches,
+    added,
+    removed: [...removed],
+    order,
     knownOmissions,
   };
 }
 
 function renderSaveControls(
-  parentEl: HTMLElement,
-  context: ResearchCardContext,
+  editor: HTMLElement,
+  { t, onEditPlan }: ResearchCardContext,
   onCancel: () => void,
   request: () => ResearchPlanEditRequest,
-): void {
-  let errorEl: HTMLElement | null = null;
-  const actionsEl = parentEl.createDiv({ cls: "attest-research-card__actions" });
-  const save = actionsEl.createEl("button", {
-    cls: "attest-research-card__action mod-cta",
-    text: context.t("chat.deepResearch.action.save"),
+): () => void {
+  const footer = editor.createDiv({ cls: `${EDITOR}__footer` });
+  const error = footer.createDiv({
+    cls: "attest-research-card__notice attest-research-card__notice--error",
+    attr: { role: "alert" },
   });
-  const cancel = actionsEl.createEl("button", {
+  error.hidden = true;
+  const actions = footer.createDiv({ cls: `${EDITOR}__actions` });
+  const status = actions.createSpan({ cls: `${EDITOR}__status`, attr: { role: "status" } });
+  const cancel = actions.createEl("button", {
     cls: "attest-research-card__action",
-    text: context.t("chat.deepResearch.action.cancelEdit"),
+    text: t("chat.deepResearch.editor.discard"),
+    attr: { type: "button" },
+  });
+  const save = actions.createEl("button", {
+    cls: "attest-research-card__action mod-cta",
+    text: t("chat.deepResearch.editor.save"),
+    attr: { type: "button" },
   });
   cancel.addEventListener("click", onCancel);
   save.addEventListener("click", () => {
-    if (save.disabled || !context.onEditPlan) return;
+    if (save.disabled || !onEditPlan) return;
+    const saveFocused = save === editor.ownerDocument.activeElement;
     save.disabled = true;
     cancel.disabled = true;
-    void context.onEditPlan(request()).then((result) => {
+    error.hidden = true;
+    void onEditPlan(request()).then((result) => {
       if (result.ok) return;
-      if (!errorEl) {
-        errorEl = parentEl.createDiv({
-          cls: "attest-research-card__notice attest-research-card__notice--error",
-        });
-        parentEl.insertBefore(errorEl, actionsEl);
-      }
-      errorEl.setText(context.t("chat.deepResearch.editFailed", { reason: result.message }));
+      error.setText(t("chat.deepResearch.editFailed", { reason: result.message }));
+      error.hidden = false;
       save.disabled = false;
       cancel.disabled = false;
+      if (saveFocused && editor.ownerDocument.activeElement === editor.ownerDocument.body) {
+        save.focus({ preventScroll: true });
+      }
     });
   });
+  return () => status.setText(t("chat.deepResearch.editor.unsaved"));
 }

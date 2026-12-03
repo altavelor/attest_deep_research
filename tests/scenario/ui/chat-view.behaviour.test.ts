@@ -1251,17 +1251,14 @@ describe("chat view research plan mode", () => {
     };
     const first = await open({ sessions: manager, loadSavedChat: async () => chat });
 
-    first.button("Edit plan").click();
-    const title = first.root.querySelector<HTMLInputElement>(
-      ".attest-research-card input[type=text]",
-    )!;
-    title.value = "Typed title";
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
-    expect(title.isConnected).toBe(true);
+    first.button("Edit plan").click();
+    expect(first.dropdown()).toBeNull();
     expect(runs.requests).toHaveLength(0);
 
-    first.button("Cancel editing").click();
+    first.button("Discard changes").click();
+    expect(first.dropdown().textContent).toContain("Propose steps");
     first.button("Start research").click();
     await eventually(() => expect(runs.requests).toHaveLength(1));
     const request = runs.requests[0]!;

@@ -1,4 +1,4 @@
-import { orderByStage, planStages } from "@core/research/deepResearch";
+import { orderByStage, planStages, sourceBlocker } from "@core/research/deepResearch";
 
 describe("research plan stages", () => {
   it("groups by level and lists enabled predecessors once in original plan order", () => {
@@ -28,5 +28,30 @@ describe("research plan stages", () => {
     ]);
 
     expect(orderByStage(nodes)).toEqual([nodes[1], nodes[3], nodes[0], nodes[2]]);
+  });
+});
+
+describe("research plan source blocker", () => {
+  const nodes = [
+    { branchId: "notes", dependsOn: [], enabled: true },
+    { branchId: "compare", dependsOn: ["notes"], enabled: true },
+    { branchId: "disabled", dependsOn: ["compare"], enabled: false },
+    { branchId: "other", dependsOn: [], enabled: false },
+  ];
+
+  it("blocks a direct cycle", () => {
+    expect(sourceBlocker(nodes, "notes", "compare")).toBe("cycle");
+  });
+
+  it("blocks a transitive cycle through retained disabled edges", () => {
+    expect(sourceBlocker(nodes, "notes", "disabled")).toBe("cycle");
+  });
+
+  it("blocks a disabled source for an enabled item", () => {
+    expect(sourceBlocker(nodes, "compare", "other")).toBe("disabled");
+  });
+
+  it("allows a disabled item to select an unrelated disabled source", () => {
+    expect(sourceBlocker(nodes, "disabled", "other")).toBeNull();
   });
 });

@@ -8,7 +8,6 @@ import { planViewState, type PlanViewState } from "./researchPlanViewState";
 
 export { renderHandoffWarning } from "./researchPlanHandoffWarning";
 
-export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 let nextOmissionsId = 0;
 
 /** Renders the read-only plan with its map, stages and known omissions. */
@@ -39,29 +38,24 @@ export function renderPlan(
   renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 
-/** Renders the plan title and revision, with the item and stage counts in the read-only view. */
-export function renderPlanHeader(
+function renderPlanHeader(
   cardEl: HTMLElement,
   plan: ResearchPlan,
   t: Translate,
-  stageCount?: number,
+  stageCount: number,
 ): void {
-  const headerEl =
-    stageCount === undefined ? cardEl : cardEl.createDiv({ cls: "attest-research-plan__header" });
-  headerEl.createEl(stageCount === undefined ? "div" : "h3", {
+  const headerEl = cardEl.createDiv({ cls: "attest-research-plan__header" });
+  headerEl.createEl("h3", {
     cls: "attest-research-card__title",
     text: t("chat.deepResearch.card.title"),
   });
   headerEl.createDiv({
     cls: "attest-research-card__meta",
-    text:
-      stageCount === undefined
-        ? t("chat.deepResearch.card.meta", { revision: plan.revision })
-        : t("chat.deepResearch.stage.meta", {
-            items: plan.branches.length,
-            stages: stageCount,
-            revision: plan.revision,
-          }),
+    text: t("chat.deepResearch.stage.meta", {
+      items: plan.branches.length,
+      stages: stageCount,
+      revision: plan.revision,
+    }),
   });
 }
 
@@ -113,9 +107,4 @@ export function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Trans
 export function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
   const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
   return branchIds.map((id) => titles.get(id) ?? id).join(", ");
-}
-
-/** Returns the list-item class of a branch, struck through when it is disabled. */
-export function branchClass(enabled: boolean): string {
-  return `attest-research-card__branch${enabled ? "" : ` ${DISABLED_BRANCH}`}`;
 }

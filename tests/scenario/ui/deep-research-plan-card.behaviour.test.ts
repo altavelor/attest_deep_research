@@ -29,6 +29,7 @@ import { settle } from "../../support/async";
 import { markdownSource, retrieved } from "../../support/factories";
 import { transcriptOptions } from "../../support/transcriptOptions";
 import {
+  applyPlanEdit,
   initialExecutions,
   startResearchState,
   type ResearchState,
@@ -80,6 +81,22 @@ function stageTranscript(state: ResearchState, patch: Partial<ResearchCardContex
       ...patch,
     },
   };
+}
+
+function editorButton(parent: ParentNode, label: string): HTMLButtonElement {
+  return [...parent.querySelectorAll("button")].find(
+    (button) => button.textContent === label || button.getAttribute("aria-label") === label,
+  )!;
+}
+
+function editableRow(host: ParentNode, id: string): HTMLLIElement {
+  return host.querySelector<HTMLLIElement>(`[data-branch-id="${id}"]`)!;
+}
+
+function editorSource(row: HTMLElement, id: string): HTMLElement {
+  return row.querySelector<HTMLElement>(
+    `.attest-research-editor__source-option[data-source-id="${id}"]`,
+  )!;
 }
 
 /**
@@ -352,7 +369,7 @@ describe("deep research plan card", () => {
       byLabel("Edit plan").click();
       expect(disconnect).toHaveBeenCalledWith([initial]);
       expect(hasGutter()).toBe(false);
-      byLabel("Cancel editing").click();
+      byLabel("Discard changes").click();
       expect(hasGutter()).toBe(true);
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       disconnect.mockClear();
@@ -502,10 +519,10 @@ describe("deep research plan card", () => {
           researchBranch(1),
           researchBranch(2, {
             sourceScope: "indexAndWeb",
-            dependsOn: ["branch-3"],
-            handoffFrom: ["branch-3"],
+            dependsOn: ["branch-1"],
+            handoffFrom: ["branch-1"],
           }),
-          researchBranch(3, { dependsOn: ["branch-1"] }),
+          researchBranch(3),
         ],
         "conservative",
       ),
@@ -513,122 +530,156 @@ describe("deep research plan card", () => {
     const onTurn = vi.fn();
     const onEditPlan = vi
       .fn()
+      .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, message: "A required branch is disabled." })
       .mockResolvedValueOnce({ ok: true });
-    const host = document.createElement("div");
-    renderResearchCard(
-      host,
-      { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      {
-        view: { status: "ready", active: state, history: [] },
-        t,
-        sentTurns: new Set(),
-        ...planReviewControls(),
-        onTurn,
-        onEditPlan,
-      },
-    );
-    const button = (label: string, scope: ParentNode = host): HTMLButtonElement =>
-      [...scope.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-    const click = (label: string, scope?: ParentNode): void => button(label, scope).click();
-    const items = (): HTMLLIElement[] => [
-      ...host.querySelectorAll<HTMLLIElement>("ol > li, .attest-research-plan-branch"),
+    const host = document.body.appendChild(document.createElement("div"));
+    const render = (): void =>
+      renderResearchCard(
+        host,
+        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set(),
+          ...planReviewControls(),
+          onTurn,
+          onEditPlan,
+        },
+      );
+    render();
+    const click = (label: string, scope: ParentNode = host): void =>
+      editorButton(scope, label).click();
+    const row = (id: number): HTMLLIElement => editableRow(host, `branch-${id}`);
+    const addedRows = (): HTMLLIElement[] => [
+      ...host.querySelectorAll<HTMLLIElement>(".attest-research-editor__item--added"),
     ];
     const fill = (item: Element, title: string, task: string): void => {
-      item.querySelector<HTMLInputElement>("input[type=text]")!.value = title;
+      const titleInput = item.querySelector<HTMLInputElement>("input[type=text]")!;
+      titleInput.value = title;
+      titleInput.dispatchEvent(new Event("input"));
       item.querySelector("textarea")!.value = task;
     };
 
-    const waits = (item: Element): Record<string, string> =>
-      Object.fromEntries(
-        [...item.querySelectorAll("label")].map((line) => [
-          line.querySelector("span")!.textContent!,
-          line.querySelector("select")!.selectedOptions[0]!.textContent!,
-        ]),
-      );
-    const wait = (item: Element, title: string, choice = "wait"): void => {
-      const select = [...item.querySelectorAll("label")]
-        .find((line) => line.textContent!.includes(`“${title}”`))!
-        .querySelector("select")!;
-      select.value = choice;
-      select.dispatchEvent(new Event("change"));
-    };
-    const warned = (): boolean[] =>
-      items().map((item) =>
-        item.textContent!.includes(
-          "Results from your notes will reach a branch that searches the web.",
-        ),
-      );
-
-    expect(host.textContent).toContain("Receives results");
+    const notice = ".attest-research-card__handoff-warning";
+    const writtenRows = [...host.querySelectorAll(".attest-research-plan-branch")];
     expect(
-      items().map(
+      writtenRows.map(
         (item) => item.querySelector(".attest-research-plan-branch__number")?.textContent,
       ),
     ).toEqual(["1", "3", "2"]);
-    expect(warned()).toEqual([false, false, true]);
-    click("Edit plan");
-    expect(waits(items()[1]!)).toEqual({
-      "Dependency on “Branch 1”": "Does not wait",
-      "Dependency on “Branch 3”": "Waits and receives its results",
-    });
-    expect(warned()).toEqual([false, true, false]);
-    expect(waits(items()[2]!)["Dependency on “Branch 1”"]).toBe("Waits for it");
-    expect(host.querySelectorAll("li textarea")).toHaveLength(3);
-    expect(host.querySelector("li textarea")!.getAttribute("maxlength")).toBe("4000");
-    click("Cancel editing");
-    expect(host.querySelector("li textarea")).toBeNull();
-    click("Edit plan");
-    for (let added = 0; added < 4; added += 1) click("Add branch");
-    expect(button("Add branch").disabled).toBe(true);
-    expect(host.textContent).toContain("At most 7 enabled branches");
-    const toggle = (checked: boolean): void => {
-      const box = items()[0]!.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    expect(writtenRows.map((item) => item.querySelector(notice)?.textContent)).toEqual([
+      undefined,
+      undefined,
+      "Results from your notes will reach a branch that searches the web.",
+    ]);
+    const toggle = (id: number, checked: boolean): void => {
+      const box = row(id).querySelector<HTMLInputElement>("input[type=checkbox]")!;
       box.checked = checked;
       box.dispatchEvent(new Event("change"));
     };
-    const struck = (): boolean =>
-      items()[0]!.classList.contains("attest-research-card__branch--disabled");
-    toggle(false);
-    expect(struck()).toBe(true);
-    expect(button("Add branch").disabled).toBe(false);
-    for (let added = 0; added < 4; added += 1) click("Remove", items()[3]);
-    toggle(true);
-    expect(struck()).toBe(false);
-    toggle(false);
-    fill(items()[0]!, "Tides", "Measure tides");
-    items()[1]!.querySelector("select")!.value = "optional";
-    click("Remove", items()[2]);
+    const stagedOrder = () =>
+      [...host.querySelectorAll<HTMLElement>(".attest-research-editor__item")].map(
+        (item) => item.dataset.branchId,
+      );
+
+    click("Edit plan");
+    expect(host.querySelector("h3")?.textContent).toBe("Edit plan");
+    click("Expand item 3");
+    expect(row(2).querySelector("textarea")!.getAttribute("maxlength")).toBe("4000");
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
+    toggle(2, false);
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    expect(row(2).textContent).not.toContain("ignored while disabled");
+    expect(editorButton(row(2), "Move up").disabled).toBe(true);
+    expect(stagedOrder()).toEqual(["branch-1", "branch-3", "branch-2"]);
+    click("Save");
+    await settle();
+    const disabledRequest = onEditPlan.mock.lastCall![0];
+    expect(disabledRequest.order).toEqual(stagedOrder());
+    const saved = applyPlanEdit(state.plan!, disabledRequest);
+    expect(
+      saved.ok && saved.plan.branches.map(({ branchId, dependsOn }) => [branchId, dependsOn]),
+    ).toEqual([
+      ["branch-1", []],
+      ["branch-3", []],
+      ["branch-2", ["branch-1"]],
+    ]);
+
+    const card = host.querySelector(".attest-research-card")!;
+    card.remove();
+    render();
+    onEditPlan.mockClear();
+    click("Edit plan");
+    click("Discard changes");
+    expect(host.querySelector("li textarea")).toBeNull();
+    click("Edit plan");
     click("Add branch");
-    fill(items()[2]!, "Dropped", "Gone");
-    click("Remove", items()[2]);
-    expect(warned()).toEqual([false, false]);
-    wait(items()[1]!, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true]);
-    expect(Object.keys(waits(items()[1]!))).toEqual(["Dependency on “Branch 1”"]);
+    expect(document.activeElement).toBe(addedRows()[0]!.querySelector("input"));
+    for (let added = 1; added < 4; added += 1) click("Add branch");
+    expect(editorButton(host, "Add branch").disabled).toBe(true);
+    expect(host.textContent).toContain("At most 7 enabled branches");
+    toggle(1, false);
+    expect(editorButton(host, "Add branch").disabled).toBe(false);
+    for (const added of addedRows()) click("Remove", added);
+    toggle(1, true);
+    click("Expand item 1");
+    fill(row(1), "Tides", "Measure tides");
+    click("Expand item 3");
+    const priority = row(2).querySelector("select")!;
+    priority.value = "optional";
+    priority.dispatchEvent(new Event("change"));
+    click("+ Source", row(2));
+    click("Not needed", editorSource(row(2), "branch-1"));
+    click("Receive results", editorSource(row(2), "branch-3"));
+    click("Remove", row(3));
     click("Add branch");
-    fill(items()[2]!, "Costs", "Compare costs");
-    expect(Object.keys(waits(items()[2]!))).toHaveLength(2);
-    wait(items()[2]!, "Branch 2");
-    expect(warned()).toEqual([false, true, false]);
-    wait(items()[2]!, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true, true]);
-    wait(items()[2]!, "Branch 1", "none");
+    fill(addedRows()[0]!, "Dropped", "Gone");
+    click("Remove", addedRows()[0]!);
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    click("Receive results", editorSource(row(2), "branch-1"));
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
     click("Add branch");
-    click("↑", items()[2]);
-    expect(items()[1]!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("Costs");
-    expect(button("↑", items()[0]).disabled).toBe(true);
+    const costs = addedRows()[0]!;
+    fill(costs, "Costs", "Compare costs");
+    click("Add branch");
+    click("+ Source", costs);
+    expect(costs.querySelectorAll(".attest-research-editor__source-option")).toHaveLength(2);
+    click("Wait", editorSource(costs, "branch-2"));
+    expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    click("Receive results", editorSource(costs, "branch-1"));
+    expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(false);
+    click("Not needed", editorSource(costs, "branch-1"));
+    expect(editorButton(costs, "Move up").disabled).toBe(true);
+    toggle(1, false);
+    const empty = addedRows().find((item) => item !== costs)!;
+    click("Move up", empty);
+    expect(addedRows()[0]).toBe(empty);
+    expect(editorButton(row(1), "Move up").disabled).toBe(true);
+    click("Move up", row(2));
+    expect(editorButton(row(2), "Move up").disabled).toBe(false);
+    click("Move up", row(2));
+    expect(editorButton(row(2), "Move up").disabled).toBe(true);
+
+    host.querySelector("summary")!.click();
     click("Add omission");
-    host.querySelector<HTMLInputElement>("ul input")!.value = "Dropped";
-    click("Remove", host.querySelector("ul")!);
+    const omissions = host.querySelector(".attest-research-card__omissions")!;
+    omissions.querySelector("input")!.value = "Dropped";
+    click("Remove", omissions);
     click("Add omission");
-    host.querySelector<HTMLInputElement>("ul input")!.value = " No budget ";
+    const omission = omissions.querySelector("input")!;
+    omission.value = " No budget ";
+    omission.dispatchEvent(new Event("input"));
+    expect(host.querySelector("summary")!.textContent).toBe("Known omissions · 1");
     click("Add omission");
-    click("Save changes");
-    click("Save changes");
+    expect(host.textContent).toContain("Unsaved changes");
+    click("Save");
+    click("Save");
     await settle();
     expect(host.textContent).toContain("The plan was not saved: A required branch is disabled.");
-    click("Save changes");
+    expect(costs.querySelector("textarea")!.value).toBe("Compare costs");
+    click("Save");
     await settle();
 
     expect(onTurn).not.toHaveBeenCalled();
@@ -639,15 +690,6 @@ describe("deep research plan card", () => {
       expectedRevision: state.revision,
       branches: [
         {
-          branchId: "branch-1",
-          enabled: false,
-          title: "Tides",
-          task: "Measure tides",
-          priority: "required",
-          dependsOn: [],
-          handoffFrom: [],
-        },
-        {
           branchId: "branch-2",
           enabled: true,
           title: "Branch 2",
@@ -656,12 +698,123 @@ describe("deep research plan card", () => {
           dependsOn: ["branch-1"],
           handoffFrom: ["branch-1"],
         },
+        {
+          branchId: "branch-1",
+          enabled: false,
+          title: "Tides",
+          task: "Measure tides",
+          priority: "required",
+          dependsOn: [],
+          handoffFrom: [],
+        },
       ],
       added: [{ title: "Costs", task: "Compare costs", dependsOn: ["branch-2"], handoffFrom: [] }],
       removed: ["branch-3"],
-      order: ["branch-1", 0, "branch-2"],
+      order: ["branch-2", "branch-1", 0],
       knownOmissions: ["No budget"],
     });
+  });
+
+  it("groups the compact editor and retains the draft, sources and focus when stages change", async () => {
+    const fixture = sixBranchResearch();
+    const branches = fixture.plan!.branches.map((branch) => {
+      if (branch.branchId === "branch-5") {
+        return {
+          ...branch,
+          dependsOn: ["branch-3", "branch-1", "branch-2"],
+          handoffFrom: ["branch-2", "branch-3", "branch-1"],
+        };
+      }
+      return branch.branchId === "branch-6" ? { ...branch, handoffFrom: ["branch-5"] } : branch;
+    });
+    const state = { ...fixture, plan: { ...fixture.plan!, branches } };
+    const host = document.body.appendChild(document.createElement("div"));
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: false, message: "Revision changed" });
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+    editorButton(host, "Edit plan").click();
+    const stages = () =>
+      [...host.querySelectorAll(".attest-research-editor__stage")].map((stage) => [
+        stage.querySelector("h4")!.textContent,
+        [...stage.querySelectorAll(".attest-research-editor__number")].map((el) => el.textContent),
+      ]);
+    expect(stages()).toEqual([
+      ["Stage 1", ["1", "2", "3", "4"]],
+      ["Stage 2", ["5"]],
+      ["Stage 3", ["6"]],
+    ]);
+    expect([
+      ...host.querySelectorAll(".attest-research-editor__controls [aria-expanded]"),
+    ]).toHaveLength(6);
+    expect(host.querySelector(".attest-research-editor__item [aria-expanded='true']")).toBeNull();
+    expect(host.querySelector(".attest-research-editor__source-option")).toBeNull();
+    expect(host.textContent).not.toContain("Unsaved changes");
+    editorButton(host, "Save").click();
+    await settle();
+    const savedLinks = () =>
+      onEditPlan.mock.lastCall![0].branches.map(
+        (edit: { dependsOn: string[]; handoffFrom: string[] }) => [
+          edit.dependsOn,
+          edit.handoffFrom,
+        ],
+      );
+    const originalLinks = branches.map((branch) => [branch.dependsOn, branch.handoffFrom ?? []]);
+    expect(savedLinks()).toEqual(originalLinks);
+
+    const first = editableRow(host, "branch-1");
+    const fifth = editableRow(host, "branch-5");
+    const sixth = editableRow(host, "branch-6");
+    editorButton(fifth, "Expand item 5").click();
+    editorButton(sixth, "Expand item 6").click();
+    editorButton(fifth, "+ Source").click();
+    expect(editorSource(fifth, "branch-6").textContent).toContain(
+      "Unavailable: item 6 already depends on this one",
+    );
+    const toggle = (enabled: boolean) => {
+      const checkbox = first.querySelector("input")!;
+      checkbox.checked = enabled;
+      checkbox.dispatchEvent(new Event("change"));
+    };
+    toggle(false);
+    expect(editorSource(fifth, "branch-1").textContent).toContain(
+      "Unavailable: item 1 is disabled",
+    );
+    expect(
+      [fifth, sixth].map((row) => row.textContent!.includes("ignored while disabled")),
+    ).toEqual([true, true]);
+    editorButton(host, "Save").click();
+    await settle();
+    const disabledEdit = applyPlanEdit(state.plan, onEditPlan.mock.lastCall![0]);
+    expect(
+      disabledEdit.ok && disabledEdit.plan.branches.slice(-2).map((branch) => branch.dependsOn),
+    ).toEqual([
+      ["branch-3", "branch-2"],
+      ["branch-2", "branch-5"],
+    ]);
+    toggle(true);
+    expect([fifth, sixth].some((row) => row.textContent!.includes("ignored while disabled"))).toBe(
+      false,
+    );
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()).toEqual(originalLinks);
+
+    const remove = editorButton(fifth, "Remove source 2");
+    remove.focus();
+    remove.click();
+    expect(document.activeElement).toBe(editorButton(fifth, "+ Source"));
+    editorButton(fifth, "Remove source 3").click();
+    const last = editorButton(editorSource(fifth, "branch-1"), "Not needed");
+    last.focus();
+    last.click();
+    expect(stages()).toEqual([
+      ["Stage 1", ["1", "2", "3", "4", "5"]],
+      ["Stage 2", ["6"]],
+    ]);
+    expect(document.activeElement).toBe(
+      editorButton(editorSource(fifth, "branch-1"), "Not needed"),
+    );
+    expect(fifth.querySelector("textarea")!.value).toBe("Investigate aspect 5");
+    disposeChatTranscript(host);
   });
 
   it("warns every web branch down a handoff chain, also as an upstream choice changes on screen", () => {
@@ -685,31 +838,25 @@ describe("deep research plan card", () => {
         onEditPlan: vi.fn(),
       },
     );
-    const items = () => [...host.querySelectorAll("ol > li, .attest-research-plan-branch")];
-    const warned = () =>
-      items().map((item) => item.querySelector(".attest-research-card__handoff-warning") !== null);
-    const choose = (row: number, title: string, choice: string): void => {
-      const select = [...items()[row]!.querySelectorAll("label")]
-        .find((line) => line.textContent!.includes(`“${title}”`))!
-        .querySelector("select")!;
-      select.value = choice;
-      select.dispatchEvent(new Event("change"));
-    };
-
-    expect(warned()).toEqual([false, true, true]);
+    const notice = ".attest-research-card__handoff-warning";
+    expect(host.querySelectorAll(notice)).toHaveLength(2);
     expect(host.querySelector(".attest-research-plan__legend")?.textContent).toBe(
       "receives results",
     );
-    [...host.querySelectorAll("button")]
-      .find((button) => button.textContent === "Edit plan")!
-      .click();
-    expect(warned()).toEqual([false, true, true]);
-    choose(1, "Branch 1", "wait");
-    expect(warned()).toEqual([false, false, false]);
-    choose(1, "Branch 3", "receive");
-    expect(warned()).toEqual([false, false, false]);
-    choose(1, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true, true]);
+    editorButton(host, "Edit plan").click();
+    const second = editableRow(host, "branch-2");
+    const third = editableRow(host, "branch-3");
+    editorButton(second, "Expand item 2").click();
+    editorButton(third, "Expand item 3").click();
+    editorButton(second, "+ Source").click();
+    const warned = () =>
+      [second, third].map((row) => !row.querySelector<HTMLElement>(notice)!.hidden);
+    expect(warned()).toEqual([true, true]);
+    editorButton(editorSource(second, "branch-1"), "Wait").click();
+    expect(warned()).toEqual([false, false]);
+    expect(editorSource(second, "branch-3").textContent).toContain("already depends on this one");
+    editorButton(editorSource(second, "branch-1"), "Receive results").click();
+    expect(warned()).toEqual([true, true]);
   });
 
   it("draws the plan mode selector by research state and hands a chosen mode to its research", () => {
