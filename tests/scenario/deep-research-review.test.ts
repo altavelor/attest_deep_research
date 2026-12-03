@@ -112,6 +112,7 @@ interface Gathering {
   signal?: AbortSignal;
   model?: ReviewModel;
   documentReads?: number;
+  resolveEvidence?: () => never[];
 }
 
 function gather(state: ResearchState, options: Gathering = {}) {
@@ -167,6 +168,7 @@ function gather(state: ResearchState, options: Gathering = {}) {
         new ResearchReviewService({ chatModel: model, model: "model", chatOptions: {}, ...calls }),
     },
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.resolveEvidence ? { resolveEvidence: options.resolveEvidence } : {}),
     now: () => new Date(NOW),
     setTimer: () => () => undefined,
     createId: (prefix) => `${prefix}-1`,
@@ -357,6 +359,20 @@ describe("deep research plan review", () => {
     expect(released.log).toEqual(["branch-1", "branch-2"]);
   });
 
+  it("drops the proposal of a review the user switched to strict while the model replied", async () => {
+    let mode: ResearchPlanMode = "propose";
+    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))], () => (mode = "strict"));
+    const run = gather(approved(), { mode: () => mode, model });
+    const { state } = await run.result;
+
+    expect(run.log).toEqual(["branch-1", "branch-2"]);
+    expect(state).toMatchObject({
+      phase: "completed",
+      pending: null,
+      review: { reviewedLevel: 0, rounds: 1, proposal: null },
+    });
+  });
+
   it("reviews around a retry the reserve defers, runs the review steps from it and retries after the release", async () => {
     const branches = [
       researchBranch(1),
@@ -443,13 +459,18 @@ describe("deep research plan review", () => {
   });
 
   it("stores neither a round nor a level when the user stops a review or the budget closes first", async () => {
-    for (const ending of ["reply", "failure"]) {
+    for (const ending of ["reply", "failure", "accepted reply"]) {
       const stop = new AbortController();
       const model = new ReviewModel([reviewReply(reviewStep("branch-1"))], () => {
+        if (ending === "accepted reply") return;
         stop.abort();
         if (ending === "failure") throw new Error("Socket closed.");
       });
-      const run = gather(approved(), { model, signal: stop.signal });
+      const resolveEvidence = (): never[] => {
+        if (ending === "accepted reply") stop.abort();
+        return [];
+      };
+      const run = gather(approved(), { model, signal: stop.signal, resolveEvidence });
 
       await expect(run.result, ending).rejects.toMatchObject({ name: "AbortError" });
       expect(run.port.commits.at(-1)!.review, ending).toEqual(initialPlanReview());
