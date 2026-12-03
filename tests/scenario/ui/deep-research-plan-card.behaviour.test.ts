@@ -483,7 +483,7 @@ describe("deep research plan card", () => {
         "Collapse",
       ]);
       expect(patchActiveAssistantMessage(host, options)).toBe(true);
-      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(disconnect).toHaveBeenCalledTimes(2);
       measure(60);
       expect(toggle().getAttribute("aria-expanded")).toBe("true");
       measure(40);
@@ -492,7 +492,7 @@ describe("deep research plan card", () => {
       disposeChatTranscript(host);
       vi.unstubAllGlobals();
     }
-    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(disconnect).toHaveBeenCalledTimes(4);
   });
 
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {
@@ -1064,28 +1064,50 @@ describe("deep research plan card", () => {
     const state = pendingResearch();
     const onTurn = vi.fn();
     const host = document.body.appendChild(document.createElement("div"));
+    const { resize, disconnect } = installResizeObserverMock();
     renderChatTranscript(host, stageTranscript(state, { onTurn, sentDecisions: new Map() }));
     const action = (label: string) =>
       [...host.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-    action("Cancel research").click();
+    const body = host.querySelector(".attest-research-card__plan")!;
+    const cancel = action("Cancel research");
+    const order = () =>
+      [...body.querySelectorAll(".attest-research-decision button")].map((el) => el.textContent);
+    try {
+      resize(body, 480);
+      expect(order()).toEqual(["Start research", "Cancel research", "Strictly by plan"]);
+      cancel.focus();
+      resize(body, 479);
+      expect(order()).toEqual(["Start research", "Strictly by plan", "Cancel research"]);
+      expect(document.activeElement).toBe(cancel);
+      resize(body, 480);
+      expect(order()).toEqual(["Start research", "Cancel research", "Strictly by plan"]);
+      expect(document.activeElement).toBe(cancel);
+      resize(body, 479);
+      cancel.click();
 
-    expect(onTurn).not.toHaveBeenCalled();
-    expect(host.textContent).toContain(
-      "Cancel this research? This plan cannot be started afterwards.",
-    );
-    expect(document.activeElement).toBe(action("Back"));
-    action("Back").click();
-    expect(document.activeElement).toBe(action("Cancel research"));
-    expect(onTurn).not.toHaveBeenCalled();
-    action("Cancel research").click();
-    const confirm = action("Yes, cancel");
-    confirm.click();
-    confirm.click();
-    expect(onTurn).toHaveBeenCalledExactlyOnceWith(
-      { type: "cancel", researchId: state.researchId },
-      "Cancel the research",
-    );
-    expect(host.querySelector("[role=status]")?.textContent).toBe("Cancelling the research…");
+      expect(onTurn).not.toHaveBeenCalled();
+      expect(host.textContent).toContain(
+        "Cancel this research? This plan cannot be started afterwards.",
+      );
+      expect(document.activeElement).toBe(action("Back"));
+      action("Back").click();
+      expect(document.activeElement).toBe(action("Cancel research"));
+      expect(onTurn).not.toHaveBeenCalled();
+      action("Cancel research").click();
+      const confirm = action("Yes, cancel");
+      confirm.click();
+      confirm.click();
+      expect(onTurn).toHaveBeenCalledExactlyOnceWith(
+        { type: "cancel", researchId: state.researchId },
+        "Cancel the research",
+      );
+      expect(host.querySelector("[role=status]")?.textContent).toBe("Cancelling the research…");
+      expect(order()).toEqual(["Strictly by plan"]);
+    } finally {
+      disposeChatTranscript(host);
+      vi.unstubAllGlobals();
+    }
+    expect(disconnect).toHaveBeenCalledWith([body]);
   });
 
   it("offers Cancel for a research still in planning", () => {

@@ -2,6 +2,7 @@ import type { MessageKey } from "@adapters/i18n";
 import type { ResearchState, ResearchTurnInput } from "@core/research/deepResearch";
 import { cancelAction, sendCardAction, turnKey, type CardAction } from "./researchCardActions";
 import type { ResearchCardContext, SentPlanDecision } from "./researchCardContext";
+import { observePlanResize } from "./researchPlanObservers";
 import { renderPlanModeSelector } from "./researchPlanModeSelector";
 
 /** Renders the pending plan's controls, cancellation prompt, and sent status. */
@@ -19,7 +20,26 @@ export function renderPlanDecisionPanel(
   const panel = parentEl.createDiv({ cls: "attest-research-decision" });
   const row = panel.createDiv({ cls: "attest-research-decision__row" });
   renderPlanModeSelector(panel, state, context, true);
+  let cancelButton: HTMLButtonElement | null = null;
+  let narrow = false;
 
+  const placeCancel = (): void => {
+    const destination = narrow ? panel : row;
+    if (!cancelButton || cancelButton.parentElement === destination) return;
+    const focused = cancelButton.ownerDocument.activeElement === cancelButton;
+    destination.appendChild(cancelButton);
+    if (focused) cancelButton.focus({ preventScroll: true });
+  };
+  observePlanResize(panel, [parentEl], ([entry]) => {
+    narrow = entry.contentRect.width < 480;
+    placeCancel();
+  });
+
+  const resetRow = (): void => {
+    cancelButton?.remove();
+    cancelButton = null;
+    row.empty();
+  };
   const key = turnKey(state);
   const cancel = cancelAction(state, t);
   const decide = (payload: unknown): ResearchTurnInput => ({
@@ -33,7 +53,7 @@ export function renderPlanDecisionPanel(
   });
   const disabled = (): boolean => context.running === true || context.sentTurns.has(key);
   const showSent = (decision: SentPlanDecision): void => {
-    row.empty();
+    resetRow();
     row.createDiv({
       cls: "attest-research-decision__status",
       text: t(`chat.deepResearch.sent.${decision}`),
@@ -60,7 +80,8 @@ export function renderPlanDecisionPanel(
   };
 
   const showCancel = (): void => {
-    row.empty();
+    if (disabled()) return;
+    resetRow();
     row.createDiv({
       cls: "attest-research-decision__question",
       text: t("chat.deepResearch.cancel.question"),
@@ -70,7 +91,7 @@ export function renderPlanDecisionPanel(
   };
 
   const showReady = (): HTMLButtonElement => {
-    row.empty();
+    resetRow();
     add("chat.deepResearch.action.approve", "attest-research-decision__approve mod-cta", () =>
       send("approve", {
         label: t("chat.deepResearch.action.approve"),
@@ -100,7 +121,13 @@ export function renderPlanDecisionPanel(
         });
       });
     }
-    return add("chat.deepResearch.action.cancel", "attest-research-decision__cancel", showCancel);
+    cancelButton = add(
+      "chat.deepResearch.action.cancel",
+      "attest-research-decision__cancel",
+      showCancel,
+    );
+    placeCancel();
+    return cancelButton;
   };
 
   const sent = context.sentDecisions?.get(key);

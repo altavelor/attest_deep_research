@@ -200,17 +200,20 @@ export function installResizeObserverMock() {
       observers.delete(this);
     }
 
-    resize(target: Element): void {
+    resize(target: Element, width: number): void {
       if (this.targets.has(target)) {
-        this.callback([{ target } as ResizeObserverEntry], this);
+        this.callback(
+          [{ target, contentRect: new DOMRect(0, 0, width, 0) } as ResizeObserverEntry],
+          this,
+        );
       }
     }
   }
 
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
   return {
-    resize: (target: Element): void => {
-      for (const observer of observers) observer.resize(target);
+    resize: (target: Element, width = target.getBoundingClientRect().width): void => {
+      for (const observer of observers) observer.resize(target, width);
     },
     disconnect,
   };

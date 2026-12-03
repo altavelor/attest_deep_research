@@ -571,7 +571,7 @@ body.is-mobile .attest-research-mode__dropdown {
   min-height: 44px;
 }
 
-.attest-research-card--pending {
+.attest-research-card--pending .attest-research-card__plan {
   container: attest-pending-plan / inline-size;
 }
 
@@ -595,23 +595,28 @@ body.is-mobile .attest-research-mode__dropdown {
   gap: var(--size-4-2);
 }
 
-.attest-research-decision__row button,
+.attest-research-decision .attest-research-card__action,
 .attest-regenerate-plan__actions button {
   height: auto;
   min-height: var(--input-height);
   white-space: normal;
 }
 
-.attest-research-decision__row .attest-research-decision__cancel {
+.attest-research-decision .attest-research-decision__cancel {
   margin-inline-start: auto;
   background: transparent;
   box-shadow: none;
   color: var(--text-muted);
 }
 
-.attest-research-decision__row .attest-research-decision__cancel:hover:not(:disabled) {
+.attest-research-decision .attest-research-decision__cancel:hover:not(:disabled) {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
+}
+
+.attest-research-decision .attest-research-decision__cancel:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: 2px;
 }
 
 .attest-research-decision__question {
@@ -650,6 +655,7 @@ body.is-mobile .attest-research-mode__dropdown {
 }
 
 .attest-regenerate-plan-modal {
+  container: attest-regenerate-plan / inline-size;
   width: min(100%, 35rem);
 }
 
@@ -709,7 +715,6 @@ body.is-mobile .attest-chat__research-menu .menu-item {
   }
 
   .attest-research-decision__cancel {
-    order: 1;
     justify-self: end;
   }
 
@@ -722,7 +727,7 @@ body.is-mobile .attest-chat__research-menu .menu-item {
   }
 }
 
-@media (width < 480px) {
+@container attest-regenerate-plan (width < 480px) {
   .attest-regenerate-plan__actions {
     flex-direction: column;
   }
