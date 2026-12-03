@@ -874,7 +874,10 @@ describe("chat view clarification card", () => {
 });
 
 /** Opens a saved pending plan with a historical card and the real view lifecycle. */
-async function openPendingPlan(options: Parameters<typeof createTestSessionManager>[0] = {}) {
+async function openPendingPlan(
+  options: Parameters<typeof createTestSessionManager>[0] = {},
+  otherChat?: SavedChatSummary,
+) {
   const { manager, repository } = createTestSessionManager(options);
   const pending = pendingResearch();
   const reference = (revision: number): NonNullable<ChatDisplayMessage["research"]> => ({
@@ -898,9 +901,12 @@ async function openPendingPlan(options: Parameters<typeof createTestSessionManag
     deepResearch: data(pending),
   };
   await repository.saveChat({ ...chat, researchSection: data(pending).section });
+  if (otherChat)
+    await repository.saveChat({ ...savedChat, id: otherChat.id, title: otherChat.title });
   const opened = await openView({
     sessions: manager,
-    loadSavedChat: async () => (await repository.loadChat(chat.id))!,
+    listSavedChats: async () => (otherChat ? [summary, otherChat] : [summary]),
+    loadSavedChat: (id) => repository.loadChat(id),
   });
   const { view } = opened;
   const button = (root: ParentNode, label: string) =>
@@ -975,6 +981,69 @@ describe("chat view plan regeneration", () => {
     });
     runs.end(0);
     await eventually(() => expect(plan.regenerate()).toBeDefined());
+    await plan.leaf.detach();
+  });
+
+  it("keeps a regeneration marked through idle-chat switches during startup and execution", async () => {
+    const runs = gatedResearch();
+    const idle = { ...summary, id: "idle-chat", title: "Idle chat" };
+    const plan = await openPendingPlan({ createResearchService: runs.service }, idle);
+    const root = plan.view.contentEl;
+    const switchTo = async (chat: SavedChatSummary) => {
+      const transcript = () => root.querySelector(".attest-chat__transcript");
+      const previous = transcript();
+      root.querySelector<HTMLButtonElement>('button[aria-label^="Chats history"]')!.click();
+      const entry = () =>
+        [...root.querySelectorAll<HTMLElement>(".attest-chat__saved-title")].find(
+          (title) => title.textContent === chat.title,
+        );
+      await eventually(() => expect(entry()).toBeDefined());
+      entry()!.click();
+      await eventually(() => {
+        expect(plan.view.displayedSession?.chatId).toBe(chat.id);
+        expect(transcript()).not.toBe(previous);
+      });
+    };
+    const expectSent = () => {
+      expect(root.querySelector(".attest-research-decision [role=status]")?.textContent).toBe(
+        "Regenerating the plan…",
+      );
+      expect(plan.regenerate()).toBeUndefined();
+    };
+    let release!: () => void;
+    const starting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const start = plan.manager.start.bind(plan.manager);
+    const submit = vi.spyOn(plan.manager, "start").mockImplementationOnce(async (...args) => {
+      await starting;
+      return start(...args);
+    });
+
+    plan.regenerate().click();
+    plan.confirm().click();
+    await eventually(() => expect(submit).toHaveBeenCalledTimes(1));
+    await switchTo(idle);
+    await switchTo(summary);
+    await eventually(expectSent);
+
+    const next = { ...plan.pending, revision: plan.pending.revision + 1 };
+    plan.replaceState(next);
+    plan.view.redisplay();
+    expect(plan.regenerate().disabled).toBe(true);
+    plan.regenerate().click();
+    expect(plan.modal()).toBeNull();
+    plan.replaceState(plan.pending);
+    plan.view.redisplay();
+
+    release();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    await switchTo(idle);
+    await switchTo(summary);
+    await eventually(expectSent);
+    runs.end(0);
+    await eventually(() => expect(plan.regenerate().disabled).toBe(false));
+    expect(submit).toHaveBeenCalledTimes(1);
     await plan.leaf.detach();
   });
 

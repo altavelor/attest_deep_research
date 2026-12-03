@@ -12,7 +12,7 @@ interface RegenerateControllerOptions {
   getDirection(): TextDirection;
   getActiveResearch(): ResearchState | null;
   isRunning(): boolean;
-  sentTurns: ReadonlySet<string>;
+  hasSentTurn(key: string): boolean;
 }
 
 /** Owns the view's open regeneration window and its drafts across transcript redraws. */
@@ -24,7 +24,15 @@ export class ResearchRegenerateController {
 
   open(request: RegeneratePlanRequest, rendered: ResearchState | null): void {
     const { researchId, planRevision } = request;
-    if (this.modal || !rendered || rendered.pending?.kind !== "plan") return;
+    if (
+      this.modal ||
+      !rendered ||
+      rendered.pending?.kind !== "plan" ||
+      this.options.isRunning() ||
+      this.options.hasSentTurn(turnKey(rendered))
+    ) {
+      return;
+    }
     const expectedRevision = rendered.revision;
     const decisionId = rendered.pending.decisionId;
     const draft = this.drafts.get(researchId);
@@ -49,7 +57,7 @@ export class ResearchRegenerateController {
           active.pending.decisionId !== decisionId ||
           active.revision !== expectedRevision ||
           this.options.isRunning() ||
-          this.options.sentTurns.has(turnKey(active))
+          this.options.hasSentTurn(turnKey(active))
         ) {
           return false;
         }
