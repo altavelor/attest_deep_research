@@ -32,7 +32,7 @@ describe("deep research report writing", () => {
     };
     const missing = {
       ...second!,
-      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example",
+      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example _www.b.example",
     };
 
     const markdown = formatWithoutModel(plan, [done, missing], "Stop.", ENGLISH_RESEARCH_LABELS);
@@ -43,7 +43,7 @@ describe("deep research report writing", () => {
       "&#45; &#42;&#42;Costs&#42;&#42; &#91;\u2060draft-notes&#93;(http\u2060://a.example)";
     const line = markdown.split("\n").at(-1)!;
     expect(line).toBe(
-      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example`,
+      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example &#95;www\u2060.b.example`,
     );
     const rendered = line.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
     expect(splitCitationText(rendered, () => false)).toBeNull();
