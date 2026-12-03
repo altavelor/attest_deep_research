@@ -1,6 +1,5 @@
 import type { Translate } from "@adapters/i18n";
 import {
-  MAX_PLAN_GENERATIONS,
   sendsIndexResultsToWeb,
   type ResearchBranch,
   type ResearchPlan,
@@ -38,16 +37,12 @@ export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate
   for (const omission of plan.knownOmissions) omissionsEl.createEl("li", { text: omission });
 }
 
-/** Renders the plan title and its revision and generation line. */
+/** Renders the plan title and revision. */
 export function renderPlanHeader(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
   cardEl.createDiv({ cls: "attest-research-card__title", text: t("chat.deepResearch.card.title") });
   cardEl.createDiv({
     cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.meta", {
-      revision: plan.revision,
-      used: plan.generationsUsed,
-      max: MAX_PLAN_GENERATIONS,
-    }),
+    text: t("chat.deepResearch.card.meta", { revision: plan.revision }),
   });
 }
 

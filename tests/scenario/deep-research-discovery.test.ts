@@ -476,7 +476,11 @@ describe("deep research discovery", () => {
     );
     const review = reloaded(resumed.commits.at(-1)!);
     const pending = review.commits.at(-1)!;
-    expect(pending).toMatchObject({ phase: "awaiting-approval", discovery: null });
+    expect(pending).toMatchObject({
+      phase: "awaiting-approval",
+      discovery: null,
+      plan: { generationsUsed: final.plan!.generationsUsed + 1 },
+    });
     const approve = {
       type: "decision" as const,
       decision: {

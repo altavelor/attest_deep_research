@@ -10,9 +10,8 @@ import type { SubAgentPort } from "@application/research/subAgentPort";
 import type { SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 import {
   DEFAULT_RESEARCH_PRESET,
-  MAX_PLAN_GENERATIONS,
+  STORED_GENERATIONS_CAP,
   applyDecision,
-  canRegenerate,
   parseStalePlanPayload,
   decisionMismatch,
   deepResearchRejected,
@@ -207,10 +206,10 @@ export class DeepResearchStrategy implements ResearchStrategy {
     }
     const scope = preflightScope(ctx.searchMode, this.sources());
     yield { type: "status", message: "Regenerating the research plan…" };
-    const used = consumed.state.plan!.generationsUsed;
+    const generationsUsed = consumed.state.plan!.generationsUsed;
     let regenerated;
     try {
-      regenerated = await this.planService(ctx, scope, used, active.brief).generate(
+      regenerated = await this.planService(ctx, scope, generationsUsed, active.brief).generate(
         active.question,
         payload.instruction,
       );
@@ -224,7 +223,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     return yield* finish(
       ctx,
       next.state,
-      label(this.labels(active), "turnPlanRegenerated", { used, max: MAX_PLAN_GENERATIONS }),
+      label(this.labels(active), "turnPlanRegenerated", { revision: next.state.plan!.revision }),
     );
   }
 
@@ -283,21 +282,14 @@ export class DeepResearchStrategy implements ResearchStrategy {
       return yield* this.run(ctx, port, resumed);
     }
     const plan = active.plan!;
-    if (!canRegenerate(plan)) {
-      throw deepResearchRejected(
-        "research-generation-limit",
-        "No plan generations remain; continue the old plan or cancel the research.",
-      );
-    }
     checkReplanBudget(active.budget);
     const scope = preflightScope(ctx.searchMode, this.sources());
     yield { type: "status", message: "Regenerating the research plan…" };
-    const regenerated = await this.planService(
-      ctx,
-      scope,
-      plan.generationsUsed + 1,
-      active.brief,
-    ).generate(active.question, null);
+    const generationsUsed = Math.min(plan.generationsUsed + 1, STORED_GENERATIONS_CAP);
+    const regenerated = await this.planService(ctx, scope, generationsUsed, active.brief).generate(
+      active.question,
+      null,
+    );
     const review = withPlanForReview(
       {
         ...active,

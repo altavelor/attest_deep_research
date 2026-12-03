@@ -1,6 +1,5 @@
 import {
   MAX_RESEARCH_TEXT_CHARS,
-  canRegenerate,
   isResearchId,
   isRevision,
   type ResearchArtifactReference,
@@ -93,7 +92,7 @@ function renderPendingPlan(
       return;
     }
     renderPlan(bodyEl, plan, context.t);
-    renderPlanControls(bodyEl, state, plan, context, () => show(true));
+    renderPlanControls(bodyEl, state, context, () => show(true));
   };
   show(false);
 }
@@ -101,7 +100,6 @@ function renderPendingPlan(
 function renderPlanControls(
   parentEl: HTMLElement,
   state: ResearchState,
-  plan: ResearchPlan,
   context: ResearchCardContext,
   onEdit: () => void,
 ): void {
@@ -115,18 +113,15 @@ function renderPlanControls(
       payload,
     },
   });
-  const regenerable = canRegenerate(plan);
-  const instructionEl = regenerable
-    ? parentEl.createEl("textarea", {
-        cls: "attest-research-card__editor-task attest-research-card__instruction",
-        attr: {
-          maxlength: String(MAX_RESEARCH_TEXT_CHARS),
-          rows: "2",
-          placeholder: t("chat.deepResearch.regenerateInstruction"),
-        },
-      })
-    : null;
-  const instruction = (): string | null => instructionEl?.value.trim() || null;
+  const instructionEl = parentEl.createEl("textarea", {
+    cls: "attest-research-card__editor-task attest-research-card__instruction",
+    attr: {
+      maxlength: String(MAX_RESEARCH_TEXT_CHARS),
+      rows: "2",
+      placeholder: t("chat.deepResearch.regenerateInstruction"),
+    },
+  });
+  const instruction = (): string | null => instructionEl.value.trim() || null;
   const actionsEl = renderActions(parentEl, state, context, [
     {
       label: t("chat.deepResearch.action.approve"),
@@ -143,7 +138,6 @@ function renderPlanControls(
           : t("chat.deepResearch.turn.regenerate");
       },
       input: () => decide({ action: "regenerate", instruction: instruction() }),
-      disabled: !regenerable,
     },
     cancelAction(state, t),
   ]);

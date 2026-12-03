@@ -1,4 +1,5 @@
 import {
+  DEEP_RESEARCH_SCHEMA,
   applyDecision,
   applyPlanEdit,
   parsePlanDecisionPayload,
@@ -8,22 +9,23 @@ import {
   validatePlan,
   validateResearchSection,
   initialPlanReview,
+  type ResearchPlan,
+  type ResearchState,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
 
 const CONTEXT = { now: "2026-01-02T00:00:00.000Z", nextDecisionId: "decision-2" };
 
-function regenerate(generationsUsed: number) {
-  const state = pendingResearch(researchPlan(undefined, "thorough", { generationsUsed }));
+function regenerate(state: ResearchState, regenerated: ResearchPlan | null) {
   return applyDecision(
     state,
     {
       researchId: state.researchId,
-      decisionId: "decision-1",
+      decisionId: state.pending!.decisionId,
       expectedRevision: state.revision,
       payload: { action: "regenerate", instruction: null },
     },
-    { ...CONTEXT, regenerated: null },
+    { ...CONTEXT, regenerated },
   );
 }
 
@@ -205,17 +207,44 @@ describe("deep research decisions", () => {
     });
   });
 
-  it("allows the third generation and consumes it even when it failed", () => {
-    const result = regenerate(2);
-    expect(result.ok && result.state.plan?.generationsUsed).toBe(3);
-  });
+  it("keeps a failed regeneration's plan and accepts new plans at the stored counter cap", () => {
+    const start = pendingResearch();
+    const second = regenerate(start, researchPlan());
+    if (!second.ok) throw new Error(second.message);
+    expect(second.state.plan?.generationsUsed).toBe(2);
 
-  it("refuses a fourth generation", () => {
-    expect(regenerate(3)).toMatchObject({
-      ok: false,
-      code: "research-generation-limit",
-      message: "All plan generations are used; edit the plan manually.",
+    const failed = regenerate(second.state, null);
+    if (!failed.ok) throw new Error(failed.message);
+    expect(failed.state).toMatchObject({
+      revision: second.state.revision + 1,
+      plan: { ...second.state.plan, generationsUsed: 3 },
     });
+
+    const candidate = researchPlan([researchBranch(1, { title: "New branch" })], "thorough", {
+      planId: "new-plan",
+    });
+    const fourth = regenerate(failed.state, candidate);
+    if (!fourth.ok) throw new Error(fourth.message);
+    const plan = fourth.state.plan!;
+    expect(plan).toMatchObject({
+      planId: start.plan!.planId,
+      revision: failed.state.plan!.revision + 1,
+      branches: candidate.branches,
+      generationsUsed: 3,
+    });
+    expect(
+      validateResearchSection({
+        schema: DEEP_RESEARCH_SCHEMA,
+        active: fourth.state,
+        history: [],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { active: { plan } },
+    });
+    expect(validatePlan({ ...plan, generationsUsed: 4 })).toBe(
+      "The plan used more generations than allowed.",
+    );
   });
 });
 

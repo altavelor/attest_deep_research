@@ -1,6 +1,10 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
 import { createResearchLabelCatalogue } from "@adapters/i18n";
-import { RESEARCH_LANGUAGE_RULE, label } from "@core/research/deepResearch";
+import {
+  RESEARCH_LANGUAGE_RULE,
+  label,
+  type PlanDecisionPayload,
+} from "@core/research/deepResearch";
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
@@ -46,17 +50,17 @@ function session() {
         resolveEvidence: registry.resolveEvidence,
       }),
     );
-  const decide = (action: string) => {
+  const decide = (payload: PlanDecisionPayload) => {
     const pending = port.commits.at(-1)!;
     return answer({
-      question: action,
+      question: payload.action,
       research: {
         type: "decision",
         decision: {
           researchId: pending.researchId,
           decisionId: pending.pending!.decisionId,
           expectedRevision: pending.revision,
-          payload: { action },
+          payload,
         },
       },
     });
@@ -72,7 +76,9 @@ describe("deep research language", () => {
     const planned = await run.answer({ question: "Почему на Земле бывают приливы?" });
     expect(run.port.commits.at(-1)!.language).toBe("ru");
     expect(answerText(planned)).toBe(label(ru, "turnPlanReady", { count: 3 }));
-    const report = answerText(await run.decide("approve"));
+    const regenerated = await run.decide({ action: "regenerate", instruction: null });
+    expect(answerText(regenerated)).toBe("План создан заново (ревизия 2).");
+    const report = answerText(await run.decide({ action: "approve" }));
 
     expect(report).toContain(label(ru, "removedCitations", { count: 1 }));
     expect(report).toContain(label(ru, "stopReasonLine", { reason: ru.stopSettled }));

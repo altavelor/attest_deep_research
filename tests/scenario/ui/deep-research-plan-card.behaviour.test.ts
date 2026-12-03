@@ -610,8 +610,8 @@ describe("deep research plan card", () => {
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
   });
 
-  it("sends the regeneration instruction typed under the plan", () => {
-    const state = pendingResearch();
+  it("shows the revision and sends the regeneration instruction at the stored counter cap", () => {
+    const state = pendingResearch(researchPlan(undefined, "thorough", { generationsUsed: 3 }));
     const onTurn = vi.fn();
     const host = document.createElement("div");
     renderResearchCard(
@@ -625,6 +625,7 @@ describe("deep research plan card", () => {
         onTurn,
       },
     );
+    expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe("Revision 1");
     host.querySelector("textarea")!.value = " Focus on costs ";
     [...host.querySelectorAll("button")]
       .find((entry) => entry.textContent === "Regenerate")!

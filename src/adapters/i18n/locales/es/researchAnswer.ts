@@ -31,7 +31,7 @@ export const researchAnswer = researchAnswerMessages({
     "Los hallazgos de las siguientes ramas se acortaron al guardarlos: {branches}.",
   turnCancelled: "Investigación cancelada.",
   turnPlanUpdated: "Plan actualizado a la revisión {revision}.",
-  turnPlanRegenerated: "Plan regenerado (generación {used} de {max}).",
+  turnPlanRegenerated: "Plan regenerado (revisión {revision}).",
   turnPlanStale:
     "El plan aprobado es antiguo; continúe, vuelva a planificar o cancele la investigación.",
   turnObservationStale:

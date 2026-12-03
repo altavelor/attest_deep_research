@@ -1,8 +1,8 @@
 import {
-  MAX_PLAN_GENERATIONS,
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
   PLAN_REVIEW_LIMITS,
+  STORED_GENERATIONS_CAP,
   USER_ADDED_BRANCHES,
   RESEARCH_PRESET_LIMITS,
 } from "./limits";
@@ -40,7 +40,7 @@ export function validatePlan(plan: ResearchPlan): string | null {
   if (!sameLimits(plan.limits, RESEARCH_PRESET_LIMITS[plan.preset])) {
     return "The plan limits differ from its preset.";
   }
-  if (!isRevision(plan.generationsUsed) || plan.generationsUsed > MAX_PLAN_GENERATIONS) {
+  if (!isRevision(plan.generationsUsed) || plan.generationsUsed > STORED_GENERATIONS_CAP) {
     return "The plan used more generations than allowed.";
   }
   if (

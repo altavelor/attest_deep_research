@@ -26,7 +26,6 @@ export {
 } from "./planValidation";
 export {
   applyDecision,
-  canRegenerate,
   decisionMismatch,
   endResearch,
   parsePlanDecisionPayload,

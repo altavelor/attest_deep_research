@@ -29,7 +29,7 @@ export const researchAnswer = researchAnswerMessages({
   shortenedStoredFindings: "При сохранении сокращены результаты ветвей: {branches}.",
   turnCancelled: "Исследование отменено.",
   turnPlanUpdated: "План обновлён до редакции {revision}.",
-  turnPlanRegenerated: "План создан заново (генерация {used} из {max}).",
+  turnPlanRegenerated: "План создан заново (ревизия {revision}).",
   turnPlanStale: "Утверждённый план устарел; продолжите, перепланируйте или отмените исследование.",
   turnObservationStale:
     "Наблюдение записано. Утверждённый план устарел; продолжите, перепланируйте или отмените исследование.",
