@@ -98,7 +98,7 @@ function renderSourceChip(
   });
   const label = t(`chat.deepResearch.editor.source.${mode}`);
   chip.createSpan({ text: label, cls: "attest-research-editor__source-label" });
-  if (!branch.enabled || !target.enabled) {
+  if (target.enabled && !branch.enabled) {
     chip.createSpan({
       text: t("chat.deepResearch.editor.source.ignored"),
       cls: "attest-research-editor__source-label",

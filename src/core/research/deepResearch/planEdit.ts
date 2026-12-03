@@ -160,7 +160,7 @@ function orderedBranches(
 }
 
 /** Drops dependencies and handoffs on removed branches, and of enabled branches on disabled ones. */
-function withoutInactiveDependencies(branches: readonly ResearchBranch[]): ResearchBranch[] {
+export function withoutInactiveDependencies(branches: readonly ResearchBranch[]): ResearchBranch[] {
   const present = new Set(branches.map((branch) => branch.branchId));
   const enabled = new Set(branches.filter((b) => b.enabled).map((b) => b.branchId));
   return branches.map((branch) => {

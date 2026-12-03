@@ -6,6 +6,7 @@ import {
   maxEnabledBranches,
   planStages,
   sendsIndexResultsToWeb,
+  withoutInactiveDependencies,
   type ResearchBranch,
   type ResearchPlan,
   type ResearchState,
@@ -64,7 +65,7 @@ export function renderPlanEditor(
     const rowById = new Map(rows.map((row) => [row.branchId, row]));
     const draft = rows.map((row) => row.read());
     const draftById = new Map(draft.map((branch) => [branch.branchId, branch]));
-    const effective = effectiveBranches(draft);
+    const effective = withoutInactiveDependencies(draft);
     const displayedPlan = { ...plan, branches: effective };
     const stages = planStages(effective);
     const displayed = stages.flatMap((stage) => stage.nodes);
@@ -97,7 +98,7 @@ export function renderPlanEditor(
             .map(({ number }) => number),
           up: index > 0,
           down: index < nodes.length - 1,
-          warning: sendsIndexResultsToWeb(displayedPlan, branch),
+          warning: branch.enabled && sendsIndexResultsToWeb(displayedPlan, branch),
           nodes: draft,
           savedSources,
         });
@@ -181,15 +182,6 @@ export function renderPlanEditor(
     editRequest(state, displayOrder, removed, omissions()),
   );
   refresh();
-}
-
-function effectiveBranches(nodes: readonly ResearchBranch[]): ResearchBranch[] {
-  const enabled = new Set(nodes.filter((node) => node.enabled).map((node) => node.branchId));
-  return nodes.map((node) => ({
-    ...node,
-    dependsOn: node.enabled ? node.dependsOn.filter((id) => enabled.has(id)) : [],
-    handoffFrom: node.enabled ? node.handoffFrom?.filter((id) => enabled.has(id)) : [],
-  }));
 }
 
 function stageGroup(
