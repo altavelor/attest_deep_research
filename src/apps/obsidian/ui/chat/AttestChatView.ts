@@ -142,8 +142,9 @@ export interface AttestChatViewServices {
 interface ResearchTurnMarks {
   sentTurns: Set<string>;
   sentDecisions: Map<string, SentPlanDecision>;
-  submitting: boolean;
 }
+
+const researchSubmissionsByManager = new WeakMap<ChatSessionManager, Set<string>>();
 
 export class AttestChatView extends ItemView {
   private readonly services: AttestChatViewServices;
@@ -164,9 +165,10 @@ export class AttestChatView extends ItemView {
   private selectedSessionId: string | null = null;
   private toolbarEl: HTMLElement | null = null;
   private readonly researchTurnMarks = new Map<string, ResearchTurnMarks>();
+  private readonly researchSubmissions: Set<string>;
   private readonly researchRegenerate: ResearchRegenerateController;
   private readonly researchReviewExclusions = new Map<string, Set<string>>();
-  private readonly researchPlanViews = new Map<string, PlanViewState>();
+  private readonly researchPlanViews = new Map<string, Map<string, PlanViewState>>();
   private readonly expandedResearchBranches = new Set<string>();
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
@@ -185,6 +187,8 @@ export class AttestChatView extends ItemView {
   constructor(leaf: WorkspaceLeaf, services: AttestChatViewServices) {
     super(leaf);
     this.services = services;
+    this.researchSubmissions = researchSubmissionsByManager.get(services.sessions) ?? new Set();
+    researchSubmissionsByManager.set(services.sessions, this.researchSubmissions);
     this.citationPopover = new CitationPopoverController({
       hostEl: this.contentEl,
       t: this.t,
@@ -281,13 +285,13 @@ export class AttestChatView extends ItemView {
       app: this.app,
       t: this.t,
       getDirection: () => this.services.getTranslator().direction,
-      getActiveResearch: () => {
-        const research = researchSectionView(this.displayedSession?.deepResearch);
+      getActiveResearch: (sessionId) => {
+        const research = researchSectionView(this.sessions.getSession(sessionId)?.deepResearch);
         return research.status === "ready" ? research.active : null;
       },
-      isRunning: () => this.researchTurnInProgress(this.session.sessionId),
-      hasSentTurn: (key) =>
-        this.researchTurnMarks.get(this.session.sessionId)?.sentTurns.has(key) === true,
+      isRunning: (sessionId) => this.researchTurnInProgress(sessionId),
+      hasSentTurn: (sessionId, key) =>
+        this.researchTurnMarks.get(sessionId)?.sentTurns.has(key) === true,
     });
     this.researchController = new ResearchQuestionController({
       getSessionId: () => this.session.sessionId,
@@ -490,6 +494,7 @@ export class AttestChatView extends ItemView {
     this.diagnosticModal.close();
     this.researchRegenerate.dispose();
     this.researchTurnMarks.clear();
+    this.researchPlanViews.clear();
     this.savedChatsPopover.close();
     this.subAgents.dispose();
     if (this.transcriptEl) {
@@ -773,7 +778,9 @@ export class AttestChatView extends ItemView {
     const researchTurnInProgress = () => this.researchTurnInProgress(sessionId);
     const research = researchSectionView(deepResearch);
     const activeResearch = research.status === "ready" ? research.active : null;
-    this.researchRegenerate.sync(activeResearch);
+    this.researchRegenerate.sync(sessionId, activeResearch);
+    const planViews = this.researchPlanViews.get(sessionId) ?? new Map<string, PlanViewState>();
+    this.researchPlanViews.set(sessionId, planViews);
     return {
       app: this.app,
       markdownContext: this,
@@ -806,7 +813,7 @@ export class AttestChatView extends ItemView {
         sentTurns,
         sentDecisions,
         reviewExclusions: this.researchReviewExclusions,
-        planViews: this.researchPlanViews,
+        planViews,
         expandedBranches: this.expandedResearchBranches,
         latestRevisions: latestResearchRevisions(this.session.messages),
         get running() {
@@ -820,7 +827,7 @@ export class AttestChatView extends ItemView {
         onTurn: (input, label) => void this.submitResearchTurn(sessionId, input, label),
         onRegeneratePlan: (request) => {
           if (this.isSessionDisplayed(sessionId))
-            this.researchRegenerate.open(request, activeResearch);
+            this.researchRegenerate.open(sessionId, request, activeResearch);
         },
         onEditPlan: (request) => this.sessions.editResearchPlan(this.session.sessionId, request),
         onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
@@ -990,7 +997,7 @@ export class AttestChatView extends ItemView {
   private researchTurnsOf(sessionId: string): ResearchTurnMarks {
     let turns = this.researchTurnMarks.get(sessionId);
     if (!turns) {
-      turns = { sentTurns: new Set(), sentDecisions: new Map(), submitting: false };
+      turns = { sentTurns: new Set(), sentDecisions: new Map() };
       this.researchTurnMarks.set(sessionId, turns);
     }
     return turns;
@@ -999,7 +1006,8 @@ export class AttestChatView extends ItemView {
   private researchTurnInProgress(sessionId: string): boolean {
     const session = this.sessions.getSession(sessionId);
     return (
-      this.researchTurnMarks.get(sessionId)?.submitting === true ||
+      this.researchSubmissions.has(sessionId) ||
+      this.sessions.isRunStarting(sessionId) ||
       (session !== undefined && isNonTerminalChatSessionStatus(session.status))
     );
   }
@@ -1018,14 +1026,13 @@ export class AttestChatView extends ItemView {
     label: string,
   ): Promise<void> {
     if (!this.isSessionDisplayed(sessionId) || this.researchTurnInProgress(sessionId)) return;
-    const turns = this.researchTurnsOf(sessionId);
-    turns.submitting = true;
+    this.researchSubmissions.add(sessionId);
     try {
       await this.researchController.submitResearchTurn(input, label);
     } catch (error) {
       new Notice(toUserMessage(error));
     } finally {
-      turns.submitting = false;
+      this.researchSubmissions.delete(sessionId);
       this.clearIdleResearchTurnMarks(sessionId);
       if (this.isSessionDisplayed(sessionId) && !this.isRunning) this.renderMessages();
     }

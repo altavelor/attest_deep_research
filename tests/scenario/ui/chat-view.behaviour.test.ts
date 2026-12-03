@@ -876,7 +876,7 @@ describe("chat view clarification card", () => {
 /** Opens a saved pending plan with a historical card and the real view lifecycle. */
 async function openPendingPlan(
   options: Parameters<typeof createTestSessionManager>[0] = {},
-  otherChat?: SavedChatSummary,
+  otherChat?: SavedChatSummary & { copyPlan?: boolean },
 ) {
   const { manager, repository } = createTestSessionManager(options);
   const pending = pendingResearch();
@@ -902,7 +902,14 @@ async function openPendingPlan(
   };
   await repository.saveChat({ ...chat, researchSection: data(pending).section });
   if (otherChat)
-    await repository.saveChat({ ...savedChat, id: otherChat.id, title: otherChat.title });
+    await repository.saveChat({
+      ...savedChat,
+      id: otherChat.id,
+      title: otherChat.title,
+      ...(otherChat.copyPlan
+        ? { messages: chat.messages, researchSection: data(pending).section }
+        : {}),
+    });
   const opened = await openView({
     sessions: manager,
     listSavedChats: async () => (otherChat ? [summary, otherChat] : [summary]),
@@ -918,6 +925,21 @@ async function openPendingPlan(
   const openSavedPlan = async () => {
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
     await eventually(() => expect(regenerate(), view.contentEl.textContent ?? "").toBeDefined());
+  };
+  const switchTo = async (chat: SavedChatSummary) => {
+    const transcript = () => view.contentEl.querySelector(".attest-chat__transcript");
+    const previous = transcript();
+    view.contentEl.querySelector<HTMLButtonElement>('button[aria-label^="Chats history"]')!.click();
+    const entry = () =>
+      [...view.contentEl.querySelectorAll<HTMLElement>(".attest-chat__saved-title")].find(
+        (title) => title.textContent === chat.title,
+      );
+    await eventually(() => expect(entry()).toBeDefined());
+    entry()!.click();
+    await eventually(() => {
+      expect(view.displayedSession?.chatId).toBe(chat.id);
+      expect(transcript()).not.toBe(previous);
+    });
   };
   const setDraft = (text: string) => {
     const input = field();
@@ -936,6 +958,7 @@ async function openPendingPlan(
   return {
     ...opened,
     manager,
+    repository,
     pending,
     regenerate,
     modal,
@@ -945,6 +968,7 @@ async function openPendingPlan(
     setDraft,
     replaceState,
     openSavedPlan,
+    switchTo,
   };
 }
 
@@ -989,21 +1013,6 @@ describe("chat view plan regeneration", () => {
     const idle = { ...summary, id: "idle-chat", title: "Idle chat" };
     const plan = await openPendingPlan({ createResearchService: runs.service }, idle);
     const root = plan.view.contentEl;
-    const switchTo = async (chat: SavedChatSummary) => {
-      const transcript = () => root.querySelector(".attest-chat__transcript");
-      const previous = transcript();
-      root.querySelector<HTMLButtonElement>('button[aria-label^="Chats history"]')!.click();
-      const entry = () =>
-        [...root.querySelectorAll<HTMLElement>(".attest-chat__saved-title")].find(
-          (title) => title.textContent === chat.title,
-        );
-      await eventually(() => expect(entry()).toBeDefined());
-      entry()!.click();
-      await eventually(() => {
-        expect(plan.view.displayedSession?.chatId).toBe(chat.id);
-        expect(transcript()).not.toBe(previous);
-      });
-    };
     const expectSent = () => {
       expect(root.querySelector(".attest-research-decision [role=status]")?.textContent).toBe(
         "Regenerating the plan…",
@@ -1023,8 +1032,8 @@ describe("chat view plan regeneration", () => {
     plan.regenerate().click();
     plan.confirm().click();
     await eventually(() => expect(submit).toHaveBeenCalledTimes(1));
-    await switchTo(idle);
-    await switchTo(summary);
+    await plan.switchTo(idle);
+    await plan.switchTo(summary);
     await eventually(expectSent);
 
     const next = { ...plan.pending, revision: plan.pending.revision + 1 };
@@ -1038,8 +1047,8 @@ describe("chat view plan regeneration", () => {
 
     release();
     await eventually(() => expect(runs.requests).toHaveLength(1));
-    await switchTo(idle);
-    await switchTo(summary);
+    await plan.switchTo(idle);
+    await plan.switchTo(summary);
     await eventually(expectSent);
     runs.end(0);
     await eventually(() => expect(plan.regenerate().disabled).toBe(false));
@@ -1047,8 +1056,9 @@ describe("chat view plan regeneration", () => {
     await plan.leaf.detach();
   });
 
-  it("keeps drafts when dismissed and drops them once a newer plan exists", async () => {
-    const plan = await openPendingPlan();
+  it("keeps drafts with their saved chat and drops them only when that chat has a newer plan", async () => {
+    const copy = { ...summary, id: "copied-chat", title: "Copied plan", copyPlan: true };
+    const plan = await openPendingPlan({}, copy);
     const start = vi.spyOn(plan.manager, "start");
     plan.regenerate().click();
     const draft = "Separate the costs by region";
@@ -1059,8 +1069,24 @@ describe("chat view plan regeneration", () => {
     expect(plan.field().value).toBe(draft);
     plan.field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(plan.modal()).toBeNull();
+    const selectBranch = () =>
+      plan.view.contentEl.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!;
+    selectBranch().click();
+    await plan.switchTo(copy);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe("");
+    expect(selectBranch().getAttribute("aria-pressed")).toBe("false");
+    const copyDraft = "Check the primary sources";
+    plan.setDraft(copyDraft);
+
+    await plan.switchTo(summary);
     plan.regenerate().click();
     expect(plan.field().value).toBe(draft);
+    expect(selectBranch().getAttribute("aria-pressed")).toBe("true");
+
+    await plan.switchTo(copy);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(copyDraft);
     const next = withPlanForReview(
       plan.pending,
       { ...plan.pending.plan!, revision: plan.pending.plan!.revision + 1 },
@@ -1072,8 +1098,83 @@ describe("chat view plan regeneration", () => {
     plan.button(plan.modal(), "Cancel").click();
     plan.regenerate().click();
     expect(plan.field().value).toBe("");
+    await plan.switchTo(summary);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    expect(selectBranch().getAttribute("aria-pressed")).toBe("true");
     expect(start).not.toHaveBeenCalled();
     await plan.leaf.detach();
+  });
+
+  it("refuses a second view while the same chat saves a regeneration", async () => {
+    const runs = gatedResearch();
+    const first = await openPendingPlan({ createResearchService: runs.service });
+    const second = await openView({ sessions: first.manager });
+    expect(second.view.displayedSession?.sessionId).toBe(first.view.displayedSession?.sessionId);
+    first.regenerate().click();
+    const firstModal = first.modal();
+    const regenerateInSecondView = () => first.button(second.view.contentEl, "Regenerate…");
+    regenerateInSecondView().click();
+    const secondModal = [
+      ...document.querySelectorAll<HTMLElement>(".attest-regenerate-plan-modal"),
+    ].find((modal) => modal !== firstModal)!;
+    expect(secondModal).toBeDefined();
+
+    const start = vi.spyOn(first.manager, "start");
+    const commit = first.repository.commitChatDocument.bind(first.repository);
+    let modelSavePaused = false;
+    let runSavePaused = false;
+    let releaseModel!: () => void;
+    let releaseRun!: () => void;
+    const modelGate = new Promise<void>((resolve) => {
+      releaseModel = resolve;
+    });
+    const runGate = new Promise<void>((resolve) => {
+      releaseRun = resolve;
+    });
+    vi.spyOn(first.repository, "commitChatDocument").mockImplementation(async (input) => {
+      if (input.chat?.lastRun?.status === "running" && !runSavePaused) {
+        runSavePaused = true;
+        await runGate;
+      } else if (!modelSavePaused) {
+        modelSavePaused = true;
+        await modelGate;
+      }
+      return commit(input);
+    });
+
+    try {
+      first.button(firstModal, "Regenerate plan").click();
+      await eventually(() => expect(modelSavePaused).toBe(true));
+      expect(start).not.toHaveBeenCalled();
+      expect(second.view.displayedSession?.status).toBe("idle");
+
+      first.button(secondModal, "Regenerate plan").click();
+      expect(secondModal.isConnected).toBe(true);
+      expect(secondModal.querySelector("[role=alert]")?.textContent).toBe(
+        "The plan changed while this window was open. Close it and use the latest card.",
+      );
+
+      releaseModel();
+      await eventually(() => expect(runSavePaused).toBe(true));
+      expect(second.view.displayedSession?.status).toBe("idle");
+      first.button(secondModal, "Cancel").click();
+      regenerateInSecondView().click();
+      expect(first.modal()).toBeNull();
+      second.view.redisplay();
+      expect(regenerateInSecondView().disabled).toBe(true);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseModel();
+      releaseRun();
+      await eventually(() => expect(runs.requests).toHaveLength(1));
+      runs.end(0);
+      await eventually(() => expect(regenerateInSecondView().disabled).toBe(false));
+      await first.leaf.detach();
+      await second.leaf.detach();
+    }
+
+    expect(start).toHaveBeenCalledTimes(1);
   });
 
   it("checks the decision ID, state revision and running status live on the first confirm", async () => {

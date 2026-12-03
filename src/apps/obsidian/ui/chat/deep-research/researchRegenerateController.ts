@@ -10,45 +10,52 @@ interface RegenerateControllerOptions {
   app: App;
   t: Translate;
   getDirection(): TextDirection;
-  getActiveResearch(): ResearchState | null;
-  isRunning(): boolean;
-  hasSentTurn(key: string): boolean;
+  getActiveResearch(sessionId: string): ResearchState | null;
+  isRunning(sessionId: string): boolean;
+  hasSentTurn(sessionId: string, key: string): boolean;
+}
+
+interface RegenerationDraft {
+  revision: number;
+  text: string;
 }
 
 /** Owns the view's open regeneration window and its drafts across transcript redraws. */
 export class ResearchRegenerateController {
-  private readonly drafts = new Map<string, { revision: number; text: string }>();
+  private readonly drafts = new Map<string, Map<string, RegenerationDraft>>();
   private modal: RegeneratePlanModal | null = null;
 
   constructor(private readonly options: RegenerateControllerOptions) {}
 
-  open(request: RegeneratePlanRequest, rendered: ResearchState | null): void {
+  open(sessionId: string, request: RegeneratePlanRequest, rendered: ResearchState | null): void {
     const { researchId, planRevision } = request;
     if (
       this.modal ||
       !rendered ||
       rendered.pending?.kind !== "plan" ||
-      this.options.isRunning() ||
-      this.options.hasSentTurn(turnKey(rendered))
+      this.options.isRunning(sessionId) ||
+      this.options.hasSentTurn(sessionId, turnKey(rendered))
     ) {
       return;
     }
     const expectedRevision = rendered.revision;
     const decisionId = rendered.pending.decisionId;
-    const draft = this.drafts.get(researchId);
+    const drafts = this.drafts.get(sessionId) ?? new Map<string, RegenerationDraft>();
+    this.drafts.set(sessionId, drafts);
+    const draft = drafts.get(researchId);
     this.modal = new RegeneratePlanModal(this.options.app, {
       t: this.options.t,
       direction: this.options.getDirection(),
       draft: draft?.revision === planRevision ? draft.text : "",
       onDraft: (text) => {
-        const active = this.options.getActiveResearch();
+        const active = this.options.getActiveResearch(sessionId);
         if (active?.researchId === researchId && (active.plan?.revision ?? 0) > planRevision) {
           return;
         }
-        this.drafts.set(researchId, { revision: planRevision, text });
+        drafts.set(researchId, { revision: planRevision, text });
       },
       onConfirm: (instruction) => {
-        const active = this.options.getActiveResearch();
+        const active = this.options.getActiveResearch(sessionId);
         if (
           active?.researchId !== researchId ||
           active.phase !== "awaiting-approval" ||
@@ -56,8 +63,8 @@ export class ResearchRegenerateController {
           active.pending?.kind !== "plan" ||
           active.pending.decisionId !== decisionId ||
           active.revision !== expectedRevision ||
-          this.options.isRunning() ||
-          this.options.hasSentTurn(turnKey(active))
+          this.options.isRunning(sessionId) ||
+          this.options.hasSentTurn(sessionId, turnKey(active))
         ) {
           return false;
         }
@@ -72,10 +79,11 @@ export class ResearchRegenerateController {
   }
 
   /** Discards the draft of a plan that has been replaced. */
-  sync(active: ResearchState | null): void {
-    if (!active?.plan) return;
-    const draft = this.drafts.get(active.researchId);
-    if (draft && draft.revision < active.plan.revision) this.drafts.delete(active.researchId);
+  sync(sessionId: string, active: ResearchState | null): void {
+    const drafts = this.drafts.get(sessionId);
+    if (!drafts || !active?.plan) return;
+    const draft = drafts.get(active.researchId);
+    if (draft && draft.revision < active.plan.revision) drafts.delete(active.researchId);
   }
 
   close(): void {

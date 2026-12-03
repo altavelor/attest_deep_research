@@ -341,6 +341,11 @@ export class ChatSessionManager {
     }
   }
 
+  /** Reports an in-flight run start before the session status reflects it. */
+  isRunStarting(sessionId: string): boolean {
+    return this.starting.has(sessionId);
+  }
+
   /**
    * Persists the run-start snapshot, then either queues the session or starts
    * consuming its stream. The model is never contacted before the repository
