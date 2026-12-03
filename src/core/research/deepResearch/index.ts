@@ -42,6 +42,7 @@ export {
   branchLevels,
   orderByStage,
   planStages,
+  sourceBlocker,
   stageLevels,
   type PlanStage,
   type StageNode,

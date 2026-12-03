@@ -9,11 +9,8 @@ export function renderOmissionsEditor(
   parentEl: HTMLElement,
   omissions: readonly string[],
   t: Translate,
+  onChange: () => void,
 ): () => string[] {
-  parentEl.createDiv({
-    cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.omissions"),
-  });
   const listEl = parentEl.createEl("ul", { cls: "attest-research-card__omissions" });
   const fields: HTMLInputElement[] = [];
   const addEl = parentEl.createDiv({
@@ -38,6 +35,7 @@ export function renderOmissionsEditor(
     });
     field.value = value;
     fields.push(field);
+    field.addEventListener("input", onChange);
     const remove = itemEl.createEl("button", {
       cls: "attest-research-card__action",
       text: t("chat.deepResearch.action.removeBranch"),
@@ -46,13 +44,16 @@ export function renderOmissionsEditor(
       fields.splice(fields.indexOf(field), 1);
       itemEl.remove();
       refresh();
+      onChange();
     });
     refresh();
     return field;
   };
   for (const omission of omissions) add(omission);
   addButton.addEventListener("click", () => {
-    if (!addButton.disabled) add("").focus();
+    if (addButton.disabled) return;
+    add("").focus();
+    onChange();
   });
   return () => fields.map((field) => field.value.trim()).filter((value) => value !== "");
 }
