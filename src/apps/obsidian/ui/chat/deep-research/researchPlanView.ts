@@ -68,7 +68,7 @@ export function renderHandoffWarning(itemEl: HTMLElement, t: Translate): HTMLEle
 }
 
 /** Describes the branches a branch receives results from, or returns an empty string for none. */
-function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
+export function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
   if (!branch.handoffFrom?.length) return "";
   return t("chat.deepResearch.card.receives", {
     branches: branchTitles(plan, branch.handoffFrom),
