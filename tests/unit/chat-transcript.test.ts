@@ -13,7 +13,7 @@ import { createTranslator } from "@adapters/i18n";
 import { isIntermediateResearchMessage } from "@apps/obsidian/ui/chat/deep-research/researchMessageActions";
 import { installObsidianDomHelpers, resetDom } from "../support/domHarness";
 import { pendingResearch } from "../support/deepResearch";
-import { planModeControls } from "../support/researchCards";
+import { planReviewControls } from "../support/researchCards";
 
 function options(overrides: Partial<ChatTranscriptOptions> = {}): ChatTranscriptOptions {
   return {
@@ -225,7 +225,7 @@ describe("ChatTranscript", () => {
       },
       t: ((key: string) => key) as never,
       sentTurns: new Set<string>(),
-      ...planModeControls(),
+      ...planReviewControls(),
       latestRevisions: new Map([["done", 3]]),
       onTurn: vi.fn(),
     };

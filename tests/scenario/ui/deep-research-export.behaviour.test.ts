@@ -11,7 +11,7 @@ import type { ResearchHistoryEntry } from "@core/research/deepResearch";
 import { settle } from "../../support/async";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import { finishedReport, MemoryResearchNotes } from "../../support/deepResearch";
-import { planModeControls } from "../../support/researchCards";
+import { planReviewControls } from "../../support/researchCards";
 
 const t = createTranslator("en").t;
 
@@ -52,7 +52,7 @@ function exportCard() {
         view: { status: "ready", active: null, history: [entry] },
         t,
         sentTurns: new Set(),
-        ...planModeControls(),
+        ...planReviewControls(),
         onTurn: () => {},
         exports,
       },

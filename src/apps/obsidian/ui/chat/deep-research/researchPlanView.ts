@@ -72,7 +72,8 @@ function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): 
   });
 }
 
-function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
+/** Joins the titles of the given plan branches, keeping an identifier the plan does not know. */
+export function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
   const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
   return branchIds.map((id) => titles.get(id) ?? id).join(", ");
 }

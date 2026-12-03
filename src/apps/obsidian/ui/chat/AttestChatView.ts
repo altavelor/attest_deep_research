@@ -154,6 +154,7 @@ export class AttestChatView extends ItemView {
   private selectedSessionId: string | null = null;
   private toolbarEl: HTMLElement | null = null;
   private readonly sentResearchTurns = new Set<string>();
+  private readonly researchReviewExclusions = new Map<string, Set<string>>();
   private readonly expandedResearchBranches = new Set<string>();
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
@@ -768,6 +769,7 @@ export class AttestChatView extends ItemView {
         view: researchSectionView(this.session.deepResearch),
         t: this.t,
         sentTurns: this.sentResearchTurns,
+        reviewExclusions: this.researchReviewExclusions,
         expandedBranches: this.expandedResearchBranches,
         latestRevisions: latestResearchRevisions(this.session.messages),
         running: this.isRunning,

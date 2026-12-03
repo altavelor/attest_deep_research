@@ -12,6 +12,7 @@ export interface ResearchCardContext {
   view: ResearchSectionView;
   t: Translate;
   sentTurns: Set<string>;
+  reviewExclusions: Map<string, Set<string>>;
   expandedBranches?: Set<string>;
   latestRevisions?: ReadonlyMap<string, number>;
   running?: boolean;
