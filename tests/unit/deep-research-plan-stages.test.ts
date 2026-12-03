@@ -1,4 +1,9 @@
-import { orderByStage, planStages, sourceBlocker } from "@core/research/deepResearch";
+import {
+  moveWithinStage,
+  orderByStage,
+  planStages,
+  sourceBlocker,
+} from "@core/research/deepResearch";
 
 describe("research plan stages", () => {
   it("groups by level and lists enabled predecessors once in original plan order", () => {
@@ -53,5 +58,46 @@ describe("research plan source blocker", () => {
 
   it("allows a disabled item to select an unrelated disabled source", () => {
     expect(sourceBlocker(nodes, "disabled", "other")).toBeNull();
+  });
+});
+
+describe("moving within a research plan stage", () => {
+  const nodes = Object.freeze([
+    { branchId: "a", dependsOn: [] },
+    { branchId: "d", dependsOn: ["a"] },
+    { branchId: "b", dependsOn: [] },
+    { branchId: "e", dependsOn: ["b"] },
+    { branchId: "c", dependsOn: [] },
+  ]);
+
+  it("moves up within the existing stage slots and clamps before its first row", () => {
+    expect(moveWithinStage(nodes, "c", 1)).toEqual([
+      nodes[0],
+      nodes[1],
+      nodes[4],
+      nodes[3],
+      nodes[2],
+    ]);
+    expect(moveWithinStage(nodes, "c", -1)).toEqual([
+      nodes[4],
+      nodes[1],
+      nodes[0],
+      nodes[3],
+      nodes[2],
+    ]);
+  });
+
+  it("clamps after the last row and keeps an unchanged order intact", () => {
+    expect(moveWithinStage(nodes, "a", 4)).toEqual([
+      nodes[2],
+      nodes[1],
+      nodes[4],
+      nodes[3],
+      nodes[0],
+    ]);
+    expect(moveWithinStage(nodes, "c", 4)).toBe(nodes);
+    expect(moveWithinStage(nodes, "missing", 0)).toBe(nodes);
+    const withUnresolvedSource = [...nodes, { branchId: "f", dependsOn: ["unresolved"] }];
+    expect(moveWithinStage(withUnresolvedSource, "unresolved", 0)).toBe(withUnresolvedSource);
   });
 });

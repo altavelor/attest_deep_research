@@ -45,6 +45,7 @@ export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./p
 export { MAX_REVISION_PLAN_CHARS, planRevisionRequest } from "./planRevision";
 export {
   branchLevels,
+  moveWithinStage,
   orderByStage,
   planStages,
   sourceBlocker,

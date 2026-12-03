@@ -25,7 +25,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "وضع الخطة",
   "chat.deepResearch.mode.value.strict": "الالتزام بالخطة",
   "chat.deepResearch.mode.value.propose": "اقتراح خطوات",
-  "chat.deepResearch.mode.description.strict": "تنفيذ هذه البنود بالضبط",
   "chat.deepResearch.mode.description.propose": "قد تُقترح تغييرات بين المراحل",
   "chat.deepResearch.mode.hint.noReviewPoints": "لم تتبقَّ نقاط مراجعة",
   "chat.deepResearch.mode.hint.newResearches": "متاح للأبحاث المعتمدة حديثًا",
@@ -75,6 +74,17 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.priority": "الأولوية",
   "chat.deepResearch.editor.moveUp": "نقل لأعلى",
   "chat.deepResearch.editor.moveDown": "نقل لأسفل",
+  "chat.deepResearch.editor.priorityHint":
+    "يحدد الترتيب داخل المرحلة أولوية البدء. تبدأ العناصر المطلوبة قبل العناصر الاختيارية.",
+  "chat.deepResearch.editor.drag": "سحب العنصر {number}",
+  "chat.deepResearch.editor.menu": "إجراءات العنصر {number}",
+  "chat.deepResearch.editor.moveFirst": "النقل إلى أول المرحلة",
+  "chat.deepResearch.editor.runAfter": "التشغيل بعد…",
+  "chat.deepResearch.editor.runNow": "التشغيل فورًا",
+  "chat.deepResearch.editor.enable": "تفعيل العنصر",
+  "chat.deepResearch.editor.disable": "تعطيل العنصر",
+  "chat.deepResearch.editor.delete": "حذف",
+  "chat.deepResearch.editor.moved": "تم نقل العنصر إلى الموضع {number}",
   "chat.deepResearch.editor.enabledLimit":
     "{max} فروع مفعّلة كحد أقصى؛ عطّل فرعًا أو أزله لإضافة فرع آخر.",
   "chat.deepResearch.editor.totalLimit":

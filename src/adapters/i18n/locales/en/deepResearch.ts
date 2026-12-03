@@ -24,7 +24,6 @@ export const deepResearch = {
   "chat.deepResearch.mode.label": "Plan mode",
   "chat.deepResearch.mode.value.strict": "Strictly by plan",
   "chat.deepResearch.mode.value.propose": "Propose steps",
-  "chat.deepResearch.mode.description.strict": "Run exactly these items",
   "chat.deepResearch.mode.description.propose": "Changes may be proposed between stages",
   "chat.deepResearch.mode.hint.noReviewPoints": "No review points remain",
   "chat.deepResearch.mode.hint.newResearches": "Available for newly approved researches",
@@ -75,6 +74,17 @@ export const deepResearch = {
   "chat.deepResearch.editor.priority": "Priority",
   "chat.deepResearch.editor.moveUp": "Move up",
   "chat.deepResearch.editor.moveDown": "Move down",
+  "chat.deepResearch.editor.priorityHint":
+    "Order within a stage sets launch priority; required items start before optional ones.",
+  "chat.deepResearch.editor.drag": "Drag item {number}",
+  "chat.deepResearch.editor.menu": "Actions for item {number}",
+  "chat.deepResearch.editor.moveFirst": "Move to first in stage",
+  "chat.deepResearch.editor.runAfter": "Run after…",
+  "chat.deepResearch.editor.runNow": "Run immediately",
+  "chat.deepResearch.editor.enable": "Enable item",
+  "chat.deepResearch.editor.disable": "Disable item",
+  "chat.deepResearch.editor.delete": "Delete",
+  "chat.deepResearch.editor.moved": "Item moved to position {number}",
   "chat.deepResearch.editor.enabledLimit":
     "At most {max} enabled branches; disable or remove one to add another.",
   "chat.deepResearch.editor.totalLimit":

@@ -8,7 +8,7 @@ import {
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderPlan } from "./researchPlanView";
 import { disposePlanObservers } from "./researchPlanObservers";
-import { renderPlanEditor } from "./researchPlanEditor";
+import { disposePlanEditors, renderPlanEditor } from "./researchPlanEditor";
 import { renderPlanModeSelector } from "./researchPlanModeSelector";
 import { cancelAction, renderActions } from "./researchCardActions";
 import { renderPlanDecisionPanel } from "./researchPlanDecisionPanel";
@@ -86,6 +86,7 @@ function renderPendingPlan(
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
   const show = (editing: boolean): void => {
     disposePlanObservers(bodyEl);
+    disposePlanEditors(bodyEl);
     bodyEl.empty();
     if (editing) {
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));

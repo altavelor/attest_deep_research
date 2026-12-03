@@ -93,6 +93,68 @@ function editableRow(host: ParentNode, id: string): HTMLLIElement {
   return host.querySelector<HTMLLIElement>(`[data-branch-id="${id}"]`)!;
 }
 
+function rowAction(row: HTMLElement, label: string): HTMLElement {
+  const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup='menu']")!;
+  trigger.focus();
+  trigger.click();
+  const menu = row.ownerDocument.querySelector(".attest-research-editor__menu")!;
+  const item = [...menu.querySelectorAll<HTMLElement>(".menu-item")].find(
+    (entry) => entry.textContent === label || entry.firstElementChild?.textContent === label,
+  )!;
+  expect(item).toBeDefined();
+  return item;
+}
+
+function editedOrder(host: ParentNode): (string | undefined)[] {
+  return [...host.querySelectorAll<HTMLElement>(".attest-research-editor__item")].map(
+    (item) => item.dataset.branchId,
+  );
+}
+
+function editorShortcut(target: HTMLElement, key: "ArrowUp" | "ArrowDown"): KeyboardEvent {
+  target.focus();
+  const event = new KeyboardEvent("keydown", {
+    key,
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function planDrag(host: HTMLElement, from: number) {
+  const row = editableRow(host, `branch-${from}`);
+  const handle = editorButton(row, `Drag item ${from}`);
+  const doc = host.ownerDocument;
+  const first = editableRow(host, "branch-1");
+  for (const [index, peer] of [1, 2, 3, 4]
+    .map((id) => editableRow(host, `branch-${id}`))
+    .entries()) {
+    vi.spyOn(peer, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 50 * index - host.scrollTop, 300, 44),
+    );
+  }
+  const hit = vi
+    .spyOn(doc, "elementFromPoint")
+    .mockImplementation((_, y) => (y < 200 ? first : editableRow(host, "branch-5")));
+  const pointer = (type: string, y: number, pointerId = 1): void => {
+    handle.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: 16,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  };
+  return { row, handle, pointer, hit };
+}
+
 function editorSource(row: HTMLElement, id: string): HTMLElement {
   return row.querySelector<HTMLElement>(
     `.attest-research-editor__source-option[data-source-id="${id}"]`,
@@ -578,10 +640,7 @@ describe("deep research plan card", () => {
       box.checked = checked;
       box.dispatchEvent(new Event("change"));
     };
-    const stagedOrder = () =>
-      [...host.querySelectorAll<HTMLElement>(".attest-research-editor__item")].map(
-        (item) => item.dataset.branchId,
-      );
+    const stagedOrder = () => editedOrder(host);
 
     click("Edit plan");
     expect(host.querySelector("h3")?.textContent).toBe("Edit plan");
@@ -592,7 +651,7 @@ describe("deep research plan card", () => {
     expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
     expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
     expect(row(2).textContent).not.toContain("ignored while disabled");
-    expect(editorButton(row(2), "Move up").disabled).toBe(true);
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
     expect(stagedOrder()).toEqual(["branch-1", "branch-3", "branch-2"]);
     click("Save");
     await settle();
@@ -622,21 +681,33 @@ describe("deep research plan card", () => {
     expect(host.textContent).toContain("At most 7 enabled branches");
     toggle(1, false);
     expect(editorButton(host, "Add branch").disabled).toBe(false);
-    for (const added of addedRows()) click("Remove", added);
-    toggle(1, true);
+    for (const added of addedRows()) {
+      expect(rowAction(added, "Disable item").getAttribute("aria-disabled")).toBe("true");
+      const remove = rowAction(added, "Delete");
+      expect(remove.classList.contains("is-warning")).toBe(true);
+      remove.click();
+    }
+    rowAction(row(1), "Enable item").click();
+    expect(row(1).querySelector("input")!.checked).toBe(true);
     click("Expand item 1");
     fill(row(1), "Tides", "Measure tides");
-    click("Expand item 3");
+    rowAction(row(2), "Run after…").click();
+    expect(row(2).querySelector(".attest-research-editor__picker")).not.toBeNull();
     const priority = row(2).querySelector("select")!;
     priority.value = "optional";
     priority.dispatchEvent(new Event("change"));
-    click("+ Source", row(2));
+    rowAction(row(2), "Run immediately").click();
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
+    expect(rowAction(row(2), "Run immediately").getAttribute("aria-disabled")).toBe("true");
+    click("Receive results", editorSource(row(2), "branch-1"));
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
     click("Not needed", editorSource(row(2), "branch-1"));
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
     click("Receive results", editorSource(row(2), "branch-3"));
-    click("Remove", row(3));
+    rowAction(row(3), "Delete").click();
     click("Add branch");
     fill(addedRows()[0]!, "Dropped", "Gone");
-    click("Remove", addedRows()[0]!);
+    rowAction(addedRows()[0]!, "Delete").click();
     expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
     click("Receive results", editorSource(row(2), "branch-1"));
     expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
@@ -651,16 +722,20 @@ describe("deep research plan card", () => {
     click("Receive results", editorSource(costs, "branch-1"));
     expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(false);
     click("Not needed", editorSource(costs, "branch-1"));
-    expect(editorButton(costs, "Move up").disabled).toBe(true);
-    toggle(1, false);
+    expect(rowAction(costs, "Move up").getAttribute("aria-disabled")).toBe("true");
+    expect(rowAction(costs, "Move down").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(1), "Disable item").click();
+    expect(row(1).querySelector("input")!.checked).toBe(false);
     const empty = addedRows().find((item) => item !== costs)!;
-    click("Move up", empty);
+    rowAction(empty, "Move up").click();
     expect(addedRows()[0]).toBe(empty);
-    expect(editorButton(row(1), "Move up").disabled).toBe(true);
-    click("Move up", row(2));
-    expect(editorButton(row(2), "Move up").disabled).toBe(false);
-    click("Move up", row(2));
-    expect(editorButton(row(2), "Move up").disabled).toBe(true);
+    expect(rowAction(row(1), "Move up").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(2), "Move to first in stage").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(2), "Move down").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBeNull();
+    rowAction(row(2), "Move up").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
 
     host.querySelector("summary")!.click();
     click("Add omission");
@@ -713,6 +788,221 @@ describe("deep research plan card", () => {
       order: ["branch-2", "branch-1", 0],
       knownOmissions: ["No budget"],
     });
+  });
+
+  it("moves only from row controls and follows the focused control after renumbering", async () => {
+    const state = sixBranchResearch();
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: true });
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const second = editableRow(host, "branch-2");
+    const expand = editorButton(second, "Expand item 2");
+    expand.click();
+    const task = second.querySelector("textarea")!;
+    expect(editorShortcut(task, "ArrowUp").defaultPrevented).toBe(false);
+    expect(editedOrder(host)).toEqual(before);
+    expect(editorShortcut(expand, "ArrowUp").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(expand);
+    expect(expand.getAttribute("aria-label")).toBe("Collapse item 1");
+    expect(host.querySelector("[aria-live=polite]")?.textContent).toBe("Item moved to position 1");
+    expect(editedOrder(host)).toEqual([before[1], before[0], ...before.slice(2)]);
+
+    editorShortcut(editorButton(second, "Drag item 1"), "ArrowDown");
+    expect(editedOrder(host)).toEqual(before);
+    const menu = editorButton(second, "Actions for item 2");
+    editorShortcut(menu, "ArrowDown");
+    expect(document.activeElement).toBe(menu);
+    expect(editedOrder(host)).toEqual([before[0], before[2], before[1], ...before.slice(3)]);
+    rowAction(second, "Move to first in stage").click();
+    const fifth = editableRow(host, "branch-5");
+    for (const label of ["Move up", "Move down", "Move to first in stage"]) {
+      expect(rowAction(fifth, label).getAttribute("aria-disabled")).toBe("true");
+    }
+    editorButton(host, "Save").click();
+    await settle();
+    const saved = applyPlanEdit(state.plan!, onEditPlan.mock.lastCall![0]);
+    expect(saved.ok && saved.plan.branches.map(({ branchId }) => branchId)).toEqual([
+      before[1],
+      before[0],
+      ...before.slice(2),
+    ]);
+    disposeChatTranscript(host);
+  });
+
+  it("starts after four pixels, stays in its stage and cancels on leaving the editor", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const { row, handle, pointer, hit } = planDrag(host, 4);
+    const lifted = () => row.classList.contains("attest-research-editor__item--dragging");
+    const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
+    try {
+      pointer("pointerdown", 150);
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 147);
+      expect(lifted()).toBe(false);
+      pointer("pointerup", 147);
+      expect(editedOrder(host)).toEqual(before);
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10, 2);
+      pointer("pointerup", 10, 2);
+      expect(lifted()).toBe(false);
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 146);
+      expect(lifted()).toBe(true);
+      pointer("pointermove", 10);
+      expect(marker()).toBe(editableRow(host, "branch-1"));
+      pointer("pointermove", 210);
+      expect(marker()).toBeNull();
+      pointer("pointerup", 210);
+      expect(editedOrder(host)).toEqual(before);
+      expect(handle.hasPointerCapture(1)).toBe(false);
+
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10);
+      hit.mockReturnValueOnce(host);
+      pointer("pointermove", 260);
+      expect(lifted()).toBe(false);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(false);
+      pointer("pointermove", 10);
+      pointer("pointerup", 10);
+      expect(editedOrder(host)).toEqual(before);
+
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10);
+      pointer("pointermove", 210);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 10);
+      pointer("pointerup", 10);
+      expect(editedOrder(host)).toEqual([before[3], ...before.slice(0, 3), ...before.slice(4)]);
+      expect(lifted()).toBe(false);
+      expect(marker()).toBeNull();
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+    }
+  });
+
+  it("scrolls toward either visible transcript edge during a same-stage drag", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.className = "attest-chat__transcript";
+    renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
+    editorButton(host, "Edit plan").click();
+
+    Object.defineProperties(host, { clientHeight: { value: 140 }, scrollHeight: { value: 250 } });
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 140));
+    const footer = host.querySelector<HTMLElement>(".attest-research-editor__footer")!;
+    vi.spyOn(footer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 40));
+    const { handle, pointer, hit } = planDrag(host, 1);
+    const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
+    hit.mockImplementation((_, y) => (y < 100 ? editableRow(host, "branch-2") : footer));
+
+    let frameId = 0;
+    const frames = new Map<number, FrameRequestCallback>();
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.set(++frameId, callback);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      frames.delete(id);
+    });
+    const runFrame = (): void => {
+      const [id, callback] = [...frames][0]!;
+      frames.delete(id);
+      callback(0);
+    };
+    try {
+      pointer("pointerdown", 20);
+      pointer("pointermove", 23);
+      expect(frames.size).toBe(0);
+
+      pointer("pointermove", 80);
+      expect(marker()).toBe(editableRow(host, "branch-3"));
+      for (let frame = 0; frame < 7; frame++) runFrame();
+      const scrolled = host.scrollTop;
+      expect(scrolled).toBeGreaterThan(0);
+      expect(marker()).toBe(editableRow(host, "branch-4"));
+
+      pointer("pointermove", 6);
+      runFrame();
+      expect(host.scrollTop).toBeLessThan(scrolled);
+      pointer("pointermove", 105);
+      expect(frames.size).toBe(0);
+      expect(marker()).toBeNull();
+
+      host.scrollTop = 109;
+      pointer("pointermove", 80);
+      runFrame();
+      expect(host.scrollTop).toBe(110);
+      expect(frames.size).toBe(0);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      pointer("pointercancel", 6);
+      expect(frames.size).toBe(0);
+
+      pointer("pointerdown", 30);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      hit.mockReturnValueOnce(host);
+      runFrame();
+      expect(frames.size).toBe(0);
+      expect(handle.hasPointerCapture(1)).toBe(false);
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+      request.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
+  it("cancels the captured drag on Escape, pointer cancellation, redraw and transcript disposal", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const options = stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() });
+    renderChatTranscript(host, options);
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const { row, handle, pointer, hit } = planDrag(host, 2);
+    const windowRemove = vi.spyOn(window, "removeEventListener");
+    const docRemove = vi.spyOn(document, "removeEventListener");
+    const handleRemove = vi.spyOn(handle, "removeEventListener");
+    try {
+      for (const cancel of [
+        () => handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        () => pointer("pointercancel", 10),
+        () => editorButton(row, "Expand item 2").click(),
+        () => disposeChatTranscript(host),
+      ]) {
+        pointer("pointerdown", 54);
+        pointer("pointermove", 10);
+        expect(row.classList.contains("attest-research-editor__item--dragging")).toBe(true);
+        windowRemove.mockClear();
+        docRemove.mockClear();
+        handleRemove.mockClear();
+        cancel();
+        expect(windowRemove.mock.calls.map(([type]) => type)).toEqual(
+          expect.arrayContaining(["keydown", "blur"]),
+        );
+        expect(docRemove.mock.calls.map(([type]) => type)).toEqual(
+          expect.arrayContaining(["pointermove", "pointerup", "pointercancel"]),
+        );
+        expect(handleRemove.mock.calls.map(([type]) => type)).toContain("lostpointercapture");
+        expect(handle.hasPointerCapture(1)).toBe(false);
+        expect(row.classList.contains("attest-research-editor__item--dragging")).toBe(false);
+        pointer("pointerup", 10);
+        expect(editedOrder(host)).toEqual(before);
+      }
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+      windowRemove.mockRestore();
+      docRemove.mockRestore();
+      handleRemove.mockRestore();
+    }
   });
 
   it("groups the compact editor and retains the draft, sources and focus when stages change", async () => {
@@ -947,22 +1237,34 @@ describe("deep research plan card", () => {
       ended: null,
     });
 
+    const proposeDescription = "Changes may be proposed between stages";
+    const description = (host: HTMLElement) =>
+      host.querySelector(".attest-research-mode__description");
+    expect(description(render(pendingResearch()))).toBeNull();
+
     const controls = planReviewControls("propose");
-    const shown = dropdown(render(pendingResearch(), false, controls))!;
+    const host = render(pendingResearch(), false, controls);
+    const shown = dropdown(host)!;
     expect(shown.textContent).toBe("Propose steps");
-    shown.click();
-    render(pendingResearch(), false, controls);
-    const items = [...document.querySelectorAll<HTMLElement>(".menu .menu-item")];
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    const openMenu = () => {
+      shown.click();
+      const open = [...document.querySelectorAll(".menu")].at(-1)!;
+      return [...open.querySelectorAll<HTMLElement>(".menu-item")];
+    };
+    const items = openMenu();
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["Strictly by planRun exactly these items", "false"],
-      ["Propose stepsChanges may be proposed between stages", "true"],
+      ["Strictly by plan", "false"],
+      [`Propose steps${proposeDescription}`, "true"],
     ]);
     items[0]!.click();
-    expect(
-      shown.closest(".attest-research-mode")?.querySelector(".attest-research-mode__description")
-        ?.textContent,
-    ).toBe("Run exactly these items");
-    expect(controls.onPlanMode.mock.calls).toEqual([["research-1", "strict"]]);
+    expect(description(host)).toBeNull();
+    openMenu()[1]!.click();
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    expect(controls.onPlanMode.mock.calls).toEqual([
+      ["research-1", "strict"],
+      ["research-1", "propose"],
+    ]);
   });
 
   it("keeps the unchecked proposal items across a redraw and sends the checked ones once", () => {

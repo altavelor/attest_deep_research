@@ -26,7 +26,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "Режим плана",
   "chat.deepResearch.mode.value.strict": "Строго по плану",
   "chat.deepResearch.mode.value.propose": "Предлагать шаги",
-  "chat.deepResearch.mode.description.strict": "Выполнить ровно эти пункты",
   "chat.deepResearch.mode.description.propose": "Между этапами могут предлагаться изменения",
   "chat.deepResearch.mode.hint.noReviewPoints": "Точек пересмотра больше нет",
   "chat.deepResearch.mode.hint.newResearches": "Доступно для вновь утверждённых исследований",
@@ -77,6 +76,17 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.editor.priority": "Приоритет",
   "chat.deepResearch.editor.moveUp": "Выше",
   "chat.deepResearch.editor.moveDown": "Ниже",
+  "chat.deepResearch.editor.priorityHint":
+    "Порядок внутри этапа задаёт очерёдность запуска; обязательные пункты идут раньше необязательных.",
+  "chat.deepResearch.editor.drag": "Перетащить пункт {number}",
+  "chat.deepResearch.editor.menu": "Действия с пунктом {number}",
+  "chat.deepResearch.editor.moveFirst": "Первым в этапе",
+  "chat.deepResearch.editor.runAfter": "Запускать после…",
+  "chat.deepResearch.editor.runNow": "Запускать сразу",
+  "chat.deepResearch.editor.enable": "Включить пункт",
+  "chat.deepResearch.editor.disable": "Отключить пункт",
+  "chat.deepResearch.editor.delete": "Удалить",
+  "chat.deepResearch.editor.moved": "Пункт перемещён на позицию {number}",
   "chat.deepResearch.editor.enabledLimit":
     "Включённых пунктов не больше {max}: отключите или удалите пункт, чтобы добавить новый.",
   "chat.deepResearch.editor.totalLimit":
