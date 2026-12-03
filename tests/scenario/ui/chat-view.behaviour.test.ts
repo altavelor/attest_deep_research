@@ -26,7 +26,8 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
-import { pendingResearch } from "../../support/deepResearch";
+import { pendingResearch, researchBranch, researchPlan } from "../../support/deepResearch";
+import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
 import { applyDecision, nextResearchSection } from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
 
@@ -867,11 +868,14 @@ describe("chat view clarification card", () => {
 
 describe("chat view research plan mode", () => {
   it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
-    const pending = pendingResearch();
+    const pending = pendingResearch(
+      researchPlan([researchBranch(1), researchBranch(2, { priority: "optional" })]),
+    );
     const { researchId } = pending;
     const reference = (revision: number) => ({ researchId, artifact: "plan" as const, revision });
     const chat: SavedChat = {
       ...savedChat,
+      chatSettings: { ...savedChat.chatSettings, contextMode: "filter" },
       messages: [
         ...savedChat.messages,
         {
@@ -947,9 +951,32 @@ describe("chat view research plan mode", () => {
     await request.researchState!.commit(next, approval.state.revision);
     expect(await stored()).toEqual({ researchId, mode: "strict" });
     runs.emit(0, { type: "research", reference: reference(next.revision) });
+    const reviewed = {
+      ...next,
+      revision: next.revision + 1,
+      pending: { decisionId: "decision-r", kind: "plan-review" as const, artifactRevision: 1 },
+      review: {
+        reviewedLevel: 0,
+        rounds: 1,
+        proposal: { add: [], cancel: [{ branchId: "branch-2", reason: "Settled" }] },
+      },
+    };
+    await request.researchState!.commit(reviewed, next.revision);
+    runs.emit(0, { type: "research", reference: reference(reviewed.revision) });
     await eventually(() => expect(first.dropdown()).not.toBeNull());
     first.choose("Propose steps");
     runs.end(0);
+    await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
+    const box = () =>
+      first.root.querySelector<HTMLInputElement>(".attest-research-review__choice input")!;
+    await eventually(() => expect(box()).not.toBeNull());
+    const unchecked = box();
+    unchecked.checked = false;
+    unchecked.dispatchEvent(new Event("change"));
+    first.choose("Strictly by plan");
+    expect(box()).not.toBe(unchecked);
+    expect(box().checked).toBe(false);
+    first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
     await first.leaf.detach();
 
@@ -958,6 +985,23 @@ describe("chat view research plan mode", () => {
       loadSavedChat: async () => (await repository.loadChat(chat.id))!,
     });
     expect(reloaded.dropdown().textContent).toBe("Propose steps");
+
+    const owner = (
+      reloaded.view as unknown as { transcriptOptions(): ChatTranscriptOptions }
+    ).transcriptOptions().research!;
+    reloaded.dropdown().click();
+    reloaded.root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(reloaded.dropdown()).toBeNull());
+    expect(owner.planMode(researchId)).toBe("propose");
+    [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+      .find((item) => item.textContent === "Strictly by plan")!
+      .click();
+    await eventually(async () =>
+      expect((await repository.loadChat(chat.id))!.chatSettings).toMatchObject({
+        contextMode: "filter",
+        researchPlanMode: { researchId, mode: "strict" },
+      }),
+    );
     await reloaded.leaf.detach();
   });
 });
