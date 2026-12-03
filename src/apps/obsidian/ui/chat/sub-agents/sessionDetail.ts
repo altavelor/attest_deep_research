@@ -5,6 +5,7 @@ import type {
   SubAgentSessionCard,
 } from "@application/contracts/subAgentInspection";
 import type { SubAgentRunSummary } from "@core/research";
+import { branchTaskPlace } from "@core/research/deepResearch";
 import { formatElapsed, formatTokens, modelLabel, modelsChanged, statusLabel } from "./format";
 import { promptSummary, renderPromptBody } from "./promptSection";
 import { renderStatus } from "./sessionList";
@@ -102,15 +103,18 @@ export class SessionDetailView {
     this.renderMetrics(detail, state);
     this.renderRunSelector(detail.runs, state.selectedRunId);
     const runIndex = detail.runs.findIndex((run) => run.subAgentRunId === state.selectedRunId);
-    const prompt = detail.initialPrompts.find((entry) => entry.runId === state.selectedRunId);
-    this.prompt.summaryEl.setText(promptSummary(prompt, runIndex + 1, t));
+    const promptOf = (runId: string | null | undefined) =>
+      detail.initialPrompts.find((entry) => entry.runId === runId);
+    const prompt = promptOf(state.selectedRunId);
+    const place = branchTaskPlace(runIndex, promptOf(detail.runs[0]?.subAgentRunId));
+    this.prompt.summaryEl.setText(promptSummary(prompt, runIndex + 1, place, t));
     const promptKey = this.prompt.open
-      ? `${state.selectedRunId}\u0000${JSON.stringify(prompt)}`
+      ? `${state.selectedRunId}\u0000${place}\u0000${JSON.stringify(prompt)}`
       : null;
     if (promptKey !== this.promptKey) {
       this.promptKey = promptKey;
       this.prompt.bodyEl.empty();
-      if (this.prompt.open) renderPromptBody(this.prompt.bodyEl, prompt, t);
+      if (this.prompt.open) renderPromptBody(this.prompt.bodyEl, prompt, place, t);
     }
     this.openOnFirstContent(this.work, detail.lifetime.length > 0);
     this.work.summaryEl.setText(

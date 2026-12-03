@@ -64,9 +64,11 @@ export function renderPlanEditor(
     addButton.disabled = limit !== "";
     limitEl.setText(limit);
     limitEl.toggleClass("attest-research-card__notice--error", enabled > maxEnabled);
+    const onScreen = { ...plan, branches: rows.map((row) => row.dependencies.shown()) };
     rows.forEach((row, index) => {
       row.up.disabled = index === 0;
       row.down.disabled = index === rows.length - 1;
+      row.dependencies.warn(onScreen);
     });
   };
   const move = (row: EditorRow, step: -1 | 1): void => {
@@ -158,7 +160,7 @@ function renderRow(
     },
   });
   task.value = branch?.task ?? "";
-  const dependencies = renderDependencyEditor(itemEl, plan, saved, branch, t);
+  const dependencies = renderDependencyEditor(itemEl, plan, saved, branch, t, actions.refresh);
   const row: EditorRow = { itemEl, branch, enabled, title, task, priority, dependencies, up, down };
   enabled?.addEventListener("change", () => {
     itemEl.toggleClass(DISABLED_BRANCH, !enabled.checked);

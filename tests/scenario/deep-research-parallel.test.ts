@@ -100,7 +100,14 @@ describe("deep research branches as child sessions", () => {
     expect(request.resolveEvidence!(tokens)).toHaveLength(1);
     expect(tokens[0]).toMatch(/:revision-\d+$/u);
     expect(settled.map((entry) => entry.finding!.claims)).toEqual([
-      [{ text: "The moon matters", citationTokens: [tokens[0]], quote: "The moon causes tides." }],
+      [
+        {
+          text: "The moon matters",
+          citationTokens: [tokens[0]],
+          quote: "The moon causes tides.",
+          quoteTokens: [tokens[0]],
+        },
+      ],
       undefined,
     ]);
     expect(final.report!.markdown).toContain(`Fact [${tokens[0]}].`);
@@ -168,7 +175,12 @@ describe("deep research branches as child sessions", () => {
     expect(second!.finding!.citationTokens).toEqual([own, upstream]);
     expect(second!.finding!.text).toContain(`Compare [${own}] [${upstream}].`);
     expect(second!.finding!.claims).toEqual([
-      { text: "The moon leads", citationTokens: [upstream], quote: "The moon causes tides." },
+      {
+        text: "The moon leads",
+        citationTokens: [upstream],
+        quote: "The moon causes tides.",
+        quoteTokens: [upstream],
+      },
     ]);
     expect(final.report!.markdown).toContain(`Fact [${upstream}].`);
     expect(final.report!.stats!.removedCitations).toBe(0);

@@ -7,6 +7,7 @@ import {
   verifiedClaims,
   formatWithoutModel,
   label,
+  literalMarkdown,
   type BranchExecution,
   type ContestedPoint,
   type VerifiedClaim,
@@ -167,7 +168,7 @@ export function withMissingNote(
       plan.branches.find((branch) => branch.branchId === entry.branchId)?.priority === "required",
   );
   if (required.length === 0) return markdown;
-  const names = required.map((entry) => titleOf(entry.branchId));
+  const names = required.map((entry) => literalMarkdown(titleOf(entry.branchId)));
   return `> ${label(labels, "partialReport", { branches: names.join(", ") })}\n\n${markdown}`;
 }
 
@@ -218,7 +219,7 @@ function withShortenedNote(
   const share = findingCharShare(findings.length);
   const branches = findings
     .filter((finding) => findingExcerpt(finding.text, share).omitted > 0)
-    .map((finding) => finding.title);
+    .map((finding) => literalMarkdown(finding.title));
   return branches.length > 0
     ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { branches: branches.join(", ") })}`
     : markdown;

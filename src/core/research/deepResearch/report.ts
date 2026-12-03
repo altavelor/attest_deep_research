@@ -1,3 +1,4 @@
+import { literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
 import { budgetLimits } from "./budgetLimits";
 import type {
@@ -87,7 +88,8 @@ function dimensionName(dimension: string | null, labels: ResearchLabels): string
 
 /**
  * Formats the report without any model or tool call: the findings of every completed branch with
- * their citations, then the missing branches and the stop reason.
+ * their citations, then the missing branches and the stop reason. Branch titles and the reasons of
+ * missing branches are written literally.
  */
 export function formatWithoutModel(
   plan: ResearchPlan,
@@ -96,7 +98,9 @@ export function formatWithoutModel(
   labels: ResearchLabels,
 ): string {
   const titleOf = (branchId: string): string =>
-    plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
+    literalMarkdown(
+      plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId,
+    );
   const sections = executions
     .filter((execution) => execution.state === "completed" && execution.finding)
     .map((execution) => {
@@ -110,7 +114,8 @@ export function formatWithoutModel(
   const missing = executions
     .filter((execution) => execution.state !== "completed")
     .map(
-      (execution) => `- ${titleOf(execution.branchId)}: ${execution.terminalReason ?? stopReason}`,
+      (execution) =>
+        `- ${titleOf(execution.branchId)}: ${literalMarkdown(execution.terminalReason ?? stopReason)}`,
     );
   return [
     `# ${labels.findingsTitle}`,

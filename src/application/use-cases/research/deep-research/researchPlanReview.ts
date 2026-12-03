@@ -110,8 +110,9 @@ export async function gatherUnderReview(
 }
 
 /**
- * Reviews the plan after a level and stores the round and the level. A proposal with changes is
- * committed with its pending decision and the paused state returned; otherwise null.
+ * Reviews the plan after a level and stores the round and the level, unless the turn was cancelled
+ * meanwhile. A proposal with changes is committed with its pending decision and the paused state
+ * returned, but only while the mode is still `propose`; otherwise null.
  */
 async function reviewLevel(
   gathering: ReviewedGathering,
@@ -119,8 +120,10 @@ async function reviewLevel(
 ): Promise<ResearchState | null> {
   const state = gathering.state();
   const proposal = await gathering.propose(state);
+  gathering.phase.turnSignal.throwIfAborted();
   const review = { reviewedLevel: level, rounds: state.review!.rounds + 1, proposal: null };
-  if (proposal.add.length === 0 && proposal.cancel.length === 0) {
+  const offered = proposal.add.length > 0 || proposal.cancel.length > 0;
+  if (!offered || gathering.mode() !== "propose") {
     await gathering.commit({ review });
     return null;
   }

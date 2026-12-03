@@ -13,10 +13,12 @@ const passages = new Map([
 ]);
 const moon = "[source-1:revision-1]";
 const sun = "[source-2:revision-1]";
+const tokens = (sources: number[]) => sources.map((index) => `source-${index}:revision-1`);
 const claim = (text: string, quote: string | null, ...sources: number[]) => ({
   text,
-  citationTokens: sources.map((index) => `source-${index}:revision-1`),
+  citationTokens: tokens(sources),
   quote,
+  ...(quote === null ? {} : { quoteTokens: tokens(sources) }),
 });
 const block = (...lines: string[]) => `Findings.\n\nKEY CLAIMS\n${lines.join("\n")}`;
 
@@ -45,9 +47,9 @@ describe("claims of a finding", () => {
         [],
       ],
       [
-        "several sources inside the statement, a repeated one counted once",
+        "several sources inside the statement, a repeated one counted once, the quote in one of them",
         block(`- ${moon} Moon ${sun}${moon} and sun || "${SUN}"`),
-        [claim("Moon and sun", SUN, 1, 2)],
+        [{ ...claim("Moon and sun", SUN, 1, 2), quoteTokens: tokens([2]) }],
       ],
       [
         "a quote of a source the claim does not cite",

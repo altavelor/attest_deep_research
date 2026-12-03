@@ -1,4 +1,4 @@
-import type { BranchClaim } from "./branchClaims";
+import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { discoveryText } from "./discoveryBounds";
 import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
@@ -280,7 +280,7 @@ function stepDraft(
       branchId: source.branchId,
       claim: claim.text,
       quote: claim.quote,
-      citationTokens: [...claim.citationTokens],
+      citationTokens: [...quoteSourcesOf(claim)],
       sites: [],
     },
   };

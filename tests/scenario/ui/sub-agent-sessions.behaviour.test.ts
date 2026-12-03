@@ -130,7 +130,7 @@ function sectionHeaders(): HTMLButtonElement[] {
 const CITATION_SECTION = "## Citations\nCite <b>every</b> source.";
 
 /** Composes the task of a branch that received from the sources, with markup in a title and a claim. */
-function receivingTask(sources = ["branch-1", "branch-2"]): string {
+function receivingTask(sources = ["branch-1", "branch-2"], opening = ""): string {
   const plan = researchPlan([
     researchBranch(1, { title: "Prices <img src=y>" }),
     researchBranch(2, { title: "Sizes" }),
@@ -151,7 +151,7 @@ function receivingTask(sources = ["branch-1", "branch-2"]): string {
     })),
     redactSensitiveText,
   )!;
-  const task = `<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
+  const task = `${opening}<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
   return branchTaskText([task, handoff.text, BRANCH_CLAIMS_INSTRUCTION].join("\n\n"), "en");
 }
 
@@ -549,6 +549,27 @@ describe("sub-agent sessions button and modal", () => {
     await settle();
     expect(sectionHeaders()[0].textContent).toContain("Run 1 · 1 messages");
     expect(sectionHeaders()[0].textContent).not.toContain("source branches");
+    const headed = receivingTask(["branch-1"], "Previous result:\n\nPrevious result:\n");
+    const continued = firstRunTask(second, headed);
+    const later = { ...continued.initialPrompts[0], runId: "run-2" };
+    later.messages = [{ role: "user", content: `${headed}\n\nPrevious result:\nThe moon` }];
+    port.emit(inspectionSnapshot([detail.card, single, sessionCard("s3")], { revision: 6 }), [
+      { ...continued, runs: detail.runs, initialPrompts: [...continued.initialPrompts, later] },
+    ]);
+    await settle();
+    for (const [runId, run] of [
+      ["run-1", 1],
+      ["run-2", 2],
+    ] as const) {
+      const choice = document.body.querySelector<HTMLSelectElement>(
+        ".attest-sub-agents__run-select",
+      )!;
+      choice.value = runId;
+      choice.dispatchEvent(new Event("change"));
+      expect(sectionHeaders()[0].textContent).toContain(
+        `Run ${run} · 1 messages · source branches: 1`,
+      );
+    }
     clickByText("Back to agents");
     expect(list.scrollTop).toBe(30);
     cards()[2].click();
