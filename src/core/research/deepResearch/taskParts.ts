@@ -1,3 +1,4 @@
+import type { SubAgentInitialPrompt } from "../subAgent/observationModel";
 import {
   cutPromptParts,
   EARLIER_RUN_HEADINGS,
@@ -33,6 +34,9 @@ const HYPOTHESIS_ANCHORS: Anchors = [
 
 const WRAPPER_OPENING = `${SOURCE_READING_INSTRUCTION}\n\n${LANGUAGE_INSTRUCTION_OPENING}`;
 const BLOCK_TITLE_ENDING = ' ">';
+const APPENDIX_OPENINGS = Object.values(EARLIER_RUN_HEADINGS).map((heading) => `\n\n${heading}`);
+
+export type BranchTaskPlace = "first-run" | "later-run-of-branch-session" | "unknown";
 
 interface Wrapper {
   reading: number;
@@ -42,11 +46,11 @@ interface Wrapper {
 
 /**
  * Splits the task of a branch run, as stored, into the parts the host composed it from, with
- * everything later runs appended as one part. A text without the branch task wrapper yields no
- * parts.
+ * everything later runs appended as one part. A text without the branch task wrapper, looked for
+ * according to the run's place in its session, yields no parts.
  */
-export function splitBranchTask(content: string): PromptPart[] {
-  const wrapper = findWrapper(content);
+export function splitBranchTask(content: string, place: BranchTaskPlace = "unknown"): PromptPart[] {
+  const wrapper = findWrapper(content, place);
   if (!wrapper) return [];
   const anchors = content.startsWith(HYPOTHESIS_TEST_OPENING) ? HYPOTHESIS_ANCHORS : GATHER_ANCHORS;
   return cutPromptParts(content, [
@@ -59,29 +63,47 @@ export function splitBranchTask(content: string): PromptPart[] {
 }
 
 /**
- * Finds the first wrapper that ends the text or is followed by what an earlier run appends. A
- * wrapper counts only when it starts before anything appended, so appended text cannot forge one.
+ * Tells where a run stands in its session, from its position among all runs and the captured
+ * prompt of the first one: only a first run that is a branch task shows that later tasks are too.
  */
-function findWrapper(content: string): Wrapper | null {
-  const appended = appendixStart(content);
+export function branchTaskPlace(
+  runIndex: number,
+  firstPrompt: SubAgentInitialPrompt | undefined,
+): BranchTaskPlace {
+  if (runIndex === 0) return "first-run";
+  const branchSession = firstPrompt?.messages.some(
+    ({ role, content }) => role === "user" && findWrapper(content, "first-run") !== null,
+  );
+  return branchSession ? "later-run-of-branch-session" : "unknown";
+}
+
+/**
+ * Finds the first wrapper that ends the text or is followed by what an earlier run appends, which
+ * a first run never is. For a run in an unknown place a wrapper counts only when it starts before
+ * anything that looks appended, so appended text cannot forge one.
+ */
+function findWrapper(content: string, place: BranchTaskPlace): Wrapper | null {
+  const limit = place === "unknown" ? appendixStart(content) : content.length;
   for (
     let reading = content.indexOf(WRAPPER_OPENING);
-    reading >= 0 && reading < appended;
+    reading >= 0 && reading < limit;
     reading = content.indexOf(WRAPPER_OPENING, reading + 1)
   ) {
     const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
     const lineEnd = content.indexOf("\n", language);
     if (lineEnd < 0) return { reading, language, appendix: content.length };
-    if (lineEnd === appended) return { reading, language, appendix: lineEnd + 2 };
+    if (place !== "first-run" && APPENDIX_OPENINGS.some((at) => content.startsWith(at, lineEnd))) {
+      return { reading, language, appendix: lineEnd + 2 };
+    }
   }
   return null;
 }
 
 /** Returns where the first blank line before an earlier-run heading starts, or the text's length. */
 function appendixStart(content: string): number {
-  const found = Object.values(EARLIER_RUN_HEADINGS)
-    .map((heading) => content.indexOf(`\n\n${heading}`))
-    .filter((at) => at >= 0);
+  const found = APPENDIX_OPENINGS.map((opening) => content.indexOf(opening)).filter(
+    (at) => at >= 0,
+  );
   return Math.min(content.length, ...found);
 }
 
