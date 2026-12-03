@@ -298,7 +298,9 @@
 
 .attest-research-plan-view .attest-research-plan-branch__select {
   min-block-size: 44px;
-  padding-inline: 0;
+  max-inline-size: none;
+  margin-inline: calc(-1 * var(--size-4-1));
+  padding-inline: var(--size-4-1);
   font-weight: var(--font-semibold);
 }
 
