@@ -101,7 +101,7 @@ const step = (patch: object = {}) => ({
   task: "Compare the\n\nharbour tables",
   expectedOutput: "A table",
   reason: "The tables may disagree",
-  evidence: { branch: "branch-1", quote: QUOTE.replace("&", "&amp;") },
+  evidence: { branch: "branch-1", quote: QUOTE.replace(/&/g, "&amp;") },
   objectives: [1, 1, 9],
   dependsOn: ["branch-2", "branch-3"],
   handoffFrom: ["branch-3"],
