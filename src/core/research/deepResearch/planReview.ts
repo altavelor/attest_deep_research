@@ -3,6 +3,7 @@ import { discoveryText } from "./discoveryBounds";
 import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { addedBranches } from "./planEdit";
+import { branchLevels } from "./planStages";
 import { isResearchId } from "./planValidation";
 import { escapePromptText } from "./promptText";
 import { boundedReason } from "./rejection";
@@ -49,24 +50,6 @@ interface StepDraft {
 /** Returns the review state of a freshly approved research, with no level reviewed yet. */
 export function initialPlanReview(): ResearchPlanReview {
   return { reviewedLevel: -1, rounds: 0, proposal: null };
-}
-
-/**
- * Returns the dependency level of every branch of a validated plan: zero without dependencies,
- * otherwise one more than its highest predecessor.
- */
-export function branchLevels(plan: ResearchPlan): ReadonlyMap<string, number> {
-  const byId = new Map(plan.branches.map((branch) => [branch.branchId, branch]));
-  const levels = new Map<string, number>();
-  const levelOf = (branchId: string): number => {
-    const known = levels.get(branchId);
-    if (known !== undefined) return known;
-    const level = Math.max(-1, ...(byId.get(branchId)?.dependsOn ?? []).map(levelOf)) + 1;
-    levels.set(branchId, level);
-    return level;
-  };
-  for (const branch of plan.branches) levelOf(branch.branchId);
-  return levels;
 }
 
 /**

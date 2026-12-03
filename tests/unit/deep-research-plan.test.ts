@@ -104,18 +104,19 @@ describe("deep research decisions", () => {
     ]);
     const removed = applyPlanEdit(plan, { branches: [{ branchId: "branch-1", enabled: false }] });
     if (!removed.ok) throw new Error(removed.message);
-    expect(removed.plan.branches.map((branch) => branch.dependsOn)).toEqual([
-      [],
-      [],
-      ["branch-2"],
-      ["branch-1"],
-    ]);
-    expect(removed.plan.branches.map((branch) => branch.handoffFrom)).toEqual([
-      undefined,
-      undefined,
-      ["branch-2"],
-      ["branch-1"],
-    ]);
+    expect(
+      Object.fromEntries(
+        removed.plan.branches.map(({ branchId, dependsOn, handoffFrom }) => [
+          branchId,
+          { dependsOn, handoffFrom },
+        ]),
+      ),
+    ).toEqual({
+      "branch-1": { dependsOn: [], handoffFrom: undefined },
+      "branch-2": { dependsOn: [], handoffFrom: undefined },
+      "branch-3": { dependsOn: ["branch-2"], handoffFrom: ["branch-2"] },
+      "branch-4": { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] },
+    });
     expect(removed.plan.knownOmissions).toEqual(["Objective"]);
     const restored = applyPlanEdit(removed.plan, {
       branches: [{ branchId: "branch-1", enabled: true }],
@@ -123,7 +124,7 @@ describe("deep research decisions", () => {
     expect(restored.ok && restored.plan.knownOmissions).toEqual([]);
   });
 
-  it("removes, reprioritises, adds and reorders branches in one edit", () => {
+  it("removes, reprioritises, adds and saves branches in stage order in one edit", () => {
     const plan = researchPlan([
       researchBranch(1),
       researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
@@ -153,17 +154,17 @@ describe("deep research decisions", () => {
     const edited = applyPlanEdit(plan, edit);
     if (!edited.ok) throw new Error(edited.message);
     expect(edited.plan.branches.map((branch) => branch.branchId)).toEqual([
-      "branch-3",
-      "branch-4",
       "branch-2",
       "branch-5",
+      "branch-3",
+      "branch-4",
     ]);
-    expect(edited.plan.branches[0]).toMatchObject({
+    expect(edited.plan.branches[2]).toMatchObject({
       priority: "optional",
       dependsOn: ["branch-2"],
       handoffFrom: ["branch-2"],
     });
-    expect(edited.plan.branches[1]).toEqual({
+    expect(edited.plan.branches[3]).toEqual({
       branchId: "branch-4",
       title: "Costs",
       task: "Compare costs",
@@ -175,8 +176,8 @@ describe("deep research decisions", () => {
       dependsOn: ["branch-3"],
       handoffFrom: ["branch-3"],
     });
-    expect(edited.plan.branches.slice(2).map((branch) => branch.dependsOn)).toEqual([[], []]);
-    expect(edited.plan.branches[2]).not.toHaveProperty("handoffFrom");
+    expect(edited.plan.branches.slice(0, 2).map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(edited.plan.branches[0]).not.toHaveProperty("handoffFrom");
     const stored = (plan: unknown) =>
       validateResearchSection({ schema: 1, active: pendingResearch(plan as never), history: [] });
     expect(stored(edited.plan)).toMatchObject({ value: { active: { plan: edited.plan } } });
@@ -281,7 +282,7 @@ describe("deep research untrusted plan input", () => {
     expect(parsed.value.branches[0]!.title).toHaveLength(200);
   });
 
-  it("links a branch only to the earlier branches it builds on and hands it their results", () => {
+  it("keeps dependency and handoff identifiers when saving a generated plan in stage order", () => {
     const rows: [Record<string, unknown>, string[] | undefined][] = [
       [{ buildsOn: [1, 2] }, undefined],
       [{ buildsOn: [1] }, ["branch-1"]],
@@ -294,11 +295,17 @@ describe("deep research untrusted plan input", () => {
     const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
     if (!parsed.ok) throw new Error(parsed.message);
 
-    expect(parsed.value.branches.map((branch) => branch.handoffFrom)).toEqual(
-      rows.map(([, linked]) => linked),
-    );
-    expect(parsed.value.branches.map((branch) => branch.dependsOn)).toEqual(
-      rows.map(([, linked]) => linked ?? []),
+    expect(
+      parsed.value.branches.map(({ branchId, dependsOn, handoffFrom }) => [
+        branchId,
+        dependsOn,
+        handoffFrom,
+      ]),
+    ).toEqual(
+      [1, 3, 6, 2, 4, 5].map((number) => {
+        const linked = rows[number - 1]![1];
+        return [`branch-${number}`, linked ?? [], linked];
+      }),
     );
     expect(planGenerationPrompt(3)).toContain('"buildsOn": number[]');
     expect(planGenerationPrompt(3)).not.toContain("dependsOn");
