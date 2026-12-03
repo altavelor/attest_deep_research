@@ -7,28 +7,54 @@ import {
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
 import {
   citedSourceCount,
+  withMissingNote,
   writeReportMarkdown,
 } from "@application/use-cases/research/deep-research/researchReportWriting";
+import { splitCitationText } from "@apps/obsidian/ui/chat/citations/citationTextParts";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { markdownSource, retrieved } from "../support/factories";
 import { FakeChatModel } from "../support/researchFakes";
 
 describe("deep research report writing", () => {
-  it("lists the findings with their sources and the missing branches without a model", () => {
-    const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+  it("lists the findings with their sources and the missing branches without a model, titles and reasons literally", () => {
+    const plan = researchPlan(
+      [
+        researchBranch(1, { title: "1. Tides" }),
+        researchBranch(2, { title: "- **Costs** [draft-notes](http://a.example)" }),
+      ],
+      "balanced",
+    );
     const [first, second] = gatheringResearch(plan).executions;
     const done = {
       ...first!,
       state: "completed" as const,
       finding: { text: "The moon causes tides [t1].", citationTokens: ["t1"], partial: false },
     };
-    const missing = { ...second!, terminalReason: "Out of time." };
+    const missing = {
+      ...second!,
+      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example",
+    };
 
     const markdown = formatWithoutModel(plan, [done, missing], "Stop.", ENGLISH_RESEARCH_LABELS);
 
     expect(markdown).toContain("Findings are listed per branch without a synthesized summary.");
-    expect(markdown).toContain("The moon causes tides [t1].\n\nSources: [t1]");
-    expect(markdown).toContain("Out of time.");
+    expect(markdown).toContain("## 1&#46; Tides\n\nThe moon causes tides [t1].\n\nSources: [t1]");
+    const title =
+      "&#45; &#42;&#42;Costs&#42;&#42; &#91;\u2060draft-notes&#93;(http\u2060://a.example)";
+    const line = markdown.split("\n").at(-1)!;
+    expect(line).toBe(
+      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example`,
+    );
+    const rendered = line.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
+    expect(splitCitationText(rendered, () => false)).toBeNull();
+    expect(
+      withMissingNote(
+        "Body",
+        [{ branchId: "branch-2", reason: "R" }],
+        plan,
+        ENGLISH_RESEARCH_LABELS,
+      ),
+    ).toBe(`> Partial report: required branches are missing (${title}).\n\nBody`);
   });
 
   it("writes the report from every finding and the contested points of the discovery", async () => {
@@ -329,7 +355,9 @@ describe("deep research report writing", () => {
   it("sends the findings that fit whole and names in the report every branch whose finding was cut", async () => {
     const write = async (lengths: number[], ending = "") => {
       const plan = researchPlan(
-        lengths.map((_, index) => researchBranch(index + 1)),
+        lengths.map((_, index) =>
+          researchBranch(index + 1, index === 1 ? { title: "Branch *2*" } : {}),
+        ),
         "balanced",
       );
       const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
@@ -368,7 +396,9 @@ describe("deep research report writing", () => {
     expect(
       ten.request.split(`${"a".repeat(12_000)}\n[cut: 13000 characters omitted]\n</finding>`),
     ).toHaveLength(10);
-    const cut = Array.from({ length: 9 }, (_, index) => `Branch ${index + 1}`).join(", ");
+    const cut = Array.from({ length: 9 }, (_, index) =>
+      index === 1 ? "Branch &#42;2&#42;" : `Branch ${index + 1}`,
+    ).join(", ");
     expect(ten.markdown).toBe(
       `Report.\n\nStop reason: Stop.\n\n> Findings of ${cut} were shortened before the summary.`,
     );

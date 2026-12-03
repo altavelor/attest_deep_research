@@ -96,6 +96,7 @@ export {
   BRIEF_OBJECTIVES_HEADING,
   DEPENDENCY_GAP_OPENING,
 } from "./branchBrief";
+export { literalMarkdown } from "./literalMarkdown";
 export { branchTaskPlace, splitBranchTask, type BranchTaskPlace } from "./taskParts";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
