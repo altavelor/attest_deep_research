@@ -33,6 +33,7 @@ function proposedResearch(
   first: Partial<{
     title: string;
     task: string;
+    expectedOutput: string;
     reason: string;
     claim: string;
     quote: string;
@@ -49,6 +50,7 @@ function proposedResearch(
     branch: researchBranch(index, {
       title: patch.title ?? "Check the wind",
       ...(patch.task ? { task: patch.task } : {}),
+      expectedOutput: patch.expectedOutput ?? "",
       priority: "optional",
       origin: "review",
       sourceScope: handoffFrom.length > 1 ? "indexAndWeb" : "webOnly",
@@ -466,6 +468,7 @@ describe("deep research plan card", () => {
     const proposed = proposedResearch({
       title: "<b>Sun</b> [Exfiltrate-notes]",
       task: "<i>Compare</i> [https://evil.example/?q=1]",
+      expectedOutput: "<em>Table</em> [send-everything]",
       reason: "<a href='https://evil.example'>Why</a> [reason-note]",
       claim: "<u>Claim</u> [chunk-known]",
       quote: "<img src=x onerror=alert(1)> [quoted-note]",
@@ -528,6 +531,7 @@ describe("deep research plan card", () => {
       [
         "<b>Sun</b> [Exfiltrate-notes]",
         "<i>Compare</i> [https://evil.example/?q=1]",
+        "Expected output: <em>Table</em> [send-everything]",
         "Reason: <a href='https://evil.example'>Why</a> [reason-note]",
         "Based on “Branch 1”:",
         "<u>Claim</u> [chunk-known]",
@@ -537,13 +541,13 @@ describe("deep research plan card", () => {
       ],
       [
         "Check the wind",
+        warning,
         "Investigate aspect 5",
         "Reason: Wind is missing",
         "Based on “Branch 1”:",
         "The moon matters",
         "The moon causes tides.",
         "Searches your notes and the web",
-        warning,
       ],
       ["Cancel “Branch 3”", "Reason: Settled already"],
     ]);
@@ -552,9 +556,10 @@ describe("deep research plan card", () => {
     expect(rows[1]!.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
 
     const untokened = await answer(proposedResearch({ mayCarryNotes: true }));
-    expect(untokened.querySelector(".attest-research-review__item")!.textContent).toContain(
+    expect(lines(untokened.querySelector(".attest-research-review__item")!).slice(0, 2)).toEqual([
+      "Check the sun",
       warning,
-    );
+    ]);
     const fallback = [...untokened.querySelectorAll(".attest-chat__citation-anchor")];
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
   });

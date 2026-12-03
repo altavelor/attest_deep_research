@@ -18,6 +18,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.steps": "新增步骤",
   "chat.deepResearch.review.cancellations": "取消项",
   "chat.deepResearch.review.cancelBranch": "取消“{title}”",
+  "chat.deepResearch.review.expectedOutput": "预期产出：{output}",
   "chat.deepResearch.review.reason": "原因：{reason}",
   "chat.deepResearch.review.basedOn": "依据“{branch}”：",
   "chat.deepResearch.review.sites": "证据来源：{sites}",

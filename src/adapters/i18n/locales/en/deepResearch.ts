@@ -18,6 +18,7 @@ export const deepResearch = {
   "chat.deepResearch.review.steps": "New steps",
   "chat.deepResearch.review.cancellations": "Cancellations",
   "chat.deepResearch.review.cancelBranch": "Cancel “{title}”",
+  "chat.deepResearch.review.expectedOutput": "Expected output: {output}",
   "chat.deepResearch.review.reason": "Reason: {reason}",
   "chat.deepResearch.review.basedOn": "Based on “{branch}”:",
   "chat.deepResearch.review.sites": "Evidence from: {sites}",

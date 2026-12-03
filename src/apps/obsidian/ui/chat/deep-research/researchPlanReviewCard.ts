@@ -115,7 +115,14 @@ function renderStep(
   t: Translate,
 ): void {
   const { branch, evidence } = step;
+  if (step.mayCarryNotes || sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
   itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
+  if (branch.expectedOutput) {
+    renderNote(
+      itemEl,
+      t("chat.deepResearch.review.expectedOutput", { output: branch.expectedOutput }),
+    );
+  }
   renderNote(itemEl, t("chat.deepResearch.review.reason", { reason: step.reason }));
   renderNote(
     itemEl,
@@ -127,7 +134,6 @@ function renderStep(
     renderNote(itemEl, t("chat.deepResearch.review.sites", { sites: evidence.sites.join(", ") }));
   }
   renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
-  if (step.mayCarryNotes || sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
 }
 
 function renderNote(itemEl: HTMLElement, text: string): void {

@@ -20,6 +20,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.steps": "Pasos nuevos",
   "chat.deepResearch.review.cancellations": "Cancelaciones",
   "chat.deepResearch.review.cancelBranch": "Cancelar «{title}»",
+  "chat.deepResearch.review.expectedOutput": "Resultado esperado: {output}",
   "chat.deepResearch.review.reason": "Motivo: {reason}",
   "chat.deepResearch.review.basedOn": "Basado en «{branch}»:",
   "chat.deepResearch.review.sites": "Evidencia de: {sites}",

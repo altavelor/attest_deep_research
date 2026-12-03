@@ -18,6 +18,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.steps": "خطوات جديدة",
   "chat.deepResearch.review.cancellations": "عمليات الإلغاء",
   "chat.deepResearch.review.cancelBranch": "إلغاء «{title}»",
+  "chat.deepResearch.review.expectedOutput": "الناتج المتوقع: {output}",
   "chat.deepResearch.review.reason": "السبب: {reason}",
   "chat.deepResearch.review.basedOn": "استنادًا إلى «{branch}»:",
   "chat.deepResearch.review.sites": "الأدلة من: {sites}",
