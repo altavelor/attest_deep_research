@@ -1,7 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import type { ResearchPlan } from "@core/research/deepResearch";
 import { layoutPlanMap } from "./researchPlanMapLayout";
-import { observePlanResize } from "./researchPlanObservers";
+import { observePlanResize, reservePlanMapScrollbarGutter } from "./researchPlanObservers";
 import type { PlanViewState } from "./researchPlanViewState";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -18,6 +18,7 @@ export function renderPlanMap(
   onSelect: (branchId: string) => void,
 ): () => void {
   const section = viewEl.createDiv({ cls: "attest-research-plan-map" });
+  reservePlanMapScrollbarGutter(section);
   const id = `attest-plan-map-${++nextMapId}`;
   const toggle = section.createEl("button", {
     cls: "attest-research-plan-map__toggle",

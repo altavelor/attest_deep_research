@@ -78,6 +78,10 @@
   font-size: var(--font-ui-medium);
 }
 
+.attest-chat__transcript--plan-map {
+  scrollbar-gutter: stable;
+}
+
 .attest-research-plan-map {
   min-inline-size: 0;
   border: 1px solid var(--background-modifier-border);

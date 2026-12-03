@@ -297,7 +297,10 @@ describe("deep research plan card", () => {
       stageTranscript({ ...state, researchId: "research-other" }, { planViews }),
     );
     expect(other.querySelector("[aria-pressed=true]")).toBeNull();
-    picked().click();
+    const stageTitle = picked();
+    stageTitle.focus();
+    stageTitle.click();
+    expect(stageTitle.ownerDocument.activeElement).toBe(stageTitle);
     expect(numbers("selected")).toEqual([]);
     expect(descriptions()).toEqual([null, null, null, null, null, null]);
     const last = mapNode(6);
@@ -318,6 +321,8 @@ describe("deep research plan card", () => {
 
   it("opens by default at 560 px and keeps a manual close through plan replacements", () => {
     const host = document.body.appendChild(document.createElement("div"));
+    host.className = "attest-chat__transcript";
+    const hasGutter = (): boolean => host.classList.contains("attest-chat__transcript--plan-map");
     const { resize, disconnect } = installResizeObserverMock();
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, 560, 100),
@@ -333,6 +338,7 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll("button")].find((button) => button.textContent === label)!;
     try {
       renderChatTranscript(host, options);
+      expect(hasGutter()).toBe(true);
       expect(toggle().textContent).toBe("Plan map");
       expect(toggle().getAttribute("aria-expanded")).toBe("true");
       toggle().click();
@@ -341,19 +347,24 @@ describe("deep research plan card", () => {
       const initial = card();
       byLabel("Edit").click();
       expect(disconnect).toHaveBeenCalledWith([initial]);
+      expect(hasGutter()).toBe(false);
       byLabel("Cancel editing").click();
+      expect(hasGutter()).toBe(true);
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       disconnect.mockClear();
       expect(patchActiveAssistantMessage(host, options)).toBe(true);
       expect(disconnect).toHaveBeenCalledWith([initial]);
+      expect(hasGutter()).toBe(true);
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       const patched = card();
       renderChatTranscript(host, options);
       expect(disconnect).toHaveBeenCalledWith([patched]);
+      expect(hasGutter()).toBe(true);
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       const redraw = card();
       disposeChatTranscript(host);
       expect(disconnect).toHaveBeenCalledWith([redraw]);
+      expect(hasGutter()).toBe(false);
     } finally {
       disposeChatTranscript(host);
       vi.restoreAllMocks();
