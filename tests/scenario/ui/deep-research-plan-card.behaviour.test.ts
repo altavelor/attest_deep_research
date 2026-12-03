@@ -131,15 +131,17 @@ function planDrag(host: HTMLElement, from: number) {
   for (const [index, peer] of [1, 2, 3, 4]
     .map((id) => editableRow(host, `branch-${id}`))
     .entries()) {
-    vi.spyOn(peer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 50 * index, 300, 44));
+    vi.spyOn(peer, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 50 * index - host.scrollTop, 300, 44),
+    );
   }
   const hit = vi
     .spyOn(doc, "elementFromPoint")
     .mockImplementation((_, y) => (y < 200 ? first : editableRow(host, "branch-5")));
-  const pointer = (type: string, y: number): void => {
+  const pointer = (type: string, y: number, pointerId = 1): void => {
     handle.dispatchEvent(
       new PointerEvent(type, {
-        pointerId: 1,
+        pointerId,
         pointerType: "touch",
         isPrimary: true,
         button: 0,
@@ -837,6 +839,13 @@ describe("deep research plan card", () => {
       expect(handle.hasPointerCapture(1)).toBe(true);
       pointer("pointermove", 147);
       expect(lifted()).toBe(false);
+      pointer("pointerup", 147);
+      expect(editedOrder(host)).toEqual(before);
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10, 2);
+      pointer("pointerup", 10, 2);
+      expect(lifted()).toBe(false);
+      expect(handle.hasPointerCapture(1)).toBe(true);
       pointer("pointermove", 146);
       expect(lifted()).toBe(true);
       pointer("pointermove", 10);
@@ -856,6 +865,70 @@ describe("deep research plan card", () => {
     } finally {
       disposeChatTranscript(host);
       hit.mockRestore();
+    }
+  });
+
+  it("scrolls toward either visible transcript edge during a same-stage drag", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.className = "attest-chat__transcript";
+    renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
+    editorButton(host, "Edit plan").click();
+
+    Object.defineProperties(host, { clientHeight: { value: 140 }, scrollHeight: { value: 250 } });
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 140));
+    const footer = host.querySelector<HTMLElement>(".attest-research-editor__footer")!;
+    vi.spyOn(footer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 40));
+    const { pointer, hit } = planDrag(host, 1);
+    const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
+    hit.mockImplementation((_, y) => (y < 100 ? editableRow(host, "branch-2") : footer));
+
+    let frameId = 0;
+    const frames = new Map<number, FrameRequestCallback>();
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.set(++frameId, callback);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      frames.delete(id);
+    });
+    const runFrame = (): void => {
+      const [id, callback] = [...frames][0]!;
+      frames.delete(id);
+      callback(0);
+    };
+    try {
+      pointer("pointerdown", 20);
+      pointer("pointermove", 23);
+      expect(frames.size).toBe(0);
+
+      pointer("pointermove", 80);
+      expect(marker()).toBe(editableRow(host, "branch-3"));
+      for (let frame = 0; frame < 7; frame++) runFrame();
+      const scrolled = host.scrollTop;
+      expect(scrolled).toBeGreaterThan(0);
+      expect(marker()).toBe(editableRow(host, "branch-4"));
+
+      pointer("pointermove", 6);
+      runFrame();
+      expect(host.scrollTop).toBeLessThan(scrolled);
+      pointer("pointermove", 105);
+      expect(frames.size).toBe(0);
+      expect(marker()).toBeNull();
+
+      host.scrollTop = 109;
+      pointer("pointermove", 80);
+      runFrame();
+      expect(host.scrollTop).toBe(110);
+      expect(frames.size).toBe(0);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      pointer("pointercancel", 6);
+      expect(frames.size).toBe(0);
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+      request.mockRestore();
+      cancel.mockRestore();
     }
   });
 

@@ -61,7 +61,7 @@ export function renderPlanEditor(
     attr: { role: "status", "aria-live": "polite" },
   });
   const rowMenu = createResearchRowMenu(t);
-  const rowDrag = bindResearchRowDrag(stagesEl, (branchId, position, handle) => {
+  const rowDrag = bindResearchRowDrag(editor, (branchId, position, handle) => {
     const row = rows.find((item) => item.branchId === branchId);
     if (row) move(row, position, handle);
   });

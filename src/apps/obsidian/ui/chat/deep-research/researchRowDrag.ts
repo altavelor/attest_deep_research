@@ -6,6 +6,8 @@ const LIFTED = `${ITEM}--dragging`;
 const INSERT_BEFORE = `${ITEM}--insert-before`;
 const INSERT_AFTER = `${ITEM}--insert-after`;
 const DRAG_THRESHOLD = 4;
+const SCROLL_EDGE = 44;
+const MAX_SCROLL_STEP = 14;
 
 interface DropTarget {
   readonly row: Element;
@@ -32,8 +34,11 @@ export function bindResearchRowDrag(
 
     const { pointerId, clientX: startX, clientY: startY } = event;
     handle.setPointerCapture(pointerId);
+    const transcript = editor.closest<HTMLElement>(".attest-chat__transcript");
+    const footer = editor.querySelector<HTMLElement>(".attest-research-editor__footer");
     let dragging = false;
     let indicator: DropTarget | undefined;
+    let scrollFrame: number | undefined;
     const clearIndicator = (): void => {
       indicator?.row.classList.remove(indicator.marker);
       indicator = undefined;
@@ -41,6 +46,31 @@ export function bindResearchRowDrag(
     const getDropTarget = (event: PointerEvent): DropTarget | undefined => {
       if (!stage.contains(doc.elementFromPoint(event.clientX, event.clientY))) return;
       return insertionTarget(list, row, event.clientY);
+    };
+    const stopScrolling = (): void => {
+      if (scrollFrame !== undefined) win.cancelAnimationFrame(scrollFrame);
+      scrollFrame = undefined;
+    };
+    const track = (event: PointerEvent): void => {
+      const drop = getDropTarget(event);
+      if (indicator?.row !== drop?.row || indicator?.marker !== drop?.marker) {
+        clearIndicator();
+        indicator = drop;
+        indicator?.row.classList.add(indicator.marker);
+      }
+      if (!drop || !transcript) return;
+      const nextScrollTop = () => edgeScrollTop(transcript, footer, win.innerHeight, event.clientY);
+      if (nextScrollTop() === transcript.scrollTop) return;
+      scrollFrame = win.requestAnimationFrame(() => {
+        scrollFrame = undefined;
+        if (!getDropTarget(event)) {
+          clearIndicator();
+          return;
+        }
+        const previous = transcript.scrollTop;
+        transcript.scrollTop = nextScrollTop();
+        if (transcript.scrollTop !== previous) track(event);
+      });
     };
     const update = (event: PointerEvent): void => {
       if (event.pointerId !== pointerId) return;
@@ -50,9 +80,8 @@ export function bindResearchRowDrag(
         row.classList.add(LIFTED);
       }
       event.preventDefault();
-      clearIndicator();
-      indicator = getDropTarget(event);
-      indicator?.row.classList.add(indicator.marker);
+      stopScrolling();
+      track(event);
     };
     const finish = (event: PointerEvent): void => {
       if (event.pointerId !== pointerId) return;
@@ -77,6 +106,7 @@ export function bindResearchRowDrag(
       win.removeEventListener("keydown", escape, true);
       win.removeEventListener("blur", cleanup);
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      stopScrolling();
       clearIndicator();
       row.classList.remove(LIFTED);
       cancel = undefined;
@@ -114,4 +144,26 @@ function insertionTarget(
   if (next >= 0) return { row: peers[next]!, marker: INSERT_BEFORE, position: next };
   const last = peers.at(-1);
   return last ? { row: last, marker: INSERT_AFTER, position: peers.length } : undefined;
+}
+
+function edgeScrollTop(
+  transcript: HTMLElement,
+  footer: HTMLElement | null,
+  viewportHeight: number,
+  y: number,
+): number {
+  const rect = transcript.getBoundingClientRect();
+  const top = Math.max(0, rect.top);
+  const bottom = Math.min(
+    viewportHeight,
+    rect.bottom,
+    footer?.getBoundingClientRect().top ?? Infinity,
+  );
+  const edge = Math.min(SCROLL_EDGE, (bottom - top) / 2);
+  const current = transcript.scrollTop;
+  if (edge <= 0 || y < top || y >= bottom) return current;
+  const up = Math.max(0, 1 - (y - top) / edge);
+  const down = Math.max(0, 1 - (bottom - y) / edge);
+  const step = Math.round((down - up) * MAX_SCROLL_STEP);
+  return Math.max(0, Math.min(transcript.scrollHeight - transcript.clientHeight, current + step));
 }
