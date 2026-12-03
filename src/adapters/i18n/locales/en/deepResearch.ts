@@ -5,6 +5,7 @@ export const deepResearch = {
   "chat.deepResearch.card.optional": "Optional",
   "chat.deepResearch.stage.meta": "Items: {items} · stages: {stages} · revision {revision}",
   "chat.deepResearch.stage.title": "Stage {number}",
+  "chat.deepResearch.stage.map": "Plan map",
   "chat.deepResearch.stage.parallel": "can run in parallel",
   "chat.deepResearch.stage.after": "starts after items {numbers}",
   "chat.deepResearch.stage.receives": "Receives results",

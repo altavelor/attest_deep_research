@@ -1,0 +1,83 @@
+import { layoutPlanMap } from "@apps/obsidian/ui/chat/deep-research/researchPlanMapLayout";
+import { researchBranch, researchPlan } from "../support/deepResearch";
+
+describe("research plan map layout", () => {
+  it("keeps stored item numbers while placing branches in stage and within-stage order", () => {
+    const plan = researchPlan([
+      researchBranch(1, { dependsOn: ["branch-3"] }),
+      researchBranch(2),
+      researchBranch(3),
+    ]);
+
+    const { nodes } = layoutPlanMap(plan, "ltr");
+    expect(nodes.map(({ number }) => number)).toEqual([2, 3, 1]);
+    expect(nodes[0]!.x).toBe(nodes[1]!.x);
+    expect(nodes[0]!.y).toBeLessThan(nodes[1]!.y);
+    expect(nodes[1]!.x).toBeLessThan(nodes[2]!.x);
+  });
+
+  it("routes each skipping edge through an unoccupied slot in every crossed column", () => {
+    const plan = researchPlan([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3),
+      researchBranch(4),
+      researchBranch(5, {
+        dependsOn: ["branch-1", "branch-2", "branch-3"],
+        handoffFrom: ["branch-1", "branch-2", "branch-3"],
+      }),
+      researchBranch(6, {
+        dependsOn: ["branch-1", "branch-4", "branch-5"],
+        handoffFrom: ["branch-1", "branch-4", "branch-5"],
+      }),
+    ]);
+    const { nodes, edges } = layoutPlanMap(plan, "ltr");
+    expect(new Set(nodes.map(({ x }) => x)).size).toBe(3);
+    expect(edges).toHaveLength(6);
+
+    const longPlan = researchPlan([
+      ...plan.branches,
+      researchBranch(7, { dependsOn: ["branch-1", "branch-4", "branch-6", "branch-4"] }),
+    ]);
+    const layout = layoutPlanMap(longPlan, "ltr");
+    const [middle, next] = layout.nodes.slice(4, 6);
+    expect(layout.edges).toHaveLength(9);
+    for (const [to, crossed] of [
+      ["branch-6", [middle!]],
+      ["branch-7", [middle!, next!]],
+    ] as const) {
+      const skipping = layout.edges.filter(
+        (edge) => edge.to === to && ["branch-1", "branch-4"].includes(edge.from),
+      );
+      expect(skipping).toHaveLength(2);
+      const slots = skipping.map(({ path, kind }) => {
+        expect(kind).toBe(to === "branch-6" ? "handoff" : "wait");
+        const spans = [...path.matchAll(/ (-?[\d.]+) (-?[\d.]+)H (-?[\d.]+)/g)];
+        expect(spans).toHaveLength(crossed.length);
+        return spans.map(([, start, lane, end], index) => {
+          const box = crossed[index]!;
+          expect([Number(start), Number(end)]).toEqual([box.x, box.x + box.width]);
+          expect(Number(lane) < box.y || Number(lane) > box.y + box.height).toBe(true);
+          return Number(lane);
+        });
+      });
+      for (const [index, lane] of slots[0]!.entries()) {
+        expect(lane).not.toBe(slots[1]![index]);
+      }
+    }
+  });
+
+  it("mirrors node boxes and edge endpoints for a right-to-left plan map", () => {
+    const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
+    const left = layoutPlanMap(plan, "ltr");
+    const right = layoutPlanMap(plan, "rtl");
+    expect([right.width, right.height]).toEqual([left.width, left.height]);
+    expect(right.nodes).toEqual(
+      left.nodes.map((node) => ({ ...node, x: left.width - node.x - node.width })),
+    );
+    const [source, target] = right.nodes;
+    expect(right.edges[0]!.path).toMatch(
+      new RegExp(`^M ${source!.x} .* ${target!.x + target!.width} [\\d.]+$`),
+    );
+  });
+});

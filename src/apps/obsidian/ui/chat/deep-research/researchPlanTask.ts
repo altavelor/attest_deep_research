@@ -1,8 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import type { ResearchBranch } from "@core/research/deepResearch";
+import { observePlanResize } from "./researchPlanObservers";
 
-const taskObservers = new WeakMap<HTMLElement, ResizeObserver>();
-const stagesClass = ".attest-research-plan__stages";
 let nextTaskId = 0;
 
 export interface PlanTask {
@@ -56,20 +55,8 @@ export function renderPlanTask(
 
 /** Tracks width and line-height changes for the rendered tasks. */
 export function observePlanTasks(stagesEl: HTMLElement, tasks: readonly PlanTask[]): void {
-  const ResizeObserver = stagesEl.ownerDocument.defaultView?.ResizeObserver;
-  if (!ResizeObserver) return;
   const byElement = new Map(tasks.map(({ taskEl, refresh }) => [taskEl, refresh]));
-  const observer = new ResizeObserver((entries) => {
+  observePlanResize(stagesEl, [...byElement.keys()], (entries) => {
     for (const { target } of entries) byElement.get(target as HTMLElement)?.();
   });
-  for (const { taskEl } of tasks) observer.observe(taskEl);
-  taskObservers.set(stagesEl, observer);
-}
-
-/** Disconnects the task observers before a plan is replaced or the transcript is closed. */
-export function disposePlanTaskObservers(containerEl: HTMLElement): void {
-  for (const stagesEl of containerEl.querySelectorAll<HTMLElement>(stagesClass)) {
-    taskObservers.get(stagesEl)?.disconnect();
-    taskObservers.delete(stagesEl);
-  }
 }
