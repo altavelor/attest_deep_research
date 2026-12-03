@@ -161,7 +161,8 @@ describe("deep research branches as child sessions", () => {
       "\n> The moon matters {{prior 1}} || The moon causes tides.\n</earlier>\n\n",
     );
     expect(rounds.tasks[1]).not.toContain(upstream);
-    expect(splitBranchTask(rounds.tasks[1]!).map(({ kind, title }) => title ?? kind)).toEqual([
+    const received = rounds.tasks[1]!;
+    expect(splitBranchTask(received, received).map(({ kind, title }) => title ?? kind)).toEqual([
       "task",
       "objectives",
       "expected-output",

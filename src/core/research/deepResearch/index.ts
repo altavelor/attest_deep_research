@@ -97,7 +97,7 @@ export {
   DEPENDENCY_GAP_OPENING,
 } from "./branchBrief";
 export { literalMarkdown } from "./literalMarkdown";
-export { branchTaskPlace, splitBranchTask, type BranchTaskPlace } from "./taskParts";
+export { splitBranchTask } from "./taskParts";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,

@@ -165,7 +165,8 @@ function firstRunTask(detail: SubAgentInspectionDetail, task: string): SubAgentI
     redacted: false,
     truncated: false,
   };
-  return { ...detail, runs: [detail.runs[0]], selectedRunId: "run-1", initialPrompts: [prompt] };
+  const runs = [{ ...detail.runs[0]!, command: task }];
+  return { ...detail, runs, selectedRunId: "run-1", initialPrompts: [prompt] };
 }
 
 function runningDetail(): SubAgentInspectionDetail {
@@ -181,7 +182,11 @@ function runningDetail(): SubAgentInspectionDetail {
       runSummary("run-1", "s1", {
         model: { profileId: "p", providerId: "x", modelId: "old", label: "Old Model" },
       }),
-      runSummary("run-2", "s1", { status: "running", model: card.model! }),
+      runSummary("run-2", "s1", {
+        status: "running",
+        model: card.model!,
+        command: receivingTask(),
+      }),
     ],
     selectedRunId: "run-2",
     initialPrompts: [
@@ -549,27 +554,26 @@ describe("sub-agent sessions button and modal", () => {
     await settle();
     expect(sectionHeaders()[0].textContent).toContain("Run 1 · 1 messages");
     expect(sectionHeaders()[0].textContent).not.toContain("source branches");
-    const headed = receivingTask(["branch-1"], "Previous result:\n\nPrevious result:\n");
-    const continued = firstRunTask(second, headed);
-    const later = { ...continued.initialPrompts[0], runId: "run-2" };
-    later.messages = [{ role: "user", content: `${headed}\n\nPrevious result:\nThe moon` }];
+    const headed = receivingTask(["branch-1"], "Compare.\n\nPrevious result:\n");
+    const later = {
+      ...firstRunTask(second, headed).initialPrompts[0]!,
+      runId: "run-2",
+      messages: [{ role: "user" as const, content: `${headed}\n\nPrevious result:\nThe moon` }],
+    };
     port.emit(inspectionSnapshot([detail.card, single, sessionCard("s3")], { revision: 6 }), [
-      { ...continued, runs: detail.runs, initialPrompts: [...continued.initialPrompts, later] },
+      {
+        ...second,
+        runs: detail.runs.map((run) => ({ ...run, command: headed })),
+        initialPrompts: [detail.initialPrompts[0]!, later],
+      },
     ]);
     await settle();
-    for (const [runId, run] of [
-      ["run-1", 1],
-      ["run-2", 2],
-    ] as const) {
-      const choice = document.body.querySelector<HTMLSelectElement>(
-        ".attest-sub-agents__run-select",
-      )!;
-      choice.value = runId;
-      choice.dispatchEvent(new Event("change"));
-      expect(sectionHeaders()[0].textContent).toContain(
-        `Run ${run} · 1 messages · source branches: 1`,
-      );
-    }
+    const choice = document.body.querySelector<HTMLSelectElement>(
+      ".attest-sub-agents__run-select",
+    )!;
+    choice.value = "run-2";
+    choice.dispatchEvent(new Event("change"));
+    expect(sectionHeaders()[0].textContent).toContain("Run 2 · 1 messages · source branches: 1");
     clickByText("Back to agents");
     expect(list.scrollTop).toBe(30);
     cards()[2].click();
