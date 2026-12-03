@@ -90,7 +90,7 @@ export function moveWithinStage<Node extends StageNode>(
   );
   const from = slots.findIndex((index) => order[index]!.branchId === branchId);
   const to = Math.max(0, Math.min(slots.length - 1, Math.trunc(position)));
-  if (from === to) return order;
+  if (from < 0 || from === to) return order;
 
   const stage = slots.map((index) => order[index]!);
   const [moved] = stage.splice(from, 1);

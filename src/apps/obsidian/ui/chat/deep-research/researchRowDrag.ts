@@ -43,16 +43,23 @@ export function bindResearchRowDrag(
       indicator?.row.classList.remove(indicator.marker);
       indicator = undefined;
     };
-    const getDropTarget = (event: PointerEvent): DropTarget | undefined => {
-      if (!stage.contains(doc.elementFromPoint(event.clientX, event.clientY))) return;
-      return insertionTarget(list, row, event.clientY);
+    const hitAt = (event: PointerEvent): Element | null =>
+      doc.elementFromPoint(event.clientX, event.clientY);
+    const cancelIfOutside = (event: PointerEvent): Element | null => {
+      const hit = hitAt(event);
+      if (editor.contains(hit)) return hit;
+      cleanup();
+      return null;
     };
+    const getDropTarget = (hit: Element | null, y: number): DropTarget | undefined =>
+      stage.contains(hit) ? insertionTarget(list, row, y) : undefined;
     const stopScrolling = (): void => {
       if (scrollFrame !== undefined) win.cancelAnimationFrame(scrollFrame);
       scrollFrame = undefined;
     };
-    const track = (event: PointerEvent): void => {
-      const drop = getDropTarget(event);
+    const track = (event: PointerEvent, hit = cancelIfOutside(event)): void => {
+      if (!hit) return;
+      const drop = getDropTarget(hit, event.clientY);
       if (indicator?.row !== drop?.row || indicator?.marker !== drop?.marker) {
         clearIndicator();
         indicator = drop;
@@ -63,7 +70,9 @@ export function bindResearchRowDrag(
       if (nextScrollTop() === transcript.scrollTop) return;
       scrollFrame = win.requestAnimationFrame(() => {
         scrollFrame = undefined;
-        if (!getDropTarget(event)) {
+        const hit = cancelIfOutside(event);
+        if (!hit) return;
+        if (!stage.contains(hit)) {
           clearIndicator();
           return;
         }
@@ -74,6 +83,8 @@ export function bindResearchRowDrag(
     };
     const update = (event: PointerEvent): void => {
       if (event.pointerId !== pointerId) return;
+      const hit = cancelIfOutside(event);
+      if (!hit) return;
       if (!dragging) {
         if (Math.hypot(event.clientX - startX, event.clientY - startY) < DRAG_THRESHOLD) return;
         dragging = true;
@@ -81,11 +92,11 @@ export function bindResearchRowDrag(
       }
       event.preventDefault();
       stopScrolling();
-      track(event);
+      track(event, hit);
     };
     const finish = (event: PointerEvent): void => {
       if (event.pointerId !== pointerId) return;
-      const drop = dragging ? getDropTarget(event) : undefined;
+      const drop = dragging ? getDropTarget(hitAt(event), event.clientY) : undefined;
       cleanup();
       if (drop) move(row.dataset.branchId!, drop.position, handle);
     };

@@ -699,6 +699,10 @@ describe("deep research plan card", () => {
     rowAction(row(2), "Run immediately").click();
     expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
     expect(rowAction(row(2), "Run immediately").getAttribute("aria-disabled")).toBe("true");
+    click("Receive results", editorSource(row(2), "branch-1"));
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
+    click("Not needed", editorSource(row(2), "branch-1"));
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
     click("Receive results", editorSource(row(2), "branch-3"));
     rowAction(row(3), "Delete").click();
     click("Add branch");
@@ -718,6 +722,7 @@ describe("deep research plan card", () => {
     click("Receive results", editorSource(costs, "branch-1"));
     expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(false);
     click("Not needed", editorSource(costs, "branch-1"));
+    expect(rowAction(costs, "Move up").getAttribute("aria-disabled")).toBe("true");
     expect(rowAction(costs, "Move down").getAttribute("aria-disabled")).toBe("true");
     rowAction(row(1), "Disable item").click();
     expect(row(1).querySelector("input")!.checked).toBe(false);
@@ -826,7 +831,7 @@ describe("deep research plan card", () => {
     disposeChatTranscript(host);
   });
 
-  it("drags after four pixels and accepts drops only in the owning stage", () => {
+  it("starts after four pixels, stays in its stage and cancels on leaving the editor", () => {
     const host = document.body.appendChild(document.createElement("div"));
     renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
     editorButton(host, "Edit plan").click();
@@ -858,6 +863,21 @@ describe("deep research plan card", () => {
 
       pointer("pointerdown", 150);
       pointer("pointermove", 10);
+      hit.mockReturnValueOnce(host);
+      pointer("pointermove", 260);
+      expect(lifted()).toBe(false);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(false);
+      pointer("pointermove", 10);
+      pointer("pointerup", 10);
+      expect(editedOrder(host)).toEqual(before);
+
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10);
+      pointer("pointermove", 210);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 10);
       pointer("pointerup", 10);
       expect(editedOrder(host)).toEqual([before[3], ...before.slice(0, 3), ...before.slice(4)]);
       expect(lifted()).toBe(false);
@@ -878,7 +898,7 @@ describe("deep research plan card", () => {
     vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 140));
     const footer = host.querySelector<HTMLElement>(".attest-research-editor__footer")!;
     vi.spyOn(footer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 40));
-    const { pointer, hit } = planDrag(host, 1);
+    const { handle, pointer, hit } = planDrag(host, 1);
     const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
     hit.mockImplementation((_, y) => (y < 100 ? editableRow(host, "branch-2") : footer));
 
@@ -924,6 +944,14 @@ describe("deep research plan card", () => {
       expect(frames.size).toBe(1);
       pointer("pointercancel", 6);
       expect(frames.size).toBe(0);
+
+      pointer("pointerdown", 30);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      hit.mockReturnValueOnce(host);
+      runFrame();
+      expect(frames.size).toBe(0);
+      expect(handle.hasPointerCapture(1)).toBe(false);
     } finally {
       disposeChatTranscript(host);
       hit.mockRestore();

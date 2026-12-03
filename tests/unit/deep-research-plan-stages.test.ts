@@ -97,5 +97,7 @@ describe("moving within a research plan stage", () => {
     ]);
     expect(moveWithinStage(nodes, "c", 4)).toBe(nodes);
     expect(moveWithinStage(nodes, "missing", 0)).toBe(nodes);
+    const withUnresolvedSource = [...nodes, { branchId: "f", dependsOn: ["unresolved"] }];
+    expect(moveWithinStage(withUnresolvedSource, "unresolved", 0)).toBe(withUnresolvedSource);
   });
 });
