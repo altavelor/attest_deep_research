@@ -398,6 +398,21 @@ describe("deep research plan card", () => {
       ),
     ).toHaveLength(2);
     expect(last.parentElement?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    const updated = {
+      ...state,
+      revision: state.revision + 1,
+      plan: researchPlan(
+        state.plan!.branches.map((branch) => ({ ...branch, title: `New ${branch.title}` })),
+        state.plan!.preset,
+        { revision: state.plan!.revision + 1 },
+      ),
+    };
+    renderChatTranscript(host, stageTranscript(updated, { planViews }));
+    expect(mapNode(6).getAttribute("aria-pressed")).toBe("false");
+    expect(numbers("selected")).toEqual([]);
+    expect(
+      host.querySelector(".attest-research-plan-map__toggle")?.getAttribute("aria-expanded"),
+    ).toBe("true");
     disposeChatTranscript(other);
     disposeChatTranscript(host);
   });
@@ -567,11 +582,22 @@ describe("deep research plan card", () => {
       expect(toggle().getAttribute("aria-expanded")).toBe("true");
       measure(40);
       expect(toggle().hidden).toBe(true);
+      const replaced = {
+        ...state,
+        revision: state.revision + 1,
+        plan: { ...state.plan!, revision: state.plan!.revision + 1 },
+      };
+      renderChatTranscript(
+        host,
+        stageTranscript(replaced, { planViews: options.research.planViews }),
+      );
+      measure(60);
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
     } finally {
       disposeChatTranscript(host);
       vi.unstubAllGlobals();
     }
-    expect(disconnect).toHaveBeenCalledTimes(4);
+    expect(disconnect).toHaveBeenCalledTimes(6);
   });
 
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {

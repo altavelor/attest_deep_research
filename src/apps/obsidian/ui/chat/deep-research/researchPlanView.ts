@@ -22,7 +22,7 @@ export function renderPlan(
   const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
   markVerbatim(viewEl);
   const stages = planStages(plan.branches);
-  const state = planViewState(context.planViews, researchId);
+  const state = planViewState(context.planViews, researchId, plan.revision);
   if (!plan.branches.some((branch) => branch.branchId === state.selected)) {
     state.selected = null;
   }
