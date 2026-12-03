@@ -41,6 +41,7 @@ function overCapBy(
   excess: number,
   executions: readonly BranchExecution[],
   tests: readonly BranchExecution[],
+  followUps: readonly BranchExecution[] = [],
 ): DeepResearchSection {
   const active: ResearchState = {
     ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
@@ -53,6 +54,14 @@ function overCapBy(
       notes: [],
       executions: tests,
       omissions: [],
+    },
+    verification: {
+      claims: [],
+      assessments: [],
+      coverage: [],
+      verifiedWorks: [],
+      followUps,
+      followUpsUsed: 0,
     },
   };
   const room =
@@ -136,19 +145,23 @@ describe("chat research state port", () => {
         citationTokens: [kept, cut, quoted],
         claims: claims(2, 100, quoted),
       }),
-      found("w-2", { text: "b".repeat(14_000), omittedChars: 7 }),
     ];
+    const followUps = [found("w-2", { text: "b".repeat(14_000), omittedChars: 7 })];
     const tests = [found("t-1", { text: "t".repeat(6_000) })];
     const history = oldHistory().slice(0, 1);
 
-    const slight = fitResearchSection({ ...overCapBy(4_000, executions, tests), history })!;
-    const deep = fitResearchSection(overCapBy(9_000, executions, tests))!;
+    const slight = fitResearchSection({
+      ...overCapBy(4_000, executions, tests, followUps),
+      history,
+    })!;
+    const deep = fitResearchSection(overCapBy(9_000, executions, tests, followUps))!;
 
     expect(slight.history).toEqual([]);
-    expect(slight.active!.executions[1]!.finding).toBe(executions[1]!.finding);
+    expect(slight.active!.verification!.followUps[0]!.finding).toBe(followUps[0]!.finding);
     expect(sectionBytes(slight)).toBeLessThanOrEqual(MAX_RESEARCH_SECTION_BYTES);
     expect(sectionBytes(slight)).toBeGreaterThan(MAX_RESEARCH_SECTION_BYTES - 100);
-    const [first, second] = deep.active!.executions.map((execution) => execution.finding!);
+    const first = deep.active!.executions[0]!.finding;
+    const second = deep.active!.verification!.followUps[0]!.finding;
     const length = first!.text.length;
     expect(second!.text).toHaveLength(length);
     expect(first!.citationTokens).toEqual([kept, quoted]);
@@ -190,6 +203,10 @@ describe("chat research state port", () => {
     expect(bare[0]!.text.length).toBeLessThan(12_000);
     expect(bare[0]!.text.length).toBeGreaterThan(6_000);
     expect(emptied.discovery!.executions[0]).toBe(tests[0]);
+    const deeper = shortened(20_000)!.active!;
+    const tested = deeper.discovery!.executions[0]!.finding!;
+    expect(tested.text).toHaveLength(deeper.executions[0]!.finding!.text.length);
+    expect(tested.omittedChars).toBe(6_000 - tested.text.length);
     expect(shortened(40_000)).toBeNull();
   });
 });
