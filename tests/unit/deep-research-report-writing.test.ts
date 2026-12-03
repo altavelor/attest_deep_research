@@ -230,8 +230,11 @@ describe("deep research report writing", () => {
     expect(written.markdown).not.toContain("[source-2:revision-2]");
   });
 
-  it("names the branches that cite no source and counts removed and cited sources", async () => {
-    const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+  it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
+    const plan = researchPlan(
+      [researchBranch(1, { title: "1. Tides" }), researchBranch(2)],
+      "balanced",
+    );
     const [first, second] = gatheringResearch(plan).executions;
     const finding = (text: string, citationTokens: string[]) => ({
       text,
@@ -242,10 +245,13 @@ describe("deep research report writing", () => {
       {
         ...first!,
         state: "completed" as const,
-        finding: finding("Tides [source-1:revision-1] [source-9:revision-9].", [
-          "source-1:revision-1",
-          "source-9:revision-9",
-        ]),
+        finding: {
+          ...finding("Tides [source-1:revision-1] [source-9:revision-9].", [
+            "source-1:revision-1",
+            "source-9:revision-9",
+          ]),
+          omittedChars: 3,
+        },
       },
       { ...second!, state: "completed" as const, finding: finding("Wind.", []) },
     ];
@@ -267,6 +273,9 @@ describe("deep research report writing", () => {
       resolveEvidence,
     });
 
+    expect(written.markdown).toContain(
+      "\n\n> Findings of 1&#46; Tides were shortened when they were stored.\n\n> 1 citation(s)",
+    );
     expect([
       written.removedCitations,
       written.uncitedBranches,

@@ -27,6 +27,8 @@ export const researchAnswer = researchAnswerMessages({
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
   shortenedFindings:
     "Les résultats des branches suivantes ont été raccourcis avant la synthèse : {branches}.",
+  shortenedStoredFindings:
+    "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
   turnPlanRegenerated: "Plan régénéré (génération {used} sur {max}).",

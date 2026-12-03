@@ -26,6 +26,7 @@ export const researchAnswer = researchAnswerMessages({
   partialReport: "تقرير جزئي: فروع إلزامية مفقودة ({branches}).",
   removedCitations: "أُزيلت {count} استشهادات بلا مصدر من النتائج.",
   shortenedFindings: "اختُصرت نتائج الفروع التالية قبل الملخص: {branches}.",
+  shortenedStoredFindings: "اختُصرت نتائج الفروع التالية عند حفظها: {branches}.",
   turnCancelled: "أُلغي البحث.",
   turnPlanUpdated: "حُدّثت الخطة إلى المراجعة {revision}.",
   turnPlanRegenerated: "أُعيد إنشاء الخطة (التوليد {used} من {max}).",
