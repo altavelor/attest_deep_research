@@ -2,6 +2,7 @@ import type { ResearchNote } from "./discoveryTypes";
 import type { BranchExecution, ResearchDiscovery } from "./types";
 import { boundNotes, currentHypotheses } from "./discovery";
 import { omittedCharsField } from "./findingBounds";
+import { highestEnough, shortenedFinding } from "./findingFit";
 import { MAX_DISCOVERY_TEXT_CHARS } from "./limits";
 
 export const MAX_RESEARCH_HYPOTHESES = 10;
@@ -29,9 +30,9 @@ export function discoveryText(text: string, max: number = MAX_DISCOVERY_TEXT_CHA
 }
 
 /**
- * Bounds the notes of a discovery before it is written: at most 50, oldest first dropped except
- * those referenced by a current hypothesis, and then oldest first until the encoded discovery fits
- * `MAX_DISCOVERY_BYTES`. Every other field is already bounded so that it fits without notes.
+ * Bounds a discovery before it is written: at most 50 notes, dropping the oldest first except those
+ * a current hypothesis references. It then drops the oldest notes, and after the last one shortens
+ * the test findings, until the encoded discovery fits `MAX_DISCOVERY_BYTES`.
  */
 export function boundDiscovery(discovery: ResearchDiscovery): ResearchDiscovery {
   const current = new Set(
@@ -48,7 +49,24 @@ export function boundDiscovery(discovery: ResearchDiscovery): ResearchDiscovery 
     notes = notes.slice(1);
     bounded = { ...discovery, notes };
   }
-  return bounded;
+  return discoveryBytes(bounded) > MAX_DISCOVERY_BYTES ? withShorterFindings(bounded) : bounded;
+}
+
+/**
+ * Cuts the test findings to the highest common length at which the discovery fits its byte cap, so
+ * that the longest give way first, and records on each what it lost.
+ */
+function withShorterFindings(discovery: ResearchDiscovery): ResearchDiscovery {
+  const cutTo = (limit: number): ResearchDiscovery => ({
+    ...discovery,
+    executions: discovery.executions.map((execution) =>
+      execution.finding
+        ? { ...execution, finding: shortenedFinding(execution.finding, limit) }
+        : execution,
+    ),
+  });
+  const fits = (limit: number): boolean => discoveryBytes(cutTo(limit)) <= MAX_DISCOVERY_BYTES;
+  return cutTo(highestEnough(0, MAX_TEST_FINDING_CHARS, fits));
 }
 
 /**

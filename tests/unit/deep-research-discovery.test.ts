@@ -1,7 +1,9 @@
 import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import {
+  MAX_DISCOVERY_BYTES,
   USER_OBSERVATION_LIMITATION,
   acceptHypothesisDraft,
+  boundDiscovery,
   hypothesesSection,
   noProposalReason,
   parseHypothesisProposals,
@@ -14,6 +16,8 @@ import {
   branchTaskText,
   testWorkTask,
   userObservation,
+  type BranchFinding,
+  type ResearchDiscovery,
   type ResearchHypothesis,
   type ResearchObservation,
   type ResearchTest,
@@ -74,7 +78,67 @@ function decide(cycle: number, progressed: boolean) {
   });
 }
 
+/** Builds a discovery of one note and the given test findings, padded to `excess` bytes over its cap. */
+function discoveryOverCapBy(excess: number, findings: readonly BranchFinding[]): ResearchDiscovery {
+  const note = {
+    sequence: 1,
+    cycle: 1,
+    attempted: "a".repeat(80),
+    outcome: "o".repeat(80),
+    citationTokens: [],
+    decision: "d".repeat(80),
+    nextAction: "n".repeat(80),
+  };
+  const discovery: ResearchDiscovery = {
+    hypotheses: [],
+    tests: [],
+    observations: [],
+    cycles: [],
+    notes: [note],
+    omissions: [""],
+    executions: findings.map((finding, index) => ({
+      workId: `t-${index + 1}`,
+      branchId: "branch-1",
+      state: "completed",
+      path: "main",
+      attempts: 1,
+      terminalReason: null,
+      finding,
+    })),
+  };
+  const room = MAX_DISCOVERY_BYTES + excess - JSON.stringify(discovery).length;
+  return { ...discovery, omissions: ["p".repeat(room)] };
+}
+
 describe("deep research discovery rules", () => {
+  it("fits a discovery by dropping notes first, then by cutting the longest test findings to one length", () => {
+    const found = (text: string, citationTokens: string[] = []): BranchFinding => ({
+      text,
+      citationTokens,
+      partial: false,
+    });
+    const findings = [
+      { ...found(`[e1] ${"a".repeat(5_980)} [e2]`, ["e1", "e2"]), omittedChars: 5 },
+      found("b".repeat(5_000)),
+      found("Short."),
+    ];
+
+    const slight = boundDiscovery(discoveryOverCapBy(100, findings));
+    const deep = boundDiscovery(discoveryOverCapBy(4_000, findings));
+
+    expect([slight.notes, slight.executions.map((test) => test.finding)]).toEqual([[], findings]);
+    const [first, second, short] = deep.executions.map((test) => test.finding!);
+    const length = first!.text.length;
+    expect(second!.text).toHaveLength(length);
+    expect(short).toBe(findings[2]);
+    expect(first!.citationTokens).toEqual(["e1"]);
+    expect([first!.omittedChars, second!.omittedChars]).toEqual([
+      5 + findings[0]!.text.length - length,
+      5_000 - length,
+    ]);
+    expect(JSON.stringify(deep).length).toBeLessThanOrEqual(MAX_DISCOVERY_BYTES);
+  });
+
   it("lists the unread sources that cannot break their frame, with fetch_url, and omits an empty block", () => {
     const withGaps = testWorkTask(hypothesis, proposed, [
       "https://e.test/a?x=1&y=2",

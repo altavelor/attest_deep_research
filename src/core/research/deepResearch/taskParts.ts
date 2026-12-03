@@ -1,7 +1,5 @@
-import type { SubAgentInitialPrompt } from "../subAgent/observationModel";
 import {
   cutPromptParts,
-  EARLIER_RUN_HEADINGS,
   type PromptCut,
   type PromptPart,
   type PromptPartKind,
@@ -34,77 +32,30 @@ const HYPOTHESIS_ANCHORS: Anchors = [
 
 const WRAPPER_OPENING = `${SOURCE_READING_INSTRUCTION}\n\n${LANGUAGE_INSTRUCTION_OPENING}`;
 const BLOCK_TITLE_ENDING = ' ">';
-const APPENDIX_OPENINGS = Object.values(EARLIER_RUN_HEADINGS).map((heading) => `\n\n${heading}`);
-
-export type BranchTaskPlace = "first-run" | "later-run-of-branch-session" | "unknown";
-
-interface Wrapper {
-  reading: number;
-  language: number;
-  appendix: number;
-}
 
 /**
  * Splits the task of a branch run, as stored, into the parts the host composed it from, with
- * everything later runs appended as one part. A text without the branch task wrapper, looked for
- * according to the run's place in its session, yields no parts.
+ * everything later runs appended as one part. It yields no parts unless the command is a branch
+ * task and the text is that command, alone or followed by a blank line and appended context.
  */
-export function splitBranchTask(content: string, place: BranchTaskPlace = "unknown"): PromptPart[] {
-  const wrapper = findWrapper(content, place);
-  if (!wrapper) return [];
+export function splitBranchTask(content: string, command: string): PromptPart[] {
+  const wrapper = closingWrapper(command);
+  if (!wrapper || (content !== command && !content.startsWith(`${command}\n\n`))) return [];
   const anchors = content.startsWith(HYPOTHESIS_TEST_OPENING) ? HYPOTHESIS_ANCHORS : GATHER_ANCHORS;
   return cutPromptParts(content, [
     { at: 0, kind: "task" },
     ...anchoredCuts(content.slice(0, wrapper.reading), anchors),
     { at: wrapper.reading, kind: "source-reading" },
     { at: wrapper.language, kind: "language" },
-    { at: wrapper.appendix, kind: "earlier-runs" },
+    { at: command.length + 2, kind: "earlier-runs" },
   ]);
 }
 
-/**
- * Tells where a run stands in its session, from its position among all runs and the captured
- * prompt of the first one: only a first run that is a branch task shows that later tasks are too.
- */
-export function branchTaskPlace(
-  runIndex: number,
-  firstPrompt: SubAgentInitialPrompt | undefined,
-): BranchTaskPlace {
-  if (runIndex === 0) return "first-run";
-  const branchSession = firstPrompt?.messages.some(
-    ({ role, content }) => role === "user" && findWrapper(content, "first-run") !== null,
-  );
-  return branchSession ? "later-run-of-branch-session" : "unknown";
-}
-
-/**
- * Finds the first wrapper that ends the text or is followed by what an earlier run appends, which
- * a first run never is. For a run in an unknown place a wrapper counts only when it starts before
- * anything that looks appended, so appended text cannot forge one.
- */
-function findWrapper(content: string, place: BranchTaskPlace): Wrapper | null {
-  const limit = place === "unknown" ? appendixStart(content) : content.length;
-  for (
-    let reading = content.indexOf(WRAPPER_OPENING);
-    reading >= 0 && reading < limit;
-    reading = content.indexOf(WRAPPER_OPENING, reading + 1)
-  ) {
-    const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
-    const lineEnd = content.indexOf("\n", language);
-    if (lineEnd < 0) return { reading, language, appendix: content.length };
-    if (place !== "first-run" && APPENDIX_OPENINGS.some((at) => content.startsWith(at, lineEnd))) {
-      return { reading, language, appendix: lineEnd + 2 };
-    }
-  }
-  return null;
-}
-
-/** Returns where the first blank line before an earlier-run heading starts, or the text's length. */
-function appendixStart(content: string): number {
-  const found = APPENDIX_OPENINGS.map((opening) => content.indexOf(opening)).filter(
-    (at) => at >= 0,
-  );
-  return Math.min(content.length, ...found);
+/** Locates the wrapper that ends the command of a branch run, or returns null for any other. */
+function closingWrapper(command: string): { reading: number; language: number } | null {
+  const reading = command.lastIndexOf(WRAPPER_OPENING);
+  const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
+  return reading < 0 || command.includes("\n", language) ? null : { reading, language };
 }
 
 /**

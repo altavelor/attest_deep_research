@@ -6,7 +6,7 @@ import {
   type SubAgentInitialPrompt,
   type SubAgentPromptMessage,
 } from "@core/research";
-import { splitBranchTask, type BranchTaskPlace } from "@core/research/deepResearch";
+import { splitBranchTask } from "@core/research/deepResearch";
 
 const PART_NAMES: Record<Exclude<PromptPartKind, "section">, MessageKey> = {
   rules: "chat.subAgents.prompt.part.rules",
@@ -29,13 +29,13 @@ const PART_NAMES: Record<Exclude<PromptPartKind, "section">, MessageKey> = {
 export function promptSummary(
   prompt: SubAgentInitialPrompt | undefined,
   runNumber: number,
-  place: BranchTaskPlace,
+  command: string,
   t: Translate,
 ): string {
   const messages = prompt?.state === "captured" ? prompt.messages : [];
   const parts = [t("chat.subAgents.prompt.summary", { run: runNumber, count: messages.length })];
   const received = messages
-    .flatMap((message) => messageParts(message, place))
+    .flatMap((message) => messageParts(message, command))
     .filter((part) => part.kind === "handoff").length;
   if (received > 0) parts.push(t("chat.subAgents.prompt.received", { count: received }));
   if (prompt?.redacted) parts.push(t("chat.subAgents.prompt.redacted"));
@@ -50,7 +50,7 @@ export function promptSummary(
 export function renderPromptBody(
   bodyEl: HTMLElement,
   prompt: SubAgentInitialPrompt | undefined,
-  place: BranchTaskPlace,
+  command: string,
   t: Translate,
 ): void {
   if (!prompt || prompt.state !== "captured") {
@@ -68,7 +68,7 @@ export function renderPromptBody(
       cls: "attest-sub-agents__prompt-role",
       text: t(`chat.subAgents.role.${message.role}`),
     });
-    const parts = messageParts(message, place);
+    const parts = messageParts(message, command);
     if (parts.length === 0) renderContent(rowEl, message.content);
     for (const part of parts) renderPart(rowEl, part, t);
   }
@@ -87,12 +87,9 @@ export function renderPromptBody(
 }
 
 /** Splits a system or user message into its named parts; any other message has none. */
-function messageParts(
-  { role, content }: SubAgentPromptMessage,
-  place: BranchTaskPlace,
-): PromptPart[] {
+function messageParts({ role, content }: SubAgentPromptMessage, command: string): PromptPart[] {
   if (role === "system") return splitSystemPrompt(content);
-  return role === "user" ? splitBranchTask(content, place) : [];
+  return role === "user" ? splitBranchTask(content, command) : [];
 }
 
 /** Renders one part as a native disclosure row, open for a task and for handed-over results. */
