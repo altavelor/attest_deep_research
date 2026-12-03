@@ -1,4 +1,3 @@
-import { markdownCitationOccurrences } from "../answerAnalysis";
 import type { BranchClaim } from "./branchClaims";
 import { MIN_FINDING_SHARE_CHARS, findingExcerpt, omittedCharsField } from "./findingBounds";
 import type { BranchExecution, BranchFinding, ResearchState } from "./types";
@@ -87,16 +86,17 @@ function shortenedFinding(
   };
 }
 
+/**
+ * Returns the sources that a stored text still names in brackets or that a kept claim cites. The
+ * search for a fitting length runs it on every step, so it does not parse the text as Markdown.
+ */
 function stillCited(
   tokens: readonly string[],
   text: string,
   claims: readonly BranchClaim[],
 ): string[] {
-  const cited = new Set([
-    ...markdownCitationOccurrences(text, new Set(tokens)).map((occurrence) => occurrence.label),
-    ...claims.flatMap((claim) => claim.citationTokens),
-  ]);
-  return tokens.filter((token) => cited.has(token));
+  const claimed = new Set(claims.flatMap((claim) => claim.citationTokens));
+  return tokens.filter((token) => claimed.has(token) || text.includes(`[${token}]`));
 }
 
 /** Returns the index of the finding whose remaining claims take the most room, or -1 without any. */

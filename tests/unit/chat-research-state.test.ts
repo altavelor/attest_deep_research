@@ -180,7 +180,7 @@ describe("chat research state port", () => {
         citationTokens: [token(1)],
         claims: claims(3, 300, token(1)),
       }),
-      found("w-2", { text: "b".repeat(13_000), claims: claims(2, 100, token(2)) }),
+      found("w-2", { text: "`".repeat(13_000), claims: claims(2, 100, token(2)) }),
     ];
     const tests = [found("t-1", { text: "t".repeat(6_000) })];
     const shortened = (excess: number) => fitResearchSection(overCapBy(excess, executions, tests));
