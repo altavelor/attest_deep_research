@@ -4,8 +4,73 @@ import {
   MAX_RESEARCH_SECTION_BYTES,
   fitResearchSection,
   startResearchState,
+  type BranchClaim,
+  type BranchExecution,
+  type BranchFinding,
+  type DeepResearchSection,
+  type ResearchState,
 } from "@core/research/deepResearch";
 import { pendingResearch } from "../support/deepResearch";
+
+const token = (index: number) => `source-${index}:revision-1`;
+const sectionBytes = (section: unknown) => new TextEncoder().encode(JSON.stringify(section)).length;
+
+function claims(count: number, length: number, source: string): BranchClaim[] {
+  return Array.from({ length: count }, (_, index) => ({
+    text: `${index}`.padEnd(length, "c"),
+    citationTokens: [source],
+    quote: "q".repeat(length),
+    quoteTokens: [source],
+  }));
+}
+
+function found(workId: string, finding: Partial<BranchFinding>): BranchExecution {
+  return {
+    workId,
+    branchId: "branch-1",
+    state: "completed",
+    path: "main",
+    attempts: 0,
+    terminalReason: null,
+    finding: { text: "", citationTokens: [], partial: false, ...finding },
+  };
+}
+
+/** Builds a section whose research, padded in its question, is exactly `excess` bytes over the cap. */
+function overCapBy(
+  excess: number,
+  executions: readonly BranchExecution[],
+  tests: readonly BranchExecution[],
+): DeepResearchSection {
+  const active: ResearchState = {
+    ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
+    executions,
+    discovery: {
+      hypotheses: [],
+      tests: [],
+      observations: [],
+      cycles: [],
+      notes: [],
+      executions: tests,
+      omissions: [],
+    },
+  };
+  const room =
+    MAX_RESEARCH_SECTION_BYTES + excess - sectionBytes({ schema: 1, active, history: [] });
+  return { schema: 1, active: { ...active, question: "q".repeat(room) }, history: [] };
+}
+
+function oldHistory(): DeepResearchSection["history"] {
+  return Array.from({ length: 10 }, (_, index) => ({
+    researchId: `research-old-${index}`,
+    question: "h".repeat(20_000),
+    phase: "completed",
+    terminalReason: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    report: null,
+  }));
+}
 
 function port() {
   const state = createIdleSessionState("session-1", {
@@ -52,15 +117,7 @@ describe("chat research state port", () => {
   it("drops the oldest history entries of an oversized section until it fits", () => {
     const planning = startResearchState("research-1", "Q", "2026-01-01T00:00:00.000Z");
     const active = { ...planning, question: "q".repeat(MAX_RESEARCH_SECTION_BYTES - 70_000) };
-    const history = Array.from({ length: 10 }, (_, index) => ({
-      researchId: `research-old-${index}`,
-      question: "h".repeat(20_000),
-      phase: "completed" as const,
-      terminalReason: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-      report: null,
-    }));
+    const history = oldHistory();
 
     const fitted = fitResearchSection({ schema: 1, active, history });
     expect(fitted?.active).toBe(active);
@@ -69,5 +126,70 @@ describe("chat research state port", () => {
       "research-old-1",
       "research-old-2",
     ]);
+  });
+
+  it("drops history first, then cuts the longest texts to one length and leaves claims and small findings", () => {
+    const [cut, kept, quoted] = [token(1), token(2), token(3)];
+    const executions = [
+      found("w-1", {
+        text: `[${kept}] `.padEnd(19_970, "a") + ` [${cut}]`,
+        citationTokens: [kept, cut, quoted],
+        claims: claims(2, 100, quoted),
+      }),
+      found("w-2", { text: "b".repeat(14_000), omittedChars: 7 }),
+    ];
+    const tests = [found("t-1", { text: "t".repeat(6_000) })];
+    const history = oldHistory().slice(0, 1);
+
+    const slight = fitResearchSection({ ...overCapBy(4_000, executions, tests), history })!;
+    const deep = fitResearchSection(overCapBy(9_000, executions, tests))!;
+
+    expect(slight.history).toEqual([]);
+    expect(slight.active!.executions[1]!.finding).toBe(executions[1]!.finding);
+    expect(sectionBytes(slight)).toBeLessThanOrEqual(MAX_RESEARCH_SECTION_BYTES);
+    expect(sectionBytes(slight)).toBeGreaterThan(MAX_RESEARCH_SECTION_BYTES - 100);
+    const [first, second] = deep.active!.executions.map((execution) => execution.finding!);
+    const length = first!.text.length;
+    expect(second!.text).toHaveLength(length);
+    expect(first!.citationTokens).toEqual([kept, quoted]);
+    expect(first!.claims).toEqual(executions[0]!.finding!.claims);
+    expect([first!.omittedChars, second!.omittedChars]).toEqual([
+      executions[0]!.finding!.text.length - length,
+      14_007 - length,
+    ]);
+    expect(deep.active!.discovery!.executions[0]).toBe(tests[0]);
+  });
+
+  it("drops claims from the largest lists once texts are short, then cuts further, or gives up", () => {
+    const executions = [
+      found("w-1", {
+        text: "a".repeat(13_000),
+        citationTokens: [token(1)],
+        claims: claims(3, 300, token(1)),
+      }),
+      found("w-2", { text: "b".repeat(13_000), claims: claims(2, 100, token(2)) }),
+    ];
+    const tests = [found("t-1", { text: "t".repeat(6_000) })];
+    const shortened = (excess: number) => fitResearchSection(overCapBy(excess, executions, tests));
+    const findings = (excess: number) =>
+      shortened(excess)!.active!.executions.map((execution) => execution.finding!);
+
+    const [first, second] = findings(2_500);
+    expect([first!.text.length, second!.text.length]).toEqual([12_000, 12_000]);
+    expect(first!.claims).toEqual(executions[0]!.finding!.claims!.slice(0, 2));
+    expect(first!.omittedClaims).toBe(1);
+    expect(second!.claims).toHaveLength(2);
+
+    const emptied = shortened(12_000)!.active!;
+    const bare = emptied.executions.map((execution) => execution.finding!);
+    expect(bare.map((finding) => [finding.claims, finding.omittedClaims])).toEqual([
+      [undefined, 3],
+      [undefined, 2],
+    ]);
+    expect(bare[0]!.citationTokens).toEqual([]);
+    expect(bare[0]!.text.length).toBeLessThan(12_000);
+    expect(bare[0]!.text.length).toBeGreaterThan(6_000);
+    expect(emptied.discovery!.executions[0]).toBe(tests[0]);
+    expect(shortened(40_000)).toBeNull();
   });
 });

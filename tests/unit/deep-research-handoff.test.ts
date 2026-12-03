@@ -173,7 +173,7 @@ describe("deep research handoff", () => {
     );
     const two = compose(receivingPlan({}, {}), [
       completed("branch-1", { claims: long }),
-      completed("branch-2", { claims: [claim("Short", [token(9)], null)] }),
+      completed("branch-2", { claims: [claim("Short", [token(9)], null)], omittedClaims: 3 }),
     ]);
 
     expect(two.text.length).toBeLessThanOrEqual(MAX_HANDOFF_CHARS);
@@ -183,6 +183,15 @@ describe("deep research handoff", () => {
     const stated = two.text.split("\n").filter((line) => line.startsWith("> "));
     expect(stated.every((line) => line.includes("{{prior "))).toBe(true);
     expect(two.text).toContain(`\n2 statements omitted for length\n</earlier>`);
+    expect(two.text).toContain("(no verified quote)\n3 statements omitted for length\n</earlier>");
+    const stored = compose(receivingPlan({}, {}), [
+      completed("branch-1", { claims: long, omittedClaims: 4 }),
+      completed("branch-2", { text: "Rest.", omittedClaims: 8 }),
+    ]).text;
+    expect(stored).toContain("\n6 statements omitted for length\n</earlier>");
+    expect(stored).toContain(
+      "(unverified excerpt of its findings)\n> Rest.\n8 statements omitted for length\n</earlier>",
+    );
 
     const one = receivingPlan({});
     const excerptOf = (length: number) =>
