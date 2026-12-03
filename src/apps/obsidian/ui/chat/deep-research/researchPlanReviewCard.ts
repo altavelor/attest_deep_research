@@ -7,6 +7,7 @@ import {
   type ResearchState,
   type ResearchTurnInput,
 } from "@core/research/deepResearch";
+import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
 import { cancelAction, renderActions } from "./researchCardActions";
 import { branchTitles, renderHandoffWarning } from "./researchPlanView";
@@ -28,6 +29,7 @@ export function renderPlanReview(
   const excluded = context.reviewExclusions.get(decisionId) ?? new Set<string>();
   context.reviewExclusions.set(decisionId, excluded);
   const reviewEl = parentEl.createDiv({ cls: "attest-research-review" });
+  markVerbatim(reviewEl);
   reviewEl.createDiv({
     cls: "attest-research-card__title",
     text: t("chat.deepResearch.review.title"),

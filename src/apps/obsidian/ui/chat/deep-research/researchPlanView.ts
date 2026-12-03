@@ -5,6 +5,7 @@ import {
   type ResearchBranch,
   type ResearchPlan,
 } from "@core/research/deepResearch";
+import { markVerbatim } from "../verbatimRegion";
 
 export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 
@@ -12,6 +13,7 @@ export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
   renderPlanHeader(cardEl, plan, t);
   const listEl = cardEl.createEl("ol", { cls: "attest-research-card__branches" });
+  markVerbatim(listEl);
   for (const branch of plan.branches) {
     const itemEl = listEl.createEl("li", { cls: branchClass(branch.enabled) });
     itemEl.createDiv({ cls: "attest-research-card__branch-title", text: branch.title });

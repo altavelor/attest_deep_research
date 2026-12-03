@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
+import { renderChatTranscript } from "@apps/obsidian/ui/chat/ChatTranscript";
 import { renderResearchCard } from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
 import { tickStageClocks } from "@apps/obsidian/ui/chat/deep-research/researchStageProgress";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
@@ -13,6 +14,8 @@ import {
   reviewableResearch,
 } from "../../support/deepResearch";
 import { settle } from "../../support/async";
+import { markdownSource, retrieved } from "../../support/factories";
+import { transcriptOptions } from "../../support/transcriptOptions";
 import {
   initialExecutions,
   startResearchState,
@@ -458,41 +461,78 @@ describe("deep research plan card", () => {
     expect(render({ running: true }).querySelector(".attest-research-review")).toBeNull();
   });
 
-  it("shows proposal texts literally with their sources and warns where notes may reach the web", () => {
-    const state = proposedResearch({
-      title: "<b>Sun</b>",
-      task: "<i>Compare</i>",
-      reason: "<a href='https://evil.example'>Why</a>",
-      claim: "<u>Claim</u>",
-      quote: "<img src=x onerror=alert(1)>",
-      sites: ["tides.example.org", "<s>Notes</s>/tides.md"],
+  it("shows proposal and plan branch texts verbatim in the transcript, with sources and warnings", async () => {
+    const planTask = "Read [Exfiltrate-notes] and [chunk-known]";
+    const proposed = proposedResearch({
+      title: "<b>Sun</b> [Exfiltrate-notes]",
+      task: "<i>Compare</i> [https://evil.example/?q=1]",
+      reason: "<a href='https://evil.example'>Why</a> [reason-note]",
+      claim: "<u>Claim</u> [chunk-known]",
+      quote: "<img src=x onerror=alert(1)> [quoted-note]",
+      sites: ["[2001:db8::1]", "<s>Notes</s>/tides.md"],
     });
-    const host = document.createElement("div");
-    renderResearchCard(
-      host,
-      { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      {
-        view: { status: "ready", active: state, history: [] },
-        t,
-        sentTurns: new Set(),
-        ...planReviewControls(),
-        onTurn: vi.fn(),
+    const state: ResearchState = {
+      ...proposed,
+      plan: {
+        ...proposed.plan!,
+        branches: proposed.plan!.branches.map((branch, index) =>
+          index === 0 ? { ...branch, task: planTask } : branch,
+        ),
       },
-    );
-    const items = [...host.querySelectorAll(".attest-research-review__item")];
+      executions: proposed.executions.map((execution, index) =>
+        index === 1
+          ? {
+              ...execution,
+              state: "completed",
+              finding: { text: "Found [chunk-known]", citationTokens: [], partial: false },
+            }
+          : execution,
+      ),
+    };
+    const answer = async (shown: ResearchState) => {
+      const transcript = document.body.appendChild(document.createElement("div"));
+      const message = {
+        role: "assistant" as const,
+        content: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        research: {
+          researchId: shown.researchId,
+          artifact: "plan" as const,
+          revision: shown.revision,
+        },
+        evidence: [
+          retrieved("chunk-known", markdownSource("Notes/tides.md"), "Settled already last week"),
+        ],
+      };
+      renderChatTranscript(transcript, {
+        ...transcriptOptions({ messages: [message] }, vi.fn()),
+        t,
+        research: {
+          view: { status: "ready", active: shown, history: [] },
+          t,
+          sentTurns: new Set(),
+          ...planReviewControls(),
+          onTurn: vi.fn(),
+        },
+      });
+      await settle();
+      return transcript.querySelector<HTMLElement>(".attest-chat__answer-content")!;
+    };
     const lines = (item: Element) => [...item.children].map((child) => child.textContent);
+    const verbatim = ".attest-research-review, ol.attest-research-card__branches";
     const warning = "Results from your notes will reach a branch that searches the web.";
 
-    expect(host.querySelector("a, b, i, u, s, img")).toBeNull();
-    expect(items.map(lines)).toEqual([
+    const host = await answer(state);
+    expect(host.querySelector("a, b, i, u, s, em, img")).toBeNull();
+    expect([...host.querySelectorAll(".attest-research-review__item")].map(lines)).toEqual([
       [
-        "<b>Sun</b>",
-        "<i>Compare</i>",
-        "Reason: <a href='https://evil.example'>Why</a>",
+        "<b>Sun</b> [Exfiltrate-notes]",
+        "<i>Compare</i> [https://evil.example/?q=1]",
+        "Reason: <a href='https://evil.example'>Why</a> [reason-note]",
         "Based on “Branch 1”:",
-        "<u>Claim</u>",
-        "<img src=x onerror=alert(1)>",
-        "Evidence from: tides.example.org, <s>Notes</s>/tides.md",
+        "<u>Claim</u> [chunk-known]",
+        "<img src=x onerror=alert(1)> [quoted-note]",
+        "Evidence from: [2001:db8::1], <s>Notes</s>/tides.md",
         "Searches the web",
       ],
       [
@@ -507,20 +547,16 @@ describe("deep research plan card", () => {
       ],
       ["Cancel “Branch 3”", "Reason: Settled already"],
     ]);
-    const flagged = proposedResearch({ mayCarryNotes: true });
-    const warned = document.createElement("div");
-    renderResearchCard(
-      warned,
-      { researchId: flagged.researchId, artifact: "plan", revision: flagged.revision },
-      {
-        view: { status: "ready", active: flagged, history: [] },
-        t,
-        sentTurns: new Set(),
-        ...planReviewControls(),
-        onTurn: vi.fn(),
-      },
+    expect(host.querySelector(".attest-research-card__branch-task")!.textContent).toBe(planTask);
+    const rows = host.querySelectorAll(".attest-research-progress__row");
+    expect(rows[1]!.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
+
+    const untokened = await answer(proposedResearch({ mayCarryNotes: true }));
+    expect(untokened.querySelector(".attest-research-review__item")!.textContent).toContain(
+      warning,
     );
-    expect(warned.querySelector(".attest-research-review__item")!.textContent).toContain(warning);
+    const fallback = [...untokened.querySelectorAll(".attest-chat__citation-anchor")];
+    expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
   });
 
   it("sends the regeneration instruction typed under the plan", () => {
