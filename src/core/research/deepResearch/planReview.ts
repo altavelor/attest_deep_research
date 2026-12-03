@@ -126,8 +126,9 @@ export function parsePlanProposal(text: string, state: ResearchState): PlanPropo
   const raw = firstJsonObject(text);
   const plan = state.plan;
   if (!raw || !plan) return { add: [], cancel: [] };
+  const attempted = Object.keys(state.budget?.attemptsByBranch ?? {});
   return {
-    add: proposedSteps(raw.add, plan, state.executions),
+    add: proposedSteps(raw.add, plan, state.executions, attempted),
     cancel: proposedCancels(raw.cancel, plan, state.executions),
   };
 }
@@ -212,11 +213,15 @@ export function addedStepRoom(plan: ResearchPlan): number {
   );
 }
 
-/** Accepts the valid proposed steps within the review's remaining cap and the plan's branch total. */
+/**
+ * Accepts the valid proposed steps within the review's remaining cap and the plan's branch total,
+ * on identifiers without recorded attempts, which a replaced plan may have left behind.
+ */
 function proposedSteps(
   value: unknown,
   plan: ResearchPlan,
   executions: readonly BranchExecution[],
+  attempted: readonly string[],
 ): ProposedStep[] {
   const completed = new Map(
     executions
@@ -229,6 +234,7 @@ function proposedSteps(
   return addedBranches(
     plan.branches,
     drafts.map((draft) => draft.addition),
+    attempted,
   ).map((branch, index) => {
     const { expectedOutput, objectives, sourceScope, reason, evidence } = drafts[index]!;
     return {
