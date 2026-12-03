@@ -1,6 +1,5 @@
 import {
   cutPromptParts,
-  EARLIER_RUN_HEADINGS,
   type PromptCut,
   type PromptPart,
   type PromptPartKind,
@@ -33,72 +32,30 @@ const HYPOTHESIS_ANCHORS: Anchors = [
 
 const WRAPPER_OPENING = `${SOURCE_READING_INSTRUCTION}\n\n${LANGUAGE_INSTRUCTION_OPENING}`;
 const BLOCK_TITLE_ENDING = ' ">';
-const APPENDIX_OPENINGS = Object.values(EARLIER_RUN_HEADINGS).map((heading) => `\n\n${heading}`);
-
-interface Wrapper {
-  reading: number;
-  language: number;
-  appendix: number;
-}
 
 /**
  * Splits the task of a branch run, as stored, into the parts the host composed it from, with
- * everything later runs appended as one part. A run whose command is not a branch task, or a text
- * without its wrapper, yields no parts.
+ * everything later runs appended as one part. It yields no parts unless the command is a branch
+ * task and the text is that command, alone or followed by a blank line and appended context.
  */
 export function splitBranchTask(content: string, command: string): PromptPart[] {
-  const wrapper = taskWrapper(content, command);
-  if (!wrapper) return [];
+  const wrapper = closingWrapper(command);
+  if (!wrapper || (content !== command && !content.startsWith(`${command}\n\n`))) return [];
   const anchors = content.startsWith(HYPOTHESIS_TEST_OPENING) ? HYPOTHESIS_ANCHORS : GATHER_ANCHORS;
   return cutPromptParts(content, [
     { at: 0, kind: "task" },
     ...anchoredCuts(content.slice(0, wrapper.reading), anchors),
     { at: wrapper.reading, kind: "source-reading" },
     { at: wrapper.language, kind: "language" },
-    { at: wrapper.appendix, kind: "earlier-runs" },
+    { at: command.length + 2, kind: "earlier-runs" },
   ]);
 }
 
-/**
- * Locates the wrapper of a run's task in its stored text, which ends where the command ends when
- * the text is the command, alone or followed by appended context. A text that storage or redaction
- * changed is searched for the first wrapper that ends it or precedes an earlier-run heading.
- */
-function taskWrapper(content: string, command: string): Wrapper | null {
-  const own = closingWrapper(command);
-  if (!own) return null;
-  if (content !== command && !content.startsWith(`${command}\n\n`)) return firstWrapper(content);
-  return { ...own, appendix: Math.min(content.length, command.length + 2) };
-}
-
-/** Returns the wrapper that ends the command of a branch run, or null for any other command. */
-function closingWrapper(command: string): Wrapper | null {
+/** Locates the wrapper that ends the command of a branch run, or returns null for any other. */
+function closingWrapper(command: string): { reading: number; language: number } | null {
   const reading = command.lastIndexOf(WRAPPER_OPENING);
-  if (reading < 0) return null;
-  const wrapper = wrapperAt(reading, command.length);
-  return command.includes("\n", wrapper.language) ? null : wrapper;
-}
-
-/** Finds the first wrapper that ends the text or is followed by what an earlier run appends. */
-function firstWrapper(content: string): Wrapper | null {
-  for (
-    let reading = content.indexOf(WRAPPER_OPENING);
-    reading >= 0;
-    reading = content.indexOf(WRAPPER_OPENING, reading + 1)
-  ) {
-    const wrapper = wrapperAt(reading, content.length);
-    const lineEnd = content.indexOf("\n", wrapper.language);
-    if (lineEnd < 0) return wrapper;
-    if (APPENDIX_OPENINGS.some((opening) => content.startsWith(opening, lineEnd))) {
-      return { ...wrapper, appendix: lineEnd + 2 };
-    }
-  }
-  return null;
-}
-
-/** Describes a wrapper that starts at a position and is followed by an appendix at another. */
-function wrapperAt(reading: number, appendix: number): Wrapper {
-  return { reading, language: reading + SOURCE_READING_INSTRUCTION.length + 2, appendix };
+  const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
+  return reading < 0 || command.includes("\n", language) ? null : { reading, language };
 }
 
 /**

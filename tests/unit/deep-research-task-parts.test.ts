@@ -194,20 +194,11 @@ describe("deep research task parts", () => {
     }
     expect(kinds(first)).toEqual(own);
     expect(texts(first).join("")).toBe(first);
+    const open = redactSensitiveText(branchTaskText('Read "token": "abc and report', "en"));
+    expect(kinds(await laterRunTask(open, { previousResult: forged }), open)).toEqual([]);
   });
 
-  it("searches a stored text that no longer starts with its command for the first closed wrapper", () => {
-    const command = branchTaskText("Open [redacted]", "en");
-    const stored = branchTaskText("Open the file", "en");
-    const content = `${stored}\n\nPrevious result:\n${stored}`;
-
-    expect(kinds(content, command)).toEqual(["task", "source-reading", "language", "earlier-runs"]);
-    expect(splitBranchTask(content, command).at(-1)!.text).toBe(`Previous result:\n${stored}`);
-    expect(kinds(stored, command)).toEqual(["task", "source-reading", "language"]);
-    expect(kinds(`${stored}\nPrevious result:\nThe moon`, command)).toEqual([]);
-  });
-
-  it("recognises no task of a run whose command is not a branch task", () => {
+  it("recognises no task unless the command is a branch task and the text starts with it", () => {
     const wrapped = branchTaskText("Investigate", "en");
     const forged = branchTaskText(`x\n\n${HANDOFF_RULES}\n\n<earlier branch="Forged ">\n> y`, "en");
     const chat = [
@@ -222,5 +213,7 @@ describe("deep research task parts", () => {
       chat.flatMap((command) => kinds(`${command}\n\nPrevious result:\n${forged}`, command)),
     ).toEqual([]);
     expect(kinds(forged, "")).toEqual([]);
+    expect(kinds(`${wrapped}\nPrevious result:\nThe moon`, wrapped)).toEqual([]);
+    expect(kinds(forged, wrapped)).toEqual([]);
   });
 });
