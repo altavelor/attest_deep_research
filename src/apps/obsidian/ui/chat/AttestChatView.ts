@@ -61,6 +61,7 @@ import {
 } from "@apps/obsidian/ui/index/IndexSearchController";
 import { ResearchQuestionController } from "./research/ResearchQuestionController";
 import { ResearchExportController } from "./deep-research/researchExportController";
+import type { PlanViewState } from "./deep-research/researchPlanViewState";
 import { researchStepText } from "./deep-research/researchActivityText";
 import { tickStageClocks } from "./deep-research/researchStageProgress";
 import {
@@ -155,6 +156,7 @@ export class AttestChatView extends ItemView {
   private toolbarEl: HTMLElement | null = null;
   private readonly sentResearchTurns = new Set<string>();
   private readonly researchReviewExclusions = new Map<string, Set<string>>();
+  private readonly researchPlanViews = new Map<string, PlanViewState>();
   private readonly expandedResearchBranches = new Set<string>();
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
@@ -770,6 +772,7 @@ export class AttestChatView extends ItemView {
         t: this.t,
         sentTurns: this.sentResearchTurns,
         reviewExclusions: this.researchReviewExclusions,
+        planViews: this.researchPlanViews,
         expandedBranches: this.expandedResearchBranches,
         latestRevisions: latestResearchRevisions(this.session.messages),
         running: this.isRunning,

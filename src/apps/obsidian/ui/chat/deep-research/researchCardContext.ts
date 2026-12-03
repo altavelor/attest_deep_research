@@ -1,5 +1,6 @@
 import type { Translate } from "@adapters/i18n";
 import type { ResearchExportController } from "./researchExportController";
+import type { PlanViewState } from "./researchPlanViewState";
 import type {
   ResearchActivity,
   ResearchPlanMode,
@@ -13,6 +14,7 @@ export interface ResearchCardContext {
   t: Translate;
   sentTurns: Set<string>;
   reviewExclusions: Map<string, Set<string>>;
+  planViews?: Map<string, PlanViewState>;
   expandedBranches?: Set<string>;
   latestRevisions?: ReadonlyMap<string, number>;
   running?: boolean;
