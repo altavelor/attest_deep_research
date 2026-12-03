@@ -129,7 +129,7 @@
   display: none;
 }
 
-.attest-chat__form .attest-chat__dropdown {
+.attest-chat__dropdown-wrap > .attest-chat__dropdown {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
@@ -147,13 +147,13 @@
   cursor: pointer;
 }
 
-.attest-chat__form .attest-chat__dropdown:hover:not(:disabled),
-.attest-chat__form .attest-chat__dropdown:focus-visible {
+.attest-chat__dropdown-wrap > .attest-chat__dropdown:hover:not(:disabled),
+.attest-chat__dropdown-wrap > .attest-chat__dropdown:focus-visible {
   background-color: var(--background-modifier-hover);
   box-shadow: none;
 }
 
-.attest-chat__form .attest-chat__dropdown:disabled {
+.attest-chat__dropdown-wrap > .attest-chat__dropdown:disabled {
   opacity: 0.45;
   cursor: default;
 }

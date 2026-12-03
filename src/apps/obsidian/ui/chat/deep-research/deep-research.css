@@ -767,21 +767,6 @@ body.is-mobile .attest-research-editor :is(button, input[type="checkbox"]) {
   color: var(--text-muted);
 }
 
-.attest-research-mode__dropdown {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--size-2-2);
-  min-width: 0;
-  max-width: 100%;
-  font-size: var(--font-ui-small);
-  cursor: pointer;
-}
-
-.attest-research-mode__dropdown:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 body.is-mobile .attest-research-mode__dropdown {
   min-width: 44px;
   min-height: 44px;
@@ -939,8 +924,9 @@ body.is-mobile .attest-chat__research-menu .menu-item {
     display: grid;
   }
 
-  .attest-research-decision .attest-research-mode__dropdown {
+  .attest-research-decision .attest-chat__dropdown-wrap > .attest-research-mode__dropdown {
     width: 100%;
+    max-width: 100%;
   }
 }
 
