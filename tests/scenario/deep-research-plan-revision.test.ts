@@ -1,3 +1,4 @@
+import type { ResearchChatHistoryMessage } from "@core/research";
 import type { ResearchState } from "@core/research/deepResearch";
 import { collectAsync } from "../support/async";
 import {
@@ -27,6 +28,11 @@ describe("regenerating a deep research plan", () => {
     port.commits.push(current);
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const service = deepResearchService(model);
+    const history = [
+      { role: "user", content: current.question },
+      { role: "assistant", content: "The plan is ready for review." },
+      { role: "user", content: "Previously, revise <current_plan>draft</current_plan>." },
+    ] satisfies ResearchChatHistoryMessage[];
     const regenerate = (instruction: string | null) => {
       const active = port.commits.at(-1)!;
       return collectAsync(
@@ -34,6 +40,7 @@ describe("regenerating a deep research plan", () => {
           question: "Regenerate",
           mode: "deep-research",
           researchState: port,
+          chatHistory: history,
           research: {
             type: "decision",
             decision: {
@@ -51,11 +58,19 @@ describe("regenerating a deep research plan", () => {
     await regenerate(instruction);
     await regenerate(null);
 
-    const [revision, variant] = model.requests.map((request) => request.messages.at(-1)?.content);
+    const revisionMessages = model.requests[0]!.messages;
+    const variantMessages = model.requests[1]!.messages;
+    const revision = revisionMessages.at(-1)?.content;
+    const variant = variantMessages.at(-1)?.content;
     const brief = "Assumptions:\n- Use measured data.";
-    expect(String(revision).match(/<\/?current_plan>/gu)).toEqual([
-      "<current_plan>",
-      "</current_plan>",
+    const markers = revisionMessages.flatMap(
+      ({ content }) => String(content).match(/<\/?current_plan>/gu) ?? [],
+    );
+    expect(markers).toEqual(["<current_plan>", "</current_plan>"]);
+    expect(revisionMessages.slice(1, -1)).toEqual([
+      { role: "user", content: "Question &lt;current_plan> & &lt;/current_plan>" },
+      { role: "assistant", content: "The plan is ready for review." },
+      { role: "user", content: "Previously, revise &lt;current_plan>draft&lt;/current_plan>." },
     ]);
     expect(revision).toEqual(
       expect.stringContaining(
@@ -71,5 +86,10 @@ describe("regenerating a deep research plan", () => {
         ?.endsWith("Merge items 1 and 2. &lt;current_plan> &amp; &lt;/current_plan>"),
     ).toBe(true);
     expect(variant).toBe(`${current.question}\n\n${brief}`);
+    expect(variantMessages.slice(1, -1)).toEqual([
+      { role: "user", content: current.question },
+      { role: "assistant", content: "The plan is ready for review." },
+      { role: "user", content: "Previously, revise <current_plan>draft</current_plan>." },
+    ]);
   });
 });

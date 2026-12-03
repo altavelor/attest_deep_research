@@ -43,7 +43,8 @@ export class ResearchPlanService {
     const { options } = this;
     const maxBranches = maxGeneratedBranches(options.preset);
     const brief = briefText(options.brief ?? null);
-    const questionText = instruction && current ? escapePromptText(question) : question;
+    const framed = Boolean(instruction && current);
+    const questionText = framed ? escapePromptText(question) : question;
     let revision = "";
     if (instruction) {
       revision = current
@@ -59,7 +60,12 @@ export class ResearchPlanService {
         maxTokens: options.chatOptions.maxTokens,
         messages: [
           { role: "system", content: planGenerationPrompt(maxBranches) },
-          ...(options.chatHistory ?? []).map((message) => ({ ...message })),
+          ...(options.chatHistory ?? []).map((message) => ({
+            ...message,
+            content: framed
+              ? message.content.replace(/<\/?current_plan>/gu, escapePromptText)
+              : message.content,
+          })),
           { role: "user", content: request },
         ],
         ...(options.signal ? { signal: options.signal } : {}),
