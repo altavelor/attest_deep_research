@@ -64,6 +64,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
             title: titleOf(execution.branchId),
             text: execution.finding.text.trim(),
             tokens: execution.finding.citationTokens,
+            omittedChars: execution.finding.omittedChars,
           },
         ]
       : [],
@@ -210,7 +211,10 @@ function withCitationNotes(
     : markdown;
 }
 
-/** Appends the line naming the branches whose findings the synthesis request carried only in part. */
+/**
+ * Appends the line naming the branches whose findings the synthesis request carried only in part,
+ * because storage or the request's share cut them.
+ */
 function withShortenedNote(
   markdown: string,
   findings: readonly ReportFinding[],
@@ -218,7 +222,9 @@ function withShortenedNote(
 ): string {
   const share = findingCharShare(findings.length);
   const branches = findings
-    .filter((finding) => findingExcerpt(finding.text, share).omitted > 0)
+    .filter(
+      (finding) => (finding.omittedChars ?? 0) + findingExcerpt(finding.text, share).omitted > 0,
+    )
     .map((finding) => literalMarkdown(finding.title));
   return branches.length > 0
     ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { branches: branches.join(", ") })}`

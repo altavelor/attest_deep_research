@@ -207,13 +207,13 @@ export class SubAgentBranchRunner implements BranchRunner {
     const { text, tokens: handedOver } = withPriorCitations(work, ownText);
     if (text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(text);
-    const cited = citationIdsFromText(bounded);
+    const cited = citationIdsFromText(bounded.text);
     const citedEvidenceIds = new Set(
       [...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id),
     );
     const unread = unreadWebSources(snapshot, citedEvidenceIds);
     return {
-      text: bounded,
+      ...bounded,
       citationTokens: findingCitationTokens(
         [...revisionOf.values()].filter((id) => cited.has(id)),
         handedOver,

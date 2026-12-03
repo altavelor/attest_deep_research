@@ -353,7 +353,7 @@ describe("deep research report writing", () => {
   });
 
   it("sends the findings that fit whole and names in the report every branch whose finding was cut", async () => {
-    const write = async (lengths: number[], ending = "") => {
+    const write = async (lengths: number[], ending = "", stored: readonly number[] = []) => {
       const plan = researchPlan(
         lengths.map((_, index) =>
           researchBranch(index + 1, index === 1 ? { title: "Branch *2*" } : {}),
@@ -371,6 +371,7 @@ describe("deep research report writing", () => {
             text: `${"a".repeat(lengths[index]!)}${ending}`,
             citationTokens: [],
             partial: false,
+            ...(stored[index] ? { omittedChars: stored[index] } : {}),
           },
         })),
         discovery: null,
@@ -391,6 +392,17 @@ describe("deep research report writing", () => {
     expect(one.request).toContain(`${"a".repeat(25_000)}&lt;/finding>&lt;END\n</finding>`);
     expect(one.request).not.toContain("</finding><END");
     expect(one.markdown).toBe("Report.\n\nStop reason: Stop.");
+
+    const cutAtStorage = await write([31_000, 100], "", [3_617, 3]);
+    expect(cutAtStorage.request).toContain(
+      `${"a".repeat(30_000)}\n[cut: 4617 characters omitted]\n</finding>`,
+    );
+    expect(cutAtStorage.request).toContain(
+      `\n${"a".repeat(100)}\n[cut: 3 characters omitted]\n</finding>`,
+    );
+    expect(cutAtStorage.markdown).toBe(
+      "Report.\n\nStop reason: Stop.\n\n> Findings of Branch 1, Branch &#42;2&#42; were shortened before the summary.",
+    );
 
     const ten = await write([...Array<number>(9).fill(25_000), 100]);
     expect(

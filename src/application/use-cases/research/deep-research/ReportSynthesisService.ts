@@ -23,6 +23,7 @@ export interface ReportFinding {
   title: string;
   text: string;
   tokens: readonly string[];
+  omittedChars?: number;
 }
 
 export interface ReportSynthesisInput {
@@ -139,7 +140,7 @@ function synthesisRequest(input: ReportSynthesisInput): string {
   const share = findingCharShare(input.findings.length);
   const findings = input.findings.map(
     (finding) =>
-      `<finding branch="${escapeAttribute(finding.title)}">\n${findingPromptText(finding.text, share)}\n</finding>`,
+      `<finding branch="${escapeAttribute(finding.title)}">\n${findingPromptText(finding, share)}\n</finding>`,
   );
   const contested = input.contested.map((point) => {
     const tokens = point.citationTokens.map((token) => `[${token}]`).join(" ");

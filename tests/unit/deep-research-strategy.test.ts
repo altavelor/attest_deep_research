@@ -413,10 +413,14 @@ describe("main branch runner findings", () => {
     expect(budgets[0]).toMatchObject({ maxResultChars: 120_000 });
   });
 
-  it("cuts a finding whose stored encoding would exceed the byte bound", () => {
+  it("cuts a finding whose stored encoding would exceed the byte bound and records the cut", () => {
     const bounded = boundFindingText("\u0001".repeat(20_000));
-    expect(new TextEncoder().encode(JSON.stringify(bounded)).length).toBeLessThanOrEqual(48 * 1024);
-    expect(bounded.length).toBeGreaterThan(8_000);
+    expect(new TextEncoder().encode(JSON.stringify(bounded.text)).length).toBeLessThanOrEqual(
+      48 * 1024,
+    );
+    expect(bounded.text.length).toBeGreaterThan(8_000);
+    expect(boundFindingText("\u6f6e".repeat(20_000)).omittedChars).toBe(3_617);
+    expect(boundFindingText("Whole.")).toEqual({ text: "Whole." });
   });
 });
 

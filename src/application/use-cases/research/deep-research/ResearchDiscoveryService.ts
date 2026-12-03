@@ -102,7 +102,7 @@ export class ResearchDiscoveryService {
       const unread = (execution.finding!.unreadSources ?? []).filter((url) => /^\S+$/u.test(url));
       return [
         `<finding${number > 0 ? ` branch="${number}"` : ""}>`,
-        findingPromptText(execution.finding!.text, share),
+        findingPromptText(execution.finding!, share),
         "</finding>",
         ...(unread.length > 0
           ? [
