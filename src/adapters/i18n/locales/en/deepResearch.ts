@@ -28,6 +28,7 @@ export const deepResearch = {
   "chat.deepResearch.review.action.reject": "Reject all",
   "chat.deepResearch.review.turn.apply": "Apply the selected plan changes",
   "chat.deepResearch.review.turn.reject": "Reject the proposed plan changes",
+  "chat.deepResearch.review.added": "Added by review",
   "chat.deepResearch.card.omissions": "Known omissions",
   "chat.deepResearch.action.approve": "Approve",
   "chat.deepResearch.action.edit": "Edit",

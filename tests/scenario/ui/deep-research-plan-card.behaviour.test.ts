@@ -584,7 +584,7 @@ describe("deep research plan card", () => {
     const pending = pendingResearch(
       researchPlan([
         researchBranch(1),
-        researchBranch(2),
+        researchBranch(2, { origin: "review" }),
         researchBranch(3, { dependsOn: ["branch-1"] }),
       ]),
     );
@@ -658,6 +658,13 @@ describe("deep research plan card", () => {
       ["Provider down"],
       ["Main thread", "After 1"],
       true,
+    ]);
+    expect([
+      texts(host, ".attest-research-card__branch-notes"),
+      rows.map((row) => row.querySelector(".attest-research-progress__origin")?.textContent),
+    ]).toEqual([
+      ["Added by review", "After: Branch 1"],
+      [undefined, "Added by review", undefined],
     ]);
     rows[1]!.querySelector<HTMLButtonElement>(".attest-research-progress__toggle")!.click();
     expect(rows[1]!.querySelector(".attest-research-progress__body")!.textContent).toContain(

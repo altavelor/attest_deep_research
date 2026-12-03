@@ -18,6 +18,7 @@ export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate
     itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
     const notes = [
       branch.priority === "optional" ? t("chat.deepResearch.card.optional") : "",
+      branch.origin === "review" ? t("chat.deepResearch.review.added") : "",
       dependencyNote(plan, branch, t),
       handoffNote(plan, branch, t),
     ].filter((note) => note !== "");

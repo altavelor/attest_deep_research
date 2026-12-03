@@ -28,6 +28,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.action.reject": "全部拒绝",
   "chat.deepResearch.review.turn.apply": "应用所选的计划变更",
   "chat.deepResearch.review.turn.reject": "拒绝建议的计划变更",
+  "chat.deepResearch.review.added": "复审时新增",
   "chat.deepResearch.card.omissions": "已知遗漏",
   "chat.deepResearch.action.approve": "批准",
   "chat.deepResearch.action.edit": "编辑",

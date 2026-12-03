@@ -30,6 +30,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.action.reject": "Отклонить всё",
   "chat.deepResearch.review.turn.apply": "Применить выбранные изменения плана",
   "chat.deepResearch.review.turn.reject": "Отклонить предложенные изменения плана",
+  "chat.deepResearch.review.added": "Добавлено при пересмотре",
   "chat.deepResearch.card.omissions": "Известные пропуски",
   "chat.deepResearch.action.approve": "Утвердить",
   "chat.deepResearch.action.edit": "Изменить",
