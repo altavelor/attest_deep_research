@@ -18,6 +18,8 @@ import {
 import { readBrief, readVerification } from "./briefValidation";
 import { normalizeResearchLanguage } from "./researchLanguage";
 import { readDiscovery } from "./discoveryValidation";
+import { readBranch } from "./branchValidation";
+import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -63,8 +65,14 @@ const DECISION_KINDS: readonly PendingDecision["kind"][] = [
   "clarification",
   "observation",
   "stale-plan",
+  "plan-review",
 ];
-const SCOPES: readonly ResearchBranch["sourceScope"][] = ["indexOnly", "webOnly", "indexAndWeb"];
+const EXECUTION_DECISION_PHASES: Partial<
+  Record<PendingDecision["kind"], readonly ResearchPhase[]>
+> = {
+  "stale-plan": EXECUTING,
+  "plan-review": ["gathering"],
+};
 const PRESETS: readonly ResearchPreset[] = ["conservative", "balanced", "thorough"];
 const MAX_QUESTION = MAX_RESEARCH_QUESTION_CHARS;
 const MAX_TEXT = MAX_RESEARCH_TEXT_CHARS;
@@ -131,6 +139,7 @@ function readState(value: unknown): ResearchState | undefined {
   const executions = readExecutions(value.executions);
   const sessionByBranch = readSessionByBranch(value.sessionByBranch);
   const brief = readBrief(value.brief);
+  const review = plan === undefined ? undefined : readPlanReview(value.review, plan);
   const discovery =
     plan === undefined || executions === undefined
       ? undefined
@@ -161,6 +170,8 @@ function readState(value: unknown): ResearchState | undefined {
     !isTimestamp(value.updatedAt) ||
     !consistent(phase, pending, plan) ||
     brief === undefined ||
+    review === undefined ||
+    !reviewDecisionConsistent(pending, review) ||
     verification === undefined ||
     discovery === undefined ||
     !discoveryPhaseConsistent(phase, pending, discovery) ||
@@ -200,6 +211,7 @@ function readState(value: unknown): ResearchState | undefined {
     verification,
     discovery,
     ...(language ? { language } : {}),
+    ...(review ? { review } : {}),
   };
 }
 
@@ -242,9 +254,9 @@ function consistent(
   const required = REQUIRED_DECISION[phase];
   if (required !== undefined && pending?.kind !== required) return false;
   if (required === undefined && pending !== null) {
-    if (pending.kind !== "stale-plan" || !EXECUTING.includes(phase)) return false;
+    if (!EXECUTION_DECISION_PHASES[pending.kind]?.includes(phase)) return false;
   }
-  if (pending?.kind === "plan" || pending?.kind === "stale-plan") {
+  if (pending && (pending.kind === "plan" || EXECUTION_DECISION_PHASES[pending.kind])) {
     if (!plan || pending.artifactRevision !== plan.revision) return false;
   }
   if (pending?.kind === "plan" && plan?.approvedAt !== null) return false;
@@ -303,35 +315,6 @@ function readPlan(value: unknown): ResearchPlan | undefined {
     approvedAt: value.approvedAt as string | null,
   };
   return validatePlan(plan) === null ? plan : undefined;
-}
-
-function readBranch(value: unknown): ResearchBranch | undefined {
-  if (
-    !isRecord(value) ||
-    !isResearchId(value.branchId) ||
-    !isText(value.title, MAX_TEXT) ||
-    !isText(value.task, MAX_TEXT) ||
-    !isText(value.expectedOutput, MAX_TEXT) ||
-    (value.priority !== "required" && value.priority !== "optional") ||
-    typeof value.enabled !== "boolean" ||
-    !isTextList(value.objectives) ||
-    !SCOPES.includes(value.sourceScope as ResearchBranch["sourceScope"]) ||
-    !Array.isArray(value.dependsOn) ||
-    !value.dependsOn.every(isResearchId)
-  ) {
-    return undefined;
-  }
-  return {
-    branchId: value.branchId,
-    title: value.title,
-    task: value.task,
-    expectedOutput: value.expectedOutput,
-    priority: value.priority,
-    enabled: value.enabled,
-    objectives: [...value.objectives],
-    sourceScope: value.sourceScope as ResearchBranch["sourceScope"],
-    dependsOn: [...(value.dependsOn as string[])],
-  };
 }
 
 function readHistoryEntry(value: unknown): ResearchHistoryEntry | null {

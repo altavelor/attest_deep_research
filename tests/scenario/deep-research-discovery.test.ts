@@ -372,7 +372,7 @@ describe("deep research discovery", () => {
     const long = `${tokens.map((token) => `The moon pulls the oceans [${token}].`).join(" ")} ${"x".repeat(MAX_TEST_FINDING_CHARS)}`;
     const child: BranchRunner = {
       path: "sub-agent",
-      run: async () => ({ text: long, citationTokens: tokens, partial: false }),
+      run: async () => ({ text: long, citationTokens: tokens, partial: false, omittedChars: 5 }),
       runRef: () => ({ sessionId: "session-1", runId: "run-1", resultRevision: 1 }),
       usage: () => ({ modelRounds: 1, searches: 1, evidenceItems: 0 }),
     };
@@ -417,6 +417,7 @@ describe("deep research discovery", () => {
     const test = port.commits.at(-1)!.discovery!.executions[0]!;
     expect(test).toMatchObject({ path: "sub-agent", runRef: { sessionId: "session-1" } });
     expect(test.finding!.text.length).toBe(MAX_TEST_FINDING_CHARS);
+    expect(test.finding!.omittedChars).toBe(long.length - MAX_TEST_FINDING_CHARS + 5);
     expect(test.finding!.citationTokens).toEqual(tokens.slice(0, MAX_TEST_FINDING_TOKENS));
     for (const state of port.commits.slice(0, -1)) {
       expect(
@@ -441,10 +442,19 @@ describe("deep research discovery", () => {
     const resumed = reloaded(port.commits.at(-1)!);
     const rounds = new BranchModelRounds();
     const later = () => new Date(fixedNow().getTime() + 30 * 24 * 3_600_000);
-    await answer(model, registry, { question: "It held.", researchState: resumed }, rounds, later);
+    const asked = await answer(
+      model,
+      registry,
+      { question: "It held.", researchState: resumed },
+      rounds,
+      later,
+    );
 
     const final = resumed.commits.at(-1)!;
     expect(final.pending).toMatchObject({ kind: "stale-plan" });
+    expect(asked.at(-1)).toMatchObject({
+      answer: { answer: ENGLISH_RESEARCH_LABELS.turnObservationStale },
+    });
     expect(final.discovery!.observations).toMatchObject([{ producer: "user", quote: "It held." }]);
     expect(rounds.tasks).toEqual([]);
 

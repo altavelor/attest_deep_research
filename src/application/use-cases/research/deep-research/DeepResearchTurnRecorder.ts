@@ -13,6 +13,7 @@ import {
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
   type BranchAllocation,
+  type BranchFinding,
   type ResearchState,
   type ResearchWork,
 } from "@core/research/deepResearch";
@@ -80,7 +81,7 @@ export class DeepResearchTurnRecorder {
       work: ResearchWork,
       allocation: BranchAllocation,
       startedAt: Date,
-      error?: unknown,
+      outcome: { finding: BranchFinding } | { error: unknown },
     ): void => {
       const usage = runner.usage?.(work.workId) ?? null;
       const child = runner.childRun?.(work.workId) ?? null;
@@ -104,9 +105,9 @@ export class DeepResearchTurnRecorder {
         ...(child
           ? { childOutcome: boundDiagnosticText(child.outcome), childEvidence: child.evidenceCount }
           : {}),
-        ...(error === undefined
-          ? {}
-          : { error: boundDiagnosticText(error instanceof Error ? error.message : String(error)) }),
+        ...("finding" in outcome
+          ? claimCounts(work, outcome.finding)
+          : { error: errorText(outcome.error) }),
       };
       this.runs.set(work.workId, [...(this.runs.get(work.workId) ?? []), entry]);
     };
@@ -116,10 +117,10 @@ export class DeepResearchTurnRecorder {
         const startedAt = this.now();
         try {
           const finding = await runner.run(work, allocation, signal);
-          record(work, allocation, startedAt);
+          record(work, allocation, startedAt, { finding });
           return finding;
         } catch (error) {
-          record(work, allocation, startedAt, error);
+          record(work, allocation, startedAt, { error });
           throw error;
         }
       },
@@ -180,6 +181,20 @@ export class DeepResearchTurnRecorder {
     }
     return diagnostics;
   }
+}
+
+/** Counts the claims and quoted claims of a gather finding; other works are not asked for claims. */
+function claimCounts(
+  work: ResearchWork,
+  finding: BranchFinding,
+): Pick<DeepResearchChildRunDiagnostic, "claims" | "quotedClaims"> {
+  if (work.kind !== "gather") return {};
+  const claims = finding.claims ?? [];
+  return { claims: claims.length, quotedClaims: claims.filter((claim) => claim.quote).length };
+}
+
+function errorText(error: unknown): string {
+  return boundDiagnosticText(error instanceof Error ? error.message : String(error));
 }
 
 /**

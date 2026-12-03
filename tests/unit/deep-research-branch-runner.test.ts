@@ -1,8 +1,210 @@
 import {
+  MainBranchRunner,
+  SubAgentBranchRunner,
+} from "@application/use-cases/research/deep-research";
+import type { SubAgentDelegator } from "@application/ports/subAgent";
+import {
+  claimsField,
   countCitedUnreadWebSources,
   unreadWebSources,
 } from "@application/use-cases/research/deep-research/branchRunner";
-import { retrieved, webSource } from "../support/factories";
+import { separateClaimLines } from "@core/research/deepResearch";
+import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
+import { markdownSource, retrieved, webSource } from "../support/factories";
+
+const gatherWork = {
+  workId: "w-1",
+  branchId: "branch-1",
+  cycle: 1,
+  kind: "gather" as const,
+  task: "T",
+};
+
+describe("claims of a branch finding", () => {
+  it("checks a quote against every passage of a source and gives none to other works or plain text", () => {
+    const text = 'Found.\nKEY CLAIMS\n- Tides rise [s1r1] || "The second passage of the page."';
+    const passages = [
+      { token: "s1r1", text: "The first passage of the page." },
+      { token: "s1r1", text: "The second passage of the page." },
+    ];
+
+    expect(claimsField(gatherWork, text, passages).claims).toEqual([
+      {
+        text: "Tides rise",
+        citationTokens: ["s1r1"],
+        quote: "The second passage of the page.",
+        quoteTokens: ["s1r1"],
+      },
+    ]);
+    expect(claimsField({ ...gatherWork, kind: "test" }, text, passages)).toEqual({});
+    expect(claimsField({ ...gatherWork, kind: "follow-up" }, text, passages)).toEqual({});
+    expect(claimsField(gatherWork, "Found [s1r1].", passages)).toEqual({});
+  });
+
+  it("records what storage cut from an answer on either path and reads the claims from its end", async () => {
+    const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
+    const registry = new ResearchRegistry();
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: `${"x".repeat(30_000)}\n\nKEY CLAIMS\n- Moon [${note.id}] || "The moon causes the tides."`,
+          snapshot: { evidence: [note], citations: [], provenance: [] },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: registry.finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
+
+    expect(finding.text).toHaveLength(30_000);
+    expect(finding.omittedChars).toBeGreaterThan(50);
+    const delegated = new SubAgentBranchRunner({
+      branches: pendingResearch().plan!.branches,
+      delegator: () =>
+        ({
+          create: async () => ({ subAgentSessionId: "s-1" }),
+          run: async () => ({ sessionId: "s-1", runId: "r-1" }),
+          getResult: async () => ({
+            state: "completed",
+            resultRevision: 1,
+            outcome: { run: {}, answerText: "x".repeat(30_007), evidence: [] },
+          }),
+        }) as unknown as SubAgentDelegator,
+      resolver: { resolve: async () => ({ evidence: [], citations: [], provenance: [] }) },
+      sessionOf: () => null,
+    });
+    expect(await delegated.run(gatherWork, allocation, new AbortController().signal)).toMatchObject(
+      { omittedChars: 7 },
+    );
+    expect(finding.claims).toEqual([
+      {
+        text: "Moon",
+        citationTokens: ["source-1:revision-1"],
+        quote: "The moon causes the tides.",
+        quoteTokens: ["source-1:revision-1"],
+      },
+    ]);
+  });
+
+  it("keeps the sources of every claim line of a main run through the citation density rules", async () => {
+    const moon = retrieved("chunk-moon-1", markdownSource("a.md"), "The moon causes the tides.");
+    const sun = retrieved("chunk-sun-2", markdownSource("b.md"), "The sun adds a smaller force.");
+    const answer = (first: string, second: string, gap: string) => {
+      const claims = [first, second, first, second, first].map(
+        (id, index) => `- Claim ${index} [${id}] || "${id === first ? moon.text : sun.text}"`,
+      );
+      return `Findings:\n- Tides [${first}].\n- Force [${second}].\n\nKEY CLAIMS${gap}${claims.join(gap)}`;
+    };
+    const registry = new ResearchRegistry();
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: answer(moon.id, sun.id, "\n"),
+          snapshot: { evidence: [moon, sun], citations: [], provenance: [] },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: registry.finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
+
+    expect(finding.text).toBe(answer("source-1:revision-1", "source-2:revision-1", "\n\n"));
+    expect(finding.claims?.map((claim) => [claim.citationTokens.length, claim.quote])).toEqual(
+      [moon, sun, moon, sun, moon].map((chunk) => [1, chunk.text]),
+    );
+    expect(separateClaimLines(`Findings.\n- Tides\n\nKEY CLAIMS\n\n- One\nNote`)).toBe(
+      `Findings.\n- Tides\n\nKEY CLAIMS\n\n- One\nNote`,
+    );
+    expect(separateClaimLines("Findings.\r\n- Tides")).toBe("Findings.\r\n- Tides");
+  });
+});
+
+describe("handed-over sources of a branch", () => {
+  it("cites them after registration of its own and checks claims against their upstream quotes", async () => {
+    const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
+    const quote = 'Say "yes" to <the> force of the sun.';
+    const work = {
+      ...gatherWork,
+      priorCitations: {
+        "{{prior 1}}": { token: "source-7:revision-1", quote: null },
+        "{{prior 2}}": { token: "source-8:revision-1", quote },
+        "{{prior 3}}": { token: "source-9:revision-1", quote: null },
+      },
+    };
+    let answer =
+      `Moon [${note.id}][{{prior 1}}].\n\nKEY CLAIMS\n` +
+      "- Sun adds force [{{prior 2}}] || \u201cSay 'yes' to &lt;the> force of the sun.\u201d\n" +
+      "- Tides vary {{prior 1}} || \u201cNothing upstream states this at all.\u201d";
+    answer += `\n${"x".repeat(30_000)} {{prior 3}}`;
+    const registry = new ResearchRegistry();
+    const runner = new MainBranchRunner({
+      engine: {
+        run: async () => ({
+          answerText: answer,
+          snapshot: { evidence: [note], citations: [], provenance: [] },
+        }),
+      },
+      sources: {},
+      web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+      chatScope: "indexOnly",
+      branches: pendingResearch().plan!.branches,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: registry.finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    const finding = await runner.run(work, allocation, new AbortController().signal);
+
+    expect(finding.text.startsWith("Moon [source-1:revision-1] [source-7:revision-1].")).toBe(true);
+    expect(finding.citationTokens).toEqual([
+      "source-1:revision-1",
+      "source-7:revision-1",
+      "source-8:revision-1",
+    ]);
+    expect(finding.claims).toEqual([
+      {
+        text: "Sun adds force",
+        citationTokens: ["source-8:revision-1"],
+        quote: "Say 'yes' to &lt;the> force of the sun.",
+        quoteTokens: ["source-8:revision-1"],
+      },
+      { text: "Tides vary", citationTokens: ["source-7:revision-1"], quote: null },
+    ]);
+    answer = "{{prior 99}}";
+    const delegated = new SubAgentBranchRunner({
+      branches: pendingResearch().plan!.branches,
+      delegator: () =>
+        ({
+          create: async () => ({ subAgentSessionId: "s-1" }),
+          run: async () => ({ sessionId: "s-1", runId: "r-1" }),
+          getResult: async () => ({
+            state: "completed",
+            resultRevision: 1,
+            outcome: { run: {}, answerText: answer, evidence: [] },
+          }),
+        }) as unknown as SubAgentDelegator,
+      resolver: { resolve: async () => ({ evidence: [], citations: [], provenance: [] }) },
+      sessionOf: () => null,
+    });
+    for (const emptied of [runner, delegated]) {
+      await expect(emptied.run(work, allocation, new AbortController().signal)).rejects.toThrow(
+        "The branch produced no findings.",
+      );
+    }
+  });
+});
 
 describe("unread web sources of a branch", () => {
   it("keeps at most five distinct addresses within the length bound and drops opened pages", () => {

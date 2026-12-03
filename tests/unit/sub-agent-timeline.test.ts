@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applySubAgentTimelineEvent,
+  parseSubAgentDispatches,
   type SubAgentTimelineState,
 } from "@core/chat/subAgentTimeline";
 
@@ -39,5 +40,28 @@ describe("applySubAgentTimelineEvent", () => {
     expect(newer.subAgentNotices.map((notice) => [notice.sequence, notice.batch?.done])).toEqual([
       [3, 5],
     ]);
+  });
+});
+
+describe("parseSubAgentDispatches", () => {
+  it("keeps a body up to the research branch task limit and drops a longer one", () => {
+    const dispatch = (eventKey: string, length: number) => ({
+      eventKey,
+      sessionId: "s1",
+      runId: "r1",
+      parentRunId: "p1",
+      body: "a".repeat(length),
+      createdAt: "t",
+      commandKind: "initial",
+      attempt: 1,
+      sequence: 1,
+    });
+
+    expect(
+      parseSubAgentDispatches([
+        dispatch("dispatch:at-limit", 16_384),
+        dispatch("dispatch:over-limit", 16_385),
+      ]).map((entry) => entry.eventKey),
+    ).toEqual(["dispatch:at-limit"]);
   });
 });

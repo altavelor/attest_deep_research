@@ -19,8 +19,22 @@ import {
   nextReadyExecution,
   reportDecision,
   SOURCE_READING_INSTRUCTION,
+  BRANCH_CLAIMS_INSTRUCTION,
+  type ResearchWork,
   branchLanguageInstruction,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
+  BRANCH_TASK_WRAPPER_CHARS,
+  closedTaskPart,
+  MAX_BRANCH_BRIEF_CHARS,
+  branchBriefText,
+  branchTaskText,
+  openWorks,
+  dependencyGapText,
+  MAX_GAP_TEXT_CHARS,
+  type ResearchBranch,
 } from "@core/research/deepResearch";
+import { validateSubAgentTaskInput } from "@core/research";
+import { redactSensitiveText } from "@shared";
 import { executionConsistent } from "@core/research/deepResearch/executionValidation";
 import { countUnreadWebSources } from "@application/use-cases/research/deep-research/branchRunner";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
@@ -56,23 +70,38 @@ const settled = (states: Record<string, string>) =>
 const RU_LABELS = createResearchLabelCatalogue().labelsFor("ru");
 
 describe("deep research scheduling rules", () => {
-  it("blocks the dependants of a failed branch while a skipped optional one blocks nothing", () => {
-    const executions = blockDependants(
-      settled({ "branch-1": "failed", "branch-3": "skipped" }),
-      plan,
-      RU_LABELS,
-    );
-    expect(executions.map((execution) => execution.state)).toEqual([
-      "failed",
-      "blocked",
-      "skipped",
-      "pending",
-    ]);
-    expect(executions[1]!.terminalReason).toBe(
-      label(RU_LABELS, "dependsOnFailed", { title: plan.branches[0]!.title }),
-    );
-    expect(nextReadyExecution(executions, plan)?.branchId).toBe("branch-4");
-  });
+  it.each([
+    ["required", ["failed", "blocked", "skipped", "pending"], "branch-4"],
+    ["optional", ["failed", "pending", "skipped", "pending"], "branch-2"],
+  ] as const)(
+    "lets the dependants of a failed %s branch block or go on",
+    (priority, states, next) => {
+      const ranked = {
+        ...plan,
+        branches: [{ ...plan.branches[0]!, priority }, ...plan.branches.slice(1)],
+      };
+      const executions = blockDependants(
+        settled({ "branch-1": "failed", "branch-3": "skipped" }),
+        ranked,
+        RU_LABELS,
+      );
+
+      expect(executions.map((execution) => execution.state)).toEqual(states);
+      expect(executions[1]!.terminalReason).toBe(
+        priority === "required"
+          ? label(RU_LABELS, "dependsOnFailed", { title: plan.branches[0]!.title })
+          : null,
+      );
+      expect(nextReadyExecution(executions, ranked)?.branchId).toBe(next);
+      expect(blockDependants(settled({}).slice(1), ranked, RU_LABELS)[0]!.state).toBe("blocked");
+      expect(
+        nextReadyExecution(
+          settled({ "branch-1": "running", "branch-3": "completed", "branch-4": "completed" }),
+          ranked,
+        ),
+      ).toBeNull();
+    },
+  );
 
   it("reports partial when a required branch is missing and failed when none completed", () => {
     expect(
@@ -243,11 +272,218 @@ describe("deep research child session scheduling", () => {
 
     expect(peak).toBe(3);
     expect(new Set(tasks)).toEqual(
-      new Set([`T\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`]),
+      new Set([
+        `T\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`,
+      ]),
     );
     expect(executions.map((entry) => [entry.state, entry.path])).toEqual(
       Array(5).fill(["completed", "sub-agent"]),
     );
+  });
+
+  it("composes the brief of a gather work from its filled parts and keeps them through redaction", () => {
+    const brief = (patch: Partial<ResearchBranch>) =>
+      openWorks(gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])))[0]!
+        .task;
+
+    expect(brief({ objectives: ["Objective", " "], expectedOutput: "A table" })).toBe(
+      "Do\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table",
+    );
+    expect(brief({ task: "Check the token:", objectives: [], expectedOutput: " " })).toBe(
+      "Check the token:",
+    );
+    expect(brief({ expectedOutput: "" })).toBe("Do\n\nObjectives this branch serves:\n- Objective");
+    expect(brief({ objectives: [], expectedOutput: "A table" })).toBe(
+      "Do\n\nExpected output: A table",
+    );
+    expect(
+      redactSensitiveText(
+        branchBriefText(
+          researchBranch(1, {
+            task: "Check the token:",
+            objectives: ["Find the password:", "Name the secret="],
+          }),
+        ),
+      ),
+    ).toBe(
+      "Check the token=[redacted]\n\nObjectives this branch serves:\n" +
+        "- Find the password=[redacted]\n- Name the secret=[redacted]\n\nExpected output: Findings",
+    );
+  });
+
+  it("keeps the brief within its bound with the whole task and counts the omitted objectives", () => {
+    const task = "t".repeat(4_000);
+    const brief = (objectives: string[], expectedOutput: string) =>
+      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }));
+    const long = Array.from({ length: 12 }, (_, index) => `${index}${"o".repeat(999)}`);
+    const room = MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
+
+    const many = brief(long, "A table");
+    const cut = brief(long, "e".repeat(5_000));
+
+    expect(many.startsWith(`${task}\n\n`)).toBe(true);
+    expect(
+      many.endsWith(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: A table`),
+    ).toBe(true);
+    expect(cut).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(cut).toContain("(12 more objectives omitted)\n\nExpected output: eee");
+    expect(brief(["o".repeat(room)], "")).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(brief(["o".repeat(room + 1)], "").endsWith("(1 more objectives omitted)")).toBe(true);
+    expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
+      MAX_COMPOSED_BRANCH_TASK_CHARS,
+    );
+  });
+
+  it("redacts a work task, cuts it to the bound of its kind and closes its ending within it", async () => {
+    const one = researchPlan([researchBranch(1)], "balanced", {
+      approvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const dispatch = async (task: string, kind: ResearchWork["kind"] = "gather") => {
+      const owner = new ResearchBudgetOwner(budgetLimits(one), () => 0, 1);
+      owner.open(null);
+      let dispatched = "";
+      const child: BranchRunner = {
+        path: "sub-agent",
+        run: async (work) => {
+          dispatched = work.task;
+          return finding;
+        },
+      };
+      await new ResearchScheduler({
+        language: "x".repeat(35),
+        plan: one,
+        executions: initialExecutions(one),
+        owner,
+        runners: { main: child, subAgent: child },
+        waveSize: 1,
+        signal: new AbortController().signal,
+        setTimer: () => () => undefined,
+        barrier: async () => undefined,
+      }).run([{ ...gatherWorks(one)[0]!, kind, task }]);
+      return dispatched;
+    };
+
+    const heavy = await dispatch("token:x;".repeat(2_000));
+    const heavyTest = await dispatch("token:x;".repeat(2_000), "test");
+    const followUp = await dispatch("Do", "follow-up");
+    const open = await dispatch("Check the token:");
+    const cutOpen = await dispatch(`${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 1)}:b`);
+    const straddling = await dispatch(
+      `${"a".repeat(MAX_BRANCH_BRIEF_CHARS - 25)}"token": "${"zq".repeat(20)}"`,
+    );
+
+    expect(heavy.startsWith("token=[redacted];token=[redacted];")).toBe(true);
+    const claimsPart = `\n\n${BRANCH_CLAIMS_INSTRUCTION}`.length;
+    expect(heavy).toHaveLength(MAX_BRANCH_BRIEF_CHARS + claimsPart + BRANCH_TASK_WRAPPER_CHARS);
+    expect(redactSensitiveText(heavy)).toContain(`\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n`);
+    expect(heavyTest).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
+    expect(followUp).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
+    expect(heavyTest).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
+    expect(
+      validateSubAgentTaskInput(redactSensitiveText(heavy), "direct", "deep-research").ok,
+    ).toBe(true);
+    expect(redactSensitiveText(open)).toContain(
+      `Check the token=[redacted]\n\n${BRANCH_CLAIMS_INSTRUCTION}`,
+    );
+    expect(cutOpen).toHaveLength(
+      MAX_BRANCH_BRIEF_CHARS + claimsPart + BRANCH_TASK_WRAPPER_CHARS - 1,
+    );
+    expect(straddling).toContain('"token": "[redacted]"');
+    expect(straddling).not.toContain("zq");
+  });
+
+  it("runs the dependant of optional branches that did not complete and names them in its task", async () => {
+    const waiting = researchPlan(
+      [
+        researchBranch(1, { title: "password=hunter2", priority: "optional" }),
+        researchBranch(2, { title: "Done", priority: "optional" }),
+        researchBranch(3, { title: "Costs", priority: "optional" }),
+        researchBranch(4, { title: "the API token:", priority: "optional" }),
+        researchBranch(5, {
+          task: "Check the secret:",
+          dependsOn: ["branch-1", "branch-2", "branch-3", "branch-4"],
+        }),
+      ],
+      "balanced",
+      { approvedAt: "2026-01-01T00:00:00.000Z" },
+    );
+    const owner = new ResearchBudgetOwner(budgetLimits(waiting), () => 0, 5);
+    owner.open(null);
+    for (let attempt = 0; attempt < budgetLimits(waiting).attemptsPerBranch; attempt += 1) {
+      const used = owner.allocate(`old-${attempt}`, "branch-1", "branch-1");
+      if (used.ok) owner.settle(used.allocation, { modelRounds: 1, searches: 1, evidenceItems: 0 });
+    }
+    const states = ["pending", "completed", "blocked", "failed", "pending"] as const;
+    const tasks: string[] = [];
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async (work) => {
+        tasks.push(work.task);
+        return finding;
+      },
+    };
+    const works = gatherWorks(waiting).map((work, index) => ({
+      ...work,
+      task: waiting.branches[index]!.task,
+    }));
+
+    await new ResearchScheduler({
+      plan: waiting,
+      executions: initialExecutions(waiting).map((execution, index) => ({
+        ...execution,
+        state: states[index]!,
+      })),
+      owner,
+      runners: { main: child, subAgent: child },
+      waveSize: 2,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async () => undefined,
+    }).run([works[0]!, works[4]!]);
+
+    const tail = `${BRANCH_CLAIMS_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`;
+    const missing =
+      "These branches this one builds on did not complete, so their results are missing: ";
+    const ask = "Say what stays unknown because of that.";
+    expect(tasks).toEqual([
+      `Check the secret:.\n\n${missing}password=[redacted], Costs, the API token:. ${ask}\n\n${tail}`,
+    ]);
+    expect(redactSensitiveText(tasks[0]!)).toBe(
+      `Check the secret=[redacted]\n\n${missing}password=[redacted], Costs, the API token=[redacted] ${ask}\n\n${tail}`,
+    );
+  });
+
+  it("escapes the missing titles and cuts them so the note stays within its bound", () => {
+    const frame = dependencyGapText([""]).length;
+    const whole = "t".repeat(MAX_GAP_TEXT_CHARS - frame);
+
+    expect(dependencyGapText([])).toBe("");
+    expect(dependencyGapText(["Tide\n\n  tables\r\n\tnow"])).toContain(
+      "missing: Tide tables now. Say",
+    );
+    expect(dependencyGapText([whole])).toHaveLength(MAX_GAP_TEXT_CHARS);
+    expect(dependencyGapText([`${whole}u`])).toBe(dependencyGapText([whole]));
+    const many = dependencyGapText(Array.from({ length: 9 }, () => "<a".repeat(200)));
+    expect(many.length).toBeLessThanOrEqual(MAX_GAP_TEXT_CHARS);
+    expect(many).toContain("&lt;a&lt;a");
+    expect(many).not.toContain("<");
+    expect(many.endsWith(". Say what stays unknown because of that.")).toBe(true);
+  });
+
+  it("closes a task part whose ending would let the redaction swallow the next one", () => {
+    for (const part of [
+      "Check the token:",
+      "password= ",
+      "Send a bearer",
+      "token: Basic",
+      "api key: Token",
+      "secret: DIGEST",
+    ]) {
+      expect(redactSensitiveText(`${closedTaskPart(part)}\n\nNext`)).toMatch(/\n\nNext$/);
+    }
+    for (const part of ["Rotate the subtoken", "Read the notes "]) {
+      expect(closedTaskPart(part)).toBe(part);
+    }
   });
 
   it("runs the works one at a time on the main path when no sub-agent runner exists", async () => {
@@ -526,7 +762,7 @@ describe("deep research child session scheduling", () => {
           resultRevision: 1,
           outcome: {
             run,
-            answerText: "Opened [chunk-1] and heard [chunk-2].",
+            answerText: `Opened [chunk-1] and heard [chunk-2].${" x".repeat(15_000)}\n\nKEY CLAIMS\n- Opened [chunk-1]`,
             importId: "import-1",
             evidence: ["chunk-1", "chunk-2"].map((id) => ({
               conversationEvidenceId: id,
@@ -575,6 +811,9 @@ describe("deep research child session scheduling", () => {
 
       expect(finding.unreadSources).toEqual(["https://e.test/cited", "https://e.test/uncited"]);
       expect(finding.unreadSourceCount).toBe(2);
+      expect(finding.claims).toEqual([
+        { text: "Opened", citationTokens: ["chunk-1:revision-1"], quote: null },
+      ]);
       expect(runner.usage("w-1")).toEqual({
         modelRounds: 2,
         searches,

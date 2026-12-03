@@ -1,18 +1,28 @@
 import {
   blockDependants,
   boundedReason,
+  BRANCH_CLAIMS_INSTRUCTION,
   DEFAULT_RESEARCH_LANGUAGE,
   ENGLISH_RESEARCH_LABELS,
   label,
   branchTaskText,
+  BRANCH_TASK_WRAPPER_CHARS,
+  closedTaskPart,
+  composeHandoff,
+  dependencyGapText,
+  dependencyGapTitles,
+  MAX_BRANCH_BRIEF_CHARS,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
   nextReadyExecution,
   type BranchAllocation,
   type BranchExecution,
+  type BranchHandoff,
   type ResearchBudgetOwner,
   type ResearchPlan,
   type ResearchWork,
   type ResearchLabels,
 } from "@core/research/deepResearch";
+import { redactSensitiveText } from "@shared";
 import {
   BranchNoFindingsError,
   BranchUnavailableError,
@@ -38,6 +48,7 @@ export interface ResearchSchedulerDeps {
   setTimer(delayMs: number, callback: () => void): () => void;
   barrier(executions: readonly BranchExecution[]): Promise<void>;
   onStatus?(message: string): void;
+  admit?(execution: BranchExecution): boolean;
 }
 
 interface Flight {
@@ -65,19 +76,17 @@ interface FlightResult {
 export const STOP_SETTLE_MS = 10_000;
 
 /**
- * Runs research works in waves in dependency and priority order. With a sub-agent runner every
- * work runs in its branch's child session, a free slot is filled in one step and the works beyond
- * the wave size wait for a slot; without one the works run one at a time on the main path. Each
- * attempt is admitted by the budget owner and committed as a wave barrier before it starts and as a
- * branch barrier when it settles; a user stop waits for the wave and leaves its open allocations for
- * the next turn to consume, while a budget closure settles them and ends the run. An attempt that
- * has not settled within the settle deadline after the abort is abandoned and consumes its whole
- * allocation.
+ * Runs research works in waves in dependency and priority order, in child sessions with a sub-agent
+ * runner and otherwise one at a time on the main path, with a barrier before and after each attempt.
+ * A user stop leaves its open allocations for the next turn, a budget closure settles them, and an
+ * attempt still unsettled at the settle deadline is abandoned. Unadmitted works stay pending, and
+ * works only the plan review reserve denies are set aside as deferred.
  */
 export class ResearchScheduler {
   private executions: BranchExecution[];
   private readonly flights = new Map<string, Flight>();
   private readonly renewed = new Set<string>();
+  private readonly deferredWorks = new Set<string>();
   private cancelDeadline: (() => void) | null = null;
   private readonly onAbort = (): void => {
     this.cancelDeadline ??= this.deps.setTimer(STOP_SETTLE_MS, () => {
@@ -94,13 +103,14 @@ export class ResearchScheduler {
   async run(works: readonly ResearchWork[]): Promise<readonly BranchExecution[]> {
     const { signal } = this.deps;
     const byId = new Map(works.map((work) => [work.workId, work]));
+    this.deferredWorks.clear();
     let userStop: unknown = null;
     for (;;) {
       const blocked = blockDependants(this.executions, this.deps.plan, this.labels());
       if (blocked.some((entry, index) => entry !== this.executions[index])) {
         await this.commit(blocked);
       }
-      if (!signal.aborted) await this.launch(byId);
+      if (!signal.aborted && (await this.launch(byId))) continue;
       if (this.flights.size === 0) break;
       const settled = await Promise.race([...this.flights.values()].map((flight) => flight.done));
       this.flights.delete(settled.flight.work.workId);
@@ -114,6 +124,11 @@ export class ResearchScheduler {
     return this.executions;
   }
 
+  /** Returns the works of the last run that only the plan review reserve denied. */
+  deferred(): ReadonlySet<string> {
+    return new Set(this.deferredWorks);
+  }
+
   /** Waits until every attempt still in flight has settled or was abandoned after the caller aborted the signal. */
   async drain(): Promise<void> {
     await Promise.all([...this.flights.values()].map((flight) => flight.done));
@@ -121,7 +136,8 @@ export class ResearchScheduler {
     this.deps.signal.removeEventListener("abort", this.onAbort);
   }
 
-  private async launch(byId: ReadonlyMap<string, ResearchWork>): Promise<void> {
+  /** Starts every ready work that may start; true when it closed a work that is out of attempts. */
+  private async launch(byId: ReadonlyMap<string, ResearchWork>): Promise<boolean> {
     const { plan, owner } = this.deps;
     const admitted: Admission[] = [];
     const exhaustedWorks = new Map<string, Partial<BranchExecution>>();
@@ -133,7 +149,9 @@ export class ResearchScheduler {
             entry.state !== "pending" ||
             (byId.has(entry.workId) &&
               !this.flights.has(entry.workId) &&
-              !claimed.has(entry.workId)),
+              !claimed.has(entry.workId) &&
+              !this.deferredWorks.has(entry.workId) &&
+              (this.deps.admit?.(entry) ?? true)),
         ),
         plan,
       );
@@ -145,8 +163,13 @@ export class ResearchScheduler {
         work.workId,
         work.branchId,
         work.kind === "test" ? work.workId : work.branchId,
+        plan.branches.find((branch) => branch.branchId === work.branchId)?.origin === "review",
       );
       if (!granted.ok) {
+        if (granted.dimension === "plan-reserve") {
+          this.deferredWorks.add(work.workId);
+          continue;
+        }
         if (granted.dimension !== "branch-attempts") break;
         claimed.add(work.workId);
         exhaustedWorks.set(
@@ -165,6 +188,7 @@ export class ResearchScheduler {
       admitted.push({ work, allocation: granted.allocation, runner });
     }
     await this.start(admitted, exhaustedWorks);
+    return exhaustedWorks.size > 0;
   }
 
   private async start(
@@ -204,26 +228,61 @@ export class ResearchScheduler {
         flight.abandon = () =>
           resolve({ flight, finding: null, error: this.deps.signal.reason, abandoned: true });
       });
-      const ran = runner
-        .run(
-          {
-            ...work,
-            task: branchTaskText(work.task, this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE),
-          },
-          allocation,
-          this.deps.signal,
-        )
-        .then(
-          (finding): FlightResult => ({ flight, finding, error: null }),
-          (error: unknown): FlightResult => ({
-            flight,
-            finding: null,
-            error: error ?? new Error("failed"),
-          }),
-        );
+      const ran = runner.run(this.dispatchedWork(work), allocation, this.deps.signal).then(
+        (finding): FlightResult => ({ flight, finding, error: null }),
+        (error: unknown): FlightResult => ({
+          flight,
+          finding: null,
+          error: error ?? new Error("failed"),
+        }),
+      );
       flight.done = Promise.race([ran, abandoned]);
       this.flights.set(work.workId, flight);
     }
+  }
+
+  /**
+   * Returns a work as it is dispatched: with its full task and, when its branch receives results, the
+   * sources behind the markers its answer may hold.
+   */
+  private dispatchedWork(work: ResearchWork): ResearchWork {
+    const handoff = this.handoffOf(work);
+    return {
+      ...work,
+      task: branchTaskText(
+        this.dispatchedTask(work, handoff?.text ?? ""),
+        this.deps.language ?? DEFAULT_RESEARCH_LANGUAGE,
+      ),
+      ...(handoff ? { priorCitations: handoff.priorCitations } : {}),
+    };
+  }
+
+  /**
+   * Returns what a work receives from other branches, or null for a work of a branch that receives
+   * nothing. Only a gather work is handed results; another work of a receiving branch gets no source
+   * for any marker, so that markers it repeats from the branch session are removed.
+   */
+  private handoffOf(work: ResearchWork): BranchHandoff | null {
+    const { plan } = this.deps;
+    if (work.kind === "gather") {
+      return composeHandoff(plan, work.branchId, this.executions, redactSensitiveText);
+    }
+    const branch = plan.branches.find((entry) => entry.branchId === work.branchId);
+    return branch?.handoffFrom?.length ? { text: "", priorCitations: {} } : null;
+  }
+
+  /**
+   * Returns the bounded task of a work. A gather brief is followed by the note on the optional
+   * branches it waits for that did not complete, the handed-over results and the request for claims.
+   */
+  private dispatchedTask(work: ResearchWork, handoff: string): string {
+    if (work.kind !== "gather") {
+      return dispatchedPart(work.task, MAX_COMPOSED_BRANCH_TASK_CHARS - BRANCH_TASK_WRAPPER_CHARS);
+    }
+    const missing = dependencyGapTitles(this.deps.plan, work.branchId, this.executions);
+    const gap = dependencyGapText(missing.map((title) => redactSensitiveText(title)));
+    const brief = dispatchedPart(work.task, MAX_BRANCH_BRIEF_CHARS);
+    return [brief, gap, handoff, BRANCH_CLAIMS_INSTRUCTION].filter(Boolean).join("\n\n");
   }
 
   /** Returns the runner for the next work, or null when none may take it now. */
@@ -301,6 +360,13 @@ export class ResearchScheduler {
     await this.deps.barrier(executions);
     this.executions = executions;
   }
+}
+
+/** Redacts a task part, cuts it to its bound and closes its ending without passing that bound. */
+function dispatchedPart(text: string, max: number): string {
+  const redacted = redactSensitiveText(text);
+  const part = closedTaskPart(redacted.slice(0, max));
+  return part.length <= max ? part : closedTaskPart(redacted.slice(0, max - 1));
 }
 
 function exhausted(

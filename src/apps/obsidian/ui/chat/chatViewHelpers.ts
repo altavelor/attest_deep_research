@@ -141,6 +141,7 @@ export function resolveChatSettings(
     searchMode: settings.searchMode,
     contextMode: settings.contextMode ?? defaults.contextMode,
     researchMode: availableResearchMode(settings.researchMode),
+    ...(settings.researchPlanMode ? { researchPlanMode: settings.researchPlanMode } : {}),
   };
 }
 

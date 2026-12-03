@@ -1,9 +1,9 @@
 import type { ResearchAnswer } from "@core/answer";
 import type { ResearchModeWebParameters } from "@core/research";
 import {
-  MAX_FINDING_CITATION_TOKENS,
   boundFindingText,
   intersectScope,
+  separateClaimLines,
   type BranchAllocation,
   type BranchFinding,
   type BranchUsage,
@@ -24,8 +24,11 @@ import {
   BranchNoFindingsError,
   BranchUnavailableError,
   RESEARCH_BRANCH_MAX_RESULT_CHARS,
+  claimsField,
+  findingCitationTokens,
   openedDocuments,
   unreadWebSources,
+  withPriorCitations,
   type BranchRunner,
   countCitedUnreadWebPages,
   countUnreadWebSources,
@@ -121,27 +124,35 @@ export class MainBranchRunner implements BranchRunner {
     if (text === "") throw new BranchNoFindingsError();
     const answer: ResearchAnswer = {
       question: work.task,
-      answer: text,
+      answer: separateClaimLines(text),
       citations: [...result.snapshot.citations],
       evidence,
       followUpQuestions: [],
       createdAt: this.deps.now().toISOString(),
     };
     const registered = this.deps.registerAnswer?.(answer) ?? answer;
-    const bounded = boundFindingText(registered.answer);
-    const cited = citationIdsFromText(bounded);
+    const mapped = withPriorCitations(work, registered.answer);
+    if (mapped.text === "") throw new BranchNoFindingsError();
+    const bounded = boundFindingText(mapped.text);
+    const cited = citationIdsFromText(bounded.text);
     const unread = unreadWebSources(result.snapshot, cited);
     const citedChunks = (registered.evidence ?? []).filter((chunk) => cited.has(chunk.id));
     return {
-      text: bounded,
-      citationTokens: [...new Set(citedChunks.map((chunk) => chunk.id))].slice(
-        0,
-        MAX_FINDING_CITATION_TOKENS,
+      ...bounded,
+      citationTokens: findingCitationTokens(
+        citedChunks.map((chunk) => chunk.id),
+        mapped.tokens,
+        cited,
       ),
       partial: telemetry?.failureReason !== undefined,
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
       unreadSourceCount: countUnreadWebSources(result.snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...claimsField(
+        work,
+        mapped.text,
+        (registered.evidence ?? []).map((chunk) => ({ token: chunk.id, text: chunk.text })),
+      ),
     };
   }
 

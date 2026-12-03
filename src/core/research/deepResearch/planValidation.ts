@@ -2,6 +2,7 @@ import {
   MAX_PLAN_GENERATIONS,
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
+  PLAN_REVIEW_LIMITS,
   USER_ADDED_BRANCHES,
   RESEARCH_PRESET_LIMITS,
 } from "./limits";
@@ -24,7 +25,7 @@ export function maxGeneratedBranches(preset: ResearchPreset): number {
   return Math.min(MAX_RESEARCH_BRANCHES, RESEARCH_PRESET_LIMITS[preset].branches);
 }
 
-/** Returns how many enabled branches a plan may run: the generated limit plus the user's additions. */
+/** Returns how many enabled branches the user's plan may run, not counting those a plan review added. */
 export function maxEnabledBranches(plan: ResearchPlan): number {
   return Math.min(MAX_RESEARCH_BRANCHES, plan.limits.branches + USER_ADDED_BRANCHES);
 }
@@ -53,8 +54,12 @@ export function validatePlan(plan: ResearchPlan): string | null {
     return `A plan needs between one and ${MAX_RESEARCH_BRANCHES} branches.`;
   }
   const maxEnabled = maxEnabledBranches(plan);
-  if (branches.filter((branch) => branch.enabled).length > maxEnabled) {
+  if (branches.filter((branch) => branch.enabled && !branch.origin).length > maxEnabled) {
     return `A plan runs at most ${maxEnabled} enabled branches; disable or remove one.`;
+  }
+  const maxAdded = PLAN_REVIEW_LIMITS[plan.preset].addedBranches;
+  if (branches.filter((branch) => branch.origin === "review").length > maxAdded) {
+    return `The plan holds more branches from reviews than its preset allows (${maxAdded}).`;
   }
   const byId = new Map<string, ResearchBranch>();
   for (const branch of branches) {
@@ -68,14 +73,19 @@ export function validatePlan(plan: ResearchPlan): string | null {
   }
   const objectives = new Set(plan.objectives);
   for (const branch of branches) {
+    const handoffFrom = branch.handoffFrom ?? [];
     if (
       branch.objectives.length > MAX_PLAN_LIST_ITEMS ||
-      branch.dependsOn.length > branches.length
+      branch.dependsOn.length > branches.length ||
+      handoffFrom.length > branches.length
     ) {
       return `Branch "${branch.title}" lists too many objectives or dependencies.`;
     }
     if (branch.objectives.some((objective) => !objectives.has(objective))) {
       return `Branch "${branch.title}" refers to an unknown objective.`;
+    }
+    if (handoffFrom.some((id) => !branch.dependsOn.includes(id))) {
+      return `Branch "${branch.title}" receives results from a branch it does not wait for.`;
     }
     for (const dependency of branch.dependsOn) {
       const target = byId.get(dependency);
