@@ -149,13 +149,13 @@ describe("deep research decisions", () => {
         },
         { title: "Risks", task: "List risks" },
       ],
-      order: ["branch-3", 0, "branch-2", 1],
+      order: ["branch-3", 1, 0, "branch-2"],
     };
     const edited = applyPlanEdit(plan, edit);
     if (!edited.ok) throw new Error(edited.message);
     expect(edited.plan.branches.map((branch) => branch.branchId)).toEqual([
-      "branch-2",
       "branch-5",
+      "branch-2",
       "branch-3",
       "branch-4",
     ]);
@@ -177,7 +177,7 @@ describe("deep research decisions", () => {
       handoffFrom: ["branch-3"],
     });
     expect(edited.plan.branches.slice(0, 2).map((branch) => branch.dependsOn)).toEqual([[], []]);
-    expect(edited.plan.branches[0]).not.toHaveProperty("handoffFrom");
+    expect(edited.plan.branches[1]).not.toHaveProperty("handoffFrom");
     const stored = (plan: unknown) =>
       validateResearchSection({ schema: 1, active: pendingResearch(plan as never), history: [] });
     expect(stored(edited.plan)).toMatchObject({ value: { active: { plan: edited.plan } } });
