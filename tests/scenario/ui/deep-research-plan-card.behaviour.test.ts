@@ -1001,7 +1001,11 @@ describe("deep research plan card", () => {
         () => handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
         () => pointer("pointercancel", 10),
         () => editorButton(row, "Expand item 2").click(),
-        () => disposeChatTranscript(host),
+        () => {
+          rowAction(row, "Move up");
+          disposeChatTranscript(host);
+          expect(document.querySelector(".attest-research-editor__menu")).toBeNull();
+        },
       ]) {
         pointer("pointerdown", 54);
         pointer("pointermove", 10);
