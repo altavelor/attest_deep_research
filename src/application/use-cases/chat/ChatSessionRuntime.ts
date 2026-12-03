@@ -8,7 +8,7 @@ import type { ResearchMode } from "@core/research";
 import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { isAttestError, toUserMessage } from "@core/errors";
-import { boundDiagnosticText } from "@core/research/deepResearch";
+import { boundDiagnosticText, planModeOf } from "@core/research/deepResearch";
 import {
   answerMessageId,
   attachAnswerDetailsToLastAssistantMessage,
@@ -245,6 +245,8 @@ export class ChatSessionRuntime {
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
+              researchPlanModeOf: (researchId: string) =>
+                planModeOf(this.state.chatSettings.researchPlanMode, researchId),
               ...(request.research ? { research: request.research } : {}),
             }
           : {}),

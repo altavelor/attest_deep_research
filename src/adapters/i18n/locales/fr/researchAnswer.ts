@@ -25,6 +25,10 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "rapportée, non vérifiée de façon indépendante",
   partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
+  shortenedFindings:
+    "Les résultats des branches suivantes ont été raccourcis avant la synthèse : {branches}.",
+  shortenedStoredFindings:
+    "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
   turnPlanRegenerated: "Plan régénéré (génération {used} sur {max}).",
@@ -36,6 +40,7 @@ export const researchAnswer = researchAnswerMessages({
   turnFailed: "La recherche a échoué : {reason}",
   turnNeedsClarification: "La recherche a besoin de précisions : {count} question(s).",
   turnPlanReady: "Plan de recherche prêt à être examiné : {count} branches.",
+  turnPlanReview: "La recherche propose {count} modification(s) du plan à votre décision.",
   cancelledByUser: "Annulée par l'utilisateur.",
   interruptedPlanning: "Interrompue pendant la planification.",
   stoppedDrafting: "Arrêtée pendant la rédaction du plan.",
@@ -46,6 +51,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "éléments de preuve",
   dimensionBudget: "budget",
   dependsOnFailed: "Dépend de « {title} », qui n'a pas abouti.",
+  cancelledByReview: "Annulée par la révision du plan : {reason}",
   attemptAbandoned: "La tentative ne s'est pas arrêtée à temps et a été abandonnée.",
   attemptFailed: "La tentative a échoué : {reason}",
   attemptFailedPlain: "La tentative a échoué.",

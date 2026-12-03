@@ -1,8 +1,12 @@
 import type { ResearchSearchMode } from "@core/research";
 import {
+  DEFAULT_RESEARCH_PRESET,
   MAX_RESEARCH_QUESTION_CHARS,
   MAX_RESEARCH_TEXT_CHARS,
+  budgetLimits,
   deepResearchRejected,
+  presetLimits,
+  type ResearchBudgetState,
   type ResearchSourceScope,
   type ResearchState,
   type ResearchTurnInput,
@@ -96,6 +100,27 @@ export function preflightScope(
     "research-preflight",
     "Deep Research needs a readable source for this chat's search mode.",
   );
+}
+
+/**
+ * Refuses a replan whose new plan could not run on the stored budget: a closed budget, or more
+ * spent branch attempts than a generated plan, which holds no branch added by a review, allows.
+ */
+export function checkReplanBudget(budget: ResearchBudgetState | null): void {
+  if (!budget) return;
+  if (budget.closed) {
+    throw deepResearchRejected(
+      "research-generation-limit",
+      "The research budget is closed, so a new plan could not run; continue or cancel instead.",
+    );
+  }
+  const generated = budgetLimits({ limits: presetLimits(DEFAULT_RESEARCH_PRESET), branches: [] });
+  if (budget.consumed.branchAttempts > generated.attemptsTotal) {
+    throw deepResearchRejected(
+      "research-generation-limit",
+      "The research used more branch attempts than a new plan allows; continue or cancel instead.",
+    );
+  }
 }
 
 /** Rejects a start question, a plan instruction or a clarification reply over its stored bound, before any commit. */

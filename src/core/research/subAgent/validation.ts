@@ -1,3 +1,5 @@
+import type { ResearchMode } from "../researchMode";
+
 export type SubAgentInputValidation<T> =
   { ok: true; value: T } | { ok: false; code: string; message: string };
 
@@ -5,6 +7,7 @@ export type SubAgentTaskOrigin = "direct" | "map_sources";
 
 export const MAX_SUB_AGENT_TASK_CHARS = 2_000;
 const MAX_MAP_SOURCES_TASK_CHARS = 8_192;
+export const MAX_RESEARCH_BRANCH_TASK_CHARS = 16_384;
 
 export const MAX_SUB_AGENT_RESOURCES = 8;
 export const MAX_SUB_AGENT_RESOURCE_CHARS = 120;
@@ -14,18 +17,20 @@ export const MAX_SUB_AGENT_SEARCHES = 20;
 export const DEFAULT_SUB_AGENT_SEARCHES = 8;
 
 /**
- * Trims a sub-agent task and enforces its length limit. Only the trusted map_sources
- * origin, supplied by the host and never by the model, may use the larger compiled-task limit.
+ * Trims a sub-agent task and enforces its length limit. The larger limits open only for the
+ * map_sources origin and the deep-research caller mode, both supplied by the host and never by
+ * the model.
  */
 export function validateSubAgentTaskInput(
   value: unknown,
   origin: SubAgentTaskOrigin = "direct",
+  callerMode?: ResearchMode,
 ): SubAgentInputValidation<string> {
   const task = typeof value === "string" ? value.trim() : "";
   if (!task) {
     return { ok: false, code: "missing-task", message: "A task instruction is required." };
   }
-  const limit = origin === "map_sources" ? MAX_MAP_SOURCES_TASK_CHARS : MAX_SUB_AGENT_TASK_CHARS;
+  const limit = taskLimit(origin, callerMode);
   if (task.length > limit) {
     return {
       ok: false,
@@ -34,6 +39,12 @@ export function validateSubAgentTaskInput(
     };
   }
   return { ok: true, value: task };
+}
+
+/** Returns the task length limit of a run from its origin and the mode of its caller. */
+function taskLimit(origin: SubAgentTaskOrigin, callerMode: ResearchMode | undefined): number {
+  if (origin === "map_sources") return MAX_MAP_SOURCES_TASK_CHARS;
+  return callerMode === "deep-research" ? MAX_RESEARCH_BRANCH_TASK_CHARS : MAX_SUB_AGENT_TASK_CHARS;
 }
 
 /**

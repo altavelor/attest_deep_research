@@ -25,6 +25,10 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "berichtet, nicht unabhängig geprüft",
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
+  shortenedFindings:
+    "Die Ergebnisse folgender Zweige wurden vor der Zusammenfassung gekürzt: {branches}.",
+  shortenedStoredFindings:
+    "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",
   turnPlanUpdated: "Plan auf Revision {revision} aktualisiert.",
   turnPlanRegenerated: "Plan neu erstellt (Generierung {used} von {max}).",
@@ -37,6 +41,7 @@ export const researchAnswer = researchAnswerMessages({
   turnFailed: "Recherche fehlgeschlagen: {reason}",
   turnNeedsClarification: "Die Recherche braucht Klärung: {count} Frage(n).",
   turnPlanReady: "Rechercheplan zur Prüfung bereit: {count} Zweige.",
+  turnPlanReview: "Die Recherche schlägt {count} Planänderung(en) zu Ihrer Entscheidung vor.",
   cancelledByUser: "Vom Benutzer abgebrochen.",
   interruptedPlanning: "Während der Planung unterbrochen.",
   stoppedDrafting: "Beim Entwerfen des Plans gestoppt.",
@@ -47,6 +52,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "Belege",
   dimensionBudget: "Budget",
   dependsOnFailed: "Hängt von „{title}“ ab, das nicht abgeschlossen wurde.",
+  cancelledByReview: "Durch die Planprüfung abgebrochen: {reason}",
   attemptAbandoned: "Der Versuch stoppte nicht rechtzeitig und wurde aufgegeben.",
   attemptFailed: "Der Versuch ist fehlgeschlagen: {reason}",
   attemptFailedPlain: "Der Versuch ist fehlgeschlagen.",

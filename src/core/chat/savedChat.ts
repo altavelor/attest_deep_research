@@ -33,6 +33,7 @@ import {
 import {
   validateResearchSection,
   type DeepResearchSection,
+  type ResearchPlanMode,
   type ResearchSectionView,
 } from "@core/research/deepResearch";
 
@@ -46,6 +47,7 @@ export interface SavedChatSettings {
   contextMode?: ContextMode;
 
   researchMode?: ResearchMode;
+  researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
 }
 
 export interface SavedChat {

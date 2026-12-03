@@ -25,6 +25,10 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "informada, no comprobada de forma independiente",
   partialReport: "Informe parcial: faltan ramas obligatorias ({branches}).",
   removedCitations: "Se eliminaron {count} cita(s) sin fuente de los hallazgos.",
+  shortenedFindings:
+    "Los hallazgos de las siguientes ramas se acortaron antes del resumen: {branches}.",
+  shortenedStoredFindings:
+    "Los hallazgos de las siguientes ramas se acortaron al guardarlos: {branches}.",
   turnCancelled: "Investigación cancelada.",
   turnPlanUpdated: "Plan actualizado a la revisión {revision}.",
   turnPlanRegenerated: "Plan regenerado (generación {used} de {max}).",
@@ -37,6 +41,7 @@ export const researchAnswer = researchAnswerMessages({
   turnFailed: "La investigación falló: {reason}",
   turnNeedsClarification: "La investigación necesita aclaración: {count} pregunta(s).",
   turnPlanReady: "Plan de investigación listo para revisión: {count} ramas.",
+  turnPlanReview: "La investigación propone {count} cambio(s) del plan para que usted decida.",
   cancelledByUser: "Cancelada por el usuario.",
   interruptedPlanning: "Interrumpida durante la planificación.",
   stoppedDrafting: "Detenida mientras se redactaba el plan.",
@@ -47,6 +52,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionEvidenceItems: "elementos de evidencia",
   dimensionBudget: "presupuesto",
   dependsOnFailed: "Depende de «{title}», que no se completó.",
+  cancelledByReview: "Cancelada por la revisión del plan: {reason}",
   attemptAbandoned: "El intento no se detuvo a tiempo y se abandonó.",
   attemptFailed: "El intento falló: {reason}",
   attemptFailedPlain: "El intento falló.",

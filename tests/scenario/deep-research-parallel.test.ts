@@ -17,7 +17,11 @@ import {
 import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
-import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
+import {
+  splitBranchTask,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -64,14 +68,22 @@ function researchRun(
 }
 
 describe("deep research branches as child sessions", () => {
-  it("runs two branches in one child session each and cites their imported evidence", async () => {
+  it("runs two branches in one child session each and cites and quotes their imported evidence", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const state = gatheringResearch(
-      researchPlan([researchBranch(1), researchBranch(2)], "balanced"),
+      researchPlan(
+        [researchBranch(1), researchBranch(2, { task: "token:x;".repeat(500) })],
+        "balanced",
+      ),
     );
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
-    const run = researchRun(request, state, new BranchModelRounds());
+    const rounds = new BranchModelRounds();
+    rounds.closing = (task, id) =>
+      task.includes("aspect 1")
+        ? `\n\nKEY CLAIMS\n- The moon matters [${id}] || "The moon causes tides."`
+        : "";
+    const run = researchRun(request, state, rounds);
     await run.events;
     const final = run.port.commits.at(-1)!;
     expect(final.phase).toBe("completed");
@@ -86,7 +98,93 @@ describe("deep research branches as child sessions", () => {
     const tokens = settled.flatMap((entry) => entry.finding!.citationTokens);
     expect(tokens).toHaveLength(2);
     expect(request.resolveEvidence!(tokens)).toHaveLength(1);
+    expect(tokens[0]).toMatch(/:revision-\d+$/u);
+    expect(settled.map((entry) => entry.finding!.claims)).toEqual([
+      [
+        {
+          text: "The moon matters",
+          citationTokens: [tokens[0]],
+          quote: "The moon causes tides.",
+          quoteTokens: [tokens[0]],
+        },
+      ],
+      undefined,
+    ]);
     expect(final.report!.markdown).toContain(`Fact [${tokens[0]}].`);
+  });
+
+  it("hands a dependant the claims of its predecessor and cites their source from its marker", async () => {
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(
+      researchPlan(
+        [
+          researchBranch(1),
+          researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
+        ],
+        "balanced",
+      ),
+    );
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.closing = (task, id) =>
+      task.includes("aspect 2")
+        ? ` Compare [${id}][{{prior 1}}].\n\nKEY CLAIMS\n- The moon leads [{{prior 1}}] || "The moon causes tides."`
+        : `\n\nKEY CLAIMS\n- The moon matters [${id}] || "The moon causes tides."`;
+    const sources: FakeRetriever = new FakeRetriever(() => {
+      const second = sources.requests.at(-1)!.query.includes("aspect 2");
+      return {
+        chunks: [
+          second
+            ? retrieved("chunk-sun-2", markdownSource("Notes/sun.md"), "The sun adds a force.")
+            : retrieved(
+                "chunk-tides-1",
+                markdownSource("Notes/tides.md"),
+                "The moon causes tides.",
+              ),
+        ],
+        citations: [],
+        usedFallback: false,
+      };
+    });
+
+    const run = researchRun(request, state, rounds, undefined, { retriever: sources });
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    const [first, second] = run.port.commits.find(
+      (entry) => entry.phase === "synthesizing",
+    )!.executions;
+    const upstream = first!.finding!.citationTokens[0]!;
+    const own = second!.finding!.citationTokens[0]!;
+    expect(rounds.tasks[1]).toContain(
+      "\n> The moon matters {{prior 1}} || The moon causes tides.\n</earlier>\n\n",
+    );
+    expect(rounds.tasks[1]).not.toContain(upstream);
+    const received = rounds.tasks[1]!;
+    expect(splitBranchTask(received, received).map(({ kind, title }) => title ?? kind)).toEqual([
+      "task",
+      "objectives",
+      "expected-output",
+      "handoff-rules",
+      "Branch 1",
+      "claims-format",
+      "source-reading",
+      "language",
+    ]);
+    expect(own).not.toBe(upstream);
+    expect(second!.finding!.citationTokens).toEqual([own, upstream]);
+    expect(second!.finding!.text).toContain(`Compare [${own}] [${upstream}].`);
+    expect(second!.finding!.claims).toEqual([
+      {
+        text: "The moon leads",
+        citationTokens: [upstream],
+        quote: "The moon causes tides.",
+        quoteTokens: [upstream],
+      },
+    ]);
+    expect(final.report!.markdown).toContain(`Fact [${upstream}].`);
+    expect(final.report!.stats!.removedCitations).toBe(0);
   });
 
   it("sends the follow-up of a continued research to the branch session of the earlier turn", async () => {

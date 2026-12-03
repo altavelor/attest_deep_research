@@ -12,8 +12,15 @@ import {
 } from "@apps/obsidian/ui/chat/AttestChatView";
 import { createTranslator } from "@adapters/i18n";
 import type { SubAgentInspectionDetail } from "@application/contracts/subAgentInspection";
+import {
+  BRANCH_CLAIMS_INSTRUCTION,
+  branchTaskText,
+  composeHandoff,
+} from "@core/research/deepResearch";
+import { redactSensitiveText } from "@shared";
 import { eventually, settle } from "../../support/async";
 import { createTestSessionManager } from "../../support/chatSessions";
+import { researchBranch, researchPlan } from "../../support/deepResearch";
 import {
   advanceTime,
   installObsidianDomHelpers,
@@ -120,6 +127,48 @@ function sectionHeaders(): HTMLButtonElement[] {
   ];
 }
 
+const CITATION_SECTION = "## Citations\nCite <b>every</b> source.";
+
+/** Composes the task of a branch that received from the sources, with markup in a title and a claim. */
+function receivingTask(sources = ["branch-1", "branch-2"], opening = ""): string {
+  const plan = researchPlan([
+    researchBranch(1, { title: "Prices <img src=y>" }),
+    researchBranch(2, { title: "Sizes" }),
+    researchBranch(3, { dependsOn: sources, handoffFrom: sources }),
+  ]);
+  const claim = { text: "<img src=z> costs ten", citationTokens: [], quote: null };
+  const handoff = composeHandoff(
+    plan,
+    "branch-3",
+    sources.map((branchId) => ({
+      workId: `${branchId}-gather-1`,
+      branchId,
+      state: "completed" as const,
+      path: "sub-agent" as const,
+      attempts: 1,
+      terminalReason: null,
+      finding: { text: "F", citationTokens: [], partial: false, claims: [claim] },
+    })),
+    redactSensitiveText,
+  )!;
+  const task = `${opening}<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
+  return branchTaskText([task, handoff.text, BRANCH_CLAIMS_INSTRUCTION].join("\n\n"), "en");
+}
+
+/** Returns a detail whose first run captured a prompt holding only the given task. */
+function firstRunTask(detail: SubAgentInspectionDetail, task: string): SubAgentInspectionDetail {
+  const prompt = {
+    runId: "run-1",
+    capturedAt: AT,
+    state: "captured" as const,
+    messages: [{ role: "user" as const, content: task }],
+    redacted: false,
+    truncated: false,
+  };
+  const runs = [{ ...detail.runs[0]!, command: task }];
+  return { ...detail, runs, selectedRunId: "run-1", initialPrompts: [prompt] };
+}
+
 function runningDetail(): SubAgentInspectionDetail {
   const card = sessionCard("s1", {
     status: "running",
@@ -133,7 +182,11 @@ function runningDetail(): SubAgentInspectionDetail {
       runSummary("run-1", "s1", {
         model: { profileId: "p", providerId: "x", modelId: "old", label: "Old Model" },
       }),
-      runSummary("run-2", "s1", { status: "running", model: card.model! }),
+      runSummary("run-2", "s1", {
+        status: "running",
+        model: card.model!,
+        command: receivingTask(),
+      }),
     ],
     selectedRunId: "run-2",
     initialPrompts: [
@@ -150,8 +203,12 @@ function runningDetail(): SubAgentInspectionDetail {
         capturedAt: AT,
         state: "captured",
         messages: [
-          { role: "system", content: "You are a sub-agent. key: [redacted]" },
-          { role: "user", content: `<img src=x onerror=alert(1)>${"long ".repeat(500)}` },
+          {
+            role: "system",
+            content: `You are a researcher. key: [redacted]\n\n${CITATION_SECTION}`,
+          },
+          { role: "system", content: "A note without headings." },
+          { role: "user", content: receivingTask() },
         ],
         redacted: true,
         truncated: true,
@@ -339,6 +396,8 @@ describe("sub-agent sessions button and modal", () => {
   it("S3 opens details in the same modal, keeps sections and run choice, and returns to the list", async () => {
     const harness = createHarness();
     const detail = runningDetail();
+    const single = sessionCard("s2", { usageIncomplete: true });
+    const second = { ...detail, card: single };
     const saved = await harness.repository.saveChat({
       messages: [{ id: "m-user", role: "user", content: "Compare dates", createdAt: AT }],
       lastAnswer: null,
@@ -359,10 +418,9 @@ describe("sub-agent sessions button and modal", () => {
       timelineSequence: 5,
     });
     harness.state.prepare = (port) => {
-      const single = sessionCard("s2", { usageIncomplete: true });
       port.current = inspectionSnapshot([detail.card, single, sessionCard("s3")]);
       port.details.set("s1", detail);
-      port.details.set("s2", { ...detail, card: single, runs: [detail.runs[0]] });
+      port.details.set("s2", firstRunTask(second, receivingTask(["branch-1"])));
     };
     const view = await openView(harness);
     view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__icon-button")[0].click();
@@ -393,24 +451,54 @@ describe("sub-agent sessions button and modal", () => {
       ".attest-sub-agents__run-select",
     )!;
     expect(select.value).toBe("run-2");
+    expect(sectionHeaders()[0].textContent).toContain(
+      "Run 2 · 3 messages · source branches: 2 · redacted",
+    );
     sectionHeaders()[0].click();
     const prompt = () => document.body.querySelector(".attest-sub-agents__section-body")!;
     expect(
       [...prompt().querySelectorAll(".attest-sub-agents__prompt-role")].map((el) => el.textContent),
-    ).toEqual(["System", "User"]);
-    expect(prompt().querySelector("img")).toBeNull();
+    ).toEqual(["System", "System", "User"]);
+    const parts = () => [
+      ...prompt().querySelectorAll<HTMLDetailsElement>(".attest-sub-agents__prompt-part"),
+    ];
+    expect(parts().map((part) => [part.querySelector("span")!.textContent, part.open])).toEqual([
+      ["Rules", false],
+      ["Citations", false],
+      ["Task", true],
+      ["Handoff rules", false],
+      ["Received from “Prices <img src=y>”", true],
+      ["Received from “Sizes”", true],
+      ["Claims format", false],
+      ["Source reading", false],
+      ["Language", false],
+    ]);
+    expect(parts()[1].querySelector("summary")!.textContent).toBe(
+      `Citations ${CITATION_SECTION.length} characters`,
+    );
+    expect(parts()[1].querySelector("pre")!.textContent).toBe(CITATION_SECTION);
+    expect(parts()[4].querySelector("pre")!.textContent).toContain("> &lt;img src=z> costs ten");
+    const unsplit = prompt().querySelectorAll(".attest-sub-agents__prompt-message")[1];
+    expect([...unsplit.children].map((el) => el.tagName)).toEqual(["DIV", "PRE"]);
+    expect(prompt().querySelector("img, b")).toBeNull();
     expect(prompt().textContent).toContain("Truncated — the rest was not stored");
     const port = harness.ports.at(-1)!;
     const promptList = prompt().querySelector<HTMLElement>(".attest-sub-agents__prompt")!;
     promptList.scrollTop = 40;
+    const opened = parts()[0];
+    opened.open = true;
     select.focus();
     port.emit(inspectionSnapshot([{ ...detail.card, elapsedMs: 80_000 }], { revision: 2 }));
     await settle();
     expect(prompt().querySelector(".attest-sub-agents__prompt")).toBe(promptList);
     expect(promptList.scrollTop).toBe(40);
+    expect([parts()[0] === opened, opened.open]).toEqual([true, true]);
     expect(document.activeElement).toBe(select);
-    select.value = "run-1";
-    select.dispatchEvent(new Event("change"));
+    for (const runId of ["run-1", "run-2", "run-1"]) {
+      select.value = runId;
+      select.dispatchEvent(new Event("change"));
+      if (runId === "run-2") expect(parts()[0].open).toBe(false);
+    }
     expect(prompt().textContent).toBe("The initial prompt was removed to keep the chat small.");
 
     port.emit(
@@ -459,6 +547,33 @@ describe("sub-agent sessions button and modal", () => {
     expect(document.body.querySelector(".attest-sub-agents__metrics")?.textContent).toContain(
       "Partial",
     );
+    expect(sectionHeaders()[0].textContent).toContain("source branches: 1");
+    port.emit(inspectionSnapshot([detail.card, single, sessionCard("s3")], { revision: 5 }), [
+      firstRunTask(second, "Summarise the tides"),
+    ]);
+    await settle();
+    expect(sectionHeaders()[0].textContent).toContain("Run 1 · 1 messages");
+    expect(sectionHeaders()[0].textContent).not.toContain("source branches");
+    const headed = receivingTask(["branch-1"], "Compare.\n\nPrevious result:\n");
+    const later = {
+      ...firstRunTask(second, headed).initialPrompts[0]!,
+      runId: "run-2",
+      messages: [{ role: "user" as const, content: `${headed}\n\nPrevious result:\nThe moon` }],
+    };
+    port.emit(inspectionSnapshot([detail.card, single, sessionCard("s3")], { revision: 6 }), [
+      {
+        ...second,
+        runs: detail.runs.map((run) => ({ ...run, command: headed })),
+        initialPrompts: [detail.initialPrompts[0]!, later],
+      },
+    ]);
+    await settle();
+    const choice = document.body.querySelector<HTMLSelectElement>(
+      ".attest-sub-agents__run-select",
+    )!;
+    choice.value = "run-2";
+    choice.dispatchEvent(new Event("change"));
+    expect(sectionHeaders()[0].textContent).toContain("Run 2 · 1 messages · source branches: 1");
     clickByText("Back to agents");
     expect(list.scrollTop).toBe(30);
     cards()[2].click();

@@ -1,17 +1,17 @@
 import { DEEP_RESEARCH_SCHEMA, MAX_PLAN_GENERATIONS, MAX_RESEARCH_TEXT_CHARS } from "./limits";
 import { boundedReason } from "./rejection";
 import { applyPlanEdit, parsePlanEdit } from "./planEdit";
+import { initialPlanReview } from "./planReview";
 import { initialExecutions } from "./schedule";
-import type { PlanDecisionPayload, ResearchDecision, ResearchPlan, ResearchState } from "./types";
+import type {
+  PlanDecisionPayload,
+  ResearchDecision,
+  ResearchPlan,
+  ResearchState,
+  ResearchTransition,
+} from "./types";
 
-export type ResearchRuleCode =
-  | "research-stale-decision"
-  | "research-invalid-decision"
-  | "research-generation-limit"
-  | "research-invalid-plan";
-
-export type ResearchTransition =
-  { ok: true; state: ResearchState } | { ok: false; code: ResearchRuleCode; message: string };
+export type { ResearchRuleCode, ResearchTransition } from "./types";
 
 export interface DecisionContext {
   now: string;
@@ -128,6 +128,7 @@ export function applyDecision(
         pending: null,
         plan: { ...plan, approvedAt: context.now },
         executions: initialExecutions(plan),
+        review: initialPlanReview(),
         updatedAt: context.now,
       },
     };

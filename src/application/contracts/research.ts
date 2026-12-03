@@ -36,6 +36,7 @@ import type { ResearchStatePort } from "@application/ports/researchState";
 import type {
   ResearchActivity,
   ResearchArtifactReference,
+  ResearchPlanMode,
   ResearchTurnInput,
 } from "@core/research/deepResearch";
 
@@ -144,6 +145,7 @@ export interface ResearchRequest {
   pageCaches?: ChatPageCaches;
   research?: ResearchTurnInput;
   researchState?: ResearchStatePort;
+  researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
 }
 
 export type ResearchStreamEvent =

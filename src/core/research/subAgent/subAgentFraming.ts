@@ -3,8 +3,11 @@ export interface SubAgentFramingOptions {
   resources?: readonly string[];
 }
 
+export const SUB_AGENT_FRAMING_OPENING =
+  "You are an autonomous sub-agent delegated a specific task by an orchestrating agent";
+
 const BASE_FRAMING =
-  "You are an autonomous sub-agent delegated a specific task by an orchestrating agent — " +
+  `${SUB_AGENT_FRAMING_OPENING} — ` +
   "there is no further user turn to come back to. Work the task end to end using the tools " +
   "above, then produce one complete final answer (no tool calls) using the citation format " +
   "already described. If something could not be established, say so explicitly.";

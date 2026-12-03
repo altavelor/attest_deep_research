@@ -1,8 +1,15 @@
 export * from "./subAgentDirective";
 export * from "./subAgentFraming";
+export {
+  EARLIER_RUN_HEADINGS,
+  splitSystemPrompt,
+  type PromptPart,
+  type PromptPartKind,
+} from "./promptParts";
 export * from "./subAgentTelemetrySummary";
 export {
   DEFAULT_SUB_AGENT_SEARCHES,
+  MAX_RESEARCH_BRANCH_TASK_CHARS,
   MAX_SUB_AGENT_RESOURCE_CHARS,
   MAX_SUB_AGENT_RESOURCES,
   MAX_SUB_AGENT_SEARCHES,

@@ -1,3 +1,4 @@
+import { branchBriefText } from "./branchBrief";
 import { label, type ResearchLabels } from "./reportLabels";
 import type {
   BranchExecution,
@@ -8,13 +9,13 @@ import type {
   ResearchWork,
 } from "./types";
 
-const SETTLED_STATES: readonly BranchExecution["state"][] = [
+export const SETTLED_STATES: readonly BranchExecution["state"][] = [
   "completed",
   "failed",
   "skipped",
   "blocked",
 ];
-const BLOCKING_STATES: readonly BranchExecution["state"][] = ["failed", "skipped", "blocked"];
+const UNCOMPLETED_STATES: readonly BranchExecution["state"][] = ["failed", "skipped", "blocked"];
 
 /** Builds the pending gather executions of cycle one: one per enabled branch, in plan order. */
 export function initialExecutions(plan: ResearchPlan): BranchExecution[] {
@@ -31,7 +32,7 @@ export function initialExecutions(plan: ResearchPlan): BranchExecution[] {
     }));
 }
 
-/** Returns the work of every execution that has not settled yet, with the branch task. */
+/** Returns the work of every execution that has not settled yet, with the branch brief as its task. */
 export function openWorks(state: ResearchState): ResearchWork[] {
   const branches = new Map(state.plan?.branches.map((branch) => [branch.branchId, branch]) ?? []);
   return state.executions
@@ -45,7 +46,7 @@ export function openWorks(state: ResearchState): ResearchWork[] {
               branchId: execution.branchId,
               cycle: 1,
               kind: "gather" as const,
-              task: branch.task,
+              task: branchBriefText(branch),
             },
           ]
         : [];
@@ -60,8 +61,9 @@ export function resumeExecutions(executions: readonly BranchExecution[]): Branch
 }
 
 /**
- * Blocks every pending execution whose branch depends on a failed, skipped or blocked branch,
- * repeating until no more dependants change. A completed dependency never blocks.
+ * Blocks every pending execution whose branch depends on a failed, skipped or blocked required
+ * branch, or on a branch without an execution, repeating until no more dependants change. A
+ * completed or optional dependency never blocks.
  */
 export function blockDependants(
   executions: readonly BranchExecution[],
@@ -74,9 +76,12 @@ export function blockDependants(
     let changed = false;
     current = current.map((execution) => {
       if (execution.state !== "pending") return execution;
-      const blocker = branchOf(plan, execution.branchId)?.dependsOn.find((id) =>
-        BLOCKING_STATES.includes(stateOf.get(id) ?? "blocked"),
-      );
+      const blocker = branchOf(plan, execution.branchId)?.dependsOn.find((id) => {
+        const state = stateOf.get(id);
+        return (
+          state === undefined || (UNCOMPLETED_STATES.includes(state) && !isGap(plan, id, state))
+        );
+      });
       if (blocker === undefined) return execution;
       changed = true;
       const title = branchOf(plan, blocker)?.title ?? blocker;
@@ -91,8 +96,8 @@ export function blockDependants(
 }
 
 /**
- * Picks the next ready pending execution: every dependency completed, required branches before
- * optional ones and plan order within a priority.
+ * Picks the next ready pending execution: every dependency completed or an optional one that did
+ * not complete, required branches before optional ones and plan order within a priority.
  */
 export function nextReadyExecution(
   executions: readonly BranchExecution[],
@@ -109,10 +114,41 @@ export function nextReadyExecution(
     .filter(
       (entry): entry is { branch: ResearchBranch; execution: BranchExecution } =>
         entry.execution !== undefined &&
-        entry.branch.dependsOn.every((id) => stateOf.get(id) === "completed"),
+        entry.branch.dependsOn.every((id) => {
+          const state = stateOf.get(id);
+          return state === "completed" || isGap(plan, id, state);
+        }),
     );
   const required = ready.find((entry) => entry.branch.priority === "required");
   return (required ?? ready[0])?.execution ?? null;
+}
+
+/**
+ * Returns the titles of the optional branches a branch waits for that ended failed, skipped or
+ * blocked, in the order of its dependencies.
+ */
+export function dependencyGapTitles(
+  plan: ResearchPlan,
+  branchId: string,
+  executions: readonly BranchExecution[],
+): string[] {
+  const stateOf = branchStates(executions);
+  return (branchOf(plan, branchId)?.dependsOn ?? [])
+    .filter((id) => isGap(plan, id, stateOf.get(id)))
+    .map((id) => branchOf(plan, id)!.title);
+}
+
+/** Tells whether a dependency is optional and ended without completing, so its dependant goes on. */
+function isGap(
+  plan: ResearchPlan,
+  branchId: string,
+  state: BranchExecution["state"] | undefined,
+): boolean {
+  return (
+    state !== undefined &&
+    UNCOMPLETED_STATES.includes(state) &&
+    branchOf(plan, branchId)?.priority === "optional"
+  );
 }
 
 function branchStates(

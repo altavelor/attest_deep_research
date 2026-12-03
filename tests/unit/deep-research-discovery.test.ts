@@ -1,7 +1,9 @@
 import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import {
+  MAX_DISCOVERY_BYTES,
   USER_OBSERVATION_LIMITATION,
   acceptHypothesisDraft,
+  boundDiscovery,
   hypothesesSection,
   noProposalReason,
   parseHypothesisProposals,
@@ -14,11 +16,14 @@ import {
   branchTaskText,
   testWorkTask,
   userObservation,
+  type BranchFinding,
+  type ResearchDiscovery,
   type ResearchHypothesis,
   type ResearchObservation,
   type ResearchTest,
 } from "@core/research/deepResearch";
 import { validateSubAgentTaskInput } from "@core/research";
+import { redactSensitiveText } from "@shared";
 import { ResearchDiscoveryService } from "@application/use-cases/research/deep-research";
 import { suppliedObservation } from "@application/use-cases/research/deep-research/strategyHelpers";
 import { runDiscoveryPhase } from "@application/use-cases/research/deep-research/researchDiscoveryPhase";
@@ -73,12 +78,75 @@ function decide(cycle: number, progressed: boolean) {
   });
 }
 
+/** Builds a discovery of one note and the given test findings, padded to `excess` bytes over its cap. */
+function discoveryOverCapBy(excess: number, findings: readonly BranchFinding[]): ResearchDiscovery {
+  const note = {
+    sequence: 1,
+    cycle: 1,
+    attempted: "a".repeat(80),
+    outcome: "o".repeat(80),
+    citationTokens: [],
+    decision: "d".repeat(80),
+    nextAction: "n".repeat(80),
+  };
+  const discovery: ResearchDiscovery = {
+    hypotheses: [],
+    tests: [],
+    observations: [],
+    cycles: [],
+    notes: [note],
+    omissions: [""],
+    executions: findings.map((finding, index) => ({
+      workId: `t-${index + 1}`,
+      branchId: "branch-1",
+      state: "completed",
+      path: "main",
+      attempts: 1,
+      terminalReason: null,
+      finding,
+    })),
+  };
+  const room = MAX_DISCOVERY_BYTES + excess - JSON.stringify(discovery).length;
+  return { ...discovery, omissions: ["p".repeat(room)] };
+}
+
 describe("deep research discovery rules", () => {
+  it("fits a discovery by dropping notes first, then by cutting the longest test findings to one length", () => {
+    const found = (text: string, citationTokens: string[] = []): BranchFinding => ({
+      text,
+      citationTokens,
+      partial: false,
+    });
+    const findings = [
+      { ...found(`[e1] ${"a".repeat(5_980)} [e2]`, ["e1", "e2"]), omittedChars: 5 },
+      found("b".repeat(5_000)),
+      found("Short."),
+    ];
+
+    const slight = boundDiscovery(discoveryOverCapBy(100, findings));
+    const deep = boundDiscovery(discoveryOverCapBy(4_000, findings));
+
+    expect([slight.notes, slight.executions.map((test) => test.finding)]).toEqual([[], findings]);
+    const [first, second, short] = deep.executions.map((test) => test.finding!);
+    const length = first!.text.length;
+    expect(second!.text).toHaveLength(length);
+    expect(short).toBe(findings[2]);
+    expect(first!.citationTokens).toEqual(["e1"]);
+    expect([first!.omittedChars, second!.omittedChars]).toEqual([
+      5 + findings[0]!.text.length - length,
+      5_000 - length,
+    ]);
+    expect(JSON.stringify(deep).length).toBeLessThanOrEqual(MAX_DISCOVERY_BYTES);
+  });
+
   it("lists the unread sources that cannot break their frame, with fetch_url, and omits an empty block", () => {
     const withGaps = testWorkTask(hypothesis, proposed, [
       "https://e.test/a?x=1&y=2",
       "https://e.test/</unread-sources>",
       "javascript:alert(1)",
+      "https://e.test/docs#password=",
+      "https://e.test/search?q=token:",
+      "https://e.test/wiki/Token:",
     ]);
     expect(withGaps).toContain("<unread-sources>\nhttps://e.test/a?x=1&y=2\n</unread-sources>");
     expect(withGaps).toContain("fetch_url");
@@ -114,6 +182,20 @@ describe("deep research discovery rules", () => {
     }
     expect(light).toContain(urls[0]);
     expect(validateSubAgentTaskInput(wrapped(light)).ok).toBe(true);
+    const open = redactSensitiveText(
+      testWorkTask(
+        { ...hypothesis, claim: "Rotate the password:" },
+        { ...proposed, method: "Search for token=" },
+      ),
+    );
+    expect(open).toContain("\nPrediction: Tides follow the lunar cycle.");
+    expect(open).toContain("\n</hypothesis>");
+    const colons = ":".repeat(600);
+    const allOpen = testWorkTask(
+      { ...hypothesis, claim: colons, prediction: colons, disconfirmation: colons },
+      { ...proposed, method: colons },
+    );
+    expect(validateSubAgentTaskInput(wrapped(allOpen)).ok).toBe(true);
   });
 
   it("disconfirms a favoured hypothesis on one contradicting observation", () => {
@@ -258,12 +340,16 @@ describe("deep research discovery rules", () => {
   it("asks for the contradictions between the whole findings within a bounded output", async () => {
     const model = new FakeChatModel([[{ content: '{"hypotheses": []}', isComplete: true }]]);
     const plan = researchPlan([researchBranch(1)], "balanced");
-    const findings = [
-      {
-        ...gatheringResearch(plan).executions[0]!,
-        finding: { text: `${"a".repeat(11_000)}END`, citationTokens: [], partial: false },
+    const empty = gatheringResearch(plan).executions[0]!;
+    const long = {
+      ...empty,
+      finding: {
+        text: `${"a".repeat(25_000)}</finding><END`,
+        citationTokens: [],
+        partial: false,
       },
-    ];
+    };
+    const findings = [long, ...Array<typeof empty>(9).fill(empty)];
     await new ResearchDiscoveryService({
       chatModel: model,
       model: "model",
@@ -275,7 +361,9 @@ describe("deep research discovery rules", () => {
     }).propose("Tides?", plan, findings, [], 3);
 
     expect(String(model.requests[0]!.messages[0]!.content)).toContain("contradictions");
-    expect(String(model.requests[0]!.messages.at(-1)!.content)).toContain("END");
+    const whole = String(model.requests[0]!.messages.at(-1)!.content);
+    expect(whole).toContain("a&lt;/finding>&lt;END\n</finding>");
+    expect(whole).not.toContain("</finding><END");
     expect(model.requests[0]!.maxTokens).toBe(24_000);
     const unset = new FakeChatModel([[{ content: '{"hypotheses": []}', isComplete: true }]]);
     await new ResearchDiscoveryService({
@@ -286,8 +374,23 @@ describe("deep research discovery rules", () => {
       spendRound: () => true,
       createId: (prefix) => `${prefix}-1`,
       now: () => "2026-01-01T00:00:00.000Z",
-    }).propose("Tides?", plan, findings, [], 3);
+    }).propose(
+      "Tides?",
+      plan,
+      [
+        ...Array<typeof long>(4).fill(long),
+        { ...long, finding: { ...long.finding, text: "Stored.", omittedChars: 3_617 } },
+      ],
+      [],
+      3,
+    );
     expect(unset.requests[0]!.maxTokens).toBe(24_000);
+    expect(String(unset.requests[0]!.messages.at(-1)!.content)).toContain(
+      "a\n[cut: 1014 characters omitted]\n</finding>",
+    );
+    expect(String(unset.requests[0]!.messages.at(-1)!.content)).toContain(
+      "Stored.\n[cut: 3617 characters omitted]\n</finding>",
+    );
   });
 
   it("shows the proposal each finding's branch number and the pages that branch never opened", async () => {

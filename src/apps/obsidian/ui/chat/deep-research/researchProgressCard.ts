@@ -2,13 +2,13 @@ import type { ResearchPlan, ResearchState } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
 import { cancelAction, renderActions, type CardAction } from "./researchCardActions";
 import { renderBranchProgress } from "./researchBranchProgress";
+import { renderPlanReview } from "./researchPlanReviewCard";
 import { renderStageProgress } from "./researchStageProgress";
 
 /**
  * Renders the progress of an approved research: the branch progress block while the gather wave
- * runs, then the stages that follow it. A research that executes while no turn runs is paused
- * and offers Continue and Cancel; an old plan waiting on a stale-plan decision offers its three
- * choices.
+ * runs, then the stages that follow it. While no turn runs, a pending plan review offers its
+ * proposal, an old plan its three stale-plan choices, and any other research Continue and Cancel.
  */
 export function renderProgress(
   cardEl: HTMLElement,
@@ -20,6 +20,10 @@ export function renderProgress(
   if (state.phase === "gathering") renderBranchProgress(cardEl, state, plan, context);
   else renderStageProgress(cardEl, state, plan, context);
   if (context.running || state.pending?.kind === "observation") return;
+  if (state.pending?.kind === "plan-review") {
+    renderPlanReview(cardEl, state, context);
+    return;
+  }
   if (state.pending?.kind === "stale-plan") {
     renderStaleChoices(cardEl, state, context);
     return;

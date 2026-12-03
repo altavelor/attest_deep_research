@@ -295,6 +295,30 @@ describe("chat session runtime research mode", () => {
   });
 });
 
+describe("chat session runtime research plan mode", () => {
+  it("passes a research run a reader of the plan mode that follows the current chat settings", async () => {
+    const harness = createHarness(
+      async function* events() {
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { researchMode: "deep-research" } },
+    );
+    await harness.start();
+    await settle();
+    const read = harness.requests[0]!.researchPlanModeOf!;
+    expect(read("research-1")).toBe("strict");
+
+    harness.manager.update(harness.state.sessionId, {
+      chatSettings: {
+        ...harness.state.chatSettings,
+        researchPlanMode: { researchId: "research-1", mode: "propose" },
+      },
+    });
+
+    expect([read("research-1"), read("research-2")]).toEqual(["propose", "strict"]);
+  });
+});
+
 describe("chat session runtime delegation", () => {
   it("hands a Thinking run the delegator and a grant with the active file of its request", async () => {
     const children = fakeChildHosts();

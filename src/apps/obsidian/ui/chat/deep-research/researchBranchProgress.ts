@@ -118,6 +118,12 @@ function renderRow(
     },
   });
   setIcon(toggle, expanded ? "chevron-up" : "chevron-down");
+  if (row.addedByReview) {
+    itemEl.createDiv({
+      cls: "attest-research-progress__origin",
+      text: t("chat.deepResearch.review.added"),
+    });
+  }
   const reason = row.status === "done" ? null : row.execution?.terminalReason;
   if (reason) itemEl.createDiv({ cls: "attest-research-progress__reason", text: reason });
   const bodyEl = itemEl.createDiv({ cls: "attest-research-progress__body" });

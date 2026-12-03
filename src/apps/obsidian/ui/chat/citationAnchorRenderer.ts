@@ -1,6 +1,7 @@
 import { ChatCitationRef } from "./citations/CitationPopover";
 import { countAnchors, splitCitationText } from "./citations/citationTextParts";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
+import { isVerbatim } from "./verbatimRegion";
 
 export function renderInlineCitationAnchors(
   containerEl: HTMLElement,
@@ -49,7 +50,8 @@ function replaceCitationTextNodes(
   const textNodes: Text[] = [];
   let replacementCount = 0;
   while (walker.nextNode()) {
-    if (walker.currentNode.nodeType === 3) textNodes.push(walker.currentNode as Text);
+    const node = walker.currentNode;
+    if (node.nodeType === 3 && !isVerbatim(node.parentElement!)) textNodes.push(node as Text);
   }
 
   for (const textNode of textNodes) {
@@ -80,8 +82,8 @@ function appendFallbackCitationAnchors(
   createAnchor: (parent: Node, ref: ChatCitationRef) => HTMLElement,
 ): void {
   const ownerDocument = containerEl.ownerDocument;
-  const targets = Array.from(containerEl.querySelectorAll<HTMLElement>("p, li")).filter((element) =>
-    Boolean(element.textContent?.trim()),
+  const targets = Array.from(containerEl.querySelectorAll<HTMLElement>("p, li")).filter(
+    (element) => !isVerbatim(element) && Boolean(element.textContent?.trim()),
   );
   const fallbackTarget = targets.at(-1) ?? containerEl;
   for (const ref of refs) {

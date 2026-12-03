@@ -5,6 +5,8 @@ import {
   MAX_OBSERVATION_TOKENS,
   discoveryText,
   escapePromptText,
+  findingCharShare,
+  findingPromptText,
   parseHypothesisProposals,
   parseObservationVerdict,
   parseReportVerdict,
@@ -65,7 +67,6 @@ const REPORT_PROMPT = [
   RESEARCH_LANGUAGE_RULE,
 ].join("\n");
 const MAX_PASSAGE_CHARS = 3000;
-const MAX_FINDING_CHARS = 12_000;
 export const MAX_DISCOVERY_OUTPUT_TOKENS = 24_000;
 const MAX_TOKEN_CHARS = 200;
 
@@ -94,22 +95,22 @@ export class ResearchDiscoveryService {
       (entry) =>
         `<hypothesis id="${entry.hypothesisId}" status="${entry.status}">${escapePromptText(entry.claim)}</hypothesis>`,
     );
-    const shown = findings
-      .filter((execution) => execution.finding)
-      .map((execution) => {
-        const number = enabled.findIndex((branch) => branch.branchId === execution.branchId) + 1;
-        const unread = (execution.finding!.unreadSources ?? []).filter((url) => /^\S+$/u.test(url));
-        return [
-          `<finding${number > 0 ? ` branch="${number}"` : ""}>`,
-          escapePromptText(execution.finding!.text.slice(0, MAX_FINDING_CHARS)),
-          "</finding>",
-          ...(unread.length > 0
-            ? [
-                `<unread-sources>\n${unread.map((url) => escapePromptText(url)).join("\n")}\n</unread-sources>`,
-              ]
-            : []),
-        ].join("\n");
-      });
+    const found = findings.filter((execution) => execution.finding);
+    const share = findingCharShare(found.length);
+    const shown = found.map((execution) => {
+      const number = enabled.findIndex((branch) => branch.branchId === execution.branchId) + 1;
+      const unread = (execution.finding!.unreadSources ?? []).filter((url) => /^\S+$/u.test(url));
+      return [
+        `<finding${number > 0 ? ` branch="${number}"` : ""}>`,
+        findingPromptText(execution.finding!, share),
+        "</finding>",
+        ...(unread.length > 0
+          ? [
+              `<unread-sources>\n${unread.map((url) => escapePromptText(url)).join("\n")}\n</unread-sources>`,
+            ]
+          : []),
+      ].join("\n");
+    });
     const reply = await this.call(
       PROPOSE_PROMPT,
       [

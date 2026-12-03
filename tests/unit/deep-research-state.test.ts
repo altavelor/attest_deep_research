@@ -1,5 +1,6 @@
 import {
   emptyBudgetState,
+  initialPlanReview,
   presetLimits,
   validateResearchSection,
 } from "@core/research/deepResearch";
@@ -496,6 +497,12 @@ function budgetRows(): [string, unknown][] {
     withBudget("negative source counter", {
       diagnostics: { ...budget.diagnostics, sources: -1 },
     }),
+    withBudget("an allocation mark other than reserved", {
+      openAllocations: [{ ...budget.openAllocations[0]!, reserved: false }],
+    } as never),
+    withBudget("negative use of the reserve", {
+      reserveUsed: { searches: -1, modelRounds: 0 },
+    } as never),
     withBudget("closure the owner never writes", {
       openAllocations: [],
       closed: { reason: "user", dimension: null },
@@ -600,6 +607,180 @@ function briefAndVerificationRows(): [string, unknown][] {
       }),
     ],
     withVerification("follow-up allocation without its execution", { followUps: [] }),
+  ];
+}
+
+const storedClaim = { text: "Found", citationTokens: ["s1r1"], quote: "Found in the source" };
+
+function claimRows(): [string, unknown][] {
+  const withClaims = (claims: unknown) =>
+    section({
+      ...approved,
+      executions: [{ ...done, finding: { ...done!.finding!, claims } }, running],
+    });
+  const broken: [string, unknown][] = [
+    ["claims that are not a list", {}],
+    ["more claims than the bound", Array.from({ length: 9 }, () => storedClaim)],
+    ["a claim that is not an object", [null]],
+    ["an empty claim", [{ ...storedClaim, text: "" }]],
+    ["an over-long claim", [{ ...storedClaim, text: "x".repeat(301) }]],
+    ["claim sources that are not a list", [{ ...storedClaim, citationTokens: "s1r1" }]],
+    ["a claim without a source", [{ ...storedClaim, citationTokens: [] }]],
+    ["more claim sources than the bound", [{ ...storedClaim, citationTokens: tokens(9, 8) }]],
+    ["an over-long claim source", [{ ...storedClaim, citationTokens: tokens(1, 201) }]],
+    ["an over-long claim quote", [{ ...storedClaim, quote: "q".repeat(501) }]],
+    ["a claim without a quote field", [{ text: "Found", citationTokens: ["s1r1"] }]],
+    ["quote sources that are not a list", [{ ...storedClaim, quoteTokens: "s1r1" }]],
+    ["an empty list of quote sources", [{ ...storedClaim, quoteTokens: [] }]],
+    ["a quote source the claim does not cite", [{ ...storedClaim, quoteTokens: ["s2r1"] }]],
+    ["more quote sources than claim sources", [{ ...storedClaim, quoteTokens: ["s1r1", "s1r1"] }]],
+    [
+      "quote sources of an unquoted claim",
+      [{ ...storedClaim, quote: null, quoteTokens: ["s1r1"] }],
+    ],
+  ];
+  return broken.map(([label, claims]) => [label, withClaims(claims)]);
+}
+
+function omissionRows(): [string, unknown][] {
+  const broken: [string, object][] = [
+    ["a negative count of omitted characters", { omittedChars: -1 }],
+    ["a count of omitted characters that is no safe integer", { omittedChars: 2 ** 53 }],
+    ["a fractional count of omitted claims", { omittedClaims: 1.5 }],
+  ];
+  return broken.map(([label, counts]) => [
+    label,
+    section({
+      ...approved,
+      executions: [{ ...done, finding: { ...done!.finding!, ...counts } }, running],
+    }),
+  ]);
+}
+
+const reservedBudget = {
+  ...approved.budget,
+  reserveUsed: { searches: 2, modelRounds: 3 },
+  openAllocations: [{ ...approved.budget.openAllocations[0]!, reserved: true }],
+};
+
+const reviewable = {
+  ...approved,
+  plan: {
+    ...approved.plan,
+    branches: [...approved.plan.branches, researchBranch(3, { priority: "optional" })],
+  },
+};
+const proposedBranch = researchBranch(4, {
+  priority: "optional",
+  origin: "review",
+  dependsOn: ["branch-1"],
+  handoffFrom: ["branch-1"],
+});
+const proposedStep = {
+  branch: proposedBranch,
+  reason: "Tables disagree",
+  evidence: {
+    branchId: "branch-1",
+    claim: "x".repeat(300),
+    quote: "q".repeat(500),
+    citationTokens: tokens(8, 200),
+    sites: Array.from({ length: 8 }, () => "example.test"),
+  },
+  mayCarryNotes: true,
+};
+const cancelled = { branchId: "branch-3", reason: "r".repeat(4000) };
+const proposed = {
+  reviewedLevel: 0,
+  rounds: 3,
+  proposal: { add: [proposedStep], cancel: [cancelled] },
+};
+const reviewDecision = {
+  decisionId: "decision-review",
+  kind: "plan-review" as const,
+  artifactRevision: reviewable.plan.revision,
+};
+const awaitingReview = { ...reviewable, pending: reviewDecision };
+
+function reviewRows(): [string, unknown][] {
+  const withReview = (label: string, patch: object): [string, unknown] => [
+    label,
+    section({ ...awaitingReview, review: { ...proposed, ...patch } }),
+  ];
+  const withProposal = (label: string, patch: object) =>
+    withReview(label, { proposal: { ...proposed.proposal, ...patch } });
+  const withStep = (label: string, patch: object) =>
+    withProposal(label, { add: [{ ...proposedStep, ...patch }] });
+  const withBranch = (label: string, patch: object) =>
+    withStep(label, { branch: { ...proposedBranch, ...patch } });
+  const withEvidence = (label: string, patch: object) =>
+    withStep(label, { evidence: { ...proposedStep.evidence, ...patch } });
+  const second = { ...proposedBranch, branchId: "branch-5" };
+  return [
+    ["review before approval", section({ ...pending, review: { ...proposed, proposal: null } })],
+    ["proposal without its review decision", section({ ...reviewable, review: proposed })],
+    withReview("review decision without a proposal", { proposal: null }),
+    [
+      "review decision after gathering",
+      section({ ...awaitingReview, phase: "synthesizing", review: proposed }),
+    ],
+    [
+      "review decision on another plan revision",
+      section({
+        ...awaitingReview,
+        pending: { ...reviewDecision, artifactRevision: reviewDecision.artifactRevision + 1 },
+        review: proposed,
+      }),
+    ],
+    withReview("reviewed level below the start", { reviewedLevel: -2 }),
+    withReview("reviewed level no plan can reach", { reviewedLevel: 10 }),
+    withReview("more review rounds than the preset", { rounds: 4 }),
+    withReview("proposal that is not an object", { proposal: 7 }),
+    withProposal("added steps that are not a list", { add: {} }),
+    withProposal("cancelling a required branch", {
+      cancel: [{ ...cancelled, branchId: "branch-2" }],
+    }),
+    withProposal("cancelling a branch twice", { cancel: [cancelled, cancelled] }),
+    withProposal("more steps than reviews may add", {
+      add: [4, 5, 6, 7].map((index) => ({
+        ...proposedStep,
+        branch: { ...proposedBranch, branchId: `branch-${index}` },
+      })),
+    }),
+    withProposal("step waiting for another proposed step", {
+      add: [
+        proposedStep,
+        { ...proposedStep, branch: { ...second, dependsOn: ["branch-1", "branch-4"] } },
+      ],
+    }),
+    withBranch("step passing as a planned branch", { origin: undefined }),
+    [
+      "plan branch of an unknown origin",
+      section({
+        ...reviewable,
+        plan: {
+          ...reviewable.plan,
+          branches: [
+            { ...reviewable.plan.branches[0], origin: "model" },
+            ...reviewable.plan.branches.slice(1),
+          ],
+        },
+      }),
+    ],
+    withProposal("over-long cancel reason", {
+      cancel: [{ ...cancelled, reason: "r".repeat(4001) }],
+    }),
+    withBranch("required step", { priority: "required" }),
+    withBranch("disabled step", { enabled: false }),
+    withBranch("step wider than its evidence", { sourceScope: "indexAndWeb" }),
+    withBranch("step without the handoff of its evidence", { handoffFrom: [] }),
+    withStep("step without a reason", { reason: "" }),
+    withStep("notes flag that is not boolean", { mayCarryNotes: "no" }),
+    withEvidence("over-long evidence claim", { claim: "x".repeat(301) }),
+    withEvidence("over-long evidence quote", { quote: "q".repeat(501) }),
+    withEvidence("more evidence sources than the bound", { citationTokens: tokens(9, 8) }),
+    withEvidence("more evidence sites than the bound", {
+      sites: Array.from({ length: 9 }, () => "example.test"),
+    }),
   ];
 }
 
@@ -862,6 +1043,9 @@ describe("deep research section validation", () => {
           ],
         }),
       ],
+      ...claimRows(),
+      ...omissionRows(),
+      ...reviewRows(),
       [
         "finding over the encoded size",
         section({
@@ -909,6 +1093,18 @@ describe("deep research section validation", () => {
             unreadSources: ["https://e.test/a"],
             citedUnreadSources: 1,
             unreadSourceCount: 31,
+            omittedChars: 3_617,
+            omittedClaims: 0,
+            claims: [
+              {
+                text: "x".repeat(300),
+                citationTokens: tokens(8, 200),
+                quote: "q".repeat(500),
+                quoteTokens: tokens(8, 200).slice(1),
+              },
+              { ...storedClaim, quote: null },
+              ...Array.from({ length: 6 }, () => storedClaim),
+            ],
           },
           runRef: { sessionId: "session-1", runId: "run-1", resultRevision: 2 },
         },
@@ -929,6 +1125,14 @@ describe("deep research section validation", () => {
       ),
     };
     expect(validateResearchSection(section(grown)).ok).toBe(true);
+    const reserved = section({ ...awaitingReview, budget: reservedBudget, review: proposed });
+    const readReserved = validateResearchSection(reserved);
+    expect(readReserved.ok && readReserved.value).toEqual(reserved);
+    for (const review of [initialPlanReview(), { ...proposed, reviewedLevel: 9, proposal: null }]) {
+      const stored = section({ ...reviewable, review });
+      const read = validateResearchSection(stored);
+      expect(read.ok && read.value).toEqual(stored);
+    }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const legacy = { ...approved } as Partial<typeof approved>;

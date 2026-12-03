@@ -2,6 +2,9 @@ import type { ResearchState } from "./types";
 
 export const DEFAULT_RESEARCH_LANGUAGE = "en";
 
+export const LANGUAGE_INSTRUCTION_OPENING =
+  "Write your findings in the language of the research question (";
+
 export const RESEARCH_LANGUAGE_RULE =
   "Write every text you produce in the language of the research question. Keep direct quotations and source titles in their original language.";
 
@@ -85,5 +88,5 @@ export function researchLanguageOf(state: Pick<ResearchState, "question" | "lang
 
 /** Tells a branch agent to write its findings in the research language, named by its tag. */
 export function branchLanguageInstruction(language: string): string {
-  return `Write your findings in the language of the research question (${language}). Keep direct quotations and source titles in their original language.`;
+  return `${LANGUAGE_INSTRUCTION_OPENING}${language}). Keep direct quotations and source titles in their original language.`;
 }

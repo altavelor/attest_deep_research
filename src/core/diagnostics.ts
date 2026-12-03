@@ -192,6 +192,8 @@ export interface DeepResearchChildRunDiagnostic {
   childEvidence?: number;
   fetches?: number;
   sources?: number;
+  claims?: number;
+  quotedClaims?: number;
   error?: string;
   startedAt?: string;
   endedAt?: string;

@@ -94,6 +94,9 @@ function completeAnswer(events: readonly ResearchStreamEvent[]) {
 describe("deep research run", () => {
   it("runs three approved branches one after another and ends in a cited report", async () => {
     const run = harness();
+    const drafted = JSON.parse(run.model.plan) as { branches: { buildsOn?: number[] }[] };
+    drafted.branches[1]!.buildsOn = [1];
+    run.model.plan = JSON.stringify(drafted);
     const { port, decision } = await approvedResearch(run);
     let commitsAtSynthesis = -1;
     run.model.onReport = () => (commitsAtSynthesis = port.commits.length);
@@ -112,6 +115,10 @@ describe("deep research run", () => {
       "Testing hypotheses…",
       "Writing the research report…",
     ]);
+    expect(run.rounds.tasks[1]).toContain(
+      '<earlier branch="Background ">\n(unverified excerpt of its findings)\n' +
+        "> The moon pulls the oceans and causes tides {{prior 1}}.",
+    );
     const lastSettle = port.commits.findIndex(
       (state) =>
         state.executions.length > 0 &&

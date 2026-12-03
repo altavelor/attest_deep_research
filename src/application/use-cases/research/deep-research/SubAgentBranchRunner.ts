@@ -3,7 +3,6 @@ import type {
   SubAgentImportedEvidenceResolver,
 } from "@application/ports/subAgent";
 import {
-  MAX_FINDING_CITATION_TOKENS,
   boundFindingText,
   boundedReason,
   type BranchAllocation,
@@ -28,7 +27,10 @@ import { MAX_WAIT_MS } from "@application/use-cases/sub-agent";
 import {
   BranchNoFindingsError,
   UnusableBranchSessionError,
+  claimsField,
+  findingCitationTokens,
   openedDocuments,
+  withPriorCitations,
   countCitedUnreadWebSources,
   countUnreadWebSources,
   unreadWebSources,
@@ -86,7 +88,7 @@ export class SubAgentBranchRunner implements BranchRunner {
     if (result.state !== "completed") {
       throw new Error(boundedReason(`The child session ${result.state}: ${result.error.message}`));
     }
-    return this.finding(work.workId, result.outcome);
+    return this.finding(work, result.outcome);
   }
 
   usage(workId: string): BranchUsage | null {
@@ -181,13 +183,13 @@ export class SubAgentBranchRunner implements BranchRunner {
   }
 
   private async finding(
-    workId: string,
+    work: ResearchWork,
     outcome: ImportedSubAgentRunOutcome,
   ): Promise<BranchFinding> {
     const snapshot = await this.deps.resolver.resolve(outcome);
-    const usage = this.usages.get(workId);
+    const usage = this.usages.get(work.workId);
     if (usage)
-      this.usages.set(workId, {
+      this.usages.set(work.workId, {
         ...usage,
         fetches: openedDocuments(snapshot),
         sources: outcome.evidence.length,
@@ -198,26 +200,37 @@ export class SubAgentBranchRunner implements BranchRunner {
         .filter((entry) => present.has(entry.conversationEvidenceId))
         .map((entry) => [entry.conversationEvidenceId, entry.conversationRevisionId]),
     );
-    const text = replaceMarkdownCitationTokens(
+    const ownText = replaceMarkdownCitationTokens(
       removeUnknownCitationTokens(outcome.answerText, new Set(revisionOf.keys())),
       revisionOf,
     ).trim();
+    const { text, tokens: handedOver } = withPriorCitations(work, ownText);
     if (text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(text);
-    const cited = citationIdsFromText(bounded);
+    const cited = citationIdsFromText(bounded.text);
     const citedEvidenceIds = new Set(
       [...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id),
     );
     const unread = unreadWebSources(snapshot, citedEvidenceIds);
     return {
-      text: bounded,
-      citationTokens: [...new Set(revisionOf.values())]
-        .filter((id) => cited.has(id))
-        .slice(0, MAX_FINDING_CITATION_TOKENS),
+      ...bounded,
+      citationTokens: findingCitationTokens(
+        [...revisionOf.values()].filter((id) => cited.has(id)),
+        handedOver,
+        cited,
+      ),
       partial: outcome.evidenceBudgetExhausted === true,
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
       unreadSourceCount: countUnreadWebSources(snapshot),
       ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...claimsField(
+        work,
+        text,
+        snapshot.evidence.flatMap((chunk) => {
+          const token = revisionOf.get(chunk.id);
+          return token ? [{ token, text: chunk.text }] : [];
+        }),
+      ),
     };
   }
 }

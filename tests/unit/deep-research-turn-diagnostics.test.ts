@@ -171,7 +171,7 @@ describe("deep research turn diagnostics", () => {
     expect(branches[2]).not.toHaveProperty("dependsOn");
   });
 
-  it("records the clock times and the bounded session and run ids of an attempt, failed or not", async () => {
+  it("records the clock times, the bounded session and run ids and the claim counts of an attempt", async () => {
     const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
     const ticks = [0, 5, 20, 30].map((seconds) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)));
     const recorder = new DeepResearchTurnRecorder(
@@ -184,7 +184,16 @@ describe("deep research turn diagnostics", () => {
       path: "sub-agent",
       run: async () => {
         if (fail) throw new Error("boom");
-        return { text: "F", citationTokens: [], partial: false };
+        const claim = { text: "C", citationTokens: ["s1r1"] };
+        return {
+          text: "F",
+          citationTokens: [],
+          partial: false,
+          claims: [
+            { ...claim, quote: "Q" },
+            { ...claim, quote: null },
+          ],
+        };
       },
       runRef: () => ({ sessionId: "s".repeat(81), runId: "r".repeat(80), resultRevision: 1 }),
     });
@@ -216,7 +225,9 @@ describe("deep research turn diagnostics", () => {
       ["2026-01-01T00:00:20.000Z", "2026-01-01T00:00:30.000Z"],
     ]);
     expect(runs[0]).toMatchObject({ sessionId: `${"s".repeat(79)}…`, runId: "r".repeat(80) });
+    expect(runs[0]).toMatchObject({ claims: 2, quotedClaims: 1 });
     expect(runs[1]).toMatchObject({ error: "boom", sessionId: `${"s".repeat(79)}…` });
+    expect(runs[1]).not.toHaveProperty("claims");
   });
 
   it("reports the question of the research, not the text of the turn that approved or continued it", async () => {
@@ -297,7 +308,7 @@ describe("deep research turn diagnostics", () => {
       await recorder
         .observeRunner(runner)
         .run(
-          { ...execution, cycle: 0, kind: "gather", task: "t" },
+          { ...execution, cycle: 0, kind: index === 0 ? "gather" : "test", task: "t" },
           { ...execution, attempt: 1, modelRounds: 1, searches: 1 },
           new AbortController().signal,
         );
@@ -311,7 +322,8 @@ describe("deep research turn diagnostics", () => {
 
     const runs = recorder.diagnostics().deepResearch!.works.map((work) => work.runs[0]!);
 
-    expect(runs[0]).toMatchObject({ fetches: 0, sources: 9 });
+    expect(runs[0]).toMatchObject({ fetches: 0, sources: 9, claims: 0, quotedClaims: 0 });
+    expect(runs[1]).not.toHaveProperty("claims");
     expect(runs[1]).not.toHaveProperty("fetches");
     expect(runs[1]).not.toHaveProperty("sources");
   });
