@@ -209,26 +209,26 @@ describe("deep research decisions", () => {
 
   it("keeps a failed regeneration's plan and accepts new plans at the stored counter cap", () => {
     const start = pendingResearch();
-    const failed = regenerate(start, null);
+    const second = regenerate(start, researchPlan());
+    if (!second.ok) throw new Error(second.message);
+    expect(second.state.plan?.generationsUsed).toBe(2);
+
+    const failed = regenerate(second.state, null);
     if (!failed.ok) throw new Error(failed.message);
     expect(failed.state).toMatchObject({
-      revision: start.revision + 1,
-      plan: { ...start.plan, generationsUsed: 2 },
+      revision: second.state.revision + 1,
+      plan: { ...second.state.plan, generationsUsed: 3 },
     });
-
-    const third = regenerate(failed.state, researchPlan());
-    if (!third.ok) throw new Error(third.message);
-    expect(third.state.plan?.generationsUsed).toBe(3);
 
     const candidate = researchPlan([researchBranch(1, { title: "New branch" })], "thorough", {
       planId: "new-plan",
     });
-    const fourth = regenerate(third.state, candidate);
+    const fourth = regenerate(failed.state, candidate);
     if (!fourth.ok) throw new Error(fourth.message);
     const plan = fourth.state.plan!;
     expect(plan).toMatchObject({
       planId: start.plan!.planId,
-      revision: third.state.plan!.revision + 1,
+      revision: failed.state.plan!.revision + 1,
       branches: candidate.branches,
       generationsUsed: 3,
     });
