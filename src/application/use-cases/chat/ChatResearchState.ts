@@ -3,6 +3,7 @@ import {
   applyDecision,
   deepResearchRejected,
   fitResearchSection,
+  isRevision,
   nextResearchSection,
   validateResearchSection,
   type PlanBranchAddition,
@@ -50,8 +51,8 @@ export class ChatResearchState implements ResearchStatePort {
 
   /**
    * Commits a manual edit of the pending plan as a new plan revision without a chat turn. The edit
-   * passes the same stale-decision and plan validation as an edit decision, and the latest card
-   * reference of the edited revision moves to the new revision in the same save.
+   * passes the same stale-decision and plan validation as an edit decision. The last published
+   * plan reference advances to the new revision in the same save.
    */
   async editPlan(
     request: ResearchPlanEditRequest,
@@ -148,13 +149,20 @@ function advanceReference(
   state: ResearchState,
   revision: number,
 ): ChatDisplayMessage[] {
-  const index = messages
-    .map((message) => message.research)
-    .map(
-      (research) =>
-        research?.researchId === state.researchId && research.revision === state.revision,
-    )
-    .lastIndexOf(true);
+  let index = -1;
+  let latestRevision = -1;
+  for (const [at, { research }] of messages.entries()) {
+    if (
+      research?.artifact === "plan" &&
+      research.researchId === state.researchId &&
+      isRevision(research.revision) &&
+      research.revision >= latestRevision &&
+      research.revision <= state.revision
+    ) {
+      index = at;
+      latestRevision = research.revision;
+    }
+  }
   if (index < 0) return messages;
   return messages.map((message, at) =>
     at === index && message.research
