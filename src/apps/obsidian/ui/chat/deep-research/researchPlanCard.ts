@@ -11,6 +11,7 @@ import {
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderPlan } from "./researchPlanView";
 import { renderPlanEditor } from "./researchPlanEditor";
+import { renderPlanModeSelector } from "./researchPlanModeSelector";
 import { cancelAction, renderActions, turnKey } from "./researchCardActions";
 import { renderProgress } from "./researchProgressCard";
 import { renderEarlierTurn, renderEndedResearch } from "./researchReportCard";
@@ -70,6 +71,7 @@ export function renderResearchCard(
   }
   if (active.plan) renderPlan(cardEl, active.plan, t);
   if (active.plan?.approvedAt) {
+    renderPlanModeSelector(cardEl, active, context);
     renderProgress(cardEl, active, active.plan, context);
     return;
   }
@@ -83,6 +85,7 @@ function renderPendingPlan(
   context: ResearchCardContext,
 ): void {
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
+  renderPlanModeSelector(cardEl, state, context);
   const show = (editing: boolean): void => {
     bodyEl.empty();
     if (editing) {

@@ -9,6 +9,7 @@ export interface BranchProgressRow {
   status: BranchProgressStatus;
   execution: BranchExecution | null;
   after: readonly number[];
+  addedByReview?: boolean;
 }
 
 export const BRANCH_PROGRESS_STATUSES: readonly BranchProgressStatus[] = [
@@ -43,6 +44,7 @@ export function branchProgressRows(
         status: executionProgressStatus(execution),
         execution,
         after: branch.dependsOn.flatMap((id) => numbers.get(id) ?? []),
+        ...(branch.origin === "review" ? { addedByReview: true } : {}),
       };
     });
 }

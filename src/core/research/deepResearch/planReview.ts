@@ -35,6 +35,7 @@ export type {
 };
 
 const MAX_PROPOSAL_REASON_CHARS = 500;
+const UNREADABLE_CHARACTERS = /[\p{Cc}\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/gu;
 
 interface StepDraft {
   addition: PlanBranchAddition;
@@ -329,7 +330,9 @@ function isCancellable(
 }
 
 function modelText(value: unknown, max: number): string {
-  return typeof value === "string" ? discoveryText(value.replace(/\p{Cc}/gu, " "), max) : "";
+  return typeof value === "string"
+    ? discoveryText(value.replace(UNREADABLE_CHARACTERS, " "), max)
+    : "";
 }
 
 function list(value: unknown): unknown[] {

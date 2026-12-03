@@ -132,7 +132,7 @@ export function sendsIndexResultsToWeb(plan: ResearchPlan, branch: ResearchBranc
  * or receives from such a branch in turn. A validated plan has no cycle, so this ends.
  */
 export function receivesIndexResults(plan: ResearchPlan, branch: ResearchBranch): boolean {
-  return (branch.handoffFrom ?? []).some((id) => {
+  return [...new Set(branch.handoffFrom)].some((id) => {
     const source = branchOf(plan, id);
     return source !== undefined && holdsIndexResults(plan, source);
   });

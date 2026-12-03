@@ -5,6 +5,7 @@ import {
   type ResearchBranch,
   type ResearchPlan,
 } from "@core/research/deepResearch";
+import { markVerbatim } from "../verbatimRegion";
 
 export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 
@@ -12,12 +13,14 @@ export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
   renderPlanHeader(cardEl, plan, t);
   const listEl = cardEl.createEl("ol", { cls: "attest-research-card__branches" });
+  markVerbatim(listEl);
   for (const branch of plan.branches) {
     const itemEl = listEl.createEl("li", { cls: branchClass(branch.enabled) });
     itemEl.createDiv({ cls: "attest-research-card__branch-title", text: branch.title });
     itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
     const notes = [
       branch.priority === "optional" ? t("chat.deepResearch.card.optional") : "",
+      branch.origin === "review" ? t("chat.deepResearch.review.added") : "",
       dependencyNote(plan, branch, t),
       handoffNote(plan, branch, t),
     ].filter((note) => note !== "");
@@ -72,7 +75,8 @@ function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): 
   });
 }
 
-function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
+/** Joins the titles of the given plan branches, keeping an identifier the plan does not know. */
+export function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
   const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
   return branchIds.map((id) => titles.get(id) ?? id).join(", ");
 }

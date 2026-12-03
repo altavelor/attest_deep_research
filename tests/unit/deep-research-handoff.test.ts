@@ -14,6 +14,7 @@ import {
   budgetLimits,
   composeHandoff,
   initialExecutions,
+  receivesIndexResults,
   sendsIndexResultsToWeb,
   type BranchClaim,
   type BranchExecution,
@@ -334,5 +335,15 @@ describe("deep research handoff", () => {
       flagged("indexOnly", "indexOnly"),
       flagged("indexOnly", "webOnly", false),
     ]).toEqual([true, true, false, false, false]);
+
+    const repeated = researchPlan(
+      Array.from({ length: 9 }, (_, index) =>
+        researchBranch(index + 1, {
+          sourceScope: "webOnly",
+          ...(index > 0 ? { handoffFrom: Array<string>(10).fill(`branch-${index}`) } : {}),
+        }),
+      ),
+    );
+    expect(receivesIndexResults(repeated, repeated.branches[8]!)).toBe(false);
   });
 });

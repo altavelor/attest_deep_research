@@ -212,14 +212,22 @@ describe("research plan proposal", () => {
       reason: "r".repeat(501),
       evidence: { branch: "branch-1", quote: QUOTE },
     });
-    const noisy = step({ title: "Check\u0000the\u0085harbour\u001b" });
+    const noisy = step({
+      title: "Check\u0000the\u0085harbour\u001b",
+      task: "\u202aRead\u202ethe\u2066log\u2069",
+      reason: "Hidden\u{e0000}tag\u{e007f}",
+    });
     const [long, clean] = proposalOf(found, { add: [verbatim, noisy] }).add;
     expect(
       [long!.branch.title, long!.branch.task, long!.branch.expectedOutput, long!.reason].map(
         (text) => text.length,
       ),
     ).toEqual([200, 2000, 2000, 500]);
-    expect(clean!.branch.title).toBe("Check the harbour");
+    expect([clean!.branch.title, clean!.branch.task, clean!.reason]).toEqual([
+      "Check the harbour",
+      "Read the log",
+      "Hidden tag",
+    ]);
   });
 
   it("drops each added step that lacks a part or a quote of a completed branch, and only it", () => {
