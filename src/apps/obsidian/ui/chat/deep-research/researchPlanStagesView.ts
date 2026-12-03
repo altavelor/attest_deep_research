@@ -9,6 +9,8 @@ import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { observePlanTasks, renderPlanTask, type PlanTask } from "./researchPlanTask";
 import type { PlanViewState } from "./researchPlanViewState";
 
+let nextRelationshipId = 0;
+
 interface NumberedBranch {
   branch: ResearchBranch;
   number: number;
@@ -45,6 +47,15 @@ export function renderPlanStages(
   const context: StageContext = { plan, byId, state, t, onSelect };
   const cards = stages.flatMap((stage) => renderStage(stagesEl, stage, context));
   renderLegend(stagesEl, plan, t);
+  const relationshipId = ++nextRelationshipId;
+  const sourceDescription = stagesEl.createSpan({
+    attr: { hidden: true, id: `attest-plan-source-${relationshipId}` },
+    text: t("chat.deepResearch.stage.selectedSource"),
+  });
+  const dependentDescription = stagesEl.createSpan({
+    attr: { hidden: true, id: `attest-plan-dependent-${relationshipId}` },
+    text: t("chat.deepResearch.stage.selectedDependent"),
+  });
   observePlanTasks(
     stagesEl,
     cards.map((card) => card.task),
@@ -64,6 +75,14 @@ export function renderPlanStages(
         selected !== null && !active && !source && !dependent,
       );
       button.setAttribute("aria-pressed", String(active));
+      if (source || dependent) {
+        button.setAttribute(
+          "aria-describedby",
+          (source ? sourceDescription : dependentDescription).id,
+        );
+      } else {
+        button.removeAttribute("aria-describedby");
+      }
     }
   };
   refresh();

@@ -18,6 +18,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.stage.legendHandoff": "يتلقى النتائج",
   "chat.deepResearch.stage.legendWait": "ينتظر فقط دون نقل النتائج",
   "chat.deepResearch.stage.omissions": "الجوانب المستبعدة المعروفة · {count}",
+  "chat.deepResearch.stage.selectedSource": "مصدر للبند المحدد",
+  "chat.deepResearch.stage.selectedDependent": "يعتمد على البند المحدد",
   "chat.deepResearch.card.receives": "يتلقى النتائج من: {branches}",
   "chat.deepResearch.card.notesToWeb": "ستصل نتائج من ملاحظاتك إلى فرع يبحث في الويب.",
   "chat.deepResearch.mode.label": "وضع الخطة",

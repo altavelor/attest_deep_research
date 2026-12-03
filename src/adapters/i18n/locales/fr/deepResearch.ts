@@ -18,6 +18,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.stage.legendHandoff": "reçoit les résultats",
   "chat.deepResearch.stage.legendWait": "attend seulement, sans transfert",
   "chat.deepResearch.stage.omissions": "Omissions connues · {count}",
+  "chat.deepResearch.stage.selectedSource": "Source pour l’élément sélectionné",
+  "chat.deepResearch.stage.selectedDependent": "Dépend de l’élément sélectionné",
   "chat.deepResearch.card.receives": "Reçoit les résultats de : {branches}",
   "chat.deepResearch.card.notesToWeb":
     "Les résultats issus de vos notes parviendront à une branche qui cherche sur le web.",

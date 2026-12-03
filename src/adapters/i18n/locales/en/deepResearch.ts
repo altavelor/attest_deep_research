@@ -16,6 +16,8 @@ export const deepResearch = {
   "chat.deepResearch.stage.legendHandoff": "receives results",
   "chat.deepResearch.stage.legendWait": "only waits, nothing is passed",
   "chat.deepResearch.stage.omissions": "Known omissions · {count}",
+  "chat.deepResearch.stage.selectedSource": "Source for the selected item",
+  "chat.deepResearch.stage.selectedDependent": "Depends on the selected item",
   "chat.deepResearch.card.receives": "Receives results from: {branches}",
   "chat.deepResearch.card.notesToWeb":
     "Results from your notes will reach a branch that searches the web.",

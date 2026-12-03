@@ -18,6 +18,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.stage.legendHandoff": "接收结果",
   "chat.deepResearch.stage.legendWait": "只等待，不传递结果",
   "chat.deepResearch.stage.omissions": "已知遗漏 · {count}",
+  "chat.deepResearch.stage.selectedSource": "所选条目的来源",
+  "chat.deepResearch.stage.selectedDependent": "依赖所选条目",
   "chat.deepResearch.card.receives": "接收以下结果：{branches}",
   "chat.deepResearch.card.notesToWeb": "来自你笔记的结果将传给一个联网搜索的分支。",
   "chat.deepResearch.mode.label": "计划模式",

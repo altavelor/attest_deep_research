@@ -18,6 +18,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.stage.legendHandoff": "получает результаты",
   "chat.deepResearch.stage.legendWait": "только ждёт, без передачи",
   "chat.deepResearch.stage.omissions": "Известные пропуски · {count}",
+  "chat.deepResearch.stage.selectedSource": "Источник для выбранного пункта",
+  "chat.deepResearch.stage.selectedDependent": "Зависит от выбранного пункта",
   "chat.deepResearch.card.receives": "Получает результаты от: {branches}",
   "chat.deepResearch.card.notesToWeb":
     "Результаты из ваших заметок попадут в пункт, который ищет в интернете.",

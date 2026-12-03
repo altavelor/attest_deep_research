@@ -216,6 +216,13 @@
 
 .attest-research-plan-branch--source .attest-research-plan-branch__number {
   color: var(--text-accent);
+  outline: 1px solid var(--text-accent);
+  outline-offset: -1px;
+}
+
+.attest-research-plan-branch--dependent .attest-research-plan-branch__number {
+  outline: 1px dotted var(--text-muted);
+  outline-offset: -1px;
 }
 
 .attest-research-plan-branch__title {

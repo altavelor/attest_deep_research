@@ -248,6 +248,11 @@ describe("deep research plan card", () => {
           `.attest-research-plan-branch--${stateClass} .attest-research-plan-branch__number`,
         ),
       ].map((badge) => badge.textContent);
+    const descriptions = (): (string | null)[] =>
+      [...host.querySelectorAll(".attest-research-plan-branch__select")].map((button) => {
+        const id = button.getAttribute("aria-describedby");
+        return id ? (document.getElementById(id)?.textContent ?? null) : null;
+      });
     renderChatTranscript(host, options);
     expect(picked().getAttribute("aria-pressed")).toBe("false");
     const instruction = host.querySelector("textarea")!;
@@ -264,6 +269,14 @@ describe("deep research plan card", () => {
       numbers("dependent"),
       numbers("dimmed"),
     ]).toEqual([["5"], ["1", "2", "3"], ["6"], ["4"]]);
+    expect(descriptions()).toEqual([
+      "Source for the selected item",
+      "Source for the selected item",
+      "Source for the selected item",
+      null,
+      null,
+      "Depends on the selected item",
+    ]);
     const other = document.createElement("div");
     renderChatTranscript(
       other,
@@ -272,6 +285,7 @@ describe("deep research plan card", () => {
     expect(other.querySelector("[aria-pressed=true]")).toBeNull();
     picked().click();
     expect(numbers("selected")).toEqual([]);
+    expect(descriptions()).toEqual([null, null, null, null, null, null]);
     disposeChatTranscript(other);
     disposeChatTranscript(host);
   });
@@ -315,12 +329,23 @@ describe("deep research plan card", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
+        private readonly targets = new Set<Element>();
+
         constructor(callback: ResizeObserverCallback) {
-          resize = (target) => callback([{ target } as ResizeObserverEntry], this);
+          resize = (target) => {
+            if (this.targets.has(target)) callback([{ target } as ResizeObserverEntry], this);
+          };
         }
-        observe() {}
-        unobserve() {}
-        disconnect = disconnect;
+        observe(target: Element) {
+          this.targets.add(target);
+        }
+        unobserve(target: Element) {
+          this.targets.delete(target);
+        }
+        disconnect() {
+          this.targets.clear();
+          disconnect();
+        }
       },
     );
     const task = (): HTMLElement =>
