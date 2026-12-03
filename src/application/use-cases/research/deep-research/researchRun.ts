@@ -1,6 +1,7 @@
 import type { RetrievedChunk } from "@core/model";
 import {
   budgetLimits,
+  boundDiscovery,
   boundTestExecution,
   boundedReason,
   hypothesesSection,
@@ -120,6 +121,7 @@ export async function runResearch(
       {
         ...current,
         ...patch,
+        ...(patch.discovery ? { discovery: boundDiscovery(patch.discovery) } : {}),
         revision: current.revision + 1,
         budget: owner.snapshot(),
         sessionByBranch,

@@ -66,10 +66,10 @@ function shortenedBy(findings: readonly BranchFinding[], excess: number): Branch
  * Returns a finding with its text cut to a length and only its first claims, recording both cuts.
  * A shortened finding keeps only the sources that its kept text or a kept claim still cites.
  */
-function shortenedFinding(
+export function shortenedFinding(
   finding: BranchFinding,
   textLimit: number,
-  claimCount: number,
+  claimCount: number = finding.claims?.length ?? 0,
 ): BranchFinding {
   const excerpt = findingExcerpt(finding.text, textLimit);
   const { claims = [], ...rest } = finding;
@@ -112,7 +112,11 @@ function largestClaimList(
 }
 
 /** Returns the highest length that is still enough, between one that is and one that is not. */
-function highestEnough(low: number, high: number, enough: (limit: number) => boolean): number {
+export function highestEnough(
+  low: number,
+  high: number,
+  enough: (limit: number) => boolean,
+): number {
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
     if (enough(middle)) low = middle;
