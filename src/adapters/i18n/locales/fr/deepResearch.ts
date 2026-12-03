@@ -26,7 +26,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "Mode du plan",
   "chat.deepResearch.mode.value.strict": "Strictement selon le plan",
   "chat.deepResearch.mode.value.propose": "Proposer des étapes",
-  "chat.deepResearch.mode.description.strict": "Exécuter exactement ces étapes",
   "chat.deepResearch.mode.description.propose":
     "Des changements peuvent être proposés entre les étapes",
   "chat.deepResearch.mode.hint.noReviewPoints": "Il ne reste aucun point de révision",

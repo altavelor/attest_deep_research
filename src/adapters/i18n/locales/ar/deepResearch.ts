@@ -25,7 +25,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "وضع الخطة",
   "chat.deepResearch.mode.value.strict": "الالتزام بالخطة",
   "chat.deepResearch.mode.value.propose": "اقتراح خطوات",
-  "chat.deepResearch.mode.description.strict": "تنفيذ هذه البنود بالضبط",
   "chat.deepResearch.mode.description.propose": "قد تُقترح تغييرات بين المراحل",
   "chat.deepResearch.mode.hint.noReviewPoints": "لم تتبقَّ نقاط مراجعة",
   "chat.deepResearch.mode.hint.newResearches": "متاح للأبحاث المعتمدة حديثًا",

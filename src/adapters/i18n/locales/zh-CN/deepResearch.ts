@@ -25,7 +25,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "计划模式",
   "chat.deepResearch.mode.value.strict": "严格按计划",
   "chat.deepResearch.mode.value.propose": "建议步骤",
-  "chat.deepResearch.mode.description.strict": "严格执行这些条目",
   "chat.deepResearch.mode.description.propose": "可在阶段之间提出修改建议",
   "chat.deepResearch.mode.hint.noReviewPoints": "已没有复审点",
   "chat.deepResearch.mode.hint.newResearches": "仅适用于新批准的研究",

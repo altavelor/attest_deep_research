@@ -24,7 +24,6 @@ export const deepResearch = {
   "chat.deepResearch.mode.label": "Plan mode",
   "chat.deepResearch.mode.value.strict": "Strictly by plan",
   "chat.deepResearch.mode.value.propose": "Propose steps",
-  "chat.deepResearch.mode.description.strict": "Run exactly these items",
   "chat.deepResearch.mode.description.propose": "Changes may be proposed between stages",
   "chat.deepResearch.mode.hint.noReviewPoints": "No review points remain",
   "chat.deepResearch.mode.hint.newResearches": "Available for newly approved researches",

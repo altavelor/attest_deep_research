@@ -1136,22 +1136,34 @@ describe("deep research plan card", () => {
       ended: null,
     });
 
+    const proposeDescription = "Changes may be proposed between stages";
+    const description = (host: HTMLElement) =>
+      host.querySelector(".attest-research-mode__description");
+    expect(description(render(pendingResearch()))).toBeNull();
+
     const controls = planReviewControls("propose");
-    const shown = dropdown(render(pendingResearch(), false, controls))!;
+    const host = render(pendingResearch(), false, controls);
+    const shown = dropdown(host)!;
     expect(shown.textContent).toBe("Propose steps");
-    shown.click();
-    render(pendingResearch(), false, controls);
-    const items = [...document.querySelectorAll<HTMLElement>(".menu .menu-item")];
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    const openMenu = () => {
+      shown.click();
+      const open = [...document.querySelectorAll(".menu")].at(-1)!;
+      return [...open.querySelectorAll<HTMLElement>(".menu-item")];
+    };
+    const items = openMenu();
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["Strictly by planRun exactly these items", "false"],
-      ["Propose stepsChanges may be proposed between stages", "true"],
+      ["Strictly by plan", "false"],
+      [`Propose steps${proposeDescription}`, "true"],
     ]);
     items[0]!.click();
-    expect(
-      shown.closest(".attest-research-mode")?.querySelector(".attest-research-mode__description")
-        ?.textContent,
-    ).toBe("Run exactly these items");
-    expect(controls.onPlanMode.mock.calls).toEqual([["research-1", "strict"]]);
+    expect(description(host)).toBeNull();
+    openMenu()[1]!.click();
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    expect(controls.onPlanMode.mock.calls).toEqual([
+      ["research-1", "strict"],
+      ["research-1", "propose"],
+    ]);
   });
 
   it("keeps the unchecked proposal items across a redraw and sends the checked ones once", () => {

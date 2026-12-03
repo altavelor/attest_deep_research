@@ -1,5 +1,9 @@
 import type { MessageKey } from "@adapters/i18n";
-import { RESEARCH_PLAN_MODES, type ResearchState } from "@core/research/deepResearch";
+import {
+  RESEARCH_PLAN_MODES,
+  type ResearchPlanMode,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { createMenuDropdown } from "../chatDropdown";
 import type { ResearchCardContext } from "./researchCardContext";
 
@@ -18,6 +22,21 @@ export function renderPlanModeSelector(
   const rowEl = parentEl.createDiv({ cls: "attest-research-mode" });
   rowEl.createSpan({ cls: "attest-research-mode__label", text: label });
   const mode = context.planMode(state.researchId);
+  const proposeDescription = withDescriptions
+    ? t("chat.deepResearch.mode.description.propose")
+    : undefined;
+  let description: HTMLSpanElement | undefined;
+  const updateDescription = (selection: ResearchPlanMode): void => {
+    if (selection === "propose" && proposeDescription) {
+      description ??= rowEl.createSpan({
+        cls: "attest-research-mode__description",
+        text: proposeDescription,
+      });
+      return;
+    }
+    description?.remove();
+    description = undefined;
+  };
   const dropdown = createMenuDropdown(rowEl, {
     cls: "attest-research-mode__dropdown",
     menuCls: "attest-chat__research-menu",
@@ -26,22 +45,17 @@ export function renderPlanModeSelector(
     items: RESEARCH_PLAN_MODES.map((mode) => ({
       id: mode,
       name: t(`chat.deepResearch.mode.value.${mode}`),
-      ...(withDescriptions ? { description: t(`chat.deepResearch.mode.description.${mode}`) } : {}),
+      description: mode === "propose" ? proposeDescription : undefined,
     })),
     initialId: mode,
     onSelect: (id) => {
       const mode = RESEARCH_PLAN_MODES.find((entry) => entry === id);
       if (!mode) return;
-      description?.setText(t(`chat.deepResearch.mode.description.${mode}`));
+      updateDescription(mode);
       context.onPlanMode(state.researchId, mode);
     },
   });
-  const description = withDescriptions
-    ? rowEl.createSpan({
-        cls: "attest-research-mode__description",
-        text: t(`chat.deepResearch.mode.description.${mode}`),
-      })
-    : null;
+  updateDescription(mode);
   const hint = disabledHint(state);
   if (!hint) return;
   dropdown.setDisabled(true);
