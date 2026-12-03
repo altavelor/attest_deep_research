@@ -7,6 +7,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.card.optional": "Optional",
   "chat.deepResearch.stage.meta": "Punkte: {items} · Phasen: {stages} · Revision {revision}",
   "chat.deepResearch.stage.title": "Phase {number}",
+  "chat.deepResearch.stage.map": "Planübersicht",
   "chat.deepResearch.stage.parallel": "können parallel laufen",
   "chat.deepResearch.stage.after": "startet nach den Punkten {numbers}",
   "chat.deepResearch.stage.receives": "Erhält Ergebnisse",

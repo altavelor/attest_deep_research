@@ -2,6 +2,7 @@ import type { Translate } from "@adapters/i18n";
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
+import { renderPlanMap } from "./researchPlanMap";
 import { renderPlanStages } from "./researchPlanStagesView";
 import { planViewState, type PlanViewState } from "./researchPlanViewState";
 
@@ -10,15 +11,16 @@ export { renderHandoffWarning } from "./researchPlanHandoffWarning";
 export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
 let nextOmissionsId = 0;
 
-/** Renders the read-only plan with its stages and known omissions. */
+/** Renders the read-only plan with its map, stages and known omissions. */
 export function renderPlan(
-  cardEl: HTMLElement,
+  parentEl: HTMLElement,
   plan: ResearchPlan,
   context: ResearchCardContext,
   researchId: string,
+  cardEl = parentEl,
 ): void {
   const { t } = context;
-  const viewEl = cardEl.createDiv({ cls: "attest-research-plan-view" });
+  const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
   markVerbatim(viewEl);
   const stages = planStages(plan.branches);
   const state = planViewState(context.planViews, researchId);
@@ -26,10 +28,14 @@ export function renderPlan(
     state.selected = null;
   }
   renderPlanHeader(viewEl, plan, t, stages.length);
-  const updateSelection = renderPlanStages(viewEl, plan, stages, state, t, (branchId) => {
+  const onSelect = (branchId: string): void => {
     state.selected = state.selected === branchId ? null : branchId;
-    updateSelection();
-  });
+    refreshMap?.();
+    refreshStages();
+  };
+  const refreshMap =
+    stages.length >= 2 ? renderPlanMap(viewEl, cardEl, plan, state, t, onSelect) : null;
+  const refreshStages = renderPlanStages(viewEl, plan, stages, state, t, onSelect);
   renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 

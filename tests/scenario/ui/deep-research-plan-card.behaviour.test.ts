@@ -14,7 +14,11 @@ import {
 } from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
 import type { PlanViewState } from "@apps/obsidian/ui/chat/deep-research/researchPlanViewState";
 import { tickStageClocks } from "@apps/obsidian/ui/chat/deep-research/researchStageProgress";
-import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
+import {
+  installObsidianDomHelpers,
+  installResizeObserverMock,
+  resetDom,
+} from "../../support/domHarness";
 import {
   pendingResearch,
   researchBranch,
@@ -45,7 +49,7 @@ function sixBranchResearch(): ResearchState {
         handoffFrom: ["branch-1", "branch-2", "branch-3"],
       }),
       researchBranch(6, {
-        dependsOn: ["branch-1", "branch-5"],
+        dependsOn: ["branch-1", "branch-2", "branch-5"],
         handoffFrom: ["branch-5", "branch-5"],
       }),
     ]),
@@ -169,6 +173,7 @@ describe("deep research plan card", () => {
     expect(
       first.querySelector(".attest-research-plan__legend, .attest-research-plan-chip"),
     ).toBeNull();
+    expect(first.querySelector(".attest-research-plan-map")).toBeNull();
     approve(first).click();
     approve(first).click();
     const rerendered = render();
@@ -205,7 +210,7 @@ describe("deep research plan card", () => {
     expect(titles(host, ".attest-research-plan-stage__subtitle")).toEqual([
       "can run in parallel",
       "starts after items 1, 2, 3",
-      "starts after items 1, 5",
+      "starts after items 1, 2, 5",
     ]);
     expect(
       titles(stages[1]!, ".attest-research-plan-chip--handoff .attest-research-plan-chip__title"),
@@ -219,7 +224,7 @@ describe("deep research plan card", () => {
     ).toEqual(["Branch 5"]);
     expect(
       titles(stages[2]!, ".attest-research-plan-chip--wait .attest-research-plan-chip__title"),
-    ).toEqual(["Branch 1"]);
+    ).toEqual(["Branch 1", "Branch 2"]);
     expect(titles(host, ".attest-research-plan-branch__destinations")).toEqual([
       "Results go to 5",
       "Results go to 5",
@@ -235,13 +240,15 @@ describe("deep research plan card", () => {
     ).toEqual(["Optional", "Disabled"]);
   });
 
-  it("keeps selected, source and dependent cards marked across a transcript redraw", () => {
+  it("shares selection between the map and stage cards without replacing either", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const state = sixBranchResearch();
     const planViews = new Map<string, PlanViewState>();
     const options = stageTranscript(state, { planViews });
     const picked = (): HTMLButtonElement =>
       host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select")[4]!;
+    const mapNode = (number: number): HTMLButtonElement =>
+      host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-map__node")[number - 1]!;
     const numbers = (stateClass: string): (string | null)[] =>
       [
         ...host.querySelectorAll(
@@ -254,15 +261,22 @@ describe("deep research plan card", () => {
         return id ? (document.getElementById(id)?.textContent ?? null) : null;
       });
     renderChatTranscript(host, options);
+    host.querySelector<HTMLButtonElement>(".attest-research-plan-map__toggle")?.click();
     expect(picked().getAttribute("aria-pressed")).toBe("false");
     const instruction = host.querySelector("textarea")!;
     instruction.value = "Keep this draft";
-    picked().focus();
-    picked().click();
-    expect(document.activeElement).toBe(picked());
+    const before = picked();
+    const node = mapNode(5);
+    expect(mapNode(4).getAttribute("aria-label")).toBe("4 Branch 4 · Disabled");
+    node.focus();
+    node.click();
+    expect(document.activeElement).toBe(node);
+    expect(picked()).toBe(before);
+    expect(picked().getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector("textarea")?.value).toBe("Keep this draft");
     renderChatTranscript(host, options);
     expect(picked().getAttribute("aria-pressed")).toBe("true");
+    expect(mapNode(5).getAttribute("aria-pressed")).toBe("true");
     expect([
       numbers("selected"),
       numbers("source"),
@@ -286,8 +300,116 @@ describe("deep research plan card", () => {
     picked().click();
     expect(numbers("selected")).toEqual([]);
     expect(descriptions()).toEqual([null, null, null, null, null, null]);
+    const last = mapNode(6);
+    host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select")[5]!.click();
+    expect(mapNode(6)).toBe(last);
+    expect(last.getAttribute("aria-pressed")).toBe("true");
+    const selectedEdges = [...host.querySelectorAll(".attest-research-plan-map__edge--selected")];
+    expect(selectedEdges).toHaveLength(3);
+    expect(
+      selectedEdges.filter((edge) =>
+        edge.classList.contains("attest-research-plan-map__edge--wait"),
+      ),
+    ).toHaveLength(2);
+    expect(last.parentElement?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     disposeChatTranscript(other);
     disposeChatTranscript(host);
+  });
+
+  it("opens by default at 560 px and keeps a manual close through plan replacements", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const { resize, disconnect } = installResizeObserverMock();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 560, 100),
+    );
+    const options = stageTranscript(sixBranchResearch(), {
+      planViews: new Map(),
+      onEditPlan: vi.fn(),
+    });
+    const toggle = (): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan-map__toggle")!;
+    const card = (): HTMLElement => host.querySelector<HTMLElement>(".attest-research-card")!;
+    const byLabel = (label: string): HTMLButtonElement =>
+      [...host.querySelectorAll("button")].find((button) => button.textContent === label)!;
+    try {
+      renderChatTranscript(host, options);
+      expect(toggle().textContent).toBe("Plan map");
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      toggle().click();
+      resize(card());
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      const initial = card();
+      byLabel("Edit").click();
+      expect(disconnect).toHaveBeenCalledWith([initial]);
+      byLabel("Cancel editing").click();
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      disconnect.mockClear();
+      expect(patchActiveAssistantMessage(host, options)).toBe(true);
+      expect(disconnect).toHaveBeenCalledWith([initial]);
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      const patched = card();
+      renderChatTranscript(host, options);
+      expect(disconnect).toHaveBeenCalledWith([patched]);
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      const redraw = card();
+      disposeChatTranscript(host);
+      expect(disconnect).toHaveBeenCalledWith([redraw]);
+    } finally {
+      disposeChatTranscript(host);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("closes at 559 px inside a wide transcript and keeps a manual open for a ten-stage chain", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    let cardWidth = 559;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, 0, this.matches(".attest-research-card") ? cardWidth : 820, 100);
+    });
+    const { resize } = installResizeObserverMock();
+    const state = pendingResearch(
+      researchPlan(
+        Array.from({ length: 10 }, (_, index) =>
+          researchBranch(index + 1, {
+            dependsOn: index === 0 ? [] : [`branch-${index}`],
+            ...(index >= 8 ? { origin: "review" } : {}),
+          }),
+        ),
+      ),
+    );
+    const options = stageTranscript(state, { planViews: new Map() });
+    const card = (): HTMLElement => host.querySelector<HTMLElement>(".attest-research-card")!;
+    const toggle = (): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan-map__toggle")!;
+    try {
+      renderChatTranscript(host, options);
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      cardWidth = 640;
+      resize(card());
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      host.querySelector<HTMLButtonElement>(".attest-research-plan-map__node")!.focus();
+      cardWidth = 559;
+      resize(card());
+      expect(toggle().getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(toggle());
+      toggle().click();
+      resize(card());
+      renderChatTranscript(host, options);
+      const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+      expect(scroller.hidden).toBe(false);
+      expect(scroller.id).toBe(toggle().getAttribute("aria-controls"));
+      expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(10);
+      expect(Number(scroller.querySelector("svg")?.getAttribute("width"))).toBeGreaterThan(
+        host.getBoundingClientRect().width,
+      );
+    } finally {
+      disposeChatTranscript(host);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps known omissions closed until requested and retains the choice after a redraw", () => {
@@ -324,30 +446,7 @@ describe("deep research plan card", () => {
     );
     const options = stageTranscript(state, { planViews: new Map() });
     const host = document.body.appendChild(document.createElement("div"));
-    let resize: (target: Element) => void = () => {};
-    const disconnect = vi.fn();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        private readonly targets = new Set<Element>();
-
-        constructor(callback: ResizeObserverCallback) {
-          resize = (target) => {
-            if (this.targets.has(target)) callback([{ target } as ResizeObserverEntry], this);
-          };
-        }
-        observe(target: Element) {
-          this.targets.add(target);
-        }
-        unobserve(target: Element) {
-          this.targets.delete(target);
-        }
-        disconnect() {
-          this.targets.clear();
-          disconnect();
-        }
-      },
-    );
+    const { resize, disconnect } = installResizeObserverMock();
     const task = (): HTMLElement =>
       host.querySelector<HTMLElement>(".attest-research-card__branch-task")!;
     const toggle = (): HTMLButtonElement =>
@@ -868,6 +967,12 @@ describe("deep research plan card", () => {
     ]);
     expect(host.querySelector(".attest-research-card__branch-task")!.textContent).toBe(planTask);
     expect(host.querySelector(".attest-research-plan-branch__title")?.textContent).toBe(planTitle);
+    expect(host.querySelector(".attest-research-plan-map__node-title")?.textContent).toBe(
+      planTitle,
+    );
+    expect(host.querySelector(".attest-research-plan-map__node")?.getAttribute("title")).toBe(
+      planTitle,
+    );
     expect(host.querySelector(".attest-research-plan-chip")?.getAttribute("title")).toBe(planTitle);
     expect(host.querySelector(".attest-research-plan-chip__title")?.textContent).toBe(planTitle);
     expect(host.querySelector(".attest-research-card__omissions li")?.textContent).toBe(omission);

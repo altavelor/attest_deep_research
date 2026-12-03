@@ -7,6 +7,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.card.optional": "可选",
   "chat.deepResearch.stage.meta": "条目：{items} · 阶段：{stages} · 修订 {revision}",
   "chat.deepResearch.stage.title": "阶段 {number}",
+  "chat.deepResearch.stage.map": "计划图",
   "chat.deepResearch.stage.parallel": "可以并行执行",
   "chat.deepResearch.stage.after": "在条目 {numbers} 完成后开始",
   "chat.deepResearch.stage.receives": "接收结果",

@@ -9,7 +9,7 @@ import {
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderPlan } from "./researchPlanView";
-import { disposePlanTaskObservers } from "./researchPlanTask";
+import { disposePlanObservers } from "./researchPlanObservers";
 import { renderPlanEditor } from "./researchPlanEditor";
 import { renderPlanModeSelector } from "./researchPlanModeSelector";
 import { cancelAction, renderActions, turnKey } from "./researchCardActions";
@@ -87,13 +87,13 @@ function renderPendingPlan(
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
   renderPlanModeSelector(cardEl, state, context);
   const show = (editing: boolean): void => {
-    disposePlanTaskObservers(bodyEl);
+    disposePlanObservers(bodyEl);
     bodyEl.empty();
     if (editing) {
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }
-    renderPlan(bodyEl, plan, context, state.researchId);
+    renderPlan(bodyEl, plan, context, state.researchId, cardEl);
     renderPlanControls(bodyEl, state, context, () => show(true));
   };
   show(false);
