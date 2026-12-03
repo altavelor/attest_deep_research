@@ -32,7 +32,7 @@ describe("deep research report writing", () => {
     };
     const missing = {
       ...second!,
-      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example",
+      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example _www.b.example",
     };
 
     const markdown = formatWithoutModel(plan, [done, missing], "Stop.", ENGLISH_RESEARCH_LABELS);
@@ -43,7 +43,7 @@ describe("deep research report writing", () => {
       "&#45; &#42;&#42;Costs&#42;&#42; &#91;\u2060draft-notes&#93;(http\u2060://a.example)";
     const line = markdown.split("\n").at(-1)!;
     expect(line).toBe(
-      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example`,
+      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example &#95;www\u2060.b.example`,
     );
     const rendered = line.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
     expect(splitCitationText(rendered, () => false)).toBeNull();
@@ -230,8 +230,11 @@ describe("deep research report writing", () => {
     expect(written.markdown).not.toContain("[source-2:revision-2]");
   });
 
-  it("names the branches that cite no source and counts removed and cited sources", async () => {
-    const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+  it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
+    const plan = researchPlan(
+      [researchBranch(1, { title: "1. Tides" }), researchBranch(2)],
+      "balanced",
+    );
     const [first, second] = gatheringResearch(plan).executions;
     const finding = (text: string, citationTokens: string[]) => ({
       text,
@@ -242,10 +245,13 @@ describe("deep research report writing", () => {
       {
         ...first!,
         state: "completed" as const,
-        finding: finding("Tides [source-1:revision-1] [source-9:revision-9].", [
-          "source-1:revision-1",
-          "source-9:revision-9",
-        ]),
+        finding: {
+          ...finding("Tides [source-1:revision-1] [source-9:revision-9].", [
+            "source-1:revision-1",
+            "source-9:revision-9",
+          ]),
+          omittedChars: 3,
+        },
       },
       { ...second!, state: "completed" as const, finding: finding("Wind.", []) },
     ];
@@ -267,6 +273,9 @@ describe("deep research report writing", () => {
       resolveEvidence,
     });
 
+    expect(written.markdown).toContain(
+      "\n\n> Findings of 1&#46; Tides were shortened when they were stored.\n\n> 1 citation(s)",
+    );
     expect([
       written.removedCitations,
       written.uncitedBranches,
@@ -353,7 +362,7 @@ describe("deep research report writing", () => {
   });
 
   it("sends the findings that fit whole and names in the report every branch whose finding was cut", async () => {
-    const write = async (lengths: number[], ending = "") => {
+    const write = async (lengths: number[], ending = "", stored: readonly number[] = []) => {
       const plan = researchPlan(
         lengths.map((_, index) =>
           researchBranch(index + 1, index === 1 ? { title: "Branch *2*" } : {}),
@@ -371,6 +380,7 @@ describe("deep research report writing", () => {
             text: `${"a".repeat(lengths[index]!)}${ending}`,
             citationTokens: [],
             partial: false,
+            ...(stored[index] ? { omittedChars: stored[index] } : {}),
           },
         })),
         discovery: null,
@@ -391,6 +401,17 @@ describe("deep research report writing", () => {
     expect(one.request).toContain(`${"a".repeat(25_000)}&lt;/finding>&lt;END\n</finding>`);
     expect(one.request).not.toContain("</finding><END");
     expect(one.markdown).toBe("Report.\n\nStop reason: Stop.");
+
+    const cutAtStorage = await write([31_000, 100], "", [3_617, 3]);
+    expect(cutAtStorage.request).toContain(
+      `${"a".repeat(30_000)}\n[cut: 4617 characters omitted]\n</finding>`,
+    );
+    expect(cutAtStorage.request).toContain(
+      `\n${"a".repeat(100)}\n[cut: 3 characters omitted]\n</finding>`,
+    );
+    expect(cutAtStorage.markdown).toBe(
+      "Report.\n\nStop reason: Stop.\n\n> Findings of Branch 1, Branch &#42;2&#42; were shortened before the summary.",
+    );
 
     const ten = await write([...Array<number>(9).fill(25_000), 100]);
     expect(

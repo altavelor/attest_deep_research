@@ -87,9 +87,10 @@ function dimensionName(dimension: string | null, labels: ResearchLabels): string
 }
 
 /**
- * Formats the report without any model or tool call: the findings of every completed branch with
- * their citations, then the missing branches and the stop reason. Branch titles and the reasons of
- * missing branches are written literally.
+ * Formats the report without any model or tool call: the stop reason, the findings of every
+ * completed branch with their citations, then the missing branches and a note naming the branches
+ * whose listed finding was shortened. Branch titles and the reasons of missing branches are written
+ * literally.
  */
 export function formatWithoutModel(
   plan: ResearchPlan,
@@ -101,16 +102,20 @@ export function formatWithoutModel(
     literalMarkdown(
       plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId,
     );
-  const sections = executions
-    .filter((execution) => execution.state === "completed" && execution.finding)
-    .map((execution) => {
-      const finding = execution.finding!;
-      const citations =
-        finding.citationTokens.length > 0
-          ? `\n\n${label(labels, "sources", { tokens: finding.citationTokens.map((token) => `[${token}]`).join(" ") })}`
-          : "";
-      return `## ${titleOf(execution.branchId)}\n\n${finding.text.trim()}${citations}`;
-    });
+  const listed = executions.filter(
+    (execution) => execution.state === "completed" && execution.finding,
+  );
+  const shortened = listed
+    .filter((execution) => (execution.finding!.omittedChars ?? 0) > 0)
+    .map((execution) => titleOf(execution.branchId));
+  const sections = listed.map((execution) => {
+    const finding = execution.finding!;
+    const citations =
+      finding.citationTokens.length > 0
+        ? `\n\n${label(labels, "sources", { tokens: finding.citationTokens.map((token) => `[${token}]`).join(" ") })}`
+        : "";
+    return `## ${titleOf(execution.branchId)}\n\n${finding.text.trim()}${citations}`;
+  });
   const missing = executions
     .filter((execution) => execution.state !== "completed")
     .map(
@@ -122,6 +127,9 @@ export function formatWithoutModel(
     `${labels.unverifiedIntro} ${stopReason}`,
     ...sections,
     ...(missing.length > 0 ? [`## ${labels.missingBranches}`, missing.join("\n")] : []),
+    ...(shortened.length > 0
+      ? [`> ${label(labels, "shortenedStoredFindings", { branches: shortened.join(", ") })}`]
+      : []),
   ].join("\n\n");
 }
 

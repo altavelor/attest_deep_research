@@ -1,5 +1,6 @@
 import { MAX_BRANCH_FINDING_BYTES, MAX_BRANCH_FINDING_CHARS } from "./limits";
 import { escapePromptText } from "./promptText";
+import type { BranchFinding } from "./types";
 
 export const FINDINGS_TOTAL_CHARS = 120_000;
 export const MIN_FINDING_SHARE_CHARS = 12_000;
@@ -23,11 +24,27 @@ export function findingExcerpt(text: string, limit: number): { text: string; omi
   return { text: kept, omitted: text.length - kept.length };
 }
 
-/** Returns the escaped excerpt of a finding for a prompt, ending a cut one with what it omits. */
-export function findingPromptText(text: string, limit: number): string {
+/**
+ * Returns the escaped excerpt of a finding for a prompt. One that storage or the excerpt cut ends
+ * with the number of characters both omitted.
+ */
+export function findingPromptText(
+  { text, omittedChars = 0 }: Pick<BranchFinding, "text" | "omittedChars">,
+  limit: number,
+): string {
   const excerpt = findingExcerpt(text, limit);
   const shown = escapePromptText(excerpt.text);
-  return excerpt.omitted > 0 ? `${shown}\n[cut: ${excerpt.omitted} characters omitted]` : shown;
+  const omitted = omittedChars + excerpt.omitted;
+  return omitted > 0 ? `${shown}\n[cut: ${omitted} characters omitted]` : shown;
+}
+
+/** Returns the field that records the characters storage bounds removed, empty when none were. */
+export function omittedCharsField(
+  recorded: number | undefined,
+  removed: number,
+): Pick<BranchFinding, "omittedChars"> {
+  const omittedChars = (recorded ?? 0) + removed;
+  return omittedChars > 0 ? { omittedChars } : {};
 }
 
 /** Returns the UTF-8 size of a text as it is stored: its JSON string encoding. */
@@ -46,10 +63,15 @@ export function isFindingText(value: unknown): value is string {
 
 /**
  * Cuts a finding to its character bound and then to the longest prefix whose stored encoding fits
- * the byte bound, without splitting a surrogate pair.
+ * the byte bound, without splitting a surrogate pair, and records how many characters it removed.
  */
-export function boundFindingText(text: string): string {
-  let bounded = text.slice(0, MAX_BRANCH_FINDING_CHARS);
+export function boundFindingText(text: string): Pick<BranchFinding, "text" | "omittedChars"> {
+  const bounded = storablePrefix(text);
+  return { text: bounded, ...omittedCharsField(undefined, text.length - bounded.length) };
+}
+
+function storablePrefix(text: string): string {
+  const bounded = text.slice(0, MAX_BRANCH_FINDING_CHARS);
   if (encodedFindingBytes(bounded) <= MAX_BRANCH_FINDING_BYTES) return bounded;
   let low = 0;
   let high = bounded.length;
@@ -58,7 +80,7 @@ export function boundFindingText(text: string): string {
     if (encodedFindingBytes(bounded.slice(0, middle)) <= MAX_BRANCH_FINDING_BYTES) low = middle;
     else high = middle - 1;
   }
-  bounded = bounded.slice(0, low);
-  const last = bounded.charCodeAt(bounded.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? bounded.slice(0, -1) : bounded;
+  const prefix = bounded.slice(0, low);
+  const last = prefix.charCodeAt(prefix.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? prefix.slice(0, -1) : prefix;
 }

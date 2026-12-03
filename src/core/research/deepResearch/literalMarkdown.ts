@@ -1,7 +1,7 @@
 import { LITERAL_TEXT_BREAK } from "../citationTokens";
 
 const LINE_RUNS = /[\s\p{Cc}]+/gu;
-const ADDRESS_SEAMS = /(?=:\/\/)|(?<=\bwww)(?=\.)|(?=@)/giu;
+const ADDRESS_SEAMS = /(?=:\/\/)|(?<=www)(?=\.)|(?=@)/giu;
 const MARKUP_CHARACTERS = /[\\`*_[\]<>&#~=|!$%^]/gu;
 const LEADING_MARKER = /^[-+]|(?<=^\d{1,9})[.)]/u;
 

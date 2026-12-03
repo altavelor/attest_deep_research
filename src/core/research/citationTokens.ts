@@ -1,13 +1,16 @@
 export const LITERAL_TEXT_BREAK = "\u2060";
 
-const CITATION_HANDLE_SOURCE = `[^\\]\\n\\s${LITERAL_TEXT_BREAK}]{8,}`;
+const CITATION_HANDLE_SOURCE = "[^\\]\\n\\s]{8,}";
+const RENDERED_HANDLE_SOURCE = `[^\\]\\n\\s${LITERAL_TEXT_BREAK}]{8,}`;
 
 /**
  * Shape of a rendered citation handle: a bracketed run of at least eight characters without spaces
  * or a word joiner. Ordinary prose holds spaces and host-written literal text a joiner, so both
  * survive while a stale handle does not.
  */
-export const CITATION_TOKEN_SOURCE = `\\[(${CITATION_HANDLE_SOURCE})\\]`;
+export const CITATION_TOKEN_SOURCE = `\\[(${RENDERED_HANDLE_SOURCE})\\]`;
+
+export const MARKDOWN_CITATION_TOKEN_SOURCE = `\\[(${CITATION_HANDLE_SOURCE})\\]`;
 
 const CITATION_HANDLE = new RegExp(`^${CITATION_HANDLE_SOURCE}$`);
 

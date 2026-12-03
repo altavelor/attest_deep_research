@@ -41,7 +41,7 @@ describe("claims of a branch finding", () => {
     expect(claimsField(gatherWork, "Found [s1r1].", passages)).toEqual({});
   });
 
-  it("reads the claims of a main run under the registry ids, from the end of an answer that is cut", async () => {
+  it("records what storage cut from an answer on either path and reads the claims from its end", async () => {
     const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
     const registry = new ResearchRegistry();
     const runner = new MainBranchRunner({
@@ -63,6 +63,25 @@ describe("claims of a branch finding", () => {
     const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
 
     expect(finding.text).toHaveLength(30_000);
+    expect(finding.omittedChars).toBeGreaterThan(50);
+    const delegated = new SubAgentBranchRunner({
+      branches: pendingResearch().plan!.branches,
+      delegator: () =>
+        ({
+          create: async () => ({ subAgentSessionId: "s-1" }),
+          run: async () => ({ sessionId: "s-1", runId: "r-1" }),
+          getResult: async () => ({
+            state: "completed",
+            resultRevision: 1,
+            outcome: { run: {}, answerText: "x".repeat(30_007), evidence: [] },
+          }),
+        }) as unknown as SubAgentDelegator,
+      resolver: { resolve: async () => ({ evidence: [], citations: [], provenance: [] }) },
+      sessionOf: () => null,
+    });
+    expect(await delegated.run(gatherWork, allocation, new AbortController().signal)).toMatchObject(
+      { omittedChars: 7 },
+    );
     expect(finding.claims).toEqual([
       {
         text: "Moon",

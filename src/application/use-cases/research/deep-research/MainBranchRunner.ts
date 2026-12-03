@@ -134,11 +134,11 @@ export class MainBranchRunner implements BranchRunner {
     const mapped = withPriorCitations(work, registered.answer);
     if (mapped.text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(mapped.text);
-    const cited = citationIdsFromText(bounded);
+    const cited = citationIdsFromText(bounded.text);
     const unread = unreadWebSources(result.snapshot, cited);
     const citedChunks = (registered.evidence ?? []).filter((chunk) => cited.has(chunk.id));
     return {
-      text: bounded,
+      ...bounded,
       citationTokens: findingCitationTokens(
         citedChunks.map((chunk) => chunk.id),
         mapped.tokens,

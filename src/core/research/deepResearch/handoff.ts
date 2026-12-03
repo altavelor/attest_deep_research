@@ -63,7 +63,7 @@ export function composeHandoff(
     if (!source || !finding) return [];
     const open = openingLine(source.title, clean);
     return finding.claims?.length
-      ? [claimsBlock(open, finding.claims, tokens, clean)]
+      ? [claimsBlock(open, finding.claims, finding.omittedClaims ?? 0, tokens, clean)]
       : [excerptBlock(open, finding, tokens, clean)];
   });
   if (blocks.length === 0) return null;
@@ -200,10 +200,14 @@ function openingLine(title: string, clean: Clean): string {
   return `${HANDOFF_BLOCK_OPENING}${shown} ">`;
 }
 
-/** Lists the claims, quoted ones first, dropping whole entries that do not fit and counting them. */
+/**
+ * Lists the claims, quoted ones first, dropping whole entries that do not fit and counting them
+ * together with those storage had already dropped.
+ */
 function claimsBlock(
   open: string,
   claims: readonly BranchClaim[],
+  dropped: number,
   tokens: RegExp,
   clean: Clean,
 ): Block {
@@ -214,10 +218,9 @@ function claimsBlock(
     ...attributed.filter((entry) => entry.backing.length === 0),
   ].map(({ claim, backing }): Line => claimLine(claim, backing, shown));
   return (room) => {
-    const whole: Line[] = [[open], ...entries, [BLOCK_CLOSE]];
+    const whole: Line[] = [[open], ...entries, ...omissionLines(dropped), [BLOCK_CLOSE]];
     if (blockSize(whole) <= room) return whole;
-    const omission = (count: number): Line => [`${count} statements omitted for length`];
-    let size = blockSize([[open], omission(entries.length), [BLOCK_CLOSE]]);
+    let size = blockSize([[open], ...omissionLines(entries.length + dropped), [BLOCK_CLOSE]]);
     const kept: Line[] = [];
     for (const entry of entries) {
       const grown = size + blockSize([entry]) + 1;
@@ -225,8 +228,17 @@ function claimsBlock(
       kept.push(entry);
       size = grown;
     }
-    return [[open], ...kept, omission(entries.length - kept.length), [BLOCK_CLOSE]];
+    return [
+      [open],
+      ...kept,
+      ...omissionLines(entries.length - kept.length + dropped),
+      [BLOCK_CLOSE],
+    ];
   };
+}
+
+function omissionLines(count: number): Line[] {
+  return count > 0 ? [[`${count} statements omitted for length`]] : [];
 }
 
 /**
@@ -271,7 +283,13 @@ function excerptBlock(open: string, finding: BranchFinding, tokens: RegExp, clea
       .text.split(LINE_BREAK)
       .map((line) => excerptLine(line, tokens, cite, clean))
       .filter((line) => line.length > 0);
-    return [[open], [EXCERPT_NOTE], ...lines, [BLOCK_CLOSE]];
+    return [
+      [open],
+      [EXCERPT_NOTE],
+      ...lines,
+      ...omissionLines(finding.omittedClaims ?? 0),
+      [BLOCK_CLOSE],
+    ];
   };
   return (room) => {
     let low = 0;

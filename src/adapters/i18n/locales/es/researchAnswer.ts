@@ -27,6 +27,8 @@ export const researchAnswer = researchAnswerMessages({
   removedCitations: "Se eliminaron {count} cita(s) sin fuente de los hallazgos.",
   shortenedFindings:
     "Los hallazgos de las siguientes ramas se acortaron antes del resumen: {branches}.",
+  shortenedStoredFindings:
+    "Los hallazgos de las siguientes ramas se acortaron al guardarlos: {branches}.",
   turnCancelled: "Investigación cancelada.",
   turnPlanUpdated: "Plan actualizado a la revisión {revision}.",
   turnPlanRegenerated: "Plan regenerado (generación {used} de {max}).",

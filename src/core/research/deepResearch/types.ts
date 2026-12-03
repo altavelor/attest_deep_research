@@ -285,6 +285,8 @@ export interface BranchFinding {
   citationTokens: readonly string[];
   partial: boolean;
   claims?: readonly BranchClaim[];
+  omittedChars?: number;
+  omittedClaims?: number;
   unreadSources?: readonly string[];
   citedUnreadSources?: number;
   unreadSourceCount?: number;

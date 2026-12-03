@@ -642,6 +642,21 @@ function claimRows(): [string, unknown][] {
   return broken.map(([label, claims]) => [label, withClaims(claims)]);
 }
 
+function omissionRows(): [string, unknown][] {
+  const broken: [string, object][] = [
+    ["a negative count of omitted characters", { omittedChars: -1 }],
+    ["a count of omitted characters that is no safe integer", { omittedChars: 2 ** 53 }],
+    ["a fractional count of omitted claims", { omittedClaims: 1.5 }],
+  ];
+  return broken.map(([label, counts]) => [
+    label,
+    section({
+      ...approved,
+      executions: [{ ...done, finding: { ...done!.finding!, ...counts } }, running],
+    }),
+  ]);
+}
+
 const reservedBudget = {
   ...approved.budget,
   reserveUsed: { searches: 2, modelRounds: 3 },
@@ -1029,6 +1044,7 @@ describe("deep research section validation", () => {
         }),
       ],
       ...claimRows(),
+      ...omissionRows(),
       ...reviewRows(),
       [
         "finding over the encoded size",
@@ -1077,6 +1093,8 @@ describe("deep research section validation", () => {
             unreadSources: ["https://e.test/a"],
             citedUnreadSources: 1,
             unreadSourceCount: 31,
+            omittedChars: 3_617,
+            omittedClaims: 0,
             claims: [
               {
                 text: "x".repeat(300),

@@ -1,6 +1,7 @@
 import type { ResearchNote } from "./discoveryTypes";
 import type { BranchExecution, ResearchDiscovery } from "./types";
 import { boundNotes, currentHypotheses } from "./discovery";
+import { omittedCharsField } from "./findingBounds";
 import { MAX_DISCOVERY_TEXT_CHARS } from "./limits";
 
 export const MAX_RESEARCH_HYPOTHESES = 10;
@@ -52,8 +53,8 @@ export function boundDiscovery(discovery: ResearchDiscovery): ResearchDiscovery 
 
 /**
  * Bounds the finding of a test work to the discovery bounds before it is stored: the text is cut
- * to `MAX_TEST_FINDING_CHARS` without splitting a surrogate pair, and only the first
- * `MAX_TEST_FINDING_TOKENS` finding tokens still cited in the cut text are kept.
+ * to `MAX_TEST_FINDING_CHARS` without splitting a surrogate pair and the removed characters are
+ * recorded, and only the first `MAX_TEST_FINDING_TOKENS` tokens still cited in the cut text are kept.
  */
 export function boundTestExecution(execution: BranchExecution): BranchExecution {
   const finding = execution.finding;
@@ -64,5 +65,6 @@ export function boundTestExecution(execution: BranchExecution): BranchExecution 
   const citationTokens = finding.citationTokens
     .filter((token) => text.includes(`[${token}]`))
     .slice(0, MAX_TEST_FINDING_TOKENS);
-  return { ...execution, finding: { ...finding, text, citationTokens } };
+  const omitted = omittedCharsField(finding.omittedChars, finding.text.length - text.length);
+  return { ...execution, finding: { ...finding, text, citationTokens, ...omitted } };
 }
