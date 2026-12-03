@@ -22,6 +22,7 @@ export {
   ResearchClarificationService,
   type ResearchClarificationOptions,
 } from "./ResearchClarificationService";
+export { ResearchReviewService, type ResearchReviewOptions } from "./ResearchReviewService";
 export {
   ResearchDiscoveryService,
   type PlannedTests,

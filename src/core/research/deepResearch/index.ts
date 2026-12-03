@@ -36,7 +36,7 @@ export {
   type ResearchRuleCode,
   type ResearchTransition,
 } from "./planRules";
-export { applyPlanEdit, type PlanEditResult } from "./planEdit";
+export { addedBranches, applyPlanEdit, type PlanEditResult } from "./planEdit";
 export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
 export { nextResearchSection, validateResearchSection } from "./sectionValidation";
 export { fitResearchSection } from "./sectionSize";
@@ -46,9 +46,23 @@ export {
   emptyBudgetState,
   type AllocationResult,
   type BranchUsage,
+  type BudgetReserve,
 } from "./budget";
+export { RESEARCH_PLAN_MODES, planModeOf, type ResearchPlanMode } from "./planMode";
+export {
+  addedStepRoom,
+  admittedLevel,
+  applyPlanProposal,
+  branchLevels,
+  initialPlanReview,
+  parsePlanProposal,
+  parsePlanReviewChoice,
+  reviewDue,
+} from "./planReview";
+export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";
 export {
   blockDependants,
+  dependencyGapTitles,
   initialExecutions,
   intersectScope,
   nextReadyExecution,
@@ -65,8 +79,53 @@ export {
   stopReasonOf,
   type ReportDecision,
 } from "./report";
-export { boundFindingText } from "./findingBounds";
-export { SOURCE_READING_INSTRUCTION, branchTaskText } from "./branchTask";
+export {
+  FINDINGS_TOTAL_CHARS,
+  MIN_FINDING_SHARE_CHARS,
+  boundFindingText,
+  findingCharShare,
+  findingExcerpt,
+  findingPromptText,
+} from "./findingBounds";
+export {
+  MAX_BRANCH_BRIEF_CHARS,
+  MAX_GAP_TEXT_CHARS,
+  branchBriefText,
+  dependencyGapText,
+  BRIEF_EXPECTED_OUTPUT_PREFIX,
+  BRIEF_OBJECTIVES_HEADING,
+  DEPENDENCY_GAP_OPENING,
+} from "./branchBrief";
+export { literalMarkdown } from "./literalMarkdown";
+export { splitBranchTask } from "./taskParts";
+export {
+  BRANCH_TASK_WRAPPER_CHARS,
+  MAX_COMPOSED_BRANCH_TASK_CHARS,
+  SOURCE_READING_INSTRUCTION,
+  branchTaskText,
+  closedTaskPart,
+} from "./branchTask";
+export {
+  BRANCH_CLAIMS_INSTRUCTION,
+  MAX_BRANCH_CLAIMS,
+  MAX_BRANCH_CLAIM_CHARS,
+  MAX_CLAIMS_INSTRUCTION_CHARS,
+  parseBranchClaims,
+  separateClaimLines,
+  type BranchClaim,
+} from "./branchClaims";
+export {
+  MAX_HANDOFF_CHARS,
+  MAX_HANDOFF_EXCERPT_CHARS,
+  HANDOFF_RULES,
+  applyPriorCitations,
+  composeHandoff,
+  holdsIndexResults,
+  priorPassages,
+  receivesIndexResults,
+  sendsIndexResultsToWeb,
+  type BranchHandoff,
+} from "./handoff";
 export { parseResearchScope, researchScopeId, waveSize } from "./waves";
 export {
   MAX_BRIEF_PROMPT_CHARS,
@@ -121,6 +180,8 @@ export {
   discoveryText,
 } from "./discoveryBounds";
 export {
+  HYPOTHESIS_TEST_OPENING,
+  UNREAD_SOURCES_OPENING,
   noProposalReason,
   parseHypothesisProposals,
   parseObservationVerdict,
@@ -163,6 +224,7 @@ export {
 } from "./reportLabels";
 export {
   DEFAULT_RESEARCH_LANGUAGE,
+  LANGUAGE_INSTRUCTION_OPENING,
   RESEARCH_LANGUAGE_RULE,
   branchLanguageInstruction,
   detectResearchLanguage,

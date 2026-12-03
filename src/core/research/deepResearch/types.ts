@@ -1,3 +1,4 @@
+import type { BranchClaim } from "./branchClaims";
 import type {
   ResearchCycle,
   ResearchHypothesis,
@@ -38,10 +39,19 @@ export interface ResearchLimits {
 
 export interface PendingDecision {
   decisionId: string;
-  kind: "plan" | "clarification" | "observation" | "stale-plan";
+  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review";
   artifactRevision: number;
   subjectId?: string;
 }
+
+export type ResearchRuleCode =
+  | "research-stale-decision"
+  | "research-invalid-decision"
+  | "research-generation-limit"
+  | "research-invalid-plan";
+
+export type ResearchTransition =
+  { ok: true; state: ResearchState } | { ok: false; code: ResearchRuleCode; message: string };
 
 export interface ResearchDecision {
   researchId: string;
@@ -68,6 +78,8 @@ export interface ResearchBranch {
   objectives: readonly string[];
   sourceScope: ResearchSourceScope;
   dependsOn: readonly string[];
+  handoffFrom?: readonly string[];
+  origin?: "review";
 }
 
 export interface ResearchPlan {
@@ -102,6 +114,43 @@ export interface ResearchState {
   verification: ResearchVerification | null;
   discovery: ResearchDiscovery | null;
   language?: string;
+  review?: ResearchPlanReview | null;
+}
+
+export interface ResearchPlanReview {
+  reviewedLevel: number;
+  rounds: number;
+  proposal: PlanProposal | null;
+}
+
+export interface ProposalEvidence {
+  branchId: string;
+  claim: string;
+  quote: string;
+  citationTokens: readonly string[];
+  sites: readonly string[];
+}
+
+export interface ProposedStep {
+  branch: ResearchBranch;
+  reason: string;
+  evidence: ProposalEvidence;
+  mayCarryNotes: boolean;
+}
+
+export interface ProposedCancel {
+  branchId: string;
+  reason: string;
+}
+
+export interface PlanProposal {
+  add: readonly ProposedStep[];
+  cancel: readonly ProposedCancel[];
+}
+
+export interface PlanReviewChoice {
+  add: readonly string[];
+  cancel: readonly string[];
 }
 
 export interface ClarificationQuestion {
@@ -179,6 +228,7 @@ export interface ResearchBudgetState {
   activeMs: number;
   openAllocations: readonly BranchAllocation[];
   closed: { reason: "exhausted" | "time" | "user"; dimension: string | null } | null;
+  reserveUsed?: { searches: number; modelRounds: number };
   diagnostics: {
     inputTokens: number | null;
     outputTokens: number | null;
@@ -193,6 +243,12 @@ export interface BranchAllocation {
   attempt: number;
   modelRounds: number;
   searches: number;
+  reserved?: true;
+}
+
+export interface PriorCitation {
+  token: string;
+  quote: string | null;
 }
 
 export interface ResearchWork {
@@ -201,6 +257,7 @@ export interface ResearchWork {
   cycle: number;
   kind: "gather" | "follow-up" | "test";
   task: string;
+  priorCitations?: Readonly<Record<string, PriorCitation>>;
 }
 
 export type BranchExecutionState =
@@ -227,6 +284,9 @@ export interface BranchFinding {
   text: string;
   citationTokens: readonly string[];
   partial: boolean;
+  claims?: readonly BranchClaim[];
+  omittedChars?: number;
+  omittedClaims?: number;
   unreadSources?: readonly string[];
   citedUnreadSources?: number;
   unreadSourceCount?: number;
@@ -300,11 +360,15 @@ export interface PlanBranchEdit {
   task?: string;
   enabled?: boolean;
   priority?: "required" | "optional";
+  dependsOn?: readonly string[];
+  handoffFrom?: readonly string[];
 }
 
 export interface PlanBranchAddition {
   title: string;
   task: string;
+  dependsOn?: readonly string[];
+  handoffFrom?: readonly string[];
 }
 
 export interface PlanEdit {

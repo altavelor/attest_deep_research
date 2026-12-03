@@ -103,14 +103,15 @@ export class SessionDetailView {
     this.renderRunSelector(detail.runs, state.selectedRunId);
     const runIndex = detail.runs.findIndex((run) => run.subAgentRunId === state.selectedRunId);
     const prompt = detail.initialPrompts.find((entry) => entry.runId === state.selectedRunId);
-    this.prompt.summaryEl.setText(promptSummary(prompt, runIndex + 1, t));
+    const command = detail.runs[runIndex]?.command ?? "";
+    this.prompt.summaryEl.setText(promptSummary(prompt, runIndex + 1, command, t));
     const promptKey = this.prompt.open
       ? `${state.selectedRunId}\u0000${JSON.stringify(prompt)}`
       : null;
     if (promptKey !== this.promptKey) {
       this.promptKey = promptKey;
       this.prompt.bodyEl.empty();
-      if (this.prompt.open) renderPromptBody(this.prompt.bodyEl, prompt, t);
+      if (this.prompt.open) renderPromptBody(this.prompt.bodyEl, prompt, command, t);
     }
     this.openOnFirstContent(this.work, detail.lifetime.length > 0);
     this.work.summaryEl.setText(

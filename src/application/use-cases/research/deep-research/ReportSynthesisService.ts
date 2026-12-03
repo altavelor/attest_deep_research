@@ -4,6 +4,8 @@ import {
   boundedReason,
   deepResearchRejected,
   escapePromptText,
+  findingCharShare,
+  findingPromptText,
   type ContestedPoint,
   type VerifiedClaim,
   type ResearchPlan,
@@ -21,6 +23,7 @@ export interface ReportFinding {
   title: string;
   text: string;
   tokens: readonly string[];
+  omittedChars?: number;
 }
 
 export interface ReportSynthesisInput {
@@ -41,7 +44,6 @@ export interface SynthesizedReport {
 }
 
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
-const MAX_FINDING_CHARS = 12_000;
 
 const SYSTEM_PROMPT = [
   "You write a research report from the findings of its branches.",
@@ -135,9 +137,10 @@ const OUTCOME: Record<ContestedPoint["status"], string> = {
 };
 
 function synthesisRequest(input: ReportSynthesisInput): string {
+  const share = findingCharShare(input.findings.length);
   const findings = input.findings.map(
     (finding) =>
-      `<finding branch="${escapeAttribute(finding.title)}">\n${escapePromptText(finding.text.slice(0, MAX_FINDING_CHARS))}\n</finding>`,
+      `<finding branch="${escapeAttribute(finding.title)}">\n${findingPromptText(finding, share)}\n</finding>`,
   );
   const contested = input.contested.map((point) => {
     const tokens = point.citationTokens.map((token) => `[${token}]`).join(" ");

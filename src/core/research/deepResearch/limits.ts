@@ -68,6 +68,17 @@ export const RESEARCH_PRESET_LIMITS: Readonly<Record<ResearchPreset, Readonly<Re
   },
 };
 
+export const PLAN_REVIEW_LIMITS: Readonly<
+  Record<
+    ResearchPreset,
+    { reviews: number; addedBranches: number; reserveSearches: number; reserveModelRounds: number }
+  >
+> = {
+  conservative: { reviews: 1, addedBranches: 1, reserveSearches: 5, reserveModelRounds: 12 },
+  balanced: { reviews: 2, addedBranches: 2, reserveSearches: 12, reserveModelRounds: 24 },
+  thorough: { reviews: 3, addedBranches: 3, reserveSearches: 20, reserveModelRounds: 36 },
+};
+
 const TERMINAL_PHASES: readonly ResearchPhase[] = ["completed", "failed", "cancelled"];
 
 /** Tells whether a research phase ends the research. */
