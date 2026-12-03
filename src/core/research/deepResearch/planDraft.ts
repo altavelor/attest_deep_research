@@ -33,6 +33,7 @@ export function planGenerationPrompt(maxBranches: number): string {
     `Use between 1 and ${maxBranches} branches; tasks must be self-contained instructions.`,
     `Branches run in parallel. buildsOn lists the 1-based numbers of at most ${MAX_PLANNED_PREDECESSORS} earlier branches whose results the branch must receive: use it only when the task cannot be done without them, otherwise leave it empty.`,
     "A task may refer to the results of the branches it builds on and of no other branch.",
+    "In task text, refer to another branch by its title, never by its number or position.",
     RESEARCH_LANGUAGE_RULE,
   ].join("\n");
 }

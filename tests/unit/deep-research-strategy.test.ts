@@ -202,6 +202,7 @@ describe("deep research stale plan", () => {
       budget: { consumed: paused.budget!.consumed },
       plan: { approvedAt: null, revision: paused.plan!.revision + 1, generationsUsed: 3 },
     });
+    expect(model.requests[0]?.messages.at(-1)?.content).toBe(paused.question);
   });
 
   it("cancels the research from the stale-plan decision", async () => {

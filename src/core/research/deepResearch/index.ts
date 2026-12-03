@@ -37,6 +37,7 @@ export {
 } from "./planRules";
 export { addedBranches, applyPlanEdit, type PlanEditResult } from "./planEdit";
 export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
+export { MAX_REVISION_PLAN_CHARS, planRevisionRequest } from "./planRevision";
 export { nextResearchSection, validateResearchSection } from "./sectionValidation";
 export { fitResearchSection } from "./sectionSize";
 export { boundedReason, deepResearchRejected, type DeepResearchRejectionReason } from "./rejection";
