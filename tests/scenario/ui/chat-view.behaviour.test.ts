@@ -28,7 +28,14 @@ import {
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
 import { pendingResearch, researchBranch, researchPlan } from "../../support/deepResearch";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
-import { applyDecision, nextResearchSection } from "@core/research/deepResearch";
+import {
+  applyDecision,
+  deepResearchRejected,
+  MAX_RESEARCH_TEXT_CHARS,
+  nextResearchSection,
+  withPlanForReview,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
 
 const searchWeb: ChainItem = {
@@ -866,6 +873,268 @@ describe("chat view clarification card", () => {
   });
 });
 
+/** Opens a saved pending plan with a historical card and the real view lifecycle. */
+async function openPendingPlan(options: Parameters<typeof createTestSessionManager>[0] = {}) {
+  const { manager, repository } = createTestSessionManager(options);
+  const pending = pendingResearch();
+  const reference = (revision: number): NonNullable<ChatDisplayMessage["research"]> => ({
+    researchId: pending.researchId,
+    artifact: "plan",
+    revision,
+  });
+  const message = (revision: number): ChatDisplayMessage => ({
+    role: "assistant",
+    content: "",
+    research: reference(revision),
+    createdAt: summary.updatedAt,
+  });
+  const data = (state: ResearchState) => ({
+    status: "ready" as const,
+    section: nextResearchSection(null, state),
+  });
+  const chat: SavedChat = {
+    ...savedChat,
+    messages: [...savedChat.messages, message(pending.revision - 1), message(pending.revision)],
+    deepResearch: data(pending),
+  };
+  await repository.saveChat({ ...chat, researchSection: data(pending).section });
+  const opened = await openView({
+    sessions: manager,
+    loadSavedChat: async () => (await repository.loadChat(chat.id))!,
+  });
+  const { view } = opened;
+  const button = (root: ParentNode, label: string) =>
+    [...root.querySelectorAll("button")].find((item) => item.textContent === label)!;
+  const regenerate = () => button(view.contentEl, "Regenerate…");
+  const modal = () => document.querySelector<HTMLElement>(".attest-regenerate-plan-modal")!;
+  const confirm = () => button(modal(), "Regenerate plan");
+  const field = () => modal().querySelector("textarea")!;
+  const openSavedPlan = async () => {
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    await eventually(() => expect(regenerate(), view.contentEl.textContent ?? "").toBeDefined());
+  };
+  const setDraft = (text: string) => {
+    const input = field();
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+  };
+  const replaceState = (state: ResearchState, withReference = false) => {
+    const session = view.displayedSession!;
+    session.deepResearch = data(state);
+    if (withReference)
+      manager.update(session.sessionId, {
+        messages: [...session.messages, message(state.revision)],
+      });
+  };
+  await openSavedPlan();
+  return {
+    ...opened,
+    manager,
+    pending,
+    regenerate,
+    modal,
+    confirm,
+    field,
+    button,
+    setDraft,
+    replaceState,
+    openSavedPlan,
+  };
+}
+
+describe("chat view plan regeneration", () => {
+  it("waits for Mod+Enter outside composition and sends a blank instruction once", async () => {
+    const runs = gatedResearch();
+    const plan = await openPendingPlan({ createResearchService: runs.service });
+    plan.regenerate().click();
+    plan.regenerate().click();
+    expect(document.querySelectorAll(".attest-regenerate-plan-modal")).toHaveLength(1);
+    expect(document.activeElement).toBe(plan.field());
+    expect(plan.field().maxLength).toBe(MAX_RESEARCH_TEXT_CHARS);
+    plan.setDraft("   ");
+    const field = plan.field();
+    const confirm = (ctrlKey: boolean, isComposing = false) =>
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ctrlKey, isComposing }),
+      );
+
+    confirm(false);
+    confirm(true, true);
+    expect(plan.modal()).not.toBeNull();
+    expect(runs.requests).toHaveLength(0);
+    confirm(true);
+    confirm(true);
+    expect(plan.modal()).toBeNull();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    expect(runs.requests[0]).toMatchObject({
+      question: "Regenerate the research plan",
+      research: {
+        type: "decision",
+        decision: { payload: { action: "regenerate", instruction: null } },
+      },
+    });
+    runs.end(0);
+    await eventually(() => expect(plan.regenerate()).toBeDefined());
+    await plan.leaf.detach();
+  });
+
+  it("keeps drafts when dismissed and drops them once a newer plan exists", async () => {
+    const plan = await openPendingPlan();
+    const start = vi.spyOn(plan.manager, "start");
+    plan.regenerate().click();
+    const draft = "Separate the costs by region";
+    plan.setDraft(draft);
+    plan.button(plan.modal(), "Cancel").click();
+    expect(plan.modal()).toBeNull();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    plan.field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(plan.modal()).toBeNull();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    const next = withPlanForReview(
+      plan.pending,
+      { ...plan.pending.plan!, revision: plan.pending.plan!.revision + 1 },
+      "decision-2",
+      summary.updatedAt,
+    );
+    plan.replaceState(next, true);
+    plan.view.redisplay();
+    plan.button(plan.modal(), "Cancel").click();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe("");
+    expect(start).not.toHaveBeenCalled();
+    await plan.leaf.detach();
+  });
+
+  it("checks the decision ID, state revision and running status live on the first confirm", async () => {
+    const plan = await openPendingPlan();
+    const start = vi.spyOn(plan.manager, "start");
+    const draft = "Focus on the estimated costs";
+    for (const changed of [
+      { ...plan.pending, pending: { ...plan.pending.pending!, decisionId: "decision-2" } },
+      { ...plan.pending, revision: plan.pending.revision + 1 },
+      plan.pending,
+    ]) {
+      plan.regenerate().click();
+      plan.setDraft(draft);
+      plan.replaceState(changed);
+      if (changed === plan.pending) plan.view.displayedSession!.status = "running";
+      plan.confirm().click();
+      expect(plan.modal().querySelector("[role=alert]")?.textContent).toBe(
+        "The plan changed while this window was open. Close it and use the latest card.",
+      );
+      expect(plan.field().value).toBe(draft);
+      expect(plan.confirm().disabled).toBe(true);
+      plan.button(plan.modal(), "Cancel").click();
+      plan.replaceState(plan.pending);
+    }
+    plan.view.displayedSession!.status = "idle";
+    expect(start).not.toHaveBeenCalled();
+    await plan.leaf.detach();
+  });
+
+  it("restores the instruction for retry after a refusal and after a failure advances state", async () => {
+    const answer = vi.fn(async function* (request: ResearchRequest) {
+      const research = request.researchState!.read();
+      if (research.status !== "ready" || !research.active)
+        throw new Error("Expected active research");
+      const active = research.active;
+      const decision = request.research;
+      if (decision?.type !== "decision") throw new Error("Expected a decision");
+      const next = applyDecision(active, decision.decision, {
+        now: summary.updatedAt,
+        nextDecisionId: "decision-2",
+      });
+      if (!next.ok) throw new Error(next.message);
+      await request.researchState!.commit(next.state, active.revision);
+      throw deepResearchRejected(
+        "research-generation-failed",
+        "The plan could not be generated: malformed plan reply.",
+      );
+    });
+    const plan = await openPendingPlan({
+      createResearchService: () => ({ answer }) as unknown as ResearchService,
+    });
+    const start = vi.spyOn(plan.manager, "start").mockResolvedValueOnce({ started: false });
+    plan.regenerate().click();
+    const draft = "  Focus on costs ";
+    plan.setDraft(draft);
+    const sent = () =>
+      [...plan.view.contentEl.querySelectorAll("[role=status]")].find(
+        (entry) => entry.textContent === "Regenerating the plan…",
+      );
+    plan.confirm().click();
+    expect(sent()).toBeDefined();
+    await eventually(() => expect(plan.regenerate()).toBeDefined());
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    plan.confirm().click();
+    await eventually(() => {
+      expect(plan.regenerate()).toBeDefined();
+      expect(plan.view.contentEl.textContent).toContain(
+        "The plan could not be generated: malformed plan reply.",
+      );
+    });
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        question: "Regenerate the research plan: Focus on costs",
+        research: {
+          type: "decision",
+          decision: {
+            researchId: plan.pending.researchId,
+            decisionId: "decision-1",
+            expectedRevision: plan.pending.revision,
+            payload: { action: "regenerate", instruction: "Focus on costs" },
+          },
+        },
+      }),
+    );
+    const cards = plan.view.contentEl.querySelectorAll(".attest-research-card");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.textContent).toContain("An older revision of this plan");
+    expect(cards[1]?.contains(plan.regenerate())).toBe(true);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    start.mockResolvedValueOnce({ started: false });
+    plan.confirm().click();
+    await eventually(() => expect(start).toHaveBeenCalledTimes(3));
+    expect(start.mock.calls[2]![1].research).toMatchObject({
+      decision: { decisionId: "decision-2", expectedRevision: plan.pending.revision + 1 },
+    });
+    await plan.leaf.detach();
+  });
+
+  it("closes the modal on a chat switch and releases its controls when the view closes", async () => {
+    const plan = await openPendingPlan();
+    const start = vi.spyOn(plan.manager, "start");
+    plan.regenerate().click();
+    const draft = "Find more sources";
+    plan.setDraft(draft);
+    plan.view.contentEl.querySelector<HTMLButtonElement>('button[aria-label="New chat"]')!.click();
+    await eventually(() => expect(plan.modal()).toBeNull());
+    await plan.openSavedPlan();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    const oldConfirm = plan.confirm();
+    const oldField = plan.field();
+    const oldModal = plan.modal();
+    await plan.leaf.detach();
+
+    expect(plan.modal()).toBeNull();
+    oldConfirm.click();
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      ctrlKey: true,
+      cancelable: true,
+      bubbles: true,
+    });
+    oldModal.appendChild(oldField);
+    expect(oldField.dispatchEvent(event)).toBe(true);
+    expect(start).not.toHaveBeenCalled();
+  });
+});
+
 describe("chat view research plan mode", () => {
   it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
     const pending = pendingResearch(
@@ -905,7 +1174,7 @@ describe("chat view research plan mode", () => {
       const choose = (label: string) => {
         dropdown().click();
         [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
-          .find((item) => item.textContent === label)!
+          .find((item) => item.textContent?.startsWith(label))!
           .click();
         document.querySelector(".menu")!.remove();
       };
@@ -913,7 +1182,7 @@ describe("chat view research plan mode", () => {
     };
     const first = await open({ sessions: manager, loadSavedChat: async () => chat });
 
-    first.button("Edit").click();
+    first.button("Edit plan").click();
     const title = first.root.querySelector<HTMLInputElement>(
       ".attest-research-card input[type=text]",
     )!;
@@ -924,7 +1193,7 @@ describe("chat view research plan mode", () => {
     expect(runs.requests).toHaveLength(0);
 
     first.button("Cancel editing").click();
-    first.button("Approve").click();
+    first.button("Start research").click();
     await eventually(() => expect(runs.requests).toHaveLength(1));
     const request = runs.requests[0]!;
     const approval = applyDecision(
@@ -941,7 +1210,7 @@ describe("chat view research plan mode", () => {
     await request.researchState!.commit(approval.state, pending.revision);
     runs.emit(0, { type: "research", reference: reference(approval.state.revision) });
     await eventually(() => expect(first.dropdown().disabled).toBe(false));
-    await eventually(() => expect(first.button("Approve")).toBeUndefined());
+    await eventually(() => expect(first.button("Start research")).toBeUndefined());
 
     const before = first.dropdown();
     first.choose("Strictly by plan");

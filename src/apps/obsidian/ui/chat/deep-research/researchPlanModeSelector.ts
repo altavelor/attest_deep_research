@@ -11,11 +11,13 @@ export function renderPlanModeSelector(
   parentEl: HTMLElement,
   state: ResearchState,
   context: ResearchCardContext,
+  withDescriptions = false,
 ): void {
   const { t } = context;
   const label = t("chat.deepResearch.mode.label");
   const rowEl = parentEl.createDiv({ cls: "attest-research-mode" });
   rowEl.createSpan({ cls: "attest-research-mode__label", text: label });
+  const mode = context.planMode(state.researchId);
   const dropdown = createMenuDropdown(rowEl, {
     cls: "attest-research-mode__dropdown",
     menuCls: "attest-chat__research-menu",
@@ -24,13 +26,22 @@ export function renderPlanModeSelector(
     items: RESEARCH_PLAN_MODES.map((mode) => ({
       id: mode,
       name: t(`chat.deepResearch.mode.value.${mode}`),
+      ...(withDescriptions ? { description: t(`chat.deepResearch.mode.description.${mode}`) } : {}),
     })),
-    initialId: context.planMode(state.researchId),
+    initialId: mode,
     onSelect: (id) => {
       const mode = RESEARCH_PLAN_MODES.find((entry) => entry === id);
-      if (mode) context.onPlanMode(state.researchId, mode);
+      if (!mode) return;
+      description?.setText(t(`chat.deepResearch.mode.description.${mode}`));
+      context.onPlanMode(state.researchId, mode);
     },
   });
+  const description = withDescriptions
+    ? rowEl.createSpan({
+        cls: "attest-research-mode__description",
+        text: t(`chat.deepResearch.mode.description.${mode}`),
+      })
+    : null;
   const hint = disabledHint(state);
   if (!hint) return;
   dropdown.setDisabled(true);

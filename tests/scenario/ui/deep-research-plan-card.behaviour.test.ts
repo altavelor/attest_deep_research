@@ -152,6 +152,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: state, history: [] },
       t,
       sentTurns: new Set<string>(),
+      sentDecisions: new Map(),
       ...planReviewControls(),
       onTurn,
     };
@@ -162,7 +163,9 @@ describe("deep research plan card", () => {
       return host;
     };
     const approve = (host: HTMLElement): HTMLButtonElement =>
-      [...host.querySelectorAll("button")].find((button) => button.textContent === "Approve")!;
+      [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Start research",
+      )!;
 
     const first = render();
     expect(first.textContent).toContain("Investigate aspect 1");
@@ -174,11 +177,12 @@ describe("deep research plan card", () => {
       first.querySelector(".attest-research-plan__legend, .attest-research-plan-chip"),
     ).toBeNull();
     expect(first.querySelector(".attest-research-plan-map")).toBeNull();
-    approve(first).click();
-    approve(first).click();
+    const start = approve(first);
+    start.click();
+    start.click();
     const rerendered = render();
-    expect(approve(rerendered).disabled).toBe(true);
-    approve(rerendered).click();
+    expect(approve(rerendered)).toBeUndefined();
+    expect(rerendered.querySelector("[role=status]")?.textContent).toBe("Starting the research…");
 
     expect(onTurn).toHaveBeenCalledTimes(1);
     expect(onTurn).toHaveBeenCalledWith(
@@ -263,8 +267,8 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, options);
     host.querySelector<HTMLButtonElement>(".attest-research-plan-map__toggle")?.click();
     expect(picked().getAttribute("aria-pressed")).toBe("false");
-    const instruction = host.querySelector("textarea")!;
-    instruction.value = "Keep this draft";
+    const decisionPanel = host.querySelector(".attest-research-decision");
+    expect(decisionPanel).not.toBeNull();
     const before = picked();
     const node = mapNode(5);
     expect(mapNode(4).getAttribute("aria-label")).toBe("4 Branch 4 · Disabled");
@@ -273,7 +277,7 @@ describe("deep research plan card", () => {
     expect(document.activeElement).toBe(node);
     expect(picked()).toBe(before);
     expect(picked().getAttribute("aria-pressed")).toBe("true");
-    expect(host.querySelector("textarea")?.value).toBe("Keep this draft");
+    expect(host.querySelector(".attest-research-decision")).toBe(decisionPanel);
     renderChatTranscript(host, options);
     expect(picked().getAttribute("aria-pressed")).toBe("true");
     expect(mapNode(5).getAttribute("aria-pressed")).toBe("true");
@@ -345,7 +349,7 @@ describe("deep research plan card", () => {
       resize(card());
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       const initial = card();
-      byLabel("Edit").click();
+      byLabel("Edit plan").click();
       expect(disconnect).toHaveBeenCalledWith([initial]);
       expect(hasGutter()).toBe(false);
       byLabel("Cancel editing").click();
@@ -563,7 +567,7 @@ describe("deep research plan card", () => {
       ),
     ).toEqual(["1", "3", "2"]);
     expect(warned()).toEqual([false, false, true]);
-    click("Edit");
+    click("Edit plan");
     expect(waits(items()[1]!)).toEqual({
       "Dependency on “Branch 1”": "Does not wait",
       "Dependency on “Branch 3”": "Waits and receives its results",
@@ -574,7 +578,7 @@ describe("deep research plan card", () => {
     expect(host.querySelector("li textarea")!.getAttribute("maxlength")).toBe("4000");
     click("Cancel editing");
     expect(host.querySelector("li textarea")).toBeNull();
-    click("Edit");
+    click("Edit plan");
     for (let added = 0; added < 4; added += 1) click("Add branch");
     expect(button("Add branch").disabled).toBe(true);
     expect(host.textContent).toContain("At most 7 enabled branches");
@@ -696,7 +700,9 @@ describe("deep research plan card", () => {
     expect(host.querySelector(".attest-research-plan__legend")?.textContent).toBe(
       "receives results",
     );
-    [...host.querySelectorAll("button")].find((button) => button.textContent === "Edit")!.click();
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent === "Edit plan")!
+      .click();
     expect(warned()).toEqual([false, true, true]);
     choose(1, "Branch 1", "wait");
     expect(warned()).toEqual([false, false, false]);
@@ -795,16 +801,20 @@ describe("deep research plan card", () => {
     });
 
     const controls = planReviewControls("propose");
-    const shown = dropdown(render(gathering, true, controls))!;
+    const shown = dropdown(render(pendingResearch(), false, controls))!;
     expect(shown.textContent).toBe("Propose steps");
     shown.click();
-    render(gathering, true, controls);
+    render(pendingResearch(), false, controls);
     const items = [...document.querySelectorAll<HTMLElement>(".menu .menu-item")];
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
-      ["Strictly by plan", "false"],
-      ["Propose steps", "true"],
+      ["Strictly by planRun exactly these items", "false"],
+      ["Propose stepsChanges may be proposed between stages", "true"],
     ]);
     items[0]!.click();
+    expect(
+      shown.closest(".attest-research-mode")?.querySelector(".attest-research-mode__description")
+        ?.textContent,
+    ).toBe("Run exactly these items");
     expect(controls.onPlanMode.mock.calls).toEqual([["research-1", "strict"]]);
   });
 
@@ -1007,6 +1017,7 @@ describe("deep research plan card", () => {
     const state = pendingResearch(researchPlan(undefined, "thorough", { generationsUsed: 3 }));
     const onTurn = vi.fn();
     const host = document.createElement("div");
+    const onRegeneratePlan = vi.fn<NonNullable<ResearchCardContext["onRegeneratePlan"]>>();
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
@@ -1016,16 +1027,26 @@ describe("deep research plan card", () => {
         sentTurns: new Set(),
         ...planReviewControls(),
         onTurn,
+        onRegeneratePlan,
       },
     );
     expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
       "Items: 2 · stages: 1 · revision 1",
     );
-    host.querySelector("textarea")!.value = " Focus on costs ";
+    expect(host.querySelector("textarea")).toBeNull();
     [...host.querySelectorAll("button")]
-      .find((entry) => entry.textContent === "Regenerate")!
+      .find((entry) => entry.textContent === "Regenerate…")!
       .click();
-    expect(onTurn).toHaveBeenCalledWith(
+    expect(onTurn).not.toHaveBeenCalled();
+    expect(onRegeneratePlan).toHaveBeenCalledExactlyOnceWith({
+      researchId: state.researchId,
+      planRevision: state.plan!.revision,
+      send: expect.any(Function),
+    });
+    const { send } = onRegeneratePlan.mock.calls[0]![0];
+    send("Focus on costs");
+    send("Different instruction");
+    expect(onTurn).toHaveBeenCalledExactlyOnceWith(
       {
         type: "decision",
         decision: {
@@ -1037,6 +1058,34 @@ describe("deep research plan card", () => {
       },
       "Regenerate the research plan: Focus on costs",
     );
+  });
+
+  it("asks for confirmation before cancelling the pending plan", () => {
+    const state = pendingResearch();
+    const onTurn = vi.fn();
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onTurn, sentDecisions: new Map() }));
+    const action = (label: string) =>
+      [...host.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+    action("Cancel research").click();
+
+    expect(onTurn).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(
+      "Cancel this research? This plan cannot be started afterwards.",
+    );
+    expect(document.activeElement).toBe(action("Back"));
+    action("Back").click();
+    expect(document.activeElement).toBe(action("Cancel research"));
+    expect(onTurn).not.toHaveBeenCalled();
+    action("Cancel research").click();
+    const confirm = action("Yes, cancel");
+    confirm.click();
+    confirm.click();
+    expect(onTurn).toHaveBeenCalledExactlyOnceWith(
+      { type: "cancel", researchId: state.researchId },
+      "Cancel the research",
+    );
+    expect(host.querySelector("[role=status]")?.textContent).toBe("Cancelling the research…");
   });
 
   it("offers Cancel for a research still in planning", () => {
