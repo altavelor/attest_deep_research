@@ -19,12 +19,14 @@ export interface DependencySelection {
 export interface DependencyEditor {
   drop(branchId: string): void;
   selected(): DependencySelection;
+  shown(): ResearchBranch;
+  warn(onScreen: ResearchPlan): void;
 }
 
 /**
  * Renders one line per other saved branch with a selector of whether the edited row waits for it
- * and receives its results, and warns when that would send results from notes to a web search. A
- * line is dropped when its branch is removed, and the selected branches are read in plan order.
+ * and receives its results, and warns when the plan on screen would send results from notes to its
+ * web search. A line is dropped when its branch is removed, and selections are read in plan order.
  */
 export function renderDependencyEditor(
   itemEl: HTMLElement,
@@ -32,18 +34,14 @@ export function renderDependencyEditor(
   saved: readonly ResearchBranch[],
   branch: ResearchBranch | null,
   t: Translate,
+  onChange: () => void,
 ): DependencyEditor {
   const edited = branch ?? addedBranches(plan.branches, [{ title: "", task: "" }])[0]!;
   const lines = new Map<string, { lineEl: HTMLElement; select: HTMLSelectElement }>();
   const chosen = (...values: string[]): string[] =>
     [...lines].flatMap(([id, line]) => (values.includes(line.select.value) ? [id] : []));
   let warningEl: HTMLElement | null = null;
-  const warn = (): void => {
-    warningEl?.remove();
-    warningEl = sendsIndexResultsToWeb(plan, { ...edited, handoffFrom: chosen(RECEIVES) })
-      ? renderHandoffWarning(itemEl, t)
-      : null;
-  };
+  const shown = (): ResearchBranch => ({ ...edited, handoffFrom: chosen(RECEIVES) });
   for (const other of saved) {
     if (other.branchId === branch?.branchId) continue;
     const lineEl = itemEl.createEl("label", { cls: "attest-research-card__dependency" });
@@ -66,16 +64,21 @@ export function renderDependencyEditor(
       : branch?.dependsOn.includes(other.branchId)
         ? WAITS
         : DOES_NOT_WAIT;
-    select.addEventListener("change", warn);
+    select.addEventListener("change", onChange);
     lines.set(other.branchId, { lineEl, select });
   }
-  warn();
   return {
     drop(branchId) {
       lines.get(branchId)?.lineEl.remove();
       lines.delete(branchId);
-      warn();
     },
     selected: () => ({ dependsOn: chosen(WAITS, RECEIVES), handoffFrom: chosen(RECEIVES) }),
+    shown,
+    warn(onScreen) {
+      warningEl?.remove();
+      warningEl = sendsIndexResultsToWeb(onScreen, shown())
+        ? renderHandoffWarning(itemEl, t)
+        : null;
+    },
   };
 }

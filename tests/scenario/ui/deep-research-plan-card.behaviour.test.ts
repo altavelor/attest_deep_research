@@ -292,6 +292,49 @@ describe("deep research plan card", () => {
     });
   });
 
+  it("warns every web branch down a handoff chain, also as an upstream choice changes on screen", () => {
+    const relay = (index: number, from: number) =>
+      researchBranch(index, {
+        sourceScope: "webOnly",
+        dependsOn: [`branch-${from}`],
+        handoffFrom: [`branch-${from}`],
+      });
+    const state = pendingResearch(researchPlan([researchBranch(1), relay(2, 1), relay(3, 2)]));
+    const host = document.createElement("div");
+    renderResearchCard(
+      host,
+      { researchId: state.researchId, artifact: "plan", revision: state.revision },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planReviewControls(),
+        onTurn: vi.fn(),
+        onEditPlan: vi.fn(),
+      },
+    );
+    const items = () => [...host.querySelectorAll("ol > li")];
+    const warned = () =>
+      items().map((item) => item.querySelector(".attest-research-card__handoff-warning") !== null);
+    const choose = (row: number, title: string, choice: string): void => {
+      const select = [...items()[row]!.querySelectorAll("label")]
+        .find((line) => line.textContent!.includes(`“${title}”`))!
+        .querySelector("select")!;
+      select.value = choice;
+      select.dispatchEvent(new Event("change"));
+    };
+
+    expect(warned()).toEqual([false, true, true]);
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Edit")!.click();
+    expect(warned()).toEqual([false, true, true]);
+    choose(1, "Branch 1", "wait");
+    expect(warned()).toEqual([false, false, false]);
+    choose(1, "Branch 3", "receive");
+    expect(warned()).toEqual([false, false, false]);
+    choose(1, "Branch 1", "receive");
+    expect(warned()).toEqual([false, true, true]);
+  });
+
   it("draws the plan mode selector by research state and hands a chosen mode to its research", () => {
     const gathering = reviewableResearch([researchBranch(1), researchBranch(2)]);
     const discovery = {

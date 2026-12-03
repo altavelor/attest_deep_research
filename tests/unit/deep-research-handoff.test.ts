@@ -330,7 +330,7 @@ describe("deep research handoff", () => {
     ).toBe("[evidence-a][{{prior 1}}]");
   });
 
-  it("flags only a handoff that takes index results to a branch searching the web", () => {
+  it("flags only a handoff chain that takes index results to a branch searching the web", () => {
     const flagged = (from: ResearchSourceScope, to: ResearchSourceScope, receives = true) => {
       const plan = researchPlan([
         researchBranch(1, { sourceScope: from }),
@@ -360,5 +360,20 @@ describe("deep research handoff", () => {
       ),
     );
     expect(receivesIndexResults(repeated, repeated.branches[8]!)).toBe(false);
+
+    const relayed = researchPlan([
+      researchBranch(1, { sourceScope: "indexOnly" }),
+      researchBranch(2, { sourceScope: "webOnly", handoffFrom: ["branch-1"] }),
+      researchBranch(3, { sourceScope: "webOnly", handoffFrom: ["branch-2"] }),
+      researchBranch(4, { sourceScope: "webOnly", handoffFrom: ["branch-5"] }),
+      researchBranch(5, { sourceScope: "webOnly", handoffFrom: ["branch-4"] }),
+    ]);
+    expect(relayed.branches.map((branch) => sendsIndexResultsToWeb(relayed, branch))).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 });

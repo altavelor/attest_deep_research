@@ -118,24 +118,25 @@ export function priorPassages(
   );
 }
 
-/** Tells whether a branch that searches the web receives results from a branch that reads the index. */
+/** Tells whether a branch that searches the web receives index results, directly or through others. */
 export function sendsIndexResultsToWeb(plan: ResearchPlan, branch: ResearchBranch): boolean {
-  if (branch.sourceScope === "indexOnly") return false;
-  return (branch.handoffFrom ?? []).some((id) => {
-    const source = branchOf(plan, id);
-    return source !== undefined && source.sourceScope !== "webOnly";
-  });
+  return branch.sourceScope !== "indexOnly" && receivesIndexResults(plan, branch);
 }
 
 /**
  * Tells whether a branch receives from a branch that holds index results: one that reads the index
- * or receives from such a branch in turn. A validated plan has no cycle, so this ends.
+ * or receives from such a branch in turn. Each branch is visited once, so the cycle of an unsaved
+ * selection ends too.
  */
 export function receivesIndexResults(plan: ResearchPlan, branch: ResearchBranch): boolean {
-  return [...new Set(branch.handoffFrom)].some((id) => {
+  const reached = new Set(branch.handoffFrom);
+  for (const id of reached) {
     const source = branchOf(plan, id);
-    return source !== undefined && holdsIndexResults(plan, source);
-  });
+    if (!source) continue;
+    if (source.sourceScope !== "webOnly") return true;
+    for (const next of source.handoffFrom ?? []) reached.add(next);
+  }
+  return false;
 }
 
 /** Tells whether the results of a branch may repeat index content, read by it or handed to it. */
