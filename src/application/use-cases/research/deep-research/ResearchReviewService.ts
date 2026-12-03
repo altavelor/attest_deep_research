@@ -147,9 +147,13 @@ function reviewRequest(state: ResearchState, claimed: readonly ClaimedBranch[]):
       "</claims>",
     ].join("\n"),
   );
+  const objectives = plan.objectives.map(
+    (objective, index) =>
+      `<objective position="${index + 1}">${escapePromptText(objective)}</objective>`,
+  );
   return [
     tagged("question", state.question),
-    `Objectives:\n${plan.objectives.map((objective, index) => `${index + 1}. ${escapePromptText(objective)}`).join("\n")}`,
+    `Objectives:\n${objectives.join("\n")}`,
     `Branches:\n${branches.join("\n")}`,
     `Claims of completed branches:\n${claims.join("\n")}`,
     `Room for added steps: ${addedStepRoom(plan)}`,
