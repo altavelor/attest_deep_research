@@ -6,6 +6,7 @@ import {
   CHART_TYPES,
   hasUniqueCategories,
   isDrawablePie,
+  REPORT_CHART_ID_PREFIX,
 } from "./artifacts";
 
 export type ChartValidation =
@@ -144,10 +145,11 @@ export function chartDataTable(
     }
   }
   const header = [chart.xLabel ?? "Category", ...chart.series.map((series) => series.name)];
+  const formatValue = chart.id.startsWith(REPORT_CHART_ID_PREFIX) ? String : formatNumber;
   const rows = categories.map((category) => {
     const cells = chart.series.map((series) => {
       const point = series.points.find((item) => String(item.x) === String(category));
-      return point ? formatNumber(point.y) : "";
+      return point ? formatValue(point.y) : "";
     });
     const label = typeof category === "string" ? formatLabel(category) : String(category);
     return [label, ...cells];

@@ -84,18 +84,18 @@ describe("saved note export", () => {
       artifacts: [
         {
           type: "chart",
-          id: "untrusted-chart",
+          id: "report-chart-1",
           chartType: "line",
           title: embed,
           caption: embed,
           xLabel: embed,
-          series: [{ name: embed, points: [{ x: embed, y: -2 }] }],
+          series: [{ name: embed, points: [{ x: embed, y: -0.00001 }] }],
         },
       ],
     });
     expect(hostile).not.toContain(embed);
     expect(hostile.match(/&#33;/gu)).toHaveLength(5);
-    expect(hostile).toContain(" | -2 |");
+    expect(hostile).toContain(" | -0.00001 |");
   });
 
   it("neutralizes markdown delimiters in untrusted attribution", () => {

@@ -180,8 +180,11 @@ describe("deep research report writing", () => {
     ].join("\n");
     const markdown =
       "## Results\n\n| Year | Readings |\n| --- | --- |\n| 2023 | 17 280,7 |\n| 2024 | 18 450 |";
+    const secondTable = "| Series | Unit |\n| --- | --- |\n| Annual readings | Metres |";
     const model = new FakeChatModel(
-      [`${markdown}\n\n${chart}`, chart].map((content) => [{ content, isComplete: true }]),
+      [`${markdown}\n${chart}\n${secondTable}`, chart].map((content) => [
+        { content, isComplete: true },
+      ]),
     );
     const input = {
       question: "Readings?",
@@ -197,7 +200,7 @@ describe("deep research report writing", () => {
     };
 
     const written = await writeReportMarkdown(input);
-    expect(written.markdown).toBe(markdown);
+    expect(written.markdown).toBe(`${markdown}\n\n${secondTable}`);
     expect(written.charts).toMatchObject([{ id: "report-chart-1", title: "Annual readings" }]);
     expect(model.requests[0]!.messages[0]!.content).toContain("attest-chart");
 

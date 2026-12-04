@@ -3,11 +3,12 @@ interface Container {
   indent: number | null;
 }
 
-interface MarkdownBlockLine {
+export interface MarkdownBlockLine {
   start: number;
   end: number;
   content: string;
   container: number;
+  containerPrefix: string;
   kind: "content" | "boundary" | "continuation" | "indented" | "fenced";
   reference?: { label: string; start: number };
   fenceStart?: string;
@@ -73,6 +74,7 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
         end,
         content: rawContentAt(match[1], offset),
         container,
+        containerPrefix: line.slice(0, offset),
         kind: "fenced",
         ...(closing ? { fenceEnd: true } : {}),
       };
@@ -101,12 +103,13 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     }
 
     const content = line.slice(offset);
+    const containerPrefix = line.slice(0, offset);
     const marker = openingFence(content);
     if (marker) {
       fence = { marker, container };
       inParagraph = false;
       const fenceStart = content.slice(content.indexOf(marker) + marker.length).trim();
-      yield { start, end, content, container, kind: "fenced", fenceStart };
+      yield { start, end, content, container, containerPrefix, kind: "fenced", fenceStart };
     } else {
       const continuedParagraph = inParagraph && container === carriedContainer;
       const label = continuedParagraph ? undefined : content.match(REFERENCE_DEFINITION)?.[1];
@@ -114,7 +117,7 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
         label === undefined ? undefined : { label, start: start + match[1].indexOf("[") };
       const kind = lineKind(content, offset >= thematicStart, continuedParagraph, reference);
       inParagraph = (kind === "content" || kind === "continuation") && content.trim() !== "";
-      yield { start, end, content, container, kind, reference };
+      yield { start, end, content, container, containerPrefix, kind, reference };
     }
   }
 }

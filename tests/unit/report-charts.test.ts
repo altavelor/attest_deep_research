@@ -21,17 +21,29 @@ function chartFence(body: string) {
 describe("report charts", () => {
   it("keeps the report and grounds chart values in locale numbers", () => {
     const example = ["~~~~markdown", chartFence(chartInput([1, 2])), "~~~~"].join("\n");
-    const body = chartInput([17280.7, -3210.3, -2.5, 6000123, 1.234, 1234, 2023, 125, 91]).padEnd(
-      MAX_REPORT_CHART_CHARS,
-    );
+    const values = [
+      17280.7, -3210.3, -2.5, 6000123, 1.234, 1234, 2023, 125, 91, 12, 18, 1234.567, 1e-7, 0,
+    ];
+    const body = chartInput(values).padEnd(MAX_REPORT_CHART_CHARS);
     const chart = chartFence(body);
     const markdown = `Answer\n\n${example}\n\n${chart}\n\n## Next section\n`;
     const result = extractReportCharts(markdown, [
-      "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91.",
+      "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91; intervals [12, 18]; estimate [1234.567]; threshold 0.000000100; baseline 0.",
     ]);
 
     expect(result.markdown).toBe(`Answer\n\n${example}\n\n\n## Next section\n`);
-    expect(result.rejected).toBe(0);
+    expect.soft(result.rejected).toBe(0);
+
+    const quoted = [
+      "> Before.",
+      "> ~~~attest-chart",
+      `> ${chartInput([12, 18])}`,
+      "> ~~~",
+      "> After.",
+    ].join("\r\n");
+    expect(extractReportCharts(quoted, ["Interval [12, 18]."]).markdown).toBe(
+      "> Before.\r\n>\r\n> After.",
+    );
     expect(result.charts).toMatchObject([
       {
         id: "report-chart-1",
@@ -40,9 +52,7 @@ describe("report charts", () => {
         caption: "Recorded readings.",
         series: [
           {
-            points: [17280.7, -3210.3, -2.5, 6000123, 1.234, 1234, 2023, 125, 91].map((y) => ({
-              y,
-            })),
+            points: values.map((y) => ({ y })),
           },
         ],
       },
@@ -50,13 +60,25 @@ describe("report charts", () => {
   });
 
   it("removes each rejected fence without treating its contents as report text", () => {
-    const finding = "Readings: 7; −125; A-45; 2023 125; 12 345\u202f678; [source-911:revision-22].";
+    const finding =
+      "Readings: 7; −125; A-45; 2023 125; 12 345\u202f678; [source-911:revision-22]; [s74r52]; [S31]; " +
+      "whole number 9007199254740993; fraction 0.30000000000000001; correction −0.";
     const rejected = [
       ["ungrounded", chartFence(chartInput([7, 999]))],
       ["wrong sign", chartFence(chartInput([7, -45]))],
       ["year then separate count", chartFence(chartInput([7, 2023125]))],
       ["mixed grouping", chartFence(chartInput([7, 12345678]))],
       ["citation digits", chartFence(chartInput([7, 911]))],
+      ["short citation alias digits", chartFence(chartInput([7, 74]))],
+      ["short evidence label digits", chartFence(chartInput([7, 31]))],
+      ["rounded whole number", chartFence(chartInput([7, 9007199254740992]))],
+      ["rounded fraction", chartFence(chartInput([7, 0.3]))],
+      ["negative zero does not ground zero", chartFence(chartInput([7, 0]))],
+      ["unpersistable negative zero", chartFence(chartInput([7, 0]).replace('"y":0', '"y":-0'))],
+      [
+        "unpersistable negative-zero coordinate",
+        chartFence(chartInput([7, 125]).replace('"x":2020', '"x":-0')),
+      ],
       ["invalid pie", chartFence(chartInput([7, -125], "pie"))],
       ["too few points", chartFence(chartInput([7]))],
       ["malformed JSON", chartFence("{invalid")],
@@ -70,7 +92,7 @@ describe("report charts", () => {
     ] as const;
 
     for (const [reason, fence] of rejected) {
-      expect(extractReportCharts(`Answer.\n${fence}`, [finding]), reason).toEqual({
+      expect.soft(extractReportCharts(`Answer.\n${fence}`, [finding]), reason).toEqual({
         markdown: "Answer.\n",
         charts: [],
         rejected: 1,

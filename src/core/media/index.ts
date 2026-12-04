@@ -5,6 +5,7 @@ export {
   isAnswerArtifact,
   isAnswerImage,
   isDrawablePie,
+  REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,
 } from "./artifacts";
 export type {
