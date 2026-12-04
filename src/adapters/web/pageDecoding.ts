@@ -1,4 +1,15 @@
 const META_SCAN_BYTES = 4_096;
+const RAW_TEXT_TAGS = new Set([
+  "iframe",
+  "noembed",
+  "noframes",
+  "noscript",
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+]);
 
 export function decodePageText(
   bytes: Uint8Array,
@@ -33,15 +44,29 @@ function bomCharset(bytes: Uint8Array): string | undefined {
 
 function contentTypeCharset(contentType: string | null): string | undefined {
   if (contentType === null) return undefined;
+  const firstSeparator = contentType.indexOf(";");
+  if (firstSeparator === -1) return undefined;
 
-  const parameters = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^;]*))\s*(?=;|$)/g;
-  for (const [, name, quoted, singleQuoted, bare] of contentType.matchAll(parameters)) {
-    if (name.toLowerCase() === "charset") {
-      return (quoted?.replace(/\\(.)/g, "$1") ?? singleQuoted ?? bare).trim();
-    }
+  const tokens = /;|"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)|=\s*'[^']*(?:'|$)/g;
+  let parameterStart = firstSeparator + 1;
+  tokens.lastIndex = parameterStart;
+  let token: RegExpExecArray | null;
+  while ((token = tokens.exec(contentType)) !== null) {
+    if (token[0] !== ";") continue;
+    const charset = charsetParameter(contentType.slice(parameterStart, token.index));
+    if (charset !== undefined) return charset;
+    parameterStart = tokens.lastIndex;
   }
+  return charsetParameter(contentType.slice(parameterStart));
+}
 
-  return undefined;
+function charsetParameter(parameter: string): string | undefined {
+  const match = /^\s*charset\s*=(.*)$/is.exec(parameter);
+  if (match === null) return undefined;
+
+  const label = match[1].trim();
+  const quoted = /^(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')$/.exec(label);
+  return (quoted?.[1]?.replace(/\\([\s\S])/g, "$1") ?? quoted?.[2] ?? label).trim();
 }
 
 function metaCharset(bytes: Uint8Array, contentType: string): string | undefined {
@@ -52,8 +77,20 @@ function metaCharset(bytes: Uint8Array, contentType: string): string | undefined
   const prefix = new TextDecoder().decode(bytes.subarray(0, META_SCAN_BYTES));
   const tags =
     /<!--[\s\S]*?(?:-->|$)|<(\/?[a-z][a-z0-9:-]*)(?=[\s/>])((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;
-  for (const [, name, source] of prefix.matchAll(tags)) {
-    if (name?.toLowerCase() !== "meta") continue;
+  let tag: RegExpExecArray | null;
+  while ((tag = tags.exec(prefix)) !== null) {
+    const [, tagName, source] = tag;
+    const name = tagName?.toLowerCase();
+    if (name === undefined) continue;
+    if (name === "plaintext") break;
+    if (RAW_TEXT_TAGS.has(name)) {
+      if (contentType === "application/xhtml+xml" && source.endsWith("/")) continue;
+      const end = skipRawText(prefix, name, tags.lastIndex);
+      if (end === undefined) break;
+      tags.lastIndex = end;
+      continue;
+    }
+    if (name !== "meta") continue;
 
     const attributes = metaAttributes(source);
     const charset = attributes.get("charset")?.trim();
@@ -65,6 +102,12 @@ function metaCharset(bytes: Uint8Array, contentType: string): string | undefined
   }
 
   return undefined;
+}
+
+function skipRawText(prefix: string, name: string, start: number): number | undefined {
+  const endTag = new RegExp(`</${name}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, "gi");
+  endTag.lastIndex = start;
+  return endTag.test(prefix) ? endTag.lastIndex : undefined;
 }
 
 function metaAttributes(source: string): Map<string, string> {

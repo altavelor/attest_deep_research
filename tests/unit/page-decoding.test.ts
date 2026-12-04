@@ -16,7 +16,7 @@ describe("decodePageText", () => {
       {
         name: "XHTML meta charset",
         header: "Application/XHTML+XML; note=example",
-        prefix: meta,
+        prefix: "<script/>" + meta,
         body: windows1251,
       },
       {
@@ -49,7 +49,6 @@ describe("decodePageText", () => {
         prefix: meta,
         body: utf8,
       },
-
       {
         name: "bare charset with trailing text falls back to UTF-8",
         header: "text/html; charset=windows-1251 invalid; note=example",
@@ -63,6 +62,18 @@ describe("decodePageText", () => {
         body: utf8,
       },
       {
+        name: "nested charset in a malformed parameter is ignored",
+        header: 'text/html; note="example; charset=windows-1251; tail"invalid',
+        prefix: "",
+        body: utf8,
+      },
+      {
+        name: "a valid charset after a malformed parameter is recognized",
+        header: 'text/html; note="example; charset=utf-8; tail"invalid; charset=windows-1251',
+        prefix: "",
+        body: windows1251,
+      },
+      {
         name: "unknown meta falls back to UTF-8",
         header: null,
         prefix: "<meta charset=unrecognized>",
@@ -72,6 +83,27 @@ describe("decodePageText", () => {
         name: "only declarations count",
         header: null,
         prefix: `<!-- ${meta} --><meta content="text/html; charset=windows-1251">`,
+        body: utf8,
+      },
+      {
+        name: "raw and escapable raw content are skipped before a real meta tag",
+        header: "text/html",
+        prefix:
+          '<script type="text/template"><meta charset=utf-8></SCRIPT>\n' +
+          "<textarea></textarea-suffix><meta charset=utf-8></TEXTAREA>" +
+          meta,
+        body: windows1251,
+      },
+      {
+        name: "unclosed raw content does not declare a charset",
+        header: "text/html",
+        prefix: "<style>" + meta,
+        body: utf8,
+      },
+      {
+        name: "plaintext consumes the remainder of the scan",
+        header: "text/html",
+        prefix: "<plaintext></plaintext>" + meta,
         body: utf8,
       },
       { name: "meta ends at scan limit", header: null, prefix: lastMeta, body: windows1251 },
