@@ -254,6 +254,7 @@ describe("deep research discovery", () => {
     expect(final.phase).toBe("completed");
     const discovery = [...resumed.commits].reverse().find((state) => state.discovery)!.discovery!;
     expect(discovery.cycles.map((cycle) => cycle.decision)).toEqual(["continue", "finish"]);
+    expect(discovery.hypotheses.map((entry) => entry.status)).toEqual(["supported"]);
     expect(discovery.observations).toMatchObject([
       {
         producer: "user",
@@ -262,6 +263,10 @@ describe("deep research discovery", () => {
         limitations: ["reported, not independently checked"],
       },
     ]);
+    const request = String(model.requests.at(-1)!.messages.at(-1)!.content);
+    expect(request).toContain('<contested outcome="the claim was not assessed against sources">');
+    expect(request).toContain(`<user-report>${report}</user-report>`);
+    expect(request).not.toContain("<verified>");
     expect(
       model.requests.filter((request) =>
         String(request.messages[0]?.content).startsWith("You find contradictions"),
