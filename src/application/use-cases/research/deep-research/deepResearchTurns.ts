@@ -132,13 +132,20 @@ export function checkTurnText(turn: ResearchTurnInput, text: string): void {
   if (turn.type === "start" && text.length > MAX_RESEARCH_QUESTION_CHARS) {
     throw tooLong("question", MAX_RESEARCH_QUESTION_CHARS);
   }
-  if (typeof instruction === "string" && instruction.length > MAX_RESEARCH_TEXT_CHARS) {
-    throw tooLong("plan instruction", MAX_RESEARCH_TEXT_CHARS);
-  }
+  const refusal =
+    typeof instruction === "string" ? planInstructionLengthRefusal(instruction) : null;
+  if (refusal) throw refusal;
   if (reply !== null && reply.length > MAX_RESEARCH_TEXT_CHARS) {
     const subject = payload?.action === "observe" ? "observation" : "clarification reply";
     throw tooLong(subject, MAX_RESEARCH_TEXT_CHARS);
   }
+}
+
+/** Checks the stored length bound for regeneration and replanning instructions. */
+export function planInstructionLengthRefusal(instruction: string): Error | null {
+  return instruction.length > MAX_RESEARCH_TEXT_CHARS
+    ? tooLong("plan instruction", MAX_RESEARCH_TEXT_CHARS)
+    : null;
 }
 
 function tooLong(subject: string, max: number): Error {

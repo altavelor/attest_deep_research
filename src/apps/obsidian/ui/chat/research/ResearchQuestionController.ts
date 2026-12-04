@@ -4,7 +4,10 @@ import { Notice } from "obsidian";
 import { chatHistoryForPrompt, resolveRunInput } from "@application/use-cases/chat";
 import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
-import { planReplacementBudgetRefusal } from "@application/use-cases/research/deep-research";
+import {
+  planInstructionLengthRefusal,
+  planReplacementBudgetRefusal,
+} from "@application/use-cases/research/deep-research";
 import { estimateResearchRequestTokens, type ResearchMode } from "@core/research";
 import { ChatDisplayMessage } from "@core/conversation";
 import type { Translate } from "@adapters/i18n";
@@ -305,8 +308,10 @@ export class ResearchQuestionController {
     if (mode !== "deep-research") return null;
     const view = this.options.getResearchState(sessionId);
     const active = view.status === "ready" ? view.active : null;
-    if (active?.pending?.kind !== "plan" || !active.plan || !active.budget) return null;
-    const reason = planReplacementBudgetRefusal(active.budget, active.plan.preset);
+    if (active?.pending?.kind !== "plan" || !active.plan) return null;
+    const reason =
+      planInstructionLengthRefusal(question)?.message ??
+      planReplacementBudgetRefusal(active.budget, active.plan.preset);
     if (reason) {
       this.setProgressStatus(sessionId, reason);
       if (this.options.isSessionDisplayed(sessionId)) new Notice(reason);
