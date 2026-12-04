@@ -23,6 +23,7 @@ import {
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ResearchStatePort } from "@application/ports/researchState";
+import { redactSensitiveText } from "@shared";
 import type { BranchRunner } from "./branchRunner";
 import type { ReportSynthesisService } from "./ReportSynthesisService";
 import { ResearchBudgetPermits } from "./ResearchBudgetPermits";
@@ -221,7 +222,7 @@ export async function runResearch(
       await runSchedulingPhase({
         ...gathering,
         executions: current.executions,
-        works: openWorks(current),
+        works: openWorks(current, redactSensitiveText),
       });
     }
     if (stopped()) throw new DOMException("Research stopped", "AbortError");

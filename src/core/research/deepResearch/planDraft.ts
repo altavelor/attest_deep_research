@@ -84,7 +84,9 @@ export function parsePlanDraft(
     reportOutline: textList(raw.reportOutline, MAX_PLAN_TITLE_CHARS),
     branches,
     knownOmissions: distinct([
-      ...rawTexts(raw.knownOmissions, MAX_PLAN_TASK_CHARS),
+      ...rawTexts(raw.knownOmissions, MAX_PLAN_TASK_CHARS).filter(
+        (omission) => !assignedObjectives.has(omission),
+      ),
       ...objectives.filter((objective) => !assignedObjectives.has(objective)),
     ]),
     preset: context.preset,

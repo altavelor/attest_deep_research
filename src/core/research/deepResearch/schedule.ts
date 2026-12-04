@@ -33,8 +33,12 @@ export function initialExecutions(plan: ResearchPlan): BranchExecution[] {
 }
 
 /** Returns the work of every execution that has not settled yet, with the branch brief as its task. */
-export function openWorks(state: ResearchState): ResearchWork[] {
+export function openWorks(
+  state: ResearchState,
+  redactQuestion?: (question: string) => string,
+): ResearchWork[] {
   const branches = new Map(state.plan?.branches.map((branch) => [branch.branchId, branch]) ?? []);
+  const question = redactQuestion?.(state.question) ?? state.question;
   return state.executions
     .filter((execution) => !SETTLED_STATES.includes(execution.state))
     .flatMap((execution) => {
@@ -46,7 +50,7 @@ export function openWorks(state: ResearchState): ResearchWork[] {
               branchId: execution.branchId,
               cycle: 1,
               kind: "gather" as const,
-              task: branchBriefText(branch, state.question),
+              task: branchBriefText(branch, question),
             },
           ]
         : [];

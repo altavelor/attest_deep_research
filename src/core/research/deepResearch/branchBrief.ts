@@ -1,4 +1,5 @@
 import { closedTaskPart } from "./branchTask";
+import { singleLinePromptText } from "./promptText";
 import { fitEscapedTexts } from "./taskBudget";
 import type { ResearchBranch } from "./types";
 
@@ -16,33 +17,41 @@ export const DEPENDENCY_GAP_OPENING =
 
 const GAP_SUFFIX = ". Say what stays unknown because of that.";
 const GAP_SEPARATOR = ", ";
+const PART_SEPARATOR = "\n\n";
 
 /**
- * Returns the gather task with the research question, freshness rule, objectives and expected
- * output. Objectives are listed in order while the brief stays within its bound and the rest are
- * counted as omitted, after which the end of the brief is cut at the bound.
+ * Builds a bounded gather task from the branch and its redacted research question. The new context
+ * can shorten objective text, and any space left after the objectives holds the expected output.
  */
 export function branchBriefText(branch: ResearchBranch, question: string): string {
-  const questionExcerpt = question.trim().replace(/\s+/gu, " ").slice(0, MAX_BRIEF_QUESTION_CHARS);
+  const [questionExcerpt] = fitEscapedTexts(
+    [singleLinePromptText(question).trim()],
+    MAX_BRIEF_QUESTION_CHARS,
+  );
   const questionLine = `${BRIEF_QUESTION_PREFIX}${questionExcerpt}`;
-  const objectives = branch.objectives.filter(isFilled);
-  const expected = isFilled(branch.expectedOutput)
-    ? `${BRIEF_EXPECTED_OUTPUT_PREFIX}${branch.expectedOutput}`
-    : "";
-  const compose = (listed: number): string =>
-    joinClosed(
-      [
-        branch.task,
-        questionLine,
-        BRIEF_FRESHNESS_RULE,
-        objectivesBlock(objectives, listed),
-        expected,
-      ].filter(isFilled),
-      "\n\n",
-    );
-  let listed = objectives.length;
-  while (listed > 0 && compose(listed).length > MAX_BRANCH_BRIEF_CHARS) listed -= 1;
-  return compose(listed).slice(0, MAX_BRANCH_BRIEF_CHARS);
+  const task = isFilled(branch.task) ? closedTaskPart(branch.task) : "";
+  const lead = joinClosed(
+    [task, questionLine, BRIEF_FRESHNESS_RULE].filter(isFilled),
+    PART_SEPARATOR,
+  );
+  const objectives = fittedObjectives(
+    branch.objectives.filter(isFilled),
+    MAX_BRANCH_BRIEF_CHARS - (task === "" ? 0 : task.length + PART_SEPARATOR.length),
+    MAX_BRANCH_BRIEF_CHARS - lead.length - PART_SEPARATOR.length,
+  );
+  const brief = [lead, objectives].filter(isFilled).join(PART_SEPARATOR);
+  const closed = closedTaskPart(brief);
+  const remaining =
+    MAX_BRANCH_BRIEF_CHARS -
+    closed.length -
+    PART_SEPARATOR.length -
+    BRIEF_EXPECTED_OUTPUT_PREFIX.length;
+  const expected = branch.expectedOutput
+    .slice(0, Math.max(0, remaining))
+    .replace(/[\uD800-\uDBFF]$/u, "");
+  return isFilled(expected)
+    ? `${closed}${PART_SEPARATOR}${BRIEF_EXPECTED_OUTPUT_PREFIX}${expected}`
+    : brief.slice(0, MAX_BRANCH_BRIEF_CHARS);
 }
 
 /**
@@ -59,11 +68,28 @@ export function dependencyGapText(titles: readonly string[]): string {
   return `${DEPENDENCY_GAP_OPENING}${fitted.join(GAP_SEPARATOR)}${GAP_SUFFIX}`;
 }
 
-/** Builds the objectives block with the first `listed` objectives and the count of the others. */
-function objectivesBlock(objectives: readonly string[], listed: number): string {
+/** Preserves the objectives that fit beside the task, excerpting them if context takes their room. */
+function fittedObjectives(
+  objectives: readonly string[],
+  taskRoom: number,
+  contextRoom: number,
+): string {
   if (objectives.length === 0) return "";
-  const lines = objectives.slice(0, listed).map((objective) => `- ${objective}`);
-  const omitted = objectives.length - listed;
+  let listed = objectives.length;
+  const render = (texts: readonly string[]) => objectivesBlock(texts, objectives.length - listed);
+  while (listed > 0 && render(objectives.slice(0, listed)).length > taskRoom) listed -= 1;
+  const selected = objectives.slice(0, listed);
+  const whole = render(selected);
+  if (whole.length <= contextRoom) return whole;
+  const frame = render(selected.map(() => "")).length;
+  return render(
+    fitEscapedTexts(selected.map(closedTaskPart), contextRoom - frame, { markCuts: true }),
+  );
+}
+
+/** Builds the objectives block with the listed objectives and the count of the others. */
+function objectivesBlock(objectives: readonly string[], omitted: number): string {
+  const lines = objectives.map((objective) => `- ${objective}`);
   if (omitted > 0) lines.push(`(${omitted} more objectives omitted)`);
   return `${BRIEF_OBJECTIVES_HEADING}\n${joinClosed(lines, "\n")}`;
 }

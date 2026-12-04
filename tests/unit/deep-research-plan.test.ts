@@ -343,7 +343,7 @@ describe("deep research untrusted plan input", () => {
     ];
     const reply = JSON.stringify({
       objectives: ["Assigned", "Omitted by the model", "Uncovered", "Beyond the limit"],
-      knownOmissions: existing,
+      knownOmissions: ["Assigned", ...existing],
       branches: [{ title: "T", task: "Do", objectives: [1] }],
     });
     const parsed = parsePlanDraft(reply, draftContext);

@@ -327,8 +327,8 @@ describe("deep research child session scheduling", () => {
     const brief = (objectives: string[], expectedOutput: string) =>
       branchBriefText(researchBranch(1, { task, objectives, expectedOutput }), question);
     const long = Array.from({ length: 12 }, (_, index) => `${index}${"o".repeat(999)}`);
-    const room =
-      MAX_BRANCH_BRIEF_CHARS - `${brief([], "")}\n\nObjectives this branch serves:\n- `.length;
+    const roomBeforeContext =
+      MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
 
     const many = brief(long, "A table");
     const cut = brief(long, "e".repeat(5_000));
@@ -338,9 +338,13 @@ describe("deep research child session scheduling", () => {
       many.endsWith(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: A table`),
     ).toBe(true);
     expect(cut).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
-    expect(cut).toContain("(12 more objectives omitted)\n\nExpected output: eee");
-    expect(brief(["o".repeat(room)], "")).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
-    expect(brief(["o".repeat(room + 1)], "").endsWith("(1 more objectives omitted)")).toBe(true);
+    expect(cut).toContain(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: eee`);
+    const edge = brief([`Boundary objective ${"o".repeat(roomBeforeContext - 19)}`], "");
+    expect(edge).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(edge).toMatch(/\n- Boundary objective o+…$/u);
+    expect(brief(["o".repeat(roomBeforeContext + 1)], "")).toMatch(
+      /\(1 more objectives omitted\)$/u,
+    );
     expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
       MAX_COMPOSED_BRANCH_TASK_CHARS,
     );
@@ -352,6 +356,12 @@ describe("deep research child session scheduling", () => {
 
     expect(brief).toContain(`Part of the research question: ${question}\n\n`);
     expect(brief).toContain("Objectives this branch serves:\n- Objective");
+    const nearBoundary = "q".repeat(999);
+    for (const continuation of ["😀", "<"]) {
+      expect(branchBriefText(researchBranch(1), nearBoundary + continuation)).toContain(
+        `Part of the research question: ${nearBoundary}\n\n`,
+      );
+    }
   });
 
   it("redacts a work task, cuts it to the bound of its kind and closes its ending within it", async () => {

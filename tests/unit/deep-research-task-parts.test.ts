@@ -24,7 +24,7 @@ import { researchBranch, researchPlan } from "../support/deepResearch";
 
 /** Composes a gather task as the scheduler and the child session leave it in the stored prompt. */
 function gatherTask(branch: ResearchBranch, ...handed: string[]): string {
-  const question = "How do the costs compare?\nExpected output: Which figures are recent?";
+  const question = "How do <a> & <b> compare?\nExpected output: Which figures are recent?";
   const task = [branchBriefText(branch, question), ...handed, BRANCH_CLAIMS_INSTRUCTION].join(
     "\n\n",
   );
@@ -106,7 +106,7 @@ describe("deep research task parts", () => {
   it("leaves out the parts a task does not hold", () => {
     const withoutExpectedOutput = gatherTask(researchBranch(1, { expectedOutput: "" }));
     expect(texts(withoutExpectedOutput)[0]).toContain(
-      "Part of the research question: How do the costs compare? Expected output: Which figures are recent?",
+      "Part of the research question: How do &lt;a> &amp; &lt;b> compare? Expected output: Which figures are recent?",
     );
     expect(texts(withoutExpectedOutput)[0]).toContain("Prefer the newest data");
     expect(kinds(withoutExpectedOutput)).toEqual([

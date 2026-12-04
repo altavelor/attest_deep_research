@@ -423,16 +423,18 @@ describe("main branch runner findings", () => {
 });
 
 describe("research report citations", () => {
-  it("gives the model the findings without the tokens no registry lookup resolves", async () => {
+  it("sends redacted gather context and gives the report only tokens that resolve", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced", {
       approvedAt: "2026-01-01T00:00:00.000Z",
     });
     const start: ResearchState = {
       ...pendingResearch(plan),
+      question: `${"q".repeat(970)} "password": "${"fake-password ".repeat(12)}"`,
       phase: "gathering",
       pending: null,
       executions: initialExecutions(plan),
     };
+    let task = "";
     const findings: unknown[] = [];
     const synthesis = {
       synthesize: async (input: { findings: unknown[] }) => {
@@ -444,11 +446,14 @@ describe("research report citations", () => {
       port: new MemoryResearchState(),
       runner: {
         path: "main",
-        run: async () => ({
-          text: "Tides [source-1:revision-1] and waves [source-2:revision-2].",
-          citationTokens: ["source-1:revision-1", "source-2:revision-2"],
-          partial: false,
-        }),
+        run: async (work) => {
+          task = work.task;
+          return {
+            text: "Tides [source-1:revision-1] and waves [source-2:revision-2].",
+            citationTokens: ["source-1:revision-1", "source-2:revision-2"],
+            partial: false,
+          };
+        },
       },
       synthesis,
       labels: ENGLISH_RESEARCH_LABELS,
@@ -458,6 +463,9 @@ describe("research report citations", () => {
       onState: () => undefined,
       onStatus: () => undefined,
     });
+    expect(task).toContain('"password": "[redacted]"');
+    expect(task).not.toContain("fake-password");
+    expect(result.state.question).toBe(start.question);
     expect(findings).toEqual([
       { title: expect.any(String), text: "Tides  and waves .", tokens: [] },
     ]);
