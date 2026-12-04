@@ -6,7 +6,7 @@ import {
   MAX_RESEARCH_BRANCHES,
   MAX_RESEARCH_TEXT_CHARS,
 } from "./limits";
-import { budgetLimits } from "./budgetLimits";
+import { budgetFitsLimits, budgetLimits } from "./budgetLimits";
 import { isFindingText } from "./findingBounds";
 import { readBranchClaims } from "./claimValidation";
 import { readOmissions } from "./omissionValidation";
@@ -195,22 +195,16 @@ function budgetConsistent(
   tests: readonly BranchExecution[],
   budget: ResearchBudgetState,
 ): boolean {
-  const limits = budgetLimits(plan);
   const counts = Object.values(budget.attemptsByBranch);
-  const open = (key: "modelRounds" | "searches"): number =>
-    budget.openAllocations.reduce((total, allocation) => total + allocation[key], 0);
   return (
     counts.reduce((total, count) => total + count, 0) === budget.consumed.branchAttempts &&
-    budget.consumed.branchAttempts <= limits.attemptsTotal &&
-    counts.every((count) => count <= limits.attemptsPerBranch) &&
+    budgetFitsLimits(budget, budgetLimits(plan)) &&
     executions.every(
       (execution) => execution.attempts <= (budget.attemptsByBranch[execution.branchId] ?? 0),
     ) &&
     tests.every(
       (execution) => execution.attempts <= (budget.attemptsByBranch[execution.workId] ?? 0),
-    ) &&
-    budget.consumed.modelRounds + open("modelRounds") <= limits.modelRoundsTotal &&
-    budget.consumed.searches + open("searches") <= limits.searchesTotal
+    )
   );
 }
 
@@ -351,6 +345,11 @@ function readClosed(value: unknown): ResearchBudgetState["closed"] | undefined {
   };
 }
 
+/** Tells whether a value is a known branch execution state. */
+export function isBranchExecutionState(value: unknown): value is BranchExecution["state"] {
+  return EXECUTION_STATES.includes(value as BranchExecution["state"]);
+}
+
 /** Reads one stored branch execution, or returns undefined when any field is malformed. */
 export function readExecution(value: unknown): BranchExecution | undefined {
   if (!isRecord(value)) return undefined;
@@ -360,7 +359,7 @@ export function readExecution(value: unknown): BranchExecution | undefined {
     runRef === undefined ||
     !isResearchId(value.workId) ||
     !isResearchId(value.branchId) ||
-    !EXECUTION_STATES.includes(value.state as BranchExecution["state"]) ||
+    !isBranchExecutionState(value.state) ||
     !(value.path === null || value.path === "main" || value.path === "sub-agent") ||
     !isRevision(value.attempts) ||
     finding === undefined ||
@@ -371,7 +370,7 @@ export function readExecution(value: unknown): BranchExecution | undefined {
   return {
     workId: value.workId,
     branchId: value.branchId,
-    state: value.state as BranchExecution["state"],
+    state: value.state,
     path: value.path,
     attempts: value.attempts,
     finding,

@@ -1,5 +1,6 @@
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import type { SavedChatSettings } from "@core/chat/savedChat";
+import { presetLimits } from "@core/research/deepResearch";
 import type { ChatModelProvider } from "@core/agent";
 import { eventually, settle } from "../support/async";
 import { deferred } from "../support/subAgentSessions";
@@ -49,11 +50,13 @@ describe("deep research plan edit in place", () => {
     const fileSystem = new MemoryFileSystem();
     const model = new PlanAndReportModel();
     const { manager } = open(fileSystem, model);
-    const session = manager.createSession(SETTINGS);
+    const session = manager.createSession({ ...SETTINGS, researchDepth: "thorough" });
     await manager.start(session.sessionId, researchTurn("How do tides work?"));
     await eventually(() => expect(session.status).toBe("completed"));
     const active =
       session.deepResearch?.status === "ready" ? session.deepResearch.section.active! : null;
+    expect(active?.plan).toMatchObject({ preset: "thorough", limits: presetLimits("thorough") });
+    expect(model.requests[1]?.messages[0]?.content).toContain("8 branches");
     const branchId = active!.plan!.branches[0]!.branchId;
     const messageCount = session.messages.length;
     const modelCalls = model.requests.length;

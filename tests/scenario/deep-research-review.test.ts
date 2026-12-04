@@ -278,6 +278,32 @@ describe("deep research plan review", () => {
     await expect(typed.events).rejects.toMatchObject({ details: { reason: "research-active" } });
   });
 
+  it("preserves a saved wait-only link when reloading and applying a proposal", async () => {
+    const { paused } = await pausedOnProposal();
+    const proposal = paused.review!.proposal!;
+    const step = proposal.add[0]!;
+    const links = { dependsOn: ["branch-1", "branch-2"], handoffFrom: ["branch-1"] };
+    const reloaded = stored({
+      ...paused,
+      review: {
+        ...paused.review!,
+        proposal: { ...proposal, add: [{ ...step, branch: { ...step.branch, ...links } }] },
+      },
+    });
+
+    expect(reloaded.review!.proposal!.add[0]!.branch).toMatchObject(links);
+    const applied = applyPlanProposal(
+      reloaded,
+      { add: ["branch-3"], cancel: [] },
+      NOW,
+      ENGLISH_RESEARCH_LABELS,
+    );
+    if (!applied.ok) throw new Error(applied.message);
+    expect(
+      applied.state.plan!.branches.find(({ branchId }) => branchId === "branch-3"),
+    ).toMatchObject(links);
+  });
+
   it("applies the decided choice without asking about that level again", async () => {
     const { paused, registry } = await pausedOnProposal();
     const model = new ReviewModel();

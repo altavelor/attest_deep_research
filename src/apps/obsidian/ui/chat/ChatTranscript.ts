@@ -36,6 +36,8 @@ import { dispatchEvent } from "@core/chat/subAgentPlacement";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
 import type { SubAgentDispatchEntry, SubAgentNoticeEntry } from "@core/research";
 import type { ResearchCardContext } from "./deep-research/researchPlanCard";
+import { disposePlanObservers } from "./deep-research/researchPlanObservers";
+import { disposePlanEditors } from "./deep-research/researchPlanEditor";
 import { isIntermediateResearchMessage } from "./deep-research/researchMessageActions";
 import type { ClarificationCardContext } from "./clarificationCard";
 
@@ -373,6 +375,8 @@ function lastVisibleMessageIndex(messages: ChatDisplayMessage[]): number {
 export function disposeChatTranscript(transcriptEl: HTMLElement): void {
   disposeWorkflowNodes(transcriptEl);
   disposeAnswerArtifacts(transcriptEl);
+  disposePlanObservers(transcriptEl);
+  disposePlanEditors(transcriptEl);
 }
 
 export function renderFollowUps(

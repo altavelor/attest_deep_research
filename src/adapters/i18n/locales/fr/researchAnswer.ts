@@ -31,7 +31,7 @@ export const researchAnswer = researchAnswerMessages({
     "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
-  turnPlanRegenerated: "Plan régénéré (génération {used} sur {max}).",
+  turnPlanRegenerated: "Plan régénéré (révision {revision}).",
   turnPlanStale: "Le plan approuvé est ancien ; continuez, replanifiez ou annulez la recherche.",
   turnObservationStale:
     "Observation enregistrée. Le plan approuvé est ancien ; continuez, replanifiez ou annulez la recherche.",

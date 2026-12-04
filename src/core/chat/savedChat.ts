@@ -31,9 +31,12 @@ import {
   createConversationSourceRegistry,
 } from "./sourceRegistry";
 import {
+  isResearchId,
+  isResearchPreset,
   validateResearchSection,
   type DeepResearchSection,
   type ResearchPlanMode,
+  type ResearchPreset,
   type ResearchSectionView,
 } from "@core/research/deepResearch";
 
@@ -47,6 +50,8 @@ export interface SavedChatSettings {
   contextMode?: ContextMode;
 
   researchMode?: ResearchMode;
+  researchDepth?: ResearchPreset;
+  researchDepthBinding?: { researchId: string; preset: ResearchPreset };
   researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
 }
 
@@ -174,6 +179,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       SavedChat,
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
+    chatSettings: withValidResearchDepth(chat.chatSettings!),
     messages: chat.messages!.map((message) => withValidClarification(withValidReply(message))),
     schemaVersion: CHAT_SCHEMA_VERSION,
     sourceRegistry:
@@ -455,4 +461,35 @@ function isSavedChatSettings(value: unknown): value is SavedChatSettings {
       settings.researchMode === "thinking" ||
       settings.researchMode === "deep-research")
   );
+}
+
+/** Reads the depth bound to this research, if the chat has one for it. */
+export function boundResearchDepth(
+  settings: SavedChatSettings,
+  researchId: string,
+): ResearchPreset | null {
+  const binding = settings.researchDepthBinding;
+  return binding?.researchId === researchId ? binding.preset : null;
+}
+
+/** Keeps the chat's depth choice and binding when each has a valid value. */
+export function readResearchDepthSettings(
+  researchDepth: unknown,
+  researchDepthBinding: unknown,
+): Pick<SavedChatSettings, "researchDepth" | "researchDepthBinding"> {
+  const binding = researchDepthBinding;
+  return {
+    ...(isResearchPreset(researchDepth) ? { researchDepth } : {}),
+    ...(isRecord(binding) &&
+    !Array.isArray(binding) &&
+    isResearchId(binding.researchId) &&
+    isResearchPreset(binding.preset)
+      ? { researchDepthBinding: { researchId: binding.researchId, preset: binding.preset } }
+      : {}),
+  };
+}
+
+function withValidResearchDepth(settings: SavedChatSettings): SavedChatSettings {
+  const { researchDepth, researchDepthBinding, ...rest } = settings;
+  return { ...rest, ...readResearchDepthSettings(researchDepth, researchDepthBinding) };
 }

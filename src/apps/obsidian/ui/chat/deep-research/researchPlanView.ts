@@ -1,69 +1,124 @@
+import { researchDepthMeta } from "./researchDepthText";
 import type { Translate } from "@adapters/i18n";
-import {
-  MAX_PLAN_GENERATIONS,
-  sendsIndexResultsToWeb,
-  type ResearchBranch,
-  type ResearchPlan,
-} from "@core/research/deepResearch";
+import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
+import type { PlanFlow } from "./researchPlanFlow";
+import { renderPlanMap } from "./researchPlanMap";
+import { renderPlanStages } from "./researchPlanStagesView";
+import { renderPlanTabs } from "./researchPlanTabs";
+import type { PlanViewState } from "./researchPlanViewState";
 
-export const DISABLED_BRANCH = "attest-research-card__branch--disabled";
+export { renderHandoffWarning } from "./researchPlanHandoffWarning";
 
-/** Renders the read-only plan: its header, the ordered branch list and the known omissions. */
-export function renderPlan(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
-  renderPlanHeader(cardEl, plan, t);
-  const listEl = cardEl.createEl("ol", { cls: "attest-research-card__branches" });
-  markVerbatim(listEl);
-  for (const branch of plan.branches) {
-    const itemEl = listEl.createEl("li", { cls: branchClass(branch.enabled) });
-    itemEl.createDiv({ cls: "attest-research-card__branch-title", text: branch.title });
-    itemEl.createDiv({ cls: "attest-research-card__branch-task", text: branch.task });
-    const notes = [
-      branch.priority === "optional" ? t("chat.deepResearch.card.optional") : "",
-      branch.origin === "review" ? t("chat.deepResearch.review.added") : "",
-      dependencyNote(plan, branch, t),
-      handoffNote(plan, branch, t),
-    ].filter((note) => note !== "");
-    if (notes.length > 0) {
-      itemEl.createDiv({ cls: "attest-research-card__branch-notes", text: notes.join(" · ") });
-    }
-    if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
+let nextOmissionsId = 0;
+
+/** Renders the read-only plan with its map, stages and known omissions. */
+export function renderPlan(
+  parentEl: HTMLElement,
+  plan: ResearchPlan,
+  flow: PlanFlow,
+  state: PlanViewState,
+  t: Translate,
+): void {
+  const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
+  markVerbatim(viewEl);
+  const stages = planStages(plan.branches);
+  if (!plan.branches.some((branch) => branch.branchId === state.selected)) {
+    state.selected = null;
   }
-  if (plan.knownOmissions.length === 0) return;
-  cardEl.createDiv({
-    cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.omissions"),
+  if (typeof state.marker === "number" && !flow.checkpoints.includes(state.marker)) {
+    state.marker = null;
+  }
+  if (state.marker === "hypotheses" && flow.hypothesisCycles === null) {
+    state.marker = null;
+  }
+  renderPlanHeader(viewEl, plan, t, stages.length);
+  const tabs = renderPlanTabs(viewEl, state, t);
+  const selectBranch = (branchId: string): void => {
+    state.selected = state.selected === branchId ? null : branchId;
+    state.marker = null;
+    refresh();
+  };
+  const list = renderPlanStages(tabs.list, plan, stages, flow, state, t, selectBranch);
+  const refreshMap = renderPlanMap(tabs.schema, plan, flow, state, t, {
+    selectBranch,
+    selectMarker(marker) {
+      state.selected = null;
+      state.marker = state.marker === marker ? null : marker;
+      refresh();
+    },
+    clear() {
+      state.selected = null;
+      state.marker = null;
+      refresh();
+    },
+    openInList(branchId) {
+      tabs.show("list");
+      list.focusBranch(branchId);
+    },
   });
-  const omissionsEl = cardEl.createEl("ul", { cls: "attest-research-card__omissions" });
-  for (const omission of plan.knownOmissions) omissionsEl.createEl("li", { text: omission });
+  const refresh = (): void => {
+    refreshMap();
+    list.refresh();
+  };
+  renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 
-/** Renders the plan title and its revision and generation line. */
-export function renderPlanHeader(cardEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
-  cardEl.createDiv({ cls: "attest-research-card__title", text: t("chat.deepResearch.card.title") });
-  cardEl.createDiv({
+function renderPlanHeader(
+  cardEl: HTMLElement,
+  plan: ResearchPlan,
+  t: Translate,
+  stageCount: number,
+): void {
+  const headerEl = cardEl.createDiv({ cls: "attest-research-plan__header" });
+  headerEl.createEl("h3", {
+    cls: "attest-research-card__title",
+    text: t("chat.deepResearch.card.title"),
+  });
+  headerEl.createDiv({
     cls: "attest-research-card__meta",
-    text: t("chat.deepResearch.card.meta", {
+    text: t("chat.deepResearch.stage.meta", {
+      items: plan.branches.length,
+      stages: stageCount,
+      depth: researchDepthMeta(t, plan.preset),
       revision: plan.revision,
-      used: plan.generationsUsed,
-      max: MAX_PLAN_GENERATIONS,
     }),
   });
 }
 
-/** Describes the branches a branch waits for, or returns an empty string when it waits for none. */
-export function dependencyNote(plan: ResearchPlan, branch: ResearchBranch, t: Translate): string {
-  if (branch.dependsOn.length === 0) return "";
-  return t("chat.deepResearch.card.dependsOn", {
-    branches: branchTitles(plan, branch.dependsOn),
+function renderOmissions(
+  viewEl: HTMLElement,
+  omissions: readonly string[],
+  state: PlanViewState,
+  t: Translate,
+): void {
+  if (omissions.length === 0) return;
+  const sectionEl = viewEl.createDiv({ cls: "attest-research-plan__omissions" });
+  const id = `attest-plan-omissions-${++nextOmissionsId}`;
+  const button = sectionEl.createEl("button", {
+    cls: "attest-research-plan__omissions-toggle",
+    attr: { type: "button", "aria-controls": id },
   });
-}
-
-/** Warns below a branch that results from notes will reach a branch that searches the web. */
-export function renderHandoffWarning(itemEl: HTMLElement, t: Translate): HTMLElement {
-  return itemEl.createDiv({
-    cls: "attest-research-card__handoff-warning",
-    text: t("chat.deepResearch.card.notesToWeb"),
+  button.createSpan({
+    cls: "attest-research-plan__omissions-chevron",
+    attr: { "aria-hidden": "true" },
+  });
+  button.createSpan({
+    text: t("chat.deepResearch.stage.omissions", { count: omissions.length }),
+  });
+  const list = sectionEl.createEl("ul", {
+    cls: "attest-research-card__omissions",
+    attr: { id },
+  });
+  for (const text of omissions) list.createEl("li", { text, attr: { dir: "auto" } });
+  const update = (): void => {
+    list.hidden = !state.omissionsOpen;
+    button.setAttribute("aria-expanded", String(state.omissionsOpen));
+  };
+  update();
+  button.addEventListener("click", () => {
+    state.omissionsOpen = !state.omissionsOpen;
+    update();
   });
 }
 
@@ -79,9 +134,4 @@ export function handoffNote(plan: ResearchPlan, branch: ResearchBranch, t: Trans
 export function branchTitles(plan: ResearchPlan, branchIds: readonly string[]): string {
   const titles = new Map(plan.branches.map((entry) => [entry.branchId, entry.title]));
   return branchIds.map((id) => titles.get(id) ?? id).join(", ");
-}
-
-/** Returns the list-item class of a branch, struck through when it is disabled. */
-export function branchClass(enabled: boolean): string {
-  return `attest-research-card__branch${enabled ? "" : ` ${DISABLED_BRANCH}`}`;
 }
