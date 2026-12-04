@@ -126,13 +126,55 @@ describe("normalizeCitationDensity", () => {
       .join("\n");
     expect(markdownTableRanges(`${answer}\n\n${quotedExample}`)).toEqual([]);
 
-    const table = ["| Outside | Evidence |", "| --- | --- |", "| A | [source-a] |"].join("\r\n");
-    const exampleWithTable = `${fencedExample.replaceAll("\n", "\r\n")}\r\n${table}`;
-    expect(
-      markdownTableRanges(exampleWithTable).map(({ start, end }) =>
-        exampleWithTable.slice(start, end),
-      ),
-    ).toEqual([table]);
+    const invalidTables = [
+      ["| Region \\| zone | Source |", "|---|---|---|", "| A | [source-a] |"],
+      ["## Region | Source", "--- | ---", "| A | [source-a] |"],
+      ["- Region | Source", "--- | ---", "| A | [source-a] |"],
+      ["    | Region | Source |", "    |---|---|", "    | A | [source-a] |"],
+      ["> 100. Prices", ">", ">          | A | B |", ">          |---|---|"],
+    ];
+    for (const lines of invalidTables) {
+      expect(markdownTableRanges(lines.join("\n")), lines.join("\n")).toEqual([]);
+    }
+
+    const tableRows = [
+      "| Outside \\| elsewhere | Evidence |",
+      "| --- | --- |",
+      "| A | [source-a] |",
+    ];
+    const nestedTableRows = tableRows.map((row) => `>      ${row}`);
+    const cases = [
+      { newline: "\r", before: fencedExample.split("\n"), rows: tableRows, after: [] },
+      { newline: "\r\n", before: fencedExample.split("\n"), rows: tableRows, after: [] },
+      {
+        newline: "\n",
+        before: [],
+        rows: tableRows,
+        after: ["## Heading | [source-a]", "- List item | [source-a]"],
+      },
+      {
+        newline: "\n",
+        before: [],
+        rows: tableRows,
+        after: ["- List item | [source-a]"],
+      },
+      {
+        newline: "\n",
+        before: ["> 100. Prices", ">"],
+        rows: nestedTableRows,
+        after: ["> 101. Next price | [source-a]"],
+      },
+    ];
+    for (const { newline, before, rows, after } of cases) {
+      const report = [...before, ...rows, ...after].join(newline);
+      expect(
+        markdownTableRanges(report).map(({ start, end }) => report.slice(start, end)),
+        report,
+      ).toEqual([rows.join(newline) + (after.length ? newline : "")]);
+      const numbered = replaceCitationTokens(report, labels, () => "[1]");
+      expect(numbered).toContain(rows.map((row) => row.replace("[source-a]", "[1]")).join(newline));
+      if (newline !== "\n") expect(numbered).toContain(fencedExample.replaceAll("\n", newline));
+    }
   });
 
   it("supports a lower per-sentence maximum without deleting a label's final occurrence", () => {
@@ -165,6 +207,18 @@ describe("normalizeCitationDensity", () => {
       "[source-a][source-a]",
       "```",
       "",
+      "> ~~~text",
+      "> [source-a][source-a]",
+      "> ~~~",
+      "",
+      "100. | Region | Source |",
+      "     | --- | --- |",
+      "     | North. 12 руб./м³ | [source-a][source-a] |",
+      "",
+      "     > ~~~text",
+      "     > [source-a][source-a]",
+      "     > ~~~",
+      "",
       "Claim [source-a][source-a].",
     ].join("\n");
 
@@ -176,14 +230,14 @@ describe("normalizeCitationDensity", () => {
   it("does not count a known label used as a Markdown reference id as a citation", () => {
     const labels = new Set(["source-a", "source-b"]);
     const answer = [
-      "Read [guide][source-a]. Claim [source-b][source-b].",
+      "Read [guide][source-a]. Open [source-a]. Revisit [source-a]. Claim [source-b][source-b].",
       "",
       "[source-a]: https://example.com/guide",
     ].join("\n");
 
     expect(normalizeCitationDensity(answer, labels)).toBe(
       [
-        "Read [guide][source-a]. Claim [source-b].",
+        "Read [guide][source-a]. Open [source-a]. Revisit [source-a]. Claim [source-b].",
         "",
         "[source-a]: https://example.com/guide",
       ].join("\n"),

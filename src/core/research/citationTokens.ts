@@ -1,3 +1,5 @@
+import { markdownBlockLines } from "./markdownBlockLines";
+
 export const LITERAL_TEXT_BREAK = "\u2060";
 
 const CITATION_HANDLE_SOURCE = "[^\\]\\n\\s]{8,}";
@@ -33,9 +35,10 @@ export interface MarkdownCodeRange {
 }
 
 /** Locates fenced and inline Markdown code so citation processing leaves examples unchanged. */
-export function markdownCodeRanges(text: string): MarkdownCodeRange[] {
-  const ranges = fencedCodeRanges(text);
-  for (const match of text.matchAll(/(`+)(?!`)([^\n]*?)\1/gmu)) {
+export function markdownCodeRanges(text: string, includeContainers = false): MarkdownCodeRange[] {
+  const ranges = includeContainers ? containerCodeRanges(text) : fencedCodeRanges(text);
+  const inlineCode = includeContainers ? /(`+)(?!`)([^\r\n]*?)\1/gu : /(`+)(?!`)([^\n]*?)\1/gu;
+  for (const match of text.matchAll(inlineCode)) {
     const start = match.index ?? 0;
     if (!isMarkdownCodeIndex(start, ranges)) {
       ranges.push({ start, end: start + match[0].length });
@@ -47,93 +50,83 @@ export function markdownCodeRanges(text: string): MarkdownCodeRange[] {
 /** Locates Markdown tables outside code, including the line breaks within and after each table. */
 export function markdownTableRanges(text: string): MarkdownCodeRange[] {
   const ranges: MarkdownCodeRange[] = [];
-  const codeRanges = fencedCodeRanges(text, true);
-  let codeIndex = 0;
-  let header: { start: number; quoteDepth: number } | undefined;
-  let table: { range: MarkdownCodeRange; quoteDepth: number } | undefined;
+  let header: { start: number; container: number; columns: number } | undefined;
+  let table: { range: MarkdownCodeRange; container: number } | undefined;
 
-  for (const match of text.matchAll(/([^\n]*)(?:\n|$)/gu)) {
-    const start = match.index;
-    const end = start + match[0].length;
-    if (start === end) break;
-
-    while (codeIndex < codeRanges.length && codeRanges[codeIndex].end <= start) codeIndex++;
-    const { content, quoteDepth } = stripBlockQuotePrefix(match[1]);
-    if (
-      (codeIndex < codeRanges.length && codeRanges[codeIndex].start <= start) ||
-      /^(?: {4}| {0,3}\t)/u.test(content)
-    ) {
+  for (const { start, end, content, container, kind } of markdownBlockLines(text)) {
+    if (kind !== "content") {
       header = undefined;
       table = undefined;
       continue;
     }
 
-    const hasPipe = content.includes("|");
-    if (table?.quoteDepth === quoteDepth && hasPipe) {
+    const { cells, hasPipe } = splitTableRow(content);
+    if (table?.container === container && hasPipe) {
       table.range.end = end;
       continue;
     }
 
     table = undefined;
-    if (header?.quoteDepth === quoteDepth && isTableDelimiter(content)) {
+    if (
+      header?.container === container &&
+      header.columns === cells.length &&
+      cells.every((cell) => /^:?-+:?$/u.test(cell.trim()))
+    ) {
       const range = { start: header.start, end };
       ranges.push(range);
-      table = { range, quoteDepth };
+      table = { range, container };
       header = undefined;
     } else {
-      header = hasPipe ? { start, quoteDepth } : undefined;
+      header =
+        hasPipe && cells.length > 0 ? { start, container, columns: cells.length } : undefined;
     }
   }
   return ranges;
 }
 
-function isTableDelimiter(line: string): boolean {
-  const cells = line
-    .trim()
-    .replace(/^\||\|$/gu, "")
-    .split("|");
-  return cells.every((cell) => /^:?-+:?$/u.test(cell.trim()));
+function splitTableRow(content: string): { cells: string[]; hasPipe: boolean } {
+  const row = content.trim();
+  const cells: string[] = [];
+  let start = 0;
+  for (const match of row.matchAll(/\\.|(\|)/gu)) {
+    if (!match[1]) continue;
+    if (match.index > 0) cells.push(row.slice(start, match.index));
+    start = match.index + 1;
+  }
+  if (start < row.length) cells.push(row.slice(start));
+  return { cells, hasPipe: start > 0 };
 }
 
-function stripBlockQuotePrefix(line: string): { content: string; quoteDepth: number } {
-  const prefix = line.match(/^(?: {0,3}>[ \t]?)+/u)?.[0] ?? "";
-  return {
-    content: line.slice(prefix.length).replace(/\r$/u, ""),
-    quoteDepth: prefix.match(/>/gu)?.length ?? 0,
-  };
-}
-
-function fencedCodeRanges(text: string, includeBlockQuotes = false): MarkdownCodeRange[] {
+function containerCodeRanges(text: string): MarkdownCodeRange[] {
   const ranges: MarkdownCodeRange[] = [];
-  let open: { start: number; marker: "`" | "~"; length: number; quoteDepth: number } | null = null;
+  for (const { start, end, kind } of markdownBlockLines(text)) {
+    if (kind !== "fenced") continue;
+    const previous = ranges.at(-1);
+    if (previous?.end === start) previous.end = end;
+    else ranges.push({ start, end });
+  }
+  return ranges;
+}
+
+function fencedCodeRanges(text: string): MarkdownCodeRange[] {
+  const ranges: MarkdownCodeRange[] = [];
+  let open: { start: number; marker: "`" | "~"; length: number } | null = null;
   let lineStart = 0;
 
   while (lineStart < text.length) {
     const newline = text.indexOf("\n", lineStart);
     const lineEnd = newline === -1 ? text.length : newline;
     const line = text.slice(lineStart, lineEnd);
-    const { content, quoteDepth } = includeBlockQuotes
-      ? stripBlockQuotePrefix(line)
-      : { content: line, quoteDepth: 0 };
-    if (open && quoteDepth < open.quoteDepth) {
-      ranges.push({ start: open.start, end: lineStart });
-      open = null;
-    }
-
     if (!open) {
-      const opener = content.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
+      const opener = line.match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
       if (opener) {
         open = {
           start: lineStart,
           marker: opener[0] as "`" | "~",
           length: opener.length,
-          quoteDepth,
         };
       }
-    } else if (
-      quoteDepth === open.quoteDepth &&
-      isClosingFence(content, open.marker, open.length)
-    ) {
+    } else if (isClosingFence(line, open.marker, open.length)) {
       ranges.push({ start: open.start, end: newline === -1 ? lineEnd : lineEnd + 1 });
       open = null;
     }

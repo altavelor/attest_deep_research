@@ -1,4 +1,9 @@
-import { isMarkdownCodeIndex, markdownCodeRanges, markdownTableRanges } from "./citationTokens";
+import {
+  isMarkdownCodeIndex,
+  markdownCodeRanges,
+  markdownTableRanges,
+  type MarkdownCodeRange,
+} from "./citationTokens";
 
 export interface CitationDensityOptions {
   maxLabelsPerSentence?: number;
@@ -19,8 +24,8 @@ interface CitationOccurrence {
   removed: boolean;
 }
 
-const BRACKET_TOKEN = /\[([^\]\n]{1,200})\]/g;
-const PARAGRAPH_BREAK = /\n[ \t]*\n/g;
+const BRACKET_TOKEN = /\[([^\]\r\n]{1,200})\]/g;
+const PARAGRAPH_BREAK = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)/g;
 const SENTENCE_END = /(?:[.!?]+(?=\s|$)|[。！？]+)/g;
 
 export function normalizeCitationDensity(
@@ -38,7 +43,7 @@ export function normalizeCitationDensityWithDiagnostics(
 ): CitationDensityResult {
   if (citationLabels.size === 0) return unchangedDensityResult(text);
 
-  const occurrences = proseCitationOccurrences(text, citationLabels);
+  const occurrences = citationOccurrences(text, citationLabels, markdownTableRanges(text));
   if (occurrences.length < 2) return unchangedDensityResult(text);
 
   const remainingByLabel = occurrenceCounts(occurrences);
@@ -85,63 +90,61 @@ export function replaceCitationTokens(
   return result + text.slice(copiedUpTo);
 }
 
-/** Finds citations in prose with tables omitted, then maps them back to their original offsets. */
-function proseCitationOccurrences(
-  text: string,
-  citationLabels: ReadonlySet<string>,
-): CitationOccurrence[] {
-  const tables = markdownTableRanges(text);
-  if (tables.length === 0) return citationOccurrences(text, citationLabels);
-
+/** Produces the text used to locate prose paragraphs and sentences. */
+function textOutsideTables(text: string, tables: readonly MarkdownCodeRange[]): string {
   let prose = "";
   let copiedUpTo = 0;
-  const omitted = tables.map(({ start, end }) => {
+  for (const { start, end } of tables) {
     prose += text.slice(copiedUpTo, start);
     copiedUpTo = end;
-    return { proseStart: prose.length, length: end - start };
-  });
-  prose += text.slice(copiedUpTo);
-
-  const occurrences = citationOccurrences(prose, citationLabels);
-  let tableIndex = 0;
-  let omittedLength = 0;
-  for (const occurrence of occurrences) {
-    while (tableIndex < omitted.length && omitted[tableIndex].proseStart <= occurrence.start) {
-      omittedLength += omitted[tableIndex].length;
-      tableIndex++;
-    }
-    occurrence.start += omittedLength;
-    occurrence.end += omittedLength;
   }
-  return occurrences;
+  return prose + text.slice(copiedUpTo);
 }
 
 function citationOccurrences(
   text: string,
   citationLabels: ReadonlySet<string>,
+  tables?: readonly MarkdownCodeRange[],
 ): CitationOccurrence[] {
-  const paragraphBreaks = [...text.matchAll(PARAGRAPH_BREAK)];
-  const protectedMarkdownStarts = protectedMarkdownBracketStarts(text, citationLabels);
-  const codeRanges = markdownCodeRanges(text);
+  const forDensity = tables !== undefined;
+  const prose = tables?.length ? textOutsideTables(text, tables) : text;
+  const paragraphBreaks = [...prose.matchAll(PARAGRAPH_BREAK)];
+  const codeRanges = markdownCodeRanges(text, true);
+  const { protectedStarts, definitions } = protectedMarkdownBrackets(
+    text,
+    citationLabels,
+    forDensity ? codeRanges : [],
+  );
   const occurrences: CitationOccurrence[] = [];
   let paragraph = 0;
   let paragraphStart = 0;
+  let tableIndex = 0;
+  let omittedLength = 0;
 
   for (const match of text.matchAll(BRACKET_TOKEN)) {
     const start = match.index;
     if (start === undefined) continue;
+    if (tables) {
+      while (tableIndex < tables.length && tables[tableIndex].end <= start) {
+        omittedLength += tables[tableIndex].end - tables[tableIndex].start;
+        tableIndex++;
+      }
+      if (tableIndex < tables.length && tables[tableIndex].start <= start) continue;
+    }
     const label = match[1].trim();
     if (
       !citationLabels.has(label) ||
       isMarkdownCodeIndex(start, codeRanges) ||
-      protectedMarkdownStarts.has(start) ||
+      protectedStarts.has(start) ||
+      (forDensity && definitions.has(normalizeReferenceId(label))) ||
       isInlineMarkdownLink(text, start + match[0].length)
     )
       continue;
 
+    const proseStart = start - omittedLength;
     while (
       paragraph < paragraphBreaks.length &&
-      (paragraphBreaks[paragraph].index ?? 0) + paragraphBreaks[paragraph][0].length <= start
+      (paragraphBreaks[paragraph].index ?? 0) + paragraphBreaks[paragraph][0].length <= proseStart
     ) {
       const boundary = paragraphBreaks[paragraph];
       paragraphStart = (boundary.index ?? 0) + boundary[0].length;
@@ -153,7 +156,7 @@ function citationOccurrences(
       end: start + match[0].length,
       label,
       paragraph,
-      sentence: sentenceNumber(text.slice(paragraphStart, start)),
+      sentence: sentenceNumber(prose.slice(paragraphStart, proseStart)),
       removed: false,
     });
   }
@@ -165,18 +168,21 @@ function isInlineMarkdownLink(text: string, tokenEnd: number): boolean {
   return text[tokenEnd] === "(";
 }
 
-function protectedMarkdownBracketStarts(
+function protectedMarkdownBrackets(
   text: string,
   citationLabels: ReadonlySet<string>,
-): Set<number> {
+  codeRanges: ReturnType<typeof markdownCodeRanges>,
+): { protectedStarts: Set<number>; definitions: Set<string> } {
   const protectedStarts = new Set<number>();
   const definitions = new Set<string>();
-  for (const match of text.matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]*\S+/gm)) {
+  for (const match of text.matchAll(/^ {0,3}\[([^\]\r\n]+)\]:[ \t]*\S+/gm)) {
+    const start = match.index + match[0].indexOf("[");
+    if (isMarkdownCodeIndex(start, codeRanges)) continue;
     definitions.add(normalizeReferenceId(match[1]));
-    protectedStarts.add((match.index ?? 0) + match[0].indexOf("["));
+    protectedStarts.add(start);
   }
 
-  for (const match of text.matchAll(/!?\[([^\]\n]*)\]\[([^\]\n]*)\]/g)) {
+  for (const match of text.matchAll(/!?\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]/g)) {
     const referenceId = normalizeReferenceId(match[2] || match[1]);
     const secondLabel = match[2].trim();
     const clearlyReference = !citationLabels.has(secondLabel) || definitions.has(referenceId);
@@ -186,7 +192,7 @@ function protectedMarkdownBracketStarts(
     protectedStarts.add(firstStart);
     if (secondStart !== -1) protectedStarts.add(secondStart);
   }
-  return protectedStarts;
+  return { protectedStarts, definitions };
 }
 
 function normalizeReferenceId(value: string): string {
