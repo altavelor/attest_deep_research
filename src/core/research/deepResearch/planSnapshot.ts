@@ -63,12 +63,21 @@ function snapshotBranch(
     ...(branch.origin ? { origin: branch.origin } : {}),
     dependsOn: [...branch.dependsOn],
     handoffFrom: [...(branch.handoffFrom ?? [])],
-    state: execution?.state ?? "pending",
+    state: snapshotExecutionState(execution),
     partial: execution?.finding?.partial ?? false,
     reason:
       execution?.terminalReason == null ? null : shorten(execution.terminalReason, SHORT_TEXT),
     sources: distinctCitedSources(execution?.finding?.citationTokens ?? []),
   };
+}
+
+/** Preserves whether an unsuccessful item ran for the finished plan's result links. */
+function snapshotExecutionState(execution: BranchExecution | undefined): SnapshotBranch["state"] {
+  if (!execution) return "pending";
+  const { state, attempts } = execution;
+  if (state === "skipped" && attempts > 0) return "failed";
+  if (state === "failed" && attempts === 0) return "skipped";
+  return state;
 }
 
 function shorten(text: string, max: number): string {

@@ -132,7 +132,12 @@ describe("finished research plan in the report card", () => {
       phase: "completed",
       executions: active.executions.map((execution) =>
         execution.branchId === "branch-2"
-          ? { ...execution, state: "failed", terminalReason: reason }
+          ? {
+              ...execution,
+              state: "skipped",
+              attempts: active.plan!.limits.attemptsPerBranch,
+              terminalReason: reason,
+            }
           : {
               ...execution,
               state: "completed",
@@ -225,7 +230,7 @@ describe("finished research plan in the report card", () => {
     const active = activeResearch(
       researchPlan([
         researchBranch(1),
-        researchBranch(2),
+        researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
         researchBranch(3),
         researchBranch(4, { enabled: false, priority: "optional" }),
       ]),
@@ -238,7 +243,7 @@ describe("finished research plan in the report card", () => {
             finding: { text: "", citationTokens: [], partial: false },
           }
         : index === 1
-          ? { ...execution, state: "blocked", terminalReason: "Blocked by a required item." }
+          ? { ...execution, state: "failed", terminalReason: "No attempts remain for this branch." }
           : { ...execution, state: "running" },
     );
     const preferences = new Map<string, PlanViewState>();
@@ -271,6 +276,10 @@ describe("finished research plan in the report card", () => {
     button(details, "Close")!.click();
     expect(details.hidden).toBe(true);
     expect(panel.querySelectorAll("input,select,textarea")).toHaveLength(0);
+    button(redrawn, "List")!.click();
+    const list = listPanel(redrawn);
+    expect(button(list, "Branch 1")?.textContent).not.toContain("result passed to 2");
+    expect(button(list, "Branch 2")?.textContent).toContain("No attempts remain for this branch.");
   });
 
   it("keeps the report or cancellation card readable without a valid stored plan", async () => {

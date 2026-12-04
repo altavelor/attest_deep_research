@@ -41,7 +41,7 @@ function maximalPlan(): ResearchPlan {
 }
 
 describe("finished research plan snapshots", () => {
-  it("writes the bounded plan fields and cuts at whole surrogate pairs", () => {
+  it("bounds the plan and preserves the reason an unstarted item could not run", () => {
     const branch = researchBranch(1, {
       title: "a".repeat(198) + "😀 surplus",
       task: "b".repeat(301),
@@ -71,7 +71,7 @@ describe("finished research plan snapshots", () => {
           priority: "required",
           dependsOn: [],
           handoffFrom: [],
-          state: "failed",
+          state: "skipped",
           partial: false,
           reason: "e".repeat(199) + "…",
           sources: 0,
@@ -82,7 +82,18 @@ describe("finished research plan snapshots", () => {
   });
 
   it("counts source identities and the reported hypothesis revisions after gathering", () => {
-    const plan = researchPlan();
+    const plan = researchPlan([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3, { priority: "optional" }),
+    ]);
+    const executions = initialExecutions(plan);
+    const exhausted = {
+      ...executions[2]!,
+      state: "skipped" as const,
+      attempts: plan.limits.attemptsPerBranch,
+      terminalReason: "No sources were found.",
+    };
     const hypothesis: ResearchHypothesis = {
       hypothesisId: "hypothesis-1",
       revision: 1,
@@ -100,7 +111,7 @@ describe("finished research plan snapshots", () => {
       ended(plan, {
         executions: [
           {
-            ...initialExecutions(plan)[0]!,
+            ...executions[0]!,
             state: "completed",
             finding: {
               text: "This finding stays private.",
@@ -108,6 +119,7 @@ describe("finished research plan snapshots", () => {
               partial: true,
             },
           },
+          exhausted,
         ],
         discovery: {
           hypotheses: [
@@ -140,6 +152,11 @@ describe("finished research plan snapshots", () => {
     const snapshot = section.history[0]?.plan;
     expect(snapshot?.branches[0]).toMatchObject({ sources: 2, partial: true });
     expect(snapshot?.branches[1]).toMatchObject({ state: "pending", sources: 0 });
+    expect(snapshot?.branches[2]).toMatchObject({
+      state: "failed",
+      reason: exhausted.terminalReason,
+    });
+    expect(exhausted.state).toBe("skipped");
     expect(snapshot?.hypotheses).toEqual({ cycles: 1, total: 3, supported: 1, disconfirmed: 1 });
     expect(JSON.stringify(snapshot)).not.toMatch(/This finding stays private|source-1|Claim/u);
   });

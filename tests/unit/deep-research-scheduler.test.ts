@@ -536,7 +536,10 @@ describe("deep research child session scheduling", () => {
     ).run(gatherWorks(two));
 
     expect(orphans).toEqual([]);
-    expect(executions.map((entry) => entry.state)).toEqual(["completed", "failed"]);
+    expect(executions.map((entry) => [entry.state, entry.attempts])).toEqual([
+      ["completed", 1],
+      ["failed", 0],
+    ]);
   });
 
   it("keeps every barrier of a retried test work valid, counting its attempts apart from the branch gather", async () => {
