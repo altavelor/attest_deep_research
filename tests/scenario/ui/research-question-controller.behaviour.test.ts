@@ -439,6 +439,7 @@ it.each([
     const clearContextPaths = vi.fn();
     const setEditingMessageIndex = vi.fn();
     const saveCurrentChat = vi.fn();
+    const updateChatModel = vi.fn(async () => {});
     let contextLimitTokens: number | undefined = 2000;
     let question = instruction;
     expect(shouldCompactForContext({ question, messages, contextLimitTokens })).toBe(true);
@@ -457,15 +458,31 @@ it.each([
       clearContextPaths,
       setEditingMessageIndex,
       saveCurrentChat,
+      updateChatModel,
     });
 
     await harness.controller.submitQuestion();
     await harness.controller.submitEditedQuestion(0, instruction);
+    await expect(
+      harness.controller.submitResearchTurn(
+        {
+          type: "decision",
+          decision: {
+            researchId: research.researchId,
+            decisionId: research.pending!.decisionId,
+            expectedRevision: research.revision,
+            payload: { action: "regenerate", preset: "conservative", instruction },
+          },
+        },
+        "Replace plan",
+      ),
+    ).rejects.toThrow(refusal);
 
     expect(harness.statuses).toEqual([refusal, refusal]);
     expect(summarize).not.toHaveBeenCalled();
     expect(setMessages).not.toHaveBeenCalled();
     expect(saveCurrentChat).not.toHaveBeenCalled();
+    expect(updateChatModel).not.toHaveBeenCalled();
     expect(clearQuestionInput).not.toHaveBeenCalled();
     expect(clearContextPaths).not.toHaveBeenCalled();
     expect(setEditingMessageIndex).not.toHaveBeenCalled();

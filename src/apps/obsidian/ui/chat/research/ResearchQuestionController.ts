@@ -5,6 +5,7 @@ import { chatHistoryForPrompt, resolveRunInput } from "@application/use-cases/ch
 import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
 import {
+  checkPlanReplacementAdmission,
   planInstructionLengthRefusal,
   planReplacementBudgetRefusal,
 } from "@application/use-cases/research/deep-research";
@@ -213,6 +214,7 @@ export class ResearchQuestionController {
   async submitResearchTurn(research: ResearchTurnInput, label: string): Promise<void> {
     const sessionId = this.options.getSessionId();
     if (this.isRunning()) return;
+    checkPlanReplacementAdmission(research, label, this.options.getResearchState(sessionId));
     await this.runQuestion(sessionId, label, this.options.getModelInputValue(), {
       appendQuestion: true,
       chatHistory: this.options.getMessages(sessionId),
