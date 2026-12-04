@@ -3,15 +3,20 @@ import {
   SearchProvider,
   SearchProviderResult,
   WebDocumentFetchResult,
+  WebPageFetchFailure,
   WebPageFetchOptions,
   WebPageFetchResult,
   WebPageMetadataResult,
   WebSearchOptions,
 } from "@application/ports";
+import { isBotCheckPage } from "@core/web";
+import { isPositiveFiniteNumber } from "@shared";
+import { pageFetchAbortFailure, pageFetchRejection } from "./pageFetchErrors";
 
 export interface FetchFallbackChainOptions {
   primary: SearchProvider;
   fallbacks: PageFetchProvider[];
+  fallbackTimeoutMs?: number;
 
   onFallback?(providerId: string, failure: WebPageFetchResult): void;
 }
@@ -24,36 +29,59 @@ export class FetchFallbackChain implements SearchProvider {
   }
 
   async fetchPage(url: string, options?: WebPageFetchOptions): Promise<WebPageFetchResult> {
-    let lastFailure: WebPageFetchResult | undefined;
+    const signal = options?.signal;
+    if (signal?.aborted) return pageFetchAbortFailure(true);
 
-    if (this.options.primary.fetchPage) {
-      const result = await this.options.primary.fetchPage(url, options);
-      if (result.ok) {
-        return result;
-      }
+    let firstFailure: WebPageFetchFailure | undefined;
+    const fallbackFailures: { provider: string; code: string; status?: number }[] = [];
+
+    const primary = this.options.primary;
+    const fetchPrimary = primary.fetchPage;
+    if (fetchPrimary) {
+      const result = await fetchPageAttempt(() => fetchPrimary.call(primary, url, options));
+      if (signal?.aborted) return pageFetchAbortFailure(true);
+      if (result.ok) return result;
       this.options.onFallback?.("primary", result);
-      lastFailure = result;
+      firstFailure = result;
     }
+
+    const { fallbackTimeoutMs } = this.options;
+    const requestedTimeoutMs = options?.timeoutMs;
+    const fallbackOptions = isPositiveFiniteNumber(fallbackTimeoutMs)
+      ? {
+          ...options,
+          timeoutMs: isPositiveFiniteNumber(requestedTimeoutMs)
+            ? Math.min(requestedTimeoutMs, fallbackTimeoutMs)
+            : fallbackTimeoutMs,
+        }
+      : options;
 
     for (const provider of this.options.fallbacks) {
-      const result = await provider.fetchPage(url, options);
-      if (result.ok) {
-        return result;
-      }
+      if (signal?.aborted) return pageFetchAbortFailure(true);
+      const result = await fetchPageAttempt(() => provider.fetchPage(url, fallbackOptions));
+      if (signal?.aborted) return pageFetchAbortFailure(true);
+      if (result.ok) return result;
       this.options.onFallback?.(provider.id, result);
-      lastFailure = result;
+
+      if (!firstFailure) {
+        firstFailure = result;
+        continue;
+      }
+      const { code, details } = result.error;
+      const status = details?.status;
+      fallbackFailures.push({
+        provider: provider.id,
+        code,
+        ...(typeof status === "number" ? { status } : {}),
+      });
     }
 
-    return (
-      lastFailure ?? {
-        ok: false,
-        error: {
-          code: "web-fetch-unavailable",
-          message: "No page-fetch provider is configured.",
-          retryable: false,
-        },
-      }
-    );
+    if (signal?.aborted) return pageFetchAbortFailure(true);
+    const { error } = firstFailure ?? unavailable();
+    return {
+      ok: false,
+      error: { ...error, details: { ...error.details, fallbacks: fallbackFailures } },
+    };
   }
 
   async fetchMetadata(url: string, options?: WebPageFetchOptions): Promise<WebPageMetadataResult> {
@@ -71,7 +99,28 @@ export class FetchFallbackChain implements SearchProvider {
   }
 }
 
-function unavailable(): { ok: false; error: { code: string; message: string; retryable: false } } {
+async function fetchPageAttempt(
+  fetchPage: () => Promise<WebPageFetchResult>,
+): Promise<WebPageFetchResult> {
+  try {
+    const result = await fetchPage();
+    if (result.ok && result.truncated === false && isBotCheckPage(result.content)) {
+      return {
+        ok: false,
+        error: {
+          code: "web-fetch-blocked",
+          message: "The site answered with a bot check instead of the page.",
+          retryable: false,
+        },
+      };
+    }
+    return result;
+  } catch (error) {
+    return pageFetchRejection(error);
+  }
+}
+
+function unavailable(): WebPageFetchFailure {
   return {
     ok: false,
     error: {
