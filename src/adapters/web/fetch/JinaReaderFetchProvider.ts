@@ -24,10 +24,10 @@ export class JinaReaderFetchProvider implements PageFetchProvider {
         },
       },
       this.runtime,
-      options.timeoutMs,
+      options,
     );
     if (!response.ok) {
-      return response.result;
+      return response;
     }
 
     let content = "";

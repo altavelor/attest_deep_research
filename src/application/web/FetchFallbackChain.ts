@@ -10,6 +10,7 @@ import {
   WebSearchOptions,
 } from "@application/ports";
 import { isBotCheckPage } from "@core/web";
+import { pageFetchAbortFailure, pageFetchRejection } from "./pageFetchErrors";
 
 export interface FetchFallbackChainOptions {
   primary: SearchProvider;
@@ -27,11 +28,17 @@ export class FetchFallbackChain implements SearchProvider {
   }
 
   async fetchPage(url: string, options?: WebPageFetchOptions): Promise<WebPageFetchResult> {
+    const signal = options?.signal;
+    if (signal?.aborted) return pageFetchAbortFailure(true);
+
     let firstFailure: WebPageFetchFailure | undefined;
     const fallbackFailures: { provider: string; code: string; status?: number }[] = [];
 
-    if (this.options.primary.fetchPage) {
-      const result = rejectBotCheck(await this.options.primary.fetchPage(url, options));
+    const primary = this.options.primary;
+    const fetchPrimary = primary.fetchPage;
+    if (fetchPrimary) {
+      const result = await fetchPageAttempt(() => fetchPrimary.call(primary, url, options));
+      if (signal?.aborted) return pageFetchAbortFailure(true);
       if (result.ok) return result;
       this.options.onFallback?.("primary", result);
       firstFailure = result;
@@ -47,7 +54,9 @@ export class FetchFallbackChain implements SearchProvider {
           };
 
     for (const provider of this.options.fallbacks) {
-      const result = rejectBotCheck(await provider.fetchPage(url, fallbackOptions));
+      if (signal?.aborted) return pageFetchAbortFailure(true);
+      const result = await fetchPageAttempt(() => provider.fetchPage(url, fallbackOptions));
+      if (signal?.aborted) return pageFetchAbortFailure(true);
       if (result.ok) return result;
       this.options.onFallback?.(provider.id, result);
 
@@ -64,6 +73,7 @@ export class FetchFallbackChain implements SearchProvider {
       });
     }
 
+    if (signal?.aborted) return pageFetchAbortFailure(true);
     const { error } = firstFailure ?? unavailable();
     return {
       ok: false,
@@ -86,18 +96,25 @@ export class FetchFallbackChain implements SearchProvider {
   }
 }
 
-function rejectBotCheck(result: WebPageFetchResult): WebPageFetchResult {
-  if (result.ok && isBotCheckPage(result.content)) {
-    return {
-      ok: false,
-      error: {
-        code: "web-fetch-blocked",
-        message: "The site answered with a bot check instead of the page.",
-        retryable: false,
-      },
-    };
+async function fetchPageAttempt(
+  fetchPage: () => Promise<WebPageFetchResult>,
+): Promise<WebPageFetchResult> {
+  try {
+    const result = await fetchPage();
+    if (result.ok && result.truncated === false && isBotCheckPage(result.content)) {
+      return {
+        ok: false,
+        error: {
+          code: "web-fetch-blocked",
+          message: "The site answered with a bot check instead of the page.",
+          retryable: false,
+        },
+      };
+    }
+    return result;
+  } catch (error) {
+    return pageFetchRejection(error);
   }
-  return result;
 }
 
 function unavailable(): WebPageFetchFailure {

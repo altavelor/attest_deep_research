@@ -47,7 +47,7 @@ describe("requestText", () => {
       ),
     ).resolves.toMatchObject({
       ok: false,
-      result: { error: { code: "web-fetch-http", retryable: true, details: { status: 503 } } },
+      error: { code: "web-fetch-http", retryable: true, details: { status: 503 } },
     });
     expect(cancelled).toHaveBeenCalledOnce();
 
@@ -58,11 +58,11 @@ describe("requestText", () => {
       ),
     ).resolves.toMatchObject({
       ok: false,
-      result: { error: { retryable: false } },
+      error: { retryable: false },
     });
   });
 
-  it("distinguishes aborts from network failures and logs both", async () => {
+  it("distinguishes timeouts from network failures and logs sanitized errors", async () => {
     const abort = new Error("aborted");
     abort.name = "AbortError";
     const logger = { logRequest: vi.fn(), logResponse: vi.fn(), logError: vi.fn() };
@@ -74,7 +74,7 @@ describe("requestText", () => {
       ),
     ).resolves.toMatchObject({
       ok: false,
-      result: { error: { code: "web-fetch-timeout", retryable: true } },
+      error: { code: "web-fetch-timeout", retryable: true },
     });
     await expect(
       requestText(
@@ -83,8 +83,11 @@ describe("requestText", () => {
       ),
     ).resolves.toMatchObject({
       ok: false,
-      result: { error: { code: "web-fetch-network", retryable: true } },
+      error: { code: "web-fetch-network", retryable: true },
     });
-    expect(logger.logError).toHaveBeenCalledTimes(2);
+    expect(logger.logError.mock.calls.map(([failure]) => failure)).toEqual([
+      { code: "web-fetch-timeout", message: "Page fetch timed out.", retryable: true },
+      { code: "web-fetch-network", message: "Page fetch failed.", retryable: true },
+    ]);
   });
 });

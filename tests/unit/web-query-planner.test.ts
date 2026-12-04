@@ -885,26 +885,31 @@ describe("FetchFallbackChain", () => {
     error: { code: "web-fetch-http", message: "HTTP 403", retryable: false },
   };
 
-  it("returns the primary result without touching fallbacks when it succeeds", async () => {
+  it("accepts a truncated primary excerpt mentioning bot checks without touching fallbacks", async () => {
     const fallbackFetch = vi.fn();
+    const excerpt = {
+      ...okPage("The phrase checking your browser can appear in articles."),
+      truncated: true,
+    };
     const chain = new FetchFallbackChain({
-      primary: { search: async () => [], fetchPage: async () => okPage("native") },
+      primary: { search: async () => [], fetchPage: async () => excerpt },
       fallbacks: [{ id: "jina", fetchPage: fallbackFetch }],
     });
 
     const page = await chain.fetchPage("https://a.dev/");
-    expect(page).toMatchObject({ ok: true, content: "native" });
+    expect(page).toEqual(excerpt);
     expect(fallbackFetch).not.toHaveBeenCalled();
   });
 
-  it("walks the chain in order and returns the first success", async () => {
+  it("walks the chain after a primary rejection and returns the first success", async () => {
     const order: string[] = [];
+    const onFallback = vi.fn((id: string) => order.push(`fallback:${id}`));
     const chain = new FetchFallbackChain({
       primary: {
         search: async () => [],
         fetchPage: async () => {
           order.push("primary");
-          return failedPage;
+          throw new Error("Untrusted transport error.");
         },
       },
       fallbacks: [
@@ -923,11 +928,15 @@ describe("FetchFallbackChain", () => {
           },
         },
       ],
-      onFallback: (id) => order.push(`fallback:${id}`),
+      onFallback,
     });
 
     const page = await chain.fetchPage("https://a.dev/");
     expect(page).toMatchObject({ ok: true, content: "archived" });
+    expect(onFallback).toHaveBeenCalledWith("primary", {
+      ok: false,
+      error: { code: "web-fetch-network", message: "Page fetch failed.", retryable: true },
+    });
     expect(order).toEqual(["primary", "fallback:primary", "jina", "fallback:jina", "wayback"]);
   });
 
@@ -960,10 +969,9 @@ describe("FetchFallbackChain", () => {
         archive,
         {
           id: "reader",
-          fetchPage: async () => ({
-            ok: false as const,
-            error: { code: "web-fetch-network", message: "Page fetch failed.", retryable: true },
-          }),
+          fetchPage: async () => {
+            throw new Error("Untrusted transport error.");
+          },
         },
       ],
     });
@@ -1020,6 +1028,42 @@ describe("FetchFallbackChain", () => {
         },
       },
     });
+  });
+
+  it("returns cancellation and stops dispatching providers after caller abort", async () => {
+    const caller = new AbortController();
+    const primaryFetch = vi.fn().mockResolvedValue(failedPage);
+    const laterFetch = vi.fn().mockResolvedValue(okPage("unneeded"));
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: primaryFetch },
+      fallbacks: [
+        {
+          id: "jina",
+          fetchPage: async () => {
+            caller.abort();
+            return failedPage;
+          },
+        },
+        { id: "wayback", fetchPage: laterFetch },
+      ],
+    });
+    const cancelled = {
+      ok: false,
+      error: {
+        code: "web-fetch-cancelled",
+        message: "Page fetch was cancelled.",
+        retryable: false,
+      },
+    };
+
+    await expect(chain.fetchPage("https://a.dev/", { signal: caller.signal })).resolves.toEqual(
+      cancelled,
+    );
+    await expect(chain.fetchPage("https://a.dev/", { signal: caller.signal })).resolves.toEqual(
+      cancelled,
+    );
+    expect(primaryFetch).toHaveBeenCalledTimes(1);
+    expect(laterFetch).not.toHaveBeenCalled();
   });
 
   it("caps only fallback timeouts and preserves the caller's other options", async () => {
