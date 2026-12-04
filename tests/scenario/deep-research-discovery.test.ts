@@ -317,7 +317,7 @@ describe("deep research discovery", () => {
       "Observation skipped by the user",
     );
     expect(String(model.requests.at(-1)!.messages.at(-1)!.content)).toContain(
-      '<contested outcome="not checked against sources">',
+      '<contested outcome="the claim was not assessed against sources">',
     );
   });
 

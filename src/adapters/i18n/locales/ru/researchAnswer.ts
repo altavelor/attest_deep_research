@@ -25,7 +25,8 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "сообщено пользователем, независимо не проверено",
   partialReport: "Неполный отчёт: отсутствуют обязательные ветви ({branches}).",
   removedCitations: "Удалено ссылок без источника в результатах: {count}.",
-  shortenedFindings: "Перед сводным обзором сокращены результаты ветвей: {branches}.",
+  shortenedFindings:
+    "Часть собранных материалов сократили перед подготовкой сводного обзора. Темы: {topics}.",
   shortenedStoredFindings: "При сохранении сокращены результаты ветвей: {branches}.",
   turnCancelled: "Исследование отменено.",
   turnPlanUpdated: "План обновлён до редакции {revision}.",

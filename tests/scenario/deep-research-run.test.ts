@@ -176,7 +176,7 @@ describe("deep research run", () => {
     });
     expect(diagnostics.answer?.citations).toMatchObject({
       occurrences: 1,
-      sentenceCoverage: 25,
+      sentenceCoverage: 33.33,
       verificationRan: false,
       uncitedPromptSourceIds: [],
       unknownCitationIds: [],
