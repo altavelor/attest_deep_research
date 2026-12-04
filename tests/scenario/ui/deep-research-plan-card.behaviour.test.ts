@@ -334,6 +334,53 @@ describe("deep research plan card", () => {
     ).toEqual(["Optional", "Disabled"]);
   });
 
+  it("shows a saved handoff to a disabled item while only enabled items feed the report", () => {
+    const host = document.createElement("div");
+    const state = pendingResearch(
+      researchPlan([
+        researchBranch(1),
+        researchBranch(2, {
+          priority: "optional",
+          enabled: false,
+          dependsOn: ["branch-1"],
+          handoffFrom: ["branch-1"],
+          expectedOutput: "A follow-up table",
+        }),
+      ]),
+    );
+    renderChatTranscript(host, stageTranscript(state));
+
+    const [source, receiver] = host.querySelectorAll(".attest-research-plan-branch");
+    expect(source!.querySelector(".attest-research-plan-branch__badge")?.textContent).toBe(
+      "result to 2",
+    );
+    expect(
+      receiver!.querySelector(
+        ".attest-research-plan-branch__sources .attest-research-plan-chip__title",
+      )?.textContent,
+    ).toBe("Branch 1");
+    expect(receiver!.querySelector(".attest-research-plan-branch__badge")).toBeNull();
+
+    editorButton(host, "Schema").click();
+    const schema = host.querySelector(".attest-research-plan-map")!;
+    const handoff = ".attest-research-plan-map__edge--handoff";
+    const report = ".attest-research-plan-map__edge--report";
+    const selected = ".attest-research-plan-map__edge--selected";
+    const details = schema.querySelector(".attest-research-plan-map__details")!;
+    expect(schema.querySelectorAll(handoff)).toHaveLength(1);
+    expect(schema.querySelectorAll(report)).toHaveLength(1);
+    editorButton(schema, "1 Branch 1").click();
+    expect(details.textContent).toContain("Passes results to items 2 and to the report");
+    expect(schema.querySelector(report + selected)).not.toBeNull();
+    editorButton(schema, "2 Branch 2 · Disabled").click();
+    expect(schema.querySelector(handoff + selected)).not.toBeNull();
+    expect(schema.querySelector(report + selected)).toBeNull();
+    expect(details.textContent).toContain("Disabled");
+    expect(details.textContent).not.toContain("Receives results");
+    expect(details.textContent).not.toContain("A follow-up table");
+    disposeChatTranscript(host);
+  });
+
   it("shares the branch selection between tabs and closes the schema details with focus restoration", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const state = sixBranchResearch();
@@ -696,6 +743,41 @@ describe("deep research plan card", () => {
     );
     toggle().click();
     expect(answers()).toEqual(["Second", "First", "Stored constructor", "Stored prototype"]);
+    disposeChatTranscript(host);
+  });
+
+  it("preserves a stored CRLF task and its expected output on a rename-only save", async () => {
+    const task = "Compare costs\r\nCheck assumptions";
+    const expectedOutput = "A cost table";
+    const plan = researchPlan([researchBranch(1, { task, expectedOutput })]);
+    const state = pendingResearch(plan);
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: true });
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const textarea = vi
+      .spyOn(HTMLTextAreaElement.prototype, "value", "set")
+      .mockImplementation(function (this: HTMLTextAreaElement, value: string) {
+        setter.call(this, value.replace(/\r\n?/g, "\n"));
+      });
+    try {
+      editorButton(host, "Edit plan").click();
+    } finally {
+      textarea.mockRestore();
+    }
+    const row = editableRow(host, "branch-1");
+    editorButton(row, "Expand item 1").click();
+    expect(row.querySelector("textarea")!.value).toBe("Compare costs\nCheck assumptions");
+    const title = row.querySelector<HTMLInputElement>("input[type=text]")!;
+    title.value = "Cost and assumptions";
+    title.dispatchEvent(new Event("input"));
+    editorButton(host, "Save").click();
+    await settle();
+
+    const saved = applyPlanEdit(plan, onEditPlan.mock.lastCall![0]);
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.plan.branches[0]).toMatchObject({ title: title.value, task, expectedOutput });
     disposeChatTranscript(host);
   });
 

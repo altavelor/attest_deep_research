@@ -93,6 +93,7 @@ export function renderPlanEditorRow(
     },
   });
   task.value = branch.task;
+  const initialTaskValue = task.value;
   let open = !saved;
   let position = 0;
   let stageSize = 1;
@@ -119,7 +120,7 @@ export function renderPlanEditorRow(
     read: () => ({
       ...branch,
       title: title.value,
-      task: task.value,
+      task: task.value === initialTaskValue ? branch.task : task.value,
       enabled: enabled?.checked ?? branch.enabled,
       priority: priority
         ? priority.value === "optional"
