@@ -101,7 +101,7 @@ export function reviewDue(
 
 /**
  * Reads the untrusted reply of a plan review, `{"add": [{title, task, expectedOutput, reason,
- * evidence: {branch, quote}, objectives, dependsOn, handoffFrom}], "cancel": [{branch, reason}]}`,
+ * evidence: {branch, quote}, objectives, handoffFrom}], "cancel": [{branch, reason}]}`,
  * dropping every invalid item. An added step must quote a verified claim of a completed branch,
  * keeps that branch's source scope and fits the room left in the plan.
  */
@@ -250,7 +250,7 @@ function stepDraft(
     addition: {
       title,
       task,
-      dependsOn: [...handoffFrom, ...finished(value.dependsOn)],
+      dependsOn: handoffFrom,
       handoffFrom,
     },
     expectedOutput: modelText(value.expectedOutput, MAX_PLAN_TASK_CHARS),

@@ -620,7 +620,6 @@ body.is-mobile
 .attest-research-editor__source-bar,
 .attest-research-editor__chips,
 .attest-research-editor__source-option,
-.attest-research-editor__source-choices,
 .attest-research-editor__actions {
   display: flex;
   flex-wrap: wrap;
@@ -763,11 +762,11 @@ body.is-mobile .attest-research-editor__menu .menu-item {
   background: color-mix(in srgb, var(--background-secondary), var(--attest-research-plan-surface));
 }
 
-.attest-research-editor__source-option {
-  justify-content: space-between;
+label.attest-research-editor__source-option {
+  cursor: pointer;
 }
 
-.attest-research-editor__source-option + .attest-research-editor__source-option {
+.attest-research-editor__source-option {
   padding-block-start: var(--size-4-1);
   border-block-start: 1px solid var(--background-modifier-border);
 }
@@ -776,20 +775,6 @@ body.is-mobile .attest-research-editor__menu .menu-item {
   flex: 1 1 10em;
   min-inline-size: 0;
   font-size: var(--font-ui-small);
-}
-
-.attest-research-editor__source-choices {
-  gap: var(--size-2-1);
-}
-
-.attest-research-editor__source-choices button {
-  font-size: var(--font-ui-small);
-}
-
-.attest-research-editor__source-choices button[aria-pressed="true"] {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  font-weight: var(--font-semibold);
 }
 
 .attest-research-editor button,
@@ -840,10 +825,6 @@ body.is-mobile .attest-research-editor :is(button, input[type="checkbox"]) {
 @container attest-pending-plan (width <= 480px) {
   .attest-research-editor__controls {
     flex-wrap: nowrap;
-  }
-
-  .attest-research-editor__source-choices {
-    flex-basis: 100%;
   }
 
   .attest-research-editor__status {

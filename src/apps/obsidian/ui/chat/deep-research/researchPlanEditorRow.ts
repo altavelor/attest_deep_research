@@ -99,9 +99,9 @@ export function renderPlanEditorRow(
   let canPickSource = false;
   let dependsOn = branch.dependsOn;
   let handoffFrom = branch.handoffFrom ?? [];
-  const sourceControls = renderEditorSources(body, t, (id, mode) => {
-    const nextDepends = selectSource(dependsOn, id, mode !== "none");
-    const nextHandoff = selectSource(handoffFrom, id, mode === "receive");
+  const sourceControls = renderEditorSources(body, t, (id, checked) => {
+    const nextDepends = selectSource(dependsOn, id, checked);
+    const nextHandoff = selectSource(handoffFrom, id, checked);
     if (nextDepends === dependsOn && nextHandoff === handoffFrom) return;
     dependsOn = nextDepends;
     handoffFrom = nextHandoff;

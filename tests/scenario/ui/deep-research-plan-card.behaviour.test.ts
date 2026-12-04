@@ -155,6 +155,10 @@ function planDrag(host: HTMLElement, from: number) {
   return { row, handle, pointer, hit };
 }
 
+function sourceCheckbox(row: HTMLElement, id: string): HTMLInputElement {
+  return editorSource(row, id).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+}
+
 function editorSource(row: HTMLElement, id: string): HTMLElement {
   return row.querySelector<HTMLElement>(
     `.attest-research-editor__source-option[data-source-id="${id}"]`,
@@ -716,38 +720,36 @@ describe("deep research plan card", () => {
     expect(row(1).querySelector("input")!.checked).toBe(true);
     click("Expand item 1");
     fill(row(1), "Tides", "Measure tides");
-    rowAction(row(2), "Run after…").click();
-    expect(document.activeElement).toBe(
-      editorButton(editorSource(row(2), "branch-1"), "Not needed"),
-    );
+    rowAction(row(2), "Receive results from…").click();
+    expect(document.activeElement).toBe(sourceCheckbox(row(2), "branch-1"));
     const priority = row(2).querySelector("select")!;
     priority.value = "optional";
     priority.dispatchEvent(new Event("change"));
-    rowAction(row(2), "Run immediately").click();
+    rowAction(row(2), "Receive no results").click();
     expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
-    expect(rowAction(row(2), "Run immediately").getAttribute("aria-disabled")).toBe("true");
-    click("Receive results", editorSource(row(2), "branch-1"));
+    expect(rowAction(row(2), "Receive no results").getAttribute("aria-disabled")).toBe("true");
+    sourceCheckbox(row(2), "branch-1").click();
     expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
-    click("Not needed", editorSource(row(2), "branch-1"));
+    sourceCheckbox(row(2), "branch-1").click();
     expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
-    click("Receive results", editorSource(row(2), "branch-3"));
+    sourceCheckbox(row(2), "branch-3").click();
     rowAction(row(3), "Delete").click();
     click("Add branch");
     fill(addedRows()[0]!, "Dropped", "Gone");
     rowAction(addedRows()[0]!, "Delete").click();
     expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
-    click("Receive results", editorSource(row(2), "branch-1"));
+    sourceCheckbox(row(2), "branch-1").click();
     expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
     click("Add branch");
     const costs = addedRows()[0]!;
     fill(costs, "Costs", "Compare costs");
     click("Add branch");
     expect(costs.querySelectorAll(".attest-research-editor__source-option")).toHaveLength(2);
-    click("Wait", editorSource(costs, "branch-2"));
     expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(true);
-    click("Receive results", editorSource(costs, "branch-1"));
+    sourceCheckbox(costs, "branch-2").click();
+    sourceCheckbox(costs, "branch-1").click();
     expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(false);
-    click("Not needed", editorSource(costs, "branch-1"));
+    sourceCheckbox(costs, "branch-1").click();
     expect(rowAction(costs, "Move up").getAttribute("aria-disabled")).toBe("true");
     expect(rowAction(costs, "Move down").getAttribute("aria-disabled")).toBe("true");
     rowAction(row(1), "Disable item").click();
@@ -809,7 +811,14 @@ describe("deep research plan card", () => {
           handoffFrom: [],
         },
       ],
-      added: [{ title: "Costs", task: "Compare costs", dependsOn: ["branch-2"], handoffFrom: [] }],
+      added: [
+        {
+          title: "Costs",
+          task: "Compare costs",
+          dependsOn: ["branch-2"],
+          handoffFrom: ["branch-2"],
+        },
+      ],
       removed: ["branch-3"],
       order: ["branch-2", "branch-1", 0],
       knownOmissions: ["No budget"],
@@ -1091,9 +1100,7 @@ describe("deep research plan card", () => {
     editorButton(fifth, "Collapse item 5").click();
     expect(fifth.querySelector(".attest-research-editor__source-option")).toBeNull();
     editorButton(fifth, "Expand item 5").click();
-    expect(
-      editorButton(editorSource(fifth, "branch-1"), "Receive results").getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(sourceCheckbox(fifth, "branch-1").checked).toBe(true);
     const toggle = (enabled: boolean) => {
       const checkbox = first.querySelector("input")!;
       checkbox.checked = enabled;
@@ -1123,23 +1130,34 @@ describe("deep research plan card", () => {
     await settle();
     expect(savedLinks()).toEqual(originalLinks);
 
+    const legacyChip = sixth.querySelector(
+      '.attest-research-editor__chip[data-source-id="branch-2"]',
+    )!;
+    expect(legacyChip.classList.contains("attest-research-editor__chip--wait")).toBe(true);
+    expect(editorSource(sixth, "branch-2").textContent).toContain("waits only (saved earlier)");
+    expect(sourceCheckbox(sixth, "branch-2").checked).toBe(false);
+    sourceCheckbox(sixth, "branch-2").click();
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()[5]).toEqual([branches[5]!.dependsOn, ["branch-5", "branch-2"]]);
+    sourceCheckbox(sixth, "branch-2").click();
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()[5]).toEqual([["branch-1", "branch-5"], ["branch-5"]]);
+
     const remove = editorButton(fifth, "Remove source 2");
     remove.focus();
     remove.click();
-    expect(document.activeElement).toBe(
-      editorButton(editorSource(fifth, "branch-1"), "Not needed"),
-    );
+    expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
     editorButton(fifth, "Remove source 3").click();
-    const last = editorButton(editorSource(fifth, "branch-1"), "Not needed");
+    const last = sourceCheckbox(fifth, "branch-1");
     last.focus();
     last.click();
     expect(stages()).toEqual([
       ["Stage 1", ["1", "2", "3", "4", "5"]],
       ["Stage 2", ["6"]],
     ]);
-    expect(document.activeElement).toBe(
-      editorButton(editorSource(fifth, "branch-1"), "Not needed"),
-    );
+    expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
     expect(fifth.querySelector("textarea")!.value).toBe("Investigate aspect 5");
     disposeChatTranscript(host);
   });
@@ -1152,7 +1170,7 @@ describe("deep research plan card", () => {
         handoffFrom: [`branch-${from}`],
       });
     const state = pendingResearch(researchPlan([researchBranch(1), relay(2, 1), relay(3, 2)]));
-    const host = document.createElement("div");
+    const host = document.body.appendChild(document.createElement("div"));
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
@@ -1176,10 +1194,10 @@ describe("deep research plan card", () => {
     const warned = () =>
       [second, third].map((row) => !row.querySelector<HTMLElement>(notice)!.hidden);
     expect(warned()).toEqual([true, true]);
-    editorButton(editorSource(second, "branch-1"), "Wait").click();
+    sourceCheckbox(second, "branch-1").click();
     expect(warned()).toEqual([false, false]);
     expect(editorSource(second, "branch-3").textContent).toContain("already depends on this one");
-    editorButton(editorSource(second, "branch-1"), "Receive results").click();
+    sourceCheckbox(second, "branch-1").click();
     expect(warned()).toEqual([true, true]);
   });
 
