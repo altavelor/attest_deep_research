@@ -1,5 +1,6 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
+import type { CachedPage } from "@application/ports";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -54,6 +55,7 @@ export interface EvidenceRegistry {
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
+  canReadCachedPage(page: Pick<CachedPage, "evidenceId" | "origin" | "version">): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,

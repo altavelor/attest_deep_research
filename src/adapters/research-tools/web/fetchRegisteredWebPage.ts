@@ -211,20 +211,29 @@ export async function fetchRegisteredWebPage(
       version,
       ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
     });
-    pageCache?.put({
-      evidenceId: registered.evidenceId,
-      url: registered.canonicalUrl,
-      finalUrl: finalUrl.url,
-      title: registered.source.title,
-      snippet: registered.source.snippet,
-      contentType: result.contentType,
-      text: result.content,
-      truncated: result.truncated,
-      version,
-      ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
-    });
-    if (!pageCache && !providerOrigin && deps.pageCache?.get(registered.evidenceId)?.origin) {
-      deps.pageCache.remove?.(registered.evidenceId);
+    const staleProviderCache =
+      !pageCache && !providerOrigin && deps.pageCache?.get(registered.evidenceId)?.origin
+        ? deps.pageCache
+        : undefined;
+    const cacheToWrite = pageCache ?? staleProviderCache;
+    if (staleProviderCache?.remove) {
+      staleProviderCache.remove(registered.evidenceId);
+    } else if (cacheToWrite) {
+      const text = staleProviderCache
+        ? result.content.slice(0, staleProviderCache.maxPageChars)
+        : result.content;
+      cacheToWrite.put({
+        evidenceId: registered.evidenceId,
+        url: registered.canonicalUrl,
+        finalUrl: finalUrl.url,
+        title: registered.source.title,
+        snippet: registered.source.snippet,
+        contentType: result.contentType,
+        text,
+        truncated: result.truncated || text.length < totalChars,
+        version,
+        ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
+      });
     }
 
     return {

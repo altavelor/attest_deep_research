@@ -5,13 +5,15 @@ import {
 import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
-import type { ChatPageCaches, SearchProvider } from "@application/ports";
+import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
+import type { CachedPage, ChatPageCaches, PageCache, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
 import {
   BATCH_OUTPUT_CHARS,
   MAX_FIND_RESULT_CHARS,
   PAGE_EVIDENCE_HEAD_CHARS,
   PAGE_HEAD_CHARS,
+  pageFingerprint,
 } from "@core/web";
 
 const DEEP = "Open-source models are exempt from Article 53(2) documentation duties.";
@@ -84,6 +86,106 @@ async function fetched(content: string, store = new InMemoryPageCacheStore(), se
 }
 
 describe("page search tools", () => {
+  it("keeps direct evidence isolated from stale provider content in a cache without removal", async () => {
+    const content = "Direct regulation text.";
+    const providerText = "Stale provider passage. ".repeat(50);
+    const stored = new Map<string, CachedPage>();
+    const pageCache: PageCache = {
+      maxPageChars: 16_000,
+      put: (page) => {
+        stored.set(page.evidenceId, page);
+      },
+      get: (id) => stored.get(id),
+      list: () => [...stored.values()],
+    };
+    const evidence = new ResearchEvidenceRegistry();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      { url: URL, title: "Regulation", snippet: "snip", rank: 1, providerText },
+      { callId: "search", query: "regulation" },
+    );
+    const directProvider = provider(content);
+    const fetchPage = vi.fn(directProvider.fetchPage!).mockRejectedValueOnce(new Error("Offline"));
+    const deps = { provider: { ...directProvider, fetchPage }, evidence, pageCache };
+    await executeTool(new WebFetchResearchTool(deps), {
+      id: "fallback",
+      name: "fetch_web_page",
+      arguments: { resultIds: [resultId] },
+    });
+    const fallback = pageCache.get(evidenceId)!;
+    expect(fallback.origin).toBe("search-provider");
+    await executeTool(new WebFetchSectionTool(deps), {
+      id: "section",
+      name: "fetch_web_section",
+      arguments: { resultId, query: "regulation" },
+    });
+    const refreshed = pageCache.get(evidenceId);
+    pageCache.put(fallback);
+
+    const query = { query: "Stale provider passage", mode: "literal" };
+    const find = new FindInPagesTool(deps);
+    const all = await executeTool(find, { id: "all", name: "find_in_pages", arguments: query });
+    const targeted = await executeTool(find, {
+      id: "targeted",
+      name: "find_in_pages",
+      arguments: { ...query, resultIds: [resultId] },
+    });
+    const range = await executeTool(new ReadPageRangeTool(deps), {
+      id: "range",
+      name: "read_page_range",
+      arguments: { resultId, offset: 300 },
+    });
+
+    expect(all).toMatchObject({ ok: true, value: { pages: [], matches: [] } });
+    for (const execution of [targeted, range]) {
+      expect(execution).toMatchObject({
+        ok: false,
+        error: {
+          code: "page-not-in-session",
+          message:
+            "This page is not available in this session. Fetch it again with fetch_web_page.",
+        },
+      });
+    }
+    expect(evidence.snapshot().evidence[0]?.text).toBe(content);
+    expect(refreshed).toMatchObject({ text: content, version: pageFingerprint(content) });
+    expect(refreshed).not.toHaveProperty("origin");
+  });
+
+  it("only reads the current version of a provider page", async () => {
+    const s = session(new InMemoryPageCacheStore(), "provider-version");
+    const { resultId, evidenceId } = s.register();
+    const content = "Current provider text.";
+    const version = pageFingerprint(content);
+    s.evidence.upgradeWebPage(resultId, {
+      content,
+      finalUrl: URL,
+      truncated: true,
+      callId: "fetch",
+      version,
+      origin: "search-provider",
+    });
+    const stale = "Previous provider text.";
+    s.pageCache.put({
+      evidenceId,
+      url: URL,
+      finalUrl: URL,
+      title: "Regulation",
+      snippet: "snip",
+      contentType: "text/plain",
+      text: stale,
+      truncated: true,
+      version: pageFingerprint(stale),
+      origin: "search-provider",
+    });
+
+    expect(await s.read({ resultId })).toMatchObject({
+      ok: false,
+      error: { code: "page-not-in-session" },
+    });
+    s.pageCache.put({ ...s.pageCache.get(evidenceId)!, text: content, version });
+    expect(await s.read({ resultId })).toMatchObject({ ok: true, value: { text: content } });
+  });
+
   it("returns a compact result for a large page, the whole text for a small one, and keeps the head as evidence", async () => {
     const large = await fetched(BIG);
     const small = await fetched("A short page.");

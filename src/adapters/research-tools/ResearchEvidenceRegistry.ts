@@ -48,6 +48,7 @@ interface PageParts {
   passages: PagePart[];
   seq: number;
   version?: string;
+  origin?: "search-provider";
 }
 
 /**
@@ -190,6 +191,15 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     return entry ? deepFreeze(cloneValue(entry)) : undefined;
   }
 
+  canReadCachedPage(page: Parameters<EvidenceRegistry["canReadCachedPage"]>[0]): boolean {
+    const current = this.pages.get(page.evidenceId);
+    return (
+      !current ||
+      (!current.origin && !page.origin) ||
+      (current.origin === page.origin && current.version === page.version)
+    );
+  }
+
   reserveWebPage(resultId: string): (() => void) | null {
     if (!this.listedCapacity) return () => {};
     if (!this.handles.has(resultId)) throw new Error("Unknown web result handle.");
@@ -225,12 +235,14 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     const sameVersion =
       page.version !== undefined &&
       previous?.version === page.version &&
+      previous.origin === page.origin &&
       previous.head === page.content;
     const parts: PageParts = {
       head: page.content,
       passages: sameVersion ? previous.passages : [],
       seq: sameVersion ? previous.seq : 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
+      ...(page.origin ? { origin: page.origin } : {}),
     };
     const { text, kept } = composePageEvidence(parts);
     parts.passages = kept;
