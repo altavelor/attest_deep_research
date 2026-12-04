@@ -1,39 +1,49 @@
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 
 const PADDING = 12;
-const NODE_WIDTH = 184;
-const NODE_HEIGHT = 56;
+const HEADING_HEIGHT = 28;
+const TOP = PADDING + HEADING_HEIGHT;
+const NODE_WIDTH = 220;
+const NODE_HEIGHT = 72;
+const REPORT_WIDTH = 120;
 const ROW_GAP = 16;
-const COLUMN_GAP = 56;
+const COLUMN_GAP = 64;
 const LANE_CLEARANCE = 8;
 const LANE_GAP = 10;
+const WAIT_MARKER_OFFSET = 4;
 
-interface NodeBox {
-  branch: ResearchBranch;
-  number: number;
+interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
+interface NodeBox extends Box {
+  branch: ResearchBranch;
+  number: number;
+}
+
 interface MapEdge {
   from: string;
-  to: string;
-  kind: "handoff" | "wait";
+  to: string | null;
+  kind: "handoff" | "wait" | "report";
   path: string;
+  end: Point;
 }
 
 interface PlanMapLayout {
   width: number;
   height: number;
+  columns: readonly { level: number; x: number }[];
   nodes: readonly NodeBox[];
+  report: Box;
   edges: readonly MapEdge[];
 }
 
 interface Link {
   from: string;
-  to: string;
+  to: string | null;
   kind: MapEdge["kind"];
   fromStage: number;
   toStage: number;
@@ -51,69 +61,67 @@ interface Route {
   lanes: Point[];
 }
 
-/** Lays out the nodes and connections of a validated plan in dependency order. */
+/** Lays out branches and the report, routing skipped columns through their free lanes. */
 export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): PlanMapLayout {
   const stages = planStages(plan.branches);
   const stageById = new Map(
     stages.flatMap(({ level, nodes }) => nodes.map(({ branchId }) => [branchId, level] as const)),
   );
-  const links: Link[] = plan.branches.flatMap((branch) =>
-    [...new Set(branch.dependsOn)].map((from) => ({
-      from,
-      to: branch.branchId,
-      kind: branch.handoffFrom?.includes(from) ? "handoff" : "wait",
-      fromStage: stageById.get(from)!,
-      toStage: stageById.get(branch.branchId)!,
-    })),
-  );
+  const enabled = plan.branches.filter((branch) => branch.enabled);
+  const links = planLinks(plan.branches, enabled, stageById, stages.length);
   const columns = stages.map(({ level, nodes }) => ({
+    level,
     nodes,
     x: PADDING + level * (NODE_WIDTH + COLUMN_GAP),
     nodeHeight: nodes.length * (NODE_HEIGHT + ROW_GAP) - ROW_GAP,
     crossing: links.filter((link) => link.fromStage < level && level < link.toStage),
   }));
-  const width = 2 * PADDING + Math.max(0, columns.length * (NODE_WIDTH + COLUMN_GAP) - COLUMN_GAP);
-  const height =
-    2 * PADDING +
-    Math.max(
-      0,
-      ...columns.map(
-        ({ nodeHeight, crossing }) =>
-          nodeHeight + (crossing.length ? 2 * LANE_CLEARANCE + crossing.length * LANE_GAP : 0),
-      ),
-    );
+  const reportX = PADDING + stages.length * (NODE_WIDTH + COLUMN_GAP);
+  const width = reportX + REPORT_WIDTH + PADDING;
+  const areaHeight = Math.max(
+    REPORT_WIDTH,
+    6 * (enabled.length + 1),
+    ...columns.map(
+      ({ nodeHeight, crossing }) =>
+        nodeHeight + (crossing.length ? 2 * LANE_CLEARANCE + crossing.length * LANE_GAP : 0),
+    ),
+  );
+  const height = TOP + areaHeight + PADDING;
+  const report: Box = { x: reportX, y: TOP, width: REPORT_WIDTH, height: areaHeight };
   const numbers = new Map(plan.branches.map(({ branchId }, index) => [branchId, index + 1]));
   const boxes = columns.flatMap(({ x, nodeHeight, nodes }) =>
     nodes.map((branch, index) => ({
       branch,
       number: numbers.get(branch.branchId)!,
       x,
-      y: (height - nodeHeight) / 2 + index * (NODE_HEIGHT + ROW_GAP),
+      y: TOP + (areaHeight - nodeHeight) / 2 + index * (NODE_HEIGHT + ROW_GAP),
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
     })),
   );
   const byId = new Map(boxes.map((box) => [box.branch.branchId, box]));
-  const routes = new Map(
-    links.map((link) => {
-      const source = byId.get(link.from)!;
-      const target = byId.get(link.to)!;
-      const route: Route = {
-        link,
-        from: { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 },
-        to: { x: target.x, y: target.y + NODE_HEIGHT / 2 },
-        lanes: [],
-      };
-      return [link, route];
-    }),
-  );
+  const routes = links.map((link): Route => {
+    const source = byId.get(link.from)!;
+    const target = link.to === null ? report : byId.get(link.to)!;
+    return {
+      link,
+      from: { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 },
+      to: {
+        x: target.x,
+        y: link.to === null ? source.y + NODE_HEIGHT / 2 : target.y + NODE_HEIGHT / 2,
+      },
+      lanes: [],
+    };
+  });
+  const byLink = new Map(routes.map((route) => [route.link, route]));
   for (const { crossing, nodeHeight, x } of columns) {
-    if (crossing.length === 0) continue;
-    const available = freeLanes(height, nodeHeight);
-    for (const link of crossing) {
-      const route = routes.get(link)!;
-      const ratio = (x + NODE_WIDTH / 2 - route.from.x) / (route.to.x - route.from.x);
-      const idealY = route.from.y + ratio * (route.to.y - route.from.y);
+    const available = freeLanes(areaHeight, nodeHeight);
+    const crossingRoutes = crossing.map((link) => byLink.get(link)!);
+    for (const route of crossingRoutes) {
+      const previous = route.lanes.at(-1) ?? route.from;
+      const stride = route.lanes.length ? NODE_WIDTH : 0;
+      const ratio = (x - previous.x - stride) / (route.to.x - previous.x - stride);
+      const idealY = previous.y + ratio * (route.to.y - previous.y);
       const nearest = available.reduce(
         (best, lane, index) =>
           Math.abs(lane - idealY) < Math.abs(available[best]! - idealY) ? index : best,
@@ -121,41 +129,97 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
       );
       route.lanes.push({ x, y: available.splice(nearest, 1)[0]! });
     }
+    orderReportLanes(crossingRoutes);
   }
-  const routed = [...routes.values()];
   for (const box of boxes) {
     const id = box.branch.branchId;
     spreadPorts(
       box,
-      routed.filter(({ link }) => link.from === id),
+      routes.filter(({ link }) => link.from === id),
       "from",
     );
+  }
+  for (const box of boxes) {
     spreadPorts(
       box,
-      routed.filter(({ link }) => link.to === id),
+      routes.filter(({ link }) => link.to === box.branch.branchId),
       "to",
     );
   }
+  spreadPorts(
+    report,
+    routes.filter(({ link }) => link.to === null),
+    "to",
+  );
 
   const xFor = (x: number): number => (direction === "rtl" ? width - x : x);
+  const boxX = ({ x, width }: Box): number => Math.min(xFor(x), xFor(x + width));
   return {
     width,
     height,
-    nodes: boxes.map((box) => ({ ...box, x: Math.min(xFor(box.x), xFor(box.x + box.width)) })),
-    edges: routed.map(({ link: { from, to, kind }, ...route }) => ({
-      from,
-      to,
-      kind,
-      path: routePath(route, xFor),
+    columns: columns.map(({ level, x }) => ({
+      level,
+      x: Math.min(xFor(x), xFor(x + NODE_WIDTH)),
     })),
+    nodes: boxes.map((box) => ({ ...box, x: boxX(box) })),
+    report: { ...report, x: boxX(report) },
+    edges: routes.map(({ link: { from, to, kind }, ...route }) => {
+      const endpoint = { ...route.to };
+      if (kind === "wait") endpoint.x -= WAIT_MARKER_OFFSET;
+      return {
+        from,
+        to,
+        kind,
+        path: routePath({ ...route, to: endpoint }, xFor),
+        end: { x: xFor(endpoint.x), y: endpoint.y },
+      };
+    }),
   };
 }
 
-function freeLanes(height: number, nodeHeight: number): number[] {
-  const top = (height - nodeHeight) / 2;
+/** Keeps report edges in the order in which they leave the preceding column. */
+function orderReportLanes(routes: readonly Route[]): void {
+  const reports = routes.filter(({ link }) => link.kind === "report");
+  const lanes = reports.map((route) => route.lanes.at(-1)!.y).sort((a, b) => a - b);
+  const departureY = (route: Route): number => (route.lanes.at(-2) ?? route.from).y;
+  reports.sort((left, right) => departureY(left) - departureY(right));
+  reports.forEach((route, index) => {
+    route.lanes.at(-1)!.y = lanes[index]!;
+  });
+}
+
+function planLinks(
+  branches: readonly ResearchBranch[],
+  enabled: readonly ResearchBranch[],
+  stageById: ReadonlyMap<string, number>,
+  finalStage: number,
+): Link[] {
+  const links = branches.flatMap((branch) =>
+    [...new Set(branch.dependsOn)].map((from): Link => ({
+      from,
+      to: branch.branchId,
+      kind: branch.handoffFrom?.includes(from) ? "handoff" : "wait",
+      fromStage: stageById.get(from)!,
+      toStage: stageById.get(branch.branchId)!,
+    })),
+  );
+  for (const { branchId } of enabled) {
+    links.push({
+      from: branchId,
+      to: null,
+      kind: "report",
+      fromStage: stageById.get(branchId)!,
+      toStage: finalStage,
+    });
+  }
+  return links;
+}
+
+function freeLanes(areaHeight: number, nodeHeight: number): number[] {
+  const top = TOP + (areaHeight - nodeHeight) / 2;
   const bottom = top + nodeHeight;
   const slots: number[] = [];
-  for (let offset = LANE_CLEARANCE; top - offset >= PADDING; offset += LANE_GAP) {
+  for (let offset = LANE_CLEARANCE; top - offset >= TOP; offset += LANE_GAP) {
     slots.push(top - offset, bottom + offset);
   }
   for (let y = top + NODE_HEIGHT + ROW_GAP / 2; y < bottom; y += NODE_HEIGHT + ROW_GAP) {
@@ -164,11 +228,11 @@ function freeLanes(height: number, nodeHeight: number): number[] {
   return slots;
 }
 
-function spreadPorts(box: NodeBox, routes: Route[], end: "from" | "to"): void {
+function spreadPorts(box: Box, routes: Route[], end: "from" | "to"): void {
   const neighbor = (route: Route): Point =>
     end === "from" ? (route.lanes[0] ?? route.to) : (route.lanes.at(-1) ?? route.from);
   routes.sort((left, right) => neighbor(left).y - neighbor(right).y);
-  const spacing = NODE_HEIGHT / (routes.length + 1);
+  const spacing = box.height / (routes.length + 1);
   routes.forEach((route, index) => {
     route[end].y = Math.round(box.y + spacing * (index + 1));
   });

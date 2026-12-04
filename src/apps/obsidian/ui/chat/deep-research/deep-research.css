@@ -81,10 +81,6 @@
   font-size: var(--font-ui-medium);
 }
 
-.attest-chat__transcript--plan-map {
-  scrollbar-gutter: stable;
-}
-
 .attest-research-plan-map {
   min-inline-size: 0;
   border: 1px solid var(--background-modifier-border);
@@ -95,10 +91,6 @@
 .attest-research-plan-map__scroll {
   contain: inline-size;
   overflow-x: auto;
-}
-
-.attest-research-plan-map__scroll[hidden] {
-  display: none;
 }
 
 .attest-research-plan-map__canvas {
@@ -116,18 +108,46 @@
 
 .attest-research-plan-map__edge {
   fill: none;
-  stroke: var(--text-muted);
+  stroke: var(--interactive-accent);
   stroke-linecap: round;
-  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.attest-research-plan-map__edge--report {
+  stroke: var(--text-muted);
+  stroke-width: 1;
 }
 
 .attest-research-plan-map__edge--wait {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.attest-research-plan-map__edge--wait path {
   stroke-dasharray: 5 4;
+}
+
+.attest-research-plan-map__edge--wait circle {
+  fill: var(--attest-research-plan-surface, var(--background-primary));
 }
 
 .attest-research-plan-map__edge--selected {
   stroke: var(--interactive-accent);
   stroke-width: 3;
+}
+
+.attest-research-plan-map__edge--muted {
+  opacity: 0.25;
+}
+
+.attest-research-plan-map__column {
+  position: absolute;
+  top: var(--size-4-3);
+  left: var(--attest-plan-map-node-x);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
 }
 
 .attest-research-plan-map .attest-research-plan-map__node {
@@ -172,17 +192,120 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
-.attest-research-plan-map .attest-research-plan-map__node[aria-pressed="true"] {
+.attest-research-plan-map .attest-research-plan-map__node[aria-expanded="true"] {
   border-color: var(--interactive-accent);
   box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }
 
-.attest-research-plan-map__node[aria-pressed="true"] .attest-research-plan-branch__number {
+.attest-research-plan-map__node[aria-expanded="true"] .attest-research-plan-branch__number {
   color: var(--text-on-accent);
   background: var(--interactive-accent);
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--related {
+  border-color: var(--interactive-accent);
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--report {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.attest-research-plan-map__report-subtitle,
+.attest-research-plan-map__details {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.attest-research-plan-map__details {
+  display: grid;
+  gap: var(--size-4-2);
+  margin: var(--size-4-2);
+  padding: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border-focus);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  overflow-wrap: anywhere;
+}
+
+.attest-research-plan-map__details-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  color: var(--text-normal);
+}
+
+.attest-research-plan-map__details-heading h4 {
+  flex: 1 1 12em;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.attest-research-plan-map__close {
+  margin-inline-start: auto;
+}
+
+.attest-research-plan-map__open-task {
+  justify-self: start;
+  max-inline-size: 100%;
+  block-size: auto;
+  white-space: normal;
+}
+
+.attest-research-plan-map
+  > :is(.attest-research-plan__legend, .attest-research-card__handoff-warning) {
+  margin: var(--size-4-3);
+}
+
+.attest-research-plan__tabs {
+  display: flex;
+  gap: var(--size-4-1);
+  border-block-end: 1px solid var(--background-modifier-border);
+}
+
+.attest-research-plan__tabs .attest-research-plan__tab {
+  min-block-size: var(--size-4-8);
+  padding-inline: var(--size-4-3);
+  margin-block-end: -1px;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+.attest-research-plan__tabs .attest-research-plan__tab[aria-selected="true"] {
+  border-block-end-color: var(--interactive-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.attest-research-plan__tab:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.attest-research-plan__tabpanel[hidden],
+.attest-research-plan-map__details[hidden] {
+  display: none;
+}
+
+body.is-mobile
+  :is(
+    .attest-research-plan__tabs .attest-research-plan__tab,
+    .attest-research-plan-map__close,
+    .attest-research-plan-map__open-task
+  ) {
+  min-block-size: 44px;
+}
+
+body.is-mobile .attest-research-plan-map__close {
+  min-inline-size: 44px;
 }
 
 .attest-research-plan-stage__heading {
@@ -262,7 +385,6 @@
 :is(.attest-research-plan-view, .attest-research-card__brief)
   :is(
     .attest-research-plan-branch__select,
-    .attest-research-plan-map__toggle,
     .attest-research-plan__omissions-toggle,
     .attest-research-plan-brief__toggle
   ) {
@@ -286,7 +408,6 @@
 :is(.attest-research-plan-view, .attest-research-card__brief)
   :is(
     .attest-research-plan-branch__select,
-    .attest-research-plan-map__toggle,
     .attest-research-plan__omissions-toggle,
     .attest-research-plan-brief__toggle
   ):hover {
@@ -297,7 +418,6 @@
   :is(
     .attest-research-plan-branch__select,
     .attest-research-plan-map__node,
-    .attest-research-plan-map__toggle,
     .attest-research-plan__omissions-toggle,
     .attest-research-plan-brief__toggle
   ):focus-visible {
@@ -369,14 +489,6 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "number summary chevron" ". badges .";
   }
-}
-
-.attest-research-plan-map .attest-research-plan-map__toggle {
-  inline-size: 100%;
-  min-block-size: var(--size-4-8);
-  padding-inline: var(--size-4-3);
-  font-size: var(--font-ui-small);
-  font-weight: var(--font-semibold);
 }
 
 .attest-research-plan-branch__number {
@@ -540,7 +652,6 @@ body.is-mobile .attest-research-card__brief .attest-research-plan-brief__toggle 
 
 :is(
     .attest-research-plan__omissions-toggle,
-    .attest-research-plan-map__toggle,
     .attest-research-plan-brief__toggle
   )[aria-expanded="true"]
   .attest-research-plan__omissions-chevron {
@@ -551,7 +662,6 @@ body.is-mobile
   :is(.attest-research-plan-view, .attest-research-card__brief)
   :is(
     .attest-research-plan-branch__select,
-    .attest-research-plan-map__toggle,
     .attest-research-plan__omissions-toggle,
     .attest-research-plan-brief__toggle
   ) {

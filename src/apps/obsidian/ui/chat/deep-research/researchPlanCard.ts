@@ -92,7 +92,7 @@ function renderPendingPlan(
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }
-    renderPlan(bodyEl, plan, context, state.researchId, cardEl);
+    renderPlan(bodyEl, plan, context, state.researchId);
     renderPlanDecisionPanel(bodyEl, state, plan.revision, context, () => show(true));
   };
   show(false);
