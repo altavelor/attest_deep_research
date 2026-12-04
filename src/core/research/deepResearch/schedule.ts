@@ -32,28 +32,35 @@ export function initialExecutions(plan: ResearchPlan): BranchExecution[] {
     }));
 }
 
-/** Returns the work of every execution that has not settled yet, with the branch brief as its task. */
+/** Builds open gather work, applying any redactor to complete input fields before bounding the brief. */
 export function openWorks(
   state: ResearchState,
-  redactQuestion?: (question: string) => string,
+  redactText?: (text: string) => string,
 ): ResearchWork[] {
   const branches = new Map(state.plan?.branches.map((branch) => [branch.branchId, branch]) ?? []);
-  const question = redactQuestion?.(state.question) ?? state.question;
+  const question = redactText?.(state.question) ?? state.question;
   return state.executions
     .filter((execution) => !SETTLED_STATES.includes(execution.state))
     .flatMap((execution) => {
       const branch = branches.get(execution.branchId);
-      return branch
-        ? [
-            {
-              workId: execution.workId,
-              branchId: execution.branchId,
-              cycle: 1,
-              kind: "gather" as const,
-              task: branchBriefText(branch, question),
-            },
-          ]
-        : [];
+      if (!branch) return [];
+      const briefBranch = redactText
+        ? {
+            ...branch,
+            task: redactText(branch.task),
+            objectives: branch.objectives.map((objective) => redactText(objective)),
+            expectedOutput: redactText(branch.expectedOutput),
+          }
+        : branch;
+      return [
+        {
+          workId: execution.workId,
+          branchId: execution.branchId,
+          cycle: 1,
+          kind: "gather" as const,
+          task: branchBriefText(briefBranch, question),
+        },
+      ];
     });
 }
 

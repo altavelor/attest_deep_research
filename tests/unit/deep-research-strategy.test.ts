@@ -424,9 +424,13 @@ describe("main branch runner findings", () => {
 
 describe("research report citations", () => {
   it("sends redacted gather context and gives the report only tokens that resolve", async () => {
-    const plan = researchPlan([researchBranch(1)], "balanced", {
-      approvedAt: "2026-01-01T00:00:00.000Z",
-    });
+    const objective = "Compare tidal patterns. ".repeat(110);
+    const expectedOutput = `${"e".repeat(55)} "secret": "${"fake-output ".repeat(80)}"`;
+    const plan = researchPlan(
+      [researchBranch(1, { task: "t".repeat(4_000), objectives: [objective], expectedOutput })],
+      "balanced",
+      { approvedAt: "2026-01-01T00:00:00.000Z", objectives: [objective] },
+    );
     const start: ResearchState = {
       ...pendingResearch(plan),
       question: `${"q".repeat(970)} "password": "${"fake-password ".repeat(12)}"`,
@@ -464,8 +468,11 @@ describe("research report citations", () => {
       onStatus: () => undefined,
     });
     expect(task).toContain('"password": "[redacted]"');
+    expect(task).toContain('"secret": "[redacted]"');
     expect(task).not.toContain("fake-password");
+    expect(task).not.toContain("fake-output");
     expect(result.state.question).toBe(start.question);
+    expect(result.state.plan?.branches[0]?.expectedOutput).toBe(expectedOutput);
     expect(findings).toEqual([
       { title: expect.any(String), text: "Tides  and waves .", tokens: [] },
     ]);

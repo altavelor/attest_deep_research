@@ -348,6 +348,15 @@ describe("deep research child session scheduling", () => {
     expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
       MAX_COMPOSED_BRANCH_TASK_CHARS,
     );
+
+    const objective = `Boundary objective ${"o".repeat(3_650)} "token": "${"fake-objective ".repeat(8)}"`;
+    const branch = researchBranch(1, { task, objectives: [objective] });
+    const state = gatheringResearch(
+      researchPlan([branch], "thorough", { objectives: [objective] }),
+    );
+    const redacted = openWorks({ ...state, question }, redactSensitiveText)[0]!.task;
+    expect(redacted).toContain('"token": "[redacted]"');
+    expect(redacted).not.toContain("fake-objective");
   });
 
   it("caps the question at 1,000 characters and keeps the branch objectives", () => {
