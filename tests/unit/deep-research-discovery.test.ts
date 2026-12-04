@@ -765,11 +765,13 @@ describe("deep research discovery rules", () => {
       chatOptions: {},
       resolveEvidence: (tokens) =>
         tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "Registry passage.")),
-      spendRound: () => true,
+      spendRound: () => false,
+      spendAssessmentRound: () => true,
       createId: (prefix) => `${prefix}-1`,
       now: () => "2026-01-01T00:00:00.000Z",
     }).assessReport(hypothesis, proposed, "It held [source-1:revision-1].");
     expect(observation).toMatchObject({
+      verdict: "supports",
       citationTokens: [],
       limitations: [USER_OBSERVATION_LIMITATION],
     });

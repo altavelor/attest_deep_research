@@ -27,6 +27,7 @@ export interface ResearchDiscoveryOptions {
   chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
   resolveEvidence(tokens: readonly string[]): RetrievedChunk[];
   spendRound(): boolean;
+  spendAssessmentRound?(): boolean;
   createId(prefix: string): string;
   now(): string;
   signal?: AbortSignal;
@@ -175,7 +176,7 @@ export class ResearchDiscoveryService {
     test: ResearchTest,
     finding: BranchExecution["finding"],
   ): Promise<ResearchObservation | null> {
-    if (!this.options.spendRound()) return null;
+    if (!this.spendAssessmentRound()) return null;
     const chunks = this.options
       .resolveEvidence([...new Set(finding?.citationTokens ?? [])])
       .filter((chunk) => chunk.text.trim() !== "" && chunk.id.length <= MAX_TOKEN_CHARS);
@@ -214,7 +215,7 @@ export class ResearchDiscoveryService {
     test: ResearchTest,
     text: string,
   ): Promise<ResearchObservation> {
-    const reply = this.options.spendRound()
+    const reply = this.spendAssessmentRound()
       ? await this.call(
           REPORT_PROMPT,
           [...hypothesisFrame(hypothesis), `<report>\n${escapePromptText(text)}\n</report>`].join(
@@ -228,6 +229,10 @@ export class ResearchDiscoveryService {
   /** Records a supplied report as an inconclusive user observation when no verdict can be judged. */
   unjudgedReport(test: ResearchTest, text: string): ResearchObservation {
     return this.reportObservation(test, text, "inconclusive");
+  }
+
+  private spendAssessmentRound(): boolean {
+    return this.options.spendAssessmentRound?.() ?? this.options.spendRound();
   }
 
   private reportObservation(
