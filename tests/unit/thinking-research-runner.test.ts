@@ -332,7 +332,21 @@ describe("ThinkingResearchRunner", () => {
     expect(failed).toMatchObject({ ok: false, reason: "multiple-mandatory-tools-unresolved" });
   });
 
-  it("answers in the reserved round after repairing an omitted tool over the result budget", async () => {
+  it.each([
+    {
+      description: "resumes research after repairing an omitted tool within the result budget",
+      finalAnswerRound: false,
+      maxResultChars: 500,
+      answerToolChoice: "auto",
+    },
+    {
+      description:
+        "answers in the reserved round after repairing an omitted tool over the result budget",
+      finalAnswerRound: true,
+      maxResultChars: 50,
+      answerToolChoice: "none",
+    },
+  ])("$description", async ({ finalAnswerRound, maxResultChars, answerToolChoice }) => {
     const search = tool(
       "search_index",
       vi.fn().mockResolvedValue({ ok: true, value: { results: [{ text: "x".repeat(100) }] } }),
@@ -354,20 +368,20 @@ describe("ThinkingResearchRunner", () => {
       messages: [],
       tools: new ToolManager([search.handler]),
       policy: policy(["search_index"]),
-      maxResultChars: 50,
+      maxResultChars,
       maxRounds: 3,
-      finalAnswerRound: true,
+      finalAnswerRound,
     }).run();
 
     expect(result).toMatchObject({
       ok: true,
       answerText: "answer after repair",
       repairedTools: ["search_index"],
-      finalRoundForced: true,
     });
+    expect(result.ok && result.finalRoundForced).toBe(finalAnswerRound ? true : undefined);
     expect(provider.requests.slice(1).map((request) => request.toolChoice)).toEqual([
       { type: "specific", name: "search_index" },
-      { type: "none" },
+      { type: answerToolChoice },
     ]);
   });
 
