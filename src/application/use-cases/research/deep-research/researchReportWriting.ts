@@ -92,7 +92,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
       findings,
       contested: resolvedContested(input),
       verified: resolvedVerified(input),
-      omissions: input.discovery?.omissions ?? [],
+      omissions: [...new Set([...plan.knownOmissions, ...(input.discovery?.omissions ?? [])])],
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
     });

@@ -24,7 +24,10 @@ import { researchBranch, researchPlan } from "../support/deepResearch";
 
 /** Composes a gather task as the scheduler and the child session leave it in the stored prompt. */
 function gatherTask(branch: ResearchBranch, ...handed: string[]): string {
-  const task = [branchBriefText(branch), ...handed, BRANCH_CLAIMS_INSTRUCTION].join("\n\n");
+  const question = "How do <a> & <b> compare?\nExpected output: Which figures are recent?";
+  const task = [branchBriefText(branch, question), ...handed, BRANCH_CLAIMS_INSTRUCTION].join(
+    "\n\n",
+  );
   return redactSensitiveText(branchTaskText(task, "en"));
 }
 
@@ -101,7 +104,12 @@ describe("deep research task parts", () => {
   });
 
   it("leaves out the parts a task does not hold", () => {
-    expect(kinds(gatherTask(researchBranch(1, { expectedOutput: "" })))).toEqual([
+    const withoutExpectedOutput = gatherTask(researchBranch(1, { expectedOutput: "" }));
+    expect(texts(withoutExpectedOutput)[0]).toContain(
+      "Part of the research question: How do &lt;a> &amp; &lt;b> compare? Expected output: Which figures are recent?",
+    );
+    expect(texts(withoutExpectedOutput)[0]).toContain("Prefer the newest data");
+    expect(kinds(withoutExpectedOutput)).toEqual([
       "task",
       "objectives",
       "claims-format",
@@ -109,6 +117,7 @@ describe("deep research task parts", () => {
       "language",
     ]);
     expect(kinds(gatherTask(researchBranch(1, { task: "", objectives: [] })))).toEqual([
+      "task",
       "expected-output",
       "claims-format",
       "source-reading",

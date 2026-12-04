@@ -31,6 +31,9 @@ export function planGenerationPrompt(maxBranches: number): string {
     '"priority": "required" | "optional", "objectives": number[],',
     '"sourceScope": "indexOnly" | "webOnly" | "indexAndWeb", "buildsOn": number[]}]}.',
     "Objective numbers are 1-based positions in the objectives list.",
+    "List as objectives every distinct thing the question asks, including each cause, comparison and consequence it names.",
+    "Assign every objective to a branch, or include the objective's text in knownOmissions.",
+    "Where facts change over time, have tasks ask for the latest data and name the current year.",
     `Use between 1 and ${maxBranches} branches; tasks must be self-contained instructions.`,
     `Branches run in parallel. buildsOn lists the 1-based numbers of at most ${MAX_PLANNED_PREDECESSORS} earlier branches whose results the branch must receive: use it only when the task cannot be done without them, otherwise leave it empty.`,
     "A task may refer to the results of the branches it builds on and of no other branch.",
@@ -73,13 +76,19 @@ export function parsePlanDraft(
       ...(predecessors.length > 0 ? { handoffFrom: predecessors } : {}),
     });
   }
+  const assignedObjectives = new Set(branches.flatMap((branch) => branch.objectives));
   const plan: ResearchPlan = {
     planId: context.planId,
     revision: 1,
     objectives,
     reportOutline: textList(raw.reportOutline, MAX_PLAN_TITLE_CHARS),
     branches,
-    knownOmissions: textList(raw.knownOmissions, MAX_PLAN_TASK_CHARS),
+    knownOmissions: distinct([
+      ...rawTexts(raw.knownOmissions, MAX_PLAN_TASK_CHARS).filter(
+        (omission) => !assignedObjectives.has(omission),
+      ),
+      ...objectives.filter((objective) => !assignedObjectives.has(objective)),
+    ]),
     preset: context.preset,
     limits: presetLimits(context.preset),
     generationsUsed: context.generationsUsed,
