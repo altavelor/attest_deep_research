@@ -2,6 +2,16 @@ import { layoutPlanMap } from "@apps/obsidian/ui/chat/deep-research/researchPlan
 import { researchBranch, researchPlan } from "../support/deepResearch";
 
 describe("research plan map layout", () => {
+  it("places a report beside a single stage and omits disabled contributions", () => {
+    const plan = researchPlan([researchBranch(1), researchBranch(2, { enabled: false })]);
+    const { nodes, report, edges } = layoutPlanMap(plan, "ltr");
+    expect(report.x).toBeGreaterThan(nodes[0]!.x + nodes[0]!.width);
+    expect(report.width).toBe(120);
+    expect(edges.map(({ from, to, kind }) => [from, to, kind])).toEqual([
+      ["branch-1", null, "report"],
+    ]);
+  });
+
   it("keeps stored item numbers while placing branches in stage and within-stage order", () => {
     const plan = researchPlan([
       researchBranch(1, { dependsOn: ["branch-3"] }),
@@ -33,7 +43,8 @@ describe("research plan map layout", () => {
     ]);
     const { nodes, edges } = layoutPlanMap(plan, "ltr");
     expect(new Set(nodes.map(({ x }) => x)).size).toBe(3);
-    expect(edges).toHaveLength(6);
+    expect(edges.filter((edge) => edge.kind !== "report")).toHaveLength(6);
+    expect(edges.filter((edge) => edge.kind === "report")).toHaveLength(6);
 
     const longPlan = researchPlan([
       ...plan.branches,
@@ -41,7 +52,20 @@ describe("research plan map layout", () => {
     ]);
     const layout = layoutPlanMap(longPlan, "ltr");
     const [middle, next] = layout.nodes.slice(4, 6);
-    expect(layout.edges).toHaveLength(9);
+    expect(layout.edges.filter((edge) => edge.kind !== "report")).toHaveLength(9);
+    const routed = layout.edges.filter((edge) => edge.kind === "report");
+    const endpoints = routed.map((edge) => edge.end.y).sort((a, b) => a - b);
+    expect(endpoints.every((y, i) => i === 0 || y - endpoints[i - 1]! >= 6)).toBe(true);
+    for (const edge of routed) {
+      const spans = [...edge.path.matchAll(/ (-?[\d.]+) (-?[\d.]+)H (-?[\d.]+)/g)];
+      for (const [, start, lane] of spans) {
+        const crossed = layout.nodes.filter((node) => node.x === Number(start));
+        expect(crossed.length).toBeGreaterThan(0);
+        for (const box of crossed) {
+          expect(Number(lane) < box.y || Number(lane) > box.y + box.height).toBe(true);
+        }
+      }
+    }
     for (const [to, crossed] of [
       ["branch-6", [middle!]],
       ["branch-7", [middle!, next!]],
@@ -75,9 +99,28 @@ describe("research plan map layout", () => {
     expect(right.nodes).toEqual(
       left.nodes.map((node) => ({ ...node, x: left.width - node.x - node.width })),
     );
+    expect(right.report.x).toBe(left.width - left.report.x - left.report.width);
+    expect(right.edges[0]!.end.x).toBe(left.width - left.edges[0]!.end.x);
     const [source, target] = right.nodes;
-    expect(right.edges[0]!.path).toMatch(
-      new RegExp(`^M ${source!.x} .* ${target!.x + target!.width} [\\d.]+$`),
-    );
+    const wait = right.edges[0]!;
+    expect(wait.end.x).toBeGreaterThan(target!.x + target!.width);
+    expect(wait.path).toMatch(new RegExp(`^M ${source!.x} .* ${wait.end.x} ${wait.end.y}$`));
+  });
+
+  it("maintains report edge order when a new branch joins edges already crossing columns", () => {
+    const plan = researchPlan([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3, { dependsOn: ["branch-2"] }),
+      researchBranch(4, { dependsOn: ["branch-3"] }),
+    ]);
+    const { edges } = layoutPlanMap(plan, "ltr");
+    const reportEdge = (id: number) =>
+      edges.find(({ from, kind }) => kind === "report" && from === `branch-${id}`)!;
+    const through = reportEdge(1);
+    const joining = reportEdge(3);
+    const lastLane = (path: string) => Number([...path.matchAll(/ ([\d.]+)H /g)].at(-1)![1]);
+    expect(lastLane(through.path)).toBeLessThan(lastLane(joining.path));
+    expect(through.end.y).toBeLessThan(joining.end.y);
   });
 });

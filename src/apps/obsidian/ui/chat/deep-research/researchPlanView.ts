@@ -4,6 +4,7 @@ import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
 import { renderPlanMap } from "./researchPlanMap";
 import { renderPlanStages } from "./researchPlanStagesView";
+import { renderPlanTabs } from "./researchPlanTabs";
 import { planViewState, type PlanViewState } from "./researchPlanViewState";
 
 export { renderHandoffWarning } from "./researchPlanHandoffWarning";
@@ -16,7 +17,6 @@ export function renderPlan(
   plan: ResearchPlan,
   context: ResearchCardContext,
   researchId: string,
-  cardEl = parentEl,
 ): void {
   const { t } = context;
   const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
@@ -27,14 +27,36 @@ export function renderPlan(
     state.selected = null;
   }
   renderPlanHeader(viewEl, plan, t, stages.length);
-  const onSelect = (branchId: string): void => {
+  const tabs = renderPlanTabs(viewEl, state, t);
+  const selectBranch = (branchId: string): void => {
     state.selected = state.selected === branchId ? null : branchId;
-    refreshMap?.();
+    state.reportSelected = false;
+    refreshMap();
     list.refresh();
   };
-  const refreshMap =
-    stages.length >= 2 ? renderPlanMap(viewEl, cardEl, plan, state, t, onSelect) : null;
-  const list = renderPlanStages(viewEl, plan, stages, state, t, onSelect);
+  const list = renderPlanStages(tabs.list, plan, stages, state, t, selectBranch);
+  const refreshMap = renderPlanMap(tabs.schema, plan, state, t, {
+    select(branchId) {
+      if (branchId !== null) {
+        selectBranch(branchId);
+        return;
+      }
+      state.selected = null;
+      state.reportSelected = !state.reportSelected;
+      refreshMap();
+      list.refresh();
+    },
+    clear() {
+      state.selected = null;
+      state.reportSelected = false;
+      refreshMap();
+      list.refresh();
+    },
+    openInList(branchId) {
+      tabs.show("list");
+      list.focusBranch(branchId);
+    },
+  });
   renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 

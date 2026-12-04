@@ -3,7 +3,8 @@ export interface PlanViewState {
   selected: string | null;
   briefOpen: boolean;
   omissionsOpen: boolean;
-  mapOpen: boolean | null;
+  tab: "list" | "schema";
+  reportSelected: boolean;
 }
 
 /** Keeps the card preferences and clears branch controls when the plan revision changes. */
@@ -17,6 +18,7 @@ export function planViewState(
     if (stored.revision !== revision) {
       stored.revision = revision;
       stored.selected = null;
+      stored.reportSelected = false;
     }
     return stored;
   }
@@ -25,7 +27,8 @@ export function planViewState(
     selected: null,
     briefOpen: false,
     omissionsOpen: false,
-    mapOpen: null,
+    tab: "list",
+    reportSelected: false,
   };
   views?.set(researchId, state);
   return state;
