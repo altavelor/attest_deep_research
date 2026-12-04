@@ -9,7 +9,6 @@ import type { ResearchLabelsPort } from "@application/ports/researchLabels";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import type { SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 import {
-  DEFAULT_RESEARCH_PRESET,
   STORED_GENERATIONS_CAP,
   applyDecision,
   parseStalePlanPayload,
@@ -148,7 +147,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       now: () => this.now(),
       createId: (prefix) => this.createId(prefix),
       labels: (state) => this.labels(state),
-      planService: (used, brief) => this.planService(ctx, scope, used, brief),
+      planService: (used, brief, preset) => this.planService(ctx, scope, used, brief, preset),
       clarification: () =>
         new ResearchClarificationService({
           chatModel: this.deps.chatModel,
@@ -339,7 +338,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     scope: ReturnType<typeof preflightScope>,
     generationsUsed: number,
     brief: ResearchBrief | null,
-    preset: ResearchPreset = DEFAULT_RESEARCH_PRESET,
+    preset: ResearchPreset,
   ): ResearchPlanService {
     return new ResearchPlanService({
       chatModel: this.deps.chatModel,

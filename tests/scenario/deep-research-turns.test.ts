@@ -2,7 +2,7 @@ import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import { researchSectionView, type SavedChatSettings } from "@core/chat/savedChat";
 import { finishedResearchReport } from "@application/use-cases/research/deep-research";
 import type { ChatModelProvider } from "@core/agent";
-import { startResearchState } from "@core/research/deepResearch";
+import { presetLimits, startResearchState } from "@core/research/deepResearch";
 import { eventually } from "../support/async";
 import { ChatWriteBuffer } from "@application/use-cases/chat";
 import { ChatResearchState } from "@application/use-cases/chat/ChatResearchState";
@@ -15,6 +15,7 @@ import {
   PlanAndReportModel,
   StallingPlanModel,
   deepResearchService,
+  planReply,
   researchTurn,
 } from "../support/deepResearch";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
@@ -61,6 +62,7 @@ describe("deep research turns through the chat runtime", () => {
     const section = saved?.deepResearch?.status === "ready" ? saved.deepResearch.section : null;
     const active = section!.active!;
     expect(active.pending?.kind).toBe("plan");
+    expect(active.plan?.preset).toBe("balanced");
     expect((await second.repository.listChats())[0]?.requiresUserAction).toBe(true);
 
     const adopted = second.manager.adoptChat(saved!, SETTINGS);
@@ -198,4 +200,47 @@ describe("deep research turns through the chat runtime", () => {
     expect(JSON.parse(await fileSystem.readText("chats/chat-1.json")).deepResearch).toBeUndefined();
     expect(research.read()).toEqual({ status: "ready", active: null, history: [] });
   });
+});
+
+it("persists the starting depth with the first research commit and uses it for clarification after reload", async () => {
+  const fileSystem = new MemoryFileSystem();
+  const model = new PlanAndReportModel();
+  const first = reopen(fileSystem, {
+    listModels: () => model.listModels(),
+    async *streamChat() {
+      const persisted = await first.repository.loadChat(session.chatId!);
+      const view = researchSectionView(persisted?.deepResearch);
+      expect(view).toMatchObject({ status: "ready", active: { phase: "planning" } });
+      expect(persisted?.chatSettings.researchDepthBinding).toEqual({
+        researchId: view.status === "ready" ? view.active?.researchId : undefined,
+        preset: "conservative",
+      });
+      yield {
+        content: JSON.stringify({
+          status: "questions",
+          questions: [{ prompt: "Which body of water?", suggestions: ["Ocean"] }],
+        }),
+        isComplete: true,
+      };
+    },
+  });
+  const session = first.manager.createSession({ ...SETTINGS, researchDepth: "conservative" });
+  await first.manager.start(session.sessionId, researchTurn("How do tides work?"));
+  await eventually(() => expect(session.status).toBe("completed"));
+  const plannedModel = new FakeChatModel([{ content: planReply(3), isComplete: true }]);
+  const second = reopen(fileSystem, plannedModel);
+  const saved = (await second.repository.loadChat(session.chatId!))!;
+  const view = researchSectionView(saved.deepResearch);
+  expect(view).toMatchObject({ status: "ready", active: { phase: "awaiting-clarification" } });
+  const adopted = second.manager.adoptChat(saved, {
+    ...saved.chatSettings,
+    researchDepth: "thorough",
+  });
+  await second.manager.start(adopted.sessionId, researchTurn("The Atlantic."));
+  await eventually(() => expect(adopted.status).toBe("completed"));
+  const planned = (await second.repository.loadChat(saved.id))!;
+  expect(researchSectionView(planned.deepResearch)).toMatchObject({
+    active: { plan: { preset: "conservative", limits: presetLimits("conservative") } },
+  });
+  expect(plannedModel.requests[0]?.messages[0]?.content).toContain("3 branches");
 });

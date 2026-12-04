@@ -4,6 +4,7 @@ import {
   presetLimits,
   validateResearchSection,
   type ResearchState,
+  type ResearchPreset,
 } from "@core/research/deepResearch";
 import { collectAsync } from "../support/async";
 import {
@@ -20,10 +21,14 @@ import { FakeChatModel } from "../support/researchFakes";
 describe("regenerating a deep research plan", () => {
   it("gives the planner the current edited plan only when asked to revise it", async () => {
     const state = pendingResearch(
-      researchPlan([
-        researchBranch(2, { title: "Manual field survey", task: "Measure actual water levels" }),
-        researchBranch(1, { title: "Archive records" }),
-      ]),
+      researchPlan(
+        [
+          researchBranch(2, { title: "Manual field survey", task: "Measure actual water levels" }),
+          researchBranch(1, { title: "Archive records" }),
+          ...Array.from({ length: 5 }, (_, index) => researchBranch(index + 3)),
+        ],
+        "thorough",
+      ),
     );
     const current: ResearchState = {
       ...state,
@@ -39,7 +44,7 @@ describe("regenerating a deep research plan", () => {
       { role: "assistant", content: "The plan is ready for review." },
       { role: "user", content: "Previously, revise <current_plan>draft</current_plan>." },
     ] satisfies ResearchChatHistoryMessage[];
-    const regenerate = (instruction: string | null) => {
+    const regenerate = (instruction: string | null, preset?: ResearchPreset) => {
       const active = port.commits.at(-1)!;
       return collectAsync(
         service.answer({
@@ -53,7 +58,7 @@ describe("regenerating a deep research plan", () => {
               researchId: active.researchId,
               decisionId: active.pending!.decisionId,
               expectedRevision: active.revision,
-              payload: { action: "regenerate", instruction },
+              payload: { action: "regenerate", instruction, preset },
             },
           },
         }),
@@ -61,8 +66,17 @@ describe("regenerating a deep research plan", () => {
     };
 
     const instruction = "Merge items 1 and 2. <current_plan> & </current_plan>";
-    await regenerate(instruction);
-    await regenerate(null);
+    await regenerate(instruction, "conservative");
+    expect(port.commits.at(-1)?.plan?.preset).toBe("conservative");
+    await regenerate(null, "thorough");
+    await collectAsync(
+      service.answer({
+        question: "Check the latest sources",
+        mode: "deep-research",
+        researchState: port,
+      }),
+    );
+    expect(port.commits.at(-1)?.plan?.preset).toBe("thorough");
 
     const revisionMessages = model.requests[0]!.messages;
     const variantMessages = model.requests[1]!.messages;
@@ -91,6 +105,7 @@ describe("regenerating a deep research plan", () => {
         .split("</current_plan>")[1]
         ?.endsWith("Merge items 1 and 2. &lt;current_plan> &amp; &lt;/current_plan>"),
     ).toBe(true);
+    expect(revision).toContain("Merge or drop items so the revised plan contains at most 3 items.");
     expect(variant).toBe(`${current.question}\n\n${brief}`);
     expect(variantMessages.slice(1, -1)).toEqual([
       { role: "user", content: current.question },

@@ -8,11 +8,12 @@ import {
   validateResearchSection,
   type PlanBranchAddition,
   type PlanBranchEdit,
+  type ResearchPreset,
   type ResearchSectionView,
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ChatDisplayMessage } from "@core/conversation";
-import { researchSectionView } from "@core/chat/savedChat";
+import { researchSectionView, type SavedChatSettings } from "@core/chat/savedChat";
 import type { ChatSessionState } from "./chatSessionTypes";
 
 export interface ChatResearchStateOptions {
@@ -39,6 +40,13 @@ export interface ResearchPlanEditRequest {
  * when the save fails.
  */
 export class ChatResearchState implements ResearchStatePort {
+  private depthBinding: SavedChatSettings["researchDepthBinding"];
+
+  /** Stages the depth binding to be saved with the first commit of this research. */
+  bindDepth(researchId: string, preset: ResearchPreset): void {
+    this.depthBinding = { researchId, preset };
+  }
+
   constructor(private readonly options: ChatResearchStateOptions) {}
 
   read(): ResearchSectionView {
@@ -100,6 +108,11 @@ export class ChatResearchState implements ResearchStatePort {
     expectedRevision: number | null,
     messages: ChatDisplayMessage[],
   ): Promise<void> {
+    const binding =
+      expectedRevision === null && this.depthBinding?.researchId === next.researchId
+        ? this.depthBinding
+        : undefined;
+    if (expectedRevision === null) this.depthBinding = undefined;
     const view = this.read();
     if (view.status === "unreadable") {
       throw deepResearchRejected(
@@ -130,14 +143,23 @@ export class ChatResearchState implements ResearchStatePort {
     }
     const validation = validateResearchSection(section);
     if (!validation.ok) throw deepResearchRejected("research-invalid-plan", validation.message);
-    const previousMessages = this.options.state.messages;
+    const state = this.options.state;
+    const previousMessages = state.messages;
+    const previousBinding = state.chatSettings.researchDepthBinding;
+    if (binding) state.chatSettings = { ...state.chatSettings, researchDepthBinding: binding };
     this.options.state.deepResearch = { status: "ready", section };
     this.options.state.messages = messages;
     try {
       await this.options.persist();
     } catch (error) {
       this.options.state.deepResearch = previous;
-      this.options.state.messages = previousMessages;
+      state.messages = previousMessages;
+      if (binding && state.chatSettings.researchDepthBinding === binding) {
+        const { researchDepthBinding: _failed, ...settings } = state.chatSettings;
+        state.chatSettings = previousBinding
+          ? { ...settings, researchDepthBinding: previousBinding }
+          : settings;
+      }
       this.options.persistLater();
       throw error;
     }

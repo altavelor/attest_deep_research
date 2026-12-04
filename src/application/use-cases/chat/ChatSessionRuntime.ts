@@ -8,7 +8,11 @@ import type { ResearchMode } from "@core/research";
 import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { isAttestError, toUserMessage } from "@core/errors";
-import { boundDiagnosticText, planModeOf } from "@core/research/deepResearch";
+import {
+  DEFAULT_RESEARCH_PRESET,
+  boundDiagnosticText,
+  planModeOf,
+} from "@core/research/deepResearch";
 import {
   answerMessageId,
   attachAnswerDetailsToLastAssistantMessage,
@@ -38,7 +42,7 @@ import type { ChatRepository } from "@application/ports/chat";
 import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
-import type { SaveChatInput } from "@core/chat/savedChat";
+import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
 import { scheduleTimeout } from "@shared";
 import { stampRunChain } from "./chainStamping";
 import { ChatSubAgents } from "./ChatSubAgents";
@@ -245,6 +249,11 @@ export class ChatSessionRuntime {
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
+              researchDepths: {
+                chosen: () => this.state.chatSettings.researchDepth ?? DEFAULT_RESEARCH_PRESET,
+                boundTo: (researchId) => boundResearchDepth(this.state.chatSettings, researchId),
+                bind: (researchId, preset) => this.research.bindDepth(researchId, preset),
+              },
               researchPlanModeOf: (researchId: string) =>
                 planModeOf(this.state.chatSettings.researchPlanMode, researchId),
               ...(request.research ? { research: request.research } : {}),
