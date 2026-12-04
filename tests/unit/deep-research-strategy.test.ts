@@ -288,11 +288,23 @@ describe("main branch runner findings", () => {
 
   it("counts the cited pages it never opened under the ids the source registry gave them", async () => {
     const opened = retrieved("web-opened", webSource("https://e.test/opened"), "Opened page");
-    const unread = retrieved("web-unread", webSource("https://e.test/unread"), "Search hit");
+    const unread = retrieved(
+      "web-unread",
+      webSource("https://e.test/unread?api_key=fake-snapshot-key&chapter=7"),
+      "Search hit",
+    );
     const runner = new MainBranchRunner({
       engine: {
         run: async () => ({
           answerText: `Read [${opened.id}]. Not read [${unread.id}].`,
+          unreadWebEvidence: {
+            count: 3,
+            urls: [
+              "https://e.test/trimmed?sessionToken=fake-transient-key",
+              "https://e.test/unread?api_key=fake-duplicate-key&chapter=7",
+              "https://127.0.0.1/private",
+            ],
+          },
           snapshot: {
             evidence: [opened, unread],
             citations: [],
@@ -340,8 +352,12 @@ describe("main branch runner findings", () => {
 
     expect(finding.citationTokens).toHaveLength(2);
     expect(finding.citedUnreadSources).toBe(1);
-    expect(finding.unreadSourceCount).toBe(1);
-    expect(finding.unreadSources).toEqual(["https://e.test/unread"]);
+    expect(finding.unreadSourceCount).toBe(3);
+    expect(finding.unreadSources).toEqual([
+      "https://e.test/unread?api_key=%5Bredacted%5D&chapter=7",
+      "https://e.test/trimmed?sessionToken=%5Bredacted%5D",
+    ]);
+    expect(JSON.stringify(finding)).not.toMatch(/fake-(?:snapshot|transient|duplicate)-key/u);
   });
 
   it("gives each run its own page cache, closes it after a failure, and widens the output budget", async () => {

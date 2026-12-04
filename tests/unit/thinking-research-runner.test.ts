@@ -1,7 +1,8 @@
 import { ThinkingResearchRunner } from "@application/use-cases/research/ThinkingResearchRunner";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { ResearchExecutionPolicy } from "@core/research";
-import { Tool } from "@core/agent";
+import { Tool, toolFailure } from "@core/agent";
+import { ThinkingToolRoundExecutor } from "@application/use-cases/research/ThinkingToolRoundExecutor";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
   ChatModelProvider,
@@ -402,6 +403,55 @@ describe("ThinkingResearchRunner", () => {
     }).run();
     expect(result).toMatchObject({ ok: true, totalCalls: 2, duplicateCalls: 1 });
     expect(search.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries direct reads after an evidence capacity refusal and still counts duplicate results", async () => {
+    const fetch = tool(
+      "fetch_url",
+      vi
+        .fn()
+        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
+        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
+        .mockResolvedValue({ ok: true, value: { evidenceId: "web:example", content: "Page" } }),
+    );
+    const runner = new ThinkingToolRoundExecutor({
+      tools: new ToolManager([fetch.handler]),
+      maxResultChars: 10_000,
+      maxParallelSubAgents: 1,
+      maxParallelToolCalls: 1,
+    });
+
+    const outcomes = [];
+    for (let round = 1; round <= 4; round += 1) {
+      const call = {
+        id: String(round),
+        name: "fetch_url",
+        arguments: { url: "https://example.com" },
+      };
+      outcomes.push(
+        (
+          await runner.execute({
+            calls: [call],
+            round,
+            phase: "research",
+            requiredTools: new Set(),
+            satisfiedTools: new Set(),
+            continuation: false,
+            forceSynthesis: false,
+          })
+        ).toolMessages[0]?.content,
+      );
+    }
+
+    expect(outcomes).toEqual([
+      expect.stringContaining("web-result-capacity"),
+      expect.stringContaining("web-result-capacity"),
+      expect.stringContaining("web:example"),
+      expect.stringContaining("web:example"),
+    ]);
+    expect(fetch.execute).toHaveBeenCalledTimes(3);
+    expect(runner.totalCalls).toBe(4);
+    expect(runner.duplicateCalls).toBe(2);
   });
 
   it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {

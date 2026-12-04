@@ -36,7 +36,7 @@ import {
 import { validateSubAgentTaskInput } from "@core/research";
 import { redactSensitiveText } from "@shared";
 import { executionConsistent } from "@core/research/deepResearch/executionValidation";
-import { countUnreadWebSources } from "@application/use-cases/research/deep-research/branchRunner";
+import { unreadWebFinding } from "@application/use-cases/research/deep-research/branchRunner";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { runSummary } from "../support/subAgentInspection";
@@ -155,10 +155,11 @@ describe("unread source count", () => {
     const evidence = Array.from({ length: 205 }, (_, index) => chunk(index));
     const snapshot = { evidence, citations: [], provenance: [] };
 
-    expect(countUnreadWebSources({ ...snapshot, evidence: [chunk(1), chunk(1), chunk(2)] })).toBe(
-      2,
-    );
-    expect(countUnreadWebSources(snapshot)).toBe(200);
+    expect(
+      unreadWebFinding({ ...snapshot, evidence: [chunk(1), chunk(1), chunk(2)] }, new Set())
+        .unreadSourceCount,
+    ).toBe(2);
+    expect(unreadWebFinding(snapshot, new Set()).unreadSourceCount).toBe(200);
   });
 });
 
@@ -864,6 +865,14 @@ describe("deep research child session scheduling", () => {
             run,
             answerText: `Opened [chunk-1] and heard [chunk-2].${" x".repeat(15_000)}\n\nKEY CLAIMS\n- Opened [chunk-1]`,
             importId: "import-1",
+            ...(searches === 2
+              ? {
+                  unreadWebEvidence: {
+                    count: 36,
+                    urls: ["https://e.test/trimmed?secret=fake-child-key", "https://e.test/cited"],
+                  },
+                }
+              : {}),
             evidence: ["chunk-1", "chunk-2"].map((id) => ({
               conversationEvidenceId: id,
               conversationRevisionId: `${id}:revision-1`,
@@ -879,7 +888,11 @@ describe("deep research child session scheduling", () => {
           resolve: async () => ({
             evidence: [
               retrieved("chunk-1", webSource("https://e.test/opened"), "A"),
-              retrieved("chunk-3", webSource("https://e.test/uncited"), "C"),
+              retrieved(
+                "chunk-3",
+                webSource("https://e.test/uncited?password=fake-imported-key"),
+                "C",
+              ),
               retrieved("chunk-2", webSource("https://e.test/cited"), "B"),
             ],
             citations: [],
@@ -909,8 +922,16 @@ describe("deep research child session scheduling", () => {
 
       const finding = await runner.run(work, allocation, new AbortController().signal);
 
-      expect(finding.unreadSources).toEqual(["https://e.test/cited", "https://e.test/uncited"]);
-      expect(finding.unreadSourceCount).toBe(2);
+      expect(finding.unreadSources).toEqual(
+        searches === 2
+          ? [
+              "https://e.test/cited",
+              "https://e.test/trimmed?secret=%5Bredacted%5D",
+              "https://e.test/uncited?password=%5Bredacted%5D",
+            ]
+          : ["https://e.test/cited", "https://e.test/uncited?password=%5Bredacted%5D"],
+      );
+      expect(finding.unreadSourceCount).toBe(searches === 2 ? 36 : 2);
       expect(finding.claims).toEqual([
         { text: "Opened", citationTokens: ["chunk-1:revision-1"], quote: null },
       ]);

@@ -1,4 +1,7 @@
-import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
+import {
+  ResearchEvidenceRegistry,
+  type ResearchEvidenceRegistryOptions,
+} from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
@@ -40,9 +43,14 @@ function chatOf(store: InMemoryPageCacheStore): ChatPageCaches {
   return chat;
 }
 
-function session(store: InMemoryPageCacheStore, sessionId: string) {
+function session(
+  store: InMemoryPageCacheStore,
+  sessionId: string,
+  options: ResearchEvidenceRegistryOptions = {},
+) {
   let sequence = 0;
   const evidence = new ResearchEvidenceRegistry({
+    ...options,
     createHandle: () => `${sessionId}-handle-${sequence++}`,
   });
   const pageCache = chatOf(store).openSession(sessionId);
@@ -389,16 +397,60 @@ describe("page search tools", () => {
     });
   });
 
-  it("lets a later run of the same session search a page an earlier run fetched", async () => {
+  it("lets a later run discover a cached page without any current handles", async () => {
     const store = new InMemoryPageCacheStore();
     await fetched(BIG, store, "one");
     const later = session(store, "one");
 
     const found = await later.find({ query: "article 53(2)" });
 
-    expect((found as { value: { matches: { text: string }[] } }).value.matches[0]!.text).toContain(
-      DEEP,
-    );
+    expect(found).toMatchObject({
+      ok: true,
+      value: { matches: [{ text: expect.stringContaining(DEEP) }] },
+    });
     expect(later.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+  });
+
+  it("returns the cached match it records when the next page exceeds available slots", async () => {
+    const store = new InMemoryPageCacheStore();
+    const owner = await fetched("Shared term, first source.", store, "one");
+    const second = owner.register("https://example.com/second");
+    await owner.call(owner.fetchTool("Shared term, second source."), "fetch_web_page", {
+      resultIds: [second.resultId],
+    });
+    const later = session(store, "one", { maxWebResults: 1, maxListedWebResults: 60 });
+
+    const found = await later.find({ query: "Shared term", mode: "literal" });
+
+    expect(found).toMatchObject({
+      ok: true,
+      value: {
+        matches: [{ text: expect.stringContaining("first source") }],
+        capacityOmittedPages: 1,
+        truncatedMatches: true,
+      },
+    });
+    expect(later.evidence.snapshot().evidence.map(({ text }) => text)).toEqual([
+      "Shared term, first source.",
+    ]);
+  });
+
+  it("opens a listed page from the same session's cache when a later run first reads it", async () => {
+    const store = new InMemoryPageCacheStore();
+    await fetched(BIG, store, "one");
+    const later = session(store, "one", { maxListedWebResults: 60 });
+    const listed = later.register();
+    const before = later.evidence.remainingWebCapacity();
+
+    const found = await later.find({ query: "article 53(2)" });
+
+    expect(found).toMatchObject({
+      ok: true,
+      value: { matches: [{ resultId: listed.resultId, text: expect.stringContaining(DEEP) }] },
+    });
+    expect([before, later.evidence.remainingWebCapacity()]).toEqual([25, 24]);
+    const text = later.evidence.snapshot().evidence[0]!.text;
+    expect(text.startsWith("# Regulation")).toBe(true);
+    expect(text).toContain(DEEP);
   });
 });

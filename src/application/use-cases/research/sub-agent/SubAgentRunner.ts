@@ -2,7 +2,12 @@ import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/age
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { ResearchEvidenceSnapshot } from "@application/sources/evidence";
+import { listedWebResultsFor } from "@core/web";
+import {
+  selectRunEvidence,
+  summarizeUnreadWebEvidence,
+  type ResearchEvidenceSnapshot,
+} from "@application/sources";
 import { SearchProvider } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
@@ -69,9 +74,12 @@ export class SubAgentRunner implements SubAgentPort {
       },
       searchProvider: this.deps.searchProvider,
     };
+    const maxResultChars =
+      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const allowedHosts = domainResources(input.resources);
     const toolsetOptions: ResearchToolsetOptions = {
       ...baseToolsetOptions,
+      maxListedWebResults: listedWebResultsFor(maxResultChars),
       ...(baseToolsetOptions.searchProvider
         ? {
             searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),
@@ -84,8 +92,6 @@ export class SubAgentRunner implements SubAgentPort {
     const log = (event: SubAgentLogEvent): void => this.deps.logger?.logSubAgent(event);
     const startedAt = Date.now();
     const maxRounds = input.budget?.maxRounds ?? this.deps.maxRounds ?? DEFAULT_MAX_ROUNDS;
-    const maxResultChars =
-      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const maxSearches = input.budget?.maxSearches ?? this.deps.maxSearches ?? DEFAULT_MAX_SEARCHES;
 
     log({
@@ -203,7 +209,15 @@ export class SubAgentRunner implements SubAgentPort {
       usage: result.usage,
     };
 
-    return { answerText, snapshot, telemetry };
+    const selected = selectRunEvidence(snapshot, answerText);
+    return {
+      answerText,
+      snapshot: selected,
+      telemetry,
+      ...(selected.evidence.length < snapshot.evidence.length
+        ? { unreadWebEvidence: summarizeUnreadWebEvidence(snapshot) }
+        : {}),
+    };
   }
 
   private async synthesizeFromEvidence(

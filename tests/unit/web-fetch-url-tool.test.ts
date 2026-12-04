@@ -62,6 +62,42 @@ describe("WebFetchUrlTool", () => {
     });
   });
 
+  it("checks cancellation before registering a URL and during the provider request", async () => {
+    const controller = new AbortController();
+    const fetchPage = vi.fn(async (_url, options) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort();
+      return { ...pageResponse("Late content"), ok: true as const };
+    });
+    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const tool = new WebFetchUrlTool({ provider: { search: vi.fn(), fetchPage }, evidence });
+    const run = (url: string) =>
+      executeTool(
+        tool,
+        { id: "url", name: "fetch_url", arguments: { url } },
+        { signal: controller.signal },
+      );
+    const listed = evidence.registerWebResult(
+      { url: "https://example.com/article", title: "Article", snippet: "Snippet", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    const failure = {
+      ok: false,
+      error: {
+        code: "web-fetch-cancelled",
+        message: "Page fetch was cancelled.",
+        retryable: false,
+      },
+    };
+
+    expect(await run(listed.canonicalUrl)).toMatchObject(failure);
+    expect(await run("https://example.com/second")).toMatchObject(failure);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(evidence.remainingWebCapacity()).toBe(1);
+    expect(evidence.snapshot().evidence).toHaveLength(1);
+    expect(evidence.snapshot().evidence[0]?.text).toBe("Snippet");
+  });
+
   it("returns the handles of images the fetched page referenced", async () => {
     const response = {
       ...pageResponse("Body with a picture."),

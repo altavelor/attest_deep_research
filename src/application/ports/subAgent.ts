@@ -4,6 +4,7 @@ import type {
   MapSourcesBatchRecord,
   ImportedSubAgentEvidenceReference,
   ImportedSubAgentRunOutcome,
+  UnreadWebEvidence,
   NormalizedUsage,
   ParentRunBinding,
   ParentRunDeliveryContext,
@@ -230,6 +231,7 @@ export interface SubAgentExecutionRequest {
 export interface SubAgentExecutionResult {
   answerText: string;
   evidence: readonly ValidatedJsonValue[];
+  unreadWebEvidence?: UnreadWebEvidence;
   usage: NormalizedUsage;
   incomplete: boolean;
   terminalReason: string | null;

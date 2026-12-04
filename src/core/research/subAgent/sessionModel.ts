@@ -172,12 +172,19 @@ export interface ImportedSubAgentEvidenceReference {
   incomplete: boolean;
 }
 
+/** Transient candidate links from a child run before evidence export filtering. */
+export interface UnreadWebEvidence {
+  count: number;
+  urls: readonly string[];
+}
+
 export interface ImportedSubAgentRunOutcome {
   run: SubAgentRunSummary;
   answerText: string;
   evidence: readonly ImportedSubAgentEvidenceReference[];
   importId: string;
   evidenceBudgetExhausted?: boolean;
+  unreadWebEvidence?: UnreadWebEvidence;
 }
 
 export interface SubAgentResultError {

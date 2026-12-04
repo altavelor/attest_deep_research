@@ -3,6 +3,7 @@ import { executeTool } from "@core/agent";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { SearchProvider } from "@application/ports";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
+import { deferred } from "../support/subAgentSessions";
 
 describe("WebFetchResearchTool", () => {
   it("rejects unknown and cross-registry handles before network access", async () => {
@@ -95,6 +96,83 @@ describe("WebFetchResearchTool", () => {
       },
     });
     expect(evidence.snapshot().citations.map((c) => c.id)).toEqual(beforeIds);
+  });
+
+  it("reserves the last evidence slot before starting a parallel download", async () => {
+    const fetchPage = vi.fn(async (url: string) => ({
+      ok: true as const,
+      url,
+      finalUrl: url,
+      content: "Page content",
+      contentType: "text/html",
+      bytes: 12,
+      truncated: false,
+      redirects: [],
+    }));
+    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const [first, second] = ["a", "b"].map((path) =>
+      evidence.registerWebResult(
+        { url: `https://example.com/${path}`, title: path, snippet: "Snippet", rank: 1 },
+        { callId: "search", query: "q" },
+      ),
+    );
+    const tool = new WebFetchResearchTool({ provider: { search: vi.fn(), fetchPage }, evidence });
+
+    const execution = await executeTool(tool, {
+      id: "fetch",
+      name: "fetch_web_page",
+      arguments: { resultIds: [first.resultId, second.resultId] },
+    });
+
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([first.canonicalUrl]);
+    expect(evidence.remainingWebCapacity()).toBe(0);
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        pages: [
+          { ok: true, resultId: first.resultId },
+          {
+            ok: false,
+            resultId: second.resultId,
+            error: {
+              code: "web-result-capacity",
+              message:
+                "Too many web results registered for this answer. Results returned by earlier searches remain usable and citable — synthesize the answer from the evidence you already have instead of fetching more pages.",
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("frees the slot only after both failed downloads of a listed page release it", async () => {
+    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const { resultId } = evidence.registerWebResult(
+      { url: "https://example.com/page", title: "Page", snippet: "Snippet", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    const failure = {
+      ok: false as const,
+      error: { code: "web-fetch-timeout", message: "Page fetch timed out.", retryable: true },
+    };
+    const first = deferred<typeof failure>();
+    const second = deferred<typeof failure>();
+    const fetchPage = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const deps = { evidence, provider: { search: vi.fn(), fetchPage } };
+
+    const firstFetch = fetchRegisteredWebPage(deps, resultId, "first");
+    const secondFetch = fetchRegisteredWebPage(deps, resultId, "second");
+    expect(evidence.remainingWebCapacity()).toBe(0);
+    first.resolve(failure);
+    await expect(firstFetch).resolves.toEqual(failure);
+    expect(evidence.remainingWebCapacity()).toBe(0);
+
+    second.resolve(failure);
+    await expect(secondFetch).resolves.toEqual(failure);
+    expect(evidence.remainingWebCapacity()).toBe(1);
   });
 
   it("de-duplicates repeated resultIds", async () => {
@@ -229,7 +307,7 @@ describe("WebFetchResearchTool cancellation", () => {
         };
       }),
     };
-    const evidence = new ResearchEvidenceRegistry();
+    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
     const resultId = evidence.registerWebResult(
       { url: "https://example.com/page", title: "t", snippet: "s", rank: 1 },
       { callId: "search", query: "q" },
@@ -248,6 +326,7 @@ describe("WebFetchResearchTool cancellation", () => {
       value: { pages: [{ ok: false, error: { code: "web-fetch-cancelled" } }] },
     });
     expect(evidence.snapshot().evidence[0]?.source).toMatchObject({ wasContentFetched: false });
+    expect(evidence.remainingWebCapacity()).toBe(1);
   });
 
   it.each(["throws", "returns failure"])(

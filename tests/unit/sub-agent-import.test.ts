@@ -37,6 +37,7 @@ import { IMPORT_TIMEOUT_MS, SubAgentExecutionAdapter } from "@application/use-ca
 import { scriptedModelRounds } from "../support/researchFakes";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { runPastDeadline } from "../support/timers";
+import { redactSensitiveText } from "@shared";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -68,8 +69,11 @@ function forgeImport(
   store.putImport(change(store.state!.imports.at(-1)!));
 }
 
-async function launchWith(harness: ReturnType<typeof importHarness>, resources?: string[]) {
-  const delegator = harness.delegator();
+async function launchWith(
+  harness: ReturnType<typeof importHarness>,
+  resources?: string[],
+  delegator = harness.delegator(),
+) {
   const session = await delegator.create({
     createRequestId: "create-a",
     title: "Task",
@@ -814,19 +818,61 @@ describe("sub-agent evidence import", () => {
     expect(state.outcome.answerText.match(/source unavailable/g)).toHaveLength(4);
   });
 
-  it("imports every cited web source of a research sub-agent past the ten-source cap", async () => {
-    const harness = importHarness({ budget: new FakeBudgetOwner() });
+  it("admits cited research sources and opened pages ahead of unread hits at the fifty-item cap", async () => {
+    const redact = vi.fn((text: string, key?: string) =>
+      text === "https://example.com/redirected-by-redactor"
+        ? "https://other.test/after-redaction"
+        : redactSensitiveText(text, key),
+    );
+    const harness = importHarness({ budget: new FakeBudgetOwner(), redact });
     harness.grants.set("scope-1", scopedGrant(harness.binding));
     const delegator = harness.delegator("scope-1");
-    const { session, receipt } = await launchChild(delegator, "research");
+    const { sessionId, runId } = await launchWith(harness, ["example.com"], delegator);
     await settle();
-    const web = Array.from({ length: 11 }, (_, index) => childEvidence(`w${index}`));
-    harness.execution.finish(0, result(web.map((_, index) => `[w${index}]`).join(" "), web));
+    const unread = Array.from({ length: 50 }, (_, index) => childEvidence(`w${index}`));
+    const openedIds = ["opened-1", "opened-2"];
+    const opened = openedIds.map((id) => childEvidence(id, { tool: "fetch_web_page" }));
+    const cited = Array.from({ length: 11 }, (_, index) => `[w${39 + index}]`).join(" ");
+    harness.execution.finish(0, {
+      ...result(cited, [...unread, ...opened]),
+      unreadWebEvidence: {
+        count: 50,
+        urls: [
+          "https://EXAMPLE.com:443/transient?api_key=fake-child-key#fragment",
+          "https://fake-user:fake-password@example.com/disallowed-userinfo",
+          "https://other.test/not-in-scope",
+          "https://example.com/redirected-by-redactor",
+          "https://example.com/" + "x".repeat(500),
+        ],
+      },
+    });
     await settle();
 
-    const state = await delegator.getResult(session.subAgentSessionId, receipt.runId);
+    const state = await delegator.getResult(sessionId, runId);
 
-    expect(state.state === "completed" && state.outcome.evidence).toHaveLength(11);
+    expect(state.state).toBe("completed");
+    if (state.state !== "completed") return;
+    expect(
+      new Set(state.outcome.evidence.map(({ subAgentEvidenceId }) => subAgentEvidenceId)),
+    ).toEqual(
+      new Set([
+        ...Array.from({ length: 37 }, (_, index) => `w${index}`),
+        ...Array.from({ length: 11 }, (_, index) => `w${39 + index}`),
+        ...openedIds,
+      ]),
+    );
+    expect(state.outcome.answerText).not.toContain("[source unavailable]");
+    expect(state.outcome.unreadWebEvidence).toEqual({
+      count: 50,
+      urls: ["https://example.com/transient?api_key=%5Bredacted%5D"],
+    });
+    expect(redact).not.toHaveBeenCalledWith(
+      "https://fake-user:fake-password@example.com/disallowed-userinfo",
+      "url",
+    );
+    expect(redact).not.toHaveBeenCalledWith("https://other.test/not-in-scope", "url");
+    expect(redact).toHaveBeenCalledWith("https://example.com/redirected-by-redactor", "url");
+    expect(JSON.stringify(importDeltas(harness))).not.toContain("transient");
   });
 
   it("U8: an admitted element without an alias fails the import with its message", async () => {

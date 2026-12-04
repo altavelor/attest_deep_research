@@ -1,3 +1,4 @@
+import type { UnreadWebEvidence } from "@core/research";
 import type { ToolEvent } from "@core/agent";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { ThinkingFallbackReason } from "@application/use-cases/research/ThinkingResearchRunner";
@@ -62,6 +63,7 @@ export interface SubAgentRunResult {
   answerText: string;
 
   snapshot: ResearchEvidenceSnapshot;
+  unreadWebEvidence?: UnreadWebEvidence;
 
   telemetry?: SubAgentTelemetry;
 }
