@@ -646,6 +646,41 @@ describe("deep research plan card", () => {
     disposeChatTranscript(host);
   });
 
+  it("preserves a stored CRLF task and its expected output on a rename-only save", async () => {
+    const task = "Compare costs\r\nCheck assumptions";
+    const expectedOutput = "A cost table";
+    const plan = researchPlan([researchBranch(1, { task, expectedOutput })]);
+    const state = pendingResearch(plan);
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: true });
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const textarea = vi
+      .spyOn(HTMLTextAreaElement.prototype, "value", "set")
+      .mockImplementation(function (this: HTMLTextAreaElement, value: string) {
+        setter.call(this, value.replace(/\r\n?/g, "\n"));
+      });
+    try {
+      editorButton(host, "Edit plan").click();
+    } finally {
+      textarea.mockRestore();
+    }
+    const row = editableRow(host, "branch-1");
+    editorButton(row, "Expand item 1").click();
+    expect(row.querySelector("textarea")!.value).toBe("Compare costs\nCheck assumptions");
+    const title = row.querySelector<HTMLInputElement>("input[type=text]")!;
+    title.value = "Cost and assumptions";
+    title.dispatchEvent(new Event("input"));
+    editorButton(host, "Save").click();
+    await settle();
+
+    const saved = applyPlanEdit(plan, onEditPlan.mock.lastCall![0]);
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.plan.branches[0]).toMatchObject({ title: title.value, task, expectedOutput });
+    disposeChatTranscript(host);
+  });
+
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {
     const state = pendingResearch(
       researchPlan(
