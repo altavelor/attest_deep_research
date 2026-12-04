@@ -164,7 +164,9 @@ describe("deep research turns through the chat runtime", () => {
   it("does not let a retried batch write a section whose commit was rolled back", async () => {
     const fileSystem = new MemoryFileSystem();
     const repository = new FileChatRepository({ fileSystem, folder: "chats" });
-    const saved = await repository.saveChat(chatInput({ chatSettings: SETTINGS }));
+    const previousBinding = { researchId: "research-old", preset: "balanced" as const };
+    const settings = { ...SETTINGS, researchDepthBinding: previousBinding };
+    const saved = await repository.saveChat(chatInput({ chatSettings: settings }));
     let failNext = true;
     const flaky = Object.create(repository) as FileChatRepository;
     flaky.commitChatDocument = (change) => {
@@ -175,7 +177,7 @@ describe("deep research turns through the chat runtime", () => {
       return repository.commitChatDocument(change);
     };
     const clock = new ManualClock();
-    const state = sessionStateFromSavedChat("session-1", saved, SETTINGS);
+    const state = sessionStateFromSavedChat("session-1", saved, settings);
     const buffer = new ChatWriteBuffer({
       repository: flaky,
       getChatId: () => state.chatId,
@@ -193,11 +195,15 @@ describe("deep research turns through the chat runtime", () => {
     });
     const planning = startResearchState("research-1", "Q", "2026-01-01T00:00:00.000Z");
 
+    research.bindDepth(planning.researchId, "thorough");
     await expect(research.commit(planning, null)).rejects.toThrow("Disk busy");
+    expect(state.chatSettings.researchDepthBinding).toEqual(previousBinding);
     await clock.advance(60_000);
 
     expect(failNext).toBe(false);
-    expect(JSON.parse(await fileSystem.readText("chats/chat-1.json")).deepResearch).toBeUndefined();
+    const retried = JSON.parse(await fileSystem.readText("chats/chat-1.json"));
+    expect(retried.deepResearch).toBeUndefined();
+    expect(retried.chatSettings.researchDepthBinding).toEqual(previousBinding);
     expect(research.read()).toEqual({ status: "ready", active: null, history: [] });
   });
 });
