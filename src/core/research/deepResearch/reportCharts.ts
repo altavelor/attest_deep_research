@@ -13,9 +13,11 @@ export const MAX_REPORT_CHART_CHARS = 8_000;
 
 const NUMBER_IN_TEXT =
   /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
+const JSON_STRING_OR_NUMBER =
+  /"(?:\\.|[^"\\])*"|(?<literal>(?<sign>-?)(?<integer>0|[1-9]\d*)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?)/gu;
 const BRACKET_TOKEN = /\[([^\[\]\r\n]+)\]/gu;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
-const NUMERIC_BRACKET = /^[\d.,%+−-]+$/u;
+const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
 const CAPTION_TOKENS = /(?<! ) *\[[^\[\]\r\n]+\]/gu;
 
 interface ChartFence {
@@ -89,8 +91,12 @@ function blockSeparator(
   next: MarkdownBlockLine,
 ): string {
   const ending = markdown.slice(previous.end - 2, previous.end).match(/(?:\r\n|[\r\n])$/u)?.[0];
-  const prefix = previous.container === next.container ? next.containerPrefix.trimEnd() : "";
-  return prefix + (ending ?? "\n");
+  let sharedPrefixEnd = 0;
+  for (const [index, quote] of next.quotePath.entries()) {
+    if (previous.quotePath[index]?.id !== quote.id) break;
+    sharedPrefixEnd = quote.prefixEnd;
+  }
+  return next.containerPrefix.slice(0, sharedPrefixEnd).trimEnd() + (ending ?? "\n");
 }
 
 function bodyLength(markdown: string, start: number, end: number): number {
@@ -111,6 +117,7 @@ function readChart(
     return undefined;
   }
   if (typeof json !== "object" || json === null || Array.isArray(json)) return undefined;
+  if (!hasExactJsonNumbers(body)) return undefined;
 
   const input = json as Record<string, unknown>;
   if (typeof input.caption === "string") input.caption = input.caption.replace(CAPTION_TOKENS, "");
@@ -118,16 +125,27 @@ function readChart(
   if (!validated.ok) return undefined;
 
   const points = validated.value.series.flatMap((series) => series.points);
-  if (
-    points.length < 2 ||
-    points.some(
-      ({ x, y }) => Object.is(x, -0) || Object.is(y, -0) || !grounded.has(storedNumberKey(y)),
-    )
-  ) {
+  if (points.length < 2 || points.some(({ y }) => !grounded.has(storedNumberKey(y))))
     return undefined;
-  }
   const chart = { ...validated.value, id };
   return isAnswerArtifact(chart) ? chart : undefined;
+}
+
+/** Scans valid JSON strings and numbers so raw numeric tokens can be checked before use. */
+function hasExactJsonNumbers(body: string): boolean {
+  for (const match of body.matchAll(JSON_STRING_OR_NUMBER)) {
+    const { literal, sign, integer, fraction, exponent } = match.groups!;
+    if (literal === undefined) continue;
+    const value = Number(literal);
+    if (
+      !Number.isFinite(value) ||
+      Object.is(value, -0) ||
+      decimalKey(integer, fraction, sign === "-", Number(exponent ?? 0)) !== storedNumberKey(value)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Finds exact decimal readings, including both interpretations of an ambiguous comma. */

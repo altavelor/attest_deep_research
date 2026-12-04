@@ -22,13 +22,17 @@ describe("report charts", () => {
   it("keeps the report and grounds chart values in locale numbers", () => {
     const example = ["~~~~markdown", chartFence(chartInput([1, 2])), "~~~~"].join("\n");
     const values = [
-      17280.7, -3210.3, -2.5, 6000123, 1.234, 1234, 2023, 125, 91, 12, 18, 1234.567, 1e-7, 0,
+      17280.7, -3210.3, -2.5, 6000123, 1.234, 1234, 2023, 125, 91, 12, 18, 1234.567, 1e-7, 0, 12.34,
+      56.78, 5678,
     ];
-    const body = chartInput(values).padEnd(MAX_REPORT_CHART_CHARS);
+    const title = 'Readings for "9007199254740993" and 1e-400';
+    const body = chartInput(values)
+      .replace('"Annual readings"', JSON.stringify(title))
+      .padEnd(MAX_REPORT_CHART_CHARS);
     const chart = chartFence(body);
     const markdown = `Answer\n\n${example}\n\n${chart}\n\n## Next section\n`;
     const result = extractReportCharts(markdown, [
-      "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91; intervals [12, 18]; estimate [1234.567]; threshold 0.000000100; baseline 0.",
+      "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91; intervals [12, 18]; estimate [1234.567]; intervals [12.34–56.78] and [1,234;5,678]; threshold 0.000000100; baseline 0.",
     ]);
 
     expect(result.markdown).toBe(`Answer\n\n${example}\n\n\n## Next section\n`);
@@ -44,11 +48,21 @@ describe("report charts", () => {
     expect(extractReportCharts(quoted, ["Interval [12, 18]."]).markdown).toBe(
       "> Before.\r\n>\r\n> After.",
     );
+    const siblingItems = [
+      "> > - Before.",
+      "> >   ~~~attest-chart",
+      `> >   ${chartInput([12, 18])}`,
+      "> >   ~~~",
+      "> > - After.",
+    ].join("\n");
+    const nested = extractReportCharts(siblingItems, ["Interval [12, 18]."]);
+    expect.soft(nested.markdown).toBe("> > - Before.\n> >\n> > - After.");
+    expect(nested.charts).toHaveLength(1);
     expect(result.charts).toMatchObject([
       {
         id: "report-chart-1",
         type: "chart",
-        title: "Annual readings",
+        title,
         caption: "Recorded readings.",
         series: [
           {
@@ -73,6 +87,21 @@ describe("report charts", () => {
       ["short evidence label digits", chartFence(chartInput([7, 31]))],
       ["rounded whole number", chartFence(chartInput([7, 9007199254740992]))],
       ["rounded fraction", chartFence(chartInput([7, 0.3]))],
+      [
+        "lossy JSON integer",
+        chartFence(chartInput([7, 1]).replace('"y":1', '"y":9007199254740993')),
+        "Readings: 7 and 9007199254740992.",
+      ],
+      [
+        "lossy JSON fraction",
+        chartFence(chartInput([7, 1]).replace('"y":1', '"y":0.30000000000000001')),
+        "Readings: 7 and 0.3.",
+      ],
+      [
+        "JSON underflow",
+        chartFence(chartInput([7, 1]).replace('"y":1', '"y":1e-400')),
+        "Readings: 7 and 0.",
+      ],
       ["negative zero does not ground zero", chartFence(chartInput([7, 0]))],
       ["unpersistable negative zero", chartFence(chartInput([7, 0]).replace('"y":0', '"y":-0'))],
       [
@@ -91,8 +120,8 @@ describe("report charts", () => {
       ["unclosed", `~~~attest-chart\r\n${chartInput([7, 125])}`],
     ] as const;
 
-    for (const [reason, fence] of rejected) {
-      expect.soft(extractReportCharts(`Answer.\n${fence}`, [finding]), reason).toEqual({
+    for (const [reason, fence, source = finding] of rejected) {
+      expect.soft(extractReportCharts(`Answer.\n${fence}`, [source]), reason).toEqual({
         markdown: "Answer.\n",
         charts: [],
         rejected: 1,
