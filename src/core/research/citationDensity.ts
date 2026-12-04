@@ -4,6 +4,7 @@ import {
   markdownTableRanges,
   type MarkdownCodeRange,
 } from "./citationTokens";
+import { markdownBlockLines } from "./markdownBlockLines";
 
 export interface CitationDensityOptions {
   maxLabelsPerSentence?: number;
@@ -92,13 +93,19 @@ export function replaceCitationTokens(
 
 /** Produces the text used to locate prose paragraphs and sentences. */
 function textOutsideTables(text: string, tables: readonly MarkdownCodeRange[]): string {
-  let prose = "";
+  const sections: string[] = [];
   let copiedUpTo = 0;
   for (const { start, end } of tables) {
-    prose += text.slice(copiedUpTo, start);
+    if (copiedUpTo < start) sections.push(text.slice(copiedUpTo, start));
     copiedUpTo = end;
   }
-  return prose + text.slice(copiedUpTo);
+  sections.push(text.slice(copiedUpTo));
+  for (let index = 1; index < sections.length; index++) {
+    if (sections[index - 1].endsWith("\r") && sections[index].startsWith("\n")) {
+      sections[index - 1] = sections[index - 1].slice(0, -1) + "\n";
+    }
+  }
+  return sections.join("");
 }
 
 function citationOccurrences(
@@ -113,7 +120,7 @@ function citationOccurrences(
   const { protectedStarts, definitions } = protectedMarkdownBrackets(
     text,
     citationLabels,
-    forDensity ? codeRanges : [],
+    forDensity ? codeRanges : undefined,
   );
   const occurrences: CitationOccurrence[] = [];
   let paragraph = 0;
@@ -171,14 +178,17 @@ function isInlineMarkdownLink(text: string, tokenEnd: number): boolean {
 function protectedMarkdownBrackets(
   text: string,
   citationLabels: ReadonlySet<string>,
-  codeRanges: ReturnType<typeof markdownCodeRanges>,
+  codeRanges?: readonly MarkdownCodeRange[],
 ): { protectedStarts: Set<number>; definitions: Set<string> } {
   const protectedStarts = new Set<number>();
   const definitions = new Set<string>();
-  for (const match of text.matchAll(/^ {0,3}\[([^\]\r\n]+)\]:[ \t]*\S+/gm)) {
-    const start = match.index + match[0].indexOf("[");
-    if (isMarkdownCodeIndex(start, codeRanges)) continue;
-    definitions.add(normalizeReferenceId(match[1]));
+  let codeIndex = 0;
+  for (const { label, start } of referenceDefinitions(text, codeRanges !== undefined)) {
+    if (codeRanges) {
+      while (codeIndex < codeRanges.length && codeRanges[codeIndex].end <= start) codeIndex++;
+      if (codeIndex < codeRanges.length && codeRanges[codeIndex].start <= start) continue;
+    }
+    definitions.add(normalizeReferenceId(label));
     protectedStarts.add(start);
   }
 
@@ -193,6 +203,21 @@ function protectedMarkdownBrackets(
     if (secondStart !== -1) protectedStarts.add(secondStart);
   }
   return { protectedStarts, definitions };
+}
+
+function* referenceDefinitions(
+  text: string,
+  requireBlockBoundary: boolean,
+): IterableIterator<{ label: string; start: number }> {
+  if (requireBlockBoundary) {
+    for (const { reference } of markdownBlockLines(text)) {
+      if (reference) yield reference;
+    }
+  } else {
+    for (const match of text.matchAll(/^ {0,3}\[([^\]\r\n]+)\]:[ \t]*\S+/gm)) {
+      yield { label: match[1], start: match.index + match[0].indexOf("[") };
+    }
+  }
 }
 
 function normalizeReferenceId(value: string): string {

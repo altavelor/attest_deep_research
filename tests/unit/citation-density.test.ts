@@ -99,6 +99,11 @@ describe("normalizeCitationDensity", () => {
       ].join("\n"),
     );
     expect(numbered).toContain("> East. 16 руб./м³ | [4][4]");
+
+    const mixedEndings = `First [source-a].\r${table}\n\nSecond [source-a]. Third [source-a].`;
+    expect(normalizeCitationDensity(mixedEndings, labels)).toBe(
+      `First [source-a].\r${table}\n\nSecond [source-a]. Third.`,
+    );
   });
 
   it("thins pipe text without a table delimiter while preserving fenced code", () => {
@@ -199,7 +204,8 @@ describe("normalizeCitationDensity", () => {
     );
   });
 
-  it("leaves repeated known citation ids inside inline and fenced code unchanged", () => {
+  it("leaves citation-like literals in inline, fenced, and indented code unchanged", () => {
+    const labels = new Set(["source-a"]);
     const answer = [
       "Use `[source-a][source-a]` as an example.",
       "",
@@ -218,29 +224,57 @@ describe("normalizeCitationDensity", () => {
       "     > ~~~text",
       "     > [source-a][source-a]",
       "     > ~~~",
+      "     > Code example:",
+      "     >",
+      "     >     [source-a][source-a]",
+      "     >     [source-a][source-a]",
+      "",
+      "    [source-a][source-a]",
       "",
       "Claim [source-a][source-a].",
+      "    Indented continuation [source-a].",
     ].join("\n");
 
-    expect(normalizeCitationDensity(answer, new Set(["source-a"]))).toBe(
-      answer.replace("Claim [source-a][source-a].", "Claim [source-a]."),
-    );
+    const normalized = normalizeCitationDensity(answer, labels);
+    expect
+      .soft(normalized)
+      .toBe(
+        answer
+          .replace("Claim [source-a][source-a].", "Claim [source-a].")
+          .replace("Indented continuation [source-a].", "Indented continuation."),
+      );
+    expect
+      .soft(replaceCitationTokens(normalized, labels, () => "[1]"))
+      .toContain("     >     [source-a][source-a]\n     >     [source-a][source-a]");
+
+    for (const prefix of ["- ", "> "]) {
+      const inline = prefix + "```literal [source-a]```";
+      const linePrefix = prefix === "- " ? "  " : prefix;
+      const report = `${inline}\n${linePrefix}Claim [source-a][source-a].`;
+      expect
+        .soft(normalizeCitationDensity(report, labels))
+        .toBe(`${inline}\n${linePrefix}Claim [source-a].`);
+      expect
+        .soft(replaceCitationTokens(report, labels, () => "[1]"))
+        .toBe(`${inline}\n${linePrefix}Claim [1][1].`);
+    }
   });
 
-  it("does not count a known label used as a Markdown reference id as a citation", () => {
-    const labels = new Set(["source-a", "source-b"]);
+  it("protects Markdown references only when their definitions start at a block boundary", () => {
+    const labels = new Set(["source-a", "source-b", "source-c"]);
     const answer = [
-      "Read [guide][source-a]. Open [source-a]. Revisit [source-a]. Claim [source-b][source-b].",
+      "Read [guide][source-a]. Open [source-a]. Revisit [source-a].",
+      "Open [source-c]. Revisit [source-c].",
+      "",
+      "Claim [source-b]. Repeat [source-b]. Background.",
+      "[source-b]: /literal",
       "",
       "[source-a]: https://example.com/guide",
+      "> [source-c]: https://example.com/quoted",
     ].join("\n");
 
     expect(normalizeCitationDensity(answer, labels)).toBe(
-      [
-        "Read [guide][source-a]. Open [source-a]. Revisit [source-a]. Claim [source-b].",
-        "",
-        "[source-a]: https://example.com/guide",
-      ].join("\n"),
+      answer.replace("Repeat [source-b].", "Repeat."),
     );
   });
 

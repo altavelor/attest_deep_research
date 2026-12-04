@@ -34,7 +34,7 @@ export interface MarkdownCodeRange {
   end: number;
 }
 
-/** Locates fenced and inline Markdown code so citation processing leaves examples unchanged. */
+/** Locates Markdown code so citation processing leaves examples unchanged. */
 export function markdownCodeRanges(text: string, includeContainers = false): MarkdownCodeRange[] {
   const ranges = includeContainers ? containerCodeRanges(text) : fencedCodeRanges(text);
   const inlineCode = includeContainers ? /(`+)(?!`)([^\r\n]*?)\1/gu : /(`+)(?!`)([^\n]*?)\1/gu;
@@ -100,7 +100,7 @@ function splitTableRow(content: string): { cells: string[]; hasPipe: boolean } {
 function containerCodeRanges(text: string): MarkdownCodeRange[] {
   const ranges: MarkdownCodeRange[] = [];
   for (const { start, end, kind } of markdownBlockLines(text)) {
-    if (kind !== "fenced") continue;
+    if (kind !== "fenced" && kind !== "indented") continue;
     const previous = ranges.at(-1);
     if (previous?.end === start) previous.end = end;
     else ranges.push({ start, end });

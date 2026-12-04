@@ -8,13 +8,14 @@ interface MarkdownBlockLine {
   end: number;
   content: string;
   container: number;
-  kind: "content" | "boundary" | "indented" | "fenced";
+  kind: "content" | "boundary" | "continuation" | "indented" | "fenced";
+  reference?: { label: string; start: number };
 }
 
 const QUOTE = / {0,3}> ?/uy;
 const LIST_MARKER = / {0,3}(?:[-+*]|\d{1,9}[.)])(?= |$)/uy;
 const HEADING = /^ {0,3}#{1,6}(?: |$)/u;
-const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]: *\S/u;
+const REFERENCE_DEFINITION = /^ {0,3}\[([^\]]+)\]: *\S/u;
 const HTML_BLOCK =
   /^ {0,3}<(?:[!?]|\/?(?:address|article|aside|blockquote|details|div|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|script|section|style|table|textarea|ul)(?=[ />]|$))/iu;
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/u;
@@ -26,6 +27,7 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
   const quoteIndices: number[] = [];
   let nextContainer = 1;
   let fence: { marker: string; container: number } | undefined;
+  let inParagraph = false;
 
   for (const match of text.matchAll(/([^\r\n]*)(?:\r\n|[\r\n]|$)/gu)) {
     const start = match.index;
@@ -57,7 +59,8 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
 
     containers.length = depth;
     quoteIndices.length = quotes;
-    let container = containers.at(-1)?.id ?? 0;
+    const carriedContainer = containers.at(-1)?.id ?? 0;
+    let container = carriedContainer;
     if (fence?.container === container) {
       const content = line.slice(offset);
       const marker = content.match(FENCE_CLOSE)?.[1];
@@ -90,12 +93,19 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     }
 
     const content = line.slice(offset);
-    const marker = content.match(FENCE_OPEN)?.[1];
+    const marker = openingFence(content);
     if (marker) {
       fence = { marker, container };
+      inParagraph = false;
       yield { start, end, content, container, kind: "fenced" };
     } else {
-      yield { start, end, content, container, kind: lineKind(content, offset >= thematicStart) };
+      const continuedParagraph = inParagraph && container === carriedContainer;
+      const label = continuedParagraph ? undefined : content.match(REFERENCE_DEFINITION)?.[1];
+      const reference =
+        label === undefined ? undefined : { label, start: start + match[1].indexOf("[") };
+      const kind = lineKind(content, offset >= thematicStart, continuedParagraph, reference);
+      inParagraph = (kind === "content" || kind === "continuation") && content.trim() !== "";
+      yield { start, end, content, container, kind, reference };
     }
   }
 }
@@ -133,14 +143,22 @@ function trailingThematicBreakStart(line: string): number {
   return count >= 3 ? end + 1 : Infinity;
 }
 
-function lineKind(content: string, thematicBreak: boolean): MarkdownBlockLine["kind"] {
-  if (content.startsWith("    ")) return "indented";
-  if (
-    HEADING.test(content) ||
-    thematicBreak ||
-    REFERENCE_DEFINITION.test(content) ||
-    HTML_BLOCK.test(content)
-  ) {
+function openingFence(content: string): string | undefined {
+  const opening = content.match(FENCE_OPEN);
+  if (!opening) return undefined;
+  const marker = opening[1];
+  if (marker[0] === "`" && content.includes("`", opening[0].length)) return undefined;
+  return marker;
+}
+
+function lineKind(
+  content: string,
+  thematicBreak: boolean,
+  continuedParagraph: boolean,
+  reference: MarkdownBlockLine["reference"],
+): MarkdownBlockLine["kind"] {
+  if (content.startsWith("    ")) return continuedParagraph ? "continuation" : "indented";
+  if (HEADING.test(content) || thematicBreak || reference || HTML_BLOCK.test(content)) {
     return "boundary";
   }
   return "content";
