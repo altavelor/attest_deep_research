@@ -40,6 +40,7 @@ import { countUnreadWebSources } from "@application/use-cases/research/deep-rese
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { runSummary } from "../support/subAgentInspection";
+import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 import {
@@ -540,6 +541,64 @@ describe("deep research child session scheduling", () => {
       ["completed", 1],
       ["failed", 0],
     ]);
+  });
+
+  it("starts tests of different branches together and waits to reuse an active branch session", async () => {
+    const two = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+    const owner = new ResearchBudgetOwner(budgetLimits(two), () => 0, 2);
+    owner.open(null);
+    const works: ResearchWork[] = [
+      { workId: "t-1", branchId: "branch-1", cycle: 2, kind: "test", task: "T" },
+      { workId: "t-2", branchId: "branch-1", cycle: 2, kind: "test", task: "T" },
+      { workId: "t-3", branchId: "branch-2", cycle: 2, kind: "test", task: "T" },
+    ];
+    const initial = initialExecutions(two);
+    const executions = works.map(({ workId, branchId }): BranchExecution => ({
+      ...initial.find((entry) => entry.branchId === branchId)!,
+      workId,
+    }));
+    const first = deferred<void>();
+    const other = deferred<void>();
+    const started: string[] = [];
+    const active = new Set<string>();
+    const released: string[] = [];
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async ({ branchId, workId }) => {
+        started.push(workId);
+        if (active.has(branchId)) throw new UnusableBranchSessionError(branchId);
+        active.add(branchId);
+        if (workId === "t-1") await first.promise;
+        if (workId === "t-3") await other.promise;
+        active.delete(branchId);
+        return finding;
+      },
+      usage: () => ({ modelRounds: 1, searches: 1, evidenceItems: 0 }),
+    };
+    const running = new ResearchScheduler({
+      plan: two,
+      executions,
+      owner,
+      runners: { main: child, subAgent: child, releaseSession: (id) => released.push(id) },
+      waveSize: 3,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async () => undefined,
+    }).run(works);
+
+    await settle();
+    const firstWave = [...started];
+    other.resolve();
+    await settle();
+    const whileFirstIsRunning = [...started];
+    first.resolve();
+    const results = await running;
+
+    expect(firstWave).toEqual(["t-1", "t-3"]);
+    expect(whileFirstIsRunning).toEqual(firstWave);
+    expect(started).toEqual(["t-1", "t-3", "t-2"]);
+    expect(released).toEqual([]);
+    expect(results.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
   });
 
   it("keeps every barrier of a retried test work valid, counting its attempts apart from the branch gather", async () => {
