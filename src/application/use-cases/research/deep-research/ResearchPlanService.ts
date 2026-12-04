@@ -48,7 +48,7 @@ export class ResearchPlanService {
     let revision = "";
     if (instruction) {
       revision = current
-        ? planRevisionRequest(current, instruction)
+        ? planRevisionRequest(current, instruction, maxBranches)
         : `Revise the plan: ${instruction}`;
     }
     const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");

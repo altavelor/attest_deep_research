@@ -226,7 +226,7 @@ describe("deep research stale plan", () => {
       [
         withAttempts(closed, 12),
         { action: "replan" },
-        "The research used more branch attempts than a new plan allows; continue or cancel instead.",
+        "The research has spent more than this depth allows; continue or cancel instead.",
         "research-generation-limit",
       ],
       [closed, { action: "later" }, "The decision is malformed.", "research-invalid-decision"],

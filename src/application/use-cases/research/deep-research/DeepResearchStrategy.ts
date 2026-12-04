@@ -24,6 +24,7 @@ import {
   type ResearchBrief,
   type ResearchDecision,
   type ResearchLabels,
+  type ResearchPreset,
   type ResearchSourceScope,
   type ResearchState,
 } from "@core/research/deepResearch";
@@ -204,12 +205,20 @@ export class DeepResearchStrategy implements ResearchStrategy {
         }),
       );
     }
+    const preset = payload.preset ?? active.plan!.preset;
+    checkReplanBudget(active.budget, preset);
     const scope = preflightScope(ctx.searchMode, this.sources());
     yield { type: "status", message: "Regenerating the research plan…" };
     const generationsUsed = consumed.state.plan!.generationsUsed;
     let regenerated;
     try {
-      regenerated = await this.planService(ctx, scope, generationsUsed, active.brief).generate(
+      regenerated = await this.planService(
+        ctx,
+        scope,
+        generationsUsed,
+        active.brief,
+        preset,
+      ).generate(
         active.question,
         payload.instruction,
         payload.instruction ? active.plan! : undefined,
@@ -262,17 +271,17 @@ export class DeepResearchStrategy implements ResearchStrategy {
     active: ResearchState,
     decision: ResearchDecision,
   ): TurnEvents {
-    const action = parseStalePlanPayload(decision.payload);
-    if (action === null) {
+    const payload = parseStalePlanPayload(decision.payload);
+    if (payload === null) {
       throw deepResearchRejected("research-invalid-decision", "The decision is malformed.");
     }
-    if (action === "cancel") {
+    if (payload.action === "cancel") {
       const labels = this.labels(active);
       const cancelled = endResearch(active, "cancelled", labels.cancelledByUser, this.now());
       await port.commit(cancelled, active.revision);
       return yield* finish(ctx, cancelled, labels.turnCancelled);
     }
-    if (action === "continue") {
+    if (payload.action === "continue") {
       const resumed = {
         ...active,
         revision: active.revision + 1,
@@ -283,13 +292,21 @@ export class DeepResearchStrategy implements ResearchStrategy {
       return yield* this.run(ctx, port, resumed);
     }
     const plan = active.plan!;
-    checkReplanBudget(active.budget);
+    const preset = payload.preset ?? plan.preset;
+    checkReplanBudget(active.budget, preset);
     const scope = preflightScope(ctx.searchMode, this.sources());
     yield { type: "status", message: "Regenerating the research plan…" };
     const generationsUsed = Math.min(plan.generationsUsed + 1, STORED_GENERATIONS_CAP);
-    const regenerated = await this.planService(ctx, scope, generationsUsed, active.brief).generate(
+    const regenerated = await this.planService(
+      ctx,
+      scope,
+      generationsUsed,
+      active.brief,
+      preset,
+    ).generate(
       active.question,
-      null,
+      payload.instruction ?? null,
+      payload.instruction ? plan : undefined,
     );
     const review = withPlanForReview(
       {
@@ -322,6 +339,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     scope: ReturnType<typeof preflightScope>,
     generationsUsed: number,
     brief: ResearchBrief | null,
+    preset: ResearchPreset = DEFAULT_RESEARCH_PRESET,
   ): ResearchPlanService {
     return new ResearchPlanService({
       chatModel: this.deps.chatModel,
@@ -330,7 +348,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       ...(ctx.request.chatHistory ? { chatHistory: ctx.request.chatHistory } : {}),
       ...(ctx.request.signal ? { signal: ctx.request.signal } : {}),
       chatScope: scope,
-      preset: DEFAULT_RESEARCH_PRESET,
+      preset,
       generationsUsed,
       brief,
       createId: () => this.createId("plan"),

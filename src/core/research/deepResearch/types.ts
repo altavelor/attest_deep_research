@@ -404,12 +404,15 @@ export interface PlanEdit {
   knownOmissions?: readonly string[];
 }
 
-export type StalePlanDecisionPayload = { action: "continue" | "replan" | "cancel" };
+export type StalePlanDecisionPayload =
+  | { action: "continue" }
+  | { action: "cancel" }
+  | { action: "replan"; preset?: ResearchPreset; instruction?: string | null };
 
 export type PlanDecisionPayload =
   | { action: "approve" }
   | { action: "edit"; edit: PlanEdit }
-  | { action: "regenerate"; instruction: string | null };
+  | { action: "regenerate"; instruction: string | null; preset?: ResearchPreset };
 
 export type ResearchRuleResult<T> = { ok: true; value: T } | { ok: false; message: string };
 

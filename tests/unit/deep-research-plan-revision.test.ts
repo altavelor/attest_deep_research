@@ -1,4 +1,9 @@
-import { planRevisionRequest } from "@core/research/deepResearch";
+import {
+  MAX_RESEARCH_TEXT_CHARS,
+  parsePlanDecisionPayload,
+  parseStalePlanPayload,
+  planRevisionRequest,
+} from "@core/research/deepResearch";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS } from "@core/research/deepResearch/planDraft";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 
@@ -96,4 +101,33 @@ describe("plan revision request", () => {
     );
     expect(single.match(/^Task: (.*)$/mu)?.[1]).toBe(`�${prefix}…`);
   });
+});
+
+it("asks to merge or drop items only when the selected preset generates fewer", () => {
+  const plan = researchPlan(
+    Array.from({ length: 7 }, (_, index) => researchBranch(index + 1)),
+    "thorough",
+  );
+  expect(planRevisionRequest(plan, "Consider cost.", 3)).toContain(
+    "Merge or drop items so the revised plan contains at most 3 items.",
+  );
+  expect(planRevisionRequest(plan, "Consider cost.", 7)).not.toContain("Merge or drop items");
+});
+
+it("validates the optional preset and revision instruction of plan replacement decisions", () => {
+  const instruction = "x".repeat(MAX_RESEARCH_TEXT_CHARS);
+  const regenerate = { action: "regenerate", preset: "thorough", instruction };
+  expect(parsePlanDecisionPayload(regenerate)).toEqual(regenerate);
+  expect(parsePlanDecisionPayload({ ...regenerate, preset: "unknown" })).toBeNull();
+  expect(parsePlanDecisionPayload({ action: "regenerate", instruction: null })).toEqual({
+    action: "regenerate",
+    instruction: null,
+  });
+
+  const replan = { action: "replan", preset: "conservative", instruction };
+  expect(parseStalePlanPayload(replan)).toEqual(replan);
+  expect(parseStalePlanPayload({ ...replan, preset: "unknown" })).toBeNull();
+  expect(parseStalePlanPayload({ ...replan, instruction: instruction + "x" })).toBeNull();
+  expect(parseStalePlanPayload({ ...replan, instruction: false })).toBeNull();
+  expect(parseStalePlanPayload({ action: "replan" })).toEqual({ action: "replan" });
 });

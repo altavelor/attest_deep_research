@@ -1,4 +1,9 @@
-import { DEEP_RESEARCH_SCHEMA, MAX_RESEARCH_TEXT_CHARS, STORED_GENERATIONS_CAP } from "./limits";
+import {
+  DEEP_RESEARCH_SCHEMA,
+  MAX_RESEARCH_TEXT_CHARS,
+  STORED_GENERATIONS_CAP,
+  isResearchPreset,
+} from "./limits";
 import { boundedReason } from "./rejection";
 import { applyPlanEdit, parsePlanEdit } from "./planEdit";
 import { initialPlanReview } from "./planReview";
@@ -156,9 +161,10 @@ export function parsePlanDecisionPayload(value: unknown): PlanDecisionPayload | 
   if (!isRecord(value)) return null;
   if (value.action === "approve") return { action: "approve" };
   if (value.action === "regenerate") {
-    const instruction = value.instruction;
-    if (instruction === null) return { action: "regenerate", instruction: null };
-    return boundedText(instruction) ? { action: "regenerate", instruction } : null;
+    const { instruction, preset } = value;
+    if (instruction !== null && !boundedText(instruction)) return null;
+    if (preset !== undefined && !isResearchPreset(preset)) return null;
+    return { action: "regenerate", instruction, ...(preset !== undefined ? { preset } : {}) };
   }
   if (value.action !== "edit" || !isRecord(value.edit)) return null;
   const edit = parsePlanEdit(value.edit);

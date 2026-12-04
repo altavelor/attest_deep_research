@@ -1,6 +1,6 @@
 export * from "./types";
 export * from "./limits";
-export { budgetLimits } from "./budgetLimits";
+export { budgetLimits, presetFitsBudget } from "./budgetLimits";
 export {
   reportFacts,
   type ReportFacts,

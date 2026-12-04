@@ -6,7 +6,7 @@ import {
   MAX_RESEARCH_BRANCHES,
   MAX_RESEARCH_TEXT_CHARS,
 } from "./limits";
-import { budgetLimits } from "./budgetLimits";
+import { budgetFitsLimits, budgetLimits } from "./budgetLimits";
 import { isFindingText } from "./findingBounds";
 import { readBranchClaims } from "./claimValidation";
 import { readOmissions } from "./omissionValidation";
@@ -195,22 +195,16 @@ function budgetConsistent(
   tests: readonly BranchExecution[],
   budget: ResearchBudgetState,
 ): boolean {
-  const limits = budgetLimits(plan);
   const counts = Object.values(budget.attemptsByBranch);
-  const open = (key: "modelRounds" | "searches"): number =>
-    budget.openAllocations.reduce((total, allocation) => total + allocation[key], 0);
   return (
     counts.reduce((total, count) => total + count, 0) === budget.consumed.branchAttempts &&
-    budget.consumed.branchAttempts <= limits.attemptsTotal &&
-    counts.every((count) => count <= limits.attemptsPerBranch) &&
+    budgetFitsLimits(budget, budgetLimits(plan)) &&
     executions.every(
       (execution) => execution.attempts <= (budget.attemptsByBranch[execution.branchId] ?? 0),
     ) &&
     tests.every(
       (execution) => execution.attempts <= (budget.attemptsByBranch[execution.workId] ?? 0),
-    ) &&
-    budget.consumed.modelRounds + open("modelRounds") <= limits.modelRoundsTotal &&
-    budget.consumed.searches + open("searches") <= limits.searchesTotal
+    )
   );
 }
 

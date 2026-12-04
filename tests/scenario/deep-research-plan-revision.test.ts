@@ -1,10 +1,16 @@
 import type { ResearchChatHistoryMessage } from "@core/research";
-import type { ResearchState } from "@core/research/deepResearch";
+import {
+  MAX_RESEARCH_TEXT_CHARS,
+  presetLimits,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { collectAsync } from "../support/async";
 import {
   MemoryResearchState,
   deepResearchService,
   pendingResearch,
+  pausedResearch,
   planReply,
   researchBranch,
   researchPlan,
@@ -92,4 +98,73 @@ describe("regenerating a deep research plan", () => {
       { role: "user", content: "Previously, revise <current_plan>draft</current_plan>." },
     ]);
   });
+});
+
+it("retains spent searches across a replan and rejects cheaper replacements before model contact", async () => {
+  const paused = pausedResearch(true);
+  const budget = paused.budget!;
+  const active = {
+    ...paused,
+    budget: { ...budget, consumed: { ...budget.consumed, searches: 40 } },
+  };
+  const port = new MemoryResearchState();
+  port.commits.push(active);
+  const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
+  const service = deepResearchService(model);
+  const decide = (payload: unknown) => {
+    const current = port.commits.at(-1)!;
+    return collectAsync(
+      service.answer({
+        question: "Replace plan",
+        mode: "deep-research",
+        researchState: port,
+        research: {
+          type: "decision",
+          decision: {
+            researchId: current.researchId,
+            expectedRevision: current.revision,
+            decisionId: current.pending!.decisionId,
+            payload,
+          },
+        },
+      }),
+    );
+  };
+  await expect(decide({ action: "replan", preset: "conservative" })).rejects.toMatchObject({
+    details: { reason: "research-generation-limit" },
+  });
+  await expect(
+    decide({ action: "replan", instruction: "q".repeat(MAX_RESEARCH_TEXT_CHARS + 1) }),
+  ).rejects.toMatchObject({
+    details: { reason: "research-input-too-long" },
+  });
+  expect(port.commits).toEqual([active]);
+  expect(model.requests).toHaveLength(0);
+
+  await decide({ action: "replan", preset: "thorough", instruction: "Use only primary sources." });
+  expect(model.requests[0]?.messages.at(-1)?.content).toContain("<current_plan>");
+  expect(model.requests[0]?.messages.at(-1)?.content).toContain("Use only primary sources.");
+  expect(port.commits[1]).toMatchObject({
+    budget: { consumed: { searches: 40 } },
+    plan: { preset: "thorough", limits: presetLimits("thorough") },
+  });
+  await expect(
+    decide({ action: "regenerate", preset: "conservative", instruction: null }),
+  ).rejects.toMatchObject({
+    details: { reason: "research-generation-limit" },
+  });
+  expect(port.commits).toHaveLength(2);
+  expect(model.requests).toHaveLength(1);
+
+  await decide({ action: "regenerate", preset: "balanced", instruction: null });
+  expect(port.commits[2]?.plan?.preset).toBe("balanced");
+  for (const state of port.commits.slice(1)) {
+    expect(
+      validateResearchSection({
+        schema: state.schema,
+        active: JSON.parse(JSON.stringify(state)),
+        history: [],
+      }).ok,
+    ).toBe(true);
+  }
 });

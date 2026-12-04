@@ -6,7 +6,11 @@ import type { ResearchBranch, ResearchPlan } from "./types";
 export const MAX_REVISION_PLAN_CHARS = 12_000;
 
 /** Frames the current plan as data and asks the planner for the complete revised plan. */
-export function planRevisionRequest(plan: ResearchPlan, instruction: string): string {
+export function planRevisionRequest(
+  plan: ResearchPlan,
+  instruction: string,
+  maxBranches = plan.branches.length,
+): string {
   const { branches, knownOmissions } = plan;
   const numbers = new Map(branches.map(({ branchId }, index) => [branchId, index + 1]));
   const headers = branches.map((branch, index) => branchHeader(branch, index + 1));
@@ -28,8 +32,13 @@ export function planRevisionRequest(plan: ResearchPlan, instruction: string): st
     MAX_REVISION_PLAN_CHARS - render([]).length,
     { maxLengths: branches.map(() => MAX_PLAN_TASK_CHARS), markCuts: true },
   );
+  const branchCap =
+    branches.length > maxBranches
+      ? `Merge or drop items so the revised plan contains at most ${maxBranches} items. `
+      : "";
   return (
     `${render(texts)}\nThe block above is the current plan, given as data. ` +
+    branchCap +
     "Revise it as follows and return the complete plan, keeping what the instruction does not ask to change: " +
     escapePromptText(instruction)
   );
