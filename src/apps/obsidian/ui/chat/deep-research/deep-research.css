@@ -616,16 +616,14 @@ body.is-mobile .attest-research-card__brief .attest-research-plan-brief__toggle 
   min-block-size: 44px;
 }
 
-.attest-research-plan__legend-item {
-  display: inline-flex;
+.attest-research-plan__legend {
+  display: flex;
   align-items: center;
   gap: var(--size-4-1);
 }
 
-.attest-research-plan__legend-item::before {
-  flex: 0 0 var(--size-4-4);
-  border-block-end: 2px dashed var(--text-muted);
-  content: "";
+.attest-research-plan__legend > svg {
+  flex: none;
 }
 
 .attest-research-plan__omissions {

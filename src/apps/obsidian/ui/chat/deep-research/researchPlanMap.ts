@@ -30,11 +30,7 @@ export function renderPlanMap(
     parent.ownerDocument.defaultView?.getComputedStyle(parent).direction === "rtl" ? "rtl" : "ltr";
   const layout = layoutPlanMap(plan, direction);
   if (layout.edges.some((edge) => edge.kind === "wait")) {
-    const legend = section.createDiv({ cls: "attest-research-plan__legend" });
-    legend.createSpan({
-      cls: "attest-research-plan__legend-item",
-      text: t("chat.deepResearch.stage.legendWait"),
-    });
+    renderWaitLegend(section, direction, t("chat.deepResearch.stage.legendWait"));
   }
 
   const scroll = section.createDiv({ cls: "attest-research-plan-map__scroll" });
@@ -122,6 +118,29 @@ export function renderPlanMap(
   };
   refresh();
   return refresh;
+}
+
+function renderWaitLegend(parent: HTMLElement, direction: "ltr" | "rtl", label: string): void {
+  const legend = parent.createDiv({ cls: "attest-research-plan__legend" });
+  const doc = legend.ownerDocument;
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "28");
+  svg.setAttribute("height", "10");
+  svg.setAttribute("viewBox", "0 0 28 10");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.5");
+  const line = doc.createElementNS(SVG_NS, "path");
+  line.setAttribute("d", direction === "rtl" ? "M 28 5 H 6" : "M 0 5 H 22");
+  line.setAttribute("stroke-dasharray", "4 4");
+  const circle = doc.createElementNS(SVG_NS, "circle");
+  circle.setAttribute("cx", direction === "rtl" ? "4" : "24");
+  circle.setAttribute("cy", "5");
+  circle.setAttribute("r", "3");
+  svg.append(line, circle);
+  legend.appendChild(svg);
+  legend.appendText(label);
 }
 
 function renderHeading(canvas: HTMLElement, x: number, label: string): void {

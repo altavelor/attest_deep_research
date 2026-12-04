@@ -340,11 +340,35 @@ describe("deep research plan card", () => {
     const planViews = new Map<string, PlanViewState>();
     const options = stageTranscript(state, { planViews });
     const action = (label: string) => editorButton(host, label);
-    const row = () =>
-      host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select")[4]!;
+    const rows = () => [
+      ...host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select"),
+    ];
+    const row = () => rows()[4]!;
     const node = () =>
       host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-map__node")[4]!;
     const panel = () => document.getElementById(node().getAttribute("aria-controls")!)!;
+    const relationships = () =>
+      ["selected", "source", "dependent"].map((kind) =>
+        rows()
+          .filter((button) =>
+            button.parentElement!.classList.contains(`attest-research-plan-branch--${kind}`),
+          )
+          .map(
+            (button) => button.querySelector(".attest-research-plan-branch__number")!.textContent,
+          ),
+      );
+    const descriptions = () =>
+      rows().map((button) => {
+        const id = button.getAttribute("aria-describedby");
+        return id === null ? null : document.getElementById(id)?.textContent;
+      });
+    const edgeCounts = (state: "selected" | "muted") =>
+      ["handoff", "wait", "report"].map(
+        (kind) =>
+          host.querySelectorAll(
+            `.attest-research-plan-map__edge--${state}.attest-research-plan-map__edge--${kind}`,
+          ).length,
+      );
     renderChatTranscript(host, options);
     const decision = host.querySelector(".attest-research-decision");
     expect(action("List").getAttribute("aria-selected")).toBe("true");
@@ -364,7 +388,15 @@ describe("deep research plan card", () => {
     expect(panel().textContent).toContain("Receives results from items 1, 2, 3");
     expect(panel().textContent).toContain("Passes results to items 6 and to the report");
     expect(host.querySelector(".attest-research-decision")).toBe(decision);
-    expect(host.querySelector(".attest-research-plan-branch--source")).not.toBeNull();
+    expect(relationships()).toEqual([["5"], ["1", "2", "3"], ["6"]]);
+    expect(descriptions()).toEqual([
+      "Source for the selected item",
+      "Source for the selected item",
+      "Source for the selected item",
+      null,
+      null,
+      "Depends on the selected item",
+    ]);
 
     renderChatTranscript(host, options);
     expect(action("Schema").getAttribute("aria-selected")).toBe("true");
@@ -378,6 +410,8 @@ describe("deep research plan card", () => {
     action("Close").click();
     expect(panel().hidden).toBe(true);
     expect(document.activeElement).toBe(node());
+    expect(relationships()).toEqual([[], [], []]);
+    expect(descriptions()).toEqual([null, null, null, null, null, null]);
     node().click();
     action("Close").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(panel().hidden).toBe(true);
@@ -388,8 +422,18 @@ describe("deep research plan card", () => {
 
     action("4 Branch 4 · Disabled").click();
     expect(panel().textContent).toBe("4Branch 4DisabledOpen task in list");
-    action("6 Branch 6").click();
+    action("List").click();
+    rows()[5]!.click();
+    action("Schema").click();
+    expect(action("6 Branch 6").getAttribute("aria-expanded")).toBe("true");
     expect(panel().textContent).toContain("Waits only for items 1, 2");
+    expect(edgeCounts("selected")).toEqual([1, 2, 1]);
+    expect(edgeCounts("muted")).toEqual([3, 0, 4]);
+    expect(
+      [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
+        related.getAttribute("aria-label"),
+      ),
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report generation"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
     action("Report generation").click();
@@ -482,11 +526,19 @@ describe("deep research plan card", () => {
       expect(disconnect).toHaveBeenCalledWith([initial]);
       action("Discard changes").click();
       expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+      const beforePatch = body();
+      disconnect.mockClear();
       expect(patchActiveAssistantMessage(host, options)).toBe(true);
+      expect(disconnect).toHaveBeenCalledWith([beforePatch]);
       expect(action("Schema").getAttribute("aria-selected")).toBe("true");
       const patched = body();
-      disposeChatTranscript(host);
+      disconnect.mockClear();
+      renderChatTranscript(host, options);
       expect(disconnect).toHaveBeenCalledWith([patched]);
+      const redrawn = body();
+      disconnect.mockClear();
+      disposeChatTranscript(host);
+      expect(disconnect).toHaveBeenCalledWith([redrawn]);
     } finally {
       disposeChatTranscript(host);
       vi.unstubAllGlobals();
@@ -514,9 +566,10 @@ describe("deep research plan card", () => {
     );
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(10);
     expect(scroller.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(host.querySelector(".attest-research-plan__legend")?.textContent).toBe(
-      "only waits, nothing is passed",
-    );
+    const legend = host.querySelector(".attest-research-plan__legend")!;
+    expect(legend.textContent).toBe("only waits, nothing is passed");
+    expect(legend.querySelector('svg[aria-hidden="true"] path[stroke-dasharray]')).not.toBeNull();
+    expect(legend.querySelector('svg[aria-hidden="true"] circle')).not.toBeNull();
     disposeChatTranscript(host);
   });
 
