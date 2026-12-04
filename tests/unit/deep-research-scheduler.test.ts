@@ -831,7 +831,7 @@ describe("deep research child session scheduling", () => {
               ? {
                   unreadWebEvidence: {
                     count: 36,
-                    urls: ["https://e.test/trimmed", "https://e.test/cited"],
+                    urls: ["https://e.test/trimmed?secret=fake-child-key", "https://e.test/cited"],
                   },
                 }
               : {}),
@@ -850,7 +850,11 @@ describe("deep research child session scheduling", () => {
           resolve: async () => ({
             evidence: [
               retrieved("chunk-1", webSource("https://e.test/opened"), "A"),
-              retrieved("chunk-3", webSource("https://e.test/uncited"), "C"),
+              retrieved(
+                "chunk-3",
+                webSource("https://e.test/uncited?password=fake-imported-key"),
+                "C",
+              ),
               retrieved("chunk-2", webSource("https://e.test/cited"), "B"),
             ],
             citations: [],
@@ -882,8 +886,12 @@ describe("deep research child session scheduling", () => {
 
       expect(finding.unreadSources).toEqual(
         searches === 2
-          ? ["https://e.test/cited", "https://e.test/trimmed", "https://e.test/uncited"]
-          : ["https://e.test/cited", "https://e.test/uncited"],
+          ? [
+              "https://e.test/cited",
+              "https://e.test/trimmed?secret=%5Bredacted%5D",
+              "https://e.test/uncited?password=%5Bredacted%5D",
+            ]
+          : ["https://e.test/cited", "https://e.test/uncited?password=%5Bredacted%5D"],
       );
       expect(finding.unreadSourceCount).toBe(searches === 2 ? 36 : 2);
       expect(finding.claims).toEqual([
