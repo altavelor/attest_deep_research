@@ -55,6 +55,7 @@ export function emptyBudgetState(): ResearchBudgetState {
 export class ResearchBudgetOwner {
   private state: ResearchBudgetState = emptyBudgetState();
   private openedAtMs = 0;
+  private closedOnTime = false;
   private reserve: BudgetReserve | null;
 
   constructor(
@@ -79,6 +80,7 @@ export class ResearchBudgetOwner {
     }
     this.state = { ...base, consumed, openAllocations: [], ...(reserveUsed && { reserveUsed }) };
     this.openedAtMs = this.nowMs();
+    this.closedOnTime = base.closed?.reason === "time";
     return base.openAllocations;
   }
 
@@ -95,7 +97,7 @@ export class ResearchBudgetOwner {
     fromReserve = false,
   ): AllocationResult {
     const { consumed, attemptsByBranch, openAllocations } = this.state;
-    if (!this.state.closed && this.remainingMs() <= 0) this.close("time");
+    if (!this.state.closed) this.checkDeadline();
     if (this.state.closed) return { ok: false, dimension: "closed" };
     if ((attemptsByBranch[attemptKey] ?? 0) >= this.limits.attemptsPerBranch) {
       return { ok: false, dimension: "branch-attempts" };
@@ -184,7 +186,7 @@ export class ResearchBudgetOwner {
 
   /** Charges evidence from a granted attempt up to the ceiling, unless the budget closed on time. */
   chargeEvidence(items: number): boolean {
-    if (this.state.closed?.reason === "time") return false;
+    if (this.checkDeadline()) return false;
     this.recordEvidence(items);
     return true;
   }
@@ -220,12 +222,7 @@ export class ResearchBudgetOwner {
   }
 
   private spendGathering(rounds: number, allowAfterClosure = false): boolean {
-    const closed = this.state.closed;
-    if (closed && (!allowAfterClosure || closed.reason === "time")) return false;
-    if (this.remainingMs() <= 0) {
-      this.close("time");
-      return false;
-    }
+    if ((this.state.closed && !allowAfterClosure) || this.checkDeadline()) return false;
     const available =
       this.limits.modelRoundsTotal -
       this.limits.finalizationReserveRounds -
@@ -238,7 +235,7 @@ export class ResearchBudgetOwner {
 
   /** Spends finalization rounds for verification or synthesis; false when none remain. */
   spendFinalization(rounds: number): boolean {
-    if (this.state.closed?.reason === "time" || this.remainingMs() <= 0) return false;
+    if (this.closedOnTime || this.remainingMs() <= 0) return false;
     const remaining = this.limits.modelRoundsTotal - this.state.consumed.modelRounds;
     if (remaining < rounds) return false;
     this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
@@ -247,8 +244,17 @@ export class ResearchBudgetOwner {
 
   /** Closes the budget for the rest of the research; the first reason is kept. */
   close(reason: "exhausted" | "time" | "user", dimension: string | null = null): void {
+    if (reason === "time") this.closedOnTime = true;
     if (this.state.closed) return;
     this.state = { ...this.state, closed: { reason, dimension } };
+  }
+
+  /** Checks the live deadline and closes the budget when it has been reached. */
+  checkDeadline(): boolean {
+    if (this.closedOnTime) return true;
+    if (this.remainingMs() > 0) return false;
+    this.close("time");
+    return true;
   }
 
   /** Returns the active execution time left before the time limit. */

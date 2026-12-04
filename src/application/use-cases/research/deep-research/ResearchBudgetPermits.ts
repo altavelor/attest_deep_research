@@ -41,7 +41,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
   private readonly boundAllocations = new Map<string, string>();
   private readonly reserved = new Map<string, SubAgentBudgetPermit>();
   private readonly claims = new Set<string>();
-  private closure: Closure | null = null;
+  private closure: Pick<Closure, "closureId" | "closedAt"> | null = null;
 
   constructor(private readonly options: ResearchBudgetPermitsOptions) {
     this.sessions = { ...options.sessionByBranch };
@@ -177,17 +177,20 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
   }
 
   private currentClosure(): Closure | null {
-    const closed = this.options.owner.snapshot().closed;
+    const { owner } = this.options;
+    const deadline = owner.checkDeadline();
+    const closed = owner.snapshot().closed;
     if (!closed) return null;
     this.closure ??= {
       closureId: `closure-${this.options.researchId}-${closed.reason}`,
       closedAt: this.options.now().toISOString(),
-      reason:
-        closed.reason === "time"
-          ? { type: "deadline" }
-          : { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
     };
-    return this.closure;
+    return {
+      ...this.closure,
+      reason: deadline
+        ? { type: "deadline" }
+        : { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
+    };
   }
 
   private branchOf(scopeId: string): string {
