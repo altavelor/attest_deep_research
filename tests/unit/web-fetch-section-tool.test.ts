@@ -8,7 +8,7 @@ const PAGE =
   "It ended the war between the two nations. Later trade resumed across the border.";
 
 describe("WebFetchSectionTool", () => {
-  function setup() {
+  function setup(providerText?: string) {
     const response = {
       ok: true,
       url: "https://example.com/a",
@@ -23,7 +23,13 @@ describe("WebFetchSectionTool", () => {
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry({ createHandle: () => "sec-handle" });
     const registered = evidence.registerWebResult(
-      { url: "https://example.com/a", title: "A", snippet: "s", rank: 1 },
+      {
+        url: "https://example.com/a",
+        title: "A",
+        snippet: "s",
+        rank: 1,
+        ...(providerText ? { providerText } : {}),
+      },
       { callId: "search", query: "q" },
     );
     return {
@@ -41,7 +47,12 @@ describe("WebFetchSectionTool", () => {
     const deps = {
       provider: { search: vi.fn(), fetchPage },
       evidence,
-      pageCache: { put: (page: unknown) => cached.push(page), get: vi.fn(), list: vi.fn() },
+      pageCache: {
+        maxPageChars: 10,
+        put: (page: unknown) => cached.push(page),
+        get: vi.fn(),
+        list: vi.fn(),
+      },
     };
 
     await executeTool(new WebFetchSectionTool(deps), {
@@ -55,7 +66,7 @@ describe("WebFetchSectionTool", () => {
   });
 
   it("returns only passages relevant to the focused query", async () => {
-    const { tool, registered } = setup();
+    const { tool, evidence, registered } = setup();
 
     const execution = await executeTool(tool, {
       id: "call",
@@ -70,14 +81,31 @@ describe("WebFetchSectionTool", () => {
 
     expect(execution.value.sections.every((s) => !s.text.includes("trade resumed"))).toBe(true);
     expect(execution.value.diagnostics.untrustedEvidence).toBe(true);
+    expect(execution.value).not.toHaveProperty("origin");
+    expect(evidence.snapshot().evidence[0]?.text).toBe(PAGE);
   });
 
-  it("upgrades evidence with the fetched page so citations resolve", async () => {
-    const { tool, evidence, registered } = setup();
-    await executeTool(tool, {
+  it("upgrades evidence and identifies the provider text used for a section", async () => {
+    const { tool, evidence, registered, fetchPage } = setup(PAGE.repeat(10));
+    fetchPage.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "web-fetch-http", message: "Page fetch returned HTTP 403.", retryable: false },
+    });
+    const execution = await executeTool(tool, {
       id: "call",
       name: "fetch_web_section",
       arguments: { resultId: registered.resultId, query: "treaty", limit: 2 },
+    });
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        origin: "search-provider",
+        directFetchError: "web-fetch-http",
+        hint: expect.stringContaining("it may be incomplete"),
+        sections: expect.arrayContaining([
+          expect.objectContaining({ text: expect.stringContaining("treaty") }),
+        ]),
+      },
     });
     expect(evidence.snapshot().evidence[0]?.text).toContain("treaty");
   });

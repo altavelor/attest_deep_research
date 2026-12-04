@@ -1,3 +1,4 @@
+import { MAX_PROVIDER_PAGE_CHARS } from "@core/web";
 import {
   asArray,
   asRecord,
@@ -6,11 +7,9 @@ import {
   WebSourceDefinition,
 } from "./types";
 
-const MAX_EXTRACTED_TEXT_LENGTH = 12_000;
-
 function boundedText(value: unknown): string | undefined {
   const text = asString(value).trim();
-  return text ? text.slice(0, MAX_EXTRACTED_TEXT_LENGTH) : undefined;
+  return text ? text.slice(0, MAX_PROVIDER_PAGE_CHARS) : undefined;
 }
 
 export const tavilyDefinition: WebSourceDefinition = {

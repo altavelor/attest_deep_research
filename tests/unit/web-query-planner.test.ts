@@ -291,6 +291,46 @@ describe("mergeRankedResults", () => {
 });
 
 describe("WebQueryPlanner", () => {
+  it("keeps the first result's metadata and the longest text for a shared URL", async () => {
+    const first = result("https://example.com/article/", 1);
+    const duplicate = result("https://EXAMPLE.com:443/article/#section", 1);
+    const extractedText = "The full article supplied by a search provider.";
+    const planner = new WebQueryPlanner({
+      registry: {
+        enabledSources: () => [
+          fakeSource("brave", [first]),
+          fakeSource("exa", [{ ...duplicate, extractedText }]),
+          fakeSource("tavily", [{ ...duplicate, extractedText: "An excerpt." }]),
+        ],
+      },
+    });
+
+    const results = await planner.search("article", { mode: "instant" });
+
+    expect(results).toEqual([
+      { ...first, source: { ...first.source, wasContentFetched: true }, extractedText },
+    ]);
+  });
+
+  it("keeps ranking deduplication without transferring text across distinct or unsafe URLs", async () => {
+    const pairs = [
+      ["https://example.com/scheme", "http://example.com/scheme"],
+      ["https://example.com/path/", "https://example.com/path"],
+      ["https://example.com/credentials", "https://user@example.com/credentials"],
+      ["https://user@example.com/kept", "https://example.com/kept"],
+    ] as const;
+    const first = pairs.map(([url], rank) => result(url, rank + 1));
+    const later = pairs.map(([, url], rank) => ({
+      ...result(url, rank + 1),
+      extractedText: "Text for this particular address.",
+    }));
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [fakeSource("brave", first), fakeSource("exa", later)] },
+    });
+
+    expect(await planner.search("article", { mode: "instant" })).toEqual(first);
+  });
+
   it("queries every enabled source in thinking mode and merges with new ranks", async () => {
     const arxiv = fakeSource("arxiv", [result("https://arxiv.org/1", 1)]);
     const scholar = fakeSource("semantic-scholar", [

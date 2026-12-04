@@ -64,11 +64,12 @@ const RRF_K = 60;
 
 /**
  * Reciprocal rank fusion across per-source ranked lists, deduplicated by
- * normalized URL. First-seen item wins the dedupe; scores accumulate.
+ * normalized URL. Scores accumulate, and the first-seen item is kept unless combined with a duplicate.
  */
 export function mergeRankedResults<T>(
   lists: readonly (readonly T[])[],
   getUrl: (item: T) => string,
+  combine?: (kept: T, duplicate: T) => T,
 ): T[] {
   const scores = new Map<string, { item: T; score: number }>();
 
@@ -79,6 +80,7 @@ export function mergeRankedResults<T>(
       const score = 1 / (RRF_K + index + 1);
       if (entry) {
         entry.score += score;
+        if (combine) entry.item = combine(entry.item, item);
       } else {
         scores.set(key, { item, score });
       }

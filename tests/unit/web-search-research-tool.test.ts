@@ -47,6 +47,45 @@ describe("WebSearchResearchTool", () => {
     ]);
   });
 
+  it("retains provider text at the threshold on a handle without listing it as evidence", async () => {
+    const url = "https://example.com/article";
+    const providerText = "a".repeat(1_000);
+    const longText = "c".repeat(12_000);
+    const provider: SearchProvider = {
+      search: vi.fn().mockResolvedValue([
+        webResult(url, "First", "First snippet", 1),
+        { ...webResult(url, "Duplicate", "Second snippet", 2), extractedText: providerText },
+        {
+          ...webResult("https://example.com/excerpt", "Excerpt", "Short snippet", 3),
+          extractedText: "b".repeat(999),
+        },
+        {
+          ...webResult("https://example.com/long", "Long article", "Long snippet", 4),
+          extractedText: `${longText}d`,
+        },
+      ]),
+    };
+    let sequence = 0;
+    const evidence = new ResearchEvidenceRegistry({ createHandle: () => `result-${sequence++}` });
+    const execution = await executeTool(new WebSearchResearchTool({ provider, evidence }), {
+      id: "search",
+      name: "search_web",
+      arguments: { query: "research" },
+    });
+
+    expect(execution).toMatchObject({ ok: true, value: { diagnostics: { duplicateCount: 1 } } });
+    expect(evidence.resolveWebResult("result-0")).toMatchObject({ providerText });
+    expect(evidence.resolveWebResult("result-1")).not.toHaveProperty("providerText");
+    expect(evidence.resolveWebResult("result-2")).toMatchObject({ providerText: longText });
+    expect(JSON.stringify(execution)).not.toContain(providerText);
+    expect(evidence.snapshot().evidence.map((chunk) => chunk.text)).toEqual([
+      "First snippet",
+      "Short snippet",
+      "Long snippet",
+    ]);
+    expect(JSON.stringify(evidence.snapshot())).not.toContain(providerText);
+  });
+
   it("returns successful empty results and maps provider failures", async () => {
     const provider: SearchProvider = { search: vi.fn().mockResolvedValue([]) };
     const tool = new WebSearchResearchTool({

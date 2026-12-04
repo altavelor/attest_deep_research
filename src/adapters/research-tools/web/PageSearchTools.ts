@@ -79,6 +79,7 @@ function recordPassages(
       truncated: page.truncated,
       callId,
       version: page.version,
+      ...(page.origin ? { origin: page.origin } : {}),
     });
     accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
   }
@@ -176,7 +177,8 @@ function shownUrl(url: string): string {
 
 function cachedPageOf(deps: PageSearchDeps, resultId: string): CachedPage | undefined {
   const handle = deps.evidence.resolveWebResult(resultId);
-  return handle ? deps.pageCache.get(handle.evidenceId) : undefined;
+  const page = handle ? deps.pageCache.get(handle.evidenceId) : undefined;
+  return page && deps.evidence.canReadCachedPage(page) ? page : undefined;
 }
 
 export const FindInPagesTool = defineTool<
@@ -251,7 +253,7 @@ export const FindInPagesTool = defineTool<
         "No page has been fetched in this session yet. Call fetch_web_page first.",
       );
     }
-    let pages: CachedPage[] = [...cached];
+    let pages = cached.filter((page) => deps.evidence.canReadCachedPage(page));
     if (input.resultIds) {
       const selected: CachedPage[] = [];
       for (const resultId of input.resultIds) {

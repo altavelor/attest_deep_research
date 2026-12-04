@@ -1,4 +1,17 @@
-import type { WebPageFetchFailure } from "@application/ports";
+import type { WebPageFetchFailure, WebPageFetchSafety } from "@application/ports";
+
+export function pageFetchSafety(failure: WebPageFetchFailure): WebPageFetchSafety | undefined {
+  const { code, details } = failure.error;
+  switch (code) {
+    case "unsafe-web-url":
+    case "web-fetch-resource-restricted":
+    case "web-fetch-cancelled":
+      return code;
+    case "web-fetch-redirect":
+      if (typeof details?.reason === "string") return "unsafe-web-url";
+  }
+  return failure.safety;
+}
 
 export function pageFetchAbortFailure(callerAborted: boolean): WebPageFetchFailure {
   return {

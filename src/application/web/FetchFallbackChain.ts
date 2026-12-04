@@ -6,12 +6,13 @@ import {
   WebPageFetchFailure,
   WebPageFetchOptions,
   WebPageFetchResult,
+  WebPageFetchSafety,
   WebPageMetadataResult,
   WebSearchOptions,
 } from "@application/ports";
 import { isBotCheckPage } from "@core/web";
 import { isPositiveFiniteNumber } from "@shared";
-import { pageFetchAbortFailure, pageFetchRejection } from "./pageFetchErrors";
+import { pageFetchAbortFailure, pageFetchRejection, pageFetchSafety } from "./pageFetchErrors";
 
 export interface FetchFallbackChainOptions {
   primary: SearchProvider;
@@ -33,6 +34,7 @@ export class FetchFallbackChain implements SearchProvider {
     if (signal?.aborted) return pageFetchAbortFailure(true);
 
     let firstFailure: WebPageFetchFailure | undefined;
+    let safety: WebPageFetchSafety | undefined;
     const fallbackFailures: { provider: string; code: string; status?: number }[] = [];
 
     const primary = this.options.primary;
@@ -43,6 +45,7 @@ export class FetchFallbackChain implements SearchProvider {
       if (result.ok) return result;
       this.options.onFallback?.("primary", result);
       firstFailure = result;
+      safety = pageFetchSafety(result);
     }
 
     const { fallbackTimeoutMs } = this.options;
@@ -62,6 +65,7 @@ export class FetchFallbackChain implements SearchProvider {
       if (signal?.aborted) return pageFetchAbortFailure(true);
       if (result.ok) return result;
       this.options.onFallback?.(provider.id, result);
+      safety ??= pageFetchSafety(result);
 
       if (!firstFailure) {
         firstFailure = result;
@@ -81,6 +85,7 @@ export class FetchFallbackChain implements SearchProvider {
     return {
       ok: false,
       error: { ...error, details: { ...error.details, fallbacks: fallbackFailures } },
+      ...(safety ? { safety } : {}),
     };
   }
 
@@ -121,7 +126,10 @@ async function fetchPageAttempt(
     }
     return result;
   } catch (error) {
-    return pageFetchRejection(error);
+    const failure = pageFetchRejection(error);
+    return (error as { name?: unknown } | null)?.name === "AbortError"
+      ? { ...failure, safety: "web-fetch-cancelled" }
+      : failure;
   }
 }
 

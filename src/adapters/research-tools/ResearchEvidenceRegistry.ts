@@ -11,7 +11,13 @@ import {
   WebResultCapacityError,
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
-import { MAX_PAGE_EVIDENCE_CHARS, MIN_READ_RANGE_CHARS, trimToBoundary } from "@core/web";
+import {
+  MAX_PAGE_EVIDENCE_CHARS,
+  MAX_PROVIDER_PAGE_CHARS,
+  MIN_PROVIDER_PAGE_CHARS,
+  MIN_READ_RANGE_CHARS,
+  trimToBoundary,
+} from "@core/web";
 import { ListedWebCapacity } from "./ListedWebCapacity";
 
 interface MutableEvidenceEntry {
@@ -42,6 +48,7 @@ interface PageParts {
   passages: PagePart[];
   seq: number;
   version?: string;
+  origin?: "search-provider";
 }
 
 /**
@@ -116,11 +123,14 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
   }
 
   registerWebResult(
-    result: { url: string; title: string; snippet: string; rank: number },
+    result: Parameters<EvidenceRegistry["registerWebResult"]>[0],
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult {
     const canonicalUrl = canonicalizeWebUrl(result.url);
     const existingHandle = this.handlesByUrl.get(canonicalUrl);
+    const text = result.providerText?.trim() ?? "";
+    const providerText =
+      text.length >= MIN_PROVIDER_PAGE_CHARS ? text.slice(0, MAX_PROVIDER_PAGE_CHARS) : undefined;
     const call: EvidenceCallProvenance = {
       callId: provenance.callId,
       query: provenance.query,
@@ -129,6 +139,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
 
     if (existingHandle) {
       if (provenance.fetch !== true) this.listedCapacity?.register(existingHandle.resultId, false);
+      if (providerText && !existingHandle.providerText) existingHandle.providerText = providerText;
       const entry = this.entries.get(existingHandle.evidenceId);
       if (entry) {
         appendCall(entry.calls, call);
@@ -156,7 +167,13 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
       contentHash: stableId(result.snippet),
       score: 1 / Math.max(1, result.rank),
     };
-    const handle: WebHandleEntry = { resultId, evidenceId, canonicalUrl, source };
+    const handle: WebHandleEntry = {
+      resultId,
+      evidenceId,
+      canonicalUrl,
+      source,
+      ...(providerText ? { providerText } : {}),
+    };
 
     this.listedCapacity?.register(resultId, provenance.fetch === true);
     this.entries.set(evidenceId, {
@@ -174,22 +191,22 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     return entry ? deepFreeze(cloneValue(entry)) : undefined;
   }
 
+  canReadCachedPage(page: Parameters<EvidenceRegistry["canReadCachedPage"]>[0]): boolean {
+    const current = this.pages.get(page.evidenceId);
+    return (
+      !current ||
+      (!current.origin && !page.origin) ||
+      (current.origin === page.origin && current.version === page.version)
+    );
+  }
+
   reserveWebPage(resultId: string): (() => void) | null {
     if (!this.listedCapacity) return () => {};
     if (!this.handles.has(resultId)) throw new Error("Unknown web result handle.");
     return this.listedCapacity.reserve(resultId);
   }
 
-  upgradeWebPage(
-    resultId: string,
-    page: {
-      content: string;
-      finalUrl: string;
-      truncated: boolean;
-      callId: string;
-      version?: string;
-    },
-  ): void {
+  upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
     const handle = this.handles.get(resultId);
     if (!handle) {
       throw new Error("Unknown web result handle.");
@@ -200,6 +217,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     }
 
     this.listedCapacity?.commit(resultId);
+    handle.pageOrigin = page.origin ?? "direct";
     const source: WebSourceReference = {
       ...entry.chunk.source,
       wasContentFetched: true,
@@ -217,12 +235,14 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     const sameVersion =
       page.version !== undefined &&
       previous?.version === page.version &&
+      previous.origin === page.origin &&
       previous.head === page.content;
     const parts: PageParts = {
       head: page.content,
       passages: sameVersion ? previous.passages : [],
       seq: sameVersion ? previous.seq : 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
+      ...(page.origin ? { origin: page.origin } : {}),
     };
     const { text, kept } = composePageEvidence(parts);
     parts.passages = kept;
