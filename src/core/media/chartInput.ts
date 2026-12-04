@@ -133,7 +133,10 @@ function optional<K extends string>(key: K, value: string | undefined) {
  * Markdown data table equivalent to the chart. Rendered next to the SVG for
  * screen readers and exported when the answer is saved to a note.
  */
-export function chartDataTable(chart: ChartArtifact): string {
+export function chartDataTable(
+  chart: ChartArtifact,
+  formatLabel: (value: string) => string = escapeCell,
+): string {
   const categories: Array<string | number> = [];
   for (const series of chart.series) {
     for (const point of series.points) {
@@ -146,12 +149,13 @@ export function chartDataTable(chart: ChartArtifact): string {
       const point = series.points.find((item) => String(item.x) === String(category));
       return point ? formatNumber(point.y) : "";
     });
-    return [String(category), ...cells];
+    const label = typeof category === "string" ? formatLabel(category) : String(category);
+    return [label, ...cells];
   });
   return [
-    `| ${header.map(escapeCell).join(" | ")} |`,
+    `| ${header.map(formatLabel).join(" | ")} |`,
     `| ${header.map(() => "---").join(" | ")} |`,
-    ...rows.map((row) => `| ${row.map(escapeCell).join(" | ")} |`),
+    ...rows.map((row) => `| ${row.join(" | ")} |`),
   ].join("\n");
 }
 

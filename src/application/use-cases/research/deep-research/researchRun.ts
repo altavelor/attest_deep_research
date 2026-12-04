@@ -1,3 +1,4 @@
+import type { AnswerArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   budgetLimits,
@@ -62,7 +63,7 @@ export interface ResearchRunDeps {
   planReviewAnswered?: true;
   signal?: AbortSignal;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
-  finalizeReport?(markdown: string): string;
+  finalizeReport?(markdown: string, artifacts: readonly AnswerArtifact[]): string;
   now(): Date;
   setTimer(delayMs: number, callback: () => void): () => void;
   createId(prefix: string): string;
@@ -341,7 +342,7 @@ async function writeReport(
   const report: ResearchReport = {
     reportId: deps.createId("report"),
     quality: decision.quality,
-    markdown: deps.finalizeReport?.(finalMarkdown) ?? finalMarkdown,
+    markdown: deps.finalizeReport?.(finalMarkdown, written.charts ?? []) ?? finalMarkdown,
     completedBranches: decision.completedBranches,
     missingBranches: decision.missingBranches,
     stopReason,

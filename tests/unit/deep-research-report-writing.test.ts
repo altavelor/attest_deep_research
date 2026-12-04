@@ -150,6 +150,65 @@ describe("deep research report writing", () => {
     expect(written.markdown).not.toContain("Stop reason:");
   });
 
+  it("moves a grounded chart from the report reply into the answer artifacts", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const execution = {
+      ...gatheringResearch(plan).executions[0]!,
+      state: "completed" as const,
+      finding: {
+        text: "The readings were 17 280,7 and 18 450.",
+        citationTokens: [],
+        partial: false,
+      },
+    };
+    const chart = [
+      "```attest-chart",
+      JSON.stringify({
+        title: "Annual readings",
+        chartType: "line",
+        series: [
+          {
+            name: "Readings",
+            points: [
+              { x: 2023, y: 17280.7 },
+              { x: 2024, y: 18450 },
+            ],
+          },
+        ],
+      }),
+      "```",
+    ].join("\n");
+    const markdown =
+      "## Results\n\n| Year | Readings |\n| --- | --- |\n| 2023 | 17 280,7 |\n| 2024 | 18 450 |";
+    const model = new FakeChatModel(
+      [`${markdown}\n\n${chart}`, chart].map((content) => [{ content, isComplete: true }]),
+    );
+    const input = {
+      question: "Readings?",
+      plan,
+      executions: [execution],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+    };
+
+    const written = await writeReportMarkdown(input);
+    expect(written.markdown).toBe(markdown);
+    expect(written.charts).toMatchObject([{ id: "report-chart-1", title: "Annual readings" }]);
+    expect(model.requests[0]!.messages[0]!.content).toContain("attest-chart");
+
+    const chartOnly = await writeReportMarkdown(input);
+    expect(chartOnly).toMatchObject({
+      synthesized: false,
+      summaryFailure: "The report came back empty.",
+    });
+    expect(chartOnly.charts).toBeUndefined();
+  });
+
   it("ends a synthesized report with the reason when research stopped early", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
@@ -332,22 +391,39 @@ describe("deep research report writing", () => {
       claim: "The moon causes tides",
       alternative: "Wind causes tides",
       citationTokens: [],
-      quotes: [],
+      quotes: ["A reading of 17 was recorded."],
       userReports: [],
     };
     const checked = {
       claim: "Checked claim",
-      quotes: ["Exact words"],
+      quotes: ["Exact words about a reading of 18"],
       userReports: [],
       citationTokens: ["source-1:revision-1"],
     };
+    const content = [
+      "Report [source-1:revision-1].",
+      "",
+      "~~~attest-chart",
+      JSON.stringify({
+        title: "Readings from source quotes",
+        chartType: "bar",
+        series: [
+          {
+            name: "Readings",
+            points: [
+              { x: "A", y: 17 },
+              { x: "B", y: 18 },
+            ],
+          },
+        ],
+      }),
+      "~~~",
+    ].join("\n");
     const request = async (
       statuses: ContestedPoint["status"][],
       verified: (typeof checked)[] = [],
     ) => {
-      const model = new FakeChatModel([
-        [{ content: "Report [source-1:revision-1].", isComplete: true }],
-      ]);
+      const model = new FakeChatModel([[{ content, isComplete: true }]]);
       const written = await new ReportSynthesisService({
         chatModel: model,
         model: "m",
@@ -365,6 +441,7 @@ describe("deep research report writing", () => {
         text: String(model.requests[0]!.messages.at(-1)!.content),
         system: String(model.requests[0]!.messages[0]!.content),
         markdown: written.markdown,
+        charts: written.charts,
       };
     };
 
@@ -373,14 +450,20 @@ describe("deep research report writing", () => {
     expect(none.markdown).toBe("Report .");
     const verifiedOnly = await request([], [checked]);
     expect(verifiedOnly.text).toContain(
-      "Verified claims:\n<verified>\n<claim>Checked claim</claim>\n<quote>Exact words</quote>\n[source-1:revision-1]\n</verified>",
+      "Verified claims:\n<verified>\n<claim>Checked claim</claim>\n<quote>Exact words about a reading of 18</quote>\n[source-1:revision-1]\n</verified>",
     );
     expect(verifiedOnly.text).toContain("Contested points: none.");
     expect(none.system).toContain("Verified claims were checked against the sources and held");
     expect(none.system).toContain("never claim verification at all");
     expect(verifiedOnly.text).not.toContain("no claims were assessed against sources");
     expect(verifiedOnly.markdown).toBe("Report [source-1:revision-1].");
-    const listed = (await request(["supported", "disconfirmed", "inconclusive", "untested"])).text;
+    const both = await request(
+      ["supported", "disconfirmed", "inconclusive", "untested"],
+      [checked],
+    );
+    expect(verifiedOnly.charts).toEqual([]);
+    expect(both.charts).toMatchObject([{ title: "Readings from source quotes" }]);
+    const listed = both.text;
     expect(listed).toContain("<position>The moon causes tides</position>");
     expect(listed).not.toContain("no claims were assessed against sources");
     expect(

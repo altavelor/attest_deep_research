@@ -10,6 +10,8 @@ interface MarkdownBlockLine {
   container: number;
   kind: "content" | "boundary" | "continuation" | "indented" | "fenced";
   reference?: { label: string; start: number };
+  fenceStart?: string;
+  fenceEnd?: true;
 }
 
 const QUOTE = / {0,3}> ?/uy;
@@ -64,10 +66,16 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     if (fence?.container === container) {
       const content = line.slice(offset);
       const marker = content.match(FENCE_CLOSE)?.[1];
-      if (marker?.[0] === fence.marker[0] && marker.length >= fence.marker.length) {
-        fence = undefined;
-      }
-      yield { start, end, content, container, kind: "fenced" };
+      const closing = marker?.[0] === fence.marker[0] && marker.length >= fence.marker.length;
+      if (closing) fence = undefined;
+      yield {
+        start,
+        end,
+        content: rawContentAt(match[1], offset),
+        container,
+        kind: "fenced",
+        ...(closing ? { fenceEnd: true } : {}),
+      };
       continue;
     }
     fence = undefined;
@@ -97,7 +105,8 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     if (marker) {
       fence = { marker, container };
       inParagraph = false;
-      yield { start, end, content, container, kind: "fenced" };
+      const fenceStart = content.slice(content.indexOf(marker) + marker.length).trim();
+      yield { start, end, content, container, kind: "fenced", fenceStart };
     } else {
       const continuedParagraph = inParagraph && container === carriedContainer;
       const label = continuedParagraph ? undefined : content.match(REFERENCE_DEFINITION)?.[1];
@@ -117,6 +126,17 @@ function expandTabs(line: string): string {
     extra += width - 1;
     return " ".repeat(width);
   });
+}
+
+/** Preserves tabs in fence contents after stripping the expanded Markdown prefix. */
+function rawContentAt(line: string, offset: number): string {
+  let index = 0;
+  let column = 0;
+  while (index < line.length && column < offset) {
+    column += line[index] === "\t" ? 4 - (column % 4) : 1;
+    index += 1;
+  }
+  return line.slice(index);
 }
 
 function prefixLength(pattern: RegExp, line: string, offset: number): number {

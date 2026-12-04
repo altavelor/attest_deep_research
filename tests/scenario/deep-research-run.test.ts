@@ -1,3 +1,4 @@
+import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
 import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
 import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
@@ -16,6 +17,7 @@ import {
   deepResearchService,
 } from "../support/deepResearch";
 import { fixedNow, markdownSource, retrieved } from "../support/factories";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
 
 const retriever = () =>
@@ -202,6 +204,52 @@ describe("deep research run", () => {
         (finding) => finding.code,
       ),
     ).toEqual(["citation-verification-not-run"]);
+  });
+
+  it("preserves report chart artifacts through chat persistence", async () => {
+    const run = harness();
+    run.rounds.closing = () => " The readings were 12.5 and 15.";
+    const chart = {
+      title: "Annual readings",
+      chartType: "line",
+      series: [
+        {
+          name: "Readings",
+          points: [
+            { x: 2023, y: 12.5 },
+            { x: 2024, y: 15 },
+          ],
+        },
+      ],
+    };
+    run.model.reportSuffix = ["", "", "```attest-chart", JSON.stringify(chart), "```"].join("\n");
+    const { port, decision } = await approvedResearch(run);
+
+    const report = completeAnswer(
+      await answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+      }),
+    )!;
+    expect(report.artifacts).toEqual([{ ...chart, type: "chart", id: "report-chart-1" }]);
+    expect(report.answer).toBe(port.commits.at(-1)!.report!.markdown);
+    expect(report.answer).not.toContain("```attest-chart");
+
+    const fileSystem = new MemoryFileSystem();
+    const repository = new FileChatRepository({ fileSystem, folder: "chats" });
+    const saved = await repository.saveChat({
+      messages: [
+        { role: "assistant", content: report.answer, createdAt: report.createdAt, answer: report },
+      ],
+      lastAnswer: report,
+      attachedContextPaths: [],
+      chatSettings: { chatModelProfileId: "profile", searchMode: "indexOnly" },
+    });
+    const reloadedChat = await new FileChatRepository({ fileSystem, folder: "chats" }).loadChat(
+      saved.id,
+    );
+    expect(reloadedChat?.messages.at(-1)?.answer?.artifacts).toEqual(report.artifacts);
   });
 
   it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {
