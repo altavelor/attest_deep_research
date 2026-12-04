@@ -1,21 +1,34 @@
-import type { ResearchBranch, ResearchPlan } from "@core/research/deepResearch";
+import type { ResearchBranch } from "@core/research/deepResearch";
 
-export interface NumberedBranch {
-  readonly branch: ResearchBranch;
+export type PlanBranchNode = Pick<
+  ResearchBranch,
+  "branchId" | "title" | "priority" | "enabled" | "origin" | "dependsOn" | "handoffFrom"
+>;
+
+export interface NumberedBranch<Branch extends PlanBranchNode = ResearchBranch> {
+  readonly branch: Branch;
   readonly number: number;
 }
 
-export type PlanBranches = ReadonlyMap<string, NumberedBranch>;
+export type PlanBranches<Branch extends PlanBranchNode = ResearchBranch> = ReadonlyMap<
+  string,
+  NumberedBranch<Branch>
+>;
 
 /** Indexes branches by their saved display numbers. */
-export function numberedPlanBranches(plan: ResearchPlan): PlanBranches {
+export function numberedPlanBranches<Branch extends PlanBranchNode>(plan: {
+  branches: readonly Branch[];
+}): PlanBranches<Branch> {
   return new Map(
     plan.branches.map((branch, index) => [branch.branchId, { branch, number: index + 1 }]),
   );
 }
 
 /** Lists the visible incoming and outgoing links of a branch. */
-export function planBranchLinks(branch: ResearchBranch, branches: PlanBranches) {
+export function planBranchLinks<Branch extends PlanBranchNode>(
+  branch: Branch,
+  branches: PlanBranches<Branch>,
+) {
   const receives = new Set(branch.handoffFrom);
   const resolve = (ids: Iterable<string>) => [...ids].flatMap((id) => branches.get(id) ?? []);
   const dependants = [...branches.values()].filter((item) =>
@@ -30,6 +43,6 @@ export function planBranchLinks(branch: ResearchBranch, branches: PlanBranches) 
 }
 
 /** Formats linked branch numbers in the order in which they appear in the plan. */
-export function planBranchNumbers(branches: readonly NumberedBranch[]): string {
+export function planBranchNumbers(branches: readonly Pick<NumberedBranch, "number">[]): string {
   return branches.map(({ number }) => number).join(", ");
 }

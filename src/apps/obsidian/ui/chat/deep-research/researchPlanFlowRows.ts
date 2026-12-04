@@ -49,16 +49,7 @@ export function renderFinalRows(
   listId: string,
   t: Translate,
 ): void {
-  const section = root.createEl("section", { cls: "attest-research-plan__final" });
-  const heading = section.createDiv({ cls: "attest-research-plan-stage__heading" });
-  heading.createEl("h4", {
-    cls: "attest-research-plan-stage__title",
-    text: t("chat.deepResearch.stage.final"),
-  });
-  const list = section.createEl("ul", {
-    cls: "attest-research-plan__final-rows",
-    attr: { role: "list" },
-  });
+  const list = createPlanFinalRows(root, t("chat.deepResearch.stage.final"));
   if (flow.hypothesisCycles !== null) {
     const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
     renderFinalSummary(
@@ -73,18 +64,46 @@ export function renderFinalRows(
     );
   }
 
+  renderPlanWritingRow(
+    list,
+    outline,
+    [reportReceives(flow, t), t("chat.deepResearch.final.sectionCount", { count: outline.length })],
+    state,
+    listId,
+    t,
+  );
+}
+
+/** Creates the shared final-stage heading and list. */
+export function createPlanFinalRows(root: HTMLElement, title: string): HTMLUListElement {
+  const section = root.createEl("section", { cls: "attest-research-plan__final" });
+  const heading = section.createDiv({ cls: "attest-research-plan-stage__heading" });
+  heading.createEl("h4", {
+    cls: "attest-research-plan-stage__title",
+    text: title,
+  });
+  const list = section.createEl("ul", {
+    cls: "attest-research-plan__final-rows",
+    attr: { role: "list" },
+  });
+  return list;
+}
+
+/** Renders a report writing row with its outline disclosure and optional status. */
+export function renderPlanWritingRow(
+  list: HTMLElement,
+  outline: readonly string[],
+  description: string[],
+  state: PlanViewState,
+  listId: string,
+  t: Translate,
+  renderStatus?: (row: HTMLElement) => void,
+): void {
   const writing = list.createEl("li");
-  const description = [
-    reportReceives(flow, t),
-    t("chat.deepResearch.final.sectionCount", { count: outline.length }),
-  ];
   if (outline.length === 0) {
-    renderFinalSummary(
-      writing.createDiv({ cls: "attest-research-plan__final-row" }),
-      "writing",
-      description,
-      t,
-    );
+    const row = writing.createDiv({ cls: "attest-research-plan__final-row" });
+    renderFinalSummary(row, "writing", description, t);
+    renderStatus?.(row);
     return;
   }
   const id = `${listId}-sections`;
@@ -93,6 +112,7 @@ export function renderFinalRows(
     attr: { type: "button", "aria-controls": id },
   });
   renderFinalSummary(toggle, "writing", description, t);
+  renderStatus?.(toggle);
   toggle.createSpan({
     cls: "attest-research-plan-branch__chevron",
     attr: { "aria-hidden": "true" },
@@ -110,7 +130,8 @@ export function renderFinalRows(
   update();
 }
 
-function renderFinalSummary(
+/** Shows the name, icon and summary for a final stage. */
+export function renderFinalSummary(
   row: HTMLElement,
   stage: PlanFinalStage,
   description: string[],

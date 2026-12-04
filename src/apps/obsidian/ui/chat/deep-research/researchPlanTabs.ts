@@ -7,9 +7,15 @@ const TABS = ["list", "schema"] as const;
 let nextTabId = 0;
 
 /** Creates a keyboard-operable pair of panels that share the plan's saved tab choice. */
-export function renderPlanTabs(parent: HTMLElement, state: PlanViewState, t: Translate) {
+export function renderPlanTabs(
+  parent: HTMLElement,
+  state: PlanViewState,
+  t: Translate,
+  note?: string,
+) {
   const id = `attest-plan-tabs-${++nextTabId}`;
-  const bar = parent.createDiv({
+  const header = parent.createDiv({ cls: "attest-research-plan__tabs-header" });
+  const bar = header.createDiv({
     cls: "attest-research-plan__tabs",
     attr: { role: "tablist", "aria-label": t("chat.deepResearch.card.title") },
   });
@@ -25,6 +31,7 @@ export function renderPlanTabs(parent: HTMLElement, state: PlanViewState, t: Tra
       },
     });
   const buttons = { list: createButton("list"), schema: createButton("schema") };
+  if (note) header.createSpan({ cls: "attest-research-finished__note", text: note });
   const createPanel = (tab: PlanTab) =>
     parent.createDiv({
       cls: "attest-research-plan__tabpanel",

@@ -2,6 +2,7 @@ import type { PlanFinalStage } from "./researchPlanFlow";
 
 export interface PlanViewState {
   revision: number;
+  planOpen: boolean;
   selected: string | null;
   briefOpen: boolean;
   omissionsOpen: boolean;
@@ -28,6 +29,7 @@ export function planViewState(
   }
   const state: PlanViewState = {
     revision,
+    planOpen: false,
     selected: null,
     briefOpen: false,
     omissionsOpen: false,

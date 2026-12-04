@@ -1,6 +1,6 @@
 import {
   MAX_RESEARCH_TEXT_CHARS,
-  currentHypotheses,
+  reportedHypotheses,
   type ResearchDiscovery,
   type ResearchHypothesis,
   type ResearchState,
@@ -26,15 +26,7 @@ export function renderHypotheses(
   finished: boolean,
 ): void {
   const { t } = context;
-  const shown = new Set(
-    currentHypotheses(discovery.hypotheses).map(
-      (entry) => `${entry.hypothesisId}#${entry.revision}`,
-    ),
-  );
-  const hypotheses = discovery.hypotheses.filter(
-    (entry) =>
-      entry.status === "disconfirmed" || shown.has(`${entry.hypothesisId}#${entry.revision}`),
-  );
+  const hypotheses = reportedHypotheses(discovery.hypotheses);
   if (hypotheses.length === 0 && (finished || discovery.cycles.at(-1)?.decision !== "continue")) {
     bodyEl.createDiv({
       cls: "attest-research-stage__sub is-muted",

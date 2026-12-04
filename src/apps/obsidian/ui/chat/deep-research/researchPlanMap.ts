@@ -1,24 +1,42 @@
 import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { sendsIndexResultsToWeb, type ResearchPlan } from "@core/research/deepResearch";
-import { PLAN_FINAL_ICONS, type PlanFlow } from "./researchPlanFlow";
+import { PLAN_FINAL_ICONS, type PlanFinalStage, type PlanFlow } from "./researchPlanFlow";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { showPlanMapDetails } from "./researchPlanMapDetails";
 import { FINAL_NODE_IDS, layoutPlanMap, type MapNodeBox } from "./researchPlanMapLayout";
-import { numberedPlanBranches, planBranchNumbers } from "./researchPlanRelationships";
+import {
+  numberedPlanBranches,
+  planBranchNumbers,
+  type PlanBranchNode,
+} from "./researchPlanRelationships";
 import type { PlanViewState } from "./researchPlanViewState";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 let nextMapId = 0;
 
-interface MapActions {
+export interface MapActions {
   selectBranch(branchId: string): void;
   selectMarker(marker: NonNullable<PlanViewState["marker"]>): void;
   clear(): void;
   openInList(branchId: string): void;
 }
 
-/** Renders the independently scrollable schema and updates the selected node and its details. */
+export interface PlanMapStatus {
+  label: string;
+  icon: string;
+  complete: boolean;
+}
+
+interface MapPresentation {
+  completed?: ReadonlySet<string>;
+  branchStatus?(branchId: string): PlanMapStatus;
+  finalStatus?(stage: PlanFinalStage): PlanMapStatus;
+  renderWarning?(section: HTMLElement): void;
+  renderDetails(panel: HTMLElement, close: () => void): void;
+}
+
+/** Renders the active plan's schema, warnings and selected details. */
 export function renderPlanMap(
   parent: HTMLElement,
   plan: ResearchPlan,
@@ -27,11 +45,42 @@ export function renderPlanMap(
   t: Translate,
   actions: MapActions,
 ): () => void {
+  const branches = numberedPlanBranches(plan);
+  return renderPlanMapWithDetails(parent, plan, flow, state, t, actions, {
+    renderWarning(section) {
+      const warned = [...branches.values()].filter(
+        ({ branch }) => branch.enabled && sendsIndexResultsToWeb(plan, branch),
+      );
+      if (!warned.length) return;
+      const warning = renderHandoffWarning(section, t);
+      warning.appendText(
+        " " + t("chat.deepResearch.schema.warningItems", { numbers: planBranchNumbers(warned) }),
+      );
+    },
+    renderDetails(panel, close) {
+      showPlanMapDetails(panel, plan, branches, flow, state, t, {
+        close,
+        openInList: actions.openInList,
+      });
+    },
+  });
+}
+
+/** Renders the scrollable map and keeps the selected node and its details in sync. */
+export function renderPlanMapWithDetails(
+  parent: HTMLElement,
+  plan: { branches: readonly PlanBranchNode[]; reportOutline: readonly string[] },
+  flow: Pick<PlanFlow, "checkpoints" | "hypothesisCycles">,
+  state: PlanViewState,
+  t: Translate,
+  actions: MapActions,
+  presentation: MapPresentation,
+): () => void {
   const section = parent.createDiv({ cls: "attest-research-plan-map" });
   const id = `attest-plan-map-details-${++nextMapId}`;
   const direction =
     parent.ownerDocument.defaultView?.getComputedStyle(parent).direction === "rtl" ? "rtl" : "ltr";
-  const layout = layoutPlanMap(plan, direction, flow);
+  const layout = layoutPlanMap(plan, direction, flow, presentation.completed);
   if (layout.edges.some((edge) => edge.kind === "wait")) {
     renderWaitLegend(section, direction, t("chat.deepResearch.stage.legendWait"));
   }
@@ -49,9 +98,10 @@ export function renderPlanMap(
     for (const box of layout.nodes.filter((node) => node.x === x)) {
       const { branch, number } = box;
       const button = renderNode(canvas, box, id, () => actions.selectBranch(branch.branchId));
-      const disabled = branch.enabled ? "" : ` · ${t("chat.deepResearch.stage.disabled")}`;
+      const status = presentation.branchStatus?.(branch.branchId);
+      const label = status?.label ?? (branch.enabled ? "" : t("chat.deepResearch.stage.disabled"));
       button.toggleClass("attest-research-plan-map__node--disabled", !branch.enabled);
-      button.setAttribute("aria-label", `${number} ${branch.title}${disabled}`);
+      button.setAttribute("aria-label", `${number} ${branch.title}${label ? ` · ${label}` : ""}`);
       button.title = branch.title;
       button.createSpan({ cls: "attest-research-plan-branch__number", text: String(number) });
       button.createSpan({
@@ -59,6 +109,7 @@ export function renderPlanMap(
         text: branch.title,
         attr: { dir: "auto" },
       });
+      if (status) renderMapNodeStatus(button, status);
       controls.set(branch.branchId, button);
     }
     const gate = layout.gates.find((gate) => gate.level === level);
@@ -80,15 +131,12 @@ export function renderPlanMap(
     const button = renderNode(canvas, box, id, () => actions.selectMarker(stage));
     button.addClass("attest-research-plan-map__node--final");
     const title = t(`chat.deepResearch.final.${stage}`);
-    button.setAttribute("aria-label", title);
+    const status = presentation.finalStatus?.(stage);
+    button.setAttribute("aria-label", status ? `${title} · ${status.label}` : title);
     setIcon(button.createSpan({ attr: { "aria-hidden": "true" } }), PLAN_FINAL_ICONS[stage]);
     button.createSpan({ text: title });
-    const subtitle =
-      stage === "hypotheses"
-        ? t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! })
-        : plan.reportOutline.length
-          ? t("chat.deepResearch.final.sectionCount", { count: plan.reportOutline.length })
-          : "";
+    if (status) renderMapNodeStatus(button, status);
+    const subtitle = status ? "" : planFinalSubtitle(stage, plan.reportOutline.length, flow, t);
     if (subtitle) {
       const subtitleId = `${id}-${stage}-subtitle`;
       button.setAttribute("aria-describedby", subtitleId);
@@ -101,19 +149,7 @@ export function renderPlanMap(
     controls.set(FINAL_NODE_IDS[stage], button);
   }
 
-  const branches = numberedPlanBranches(plan);
-  const warned = [...branches.values()].filter(
-    ({ branch }) => branch.enabled && sendsIndexResultsToWeb(plan, branch),
-  );
-  if (warned.length) {
-    const warning = renderHandoffWarning(section, t);
-    warning.appendText(
-      " " +
-        t("chat.deepResearch.schema.warningItems", {
-          numbers: planBranchNumbers(warned),
-        }),
-    );
-  }
+  presentation.renderWarning?.(section);
   const details = section.createDiv({
     cls: "attest-research-plan-map__details",
     attr: { role: "region", id },
@@ -143,13 +179,33 @@ export function renderPlanMap(
         typeof id === "string" && related.has(id),
       );
     }
-    showPlanMapDetails(details, plan, branches, flow, state, t, {
-      close,
-      openInList: actions.openInList,
-    });
+    presentation.renderDetails(details, close);
   };
   refresh();
   return refresh;
+}
+
+function planFinalSubtitle(
+  stage: PlanFinalStage,
+  sections: number,
+  flow: Pick<PlanFlow, "hypothesisCycles">,
+  t: Translate,
+): string {
+  if (stage === "hypotheses") {
+    return t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! });
+  }
+  return sections ? t("chat.deepResearch.final.sectionCount", { count: sections }) : "";
+}
+
+function renderMapNodeStatus(button: HTMLElement, status: PlanMapStatus): void {
+  button.toggleClass("attest-research-plan-map__node--incomplete", !status.complete);
+  setIcon(
+    button.createSpan({
+      cls: "attest-research-plan-map__node-status",
+      attr: { "aria-hidden": "true" },
+    }),
+    status.icon,
+  );
 }
 
 function renderWaitLegend(parent: HTMLElement, direction: "ltr" | "rtl", label: string): void {

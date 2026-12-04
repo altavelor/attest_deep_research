@@ -351,6 +351,11 @@ function readClosed(value: unknown): ResearchBudgetState["closed"] | undefined {
   };
 }
 
+/** Tells whether a value is a known branch execution state. */
+export function isBranchExecutionState(value: unknown): value is BranchExecution["state"] {
+  return EXECUTION_STATES.includes(value as BranchExecution["state"]);
+}
+
 /** Reads one stored branch execution, or returns undefined when any field is malformed. */
 export function readExecution(value: unknown): BranchExecution | undefined {
   if (!isRecord(value)) return undefined;
@@ -360,7 +365,7 @@ export function readExecution(value: unknown): BranchExecution | undefined {
     runRef === undefined ||
     !isResearchId(value.workId) ||
     !isResearchId(value.branchId) ||
-    !EXECUTION_STATES.includes(value.state as BranchExecution["state"]) ||
+    !isBranchExecutionState(value.state) ||
     !(value.path === null || value.path === "main" || value.path === "sub-agent") ||
     !isRevision(value.attempts) ||
     finding === undefined ||
@@ -371,7 +376,7 @@ export function readExecution(value: unknown): BranchExecution | undefined {
   return {
     workId: value.workId,
     branchId: value.branchId,
-    state: value.state as BranchExecution["state"],
+    state: value.state,
     path: value.path,
     attempts: value.attempts,
     finding,

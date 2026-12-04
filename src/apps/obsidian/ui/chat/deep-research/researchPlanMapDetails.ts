@@ -8,11 +8,12 @@ import {
   type PlanFlow,
 } from "./researchPlanFlow";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
-import { renderPlanBranchTags } from "./researchPlanStagesView";
+import { renderPlanBranchTags } from "./researchPlanListElements";
 import {
   planBranchLinks,
   planBranchNumbers,
   type NumberedBranch,
+  type PlanBranchNode,
   type PlanBranches,
 } from "./researchPlanRelationships";
 import type { PlanViewState } from "./researchPlanViewState";
@@ -43,28 +44,11 @@ export function showPlanMapDetails(
     (typeof marker === "number"
       ? t("chat.deepResearch.checkpoint.label", { number: marker + 1 })
       : t(`chat.deepResearch.final.${marker!}`));
-  panel.setAttribute("aria-label", title);
-  const header = panel.createDiv({ cls: "attest-research-plan-map__details-heading" });
-  if (chosen) {
-    header.createSpan({ cls: "attest-research-plan-branch__number", text: String(chosen.number) });
-  }
-  header.createEl("h4", { text: title, attr: { dir: "auto" } });
-  if (chosen?.branch.enabled) renderPlanBranchTags(header, chosen.branch, t);
-  const close = header.createEl("button", {
-    cls: "attest-research-plan-map__close",
-    attr: { type: "button", "aria-label": t("chat.deepResearch.schema.close") },
-  });
-  setIcon(close, "x");
-  close.addEventListener("click", actions.close);
+  renderPlanMapDetailHeading(panel, title, t, actions.close, chosen, chosen?.branch.enabled);
 
   if (chosen) {
     renderBranchDetails(panel, plan, branches, chosen, t);
-    const open = panel.createEl("button", {
-      cls: "attest-research-plan-map__open-task",
-      text: t("chat.deepResearch.schema.openTask"),
-      attr: { type: "button" },
-    });
-    open.addEventListener("click", () => actions.openInList(chosen.branch.branchId));
+    renderOpenPlanTask(panel, t, () => actions.openInList(chosen.branch.branchId));
   } else if (typeof marker === "number") {
     panel.createDiv({ text: t("chat.deepResearch.checkpoint.explain") });
     panel.createDiv({ text: checkpointLimits(flow, t) });
@@ -115,4 +99,38 @@ function renderBranchDetails(
     });
   }
   if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(panel, t);
+}
+
+/** Appends the title, tags and close control to a selected node's detail region. */
+export function renderPlanMapDetailHeading(
+  panel: HTMLElement,
+  title: string,
+  t: Translate,
+  onClose: () => void,
+  chosen?: NumberedBranch<PlanBranchNode>,
+  showTags = false,
+): void {
+  panel.setAttribute("aria-label", title);
+  const header = panel.createDiv({ cls: "attest-research-plan-map__details-heading" });
+  if (chosen) {
+    header.createSpan({ cls: "attest-research-plan-branch__number", text: String(chosen.number) });
+  }
+  header.createEl("h4", { text: title, attr: { dir: "auto" } });
+  if (chosen && showTags) renderPlanBranchTags(header, chosen.branch, t);
+  const close = header.createEl("button", {
+    cls: "attest-research-plan-map__close",
+    attr: { type: "button", "aria-label": t("chat.deepResearch.schema.close") },
+  });
+  setIcon(close, "x");
+  close.addEventListener("click", onClose);
+}
+
+/** Appends the action that opens the selected branch in the list. */
+export function renderOpenPlanTask(panel: HTMLElement, t: Translate, onOpen: () => void): void {
+  const open = panel.createEl("button", {
+    cls: "attest-research-plan-map__open-task",
+    text: t("chat.deepResearch.schema.openTask"),
+    attr: { type: "button" },
+  });
+  open.addEventListener("click", onOpen);
 }
