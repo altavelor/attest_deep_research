@@ -150,9 +150,14 @@ export class WebPageFetcher {
         };
       }
 
+      const pdfContentType = isPdfPageContentType(contentType);
       let body: Awaited<ReturnType<typeof readBoundedBody>>;
       try {
-        body = await readBoundedBody(response, maxResponseBytes, allowTruncation);
+        body = await readBoundedBody(
+          response,
+          maxResponseBytes,
+          allowTruncation && !pdfContentType,
+        );
       } catch {
         return {
           ok: false,
@@ -167,7 +172,9 @@ export class WebPageFetcher {
         ok: true,
         url: initial.url,
         finalUrl: currentUrl,
-        rawText: decodePageText(body.bytes, contentTypeHeader, body.truncated),
+        rawText: pdfContentType
+          ? ""
+          : decodePageText(body.bytes, contentTypeHeader, body.truncated),
         bytes: body.bytes,
         truncated: body.truncated,
         contentType,
@@ -219,6 +226,7 @@ function readBoundedBody(
   if (!allowTruncation) {
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      void response.body?.cancel().catch(() => undefined);
       return Promise.resolve({
         ok: false,
         result: pageFailure(
@@ -252,29 +260,33 @@ async function readResponseStream(
   const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      if (!allowTruncation) {
-        return {
-          ok: false,
-          result: pageFailure(
-            "web-fetch-response-too-large",
-            "Page response exceeded the size limit.",
-            false,
-            { maxBytes },
-          ),
-        };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => undefined);
+        if (!allowTruncation) {
+          return {
+            ok: false,
+            result: pageFailure(
+              "web-fetch-response-too-large",
+              "Page response exceeded the size limit.",
+              false,
+              { maxBytes },
+            ),
+          };
+        }
+        chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
+        total = maxBytes;
+        truncated = true;
+        break;
       }
-      chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
-      total = maxBytes;
-      truncated = true;
-      break;
+      chunks.push(value);
     }
-    chunks.push(value);
+  } finally {
+    reader.releaseLock();
   }
 
   const bytes = new Uint8Array(total);
@@ -306,6 +318,14 @@ export function isSupportedPageContentType(contentType: string): boolean {
     contentType === "text/html" ||
     contentType === "application/xhtml+xml" ||
     contentType === "text/plain"
+  );
+}
+
+export function isPdfPageContentType(contentType: string): boolean {
+  return (
+    contentType === "application/pdf" ||
+    contentType === "application/x-pdf" ||
+    contentType === "application/octet-stream"
   );
 }
 
