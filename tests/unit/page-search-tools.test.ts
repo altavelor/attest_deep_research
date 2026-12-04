@@ -397,6 +397,44 @@ describe("page search tools", () => {
     });
   });
 
+  it("lets a later run discover a cached page without any current handles", async () => {
+    const store = new InMemoryPageCacheStore();
+    await fetched(BIG, store, "one");
+    const later = session(store, "one");
+
+    const found = await later.find({ query: "article 53(2)" });
+
+    expect(found).toMatchObject({
+      ok: true,
+      value: { matches: [{ text: expect.stringContaining(DEEP) }] },
+    });
+    expect(later.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+  });
+
+  it("returns the cached match it records when the next page exceeds available slots", async () => {
+    const store = new InMemoryPageCacheStore();
+    const owner = await fetched("Shared term, first source.", store, "one");
+    const second = owner.register("https://example.com/second");
+    await owner.call(owner.fetchTool("Shared term, second source."), "fetch_web_page", {
+      resultIds: [second.resultId],
+    });
+    const later = session(store, "one", { maxWebResults: 1, maxListedWebResults: 60 });
+
+    const found = await later.find({ query: "Shared term", mode: "literal" });
+
+    expect(found).toMatchObject({
+      ok: true,
+      value: {
+        matches: [{ text: expect.stringContaining("first source") }],
+        capacityOmittedPages: 1,
+        truncatedMatches: true,
+      },
+    });
+    expect(later.evidence.snapshot().evidence.map(({ text }) => text)).toEqual([
+      "Shared term, first source.",
+    ]);
+  });
+
   it("opens a listed page from the same session's cache when a later run first reads it", async () => {
     const store = new InMemoryPageCacheStore();
     await fetched(BIG, store, "one");

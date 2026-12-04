@@ -271,6 +271,10 @@ describe("SubAgentRunner", () => {
     ]);
     expect(research.synthesis).toContain(lateUrl);
     expect(research.result.snapshot.evidence).toHaveLength(25);
+    expect(research.result.unreadWebEvidence).toEqual({
+      count: 60,
+      urls: Array.from({ length: 5 }, (_, index) => `https://example.com/first/${index + 1}`),
+    });
     expect(research.result.snapshot.evidence).toContainEqual(
       expect.objectContaining({ source: expect.objectContaining({ url: lateUrl }) }),
     );

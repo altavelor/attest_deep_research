@@ -7,7 +7,7 @@ import type { SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
-  unreadWebSources,
+  unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
 import { separateClaimLines } from "@core/research/deepResearch";
 import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
@@ -275,14 +275,14 @@ describe("unread web sources of a branch", () => {
       ...Array.from({ length: 7 }, (_, index) => page(`p-${index}`, `https://e.test/${index}`)),
       page("again", "https://e.test/0"),
     ];
-    const urls = unreadWebSources(
+    const urls = unreadWebFinding(
       {
         evidence,
         citations: [],
         provenance: [{ evidenceId: "opened", calls: [{ callId: "c", tool: "fetch_web_page" }] }],
       },
       new Set(),
-    );
+    ).unreadSources;
     expect(urls).toEqual([0, 1, 2, 3, 4].map((index) => `https://e.test/${index}`));
   });
 });
@@ -304,7 +304,7 @@ describe("cited unread web sources of a branch", () => {
     const cited = new Set(["opened", "p-0", "p-6", "p-9"]);
 
     expect(countCitedUnreadWebSources(snapshot, cited)).toBe(2);
-    expect(unreadWebSources(snapshot, cited)).toHaveLength(5);
+    expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });
 });

@@ -187,6 +187,7 @@ export class ThinkingToolRoundExecutor {
       const bypassCache = uncachedTool(call.name);
       const cacheHit = !!cachedExecution && !retryMandatory && !bypassCache;
       let execution: CachedExecution;
+      let capacityRefused = false;
       if (cacheHit) {
         execution = cachedExecution;
         this.duplicateCallsCount += 1;
@@ -201,14 +202,17 @@ export class ThinkingToolRoundExecutor {
               emit: (event) => this.options.onToolEvent?.(call.id, event),
             });
         execution = serializeExecution(raw);
-        if (!bypassCache) {
+        capacityRefused = !raw.ok && raw.error.code === "web-result-capacity";
+        if (!bypassCache && !capacityRefused) {
           this.cache.set(key, execution);
         }
       }
 
+      const comparePageResult = pageStateTool(call.name) || capacityRefused;
       const repeatedPageResult =
-        pageStateTool(call.name) && this.pageResults.get(key) === execution.result;
-      if (pageStateTool(call.name)) this.pageResults.set(key, execution.result);
+        comparePageResult && this.pageResults.get(key) === execution.result;
+      if (comparePageResult) this.pageResults.set(key, execution.result);
+      else this.pageResults.delete(key);
       if (repeatedPageResult) {
         this.duplicateCallsCount += 1;
         roundDuplicates += 1;

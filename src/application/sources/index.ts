@@ -17,3 +17,24 @@ export { MAX_EXPORTED_WEB, selectRunEvidence } from "./runEvidence";
 
 export { validatePublicWebUrl } from "./WebUrlPolicy";
 export type { WebUrlValidationResult } from "./WebUrlPolicy";
+
+export {
+  citationIdsFromText,
+  citationOccurrencesFromText,
+  citationsForEvidence,
+  dedupeEvidence,
+  mergeCitationRemovalCounts,
+  mergeCitations,
+  normalizeCitationTokens,
+  removeUnknownCitationTokens,
+  webUrlEvidenceIndex,
+  type NormalizedCitationTokens,
+  type NormalizeCitationTokenOptions,
+} from "./citations";
+export {
+  boundedUnreadUrls,
+  openedEvidenceIds,
+  summarizeUnreadWebEvidence,
+  unreadWebChunks,
+  validateUnreadWebEvidence,
+} from "./unreadWebEvidence";

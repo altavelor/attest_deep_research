@@ -128,6 +128,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     };
 
     if (existingHandle) {
+      if (provenance.fetch !== true) this.listedCapacity?.register(existingHandle.resultId, false);
       const entry = this.entries.get(existingHandle.evidenceId);
       if (entry) {
         appendCall(entry.calls, call);
@@ -135,7 +136,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
       return publicWebResult(existingHandle);
     }
 
-    this.assertCanRegisterWebResult(provenance.fetch ?? false);
+    this.assertCanRegisterWebResult(provenance.fetch === true);
 
     const evidenceId = `web:${stableId(canonicalUrl)}`;
     const resultId = this.uniqueHandle();
@@ -157,7 +158,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     };
     const handle: WebHandleEntry = { resultId, evidenceId, canonicalUrl, source };
 
-    this.listedCapacity?.register(resultId, provenance.fetch ?? false);
+    this.listedCapacity?.register(resultId, provenance.fetch === true);
     this.entries.set(evidenceId, {
       chunk,
       citation: { ...formatCitation(source), id: evidenceId },

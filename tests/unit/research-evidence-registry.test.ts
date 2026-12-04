@@ -81,12 +81,16 @@ describe("ResearchEvidenceRegistry", () => {
         { callId: "search", query: "q" },
       );
 
+    const direct = registry.registerWebResult(
+      { url: "https://example.com/59", title: "Direct", snippet: "", rank: 1 },
+      { callId: "fetch", query: "url", fetch: true },
+    );
     for (let index = 0; index < 60; index += 1) register(index);
 
-    expect(registry.remainingWebCapacity()).toBe(25);
+    expect(registry.remainingWebCapacity()).toBe(24);
     expect(registry.snapshot().evidence).toHaveLength(60);
     expect(() => register(60)).toThrow(WebResultCapacityError);
-    expect(register(59).canonicalUrl).toBe("https://example.com/59");
+    expect(register(59)).toEqual(direct);
   });
 
   it("charges one evidence slot per opened page, including a previously listed URL", () => {

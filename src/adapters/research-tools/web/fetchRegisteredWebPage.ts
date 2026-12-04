@@ -87,7 +87,7 @@ export async function fetchRegisteredWebPage(
   outputBudget?: number,
 ): Promise<ToolExecution<FetchWebPageOutput>> {
   if (signal?.aborted) {
-    return toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false);
+    return webPageCancelledFailure();
   }
   const registered = deps.evidence.resolveWebResult(resultId);
   if (!registered) {
@@ -118,11 +118,11 @@ export async function fetchRegisteredWebPage(
       });
     } catch {
       return signal?.aborted
-        ? toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false)
+        ? webPageCancelledFailure()
         : toolFailure("web-fetch-failed", "Page fetch failed.", true);
     }
     if (signal?.aborted) {
-      return toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false);
+      return webPageCancelledFailure();
     }
     if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
       return toolFailure("web-fetch-invalid-response", "Page fetch returned an invalid response.");
@@ -170,6 +170,7 @@ export async function fetchRegisteredWebPage(
       totalChars > Math.min(PAGE_INLINE_CHARS, room);
     const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
     const truncated = result.truncated || (!compact && content.length < totalChars);
+    if (signal?.aborted) return webPageCancelledFailure();
     deps.evidence.upgradeWebPage(resultId, {
       content,
       finalUrl: finalUrl.url,
@@ -196,6 +197,10 @@ export async function fetchRegisteredWebPage(
   } finally {
     release?.();
   }
+}
+
+export function webPageCancelledFailure() {
+  return toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false);
 }
 
 export function webPageCapacityFailure() {

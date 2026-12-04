@@ -75,6 +75,8 @@ export const WebFetchSectionTool = defineTool<
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
+      undefined,
+      context.signal,
     );
     if (!fetched.ok) {
       return fetched;

@@ -84,6 +84,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
         this.deps.now().toISOString(),
         output.answerText,
       ),
+      ...(output.unreadWebEvidence ? { unreadWebEvidence: output.unreadWebEvidence } : {}),
       usage: {
         ...mergeSubAgentUsage(usages).usage,
         toolCalls: telemetry?.toolCalls ?? 0,

@@ -125,6 +125,7 @@ describe("WebFetchResearchTool", () => {
     });
 
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([first.canonicalUrl]);
+    expect(evidence.remainingWebCapacity()).toBe(0);
     expect(execution).toMatchObject({
       ok: true,
       value: {

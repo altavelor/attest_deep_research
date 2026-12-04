@@ -9,7 +9,7 @@ const PAGE =
 
 describe("WebFetchSectionTool", () => {
   function setup() {
-    const fetchPage = vi.fn().mockResolvedValue({
+    const response = {
       ok: true,
       url: "https://example.com/a",
       finalUrl: "https://example.com/a",
@@ -18,7 +18,8 @@ describe("WebFetchSectionTool", () => {
       bytes: PAGE.length,
       truncated: false,
       redirects: [],
-    });
+    };
+    const fetchPage = vi.fn().mockResolvedValue(response);
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry({ createHandle: () => "sec-handle" });
     const registered = evidence.registerWebResult(
@@ -30,6 +31,7 @@ describe("WebFetchSectionTool", () => {
       evidence,
       registered,
       fetchPage,
+      response,
     };
   }
 
@@ -78,6 +80,32 @@ describe("WebFetchSectionTool", () => {
       arguments: { resultId: registered.resultId, query: "treaty", limit: 2 },
     });
     expect(evidence.snapshot().evidence[0]?.text).toContain("treaty");
+  });
+
+  it("passes cancellation to the provider and keeps late text out of evidence", async () => {
+    const { tool, evidence, registered, fetchPage, response } = setup();
+    const controller = new AbortController();
+    fetchPage.mockImplementationOnce(async (_url, options) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort();
+      return response;
+    });
+
+    const result = await executeTool(
+      tool,
+      {
+        id: "call",
+        name: "fetch_web_section",
+        arguments: { resultId: registered.resultId, query: "treaty" },
+      },
+      { signal: controller.signal },
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    expect(evidence.snapshot().evidence[0]?.text).toBe("s");
   });
 
   it("rejects an unregistered resultId", async () => {

@@ -1,5 +1,6 @@
 import { citedSubAgentLabels } from "@core/research";
 import type { ResearchEvidenceSnapshot } from "./evidence";
+import { normalizeCitationTokens, webUrlEvidenceIndex } from "./citations";
 
 export const MAX_EXPORTED_WEB = 25;
 
@@ -14,10 +15,19 @@ export function selectRunEvidence(
   if (web.length <= MAX_EXPORTED_WEB) return snapshot;
 
   const cited = citedSubAgentLabels(answerText, web);
+  const normalized = normalizeCitationTokens(answerText, webUrlEvidenceIndex(snapshot.evidence), {
+    allowUnregisteredWebReferences: false,
+  });
+  const normalizedCitations = citedSubAgentLabels(normalized.text, web);
   const keptWeb = new Set<string>();
   const unread: string[] = [];
   for (const { id, source } of web) {
-    if (source.wasContentFetched || cited.has(id) || cited.has(`url:${source.url}`)) {
+    if (
+      source.wasContentFetched ||
+      cited.has(id) ||
+      cited.has(`url:${source.url}`) ||
+      normalizedCitations.has(id)
+    ) {
       keptWeb.add(id);
     } else {
       unread.push(id);

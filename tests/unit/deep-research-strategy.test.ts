@@ -293,6 +293,10 @@ describe("main branch runner findings", () => {
       engine: {
         run: async () => ({
           answerText: `Read [${opened.id}]. Not read [${unread.id}].`,
+          unreadWebEvidence: {
+            count: 3,
+            urls: ["https://e.test/trimmed", "https://e.test/unread"],
+          },
           snapshot: {
             evidence: [opened, unread],
             citations: [],
@@ -340,8 +344,8 @@ describe("main branch runner findings", () => {
 
     expect(finding.citationTokens).toHaveLength(2);
     expect(finding.citedUnreadSources).toBe(1);
-    expect(finding.unreadSourceCount).toBe(1);
-    expect(finding.unreadSources).toEqual(["https://e.test/unread"]);
+    expect(finding.unreadSourceCount).toBe(3);
+    expect(finding.unreadSources).toEqual(["https://e.test/unread", "https://e.test/trimmed"]);
   });
 
   it("gives each run its own page cache, closes it after a failure, and widens the output budget", async () => {

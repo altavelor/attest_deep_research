@@ -25,6 +25,7 @@ export type {
   CreateSubAgentSessionInput,
   ImportedSubAgentEvidenceReference,
   ImportedSubAgentRunOutcome,
+  UnreadWebEvidence,
   NormalizedUsage,
   ParentRunBinding,
   ParentRunDeliveryContext,

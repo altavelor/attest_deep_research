@@ -2,7 +2,7 @@ import { WebResultCapacityError } from "@application/sources";
 
 /** Counts listed handles separately from the evidence slots shared by reservations and opened pages. */
 export class ListedWebCapacity {
-  private listed = 0;
+  private readonly listed = new Set<string>();
   private readonly slots = new Map<string, { reservations: number } | "committed">();
 
   constructor(
@@ -10,17 +10,23 @@ export class ListedWebCapacity {
     private readonly maxEvidence: number,
   ) {}
 
-  assertCanRegister(fetch: boolean): void {
+  assertCanRegister(fetch: boolean, resultId?: string): void {
     if (fetch) {
-      this.assertSlotAvailable();
-    } else if (this.listed >= this.maxListed) {
+      this.assertSlotAvailable(resultId);
+    } else if (
+      this.listed.size >= this.maxListed &&
+      (resultId === undefined || !this.listed.has(resultId))
+    ) {
       throw new WebResultCapacityError(this.maxListed);
     }
   }
 
   register(resultId: string, fetch: boolean): void {
     if (fetch) this.commit(resultId);
-    else this.listed += 1;
+    else {
+      this.assertCanRegister(false, resultId);
+      this.listed.add(resultId);
+    }
   }
 
   remaining(): number {

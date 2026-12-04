@@ -68,8 +68,11 @@ function forgeImport(
   store.putImport(change(store.state!.imports.at(-1)!));
 }
 
-async function launchWith(harness: ReturnType<typeof importHarness>, resources?: string[]) {
-  const delegator = harness.delegator();
+async function launchWith(
+  harness: ReturnType<typeof importHarness>,
+  resources?: string[],
+  delegator = harness.delegator(),
+) {
   const session = await delegator.create({
     createRequestId: "create-a",
     title: "Task",
@@ -818,16 +821,27 @@ describe("sub-agent evidence import", () => {
     const harness = importHarness({ budget: new FakeBudgetOwner() });
     harness.grants.set("scope-1", scopedGrant(harness.binding));
     const delegator = harness.delegator("scope-1");
-    const { session, receipt } = await launchChild(delegator, "research");
+    const { sessionId, runId } = await launchWith(harness, ["example.com"], delegator);
     await settle();
     const unread = Array.from({ length: 50 }, (_, index) => childEvidence(`w${index}`));
     const openedIds = ["opened-1", "opened-2"];
     const opened = openedIds.map((id) => childEvidence(id, { tool: "fetch_web_page" }));
     const cited = Array.from({ length: 11 }, (_, index) => `[w${39 + index}]`).join(" ");
-    harness.execution.finish(0, result(cited, [...unread, ...opened]));
+    harness.execution.finish(0, {
+      ...result(cited, [...unread, ...opened]),
+      unreadWebEvidence: {
+        count: 50,
+        urls: [
+          "https://EXAMPLE.com:443/transient#fragment",
+          "https://other.test/not-in-scope",
+          "https://127.0.0.1/not-public",
+          "https://example.com/" + "x".repeat(500),
+        ],
+      },
+    });
     await settle();
 
-    const state = await delegator.getResult(session.subAgentSessionId, receipt.runId);
+    const state = await delegator.getResult(sessionId, runId);
 
     expect(state.state).toBe("completed");
     if (state.state !== "completed") return;
@@ -841,6 +855,11 @@ describe("sub-agent evidence import", () => {
       ]),
     );
     expect(state.outcome.answerText).not.toContain("[source unavailable]");
+    expect(state.outcome.unreadWebEvidence).toEqual({
+      count: 50,
+      urls: ["https://example.com/transient"],
+    });
+    expect(JSON.stringify(importDeltas(harness))).not.toContain("transient");
   });
 
   it("U8: an admitted element without an alias fails the import with its message", async () => {

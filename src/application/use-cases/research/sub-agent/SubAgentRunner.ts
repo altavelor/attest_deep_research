@@ -3,7 +3,11 @@ import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
 import { listedWebResultsFor } from "@core/web";
-import { selectRunEvidence, type ResearchEvidenceSnapshot } from "@application/sources";
+import {
+  selectRunEvidence,
+  summarizeUnreadWebEvidence,
+  type ResearchEvidenceSnapshot,
+} from "@application/sources";
 import { SearchProvider } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
@@ -205,7 +209,15 @@ export class SubAgentRunner implements SubAgentPort {
       usage: result.usage,
     };
 
-    return { answerText, snapshot: selectRunEvidence(snapshot, answerText), telemetry };
+    const selected = selectRunEvidence(snapshot, answerText);
+    return {
+      answerText,
+      snapshot: selected,
+      telemetry,
+      ...(selected.evidence.length < snapshot.evidence.length
+        ? { unreadWebEvidence: summarizeUnreadWebEvidence(snapshot) }
+        : {}),
+    };
   }
 
   private async synthesizeFromEvidence(

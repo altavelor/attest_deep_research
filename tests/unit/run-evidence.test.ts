@@ -26,7 +26,7 @@ describe("selectRunEvidence", () => {
 
       const selected = selectRunEvidence(
         snapshot,
-        "Identifier [web:29] and URL [url:https://example.com/27]. Code `[web:28]`.",
+        "Identifier [web:29] and URL [url:HTTPS://EXAMPLE.com:443/27#section](https://example.com/28). Code `[web:28]`.",
       );
 
       const keptIds = [
