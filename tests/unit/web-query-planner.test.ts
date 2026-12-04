@@ -1080,7 +1080,12 @@ describe("FetchFallbackChain", () => {
     for (const [requested, expected] of [
       [30_000, 15_000],
       [10_000, 10_000],
+      [100.5, 100.5],
       [undefined, 15_000],
+      [0, 15_000],
+      [-1, 15_000],
+      [NaN, 15_000],
+      [Infinity, 15_000],
     ] as const) {
       const requestedOptions = { ...options, timeoutMs: requested };
       await chain.fetchPage(url, requestedOptions);

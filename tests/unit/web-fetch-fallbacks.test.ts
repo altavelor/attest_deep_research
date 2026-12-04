@@ -153,39 +153,50 @@ describe("WaybackFetchProvider", () => {
   it("uses one deadline for the lookup and the snapshot fetch", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
-      const response = jsonResponse({
-        archived_snapshots: {
-          closest: { available: true, url: "https://web.archive.org/web/2026/https://a.dev/" },
-        },
-      });
-      const lookup = deferred<Response>();
-      const fetchMock = vi.fn<typeof fetch>().mockReturnValue(lookup.promise);
-      const innerFetchPage = vi.fn().mockImplementation(() => new Promise(() => undefined));
-      const provider = new WaybackFetchProvider(
-        { fetchPage: innerFetchPage },
-        { fetch: fetchMock },
-      );
-
-      const pending = provider.fetchPage("https://a.dev/", {
-        timeoutMs: 100,
-        maxResponseBytes: 1024,
-      });
-      await vi.advanceTimersByTimeAsync(40);
-      lookup.resolve(response);
-      await settle(1);
-      expect(innerFetchPage).toHaveBeenCalledWith(
-        "https://web.archive.org/web/2026/https://a.dev/",
-        expect.objectContaining({ timeoutMs: 60, maxResponseBytes: 1024 }),
-      );
-      const snapshotSignal: AbortSignal = innerFetchPage.mock.calls[0]?.[1]?.signal;
-      expect(snapshotSignal.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(60);
-      expect(snapshotSignal.aborted).toBe(true);
-      await expect(pending).resolves.toEqual({
+      const timedOut = {
         ok: false,
         error: { code: "web-fetch-timeout", message: "Page fetch timed out.", retryable: true },
-      });
-      expect(vi.getTimerCount()).toBe(0);
+      };
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      const provider = new WaybackFetchProvider({}, { fetch });
+      const belowTimerResolution = provider.fetchPage("https://a.dev/", { timeoutMs: 0.5 });
+      expect(fetch).not.toHaveBeenCalled();
+      await expect(belowTimerResolution).resolves.toEqual(timedOut);
+
+      for (const timeoutMs of [100, 100.5]) {
+        const response = jsonResponse({
+          archived_snapshots: {
+            closest: { available: true, url: "https://web.archive.org/web/2026/https://a.dev/" },
+          },
+        });
+        const lookup = deferred<Response>();
+        const fetchMock = vi.fn<typeof fetch>().mockReturnValue(lookup.promise);
+        const innerFetchPage = vi.fn().mockImplementation(() => new Promise(() => undefined));
+        const provider = new WaybackFetchProvider(
+          { fetchPage: innerFetchPage },
+          { fetch: fetchMock },
+        );
+
+        const pending = provider.fetchPage("https://a.dev/", {
+          timeoutMs,
+          maxResponseBytes: 1024,
+        });
+        await vi.advanceTimersByTimeAsync(40);
+        lookup.resolve(response);
+        await settle(1);
+        expect(innerFetchPage).toHaveBeenCalledWith(
+          "https://web.archive.org/web/2026/https://a.dev/",
+          expect.objectContaining({ timeoutMs: 60, maxResponseBytes: 1024 }),
+        );
+        const snapshotSignal: AbortSignal = innerFetchPage.mock.calls[0]?.[1]?.signal;
+        expect(snapshotSignal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(59);
+        expect(snapshotSignal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(timeoutMs - 99);
+        expect(snapshotSignal.aborted).toBe(true);
+        await expect(pending).resolves.toEqual(timedOut);
+        expect(vi.getTimerCount()).toBe(0);
+      }
     } finally {
       vi.useRealTimers();
     }

@@ -1,6 +1,6 @@
 import type { WebPageFetchFailure, WebPageFetchOptions } from "@application/ports";
 import { pageFetchAbortFailure, pageFetchRejection } from "@application/web";
-import { positiveIntegerOrDefault, scheduleTimeout } from "@shared";
+import { isPositiveFiniteNumber, scheduleTimeout } from "@shared";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 
@@ -17,15 +17,20 @@ export async function withFetchDeadline<T>(
   const caller = options.signal;
   if (caller?.aborted) return pageFetchAbortFailure(true);
 
-  const timeoutMs = positiveIntegerOrDefault(
-    options.timeoutMs,
-    runtimeTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+  const runtimeDefault = isPositiveFiniteNumber(runtimeTimeoutMs)
+    ? runtimeTimeoutMs
+    : DEFAULT_FETCH_TIMEOUT_MS;
+  const requestedTimeout = options.timeoutMs;
+  const timeoutMs = Math.floor(
+    isPositiveFiniteNumber(requestedTimeout) ? requestedTimeout : runtimeDefault,
   );
+  if (timeoutMs === 0) return pageFetchAbortFailure(false);
+
   const expiresAt = performance.now() + timeoutMs;
   const controller = new AbortController();
   const deadline = {
     signal: controller.signal,
-    remainingMs: () => Math.ceil(expiresAt - performance.now()),
+    remainingMs: () => Math.floor(expiresAt - performance.now()),
   };
 
   let resolveAbort!: (failure: WebPageFetchFailure) => void;

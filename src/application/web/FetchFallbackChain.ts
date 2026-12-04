@@ -10,6 +10,7 @@ import {
   WebSearchOptions,
 } from "@application/ports";
 import { isBotCheckPage } from "@core/web";
+import { isPositiveFiniteNumber } from "@shared";
 import { pageFetchAbortFailure, pageFetchRejection } from "./pageFetchErrors";
 
 export interface FetchFallbackChainOptions {
@@ -45,13 +46,15 @@ export class FetchFallbackChain implements SearchProvider {
     }
 
     const { fallbackTimeoutMs } = this.options;
-    const fallbackOptions =
-      fallbackTimeoutMs === undefined
-        ? options
-        : {
-            ...options,
-            timeoutMs: Math.min(options?.timeoutMs ?? fallbackTimeoutMs, fallbackTimeoutMs),
-          };
+    const requestedTimeoutMs = options?.timeoutMs;
+    const fallbackOptions = isPositiveFiniteNumber(fallbackTimeoutMs)
+      ? {
+          ...options,
+          timeoutMs: isPositiveFiniteNumber(requestedTimeoutMs)
+            ? Math.min(requestedTimeoutMs, fallbackTimeoutMs)
+            : fallbackTimeoutMs,
+        }
+      : options;
 
     for (const provider of this.options.fallbacks) {
       if (signal?.aborted) return pageFetchAbortFailure(true);
