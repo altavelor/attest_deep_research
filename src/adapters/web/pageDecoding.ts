@@ -5,7 +5,10 @@ export function decodePageText(
   contentTypeHeader: string | null,
   truncated: boolean,
 ): string {
-  const charset = bomCharset(bytes) ?? contentTypeCharset(contentTypeHeader) ?? metaCharset(bytes);
+  const charset =
+    bomCharset(bytes) ??
+    contentTypeCharset(contentTypeHeader) ??
+    metaCharset(bytes, normalizedContentType(contentTypeHeader));
   let decoder: TextDecoder;
   try {
     decoder = new TextDecoder(charset);
@@ -14,6 +17,10 @@ export function decodePageText(
   }
 
   return decoder.decode(bytes, { stream: truncated });
+}
+
+export function normalizedContentType(value: string | null): string {
+  return (value ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }
 
 function bomCharset(bytes: Uint8Array): string | undefined {
@@ -27,7 +34,7 @@ function bomCharset(bytes: Uint8Array): string | undefined {
 function contentTypeCharset(contentType: string | null): string | undefined {
   if (contentType === null) return undefined;
 
-  const parameters = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s;"']*))/g;
+  const parameters = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^;]*))\s*(?=;|$)/g;
   for (const [, name, quoted, singleQuoted, bare] of contentType.matchAll(parameters)) {
     if (name.toLowerCase() === "charset") {
       return (quoted?.replace(/\\(.)/g, "$1") ?? singleQuoted ?? bare).trim();
@@ -37,7 +44,11 @@ function contentTypeCharset(contentType: string | null): string | undefined {
   return undefined;
 }
 
-function metaCharset(bytes: Uint8Array): string | undefined {
+function metaCharset(bytes: Uint8Array, contentType: string): string | undefined {
+  if (contentType && contentType !== "text/html" && contentType !== "application/xhtml+xml") {
+    return undefined;
+  }
+
   const prefix = new TextDecoder().decode(bytes.subarray(0, META_SCAN_BYTES));
   const tags =
     /<!--[\s\S]*?(?:-->|$)|<(\/?[a-z][a-z0-9:-]*)(?=[\s/>])((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi;

@@ -1,7 +1,7 @@
 import { validatePublicWebUrl } from "@application/sources";
 import { WebPageFetchFailure, WebPageFetchOptions } from "@application/ports";
 import { HostRequestThrottle } from "./HostRequestThrottle";
-import { decodePageText } from "./pageDecoding";
+import { decodePageText, normalizedContentType } from "./pageDecoding";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 4_194_304;
 const DEFAULT_MAX_REDIRECTS = 5;
@@ -202,10 +202,6 @@ function hostOf(url: string): string {
 
 function isRedirect(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
-}
-
-function normalizedContentType(value: string | null): string {
-  return (value ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }
 
 function isAbortError(error: unknown): boolean {

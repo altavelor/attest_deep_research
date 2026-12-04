@@ -337,6 +337,12 @@ describe("DuckDuckGoSearchProvider", () => {
   });
 
   it("fetches a page with bounded content and manual redirect validation", async () => {
+    const encoder = new TextEncoder();
+    const pageBytes = Uint8Array.of(
+      ...encoder.encode("<html><body><article>"),
+      0xa8,
+      ...encoder.encode(" Useful content.".repeat(20) + "</article></body></html>"),
+    );
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
@@ -346,9 +352,9 @@ describe("DuckDuckGoSearchProvider", () => {
         }),
       )
       .mockResolvedValueOnce(
-        htmlResponse(
-          `<html><body><article>${"Useful content. ".repeat(20)}</article></body></html>`,
-        ),
+        new Response(pageBytes, {
+          headers: { "content-type": "text/html; charset=windows-1251" },
+        }),
       );
     const provider = new DuckDuckGoSearchProvider({ minRequestIntervalMs: 0, fetch: fetchMock });
 
@@ -361,6 +367,8 @@ describe("DuckDuckGoSearchProvider", () => {
       ok: true,
       url: "https://example.com/start",
       finalUrl: "https://www.example.com/final",
+      content: expect.stringMatching(/^Ё Useful content/),
+      contentType: "text/html",
       truncated: true,
       redirects: ["https://www.example.com/final"],
     });
