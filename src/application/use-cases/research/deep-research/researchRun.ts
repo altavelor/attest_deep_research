@@ -295,7 +295,8 @@ async function writeReport(
 ): Promise<ResearchRunResult> {
   const plan = start.plan!;
   if (current.phase !== "synthesizing") await commit({ phase: "synthesizing" });
-  const stopReason = stopReasonOf(owner.snapshot(), deps.labels);
+  const budgetAtSynthesis = owner.snapshot();
+  const stopReason = stopReasonOf(budgetAtSynthesis, deps.labels);
   const executions = current.executions;
   const decision = reportDecision(plan, executions, stopReason, deps.labels);
   if (decision.kind === "failed") {
@@ -310,6 +311,7 @@ async function writeReport(
     executions,
     discovery: current.discovery ?? null,
     stopReason,
+    stoppedEarly: budgetAtSynthesis.closed !== null,
     labels: deps.labels,
     synthesis: deps.synthesis,
     spendRound: () => owner.spendFinalization(1),

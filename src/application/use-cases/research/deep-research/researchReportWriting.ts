@@ -25,6 +25,7 @@ export interface ReportWritingInput {
   executions: readonly BranchExecution[];
   discovery: ResearchDiscovery | null;
   stopReason: string;
+  stoppedEarly: boolean;
   labels: ResearchLabels;
   synthesis: ReportSynthesisService;
   spendRound(): boolean;
@@ -49,7 +50,7 @@ export interface WrittenReport {
  * names the branches whose findings cite no source.
  */
 export async function writeReportMarkdown(input: ReportWritingInput): Promise<WrittenReport> {
-  const { plan, stopReason, labels } = input;
+  const { plan, stopReason, stoppedEarly, labels } = input;
   const cited = registryCitedFindings(input.executions, input.resolveEvidence);
   const fallback = withCitationNotes(
     formatWithoutModel(plan, cited.executions, stopReason, labels),
@@ -96,15 +97,15 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
     });
-    const noted = withCitationNotes(
-      `${synthesized.markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`,
-      synthesized.removedTokens + cited.removedTokens,
-      labels,
-    );
+    const removedCitations = synthesized.removedTokens + cited.removedTokens;
+    const noted = withCitationNotes(synthesized.markdown, removedCitations, labels);
+    const markdown = withShortenedNote(noted, findings, labels);
     return {
-      markdown: withShortenedNote(noted, findings, labels),
+      markdown: stoppedEarly
+        ? `${markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`
+        : markdown,
       synthesized: true,
-      removedCitations: synthesized.removedTokens + cited.removedTokens,
+      removedCitations,
       uncitedBranches,
     };
   } catch (error) {
@@ -209,8 +210,7 @@ function withCitationNotes(
 }
 
 /**
- * Appends the line naming the branches whose findings the synthesis request carried only in part,
- * because storage or the request's share cut them.
+ * Appends the topics whose findings were shortened in storage or in the synthesis request.
  */
 function withShortenedNote(
   markdown: string,
@@ -218,12 +218,12 @@ function withShortenedNote(
   labels: ResearchLabels,
 ): string {
   const share = findingCharShare(findings.length);
-  const branches = findings
+  const topics = findings
     .filter(
       (finding) => (finding.omittedChars ?? 0) + findingExcerpt(finding.text, share).omitted > 0,
     )
     .map((finding) => literalMarkdown(finding.title));
-  return branches.length > 0
-    ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { branches: branches.join(", ") })}`
+  return topics.length > 0
+    ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { topics: topics.join(", ") })}`
     : markdown;
 }

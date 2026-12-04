@@ -1,6 +1,6 @@
 import type { ResearchHypothesis } from "./discoveryTypes";
 import type { ResearchDiscovery } from "./types";
-import { USER_OBSERVATION_LIMITATION, currentHypotheses } from "./discovery";
+import { USER_OBSERVATION_LIMITATION, currentHypotheses, reduceHypothesis } from "./discovery";
 import { label, type ResearchLabels } from "./reportLabels";
 import { MAX_CLAIM_TOKENS } from "./verification";
 
@@ -31,26 +31,23 @@ const MAX_CONTESTED_QUOTE_CHARS = 400;
  */
 export function contestedPoints(discovery: ResearchDiscovery | null): ContestedPoint[] {
   if (!discovery) return [];
-  return currentHypotheses(discovery.hypotheses)
-    .filter((hypothesis) => !isVerified(discovery, hypothesis))
+  return sourceAssessments(discovery)
+    .filter(({ status }) => status !== "supported")
     .slice(0, MAX_CONTESTED_POINTS)
-    .map((hypothesis) => {
-      const sources = sourceObservations(discovery, hypothesis);
-      return {
-        claim: hypothesis.claim,
-        alternative: hypothesis.alternative,
-        status: hypothesis.status,
-        quotes: sources
-          .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
-          .slice(0, MAX_CONTESTED_QUOTES)
-          .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
-        userReports: userReportsOf(discovery, hypothesis),
-        citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
-          0,
-          MAX_CLAIM_TOKENS,
-        ),
-      };
-    });
+    .map(({ hypothesis, status, sources }) => ({
+      claim: hypothesis.claim,
+      alternative: hypothesis.alternative,
+      status,
+      quotes: sources
+        .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
+        .slice(0, MAX_CONTESTED_QUOTES)
+        .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
+      userReports: userReportsOf(discovery, hypothesis),
+      citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
+        0,
+        MAX_CLAIM_TOKENS,
+      ),
+    }));
 }
 
 /**
@@ -59,24 +56,21 @@ export function contestedPoints(discovery: ResearchDiscovery | null): ContestedP
  */
 export function verifiedClaims(discovery: ResearchDiscovery | null): VerifiedClaim[] {
   if (!discovery) return [];
-  return currentHypotheses(discovery.hypotheses)
-    .filter((hypothesis) => isVerified(discovery, hypothesis))
+  return sourceAssessments(discovery)
+    .filter(({ status }) => status === "supported")
     .slice(0, MAX_CONTESTED_POINTS)
-    .map((hypothesis) => {
-      const sources = sourceObservations(discovery, hypothesis);
-      return {
-        claim: hypothesis.claim,
-        quotes: sources
-          .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
-          .slice(0, MAX_CONTESTED_QUOTES)
-          .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
-        userReports: userReportsOf(discovery, hypothesis),
-        citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
-          0,
-          MAX_CLAIM_TOKENS,
-        ),
-      };
-    });
+    .map(({ hypothesis, sources }) => ({
+      claim: hypothesis.claim,
+      quotes: sources
+        .flatMap((entry) => (entry.quote === null ? [] : [entry.quote]))
+        .slice(0, MAX_CONTESTED_QUOTES)
+        .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS)),
+      userReports: userReportsOf(discovery, hypothesis),
+      citationTokens: [...new Set(sources.flatMap((entry) => entry.citationTokens))].slice(
+        0,
+        MAX_CLAIM_TOKENS,
+      ),
+    }));
 }
 
 /**
@@ -184,15 +178,16 @@ function userReportsOf(discovery: ResearchDiscovery, hypothesis: ResearchHypothe
     .map((quote) => quote.slice(0, MAX_CONTESTED_QUOTE_CHARS));
 }
 
-function isVerified(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): boolean {
-  return hypothesis.status === "supported" && sourceObservations(discovery, hypothesis).length > 0;
-}
-
-function sourceObservations(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis) {
-  return discovery.observations.filter(
-    (entry) =>
-      entry.producer === "source" && hypothesis.observationIds.includes(entry.observationId),
-  );
+/** Assesses the current hypotheses for synthesis using only their own source observations. */
+function sourceAssessments(discovery: ResearchDiscovery) {
+  const observations = discovery.observations.filter((entry) => entry.producer === "source");
+  return currentHypotheses(discovery.hypotheses).map((hypothesis) => {
+    const sources = observations.filter((entry) =>
+      hypothesis.observationIds.includes(entry.observationId),
+    );
+    const { status } = reduceHypothesis({ ...hypothesis, status: "untested" }, sources);
+    return { hypothesis, status, sources };
+  });
 }
 
 function inline(text: string): string {
