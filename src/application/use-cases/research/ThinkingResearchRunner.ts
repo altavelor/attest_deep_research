@@ -40,6 +40,7 @@ export interface ThinkingResearchRunnerOptions {
   maxTokens?: number;
   signal?: AbortSignal;
   maxRounds?: number;
+  finalAnswerRound?: boolean;
   maxResultChars?: number;
 
   maxParallelSubAgents?: number;
@@ -78,6 +79,7 @@ export type ThinkingResearchResult = ThinkingResearchSuccess | ThinkingResearchF
 export interface ThinkingResearchSuccess {
   ok: true;
   answerText: string;
+  finalRoundForced?: boolean;
   diagnostics: ToolCallDiagnostic[];
   satisfiedTools: string[];
   repairedTools: string[];
@@ -216,9 +218,9 @@ export class ThinkingResearchRunner {
       usage,
     });
 
-    const success = (answerText: string): ThinkingResearchSuccess => {
+    const success = (answerText: string, finalRoundForced = false): ThinkingResearchSuccess => {
       const { ok: _ok, reason: _reason, ...stats } = failure("cancelled");
-      return { ...stats, ok: true, answerText };
+      return { ...stats, ok: true, answerText, ...(finalRoundForced ? { finalRoundForced } : {}) };
     };
 
     try {
@@ -227,6 +229,13 @@ export class ThinkingResearchRunner {
         const roundPhase = phase;
         phases.push(phase);
         if (this.options.signal?.aborted) return failure("cancelled");
+        const finalRoundForced =
+          this.options.finalAnswerRound === true &&
+          maxRounds > 1 &&
+          round === maxRounds &&
+          missingTools(required, satisfied).length === 0;
+        if (finalRoundForced) forceSynthesis = true;
+
         const toolChoice: ChatRequest["toolChoice"] = forceSynthesis
           ? { type: "none" }
           : phase === "bootstrap"
@@ -237,15 +246,22 @@ export class ThinkingResearchRunner {
                 : { type: "required" }
               : { type: "auto" };
         const delivery = await this.options.roundHooks?.beforeModelRound();
-        const deliveryMessage = delivery ? { role: "user" as const, content: delivery } : null;
-        if (deliveryMessage) serviceMessages.add(deliveryMessage);
-        if (deliveryMessage && !continuation) messages.push(deliveryMessage);
+        const roundMessages: ChatMessage[] = [];
+        if (delivery) {
+          const deliveryMessage: ChatMessage = { role: "user", content: delivery };
+          serviceMessages.add(deliveryMessage);
+          roundMessages.push(deliveryMessage);
+        }
+        if (finalRoundForced && (!synthesisRequested || continuation)) {
+          roundMessages.push({ role: "user", content: SYNTHESIS_NUDGE });
+        }
+        if (!continuation) messages.push(...roundMessages);
         promptRounds.push(
           buildRoundPromptDelta(
             round,
             toolChoice,
-            continuation && deliveryMessage
-              ? [...messages.slice(promptLoggedCount), deliveryMessage]
+            continuation
+              ? [...messages.slice(promptLoggedCount), ...roundMessages]
               : messages.slice(promptLoggedCount),
             toolOutputs,
             serviceMessages,
@@ -261,7 +277,7 @@ export class ThinkingResearchRunner {
           toolOutputs,
           round,
           undefined,
-          continuation && deliveryMessage ? [deliveryMessage] : undefined,
+          continuation ? roundMessages : undefined,
         );
         continuation = response.continuation;
         reasoningItemCount += response.reasoningItemCount;
@@ -300,7 +316,7 @@ export class ThinkingResearchRunner {
           }
           if (missing.length === 0 && phase !== "repair") {
             this.options.onRoundClassified?.(round, "final");
-            return success(response.content);
+            return success(response.content, finalRoundForced);
           }
           if (phase === "bootstrap" && missing.length === 1) {
             this.options.onRoundClassified?.(round, "intermediate");

@@ -54,6 +54,50 @@ function policy(requiredTools: string[]): ResearchExecutionPolicy {
   };
 }
 
+function progressingPageReads() {
+  const fetch = tool(
+    "fetch_web_page",
+    vi.fn().mockResolvedValue({ ok: true, value: { evidenceId: "e1", content: "page text" } }),
+  );
+  const continuation: ProviderContinuationState = {
+    provider: "openai-compatible",
+    dispose: vi.fn(),
+  };
+  const requests: ModelRoundRequest[] = [];
+  const modelRound: ModelRoundProvider = {
+    listModels: async () => ["m"],
+    async runRound(request) {
+      requests.push(request);
+      if (request.toolChoice?.type === "none") {
+        return { items: [{ type: "text", text: "final" }], stopReason: "complete", continuation };
+      }
+      return {
+        items: [
+          {
+            type: "toolCall",
+            call: {
+              id: String(requests.length),
+              name: "fetch_web_page",
+              arguments: { resultId: String(requests.length) },
+            },
+          },
+        ],
+        stopReason: "tool_calls",
+        continuation,
+      };
+    },
+  };
+  const options = {
+    modelRound,
+    model: "m",
+    messages: [{ role: "user" as const, content: "q" }],
+    tools: new ToolManager([fetch.handler]),
+    policy: policy(["fetch_web_page"]),
+    maxRounds: 3,
+  };
+  return { options, fetch, requests, continuation };
+}
+
 describe("ThinkingResearchRunner", () => {
   it("keeps Responses continuation outside the message transcript and carries child results in it", async () => {
     const search = tool("search_index");
@@ -180,6 +224,8 @@ describe("ThinkingResearchRunner", () => {
       messages: [{ role: "user", content: "q" }],
       tools: new ToolManager([search.handler]),
       policy: policy(["search_index"]),
+      maxRounds: 3,
+      finalAnswerRound: true,
     }).run();
     expect(result).toMatchObject({
       ok: true,
@@ -187,7 +233,7 @@ describe("ThinkingResearchRunner", () => {
       satisfiedTools: ["search_index"],
     });
 
-    expect(result.ok && result.answerText).toBe("final answer");
+    expect(result).not.toHaveProperty("finalRoundForced");
     expect(provider.requests.map((request) => request.toolChoice)).toEqual([
       { type: "specific", name: "search_index" },
       { type: "auto" },
@@ -238,7 +284,7 @@ describe("ThinkingResearchRunner", () => {
     expect(round2.messages[1].chars).toBeGreaterThan(0);
   });
 
-  it("uses exactly one specific repair and fails for multiple missing tools", async () => {
+  it("uses the last round for a mandatory repair and fails for multiple missing tools", async () => {
     const search = tool("search_index");
     const repairProvider = new ScriptedProvider([
       [{ content: "premature", isComplete: true }],
@@ -249,7 +295,6 @@ describe("ThinkingResearchRunner", () => {
           toolCalls: [{ id: "2", name: "search_index", arguments: {} }],
         },
       ],
-      [{ content: "done", isComplete: true }],
     ]);
     const repaired = await new ThinkingResearchRunner({
       modelRound: new ChatCompletionsRoundAdapter(repairProvider),
@@ -257,8 +302,14 @@ describe("ThinkingResearchRunner", () => {
       messages: [],
       tools: new ToolManager([search.handler]),
       policy: policy(["search_index"]),
+      maxRounds: 2,
+      finalAnswerRound: true,
     }).run();
-    expect(repaired).toMatchObject({ ok: true, repairedTools: ["search_index"] });
+    expect(repaired).toMatchObject({
+      ok: false,
+      reason: "model-round-limit-exceeded",
+      repairedTools: ["search_index"],
+    });
     expect(repairProvider.requests[1].toolChoice).toEqual({
       type: "specific",
       name: "search_index",
@@ -557,48 +608,46 @@ describe("ThinkingResearchRunner", () => {
     }
   });
 
-  it("treats consecutive fetch_web_page reads as progress, not a loop", async () => {
-    const search = tool(
-      "search_index",
-      vi.fn().mockResolvedValue({ ok: true, value: { results: [{ evidenceId: "e1" }] } }),
-    );
-    const fetch = tool(
-      "fetch_web_page",
-      vi.fn().mockResolvedValue({ ok: true, value: { evidenceId: "e1", content: "page text" } }),
-    );
-    const provider = new ScriptedProvider([
-      [
-        {
-          content: "",
-          isComplete: true,
-          toolCalls: [{ id: "1", name: "search_index", arguments: { query: "a" } }],
-        },
-      ],
-      [
-        {
-          content: "",
-          isComplete: true,
-          toolCalls: [{ id: "2", name: "fetch_web_page", arguments: { resultId: "x" } }],
-        },
-      ],
-      [
-        {
-          content: "",
-          isComplete: true,
-          toolCalls: [{ id: "3", name: "fetch_web_page", arguments: { resultId: "y" } }],
-        },
-      ],
-      [{ content: "final", isComplete: true }],
-    ]);
+  it("leaves the last round available for tool calls when no answer round is reserved", async () => {
+    const { options, fetch, requests } = progressingPageReads();
+
+    const result = await new ThinkingResearchRunner(options).run();
+
+    expect(result).toMatchObject({ ok: false, reason: "model-round-limit-exceeded", rounds: 3 });
+    expect(requests[2].toolChoice).toEqual({ type: "auto" });
+    expect(fetch.execute).toHaveBeenCalledTimes(3);
+  });
+
+  it("reserves the last continuation round for an answer and delivers a synthesis nudge", async () => {
+    const { options, fetch, requests, continuation } = progressingPageReads();
+
     const result = await new ThinkingResearchRunner({
-      modelRound: new ChatCompletionsRoundAdapter(provider),
-      model: "m",
-      messages: [],
-      tools: new ToolManager([search.handler, fetch.handler]),
-      policy: policy(["search_index"]),
+      ...options,
+      finalAnswerRound: true,
+      roundHooks: {
+        beforeModelRound: async () => (requests.length === 2 ? "child results" : null),
+        afterRoundAccepted: () => {},
+        beforeFinalize: async () => "ready",
+      },
     }).run();
-    expect(result).toMatchObject({ ok: true, answerText: "final" });
+
+    expect(result).toMatchObject({
+      ok: true,
+      answerText: "final",
+      rounds: 3,
+      finalRoundForced: true,
+    });
     expect(fetch.execute).toHaveBeenCalledTimes(2);
+    expect(requests[2]).toMatchObject({
+      toolChoice: { type: "none" },
+      toolOutputs: [{ callId: "2" }],
+      messages: options.messages,
+      continuationMessages: [
+        { role: "user", content: "child results" },
+        { role: "user", content: expect.stringMatching(/stop calling tools/i) },
+      ],
+    });
+    expect(requests[2].continuation).toBe(continuation);
   });
 
   it("runs at most 3 run_subagent calls concurrently within one round", async () => {
