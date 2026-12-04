@@ -36,7 +36,7 @@ describe("host PDF runtime", () => {
     });
 
     for await (const page of new PdfJsTextParser().parsePages(new ArrayBuffer(0))) {
-      expect(page).toEqual({ pageNumber: 1, text: "Page text" });
+      expect(page).toEqual({ pageNumber: 1, text: "Page text", hasMore: true });
       break;
     }
 

@@ -9,13 +9,13 @@ vi.mock("@shared", async (importOriginal) => {
 const data = new TextEncoder().encode("%PDF-");
 
 describe("readPdfPage", () => {
-  it("keeps page markers and bounds the result by page count and character count", async () => {
+  it("keeps page markers and stops at the page or character limit", async () => {
     const input = new TextEncoder().encode("junk%PDF-tail").subarray(4, 9);
-    const parser = (pageCount: number): PdfPageTextParser => ({
+    const parser = (pageCount: number, text = "Text"): PdfPageTextParser => ({
       async *parsePages(buffer) {
         expect(new Uint8Array(buffer)).toEqual(input);
         for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
-          yield { pageNumber, text: `Text ${pageNumber}` };
+          yield { pageNumber, text: `${text} ${pageNumber}`, hasMore: pageNumber < pageCount };
         }
       },
     });
@@ -59,6 +59,27 @@ describe("readPdfPage", () => {
       content: onePage.slice(0, -1),
       truncated: true,
     });
+    await expect(
+      readPdfPage(input, parser(1, "A😀"), "[page 1]\nA!".length),
+    ).resolves.toMatchObject({
+      ok: true,
+      content: "[page 1]\nA",
+      truncated: true,
+    });
+
+    const unknownTail: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "Text 1" };
+        throw new Error("Reading another page failed");
+      },
+    };
+    for (const room of [onePage.length, onePage.length + 3]) {
+      await expect(readPdfPage(input, unknownTail, room)).resolves.toMatchObject({
+        ok: true,
+        content: onePage,
+        truncated: true,
+      });
+    }
   });
 
   it("distinguishes a missing text layer from a failed parse", async () => {

@@ -260,29 +260,33 @@ async function readResponseStream(
   const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      if (!allowTruncation) {
-        return {
-          ok: false,
-          result: pageFailure(
-            "web-fetch-response-too-large",
-            "Page response exceeded the size limit.",
-            false,
-            { maxBytes },
-          ),
-        };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => undefined);
+        if (!allowTruncation) {
+          return {
+            ok: false,
+            result: pageFailure(
+              "web-fetch-response-too-large",
+              "Page response exceeded the size limit.",
+              false,
+              { maxBytes },
+            ),
+          };
+        }
+        chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
+        total = maxBytes;
+        truncated = true;
+        break;
       }
-      chunks.push(value.subarray(0, value.byteLength - (total - maxBytes)));
-      total = maxBytes;
-      truncated = true;
-      break;
+      chunks.push(value);
     }
-    chunks.push(value);
+  } finally {
+    reader.releaseLock();
   }
 
   const bytes = new Uint8Array(total);

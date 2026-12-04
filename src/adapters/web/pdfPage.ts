@@ -61,29 +61,34 @@ async function collectPdfText(
   try {
     for await (const page of parser.parsePages(new Uint8Array(bytes).buffer, signal)) {
       if (signal.aborted) return pageFetchAbortFailure(false);
-      if (pagesRead === MAX_PDF_PAGES) {
-        truncated = true;
-        break;
-      }
       pagesRead += 1;
 
       const text = page.text.trim();
-      if (!text) continue;
-      const marker = `${content ? "\n\n" : ""}[page ${page.pageNumber}]\n`;
-      const textRoom = maxContentChars - content.length - marker.length;
-      if (textRoom <= 0) {
-        if (!content) {
+      if (text) {
+        const marker = pageMarker(page.pageNumber, content.length > 0);
+        const textRoom = maxContentChars - content.length - marker.length;
+        const excerpt = pdfTextPrefix(text, textRoom);
+        if (!content && !excerpt) {
           return fetchFailure(
             "web-fetch-empty-content",
             "The PDF text could not fit within the size limit.",
             false,
           );
         }
-        truncated = true;
-        break;
+        if (excerpt) content += marker + excerpt;
+        if (excerpt.length < text.length) {
+          truncated = true;
+          break;
+        }
       }
-      content += marker + text.slice(0, textRoom);
-      if (text.length > textRoom) {
+
+      if (page.hasMore === false) break;
+      const nextPageNumber = page.hasMore ? page.pageNumber + 1 : 1;
+      const nextMarker = pageMarker(nextPageNumber, true);
+      if (
+        pagesRead === MAX_PDF_PAGES ||
+        (content && maxContentChars - content.length <= nextMarker.length)
+      ) {
         truncated = true;
         break;
       }
@@ -95,4 +100,14 @@ async function collectPdfText(
   return content
     ? { ok: true, content, truncated }
     : fetchFailure("web-fetch-empty-content", "The PDF has no text layer.", false);
+}
+
+function pageMarker(pageNumber: number, followsText: boolean): string {
+  return `${followsText ? "\n\n" : ""}[page ${pageNumber}]\n`;
+}
+
+function pdfTextPrefix(text: string, maxChars: number): string {
+  if (maxChars <= 0) return "";
+  const lastCodePoint = text.codePointAt(maxChars - 1) ?? 0;
+  return text.slice(0, lastCodePoint > 0xffff ? maxChars - 1 : maxChars);
 }

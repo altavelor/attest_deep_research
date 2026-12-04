@@ -25,6 +25,7 @@ import {
 export interface PdfPageText {
   pageNumber: number;
   text: string;
+  hasMore?: boolean;
 }
 
 export interface PdfPageTextParser {
@@ -197,7 +198,11 @@ export class PdfJsTextParser implements PdfPageTextParser {
           aborted,
         ]);
         signal?.throwIfAborted();
-        yield { pageNumber, text: formatPdfTextItems(items) };
+        yield {
+          pageNumber,
+          text: formatPdfTextItems(items),
+          hasMore: pageNumber < document.numPages,
+        };
       }
     } finally {
       signal?.removeEventListener("abort", abort);

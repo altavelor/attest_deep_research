@@ -213,6 +213,41 @@ describe("PDF page fetches", () => {
     expect(parsePages).not.toHaveBeenCalled();
   });
 
+  it("returns the size failure and releases the reader when overflow cancellation rejects or stalls", async () => {
+    for (const cancel of [
+      vi.fn(async () => {
+        throw new Error("Body cancellation failed");
+      }),
+      vi.fn(() => new Promise<void>(() => {})),
+    ]) {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes("%PDF-oversized"));
+        },
+        cancel,
+      });
+      const fetch = vi.fn(
+        async () => new Response(body, { headers: { "content-type": "application/pdf" } }),
+      );
+      const parsePages = vi.fn<PdfPageTextParser["parsePages"]>();
+      const provider = new DuckDuckGoSearchProvider({ fetch, pdfParser: { parsePages } });
+
+      await expect(
+        provider.fetchPage("https://example.com/report.pdf", { maxResponseBytes: 5 }),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: "web-fetch-response-too-large",
+          message: "Page response exceeded the size limit.",
+          retryable: false,
+        },
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(body.locked).toBe(false);
+      expect(parsePages).not.toHaveBeenCalled();
+    }
+  });
+
   it("requires a configured parser, an accepted MIME type, and a PDF signature", async () => {
     const accepted = "%PDF-";
     const refused = "x%PDF-";
