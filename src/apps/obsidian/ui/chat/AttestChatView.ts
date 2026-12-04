@@ -15,6 +15,7 @@ import {
 import {
   planModeOf,
   type ResearchPlanMode,
+  type ResearchPreset,
   type ResearchReport,
   type ResearchTurnInput,
 } from "@core/research/deepResearch";
@@ -252,6 +253,8 @@ export class AttestChatView extends ItemView {
           .map((file) => file.path)
           .sort(),
       getResearchMode: () => this.currentResearchMode,
+      getResearch: () => this.session.deepResearch,
+      onUpdateResearchDepth: (preset) => void this.updateResearchDepth(preset),
       getAttachedContextPaths: () => this.attachedContextPaths,
       getActiveFilePath: () => this.app.workspace.getActiveFile()?.path,
       shouldIncludeActiveFileContext: () => this.services.shouldIncludeActiveFileContext(),
@@ -782,6 +785,7 @@ export class AttestChatView extends ItemView {
   }
 
   private transcriptOptions(): ChatTranscriptOptions {
+    this.composer.syncResearchDepth();
     const { sessionId, deepResearch } = this.session;
     this.clearIdleResearchTurnMarks(sessionId);
     const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
@@ -1221,6 +1225,11 @@ export class AttestChatView extends ItemView {
 
   private async updateSearchMode(searchMode: ResearchSearchMode): Promise<void> {
     this.currentChatSettings = { ...this.currentChatSettings, searchMode };
+    await this.saveCurrentChat();
+  }
+
+  private async updateResearchDepth(researchDepth: ResearchPreset): Promise<void> {
+    this.currentChatSettings = { ...this.currentChatSettings, researchDepth };
     await this.saveCurrentChat();
   }
 

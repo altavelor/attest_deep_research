@@ -26,13 +26,19 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
-import { pendingResearch, researchBranch, researchPlan } from "../../support/deepResearch";
+import {
+  pausedResearch,
+  pendingResearch,
+  researchBranch,
+  researchPlan,
+} from "../../support/deepResearch";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
 import {
   applyDecision,
   deepResearchRejected,
   MAX_RESEARCH_TEXT_CHARS,
   nextResearchSection,
+  presetLimits,
   withPlanForReview,
   type ResearchState,
 } from "@core/research/deepResearch";
@@ -982,6 +988,7 @@ describe("chat view plan regeneration", () => {
     expect(document.activeElement).toBe(plan.field());
     expect(plan.field().maxLength).toBe(MAX_RESEARCH_TEXT_CHARS);
     plan.setDraft("   ");
+    plan.modal().querySelector<HTMLInputElement>('input[value="conservative"]')!.click();
     const field = plan.field();
     const confirm = (ctrlKey: boolean, isComposing = false) =>
       field.dispatchEvent(
@@ -1000,7 +1007,7 @@ describe("chat view plan regeneration", () => {
       question: "Regenerate the research plan",
       research: {
         type: "decision",
-        decision: { payload: { action: "regenerate", instruction: null } },
+        decision: { payload: { action: "regenerate", instruction: null, preset: "conservative" } },
       },
     });
     runs.end(0);
@@ -1063,10 +1070,14 @@ describe("chat view plan regeneration", () => {
     plan.regenerate().click();
     const draft = "Separate the costs by region";
     plan.setDraft(draft);
+    plan.modal().querySelector<HTMLInputElement>('input[value="conservative"]')!.click();
     plan.button(plan.modal(), "Cancel").click();
     expect(plan.modal()).toBeNull();
     plan.regenerate().click();
     expect(plan.field().value).toBe(draft);
+    expect(plan.modal().querySelector<HTMLInputElement>('input[value="thorough"]')?.checked).toBe(
+      true,
+    );
     plan.field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(plan.modal()).toBeNull();
     const selectBranch = () =>
@@ -1267,7 +1278,7 @@ describe("chat view plan regeneration", () => {
             researchId: plan.pending.researchId,
             decisionId: "decision-1",
             expectedRevision: plan.pending.revision,
-            payload: { action: "regenerate", instruction: "Focus on costs" },
+            payload: { action: "regenerate", instruction: "Focus on costs", preset: "thorough" },
           },
         },
       }),
@@ -1529,5 +1540,55 @@ describe("chat view without a configured chat model", () => {
 
     expect(view.contentEl.querySelector(".attest-chat__setup")).toBeNull();
     await leaf.detach();
+  });
+});
+
+describe("research depth in the replacement window", () => {
+  it("opens a stale-plan window and preselects the nearest affordable depth", async () => {
+    const runs = gatedResearch();
+    const ui = await openPendingPlan({ createResearchService: runs.service });
+    const paused = pausedResearch(true);
+    const active: ResearchState = {
+      ...paused,
+      plan: { ...paused.plan!, preset: "conservative", limits: presetLimits("conservative") },
+      budget: { ...paused.budget!, activeMs: presetLimits("conservative").activeExecutionMs + 1 },
+    };
+    ui.replaceState(active);
+    ui.view.redisplay();
+    ui.button(ui.view.contentEl, "Replan").click();
+    expect(runs.requests).toHaveLength(0);
+    const radio = (value: string) =>
+      ui.modal().querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
+    expect(radio("conservative").disabled).toBe(true);
+    expect(radio("balanced").checked).toBe(true);
+    expect(ui.modal().textContent).toContain("Collected results are dropped");
+    expect(ui.modal().textContent).toContain("Economy is unavailable");
+    radio("thorough").click();
+    ui.setDraft("Focus on costs.");
+    ui.confirm().click();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    expect(runs.requests[0]?.research).toMatchObject({
+      type: "decision",
+      decision: {
+        payload: { action: "replan", instruction: "Focus on costs.", preset: "thorough" },
+      },
+    });
+    runs.end(0);
+    await ui.leaf.detach();
+  });
+
+  it("disables confirmation when every depth is outside the spent budget", async () => {
+    const ui = await openPendingPlan();
+    const paused = pausedResearch(true);
+    ui.replaceState({
+      ...paused,
+      budget: { ...paused.budget!, closed: { reason: "time", dimension: null } },
+    });
+    ui.view.redisplay();
+    ui.button(ui.view.contentEl, "Replan").click();
+    expect(ui.modal().querySelectorAll("input:disabled")).toHaveLength(3);
+    expect(ui.modal().textContent).toContain("Continue it or cancel it.");
+    expect(ui.confirm().disabled).toBe(true);
+    await ui.leaf.detach();
   });
 });

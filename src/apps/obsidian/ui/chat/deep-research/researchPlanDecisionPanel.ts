@@ -115,13 +115,14 @@ export function renderPlanDecisionPanel(
         context.onRegeneratePlan?.({
           researchId: state.researchId,
           planRevision,
-          send: (instruction) =>
+          kind: "plan",
+          send: (instruction, preset) =>
             send("regenerate", {
               label: t("chat.deepResearch.action.regenerate"),
               turnLabel: instruction
                 ? t("chat.deepResearch.turn.regenerateWith", { instruction })
                 : t("chat.deepResearch.turn.regenerate"),
-              input: decide({ action: "regenerate", instruction }),
+              input: decide({ action: "regenerate", instruction, preset }),
             }),
         });
       });

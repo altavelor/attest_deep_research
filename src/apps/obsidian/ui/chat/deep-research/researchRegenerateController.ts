@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
-import type { ResearchState } from "@core/research/deepResearch";
+import { presetFitsBudget, type ResearchState } from "@core/research/deepResearch";
 import type { RegeneratePlanRequest } from "./researchCardContext";
 import { turnKey } from "./researchCardActions";
 import { RegeneratePlanModal } from "./RegeneratePlanModal";
@@ -28,11 +28,12 @@ export class ResearchRegenerateController {
   constructor(private readonly options: RegenerateControllerOptions) {}
 
   open(sessionId: string, request: RegeneratePlanRequest, rendered: ResearchState | null): void {
-    const { researchId, planRevision } = request;
+    const { researchId, planRevision, kind } = request;
     if (
       this.modal ||
-      !rendered ||
-      rendered.pending?.kind !== "plan" ||
+      rendered?.researchId !== researchId ||
+      rendered.plan?.revision !== planRevision ||
+      rendered.pending?.kind !== kind ||
       this.options.isRunning(sessionId) ||
       this.options.hasSentTurn(sessionId, turnKey(rendered))
     ) {
@@ -47,6 +48,9 @@ export class ResearchRegenerateController {
       t: this.options.t,
       direction: this.options.getDirection(),
       draft: draft?.revision === planRevision ? draft.text : "",
+      preset: rendered.plan.preset,
+      budget: rendered.budget,
+      replan: kind === "stale-plan",
       onDraft: (text) => {
         const active = this.options.getActiveResearch(sessionId);
         if (active?.researchId === researchId && (active.plan?.revision ?? 0) > planRevision) {
@@ -54,21 +58,22 @@ export class ResearchRegenerateController {
         }
         drafts.set(researchId, { revision: planRevision, text });
       },
-      onConfirm: (instruction) => {
+      onConfirm: (instruction, preset) => {
         const active = this.options.getActiveResearch(sessionId);
         if (
           active?.researchId !== researchId ||
-          active.phase !== "awaiting-approval" ||
+          active.phase !== rendered.phase ||
           active.plan?.revision !== planRevision ||
-          active.pending?.kind !== "plan" ||
+          active.pending?.kind !== kind ||
           active.pending.decisionId !== decisionId ||
           active.revision !== expectedRevision ||
+          !presetFitsBudget(active.budget, preset) ||
           this.options.isRunning(sessionId) ||
           this.options.hasSentTurn(sessionId, turnKey(active))
         ) {
           return false;
         }
-        request.send(instruction);
+        request.send(instruction, preset);
         return true;
       },
       onClose: () => {

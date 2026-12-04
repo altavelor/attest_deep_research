@@ -7,6 +7,10 @@ import { Menu } from "obsidian";
 import { createTranslator } from "@adapters/i18n";
 import { ChatComposerController } from "@apps/obsidian/ui/chat/ChatComposerController";
 import type { ChatComposerControllerOptions } from "@apps/obsidian/ui/chat/ChatComposerController";
+import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
+import type { ResearchMode } from "@core/research";
+import { nextResearchSection } from "@core/research/deepResearch";
+import { pendingResearch, researchPlan } from "../../support/deepResearch";
 import type { ContextWindowUsage } from "@apps/obsidian/ui/chat/contextWindowUsage";
 import { createContainer, resetDom } from "../../support/domHarness";
 
@@ -52,6 +56,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     },
     getContextFilePaths: () => ["Notes/One.md"],
     getResearchMode: () => "instant",
+    getResearch: () => undefined,
     getAttachedContextPaths: () => state.attachedContextPaths,
     getActiveFilePath: () => undefined,
     shouldIncludeActiveFileContext: () => false,
@@ -68,6 +73,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     onUpdateContextMode: () => {},
     onUpdateSearchMode: () => {},
     onUpdateResearchMode: () => {},
+    onUpdateResearchDepth: () => {},
     getActiveSubAgentCount: () => 0,
     hasSubAgentRuns: () => false,
     onOpenSubAgents: () => {},
@@ -382,5 +388,80 @@ describe("chat composer input events", () => {
     expect(classesWhenPlaced).toHaveLength(2);
     expect(classesWhenPlaced[0]).toContain("attest-chat__menu");
     expect(classesWhenPlaced[1]).toContain("attest-chat__research-menu");
+  });
+});
+
+describe("research depth in the composer", () => {
+  const depth = () =>
+    container.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-depth");
+  const mode = () =>
+    container.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-mode")!;
+  const menuItem = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>(".menu-item")].find((item) =>
+      item.textContent?.startsWith(name),
+    )!;
+
+  it("shows depth only in Deep Research and restores a chosen depth after redisplay", () => {
+    let researchMode: ResearchMode = "instant";
+    let settings: SavedChatSettings = { chatModelProfileId: "model-a", searchMode: "indexOnly" };
+    const composer = createComposer({
+      getSettings: () => settings,
+      getResearchMode: () => researchMode,
+      onUpdateResearchMode: (value) => {
+        researchMode = value;
+      },
+      onUpdateResearchDepth: (value) => {
+        settings = { ...settings, researchDepth: value };
+      },
+    });
+    expect(depth()).toBeNull();
+    mode().click();
+    menuItem("Thinking").click();
+    expect(depth()).toBeNull();
+    mode().click();
+    menuItem("Deep Research").click();
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: balanced");
+    depth()?.click();
+    expect(menuItem("Balanced").getAttribute("aria-checked")).toBe("true");
+    expect(menuItem("Economy").textContent).toContain("no hypothesis check");
+    menuItem("Thorough").click();
+    composer.redisplay();
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: thorough");
+  });
+
+  it("locks to the research binding before planning and the plan depth after planning", () => {
+    const pending = pendingResearch(researchPlan(undefined, "thorough"));
+    let research: SavedChatDeepResearch | undefined = {
+      status: "ready",
+      section: nextResearchSection(null, {
+        ...pending,
+        phase: "planning",
+        pending: null,
+        plan: null,
+      }),
+    };
+    const composer = createComposer({
+      getResearchMode: () => "deep-research",
+      getSettings: () => ({
+        chatModelProfileId: "model-a",
+        searchMode: "indexOnly",
+        researchDepth: "balanced",
+        researchDepthBinding: { researchId: pending.researchId, preset: "conservative" },
+      }),
+      getResearch: () => research,
+    });
+    expect(depth()?.disabled).toBe(true);
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: economy");
+    expect(depth()?.title).toBe("This research keeps its depth. Change it with Regenerate.");
+    research = { status: "ready", section: nextResearchSection(null, pending) };
+    composer.controller.syncResearchDepth();
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: thorough");
+    expect(depth()?.disabled).toBe(true);
+    research = undefined;
+    composer.controller.setFormRunning(true);
+    expect(depth()?.disabled).toBe(true);
+    composer.controller.setFormRunning(false);
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: balanced");
+    expect(depth()?.disabled).toBe(false);
   });
 });

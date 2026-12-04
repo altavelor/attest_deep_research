@@ -14,6 +14,7 @@
 }
 
 .attest-chat__composer-panel {
+  container: attest-chat-composer / inline-size;
   position: relative;
   display: flex;
   min-height: 7rem;
@@ -401,4 +402,23 @@
 
 .attest-chat__submit:disabled {
   opacity: 0.45;
+}
+
+.attest-chat__dropdown--research-depth .attest-chat__dropdown-value--short {
+  display: none;
+}
+
+@container attest-chat-composer (width < 28rem) {
+  .attest-chat__dropdown--research-depth .attest-chat__dropdown-value {
+    display: none;
+  }
+
+  .attest-chat__dropdown--research-depth .attest-chat__dropdown-value--short {
+    display: inline;
+  }
+}
+
+body.is-mobile .attest-chat__dropdown-wrap > .attest-chat__dropdown--research-depth {
+  min-inline-size: 44px;
+  min-block-size: 44px;
 }

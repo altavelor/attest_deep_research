@@ -4,7 +4,31 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.composer.researchMode.deepResearch": "بحث معمّق",
   "chat.deepResearch.card.title": "خطة البحث",
   "chat.deepResearch.card.optional": "اختياري",
-  "chat.deepResearch.stage.meta": "البنود: {items} · المراحل: {stages} · المراجعة {revision}",
+  "chat.deepResearch.stage.meta":
+    "البنود: {items} · المراحل: {stages} · {depth} · المراجعة {revision}",
+  "chat.deepResearch.depth.label": "العمق",
+  "chat.deepResearch.depth.chip": "العمق: {value}",
+  "chat.deepResearch.depth.name.conservative": "اقتصادي",
+  "chat.deepResearch.depth.name.balanced": "متوازن",
+  "chat.deepResearch.depth.name.thorough": "معمّق",
+  "chat.deepResearch.depth.value.conservative": "اقتصادي",
+  "chat.deepResearch.depth.value.balanced": "متوازن",
+  "chat.deepResearch.depth.value.thorough": "معمّق",
+  "chat.deepResearch.depth.short.conservative": "اقتصادي",
+  "chat.deepResearch.depth.short.balanced": "متوازن",
+  "chat.deepResearch.depth.short.thorough": "معمّق",
+  "chat.deepResearch.depth.description":
+    "حتى {branches} بندًا · عمليات البحث: {searches} · {minutes} دقيقة · دورات الفرضيات: {cycles} · مراجعات الخطة: {reviews}",
+  "chat.deepResearch.depth.descriptionNoHypotheses":
+    "حتى {branches} بندًا · عمليات البحث: {searches} · {minutes} دقيقة · بلا فحص للفرضيات · مراجعات الخطة: {reviews}",
+  "chat.deepResearch.depth.locked": "يحتفظ هذا البحث بعمقه. يمكنك تغييره باستخدام «إعادة إنشاء».",
+  "chat.deepResearch.depth.unavailable":
+    "مستوى «{name}» غير متاح: تجاوز البحث بالفعل ما يسمح به هذا المستوى.",
+  "chat.deepResearch.depth.noneFits":
+    "لا يوجد مستوى عمق يتسع لما استهلكه البحث. تابع البحث أو ألغِه.",
+  "chat.deepResearch.depth.replanText":
+    "تحل الخطة الجديدة محل الحالية. تُحذف النتائج المجمّعة وتظل الميزانية المستهلكة محسوبة.",
+  "chat.deepResearch.depth.meta": "العمق: {value}",
   "chat.deepResearch.stage.title": "المرحلة {number}",
   "chat.deepResearch.stage.parallel": "يمكن تنفيذها بالتوازي",
   "chat.deepResearch.stage.after": "تبدأ بعد البنود {numbers}",

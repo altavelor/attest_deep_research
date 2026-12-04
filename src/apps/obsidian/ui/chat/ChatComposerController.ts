@@ -1,8 +1,9 @@
 import { setIcon } from "obsidian";
 
 import type { ResearchSearchMode } from "@application/use-cases/research";
-import type { SavedChatSettings } from "@core/chat/savedChat";
+import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
 import type { ContextMode } from "@core/diagnostics";
+import type { ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
 import type { Translate } from "@adapters/i18n";
 import { isSupportedContextDocumentPath } from "@shared";
@@ -13,6 +14,7 @@ import {
   renderAttachedContext,
   renderChatComposer,
 } from "./ChatComposer";
+import { composerDepth } from "./chatResearchDepthDropdown";
 import { contextWindowStatus } from "./chatViewStatus";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 
@@ -22,6 +24,8 @@ export interface ChatComposerControllerOptions {
   getAvailableIndexes: () => IndexProfileSelectOption[];
   getContextFilePaths: () => string[];
   getResearchMode: () => ResearchMode;
+  getResearch: () => SavedChatDeepResearch | undefined;
+  onUpdateResearchDepth: (preset: ResearchPreset) => void;
   getAttachedContextPaths: () => string[];
   getActiveFilePath: () => string | undefined;
   shouldIncludeActiveFileContext: () => boolean;
@@ -60,6 +64,8 @@ export class ChatComposerController {
       availableIndexes: this.options.getAvailableIndexes(),
       contextFilePaths: this.options.getContextFilePaths(),
       researchMode: this.options.getResearchMode(),
+      getResearchDepth: () => composerDepth(this.options.getSettings(), this.options.getResearch()),
+      onUpdateResearchDepth: this.options.onUpdateResearchDepth,
       t: this.options.t,
       onSubmit: this.options.onSubmit,
       onStop: this.options.onStop,
@@ -166,6 +172,11 @@ export class ChatComposerController {
 
   setIndexProfileId(indexProfileId: string): void {
     this.refs?.controls.setIndexProfileId(indexProfileId);
+  }
+
+  /** Updates the displayed depth after an active research changes. */
+  syncResearchDepth(): void {
+    this.refs?.controls.syncResearchDepth();
   }
 
   setProgressStatus(message: string | null): void {

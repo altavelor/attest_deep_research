@@ -20,6 +20,8 @@ function renderComposer(): HTMLTextAreaElement {
     availableIndexes: [{ id: "index-1", name: "Default index" }],
     contextFilePaths: [],
     researchMode: "instant",
+    getResearchDepth: () => ({ preset: "balanced", locked: false }),
+    onUpdateResearchDepth: () => {},
     t,
     onSubmit: () => {},
     onStop: () => {},

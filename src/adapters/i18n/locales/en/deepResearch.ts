@@ -2,7 +2,31 @@ export const deepResearch = {
   "chat.composer.researchMode.deepResearch": "Deep Research",
   "chat.deepResearch.card.title": "Research plan",
   "chat.deepResearch.card.optional": "Optional",
-  "chat.deepResearch.stage.meta": "Items: {items} · stages: {stages} · revision {revision}",
+  "chat.deepResearch.stage.meta":
+    "Items: {items} · stages: {stages} · {depth} · revision {revision}",
+  "chat.deepResearch.depth.label": "Depth",
+  "chat.deepResearch.depth.chip": "Depth: {value}",
+  "chat.deepResearch.depth.name.conservative": "Economy",
+  "chat.deepResearch.depth.name.balanced": "Balanced",
+  "chat.deepResearch.depth.name.thorough": "Thorough",
+  "chat.deepResearch.depth.value.conservative": "economy",
+  "chat.deepResearch.depth.value.balanced": "balanced",
+  "chat.deepResearch.depth.value.thorough": "thorough",
+  "chat.deepResearch.depth.short.conservative": "Econ.",
+  "chat.deepResearch.depth.short.balanced": "Bal.",
+  "chat.deepResearch.depth.short.thorough": "Thor.",
+  "chat.deepResearch.depth.description":
+    "Up to {branches} items · {searches} searches · {minutes} min · hypothesis cycles: {cycles} · plan reviews: {reviews}",
+  "chat.deepResearch.depth.descriptionNoHypotheses":
+    "Up to {branches} items · {searches} searches · {minutes} min · no hypothesis check · plan reviews: {reviews}",
+  "chat.deepResearch.depth.locked": "This research keeps its depth. Change it with Regenerate.",
+  "chat.deepResearch.depth.unavailable":
+    "{name} is unavailable: the research has already spent more than it allows.",
+  "chat.deepResearch.depth.noneFits":
+    "No depth fits what the research has spent. Continue it or cancel it.",
+  "chat.deepResearch.depth.replanText":
+    "The new plan replaces this one. Collected results are dropped; the spent budget still counts.",
+  "chat.deepResearch.depth.meta": "depth: {value}",
   "chat.deepResearch.stage.title": "Stage {number}",
   "chat.deepResearch.stage.parallel": "can run in parallel",
   "chat.deepResearch.stage.after": "starts after items {numbers}",

@@ -174,6 +174,7 @@ describe("finished research plan in the report card", () => {
     const disclosure = button(host, "Research plan")!;
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(disclosure.textContent).toContain("6 items");
+    expect(disclosure.textContent).toContain("depth: balanced");
     expect(disclosure.textContent).toContain("1 added by review");
     disclosure.click();
     expect(host.textContent).toContain("view only");

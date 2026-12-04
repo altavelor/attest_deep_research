@@ -1910,7 +1910,7 @@ describe("deep research plan card", () => {
       },
     );
     expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
-      "Items: 2 · stages: 1 · revision 1",
+      "Items: 2 · stages: 1 · depth: thorough · revision 1",
     );
     expect(host.querySelector("textarea")).toBeNull();
     [...host.querySelectorAll("button")]
@@ -1920,11 +1920,12 @@ describe("deep research plan card", () => {
     expect(onRegeneratePlan).toHaveBeenCalledExactlyOnceWith({
       researchId: state.researchId,
       planRevision: state.plan!.revision,
+      kind: "plan",
       send: expect.any(Function),
     });
     const { send } = onRegeneratePlan.mock.calls[0]![0];
-    send("Focus on costs");
-    send("Different instruction");
+    send("Focus on costs", "conservative");
+    send("Different instruction", "balanced");
     expect(onTurn).toHaveBeenCalledExactlyOnceWith(
       {
         type: "decision",
@@ -1932,7 +1933,7 @@ describe("deep research plan card", () => {
           researchId: state.researchId,
           decisionId: "decision-1",
           expectedRevision: state.revision,
-          payload: { action: "regenerate", instruction: "Focus on costs" },
+          payload: { action: "regenerate", instruction: "Focus on costs", preset: "conservative" },
         },
       },
       "Regenerate the research plan: Focus on costs",

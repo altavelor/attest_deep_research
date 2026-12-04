@@ -4,6 +4,7 @@ import type { PlanViewState } from "./researchPlanViewState";
 import type {
   ResearchActivity,
   ResearchPlanMode,
+  ResearchPreset,
   ResearchSectionView,
   ResearchTurnInput,
 } from "@core/research/deepResearch";
@@ -12,7 +13,8 @@ import type { ResearchPlanEditRequest, ResearchPlanEditResult } from "@applicati
 export interface RegeneratePlanRequest {
   researchId: string;
   planRevision: number;
-  send(instruction: string | null): void;
+  kind: "plan" | "stale-plan";
+  send(instruction: string | null, preset: ResearchPreset): void;
 }
 
 export type SentPlanDecision = "approve" | "regenerate" | "cancel";

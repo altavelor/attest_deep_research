@@ -4,7 +4,32 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.composer.researchMode.deepResearch": "Recherche approfondie",
   "chat.deepResearch.card.title": "Plan de recherche",
   "chat.deepResearch.card.optional": "Facultatif",
-  "chat.deepResearch.stage.meta": "Éléments : {items} · étapes : {stages} · révision {revision}",
+  "chat.deepResearch.stage.meta":
+    "Éléments : {items} · étapes : {stages} · {depth} · révision {revision}",
+  "chat.deepResearch.depth.label": "Profondeur",
+  "chat.deepResearch.depth.chip": "Profondeur : {value}",
+  "chat.deepResearch.depth.name.conservative": "Économique",
+  "chat.deepResearch.depth.name.balanced": "Équilibrée",
+  "chat.deepResearch.depth.name.thorough": "Approfondie",
+  "chat.deepResearch.depth.value.conservative": "économique",
+  "chat.deepResearch.depth.value.balanced": "équilibrée",
+  "chat.deepResearch.depth.value.thorough": "approfondie",
+  "chat.deepResearch.depth.short.conservative": "Écon.",
+  "chat.deepResearch.depth.short.balanced": "Équil.",
+  "chat.deepResearch.depth.short.thorough": "Approf.",
+  "chat.deepResearch.depth.description":
+    "Jusqu’à {branches} éléments · {searches} recherches · {minutes} min · cycles d’hypothèses : {cycles} · révisions du plan : {reviews}",
+  "chat.deepResearch.depth.descriptionNoHypotheses":
+    "Jusqu’à {branches} éléments · {searches} recherches · {minutes} min · sans vérification des hypothèses · révisions du plan : {reviews}",
+  "chat.deepResearch.depth.locked":
+    "Cette recherche conserve sa profondeur. Modifiez-la avec « Régénérer ».",
+  "chat.deepResearch.depth.unavailable":
+    "« {name} » est indisponible : la recherche a déjà consommé plus que ce niveau ne le permet.",
+  "chat.deepResearch.depth.noneFits":
+    "Aucun niveau de profondeur ne couvre le budget consommé. Poursuivez ou annulez la recherche.",
+  "chat.deepResearch.depth.replanText":
+    "Le nouveau plan remplace le plan actuel. Les résultats recueillis sont supprimés et le budget déjà consommé reste comptabilisé.",
+  "chat.deepResearch.depth.meta": "profondeur : {value}",
   "chat.deepResearch.stage.title": "Étape {number}",
   "chat.deepResearch.stage.parallel": "peuvent s’exécuter en parallèle",
   "chat.deepResearch.stage.after": "commence après les éléments {numbers}",
