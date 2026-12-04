@@ -66,7 +66,11 @@ export interface WebPageFetchSuccess {
 export interface WebPageFetchFailure {
   ok: false;
   error: ToolError;
+  safety?: WebPageFetchSafety;
 }
+
+export type WebPageFetchSafety =
+  "unsafe-web-url" | "web-fetch-resource-restricted" | "web-fetch-cancelled";
 
 export type WebPageFetchResult = WebPageFetchSuccess | WebPageFetchFailure;
 

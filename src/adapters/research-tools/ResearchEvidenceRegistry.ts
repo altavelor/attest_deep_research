@@ -196,16 +196,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     return this.listedCapacity.reserve(resultId);
   }
 
-  upgradeWebPage(
-    resultId: string,
-    page: {
-      content: string;
-      finalUrl: string;
-      truncated: boolean;
-      callId: string;
-      version?: string;
-    },
-  ): void {
+  upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
     const handle = this.handles.get(resultId);
     if (!handle) {
       throw new Error("Unknown web result handle.");
@@ -216,6 +207,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     }
 
     this.listedCapacity?.commit(resultId);
+    handle.pageOrigin = page.origin ?? "direct";
     const source: WebSourceReference = {
       ...entry.chunk.source,
       wasContentFetched: true,

@@ -1,3 +1,4 @@
+import { isWebFetchTool, webFetchAttributionMarker } from "@core/agent";
 import {
   capRedactedText,
   MAX_PROMPT_SNAPSHOT_CHARS,
@@ -72,6 +73,10 @@ export function sanitizeSubAgentToolItem(
   const args = isPlainRecord(item.args) ? redactSubAgentJson(item.args, redact) : undefined;
   const payloadChars = (args ? JSON.stringify(args).length : 0) + (resultJson?.length ?? 0);
   const status = item.status === "complete" || item.status === "failed" ? item.status : "pending";
+  const attribution =
+    status === "complete" && isWebFetchTool(item.name)
+      ? webFetchAttributionMarker(item.resultSummary)
+      : undefined;
   const base: SubAgentWorkflowItem = {
     id: String(item.id),
     sessionId: String(item.sessionId),
@@ -87,6 +92,7 @@ export function sanitizeSubAgentToolItem(
       ? { resultSummary: shortText(item.resultSummary, redact, MAX_SUMMARY_CHARS) }
       : {}),
     ...(status === "failed" ? { badge: { text: failureCode(resultJson) } } : {}),
+    ...(attribution ? { badge: { text: shortText(attribution, redact, MAX_LABEL_CHARS) } } : {}),
     payloadState: "captured",
   };
   if (payloadChars === 0) return { item: base, payloadChars: 0 };

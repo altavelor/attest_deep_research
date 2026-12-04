@@ -4,6 +4,9 @@ import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResea
 import { SearchProvider } from "@application/ports";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
+import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
+import { FetchFallbackChain } from "@application/web";
+import { pageFingerprint } from "@core/web";
 import { deferred } from "../support/subAgentSessions";
 
 describe("WebFetchResearchTool", () => {
@@ -326,6 +329,10 @@ describe("WebFetchResearchTool", () => {
       },
     });
     if (execution.ok) expect(execution.value.pages[2]).not.toHaveProperty("content");
+    expect(execution.diagnostic).toEqual({
+      origin: "search-provider",
+      directFetchErrors: ["web-fetch-http", "web-fetch-failed"],
+    });
     expect(fetchPage).toHaveBeenCalledTimes(3);
     expect(pageCache.get(large.evidenceId)?.text).toBe(largeText);
     expect(evidence.snapshot().evidence[0]).toMatchObject({
@@ -390,6 +397,183 @@ describe("WebFetchResearchTool", () => {
     });
     expect(pageCache.list()).toHaveLength(0);
     expect(evidence.snapshot().evidence.every((chunk) => chunk.text === "s")).toBe(true);
+  });
+
+  it("preserves the first failure when a nested fetch attempt returns a safety failure", async () => {
+    const firstFailure = {
+      ok: false as const,
+      error: { code: "web-fetch-http", message: "Page fetch returned HTTP 403.", retryable: false },
+    };
+    const nested = new FetchFallbackChain({
+      primary: { search: vi.fn(), fetchPage: vi.fn().mockResolvedValue(firstFailure) },
+      fallbacks: [
+        {
+          id: "nested-redirect",
+          fetchPage: vi.fn().mockResolvedValue({
+            ok: false,
+            error: {
+              code: "web-fetch-redirect",
+              message: "Redirect target is not allowed.",
+              retryable: false,
+              details: { reason: "non-public-address" },
+            },
+          }),
+        },
+      ],
+    });
+    const provider = new FetchFallbackChain({
+      primary: { search: vi.fn(), fetchPage: vi.fn().mockResolvedValue(firstFailure) },
+      fallbacks: [{ id: "nested", fetchPage: nested.fetchPage.bind(nested) }],
+    });
+    const evidence = new ResearchEvidenceRegistry();
+    const { resultId } = evidence.registerWebResult(
+      {
+        url: "https://example.com/article",
+        title: "A",
+        snippet: "Snippet",
+        rank: 1,
+        providerText: "p".repeat(1_000),
+      },
+      { callId: "search", query: "q" },
+    );
+
+    await expect(
+      fetchRegisteredWebPage({ provider, evidence }, resultId, "fetch"),
+    ).resolves.toMatchObject(firstFailure);
+    expect(evidence.snapshot().evidence[0]?.text).toBe("Snippet");
+  });
+
+  it("caps provider text before computing the page identity and outline", async () => {
+    const head = "# First\n".padEnd(900, "a");
+    const providerText = `${head}\n# Too late\n${"b".repeat(1_000)}`;
+    const provider = { search: vi.fn(), fetchPage: vi.fn().mockRejectedValue(new Error("Failed")) };
+    const evidence = new ResearchEvidenceRegistry();
+    const pageCache = new InMemoryPageCacheStore({
+      maxPageChars: head.length,
+      maxSessionChars: 20_000,
+      maxTotalChars: 20_000,
+    })
+      .createChat()
+      .openRun();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      { url: "https://example.com/article", title: "A", snippet: "Snippet", rank: 1, providerText },
+      { callId: "search", query: "q" },
+    );
+
+    await expect(
+      fetchRegisteredWebPage(
+        { provider, evidence, pageCache },
+        resultId,
+        "fetch",
+        undefined,
+        undefined,
+        undefined,
+        700,
+      ),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: {
+        totalChars: head.length,
+        outline: [{ offset: 0, title: "# First" }],
+        origin: "search-provider",
+      },
+    });
+    expect(pageCache.get(evidenceId)).toMatchObject({ text: head, version: pageFingerprint(head) });
+    expect(evidence.snapshot().evidence[0]?.text).toBe(head);
+
+    await expect(
+      fetchRegisteredWebPage({ provider, evidence }, resultId, "bounded", 300),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { content: head.slice(0, 300), totalChars: 300, origin: "search-provider" },
+    });
+  });
+
+  it("keeps direct evidence and cache when a concurrent section fetch subsequently fails", async () => {
+    const response = deferred<never>();
+    const fetchPage = vi
+      .fn(async (url: string) => ({
+        ok: true as const,
+        url,
+        finalUrl: url,
+        content: "Direct content",
+        contentType: "text/plain",
+        truncated: false,
+        bytes: 14,
+        redirects: [],
+      }))
+      .mockImplementationOnce(() => response.promise);
+    const provider = { search: vi.fn(), fetchPage };
+    const evidence = new ResearchEvidenceRegistry();
+    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      {
+        url: "https://example.com/article",
+        title: "A",
+        snippet: "Snippet",
+        rank: 1,
+        providerText: "p".repeat(1_000),
+      },
+      { callId: "search", query: "q" },
+    );
+    const section = new WebFetchSectionTool({ provider, evidence });
+    const pending = executeTool(section, {
+      id: "section",
+      name: "fetch_web_section",
+      arguments: { resultId, query: "article" },
+    });
+
+    await fetchRegisteredWebPage({ provider, evidence, pageCache }, resultId, "page");
+    response.reject(new Error("Failed"));
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-failed", message: "Page fetch failed." },
+    });
+    expect(evidence.snapshot().evidence[0]?.text).toBe("Direct content");
+    expect(pageCache.get(evidenceId)?.text).toBe("Direct content");
+  });
+
+  it("drops cached provider text when a direct section fetch replaces its evidence", async () => {
+    const fetchPage = vi
+      .fn(async (url: string) => ({
+        ok: true as const,
+        url,
+        finalUrl: url,
+        content: "Direct article content",
+        contentType: "text/plain",
+        truncated: false,
+        bytes: 22,
+        redirects: [],
+      }))
+      .mockRejectedValueOnce(new Error("Failed"));
+    const provider = { search: vi.fn(), fetchPage };
+    const evidence = new ResearchEvidenceRegistry();
+    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      {
+        url: "https://example.com/article",
+        title: "A",
+        snippet: "Snippet",
+        rank: 1,
+        providerText: "p".repeat(1_000),
+      },
+      { callId: "search", query: "q" },
+    );
+    const deps = { provider, evidence, pageCache };
+    await fetchRegisteredWebPage(deps, resultId, "page");
+    expect(pageCache.get(evidenceId)?.origin).toBe("search-provider");
+
+    await expect(
+      executeTool(new WebFetchSectionTool(deps), {
+        id: "section",
+        name: "fetch_web_section",
+        arguments: { resultId, query: "article" },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+
+    expect(evidence.snapshot().evidence[0]?.text).toBe("Direct article content");
+    expect(pageCache.get(evidenceId)).toBeUndefined();
   });
 });
 

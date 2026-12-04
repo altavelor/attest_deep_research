@@ -28,6 +28,7 @@ export interface RegisteredWebResult {
 export interface WebHandleEntry extends RegisteredWebResult {
   source: WebSourceReference;
   providerText?: string;
+  pageOrigin?: "direct" | "search-provider";
 }
 
 /** Raised when a run has already registered as many web sources as its budget allows. */
@@ -62,6 +63,7 @@ export interface EvidenceRegistry {
       truncated: boolean;
       callId: string;
       version?: string;
+      origin?: "search-provider";
     },
   ): void;
   addWebPassages(

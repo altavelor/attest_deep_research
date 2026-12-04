@@ -6,7 +6,8 @@ import type {
 } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
-import { ToolError, ToolExecution, toolFailure } from "@core/agent";
+import { pageFetchSafety } from "@application/web";
+import { safeWebFetchError, ToolExecution, toolFailure } from "@core/agent";
 import type { ImageCandidate } from "@core/media";
 import {
   PAGE_EVIDENCE_HEAD_CHARS,
@@ -53,12 +54,6 @@ const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
 const PROVIDER_PAGE_HINT =
   "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
-const NO_PROVIDER_FALLBACK = new Set([
-  "unsafe-web-url",
-  "web-fetch-resource-restricted",
-  "web-fetch-cancelled",
-]);
-
 type FetchedPage = Pick<
   WebPageFetchSuccess,
   "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages"
@@ -122,17 +117,17 @@ export async function fetchRegisteredWebPage(
 
   const release = deps.evidence.reserveWebPage?.(resultId);
   if (release === null) return webPageCapacityFailure();
+  const pageCache = maxContentChars === undefined ? deps.pageCache : undefined;
+  const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
+  const fetchCap = pageCache?.maxPageChars ?? cap;
 
   try {
     let result: FetchedPage | WebPageFetchFailure;
     try {
       result = await deps.provider.fetchPage(safeUrl.url, {
         ...DEFAULT_FETCH_OPTIONS,
-        maxContentChars: deps.pageCache
-          ? deps.pageCache.maxPageChars
-          : (maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars),
-        maxResponseBytes:
-          maxResponseBytes ?? responseBytesForBatch(1, deps.pageCache !== undefined),
+        maxContentChars: fetchCap,
+        maxResponseBytes: maxResponseBytes ?? responseBytesForBatch(1, pageCache !== undefined),
         ...(signal ? { signal } : {}),
       });
     } catch (error) {
@@ -157,12 +152,20 @@ export async function fetchRegisteredWebPage(
     }
     let providerOrigin: Pick<FetchWebPageOutput, "origin" | "directFetchError"> | undefined;
     if (!result.ok) {
-      if (!registered.providerText || blocksProviderFallback(result.error)) return result;
-      providerOrigin = { origin: "search-provider", directFetchError: result.error.code };
+      if (pageFetchSafety(result)) return result;
+      const current = deps.evidence.resolveWebResult(resultId);
+      const cached = deps.pageCache?.get(registered.evidenceId);
+      if (!current?.providerText || current.pageOrigin === "direct" || (cached && !cached.origin)) {
+        return result;
+      }
+      providerOrigin = {
+        origin: "search-provider",
+        directFetchError: safeWebFetchError(result.error.code),
+      };
       result = {
         ok: true,
         finalUrl: registered.canonicalUrl,
-        content: registered.providerText,
+        content: current.providerText.slice(0, fetchCap),
         contentType: "text/plain",
         truncated: true,
       };
@@ -182,20 +185,8 @@ export async function fetchRegisteredWebPage(
         ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
         : [];
 
-    const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
     const totalChars = result.content.length;
     const version = pageFingerprint(result.content);
-    deps.pageCache?.put({
-      evidenceId: registered.evidenceId,
-      url: registered.canonicalUrl,
-      finalUrl: finalUrl.url,
-      title: registered.source.title,
-      snippet: registered.source.snippet,
-      contentType: result.contentType,
-      text: result.content,
-      truncated: result.truncated,
-      version,
-    });
     const metadataChars =
       METADATA_CHARS +
       registered.canonicalUrl.length +
@@ -207,8 +198,7 @@ export async function fetchRegisteredWebPage(
         : Math.max(0, outputBudget - metadataChars);
     const providerHint = providerOrigin ? PROVIDER_PAGE_HINT : "";
     const compact =
-      deps.pageCache !== undefined &&
-      maxContentChars === undefined &&
+      pageCache !== undefined &&
       totalChars > Math.min(PAGE_INLINE_CHARS, room - providerHint.length);
     const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
     const truncated = result.truncated || (!compact && content.length < totalChars);
@@ -219,10 +209,27 @@ export async function fetchRegisteredWebPage(
       truncated,
       callId,
       version,
+      ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
     });
+    pageCache?.put({
+      evidenceId: registered.evidenceId,
+      url: registered.canonicalUrl,
+      finalUrl: finalUrl.url,
+      title: registered.source.title,
+      snippet: registered.source.snippet,
+      contentType: result.contentType,
+      text: result.content,
+      truncated: result.truncated,
+      version,
+      ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
+    });
+    if (!pageCache && !providerOrigin && deps.pageCache?.get(registered.evidenceId)?.origin) {
+      deps.pageCache.remove?.(registered.evidenceId);
+    }
 
     return {
       ok: true,
+      ...(providerOrigin ? { diagnostic: providerOrigin } : {}),
       value: {
         resultId,
         evidenceId: registered.evidenceId,
@@ -246,13 +253,6 @@ export async function fetchRegisteredWebPage(
   } finally {
     release?.();
   }
-}
-
-function blocksProviderFallback(error: ToolError): boolean {
-  return (
-    NO_PROVIDER_FALLBACK.has(error.code) ||
-    (error.code === "web-fetch-redirect" && typeof error.details?.reason === "string")
-  );
 }
 
 export function webPageCancelledFailure() {

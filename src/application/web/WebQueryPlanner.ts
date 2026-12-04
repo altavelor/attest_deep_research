@@ -25,6 +25,7 @@ import {
 } from "@application/ports";
 import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
+import { validatePublicWebUrl } from "@application/sources";
 
 export interface WebQueryPlannerOptions {
   registry: WebSourceRegistry;
@@ -444,6 +445,9 @@ function keepLongestText(
   const { extractedText } = duplicate;
   const keptLength = typeof kept.extractedText === "string" ? kept.extractedText.length : 0;
   if (typeof extractedText !== "string" || extractedText.length <= keptLength) return kept;
+  const keptUrl = validatePublicWebUrl(kept.source.url);
+  const duplicateUrl = validatePublicWebUrl(duplicate.source.url);
+  if (!keptUrl.ok || !duplicateUrl.ok || keptUrl.url !== duplicateUrl.url) return kept;
   return { ...kept, extractedText, source: { ...kept.source, wasContentFetched: true } };
 }
 

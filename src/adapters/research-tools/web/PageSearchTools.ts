@@ -79,6 +79,7 @@ function recordPassages(
       truncated: page.truncated,
       callId,
       version: page.version,
+      ...(page.origin ? { origin: page.origin } : {}),
     });
     accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
   }

@@ -1,10 +1,12 @@
-import { SearchProvider } from "@application/ports";
-import { EvidenceRegistry } from "@application/sources";
 import { ToolParseResult, toolFailure } from "@core/agent";
 import { WEB_FETCH_SECTION_TOOL } from "@core/agent";
 import { defineTool, int, str } from "@application/sources/tools";
 import { rankSectionsByQuery } from "@core/web";
-import { fetchRegisteredWebPage, type FetchWebPageOutput } from "./fetchRegisteredWebPage";
+import {
+  fetchRegisteredWebPage,
+  type FetchRegisteredWebPageDeps,
+  type FetchWebPageOutput,
+} from "./fetchRegisteredWebPage";
 
 interface FetchWebSectionInput {
   resultId: string;
@@ -56,7 +58,7 @@ function parseFetchWebSectionInput(
 }
 
 export const WebFetchSectionTool = defineTool<
-  { provider: SearchProvider; evidence: EvidenceRegistry },
+  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "pageCache">,
   FetchWebSectionInput,
   FetchWebSectionOutput
 >({
@@ -74,7 +76,7 @@ export const WebFetchSectionTool = defineTool<
   parse: parseFetchWebSectionInput,
   execute: async (deps, input, context) => {
     const fetched = await fetchRegisteredWebPage(
-      { provider: deps.provider, evidence: deps.evidence },
+      { provider: deps.provider, evidence: deps.evidence, pageCache: deps.pageCache },
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
@@ -92,6 +94,7 @@ export const WebFetchSectionTool = defineTool<
 
     return {
       ok: true,
+      ...(fetched.diagnostic ? { diagnostic: fetched.diagnostic } : {}),
       value: {
         resultId: fetched.value.resultId,
         evidenceId: fetched.value.evidenceId,

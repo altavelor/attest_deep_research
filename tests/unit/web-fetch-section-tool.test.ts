@@ -47,7 +47,12 @@ describe("WebFetchSectionTool", () => {
     const deps = {
       provider: { search: vi.fn(), fetchPage },
       evidence,
-      pageCache: { put: (page: unknown) => cached.push(page), get: vi.fn(), list: vi.fn() },
+      pageCache: {
+        maxPageChars: 10,
+        put: (page: unknown) => cached.push(page),
+        get: vi.fn(),
+        list: vi.fn(),
+      },
     };
 
     await executeTool(new WebFetchSectionTool(deps), {
@@ -61,7 +66,7 @@ describe("WebFetchSectionTool", () => {
   });
 
   it("returns only passages relevant to the focused query", async () => {
-    const { tool, registered } = setup();
+    const { tool, evidence, registered } = setup();
 
     const execution = await executeTool(tool, {
       id: "call",
@@ -77,6 +82,7 @@ describe("WebFetchSectionTool", () => {
     expect(execution.value.sections.every((s) => !s.text.includes("trade resumed"))).toBe(true);
     expect(execution.value.diagnostics.untrustedEvidence).toBe(true);
     expect(execution.value).not.toHaveProperty("origin");
+    expect(evidence.snapshot().evidence[0]?.text).toBe(PAGE);
   });
 
   it("upgrades evidence and identifies the provider text used for a section", async () => {
