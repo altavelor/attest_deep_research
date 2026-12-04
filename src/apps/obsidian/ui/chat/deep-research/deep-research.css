@@ -513,43 +513,68 @@ body.is-mobile
   gap: var(--size-4-3);
 }
 
-.attest-research-editor__heading,
-.attest-research-editor__stage h4 {
+.attest-research-editor {
+  --attest-research-editor-surface: color-mix(
+    in srgb,
+    var(--background-secondary) 45%,
+    var(--background-primary)
+  );
+}
+
+.attest-research-editor__heading {
   margin: 0;
 }
 
-.attest-research-editor__stage h4 {
-  margin-block-end: var(--size-4-1);
+.attest-research-editor__stage,
+.attest-research-editor__omissions {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+}
+
+.attest-research-editor__stage > h4,
+.attest-research-editor__omissions > summary {
+  margin: 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--background-secondary);
   color: var(--text-muted);
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
 }
 
+.attest-research-editor__stage > h4 {
+  border-block-end: 1px solid var(--background-modifier-border);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .attest-research-editor__priority-hint {
-  margin-block-end: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3) 0;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
 
-.attest-research-editor__stage-items {
+.attest-research-editor .attest-research-editor__stage-items {
   margin: 0;
-  padding: 0;
+  padding: var(--size-4-2) var(--size-4-3);
   list-style: none;
 }
 
-.attest-research-editor__item {
+.attest-research-editor__stage-items > .attest-research-editor__item {
   position: relative;
   min-inline-size: 0;
+  padding: 0;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  background: var(--background-primary);
+  background: var(--attest-research-editor-surface);
 }
 
-.attest-research-editor__item--open {
+.attest-research-editor__stage-items > .attest-research-editor__item--open {
   border-color: var(--background-modifier-border-focus);
 }
 
-.attest-research-editor__item--dragging {
+.attest-research-editor__stage-items > .attest-research-editor__item--dragging {
   z-index: 1;
   border-color: var(--interactive-accent);
   background: var(--background-secondary);
@@ -625,7 +650,6 @@ body.is-mobile
 .attest-research-editor__summary,
 .attest-research-editor__source-label,
 .attest-research-editor__priority,
-.attest-research-editor__omissions summary,
 .attest-research-editor__status {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
@@ -636,7 +660,7 @@ body.is-mobile
   gap: var(--size-2-1);
 }
 
-.attest-research-editor__icon {
+.attest-research-editor .attest-research-editor__icon {
   min-inline-size: var(--input-height);
   padding-inline: var(--size-4-1);
   background: transparent;
@@ -644,7 +668,7 @@ body.is-mobile
   color: var(--text-muted);
 }
 
-.attest-research-editor__icon:hover:not(:disabled) {
+.attest-research-editor .attest-research-editor__icon:hover:not(:disabled) {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }
@@ -764,9 +788,20 @@ body.is-mobile .attest-research-editor__menu .menu-item {
   white-space: normal;
 }
 
-.attest-research-editor__omissions summary {
-  padding-block: var(--size-4-1);
+.attest-research-editor__omissions > summary {
   cursor: pointer;
+}
+
+.attest-research-editor__omissions[open] > summary {
+  border-block-end: 1px solid var(--background-modifier-border);
+}
+
+.attest-research-editor__omissions > .attest-research-card__omissions {
+  padding: var(--size-4-2) var(--size-4-3) 0;
+}
+
+.attest-research-editor__omissions > .attest-research-card__add {
+  padding: 0 var(--size-4-3) var(--size-4-2);
 }
 
 .attest-research-editor__status {
@@ -848,7 +883,7 @@ body.is-mobile .attest-research-mode__dropdown {
   padding: var(--size-4-2) var(--size-4-3);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  background: var(--background-primary);
+  background: var(--attest-research-editor-surface, var(--background-primary));
 }
 
 .attest-research-decision__row {
