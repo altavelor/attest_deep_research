@@ -1137,9 +1137,12 @@ describe("deep research plan card", () => {
     const sixth = editableRow(host, "branch-6");
     editorButton(fifth, "Expand item 5").click();
     editorButton(sixth, "Expand item 6").click();
-    expect(editorSource(fifth, "branch-6").textContent).toContain(
-      "Unavailable: item 6 already depends on this one",
-    );
+    const expectBlockedSource = (row: HTMLElement, id: string, reason: string) => {
+      const source = editorSource(row, id);
+      expect(source.textContent).toContain(reason);
+      expect(source.querySelector("input[type=checkbox]")).toBeNull();
+    };
+    expectBlockedSource(fifth, "branch-6", "Unavailable: item 6 already depends on this one");
     editorButton(fifth, "Collapse item 5").click();
     expect(fifth.querySelector(".attest-research-editor__source-option")).toBeNull();
     editorButton(fifth, "Expand item 5").click();
@@ -1150,9 +1153,8 @@ describe("deep research plan card", () => {
       checkbox.dispatchEvent(new Event("change"));
     };
     toggle(false);
-    expect(editorSource(fifth, "branch-1").textContent).toContain(
-      "Unavailable: item 1 is disabled",
-    );
+    expectBlockedSource(fifth, "branch-1", "Unavailable: item 1 is disabled");
+    expectBlockedSource(sixth, "branch-1", "Unavailable: item 1 is disabled");
     expect(
       [fifth, sixth].map((row) => row.textContent!.includes("ignored while disabled")),
     ).toEqual([true, true]);
@@ -1202,6 +1204,8 @@ describe("deep research plan card", () => {
     ]);
     expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
     expect(fifth.querySelector("textarea")!.value).toBe("Investigate aspect 5");
+    editorButton(first, "Expand item 1").click();
+    expectBlockedSource(first, "branch-6", "Unavailable: item 6 already depends on this one");
     disposeChatTranscript(host);
   });
 
