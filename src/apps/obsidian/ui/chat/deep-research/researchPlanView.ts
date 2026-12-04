@@ -30,11 +30,11 @@ export function renderPlan(
   const onSelect = (branchId: string): void => {
     state.selected = state.selected === branchId ? null : branchId;
     refreshMap?.();
-    refreshStages();
+    list.refresh();
   };
   const refreshMap =
     stages.length >= 2 ? renderPlanMap(viewEl, cardEl, plan, state, t, onSelect) : null;
-  const refreshStages = renderPlanStages(viewEl, plan, stages, state, t, onSelect);
+  const list = renderPlanStages(viewEl, plan, stages, state, t, onSelect);
   renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 

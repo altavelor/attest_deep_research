@@ -86,6 +86,23 @@ describe("deep research decisions", () => {
     });
   });
 
+  it("clears the expected output only when the task changes", () => {
+    const plan = researchPlan([
+      researchBranch(1, { expectedOutput: "A table" }),
+      researchBranch(2, { expectedOutput: "A summary" }),
+    ]);
+    const edited = applyPlanEdit(plan, {
+      branches: [
+        { branchId: "branch-1", task: "Examine a different dataset" },
+        { branchId: "branch-2", title: "Renamed branch", task: plan.branches[1]!.task },
+      ],
+    });
+    expect(edited.ok && edited.plan.branches.map((branch) => branch.expectedOutput)).toEqual([
+      "",
+      "A summary",
+    ]);
+  });
+
   it("removes a branch that others depend on and records its objective as omitted", () => {
     const plan = researchPlan([
       researchBranch(1),

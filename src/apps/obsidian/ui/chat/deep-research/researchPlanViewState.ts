@@ -1,7 +1,7 @@
 export interface PlanViewState {
   revision: number;
   selected: string | null;
-  openTasks: Set<string>;
+  briefOpen: boolean;
   omissionsOpen: boolean;
   mapOpen: boolean | null;
 }
@@ -17,14 +17,13 @@ export function planViewState(
     if (stored.revision !== revision) {
       stored.revision = revision;
       stored.selected = null;
-      stored.openTasks.clear();
     }
     return stored;
   }
   const state: PlanViewState = {
     revision,
     selected: null,
-    openTasks: new Set(),
+    briefOpen: false,
     omissionsOpen: false,
     mapOpen: null,
   };

@@ -1075,14 +1075,14 @@ describe("chat view plan regeneration", () => {
     await plan.switchTo(copy);
     plan.regenerate().click();
     expect(plan.field().value).toBe("");
-    expect(selectBranch().getAttribute("aria-pressed")).toBe("false");
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("false");
     const copyDraft = "Check the primary sources";
     plan.setDraft(copyDraft);
 
     await plan.switchTo(summary);
     plan.regenerate().click();
     expect(plan.field().value).toBe(draft);
-    expect(selectBranch().getAttribute("aria-pressed")).toBe("true");
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("true");
 
     await plan.switchTo(copy);
     plan.regenerate().click();
@@ -1101,7 +1101,7 @@ describe("chat view plan regeneration", () => {
     await plan.switchTo(summary);
     plan.regenerate().click();
     expect(plan.field().value).toBe(draft);
-    expect(selectBranch().getAttribute("aria-pressed")).toBe("true");
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("true");
     expect(start).not.toHaveBeenCalled();
     await plan.leaf.detach();
   });

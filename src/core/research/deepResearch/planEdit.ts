@@ -85,11 +85,13 @@ function editedBranch(
     change.handoffFrom !== undefined
       ? existingDependencies(change.handoffFrom, existing)
       : (branch.handoffFrom ?? []).filter((id) => dependsOn.includes(id));
+  const task = change.task ?? branch.task;
   return withHandoff(
     {
       ...branch,
       ...(change.title !== undefined ? { title: change.title } : {}),
-      ...(change.task !== undefined ? { task: change.task } : {}),
+      task,
+      expectedOutput: task === branch.task ? branch.expectedOutput : "",
       ...(change.enabled !== undefined ? { enabled: change.enabled } : {}),
       ...(change.priority !== undefined ? { priority: change.priority } : {}),
       dependsOn,
