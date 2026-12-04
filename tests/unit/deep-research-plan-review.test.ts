@@ -175,7 +175,7 @@ describe("research plan review levels", () => {
 });
 
 describe("research plan proposal", () => {
-  it("builds an added step from a quoted claim, in the source scope of its evidence", () => {
+  it("builds an added step from its evidence and ignores extra waits from the model", () => {
     expect(proposalOf(found, { add: [step()] })).toEqual({
       add: [
         {
@@ -188,7 +188,7 @@ describe("research plan proposal", () => {
             enabled: true,
             objectives: ["Objective"],
             sourceScope: "indexOnly",
-            dependsOn: ["branch-1", "branch-2"],
+            dependsOn: ["branch-1"],
             handoffFrom: ["branch-1"],
             origin: "review",
           },

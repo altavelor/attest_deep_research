@@ -2,6 +2,7 @@ import {
   ResearchBudgetOwner,
   budgetLimits,
   emptyBudgetState,
+  presetFitsBudget,
   presetLimits,
   type ResearchBudgetState,
   type ResearchLimits,
@@ -241,5 +242,78 @@ describe("research budget limits", () => {
       attemptsPerBranch: 3,
       attemptsTotal: 17,
     });
+  });
+});
+
+describe("whether a preset fits the spent budget", () => {
+  it("accepts a research with no budget and refuses a closed one", () => {
+    expect(presetFitsBudget(null, "conservative")).toBe(true);
+    expect(
+      presetFitsBudget(
+        {
+          ...emptyBudgetState(),
+          closed: { reason: "time", dimension: "activeMs" },
+        },
+        "thorough",
+      ),
+    ).toBe(false);
+  });
+
+  it("uses the unexpanded hypothesis-adjusted total attempt cap", () => {
+    const base = emptyBudgetState();
+    const cap = budgetLimits({ limits: presetLimits("balanced"), branches: [] }).attemptsTotal;
+    const fits = (branchAttempts: number) =>
+      presetFitsBudget(
+        {
+          ...base,
+          consumed: { ...base.consumed, branchAttempts },
+        },
+        "balanced",
+      );
+    expect(fits(cap)).toBe(true);
+    expect(fits(cap + 1)).toBe(false);
+  });
+
+  it("checks every branch at the per-branch attempt cap", () => {
+    const base = emptyBudgetState();
+    const fits = (count: number) =>
+      presetFitsBudget(
+        {
+          ...base,
+          attemptsByBranch: { "branch-1": 1, "branch-2": count },
+        },
+        "balanced",
+      );
+    expect(fits(3)).toBe(true);
+    expect(fits(4)).toBe(false);
+  });
+
+  it("counts open allocations against both the round and search ceilings", () => {
+    const base = emptyBudgetState();
+    const limits = presetLimits("conservative");
+    const fits = (modelRounds: number, searches: number) =>
+      presetFitsBudget(
+        {
+          ...base,
+          consumed: { ...base.consumed, modelRounds, searches },
+          openAllocations: [
+            { workId: "work-1", branchId: "branch-1", attempt: 1, modelRounds: 6, searches: 5 },
+            { workId: "work-2", branchId: "branch-2", attempt: 1, modelRounds: 6, searches: 4 },
+          ],
+        },
+        "conservative",
+      );
+    expect(fits(limits.modelRoundsTotal - 12, limits.searchesTotal - 9)).toBe(true);
+    expect(fits(limits.modelRoundsTotal - 11, limits.searchesTotal - 9)).toBe(false);
+    expect(fits(limits.modelRoundsTotal - 12, limits.searchesTotal - 8)).toBe(false);
+  });
+
+  it("accepts the exact active time ceiling and refuses one millisecond more", () => {
+    const { activeExecutionMs } = presetLimits("conservative");
+    const base = emptyBudgetState();
+    expect(presetFitsBudget({ ...base, activeMs: activeExecutionMs }, "conservative")).toBe(true);
+    expect(presetFitsBudget({ ...base, activeMs: activeExecutionMs + 1 }, "conservative")).toBe(
+      false,
+    );
   });
 });

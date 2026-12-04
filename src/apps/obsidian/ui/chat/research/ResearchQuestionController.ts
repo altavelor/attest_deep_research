@@ -1,13 +1,18 @@
 import type { ClarificationReply } from "@core/answer";
 import { Notice } from "obsidian";
 
-import { chatHistoryForPrompt } from "@application/use-cases/chat";
+import { chatHistoryForPrompt, resolveRunInput } from "@application/use-cases/chat";
 import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
-import { estimateResearchRequestTokens } from "@core/research";
+import {
+  checkPlanReplacementAdmission,
+  planInstructionLengthRefusal,
+  planReplacementBudgetRefusal,
+} from "@application/use-cases/research/deep-research";
+import { estimateResearchRequestTokens, type ResearchMode } from "@core/research";
 import { ChatDisplayMessage } from "@core/conversation";
 import type { Translate } from "@adapters/i18n";
-import type { ResearchTurnInput } from "@core/research/deepResearch";
+import type { ResearchSectionView, ResearchTurnInput } from "@core/research/deepResearch";
 import type { ClarificationReplyOutcome } from "../clarificationCard";
 import { ChatHistoryCompactor } from "./ChatHistoryCompactor";
 
@@ -22,6 +27,8 @@ export interface ResearchQuestionControllerOptions {
   getQuestionInput(): string;
   clearQuestionInput(): void;
   getMessages(sessionId: string): ChatDisplayMessage[];
+  getResearchMode(sessionId: string): ResearchMode | undefined;
+  getResearchState(sessionId: string): ResearchSectionView;
   setMessages(sessionId: string, messages: ChatDisplayMessage[]): void;
   getModelInputValue(): string;
   getCurrentModel(sessionId: string): string;
@@ -110,6 +117,9 @@ export class ResearchQuestionController {
     includeActiveFile: boolean,
     turn: ThinkingTurnOptions = {},
   ): Promise<ClarificationReplyOutcome> {
+    const refusal = this.refuseAutomaticRegeneration(sessionId, question, turn);
+    if (refusal) return { started: false, reason: refusal };
+
     const chatHistory = this.options.getMessages(sessionId);
     if (await this.historyCompactor.compactIfNeeded(sessionId, question)) {
       return this.runCapturedQuestion(
@@ -147,6 +157,8 @@ export class ResearchQuestionController {
     if (!question || this.isRunning() || this.options.getSearchUnavailableMessage() !== null) {
       return;
     }
+
+    if (this.refuseAutomaticRegeneration(sessionId, question)) return;
 
     const messages = this.options.getMessages(sessionId);
     const hasAnswer = messages[index + 1]?.role === "assistant";
@@ -202,6 +214,7 @@ export class ResearchQuestionController {
   async submitResearchTurn(research: ResearchTurnInput, label: string): Promise<void> {
     const sessionId = this.options.getSessionId();
     if (this.isRunning()) return;
+    checkPlanReplacementAdmission(research, label, this.options.getResearchState(sessionId));
     await this.runQuestion(sessionId, label, this.options.getModelInputValue(), {
       appendQuestion: true,
       chatHistory: this.options.getMessages(sessionId),
@@ -283,6 +296,29 @@ export class ResearchQuestionController {
     }
     this.clearContextPaths(sessionId);
     return { started: true };
+  }
+
+  private refuseAutomaticRegeneration(
+    sessionId: string,
+    question: string,
+    turn: ThinkingTurnOptions = {},
+  ): string | null {
+    const { mode } = resolveRunInput(
+      { question, thinking: turn.thinking },
+      this.options.getResearchMode(sessionId),
+    );
+    if (mode !== "deep-research") return null;
+    const view = this.options.getResearchState(sessionId);
+    const active = view.status === "ready" ? view.active : null;
+    if (active?.pending?.kind !== "plan" || !active.plan) return null;
+    const reason =
+      planInstructionLengthRefusal(question)?.message ??
+      planReplacementBudgetRefusal(active.budget, active.plan.preset);
+    if (reason) {
+      this.setProgressStatus(sessionId, reason);
+      if (this.options.isSessionDisplayed(sessionId)) new Notice(reason);
+    }
+    return reason;
   }
 
   private rejectIfContextWindowExceeded(

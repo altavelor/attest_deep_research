@@ -3,7 +3,7 @@ import type { SavedChat, SavedChatSettings } from "@core/chat/savedChat";
 import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
 import { parseSubAgentDirective } from "@core/research";
 import type { ResearchMode } from "@core/research";
-import type { ChatSessionState } from "./chatSessionTypes";
+import type { ChatRunRequest, ChatSessionState } from "./chatSessionTypes";
 
 export function createIdleSessionState(
   sessionId: string,
@@ -78,9 +78,18 @@ function terminalStatusOf(chat: SavedChat): ChatSessionState["status"] {
   return "interrupted";
 }
 
-/** The `/sub-agent` directive forces thinking mode regardless of chat settings. */
-export function resolveRunMode(question: string, settings: SavedChatSettings): ResearchMode {
-  return parseSubAgentDirective(question).forceSubAgent
-    ? "thinking"
-    : (settings.researchMode ?? "instant");
+/** Resolves the mode and question once, treating structured research labels as literal text. */
+export function resolveRunInput(
+  request: Pick<ChatRunRequest, "question" | "research" | "thinking">,
+  researchMode: ResearchMode | undefined,
+): { question: string; mode: ResearchMode; forceSubAgent: boolean } {
+  if (request.research) {
+    return { question: request.question, mode: "deep-research", forceSubAgent: false };
+  }
+  const { cleanedQuestion, forceSubAgent } = parseSubAgentDirective(request.question);
+  return {
+    question: cleanedQuestion || request.question,
+    forceSubAgent,
+    mode: forceSubAgent || request.thinking ? "thinking" : (researchMode ?? "instant"),
+  };
 }

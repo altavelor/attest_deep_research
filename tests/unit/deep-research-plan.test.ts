@@ -1,4 +1,5 @@
 import {
+  DEEP_RESEARCH_SCHEMA,
   applyDecision,
   applyPlanEdit,
   parsePlanDecisionPayload,
@@ -8,22 +9,23 @@ import {
   validatePlan,
   validateResearchSection,
   initialPlanReview,
+  type ResearchPlan,
+  type ResearchState,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
 
 const CONTEXT = { now: "2026-01-02T00:00:00.000Z", nextDecisionId: "decision-2" };
 
-function regenerate(generationsUsed: number) {
-  const state = pendingResearch(researchPlan(undefined, "thorough", { generationsUsed }));
+function regenerate(state: ResearchState, regenerated: ResearchPlan | null) {
   return applyDecision(
     state,
     {
       researchId: state.researchId,
-      decisionId: "decision-1",
+      decisionId: state.pending!.decisionId,
       expectedRevision: state.revision,
       payload: { action: "regenerate", instruction: null },
     },
-    { ...CONTEXT, regenerated: null },
+    { ...CONTEXT, regenerated },
   );
 }
 
@@ -84,6 +86,23 @@ describe("deep research decisions", () => {
     });
   });
 
+  it("clears the expected output only when the task changes", () => {
+    const plan = researchPlan([
+      researchBranch(1, { expectedOutput: "A table" }),
+      researchBranch(2, { expectedOutput: "A summary" }),
+    ]);
+    const edited = applyPlanEdit(plan, {
+      branches: [
+        { branchId: "branch-1", task: "Examine a different dataset" },
+        { branchId: "branch-2", title: "Renamed branch", task: plan.branches[1]!.task },
+      ],
+    });
+    expect(edited.ok && edited.plan.branches.map((branch) => branch.expectedOutput)).toEqual([
+      "",
+      "A summary",
+    ]);
+  });
+
   it("removes a branch that others depend on and records its objective as omitted", () => {
     const plan = researchPlan([
       researchBranch(1),
@@ -102,18 +121,19 @@ describe("deep research decisions", () => {
     ]);
     const removed = applyPlanEdit(plan, { branches: [{ branchId: "branch-1", enabled: false }] });
     if (!removed.ok) throw new Error(removed.message);
-    expect(removed.plan.branches.map((branch) => branch.dependsOn)).toEqual([
-      [],
-      [],
-      ["branch-2"],
-      ["branch-1"],
-    ]);
-    expect(removed.plan.branches.map((branch) => branch.handoffFrom)).toEqual([
-      undefined,
-      undefined,
-      ["branch-2"],
-      ["branch-1"],
-    ]);
+    expect(
+      Object.fromEntries(
+        removed.plan.branches.map(({ branchId, dependsOn, handoffFrom }) => [
+          branchId,
+          { dependsOn, handoffFrom },
+        ]),
+      ),
+    ).toEqual({
+      "branch-1": { dependsOn: [], handoffFrom: undefined },
+      "branch-2": { dependsOn: [], handoffFrom: undefined },
+      "branch-3": { dependsOn: ["branch-2"], handoffFrom: ["branch-2"] },
+      "branch-4": { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] },
+    });
     expect(removed.plan.knownOmissions).toEqual(["Objective"]);
     const restored = applyPlanEdit(removed.plan, {
       branches: [{ branchId: "branch-1", enabled: true }],
@@ -121,7 +141,7 @@ describe("deep research decisions", () => {
     expect(restored.ok && restored.plan.knownOmissions).toEqual([]);
   });
 
-  it("removes, reprioritises, adds and reorders branches in one edit", () => {
+  it("removes, reprioritises, adds and saves branches in stage order in one edit", () => {
     const plan = researchPlan([
       researchBranch(1),
       researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
@@ -146,22 +166,22 @@ describe("deep research decisions", () => {
         },
         { title: "Risks", task: "List risks" },
       ],
-      order: ["branch-3", 0, "branch-2", 1],
+      order: ["branch-3", 1, 0, "branch-2"],
     };
     const edited = applyPlanEdit(plan, edit);
     if (!edited.ok) throw new Error(edited.message);
     expect(edited.plan.branches.map((branch) => branch.branchId)).toEqual([
+      "branch-5",
+      "branch-2",
       "branch-3",
       "branch-4",
-      "branch-2",
-      "branch-5",
     ]);
-    expect(edited.plan.branches[0]).toMatchObject({
+    expect(edited.plan.branches[2]).toMatchObject({
       priority: "optional",
       dependsOn: ["branch-2"],
       handoffFrom: ["branch-2"],
     });
-    expect(edited.plan.branches[1]).toEqual({
+    expect(edited.plan.branches[3]).toEqual({
       branchId: "branch-4",
       title: "Costs",
       task: "Compare costs",
@@ -173,8 +193,8 @@ describe("deep research decisions", () => {
       dependsOn: ["branch-3"],
       handoffFrom: ["branch-3"],
     });
-    expect(edited.plan.branches.slice(2).map((branch) => branch.dependsOn)).toEqual([[], []]);
-    expect(edited.plan.branches[2]).not.toHaveProperty("handoffFrom");
+    expect(edited.plan.branches.slice(0, 2).map((branch) => branch.dependsOn)).toEqual([[], []]);
+    expect(edited.plan.branches[1]).not.toHaveProperty("handoffFrom");
     const stored = (plan: unknown) =>
       validateResearchSection({ schema: 1, active: pendingResearch(plan as never), history: [] });
     expect(stored(edited.plan)).toMatchObject({ value: { active: { plan: edited.plan } } });
@@ -205,17 +225,44 @@ describe("deep research decisions", () => {
     });
   });
 
-  it("allows the third generation and consumes it even when it failed", () => {
-    const result = regenerate(2);
-    expect(result.ok && result.state.plan?.generationsUsed).toBe(3);
-  });
+  it("keeps a failed regeneration's plan and accepts new plans at the stored counter cap", () => {
+    const start = pendingResearch();
+    const second = regenerate(start, researchPlan());
+    if (!second.ok) throw new Error(second.message);
+    expect(second.state.plan?.generationsUsed).toBe(2);
 
-  it("refuses a fourth generation", () => {
-    expect(regenerate(3)).toMatchObject({
-      ok: false,
-      code: "research-generation-limit",
-      message: "All plan generations are used; edit the plan manually.",
+    const failed = regenerate(second.state, null);
+    if (!failed.ok) throw new Error(failed.message);
+    expect(failed.state).toMatchObject({
+      revision: second.state.revision + 1,
+      plan: { ...second.state.plan, generationsUsed: 3 },
     });
+
+    const candidate = researchPlan([researchBranch(1, { title: "New branch" })], "thorough", {
+      planId: "new-plan",
+    });
+    const fourth = regenerate(failed.state, candidate);
+    if (!fourth.ok) throw new Error(fourth.message);
+    const plan = fourth.state.plan!;
+    expect(plan).toMatchObject({
+      planId: start.plan!.planId,
+      revision: failed.state.plan!.revision + 1,
+      branches: candidate.branches,
+      generationsUsed: 3,
+    });
+    expect(
+      validateResearchSection({
+        schema: DEEP_RESEARCH_SCHEMA,
+        active: fourth.state,
+        history: [],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { active: { plan } },
+    });
+    expect(validatePlan({ ...plan, generationsUsed: 4 })).toBe(
+      "The plan used more generations than allowed.",
+    );
   });
 });
 
@@ -252,7 +299,7 @@ describe("deep research untrusted plan input", () => {
     expect(parsed.value.branches[0]!.title).toHaveLength(200);
   });
 
-  it("links a branch only to the earlier branches it builds on and hands it their results", () => {
+  it("keeps dependency and handoff identifiers when saving a generated plan in stage order", () => {
     const rows: [Record<string, unknown>, string[] | undefined][] = [
       [{ buildsOn: [1, 2] }, undefined],
       [{ buildsOn: [1] }, ["branch-1"]],
@@ -265,14 +312,23 @@ describe("deep research untrusted plan input", () => {
     const parsed = parsePlanDraft(JSON.stringify({ objectives: ["Goal"], branches }), draftContext);
     if (!parsed.ok) throw new Error(parsed.message);
 
-    expect(parsed.value.branches.map((branch) => branch.handoffFrom)).toEqual(
-      rows.map(([, linked]) => linked),
-    );
-    expect(parsed.value.branches.map((branch) => branch.dependsOn)).toEqual(
-      rows.map(([, linked]) => linked ?? []),
+    expect(
+      parsed.value.branches.map(({ branchId, dependsOn, handoffFrom }) => [
+        branchId,
+        dependsOn,
+        handoffFrom,
+      ]),
+    ).toEqual(
+      [1, 3, 6, 2, 4, 5].map((number) => {
+        const linked = rows[number - 1]![1];
+        return [`branch-${number}`, linked ?? [], linked];
+      }),
     );
     expect(planGenerationPrompt(3)).toContain('"buildsOn": number[]');
     expect(planGenerationPrompt(3)).not.toContain("dependsOn");
+    expect(planGenerationPrompt(3)).toMatch(
+      /refer to another branch by its title.*never by its number or position/iu,
+    );
   });
 
   it("rejects a generated plan above the preset branch count", () => {

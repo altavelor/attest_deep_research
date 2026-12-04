@@ -46,6 +46,11 @@ function isBranchTitles(value: unknown): value is ResearchReportStats["uncitedBr
   );
 }
 
+/** Counts each cited source once, regardless of how many revisions of it were cited. */
+export function distinctCitedSources(citations: readonly string[]): number {
+  return new Set(citations.map((id) => id.replace(/:revision-\d+$/u, ""))).size;
+}
+
 /**
  * Counts the sources a research found: the sources its child runs reported, or the documents it
  * read when the stored budget predates that count, and never fewer than the sources it cited.

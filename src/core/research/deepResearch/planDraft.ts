@@ -1,5 +1,6 @@
 import { RESEARCH_LANGUAGE_RULE } from "./researchLanguage";
 import { MAX_PLAN_LIST_ITEMS, MAX_RESEARCH_BRANCHES, presetLimits } from "./limits";
+import { orderByStage } from "./planStages";
 import { maxGeneratedBranches, validatePlan } from "./planValidation";
 import type {
   ResearchBranch,
@@ -33,6 +34,7 @@ export function planGenerationPrompt(maxBranches: number): string {
     `Use between 1 and ${maxBranches} branches; tasks must be self-contained instructions.`,
     `Branches run in parallel. buildsOn lists the 1-based numbers of at most ${MAX_PLANNED_PREDECESSORS} earlier branches whose results the branch must receive: use it only when the task cannot be done without them, otherwise leave it empty.`,
     "A task may refer to the results of the branches it builds on and of no other branch.",
+    "In task text, refer to another branch by its title, never by its number or position.",
     RESEARCH_LANGUAGE_RULE,
   ].join("\n");
 }
@@ -88,7 +90,9 @@ export function parsePlanDraft(
     return { ok: false, message: `A generated plan has at most ${generated} branches.` };
   }
   const problem = validatePlan(plan);
-  return problem ? { ok: false, message: problem } : { ok: true, value: plan };
+  return problem
+    ? { ok: false, message: problem }
+    : { ok: true, value: { ...plan, branches: orderByStage(branches) } };
 }
 
 /** Reads the outermost JSON object of a model reply, or returns null when it holds none. */

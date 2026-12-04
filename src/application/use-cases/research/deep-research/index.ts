@@ -33,3 +33,8 @@ export {
   type ResearchExportContext,
   type ResearchExportDeps,
 } from "./ResearchExportService";
+export {
+  checkPlanReplacementAdmission,
+  planInstructionLengthRefusal,
+  planReplacementBudgetRefusal,
+} from "./deepResearchTurns";

@@ -3,10 +3,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
-import { renderChatTranscript } from "@apps/obsidian/ui/chat/ChatTranscript";
-import { renderResearchCard } from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
+import {
+  disposeChatTranscript,
+  patchActiveAssistantMessage,
+  renderChatTranscript,
+} from "@apps/obsidian/ui/chat/ChatTranscript";
+import {
+  renderResearchCard,
+  type ResearchCardContext,
+} from "@apps/obsidian/ui/chat/deep-research/researchPlanCard";
+import type { PlanViewState } from "@apps/obsidian/ui/chat/deep-research/researchPlanViewState";
 import { tickStageClocks } from "@apps/obsidian/ui/chat/deep-research/researchStageProgress";
-import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
+import {
+  installObsidianDomHelpers,
+  installResizeObserverMock,
+  resetDom,
+} from "../../support/domHarness";
 import {
   pendingResearch,
   researchBranch,
@@ -17,6 +29,7 @@ import { settle } from "../../support/async";
 import { markdownSource, retrieved } from "../../support/factories";
 import { transcriptOptions } from "../../support/transcriptOptions";
 import {
+  applyPlanEdit,
   initialExecutions,
   startResearchState,
   type ResearchState,
@@ -24,6 +37,133 @@ import {
 import { planReviewControls } from "../../support/researchCards";
 
 const t = createTranslator("en").t;
+
+function sixBranchResearch(): ResearchState {
+  return pendingResearch(
+    researchPlan([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3),
+      researchBranch(4, { priority: "optional", enabled: false }),
+      researchBranch(5, {
+        dependsOn: ["branch-1", "branch-2", "branch-3"],
+        handoffFrom: ["branch-1", "branch-2", "branch-3"],
+      }),
+      researchBranch(6, {
+        dependsOn: ["branch-1", "branch-2", "branch-5"],
+        handoffFrom: ["branch-5", "branch-5"],
+      }),
+    ]),
+  );
+}
+
+function stageTranscript(state: ResearchState, patch: Partial<ResearchCardContext> = {}) {
+  return {
+    ...transcriptOptions(
+      {
+        messages: [
+          {
+            role: "assistant",
+            content: "",
+            createdAt: state.updatedAt,
+            research: { researchId: state.researchId, artifact: "plan", revision: state.revision },
+          },
+        ],
+      },
+      vi.fn(),
+    ),
+    research: {
+      view: { status: "ready" as const, active: state, history: [] },
+      t,
+      sentTurns: new Set<string>(),
+      ...planReviewControls(),
+      onTurn: vi.fn(),
+      ...patch,
+    },
+  };
+}
+
+function editorButton(parent: ParentNode, label: string): HTMLButtonElement {
+  return [...parent.querySelectorAll("button")].find(
+    (button) => button.textContent === label || button.getAttribute("aria-label") === label,
+  )!;
+}
+
+function editableRow(host: ParentNode, id: string): HTMLLIElement {
+  return host.querySelector<HTMLLIElement>(`[data-branch-id="${id}"]`)!;
+}
+
+function rowAction(row: HTMLElement, label: string): HTMLElement {
+  const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup='menu']")!;
+  trigger.focus();
+  trigger.click();
+  const menu = row.ownerDocument.querySelector(".attest-research-editor__menu")!;
+  const item = [...menu.querySelectorAll<HTMLElement>(".menu-item")].find(
+    (entry) => entry.textContent === label || entry.firstElementChild?.textContent === label,
+  )!;
+  expect(item).toBeDefined();
+  return item;
+}
+
+function editedOrder(host: ParentNode): (string | undefined)[] {
+  return [...host.querySelectorAll<HTMLElement>(".attest-research-editor__item")].map(
+    (item) => item.dataset.branchId,
+  );
+}
+
+function editorShortcut(target: HTMLElement, key: "ArrowUp" | "ArrowDown"): KeyboardEvent {
+  target.focus();
+  const event = new KeyboardEvent("keydown", {
+    key,
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function planDrag(host: HTMLElement, from: number) {
+  const row = editableRow(host, `branch-${from}`);
+  const handle = editorButton(row, `Drag item ${from}`);
+  const doc = host.ownerDocument;
+  const first = editableRow(host, "branch-1");
+  for (const [index, peer] of [1, 2, 3, 4]
+    .map((id) => editableRow(host, `branch-${id}`))
+    .entries()) {
+    vi.spyOn(peer, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 50 * index - host.scrollTop, 300, 44),
+    );
+  }
+  const hit = vi
+    .spyOn(doc, "elementFromPoint")
+    .mockImplementation((_, y) => (y < 200 ? first : editableRow(host, "branch-5")));
+  const pointer = (type: string, y: number, pointerId = 1): void => {
+    handle.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: 16,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  };
+  return { row, handle, pointer, hit };
+}
+
+function sourceCheckbox(row: HTMLElement, id: string): HTMLInputElement {
+  return editorSource(row, id).querySelector<HTMLInputElement>("input[type=checkbox]")!;
+}
+
+function editorSource(row: HTMLElement, id: string): HTMLElement {
+  return row.querySelector<HTMLElement>(
+    `.attest-research-editor__source-option[data-source-id="${id}"]`,
+  )!;
+}
 
 /**
  * Builds a gathering research paused on a proposal of two steps resting on the first, web-only
@@ -95,6 +235,7 @@ describe("deep research plan card", () => {
       view: { status: "ready" as const, active: state, history: [] },
       t,
       sentTurns: new Set<string>(),
+      sentDecisions: new Map(),
       ...planReviewControls(),
       onTurn,
     };
@@ -105,15 +246,28 @@ describe("deep research plan card", () => {
       return host;
     };
     const approve = (host: HTMLElement): HTMLButtonElement =>
-      [...host.querySelectorAll("button")].find((button) => button.textContent === "Approve")!;
+      [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Start research",
+      )!;
 
     const first = render();
     expect(first.textContent).toContain("Investigate aspect 1");
-    approve(first).click();
-    approve(first).click();
+    expect(first.querySelectorAll(".attest-research-plan-stage")).toHaveLength(1);
+    expect(first.querySelector(".attest-research-plan-stage__subtitle")?.textContent).toBe(
+      "can run in parallel",
+    );
+    expect(
+      first.querySelector(".attest-research-plan__legend, .attest-research-plan-chip"),
+    ).toBeNull();
+    expect(
+      first.querySelector<HTMLElement>(".attest-research-plan-map")!.closest("[hidden]"),
+    ).not.toBeNull();
+    const start = approve(first);
+    start.click();
+    start.click();
     const rerendered = render();
-    expect(approve(rerendered).disabled).toBe(true);
-    approve(rerendered).click();
+    expect(approve(rerendered)).toBeUndefined();
+    expect(rerendered.querySelector("[role=status]")?.textContent).toBe("Starting the research…");
 
     expect(onTurn).toHaveBeenCalledTimes(1);
     expect(onTurn).toHaveBeenCalledWith(
@@ -130,6 +284,685 @@ describe("deep research plan card", () => {
     );
   });
 
+  it("groups six branches into three stages and distinguishes handoffs from waiting", () => {
+    const host = document.createElement("div");
+    renderChatTranscript(host, stageTranscript(sixBranchResearch()));
+    const stages = [...host.querySelectorAll(".attest-research-plan-stage")];
+    const titles = (el: ParentNode, selector: string): (string | null)[] =>
+      [...el.querySelectorAll(selector)].map((entry) => entry.textContent);
+    expect(stages.map((stage) => stage.querySelectorAll("li").length)).toEqual([4, 1, 1]);
+    expect(titles(host, ".attest-research-plan-stage__title")).toEqual([
+      "Stage 1",
+      "Stage 2",
+      "Stage 3",
+      "Final · after all items",
+    ]);
+    expect(titles(host, ".attest-research-plan-stage__subtitle")).toEqual([
+      "can run in parallel",
+      "starts after items 1, 2, 3",
+      "starts after items 1, 2, 5",
+    ]);
+    expect(
+      titles(stages[1]!, ".attest-research-plan-chip--handoff .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 1", "Branch 2", "Branch 3"]);
+    expect(
+      titles(
+        stages[2]!,
+        ".attest-research-plan-branch__sources .attest-research-plan-branch__source-label",
+      ),
+    ).toEqual(["Receives results", "Waits for"]);
+    expect(
+      titles(stages[2]!, ".attest-research-plan-chip--handoff .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 5"]);
+    expect(
+      titles(stages[2]!, ".attest-research-plan-chip--wait .attest-research-plan-chip__title"),
+    ).toEqual(["Branch 1", "Branch 2"]);
+    expect(titles(host, ".attest-research-plan-branch__badge")).toEqual([
+      "result to 5",
+      "Waiting for this item: 6",
+      "result to 5",
+      "Waiting for this item: 6",
+      "result to 5",
+      "result to 6",
+      "only to the report",
+    ]);
+    expect(
+      titles(host, ".attest-research-plan-branch--disabled .attest-research-plan-branch__tag"),
+    ).toEqual(["Optional", "Disabled"]);
+  });
+
+  it("shows one hypothesis cycle on balanced plans and opens the report outline independently", () => {
+    const host = document.createElement("div");
+    const plan = researchPlan(undefined, "balanced", {
+      reportOutline: ["Summary", "<b>Risks</b>"],
+    });
+    renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
+    const finals = host.querySelector(".attest-research-plan__final")!;
+    expect(finals.textContent).toContain("Hypothesis check");
+    expect(finals.textContent).toContain("up to 1 cycles");
+    expect(finals.textContent).toContain(
+      "Receives the results of all items and of the hypothesis check",
+    );
+    expect(finals.textContent).toContain("sections: 2");
+    const row = host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!;
+    row.click();
+    const writing = finals.querySelector("button")!;
+    const sections = host.querySelector<HTMLElement>(`#${writing.getAttribute("aria-controls")}`)!;
+    expect(writing.textContent).toContain("Report writing");
+    expect(sections.hidden).toBe(true);
+    writing.click();
+    expect(writing.getAttribute("aria-expanded")).toBe("true");
+    expect(sections.hidden).toBe(false);
+    expect(sections.textContent).toContain("Report sections from the plan");
+    expect([...sections.querySelectorAll("ol li")].map((item) => item.textContent)).toEqual([
+      "Summary",
+      "<b>Risks</b>",
+    ]);
+    expect(sections.querySelector("b")).toBeNull();
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    writing.click();
+    expect(sections.hidden).toBe(true);
+  });
+
+  it("shows writing as the sole final stage for a one-cycle plan and skips an empty outline", () => {
+    const host = document.createElement("div");
+    const plan = researchPlan(undefined, "conservative", { reportOutline: [] });
+    renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
+    const finals = host.querySelector(".attest-research-plan__final")!;
+    expect(finals.textContent).toContain("Receives the results of all items");
+    expect(finals.textContent).not.toContain("Hypothesis check");
+    expect(finals.querySelector("button, ol")).toBeNull();
+    editorButton(host, "Schema").click();
+    const writing = editorButton(host, "Report writing");
+    expect(writing.getAttribute("aria-describedby")).toBeNull();
+    expect(editorButton(host, "Hypothesis check")).toBeUndefined();
+    writing.click();
+    const details = host.querySelector(".attest-research-plan-map__details")!;
+    expect(details.textContent).toContain("Receives the results of all items");
+    expect(details.querySelector("ol")).toBeNull();
+  });
+
+  it("shows a saved handoff to a disabled item while only enabled items feed the report", () => {
+    const host = document.createElement("div");
+    const state = pendingResearch(
+      researchPlan([
+        researchBranch(1),
+        researchBranch(2, {
+          priority: "optional",
+          enabled: false,
+          dependsOn: ["branch-1"],
+          handoffFrom: ["branch-1"],
+          expectedOutput: "A follow-up table",
+        }),
+      ]),
+    );
+    renderChatTranscript(host, stageTranscript(state));
+
+    const [source, receiver] = host.querySelectorAll(".attest-research-plan-branch");
+    expect(source!.querySelector(".attest-research-plan-branch__badge")?.textContent).toBe(
+      "result to 2",
+    );
+    expect(
+      receiver!.querySelector(
+        ".attest-research-plan-branch__sources .attest-research-plan-chip__title",
+      )?.textContent,
+    ).toBe("Branch 1");
+    expect(receiver!.querySelector(".attest-research-plan-branch__badge")).toBeNull();
+
+    editorButton(host, "Schema").click();
+    const schema = host.querySelector(".attest-research-plan-map")!;
+    const handoff = ".attest-research-plan-map__edge--handoff";
+    const report = ".attest-research-plan-map__edge--report";
+    const selected = ".attest-research-plan-map__edge--selected";
+    const details = schema.querySelector(".attest-research-plan-map__details")!;
+    expect(schema.querySelectorAll(handoff)).toHaveLength(1);
+    expect(schema.querySelectorAll(report)).toHaveLength(1);
+    editorButton(schema, "1 Branch 1").click();
+    expect(details.textContent).toContain("Passes results to items 2 and to the report");
+    expect(schema.querySelector(report + selected)).not.toBeNull();
+    editorButton(schema, "2 Branch 2 · Disabled").click();
+    expect(schema.querySelector(handoff + selected)).not.toBeNull();
+    expect(schema.querySelector(report + selected)).toBeNull();
+    expect(details.textContent).toContain("Disabled");
+    expect(details.textContent).not.toContain("Receives results");
+    expect(details.textContent).not.toContain("A follow-up table");
+    disposeChatTranscript(host);
+  });
+
+  it("shares the branch selection between tabs and closes the schema details with focus restoration", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const state = sixBranchResearch();
+    const planViews = new Map<string, PlanViewState>();
+    const options = stageTranscript(state, { ...planReviewControls("propose"), planViews });
+    const action = (label: string) => editorButton(host, label);
+    const rows = () => [
+      ...host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select"),
+    ];
+    const row = () => rows()[4]!;
+    const node = () =>
+      host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-map__node")[4]!;
+    const panel = () => document.getElementById(node().getAttribute("aria-controls")!)!;
+    const relationships = () =>
+      ["selected", "source", "dependent"].map((kind) =>
+        rows()
+          .filter((button) =>
+            button.parentElement!.classList.contains(`attest-research-plan-branch--${kind}`),
+          )
+          .map(
+            (button) => button.querySelector(".attest-research-plan-branch__number")!.textContent,
+          ),
+      );
+    const descriptions = () =>
+      rows().map((button) => {
+        const id = button.getAttribute("aria-describedby");
+        return id === null ? null : document.getElementById(id)?.textContent;
+      });
+    const edgeCounts = (state: "selected" | "muted") =>
+      ["handoff", "wait", "report"].map(
+        (kind) =>
+          host.querySelectorAll(
+            `.attest-research-plan-map__edge--${state}.attest-research-plan-map__edge--${kind}`,
+          ).length,
+      );
+    renderChatTranscript(host, options);
+    const decision = host.querySelector(".attest-research-decision");
+    expect(action("List").getAttribute("aria-selected")).toBe("true");
+    expect(document.getElementById(action("Schema").getAttribute("aria-controls")!)!.hidden).toBe(
+      true,
+    );
+
+    action("List").focus();
+    action("List").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    expect(document.activeElement).toBe(action("Schema"));
+    expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+    expect(panel().hidden).toBe(true);
+    node().click();
+    expect(node().getAttribute("aria-expanded")).toBe("true");
+    expect(panel().textContent).toContain("Receives results from items 1, 2, 3");
+    expect(panel().textContent).toContain("Passes results to items 6 and to the report");
+    expect(host.querySelector(".attest-research-decision")).toBe(decision);
+    expect(relationships()).toEqual([["5"], ["1", "2", "3"], ["6"]]);
+    expect(descriptions()).toEqual([
+      "Source for the selected item",
+      "Source for the selected item",
+      "Source for the selected item",
+      null,
+      null,
+      "Depends on the selected item",
+    ]);
+
+    renderChatTranscript(host, options);
+    expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+    expect(node().getAttribute("aria-expanded")).toBe("true");
+    action("Open task in list").click();
+    expect(action("List").getAttribute("aria-selected")).toBe("true");
+    expect(row().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(row());
+    expect(document.getElementById(row().getAttribute("aria-controls")!)!.hidden).toBe(false);
+    action("Schema").click();
+    action("Close").click();
+    expect(panel().hidden).toBe(true);
+    expect(document.activeElement).toBe(node());
+    expect(relationships()).toEqual([[], [], []]);
+    expect(descriptions()).toEqual([null, null, null, null, null, null]);
+    node().click();
+    action("Close").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(panel().hidden).toBe(true);
+    expect(document.activeElement).toBe(node());
+    node().click();
+    node().click();
+    expect(panel().hidden).toBe(true);
+
+    action("4 Branch 4 · Disabled").click();
+    expect(panel().textContent).toBe("4Branch 4DisabledOpen task in list");
+    action("List").click();
+    rows()[5]!.click();
+    action("Schema").click();
+    expect(action("6 Branch 6").getAttribute("aria-expanded")).toBe("true");
+    expect(panel().textContent).toContain("Waits only for items 1, 2");
+    expect(edgeCounts("selected")).toEqual([1, 2, 1]);
+    expect(edgeCounts("muted")).toEqual([3, 0, 4]);
+    expect(
+      [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
+        related.getAttribute("aria-label"),
+      ),
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Hypothesis check"]);
+    action("1 Branch 1").click();
+    expect(panel().textContent).toContain("Items waiting for this one: 6");
+    const diamond = action("Plan review after stage 1");
+    diamond.click();
+    expect(panel().getAttribute("aria-label")).toBe("Plan review after stage 1");
+    expect(panel().textContent).toContain("may propose a new item or cancel an optional one");
+    expect(panel().textContent).toContain("Plan reviews: up to 3 · new items: up to 3");
+    expect(edgeCounts("selected")).toEqual([0, 0, 0]);
+    expect(edgeCounts("muted")).toEqual([0, 0, 0]);
+    action("Close").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).toBe(diamond);
+    expect(panel().hidden).toBe(true);
+    diamond.click();
+    const hypothesis = action("Hypothesis check");
+    hypothesis.click();
+    expect(panel().textContent).toContain("may add searches and ask for your observation");
+    expect(panel().textContent).toContain("up to 2 cycles");
+    expect(edgeCounts("selected")).toEqual([0, 0, 5]);
+    expect(action("Open task in list")).toBeUndefined();
+    const writing = action("Report writing");
+    writing.click();
+    expect(panel().textContent).toContain(
+      "Receives the results of all items and of the hypothesis check",
+    );
+    expect(panel().querySelector("ol li")?.textContent).toBe("Summary");
+    expect(
+      host.querySelector(
+        ".attest-research-plan-map__edge--final.attest-research-plan-map__edge--selected",
+      ),
+    ).not.toBeNull();
+    action("Close").click();
+    expect(document.activeElement).toBe(writing);
+    action("1 Branch 1").click();
+    expect(panel().textContent).toContain("Open task in list");
+    writing.click();
+    expect(row().getAttribute("aria-expanded")).toBe("false");
+    const updated = {
+      ...state,
+      revision: state.revision + 1,
+      plan: { ...state.plan!, revision: state.plan!.revision + 1 },
+    };
+    renderChatTranscript(host, stageTranscript(updated, { planViews }));
+    expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+    expect(panel().hidden).toBe(true);
+    disposeChatTranscript(host);
+  });
+
+  it("warns about notes handed to web search in the schema before selecting a node", () => {
+    const host = document.createElement("div");
+    const webBranch = {
+      sourceScope: "webOnly" as const,
+      dependsOn: ["branch-1"],
+      handoffFrom: ["branch-1"],
+    };
+    const state = pendingResearch(
+      researchPlan([
+        researchBranch(1, { sourceScope: "indexOnly" }),
+        researchBranch(2, webBranch),
+        researchBranch(3, { ...webBranch, enabled: false }),
+      ]),
+    );
+    renderChatTranscript(host, stageTranscript(state));
+    editorButton(host, "Schema").click();
+    const schema = host.querySelector(".attest-research-plan-map")!;
+    expect(schema.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
+      true,
+    );
+    const warning = ".attest-research-card__handoff-warning";
+    expect(schema.querySelector(warning)?.textContent).toBe(
+      "Results from your notes will reach a branch that searches the web. Items: 2",
+    );
+    editorButton(schema, "2 Branch 2").click();
+    expect(schema.querySelector(`.attest-research-plan-map__details ${warning}`)).not.toBeNull();
+    disposeChatTranscript(host);
+  });
+
+  it("shows the list and schema on an approved five-item plan with two final-stage handoffs", () => {
+    const host = document.createElement("div");
+    const state = reviewableResearch([
+      researchBranch(1),
+      researchBranch(2),
+      researchBranch(3),
+      researchBranch(4),
+      researchBranch(5, {
+        dependsOn: ["branch-3", "branch-4"],
+        handoffFrom: ["branch-3", "branch-4"],
+      }),
+    ]);
+    const controls = { ...planReviewControls("propose"), planViews: new Map() };
+    renderChatTranscript(host, stageTranscript(state, controls));
+    expect(editorButton(host, "List").getAttribute("aria-selected")).toBe("true");
+    editorButton(host, "Schema").click();
+    const schema = host.querySelector(".attest-research-plan-map")!;
+    const texts = (selector: string) =>
+      [...schema.querySelectorAll(selector)].map((element) => element.textContent);
+    expect(texts(".attest-research-plan-map__column")).toEqual(["Stage 1", "Stage 2", "Final"]);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(2);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(5);
+    expect(schema.querySelector(".attest-research-plan__legend")).toBeNull();
+    expect(host.querySelector(".attest-research-decision")).toBeNull();
+    expect(editorButton(schema, "Plan review after stage 2")).toBeDefined();
+    editorButton(schema, "Plan review after stage 1").click();
+    const reviewed = { ...state, review: { ...state.review!, reviewedLevel: 0, rounds: 1 } };
+    renderChatTranscript(host, stageTranscript(reviewed, controls));
+    expect(editorButton(host, "Plan review after stage 1")).toBeUndefined();
+    expect(editorButton(host, "Plan review after stage 2")).toBeDefined();
+    expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector(".attest-research-plan-checkpoint__limits")?.textContent).toContain(
+      "Plan reviews: up to 1",
+    );
+    disposeChatTranscript(host);
+  });
+
+  it("redraws only the pending plan when changing modes and keeps its tab, scroll, open row, and focus", () => {
+    const host = document.body.createDiv({ cls: "attest-chat__transcript", attr: { dir: "rtl" } });
+    const state = pendingResearch(
+      researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })], "balanced"),
+    );
+    let mode: "strict" | "propose" = "strict";
+    renderChatTranscript(
+      host,
+      stageTranscript(state, {
+        planViews: new Map(),
+        planMode: () => mode,
+        onPlanMode: (_researchId, next) => {
+          mode = next;
+        },
+        onEditPlan: vi.fn(),
+      }),
+    );
+    const decision = host.querySelector(".attest-research-decision")!;
+    const trigger = editorButton(decision, "Plan mode");
+    const rows = () => [...host.querySelectorAll(".attest-research-plan-checkpoint")];
+    const diamonds = () => [...host.querySelectorAll(".attest-research-plan-map__checkpoint")];
+    const scroller = () => host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+    const modeItem = (label: string): HTMLElement => {
+      trigger.focus();
+      trigger.click();
+      const menu = [...document.querySelectorAll(".menu")].at(-1)!;
+      const item = [...menu.querySelectorAll<HTMLElement>(".menu-item")].find((entry) =>
+        entry.textContent?.startsWith(label),
+      )!;
+      item.tabIndex = -1;
+      item.focus();
+      return item;
+    };
+    host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!.click();
+    editorButton(host, "Schema").click();
+    expect(rows()).toEqual([]);
+    expect(diamonds()).toEqual([]);
+    const initialScroll = scroller();
+    initialScroll.scrollLeft = -64;
+    host.scrollTop = 24;
+    modeItem("Strictly by plan").click();
+    expect(scroller()).toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
+    expect(document.activeElement).toBe(trigger);
+    modeItem("Propose steps").click();
+    expect(scroller()).not.toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]!.textContent).toContain("after stage 1");
+    expect(rows()[0]!.textContent).toContain("may propose a new item");
+    expect(rows()[1]!.textContent).toContain("after stage 2, before the final");
+    expect(rows()[1]!.textContent).not.toContain("may propose a new item");
+    expect(rows().every((row) => !row.querySelector("button"))).toBe(true);
+    expect(host.querySelector(".attest-research-plan-checkpoint__limits")?.textContent).toContain(
+      "Plan reviews: up to 2 · new items: up to 2",
+    );
+    expect(diamonds().map((diamond) => diamond.getAttribute("aria-label"))).toEqual([
+      "Plan review after stage 1",
+      "Plan review after stage 2",
+    ]);
+    expect(host.querySelector(".attest-research-decision")).toBe(decision);
+    expect(document.activeElement).toBe(trigger);
+    expect(host.scrollTop).toBe(24);
+    expect(editorButton(host, "Schema").getAttribute("aria-selected")).toBe("true");
+    expect(
+      host.querySelector(".attest-research-plan-branch__select")?.getAttribute("aria-expanded"),
+    ).toBe("true");
+
+    editorButton(host, "Plan review after stage 1").click();
+    modeItem("Strictly by plan").click();
+    expect(rows()).toEqual([]);
+    expect(diamonds()).toEqual([]);
+    expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
+      true,
+    );
+    expect(document.activeElement).toBe(trigger);
+
+    const proposeWhileEditing = modeItem("Propose steps");
+    editorButton(host, "Edit plan").click();
+    const editor = host.querySelector("textarea")!;
+    editor.value = "Draft task";
+    proposeWhileEditing.click();
+    expect(mode).toBe("propose");
+    expect(host.querySelector("textarea")).toBe(editor);
+    expect(editor.value).toBe("Draft task");
+    editorButton(host, "Discard changes").click();
+    expect(rows()).toHaveLength(2);
+    expect(editorButton(host, "Schema").getAttribute("aria-selected")).toBe("true");
+    disposeChatTranscript(host);
+  });
+
+  it("retains the selected tab through editor transitions and redraws and disposes panel observers", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const { disconnect } = installResizeObserverMock();
+    const options = stageTranscript(pendingResearch(), {
+      planViews: new Map(),
+      onEditPlan: vi.fn(),
+    });
+    const body = () => host.querySelector(".attest-research-card__plan")!;
+    const action = (label: string) => editorButton(host, label);
+    try {
+      renderChatTranscript(host, options);
+      action("Schema").click();
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
+      expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
+      expect(host.querySelector("textarea")).toBeNull();
+      const initial = body();
+      action("Edit plan").click();
+      expect(disconnect).toHaveBeenCalledWith([initial]);
+      action("Discard changes").click();
+      expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+      const beforePatch = body();
+      disconnect.mockClear();
+      expect(patchActiveAssistantMessage(host, options)).toBe(true);
+      expect(disconnect).toHaveBeenCalledWith([beforePatch]);
+      expect(action("Schema").getAttribute("aria-selected")).toBe("true");
+      const patched = body();
+      disconnect.mockClear();
+      renderChatTranscript(host, options);
+      expect(disconnect).toHaveBeenCalledWith([patched]);
+      const redrawn = body();
+      disconnect.mockClear();
+      disposeChatTranscript(host);
+      expect(disconnect).toHaveBeenCalledWith([redrawn]);
+    } finally {
+      disposeChatTranscript(host);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows a ten-stage chain in the scrollable schema with legacy wait markers", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const state = pendingResearch(
+      researchPlan(
+        Array.from({ length: 10 }, (_, index) =>
+          researchBranch(index + 1, {
+            dependsOn: index === 0 ? [] : [`branch-${index}`],
+            ...(index >= 8 ? { origin: "review" } : {}),
+          }),
+        ),
+      ),
+    );
+    renderChatTranscript(host, stageTranscript(state));
+    editorButton(host, "Schema").click();
+    const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
+      9,
+    );
+    expect(scroller.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(10);
+    expect(scroller.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    const legend = host.querySelector(".attest-research-plan__legend")!;
+    expect(legend.textContent).toBe("only waits, nothing is passed");
+    expect(legend.querySelector('svg[aria-hidden="true"] path[stroke-dasharray]')).not.toBeNull();
+    expect(legend.querySelector('svg[aria-hidden="true"] circle')).not.toBeNull();
+    disposeChatTranscript(host);
+  });
+
+  it("keeps known omissions closed until requested and retains the choice after a redraw", () => {
+    const state = pendingResearch(
+      researchPlan(undefined, "thorough", { knownOmissions: ["Costs"] }),
+    );
+    const options = stageTranscript(state, { planViews: new Map() });
+    const host = document.createElement("div");
+    const toggle = (): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan__omissions-toggle")!;
+    const list = (): HTMLElement =>
+      host.querySelector<HTMLElement>(".attest-research-card__omissions")!;
+    renderChatTranscript(host, options);
+    expect([toggle().textContent, toggle().getAttribute("aria-expanded"), list().hidden]).toEqual([
+      "Known omissions · 1",
+      "false",
+      true,
+    ]);
+    toggle().click();
+    renderChatTranscript(host, options);
+    expect([toggle().getAttribute("aria-expanded"), list().hidden, list().textContent]).toEqual([
+      "true",
+      false,
+      "Costs",
+    ]);
+    toggle().click();
+    expect(list().hidden).toBe(true);
+    disposeChatTranscript(host);
+  });
+
+  it("shows full tasks on demand and keeps exactly one row open until the plan changes", () => {
+    const long = "A".repeat(4000);
+    const state = pendingResearch(
+      researchPlan([
+        researchBranch(1, {
+          title: "<b>Literal</b>",
+          task: long,
+          expectedOutput: "<img src=x> " + "A".repeat(80),
+        }),
+        researchBranch(2, { expectedOutput: "" }),
+      ]),
+    );
+    const planViews = new Map<string, PlanViewState>();
+    const options = stageTranscript(state, { planViews });
+    const host = document.body.appendChild(document.createElement("div"));
+    const row = (index: number) =>
+      host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select")[index]!;
+    const task = (index: number) =>
+      document.getElementById(row(index).getAttribute("aria-controls")!)!;
+    renderChatTranscript(host, options);
+    expect(task(0).hidden).toBe(true);
+    expect(row(0).textContent).toContain("<b>Literal</b>");
+    expect(row(0).textContent).toContain("Gives: <img src=x>");
+    expect(row(0).querySelector("img, b")).toBeNull();
+    expect(row(1).querySelector(".attest-research-plan-branch__output")).toBeNull();
+    row(1).click();
+    row(0).click();
+    expect(task(1).hidden).toBe(true);
+    expect(task(0).hidden).toBe(false);
+    expect(task(0).textContent).toBe("Task" + long);
+    expect(patchActiveAssistantMessage(host, options)).toBe(true);
+    expect(task(0).hidden).toBe(false);
+    const replaced = {
+      ...state,
+      revision: state.revision + 1,
+      plan: { ...state.plan!, revision: state.plan!.revision + 1 },
+    };
+    renderChatTranscript(host, stageTranscript(replaced, { planViews }));
+    expect(task(0).hidden).toBe(true);
+    disposeChatTranscript(host);
+  });
+
+  it("opens the saved clarifications on demand and remembers them after redraw", () => {
+    const state = {
+      ...sixBranchResearch(),
+      brief: {
+        questions: [
+          { questionId: "q2", prompt: "Second?", suggestions: [] },
+          { questionId: "q1", prompt: "First?", suggestions: [] },
+          { questionId: "constructor", prompt: "Which constructor?", suggestions: [] },
+          { questionId: "__proto__", prompt: "Which prototype?", suggestions: [] },
+        ],
+        answers: { q1: "First", q2: "Second" },
+        assumptions: ["Scope"],
+      },
+    };
+    const options = stageTranscript(state, { planViews: new Map() });
+    const host = document.body.appendChild(document.createElement("div"));
+    const toggle = () =>
+      host.querySelector<HTMLButtonElement>(".attest-research-plan-brief__toggle")!;
+    const content = () => document.getElementById(toggle().getAttribute("aria-controls")!)!;
+    const summary = () =>
+      toggle().querySelector(".attest-research-plan-brief__summary")?.textContent;
+    const answers = () =>
+      [
+        ...content().querySelectorAll(
+          ".attest-research-card__question .attest-research-card__branch-notes",
+        ),
+      ].map((answer) => answer.textContent);
+    renderChatTranscript(host, options);
+    expect(summary()).toBe("Second · First · assumptions: 1");
+    expect(content().hidden).toBe(true);
+    toggle().click();
+    renderChatTranscript(host, options);
+    expect(content().hidden).toBe(false);
+    expect(content().textContent).toContain("Scope");
+    expect(answers()).toEqual(["Second", "First", "Not answered", "Not answered"]);
+
+    const answered = {
+      ...state,
+      brief: {
+        ...state.brief,
+        answers: {
+          ...state.brief.answers,
+          constructor: "Stored constructor",
+          ["__proto__"]: "Stored prototype",
+        },
+      },
+    };
+    renderChatTranscript(host, stageTranscript(answered, { planViews: new Map() }));
+    expect(summary()).toBe(
+      "Second · First · Stored constructor · Stored prototype · assumptions: 1",
+    );
+    toggle().click();
+    expect(answers()).toEqual(["Second", "First", "Stored constructor", "Stored prototype"]);
+    disposeChatTranscript(host);
+  });
+
+  it("preserves a stored CRLF task and its expected output on a rename-only save", async () => {
+    const task = "Compare costs\r\nCheck assumptions";
+    const expectedOutput = "A cost table";
+    const plan = researchPlan([researchBranch(1, { task, expectedOutput })]);
+    const state = pendingResearch(plan);
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: true });
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    const textarea = vi
+      .spyOn(HTMLTextAreaElement.prototype, "value", "set")
+      .mockImplementation(function (this: HTMLTextAreaElement, value: string) {
+        setter.call(this, value.replace(/\r\n?/g, "\n"));
+      });
+    try {
+      editorButton(host, "Edit plan").click();
+    } finally {
+      textarea.mockRestore();
+    }
+    const row = editableRow(host, "branch-1");
+    editorButton(row, "Expand item 1").click();
+    expect(row.querySelector("textarea")!.value).toBe("Compare costs\nCheck assumptions");
+    const title = row.querySelector<HTMLInputElement>("input[type=text]")!;
+    title.value = "Cost and assumptions";
+    title.dispatchEvent(new Event("input"));
+    editorButton(host, "Save").click();
+    await settle();
+
+    const saved = applyPlanEdit(plan, onEditPlan.mock.lastCall![0]);
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.plan.branches[0]).toMatchObject({ title: title.value, task, expectedOutput });
+    disposeChatTranscript(host);
+  });
+
   it("edits the plan in place, cancels without sending and commits without a turn", async () => {
     const state = pendingResearch(
       researchPlan(
@@ -137,10 +970,10 @@ describe("deep research plan card", () => {
           researchBranch(1),
           researchBranch(2, {
             sourceScope: "indexAndWeb",
-            dependsOn: ["branch-3"],
-            handoffFrom: ["branch-3"],
+            dependsOn: ["branch-1"],
+            handoffFrom: ["branch-1"],
           }),
-          researchBranch(3, { dependsOn: ["branch-1"] }),
+          researchBranch(3),
         ],
         "conservative",
       ),
@@ -148,115 +981,168 @@ describe("deep research plan card", () => {
     const onTurn = vi.fn();
     const onEditPlan = vi
       .fn()
+      .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, message: "A required branch is disabled." })
       .mockResolvedValueOnce({ ok: true });
-    const host = document.createElement("div");
-    renderResearchCard(
-      host,
-      { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      {
-        view: { status: "ready", active: state, history: [] },
-        t,
-        sentTurns: new Set(),
-        ...planReviewControls(),
-        onTurn,
-        onEditPlan,
-      },
-    );
-    const button = (label: string, scope: ParentNode = host): HTMLButtonElement =>
-      [...scope.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-    const click = (label: string, scope?: ParentNode): void => button(label, scope).click();
-    const items = (): HTMLLIElement[] => [...host.querySelectorAll("ol > li")] as HTMLLIElement[];
+    const host = document.body.appendChild(document.createElement("div"));
+    const render = (): void =>
+      renderResearchCard(
+        host,
+        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set(),
+          ...planReviewControls(),
+          onTurn,
+          onEditPlan,
+        },
+      );
+    render();
+    const click = (label: string, scope: ParentNode = host): void =>
+      editorButton(scope, label).click();
+    const row = (id: number): HTMLLIElement => editableRow(host, `branch-${id}`);
+    const addedRows = (): HTMLLIElement[] => [
+      ...host.querySelectorAll<HTMLLIElement>(".attest-research-editor__item--added"),
+    ];
     const fill = (item: Element, title: string, task: string): void => {
-      item.querySelector<HTMLInputElement>("input[type=text]")!.value = title;
+      const titleInput = item.querySelector<HTMLInputElement>("input[type=text]")!;
+      titleInput.value = title;
+      titleInput.dispatchEvent(new Event("input"));
       item.querySelector("textarea")!.value = task;
     };
 
-    const waits = (item: Element): Record<string, string> =>
-      Object.fromEntries(
-        [...item.querySelectorAll("label")].map((line) => [
-          line.querySelector("span")!.textContent!,
-          line.querySelector("select")!.selectedOptions[0]!.textContent!,
-        ]),
-      );
-    const wait = (item: Element, title: string, choice = "wait"): void => {
-      const select = [...item.querySelectorAll("label")]
-        .find((line) => line.textContent!.includes(`“${title}”`))!
-        .querySelector("select")!;
-      select.value = choice;
-      select.dispatchEvent(new Event("change"));
-    };
-    const warned = (): boolean[] =>
-      items().map((item) =>
-        item.textContent!.includes(
-          "Results from your notes will reach a branch that searches the web.",
-        ),
-      );
-
-    expect(host.textContent).toContain("After: Branch 3 · Receives results from: Branch 3");
-    expect(warned()).toEqual([false, true, false]);
-    click("Edit");
-    expect(waits(items()[1]!)).toEqual({
-      "Dependency on “Branch 1”": "Does not wait",
-      "Dependency on “Branch 3”": "Waits and receives its results",
-    });
-    expect(warned()).toEqual([false, true, false]);
-    expect(waits(items()[2]!)["Dependency on “Branch 1”"]).toBe("Waits for it");
-    expect(host.querySelectorAll("li textarea")).toHaveLength(3);
-    expect(host.querySelector("li textarea")!.getAttribute("maxlength")).toBe("4000");
-    click("Cancel editing");
-    expect(host.querySelector("li textarea")).toBeNull();
-    click("Edit");
-    for (let added = 0; added < 4; added += 1) click("Add branch");
-    expect(button("Add branch").disabled).toBe(true);
-    expect(host.textContent).toContain("At most 7 enabled branches");
-    const toggle = (checked: boolean): void => {
-      const box = items()[0]!.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    const notice = ".attest-research-card__handoff-warning";
+    const writtenRows = [...host.querySelectorAll(".attest-research-plan-branch")];
+    expect(
+      writtenRows.map(
+        (item) => item.querySelector(".attest-research-plan-branch__number")?.textContent,
+      ),
+    ).toEqual(["1", "3", "2"]);
+    expect(writtenRows.map((item) => item.querySelector(notice)?.textContent)).toEqual([
+      undefined,
+      undefined,
+      "Results from your notes will reach a branch that searches the web.",
+    ]);
+    const toggle = (id: number, checked: boolean): void => {
+      const box = row(id).querySelector<HTMLInputElement>("input[type=checkbox]")!;
       box.checked = checked;
       box.dispatchEvent(new Event("change"));
     };
-    const struck = (): boolean =>
-      items()[0]!.classList.contains("attest-research-card__branch--disabled");
-    toggle(false);
-    expect(struck()).toBe(true);
-    expect(button("Add branch").disabled).toBe(false);
-    for (let added = 0; added < 4; added += 1) click("Remove", items()[3]);
-    toggle(true);
-    expect(struck()).toBe(false);
-    toggle(false);
-    fill(items()[0]!, "Tides", "Measure tides");
-    items()[1]!.querySelector("select")!.value = "optional";
-    click("Remove", items()[2]);
+    const stagedOrder = () => editedOrder(host);
+
+    click("Edit plan");
+    expect(host.querySelector("h3")?.textContent).toBe("Edit plan");
+    click("Expand item 3");
+    expect(row(2).querySelector("textarea")!.getAttribute("maxlength")).toBe("4000");
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
+    toggle(2, false);
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    expect(row(2).textContent).not.toContain("ignored while disabled");
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
+    expect(stagedOrder()).toEqual(["branch-1", "branch-3", "branch-2"]);
+    click("Save");
+    await settle();
+    const disabledRequest = onEditPlan.mock.lastCall![0];
+    expect(disabledRequest.order).toEqual(stagedOrder());
+    const saved = applyPlanEdit(state.plan!, disabledRequest);
+    expect(
+      saved.ok && saved.plan.branches.map(({ branchId, dependsOn }) => [branchId, dependsOn]),
+    ).toEqual([
+      ["branch-1", []],
+      ["branch-3", []],
+      ["branch-2", ["branch-1"]],
+    ]);
+
+    const card = host.querySelector(".attest-research-card")!;
+    card.remove();
+    render();
+    onEditPlan.mockClear();
+    click("Edit plan");
+    click("Discard changes");
+    expect(host.querySelector("li textarea")).toBeNull();
+    click("Edit plan");
     click("Add branch");
-    fill(items()[2]!, "Dropped", "Gone");
-    click("Remove", items()[2]);
-    expect(warned()).toEqual([false, false]);
-    wait(items()[1]!, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true]);
-    expect(Object.keys(waits(items()[1]!))).toEqual(["Dependency on “Branch 1”"]);
+    expect(document.activeElement).toBe(addedRows()[0]!.querySelector("input"));
+    for (let added = 1; added < 4; added += 1) click("Add branch");
+    expect(editorButton(host, "Add branch").disabled).toBe(true);
+    expect(host.textContent).toContain("At most 7 enabled branches");
+    toggle(1, false);
+    expect(editorButton(host, "Add branch").disabled).toBe(false);
+    for (const added of addedRows()) {
+      expect(rowAction(added, "Disable item").getAttribute("aria-disabled")).toBe("true");
+      const remove = rowAction(added, "Delete");
+      expect(remove.classList.contains("is-warning")).toBe(true);
+      remove.click();
+    }
+    rowAction(row(1), "Enable item").click();
+    expect(row(1).querySelector("input")!.checked).toBe(true);
+    click("Expand item 1");
+    fill(row(1), "Tides", "Measure tides");
+    rowAction(row(2), "Receive results from…").click();
+    expect(document.activeElement).toBe(sourceCheckbox(row(2), "branch-1"));
+    const priority = row(2).querySelector("select")!;
+    priority.value = "optional";
+    priority.dispatchEvent(new Event("change"));
+    rowAction(row(2), "Receive no results").click();
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
+    expect(rowAction(row(2), "Receive no results").getAttribute("aria-disabled")).toBe("true");
+    sourceCheckbox(row(2), "branch-1").click();
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 2");
+    sourceCheckbox(row(2), "branch-1").click();
+    expect(row(2).closest("section")!.querySelector("h4")!.textContent).toBe("Stage 1");
+    sourceCheckbox(row(2), "branch-3").click();
+    rowAction(row(3), "Delete").click();
     click("Add branch");
-    fill(items()[2]!, "Costs", "Compare costs");
-    expect(Object.keys(waits(items()[2]!))).toHaveLength(2);
-    wait(items()[2]!, "Branch 2");
-    expect(warned()).toEqual([false, true, false]);
-    wait(items()[2]!, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true, true]);
-    wait(items()[2]!, "Branch 1", "none");
+    fill(addedRows()[0]!, "Dropped", "Gone");
+    rowAction(addedRows()[0]!, "Delete").click();
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    sourceCheckbox(row(2), "branch-1").click();
+    expect(row(2).querySelector<HTMLElement>(notice)?.hidden).toBe(false);
     click("Add branch");
-    click("↑", items()[2]);
-    expect(items()[1]!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("Costs");
-    expect(button("↑", items()[0]).disabled).toBe(true);
+    const costs = addedRows()[0]!;
+    fill(costs, "Costs", "Compare costs");
+    click("Add branch");
+    expect(costs.querySelectorAll(".attest-research-editor__source-option")).toHaveLength(2);
+    expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(true);
+    sourceCheckbox(costs, "branch-2").click();
+    sourceCheckbox(costs, "branch-1").click();
+    expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(false);
+    sourceCheckbox(costs, "branch-1").click();
+    expect(rowAction(costs, "Move up").getAttribute("aria-disabled")).toBe("true");
+    expect(rowAction(costs, "Move down").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(1), "Disable item").click();
+    expect(row(1).querySelector("input")!.checked).toBe(false);
+    const empty = addedRows().find((item) => item !== costs)!;
+    rowAction(empty, "Move up").click();
+    expect(addedRows()[0]).toBe(empty);
+    expect(rowAction(row(1), "Move up").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(2), "Move to first in stage").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
+    rowAction(row(2), "Move down").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBeNull();
+    rowAction(row(2), "Move up").click();
+    expect(rowAction(row(2), "Move up").getAttribute("aria-disabled")).toBe("true");
+
+    host.querySelector("summary")!.click();
     click("Add omission");
-    host.querySelector<HTMLInputElement>("ul input")!.value = "Dropped";
-    click("Remove", host.querySelector("ul")!);
+    const omissions = host.querySelector(".attest-research-card__omissions")!;
+    omissions.querySelector("input")!.value = "Dropped";
+    click("Remove", omissions);
     click("Add omission");
-    host.querySelector<HTMLInputElement>("ul input")!.value = " No budget ";
+    const omission = omissions.querySelector("input")!;
+    omission.value = " No budget ";
+    omission.dispatchEvent(new Event("input"));
+    expect(host.querySelector("summary")!.textContent).toBe("Known omissions · 1");
     click("Add omission");
-    click("Save changes");
-    click("Save changes");
+    expect(host.textContent).toContain("Unsaved changes");
+    click("Save");
+    click("Save");
     await settle();
     expect(host.textContent).toContain("The plan was not saved: A required branch is disabled.");
-    click("Save changes");
+    expect(costs.querySelector("textarea")!.value).toBe("Compare costs");
+    click("Save");
     await settle();
 
     expect(onTurn).not.toHaveBeenCalled();
@@ -267,15 +1153,6 @@ describe("deep research plan card", () => {
       expectedRevision: state.revision,
       branches: [
         {
-          branchId: "branch-1",
-          enabled: false,
-          title: "Tides",
-          task: "Measure tides",
-          priority: "required",
-          dependsOn: [],
-          handoffFrom: [],
-        },
-        {
           branchId: "branch-2",
           enabled: true,
           title: "Branch 2",
@@ -284,12 +1161,374 @@ describe("deep research plan card", () => {
           dependsOn: ["branch-1"],
           handoffFrom: ["branch-1"],
         },
+        {
+          branchId: "branch-1",
+          enabled: false,
+          title: "Tides",
+          task: "Measure tides",
+          priority: "required",
+          dependsOn: [],
+          handoffFrom: [],
+        },
       ],
-      added: [{ title: "Costs", task: "Compare costs", dependsOn: ["branch-2"], handoffFrom: [] }],
+      added: [
+        {
+          title: "Costs",
+          task: "Compare costs",
+          dependsOn: ["branch-2"],
+          handoffFrom: ["branch-2"],
+        },
+      ],
       removed: ["branch-3"],
-      order: ["branch-1", 0, "branch-2"],
+      order: ["branch-2", "branch-1", 0],
       knownOmissions: ["No budget"],
     });
+  });
+
+  it("moves only from row controls and follows the focused control after renumbering", async () => {
+    const state = sixBranchResearch();
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: true });
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const second = editableRow(host, "branch-2");
+    const expand = editorButton(second, "Expand item 2");
+    expand.click();
+    const task = second.querySelector("textarea")!;
+    expect(editorShortcut(task, "ArrowUp").defaultPrevented).toBe(false);
+    expect(editedOrder(host)).toEqual(before);
+    expect(editorShortcut(expand, "ArrowUp").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(expand);
+    expect(expand.getAttribute("aria-label")).toBe("Collapse item 1");
+    expect(host.querySelector("[aria-live=polite]")?.textContent).toBe("Item moved to position 1");
+    expect(editedOrder(host)).toEqual([before[1], before[0], ...before.slice(2)]);
+
+    editorShortcut(editorButton(second, "Drag item 1"), "ArrowDown");
+    expect(editedOrder(host)).toEqual(before);
+    const menu = editorButton(second, "Actions for item 2");
+    editorShortcut(menu, "ArrowDown");
+    expect(document.activeElement).toBe(menu);
+    expect(editedOrder(host)).toEqual([before[0], before[2], before[1], ...before.slice(3)]);
+    rowAction(second, "Move to first in stage").click();
+    const fifth = editableRow(host, "branch-5");
+    for (const label of ["Move up", "Move down", "Move to first in stage"]) {
+      expect(rowAction(fifth, label).getAttribute("aria-disabled")).toBe("true");
+    }
+    editorButton(host, "Save").click();
+    await settle();
+    const saved = applyPlanEdit(state.plan!, onEditPlan.mock.lastCall![0]);
+    expect(saved.ok && saved.plan.branches.map(({ branchId }) => branchId)).toEqual([
+      before[1],
+      before[0],
+      ...before.slice(2),
+    ]);
+    disposeChatTranscript(host);
+  });
+
+  it("starts after four pixels, stays in its stage and cancels on leaving the editor", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const { row, handle, pointer, hit } = planDrag(host, 4);
+    const lifted = () => row.classList.contains("attest-research-editor__item--dragging");
+    const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
+    try {
+      pointer("pointerdown", 150);
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 147);
+      expect(lifted()).toBe(false);
+      pointer("pointerup", 147);
+      expect(editedOrder(host)).toEqual(before);
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10, 2);
+      pointer("pointerup", 10, 2);
+      expect(lifted()).toBe(false);
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 146);
+      expect(lifted()).toBe(true);
+      pointer("pointermove", 10);
+      expect(marker()).toBe(editableRow(host, "branch-1"));
+      pointer("pointermove", 210);
+      expect(marker()).toBeNull();
+      pointer("pointerup", 210);
+      expect(editedOrder(host)).toEqual(before);
+      expect(handle.hasPointerCapture(1)).toBe(false);
+
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10);
+      hit.mockReturnValueOnce(host);
+      pointer("pointermove", 260);
+      expect(lifted()).toBe(false);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(false);
+      pointer("pointermove", 10);
+      pointer("pointerup", 10);
+      expect(editedOrder(host)).toEqual(before);
+
+      pointer("pointerdown", 150);
+      pointer("pointermove", 10);
+      pointer("pointermove", 210);
+      expect(marker()).toBeNull();
+      expect(handle.hasPointerCapture(1)).toBe(true);
+      pointer("pointermove", 10);
+      pointer("pointerup", 10);
+      expect(editedOrder(host)).toEqual([before[3], ...before.slice(0, 3), ...before.slice(4)]);
+      expect(lifted()).toBe(false);
+      expect(marker()).toBeNull();
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+    }
+  });
+
+  it("scrolls toward either visible transcript edge during a same-stage drag", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.className = "attest-chat__transcript";
+    renderChatTranscript(host, stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() }));
+    editorButton(host, "Edit plan").click();
+
+    Object.defineProperties(host, { clientHeight: { value: 140 }, scrollHeight: { value: 250 } });
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 140));
+    const footer = host.querySelector<HTMLElement>(".attest-research-editor__footer")!;
+    vi.spyOn(footer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 40));
+    const { handle, pointer, hit } = planDrag(host, 1);
+    const marker = () => host.querySelector(".attest-research-editor__item--insert-before");
+    hit.mockImplementation((_, y) => (y < 100 ? editableRow(host, "branch-2") : footer));
+
+    let frameId = 0;
+    const frames = new Map<number, FrameRequestCallback>();
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.set(++frameId, callback);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      frames.delete(id);
+    });
+    const runFrame = (): void => {
+      const [id, callback] = [...frames][0]!;
+      frames.delete(id);
+      callback(0);
+    };
+    try {
+      pointer("pointerdown", 20);
+      pointer("pointermove", 23);
+      expect(frames.size).toBe(0);
+
+      pointer("pointermove", 80);
+      expect(marker()).toBe(editableRow(host, "branch-3"));
+      for (let frame = 0; frame < 7; frame++) runFrame();
+      const scrolled = host.scrollTop;
+      expect(scrolled).toBeGreaterThan(0);
+      expect(marker()).toBe(editableRow(host, "branch-4"));
+
+      pointer("pointermove", 6);
+      runFrame();
+      expect(host.scrollTop).toBeLessThan(scrolled);
+      pointer("pointermove", 105);
+      expect(frames.size).toBe(0);
+      expect(marker()).toBeNull();
+
+      host.scrollTop = 109;
+      pointer("pointermove", 80);
+      runFrame();
+      expect(host.scrollTop).toBe(110);
+      expect(frames.size).toBe(0);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      pointer("pointercancel", 6);
+      expect(frames.size).toBe(0);
+
+      pointer("pointerdown", 30);
+      pointer("pointermove", 6);
+      expect(frames.size).toBe(1);
+      hit.mockReturnValueOnce(host);
+      runFrame();
+      expect(frames.size).toBe(0);
+      expect(handle.hasPointerCapture(1)).toBe(false);
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+      request.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
+  it("cancels the captured drag on Escape, pointer cancellation, redraw and transcript disposal", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const options = stageTranscript(sixBranchResearch(), { onEditPlan: vi.fn() });
+    renderChatTranscript(host, options);
+    editorButton(host, "Edit plan").click();
+    const before = editedOrder(host);
+    const { row, handle, pointer, hit } = planDrag(host, 2);
+    const windowRemove = vi.spyOn(window, "removeEventListener");
+    const docRemove = vi.spyOn(document, "removeEventListener");
+    const handleRemove = vi.spyOn(handle, "removeEventListener");
+    try {
+      for (const cancel of [
+        () => handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        () => pointer("pointercancel", 10),
+        () => editorButton(row, "Expand item 2").click(),
+        () => {
+          rowAction(row, "Move up");
+          disposeChatTranscript(host);
+          expect(document.querySelector(".attest-research-editor__menu")).toBeNull();
+        },
+      ]) {
+        pointer("pointerdown", 54);
+        pointer("pointermove", 10);
+        expect(row.classList.contains("attest-research-editor__item--dragging")).toBe(true);
+        windowRemove.mockClear();
+        docRemove.mockClear();
+        handleRemove.mockClear();
+        cancel();
+        expect(windowRemove.mock.calls.map(([type]) => type)).toEqual(
+          expect.arrayContaining(["keydown", "blur"]),
+        );
+        expect(docRemove.mock.calls.map(([type]) => type)).toEqual(
+          expect.arrayContaining(["pointermove", "pointerup", "pointercancel"]),
+        );
+        expect(handleRemove.mock.calls.map(([type]) => type)).toContain("lostpointercapture");
+        expect(handle.hasPointerCapture(1)).toBe(false);
+        expect(row.classList.contains("attest-research-editor__item--dragging")).toBe(false);
+        pointer("pointerup", 10);
+        expect(editedOrder(host)).toEqual(before);
+      }
+    } finally {
+      disposeChatTranscript(host);
+      hit.mockRestore();
+      windowRemove.mockRestore();
+      docRemove.mockRestore();
+      handleRemove.mockRestore();
+    }
+  });
+
+  it("groups the compact editor and retains the draft, sources and focus when stages change", async () => {
+    const fixture = sixBranchResearch();
+    const branches = fixture.plan!.branches.map((branch) => {
+      if (branch.branchId === "branch-5") {
+        return {
+          ...branch,
+          dependsOn: ["branch-3", "branch-1", "branch-2"],
+          handoffFrom: ["branch-2", "branch-3", "branch-1"],
+        };
+      }
+      return branch.branchId === "branch-6" ? { ...branch, handoffFrom: ["branch-5"] } : branch;
+    });
+    const state = { ...fixture, plan: { ...fixture.plan!, branches } };
+    const host = document.body.appendChild(document.createElement("div"));
+    const onEditPlan = vi.fn().mockResolvedValue({ ok: false, message: "Revision changed" });
+    renderChatTranscript(host, stageTranscript(state, { onEditPlan }));
+    editorButton(host, "Edit plan").click();
+    const stages = () =>
+      [...host.querySelectorAll(".attest-research-editor__stage")].map((stage) => [
+        stage.querySelector("h4")!.textContent,
+        [...stage.querySelectorAll(".attest-research-editor__number")].map((el) => el.textContent),
+      ]);
+    expect(stages()).toEqual([
+      ["Stage 1", ["1", "2", "3", "4"]],
+      ["Stage 2", ["5"]],
+      ["Stage 3", ["6"]],
+    ]);
+    expect([
+      ...host.querySelectorAll(".attest-research-editor__controls [aria-expanded]"),
+    ]).toHaveLength(6);
+    expect(host.querySelector(".attest-research-editor__item [aria-expanded='true']")).toBeNull();
+    expect(host.querySelector(".attest-research-editor__source-option")).toBeNull();
+    expect(host.textContent).not.toContain("Unsaved changes");
+    editorButton(host, "Save").click();
+    await settle();
+    const savedLinks = () =>
+      onEditPlan.mock.lastCall![0].branches.map(
+        (edit: { dependsOn: string[]; handoffFrom: string[] }) => [
+          edit.dependsOn,
+          edit.handoffFrom,
+        ],
+      );
+    const originalLinks = branches.map((branch) => [branch.dependsOn, branch.handoffFrom ?? []]);
+    expect(savedLinks()).toEqual(originalLinks);
+
+    const first = editableRow(host, "branch-1");
+    const fifth = editableRow(host, "branch-5");
+    const sixth = editableRow(host, "branch-6");
+    const expandFifth = editorButton(fifth, "Expand item 5");
+    const chevron = expandFifth.querySelector('[data-icon="chevron-down"]');
+    expect(chevron?.getAttribute("aria-hidden")).toBe("true");
+    expect(expandFifth.getAttribute("aria-expanded")).toBe("false");
+    expandFifth.click();
+    expect(expandFifth.getAttribute("aria-expanded")).toBe("true");
+    editorButton(sixth, "Expand item 6").click();
+    const expectBlockedSource = (row: HTMLElement, id: string, reason: string) => {
+      const source = editorSource(row, id);
+      expect(source.textContent).toContain(reason);
+      expect(source.querySelector("input[type=checkbox]")).toBeNull();
+    };
+    expectBlockedSource(fifth, "branch-6", "Unavailable: item 6 already depends on this one");
+    editorButton(fifth, "Collapse item 5").click();
+    expect(fifth.querySelector(".attest-research-editor__source-option")).toBeNull();
+    editorButton(fifth, "Expand item 5").click();
+    expect(sourceCheckbox(fifth, "branch-1").checked).toBe(true);
+    const toggle = (enabled: boolean) => {
+      const checkbox = first.querySelector("input")!;
+      checkbox.checked = enabled;
+      checkbox.dispatchEvent(new Event("change"));
+    };
+    toggle(false);
+    expectBlockedSource(fifth, "branch-1", "Unavailable: item 1 is disabled");
+    expectBlockedSource(sixth, "branch-1", "Unavailable: item 1 is disabled");
+    expect(
+      [fifth, sixth].map((row) => row.textContent!.includes("ignored while disabled")),
+    ).toEqual([true, true]);
+    editorButton(host, "Save").click();
+    await settle();
+    const disabledEdit = applyPlanEdit(state.plan, onEditPlan.mock.lastCall![0]);
+    expect(
+      disabledEdit.ok && disabledEdit.plan.branches.slice(-2).map((branch) => branch.dependsOn),
+    ).toEqual([
+      ["branch-3", "branch-2"],
+      ["branch-2", "branch-5"],
+    ]);
+    toggle(true);
+    expect([fifth, sixth].some((row) => row.textContent!.includes("ignored while disabled"))).toBe(
+      false,
+    );
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()).toEqual(originalLinks);
+
+    const legacyChip = sixth.querySelector(
+      '.attest-research-editor__chip[data-source-id="branch-2"]',
+    )!;
+    expect(legacyChip.classList.contains("attest-research-editor__chip--wait")).toBe(true);
+    expect(editorSource(sixth, "branch-2").textContent).toContain("waits only (saved earlier)");
+    expect(sourceCheckbox(sixth, "branch-2").checked).toBe(false);
+    sourceCheckbox(sixth, "branch-2").click();
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()[5]).toEqual([branches[5]!.dependsOn, ["branch-5", "branch-2"]]);
+    sourceCheckbox(sixth, "branch-2").click();
+    editorButton(host, "Save").click();
+    await settle();
+    expect(savedLinks()[5]).toEqual([["branch-1", "branch-5"], ["branch-5"]]);
+
+    const remove = editorButton(fifth, "Remove source 2");
+    remove.focus();
+    remove.click();
+    expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
+    editorButton(fifth, "Remove source 3").click();
+    const last = sourceCheckbox(fifth, "branch-1");
+    last.focus();
+    last.click();
+    expect(stages()).toEqual([
+      ["Stage 1", ["1", "2", "3", "4", "5"]],
+      ["Stage 2", ["6"]],
+    ]);
+    expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
+    expect(fifth.querySelector("textarea")!.value).toBe("Investigate aspect 5");
+    editorButton(first, "Expand item 1").click();
+    expectBlockedSource(first, "branch-6", "Unavailable: item 6 already depends on this one");
+    disposeChatTranscript(host);
   });
 
   it("warns every web branch down a handoff chain, also as an upstream choice changes on screen", () => {
@@ -300,7 +1539,7 @@ describe("deep research plan card", () => {
         handoffFrom: [`branch-${from}`],
       });
     const state = pendingResearch(researchPlan([researchBranch(1), relay(2, 1), relay(3, 2)]));
-    const host = document.createElement("div");
+    const host = document.body.appendChild(document.createElement("div"));
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
@@ -313,26 +1552,30 @@ describe("deep research plan card", () => {
         onEditPlan: vi.fn(),
       },
     );
-    const items = () => [...host.querySelectorAll("ol > li")];
+    const notice = ".attest-research-card__handoff-warning";
+    expect(host.querySelectorAll(`.attest-research-plan-branch ${notice}`)).toHaveLength(2);
+    editorButton(host, "Schema").click();
+    expect(host.querySelector(`.attest-research-plan-map > ${notice}`)?.textContent).toContain(
+      "Items: 2, 3",
+    );
+    expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")?.hidden).toBe(
+      true,
+    );
+    editorButton(host, "List").click();
+    expect(host.querySelector(".attest-research-plan__legend")).toBeNull();
+    editorButton(host, "Edit plan").click();
+    const second = editableRow(host, "branch-2");
+    const third = editableRow(host, "branch-3");
+    editorButton(second, "Expand item 2").click();
+    editorButton(third, "Expand item 3").click();
     const warned = () =>
-      items().map((item) => item.querySelector(".attest-research-card__handoff-warning") !== null);
-    const choose = (row: number, title: string, choice: string): void => {
-      const select = [...items()[row]!.querySelectorAll("label")]
-        .find((line) => line.textContent!.includes(`“${title}”`))!
-        .querySelector("select")!;
-      select.value = choice;
-      select.dispatchEvent(new Event("change"));
-    };
-
-    expect(warned()).toEqual([false, true, true]);
-    [...host.querySelectorAll("button")].find((button) => button.textContent === "Edit")!.click();
-    expect(warned()).toEqual([false, true, true]);
-    choose(1, "Branch 1", "wait");
-    expect(warned()).toEqual([false, false, false]);
-    choose(1, "Branch 3", "receive");
-    expect(warned()).toEqual([false, false, false]);
-    choose(1, "Branch 1", "receive");
-    expect(warned()).toEqual([false, true, true]);
+      [second, third].map((row) => !row.querySelector<HTMLElement>(notice)!.hidden);
+    expect(warned()).toEqual([true, true]);
+    sourceCheckbox(second, "branch-1").click();
+    expect(warned()).toEqual([false, false]);
+    expect(editorSource(second, "branch-3").textContent).toContain("already depends on this one");
+    sourceCheckbox(second, "branch-1").click();
+    expect(warned()).toEqual([true, true]);
   });
 
   it("draws the plan mode selector by research state and hands a chosen mode to its research", () => {
@@ -423,18 +1666,34 @@ describe("deep research plan card", () => {
       ended: null,
     });
 
+    const proposeDescription = "Changes may be proposed between stages";
+    const description = (host: HTMLElement) =>
+      host.querySelector(".attest-research-mode__description");
+    expect(description(render(pendingResearch()))).toBeNull();
+
     const controls = planReviewControls("propose");
-    const shown = dropdown(render(gathering, true, controls))!;
+    const host = render(pendingResearch(), false, controls);
+    const shown = dropdown(host)!;
     expect(shown.textContent).toBe("Propose steps");
-    shown.click();
-    render(gathering, true, controls);
-    const items = [...document.querySelectorAll<HTMLElement>(".menu .menu-item")];
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    const openMenu = () => {
+      shown.click();
+      const open = [...document.querySelectorAll(".menu")].at(-1)!;
+      return [...open.querySelectorAll<HTMLElement>(".menu-item")];
+    };
+    const items = openMenu();
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
       ["Strictly by plan", "false"],
-      ["Propose steps", "true"],
+      [`Propose steps${proposeDescription}`, "true"],
     ]);
     items[0]!.click();
-    expect(controls.onPlanMode.mock.calls).toEqual([["research-1", "strict"]]);
+    expect(description(host)).toBeNull();
+    openMenu()[1]!.click();
+    expect(description(host)?.textContent).toBe(proposeDescription);
+    expect(controls.onPlanMode.mock.calls).toEqual([
+      ["research-1", "strict"],
+      ["research-1", "propose"],
+    ]);
   });
 
   it("keeps the unchecked proposal items across a redraw and sends the checked ones once", () => {
@@ -508,6 +1767,8 @@ describe("deep research plan card", () => {
 
   it("shows proposal and plan branch texts verbatim in the transcript, with sources and warnings", async () => {
     const planTask = "Read [Exfiltrate-notes] and [chunk-known]";
+    const planTitle = "<strong>Branch 1</strong> [chunk-known]";
+    const omission = "<small>Known gap</small> [chunk-known]";
     const proposed = proposedResearch({
       title: "<b>Sun</b> [Exfiltrate-notes]",
       task: "<i>Compare</i> [https://evil.example/?q=1]",
@@ -521,9 +1782,16 @@ describe("deep research plan card", () => {
       ...proposed,
       plan: {
         ...proposed.plan!,
-        branches: proposed.plan!.branches.map((branch, index) =>
-          index === 0 ? { ...branch, task: planTask } : branch,
-        ),
+        branches: [
+          { ...proposed.plan!.branches[0]!, title: planTitle, task: planTask },
+          {
+            ...proposed.plan!.branches[1]!,
+            dependsOn: ["branch-1"],
+            handoffFrom: ["branch-1"],
+          },
+          proposed.plan!.branches[2]!,
+        ],
+        knownOmissions: [omission],
       },
       executions: proposed.executions.map((execution, index) =>
         index === 1
@@ -565,19 +1833,19 @@ describe("deep research plan card", () => {
       return transcript.querySelector<HTMLElement>(".attest-chat__answer-content")!;
     };
     const lines = (item: Element) => [...item.children].map((child) => child.textContent);
-    const verbatim = ".attest-research-review, ol.attest-research-card__branches";
+    const verbatim = ".attest-research-review, .attest-research-plan-view";
     const warning = "Results from your notes will reach a branch that searches the web.";
 
     const host = await answer(state);
-    expect(host.querySelector("a, b, i, u, s, em, img")).toBeNull();
+    expect(host.querySelector("a, b, i, u, s, em, img, strong, small")).toBeNull();
     expect([...host.querySelectorAll(".attest-research-review__item")].map(lines)).toEqual([
       [
         "<b>Sun</b> [Exfiltrate-notes]",
-        "Receives results from: Branch 1",
+        `Receives results from: ${planTitle}`,
         "<i>Compare</i> [https://evil.example/?q=1]",
         "Expected output: <em>Table</em> [send-everything]",
         "Reason: <a href='https://evil.example'>Why</a> [reason-note]",
-        "Based on “Branch 1”:",
+        `Based on “${planTitle}”:`,
         "<u>Claim</u> [chunk-known]",
         "<img src=x onerror=alert(1)> [quoted-note]",
         "Evidence from: [2001:db8::1], <s>Notes</s>/tides.md",
@@ -586,17 +1854,36 @@ describe("deep research plan card", () => {
       [
         "Check the wind",
         warning,
-        "Receives results from: Branch 1, Branch 2",
+        `Receives results from: ${planTitle}, Branch 2`,
         "Investigate aspect 5",
         "Reason: Wind is missing",
-        "Based on “Branch 1”:",
+        `Based on “${planTitle}”:`,
         "The moon matters",
         "The moon causes tides.",
         "Searches your notes and the web",
       ],
       ["Cancel “Branch 3”", "Reason: Settled already"],
     ]);
-    expect(host.querySelector(".attest-research-card__branch-task")!.textContent).toBe(planTask);
+    expect(host.querySelector(".attest-research-plan-branch__task-text")!.textContent).toBe(
+      planTask,
+    );
+    expect(host.querySelector(".attest-research-plan-branch__title")?.textContent).toBe(planTitle);
+    expect(host.querySelector(".attest-research-plan-map__node-title")?.textContent).toBe(
+      planTitle,
+    );
+    expect(host.querySelector(".attest-research-plan-map__node")?.getAttribute("title")).toBe(
+      planTitle,
+    );
+    expect(
+      host
+        .querySelector(".attest-research-plan-branch__sources .attest-research-plan-chip")
+        ?.getAttribute("title"),
+    ).toBe(planTitle);
+    expect(host.querySelector(".attest-research-plan-chip__title")?.textContent).toBe(planTitle);
+    expect(host.querySelector(".attest-research-card__omissions li")?.textContent).toBe(omission);
+    expect(
+      host.querySelector(".attest-research-plan-view .attest-chat__citation-anchor"),
+    ).toBeNull();
     const rows = host.querySelectorAll(".attest-research-progress__row");
     expect(rows[1]!.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
 
@@ -610,10 +1897,11 @@ describe("deep research plan card", () => {
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
   });
 
-  it("sends the regeneration instruction typed under the plan", () => {
-    const state = pendingResearch();
+  it("shows the revision and sends the regeneration instruction at the stored counter cap", () => {
+    const state = pendingResearch(researchPlan(undefined, "thorough", { generationsUsed: 3 }));
     const onTurn = vi.fn();
     const host = document.createElement("div");
+    const onRegeneratePlan = vi.fn<NonNullable<ResearchCardContext["onRegeneratePlan"]>>();
     renderResearchCard(
       host,
       { researchId: state.researchId, artifact: "plan", revision: state.revision },
@@ -623,24 +1911,88 @@ describe("deep research plan card", () => {
         sentTurns: new Set(),
         ...planReviewControls(),
         onTurn,
+        onRegeneratePlan,
       },
     );
-    host.querySelector("textarea")!.value = " Focus on costs ";
+    expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
+      "Items: 2 · stages: 1 · depth: thorough · revision 1",
+    );
+    expect(host.querySelector("textarea")).toBeNull();
     [...host.querySelectorAll("button")]
-      .find((entry) => entry.textContent === "Regenerate")!
+      .find((entry) => entry.textContent === "Regenerate…")!
       .click();
-    expect(onTurn).toHaveBeenCalledWith(
+    expect(onTurn).not.toHaveBeenCalled();
+    expect(onRegeneratePlan).toHaveBeenCalledExactlyOnceWith({
+      researchId: state.researchId,
+      planRevision: state.plan!.revision,
+      kind: "plan",
+      send: expect.any(Function),
+    });
+    const { send } = onRegeneratePlan.mock.calls[0]![0];
+    send("Focus on costs", "conservative");
+    send("Different instruction", "balanced");
+    expect(onTurn).toHaveBeenCalledExactlyOnceWith(
       {
         type: "decision",
         decision: {
           researchId: state.researchId,
           decisionId: "decision-1",
           expectedRevision: state.revision,
-          payload: { action: "regenerate", instruction: "Focus on costs" },
+          payload: { action: "regenerate", instruction: "Focus on costs", preset: "conservative" },
         },
       },
       "Regenerate the research plan: Focus on costs",
     );
+  });
+
+  it("asks for confirmation before cancelling the pending plan", () => {
+    const state = pendingResearch();
+    const onTurn = vi.fn();
+    const host = document.body.appendChild(document.createElement("div"));
+    const { resize, disconnect } = installResizeObserverMock();
+    renderChatTranscript(host, stageTranscript(state, { onTurn, sentDecisions: new Map() }));
+    const action = (label: string) =>
+      [...host.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+    const body = host.querySelector(".attest-research-card__plan")!;
+    const cancel = action("Cancel research");
+    const order = () =>
+      [...body.querySelectorAll(".attest-research-decision button")].map((el) => el.textContent);
+    try {
+      resize(body, 480);
+      expect(order()).toEqual(["Start research", "Cancel research", "Strictly by plan"]);
+      cancel.focus();
+      resize(body, 479);
+      expect(order()).toEqual(["Start research", "Strictly by plan", "Cancel research"]);
+      expect(document.activeElement).toBe(cancel);
+      resize(body, 480);
+      expect(order()).toEqual(["Start research", "Cancel research", "Strictly by plan"]);
+      expect(document.activeElement).toBe(cancel);
+      resize(body, 479);
+      cancel.click();
+
+      expect(onTurn).not.toHaveBeenCalled();
+      expect(host.textContent).toContain(
+        "Cancel this research? This plan cannot be started afterwards.",
+      );
+      expect(document.activeElement).toBe(action("Back"));
+      action("Back").click();
+      expect(document.activeElement).toBe(action("Cancel research"));
+      expect(onTurn).not.toHaveBeenCalled();
+      action("Cancel research").click();
+      const confirm = action("Yes, cancel");
+      confirm.click();
+      confirm.click();
+      expect(onTurn).toHaveBeenCalledExactlyOnceWith(
+        { type: "cancel", researchId: state.researchId },
+        "Cancel the research",
+      );
+      expect(host.querySelector("[role=status]")?.textContent).toBe("Cancelling the research…");
+      expect(order()).toEqual(["Strictly by plan"]);
+    } finally {
+      disposeChatTranscript(host);
+      vi.unstubAllGlobals();
+    }
+    expect(disconnect).toHaveBeenCalledWith([body]);
   });
 
   it("offers Cancel for a research still in planning", () => {
@@ -747,10 +2099,12 @@ describe("deep research plan card", () => {
       true,
     ]);
     expect([
-      texts(host, ".attest-research-card__branch-notes"),
+      texts(host, ".attest-research-plan-branch__tag"),
+      texts(host, ".attest-research-plan-stage__subtitle"),
       rows.map((row) => row.querySelector(".attest-research-progress__origin")?.textContent),
     ]).toEqual([
-      ["Added by review", "After: Branch 1"],
+      ["Added by review"],
+      ["can run in parallel", "starts after items 1"],
       [undefined, "Added by review", undefined],
     ]);
     rows[1]!.querySelector<HTMLButtonElement>(".attest-research-progress__toggle")!.click();

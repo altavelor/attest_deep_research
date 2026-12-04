@@ -15,9 +15,9 @@ export class MenuItem {
     });
   }
 
-  setTitle(title: string): this {
-    this.title = title;
-    this.itemEl.textContent = title;
+  setTitle(title: string | DocumentFragment): this {
+    this.title = typeof title === "string" ? title : (title.textContent ?? "");
+    this.itemEl.replaceChildren(title);
     return this;
   }
 
@@ -39,6 +39,11 @@ export class MenuItem {
     return this;
   }
 
+  setWarning(warning: boolean): this {
+    this.itemEl.classList.toggle("is-warning", warning);
+    return this;
+  }
+
   onClick(handler: (event: MouseEvent) => unknown): this {
     this.clickHandler = handler;
     return this;
@@ -51,6 +56,7 @@ export class Menu {
   readonly items: MenuItem[] = [];
   useNativeMenu = true;
   isShown = false;
+  private hideHandler: (() => void) | undefined;
 
   constructor() {
     this.dom = document.createElement("div");
@@ -74,15 +80,21 @@ export class Menu {
     return this;
   }
 
-  showAtPosition(_position: { x: number; y: number }): this {
-    document.body.appendChild(this.dom);
+  showAtPosition(_position: { x: number; y: number }, doc = document): this {
+    doc.body.appendChild(this.dom);
     this.isShown = true;
     return this;
   }
 
+  onHide(handler: () => void): void {
+    this.hideHandler = handler;
+  }
+
   hide(): this {
+    if (!this.isShown) return this;
     this.dom.remove();
     this.isShown = false;
+    this.hideHandler?.();
     return this;
   }
 }

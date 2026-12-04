@@ -10,6 +10,8 @@ import {
   type ResearchHistoryEntry,
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
+import { renderFinishedResearchPlan } from "./researchFinishedPlan";
+import { planViewState } from "./researchPlanViewState";
 import type { ResearchExportController } from "./researchExportController";
 
 const OUTCOME_ICONS: Record<ReportOutcome, string> = {
@@ -22,14 +24,12 @@ const OUTCOME_ICONS: Record<ReportOutcome, string> = {
 /**
  * Renders the final card of a finished research from its history entry: the outcome with its
  * reason, the gathered branches, the cited sources and the run time, the warnings and missing
- * branches, and the note export. A research without a report gets a short card with its reason and
- * no export.
+ * branches, note export and the saved plan when available.
  */
 export function renderEndedResearch(
   cardEl: HTMLElement,
   entry: ResearchHistoryEntry | undefined,
-  t: Translate,
-  exports?: ResearchCardContext["exports"],
+  { t, exports, planViews }: Pick<ResearchCardContext, "t" | "exports" | "planViews">,
 ): void {
   if (!entry) {
     cardEl.createDiv({ cls: "attest-research-card__notice", text: t("chat.deepResearch.ended") });
@@ -58,24 +58,29 @@ export function renderEndedResearch(
   });
   const reason = facts.report?.stopReason ?? entry.terminalReason ?? "";
   if (reason) reportEl.createDiv({ cls: "attest-research-report__reason", text: reason });
-  if (!facts.report) return;
-  renderStats(reportEl, facts, t);
-  for (const warning of facts.warnings) {
-    reportEl.createDiv({
-      cls: "attest-research-report__warning",
-      text: warningText(warning, t),
-    });
+  if (facts.report) {
+    renderStats(reportEl, facts, t);
+    for (const warning of facts.warnings) {
+      reportEl.createDiv({
+        cls: "attest-research-report__warning",
+        text: warningText(warning, t),
+      });
+    }
+    for (const missing of facts.report.missingBranches) {
+      reportEl.createDiv({
+        cls: "attest-research-report__missing",
+        text: t("chat.deepResearch.report.missingItem", {
+          title: missing.title ?? missing.branchId,
+          reason: missing.reason,
+        }),
+      });
+    }
+    if (exports) renderExport(reportEl, entry.researchId, t, exports);
   }
-  for (const missing of facts.report.missingBranches) {
-    reportEl.createDiv({
-      cls: "attest-research-report__missing",
-      text: t("chat.deepResearch.report.missingItem", {
-        title: missing.title ?? missing.branchId,
-        reason: missing.reason,
-      }),
-    });
+  if (entry.plan) {
+    const view = planViewState(planViews, entry.researchId, entry.plan.revision);
+    renderFinishedResearchPlan(reportEl, entry.plan, facts, view, t);
   }
-  if (exports) renderExport(reportEl, entry.researchId, t, exports);
 }
 
 /**

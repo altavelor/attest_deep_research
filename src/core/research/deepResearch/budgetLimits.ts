@@ -1,4 +1,5 @@
-import type { ResearchLimits, ResearchPlan } from "./types";
+import { RESEARCH_PRESET_LIMITS } from "./limits";
+import type { ResearchBudgetState, ResearchLimits, ResearchPlan, ResearchPreset } from "./types";
 
 const SCALED_LIMITS = [
   "childSessions",
@@ -32,4 +33,31 @@ export function budgetLimits(plan: Pick<ResearchPlan, "limits" | "branches">): R
   }
   grown.attemptsTotal += added * grown.attemptsPerBranch;
   return grown;
+}
+
+/** Checks whether a fresh plan of the requested preset can carry the research's spent budget. */
+export function presetFitsBudget(
+  budget: ResearchBudgetState | null,
+  preset: ResearchPreset,
+): boolean {
+  if (!budget) return true;
+  const limits = budgetLimits({ limits: RESEARCH_PRESET_LIMITS[preset], branches: [] });
+  return (
+    !budget.closed &&
+    budget.activeMs <= limits.activeExecutionMs &&
+    budgetFitsLimits(budget, limits)
+  );
+}
+
+/** Checks the spent and allocated amounts that a plan's limits bound in storage. */
+export function budgetFitsLimits(budget: ResearchBudgetState, limits: ResearchLimits): boolean {
+  const { consumed, openAllocations, attemptsByBranch } = budget;
+  const open = (key: "modelRounds" | "searches"): number =>
+    openAllocations.reduce((total, allocation) => total + allocation[key], 0);
+  return (
+    consumed.branchAttempts <= limits.attemptsTotal &&
+    Object.values(attemptsByBranch).every((count) => count <= limits.attemptsPerBranch) &&
+    consumed.modelRounds + open("modelRounds") <= limits.modelRoundsTotal &&
+    consumed.searches + open("searches") <= limits.searchesTotal
+  );
 }

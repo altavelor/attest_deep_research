@@ -1,4 +1,5 @@
 import {
+  MAX_RESEARCH_HISTORY,
   emptyBudgetState,
   initialPlanReview,
   presetLimits,
@@ -790,6 +791,16 @@ function section(active: unknown, history: unknown[] = []) {
 
 describe("deep research section validation", () => {
   it("rejects malformed and inconsistent sections as unreadable", () => {
+    const oversizedHistory = Array.from({ length: MAX_RESEARCH_HISTORY + 1 }, () => ended);
+    Object.defineProperty(oversizedHistory, 0, {
+      get() {
+        throw new Error("An oversized history must not read entries");
+      },
+    });
+    expect(validateResearchSection(section(null, oversizedHistory))).toEqual({
+      ok: false,
+      message: "The research history is malformed.",
+    });
     const rows: [string, unknown][] = [
       ["unknown schema", { ...section(pending), schema: 2 }],
       ["unsafe revision", section({ ...pending, revision: 2 ** 53 })],
@@ -798,13 +809,6 @@ describe("deep research section validation", () => {
       ["unknown phase", section({ ...pending, phase: "dreaming", pending: null })],
       ["inner schema", section({ ...pending, schema: 2 })],
       ["terminal phase as active", section({ ...pending, phase: "completed", pending: null })],
-      [
-        "history over ten",
-        section(
-          null,
-          Array.from({ length: 11 }, () => ended),
-        ),
-      ],
       [
         "limits off preset",
         section({

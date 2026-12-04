@@ -1,3 +1,4 @@
+import { MAX_RESEARCH_TEXT_CHARS, isResearchPreset } from "./limits";
 import { literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
 import { budgetLimits } from "./budgetLimits";
@@ -145,8 +146,20 @@ export function isPlanStale(plan: ResearchPlan, now: string): boolean {
 }
 
 /** Reads the untrusted payload of a stale-plan decision, or returns null when it is malformed. */
-export function parseStalePlanPayload(value: unknown): StalePlanDecisionPayload["action"] | null {
-  const action =
-    typeof value === "object" && value !== null ? (value as { action?: unknown }).action : null;
-  return action === "continue" || action === "replan" || action === "cancel" ? action : null;
+export function parseStalePlanPayload(value: unknown): StalePlanDecisionPayload | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const { action, preset, instruction } = value as Record<string, unknown>;
+  if (action === "continue" || action === "cancel") return { action };
+  if (action !== "replan" || (preset !== undefined && !isResearchPreset(preset))) return null;
+  if (
+    instruction !== undefined &&
+    instruction !== null &&
+    (typeof instruction !== "string" || instruction.length > MAX_RESEARCH_TEXT_CHARS)
+  )
+    return null;
+  return {
+    action,
+    ...(preset !== undefined ? { preset } : {}),
+    ...(instruction !== undefined ? { instruction } : {}),
+  };
 }

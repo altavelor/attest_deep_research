@@ -73,6 +73,16 @@ export function currentHypotheses(hypotheses: readonly ResearchHypothesis[]): Re
   return [...latest.values()];
 }
 
+/** Returns the current and disconfirmed hypothesis revisions in their reporting order. */
+export function reportedHypotheses(
+  hypotheses: readonly ResearchHypothesis[],
+): ResearchHypothesis[] {
+  const key = ({ hypothesisId, revision }: ResearchHypothesis): string =>
+    `${hypothesisId}#${revision}`;
+  const current = new Set(currentHypotheses(hypotheses).map(key));
+  return hypotheses.filter((item) => item.status === "disconfirmed" || current.has(key(item)));
+}
+
 export interface CycleDecisionInput {
   cycle: number;
   researchCycles: number;

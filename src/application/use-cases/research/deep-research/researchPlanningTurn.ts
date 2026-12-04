@@ -1,5 +1,6 @@
 import type { ResearchStatePort } from "@application/ports/researchState";
 import {
+  DEFAULT_RESEARCH_PRESET,
   answeredBrief,
   deepResearchRejected,
   detectResearchLanguage,
@@ -13,6 +14,7 @@ import {
   type ResearchBrief,
   type ResearchDecision,
   type ResearchLabels,
+  type ResearchPreset,
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ResearchExecutionContext } from "../strategies/ResearchStrategy";
@@ -27,7 +29,11 @@ export interface PlanningTurnContext {
   now(): string;
   createId(prefix: string): string;
   labels(state: Pick<ResearchState, "question" | "language">): ResearchLabels;
-  planService(generationsUsed: number, brief: ResearchBrief | null): ResearchPlanService;
+  planService(
+    generationsUsed: number,
+    brief: ResearchBrief | null,
+    preset: ResearchPreset,
+  ): ResearchPlanService;
   clarification(): ResearchClarificationService;
 }
 
@@ -39,6 +45,8 @@ export interface PlanningTurnContext {
 export async function* startTurn(turn: PlanningTurnContext): TurnEvents {
   const { ctx, port } = turn;
   const started = startResearchState(turn.createId("research"), ctx.question, turn.now());
+  const preset = ctx.request.researchDepths?.chosen() ?? DEFAULT_RESEARCH_PRESET;
+  ctx.request.researchDepths?.bind(started.researchId, preset);
   await port.commit(started, null);
   yield { type: "status", message: "Checking whether the question needs clarification…" };
   let outcome;
@@ -67,7 +75,7 @@ export async function* startTurn(turn: PlanningTurnContext): TurnEvents {
     );
   }
   const briefed = { ...planning, brief: readyBrief(outcome.assumptions) };
-  return yield* draftPlan(turn, briefed, planning.revision, outcome.failed ? 2 : 1);
+  return yield* draftPlan(turn, briefed, planning.revision, outcome.failed ? 2 : 1, preset);
 }
 
 /**
@@ -97,7 +105,9 @@ export async function* clarificationTurn(
     updatedAt: turn.now(),
   };
   await turn.port.commit(planning, active.revision);
-  return yield* draftPlan(turn, planning, planning.revision, 1);
+  const preset =
+    turn.ctx.request.researchDepths?.boundTo(active.researchId) ?? DEFAULT_RESEARCH_PRESET;
+  return yield* draftPlan(turn, planning, planning.revision, 1, preset);
 }
 
 async function* draftPlan(
@@ -105,11 +115,12 @@ async function* draftPlan(
   planning: ResearchState,
   committedRevision: number,
   generationsUsed: number,
+  preset: ResearchPreset,
 ): TurnEvents {
   yield { type: "status", message: "Drafting a research plan…" };
   try {
     const plan = await turn
-      .planService(generationsUsed, planning.brief)
+      .planService(generationsUsed, planning.brief, preset)
       .generate(planning.question, null);
     const review = withPlanForReview(
       { ...planning, revision: committedRevision },

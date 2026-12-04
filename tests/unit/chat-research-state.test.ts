@@ -3,6 +3,7 @@ import { createIdleSessionState } from "@application/use-cases/chat/chatSessionS
 import {
   MAX_RESEARCH_SECTION_BYTES,
   fitResearchSection,
+  nextResearchSection,
   startResearchState,
   type BranchClaim,
   type BranchExecution,
@@ -95,6 +96,38 @@ function port() {
 }
 
 describe("chat research state port", () => {
+  it("advances the last current plan reference when a failed regeneration leaves a revision gap", async () => {
+    const { state, research } = port();
+    const plan = pendingResearch();
+    const active = { ...plan, revision: plan.revision + 1 };
+    state.deepResearch = { status: "ready", section: nextResearchSection(null, active) };
+    state.messages = [plan.revision, plan.revision, plan.revision - 1, active.revision + 1].map(
+      (revision) => ({
+        role: "assistant",
+        content: "Research plan",
+        createdAt: active.updatedAt,
+        research: { researchId: active.researchId, artifact: "plan", revision },
+      }),
+    );
+
+    await research.editPlan(
+      {
+        researchId: active.researchId,
+        decisionId: active.pending!.decisionId,
+        expectedRevision: active.revision,
+        branches: [{ branchId: active.plan!.branches[0]!.branchId, task: "Measure the tides" }],
+      },
+      { now: active.updatedAt, nextDecisionId: "decision-edit" },
+    );
+
+    expect(state.messages.map(({ research }) => research?.revision)).toEqual([
+      plan.revision,
+      active.revision + 1,
+      plan.revision - 1,
+      active.revision + 1,
+    ]);
+  });
+
   it("refuses a commit whose expected revision is stale", async () => {
     const { research } = port();
     const planning = startResearchState("research-1", "Q", "2026-01-01T00:00:00.000Z");

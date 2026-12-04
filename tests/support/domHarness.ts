@@ -175,3 +175,46 @@ export async function advanceTime(ms: number): Promise<void> {
 export function pendingTimerCount(): number {
   return vi.getTimerCount();
 }
+
+/** Observes only explicitly simulated resizes and records the targets released on disconnect. */
+export function installResizeObserverMock() {
+  const observers = new Set<ResizeObserverMock>();
+  const disconnect = vi.fn<(targets: readonly Element[]) => void>();
+  class ResizeObserverMock {
+    private readonly targets = new Set<Element>();
+
+    constructor(private readonly callback: ResizeObserverCallback) {}
+
+    observe(target: Element): void {
+      this.targets.add(target);
+      observers.add(this);
+    }
+
+    unobserve(target: Element): void {
+      this.targets.delete(target);
+    }
+
+    disconnect(): void {
+      disconnect([...this.targets]);
+      this.targets.clear();
+      observers.delete(this);
+    }
+
+    resize(target: Element, width: number): void {
+      if (this.targets.has(target)) {
+        this.callback(
+          [{ target, contentRect: new DOMRect(0, 0, width, 0) } as ResizeObserverEntry],
+          this,
+        );
+      }
+    }
+  }
+
+  vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+  return {
+    resize: (target: Element, width = target.getBoundingClientRect().width): void => {
+      for (const observer of observers) observer.resize(target, width);
+    },
+    disconnect,
+  };
+}

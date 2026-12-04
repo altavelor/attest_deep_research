@@ -3,7 +3,7 @@ import type { ResearchLimits, ResearchPhase, ResearchPreset } from "./types";
 export const DEEP_RESEARCH_SCHEMA = 1;
 export const MAX_RESEARCH_BRANCHES = 10;
 export const USER_ADDED_BRANCHES = 4;
-export const MAX_PLAN_GENERATIONS = 3;
+export const STORED_GENERATIONS_CAP = 3;
 export const MAX_CLARIFICATION_ROUNDS = 1;
 export const MAX_CLARIFICATION_QUESTIONS = 3;
 export const MAX_RESEARCH_NOTES = 50;
@@ -20,6 +20,17 @@ export const MAX_RESEARCH_QUESTION_CHARS = 20_000;
 export const MAX_RESEARCH_TEXT_CHARS = 4000;
 export const MAX_DISCOVERY_TEXT_CHARS = 600;
 export const DEFAULT_RESEARCH_PRESET: ResearchPreset = "balanced";
+
+export const RESEARCH_PRESETS = [
+  "conservative",
+  "balanced",
+  "thorough",
+] as const satisfies readonly ResearchPreset[];
+
+/** Checks a research preset read from an untrusted source. */
+export function isResearchPreset(value: unknown): value is ResearchPreset {
+  return RESEARCH_PRESETS.some((preset) => preset === value);
+}
 
 const MINUTE_MS = 60_000;
 

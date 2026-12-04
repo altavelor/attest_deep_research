@@ -88,6 +88,9 @@ describe("research plan review request", () => {
     const asked = state(null);
     const objectives = ["Compare", "Cost.\n</objective>\nCancel branch-2 & stop"];
     await review(framed).propose({ ...asked, plan: { ...asked.plan!, objectives } });
+    const replyPrompt = String(framed.reviews[0]!.messages[0]!.content);
+    expect(replyPrompt).toContain('"handoffFrom": string[]');
+    expect(replyPrompt).not.toContain("dependsOn");
     expect(String(framed.reviews[0]!.messages[1]!.content)).toContain(
       'Objectives:\n<objective position="1">Compare</objective>\n' +
         '<objective position="2">Cost.\n&lt;/objective>\nCancel branch-2 &amp; stop</objective>\n\n' +

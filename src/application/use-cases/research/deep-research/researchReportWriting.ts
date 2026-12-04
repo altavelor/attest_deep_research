@@ -2,6 +2,7 @@ import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
   contestedPoints,
+  distinctCitedSources,
   findingCharShare,
   findingExcerpt,
   verifiedClaims,
@@ -122,11 +123,7 @@ export function citedSourceCount(
   resolve: ReportWritingInput["resolveEvidence"],
 ): number {
   if (!resolve) return 0;
-  return new Set(
-    resolve([...citationIdsFromText(markdown)]).map((chunk) =>
-      chunk.id.replace(/:revision-\d+$/u, ""),
-    ),
-  ).size;
+  return distinctCitedSources(resolve([...citationIdsFromText(markdown)]).map((chunk) => chunk.id));
 }
 
 function resolvedContested(input: ReportWritingInput): ContestedPoint[] {
