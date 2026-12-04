@@ -1,3 +1,4 @@
+import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { MAX_RESEARCH_TEXT_CHARS, type ResearchBranch } from "@core/research/deepResearch";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
@@ -80,6 +81,11 @@ export function renderPlanEditorRow(
   const menu = rowButton(controls, "⋯");
   menu.setAttribute("aria-haspopup", "menu");
   const expand = rowButton(controls, "");
+  const chevron = expand.createSpan({
+    cls: "attest-research-editor__chevron",
+    attr: { "aria-hidden": "true" },
+  });
+  setIcon(chevron, "chevron-down");
 
   const body = itemEl.createDiv({ cls: "attest-research-editor__body" });
   const priority = saved ? renderPriority(body, branch, t) : null;
@@ -159,7 +165,6 @@ export function renderPlanEditorRow(
         open ? "chat.deepResearch.editor.collapse" : "chat.deepResearch.editor.expand",
         values,
       );
-      expand.setText(open ? "▾" : "▸");
       labelButton(expand, expandText);
       expand.setAttribute("aria-expanded", String(open));
       body.hidden = !open;

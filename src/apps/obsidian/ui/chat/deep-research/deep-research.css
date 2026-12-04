@@ -999,6 +999,24 @@ body.is-mobile
   color: var(--text-normal);
 }
 
+.attest-research-editor__chevron {
+  display: inline-flex;
+  transform: rotate(-90deg);
+}
+
+.attest-research-editor__chevron:dir(rtl) {
+  transform: rotate(90deg);
+}
+
+[aria-expanded="true"] > .attest-research-editor__chevron {
+  transform: none;
+}
+
+.attest-research-editor__chevron svg {
+  inline-size: var(--size-4-5);
+  block-size: var(--size-4-5);
+}
+
 .attest-research-editor__drag-handle {
   flex: none;
   touch-action: none;

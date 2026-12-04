@@ -1452,7 +1452,12 @@ describe("deep research plan card", () => {
     const first = editableRow(host, "branch-1");
     const fifth = editableRow(host, "branch-5");
     const sixth = editableRow(host, "branch-6");
-    editorButton(fifth, "Expand item 5").click();
+    const expandFifth = editorButton(fifth, "Expand item 5");
+    const chevron = expandFifth.querySelector('[data-icon="chevron-down"]');
+    expect(chevron?.getAttribute("aria-hidden")).toBe("true");
+    expect(expandFifth.getAttribute("aria-expanded")).toBe("false");
+    expandFifth.click();
+    expect(expandFifth.getAttribute("aria-expanded")).toBe("true");
     editorButton(sixth, "Expand item 6").click();
     const expectBlockedSource = (row: HTMLElement, id: string, reason: string) => {
       const source = editorSource(row, id);
