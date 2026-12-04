@@ -1,5 +1,5 @@
 import type { RetrievedChunk, SourceReference } from "@core/model";
-import { markdownBracketOccurrences } from "../answerAnalysis";
+import { markdownBracketOccurrences, markdownCitationOccurrences } from "../answerAnalysis";
 import { isCitationHandle } from "../citationTokens";
 import { SUB_AGENT_REDACTION_MARKER } from "./observationModel";
 import type { SubAgentSourcePolicy } from "./sessionModel";
@@ -194,15 +194,43 @@ export function admitSubAgentEvidence(
   return { admitted, droppedTokens, evidenceBudgetExhausted };
 }
 
+/** Returns the trimmed labels of brackets with up to 400 characters of content. */
+export function citedBracketLabels(text: string): ReadonlySet<string> {
+  return new Set([...text.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1]!.trim()));
+}
+
+/** Finds known prose citations within the portion of the child answer accepted for import. */
+export function citedSubAgentLabels(
+  text: string,
+  items: readonly Pick<SubAgentChildEvidence, "id" | "source">[],
+): ReadonlySet<string> {
+  const known = new Set(
+    items.flatMap(({ id, source }) => (source.kind === "web" ? [id, `url:${source.url}`] : [id])),
+  );
+  const occurrences = markdownCitationOccurrences(text.slice(0, MAX_IMPORTED_ANSWER_CHARS), known);
+  return new Set(occurrences.map(({ label }) => label));
+}
+
+/** Returns the URLs of web evidence collected during this run. */
+export function ownSubAgentWebUrls(items: readonly SubAgentChildEvidence[]): ReadonlySet<string> {
+  return new Set(
+    items.flatMap(({ source, id }) =>
+      source.kind === "web" && subAgentAliasOrdinal(id) === null ? [source.url] : [],
+    ),
+  );
+}
+
 function citedFirst(
   items: readonly SubAgentChildEvidence[],
   answerText: string,
 ): SubAgentChildEvidence[] {
-  const labels = new Set(
-    [...answerText.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1]!.trim()),
-  );
+  const labels = citedSubAgentLabels(answerText, items);
+  const ownUrls = ownSubAgentWebUrls(items);
   const cited = (item: SubAgentChildEvidence): boolean =>
-    labels.has(item.id) || (item.source.kind === "web" && labels.has(`url:${item.source.url}`));
+    labels.has(item.id) ||
+    (item.source.kind === "web" &&
+      labels.has(`url:${item.source.url}`) &&
+      (subAgentAliasOrdinal(item.id) === null || !ownUrls.has(item.source.url)));
   return [...items.filter(cited), ...items.filter((item) => !cited(item))];
 }
 

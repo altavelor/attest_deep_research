@@ -11,6 +11,7 @@ import {
   MAX_IMPORTED_EVIDENCE_ITEMS,
   isDocumentReadTool,
   readSubAgentImportItems,
+  subAgentAliasOrdinal,
   subAgentAliasPrefix,
   toValidatedJson,
   type ImportedSubAgentRunOutcome,
@@ -134,8 +135,10 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
               action: "evidence-append",
               units: {
                 evidenceItems: prepared.items.length,
-                documentReads: prepared.items.filter((item) =>
-                  item.calls.some((call) => isDocumentReadTool(call.tool)),
+                documentReads: prepared.items.filter(
+                  (item) =>
+                    subAgentAliasOrdinal(item.subAgentEvidenceId) === null &&
+                    item.calls.some((call) => isDocumentReadTool(call.tool)),
                 ).length,
               },
             },
@@ -255,16 +258,20 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
     );
   }
 
-  committed(outcome: ImportedSubAgentRunOutcome): SubAgentImportRecord | null {
-    const entry = this.importRecord(outcome.importId);
+  committed(ref: {
+    importId: string;
+    run: { subAgentRunId: string };
+  }): SubAgentImportRecord | null {
+    const entry = this.importRecord(ref.importId);
     const session = entry ? this.parts.store.record(entry.sessionId)?.session : undefined;
     if (
       !entry ||
       !session ||
       entry.state !== "committed" ||
-      entry.runId !== outcome.run.subAgentRunId ||
+      entry.runId !== ref.run.subAgentRunId ||
       session.status === "archived" ||
-      this.parts.fences.isRevoked(session.parentRunId)
+      this.parts.fences.isRevoked(session.parentRunId) ||
+      !this.intact(entry)
     ) {
       return null;
     }

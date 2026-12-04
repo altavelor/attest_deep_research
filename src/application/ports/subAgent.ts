@@ -201,6 +201,7 @@ export interface SubAgentPriorContext {
   previousResult: string | null;
   partialSummary: string | null;
   continuesPartial: boolean;
+  priorImport?: { importId: string; runId: string };
   priorEvidence: readonly ImportedSubAgentEvidenceReference[];
   priorEvidenceItems: readonly SubAgentPriorEvidenceItem[];
 }
@@ -283,7 +284,7 @@ export interface SubAgentImportedEvidenceResolver {
 
 export interface SubAgentImportLookup {
   isCurrent(prepared: SubAgentPreparedImport): boolean;
-  committed(outcome: ImportedSubAgentRunOutcome): SubAgentImportRecord | null;
+  committed(ref: { importId: string; run: { subAgentRunId: string } }): SubAgentImportRecord | null;
 }
 
 export type SubAgentBudgetUnit =

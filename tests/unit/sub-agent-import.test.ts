@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "@shared";
 
-import type { SubAgentPreparedImport } from "@application/ports";
+import type { SubAgentExecutionRequest, SubAgentPreparedImport } from "@application/ports";
 import { ChatSubAgentEvidenceBridge } from "@application/use-cases/chat";
+import { preferredPriorEvidence } from "@application/use-cases/sub-agent/executionRequest";
 import { planSubAgentImport } from "@application/use-cases/sub-agent/importPlan";
 import { removeOrphanSubAgentAliases } from "@core/chat/subAgentAliases";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
@@ -83,6 +84,24 @@ async function launchWith(harness: ReturnType<typeof importHarness>, resources?:
 }
 
 describe("sub-agent evidence import", () => {
+  it("prioritizes evidence cited within the bounded previous result over uncited references", () => {
+    const evidence = Array.from({ length: 22 }, (_, index) => ({
+      conversationEvidenceId: `subagent:import-${"a".repeat(32)}:${index + 1}`,
+      conversationSourceId: `source-${index + 1}`,
+      conversationRevisionId: `source-${index + 1}:revision-1`,
+      subAgentEvidenceId: `p${index}`,
+      subAgentSessionId: "s-1",
+      subAgentRunId: "r-1",
+      collectedAt: AT,
+      attempt: 1,
+      incomplete: false,
+    }));
+    const [cited, afterCut] = evidence;
+    const result = `[${cited.conversationEvidenceId}] ${"x".repeat(4_000)} [${afterCut.conversationEvidenceId}]`;
+
+    expect(preferredPriorEvidence(evidence, result)).toEqual([cited, ...evidence.slice(-19)]);
+  });
+
   it("U1: rewrites every citation-bearing field to this import's aliases", async () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
@@ -225,8 +244,10 @@ describe("sub-agent evidence import", () => {
     await settle();
     const state = await delegator.getResult(sessionId, runId);
     if (state.state !== "completed") throw new Error("The first run did not complete.");
-    const items = harness.bridge.priorEvidenceItems(state.outcome.evidence, (value) =>
-      value.replace("SECRET", "[redacted]"),
+    const items = harness.bridge.priorEvidenceItems(
+      state.outcome.evidence,
+      (value) => value.replace("SECRET", "[redacted]"),
+      { sessionId, runId, importId: state.outcome.importId },
     );
     const tasks: string[] = [];
     const adapter = new SubAgentExecutionAdapter({
@@ -305,6 +326,133 @@ describe("sub-agent evidence import", () => {
       expect.objectContaining({ tool: "fetch_web_page" }),
       expect.objectContaining({ tool: "read_note" }),
     ]);
+  });
+
+  it("carries only Markdown citations within the import window that need an earlier excerpt", async () => {
+    const freshUrl = "https://example.com/fresh";
+    const sharedUrl = "https://example.com/shared";
+    const oldUrl = "https://example.com/old";
+    const pages = [freshUrl, sharedUrl].map((url, index) =>
+      retrieved(`fresh-${index}`, { ...webSource(url), wasContentFetched: true }, "Fresh page"),
+    );
+    const longUrl = `https://example.com/${"x".repeat(200)}`;
+    const priorEvidenceItems = [
+      freshUrl,
+      sharedUrl,
+      oldUrl,
+      longUrl,
+      "https://example.com/fence",
+      "https://example.com/inline",
+      "https://example.com/after",
+    ].map((url, index) => ({
+      id: `subagent:import-${"a".repeat(32)}:${index + 1}`,
+      source: { ...webSource(url), wasContentFetched: true },
+      text: "Earlier excerpt",
+      tool: "fetch_web_page" as const,
+      collectedAt: AT,
+    }));
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText:
+            `Fresh [url:${freshUrl}] [url:${sharedUrl}]. ` +
+            `Earlier [${priorEvidenceItems[1].id}][${pages[1].id}] [url:${oldUrl}] [url:${longUrl}]. ` +
+            "`[" +
+            priorEvidenceItems[5].id +
+            "]`\n\n```text\n[" +
+            priorEvidenceItems[4].id +
+            "]\n```\n" +
+            "x".repeat(MAX_IMPORTED_ANSWER_CHARS) +
+            `[${priorEvidenceItems[6].id}]`,
+          snapshot: {
+            evidence: pages,
+            citations: [],
+            provenance: pages.map(({ id }) => ({
+              evidenceId: id,
+              calls: [{ callId: id, tool: "fetch_web_page" }],
+            })),
+          },
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+
+    const request: SubAgentExecutionRequest = {
+      sessionId: "s-1",
+      runId: "r-1",
+      attempt: 1,
+      task: "Find fresh material",
+      sourcePolicy: sourcePolicy(),
+      resources: [],
+      limits: { maxRounds: 1, maxResultChars: MAX_IMPORTED_ANSWER_CHARS, maxSearches: 1 },
+      priorContext: {
+        summary: null,
+        previousResult: null,
+        partialSummary: null,
+        continuesPartial: false,
+        priorEvidence: [],
+        priorEvidenceItems,
+      },
+      signal: new AbortController().signal,
+      observe: () => undefined,
+      onObservation: () => undefined,
+    };
+    const output = await adapter.run(request);
+
+    expect(output.evidence).toEqual([
+      expect.objectContaining({ id: priorEvidenceItems[1].id, text: "Earlier excerpt" }),
+      expect.objectContaining({ id: priorEvidenceItems[2].id, text: "Earlier excerpt" }),
+      ...pages.map(({ id }) => expect.objectContaining({ id, text: "Fresh page" })),
+    ]);
+  });
+
+  it("admits the newly read page for a URL citation ahead of carried or out-of-window citations", () => {
+    const sharedUrl = "https://example.com/shared";
+    const carried = `subagent:import-${"a".repeat(32)}:1`;
+    const childPage = (id: string, url: string) =>
+      childEvidence(id, {
+        source: { kind: "web", url, title: "Page" },
+        tool: "fetch_web_page",
+      });
+    const input = {
+      chatId: "chat-1",
+      sessionId: "s-1",
+      runId: "r-1",
+      generation: 1,
+      attempt: 1,
+      policy: sourcePolicy(),
+      resources: [],
+      webCapacity: 1,
+      incomplete: true,
+      now: AT,
+    };
+    const evidence = [
+      childPage(carried, sharedUrl),
+      childPage("late", "https://example.com/late"),
+      childPage("fresh", sharedUrl),
+    ];
+    const onlyUrl = planSubAgentImport({
+      ...input,
+      result: result(
+        `Fresh [url:${sharedUrl}]. ${"x".repeat(MAX_IMPORTED_ANSWER_CHARS)} [late]`,
+        evidence,
+      ),
+    }).prepared;
+    expect(onlyUrl.items.map((item) => item.subAgentEvidenceId)).toEqual(["fresh"]);
+    expect(onlyUrl.answerText).toMatch(`Fresh [${onlyUrl.items[0].conversationEvidenceId}].`);
+
+    const explicitAlias = planSubAgentImport({
+      ...input,
+      result: result(`Earlier [${carried}]. Fresh [url:${sharedUrl}].`, evidence),
+    }).prepared;
+    expect(explicitAlias.items.map((item) => item.subAgentEvidenceId)).toEqual([carried]);
+    expect(explicitAlias.answerText).toBe(
+      `Earlier [${explicitAlias.items[0].conversationEvidenceId}]. Fresh [source unavailable].`,
+    );
   });
 
   it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {
