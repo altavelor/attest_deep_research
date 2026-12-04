@@ -106,17 +106,19 @@ export function checkReplanBudget(
   budget: ResearchBudgetState | null,
   preset: ResearchPreset,
 ): void {
-  if (presetFitsBudget(budget, preset)) return;
-  if (budget?.closed) {
-    throw deepResearchRejected(
-      "research-generation-limit",
-      "The research budget is closed, so a new plan could not run; continue or cancel instead.",
-    );
-  }
-  throw deepResearchRejected(
-    "research-generation-limit",
-    "The research has spent more than this depth allows; continue or cancel instead.",
-  );
+  const reason = planReplacementBudgetRefusal(budget, preset);
+  if (reason) throw deepResearchRejected("research-generation-limit", reason);
+}
+
+/** Explains why the spent budget rules out a replacement plan of the requested depth. */
+export function planReplacementBudgetRefusal(
+  budget: ResearchBudgetState | null,
+  preset: ResearchPreset,
+): string | null {
+  if (presetFitsBudget(budget, preset)) return null;
+  return budget?.closed
+    ? "The research budget is closed, so a new plan could not run; continue or cancel instead."
+    : "The research has spent more than this depth allows; continue or cancel instead.";
 }
 
 /** Rejects a start question, a plan instruction or a clarification reply over its stored bound, before any commit. */

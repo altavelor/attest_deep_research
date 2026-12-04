@@ -1,4 +1,4 @@
-import { Modal, type App, type KeymapEventHandler } from "obsidian";
+import { Modal, setIcon, type App, type KeymapEventHandler } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import {
@@ -143,7 +143,12 @@ function renderDepthOptions(
     const label = segments.createEl("label");
     const text = t(`chat.deepResearch.depth.name.${value}`);
     const input = label.createEl("input", { type: "radio", attr: { name, value } });
-    label.createSpan({ text });
+    const segment = label.createSpan({ text });
+    const check = segment.createSpan({
+      cls: "attest-regenerate-plan__selected",
+      attr: { "aria-hidden": "true" },
+    });
+    setIcon(check, "check");
     input.disabled = !allowed.includes(value);
     input.checked = value === selected;
     input.addEventListener(

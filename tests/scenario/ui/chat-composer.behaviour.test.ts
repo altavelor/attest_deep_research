@@ -82,7 +82,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
 
   const redisplay = (): void => {
     container.empty();
-    controller.render(container);
+    controller.render(container, "session-1");
   };
 
   const query = <T extends HTMLElement>(selector: string): T => {
@@ -91,7 +91,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     return element;
   };
 
-  controller.render(container);
+  controller.render(container, "session-1");
 
   return {
     controller,
@@ -410,7 +410,7 @@ describe("research depth in the composer", () => {
       onUpdateResearchMode: (value) => {
         researchMode = value;
       },
-      onUpdateResearchDepth: (value) => {
+      onUpdateResearchDepth: (_sessionId, value) => {
         settings = { ...settings, researchDepth: value };
       },
     });

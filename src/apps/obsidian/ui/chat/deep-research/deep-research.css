@@ -1315,10 +1315,12 @@ body.is-mobile .attest-research-mode__dropdown {
   opacity: 0;
 }
 
-.attest-regenerate-plan__segments span {
-  display: grid;
+.attest-regenerate-plan__segments label > span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--size-4-1);
   min-block-size: var(--input-height);
-  place-items: center;
   padding-inline: var(--size-4-2);
   border-radius: var(--radius-s);
   color: var(--text-normal);
@@ -1342,7 +1344,17 @@ body.is-mobile .attest-research-mode__dropdown {
   cursor: default;
 }
 
-body.is-mobile .attest-regenerate-plan__segments span {
+.attest-regenerate-plan__selected {
+  display: inline-flex;
+  flex: 0 0 auto;
+  visibility: hidden;
+}
+
+.attest-regenerate-plan__segments input:checked + span .attest-regenerate-plan__selected {
+  visibility: visible;
+}
+
+body.is-mobile .attest-regenerate-plan__segments label > span {
   min-block-size: 44px;
 }
 

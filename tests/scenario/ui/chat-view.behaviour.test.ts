@@ -43,6 +43,7 @@ import {
   type ResearchState,
 } from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
+import { deferred } from "../../support/subAgentSessions";
 
 const searchWeb: ChainItem = {
   kind: "tool-call",
@@ -1251,7 +1252,7 @@ describe("chat view plan regeneration", () => {
     });
     const start = vi.spyOn(plan.manager, "start").mockResolvedValueOnce({ started: false });
     plan.regenerate().click();
-    const draft = "  Focus on costs ";
+    const draft = "  Focus on @run_subagent costs ";
     plan.setDraft(draft);
     const sent = () =>
       [...plan.view.contentEl.querySelectorAll("[role=status]")].find(
@@ -1271,14 +1272,20 @@ describe("chat view plan regeneration", () => {
     });
     expect(answer).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        question: "Regenerate the research plan: Focus on costs",
+        mode: "deep-research",
+        forceSubAgent: undefined,
+        question: "Regenerate the research plan: Focus on @run_subagent costs",
         research: {
           type: "decision",
           decision: {
             researchId: plan.pending.researchId,
             decisionId: "decision-1",
             expectedRevision: plan.pending.revision,
-            payload: { action: "regenerate", instruction: "Focus on costs", preset: "thorough" },
+            payload: {
+              action: "regenerate",
+              instruction: "Focus on @run_subagent costs",
+              preset: "thorough",
+            },
           },
         },
       }),
@@ -1561,18 +1568,29 @@ describe("research depth in the replacement window", () => {
       ui.modal().querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
     expect(radio("conservative").disabled).toBe(true);
     expect(radio("balanced").checked).toBe(true);
+    expect(radio("balanced").closest("label")?.querySelector('[data-icon="check"]')).not.toBeNull();
     expect(ui.modal().textContent).toContain("Collected results are dropped");
     expect(ui.modal().textContent).toContain("Economy is unavailable");
     radio("thorough").click();
-    ui.setDraft("Focus on costs.");
+    ui.setDraft("Read @run_subagent as text.");
     ui.confirm().click();
     await eventually(() => expect(runs.requests).toHaveLength(1));
-    expect(runs.requests[0]?.research).toMatchObject({
-      type: "decision",
-      decision: {
-        payload: { action: "replan", instruction: "Focus on costs.", preset: "thorough" },
+    expect(runs.requests[0]).toMatchObject({
+      mode: "deep-research",
+      forceSubAgent: undefined,
+      question: "Regenerate the research plan: Read @run_subagent as text.",
+      research: {
+        type: "decision",
+        decision: {
+          payload: {
+            action: "replan",
+            instruction: "Read @run_subagent as text.",
+            preset: "thorough",
+          },
+        },
       },
     });
+    expect(ui.view.displayedSession?.messages.at(-1)?.researchProgress?.mode).toBe("deep-research");
     runs.end(0);
     await ui.leaf.detach();
   });
@@ -1591,4 +1609,40 @@ describe("research depth in the replacement window", () => {
     expect(ui.confirm().disabled).toBe(true);
     await ui.leaf.detach();
   });
+});
+
+it("ignores a choice made in the old depth menu while a new chat is loading", async () => {
+  const refresh = deferred<SavedChatSummary[]>();
+  const listSavedChats = vi
+    .fn()
+    .mockResolvedValueOnce([summary])
+    .mockReturnValueOnce(refresh.promise);
+  const { view, leaf } = await openView({
+    listSavedChats,
+    getChatModelProfiles: () => [{ id: "model", name: "Model", supportsAgentMode: true }],
+  });
+  const root = view.contentEl;
+  const lastMenu = () => [...document.querySelectorAll(".menu")].at(-1)!;
+  const pick = (label: string) =>
+    [...lastMenu().querySelectorAll<HTMLElement>(".menu-item")].find((element) =>
+      element.textContent?.startsWith(label),
+    )!;
+  const old = view.displayedSession!;
+  try {
+    root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-mode")!.click();
+    pick("Deep Research").click();
+    const depth = root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-depth")!;
+    depth.click();
+    const economy = pick("Economy");
+    root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(listSavedChats).toHaveBeenCalledTimes(2));
+    expect(depth.isConnected).toBe(true);
+    expect(view.displayedSession?.sessionId).not.toBe(old.sessionId);
+    economy.click();
+    expect(view.displayedSession?.chatSettings.researchDepth).toBeUndefined();
+    expect(old.chatSettings.researchDepth).toBeUndefined();
+  } finally {
+    refresh.resolve([summary]);
+    await leaf.detach();
+  }
 });

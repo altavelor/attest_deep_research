@@ -25,7 +25,7 @@ export interface ChatComposerControllerOptions {
   getContextFilePaths: () => string[];
   getResearchMode: () => ResearchMode;
   getResearch: () => SavedChatDeepResearch | undefined;
-  onUpdateResearchDepth: (preset: ResearchPreset) => void;
+  onUpdateResearchDepth: (sessionId: string, preset: ResearchPreset) => void;
   getAttachedContextPaths: () => string[];
   getActiveFilePath: () => string | undefined;
   shouldIncludeActiveFileContext: () => boolean;
@@ -56,7 +56,7 @@ export class ChatComposerController {
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
 
-  render(containerEl: HTMLElement): void {
+  render(containerEl: HTMLElement, sessionId: string): void {
     const draft = this.options.getDraft();
     this.refs = renderChatComposer(containerEl, {
       settings: this.options.getSettings(),
@@ -65,7 +65,7 @@ export class ChatComposerController {
       contextFilePaths: this.options.getContextFilePaths(),
       researchMode: this.options.getResearchMode(),
       getResearchDepth: () => composerDepth(this.options.getSettings(), this.options.getResearch()),
-      onUpdateResearchDepth: this.options.onUpdateResearchDepth,
+      onUpdateResearchDepth: (preset) => this.options.onUpdateResearchDepth(sessionId, preset),
       t: this.options.t,
       onSubmit: this.options.onSubmit,
       onStop: this.options.onStop,
