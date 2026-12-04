@@ -150,9 +150,14 @@ export class WebPageFetcher {
         };
       }
 
+      const pdfContentType = isPdfPageContentType(contentType);
       let body: Awaited<ReturnType<typeof readBoundedBody>>;
       try {
-        body = await readBoundedBody(response, maxResponseBytes, allowTruncation);
+        body = await readBoundedBody(
+          response,
+          maxResponseBytes,
+          allowTruncation && !pdfContentType,
+        );
       } catch {
         return {
           ok: false,
@@ -167,7 +172,9 @@ export class WebPageFetcher {
         ok: true,
         url: initial.url,
         finalUrl: currentUrl,
-        rawText: decodePageText(body.bytes, contentTypeHeader, body.truncated),
+        rawText: pdfContentType
+          ? ""
+          : decodePageText(body.bytes, contentTypeHeader, body.truncated),
         bytes: body.bytes,
         truncated: body.truncated,
         contentType,
@@ -307,6 +314,18 @@ export function isSupportedPageContentType(contentType: string): boolean {
     contentType === "application/xhtml+xml" ||
     contentType === "text/plain"
   );
+}
+
+export function isPdfPageContentType(contentType: string): boolean {
+  return (
+    contentType === "application/pdf" ||
+    contentType === "application/x-pdf" ||
+    contentType === "application/octet-stream"
+  );
+}
+
+export function isSupportedPageOrPdfContentType(contentType: string): boolean {
+  return isSupportedPageContentType(contentType) || isPdfPageContentType(contentType);
 }
 
 export function isDocumentContentType(contentType: string): boolean {

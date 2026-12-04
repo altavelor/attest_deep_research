@@ -1,4 +1,5 @@
 import { PluginDebugLogger } from "@adapters/settings";
+import { PdfJsTextParser } from "@adapters/extractors";
 import {
   createFetchFallbackProviders,
   createWebSearchSources,
@@ -34,7 +35,7 @@ export function createWebSearchProvider(
   const duckDuckGoProfile = options.settings.webSources.find(
     (profile) => profile.sourceId === DUCKDUCKGO_DESCRIPTOR.id,
   );
-  const duckDuckGo = new DuckDuckGoSearchProvider(runtime);
+  const duckDuckGo = new DuckDuckGoSearchProvider({ ...runtime, pdfParser: new PdfJsTextParser() });
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
     ...(isWebSourceActive(duckDuckGoProfile)

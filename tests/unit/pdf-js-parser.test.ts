@@ -4,6 +4,22 @@ import { PdfExtractor, PdfJsTextParser } from "@adapters/extractors";
 describe("host PDF runtime", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("disables evaluation when opening a PDF in the host runtime", async () => {
+    const page = { getTextContent: async () => ({ items: [] }) };
+    const getDocument = vi.fn(() => ({
+      promise: Promise.resolve({ numPages: 1, getPage: async () => page }),
+      destroy: vi.fn(async () => {}),
+    }));
+    vi.spyOn(obsidian, "loadPdfJs").mockResolvedValue({
+      getDocument,
+      VerbosityLevel: { ERRORS: 0 },
+    });
+
+    await new PdfJsTextParser().parseDocument(new ArrayBuffer(0));
+
+    expect(getDocument).toHaveBeenCalledWith(expect.objectContaining({ isEvalSupported: false }));
+  });
+
   it("loads lazily, parses pages in bounded batches, and destroys its own task", async () => {
     const loader = vi.spyOn(obsidian, "loadPdfJs");
     const destroy = vi.fn(async () => {});

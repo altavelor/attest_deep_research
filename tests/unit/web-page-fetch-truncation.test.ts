@@ -1,5 +1,7 @@
 import { WebPageFetcher, isDocumentContentType } from "@adapters/web/WebPageFetcher";
 import { HostRequestThrottle } from "@adapters/web/HostRequestThrottle";
+import { DuckDuckGoSearchProvider } from "@adapters/web";
+import type { PdfPageTextParser } from "@adapters/extractors";
 import { responseBytesForBatch } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 
 function streamOf(chunks: Uint8Array[], pulls: { count: number }): ReadableStream<Uint8Array> {
@@ -157,6 +159,95 @@ describe("WebPageFetcher size handling for binary documents", () => {
       result: { ok: false, error: { code: "web-fetch-response-too-large" } },
     });
     expect(requestPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PDF page fetches", () => {
+  it("rejects oversized PDF responses before invoking the parser", async () => {
+    for (const contentType of ["application/pdf", "application/octet-stream"]) {
+      const parsePages = vi.fn<PdfPageTextParser["parsePages"]>();
+      const { requestPage: fetch } = fetcherFor([bytes("%PDF-"), new Uint8Array(6)], contentType);
+      const provider = new DuckDuckGoSearchProvider({ fetch, pdfParser: { parsePages } });
+
+      await expect(
+        provider.fetchPage("https://example.com/report.pdf", { maxResponseBytes: 10 }),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: "web-fetch-response-too-large",
+          message: "Page response exceeded the size limit.",
+          retryable: false,
+        },
+      });
+      expect(parsePages).not.toHaveBeenCalled();
+    }
+  });
+
+  it("requires a configured parser, an accepted MIME type, and a PDF signature", async () => {
+    const accepted = "%PDF-";
+    const refused = "x%PDF-";
+    const pdf = "application/pdf";
+    const octetStream = "application/octet-stream";
+    const cases = [
+      { contentType: pdf, body: accepted, path: "/report", ok: true },
+      { contentType: "application/x-pdf", body: accepted, path: "/report", ok: true },
+      { contentType: octetStream, body: accepted, path: "/Paper.PDF?download=1", ok: true },
+      { contentType: octetStream, body: accepted, path: "/download?file=a.pdf", ok: false },
+      { contentType: octetStream, body: refused, path: "/report.pdf", ok: false },
+      { contentType: pdf, body: refused, path: "/report.pdf", ok: false },
+      { contentType: pdf, body: accepted, path: "/report.pdf", ok: false, parser: false },
+    ];
+    const unsupported = {
+      ok: false,
+      error: {
+        code: "web-fetch-content-type",
+        message: "Page content type is not supported.",
+        retryable: false,
+      },
+    };
+
+    for (const { contentType, body, path, ok, parser = true } of cases) {
+      const original = "https://example.com/source";
+      const finalUrl = `https://example.com${path}`;
+      const parsePages = vi.fn(async function* () {
+        yield { pageNumber: 1, text: "Annual report" };
+      });
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockImplementation(async (url) =>
+          url === original
+            ? new Response(null, { status: 302, headers: { location: finalUrl } })
+            : new Response(body, { headers: { "content-type": contentType } }),
+        );
+      const provider = new DuckDuckGoSearchProvider({
+        fetch,
+        pageFetchIntervalMs: 0,
+        ...(parser ? { pdfParser: { parsePages } } : {}),
+      });
+
+      const result = await provider.fetchPage(original);
+
+      if (ok) {
+        expect(result).toEqual({
+          ok: true,
+          url: original,
+          finalUrl,
+          redirects: [finalUrl],
+          bytes: body.length,
+          content: "[page 1]\nAnnual report",
+          contentType: pdf,
+          truncated: false,
+        });
+        expect(parsePages).toHaveBeenCalledOnce();
+        expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).toContain(pdf);
+        await expect(provider.fetchMetadata(finalUrl)).resolves.toMatchObject(unsupported);
+        expect(parsePages).toHaveBeenCalledOnce();
+        expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).not.toContain(pdf);
+      } else {
+        expect(result).toMatchObject(unsupported);
+        expect(parsePages).not.toHaveBeenCalled();
+      }
+    }
   });
 });
 

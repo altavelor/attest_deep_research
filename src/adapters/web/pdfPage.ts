@@ -1,0 +1,87 @@
+import type { PdfPageTextParser } from "@adapters/extractors";
+import type { WebPageFetchFailure, WebPageFetchResult } from "@application/ports";
+import { pageFetchAbortFailure } from "@application/web";
+import { withFetchDeadline } from "./fetch/fetchDeadline";
+import { fetchFailure } from "./fetch/fetchHttp";
+import type { RawPageResult } from "./WebPageFetcher";
+
+export const MAX_PDF_PAGES = 200;
+export const PDF_PARSE_TIMEOUT_MS = 20_000;
+
+const PDF_SIGNATURE = new TextEncoder().encode("%PDF-");
+
+type PdfPageResult = { ok: true; content: string; truncated: boolean } | WebPageFetchFailure;
+
+export async function readFetchedPdfPage(
+  raw: Extract<RawPageResult, { ok: true }>,
+  parser: PdfPageTextParser,
+  maxContentChars: number,
+  signal?: AbortSignal,
+): Promise<WebPageFetchResult> {
+  const { url, finalUrl, contentType, bytes, byteLength, redirects } = raw;
+  if (
+    (contentType === "application/octet-stream" &&
+      !new URL(finalUrl).pathname.toLowerCase().endsWith(".pdf")) ||
+    !PDF_SIGNATURE.every((byte, index) => bytes[index] === byte)
+  ) {
+    return fetchFailure("web-fetch-content-type", "Page content type is not supported.", false, {
+      contentType,
+    });
+  }
+
+  const result = await readPdfPage(bytes, parser, maxContentChars, signal);
+  if (!result.ok) return result;
+  return { ...result, url, finalUrl, contentType: "application/pdf", bytes: byteLength, redirects };
+}
+
+export async function readPdfPage(
+  bytes: Uint8Array,
+  parser: PdfPageTextParser,
+  maxContentChars: number,
+  signal?: AbortSignal,
+): Promise<PdfPageResult> {
+  const result = await withFetchDeadline({ signal }, PDF_PARSE_TIMEOUT_MS, (deadline) =>
+    collectPdfText(bytes, parser, maxContentChars, deadline.signal),
+  );
+  return !result.ok && result.error.code === "web-fetch-cancelled"
+    ? pageFetchAbortFailure(false)
+    : result;
+}
+
+async function collectPdfText(
+  bytes: Uint8Array,
+  parser: PdfPageTextParser,
+  maxContentChars: number,
+  signal: AbortSignal,
+): Promise<PdfPageResult> {
+  let content = "";
+  let pagesRead = 0;
+  let truncated = false;
+
+  try {
+    for await (const page of parser.parsePages(new Uint8Array(bytes).buffer)) {
+      if (signal.aborted) return pageFetchAbortFailure(false);
+      if (pagesRead === MAX_PDF_PAGES) {
+        truncated = true;
+        break;
+      }
+      pagesRead += 1;
+
+      const text = page.text.trim();
+      if (!text) continue;
+      const section = `${content ? "\n\n" : ""}[page ${page.pageNumber}]\n${text}`;
+      const remaining = maxContentChars - content.length;
+      content += section.slice(0, remaining);
+      if (section.length > remaining) {
+        truncated = true;
+        break;
+      }
+    }
+  } catch {
+    return fetchFailure("web-fetch-pdf-unreadable", "The PDF could not be read.", false);
+  }
+
+  return content
+    ? { ok: true, content, truncated }
+    : fetchFailure("web-fetch-empty-content", "The PDF has no text layer.", false);
+}

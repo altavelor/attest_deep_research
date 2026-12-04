@@ -172,11 +172,14 @@ export class PdfJsTextParser implements PdfPageTextParser {
 
   async parseDocument(data: ArrayBuffer): Promise<PdfParsedDocument> {
     const pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs") = await loadPdfJs();
-    const loadingTask = pdfjs.getDocument({
-      data: new Uint8Array(data).slice(),
-      useSystemFonts: true,
-      verbosity: pdfjs.VerbosityLevel.ERRORS,
-    });
+    const documentOptions: Parameters<typeof pdfjs.getDocument>[0] & { isEvalSupported: boolean } =
+      {
+        data: new Uint8Array(data).slice(),
+        isEvalSupported: false,
+        useSystemFonts: true,
+        verbosity: pdfjs.VerbosityLevel.ERRORS,
+      };
+    const loadingTask = pdfjs.getDocument(documentOptions);
 
     try {
       const document = await loadingTask.promise;

@@ -8,6 +8,7 @@ import {
   WebDocumentFetchResult,
   WebSearchOptions,
 } from "@application/ports";
+import type { PdfPageTextParser } from "@adapters/extractors";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
 import {
   extractPageMetadata,
@@ -16,16 +17,20 @@ import {
   parseDuckDuckGoResults,
 } from "./DuckDuckGoParser";
 import { HostRequestThrottle } from "./HostRequestThrottle";
-import { extractPageImages } from "./images/pageImages";
+import { readTextPage } from "./pageContent";
+import { readFetchedPdfPage } from "./pdfPage";
 import {
   isDocumentContentType,
+  isPdfPageContentType,
   isSupportedPageContentType,
+  isSupportedPageOrPdfContentType,
   WebPageFetcher,
 } from "./WebPageFetcher";
 import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
 
 export interface DuckDuckGoSearchProviderOptions {
   fetch?: typeof fetch;
+  pdfParser?: PdfPageTextParser;
   searchUrl?: string;
   timeoutMs?: number;
   maxExtractedTextLength?: number;
@@ -61,6 +66,8 @@ const RATE_LIMIT_BACKOFF_MS = 1_500;
 
 const DEFAULT_PAGE_FETCH_INTERVAL_MS = 250;
 const DEFAULT_PAGE_FETCH_CONCURRENCY = 6;
+const PAGE_ACCEPT = "text/html,application/xhtml+xml,text/plain";
+const PAGE_OR_PDF_ACCEPT = `${PAGE_ACCEPT},application/pdf,application/x-pdf`;
 
 export class DuckDuckGoSearchProvider implements SearchProvider {
   private readonly fetchImpl: typeof fetch;
@@ -76,6 +83,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
   private readonly pageFetcher: WebPageFetcher;
+  private readonly pdfPage?: { fetcher: WebPageFetcher; parser: PdfPageTextParser };
 
   constructor(options: DuckDuckGoSearchProviderOptions = {}) {
     this.fetchImpl = fetchTransportOrUnavailable(options.fetch);
@@ -98,11 +106,16 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
       perHostIntervalMs: options.pageFetchIntervalMs ?? DEFAULT_PAGE_FETCH_INTERVAL_MS,
       maxConcurrent: options.pageFetchConcurrency ?? DEFAULT_PAGE_FETCH_CONCURRENCY,
     });
-    this.pageFetcher = new WebPageFetcher({
-      requestPage: (url, timeoutMs, signal) => this.requestPage(url, timeoutMs, signal),
-      throttle: pageThrottle,
-      defaultTimeoutMs: this.timeoutMs,
-    });
+    const createPageFetcher = (accept: string) =>
+      new WebPageFetcher({
+        requestPage: (url, timeoutMs, signal) => this.requestPage(url, timeoutMs, signal, accept),
+        throttle: pageThrottle,
+        defaultTimeoutMs: this.timeoutMs,
+      });
+    this.pageFetcher = createPageFetcher(PAGE_ACCEPT);
+    if (options.pdfParser) {
+      this.pdfPage = { fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT), parser: options.pdfParser };
+    }
     this.now = options.now ?? (() => new Date());
     this.logger = options.logger;
   }
@@ -177,41 +190,21 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   }
 
   async fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
-    const raw = await this.pageFetcher.fetch(url, options, isSupportedPageContentType, true);
+    const pdfPage = this.pdfPage;
+    const raw = await (pdfPage?.fetcher ?? this.pageFetcher).fetch(
+      url,
+      options,
+      pdfPage ? isSupportedPageOrPdfContentType : isSupportedPageContentType,
+      true,
+    );
     if (!raw.ok) {
       return raw.result;
     }
 
     const maxContentChars = positiveInteger(options.maxContentChars, this.maxExtractedTextLength);
-    const extracted =
-      raw.contentType === "text/plain"
-        ? raw.rawText.replace(/\s+/g, " ").trim()
-        : extractReadableText(raw.rawText, maxContentChars + 1);
-    if (!extracted) {
-      return {
-        ok: false,
-        error: {
-          code: "web-fetch-empty-content",
-          message: "Page contained no readable text.",
-          retryable: false,
-        },
-      };
-    }
-    const content = extracted.slice(0, maxContentChars);
-
-    return {
-      ok: true,
-      url: raw.url,
-      finalUrl: raw.finalUrl,
-      content,
-      contentType: raw.contentType,
-      bytes: raw.byteLength,
-      truncated: raw.truncated || extracted.length > maxContentChars,
-      redirects: raw.redirects,
-      ...(raw.contentType === "text/plain"
-        ? {}
-        : { pageImages: extractPageImages({ html: raw.rawText, baseUrl: raw.finalUrl }) }),
-    };
+    return pdfPage && isPdfPageContentType(raw.contentType)
+      ? readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal)
+      : readTextPage(raw, maxContentChars);
   }
 
   async fetchMetadata(
@@ -348,20 +341,17 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     });
   }
 
-  private requestPage(url: string, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
-    return this.requestPageNow(url, timeoutMs, signal);
-  }
-
-  private async requestPageNow(
+  private async requestPage(
     url: string,
     timeoutMs: number,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    accept: string,
   ): Promise<Response> {
     const abort = linkAbortSignal(timeoutMs, signal);
     const context = {
       url,
       method: "GET",
-      headers: { accept: "text/html,application/xhtml+xml,text/plain" },
+      headers: { accept },
     };
 
     try {
