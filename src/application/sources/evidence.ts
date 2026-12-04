@@ -27,6 +27,7 @@ export interface RegisteredWebResult {
 
 export interface WebHandleEntry extends RegisteredWebResult {
   source: WebSourceReference;
+  providerText?: string;
 }
 
 /** Raised when a run has already registered as many web sources as its budget allows. */
@@ -48,7 +49,7 @@ export interface EvidenceRegistry {
     provenance: { callId: string; tool: "read_note" | "get_active_note" },
   ): string;
   registerWebResult(
-    result: { url: string; title: string; snippet: string; rank: number },
+    result: { url: string; title: string; snippet: string; rank: number; providerText?: string },
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;

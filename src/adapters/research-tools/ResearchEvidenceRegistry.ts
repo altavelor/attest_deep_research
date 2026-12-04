@@ -11,7 +11,13 @@ import {
   WebResultCapacityError,
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
-import { MAX_PAGE_EVIDENCE_CHARS, MIN_READ_RANGE_CHARS, trimToBoundary } from "@core/web";
+import {
+  MAX_PAGE_EVIDENCE_CHARS,
+  MAX_PROVIDER_PAGE_CHARS,
+  MIN_PROVIDER_PAGE_CHARS,
+  MIN_READ_RANGE_CHARS,
+  trimToBoundary,
+} from "@core/web";
 import { ListedWebCapacity } from "./ListedWebCapacity";
 
 interface MutableEvidenceEntry {
@@ -116,11 +122,14 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
   }
 
   registerWebResult(
-    result: { url: string; title: string; snippet: string; rank: number },
+    result: Parameters<EvidenceRegistry["registerWebResult"]>[0],
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult {
     const canonicalUrl = canonicalizeWebUrl(result.url);
     const existingHandle = this.handlesByUrl.get(canonicalUrl);
+    const text = result.providerText?.trim() ?? "";
+    const providerText =
+      text.length >= MIN_PROVIDER_PAGE_CHARS ? text.slice(0, MAX_PROVIDER_PAGE_CHARS) : undefined;
     const call: EvidenceCallProvenance = {
       callId: provenance.callId,
       query: provenance.query,
@@ -129,6 +138,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
 
     if (existingHandle) {
       if (provenance.fetch !== true) this.listedCapacity?.register(existingHandle.resultId, false);
+      if (providerText && !existingHandle.providerText) existingHandle.providerText = providerText;
       const entry = this.entries.get(existingHandle.evidenceId);
       if (entry) {
         appendCall(entry.calls, call);
@@ -156,7 +166,13 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
       contentHash: stableId(result.snippet),
       score: 1 / Math.max(1, result.rank),
     };
-    const handle: WebHandleEntry = { resultId, evidenceId, canonicalUrl, source };
+    const handle: WebHandleEntry = {
+      resultId,
+      evidenceId,
+      canonicalUrl,
+      source,
+      ...(providerText ? { providerText } : {}),
+    };
 
     this.listedCapacity?.register(resultId, provenance.fetch === true);
     this.entries.set(evidenceId, {

@@ -4,7 +4,7 @@ import { ToolParseResult, toolFailure } from "@core/agent";
 import { WEB_FETCH_SECTION_TOOL } from "@core/agent";
 import { defineTool, int, str } from "@application/sources/tools";
 import { rankSectionsByQuery } from "@core/web";
-import { fetchRegisteredWebPage } from "./fetchRegisteredWebPage";
+import { fetchRegisteredWebPage, type FetchWebPageOutput } from "./fetchRegisteredWebPage";
 
 interface FetchWebSectionInput {
   resultId: string;
@@ -12,7 +12,10 @@ interface FetchWebSectionInput {
   limit: number;
 }
 
-export interface FetchWebSectionOutput {
+export interface FetchWebSectionOutput extends Pick<
+  FetchWebPageOutput,
+  "origin" | "directFetchError" | "hint"
+> {
   resultId: string;
   evidenceId: string;
   url: string;
@@ -85,6 +88,7 @@ export const WebFetchSectionTool = defineTool<
     const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
       limit: input.limit,
     });
+    const { origin, directFetchError, hint } = fetched.value;
 
     return {
       ok: true,
@@ -94,6 +98,7 @@ export const WebFetchSectionTool = defineTool<
         url: fetched.value.url,
         finalUrl: fetched.value.finalUrl,
         query: input.query,
+        ...(origin ? { origin, directFetchError, hint } : {}),
         sections: ranked.map((section, index) => ({
           text: section.text,
           score: section.score,

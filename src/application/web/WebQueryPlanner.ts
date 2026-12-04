@@ -120,7 +120,7 @@ export class WebQueryPlanner implements SearchProvider {
       options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
     );
 
-    const merged = mergeRankedResults(lists, (result) => result.source.url);
+    const merged = mergeRankedResults(lists, (result) => result.source.url, keepLongestText);
     const limited = merged
       .slice(0, mergedLimit)
       .map((result, index) => ({ ...result, rank: index + 1 }));
@@ -435,6 +435,16 @@ export class WebQueryPlanner implements SearchProvider {
   private requireFetchDelegate(): SearchProvider | undefined {
     return this.options.fetchDelegate;
   }
+}
+
+function keepLongestText(
+  kept: SearchProviderResult,
+  duplicate: SearchProviderResult,
+): SearchProviderResult {
+  const { extractedText } = duplicate;
+  const keptLength = typeof kept.extractedText === "string" ? kept.extractedText.length : 0;
+  if (typeof extractedText !== "string" || extractedText.length <= keptLength) return kept;
+  return { ...kept, extractedText, source: { ...kept.source, wasContentFetched: true } };
 }
 
 function countPromptResults(

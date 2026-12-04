@@ -1,7 +1,12 @@
-import type { PageCache, SearchProvider } from "@application/ports";
+import type {
+  PageCache,
+  SearchProvider,
+  WebPageFetchFailure,
+  WebPageFetchSuccess,
+} from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
-import { ToolExecution, toolFailure } from "@core/agent";
+import { ToolError, ToolExecution, toolFailure } from "@core/agent";
 import type { ImageCandidate } from "@core/media";
 import {
   PAGE_EVIDENCE_HEAD_CHARS,
@@ -25,6 +30,8 @@ export interface FetchWebPageOutput {
   hint?: string;
   contentType: string;
   truncated: boolean;
+  origin?: "search-provider";
+  directFetchError?: string;
 
   imageIds?: string[];
   untrustedEvidence: true;
@@ -44,6 +51,18 @@ const CACHED_RESPONSE_BYTES = 16_777_216;
 const CACHED_BATCH_RESPONSE_BYTES = 33_554_432;
 const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
+const PROVIDER_PAGE_HINT =
+  "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
+const NO_PROVIDER_FALLBACK = new Set([
+  "unsafe-web-url",
+  "web-fetch-resource-restricted",
+  "web-fetch-cancelled",
+]);
+
+type FetchedPage = Pick<
+  WebPageFetchSuccess,
+  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages"
+>;
 
 /**
  * Per-page download ceiling for a batch of `pageCount` parallel fetches. One page
@@ -105,7 +124,7 @@ export async function fetchRegisteredWebPage(
   if (release === null) return webPageCapacityFailure();
 
   try {
-    let result;
+    let result: FetchedPage | WebPageFetchFailure;
     try {
       result = await deps.provider.fetchPage(safeUrl.url, {
         ...DEFAULT_FETCH_OPTIONS,
@@ -116,19 +135,37 @@ export async function fetchRegisteredWebPage(
           maxResponseBytes ?? responseBytesForBatch(1, deps.pageCache !== undefined),
         ...(signal ? { signal } : {}),
       });
-    } catch {
-      return signal?.aborted
-        ? webPageCancelledFailure()
-        : toolFailure("web-fetch-failed", "Page fetch failed.", true);
+    } catch (error) {
+      if (signal?.aborted || (error as { name?: unknown } | null)?.name === "AbortError") {
+        return webPageCancelledFailure();
+      }
+      result = {
+        ok: false,
+        error: { code: "web-fetch-failed", message: "Page fetch failed.", retryable: true },
+      };
     }
     if (signal?.aborted) {
       return webPageCancelledFailure();
     }
-    if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+    if (
+      !result ||
+      typeof result !== "object" ||
+      typeof result.ok !== "boolean" ||
+      (!result.ok && typeof result.error?.code !== "string")
+    ) {
       return toolFailure("web-fetch-invalid-response", "Page fetch returned an invalid response.");
     }
+    let providerOrigin: Pick<FetchWebPageOutput, "origin" | "directFetchError"> | undefined;
     if (!result.ok) {
-      return result;
+      if (!registered.providerText || blocksProviderFallback(result.error)) return result;
+      providerOrigin = { origin: "search-provider", directFetchError: result.error.code };
+      result = {
+        ok: true,
+        finalUrl: registered.canonicalUrl,
+        content: registered.providerText,
+        contentType: "text/plain",
+        truncated: true,
+      };
     }
     const finalUrl = validatePublicWebUrl(result.finalUrl);
     if (
@@ -159,15 +196,20 @@ export async function fetchRegisteredWebPage(
       truncated: result.truncated,
       version,
     });
-    const metadataChars = METADATA_CHARS + registered.canonicalUrl.length + finalUrl.url.length;
+    const metadataChars =
+      METADATA_CHARS +
+      registered.canonicalUrl.length +
+      finalUrl.url.length +
+      (providerOrigin ? JSON.stringify(providerOrigin).length : 0);
     const room =
       outputBudget === undefined
         ? Number.POSITIVE_INFINITY
         : Math.max(0, outputBudget - metadataChars);
+    const providerHint = providerOrigin ? PROVIDER_PAGE_HINT : "";
     const compact =
       deps.pageCache !== undefined &&
       maxContentChars === undefined &&
-      totalChars > Math.min(PAGE_INLINE_CHARS, room);
+      totalChars > Math.min(PAGE_INLINE_CHARS, room - providerHint.length);
     const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
     const truncated = result.truncated || (!compact && content.length < totalChars);
     if (signal?.aborted) return webPageCancelledFailure();
@@ -187,7 +229,14 @@ export async function fetchRegisteredWebPage(
         url: registered.canonicalUrl,
         finalUrl: finalUrl.url,
         totalChars,
-        ...(compact ? compactView(result.content, room) : { content }),
+        ...(compact
+          ? compactView(
+              result.content,
+              room,
+              providerHint ? `${providerHint} ${LARGE_PAGE_HINT}` : LARGE_PAGE_HINT,
+            )
+          : { content, ...(providerHint ? { hint: providerHint } : {}) }),
+        ...providerOrigin,
         contentType: result.contentType,
         truncated,
         ...(imageIds.length > 0 ? { imageIds } : {}),
@@ -197,6 +246,13 @@ export async function fetchRegisteredWebPage(
   } finally {
     release?.();
   }
+}
+
+function blocksProviderFallback(error: ToolError): boolean {
+  return (
+    NO_PROVIDER_FALLBACK.has(error.code) ||
+    (error.code === "web-fetch-redirect" && typeof error.details?.reason === "string")
+  );
 }
 
 export function webPageCancelledFailure() {
@@ -217,12 +273,13 @@ export function webPageCapacityFailure() {
 function compactView(
   text: string,
   room: number,
+  hint: string,
 ): Pick<FetchWebPageOutput, "head" | "outline" | "hint"> {
-  const hintChars = LARGE_PAGE_HINT.length + 40;
+  const hintChars = hint.length + 40;
   const head = text.slice(0, Math.min(PAGE_HEAD_CHARS, Math.max(0, Math.floor(room / 3))));
   const outline = pageOutline(text, PAGE_OUTLINE_ENTRIES);
   while (outline.length > 0 && JSON.stringify(outline).length + head.length + hintChars > room) {
     outline.pop();
   }
-  return { head, outline, hint: LARGE_PAGE_HINT };
+  return { head, outline, hint };
 }

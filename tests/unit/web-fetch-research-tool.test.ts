@@ -3,6 +3,7 @@ import { executeTool } from "@core/agent";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { SearchProvider } from "@application/ports";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
+import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
 import { deferred } from "../support/subAgentSessions";
 
 describe("WebFetchResearchTool", () => {
@@ -60,7 +61,13 @@ describe("WebFetchResearchTool", () => {
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry({ createHandle: () => `page-${handleSeq++}` });
     const first = evidence.registerWebResult(
-      { url: "https://a.example/article", title: "A", snippet: "sa", rank: 1 },
+      {
+        url: "https://a.example/article",
+        title: "A",
+        snippet: "sa",
+        rank: 1,
+        providerText: "a".repeat(1_000),
+      },
       { callId: "search", query: "query" },
     );
     const second = evidence.registerWebResult(
@@ -95,6 +102,7 @@ describe("WebFetchResearchTool", () => {
         diagnostics: { requested: 2, fetched: 2, failed: 0, untrustedEvidence: true },
       },
     });
+    if (execution.ok) expect(execution.value.pages[0]).not.toHaveProperty("origin");
     expect(evidence.snapshot().citations.map((c) => c.id)).toEqual(beforeIds);
   });
 
@@ -242,6 +250,147 @@ describe("WebFetchResearchTool", () => {
       },
     });
   });
+
+  it("uses enough provider text after HTTP failure or rejection and caches a compact large page", async () => {
+    const httpFailure = {
+      ok: false as const,
+      error: {
+        code: "web-fetch-http",
+        message: "Page fetch returned HTTP 403.",
+        retryable: false,
+        details: { status: 403 },
+      },
+    };
+    const fetchPage = vi.fn(async (url: string) => {
+      if (url.endsWith("/large")) throw new Error("Connection closed");
+      return httpFailure;
+    });
+    const provider: SearchProvider = { search: vi.fn(), fetchPage };
+    const evidence = new ResearchEvidenceRegistry();
+    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const providerText = "a".repeat(1_000);
+    const largeText = "# Article\n".padEnd(12_000, "a");
+    const register = (path: string, text: string) =>
+      evidence.registerWebResult(
+        {
+          url: `https://example.com/${path}`,
+          title: path,
+          snippet: "s",
+          rank: 1,
+          providerText: text,
+        },
+        { callId: "search", query: "q" },
+      );
+    const inline = register("inline", providerText);
+    const short = register("short", "b".repeat(999));
+    const large = register("large", largeText);
+    const execution = await executeTool(
+      new WebFetchResearchTool({ provider, evidence, pageCache }),
+      {
+        id: "fetch",
+        name: "fetch_web_page",
+        arguments: { resultIds: [inline.resultId, short.resultId, large.resultId] },
+      },
+    );
+
+    const hint =
+      "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        pages: [
+          {
+            ok: true,
+            resultId: inline.resultId,
+            content: providerText,
+            finalUrl: inline.canonicalUrl,
+            contentType: "text/plain",
+            truncated: true,
+            origin: "search-provider",
+            directFetchError: "web-fetch-http",
+            hint,
+            untrustedEvidence: true,
+          },
+          { ...httpFailure, resultId: short.resultId },
+          {
+            ok: true,
+            resultId: large.resultId,
+            head: expect.stringMatching(/^# Article\n/),
+            outline: [{ offset: 0, title: "# Article" }],
+            totalChars: 12_000,
+            origin: "search-provider",
+            directFetchError: "web-fetch-failed",
+            hint: `${hint} Large page: use find_in_pages and read_page_range to read it.`,
+          },
+        ],
+      },
+    });
+    if (execution.ok) expect(execution.value.pages[2]).not.toHaveProperty("content");
+    expect(fetchPage).toHaveBeenCalledTimes(3);
+    expect(pageCache.get(large.evidenceId)?.text).toBe(largeText);
+    expect(evidence.snapshot().evidence[0]).toMatchObject({
+      text: providerText,
+      source: { wasContentFetched: true },
+    });
+  });
+
+  it("retains provider policy and cancellation failures even when search supplied page text", async () => {
+    const policyFailures = [
+      {
+        code: "web-fetch-resource-restricted",
+        message: "Page is outside the sub-agent resource allow-list.",
+      },
+      { code: "unsafe-web-url", message: "The registered web URL is not allowed." },
+      {
+        code: "web-fetch-redirect",
+        message: "Redirect target is not allowed.",
+        details: { reason: "non-public-address" },
+      },
+      { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    ].map((error) => ({ ok: false as const, error: { ...error, retryable: false } }));
+    const fetchPage = vi.fn(async (url: string) => {
+      if (url.endsWith("/abort")) throw new DOMException("Aborted", "AbortError");
+      return policyFailures[Number(url.split("/").at(-1))]!;
+    });
+    const evidence = new ResearchEvidenceRegistry();
+    const resultIds = [...policyFailures.keys(), "abort"].map(
+      (path) =>
+        evidence.registerWebResult(
+          {
+            url: `https://example.com/${path}`,
+            title: "Page",
+            snippet: "s",
+            rank: 1,
+            providerText: "a".repeat(1_000),
+          },
+          { callId: "search", query: "q" },
+        ).resultId,
+    );
+    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const tool = new WebFetchResearchTool({
+      provider: { search: vi.fn(), fetchPage },
+      evidence,
+      pageCache,
+    });
+
+    const execution = await executeTool(tool, {
+      id: "fetch",
+      name: "fetch_web_page",
+      arguments: { resultIds },
+    });
+
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        pages: [...policyFailures, policyFailures[3]!].map((failure, i) => ({
+          ...failure,
+          resultId: resultIds[i],
+        })),
+      },
+    });
+    expect(pageCache.list()).toHaveLength(0);
+    expect(evidence.snapshot().evidence.every((chunk) => chunk.text === "s")).toBe(true);
+  });
 });
 
 describe("WebFetchResearchTool download budget", () => {
@@ -309,7 +458,13 @@ describe("WebFetchResearchTool cancellation", () => {
     };
     const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
     const resultId = evidence.registerWebResult(
-      { url: "https://example.com/page", title: "t", snippet: "s", rank: 1 },
+      {
+        url: "https://example.com/page",
+        title: "t",
+        snippet: "s",
+        rank: 1,
+        providerText: "a".repeat(1_000),
+      },
       { callId: "search", query: "q" },
     ).resultId;
     const tool = new WebFetchResearchTool({ provider, evidence });
