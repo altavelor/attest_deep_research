@@ -459,6 +459,55 @@ describe("sub-agent evidence import", () => {
     );
   });
 
+  it("checkpoints only safe source ids and declared tally fields with redacted reasons", async () => {
+    const harness = importHarness({ redact: redactSensitiveText });
+    const { delegator, sessionId, runId } = await launchWith(harness);
+    const tally = {
+      sourceId: "brave",
+      queried: 0,
+      empty: 0,
+      failed: 1,
+      skipped: 0,
+      results: 0,
+      lastFailure: `Blocked: {"apiKey":"fake-private ${"x".repeat(130)}"}`,
+    };
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText: "Done",
+          snapshot: { evidence: [], citations: [], provenance: [] },
+          telemetry: {
+            toolCalls: 1,
+            searchCalls: 1,
+            webSources: [
+              { ...tally, rawError: { apiKey: "fake-extra" } },
+              { ...tally, sourceId: "provider?apiKey=fake-source" },
+            ],
+          } as never,
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+    const execution = await adapter.run(harness.execution.requests[0]!);
+    harness.execution.finish(0, { ...execution, evidence: [childEvidence("e1")] });
+    await settle();
+
+    const result = await delegator.getResult(sessionId, runId);
+
+    expect(result.state).toBe("completed");
+    if (result.state !== "completed") return;
+    expect(result.outcome.run.usage.webSources).toEqual([
+      { ...tally, lastFailure: 'Blocked: {"apiKey":"[redacted]"}' },
+    ]);
+    const checkpoint = JSON.stringify(harness.writer.deltas);
+    expect(checkpoint).toContain('"webSources"');
+    expect(checkpoint).not.toMatch(/fake-(private|extra|source)/);
+  });
+
   it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {
     const harness = importHarness();
     await launchWith(harness, ["example.com"]);

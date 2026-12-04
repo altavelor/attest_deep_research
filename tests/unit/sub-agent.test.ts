@@ -680,6 +680,75 @@ describe("SubAgentRunner telemetry", () => {
     });
   }
 
+  it("tallies web selections per run after redacting reasons and still calls the given listener", async () => {
+    const listener = vi.fn();
+    const privateReason = `Blocked: {"apiKey":"fake-private ${"x".repeat(130)}"}`;
+    const runner = new SubAgentRunner({
+      toolsetFactory: createResearchToolRegistry,
+      modelRound: scriptedRounds((_request, index) =>
+        index <= 2 ? searchCallRound(String(index)) : textRound("Answer."),
+      ),
+      model: "m",
+    });
+    const result = await runner.run({
+      task: "What is X?",
+      toolContext: {
+        availability: {
+          searchMode: "webOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        searchProvider: {
+          search: async (query, options) => {
+            options?.onSourceSelection?.({
+              mode: "thinking",
+              deadlineMs: 1000,
+              perSourceLimit: 3,
+              deadlineExceeded: false,
+              cancelled: false,
+              sources: [
+                query === "q-1"
+                  ? {
+                      sourceId: "ddg",
+                      label: "DuckDuckGo",
+                      activation: "auto",
+                      outcome: "failed",
+                      reason: privateReason,
+                    }
+                  : {
+                      sourceId: "ddg",
+                      label: "DuckDuckGo",
+                      activation: "auto",
+                      outcome: "queried",
+                      returnedResults: 0,
+                    },
+              ],
+            });
+            return [];
+          },
+        },
+        onWebSourceSelection: listener,
+      },
+    });
+
+    expect(listener.mock.calls.map(([selection]) => selection.query)).toEqual(["q-1", "q-2"]);
+    expect(listener.mock.calls[0][0].sources[0].reason).toBe(privateReason);
+    expect(result.telemetry?.webSources).toEqual([
+      {
+        sourceId: "ddg",
+        queried: 1,
+        empty: 1,
+        failed: 1,
+        skipped: 0,
+        results: 0,
+        lastFailure: 'Blocked: {"apiKey":"[redacted]"}',
+      },
+    ]);
+  });
+
   it("falls back with a round-limit failure when the provider calls a tool in the reserved round", async () => {
     const runner = runnerWith(
       scriptedRounds((request, index) =>

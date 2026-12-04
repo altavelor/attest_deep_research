@@ -1,4 +1,4 @@
-import type { UnreadWebEvidence } from "@core/research";
+import type { UnreadWebEvidence, WebSourceTally } from "@core/research";
 import type { ToolEvent } from "@core/agent";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { ThinkingFallbackReason } from "@application/use-cases/research/ThinkingResearchRunner";
@@ -50,6 +50,7 @@ export interface SubAgentTelemetry {
   failureReason?: SubAgentFailureReason;
   toolCalls: number;
   toolCounts?: Readonly<Record<string, number>>;
+  webSources?: readonly WebSourceTally[];
   duplicateToolCalls: number;
   searchCalls: number;
   maxSearches: number;

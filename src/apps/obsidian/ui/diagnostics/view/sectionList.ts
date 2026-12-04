@@ -1,3 +1,4 @@
+import type { Translate } from "@adapters/i18n";
 import { attentionItems } from "../report/attention";
 import { qualityScorecard } from "../report/quality";
 import { branchRows, stageRows, timelineRows } from "../report/rows";
@@ -23,7 +24,7 @@ export interface ReportSection {
 }
 
 /** Builds every body section once so the navigation and the page agree on which sections are drawn. */
-export function reportSections(report: DiagnosticReportV3): ReportSection[] {
+export function reportSections(report: DiagnosticReportV3, t?: Translate): ReportSection[] {
   const attention = attentionItems(report);
   const stages = stageRows(report);
   const branches = branchRows(report);
@@ -61,7 +62,7 @@ export function reportSections(report: DiagnosticReportV3): ReportSection[] {
     {
       id: SECTION_IDS.deepResearch,
       label: "Deep Research",
-      node: deepResearchNode(report.deepResearch),
+      node: deepResearchNode(report.deepResearch, report.subAgents, t),
     },
     { id: SECTION_IDS.input, label: "Input", node: inputNode(report) },
     { id: SECTION_IDS.internals, label: "Internals", node: internalsNode(report) },
