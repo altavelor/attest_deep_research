@@ -1,3 +1,5 @@
+import { isMarkdownCodeIndex, markdownCodeRanges, markdownTableRanges } from "./citationTokens";
+
 export interface CitationDensityOptions {
   maxLabelsPerSentence?: number;
 }
@@ -36,7 +38,7 @@ export function normalizeCitationDensityWithDiagnostics(
 ): CitationDensityResult {
   if (citationLabels.size === 0) return unchangedDensityResult(text);
 
-  const occurrences = citationOccurrences(text, citationLabels);
+  const occurrences = proseCitationOccurrences(text, citationLabels);
   if (occurrences.length < 2) return unchangedDensityResult(text);
 
   const remainingByLabel = occurrenceCounts(occurrences);
@@ -81,6 +83,37 @@ export function replaceCitationTokens(
     copiedUpTo = occurrence.end;
   }
   return result + text.slice(copiedUpTo);
+}
+
+/** Finds citations in prose with tables omitted, then maps them back to their original offsets. */
+function proseCitationOccurrences(
+  text: string,
+  citationLabels: ReadonlySet<string>,
+): CitationOccurrence[] {
+  const tables = markdownTableRanges(text);
+  if (tables.length === 0) return citationOccurrences(text, citationLabels);
+
+  let prose = "";
+  let copiedUpTo = 0;
+  const omitted = tables.map(({ start, end }) => {
+    prose += text.slice(copiedUpTo, start);
+    copiedUpTo = end;
+    return { proseStart: prose.length, length: end - start };
+  });
+  prose += text.slice(copiedUpTo);
+
+  const occurrences = citationOccurrences(prose, citationLabels);
+  let tableIndex = 0;
+  let omittedLength = 0;
+  for (const occurrence of occurrences) {
+    while (tableIndex < omitted.length && omitted[tableIndex].proseStart <= occurrence.start) {
+      omittedLength += omitted[tableIndex].length;
+      tableIndex++;
+    }
+    occurrence.start += omittedLength;
+    occurrence.end += omittedLength;
+  }
+  return occurrences;
 }
 
 function citationOccurrences(
@@ -264,4 +297,3 @@ function removeOccurrences(text: string, occurrences: readonly CitationOccurrenc
   }
   return result + text.slice(copiedUpTo);
 }
-import { isMarkdownCodeIndex, markdownCodeRanges } from "./citationTokens";

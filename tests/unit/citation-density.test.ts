@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCitationDensity } from "@core/research";
+import {
+  markdownTableRanges,
+  normalizeCitationDensity,
+  normalizeCitationDensityWithDiagnostics,
+  replaceCitationTokens,
+} from "@core/research";
 
 describe("normalizeCitationDensity", () => {
   it("collapses duplicate known labels within one citation group", () => {
@@ -42,6 +47,92 @@ describe("normalizeCitationDensity", () => {
         labels,
       ),
     ).toBe("Combined claim [source-a][source-b][source-c]. Later detail [source-d].");
+  });
+
+  it("preserves and numbers table citations while applying density rules to the surrounding prose", () => {
+    const labels = new Set(["source-a", "source-b", "source-c", "source-d", "source-e"]);
+    const table = [
+      "| Zone | Evidence |",
+      "| :--- | ---: |",
+      "| North. 12 руб./м³ | [source-a][source-b][source-c][source-d] |",
+      "| South. 8 руб./м³ | [source-a][source-a] |",
+      "| West. 10 руб./м³ | [source-a][source-e] |",
+    ].join("\n");
+    const quotedTable = [
+      "> Zone | Evidence",
+      "> --- | :---:",
+      "> East. 16 руб./м³ | [source-d][source-d]",
+    ].join("\n");
+    const answer = [
+      "Summary [source-a][source-a]. Context [source-b][source-c][source-d][source-e].",
+      table,
+      "Follow-up [source-b].",
+      "",
+      quotedTable,
+    ].join("\n");
+
+    const result = normalizeCitationDensityWithDiagnostics(answer, labels);
+
+    expect(result).toEqual({
+      text: [
+        "Summary [source-a]. Context [source-b][source-c][source-d][source-e].",
+        table,
+        "Follow-up.",
+        "",
+        quotedTable,
+      ].join("\n"),
+      removedOccurrences: 2,
+      removedByLabel: { "source-a": 1, "source-b": 1 },
+    });
+
+    const orderedLabels = [...labels];
+    const numbered = replaceCitationTokens(
+      result.text,
+      labels,
+      (label) => `[${orderedLabels.indexOf(label) + 1}]`,
+    );
+    expect(numbered).toContain(
+      [
+        "| North. 12 руб./м³ | [1][2][3][4] |",
+        "| South. 8 руб./м³ | [1][1] |",
+        "| West. 10 руб./м³ | [1][5] |",
+      ].join("\n"),
+    );
+    expect(numbered).toContain("> East. 16 руб./м³ | [4][4]");
+  });
+
+  it("thins pipe text without a table delimiter while preserving fenced code", () => {
+    const labels = new Set(["source-a"]);
+    const fencedExample = [
+      "```md",
+      "| Example | Evidence |",
+      "| --- | --- |",
+      "| A | [source-a][source-a] |",
+      "```",
+    ].join("\n");
+    const answer = [
+      "| First [source-a][source-a] |",
+      "| Still prose [source-a][source-a] |",
+      "",
+      fencedExample,
+    ].join("\n");
+
+    expect(normalizeCitationDensity(answer, labels)).toBe(
+      ["| First [source-a] |", "| Still prose [source-a] |", "", fencedExample].join("\n"),
+    );
+    const quotedExample = fencedExample
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
+    expect(markdownTableRanges(`${answer}\n\n${quotedExample}`)).toEqual([]);
+
+    const table = ["| Outside | Evidence |", "| --- | --- |", "| A | [source-a] |"].join("\r\n");
+    const exampleWithTable = `${fencedExample.replaceAll("\n", "\r\n")}\r\n${table}`;
+    expect(
+      markdownTableRanges(exampleWithTable).map(({ start, end }) =>
+        exampleWithTable.slice(start, end),
+      ),
+    ).toEqual([table]);
   });
 
   it("supports a lower per-sentence maximum without deleting a label's final occurrence", () => {
