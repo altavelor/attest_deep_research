@@ -2,7 +2,11 @@ import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import { researchSectionView, type SavedChatSettings } from "@core/chat/savedChat";
 import { finishedResearchReport } from "@application/use-cases/research/deep-research";
 import type { ChatModelProvider } from "@core/agent";
-import { presetLimits, startResearchState } from "@core/research/deepResearch";
+import {
+  MAX_RESEARCH_TEXT_CHARS,
+  presetLimits,
+  startResearchState,
+} from "@core/research/deepResearch";
 import { eventually } from "../support/async";
 import { ChatWriteBuffer } from "@application/use-cases/chat";
 import { ChatResearchState } from "@application/use-cases/chat/ChatResearchState";
@@ -15,6 +19,7 @@ import {
   PlanAndReportModel,
   StallingPlanModel,
   deepResearchService,
+  pausedResearch,
   planReply,
   researchTurn,
 } from "../support/deepResearch";
@@ -159,6 +164,102 @@ describe("deep research turns through the chat runtime", () => {
       details: { reason: "research-state-unreadable" },
     });
     expect(JSON.parse(await fileSystem.readText(path)).deepResearch).toEqual({ schema: 99 });
+  });
+
+  it("preserves the saved chat when an explicit replacement is refused", async () => {
+    const fileSystem = new MemoryFileSystem();
+    const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
+    const { manager, repository } = reopen(fileSystem, model);
+    const approvedAt = "2025-12-01T00:00:00.000Z";
+    const paused = pausedResearch(true, { approvedAt });
+    const budget = paused.budget!;
+    const active = {
+      ...paused,
+      createdAt: approvedAt,
+      budget: { ...budget, consumed: { ...budget.consumed, searches: 40 } },
+    };
+    const { id } = await repository.saveChat(
+      chatInput({
+        chatSettings: SETTINGS,
+        researchSection: { schema: active.schema, active, history: [] },
+        lastRun: {
+          runId: "gathering-run",
+          status: "completed",
+          startedAt: active.updatedAt,
+          completedAt: active.updatedAt,
+        },
+      }),
+    );
+    const saved = (await repository.loadChat(id))!;
+    expect(researchSectionView(saved.deepResearch)).toMatchObject({ status: "ready", active });
+    const session = manager.adoptChat(saved, SETTINGS);
+    const path = `chats/${id}.json`;
+    const replace = (payload: unknown, expectedRevision?: number) => {
+      const view = researchSectionView(session.deepResearch);
+      const current = view.status === "ready" ? view.active : null;
+      if (!current?.pending) throw new Error("The test needs a pending decision.");
+      return manager.start(
+        session.sessionId,
+        researchTurn("Replace plan", {
+          type: "decision",
+          decision: {
+            researchId: current.researchId,
+            decisionId: current.pending.decisionId,
+            expectedRevision: expectedRevision ?? current.revision,
+            payload,
+          },
+        }),
+      );
+    };
+    const before = await fileSystem.readText(path);
+    await expect(replace({ action: "replan", preset: "conservative" })).resolves.toMatchObject({
+      started: false,
+      error: { details: { reason: "research-generation-limit" } },
+    });
+    await expect(replace({ action: "replan", preset: "unknown" })).resolves.toMatchObject({
+      started: false,
+      error: { details: { reason: "research-invalid-decision" } },
+    });
+    await expect(
+      replace({ action: "replan", instruction: "q".repeat(MAX_RESEARCH_TEXT_CHARS + 1) }),
+    ).resolves.toMatchObject({
+      started: false,
+      error: { details: { reason: "research-input-too-long" } },
+    });
+    await expect(
+      replace({ action: "replan", preset: "thorough" }, active.revision - 1),
+    ).resolves.toMatchObject({
+      started: false,
+      error: { details: { reason: "research-stale-decision" } },
+    });
+    expect(await fileSystem.readText(path)).toBe(before);
+    expect(model.requests).toHaveLength(0);
+
+    await expect(replace({ action: "replan", preset: "thorough" })).resolves.toEqual({
+      started: true,
+    });
+    await eventually(async () => {
+      const replanned = await repository.loadChat(id);
+      expect(replanned?.lastRun).toMatchObject({ runId: "run-1", status: "completed" });
+      expect(researchSectionView(replanned?.deepResearch)).toMatchObject({
+        status: "ready",
+        active: {
+          revision: active.revision + 1,
+          pending: { kind: "plan" },
+          plan: { preset: "thorough", revision: active.plan!.revision + 1 },
+          budget: { consumed: { searches: 40 } },
+        },
+      });
+    });
+    const after = await fileSystem.readText(path);
+    await expect(
+      replace({ action: "regenerate", preset: "conservative", instruction: null }),
+    ).resolves.toMatchObject({
+      started: false,
+      error: { details: { reason: "research-generation-limit" } },
+    });
+    expect(await fileSystem.readText(path)).toBe(after);
+    expect(model.requests).toHaveLength(1);
   });
 
   it("does not let a retried batch write a section whose commit was rolled back", async () => {

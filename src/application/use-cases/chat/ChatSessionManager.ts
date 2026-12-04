@@ -1,9 +1,10 @@
 import type { ChatRepository } from "@application/ports/chat";
-import type {
-  SaveChatInput,
-  SavedChat,
-  SavedChatSettings,
-  SavedChatSummary,
+import {
+  researchSectionView,
+  type SaveChatInput,
+  type SavedChat,
+  type SavedChatSettings,
+  type SavedChatSummary,
 } from "@core/chat/savedChat";
 import {
   chatHistoryActivity,
@@ -23,6 +24,7 @@ import {
 } from "@core/conversation";
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
+import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
@@ -376,6 +378,16 @@ export class ChatSessionManager {
     }
     if (state.chatId !== null && this.deleting.has(state.chatId)) {
       return { started: false };
+    }
+
+    try {
+      checkPlanReplacementAdmission(
+        request.research,
+        request.question,
+        researchSectionView(state.deepResearch),
+      );
+    } catch (error) {
+      return { started: false, error };
     }
 
     this.starting.add(sessionId);

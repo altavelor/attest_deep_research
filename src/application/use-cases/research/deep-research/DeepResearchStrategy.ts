@@ -45,6 +45,7 @@ import {
   checkReplanBudget,
   checkTurnText,
   preflightScope,
+  readActiveResearch,
   resolveResearchTurn,
   type ResearchSources,
 } from "./deepResearchTurns";
@@ -102,14 +103,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     if (!port) {
       throw deepResearchRejected("research-state-unreadable", "Deep Research needs a saved chat.");
     }
-    const view = port.read();
-    if (view.status === "unreadable") {
-      throw deepResearchRejected(
-        "research-state-unreadable",
-        `The saved research state of this chat is unreadable: ${view.reason}`,
-      );
-    }
-    let active = view.active;
+    let active = readActiveResearch(port.read());
     if (active && abandonsPlanning(ctx.request.research, active)) {
       const reason = this.labels(active).interruptedPlanning;
       await port.commit(endResearch(active, "failed", reason, this.now()), active.revision);

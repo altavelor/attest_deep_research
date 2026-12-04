@@ -3,18 +3,59 @@ import {
   MAX_RESEARCH_QUESTION_CHARS,
   MAX_RESEARCH_TEXT_CHARS,
   deepResearchRejected,
+  decisionMismatch,
+  parsePlanDecisionPayload,
+  parseStalePlanPayload,
   presetFitsBudget,
   type ResearchBudgetState,
   type ResearchPreset,
+  type ResearchSectionView,
   type ResearchSourceScope,
   type ResearchState,
   type ResearchTurnInput,
 } from "@core/research/deepResearch";
+import { stale } from "./strategyHelpers";
 
 export interface ResearchSources {
   toolCalls: boolean;
   index: boolean;
   web: boolean;
+}
+
+/** Reads the active research or rejects a turn that cannot use the saved section. */
+export function readActiveResearch(view: ResearchSectionView): ResearchState | null {
+  if (view.status === "unreadable") {
+    throw deepResearchRejected(
+      "research-state-unreadable",
+      `The saved research state of this chat is unreadable: ${view.reason}`,
+    );
+  }
+  return view.active;
+}
+
+/** Checks an explicit replacement before the chat creates a run. */
+export function checkPlanReplacementAdmission(
+  input: ResearchTurnInput | undefined,
+  text: string,
+  view: ResearchSectionView,
+): void {
+  if (input?.type !== "decision") return;
+  const { decision } = input;
+  const action = (decision.payload as { action?: unknown } | null)?.action;
+  if (action !== "regenerate" && action !== "replan") return;
+
+  const active = readActiveResearch(view);
+  checkTurnText(input, text);
+  if (!active || decisionMismatch(active, decision)) throw stale();
+  const payload =
+    action === "regenerate"
+      ? parsePlanDecisionPayload(decision.payload)
+      : parseStalePlanPayload(decision.payload);
+  const pendingKind = action === "regenerate" ? "plan" : "stale-plan";
+  if (!active.plan || active.pending?.kind !== pendingKind || payload?.action !== action) {
+    throw deepResearchRejected("research-invalid-decision", "The decision is malformed.");
+  }
+  checkReplanBudget(active.budget, payload.preset ?? active.plan.preset);
 }
 
 /**
