@@ -92,8 +92,11 @@ export function validateResearchSection(value: unknown): ResearchRuleResult<Deep
   if (active === undefined) {
     return { ok: false, message: "The active research state is malformed." };
   }
-  const history = Array.isArray(value.history) ? value.history.map(readHistoryEntry) : null;
-  if (!history || history.length > MAX_RESEARCH_HISTORY || history.includes(null)) {
+  const history =
+    Array.isArray(value.history) && value.history.length <= MAX_RESEARCH_HISTORY
+      ? value.history.map(readHistoryEntry)
+      : null;
+  if (!history || history.includes(null)) {
     return { ok: false, message: "The research history is malformed." };
   }
   return {
