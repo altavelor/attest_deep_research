@@ -75,7 +75,8 @@ describe("chat evidence bridge over the chat repository", () => {
       "submit-more",
     );
     const request = harness.execution.requests[1];
-    const ownEvidence = [
+    let answerText = `Earlier [${oldAlias}]. Fresh [url:${url}]. [foreign-id]`;
+    let ownEvidence = [
       retrieved(
         "refreshed-page",
         { ...webSource(url), wasContentFetched: true },
@@ -95,7 +96,7 @@ describe("chat evidence bridge over the chat repository", () => {
       }),
       createRunner: () => ({
         run: async () => ({
-          answerText: `Earlier [${oldAlias}]. Fresh [url:${url}]. [foreign-id]`,
+          answerText,
           snapshot: {
             evidence: ownEvidence,
             citations: [],
@@ -182,9 +183,66 @@ describe("chat evidence bridge over the chat repository", () => {
         source: expect.objectContaining({ url: "https://example.com/kept" }),
       }),
     );
+
+    const repeat = await delegator.continue(
+      id,
+      { type: "follow-up", task: "Combine both excerpts" },
+      "submit-repeat",
+    );
+    const repeated = harness.execution.requests[2];
+    const repeatedItems = harness.bridge.priorEvidenceItems(
+      repeated.priorContext.priorEvidence,
+      (text) => text,
+      { ...repeated.priorContext.priorImport!, sessionId: repeated.sessionId },
+    );
+    answerText = `Earlier [${newAlias}]. Later [${fresh.conversationEvidenceId}].`;
+    ownEvidence = [];
+    harness.execution.finish(
+      2,
+      await adapter.run({
+        ...repeated,
+        priorContext: { ...repeated.priorContext, priorEvidenceItems: repeatedItems },
+      }),
+    );
+    await settle();
+
+    const combined = await delegator.getResult(id, repeat.runId);
+    if (combined.state !== "completed") throw new Error("The second follow-up did not complete.");
+    expect(combined.outcome.evidence).toHaveLength(2);
+    const historical = combined.outcome.evidence.find(
+      (item) => item.subAgentEvidenceId === newAlias,
+    )!;
+    const recent = combined.outcome.evidence.find(
+      (item) => item.subAgentEvidenceId === fresh.conversationEvidenceId,
+    )!;
+    expect(combined.outcome.answerText).toBe(
+      `Earlier [${historical.conversationEvidenceId}]. Later [${recent.conversationEvidenceId}].`,
+    );
+    expect([historical.conversationSourceId, recent.conversationSourceId]).toEqual([
+      prior.conversationSourceId,
+      prior.conversationSourceId,
+    ]);
+    expect(historical.conversationRevisionId).not.toBe(recent.conversationRevisionId);
+    expect(repository.commits).toHaveLength(3);
+    const combinedSaved = repository.commits
+      .at(-1)!
+      .chat!.sourceRegistry!.sources.find((source) => source.id === prior.conversationSourceId)!;
+    const combinedTexts = (revisionId: string) =>
+      combinedSaved.revisions
+        .find((revision) => revision.id === revisionId)!
+        .chunks.map(({ text }) => text);
+    expect(combinedTexts(historical.conversationRevisionId)).toEqual(["Text of kept"]);
+    expect(combinedTexts(recent.conversationRevisionId)).toEqual(["Fresh page body"]);
+    const combinedResolved = await harness.bridge.resolve(combined.outcome);
+    expect(combinedResolved.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: historical.conversationEvidenceId, text: "Text of kept" }),
+        expect.objectContaining({ id: recent.conversationEvidenceId, text: "Fresh page body" }),
+      ]),
+    );
   });
 
-  it("meters admitted carried and own evidence while charging only the own read", async () => {
+  it("keeps an equal-hash fresh read separate from a carried excerpt and charges only the fresh read", async () => {
     const budget = new FakeBudgetOwner();
     const reserve = vi.spyOn(budget, "reserve");
     const harness = importHarness({ budget });
@@ -193,22 +251,45 @@ describe("chat evidence bridge over the chat repository", () => {
     const { session, receipt } = await launchChild(delegator, "research");
     const id = session.subAgentSessionId;
     await settle();
+    const excerpt = "x".repeat(1_000);
+    const url = "https://example.com/prior";
+    const freshAt = "2026-10-26T10:01:00.000Z";
     harness.execution.finish(0, {
       ...executionResult("A [prior]"),
-      evidence: [childEvidence("prior", { tool: "fetch_web_page" })],
+      evidence: [childEvidence("prior", { tool: "fetch_web_page", text: excerpt + " old suffix" })],
     });
     await settle();
     const first = await delegator.getResult(id, receipt.runId);
     if (first.state !== "completed") throw new Error("The first run did not complete.");
     const oldAlias = first.outcome.evidence[0].conversationEvidenceId;
 
-    await delegator.continue(id, { type: "follow-up", task: "More" }, "submit-more");
+    const followUp = await delegator.continue(
+      id,
+      { type: "follow-up", task: "More" },
+      "submit-more",
+    );
     await settle();
+    const { priorContext } = harness.execution.requests[1];
+    const [carried] = harness.bridge.priorEvidenceItems(
+      priorContext.priorEvidence,
+      (text) => text,
+      { ...priorContext.priorImport!, sessionId: id },
+    );
     harness.execution.finish(1, {
-      ...executionResult(`B [${oldAlias}] [fresh]`),
+      ...executionResult(`B [${oldAlias}] [url:${url}]`),
       evidence: [
-        childEvidence("prior", { id: oldAlias, tool: "fetch_web_page" }),
-        childEvidence("fresh", { tool: "fetch_web_page" }),
+        childEvidence("prior", {
+          id: oldAlias,
+          tool: "fetch_web_page",
+          text: carried.text,
+          collectedAt: carried.collectedAt,
+        }),
+        childEvidence("fresh", {
+          source: { kind: "web", url, title: "New retrieval" },
+          text: excerpt,
+          tool: "fetch_web_page",
+          collectedAt: freshAt,
+        }),
       ],
     });
     await settle();
@@ -220,6 +301,26 @@ describe("chat evidence bridge over the chat repository", () => {
         units: { evidenceItems: 2, documentReads: 1 },
       }),
     );
+
+    const finished = await delegator.getResult(id, followUp.runId);
+    if (finished.state !== "completed") throw new Error("The follow-up did not complete.");
+    const historical = finished.outcome.evidence.find(
+      (item) => item.subAgentEvidenceId === oldAlias,
+    )!;
+    const fresh = finished.outcome.evidence.find((item) => item.subAgentEvidenceId === "fresh")!;
+    expect(finished.outcome.answerText).toBe(
+      `B [${historical.conversationEvidenceId}] [${fresh.conversationEvidenceId}]`,
+    );
+    expect(historical.conversationSourceId).toBe(fresh.conversationSourceId);
+    expect(historical.conversationRevisionId).not.toBe(fresh.conversationRevisionId);
+    const active = harness.chat.registry.sources[0].revisions.find(
+      ({ status }) => status === "active",
+    );
+    expect(active).toMatchObject({
+      id: fresh.conversationRevisionId,
+      capturedAt: freshAt,
+      chunks: [{ source: { title: "New retrieval", retrievedAt: freshAt } }],
+    });
   });
 
   it("S1: a failed registry save is repaired without rollback while the parent cites the source", async () => {

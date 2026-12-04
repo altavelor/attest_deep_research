@@ -174,7 +174,7 @@ function matchesPriorReference(
   );
 }
 
-/** Registers carried excerpts separately when this run also imported that source. */
+/** Registers carried excerpts separately from fresh or differing evidence of the same source. */
 function registerMissingItems(
   registry: ConversationSourceRegistry,
   items: readonly SubAgentImportItem[],
@@ -182,12 +182,26 @@ function registerMissingItems(
 ): ConversationSourceRegistry {
   const identity = ({ chunk: { source } }: SubAgentImportItem) =>
     `${source.kind}:${canonicalSourceKey(source)}`;
-  const own = (item: SubAgentImportItem) => subAgentAliasOrdinal(item.subAgentEvidenceId) === null;
-  const ownIdentities = new Set(items.filter(own).map(identity));
+  const carried = (item: SubAgentImportItem) =>
+    subAgentAliasOrdinal(item.subAgentEvidenceId) !== null;
+  const separateIdentities = new Set(items.filter((item) => !carried(item)).map(identity));
+  const carriedItems = items.filter(carried);
+  const carriedText = new Map<string, string>();
+  for (const item of carriedItems) {
+    const key = identity(item);
+    const previous = carriedText.get(key);
+    if (previous !== undefined && previous !== item.chunk.text) separateIdentities.add(key);
+    carriedText.set(key, item.chunk.text);
+  }
+  const separateAliases = new Set(
+    carriedItems
+      .filter((item) => separateIdentities.has(identity(item)))
+      .map((item) => item.conversationEvidenceId),
+  );
   const ordinary: SubAgentImportItem[] = [];
   let updated = registry;
   for (const item of missing) {
-    if (!own(item) && ownIdentities.has(identity(item))) {
+    if (separateAliases.has(item.conversationEvidenceId)) {
       updated = registerConversationEvidence(updated, [item.chunk], item.collectedAt).registry;
     } else {
       ordinary.push(item);
@@ -201,6 +215,7 @@ function registerMissingItems(
       .map((item) => item.collectedAt)
       .sort()
       .at(-1)!,
+    separateAliases,
   ).registry;
 }
 

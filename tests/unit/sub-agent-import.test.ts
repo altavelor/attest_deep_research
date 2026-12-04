@@ -360,7 +360,7 @@ describe("sub-agent evidence import", () => {
         run: async () => ({
           answerText:
             `Fresh [url:${freshUrl}] [url:${sharedUrl}]. ` +
-            `Earlier [${priorEvidenceItems[1].id}] [url:${oldUrl}] [url:${longUrl}]. ` +
+            `Earlier [${priorEvidenceItems[1].id}][${pages[1].id}] [url:${oldUrl}] [url:${longUrl}]. ` +
             "`[" +
             priorEvidenceItems[5].id +
             "]`\n\n```text\n[" +
@@ -418,7 +418,7 @@ describe("sub-agent evidence import", () => {
         source: { kind: "web", url, title: "Page" },
         tool: "fetch_web_page",
       });
-    const { prepared } = planSubAgentImport({
+    const input = {
       chatId: "chat-1",
       sessionId: "s-1",
       runId: "r-1",
@@ -428,16 +428,31 @@ describe("sub-agent evidence import", () => {
       resources: [],
       webCapacity: 1,
       incomplete: true,
-      result: result(`Fresh [url:${sharedUrl}]. ${"x".repeat(MAX_IMPORTED_ANSWER_CHARS)} [late]`, [
-        childPage(carried, sharedUrl),
-        childPage("late", "https://example.com/late"),
-        childPage("fresh", sharedUrl),
-      ]),
       now: AT,
-    });
+    };
+    const evidence = [
+      childPage(carried, sharedUrl),
+      childPage("late", "https://example.com/late"),
+      childPage("fresh", sharedUrl),
+    ];
+    const onlyUrl = planSubAgentImport({
+      ...input,
+      result: result(
+        `Fresh [url:${sharedUrl}]. ${"x".repeat(MAX_IMPORTED_ANSWER_CHARS)} [late]`,
+        evidence,
+      ),
+    }).prepared;
+    expect(onlyUrl.items.map((item) => item.subAgentEvidenceId)).toEqual(["fresh"]);
+    expect(onlyUrl.answerText).toMatch(`Fresh [${onlyUrl.items[0].conversationEvidenceId}].`);
 
-    expect(prepared.items.map((item) => item.subAgentEvidenceId)).toEqual(["fresh"]);
-    expect(prepared.answerText).toMatch(`Fresh [${prepared.items[0].conversationEvidenceId}].`);
+    const explicitAlias = planSubAgentImport({
+      ...input,
+      result: result(`Earlier [${carried}]. Fresh [url:${sharedUrl}].`, evidence),
+    }).prepared;
+    expect(explicitAlias.items.map((item) => item.subAgentEvidenceId)).toEqual([carried]);
+    expect(explicitAlias.answerText).toBe(
+      `Earlier [${explicitAlias.items[0].conversationEvidenceId}]. Fresh [source unavailable].`,
+    );
   });
 
   it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {
