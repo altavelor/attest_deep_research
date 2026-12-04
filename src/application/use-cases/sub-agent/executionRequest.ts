@@ -78,12 +78,15 @@ function priorContextOf(
     .reverse()
     .map((candidate) => committedOutcome(parts, record, candidate))
     .find((outcome) => outcome !== undefined);
-  const previousResult = run.retryOfRunId ? null : bounded(previous?.answerText ?? null);
+  const previousResult = run.retryOfRunId ? null : (previous?.answerText ?? null);
   const base: SubAgentPriorContext = {
     summary: bounded(record.session.contextSummary),
-    previousResult,
+    previousResult: bounded(previousResult),
     partialSummary: null,
     continuesPartial: false,
+    ...(previous
+      ? { priorImport: { importId: previous.importId, runId: previous.run.subAgentRunId } }
+      : {}),
     priorEvidence: preferredPriorEvidence(previous?.evidence ?? [], previousResult),
     priorEvidenceItems: [],
   };
@@ -96,16 +99,19 @@ function priorContextOf(
   };
 }
 
-function preferredPriorEvidence(
+export function preferredPriorEvidence(
   references: readonly ImportedSubAgentEvidenceReference[],
   previousResult: string | null,
 ): ImportedSubAgentEvidenceReference[] {
-  const labels = citedBracketLabels(previousResult ?? "");
+  const labels = citedBracketLabels(bounded(previousResult) ?? "");
+  const candidates = references.filter(
+    (reference) => typeof reference?.conversationEvidenceId === "string",
+  );
   const cited = (reference: ImportedSubAgentEvidenceReference): boolean =>
     labels.has(reference.conversationEvidenceId);
-  const preferred = references.filter(cited);
+  const preferred = candidates.filter(cited);
   if (preferred.length >= MAX_PRIOR_EVIDENCE) return preferred.slice(0, MAX_PRIOR_EVIDENCE);
-  const remaining = references.filter((reference) => !cited(reference));
+  const remaining = candidates.filter((reference) => !cited(reference));
   return [...preferred, ...remaining.slice(preferred.length - MAX_PRIOR_EVIDENCE)];
 }
 

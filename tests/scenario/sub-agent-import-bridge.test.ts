@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { ChatStorageError } from "@application/ports";
@@ -15,12 +15,15 @@ import {
   AT,
   childEvidence,
   executionResult,
+  FakeBudgetOwner,
   importHarness,
   launchChild,
+  scopedGrant,
+  managerParts,
 } from "../support/subAgentSessions";
 
 describe("chat evidence bridge over the chat repository", () => {
-  it("imports a follow-up citation under a new alias of the same source", async () => {
+  it("imports follow-up citations of historical and fresh excerpts into separate revisions", async () => {
     const repository = new ScriptedChatRepository();
     const harness = importHarness({
       save: (sourceRegistry) =>
@@ -31,13 +34,41 @@ describe("chat evidence bridge over the chat repository", () => {
     const id = session.subAgentSessionId;
     harness.execution.finish(0, {
       ...executionResult("Findings [kept] [unused]."),
-      evidence: [childEvidence("kept"), childEvidence("unused")],
+      evidence: [
+        childEvidence("kept", { tool: "fetch_web_page" }),
+        childEvidence("unused"),
+        childEvidence("mismatched"),
+      ],
     });
     await settle();
     const first = await delegator.getResult(id, receipt.runId);
     if (first.state !== "completed") throw new Error("The first run did not complete.");
     const prior = first.outcome.evidence.find((entry) => entry.subAgentEvidenceId === "kept")!;
     const oldAlias = prior.conversationEvidenceId;
+    const privateChunk = retrieved(
+      "private-parent-chunk",
+      markdownSource("Private/private.md"),
+      "Private parent text",
+    );
+    const registered = registerConversationEvidence(harness.chat.registry, [privateChunk], AT);
+    harness.chat.registry = registered.registry;
+    const privateSource = harness.chat.registry.sources.at(-1)!;
+    const { store } = managerParts(harness.manager);
+    const entry = store.state!.imports.at(-1)!;
+    store.putImport({
+      ...entry,
+      aliases: entry.aliases.map((alias) =>
+        alias.subAgentEvidenceId === "mismatched"
+          ? {
+              ...alias,
+              conversationEvidenceId: privateChunk.id,
+              conversationSourceId: privateSource.id,
+              conversationRevisionId: privateSource.revisions[0].id,
+            }
+          : alias,
+      ),
+    });
+    const url = "https://example.com/kept";
     const followUp = await delegator.continue(
       id,
       { type: "follow-up", task: "More" },
@@ -45,7 +76,12 @@ describe("chat evidence bridge over the chat repository", () => {
     );
     const request = harness.execution.requests[1];
     const ownEvidence = [
-      ...Array.from({ length: 10 }, (_, index) =>
+      retrieved(
+        "refreshed-page",
+        { ...webSource(url), wasContentFetched: true },
+        "Fresh page body",
+      ),
+      ...Array.from({ length: 9 }, (_, index) =>
         retrieved(`page-${index}`, webSource(`https://example.com/${index}`), "Page"),
       ),
       ...Array.from({ length: 41 }, (_, index) =>
@@ -59,29 +95,48 @@ describe("chat evidence bridge over the chat repository", () => {
       }),
       createRunner: () => ({
         run: async () => ({
-          answerText: `Follow-up [${oldAlias}] [foreign-id].`,
+          answerText: `Earlier [${oldAlias}]. Fresh [url:${url}]. [foreign-id]`,
           snapshot: {
             evidence: ownEvidence,
             citations: [],
             provenance: ownEvidence.map(({ id, source }) => ({
               evidenceId: id,
-              calls: [{ callId: id, tool: source.kind === "web" ? "search_web" : "search_index" }],
+              calls: [
+                {
+                  callId: id,
+                  tool:
+                    id === "refreshed-page"
+                      ? "fetch_web_page"
+                      : source.kind === "web"
+                        ? "search_web"
+                        : "search_index",
+                },
+              ],
             })),
           },
         }),
       }),
       now: () => new Date(AT),
     });
+    const previousImport = request.priorContext.priorImport;
+    expect(previousImport).toEqual({ runId: receipt.runId, importId: first.outcome.importId });
+    const priorEvidenceItems = harness.bridge.priorEvidenceItems(
+      request.priorContext.priorEvidence,
+      (text) => text,
+      { ...previousImport!, sessionId: request.sessionId },
+    );
+    const unused = first.outcome.evidence.find((entry) => entry.subAgentEvidenceId === "unused")!;
+    expect(priorEvidenceItems.map(({ id }) => id)).toEqual([
+      oldAlias,
+      unused.conversationEvidenceId,
+    ]);
     harness.execution.finish(
       1,
       await adapter.run({
         ...request,
         priorContext: {
           ...request.priorContext,
-          priorEvidenceItems: harness.bridge.priorEvidenceItems(
-            request.priorContext.priorEvidence,
-            (text) => text,
-          ),
+          priorEvidenceItems,
         },
       }),
     );
@@ -101,7 +156,23 @@ describe("chat evidence bridge over the chat repository", () => {
     ]);
     const newAlias = carried[0].conversationEvidenceId;
     expect(newAlias).not.toBe(oldAlias);
-    expect(next.outcome.answerText).toBe(`Follow-up [${newAlias}] [source unavailable].`);
+    const fresh = next.outcome.evidence.find(
+      (item) => item.subAgentEvidenceId === "refreshed-page",
+    )!;
+    expect(fresh.conversationSourceId).toBe(prior.conversationSourceId);
+    expect(fresh.conversationRevisionId).not.toBe(carried[0].conversationRevisionId);
+    expect(next.outcome.answerText).toBe(
+      `Earlier [${newAlias}]. Fresh [${fresh.conversationEvidenceId}]. [source unavailable]`,
+    );
+    expect(repository.commits).toHaveLength(2);
+    const saved = repository.commits
+      .at(-1)!
+      .chat!.sourceRegistry!.sources.find((source) => source.id === prior.conversationSourceId)!;
+    const textsOf = (id: string) =>
+      saved.revisions.find((revision) => revision.id === id)!.chunks.map((chunk) => chunk.text);
+    expect(textsOf(carried[0].conversationRevisionId)).toContain("Text of kept");
+    expect(textsOf(carried[0].conversationRevisionId)).not.toContain("Fresh page body");
+    expect(textsOf(fresh.conversationRevisionId)).toEqual(["Fresh page body"]);
     const resolved = await harness.bridge.resolve(next.outcome);
     const pages = resolved.evidence.filter(({ source }) => source.kind === "web");
     expect(pages).toHaveLength(10);
@@ -109,6 +180,44 @@ describe("chat evidence bridge over the chat repository", () => {
       expect.objectContaining({
         id: newAlias,
         source: expect.objectContaining({ url: "https://example.com/kept" }),
+      }),
+    );
+  });
+
+  it("meters admitted carried and own evidence while charging only the own read", async () => {
+    const budget = new FakeBudgetOwner();
+    const reserve = vi.spyOn(budget, "reserve");
+    const harness = importHarness({ budget });
+    harness.grants.set("scope-1", scopedGrant(harness.binding));
+    const delegator = harness.delegator("scope-1");
+    const { session, receipt } = await launchChild(delegator, "research");
+    const id = session.subAgentSessionId;
+    await settle();
+    harness.execution.finish(0, {
+      ...executionResult("A [prior]"),
+      evidence: [childEvidence("prior", { tool: "fetch_web_page" })],
+    });
+    await settle();
+    const first = await delegator.getResult(id, receipt.runId);
+    if (first.state !== "completed") throw new Error("The first run did not complete.");
+    const oldAlias = first.outcome.evidence[0].conversationEvidenceId;
+
+    await delegator.continue(id, { type: "follow-up", task: "More" }, "submit-more");
+    await settle();
+    harness.execution.finish(1, {
+      ...executionResult(`B [${oldAlias}] [fresh]`),
+      evidence: [
+        childEvidence("prior", { id: oldAlias, tool: "fetch_web_page" }),
+        childEvidence("fresh", { tool: "fetch_web_page" }),
+      ],
+    });
+    await settle();
+
+    expect(reserve).toHaveBeenLastCalledWith(
+      "scope-1",
+      expect.objectContaining({
+        action: "evidence-append",
+        units: { evidenceItems: 2, documentReads: 1 },
       }),
     );
   });

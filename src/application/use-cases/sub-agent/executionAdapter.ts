@@ -18,7 +18,7 @@ import type { ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { RetrievedChunk } from "@core/model";
 import {
   EARLIER_RUN_HEADINGS,
-  citedBracketLabels,
+  citedSubAgentLabels,
   isDocumentReadTool,
   mergeSubAgentUsage,
   toValidatedJson,
@@ -250,7 +250,7 @@ function citedPriorEvidence(
   snapshot: ResearchEvidenceSnapshot,
   answerText: string,
 ): SubAgentPriorEvidenceItem[] {
-  const labels = citedBracketLabels(answerText);
+  const labels = citedSubAgentLabels(answerText, items);
   const ownUrls = new Set(
     snapshot.evidence.flatMap(({ source }) => (source.kind === "web" ? [source.url] : [])),
   );

@@ -11,6 +11,7 @@ import type {
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
 import {
+  canonicalSourceKey,
   registerConversationEvidence,
   type ConversationEvidenceRevision,
   type ConversationSource,
@@ -19,6 +20,7 @@ import {
 import type { RetrievedChunk, SourceReference } from "@core/model";
 import {
   readSubAgentImportItems,
+  subAgentAliasOrdinal,
   subAgentAliasPrefix,
   subAgentSessionError,
   SubAgentSessionFailure,
@@ -67,14 +69,7 @@ export class ChatSubAgentEvidenceBridge
       let registry = this.context.readRegistry();
       const missing = items.filter((item) => !locate(registry, item.conversationEvidenceId));
       if (missing.length > 0) {
-        registry = registerConversationEvidence(
-          registry,
-          missing.map((item) => item.chunk),
-          missing
-            .map((item) => item.collectedAt)
-            .sort()
-            .at(-1)!,
-        ).registry;
+        registry = registerMissingItems(registry, items, missing);
         this.context.writeRegistry(registry);
       }
       if (!this.isCurrent(prepared)) throw importFailure();
@@ -114,24 +109,42 @@ export class ChatSubAgentEvidenceBridge
 
   /**
    * Resolves the references of earlier committed imports into at most twenty redacted
-   * evidence items of at most one thousand characters each; a missing alias is skipped.
+   * evidence items of at most one thousand characters each using the committed source and revision.
    */
   priorEvidenceItems(
     references: readonly ImportedSubAgentEvidenceReference[],
     redact: (text: string) => string,
+    origin: { importId: string; runId: string; sessionId: string },
   ): SubAgentPriorEvidenceItem[] {
+    if (references.length === 0) return [];
+    const entry = this.context.lookup()?.committed({
+      importId: origin.importId,
+      run: { subAgentRunId: origin.runId },
+    });
+    if (!entry || entry.sessionId !== origin.sessionId) return [];
+    const items = checkedItems(entry.evidence, entry.importId);
+    if (!items) return [];
     const registry = this.context.readRegistry();
     return references.slice(-MAX_PRIOR_ITEMS).flatMap((reference) => {
+      if (
+        reference?.subAgentSessionId !== origin.sessionId ||
+        reference.subAgentRunId !== origin.runId
+      ) {
+        return [];
+      }
+      const item = items.find(
+        (candidate) => candidate.conversationEvidenceId === reference.conversationEvidenceId,
+      );
       const located = locate(registry, reference.conversationEvidenceId);
-      if (!located) return [];
-      const { source } = located.chunk;
+      if (!item || !located || !matchesPriorReference(reference, item, located)) return [];
+      const { source, text } = item.chunk;
       return [
         {
           id: reference.conversationEvidenceId,
           source,
-          text: redact(located.chunk.text).slice(0, MAX_PRIOR_ITEM_CHARS),
+          text: redact(text).slice(0, MAX_PRIOR_ITEM_CHARS),
           tool: priorTool(source),
-          collectedAt: reference.collectedAt,
+          collectedAt: item.collectedAt,
         },
       ];
     });
@@ -140,6 +153,55 @@ export class ChatSubAgentEvidenceBridge
   private isCurrent(prepared: SubAgentPreparedImport): boolean {
     return this.context.lookup()?.isCurrent(prepared) === true;
   }
+}
+
+function matchesPriorReference(
+  reference: ImportedSubAgentEvidenceReference,
+  item: SubAgentImportItem,
+  located: LocatedChunk,
+): boolean {
+  const { source } = item.chunk;
+  return (
+    reference.subAgentEvidenceId === item.subAgentEvidenceId &&
+    reference.collectedAt === item.collectedAt &&
+    reference.attempt === item.attempt &&
+    reference.incomplete === item.incomplete &&
+    reference.conversationSourceId === located.source.id &&
+    reference.conversationRevisionId === located.revision.id &&
+    located.source.identity.kind === source.kind &&
+    located.source.identity.canonicalKey === canonicalSourceKey(source) &&
+    located.chunk.text === item.chunk.text
+  );
+}
+
+/** Registers carried excerpts separately when this run also imported that source. */
+function registerMissingItems(
+  registry: ConversationSourceRegistry,
+  items: readonly SubAgentImportItem[],
+  missing: readonly SubAgentImportItem[],
+): ConversationSourceRegistry {
+  const identity = ({ chunk: { source } }: SubAgentImportItem) =>
+    `${source.kind}:${canonicalSourceKey(source)}`;
+  const own = (item: SubAgentImportItem) => subAgentAliasOrdinal(item.subAgentEvidenceId) === null;
+  const ownIdentities = new Set(items.filter(own).map(identity));
+  const ordinary: SubAgentImportItem[] = [];
+  let updated = registry;
+  for (const item of missing) {
+    if (!own(item) && ownIdentities.has(identity(item))) {
+      updated = registerConversationEvidence(updated, [item.chunk], item.collectedAt).registry;
+    } else {
+      ordinary.push(item);
+    }
+  }
+  if (ordinary.length === 0) return updated;
+  return registerConversationEvidence(
+    updated,
+    ordinary.map((item) => item.chunk),
+    ordinary
+      .map((item) => item.collectedAt)
+      .sort()
+      .at(-1)!,
+  ).registry;
 }
 
 function registeredOutcome(
