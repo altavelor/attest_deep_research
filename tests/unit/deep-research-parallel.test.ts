@@ -95,23 +95,90 @@ describe("deep research budget scopes", () => {
       action: "evidence-append",
       units: { evidenceItems: 30, documentReads: 0 },
     });
-    const denied = await port.reserve(a!, {
+    expect(owner.snapshot().consumed.evidenceItems).toBe(0);
+    const opened = await port.reserve(a!, {
       actionKey: "append-1",
       action: "evidence-append",
       units: { evidenceItems: 2, documentReads: 2 },
     });
+    expect(opened.type).toBe("granted");
+    expect(owner.snapshot()).toMatchObject({
+      consumed: { evidenceItems: 1 },
+      closed: { reason: "exhausted", dimension: "evidenceItems" },
+    });
+
+    const timed = new ResearchBudgetOwner(limits, () => 0);
+    const timedPort = permits(timed);
+    timed.allocate("w-1", "branch-1");
+    timed.allocate("w-2", "branch-2");
+    const registration = await timedPort.beginSessionRegistration(a!, "register-1");
+    if (registration.type !== "registered") throw new Error(registration.type);
+    timed.close("time");
+    const denied = await timedPort.reserve(a!, {
+      actionKey: "after-time",
+      action: "evidence-append",
+      units: { documentReads: 0 },
+    });
     const closureId = denied.type === "denied" ? denied.closureId : "none";
 
     const claims = [
-      await port.claimClosureCleanup(a!, closureId),
-      await port.claimClosureCleanup(b!, closureId),
-      await port.claimClosureCleanup(a!, closureId),
+      await timedPort.claimClosureCleanup(a!, closureId),
+      await timedPort.claimClosureCleanup(b!, closureId),
+      await timedPort.claimClosureCleanup(a!, closureId),
     ];
 
     expect(searched.type).toBe("granted");
     expect(denied.type).toBe("denied");
     expect(claims).toEqual([true, true, false]);
-    expect(await port.beginExecution(b!, "key-after")).toMatchObject({ type: "denied", closureId });
+    expect(
+      await timedPort.finishSessionRegistration(registration.registration, {
+        type: "published",
+        sessionId: "session-1",
+      }),
+    ).toMatchObject({ type: "closed", closureId });
+    expect(await timedPort.beginSessionRegistration(b!, "register-2")).toMatchObject({
+      type: "denied",
+      closureId,
+    });
+    expect(await timedPort.beginExecution(b!, "key-after")).toMatchObject({
+      type: "denied",
+      closureId,
+    });
+  });
+
+  it("registers and starts work granted before the evidence budget closed", async () => {
+    const owner = new ResearchBudgetOwner({ ...limits, evidenceItemsTotal: 1 }, () => 0, 2);
+    const port = permits(owner);
+    const first = researchScopeId("research-1", "branch-1");
+    const second = researchScopeId("research-1", "branch-2");
+    const unallocated = researchScopeId("research-1", "branch-3");
+    owner.allocate("w-1", "branch-1");
+    owner.allocate("w-2", "branch-2");
+    const started = await port.beginSessionRegistration(first, "register-1");
+    if (started.type !== "registered") throw new Error(started.type);
+    owner.chargeEvidence(1);
+
+    expect(
+      await port.finishSessionRegistration(started.registration, {
+        type: "published",
+        sessionId: "session-1",
+      }),
+    ).toEqual({ type: "accepted" });
+    const late = await port.beginSessionRegistration(second, "register-2");
+    expect(late.type).toBe("registered");
+    if (late.type !== "registered") throw new Error(late.type);
+    expect(
+      await port.finishSessionRegistration(late.registration, {
+        type: "published",
+        sessionId: "session-2",
+      }),
+    ).toEqual({ type: "accepted" });
+    expect(await port.beginExecution(second, "key-1")).toMatchObject({ type: "granted" });
+    expect(await port.beginExecution(second, "key-2")).toMatchObject({ type: "denied" });
+    expect(await port.beginSessionRegistration(unallocated, "register-3")).toMatchObject({
+      type: "denied",
+    });
+    expect(await port.beginExecution(unallocated, "key-3")).toMatchObject({ type: "denied" });
   });
 });
 

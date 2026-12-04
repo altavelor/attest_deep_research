@@ -72,7 +72,7 @@ export class ResearchBudgetOwner {
     let consumed = { ...base.consumed };
     let reserveUsed = base.reserveUsed;
     for (const allocation of base.openAllocations) {
-      consumed = addUse(consumed, allocation.modelRounds, allocation.searches, 0);
+      consumed = addUse(consumed, allocation.modelRounds, allocation.searches);
       if (allocation.reserved) {
         reserveUsed = addReserveUse(reserveUsed, allocation.modelRounds, allocation.searches);
       }
@@ -84,9 +84,9 @@ export class ResearchBudgetOwner {
 
   /**
    * Grants one attempt of a branch work, capped per key, or names the dimension that denies it.
-   * Rounds or searches held only by open allocations are waited for, and those held only by the
-   * plan review reserve are refused as `plan-reserve`; both leave the budget open. An attempt paid
-   * from the reserve may use everything left.
+   * At the shared attempt limit, or when open allocations hold the remaining rounds or searches,
+   * admission waits for those allocations to settle. Capacity held by the plan review reserve is
+   * refused as `plan-reserve`. An attempt paid from the reserve may use everything left.
    */
   allocate(
     workId: string,
@@ -119,11 +119,11 @@ export class ResearchBudgetOwner {
               ? "evidenceItems"
               : null;
     if (denied) {
-      const held =
-        denied === "modelRounds"
-          ? rounds + openRounds >= 1
-          : denied === "searches" && searches + sum(openAllocations, "searches") >= 1;
-      if (held) return { ok: false, dimension: "reserved" };
+      const waitingForOpen =
+        (denied === "branchAttempts" && openAllocations.length > 0) ||
+        (denied === "modelRounds" && rounds + openRounds >= 1) ||
+        (denied === "searches" && searches + sum(openAllocations, "searches") >= 1);
+      if (waitingForOpen) return { ok: false, dimension: "reserved" };
       this.close("exhausted", denied);
       return { ok: false, dimension: denied };
     }
@@ -163,7 +163,7 @@ export class ResearchBudgetOwner {
     const diagnostics = this.state.diagnostics;
     this.state = {
       ...this.state,
-      consumed: addUse(this.state.consumed, rounds, searches, usage?.evidenceItems ?? 0),
+      consumed: addUse(this.state.consumed, rounds, searches),
       openAllocations: this.state.openAllocations.filter(
         (entry) => entry.workId !== allocation.workId || entry.attempt !== allocation.attempt,
       ),
@@ -179,30 +179,32 @@ export class ResearchBudgetOwner {
           : {}),
       },
     };
+    if (usage?.evidenceItems) this.recordEvidence(usage.evidenceItems);
   }
 
-  /**
-   * Charges evidence items a child appends. Items beyond the total are denied, and reaching or
-   * exceeding the total closes the budget for the rest of the research.
-   */
+  /** Charges evidence from a granted attempt up to the ceiling, unless the budget closed on time. */
   chargeEvidence(items: number): boolean {
-    if (this.state.closed) return false;
+    if (this.state.closed?.reason === "time") return false;
+    this.recordEvidence(items);
+    return true;
+  }
+
+  private recordEvidence(items: number): void {
     const consumed = this.state.consumed;
     const total = this.limits.evidenceItemsTotal;
-    const granted = consumed.evidenceItems + items <= total;
-    if (granted) this.state = { ...this.state, consumed: addUse(consumed, 0, 0, items) };
-    if (this.state.consumed.evidenceItems + (granted ? 0 : items) >= total) {
-      this.close("exhausted", "evidenceItems");
-    }
-    return granted;
+    const evidenceItems = Math.min(consumed.evidenceItems + items, total);
+    this.state = { ...this.state, consumed: { ...consumed, evidenceItems } };
+    if (evidenceItems === total) this.close("exhausted", "evidenceItems");
   }
 
-  /**
-   * Spends main-path model rounds of hypothesis proposal and assessment from the gather pool, so
-   * they never eat the finalization reserve; false when the budget is closed or no round remains.
-   */
+  /** Spends hypothesis proposal rounds from the gather pool while the budget is open. */
   spendDiscovery(rounds: number): boolean {
     return this.spendGathering(rounds);
+  }
+
+  /** Spends one gathering round to assess a finished test unless the deadline has passed. */
+  spendAssessment(): boolean {
+    return this.spendGathering(1, true);
   }
 
   /** Spends the model round of a plan review, which may come out of the reserve and counts as its use. */
@@ -217,16 +219,20 @@ export class ResearchBudgetOwner {
     this.reserve = null;
   }
 
-  private spendGathering(rounds: number): boolean {
-    if (!this.state.closed && this.remainingMs() <= 0) this.close("time");
-    if (this.state.closed) return false;
+  private spendGathering(rounds: number, allowAfterClosure = false): boolean {
+    const closed = this.state.closed;
+    if (closed && (!allowAfterClosure || closed.reason === "time")) return false;
+    if (this.remainingMs() <= 0) {
+      this.close("time");
+      return false;
+    }
     const available =
       this.limits.modelRoundsTotal -
       this.limits.finalizationReserveRounds -
       this.state.consumed.modelRounds -
       sum(this.state.openAllocations, "modelRounds");
     if (available < rounds) return false;
-    this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0, 0) };
+    this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
     return true;
   }
 
@@ -235,7 +241,7 @@ export class ResearchBudgetOwner {
     if (this.state.closed?.reason === "time" || this.remainingMs() <= 0) return false;
     const remaining = this.limits.modelRoundsTotal - this.state.consumed.modelRounds;
     if (remaining < rounds) return false;
-    this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0, 0) };
+    this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
     return true;
   }
 
@@ -295,13 +301,11 @@ function addUse(
   consumed: Readonly<Record<BudgetDimension, number>>,
   rounds: number,
   searches: number,
-  evidenceItems: number,
 ): Record<BudgetDimension, number> {
   return {
     ...consumed,
     modelRounds: consumed.modelRounds + rounds,
     searches: consumed.searches + searches,
-    evidenceItems: consumed.evidenceItems + evidenceItems,
   };
 }
 

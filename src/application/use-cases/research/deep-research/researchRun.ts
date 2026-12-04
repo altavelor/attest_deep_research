@@ -44,6 +44,7 @@ import type { ResearchReviewService } from "./ResearchReviewService";
 export interface ResearchDiscoveryFactoryOptions {
   resolveEvidence(tokens: readonly string[]): RetrievedChunk[];
   spendRound(): boolean;
+  spendAssessmentRound?(): boolean;
   signal: AbortSignal;
 }
 
@@ -139,7 +140,10 @@ export async function runResearch(
     spendRound,
     signal: turn.signal,
   });
-  const discovery = deps.createDiscovery?.(modelCalls(() => owner.spendDiscovery(1)));
+  const discovery = deps.createDiscovery?.({
+    ...modelCalls(() => owner.spendDiscovery(1)),
+    spendAssessmentRound: () => owner.spendAssessment(),
+  });
   if (entry.synthesizing) {
     await commit({ pending: null, executions: resumeExecutions(start.executions) });
     return writeReport(start, current, owner, deps, commit, activity);
