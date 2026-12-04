@@ -17,12 +17,29 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.stage.onlyReport": "nur an den Bericht",
   "chat.deepResearch.stage.task": "Aufgabe",
   "chat.deepResearch.stage.final": "Finale · nach allen Punkten",
-  "chat.deepResearch.stage.report": "Bericht erstellen",
-  "chat.deepResearch.stage.reportReceives": "Erhält die Ergebnisse aller Punkte",
+  "chat.deepResearch.checkpoint.title": "Planprüfung",
+  "chat.deepResearch.checkpoint.after": "nach Etappe {number}",
+  "chat.deepResearch.checkpoint.afterLast": "nach Etappe {number}, vor dem Abschluss",
+  "chat.deepResearch.checkpoint.label": "Planprüfung nach Etappe {number}",
+  "chat.deepResearch.checkpoint.explain":
+    "kann einen neuen Punkt oder das Streichen eines optionalen Punkts vorschlagen; die Recherche wartet dann auf deine Entscheidung",
+  "chat.deepResearch.checkpoint.left":
+    "Planprüfungen: bis zu {reviews} · neue Punkte: bis zu {items}. Ob es welche gibt, steht vorher nicht fest.",
+  "chat.deepResearch.final.hypotheses": "Hypothesenprüfung",
+  "chat.deepResearch.final.hypothesesWhat":
+    "Leitet Hypothesen aus den gesammelten Ergebnissen ab und sucht Belege, um sie zu prüfen",
+  "chat.deepResearch.final.hypothesesCycles": "bis zu {cycles} Zyklen",
+  "chat.deepResearch.final.hypothesesMay":
+    "kann weitere Suchen starten und dich um eine Beobachtung bitten",
+  "chat.deepResearch.final.writing": "Berichtserstellung",
+  "chat.deepResearch.final.receivesItems": "Übernimmt die Ergebnisse aller Punkte",
+  "chat.deepResearch.final.receivesAll":
+    "Übernimmt die Ergebnisse aller Punkte und der Hypothesenprüfung",
+  "chat.deepResearch.final.sectionCount": "Abschnitte: {count}",
+  "chat.deepResearch.final.sections": "Berichtsabschnitte aus dem Plan",
   "chat.deepResearch.schema.tab.list": "Liste",
   "chat.deepResearch.schema.tab.schema": "Schema",
   "chat.deepResearch.schema.final": "Finale",
-  "chat.deepResearch.schema.reportSubtitle": "aus den Ergebnissen aller Punkte",
   "chat.deepResearch.schema.receives": "Übernimmt Ergebnisse der Punkte {numbers}",
   "chat.deepResearch.schema.waits": "Wartet nur auf die Punkte {numbers}",
   "chat.deepResearch.schema.passes":
@@ -31,10 +48,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.schema.waitedBy": "Darauf warten die Punkte {numbers}",
   "chat.deepResearch.schema.openTask": "Aufgabe in der Liste öffnen",
   "chat.deepResearch.schema.close": "Schließen",
-  "chat.deepResearch.schema.reportFrom": "Übernimmt die Ergebnisse der Punkte {numbers}",
-  "chat.deepResearch.schema.reportStart": "Beginnt nach Abschluss aller Punkte",
-  "chat.deepResearch.schema.reportGives":
-    "Ein zusammenfassender Bericht mit Schlussfolgerungen und Quellen",
   "chat.deepResearch.schema.warningItems": "Punkte: {numbers}",
   "chat.deepResearch.stage.legendWait": "wartet nur, ohne Ergebnisübergabe",
   "chat.deepResearch.stage.omissions": "Bekannte Auslassungen · {count}",

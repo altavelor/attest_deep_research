@@ -326,12 +326,60 @@ describe("deep research plan card", () => {
       "result to 6",
       "only to the report",
     ]);
-    expect(titles(host, ".attest-research-plan__final-row")).toEqual([
-      "Report generationReceives the results of all items",
-    ]);
     expect(
       titles(host, ".attest-research-plan-branch--disabled .attest-research-plan-branch__tag"),
     ).toEqual(["Optional", "Disabled"]);
+  });
+
+  it("shows one hypothesis cycle on balanced plans and opens the report outline independently", () => {
+    const host = document.createElement("div");
+    const plan = researchPlan(undefined, "balanced", {
+      reportOutline: ["Summary", "<b>Risks</b>"],
+    });
+    renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
+    const finals = host.querySelector(".attest-research-plan__final")!;
+    expect(finals.textContent).toContain("Hypothesis check");
+    expect(finals.textContent).toContain("up to 1 cycles");
+    expect(finals.textContent).toContain(
+      "Receives the results of all items and of the hypothesis check",
+    );
+    expect(finals.textContent).toContain("sections: 2");
+    const row = host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!;
+    row.click();
+    const writing = finals.querySelector("button")!;
+    const sections = host.querySelector<HTMLElement>(`#${writing.getAttribute("aria-controls")}`)!;
+    expect(writing.textContent).toContain("Report writing");
+    expect(sections.hidden).toBe(true);
+    writing.click();
+    expect(writing.getAttribute("aria-expanded")).toBe("true");
+    expect(sections.hidden).toBe(false);
+    expect(sections.textContent).toContain("Report sections from the plan");
+    expect([...sections.querySelectorAll("ol li")].map((item) => item.textContent)).toEqual([
+      "Summary",
+      "<b>Risks</b>",
+    ]);
+    expect(sections.querySelector("b")).toBeNull();
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    writing.click();
+    expect(sections.hidden).toBe(true);
+  });
+
+  it("shows writing as the sole final stage for a one-cycle plan and skips an empty outline", () => {
+    const host = document.createElement("div");
+    const plan = researchPlan(undefined, "conservative", { reportOutline: [] });
+    renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
+    const finals = host.querySelector(".attest-research-plan__final")!;
+    expect(finals.textContent).toContain("Receives the results of all items");
+    expect(finals.textContent).not.toContain("Hypothesis check");
+    expect(finals.querySelector("button, ol")).toBeNull();
+    editorButton(host, "Schema").click();
+    const writing = editorButton(host, "Report writing");
+    expect(writing.getAttribute("aria-describedby")).toBeNull();
+    expect(editorButton(host, "Hypothesis check")).toBeUndefined();
+    writing.click();
+    const details = host.querySelector(".attest-research-plan-map__details")!;
+    expect(details.textContent).toContain("Receives the results of all items");
+    expect(details.querySelector("ol")).toBeNull();
   });
 
   it("shows a saved handoff to a disabled item while only enabled items feed the report", () => {
@@ -385,7 +433,7 @@ describe("deep research plan card", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const state = sixBranchResearch();
     const planViews = new Map<string, PlanViewState>();
-    const options = stageTranscript(state, { planViews });
+    const options = stageTranscript(state, { ...planReviewControls("propose"), planViews });
     const action = (label: string) => editorButton(host, label);
     const rows = () => [
       ...host.querySelectorAll<HTMLButtonElement>(".attest-research-plan-branch__select"),
@@ -480,12 +528,42 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
         related.getAttribute("aria-label"),
       ),
-    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report generation"]);
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Hypothesis check"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
-    action("Report generation").click();
-    expect(panel().textContent).toContain("Receives the results of items 1, 2, 3, 5, 6");
-    expect(panel().textContent).toContain("Starts after all items finish");
+    const diamond = action("Plan review after stage 1");
+    diamond.click();
+    expect(panel().getAttribute("aria-label")).toBe("Plan review after stage 1");
+    expect(panel().textContent).toContain("may propose a new item or cancel an optional one");
+    expect(panel().textContent).toContain("Plan reviews: up to 3 · new items: up to 3");
+    expect(edgeCounts("selected")).toEqual([0, 0, 0]);
+    expect(edgeCounts("muted")).toEqual([0, 0, 0]);
+    action("Close").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).toBe(diamond);
+    expect(panel().hidden).toBe(true);
+    diamond.click();
+    const hypothesis = action("Hypothesis check");
+    hypothesis.click();
+    expect(panel().textContent).toContain("may add searches and ask for your observation");
+    expect(panel().textContent).toContain("up to 2 cycles");
+    expect(edgeCounts("selected")).toEqual([0, 0, 5]);
+    expect(action("Open task in list")).toBeUndefined();
+    const writing = action("Report writing");
+    writing.click();
+    expect(panel().textContent).toContain(
+      "Receives the results of all items and of the hypothesis check",
+    );
+    expect(panel().querySelector("ol li")?.textContent).toBe("Summary");
+    expect(
+      host.querySelector(
+        ".attest-research-plan-map__edge--final.attest-research-plan-map__edge--selected",
+      ),
+    ).not.toBeNull();
+    action("Close").click();
+    expect(document.activeElement).toBe(writing);
+    action("1 Branch 1").click();
+    expect(panel().textContent).toContain("Open task in list");
+    writing.click();
     expect(row().getAttribute("aria-expanded")).toBe("false");
     const updated = {
       ...state,
@@ -539,7 +617,8 @@ describe("deep research plan card", () => {
         handoffFrom: ["branch-3", "branch-4"],
       }),
     ]);
-    renderChatTranscript(host, stageTranscript(state));
+    const controls = { ...planReviewControls("propose"), planViews: new Map() };
+    renderChatTranscript(host, stageTranscript(state, controls));
     expect(editorButton(host, "List").getAttribute("aria-selected")).toBe("true");
     editorButton(host, "Schema").click();
     const schema = host.querySelector(".attest-research-plan-map")!;
@@ -550,6 +629,109 @@ describe("deep research plan card", () => {
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(5);
     expect(schema.querySelector(".attest-research-plan__legend")).toBeNull();
     expect(host.querySelector(".attest-research-decision")).toBeNull();
+    expect(editorButton(schema, "Plan review after stage 2")).toBeDefined();
+    editorButton(schema, "Plan review after stage 1").click();
+    const reviewed = { ...state, review: { ...state.review!, reviewedLevel: 0, rounds: 1 } };
+    renderChatTranscript(host, stageTranscript(reviewed, controls));
+    expect(editorButton(host, "Plan review after stage 1")).toBeUndefined();
+    expect(editorButton(host, "Plan review after stage 2")).toBeDefined();
+    expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector(".attest-research-plan-checkpoint__limits")?.textContent).toContain(
+      "Plan reviews: up to 1",
+    );
+    disposeChatTranscript(host);
+  });
+
+  it("redraws only the pending plan when changing modes and keeps its tab, scroll, open row, and focus", () => {
+    const host = document.body.createDiv({ cls: "attest-chat__transcript", attr: { dir: "rtl" } });
+    const state = pendingResearch(
+      researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })], "balanced"),
+    );
+    let mode: "strict" | "propose" = "strict";
+    renderChatTranscript(
+      host,
+      stageTranscript(state, {
+        planViews: new Map(),
+        planMode: () => mode,
+        onPlanMode: (_researchId, next) => {
+          mode = next;
+        },
+        onEditPlan: vi.fn(),
+      }),
+    );
+    const decision = host.querySelector(".attest-research-decision")!;
+    const trigger = editorButton(decision, "Plan mode");
+    const rows = () => [...host.querySelectorAll(".attest-research-plan-checkpoint")];
+    const diamonds = () => [...host.querySelectorAll(".attest-research-plan-map__checkpoint")];
+    const scroller = () => host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+    const modeItem = (label: string): HTMLElement => {
+      trigger.focus();
+      trigger.click();
+      const menu = [...document.querySelectorAll(".menu")].at(-1)!;
+      const item = [...menu.querySelectorAll<HTMLElement>(".menu-item")].find((entry) =>
+        entry.textContent?.startsWith(label),
+      )!;
+      item.tabIndex = -1;
+      item.focus();
+      return item;
+    };
+    host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!.click();
+    editorButton(host, "Schema").click();
+    expect(rows()).toEqual([]);
+    expect(diamonds()).toEqual([]);
+    const initialScroll = scroller();
+    initialScroll.scrollLeft = -64;
+    host.scrollTop = 24;
+    modeItem("Strictly by plan").click();
+    expect(scroller()).toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
+    expect(document.activeElement).toBe(trigger);
+    modeItem("Propose steps").click();
+    expect(scroller()).not.toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]!.textContent).toContain("after stage 1");
+    expect(rows()[0]!.textContent).toContain("may propose a new item");
+    expect(rows()[1]!.textContent).toContain("after stage 2, before the final");
+    expect(rows()[1]!.textContent).not.toContain("may propose a new item");
+    expect(rows().every((row) => !row.querySelector("button"))).toBe(true);
+    expect(host.querySelector(".attest-research-plan-checkpoint__limits")?.textContent).toContain(
+      "Plan reviews: up to 2 · new items: up to 2",
+    );
+    expect(diamonds().map((diamond) => diamond.getAttribute("aria-label"))).toEqual([
+      "Plan review after stage 1",
+      "Plan review after stage 2",
+    ]);
+    expect(host.querySelector(".attest-research-decision")).toBe(decision);
+    expect(document.activeElement).toBe(trigger);
+    expect(host.scrollTop).toBe(24);
+    expect(editorButton(host, "Schema").getAttribute("aria-selected")).toBe("true");
+    expect(
+      host.querySelector(".attest-research-plan-branch__select")?.getAttribute("aria-expanded"),
+    ).toBe("true");
+
+    editorButton(host, "Plan review after stage 1").click();
+    modeItem("Strictly by plan").click();
+    expect(rows()).toEqual([]);
+    expect(diamonds()).toEqual([]);
+    expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
+      true,
+    );
+    expect(document.activeElement).toBe(trigger);
+
+    const proposeWhileEditing = modeItem("Propose steps");
+    editorButton(host, "Edit plan").click();
+    const editor = host.querySelector("textarea")!;
+    editor.value = "Draft task";
+    proposeWhileEditing.click();
+    expect(mode).toBe("propose");
+    expect(host.querySelector("textarea")).toBe(editor);
+    expect(editor.value).toBe("Draft task");
+    editorButton(host, "Discard changes").click();
+    expect(rows()).toHaveLength(2);
+    expect(editorButton(host, "Schema").getAttribute("aria-selected")).toBe("true");
     disposeChatTranscript(host);
   });
 
@@ -565,7 +747,7 @@ describe("deep research plan card", () => {
     try {
       renderChatTranscript(host, options);
       action("Schema").click();
-      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(3);
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
       expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
       expect(host.querySelector("textarea")).toBeNull();
       const initial = body();
@@ -607,7 +789,7 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, stageTranscript(state));
     editorButton(host, "Schema").click();
     const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
-    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(11);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
       9,
     );

@@ -1,11 +1,11 @@
 import type { Translate } from "@adapters/i18n";
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
-import type { ResearchCardContext } from "./researchCardContext";
+import type { PlanFlow } from "./researchPlanFlow";
 import { renderPlanMap } from "./researchPlanMap";
 import { renderPlanStages } from "./researchPlanStagesView";
 import { renderPlanTabs } from "./researchPlanTabs";
-import { planViewState, type PlanViewState } from "./researchPlanViewState";
+import type { PlanViewState } from "./researchPlanViewState";
 
 export { renderHandoffWarning } from "./researchPlanHandoffWarning";
 
@@ -15,48 +15,51 @@ let nextOmissionsId = 0;
 export function renderPlan(
   parentEl: HTMLElement,
   plan: ResearchPlan,
-  context: ResearchCardContext,
-  researchId: string,
+  flow: PlanFlow,
+  state: PlanViewState,
+  t: Translate,
 ): void {
-  const { t } = context;
   const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
   markVerbatim(viewEl);
   const stages = planStages(plan.branches);
-  const state = planViewState(context.planViews, researchId, plan.revision);
   if (!plan.branches.some((branch) => branch.branchId === state.selected)) {
     state.selected = null;
+  }
+  if (typeof state.marker === "number" && !flow.checkpoints.includes(state.marker)) {
+    state.marker = null;
+  }
+  if (state.marker === "hypotheses" && flow.hypothesisCycles === null) {
+    state.marker = null;
   }
   renderPlanHeader(viewEl, plan, t, stages.length);
   const tabs = renderPlanTabs(viewEl, state, t);
   const selectBranch = (branchId: string): void => {
     state.selected = state.selected === branchId ? null : branchId;
-    state.reportSelected = false;
-    refreshMap();
-    list.refresh();
+    state.marker = null;
+    refresh();
   };
-  const list = renderPlanStages(tabs.list, plan, stages, state, t, selectBranch);
-  const refreshMap = renderPlanMap(tabs.schema, plan, state, t, {
-    select(branchId) {
-      if (branchId !== null) {
-        selectBranch(branchId);
-        return;
-      }
+  const list = renderPlanStages(tabs.list, plan, stages, flow, state, t, selectBranch);
+  const refreshMap = renderPlanMap(tabs.schema, plan, flow, state, t, {
+    selectBranch,
+    selectMarker(marker) {
       state.selected = null;
-      state.reportSelected = !state.reportSelected;
-      refreshMap();
-      list.refresh();
+      state.marker = state.marker === marker ? null : marker;
+      refresh();
     },
     clear() {
       state.selected = null;
-      state.reportSelected = false;
-      refreshMap();
-      list.refresh();
+      state.marker = null;
+      refresh();
     },
     openInList(branchId) {
       tabs.show("list");
       list.focusBranch(branchId);
     },
   });
+  const refresh = (): void => {
+    refreshMap();
+    list.refresh();
+  };
   renderOmissions(viewEl, plan.knownOmissions, state, t);
 }
 

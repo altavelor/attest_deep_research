@@ -1,15 +1,55 @@
 import { layoutPlanMap } from "@apps/obsidian/ui/chat/deep-research/researchPlanMapLayout";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 
+const writingOnly = { hypothesisCycles: null, checkpoints: [] };
+const twoFinals = { hypothesisCycles: 1, checkpoints: [0, 1] };
+
 describe("research plan map layout", () => {
   it("places a report beside a single stage and omits disabled contributions", () => {
     const plan = researchPlan([researchBranch(1), researchBranch(2, { enabled: false })]);
-    const { nodes, report, edges } = layoutPlanMap(plan, "ltr");
-    expect(report.x).toBeGreaterThan(nodes[0]!.x + nodes[0]!.width);
-    expect(report.width).toBe(120);
+    const { nodes, finals, edges, gates } = layoutPlanMap(plan, "ltr", writingOnly);
+    expect(finals.map(({ stage }) => stage)).toEqual(["writing"]);
+    const [report] = finals;
+    expect(gates).toEqual([]);
+    expect(report!.x).toBeGreaterThan(nodes[0]!.x + nodes[0]!.width);
+    expect(report!.width).toBe(120);
     expect(edges.map(({ from, to, kind }) => [from, to, kind])).toEqual([
-      ["branch-1", null, "report"],
+      ["branch-1", ":writing", "report"],
     ]);
+  });
+
+  it("places each review gate between stages and routes through the hypothesis check before writing", () => {
+    const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
+    const { nodes, finals, gates, edges } = layoutPlanMap(plan, "ltr", twoFinals);
+    const [hypotheses, writing] = finals;
+    expect(finals.map(({ stage, y, width, height }) => [stage, y, width, height])).toEqual([
+      ["hypotheses", hypotheses!.y, 120, hypotheses!.height],
+      ["writing", hypotheses!.y, 120, hypotheses!.height],
+    ]);
+    expect(writing!.x).toBeGreaterThan(hypotheses!.x + hypotheses!.width);
+    expect(gates.map(({ level, x, top, bottom }) => [level, x, top, bottom])).toEqual([
+      [
+        0,
+        (nodes[0]!.x + nodes[0]!.width + nodes[1]!.x) / 2,
+        hypotheses!.y,
+        hypotheses!.y + hypotheses!.height,
+      ],
+      [
+        1,
+        (nodes[1]!.x + nodes[1]!.width + hypotheses!.x) / 2,
+        hypotheses!.y,
+        hypotheses!.y + hypotheses!.height,
+      ],
+    ]);
+    expect(edges.filter(({ kind }) => kind === "report").map(({ to, end }) => [to, end.x])).toEqual(
+      [
+        [":hypotheses", hypotheses!.x],
+        [":hypotheses", hypotheses!.x],
+      ],
+    );
+    const final = edges.find(({ from }) => from === ":hypotheses")!;
+    expect([final.to, final.end.x]).toEqual([":writing", writing!.x]);
+    expect(final.path).toMatch(new RegExp(`^M ${hypotheses!.x + hypotheses!.width} `));
   });
 
   it("keeps stored item numbers while placing branches in stage and within-stage order", () => {
@@ -19,7 +59,7 @@ describe("research plan map layout", () => {
       researchBranch(3),
     ]);
 
-    const { nodes } = layoutPlanMap(plan, "ltr");
+    const { nodes } = layoutPlanMap(plan, "ltr", writingOnly);
     expect(nodes.map(({ number }) => number)).toEqual([2, 3, 1]);
     expect(nodes[0]!.x).toBe(nodes[1]!.x);
     expect(nodes[0]!.y).toBeLessThan(nodes[1]!.y);
@@ -41,7 +81,7 @@ describe("research plan map layout", () => {
         handoffFrom: ["branch-1", "branch-4", "branch-5"],
       }),
     ]);
-    const { nodes, edges } = layoutPlanMap(plan, "ltr");
+    const { nodes, edges } = layoutPlanMap(plan, "ltr", writingOnly);
     expect(new Set(nodes.map(({ x }) => x)).size).toBe(3);
     expect(edges.filter((edge) => edge.kind !== "report")).toHaveLength(6);
     expect(edges.filter((edge) => edge.kind === "report")).toHaveLength(6);
@@ -50,7 +90,7 @@ describe("research plan map layout", () => {
       ...plan.branches,
       researchBranch(7, { dependsOn: ["branch-1", "branch-4", "branch-6", "branch-4"] }),
     ]);
-    const layout = layoutPlanMap(longPlan, "ltr");
+    const layout = layoutPlanMap(longPlan, "ltr", writingOnly);
     const [middle, next] = layout.nodes.slice(4, 6);
     expect(layout.edges.filter((edge) => edge.kind !== "report")).toHaveLength(9);
     const routed = layout.edges.filter((edge) => edge.kind === "report");
@@ -93,13 +133,16 @@ describe("research plan map layout", () => {
 
   it("mirrors node boxes and edge endpoints for a right-to-left plan map", () => {
     const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
-    const left = layoutPlanMap(plan, "ltr");
-    const right = layoutPlanMap(plan, "rtl");
+    const left = layoutPlanMap(plan, "ltr", twoFinals);
+    const right = layoutPlanMap(plan, "rtl", twoFinals);
     expect([right.width, right.height]).toEqual([left.width, left.height]);
     expect(right.nodes).toEqual(
       left.nodes.map((node) => ({ ...node, x: left.width - node.x - node.width })),
     );
-    expect(right.report.x).toBe(left.width - left.report.x - left.report.width);
+    expect(right.finals).toEqual(
+      left.finals.map((node) => ({ ...node, x: left.width - node.x - node.width })),
+    );
+    expect(right.gates).toEqual(left.gates.map((gate) => ({ ...gate, x: left.width - gate.x })));
     expect(right.edges[0]!.end.x).toBe(left.width - left.edges[0]!.end.x);
     const [source, target] = right.nodes;
     const wait = right.edges[0]!;
@@ -114,7 +157,7 @@ describe("research plan map layout", () => {
       researchBranch(3, { dependsOn: ["branch-2"] }),
       researchBranch(4, { dependsOn: ["branch-3"] }),
     ]);
-    const { edges } = layoutPlanMap(plan, "ltr");
+    const { edges } = layoutPlanMap(plan, "ltr", writingOnly);
     const reportEdge = (id: number) =>
       edges.find(({ from, kind }) => kind === "report" && from === `branch-${id}`)!;
     const through = reportEdge(1);

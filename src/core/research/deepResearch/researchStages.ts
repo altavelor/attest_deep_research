@@ -17,6 +17,14 @@ const PHASE_ORDER: Partial<Record<ResearchPhase, number>> = {
   completed: 4,
 };
 
+/** Tells whether the plan allows hypothesis testing or the research already holds hypotheses. */
+export function testsHypotheses(
+  plan: ResearchPlan,
+  research: Pick<ResearchState, "discovery"> | null,
+): boolean {
+  return plan.limits.researchCycles > 1 || (research?.discovery?.hypotheses.length ?? 0) > 0;
+}
+
 /**
  * Lists the stages that follow the gather wave of an approved research with their status. The
  * hypothesis stage exists when the plan allows more than one research cycle or hypotheses were
@@ -25,7 +33,7 @@ const PHASE_ORDER: Partial<Record<ResearchPhase, number>> = {
 export function researchStages(state: ResearchState, plan: ResearchPlan): ResearchStageRow[] {
   const order = PHASE_ORDER[state.phase] ?? 0;
   const rows: ResearchStageRow[] = [];
-  if (plan.limits.researchCycles > 1 || (state.discovery?.hypotheses.length ?? 0) > 0) {
+  if (testsHypotheses(plan, state)) {
     rows.push({ stage: "hypotheses", status: byOrder(order, 1) });
   }
   rows.push({ stage: "writing", status: byOrder(order, 3) });

@@ -3,10 +3,13 @@ import {
   isRevision,
   type ResearchArtifactReference,
   type ResearchPlan,
+  type ResearchPlanMode,
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
+import { planFlow } from "./researchPlanFlow";
 import { renderPlan } from "./researchPlanView";
+import { planViewState } from "./researchPlanViewState";
 import { disposePlanObservers } from "./researchPlanObservers";
 import { disposePlanEditors, renderPlanEditor } from "./researchPlanEditor";
 import { renderPlanModeSelector } from "./researchPlanModeSelector";
@@ -67,7 +70,11 @@ export function renderResearchCard(
     renderPendingPlan(cardEl, active, active.plan, context);
     return;
   }
-  if (active.plan) renderPlan(cardEl, active.plan, context, active.researchId);
+  if (active.plan) {
+    const flow = planFlow(active.plan, context.planMode(active.researchId), active);
+    const view = planViewState(context.planViews, active.researchId, active.plan.revision);
+    renderPlan(cardEl, active.plan, flow, view, t);
+  }
   if (active.plan?.approvedAt) {
     renderPlanModeSelector(cardEl, active, context);
     renderProgress(cardEl, active, active.plan, context);
@@ -84,6 +91,7 @@ function renderPendingPlan(
 ): void {
   cardEl.addClass("attest-research-card--pending");
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
+  const view = planViewState(context.planViews, state.researchId, plan.revision);
   const show = (editing: boolean): void => {
     disposePlanObservers(bodyEl);
     disposePlanEditors(bodyEl);
@@ -92,8 +100,25 @@ function renderPendingPlan(
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }
-    renderPlan(bodyEl, plan, context, state.researchId);
-    renderPlanDecisionPanel(bodyEl, state, plan.revision, context, () => show(true));
+    const planEl = bodyEl.createDiv();
+    const schemaScroller = () =>
+      planEl.querySelector<HTMLElement>(".attest-research-plan-map__scroll");
+    let renderedMode: ResearchPlanMode | undefined;
+    const redraw = (mode: ResearchPlanMode): void => {
+      if (mode === renderedMode || !bodyEl.contains(planEl)) return;
+      const transcript = bodyEl.closest<HTMLElement>(".attest-chat__transcript");
+      const scrollTop = transcript?.scrollTop ?? 0;
+      const scrollLeft = view.tab === "schema" ? schemaScroller()?.scrollLeft : undefined;
+      disposePlanObservers(planEl);
+      planEl.empty();
+      renderPlan(planEl, plan, planFlow(plan, mode, state), view, context.t);
+      renderedMode = mode;
+      const scroller = schemaScroller();
+      if (scroller && scrollLeft !== undefined) scroller.scrollLeft = scrollLeft;
+      if (transcript) transcript.scrollTop = scrollTop;
+    };
+    redraw(context.planMode(state.researchId));
+    renderPlanDecisionPanel(bodyEl, state, plan.revision, context, () => show(true), redraw);
   };
   show(false);
 }

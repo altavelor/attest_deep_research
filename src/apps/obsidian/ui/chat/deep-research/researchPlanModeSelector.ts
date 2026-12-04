@@ -1,6 +1,7 @@
 import type { MessageKey } from "@adapters/i18n";
 import {
   RESEARCH_PLAN_MODES,
+  canReviewPlanDuringGathering,
   type ResearchPlanMode,
   type ResearchState,
 } from "@core/research/deepResearch";
@@ -16,6 +17,7 @@ export function renderPlanModeSelector(
   state: ResearchState,
   context: ResearchCardContext,
   withDescriptions = false,
+  onModeChange?: (mode: ResearchPlanMode) => void,
 ): void {
   const { t } = context;
   const label = t("chat.deepResearch.mode.label");
@@ -53,6 +55,10 @@ export function renderPlanModeSelector(
       if (!mode) return;
       updateDescription(mode);
       context.onPlanMode(state.researchId, mode);
+      if (onModeChange) {
+        onModeChange(mode);
+        dropdown.el.focus({ preventScroll: true });
+      }
     },
   });
   updateDescription(mode);
@@ -66,6 +72,6 @@ export function renderPlanModeSelector(
 function disabledHint(state: ResearchState): MessageKey | null {
   if (state.phase === "awaiting-approval") return null;
   if (!state.review) return "chat.deepResearch.mode.hint.newResearches";
-  if (state.phase === "gathering" && !state.discovery) return null;
+  if (canReviewPlanDuringGathering(state)) return null;
   return "chat.deepResearch.mode.hint.noReviewPoints";
 }

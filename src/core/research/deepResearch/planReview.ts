@@ -3,7 +3,8 @@ import { discoveryText } from "./discoveryBounds";
 import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { addedBranches } from "./planEdit";
-import { branchLevels } from "./planStages";
+import type { ResearchPlanMode } from "./planMode";
+import { branchLevels, planStages } from "./planStages";
 import { isResearchId } from "./planValidation";
 import { escapePromptText } from "./promptText";
 import { boundedReason } from "./rejection";
@@ -68,6 +69,38 @@ export function admittedLevel(
   return Math.max(review.reviewedLevel + 1, ...started);
 }
 
+/** Tells whether an approved research is still in the gathering phase where plan reviews can run. */
+export function canReviewPlanDuringGathering(
+  state: ResearchState,
+): state is ResearchState & { review: ResearchPlanReview } {
+  return state.phase === "gathering" && Boolean(state.review) && !state.discovery;
+}
+
+/** Returns how many reviews the preset still allows. */
+export function planReviewsLeft(plan: ResearchPlan, rounds: number): number {
+  return Math.max(0, PLAN_REVIEW_LIMITS[plan.preset].reviews - rounds);
+}
+
+/** Lists the levels with enabled work after which the research can still review the plan. */
+export function possibleCheckpoints(
+  plan: ResearchPlan,
+  mode: ResearchPlanMode,
+  research: ResearchState | null,
+): readonly number[] {
+  if (mode === "strict" || !research) return [];
+  let firstLevel = 0;
+  let rounds = 0;
+  if (research.phase !== "awaiting-approval") {
+    if (!canReviewPlanDuringGathering(research)) return [];
+    firstLevel = admittedLevel(plan, research.executions, research.review);
+    rounds = research.review.rounds;
+  }
+  return planStages(plan.branches)
+    .filter(({ level, nodes }) => level >= firstLevel && nodes.some(({ enabled }) => enabled))
+    .slice(0, planReviewsLeft(plan, rounds))
+    .map(({ level }) => level);
+}
+
 /**
  * Returns the highest unreviewed level up to which every execution is settled or held by the budget
  * reserve, or null when there is none or the preset's reviews are used up. The deferred set names
@@ -79,7 +112,7 @@ export function reviewDue(
   review: ResearchPlanReview,
   deferred: ReadonlySet<string>,
 ): number | null {
-  if (review.rounds >= PLAN_REVIEW_LIMITS[plan.preset].reviews) return null;
+  if (planReviewsLeft(plan, review.rounds) === 0) return null;
   const levels = branchLevels(plan);
   const levelOf = (execution: BranchExecution): number => levels.get(execution.branchId)!;
   const held = new Set<string>();
