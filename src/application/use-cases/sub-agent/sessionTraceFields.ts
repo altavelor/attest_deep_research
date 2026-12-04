@@ -1,12 +1,19 @@
 import type { SubAgentRunTrace } from "@core/diagnostics";
 import { MAX_TRACE_TOOL_COUNTS } from "@core/diagnosticsTrace";
-import { capRedactedText, type NormalizedUsage } from "@core/research";
+import {
+  capRedactedText,
+  MAX_TALLY_REASON_CHARS,
+  MAX_TALLY_SOURCE_ID_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  type NormalizedUsage,
+  type WebSourceTally,
+} from "@core/research";
 import { boundDiagnosticId } from "@core/research/deepResearch";
 
 type Redact = (text: string) => string;
 
 /** Returns the bounded usage of a run, keeping only reported finite nonnegative counts. */
-export function runUsage(usage: NormalizedUsage): SubAgentRunTrace["usage"] {
+export function runUsage(usage: NormalizedUsage, redact: Redact): SubAgentRunTrace["usage"] {
   return {
     ...optionalCount("inputTokens", usage.inputTokens),
     ...optionalCount("outputTokens", usage.outputTokens),
@@ -17,8 +24,21 @@ export function runUsage(usage: NormalizedUsage): SubAgentRunTrace["usage"] {
     toolCalls: count(usage.toolCalls),
     ...optionalCount("searchCalls", usage.searchCalls),
     ...(usage.toolCounts ? { toolCounts: toolCounts(usage.toolCounts) } : {}),
+    ...(usage.webSources ? { webSources: sourceTallies(usage.webSources, redact) } : {}),
     durationMs: count(usage.durationMs),
   };
+}
+
+function sourceTallies(tallies: readonly WebSourceTally[], redact: Redact): WebSourceTally[] {
+  return tallies.slice(0, MAX_WEB_SOURCE_TALLIES).map((tally) => ({
+    sourceId: tally.sourceId.slice(0, MAX_TALLY_SOURCE_ID_CHARS),
+    queried: count(tally.queried),
+    empty: count(tally.empty),
+    failed: count(tally.failed),
+    skipped: count(tally.skipped),
+    results: count(tally.results),
+    ...text("lastFailure", tally.lastFailure, redact, MAX_TALLY_REASON_CHARS),
+  }));
 }
 
 function toolCounts(counts: Readonly<Record<string, number>>): Record<string, number> {

@@ -9,7 +9,15 @@ import {
   TRACE_DROPPED_LABEL_CHARS,
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
-import { SUB_AGENT_STOP_REASONS } from "@core/research";
+import {
+  capRedactedText,
+  MAX_TALLY_REASON_CHARS,
+  MAX_TALLY_SOURCE_ID_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  SUB_AGENT_STOP_REASONS,
+  type WebSourceTally,
+} from "@core/research";
+import { redactSensitiveText } from "@shared";
 import { boundDiagnosticId, boundDiagnosticText } from "@core/research/deepResearch";
 import {
   Rec,
@@ -112,14 +120,53 @@ function usageOf(usage: Rec): SubAgentRunTrace["usage"] {
           .map(([name, count]) => [boundDiagnosticId(name), count]),
       )
     : undefined;
+  const webSources = listOf(usage.webSources)
+    .slice(0, MAX_WEB_SOURCE_TALLIES)
+    .flatMap(sourceTallyOf);
   return {
     ...counts,
     requestCount: countOf(usage.requestCount) ?? 0,
     modelRounds: countOf(usage.modelRounds) ?? 0,
     toolCalls: countOf(usage.toolCalls) ?? 0,
     ...(toolCounts ? { toolCounts } : {}),
+    ...(webSources.length > 0 ? { webSources } : {}),
     durationMs: countOf(usage.durationMs) ?? 0,
   };
+}
+
+function sourceTallyOf(value: unknown): WebSourceTally[] {
+  const tally = recordOf(value);
+  if (!tally) return [];
+  const sourceId = textOf(tally.sourceId);
+  const queried = countOf(tally.queried);
+  const empty = countOf(tally.empty);
+  const failed = countOf(tally.failed);
+  const skipped = countOf(tally.skipped);
+  const results = countOf(tally.results);
+  if (
+    !sourceId ||
+    queried === undefined ||
+    empty === undefined ||
+    failed === undefined ||
+    skipped === undefined ||
+    results === undefined
+  )
+    return [];
+  const failure = textOf(tally.lastFailure);
+  const lastFailure = failure
+    ? capRedactedText(redactSensitiveText(failure), MAX_TALLY_REASON_CHARS).text
+    : undefined;
+  return [
+    {
+      sourceId: sourceId.slice(0, MAX_TALLY_SOURCE_ID_CHARS),
+      queried,
+      empty,
+      failed,
+      skipped,
+      results,
+      ...(lastFailure ? { lastFailure } : {}),
+    },
+  ];
 }
 
 function stepOf(step: Rec): SubAgentStepTrace[] {

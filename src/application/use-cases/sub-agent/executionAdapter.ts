@@ -92,6 +92,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
           ? {
               searchCalls: telemetry.searchCalls,
               ...(telemetry.toolCounts ? { toolCounts: telemetry.toolCounts } : {}),
+              ...(telemetry.webSources ? { webSources: telemetry.webSources } : {}),
             }
           : {}),
       },

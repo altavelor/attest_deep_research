@@ -459,6 +459,51 @@ describe("sub-agent evidence import", () => {
     );
   });
 
+  it("checkpoints only redacted failure reasons from the runner's source tallies", async () => {
+    const harness = importHarness({ redact: redactSensitiveText });
+    const { delegator, sessionId, runId } = await launchWith(harness);
+    const tally = {
+      sourceId: "brave",
+      queried: 0,
+      empty: 0,
+      failed: 1,
+      skipped: 0,
+      results: 0,
+      lastFailure: `Blocked: {"apiKey":"fake-private ${"x".repeat(130)}"}`,
+    };
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText: "Done",
+          snapshot: { evidence: [], citations: [], provenance: [] },
+          telemetry: { toolCalls: 1, searchCalls: 1, webSources: [tally] } as never,
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+    const execution = await adapter.run(harness.execution.requests[0]!);
+    harness.execution.finish(0, { ...execution, evidence: [childEvidence("e1")] });
+    await settle();
+
+    const result = await delegator.getResult(sessionId, runId);
+
+    expect(result).toMatchObject({
+      state: "completed",
+      outcome: {
+        run: {
+          usage: { webSources: [{ ...tally, lastFailure: 'Blocked: {"apiKey":"[redacted]"}' }] },
+        },
+      },
+    });
+    const checkpoint = JSON.stringify(harness.writer.deltas);
+    expect(checkpoint).toContain('"webSources"');
+    expect(checkpoint).not.toContain("fake-private");
+  });
+
   it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {
     const harness = importHarness();
     await launchWith(harness, ["example.com"]);

@@ -161,3 +161,10 @@ export {
   type SubAgentRedactor,
   type SubAgentToolCapture,
 } from "./observationCapture";
+export {
+  addWebSourceSelection,
+  MAX_TALLY_REASON_CHARS,
+  MAX_TALLY_SOURCE_ID_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  type WebSourceTally,
+} from "./webSourceTally";

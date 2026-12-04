@@ -1,4 +1,12 @@
 export const deepResearch = {
+  "chat.deepResearch.diagnostic.webSources.title": "Web search sources (research runs)",
+  "chat.deepResearch.diagnostic.webSources.source": "Source",
+  "chat.deepResearch.diagnostic.webSources.queried": "Queried",
+  "chat.deepResearch.diagnostic.webSources.empty": "Empty",
+  "chat.deepResearch.diagnostic.webSources.failed": "Failed",
+  "chat.deepResearch.diagnostic.webSources.skipped": "Skipped",
+  "chat.deepResearch.diagnostic.webSources.results": "Results",
+  "chat.deepResearch.diagnostic.webSources.lastFailure": "Last failure",
   "chat.composer.researchMode.deepResearch": "Deep Research",
   "chat.deepResearch.card.title": "Research plan",
   "chat.deepResearch.card.optional": "Optional",

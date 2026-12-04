@@ -1,6 +1,14 @@
 import type { EnDeepResearchMessages } from "../en/deepResearch";
 
 export const deepResearch: EnDeepResearchMessages = {
+  "chat.deepResearch.diagnostic.webSources.title": "Websuchquellen (Rechercheläufe)",
+  "chat.deepResearch.diagnostic.webSources.source": "Quelle",
+  "chat.deepResearch.diagnostic.webSources.queried": "Abgefragt",
+  "chat.deepResearch.diagnostic.webSources.empty": "Leer",
+  "chat.deepResearch.diagnostic.webSources.failed": "Fehlgeschlagen",
+  "chat.deepResearch.diagnostic.webSources.skipped": "Übersprungen",
+  "chat.deepResearch.diagnostic.webSources.results": "Ergebnisse",
+  "chat.deepResearch.diagnostic.webSources.lastFailure": "Letzter Fehler",
   "chat.composer.researchMode.deepResearch": "Tiefenrecherche",
   "chat.deepResearch.card.title": "Rechercheplan",
   "chat.deepResearch.card.optional": "Optional",

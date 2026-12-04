@@ -25,6 +25,7 @@ import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
 import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
+import { trackWebSourceSelections } from "./webSourceTelemetry";
 
 export interface SubAgentRunnerDeps {
   toolsetFactory: ResearchToolsetFactory;
@@ -77,8 +78,10 @@ export class SubAgentRunner implements SubAgentPort {
     const maxResultChars =
       input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const allowedHosts = domainResources(input.resources);
+    const webSources = trackWebSourceSelections(baseToolsetOptions.onWebSourceSelection);
     const toolsetOptions: ResearchToolsetOptions = {
       ...baseToolsetOptions,
+      onWebSourceSelection: webSources.onSelection,
       maxListedWebResults: listedWebResultsFor(maxResultChars),
       ...(baseToolsetOptions.searchProvider
         ? {
@@ -207,6 +210,7 @@ export class SubAgentRunner implements SubAgentPort {
       usedSynthesisFallback,
       answerChars: answerText.length,
       usage: result.usage,
+      ...webSources.telemetry(),
     };
 
     const selected = selectRunEvidence(snapshot, answerText);

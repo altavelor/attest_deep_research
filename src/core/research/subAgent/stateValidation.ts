@@ -5,6 +5,11 @@ import { isSubAgentStateId } from "./stateIds";
 import { checkMapSourcesBatches } from "./batchState";
 import { MAX_DROPPED_LABEL_CHARS, MAX_DROPPED_LABELS } from "./importItems";
 import { readSubAgentSearchBudget, validateSubAgentResources } from "./validation";
+import {
+  MAX_TALLY_REASON_CHARS,
+  MAX_TALLY_SOURCE_ID_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+} from "./webSourceTally";
 
 export type SubAgentStateValidationCode = "unsupported-state-version" | "invalid-state-field";
 
@@ -204,8 +209,31 @@ function checkRun(run: Rec, path: string): string {
       count(value, `${path}.usage.toolCounts.${name}`);
     }
   }
+  if (usage.webSources !== undefined) checkWebSources(usage.webSources, `${path}.usage.webSources`);
   oneOf(usage.source, ["provider", "estimated", "unavailable"], `${path}.usage.source`);
   return run.subAgentRunId as string;
+}
+
+function checkWebSources(value: unknown, path: string): void {
+  if (!Array.isArray(value) || value.length > MAX_WEB_SOURCE_TALLIES) invalid(path);
+  list(value, path).forEach((tally, index) => {
+    const field = `${path}[${index}]`;
+    const { sourceId, lastFailure } = tally;
+    if (
+      typeof sourceId !== "string" ||
+      sourceId.length === 0 ||
+      sourceId.length > MAX_TALLY_SOURCE_ID_CHARS
+    )
+      invalid(`${field}.sourceId`);
+    for (const key of ["queried", "empty", "failed", "skipped", "results"]) {
+      count(tally[key], `${field}.${key}`);
+    }
+    if (
+      lastFailure !== undefined &&
+      (typeof lastFailure !== "string" || lastFailure.length > MAX_TALLY_REASON_CHARS)
+    )
+      invalid(`${field}.lastFailure`);
+  });
 }
 
 function checkSourcePolicy(value: unknown, path: string): void {

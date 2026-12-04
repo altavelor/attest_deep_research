@@ -2,6 +2,7 @@ import type { ResearchMode } from "../researchMode";
 import type { ResearchSearchMode } from "../searchMode";
 import type { SubAgentModelSnapshot } from "./modelSnapshot";
 import type { SubAgentTaskOrigin } from "./validation";
+import type { WebSourceTally } from "./webSourceTally";
 
 export type SubAgentSessionStatus =
   "ready" | "queued" | "running" | "importing" | "stopping" | "failed" | "interrupted" | "archived";
@@ -39,6 +40,7 @@ export interface NormalizedUsage {
   toolCalls: number;
   searchCalls?: number;
   toolCounts?: Readonly<Record<string, number>>;
+  webSources?: readonly WebSourceTally[];
   durationMs: number;
   source: "provider" | "estimated" | "unavailable";
 }

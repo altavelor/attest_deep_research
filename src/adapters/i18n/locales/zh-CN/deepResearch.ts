@@ -1,6 +1,14 @@
 import type { EnDeepResearchMessages } from "../en/deepResearch";
 
 export const deepResearch: EnDeepResearchMessages = {
+  "chat.deepResearch.diagnostic.webSources.title": "网页搜索来源（研究运行）",
+  "chat.deepResearch.diagnostic.webSources.source": "来源",
+  "chat.deepResearch.diagnostic.webSources.queried": "已查询",
+  "chat.deepResearch.diagnostic.webSources.empty": "无结果",
+  "chat.deepResearch.diagnostic.webSources.failed": "失败",
+  "chat.deepResearch.diagnostic.webSources.skipped": "已跳过",
+  "chat.deepResearch.diagnostic.webSources.results": "结果数",
+  "chat.deepResearch.diagnostic.webSources.lastFailure": "最近一次失败",
   "chat.composer.researchMode.deepResearch": "深度研究",
   "chat.deepResearch.card.title": "研究计划",
   "chat.deepResearch.card.optional": "可选",

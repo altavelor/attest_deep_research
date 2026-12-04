@@ -121,7 +121,7 @@ function runTrace(
     status: run.status,
     startedAt: run.startedAt,
     completedAt: run.completedAt,
-    usage: runUsage(run.usage),
+    usage: runUsage(run.usage, inputs.redact),
     terminalReason: run.terminalReason === null ? null : safeSubAgentCode(run.terminalReason),
     evidenceCount: run.evidenceCount,
     ...(imported
