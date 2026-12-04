@@ -18,6 +18,7 @@ import {
 import { readBrief, readVerification } from "./briefValidation";
 import { normalizeResearchLanguage } from "./researchLanguage";
 import { readDiscovery } from "./discoveryValidation";
+import { buildResearchPlanSnapshot, readResearchPlanSnapshot } from "./planSnapshot";
 import { readBranch } from "./branchValidation";
 import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
 import type {
@@ -80,8 +81,8 @@ const MAX_TIMESTAMP = 40;
 
 /**
  * Validates a stored Deep Research section and rebuilds it from its validated fields only. Any
- * unknown schema, malformed field, invalid plan or inconsistent combination of phase, decision and
- * plan makes the whole section unreadable; it is never replaced by an empty default.
+ * unknown schema, malformed field, invalid plan or inconsistent phase and decision makes the
+ * section unreadable. A malformed history plan snapshot is omitted from its entry.
  */
 export function validateResearchSection(value: unknown): ResearchRuleResult<DeepResearchSection> {
   if (!isRecord(value) || value.schema !== DEEP_RESEARCH_SCHEMA) {
@@ -114,6 +115,7 @@ export function nextResearchSection(
   if (!isTerminalResearchPhase(next.phase)) {
     return { schema: DEEP_RESEARCH_SCHEMA, active: next, history };
   }
+  const plan = buildResearchPlanSnapshot(next);
   const entry: ResearchHistoryEntry = {
     researchId: next.researchId,
     question: next.question.slice(0, MAX_HISTORY_QUESTION_CHARS),
@@ -122,6 +124,7 @@ export function nextResearchSection(
     createdAt: next.createdAt,
     updatedAt: next.updatedAt,
     report: reportSummary(next.report),
+    ...(plan ? { plan } : {}),
   };
   return {
     schema: DEEP_RESEARCH_SCHEMA,
@@ -332,8 +335,10 @@ function readHistoryEntry(value: unknown): ResearchHistoryEntry | null {
   ) {
     return null;
   }
+  const plan = readResearchPlanSnapshot(value.plan);
   return {
     report,
+    ...(plan ? { plan } : {}),
     researchId: value.researchId,
     question: value.question,
     phase: value.phase as ResearchPhase,
