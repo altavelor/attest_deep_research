@@ -194,13 +194,16 @@ export function admitSubAgentEvidence(
   return { admitted, droppedTokens, evidenceBudgetExhausted };
 }
 
+/** Returns the trimmed labels of brackets with up to 400 characters of content. */
+export function citedBracketLabels(text: string): ReadonlySet<string> {
+  return new Set([...text.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1]!.trim()));
+}
+
 function citedFirst(
   items: readonly SubAgentChildEvidence[],
   answerText: string,
 ): SubAgentChildEvidence[] {
-  const labels = new Set(
-    [...answerText.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1]!.trim()),
-  );
+  const labels = citedBracketLabels(answerText);
   const cited = (item: SubAgentChildEvidence): boolean =>
     labels.has(item.id) || (item.source.kind === "web" && labels.has(`url:${item.source.url}`));
   return [...items.filter(cited), ...items.filter((item) => !cited(item))];

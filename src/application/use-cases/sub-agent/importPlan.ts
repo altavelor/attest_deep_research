@@ -9,6 +9,7 @@ import {
   MAX_IMPORTED_EVIDENCE_ITEMS,
   parseSubAgentChildEvidence,
   rewriteSubAgentCitations,
+  subAgentAliasOrdinal,
   subAgentAliasPrefix,
   subAgentAllowedHosts,
   type SubAgentChildEvidence,
@@ -82,10 +83,20 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
   const importId = importIdOf({ ...input, evidenceDigest });
   const prefix = subAgentAliasPrefix(importId);
   const replacements = new Map<string, string>();
+  const ownWebUrls = new Set(
+    parsed.flatMap(({ source, id }) =>
+      source.kind === "web" && subAgentAliasOrdinal(id) === null ? [source.url] : [],
+    ),
+  );
   const items = keyed.map(({ item }, index): SubAgentImportItem => {
     const alias = `${prefix}${index + 1}`;
     replacements.set(item.id, alias);
-    if (item.source.kind === "web") replacements.set(`url:${item.source.url}`, alias);
+    if (
+      item.source.kind === "web" &&
+      (subAgentAliasOrdinal(item.id) === null || !ownWebUrls.has(item.source.url))
+    ) {
+      replacements.set(`url:${item.source.url}`, alias);
+    }
     return importItem(item, alias, item.collectedAt ?? input.now, input);
   });
   const aliases = new Set(replacements.values());

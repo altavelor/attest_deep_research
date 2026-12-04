@@ -112,9 +112,14 @@ export function claimsField(
 }
 
 /** Counts the evidence items of a snapshot whose content a branch opened rather than found in a search hit. */
-export function openedDocuments(snapshot: ResearchEvidenceSnapshot): number {
-  return snapshot.provenance.filter((entry) =>
-    entry.calls.some((call) => isDocumentReadTool(call.tool)),
+export function openedDocuments(
+  snapshot: ResearchEvidenceSnapshot,
+  excludedEvidenceIds?: ReadonlySet<string>,
+): number {
+  return snapshot.provenance.filter(
+    (entry) =>
+      !excludedEvidenceIds?.has(entry.evidenceId) &&
+      entry.calls.some((call) => isDocumentReadTool(call.tool)),
   ).length;
 }
 

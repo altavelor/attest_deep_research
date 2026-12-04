@@ -101,6 +101,7 @@ export { applySubAgentDelta, checkSubAgentDelta } from "./stateDeltas";
 export {
   admitSubAgentEvidence,
   capSubAgentAnswer,
+  citedBracketLabels,
   MAX_IMPORTED_ANSWER_CHARS,
   MAX_IMPORTED_EVIDENCE_ITEMS,
   MAX_DROPPED_LABEL_CHARS,

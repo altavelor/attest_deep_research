@@ -3,6 +3,7 @@ import type {
   SubAgentExecutionPort,
   SubAgentExecutionRequest,
   SubAgentExecutionResult,
+  SubAgentPriorEvidenceItem,
 } from "@application/ports/subAgent";
 import type {
   SubAgentPort,
@@ -17,6 +18,7 @@ import type { ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { RetrievedChunk } from "@core/model";
 import {
   EARLIER_RUN_HEADINGS,
+  citedBracketLabels,
   isDocumentReadTool,
   mergeSubAgentUsage,
   toValidatedJson,
@@ -76,7 +78,12 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
     const failureReason = telemetry?.failureReason ?? null;
     return {
       answerText: output.answerText,
-      evidence: resultEvidence(request, output.snapshot, this.deps.now().toISOString()),
+      evidence: resultEvidence(
+        request,
+        output.snapshot,
+        this.deps.now().toISOString(),
+        output.answerText,
+      ),
       usage: {
         ...mergeSubAgentUsage(usages).usage,
         toolCalls: telemetry?.toolCalls ?? 0,
@@ -217,21 +224,41 @@ function taskWithContext(request: SubAgentExecutionRequest): string {
 }
 
 /**
- * Returns the run's own evidence, preceded by the resolved prior evidence when the run
- * continues a partial one, so the incomplete import keeps what the earlier run found.
+ * Prepends cited prior evidence and preserves all prior evidence for a partial continuation.
  */
 function resultEvidence(
   request: SubAgentExecutionRequest,
   snapshot: ResearchEvidenceSnapshot,
   now: string,
+  answerText: string,
 ): ValidatedJsonValue[] {
   const own = childEvidence(snapshot, now);
-  if (!request.priorContext.continuesPartial) return own;
-  const prior = request.priorContext.priorEvidenceItems.flatMap((item) => {
+  const { continuesPartial, priorEvidenceItems } = request.priorContext;
+  if (priorEvidenceItems.length === 0) return own;
+  const prior = continuesPartial
+    ? priorEvidenceItems
+    : citedPriorEvidence(priorEvidenceItems, snapshot, answerText);
+  const carried = prior.flatMap((item) => {
     const value = toValidatedJson({ ...item });
     return value === undefined ? [] : [value];
   });
-  return [...prior, ...own];
+  return [...carried, ...own];
+}
+
+function citedPriorEvidence(
+  items: readonly SubAgentPriorEvidenceItem[],
+  snapshot: ResearchEvidenceSnapshot,
+  answerText: string,
+): SubAgentPriorEvidenceItem[] {
+  const labels = citedBracketLabels(answerText);
+  const ownUrls = new Set(
+    snapshot.evidence.flatMap(({ source }) => (source.kind === "web" ? [source.url] : [])),
+  );
+  return items.filter(
+    ({ id, source }) =>
+      labels.has(id) ||
+      (source.kind === "web" && labels.has(`url:${source.url}`) && !ownUrls.has(source.url)),
+  );
 }
 
 /**

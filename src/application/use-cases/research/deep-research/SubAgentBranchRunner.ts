@@ -16,6 +16,7 @@ import {
   MAX_SUB_AGENT_SEARCHES,
   SubAgentSessionFailure,
   replaceMarkdownCitationTokens,
+  subAgentAliasOrdinal,
   type ImportedSubAgentRunOutcome,
   type SubAgentResultState,
   type SubAgentRunReceipt,
@@ -188,12 +189,22 @@ export class SubAgentBranchRunner implements BranchRunner {
   ): Promise<BranchFinding> {
     const snapshot = await this.deps.resolver.resolve(outcome);
     const usage = this.usages.get(work.workId);
-    if (usage)
+    if (usage) {
+      const carriedIds = new Set(
+        outcome.evidence
+          .filter(
+            (entry) =>
+              typeof entry.subAgentEvidenceId === "string" &&
+              subAgentAliasOrdinal(entry.subAgentEvidenceId) !== null,
+          )
+          .map((entry) => entry.conversationEvidenceId),
+      );
       this.usages.set(work.workId, {
         ...usage,
-        fetches: openedDocuments(snapshot),
-        sources: outcome.evidence.length,
+        fetches: openedDocuments(snapshot, carriedIds),
+        sources: outcome.evidence.length - carriedIds.size,
       });
+    }
     const present = new Set(snapshot.evidence.map((chunk) => chunk.id));
     const revisionOf = new Map(
       outcome.evidence
