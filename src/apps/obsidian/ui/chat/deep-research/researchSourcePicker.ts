@@ -11,22 +11,20 @@ export interface EditorSource {
 }
 
 interface SourceControls {
-  readonly add: HTMLButtonElement;
-  close(): void;
+  focusTarget(): HTMLElement | null;
+  clear(): void;
   update(
     target: ResearchBranch,
     number: number,
     nodes: readonly ResearchBranch[],
     saved: ReadonlyMap<string, EditorSource>,
-    pickerOpen: boolean,
   ): void;
 }
 
-/** Renders selected sources and creates the full list of choices when its picker opens. */
+/** Renders selected sources and their choices in an expanded editor row. */
 export function renderEditorSources(
   parent: HTMLElement,
   t: Translate,
-  togglePicker: () => void,
   setSource: (id: string, mode: SourceMode) => void,
 ): SourceControls {
   const bar = parent.createDiv({ cls: "attest-research-editor__source-bar" });
@@ -35,45 +33,31 @@ export function renderEditorSources(
     text: t("chat.deepResearch.editor.source.label"),
   });
   const chips = bar.createDiv({ cls: "attest-research-editor__chips" });
-  const add = bar.createEl("button", {
-    cls: "attest-research-editor__add-source",
-    text: t("chat.deepResearch.editor.source.add"),
-    attr: { type: "button", "aria-expanded": "false" },
+  const picker = parent.createDiv({
+    cls: "attest-research-editor__picker",
+    attr: { role: "group", tabindex: "-1" },
   });
-  add.addEventListener("click", togglePicker);
-  const pickerSlot = parent.createDiv();
   return {
-    add,
-    close() {
-      pickerSlot.empty();
-      add.setAttribute("aria-expanded", "false");
+    focusTarget() {
+      return picker.hidden ? null : (picker.querySelector("button") ?? picker);
     },
-    update(target, number, nodes, saved, pickerOpen) {
+    clear() {
+      picker.empty();
+      picker.hidden = true;
+    },
+    update(target, number, nodes, saved) {
       chips.empty();
       for (const id of new Set(target.dependsOn)) {
         const source = saved.get(id);
         if (source) renderSourceChip(chips, target, source, t, () => setSource(id, "none"));
       }
-      pickerSlot.empty();
-      add.hidden = ![...saved.keys()].some((id) => id !== target.branchId);
-      add.setAttribute("aria-expanded", String(pickerOpen && !add.hidden));
-      if (pickerOpen && !add.hidden) {
-        const picker = pickerSlot.createDiv({
-          cls: "attest-research-editor__picker",
-          attr: {
-            role: "group",
-            "aria-label": t("chat.deepResearch.editor.source.title", { number }),
-          },
-        });
-        picker.createDiv({
-          cls: "attest-research-editor__source-label",
-          text: t("chat.deepResearch.editor.source.title", { number }),
-        });
-        for (const [id, source] of saved) {
-          if (id === target.branchId) continue;
-          renderSourceOption(picker, target, source, nodes, t, setSource);
-        }
+      picker.empty();
+      picker.setAttribute("aria-label", t("chat.deepResearch.editor.source.title", { number }));
+      for (const [id, source] of saved) {
+        if (id === target.branchId) continue;
+        renderSourceOption(picker, target, source, nodes, t, setSource);
       }
+      picker.hidden = !picker.childElementCount;
     },
   };
 }

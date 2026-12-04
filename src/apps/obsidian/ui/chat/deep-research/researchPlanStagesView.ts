@@ -196,18 +196,12 @@ function renderSourceChips(
 }
 
 function renderLegend(stagesEl: HTMLElement, plan: ResearchPlan, t: Translate): void {
-  if (!plan.branches.some((branch) => branch.dependsOn.length > 0)) return;
+  if (!plan.branches.some((branch) => waitSources(branch).length > 0)) return;
   const legend = stagesEl.createDiv({ cls: "attest-research-plan__legend" });
   legend.createSpan({
     cls: "attest-research-plan__legend-item",
-    text: t("chat.deepResearch.stage.legendHandoff"),
+    text: t("chat.deepResearch.stage.legendWait"),
   });
-  if (plan.branches.some((branch) => waitSources(branch).length > 0)) {
-    legend.createSpan({
-      cls: "attest-research-plan__legend-item attest-research-plan__legend-item--wait",
-      text: t("chat.deepResearch.stage.legendWait"),
-    });
-  }
 }
 
 function waitSources(branch: ResearchBranch): readonly string[] {

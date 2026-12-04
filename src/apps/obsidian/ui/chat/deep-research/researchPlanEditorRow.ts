@@ -94,28 +94,19 @@ export function renderPlanEditorRow(
   });
   task.value = branch.task;
   let open = !saved;
-  let pickerOpen = false;
   let position = 0;
   let stageSize = 1;
   let canPickSource = false;
   let dependsOn = branch.dependsOn;
   let handoffFrom = branch.handoffFrom ?? [];
-  const sourceControls = renderEditorSources(
-    body,
-    t,
-    () => {
-      pickerOpen = !pickerOpen;
-      actions.refresh();
-    },
-    (id, mode) => {
-      const nextDepends = selectSource(dependsOn, id, mode !== "none");
-      const nextHandoff = selectSource(handoffFrom, id, mode === "receive");
-      if (nextDepends === dependsOn && nextHandoff === handoffFrom) return;
-      dependsOn = nextDepends;
-      handoffFrom = nextHandoff;
-      actions.change();
-    },
-  );
+  const sourceControls = renderEditorSources(body, t, (id, mode) => {
+    const nextDepends = selectSource(dependsOn, id, mode !== "none");
+    const nextHandoff = selectSource(handoffFrom, id, mode === "receive");
+    if (nextDepends === dependsOn && nextHandoff === handoffFrom) return;
+    dependsOn = nextDepends;
+    handoffFrom = nextHandoff;
+    actions.change();
+  });
   const warning = renderHandoffWarning(body, t);
   warning.setAttribute("role", "status");
 
@@ -172,7 +163,7 @@ export function renderPlanEditorRow(
       expand.setAttribute("aria-expanded", String(open));
       body.hidden = !open;
       if (open) {
-        sourceControls.update(branch, view.number, view.nodes, view.savedSources, pickerOpen);
+        sourceControls.update(branch, view.number, view.nodes, view.savedSources);
         warning.hidden = !view.warning;
       }
     },
@@ -181,7 +172,9 @@ export function renderPlanEditorRow(
       const target = key
         ? ([...itemEl.querySelectorAll<HTMLElement>("[data-editor-focus]")].find(
             (element) => element.dataset.editorFocus === key,
-          ) ?? (sourceControls.add.hidden ? expand : sourceControls.add))
+          ) ??
+          sourceControls.focusTarget() ??
+          expand)
         : control;
       if (target !== itemEl.ownerDocument.activeElement) target.focus({ preventScroll: true });
     },
@@ -211,9 +204,8 @@ export function renderPlanEditorRow(
       move: (position) => actions.move(row, position, menu),
       openSources() {
         open = true;
-        pickerOpen = true;
         actions.refresh();
-        sourceControls.add.focus({ preventScroll: true });
+        sourceControls.focusTarget()?.focus();
       },
       clearSources() {
         dependsOn = [];
@@ -230,10 +222,7 @@ export function renderPlanEditorRow(
   });
   expand.addEventListener("click", () => {
     open = !open;
-    if (!open) {
-      pickerOpen = false;
-      sourceControls.close();
-    }
+    if (!open) sourceControls.clear();
     actions.refresh();
   });
   return row;

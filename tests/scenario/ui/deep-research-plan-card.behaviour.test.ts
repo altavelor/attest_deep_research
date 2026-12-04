@@ -315,7 +315,6 @@ describe("deep research plan card", () => {
       "Results go to 6",
     ]);
     expect(titles(host, ".attest-research-plan__legend-item")).toEqual([
-      "receives results",
       "only waits, nothing is passed",
     ]);
     expect(
@@ -718,7 +717,9 @@ describe("deep research plan card", () => {
     click("Expand item 1");
     fill(row(1), "Tides", "Measure tides");
     rowAction(row(2), "Run after…").click();
-    expect(row(2).querySelector(".attest-research-editor__picker")).not.toBeNull();
+    expect(document.activeElement).toBe(
+      editorButton(editorSource(row(2), "branch-1"), "Not needed"),
+    );
     const priority = row(2).querySelector("select")!;
     priority.value = "optional";
     priority.dispatchEvent(new Event("change"));
@@ -741,7 +742,6 @@ describe("deep research plan card", () => {
     const costs = addedRows()[0]!;
     fill(costs, "Costs", "Compare costs");
     click("Add branch");
-    click("+ Source", costs);
     expect(costs.querySelectorAll(".attest-research-editor__source-option")).toHaveLength(2);
     click("Wait", editorSource(costs, "branch-2"));
     expect(costs.querySelector<HTMLElement>(notice)?.hidden).toBe(true);
@@ -1085,10 +1085,15 @@ describe("deep research plan card", () => {
     const sixth = editableRow(host, "branch-6");
     editorButton(fifth, "Expand item 5").click();
     editorButton(sixth, "Expand item 6").click();
-    editorButton(fifth, "+ Source").click();
     expect(editorSource(fifth, "branch-6").textContent).toContain(
       "Unavailable: item 6 already depends on this one",
     );
+    editorButton(fifth, "Collapse item 5").click();
+    expect(fifth.querySelector(".attest-research-editor__source-option")).toBeNull();
+    editorButton(fifth, "Expand item 5").click();
+    expect(
+      editorButton(editorSource(fifth, "branch-1"), "Receive results").getAttribute("aria-pressed"),
+    ).toBe("true");
     const toggle = (enabled: boolean) => {
       const checkbox = first.querySelector("input")!;
       checkbox.checked = enabled;
@@ -1121,7 +1126,9 @@ describe("deep research plan card", () => {
     const remove = editorButton(fifth, "Remove source 2");
     remove.focus();
     remove.click();
-    expect(document.activeElement).toBe(editorButton(fifth, "+ Source"));
+    expect(document.activeElement).toBe(
+      editorButton(editorSource(fifth, "branch-1"), "Not needed"),
+    );
     editorButton(fifth, "Remove source 3").click();
     const last = editorButton(editorSource(fifth, "branch-1"), "Not needed");
     last.focus();
@@ -1160,15 +1167,12 @@ describe("deep research plan card", () => {
     );
     const notice = ".attest-research-card__handoff-warning";
     expect(host.querySelectorAll(notice)).toHaveLength(2);
-    expect(host.querySelector(".attest-research-plan__legend")?.textContent).toBe(
-      "receives results",
-    );
+    expect(host.querySelector(".attest-research-plan__legend")).toBeNull();
     editorButton(host, "Edit plan").click();
     const second = editableRow(host, "branch-2");
     const third = editableRow(host, "branch-3");
     editorButton(second, "Expand item 2").click();
     editorButton(third, "Expand item 3").click();
-    editorButton(second, "+ Source").click();
     const warned = () =>
       [second, third].map((row) => !row.querySelector<HTMLElement>(notice)!.hidden);
     expect(warned()).toEqual([true, true]);
