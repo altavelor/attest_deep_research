@@ -65,9 +65,17 @@ describe("deep research plan card", () => {
   });
 });
 
-it("adds one table of source outcomes across the traced research runs", () => {
-  const early = sessionTrace("early");
-  const late = sessionTrace("late", [], { completedAt: "2026-01-01T00:00:10.000Z" });
+it("totals parallel research runs and shows the failure from the latest completion with a reason", () => {
+  const early = sessionTrace("started-later", [], {
+    startedAt: "2026-01-01T00:00:01.000Z",
+    completedAt: "2026-01-01T00:00:05.000Z",
+  });
+  const late = sessionTrace("finished-later", [], { completedAt: "2026-01-01T00:00:10.000Z" });
+  const running = sessionTrace("running", [], {
+    startedAt: "2026-01-01T00:00:12.000Z",
+    completedAt: null,
+    status: "running",
+  });
   const retried = sessionTrace("retry", [], { completedAt: "2026-01-01T00:00:11.000Z" }).runs[0];
   early.runs[0].usage.webSources = [
     {
@@ -92,30 +100,61 @@ it("adds one table of source outcomes across the traced research runs", () => {
       lastFailure: "<challenge>",
     },
   ];
+  running.runs[0].usage.webSources = [
+    {
+      sourceId: "ddg",
+      queried: 0,
+      empty: 0,
+      failed: 1,
+      skipped: 0,
+      results: 0,
+      lastFailure: "still running",
+    },
+  ];
   retried.usage.webSources = [
     { sourceId: "ddg", queried: 1, empty: 1, failed: 0, skipped: 1, results: 0 },
     { sourceId: "invalid", queried: -1, empty: 0, failed: 0, skipped: 0, results: 0 },
+    {
+      sourceId: "provider?apiKey=fake-source",
+      queried: 1,
+      empty: 0,
+      failed: 0,
+      skipped: 0,
+      results: 2,
+    },
   ];
   late.runs.push(retried);
   const baseline = researchReport();
   const report = buildDiagnosticReportV3(
-    minimalDiagnostics({ deepResearch: baseline.deepResearch!, subAgentSessions: [late, early] }),
+    minimalDiagnostics({
+      deepResearch: baseline.deepResearch!,
+      subAgentSessions: [late, early, running],
+    }),
   );
 
   expect(
     rowTexts(reportSections(report).find(({ label }) => label === "Deep Research")?.node ?? null),
   ).toEqual([
-    ["Source", "Queried", "Empty", "Failed", "Skipped", "Results", "Last failure"],
+    [
+      "Source",
+      "Queried",
+      "Empty",
+      "Failed",
+      "Skipped",
+      "Results",
+      "Failure from the latest completed run with a recorded reason",
+    ],
     ["brave", "1", "0", "0", "0", "3", "—"],
-    ["ddg", "3", "2", "2", "1", "1", "<challenge>"],
+    ["ddg", "3", "2", "3", "1", "1", "<challenge>"],
   ]);
   const html = renderDiagnosticHtmlDocument(report);
   expect(html).toContain("Web search sources (research runs)");
   expect(html).toContain("&lt;challenge&gt;");
+  expect(html).not.toContain("fake-source");
   expect(renderDiagnosticHtmlDocument(baseline)).not.toContain(
     "Web search sources (research runs)",
   );
   const french = renderDiagnosticHtmlDocument(report, createTranslator("fr").t);
   expect(french).toContain("Sources de recherche web (exécutions de recherche)");
-  expect(french).toContain("Dernier échec");
+  expect(french).toContain("Échec de la dernière exécution terminée qui en a indiqué la raison");
 });

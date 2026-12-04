@@ -459,7 +459,7 @@ describe("sub-agent evidence import", () => {
     );
   });
 
-  it("checkpoints only redacted failure reasons from the runner's source tallies", async () => {
+  it("checkpoints only safe source ids and declared tally fields with redacted reasons", async () => {
     const harness = importHarness({ redact: redactSensitiveText });
     const { delegator, sessionId, runId } = await launchWith(harness);
     const tally = {
@@ -480,7 +480,14 @@ describe("sub-agent evidence import", () => {
         run: async () => ({
           answerText: "Done",
           snapshot: { evidence: [], citations: [], provenance: [] },
-          telemetry: { toolCalls: 1, searchCalls: 1, webSources: [tally] } as never,
+          telemetry: {
+            toolCalls: 1,
+            searchCalls: 1,
+            webSources: [
+              { ...tally, rawError: { apiKey: "fake-extra" } },
+              { ...tally, sourceId: "provider?apiKey=fake-source" },
+            ],
+          } as never,
         }),
       }),
       now: () => new Date(AT),
@@ -491,17 +498,14 @@ describe("sub-agent evidence import", () => {
 
     const result = await delegator.getResult(sessionId, runId);
 
-    expect(result).toMatchObject({
-      state: "completed",
-      outcome: {
-        run: {
-          usage: { webSources: [{ ...tally, lastFailure: 'Blocked: {"apiKey":"[redacted]"}' }] },
-        },
-      },
-    });
+    expect(result.state).toBe("completed");
+    if (result.state !== "completed") return;
+    expect(result.outcome.run.usage.webSources).toEqual([
+      { ...tally, lastFailure: 'Blocked: {"apiKey":"[redacted]"}' },
+    ]);
     const checkpoint = JSON.stringify(harness.writer.deltas);
     expect(checkpoint).toContain('"webSources"');
-    expect(checkpoint).not.toContain("fake-private");
+    expect(checkpoint).not.toMatch(/fake-(private|extra|source)/);
   });
 
   it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {

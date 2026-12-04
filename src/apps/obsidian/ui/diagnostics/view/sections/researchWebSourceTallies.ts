@@ -34,6 +34,7 @@ export function researchWebSourceTalliesNodes(
           results,
           lastFailure ?? "—",
         ]),
+        "dr-research-web-sources",
       ),
     ]),
   ];
@@ -45,22 +46,22 @@ function sumTallies(sessions: readonly SubAgentSessionTrace[]): WebSourceTally[]
   const bySource = new Map<string, WebSourceTally>();
   for (const run of runs) {
     for (const tally of run.usage.webSources ?? []) {
-      const sum = bySource.get(tally.sourceId);
+      let sum = bySource.get(tally.sourceId);
       if (!sum) {
-        bySource.set(tally.sourceId, { ...tally });
-        continue;
+        sum = { sourceId: tally.sourceId, queried: 0, empty: 0, failed: 0, skipped: 0, results: 0 };
+        bySource.set(tally.sourceId, sum);
       }
       sum.queried += tally.queried;
       sum.empty += tally.empty;
       sum.failed += tally.failed;
       sum.skipped += tally.skipped;
       sum.results += tally.results;
-      if (tally.lastFailure !== undefined) sum.lastFailure = tally.lastFailure;
+      if (run.completedAt && tally.lastFailure !== undefined) sum.lastFailure = tally.lastFailure;
     }
   }
   return [...bySource.values()].sort((left, right) => left.sourceId.localeCompare(right.sourceId));
 }
 
 function runTime(run: SubAgentRunTrace): number {
-  return Date.parse(run.completedAt ?? run.startedAt ?? "") || 0;
+  return Date.parse(run.completedAt ?? "") || 0;
 }

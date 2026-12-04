@@ -6,7 +6,8 @@ export const deepResearch = {
   "chat.deepResearch.diagnostic.webSources.failed": "Failed",
   "chat.deepResearch.diagnostic.webSources.skipped": "Skipped",
   "chat.deepResearch.diagnostic.webSources.results": "Results",
-  "chat.deepResearch.diagnostic.webSources.lastFailure": "Last failure",
+  "chat.deepResearch.diagnostic.webSources.lastFailure":
+    "Failure from the latest completed run with a recorded reason",
   "chat.composer.researchMode.deepResearch": "Deep Research",
   "chat.deepResearch.card.title": "Research plan",
   "chat.deepResearch.card.optional": "Optional",

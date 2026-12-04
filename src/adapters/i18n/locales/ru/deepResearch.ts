@@ -8,7 +8,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.diagnostic.webSources.failed": "Ошибки",
   "chat.deepResearch.diagnostic.webSources.skipped": "Пропущено",
   "chat.deepResearch.diagnostic.webSources.results": "Результаты",
-  "chat.deepResearch.diagnostic.webSources.lastFailure": "Последняя ошибка",
+  "chat.deepResearch.diagnostic.webSources.lastFailure":
+    "Ошибка из последнего завершённого запуска с указанной причиной",
   "chat.composer.researchMode.deepResearch": "Глубокое исследование",
   "chat.deepResearch.card.title": "План исследования",
   "chat.deepResearch.card.optional": "Необязательно",

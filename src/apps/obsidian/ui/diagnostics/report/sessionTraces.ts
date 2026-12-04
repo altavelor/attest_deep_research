@@ -11,8 +11,8 @@ import {
 } from "@core/diagnosticsTrace";
 import {
   capRedactedText,
+  isWebSourceTallyId,
   MAX_TALLY_REASON_CHARS,
-  MAX_TALLY_SOURCE_ID_CHARS,
   MAX_WEB_SOURCE_TALLIES,
   SUB_AGENT_STOP_REASONS,
   type WebSourceTally,
@@ -137,14 +137,14 @@ function usageOf(usage: Rec): SubAgentRunTrace["usage"] {
 function sourceTallyOf(value: unknown): WebSourceTally[] {
   const tally = recordOf(value);
   if (!tally) return [];
-  const sourceId = textOf(tally.sourceId);
+  const { sourceId } = tally;
   const queried = countOf(tally.queried);
   const empty = countOf(tally.empty);
   const failed = countOf(tally.failed);
   const skipped = countOf(tally.skipped);
   const results = countOf(tally.results);
   if (
-    !sourceId ||
+    !isWebSourceTallyId(sourceId) ||
     queried === undefined ||
     empty === undefined ||
     failed === undefined ||
@@ -158,7 +158,7 @@ function sourceTallyOf(value: unknown): WebSourceTally[] {
     : undefined;
   return [
     {
-      sourceId: sourceId.slice(0, MAX_TALLY_SOURCE_ID_CHARS),
+      sourceId,
       queried,
       empty,
       failed,

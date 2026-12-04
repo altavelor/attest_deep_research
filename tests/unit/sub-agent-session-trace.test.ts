@@ -349,6 +349,7 @@ describe("buildSessionTraces", () => {
     };
     run.usage.webSources = [
       tally,
+      { ...tally, sourceId: "provider?apiKey=fake-source" },
       ...Array.from({ length: 16 }, (_, index) => ({ ...tally, sourceId: `source-${index}` })),
     ];
 
@@ -358,12 +359,12 @@ describe("buildSessionTraces", () => {
     );
 
     const { webSources } = trace.runs[0].usage;
-    expect(webSources).toHaveLength(16);
+    expect(webSources).toHaveLength(15);
     expect(webSources?.[0]).toEqual({
       ...tally,
       lastFailure: redactSensitiveText(tally.lastFailure).slice(0, 120),
     });
-    expect(webSources?.[0].lastFailure).not.toContain("fake-private");
+    expect(JSON.stringify(webSources)).not.toMatch(/fake-(private|source)/);
   });
 
   it("reports the run header with reported counts only, at most twenty tool counts and a safe terminal reason", () => {

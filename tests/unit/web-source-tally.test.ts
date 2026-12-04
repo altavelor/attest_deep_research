@@ -21,6 +21,7 @@ it("counts each selected source outcome and bounds the sources and last failure"
     selection([
       { sourceId: "ddg", outcome: "queried", returnedResults: 3 },
       { sourceId: "brave", outcome: "deadline-exceeded", reason: "deadline" },
+      { sourceId: `${"a".repeat(79)}{"apiKey":"fake-source"}`, outcome: "failed" },
       { sourceId: "excluded", outcome: "excluded" },
       { sourceId: "filtered", outcome: "intent-filtered" },
       { sourceId: "cancelled", outcome: "cancelled" },
@@ -39,10 +40,12 @@ it("counts each selected source outcome and bounds the sources and last failure"
         returnedResults: 1,
       })),
       { sourceId: "brave", outcome: "queried", returnedResults: 1 },
+      { sourceId: "brave", outcome: "deadline-exceeded" },
     ]),
   );
 
   expect(initial[0]).toMatchObject({ queried: 1, empty: 0, failed: 0, skipped: 0, results: 3 });
+  expect(initial[1]?.lastFailure).toBe("deadline");
   expect(tallies.slice(0, 2)).toEqual([
     {
       sourceId: "ddg",
@@ -57,10 +60,10 @@ it("counts each selected source outcome and bounds the sources and last failure"
       sourceId: "brave",
       queried: 1,
       empty: 0,
-      failed: 1,
+      failed: 2,
       skipped: 0,
       results: 1,
-      lastFailure: "deadline",
+      lastFailure: "deadline-exceeded",
     },
   ]);
   expect(tallies.slice(2).map(({ sourceId }) => sourceId)).toEqual(

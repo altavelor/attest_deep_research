@@ -6,9 +6,10 @@ import { checkMapSourcesBatches } from "./batchState";
 import { MAX_DROPPED_LABEL_CHARS, MAX_DROPPED_LABELS } from "./importItems";
 import { readSubAgentSearchBudget, validateSubAgentResources } from "./validation";
 import {
+  isWebSourceTallyId,
   MAX_TALLY_REASON_CHARS,
-  MAX_TALLY_SOURCE_ID_CHARS,
   MAX_WEB_SOURCE_TALLIES,
+  WEB_SOURCE_TALLY_COUNT_KEYS,
 } from "./webSourceTally";
 
 export type SubAgentStateValidationCode = "unsupported-state-version" | "invalid-state-field";
@@ -20,6 +21,11 @@ export type SubAgentStateValidation =
 type Rec = Record<string, unknown>;
 
 const MAX_TOOL_COUNT_KEYS = 64;
+const WEB_SOURCE_TALLY_FIELDS: readonly string[] = [
+  "sourceId",
+  ...WEB_SOURCE_TALLY_COUNT_KEYS,
+  "lastFailure",
+];
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 const SESSION_STATUSES = [
   "ready",
@@ -219,13 +225,9 @@ function checkWebSources(value: unknown, path: string): void {
   list(value, path).forEach((tally, index) => {
     const field = `${path}[${index}]`;
     const { sourceId, lastFailure } = tally;
-    if (
-      typeof sourceId !== "string" ||
-      sourceId.length === 0 ||
-      sourceId.length > MAX_TALLY_SOURCE_ID_CHARS
-    )
-      invalid(`${field}.sourceId`);
-    for (const key of ["queried", "empty", "failed", "skipped", "results"]) {
+    if (Object.keys(tally).some((key) => !WEB_SOURCE_TALLY_FIELDS.includes(key))) invalid(field);
+    if (!isWebSourceTallyId(sourceId)) invalid(`${field}.sourceId`);
+    for (const key of WEB_SOURCE_TALLY_COUNT_KEYS) {
       count(tally[key], `${field}.${key}`);
     }
     if (

@@ -200,14 +200,18 @@ describe("sub-agent section validation", () => {
         Array(17).fill(tally),
         [{ ...tally, results: Infinity }],
         [{ ...tally, sourceId: "x".repeat(81) }],
+        [{ ...tally, sourceId: "provider?apiKey=fake-source" }],
         [{ ...tally, lastFailure: "x".repeat(121) }],
+        [{ ...tally, rawError: "extra" }],
       ].map((value) => fieldOf(withWebSources(value))),
     ).toEqual([
       "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
       "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
       "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].results.",
       "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
       "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].lastFailure.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].",
     ]);
     const row = {
       sourcePath: "Notes/a.md",

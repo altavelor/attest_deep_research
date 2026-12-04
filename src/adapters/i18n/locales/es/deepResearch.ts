@@ -9,7 +9,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.diagnostic.webSources.failed": "Fallidas",
   "chat.deepResearch.diagnostic.webSources.skipped": "Omitidas",
   "chat.deepResearch.diagnostic.webSources.results": "Resultados",
-  "chat.deepResearch.diagnostic.webSources.lastFailure": "Último fallo",
+  "chat.deepResearch.diagnostic.webSources.lastFailure":
+    "Fallo de la última ejecución finalizada con un motivo registrado",
   "chat.composer.researchMode.deepResearch": "Investigación profunda",
   "chat.deepResearch.card.title": "Plan de investigación",
   "chat.deepResearch.card.optional": "Opcional",

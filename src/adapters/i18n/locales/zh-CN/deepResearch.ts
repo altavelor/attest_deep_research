@@ -8,7 +8,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.diagnostic.webSources.failed": "失败",
   "chat.deepResearch.diagnostic.webSources.skipped": "已跳过",
   "chat.deepResearch.diagnostic.webSources.results": "结果数",
-  "chat.deepResearch.diagnostic.webSources.lastFailure": "最近一次失败",
+  "chat.deepResearch.diagnostic.webSources.lastFailure":
+    "最近一次记录了失败原因的已结束运行中的失败",
   "chat.composer.researchMode.deepResearch": "深度研究",
   "chat.deepResearch.card.title": "研究计划",
   "chat.deepResearch.card.optional": "可选",
