@@ -597,6 +597,8 @@ describe("deep research plan card", () => {
         questions: [
           { questionId: "q2", prompt: "Second?", suggestions: [] },
           { questionId: "q1", prompt: "First?", suggestions: [] },
+          { questionId: "constructor", prompt: "Which constructor?", suggestions: [] },
+          { questionId: "__proto__", prompt: "Which prototype?", suggestions: [] },
         ],
         answers: { q1: "First", q2: "Second" },
         assumptions: ["Scope"],
@@ -607,13 +609,40 @@ describe("deep research plan card", () => {
     const toggle = () =>
       host.querySelector<HTMLButtonElement>(".attest-research-plan-brief__toggle")!;
     const content = () => document.getElementById(toggle().getAttribute("aria-controls")!)!;
+    const summary = () =>
+      toggle().querySelector(".attest-research-plan-brief__summary")?.textContent;
+    const answers = () =>
+      [
+        ...content().querySelectorAll(
+          ".attest-research-card__question .attest-research-card__branch-notes",
+        ),
+      ].map((answer) => answer.textContent);
     renderChatTranscript(host, options);
-    expect(toggle().textContent).toContain("Second · First · assumptions: 1");
+    expect(summary()).toBe("Second · First · assumptions: 1");
     expect(content().hidden).toBe(true);
     toggle().click();
     renderChatTranscript(host, options);
     expect(content().hidden).toBe(false);
     expect(content().textContent).toContain("Scope");
+    expect(answers()).toEqual(["Second", "First", "Not answered", "Not answered"]);
+
+    const answered = {
+      ...state,
+      brief: {
+        ...state.brief,
+        answers: {
+          ...state.brief.answers,
+          constructor: "Stored constructor",
+          ["__proto__"]: "Stored prototype",
+        },
+      },
+    };
+    renderChatTranscript(host, stageTranscript(answered, { planViews: new Map() }));
+    expect(summary()).toBe(
+      "Second · First · Stored constructor · Stored prototype · assumptions: 1",
+    );
+    toggle().click();
+    expect(answers()).toEqual(["Second", "First", "Stored constructor", "Stored prototype"]);
     disposeChatTranscript(host);
   });
 
