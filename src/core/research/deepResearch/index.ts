@@ -68,9 +68,12 @@ export {
   addedStepRoom,
   admittedLevel,
   applyPlanProposal,
+  canReviewPlanDuringGathering,
   initialPlanReview,
   parsePlanProposal,
   parsePlanReviewChoice,
+  planReviewsLeft,
+  possibleCheckpoints,
   reviewDue,
 } from "./planReview";
 export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";
@@ -259,6 +262,7 @@ export {
 export {
   currentStageNumber,
   researchStages,
+  testsHypotheses,
   type ResearchStageRow,
   type ResearchStageStatus,
 } from "./researchStages";
