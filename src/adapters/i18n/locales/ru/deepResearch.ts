@@ -4,7 +4,32 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.composer.researchMode.deepResearch": "Глубокое исследование",
   "chat.deepResearch.card.title": "План исследования",
   "chat.deepResearch.card.optional": "Необязательно",
-  "chat.deepResearch.stage.meta": "Пунктов: {items} · этапов: {stages} · ревизия {revision}",
+  "chat.deepResearch.stage.meta":
+    "Пунктов: {items} · этапов: {stages} · {depth} · ревизия {revision}",
+  "chat.deepResearch.depth.label": "Глубина",
+  "chat.deepResearch.depth.chip": "Глубина: {value}",
+  "chat.deepResearch.depth.name.conservative": "Экономная",
+  "chat.deepResearch.depth.name.balanced": "Сбалансированная",
+  "chat.deepResearch.depth.name.thorough": "Тщательная",
+  "chat.deepResearch.depth.value.conservative": "экономная",
+  "chat.deepResearch.depth.value.balanced": "сбалансированная",
+  "chat.deepResearch.depth.value.thorough": "тщательная",
+  "chat.deepResearch.depth.short.conservative": "Эконом.",
+  "chat.deepResearch.depth.short.balanced": "Сбаланс.",
+  "chat.deepResearch.depth.short.thorough": "Тщат.",
+  "chat.deepResearch.depth.description":
+    "Пунктов: до {branches} · поисков: {searches} · минут: {minutes} · циклов гипотез: {cycles} · проверок плана: до {reviews}",
+  "chat.deepResearch.depth.descriptionNoHypotheses":
+    "Пунктов: до {branches} · поисков: {searches} · минут: {minutes} · без проверки гипотез · проверок плана: до {reviews}",
+  "chat.deepResearch.depth.locked":
+    "Это исследование сохраняет глубину. Изменить её можно через «Переделать».",
+  "chat.deepResearch.depth.unavailable":
+    "{name} недоступна: исследование уже потратило больше, чем она позволяет.",
+  "chat.deepResearch.depth.noneFits":
+    "Ни одна глубина не вмещает потраченное. Продолжите исследование или отмените его.",
+  "chat.deepResearch.depth.replanText":
+    "Новый план заменит текущий. Собранные результаты будут отброшены, потраченный бюджет учитывается.",
+  "chat.deepResearch.depth.meta": "глубина: {value}",
   "chat.deepResearch.stage.title": "Этап {number}",
   "chat.deepResearch.stage.parallel": "могут выполняться параллельно",
   "chat.deepResearch.stage.after": "начнётся после пунктов {numbers}",

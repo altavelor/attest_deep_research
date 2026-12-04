@@ -1,3 +1,4 @@
+import { researchDepthMeta } from "./researchDepthText";
 import type { Translate } from "@adapters/i18n";
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
@@ -79,6 +80,7 @@ function renderPlanHeader(
     text: t("chat.deepResearch.stage.meta", {
       items: plan.branches.length,
       stages: stageCount,
+      depth: researchDepthMeta(t, plan.preset),
       revision: plan.revision,
     }),
   });

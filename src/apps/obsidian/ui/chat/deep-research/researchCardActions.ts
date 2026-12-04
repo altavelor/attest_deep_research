@@ -10,6 +10,11 @@ export interface CardAction {
   primary?: boolean;
 }
 
+interface DeferredCardAction {
+  label: string;
+  open(send: (action: CardAction) => void): void;
+}
+
 /** Builds the action that cancels a research. */
 export function cancelAction(state: ResearchState, t: Translate): CardAction {
   return {
@@ -27,7 +32,7 @@ export function renderActions(
   parentEl: HTMLElement,
   state: ResearchState,
   context: ResearchCardContext,
-  actions: readonly CardAction[],
+  actions: readonly (CardAction | DeferredCardAction)[],
   lateAction?: () => CardAction,
 ): HTMLElement {
   const actionsEl = parentEl.createDiv({ cls: "attest-research-card__actions" });
@@ -48,7 +53,11 @@ export function renderActions(
     buttons.push(button);
   };
   for (const action of actions) {
-    add(action.label, action.primary === true, action.disabled === true, () => send(action));
+    if ("open" in action) {
+      add(action.label, false, false, () => action.open(send));
+    } else {
+      add(action.label, action.primary === true, action.disabled === true, () => send(action));
+    }
   }
   if (lateAction) {
     const preview = lateAction();

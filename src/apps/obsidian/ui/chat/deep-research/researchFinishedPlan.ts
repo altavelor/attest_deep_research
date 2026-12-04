@@ -11,6 +11,7 @@ import {
 } from "./researchFinishedPlanRows";
 import { renderPlanMapWithDetails, type MapActions } from "./researchPlanMap";
 import { numberedPlanBranches } from "./researchPlanRelationships";
+import { researchDepthMeta } from "./researchDepthText";
 import { renderPlanTabs } from "./researchPlanTabs";
 import type { PlanViewState } from "./researchPlanViewState";
 
@@ -39,6 +40,7 @@ export function renderFinishedResearchPlan(
   const details = [t("chat.deepResearch.finished.items", { items: plan.branches.length })];
   const added = plan.branches.filter(({ origin }) => origin === "review").length;
   if (added > 0) details.push(t("chat.deepResearch.finished.added", { added }));
+  details.push(researchDepthMeta(t, plan.preset));
   toggle.createSpan({ cls: "attest-research-finished__note", text: details.join(" · ") });
   const view = section.createDiv({ cls: "attest-research-plan-view", attr: { id } });
   markVerbatim(view);

@@ -21,6 +21,17 @@ export const MAX_RESEARCH_TEXT_CHARS = 4000;
 export const MAX_DISCOVERY_TEXT_CHARS = 600;
 export const DEFAULT_RESEARCH_PRESET: ResearchPreset = "balanced";
 
+export const RESEARCH_PRESETS = [
+  "conservative",
+  "balanced",
+  "thorough",
+] as const satisfies readonly ResearchPreset[];
+
+/** Checks a research preset read from an untrusted source. */
+export function isResearchPreset(value: unknown): value is ResearchPreset {
+  return RESEARCH_PRESETS.some((preset) => preset === value);
+}
+
 const MINUTE_MS = 60_000;
 
 export const RESEARCH_PRESET_LIMITS: Readonly<Record<ResearchPreset, Readonly<ResearchLimits>>> = {

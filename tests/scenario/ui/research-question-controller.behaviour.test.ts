@@ -8,10 +8,17 @@ import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/
 import type { ResearchService } from "@application/use-cases/research";
 import type { ChatDisplayMessage } from "@core/conversation";
 import { createTranslator } from "@adapters/i18n";
-import { chatHistoryForPrompt } from "@application/use-cases/chat";
+import { chatHistoryForPrompt, shouldCompactForContext } from "@application/use-cases/chat";
 import { clarificationAllowed } from "@application/use-cases/research/clarificationTool";
 import { renderClarificationCard } from "@apps/obsidian/ui/chat/clarificationCard";
 import { ClarificationDrafts } from "@apps/obsidian/ui/chat/clarificationDrafts";
+import {
+  MAX_RESEARCH_TEXT_CHARS,
+  emptyBudgetState,
+  presetLimits,
+  type ResearchSectionView,
+} from "@core/research/deepResearch";
+import { pendingResearch, researchPlan } from "../../support/deepResearch";
 import { takeNotices } from "../../support/obsidian";
 import {
   installObsidianDomHelpers,
@@ -47,6 +54,8 @@ function createHarness(overrides: Partial<ResearchQuestionControllerOptions> = {
       questionInput = "";
     },
     getMessages: () => messages,
+    getResearchMode: () => "instant",
+    getResearchState: () => ({ status: "ready", active: null, history: [] }),
     setMessages: (_sessionId, next) => {
       messages = next;
     },
@@ -390,3 +399,83 @@ describe("ResearchQuestionController running state", () => {
     expect(messages["session-b"]).toEqual([]);
   });
 });
+
+const spent = emptyBudgetState();
+const overlongInstruction = "x".repeat(MAX_RESEARCH_TEXT_CHARS + 1);
+const lengthRefusal = "The research plan instruction is too long; keep it under 4,000 characters.";
+
+it.each([
+  {
+    scenario: "the spent budget exceeds the preset",
+    budget: { ...spent, activeMs: presetLimits("conservative").activeExecutionMs + 1 },
+    instruction: "Change the scope",
+    refusal: "The research has spent more than this depth allows; continue or cancel instead.",
+  },
+  {
+    scenario: "the instruction is too long with a fitting budget",
+    budget: spent,
+    instruction: overlongInstruction,
+    refusal: lengthRefusal,
+  },
+  {
+    scenario: "the instruction is too long without a budget",
+    budget: null,
+    instruction: overlongInstruction,
+    refusal: lengthRefusal,
+  },
+])(
+  "preserves history, context, and draft when $scenario",
+  async ({ budget, instruction, refusal }) => {
+    const research = { ...pendingResearch(researchPlan(undefined, "conservative")), budget };
+    const section: ResearchSectionView = { status: "ready", active: research, history: [] };
+    const messages: ChatDisplayMessage[] = Array.from({ length: 8 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: "Long history entry. ".repeat(80),
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    const summarize = vi.fn();
+    const setMessages = vi.fn();
+    const clearQuestionInput = vi.fn();
+    const clearContextPaths = vi.fn();
+    const setEditingMessageIndex = vi.fn();
+    const saveCurrentChat = vi.fn();
+    let contextLimitTokens: number | undefined = 2000;
+    let question = instruction;
+    expect(shouldCompactForContext({ question, messages, contextLimitTokens })).toBe(true);
+    const harness = createHarness({
+      getMessages: () => messages,
+      getQuestionInput: () => question,
+      getResearchMode: () => "deep-research",
+      getResearchState: () => section,
+      getContextLimitTokens: () => contextLimitTokens,
+      createResearchService: () =>
+        ({
+          summarizeChatHistoryForCompaction: summarize,
+        }) as unknown as ResearchService,
+      setMessages,
+      clearQuestionInput,
+      clearContextPaths,
+      setEditingMessageIndex,
+      saveCurrentChat,
+    });
+
+    await harness.controller.submitQuestion();
+    await harness.controller.submitEditedQuestion(0, instruction);
+
+    expect(harness.statuses).toEqual([refusal, refusal]);
+    expect(summarize).not.toHaveBeenCalled();
+    expect(setMessages).not.toHaveBeenCalled();
+    expect(saveCurrentChat).not.toHaveBeenCalled();
+    expect(clearQuestionInput).not.toHaveBeenCalled();
+    expect(clearContextPaths).not.toHaveBeenCalled();
+    expect(setEditingMessageIndex).not.toHaveBeenCalled();
+    expect(harness.requests).toHaveLength(0);
+
+    if (instruction === overlongInstruction) {
+      contextLimitTokens = undefined;
+      question = instruction.slice(0, MAX_RESEARCH_TEXT_CHARS);
+      await harness.controller.submitQuestion();
+      expect(harness.requests[0]?.question).toBe(question);
+    }
+  },
+);

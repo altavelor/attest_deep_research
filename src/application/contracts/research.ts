@@ -37,6 +37,7 @@ import type {
   ResearchActivity,
   ResearchArtifactReference,
   ResearchPlanMode,
+  ResearchPreset,
   ResearchTurnInput,
 } from "@core/research/deepResearch";
 
@@ -145,6 +146,11 @@ export interface ResearchRequest {
   pageCaches?: ChatPageCaches;
   research?: ResearchTurnInput;
   researchState?: ResearchStatePort;
+  researchDepths?: {
+    chosen(): ResearchPreset;
+    boundTo(researchId: string): ResearchPreset | null;
+    bind(researchId: string, preset: ResearchPreset): void;
+  };
   researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
 }
 

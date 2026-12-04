@@ -1,12 +1,11 @@
 import type { ResearchSearchMode } from "@core/research";
 import {
-  DEFAULT_RESEARCH_PRESET,
   MAX_RESEARCH_QUESTION_CHARS,
   MAX_RESEARCH_TEXT_CHARS,
-  budgetLimits,
   deepResearchRejected,
-  presetLimits,
+  presetFitsBudget,
   type ResearchBudgetState,
+  type ResearchPreset,
   type ResearchSourceScope,
   type ResearchState,
   type ResearchTurnInput,
@@ -102,25 +101,24 @@ export function preflightScope(
   );
 }
 
-/**
- * Refuses a replan whose new plan could not run on the stored budget: a closed budget, or more
- * spent branch attempts than a generated plan, which holds no branch added by a review, allows.
- */
-export function checkReplanBudget(budget: ResearchBudgetState | null): void {
-  if (!budget) return;
-  if (budget.closed) {
-    throw deepResearchRejected(
-      "research-generation-limit",
-      "The research budget is closed, so a new plan could not run; continue or cancel instead.",
-    );
-  }
-  const generated = budgetLimits({ limits: presetLimits(DEFAULT_RESEARCH_PRESET), branches: [] });
-  if (budget.consumed.branchAttempts > generated.attemptsTotal) {
-    throw deepResearchRejected(
-      "research-generation-limit",
-      "The research used more branch attempts than a new plan allows; continue or cancel instead.",
-    );
-  }
+/** Refuses a new plan of a preset that cannot carry the stored budget. */
+export function checkReplanBudget(
+  budget: ResearchBudgetState | null,
+  preset: ResearchPreset,
+): void {
+  const reason = planReplacementBudgetRefusal(budget, preset);
+  if (reason) throw deepResearchRejected("research-generation-limit", reason);
+}
+
+/** Explains why the spent budget rules out a replacement plan of the requested depth. */
+export function planReplacementBudgetRefusal(
+  budget: ResearchBudgetState | null,
+  preset: ResearchPreset,
+): string | null {
+  if (presetFitsBudget(budget, preset)) return null;
+  return budget?.closed
+    ? "The research budget is closed, so a new plan could not run; continue or cancel instead."
+    : "The research has spent more than this depth allows; continue or cancel instead.";
 }
 
 /** Rejects a start question, a plan instruction or a clarification reply over its stored bound, before any commit. */
@@ -134,13 +132,20 @@ export function checkTurnText(turn: ResearchTurnInput, text: string): void {
   if (turn.type === "start" && text.length > MAX_RESEARCH_QUESTION_CHARS) {
     throw tooLong("question", MAX_RESEARCH_QUESTION_CHARS);
   }
-  if (typeof instruction === "string" && instruction.length > MAX_RESEARCH_TEXT_CHARS) {
-    throw tooLong("plan instruction", MAX_RESEARCH_TEXT_CHARS);
-  }
+  const refusal =
+    typeof instruction === "string" ? planInstructionLengthRefusal(instruction) : null;
+  if (refusal) throw refusal;
   if (reply !== null && reply.length > MAX_RESEARCH_TEXT_CHARS) {
     const subject = payload?.action === "observe" ? "observation" : "clarification reply";
     throw tooLong(subject, MAX_RESEARCH_TEXT_CHARS);
   }
+}
+
+/** Checks the stored length bound for regeneration and replanning instructions. */
+export function planInstructionLengthRefusal(instruction: string): Error | null {
+  return instruction.length > MAX_RESEARCH_TEXT_CHARS
+    ? tooLong("plan instruction", MAX_RESEARCH_TEXT_CHARS)
+    : null;
 }
 
 function tooLong(subject: string, max: number): Error {

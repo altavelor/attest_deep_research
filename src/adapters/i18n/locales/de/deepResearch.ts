@@ -4,7 +4,32 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.composer.researchMode.deepResearch": "Tiefenrecherche",
   "chat.deepResearch.card.title": "Rechercheplan",
   "chat.deepResearch.card.optional": "Optional",
-  "chat.deepResearch.stage.meta": "Punkte: {items} · Phasen: {stages} · Revision {revision}",
+  "chat.deepResearch.stage.meta":
+    "Punkte: {items} · Phasen: {stages} · {depth} · Revision {revision}",
+  "chat.deepResearch.depth.label": "Tiefe",
+  "chat.deepResearch.depth.chip": "Tiefe: {value}",
+  "chat.deepResearch.depth.name.conservative": "Sparsam",
+  "chat.deepResearch.depth.name.balanced": "Ausgewogen",
+  "chat.deepResearch.depth.name.thorough": "Gründlich",
+  "chat.deepResearch.depth.value.conservative": "sparsam",
+  "chat.deepResearch.depth.value.balanced": "ausgewogen",
+  "chat.deepResearch.depth.value.thorough": "gründlich",
+  "chat.deepResearch.depth.short.conservative": "Spars.",
+  "chat.deepResearch.depth.short.balanced": "Ausgew.",
+  "chat.deepResearch.depth.short.thorough": "Gründl.",
+  "chat.deepResearch.depth.description":
+    "Bis zu {branches} Punkte · {searches} Suchen · {minutes} Min. · Hypothesenzyklen: {cycles} · Planprüfungen: {reviews}",
+  "chat.deepResearch.depth.descriptionNoHypotheses":
+    "Bis zu {branches} Punkte · {searches} Suchen · {minutes} Min. · keine Hypothesenprüfung · Planprüfungen: {reviews}",
+  "chat.deepResearch.depth.locked":
+    "Diese Recherche behält ihre Tiefe. Ändere sie über „Neu erstellen“.",
+  "chat.deepResearch.depth.unavailable":
+    "„{name}“ ist nicht verfügbar: Die Recherche hat bereits mehr verbraucht, als diese Tiefe erlaubt.",
+  "chat.deepResearch.depth.noneFits":
+    "Das verbrauchte Budget passt zu keiner Tiefe. Setze die Recherche fort oder brich sie ab.",
+  "chat.deepResearch.depth.replanText":
+    "Der neue Plan ersetzt den aktuellen. Gesammelte Ergebnisse werden verworfen, der bisherige Verbrauch zählt weiter.",
+  "chat.deepResearch.depth.meta": "Tiefe: {value}",
   "chat.deepResearch.stage.title": "Phase {number}",
   "chat.deepResearch.stage.parallel": "können parallel laufen",
   "chat.deepResearch.stage.after": "startet nach den Punkten {numbers}",

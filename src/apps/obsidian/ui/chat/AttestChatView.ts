@@ -15,6 +15,7 @@ import {
 import {
   planModeOf,
   type ResearchPlanMode,
+  type ResearchPreset,
   type ResearchReport,
   type ResearchTurnInput,
 } from "@core/research/deepResearch";
@@ -252,6 +253,9 @@ export class AttestChatView extends ItemView {
           .map((file) => file.path)
           .sort(),
       getResearchMode: () => this.currentResearchMode,
+      getResearch: () => this.session.deepResearch,
+      onUpdateResearchDepth: (sessionId, preset) =>
+        void this.updateResearchDepth(sessionId, preset),
       getAttachedContextPaths: () => this.attachedContextPaths,
       getActiveFilePath: () => this.app.workspace.getActiveFile()?.path,
       shouldIncludeActiveFileContext: () => this.services.shouldIncludeActiveFileContext(),
@@ -307,6 +311,10 @@ export class AttestChatView extends ItemView {
       getQuestionInput: () => this.composer.getQuestionInput(),
       clearQuestionInput: () => this.composer.clearQuestionInput(),
       getMessages: (sessionId) => this.settingsOwner(sessionId).messages,
+      getResearchMode: (sessionId) =>
+        this.sessions.getSession(sessionId)?.chatSettings.researchMode,
+      getResearchState: (sessionId) =>
+        researchSectionView(this.sessions.getSession(sessionId)?.deepResearch),
       setMessages: (sessionId, messages) => {
         this.sessions.update(sessionId, { messages });
       },
@@ -601,7 +609,7 @@ export class AttestChatView extends ItemView {
 
     this.subAgents.select(this.session.sessionId);
     this.subAgents.setDebugMode(this.services.isDebugMode());
-    this.composer.render(chatPanel);
+    this.composer.render(chatPanel, this.session.sessionId);
     this.subAgents.composerRendered();
 
     if (this.services.isDebugMode() && !this.isSetupRequired) {
@@ -782,6 +790,7 @@ export class AttestChatView extends ItemView {
   }
 
   private transcriptOptions(): ChatTranscriptOptions {
+    this.composer.syncResearchDepth();
     const { sessionId, deepResearch } = this.session;
     this.clearIdleResearchTurnMarks(sessionId);
     const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
@@ -1222,6 +1231,17 @@ export class AttestChatView extends ItemView {
   private async updateSearchMode(searchMode: ResearchSearchMode): Promise<void> {
     this.currentChatSettings = { ...this.currentChatSettings, searchMode };
     await this.saveCurrentChat();
+  }
+
+  private async updateResearchDepth(
+    sessionId: string,
+    researchDepth: ResearchPreset,
+  ): Promise<void> {
+    if (!this.isSessionDisplayed(sessionId)) return;
+    const session = this.sessions.getSession(sessionId);
+    if (!session) return;
+    this.sessions.update(sessionId, { chatSettings: { ...session.chatSettings, researchDepth } });
+    await this.saveCurrentChat(sessionId);
   }
 
   private async updateResearchMode(mode: ResearchMode): Promise<void> {

@@ -27,6 +27,7 @@ export function createMenuDropdown(
     initialId: string;
     onSelect(id: string): void;
     menuCls?: string;
+    buttonLabel?(id: string): { full: string; short: string };
   },
 ): MenuDropdownHandle {
   const wrapEl = parentEl.createSpan({ cls: "attest-chat__dropdown-wrap" });
@@ -35,12 +36,26 @@ export function createMenuDropdown(
     attr: { type: "button", "aria-label": config.ariaLabel, "aria-haspopup": "menu" },
   });
   const valueEl = buttonEl.createSpan({ cls: "attest-chat__dropdown-value" });
+  const shortEl = config.buttonLabel
+    ? buttonEl.createSpan({
+        cls: "attest-chat__dropdown-value--short",
+        attr: { "aria-hidden": "true" },
+      })
+    : null;
   const caretEl = buttonEl.createSpan({ cls: "attest-chat__dropdown-caret" });
   setIcon(caretEl, "chevron-down");
 
   let currentId = config.initialId;
   const disabledReasons = new Map<string, string>();
   const renderLabel = (): void => {
+    const label = config.buttonLabel?.(currentId);
+    if (label && shortEl) {
+      valueEl.setText(label.full);
+      shortEl.setText(label.short);
+      buttonEl.setAttr("aria-label", label.full);
+      buttonEl.setAttr("title", label.full);
+      return;
+    }
     const found = config.items.find((item) => item.id === currentId);
     valueEl.setText(found ? found.name : config.placeholder);
     buttonEl.setAttr("title", found ? found.name : config.placeholder);

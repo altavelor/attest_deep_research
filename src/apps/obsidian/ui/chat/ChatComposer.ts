@@ -2,12 +2,14 @@ import { setIcon } from "obsidian";
 
 import { SavedChatSettings } from "@core/chat/savedChat";
 import type { ResearchSearchMode } from "@application/use-cases/research";
+import type { ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
 import type { ContextMode } from "@core/diagnostics";
 import type { Translate } from "@adapters/i18n";
 import { nextHorizontalWheelScrollLeft } from "./horizontalWheelScroll";
 import { createMentionAutocomplete } from "./mentionAutocompleteController";
 import { createMenuDropdown, DropdownItem, showDropdownMenu } from "./chatDropdown";
+import { createResearchDepthDropdown, type ComposerDepth } from "./chatResearchDepthDropdown";
 import { createSubAgentsButton } from "./sub-agents/index";
 
 export interface ChatModelSelectOption {
@@ -39,6 +41,7 @@ export interface ComposerControls {
   getContextMode(): ContextMode;
 
   setDisabled(disabled: boolean): void;
+  syncResearchDepth(): void;
 
   setAttachmentsPresent(present: boolean): void;
 }
@@ -62,6 +65,8 @@ export interface ChatComposerOptions {
   availableIndexes: IndexProfileSelectOption[];
   contextFilePaths: string[];
   researchMode: ResearchMode;
+  getResearchDepth: () => ComposerDepth;
+  onUpdateResearchDepth: (preset: ResearchPreset) => void;
   t: Translate;
   onSubmit: () => void;
   onStop: () => void;
@@ -246,9 +251,18 @@ export function renderChatComposer(
     initialId: currentResearchMode,
     onSelect: (id) => {
       currentResearchMode = composerResearchMode(id);
+      researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
       options.onUpdateResearchMode(currentResearchMode);
     },
   });
+
+  const researchDepthDropdown = createResearchDepthDropdown(
+    modelRow,
+    researchModeDropdown.el.parentElement!,
+    t,
+    options.getResearchDepth,
+    options.onUpdateResearchDepth,
+  );
 
   const subAgentsButton = createSubAgentsButton(
     containerEl.ownerDocument,
@@ -293,6 +307,7 @@ export function renderChatComposer(
       researchModeDropdown.setValue("instant");
       options.onUpdateResearchMode("instant");
     }
+    researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
   }
   syncResearchModeAvailability();
 
@@ -329,10 +344,12 @@ export function renderChatComposer(
       currentIndexId = id;
     },
     getContextMode: () => currentContextMode,
+    syncResearchDepth: researchDepthDropdown.sync,
     setDisabled: (disabled) => {
       modelDropdown.setDisabled(disabled);
       sourcesModeDropdown.setDisabled(disabled);
       researchModeDropdown.setDisabled(disabled);
+      researchDepthDropdown.setDisabled(disabled);
       contextModeDropdown.setDisabled(disabled);
       indexButton.disabled = disabled || indexButton.hasClass("is-hidden");
       attachButton.disabled = disabled;
