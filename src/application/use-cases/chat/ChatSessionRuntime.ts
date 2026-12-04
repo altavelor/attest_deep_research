@@ -3,8 +3,6 @@ import {
   type ResearchStreamEvent,
 } from "@application/use-cases/research";
 import { chatHistoryForPrompt } from "./ChatCompaction";
-import { parseSubAgentDirective } from "@core/research";
-import type { ResearchMode } from "@core/research";
 import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { isAttestError, toUserMessage } from "@core/errors";
@@ -47,6 +45,7 @@ import { scheduleTimeout } from "@shared";
 import { stampRunChain } from "./chainStamping";
 import { ChatSubAgents } from "./ChatSubAgents";
 import { ChatResearchState, type ResearchPlanEditRequest } from "./ChatResearchState";
+import { resolveRunInput } from "./chatSessionSnapshots";
 import { ChatWriteBuffer } from "./ChatWriteBuffer";
 import { redactToolEvent } from "./toolEventRedaction";
 import type {
@@ -210,12 +209,10 @@ export class ChatSessionRuntime {
       answerId: answerMessageId(runId),
     });
     this.diagnostics = diagnostics;
-    const { forceSubAgent, cleanedQuestion } = parseSubAgentDirective(request.question);
-    const mode: ResearchMode = request.research
-      ? "deep-research"
-      : forceSubAgent || request.thinking
-        ? "thinking"
-        : (this.state.chatSettings.researchMode ?? "instant");
+    const { question, mode, forceSubAgent } = resolveRunInput(
+      request,
+      this.state.chatSettings.researchMode,
+    );
 
     const subAgents = this.subAgents.beginParentRun(runId, request, mode);
     try {
@@ -223,7 +220,7 @@ export class ChatSessionRuntime {
       let completed = false;
 
       for await (const raw of service.answer({
-        question: cleanedQuestion || request.question,
+        question,
         forceSubAgent: forceSubAgent || undefined,
         mode,
         searchMode: this.state.chatSettings.searchMode,
@@ -237,7 +234,7 @@ export class ChatSessionRuntime {
           ? {
               conversationRegistry: this.host.environment.buildRegistryPromptView(
                 this.state.sourceRegistry,
-                cleanedQuestion || request.question,
+                question,
               ),
             }
           : {}),

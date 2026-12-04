@@ -31,7 +31,7 @@ import { normalizeStaleChats } from "./staleChatRecovery";
 import { terminalBudget } from "./terminalSave";
 import {
   createIdleSessionState,
-  resolveRunMode,
+  resolveRunInput,
   sessionStateFromSavedChat,
 } from "./chatSessionSnapshots";
 import type {
@@ -394,7 +394,7 @@ export class ChatSessionManager {
       : state.messages;
     const messages = startAssistantProgress(
       withQuestion,
-      resolveRunMode(request.question, state.chatSettings),
+      resolveRunInput(request, state.chatSettings.researchMode).mode,
       answerMessageId(runId),
     );
 

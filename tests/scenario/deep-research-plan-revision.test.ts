@@ -132,6 +132,7 @@ it("retains spent searches across a replan and rejects cheaper replacements befo
       service.answer({
         question: "Replace plan",
         mode: "deep-research",
+        forceSubAgent: true,
         researchState: port,
         research: {
           type: "decision",
