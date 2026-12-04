@@ -387,6 +387,10 @@ export class ThinkingResearchRunner {
               toolExecutor.isBudgetExhausted ? "tool-result-budget-exceeded" : "loop-detected",
             );
           }
+          if (this.options.finalAnswerRound === true && phase === "repair") {
+            repaired.add(repairTool!);
+            phase = "research";
+          }
           forceSynthesis = true;
           if (!synthesisRequested) {
             synthesisRequested = true;
