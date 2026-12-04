@@ -15,9 +15,57 @@ describe("host PDF runtime", () => {
       VerbosityLevel: { ERRORS: 0 },
     });
 
-    await new PdfJsTextParser().parseDocument(new ArrayBuffer(0));
+    for await (const page of new PdfJsTextParser().parsePages(new ArrayBuffer(0))) {
+      expect(page.pageNumber).toBe(1);
+    }
 
     expect(getDocument).toHaveBeenCalledWith(expect.objectContaining({ isEvalSupported: false }));
+  });
+
+  it("yields text without reading ahead or loading the outline", async () => {
+    const getTextContent = vi.fn(async () => ({ items: [{ str: "Page text" }] }));
+    const getPage = vi.fn(async () => ({ getTextContent }));
+    const getOutline = vi.fn(async () => []);
+    const destroy = vi.fn(async () => {});
+    vi.spyOn(obsidian, "loadPdfJs").mockResolvedValue({
+      getDocument: () => ({
+        promise: Promise.resolve({ numPages: 3, getPage, getOutline, getPageIndex: async () => 0 }),
+        destroy,
+      }),
+      VerbosityLevel: { ERRORS: 0 },
+    });
+
+    for await (const page of new PdfJsTextParser().parsePages(new ArrayBuffer(0))) {
+      expect(page).toEqual({ pageNumber: 1, text: "Page text" });
+      break;
+    }
+
+    expect(getPage.mock.calls).toEqual([[1]]);
+    expect(getOutline).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("stops a stalled page read on abort and destroys its task once", async () => {
+    const controller = new AbortController();
+    const getTextContent = vi.fn(() => {
+      controller.abort();
+      return new Promise<never>(() => {});
+    });
+    const destroy = vi.fn(() => new Promise<void>(() => {}));
+    vi.spyOn(obsidian, "loadPdfJs").mockResolvedValue({
+      getDocument: () => ({
+        promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent }) }),
+        destroy,
+      }),
+      VerbosityLevel: { ERRORS: 0 },
+    });
+    const pages = new PdfJsTextParser().parsePages(new ArrayBuffer(0), controller.signal);
+
+    await expect(pages[Symbol.asyncIterator]().next()).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(getTextContent).toHaveBeenCalledOnce();
+    expect(destroy).toHaveBeenCalledOnce();
   });
 
   it("loads lazily, parses pages in bounded batches, and destroys its own task", async () => {

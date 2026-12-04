@@ -23,13 +23,13 @@ import {
   isDocumentContentType,
   isPdfPageContentType,
   isSupportedPageContentType,
-  isSupportedPageOrPdfContentType,
   WebPageFetcher,
 } from "./WebPageFetcher";
 import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
 
 export interface DuckDuckGoSearchProviderOptions {
   fetch?: typeof fetch;
+  fetchSupportsManualRedirects?: boolean;
   pdfParser?: PdfPageTextParser;
   searchUrl?: string;
   timeoutMs?: number;
@@ -83,7 +83,11 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
   private readonly pageFetcher: WebPageFetcher;
-  private readonly pdfPage?: { fetcher: WebPageFetcher; parser: PdfPageTextParser };
+  private readonly pdfPage?: {
+    fetcher: WebPageFetcher;
+    parser: PdfPageTextParser;
+    acceptContentType: (contentType: string) => boolean;
+  };
 
   constructor(options: DuckDuckGoSearchProviderOptions = {}) {
     this.fetchImpl = fetchTransportOrUnavailable(options.fetch);
@@ -114,7 +118,15 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
       });
     this.pageFetcher = createPageFetcher(PAGE_ACCEPT);
     if (options.pdfParser) {
-      this.pdfPage = { fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT), parser: options.pdfParser };
+      const manualRedirects = options.fetchSupportsManualRedirects ?? options.fetch === undefined;
+      this.pdfPage = {
+        fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT),
+        parser: options.pdfParser,
+        acceptContentType: (contentType) =>
+          isSupportedPageContentType(contentType) ||
+          (isPdfPageContentType(contentType) &&
+            (contentType !== "application/octet-stream" || manualRedirects)),
+      };
     }
     this.now = options.now ?? (() => new Date());
     this.logger = options.logger;
@@ -194,7 +206,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     const raw = await (pdfPage?.fetcher ?? this.pageFetcher).fetch(
       url,
       options,
-      pdfPage ? isSupportedPageOrPdfContentType : isSupportedPageContentType,
+      pdfPage?.acceptContentType ?? isSupportedPageContentType,
       true,
     );
     if (!raw.ok) {

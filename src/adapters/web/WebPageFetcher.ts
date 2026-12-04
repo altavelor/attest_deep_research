@@ -226,6 +226,7 @@ function readBoundedBody(
   if (!allowTruncation) {
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      void response.body?.cancel().catch(() => undefined);
       return Promise.resolve({
         ok: false,
         result: pageFailure(
@@ -322,10 +323,6 @@ export function isPdfPageContentType(contentType: string): boolean {
     contentType === "application/x-pdf" ||
     contentType === "application/octet-stream"
   );
-}
-
-export function isSupportedPageOrPdfContentType(contentType: string): boolean {
-  return isSupportedPageContentType(contentType) || isPdfPageContentType(contentType);
 }
 
 export function isDocumentContentType(contentType: string): boolean {

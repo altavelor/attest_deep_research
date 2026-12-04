@@ -1,6 +1,5 @@
 import type { PdfPageTextParser } from "@adapters/extractors";
 import { readPdfPage } from "@adapters/web/pdfPage";
-import { runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -42,6 +41,19 @@ describe("readPdfPage", () => {
       content: onePage,
       truncated: true,
     });
+    await expect(readPdfPage(input, parser(2), onePage.length + 3)).resolves.toMatchObject({
+      ok: true,
+      content: onePage,
+      truncated: true,
+    });
+    await expect(readPdfPage(input, parser(1), "[page 1]\n".length)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "The PDF text could not fit within the size limit.",
+        retryable: false,
+      },
+    });
     await expect(readPdfPage(input, parser(1), onePage.length - 1)).resolves.toMatchObject({
       ok: true,
       content: onePage.slice(0, -1),
@@ -80,7 +92,7 @@ describe("readPdfPage", () => {
   });
 
   it("reports a stalled or aborted parse as a timeout", async () => {
-    const parsePages = vi.fn(async function* () {
+    const parsePages = vi.fn(async function* (_data: ArrayBuffer, _signal?: AbortSignal) {
       yield await new Promise<never>(() => {});
     });
     const parser = { parsePages };
@@ -89,15 +101,27 @@ describe("readPdfPage", () => {
       error: { code: "web-fetch-timeout", message: "Page fetch timed out.", retryable: true },
     };
 
-    await expect(runPastDeadline(20_000, () => readPdfPage(data, parser, 12_000))).resolves.toEqual(
-      timeout,
-    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const settled = vi.fn();
+      const expired = readPdfPage(data, parser, 12_000);
+      void expired.then(settled);
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledOnce();
+      await expect(expired).resolves.toEqual(timeout);
+      expect(parsePages.mock.calls[0]?.[1]?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
 
     const controller = new AbortController();
     const pending = readPdfPage(data, parser, 12_000, controller.signal);
     expect(parsePages).toHaveBeenCalledTimes(2);
     controller.abort();
     await expect(pending).resolves.toEqual(timeout);
+    expect(parsePages.mock.calls[1]?.[1]?.aborted).toBe(true);
     await expect(readPdfPage(data, parser, 12_000, controller.signal)).resolves.toEqual(timeout);
     expect(parsePages).toHaveBeenCalledTimes(2);
   });

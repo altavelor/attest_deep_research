@@ -167,7 +167,11 @@ describe("PDF page fetches", () => {
     for (const contentType of ["application/pdf", "application/octet-stream"]) {
       const parsePages = vi.fn<PdfPageTextParser["parsePages"]>();
       const { requestPage: fetch } = fetcherFor([bytes("%PDF-"), new Uint8Array(6)], contentType);
-      const provider = new DuckDuckGoSearchProvider({ fetch, pdfParser: { parsePages } });
+      const provider = new DuckDuckGoSearchProvider({
+        fetch,
+        fetchSupportsManualRedirects: true,
+        pdfParser: { parsePages },
+      });
 
       await expect(
         provider.fetchPage("https://example.com/report.pdf", { maxResponseBytes: 10 }),
@@ -181,6 +185,32 @@ describe("PDF page fetches", () => {
       });
       expect(parsePages).not.toHaveBeenCalled();
     }
+
+    const cancel = vi.fn(() => {
+      throw new Error("Body cancellation failed");
+    });
+    const body = new ReadableStream({ cancel });
+    const fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          headers: { "content-type": "application/pdf", "content-length": "11" },
+        }),
+    );
+    const parsePages = vi.fn<PdfPageTextParser["parsePages"]>();
+    const provider = new DuckDuckGoSearchProvider({ fetch, pdfParser: { parsePages } });
+
+    await expect(
+      provider.fetchPage("https://example.com/report.pdf", { maxResponseBytes: 10 }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "web-fetch-response-too-large",
+        message: "Page response exceeded the size limit.",
+        retryable: false,
+      },
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(parsePages).not.toHaveBeenCalled();
   });
 
   it("requires a configured parser, an accepted MIME type, and a PDF signature", async () => {
@@ -189,10 +219,17 @@ describe("PDF page fetches", () => {
     const pdf = "application/pdf";
     const octetStream = "application/octet-stream";
     const cases = [
-      { contentType: pdf, body: accepted, path: "/report", ok: true },
+      { contentType: pdf, body: accepted, path: "/report", ok: true, manualRedirects: false },
       { contentType: "application/x-pdf", body: accepted, path: "/report", ok: true },
       { contentType: octetStream, body: accepted, path: "/Paper.PDF?download=1", ok: true },
       { contentType: octetStream, body: accepted, path: "/download?file=a.pdf", ok: false },
+      {
+        contentType: octetStream,
+        body: accepted,
+        path: "/report.pdf",
+        ok: false,
+        manualRedirects: false,
+      },
       { contentType: octetStream, body: refused, path: "/report.pdf", ok: false },
       { contentType: pdf, body: refused, path: "/report.pdf", ok: false },
       { contentType: pdf, body: accepted, path: "/report.pdf", ok: false, parser: false },
@@ -206,21 +243,22 @@ describe("PDF page fetches", () => {
       },
     };
 
-    for (const { contentType, body, path, ok, parser = true } of cases) {
-      const original = "https://example.com/source";
+    for (const { contentType, body, path, ok, parser = true, manualRedirects = true } of cases) {
       const finalUrl = `https://example.com${path}`;
+      const original = manualRedirects ? "https://example.com/source" : finalUrl;
       const parsePages = vi.fn(async function* () {
         yield { pageNumber: 1, text: "Annual report" };
       });
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockImplementation(async (url) =>
-          url === original
+          manualRedirects && url === original
             ? new Response(null, { status: 302, headers: { location: finalUrl } })
             : new Response(body, { headers: { "content-type": contentType } }),
         );
       const provider = new DuckDuckGoSearchProvider({
         fetch,
+        fetchSupportsManualRedirects: manualRedirects,
         pageFetchIntervalMs: 0,
         ...(parser ? { pdfParser: { parsePages } } : {}),
       });
@@ -232,7 +270,7 @@ describe("PDF page fetches", () => {
           ok: true,
           url: original,
           finalUrl,
-          redirects: [finalUrl],
+          redirects: manualRedirects ? [finalUrl] : [],
           bytes: body.length,
           content: "[page 1]\nAnnual report",
           contentType: pdf,

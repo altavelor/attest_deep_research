@@ -59,7 +59,7 @@ async function collectPdfText(
   let truncated = false;
 
   try {
-    for await (const page of parser.parsePages(new Uint8Array(bytes).buffer)) {
+    for await (const page of parser.parsePages(new Uint8Array(bytes).buffer, signal)) {
       if (signal.aborted) return pageFetchAbortFailure(false);
       if (pagesRead === MAX_PDF_PAGES) {
         truncated = true;
@@ -69,10 +69,21 @@ async function collectPdfText(
 
       const text = page.text.trim();
       if (!text) continue;
-      const section = `${content ? "\n\n" : ""}[page ${page.pageNumber}]\n${text}`;
-      const remaining = maxContentChars - content.length;
-      content += section.slice(0, remaining);
-      if (section.length > remaining) {
+      const marker = `${content ? "\n\n" : ""}[page ${page.pageNumber}]\n`;
+      const textRoom = maxContentChars - content.length - marker.length;
+      if (textRoom <= 0) {
+        if (!content) {
+          return fetchFailure(
+            "web-fetch-empty-content",
+            "The PDF text could not fit within the size limit.",
+            false,
+          );
+        }
+        truncated = true;
+        break;
+      }
+      content += marker + text.slice(0, textRoom);
+      if (text.length > textRoom) {
         truncated = true;
         break;
       }

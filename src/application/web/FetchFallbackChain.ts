@@ -104,7 +104,12 @@ async function fetchPageAttempt(
 ): Promise<WebPageFetchResult> {
   try {
     const result = await fetchPage();
-    if (result.ok && result.truncated === false && isBotCheckPage(result.content)) {
+    if (
+      result.ok &&
+      result.contentType !== "application/pdf" &&
+      result.truncated === false &&
+      isBotCheckPage(result.content)
+    ) {
       return {
         ok: false,
         error: {
