@@ -644,8 +644,8 @@ describe("deep research plan card", () => {
     disposeChatTranscript(host);
   });
 
-  it("redraws only the pending plan when changing modes and keeps its tab, open row, and focus", () => {
-    const host = document.body.createDiv({ cls: "attest-chat__transcript" });
+  it("redraws only the pending plan when changing modes and keeps its tab, scroll, open row, and focus", () => {
+    const host = document.body.createDiv({ cls: "attest-chat__transcript", attr: { dir: "rtl" } });
     const state = pendingResearch(
       researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })], "balanced"),
     );
@@ -665,20 +665,32 @@ describe("deep research plan card", () => {
     const trigger = editorButton(decision, "Plan mode");
     const rows = () => [...host.querySelectorAll(".attest-research-plan-checkpoint")];
     const diamonds = () => [...host.querySelectorAll(".attest-research-plan-map__checkpoint")];
-    const choose = (label: string): void => {
+    const scroller = () => host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+    const modeItem = (label: string): HTMLElement => {
       trigger.focus();
       trigger.click();
       const menu = [...document.querySelectorAll(".menu")].at(-1)!;
-      [...menu.querySelectorAll<HTMLElement>(".menu-item")]
-        .find((item) => item.textContent?.startsWith(label))!
-        .click();
+      const item = [...menu.querySelectorAll<HTMLElement>(".menu-item")].find((entry) =>
+        entry.textContent?.startsWith(label),
+      )!;
+      item.tabIndex = -1;
+      item.focus();
+      return item;
     };
     host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!.click();
     editorButton(host, "Schema").click();
     expect(rows()).toEqual([]);
     expect(diamonds()).toEqual([]);
+    const initialScroll = scroller();
+    initialScroll.scrollLeft = -64;
     host.scrollTop = 24;
-    choose("Propose steps");
+    modeItem("Strictly by plan").click();
+    expect(scroller()).toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
+    expect(document.activeElement).toBe(trigger);
+    modeItem("Propose steps").click();
+    expect(scroller()).not.toBe(initialScroll);
+    expect(scroller().scrollLeft).toBe(-64);
     expect(rows()).toHaveLength(2);
     expect(rows()[0]!.textContent).toContain("after stage 1");
     expect(rows()[0]!.textContent).toContain("may propose a new item");
@@ -701,7 +713,7 @@ describe("deep research plan card", () => {
     ).toBe("true");
 
     editorButton(host, "Plan review after stage 1").click();
-    choose("Strictly by plan");
+    modeItem("Strictly by plan").click();
     expect(rows()).toEqual([]);
     expect(diamonds()).toEqual([]);
     expect(host.querySelector<HTMLElement>(".attest-research-plan-map__details")!.hidden).toBe(
@@ -709,10 +721,12 @@ describe("deep research plan card", () => {
     );
     expect(document.activeElement).toBe(trigger);
 
+    const proposeWhileEditing = modeItem("Propose steps");
     editorButton(host, "Edit plan").click();
     const editor = host.querySelector("textarea")!;
     editor.value = "Draft task";
-    mode = "propose";
+    proposeWhileEditing.click();
+    expect(mode).toBe("propose");
     expect(host.querySelector("textarea")).toBe(editor);
     expect(editor.value).toBe("Draft task");
     editorButton(host, "Discard changes").click();

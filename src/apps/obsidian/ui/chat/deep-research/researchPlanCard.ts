@@ -92,26 +92,31 @@ function renderPendingPlan(
   cardEl.addClass("attest-research-card--pending");
   const bodyEl = cardEl.createDiv({ cls: "attest-research-card__plan" });
   const view = planViewState(context.planViews, state.researchId, plan.revision);
-  let planEl: HTMLElement | null = null;
-  const redraw = (mode: ResearchPlanMode): void => {
-    if (!planEl) return;
-    const transcript = bodyEl.closest<HTMLElement>(".attest-chat__transcript");
-    const scrollTop = transcript?.scrollTop ?? 0;
-    disposePlanObservers(planEl);
-    planEl.empty();
-    renderPlan(planEl, plan, planFlow(plan, mode, state), view, context.t);
-    if (transcript) transcript.scrollTop = scrollTop;
-  };
   const show = (editing: boolean): void => {
     disposePlanObservers(bodyEl);
     disposePlanEditors(bodyEl);
     bodyEl.empty();
     if (editing) {
-      planEl = null;
       renderPlanEditor(bodyEl, state, plan, context, () => show(false));
       return;
     }
-    planEl = bodyEl.createDiv();
+    const planEl = bodyEl.createDiv();
+    const schemaScroller = () =>
+      planEl.querySelector<HTMLElement>(".attest-research-plan-map__scroll");
+    let renderedMode: ResearchPlanMode | undefined;
+    const redraw = (mode: ResearchPlanMode): void => {
+      if (mode === renderedMode || !bodyEl.contains(planEl)) return;
+      const transcript = bodyEl.closest<HTMLElement>(".attest-chat__transcript");
+      const scrollTop = transcript?.scrollTop ?? 0;
+      const scrollLeft = view.tab === "schema" ? schemaScroller()?.scrollLeft : undefined;
+      disposePlanObservers(planEl);
+      planEl.empty();
+      renderPlan(planEl, plan, planFlow(plan, mode, state), view, context.t);
+      renderedMode = mode;
+      const scroller = schemaScroller();
+      if (scroller && scrollLeft !== undefined) scroller.scrollLeft = scrollLeft;
+      if (transcript) transcript.scrollTop = scrollTop;
+    };
     redraw(context.planMode(state.researchId));
     renderPlanDecisionPanel(bodyEl, state, plan.revision, context, () => show(true), redraw);
   };
