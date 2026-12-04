@@ -650,6 +650,8 @@ describe("deep research plan card", () => {
         questions: [
           { questionId: "q2", prompt: "Second?", suggestions: [] },
           { questionId: "q1", prompt: "First?", suggestions: [] },
+          { questionId: "constructor", prompt: "Which constructor?", suggestions: [] },
+          { questionId: "__proto__", prompt: "Which prototype?", suggestions: [] },
         ],
         answers: { q1: "First", q2: "Second" },
         assumptions: ["Scope"],
@@ -660,13 +662,40 @@ describe("deep research plan card", () => {
     const toggle = () =>
       host.querySelector<HTMLButtonElement>(".attest-research-plan-brief__toggle")!;
     const content = () => document.getElementById(toggle().getAttribute("aria-controls")!)!;
+    const summary = () =>
+      toggle().querySelector(".attest-research-plan-brief__summary")?.textContent;
+    const answers = () =>
+      [
+        ...content().querySelectorAll(
+          ".attest-research-card__question .attest-research-card__branch-notes",
+        ),
+      ].map((answer) => answer.textContent);
     renderChatTranscript(host, options);
-    expect(toggle().textContent).toContain("Second · First · assumptions: 1");
+    expect(summary()).toBe("Second · First · assumptions: 1");
     expect(content().hidden).toBe(true);
     toggle().click();
     renderChatTranscript(host, options);
     expect(content().hidden).toBe(false);
     expect(content().textContent).toContain("Scope");
+    expect(answers()).toEqual(["Second", "First", "Not answered", "Not answered"]);
+
+    const answered = {
+      ...state,
+      brief: {
+        ...state.brief,
+        answers: {
+          ...state.brief.answers,
+          constructor: "Stored constructor",
+          ["__proto__"]: "Stored prototype",
+        },
+      },
+    };
+    renderChatTranscript(host, stageTranscript(answered, { planViews: new Map() }));
+    expect(summary()).toBe(
+      "Second · First · Stored constructor · Stored prototype · assumptions: 1",
+    );
+    toggle().click();
+    expect(answers()).toEqual(["Second", "First", "Stored constructor", "Stored prototype"]);
     disposeChatTranscript(host);
   });
 
@@ -1161,9 +1190,12 @@ describe("deep research plan card", () => {
     const sixth = editableRow(host, "branch-6");
     editorButton(fifth, "Expand item 5").click();
     editorButton(sixth, "Expand item 6").click();
-    expect(editorSource(fifth, "branch-6").textContent).toContain(
-      "Unavailable: item 6 already depends on this one",
-    );
+    const expectBlockedSource = (row: HTMLElement, id: string, reason: string) => {
+      const source = editorSource(row, id);
+      expect(source.textContent).toContain(reason);
+      expect(source.querySelector("input[type=checkbox]")).toBeNull();
+    };
+    expectBlockedSource(fifth, "branch-6", "Unavailable: item 6 already depends on this one");
     editorButton(fifth, "Collapse item 5").click();
     expect(fifth.querySelector(".attest-research-editor__source-option")).toBeNull();
     editorButton(fifth, "Expand item 5").click();
@@ -1174,9 +1206,8 @@ describe("deep research plan card", () => {
       checkbox.dispatchEvent(new Event("change"));
     };
     toggle(false);
-    expect(editorSource(fifth, "branch-1").textContent).toContain(
-      "Unavailable: item 1 is disabled",
-    );
+    expectBlockedSource(fifth, "branch-1", "Unavailable: item 1 is disabled");
+    expectBlockedSource(sixth, "branch-1", "Unavailable: item 1 is disabled");
     expect(
       [fifth, sixth].map((row) => row.textContent!.includes("ignored while disabled")),
     ).toEqual([true, true]);
@@ -1226,6 +1257,8 @@ describe("deep research plan card", () => {
     ]);
     expect(document.activeElement).toBe(sourceCheckbox(fifth, "branch-1"));
     expect(fifth.querySelector("textarea")!.value).toBe("Investigate aspect 5");
+    editorButton(first, "Expand item 1").click();
+    expectBlockedSource(first, "branch-6", "Unavailable: item 6 already depends on this one");
     disposeChatTranscript(host);
   });
 

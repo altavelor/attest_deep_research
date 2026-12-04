@@ -38,7 +38,7 @@ export function renderBrief(
   for (const question of brief.questions) {
     const rowEl = briefEl.createDiv({ cls: "attest-research-card__question" });
     rowEl.createDiv({ cls: "attest-research-card__branch-title", text: question.prompt });
-    const answer = brief.answers[question.questionId];
+    const answer = answerFor(brief, question.questionId);
     if (!pending) {
       rowEl.createDiv({
         cls: "attest-research-card__branch-notes",
@@ -126,7 +126,7 @@ function briefDisclosure(
   });
   button.createSpan({ text: t("chat.deepResearch.brief.summaryTitle") });
   const summary = brief.questions
-    .map(({ questionId }) => brief.answers[questionId])
+    .map(({ questionId }) => answerFor(brief, questionId))
     .filter(Boolean);
   if (brief.assumptions.length) {
     summary.push(
@@ -147,4 +147,8 @@ function briefDisclosure(
   });
   refresh();
   return content;
+}
+
+function answerFor({ answers }: ResearchBrief, questionId: string): string | undefined {
+  return Object.hasOwn(answers, questionId) ? answers[questionId] : undefined;
 }
