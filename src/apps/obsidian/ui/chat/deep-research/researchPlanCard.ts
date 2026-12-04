@@ -52,8 +52,7 @@ export function renderResearchCard(
     renderEndedResearch(
       cardEl,
       view.history.find((entry) => entry.researchId === reference.researchId),
-      t,
-      context.exports,
+      context,
     );
     return;
   }

@@ -1,5 +1,6 @@
-import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
+import { planStages } from "@core/research/deepResearch";
 import type { PlanFinalStage, PlanFlow } from "./researchPlanFlow";
+import type { PlanBranchNode } from "./researchPlanRelationships";
 
 const PADDING = 12;
 const HEADING_HEIGHT = 28;
@@ -23,7 +24,7 @@ export interface MapNodeBox {
 }
 
 interface BranchBox extends MapNodeBox {
-  branch: ResearchBranch;
+  branch: PlanBranchNode;
   number: number;
 }
 
@@ -71,19 +72,29 @@ interface Route {
 
 /** Lays out branches, review gates and final stages, routing skipped columns through their free lanes. */
 export function layoutPlanMap(
-  plan: ResearchPlan,
+  plan: { branches: readonly PlanBranchNode[] },
   direction: "ltr" | "rtl",
   { hypothesisCycles, checkpoints }: Pick<PlanFlow, "hypothesisCycles" | "checkpoints">,
+  completed?: ReadonlySet<string>,
 ): PlanMapLayout {
   const stages = planStages(plan.branches);
   const stageById = new Map(
     stages.flatMap(({ level, nodes }) => nodes.map(({ branchId }) => [branchId, level] as const)),
   );
-  const enabled = plan.branches.filter((branch) => branch.enabled);
+  const reporting = plan.branches.filter(
+    (branch) => branch.enabled && (completed?.has(branch.branchId) ?? true),
+  );
   const finalStages: readonly PlanFinalStage[] =
     hypothesisCycles === null ? ["writing"] : ["hypotheses", "writing"];
   const firstFinalId = FINAL_NODE_IDS[finalStages[0]!];
-  const links = planLinks(plan.branches, enabled, stageById, stages.length, firstFinalId);
+  const links = planLinks(
+    plan.branches,
+    reporting,
+    stageById,
+    stages.length,
+    firstFinalId,
+    completed,
+  );
   if (hypothesisCycles !== null) {
     links.push({
       from: FINAL_NODE_IDS.hypotheses,
@@ -105,7 +116,7 @@ export function layoutPlanMap(
     finalX + finalStages.length * FINAL_WIDTH + (finalStages.length - 1) * COLUMN_GAP + PADDING;
   const areaHeight = Math.max(
     FINAL_WIDTH,
-    6 * (enabled.length + 1),
+    6 * (reporting.length + 1),
     ...columns.map(
       ({ nodeHeight, crossing }) =>
         nodeHeight + (crossing.length ? 2 * LANE_CLEARANCE + crossing.length * LANE_GAP : 0),
@@ -228,22 +239,29 @@ function orderReportLanes(routes: readonly Route[]): void {
 }
 
 function planLinks(
-  branches: readonly ResearchBranch[],
-  enabled: readonly ResearchBranch[],
+  branches: readonly PlanBranchNode[],
+  reporting: readonly PlanBranchNode[],
   stageById: ReadonlyMap<string, number>,
   finalStage: number,
   firstFinalId: string,
+  completed: ReadonlySet<string> | undefined,
 ): Link[] {
   const links = branches.flatMap((branch) =>
-    [...new Set(branch.dependsOn)].map((from): Link => ({
-      from,
-      to: branch.branchId,
-      kind: branch.handoffFrom?.includes(from) ? "handoff" : "wait",
-      fromStage: stageById.get(from)!,
-      toStage: stageById.get(branch.branchId)!,
-    })),
+    [...new Set(branch.dependsOn)].flatMap((from): Link[] => {
+      const handoff = branch.handoffFrom?.includes(from);
+      if (handoff && completed && !completed.has(from)) return [];
+      return [
+        {
+          from,
+          to: branch.branchId,
+          kind: handoff ? "handoff" : "wait",
+          fromStage: stageById.get(from)!,
+          toStage: stageById.get(branch.branchId)!,
+        },
+      ];
+    }),
   );
-  for (const { branchId } of enabled) {
+  for (const { branchId } of reporting) {
     links.push({
       from: branchId,
       to: firstFinalId,

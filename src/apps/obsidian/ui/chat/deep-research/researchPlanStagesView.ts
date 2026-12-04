@@ -7,6 +7,12 @@ import {
 } from "@core/research/deepResearch";
 import type { PlanFlow } from "./researchPlanFlow";
 import { renderCheckpointRow, renderFinalRows } from "./researchPlanFlowRows";
+import {
+  createPlanBranchRow,
+  createPlanStageList,
+  renderPlanBranchTask,
+  renderPlanBranchChevron,
+} from "./researchPlanListElements";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import {
   numberedPlanBranches,
@@ -99,27 +105,7 @@ function renderStage(
   stage: PlanStage<ResearchBranch>,
   context: StageContext,
 ): BranchRow[] {
-  const { t, branches } = context;
-  const section = root.createEl("section", { cls: "attest-research-plan-stage" });
-  const heading = section.createDiv({ cls: "attest-research-plan-stage__heading" });
-  heading.createEl("h4", {
-    cls: "attest-research-plan-stage__title",
-    text: t("chat.deepResearch.stage.title", { number: stage.level + 1 }),
-  });
-  const subtitle = stage.after.length
-    ? t("chat.deepResearch.stage.after", {
-        numbers: stage.after.map((id) => branches.get(id)?.number).join(", "),
-      })
-    : stage.level === 0 && stage.nodes.filter((branch) => branch.enabled).length > 1
-      ? t("chat.deepResearch.stage.parallel")
-      : "";
-  if (subtitle) {
-    heading.createSpan({ cls: "attest-research-plan-stage__subtitle", text: subtitle });
-  }
-  const list = section.createEl("ul", {
-    cls: "attest-research-plan-stage__branches",
-    attr: { role: "list" },
-  });
+  const list = createPlanStageList(root, stage, context.branches, context.t);
   return stage.nodes.map((branch) => renderBranch(list, branch, context));
 }
 
@@ -131,21 +117,7 @@ function renderBranch(
   const { branchId } = branch;
   const number = branches.get(branchId)!.number;
   const taskId = `${listId}-task-${number}`;
-  const item = list.createEl("li", { cls: "attest-research-plan-branch" });
-  item.toggleClass("attest-research-plan-branch--disabled", !branch.enabled);
-  const button = item.createEl("button", {
-    cls: "attest-research-plan-branch__select",
-    attr: { type: "button", "aria-controls": taskId },
-  });
-  button.createSpan({ cls: "attest-research-plan-branch__number", text: String(number) });
-  const summary = button.createSpan({ cls: "attest-research-plan-branch__summary" });
-  const heading = summary.createSpan({ cls: "attest-research-plan-branch__heading" });
-  heading.createSpan({
-    cls: "attest-research-plan-branch__title",
-    text: branch.title,
-    attr: { dir: "auto" },
-  });
-  renderPlanBranchTags(heading, branch, t);
+  const { item, button, summary } = createPlanBranchRow(list, branch, number, taskId, t, onSelect);
   if (branch.expectedOutput.trim()) {
     summary.createSpan({
       cls: "attest-research-plan-branch__output",
@@ -154,42 +126,19 @@ function renderBranch(
   }
   const links = planBranchLinks(branch, branches);
   if (branch.enabled) renderBadges(button, links, t);
-  button.createSpan({
-    cls: "attest-research-plan-branch__chevron",
-    attr: { "aria-hidden": "true" },
-  });
-  button.addEventListener("click", () => onSelect(branchId));
+  renderPlanBranchChevron(button);
 
   renderSourceChips(item, links.receives, "handoff", t("chat.deepResearch.stage.receives"));
   renderSourceChips(item, links.waitsFor, "wait", t("chat.deepResearch.stage.waits"));
   if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(item, t);
   const task = item.createDiv({ cls: "attest-research-plan-branch__task", attr: { id: taskId } });
-  task.createDiv({
-    cls: "attest-research-plan-branch__source-label",
-    text: t("chat.deepResearch.stage.task"),
-  });
-  task.createDiv({
-    cls: "attest-research-plan-branch__task-text",
-    text: branch.task,
-    attr: { dir: "auto" },
-  });
+  renderPlanBranchTask(task, branch.task, t);
   return { branch, item, button, task };
-}
-
-/** Appends the tags used in the list and in the schema details. */
-export function renderPlanBranchTags(el: HTMLElement, branch: ResearchBranch, t: Translate): void {
-  for (const key of [
-    branch.priority === "optional" ? "chat.deepResearch.card.optional" : null,
-    branch.origin === "review" ? "chat.deepResearch.review.added" : null,
-    branch.enabled ? null : "chat.deepResearch.stage.disabled",
-  ] as const) {
-    if (key) el.createSpan({ cls: "attest-research-plan-branch__tag", text: t(key) });
-  }
 }
 
 function renderBadges(
   button: HTMLElement,
-  { passesTo, waitedBy }: ReturnType<typeof planBranchLinks>,
+  { passesTo, waitedBy }: ReturnType<typeof planBranchLinks<ResearchBranch>>,
   t: Translate,
 ): void {
   const badges = button.createSpan({ cls: "attest-research-plan-branch__badges" });
