@@ -1,6 +1,7 @@
 import { validatePublicWebUrl } from "@application/sources";
 import { WebPageFetchFailure, WebPageFetchOptions } from "@application/ports";
 import { HostRequestThrottle } from "./HostRequestThrottle";
+import { decodePageText, normalizedContentType } from "./pageDecoding";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 4_194_304;
 const DEFAULT_MAX_REDIRECTS = 5;
@@ -135,7 +136,8 @@ export class WebPageFetcher {
         };
       }
 
-      const contentType = normalizedContentType(response.headers.get("content-type"));
+      const contentTypeHeader = response.headers.get("content-type");
+      const contentType = normalizedContentType(contentTypeHeader);
       if (!acceptContentType(contentType)) {
         return {
           ok: false,
@@ -165,7 +167,7 @@ export class WebPageFetcher {
         ok: true,
         url: initial.url,
         finalUrl: currentUrl,
-        rawText: decodeUtf8(body.bytes, body.truncated),
+        rawText: decodePageText(body.bytes, contentTypeHeader, body.truncated),
         bytes: body.bytes,
         truncated: body.truncated,
         contentType,
@@ -200,10 +202,6 @@ function hostOf(url: string): string {
 
 function isRedirect(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
-}
-
-function normalizedContentType(value: string | null): string {
-  return (value ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }
 
 function isAbortError(error: unknown): boolean {
@@ -286,17 +284,6 @@ async function readResponseStream(
     offset += chunk.byteLength;
   }
   return { ok: true, bytes, truncated };
-}
-
-/**
- * Decodes UTF-8 bytes, dropping a trailing multi-byte sequence that truncation
- * cut in half so the text does not end in a replacement character.
- */
-function decodeUtf8(bytes: Uint8Array, truncated: boolean): string {
-  if (!truncated) return new TextDecoder().decode(bytes);
-  const decoder = new TextDecoder("utf-8", { fatal: false });
-  const text = decoder.decode(bytes, { stream: true });
-  return text;
 }
 
 function pageFailure(
