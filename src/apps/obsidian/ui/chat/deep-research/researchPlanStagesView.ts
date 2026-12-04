@@ -1,4 +1,3 @@
-import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import {
   sendsIndexResultsToWeb,
@@ -6,6 +5,8 @@ import {
   type ResearchBranch,
   type ResearchPlan,
 } from "@core/research/deepResearch";
+import type { PlanFlow } from "./researchPlanFlow";
+import { renderCheckpointRow, renderFinalRows } from "./researchPlanFlowRows";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import {
   numberedPlanBranches,
@@ -38,6 +39,7 @@ export function renderPlanStages(
   view: HTMLElement,
   plan: ResearchPlan,
   stages: readonly PlanStage<ResearchBranch>[],
+  flow: PlanFlow,
   state: PlanViewState,
   t: Translate,
   onSelect: StageContext["onSelect"],
@@ -45,8 +47,13 @@ export function renderPlanStages(
   const listId = `attest-plan-list-${++nextListId}`;
   const root = view.createDiv({ cls: "attest-research-plan__stages" });
   const context = { plan, branches: numberedPlanBranches(plan), listId, t, onSelect };
-  const rows = stages.flatMap((stage) => renderStage(root, stage, context));
-  renderFinalRow(root, t);
+  const lastStage = stages.at(-1)?.level;
+  const rows = stages.flatMap((stage) => {
+    const rows = renderStage(root, stage, context);
+    renderCheckpointRow(root, stage.level, lastStage, flow, t);
+    return rows;
+  });
+  renderFinalRows(root, plan.reportOutline, flow, state, listId, t);
   const sourceDescription = root.createSpan({
     attr: { hidden: true, id: `${listId}-source` },
     text: t("chat.deepResearch.stage.selectedSource"),
@@ -227,24 +234,4 @@ function renderSourceChips(
       attr: { dir: "auto" },
     });
   }
-}
-
-function renderFinalRow(root: HTMLElement, t: Translate): void {
-  const section = root.createEl("section");
-  const heading = section.createDiv({ cls: "attest-research-plan-stage__heading" });
-  heading.createEl("h4", {
-    cls: "attest-research-plan-stage__title",
-    text: t("chat.deepResearch.stage.final"),
-  });
-  const row = section.createDiv({ cls: "attest-research-plan__final-row" });
-  setIcon(row.createSpan({ attr: { "aria-hidden": "true" } }), "file-text");
-  const text = row.createDiv();
-  text.createDiv({
-    cls: "attest-research-plan-branch__title",
-    text: t("chat.deepResearch.stage.report"),
-  });
-  text.createDiv({
-    cls: "attest-research-plan-branch__source-label",
-    text: t("chat.deepResearch.stage.reportReceives"),
-  });
 }

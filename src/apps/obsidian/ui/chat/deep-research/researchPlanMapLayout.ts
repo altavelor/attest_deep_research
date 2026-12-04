@@ -1,33 +1,40 @@
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
+import type { PlanFinalStage, PlanFlow } from "./researchPlanFlow";
 
 const PADDING = 12;
 const HEADING_HEIGHT = 28;
 const TOP = PADDING + HEADING_HEIGHT;
 const NODE_WIDTH = 220;
 const NODE_HEIGHT = 72;
-const REPORT_WIDTH = 120;
+const FINAL_WIDTH = 120;
 const ROW_GAP = 16;
 const COLUMN_GAP = 64;
 const LANE_CLEARANCE = 8;
 const LANE_GAP = 10;
 const WAIT_MARKER_OFFSET = 4;
 
-interface Box {
+export const FINAL_NODE_IDS = { hypotheses: ":hypotheses", writing: ":writing" } as const;
+
+export interface MapNodeBox {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-interface NodeBox extends Box {
+interface BranchBox extends MapNodeBox {
   branch: ResearchBranch;
   number: number;
 }
 
+interface FinalBox extends MapNodeBox {
+  stage: PlanFinalStage;
+}
+
 interface MapEdge {
   from: string;
-  to: string | null;
-  kind: "handoff" | "wait" | "report";
+  to: string;
+  kind: "handoff" | "wait" | "report" | "final";
   path: string;
   end: Point;
 }
@@ -36,14 +43,15 @@ interface PlanMapLayout {
   width: number;
   height: number;
   columns: readonly { level: number; x: number }[];
-  nodes: readonly NodeBox[];
-  report: Box;
+  nodes: readonly BranchBox[];
+  finals: readonly FinalBox[];
+  gates: readonly { level: number; x: number; top: number; bottom: number }[];
   edges: readonly MapEdge[];
 }
 
 interface Link {
   from: string;
-  to: string | null;
+  to: string;
   kind: MapEdge["kind"];
   fromStage: number;
   toStage: number;
@@ -61,14 +69,30 @@ interface Route {
   lanes: Point[];
 }
 
-/** Lays out branches and the report, routing skipped columns through their free lanes. */
-export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): PlanMapLayout {
+/** Lays out branches, review gates and final stages, routing skipped columns through their free lanes. */
+export function layoutPlanMap(
+  plan: ResearchPlan,
+  direction: "ltr" | "rtl",
+  { hypothesisCycles, checkpoints }: Pick<PlanFlow, "hypothesisCycles" | "checkpoints">,
+): PlanMapLayout {
   const stages = planStages(plan.branches);
   const stageById = new Map(
     stages.flatMap(({ level, nodes }) => nodes.map(({ branchId }) => [branchId, level] as const)),
   );
   const enabled = plan.branches.filter((branch) => branch.enabled);
-  const links = planLinks(plan.branches, enabled, stageById, stages.length);
+  const finalStages: readonly PlanFinalStage[] =
+    hypothesisCycles === null ? ["writing"] : ["hypotheses", "writing"];
+  const firstFinalId = FINAL_NODE_IDS[finalStages[0]!];
+  const links = planLinks(plan.branches, enabled, stageById, stages.length, firstFinalId);
+  if (hypothesisCycles !== null) {
+    links.push({
+      from: FINAL_NODE_IDS.hypotheses,
+      to: FINAL_NODE_IDS.writing,
+      kind: "final",
+      fromStage: stages.length,
+      toStage: stages.length + 1,
+    });
+  }
   const columns = stages.map(({ level, nodes }) => ({
     level,
     nodes,
@@ -76,10 +100,11 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
     nodeHeight: nodes.length * (NODE_HEIGHT + ROW_GAP) - ROW_GAP,
     crossing: links.filter((link) => link.fromStage < level && level < link.toStage),
   }));
-  const reportX = PADDING + stages.length * (NODE_WIDTH + COLUMN_GAP);
-  const width = reportX + REPORT_WIDTH + PADDING;
+  const finalX = PADDING + stages.length * (NODE_WIDTH + COLUMN_GAP);
+  const width =
+    finalX + finalStages.length * FINAL_WIDTH + (finalStages.length - 1) * COLUMN_GAP + PADDING;
   const areaHeight = Math.max(
-    REPORT_WIDTH,
+    FINAL_WIDTH,
     6 * (enabled.length + 1),
     ...columns.map(
       ({ nodeHeight, crossing }) =>
@@ -87,7 +112,13 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
     ),
   );
   const height = TOP + areaHeight + PADDING;
-  const report: Box = { x: reportX, y: TOP, width: REPORT_WIDTH, height: areaHeight };
+  const finals = finalStages.map((stage, index) => ({
+    stage,
+    x: finalX + index * (FINAL_WIDTH + COLUMN_GAP),
+    y: TOP,
+    width: FINAL_WIDTH,
+    height: areaHeight,
+  }));
   const numbers = new Map(plan.branches.map(({ branchId }, index) => [branchId, index + 1]));
   const boxes = columns.flatMap(({ x, nodeHeight, nodes }) =>
     nodes.map((branch, index) => ({
@@ -99,16 +130,19 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
       height: NODE_HEIGHT,
     })),
   );
-  const byId = new Map(boxes.map((box) => [box.branch.branchId, box]));
+  const byId = new Map<string, MapNodeBox>();
+  for (const box of boxes) byId.set(box.branch.branchId, box);
+  for (const box of finals) byId.set(FINAL_NODE_IDS[box.stage], box);
   const routes = links.map((link): Route => {
     const source = byId.get(link.from)!;
-    const target = link.to === null ? report : byId.get(link.to)!;
+    const target = byId.get(link.to)!;
+    const sourceY = source.y + source.height / 2;
     return {
       link,
-      from: { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 },
+      from: { x: source.x + source.width, y: sourceY },
       to: {
         x: target.x,
-        y: link.to === null ? source.y + NODE_HEIGHT / 2 : target.y + NODE_HEIGHT / 2,
+        y: link.kind === "report" ? sourceY : target.y + target.height / 2,
       },
       lanes: [],
     };
@@ -147,13 +181,13 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
     );
   }
   spreadPorts(
-    report,
-    routes.filter(({ link }) => link.to === null),
+    finals[0]!,
+    routes.filter(({ link }) => link.to === firstFinalId),
     "to",
   );
 
   const xFor = (x: number): number => (direction === "rtl" ? width - x : x);
-  const boxX = ({ x, width }: Box): number => Math.min(xFor(x), xFor(x + width));
+  const boxX = ({ x, width }: MapNodeBox): number => Math.min(xFor(x), xFor(x + width));
   return {
     width,
     height,
@@ -162,7 +196,12 @@ export function layoutPlanMap(plan: ResearchPlan, direction: "ltr" | "rtl"): Pla
       x: Math.min(xFor(x), xFor(x + NODE_WIDTH)),
     })),
     nodes: boxes.map((box) => ({ ...box, x: boxX(box) })),
-    report: { ...report, x: boxX(report) },
+    finals: finals.map((box) => ({ ...box, x: boxX(box) })),
+    gates: columns.flatMap(({ level, x }) =>
+      checkpoints.includes(level)
+        ? [{ level, x: xFor(x + NODE_WIDTH + COLUMN_GAP / 2), top: TOP, bottom: TOP + areaHeight }]
+        : [],
+    ),
     edges: routes.map(({ link: { from, to, kind }, ...route }) => {
       const endpoint = { ...route.to };
       if (kind === "wait") endpoint.x -= WAIT_MARKER_OFFSET;
@@ -193,6 +232,7 @@ function planLinks(
   enabled: readonly ResearchBranch[],
   stageById: ReadonlyMap<string, number>,
   finalStage: number,
+  firstFinalId: string,
 ): Link[] {
   const links = branches.flatMap((branch) =>
     [...new Set(branch.dependsOn)].map((from): Link => ({
@@ -206,7 +246,7 @@ function planLinks(
   for (const { branchId } of enabled) {
     links.push({
       from: branchId,
-      to: null,
+      to: firstFinalId,
       kind: "report",
       fromStage: stageById.get(branchId)!,
       toStage: finalStage,
@@ -228,7 +268,7 @@ function freeLanes(areaHeight: number, nodeHeight: number): number[] {
   return slots;
 }
 
-function spreadPorts(box: Box, routes: Route[], end: "from" | "to"): void {
+function spreadPorts(box: MapNodeBox, routes: Route[], end: "from" | "to"): void {
   const neighbor = (route: Route): Point =>
     end === "from" ? (route.lanes[0] ?? route.to) : (route.lanes.at(-1) ?? route.from);
   routes.sort((left, right) => neighbor(left).y - neighbor(right).y);

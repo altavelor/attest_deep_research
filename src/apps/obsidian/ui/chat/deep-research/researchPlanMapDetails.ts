@@ -1,6 +1,12 @@
 import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { sendsIndexResultsToWeb, type ResearchPlan } from "@core/research/deepResearch";
+import {
+  checkpointLimits,
+  renderReportSections,
+  reportReceives,
+  type PlanFlow,
+} from "./researchPlanFlow";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { renderPlanBranchTags } from "./researchPlanStagesView";
 import {
@@ -16,21 +22,27 @@ interface DetailsActions {
   openInList(branchId: string): void;
 }
 
-/** Updates the details panel for the selected branch or report. */
+/** Updates the details panel for the selected branch, checkpoint or final stage. */
 export function showPlanMapDetails(
   panel: HTMLElement,
   plan: ResearchPlan,
   branches: PlanBranches,
+  flow: PlanFlow,
   state: PlanViewState,
   t: Translate,
   actions: DetailsActions,
 ): void {
   const chosen = state.selected === null ? undefined : branches.get(state.selected);
+  const { marker } = state;
   panel.empty();
-  panel.hidden = !chosen && !state.reportSelected;
-  if (panel.hidden) return;
+  panel.hidden = !chosen && marker === null;
+  if (!chosen && marker === null) return;
 
-  const title = chosen?.branch.title ?? t("chat.deepResearch.stage.report");
+  const title =
+    chosen?.branch.title ??
+    (typeof marker === "number"
+      ? t("chat.deepResearch.checkpoint.label", { number: marker + 1 })
+      : t(`chat.deepResearch.final.${marker!}`));
   panel.setAttribute("aria-label", title);
   const header = panel.createDiv({ cls: "attest-research-plan-map__details-heading" });
   if (chosen) {
@@ -53,13 +65,20 @@ export function showPlanMapDetails(
       attr: { type: "button" },
     });
     open.addEventListener("click", () => actions.openInList(chosen.branch.branchId));
-  } else {
-    const enabled = [...branches.values()].filter(({ branch }) => branch.enabled);
+  } else if (typeof marker === "number") {
+    panel.createDiv({ text: t("chat.deepResearch.checkpoint.explain") });
+    panel.createDiv({ text: checkpointLimits(flow, t) });
+  } else if (marker === "hypotheses") {
+    panel.createDiv({ text: t("chat.deepResearch.final.hypothesesWhat") });
     panel.createDiv({
-      text: t("chat.deepResearch.schema.reportFrom", { numbers: planBranchNumbers(enabled) }),
+      text: t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! }),
     });
-    panel.createDiv({ text: t("chat.deepResearch.schema.reportStart") });
-    panel.createDiv({ text: t("chat.deepResearch.schema.reportGives") });
+    panel.createDiv({ text: t("chat.deepResearch.final.hypothesesMay") });
+  } else {
+    panel.createDiv({ text: reportReceives(flow, t) });
+    if (plan.reportOutline.length) {
+      renderReportSections(panel.createDiv(), plan.reportOutline, t);
+    }
   }
 }
 

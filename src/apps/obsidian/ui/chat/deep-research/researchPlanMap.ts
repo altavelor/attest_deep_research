@@ -1,9 +1,10 @@
 import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { sendsIndexResultsToWeb, type ResearchPlan } from "@core/research/deepResearch";
+import { PLAN_FINAL_ICONS, type PlanFlow } from "./researchPlanFlow";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { showPlanMapDetails } from "./researchPlanMapDetails";
-import { layoutPlanMap } from "./researchPlanMapLayout";
+import { FINAL_NODE_IDS, layoutPlanMap, type MapNodeBox } from "./researchPlanMapLayout";
 import { numberedPlanBranches, planBranchNumbers } from "./researchPlanRelationships";
 import type { PlanViewState } from "./researchPlanViewState";
 
@@ -11,7 +12,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let nextMapId = 0;
 
 interface MapActions {
-  select(branchId: string | null): void;
+  selectBranch(branchId: string): void;
+  selectMarker(marker: NonNullable<PlanViewState["marker"]>): void;
   clear(): void;
   openInList(branchId: string): void;
 }
@@ -20,6 +22,7 @@ interface MapActions {
 export function renderPlanMap(
   parent: HTMLElement,
   plan: ResearchPlan,
+  flow: PlanFlow,
   state: PlanViewState,
   t: Translate,
   actions: MapActions,
@@ -28,7 +31,7 @@ export function renderPlanMap(
   const id = `attest-plan-map-details-${++nextMapId}`;
   const direction =
     parent.ownerDocument.defaultView?.getComputedStyle(parent).direction === "rtl" ? "rtl" : "ltr";
-  const layout = layoutPlanMap(plan, direction);
+  const layout = layoutPlanMap(plan, direction, flow);
   if (layout.edges.some((edge) => edge.kind === "wait")) {
     renderWaitLegend(section, direction, t("chat.deepResearch.stage.legendWait"));
   }
@@ -40,40 +43,63 @@ export function renderPlanMap(
     "--attest-plan-map-height": `${layout.height}px`,
   });
   const refreshEdges = renderEdges(canvas, layout, direction);
+  const controls = new Map<string | number, HTMLButtonElement>();
   for (const { level, x } of layout.columns) {
     renderHeading(canvas, x, t("chat.deepResearch.stage.title", { number: level + 1 }));
+    for (const box of layout.nodes.filter((node) => node.x === x)) {
+      const { branch, number } = box;
+      const button = renderNode(canvas, box, id, () => actions.selectBranch(branch.branchId));
+      const disabled = branch.enabled ? "" : ` · ${t("chat.deepResearch.stage.disabled")}`;
+      button.toggleClass("attest-research-plan-map__node--disabled", !branch.enabled);
+      button.setAttribute("aria-label", `${number} ${branch.title}${disabled}`);
+      button.title = branch.title;
+      button.createSpan({ cls: "attest-research-plan-branch__number", text: String(number) });
+      button.createSpan({
+        cls: "attest-research-plan-map__node-title",
+        text: branch.title,
+        attr: { dir: "auto" },
+      });
+      controls.set(branch.branchId, button);
+    }
+    const gate = layout.gates.find((gate) => gate.level === level);
+    if (gate) {
+      const label = t("chat.deepResearch.checkpoint.label", { number: level + 1 });
+      const diamond = canvas.createEl("button", {
+        cls: "attest-research-plan-map__checkpoint",
+        attr: { type: "button", "aria-label": label, "aria-controls": id, title: label },
+      });
+      diamond.setCssProps({ "--attest-plan-map-node-x": `${gate.x}px` });
+      setIcon(diamond.createSpan({ attr: { "aria-hidden": "true" } }), "diamond");
+      diamond.addEventListener("click", () => actions.selectMarker(level));
+      controls.set(level, diamond);
+    }
   }
-  renderHeading(canvas, layout.report.x, t("chat.deepResearch.schema.final"));
-  const nodes = new Map<string | null, HTMLButtonElement>();
-  for (const box of layout.nodes) {
-    const { branch, number } = box;
-    const button = renderNode(canvas, box, id, () => actions.select(branch.branchId));
-    const disabled = branch.enabled ? "" : ` · ${t("chat.deepResearch.stage.disabled")}`;
-    button.toggleClass("attest-research-plan-map__node--disabled", !branch.enabled);
-    button.setAttribute("aria-label", `${number} ${branch.title}${disabled}`);
-    button.title = branch.title;
-    button.createSpan({ cls: "attest-research-plan-branch__number", text: String(number) });
-    button.createSpan({
-      cls: "attest-research-plan-map__node-title",
-      text: branch.title,
-      attr: { dir: "auto" },
-    });
-    nodes.set(branch.branchId, button);
+  renderHeading(canvas, layout.finals[0]!.x, t("chat.deepResearch.schema.final"));
+  for (const box of layout.finals) {
+    const { stage } = box;
+    const button = renderNode(canvas, box, id, () => actions.selectMarker(stage));
+    button.addClass("attest-research-plan-map__node--final");
+    const title = t(`chat.deepResearch.final.${stage}`);
+    button.setAttribute("aria-label", title);
+    setIcon(button.createSpan({ attr: { "aria-hidden": "true" } }), PLAN_FINAL_ICONS[stage]);
+    button.createSpan({ text: title });
+    const subtitle =
+      stage === "hypotheses"
+        ? t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! })
+        : plan.reportOutline.length
+          ? t("chat.deepResearch.final.sectionCount", { count: plan.reportOutline.length })
+          : "";
+    if (subtitle) {
+      const subtitleId = `${id}-${stage}-subtitle`;
+      button.setAttribute("aria-describedby", subtitleId);
+      button.createSpan({
+        cls: "attest-research-plan-map__final-subtitle",
+        text: subtitle,
+        attr: { id: subtitleId },
+      });
+    }
+    controls.set(FINAL_NODE_IDS[stage], button);
   }
-
-  const report = renderNode(canvas, layout.report, id, () => actions.select(null));
-  report.addClass("attest-research-plan-map__node--report");
-  const reportTitle = t("chat.deepResearch.stage.report");
-  report.setAttribute("aria-label", reportTitle);
-  report.setAttribute("aria-describedby", `${id}-report-subtitle`);
-  setIcon(report.createSpan({ attr: { "aria-hidden": "true" } }), "file-text");
-  report.createSpan({ text: reportTitle });
-  report.createSpan({
-    cls: "attest-research-plan-map__report-subtitle",
-    text: t("chat.deepResearch.schema.reportSubtitle"),
-    attr: { id: `${id}-report-subtitle` },
-  });
-  nodes.set(null, report);
 
   const branches = numberedPlanBranches(plan);
   const warned = [...branches.values()].filter(
@@ -92,10 +118,13 @@ export function renderPlanMap(
     cls: "attest-research-plan-map__details",
     attr: { role: "region", id },
   });
+  const selection = () =>
+    state.selected ??
+    (typeof state.marker === "string" ? FINAL_NODE_IDS[state.marker] : state.marker);
   const close = () => {
-    const active = nodes.get(state.selected);
+    const chosen = selection();
     actions.clear();
-    active?.focus();
+    if (chosen !== null) controls.get(chosen)?.focus();
   };
   section.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || details.hidden) return;
@@ -105,13 +134,16 @@ export function renderPlanMap(
   });
 
   const refresh = () => {
-    const selection = state.reportSelected ? null : (state.selected ?? undefined);
-    const related = refreshEdges(selection);
-    for (const [id, button] of nodes) {
-      button.setAttribute("aria-expanded", String(id === selection));
-      button.toggleClass("attest-research-plan-map__node--related", related.has(id));
+    const chosen = selection();
+    const related = refreshEdges(typeof chosen === "string" ? chosen : undefined);
+    for (const [id, button] of controls) {
+      button.setAttribute("aria-expanded", String(id === chosen));
+      button.toggleClass(
+        "attest-research-plan-map__node--related",
+        typeof id === "string" && related.has(id),
+      );
     }
-    showPlanMapDetails(details, plan, branches, state, t, {
+    showPlanMapDetails(details, plan, branches, flow, state, t, {
       close,
       openInList: actions.openInList,
     });
@@ -152,11 +184,9 @@ function renderHeading(canvas: HTMLElement, x: number, label: string): void {
     .setCssProps({ "--attest-plan-map-node-x": `${x}px` });
 }
 
-type Box = ReturnType<typeof layoutPlanMap>["report"];
-
 function renderNode(
   canvas: HTMLElement,
-  { x, y, width, height }: Box,
+  { x, y, width, height }: MapNodeBox,
   controls: string,
   onSelect: () => void,
 ): HTMLButtonElement {
@@ -176,9 +206,9 @@ function renderNode(
 
 function renderEdges(
   canvas: HTMLElement,
-  { width, height, edges }: ReturnType<typeof layoutPlanMap>,
+  { width, height, edges, gates }: ReturnType<typeof layoutPlanMap>,
   direction: "ltr" | "rtl",
-): (selection: string | null | undefined) => ReadonlySet<string | null> {
+): (selection: string | undefined) => ReadonlySet<string> {
   const doc = canvas.ownerDocument;
   const svg = doc.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "attest-research-plan-map__drawing");
@@ -186,6 +216,12 @@ function renderEdges(
   svg.setAttribute("height", String(height));
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("aria-hidden", "true");
+  for (const { x, top, bottom } of gates) {
+    const gate = doc.createElementNS(SVG_NS, "path");
+    gate.setAttribute("class", "attest-research-plan-map__gate");
+    gate.setAttribute("d", `M ${x} ${top} V ${bottom}`);
+    svg.appendChild(gate);
+  }
   const normal = doc.createElementNS(SVG_NS, "g");
   const active = doc.createElementNS(SVG_NS, "g");
   svg.append(normal, active);
@@ -216,7 +252,7 @@ function renderEdges(
     return { from, to, element };
   });
   return (selection) => {
-    const related = new Set<string | null>();
+    const related = new Set<string>();
     for (const { from, to, element } of paths) {
       const selected = selection === from || selection === to;
       if (selected) related.add(selection === from ? to : from);

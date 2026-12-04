@@ -1,5 +1,9 @@
 import type { MessageKey } from "@adapters/i18n";
-import type { ResearchState, ResearchTurnInput } from "@core/research/deepResearch";
+import type {
+  ResearchPlanMode,
+  ResearchState,
+  ResearchTurnInput,
+} from "@core/research/deepResearch";
 import { cancelAction, sendCardAction, turnKey, type CardAction } from "./researchCardActions";
 import type { ResearchCardContext, SentPlanDecision } from "./researchCardContext";
 import { observePlanResize } from "./researchPlanObservers";
@@ -12,6 +16,7 @@ export function renderPlanDecisionPanel(
   planRevision: number,
   context: ResearchCardContext,
   onEdit: () => void,
+  onModeChange: (mode: ResearchPlanMode) => void,
 ): void {
   const { t } = context;
   const pending = state.pending;
@@ -19,7 +24,7 @@ export function renderPlanDecisionPanel(
 
   const panel = parentEl.createDiv({ cls: "attest-research-decision" });
   const row = panel.createDiv({ cls: "attest-research-decision__row" });
-  renderPlanModeSelector(panel, state, context, true);
+  renderPlanModeSelector(panel, state, context, true, onModeChange);
   let cancelButton: HTMLButtonElement | null = null;
   let narrow = false;
 

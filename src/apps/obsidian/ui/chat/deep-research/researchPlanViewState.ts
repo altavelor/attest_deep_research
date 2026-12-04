@@ -1,10 +1,13 @@
+import type { PlanFinalStage } from "./researchPlanFlow";
+
 export interface PlanViewState {
   revision: number;
   selected: string | null;
   briefOpen: boolean;
   omissionsOpen: boolean;
   tab: "list" | "schema";
-  reportSelected: boolean;
+  marker: PlanFinalStage | number | null;
+  sectionsOpen: boolean;
 }
 
 /** Keeps the card preferences and clears branch controls when the plan revision changes. */
@@ -18,7 +21,8 @@ export function planViewState(
     if (stored.revision !== revision) {
       stored.revision = revision;
       stored.selected = null;
-      stored.reportSelected = false;
+      stored.marker = null;
+      stored.sectionsOpen = false;
     }
     return stored;
   }
@@ -28,7 +32,8 @@ export function planViewState(
     briefOpen: false,
     omissionsOpen: false,
     tab: "list",
-    reportSelected: false,
+    marker: null,
+    sectionsOpen: false,
   };
   views?.set(researchId, state);
   return state;
