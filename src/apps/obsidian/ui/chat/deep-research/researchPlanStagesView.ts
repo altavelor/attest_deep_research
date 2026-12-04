@@ -1,0 +1,186 @@
+import type { Translate } from "@adapters/i18n";
+import {
+  sendsIndexResultsToWeb,
+  type PlanStage,
+  type ResearchBranch,
+  type ResearchPlan,
+} from "@core/research/deepResearch";
+import type { PlanFlow } from "./researchPlanFlow";
+import { renderCheckpointRow, renderFinalRows } from "./researchPlanFlowRows";
+import {
+  createPlanBranchRow,
+  createPlanStageList,
+  renderPlanBranchTask,
+  renderPlanBranchChevron,
+} from "./researchPlanListElements";
+import { renderHandoffWarning } from "./researchPlanHandoffWarning";
+import {
+  numberedPlanBranches,
+  planBranchLinks,
+  planBranchNumbers,
+  type NumberedBranch,
+  type PlanBranches,
+} from "./researchPlanRelationships";
+import type { PlanViewState } from "./researchPlanViewState";
+
+let nextListId = 0;
+
+interface BranchRow {
+  branch: ResearchBranch;
+  item: HTMLLIElement;
+  button: HTMLButtonElement;
+  task: HTMLElement;
+}
+
+interface StageContext {
+  plan: ResearchPlan;
+  branches: PlanBranches;
+  listId: string;
+  t: Translate;
+  onSelect(branchId: string): void;
+}
+
+/** Renders the compact plan list and keeps the open row in sync with the shared selection. */
+export function renderPlanStages(
+  view: HTMLElement,
+  plan: ResearchPlan,
+  stages: readonly PlanStage<ResearchBranch>[],
+  flow: PlanFlow,
+  state: PlanViewState,
+  t: Translate,
+  onSelect: StageContext["onSelect"],
+) {
+  const listId = `attest-plan-list-${++nextListId}`;
+  const root = view.createDiv({ cls: "attest-research-plan__stages" });
+  const context = { plan, branches: numberedPlanBranches(plan), listId, t, onSelect };
+  const lastStage = stages.at(-1)?.level;
+  const rows = stages.flatMap((stage) => {
+    const rows = renderStage(root, stage, context);
+    renderCheckpointRow(root, stage.level, lastStage, flow, t);
+    return rows;
+  });
+  renderFinalRows(root, plan.reportOutline, flow, state, listId, t);
+  const sourceDescription = root.createSpan({
+    attr: { hidden: true, id: `${listId}-source` },
+    text: t("chat.deepResearch.stage.selectedSource"),
+  });
+  const dependentDescription = root.createSpan({
+    attr: { hidden: true, id: `${listId}-dependent` },
+    text: t("chat.deepResearch.stage.selectedDependent"),
+  });
+  const refresh = (): void => {
+    const selection = state.selected;
+    const sources =
+      selection === null ? [] : (context.branches.get(selection)?.branch.dependsOn ?? []);
+    for (const { branch, item, button, task } of rows) {
+      const selected = selection === branch.branchId;
+      const source = sources.includes(branch.branchId);
+      const dependent = selection !== null && branch.dependsOn.includes(selection);
+      item.toggleClass("attest-research-plan-branch--selected", selected);
+      item.toggleClass("attest-research-plan-branch--source", source);
+      item.toggleClass("attest-research-plan-branch--dependent", dependent);
+      button.setAttribute("aria-expanded", String(selected));
+      task.hidden = !selected;
+      if (source || dependent) {
+        button.setAttribute(
+          "aria-describedby",
+          (source ? sourceDescription : dependentDescription).id,
+        );
+      } else {
+        button.removeAttribute("aria-describedby");
+      }
+    }
+  };
+  refresh();
+  return {
+    refresh,
+    focusBranch(id: string) {
+      rows.find(({ branch }) => branch.branchId === id)?.button.focus();
+    },
+  };
+}
+
+function renderStage(
+  root: HTMLElement,
+  stage: PlanStage<ResearchBranch>,
+  context: StageContext,
+): BranchRow[] {
+  const list = createPlanStageList(root, stage, context.branches, context.t);
+  return stage.nodes.map((branch) => renderBranch(list, branch, context));
+}
+
+function renderBranch(
+  list: HTMLElement,
+  branch: ResearchBranch,
+  { plan, branches, listId, t, onSelect }: StageContext,
+): BranchRow {
+  const { branchId } = branch;
+  const number = branches.get(branchId)!.number;
+  const taskId = `${listId}-task-${number}`;
+  const { item, button, summary } = createPlanBranchRow(list, branch, number, taskId, t, onSelect);
+  if (branch.expectedOutput.trim()) {
+    summary.createSpan({
+      cls: "attest-research-plan-branch__output",
+      text: t("chat.deepResearch.stage.gives", { output: branch.expectedOutput }),
+    });
+  }
+  const links = planBranchLinks(branch, branches);
+  if (branch.enabled) renderBadges(button, links, t);
+  renderPlanBranchChevron(button);
+
+  renderSourceChips(item, links.receives, "handoff", t("chat.deepResearch.stage.receives"));
+  renderSourceChips(item, links.waitsFor, "wait", t("chat.deepResearch.stage.waits"));
+  if (sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(item, t);
+  const task = item.createDiv({ cls: "attest-research-plan-branch__task", attr: { id: taskId } });
+  renderPlanBranchTask(task, branch.task, t);
+  return { branch, item, button, task };
+}
+
+function renderBadges(
+  button: HTMLElement,
+  { passesTo, waitedBy }: ReturnType<typeof planBranchLinks<ResearchBranch>>,
+  t: Translate,
+): void {
+  const badges = button.createSpan({ cls: "attest-research-plan-branch__badges" });
+  if (passesTo.length) {
+    badges.createSpan({
+      cls: "attest-research-plan-branch__badge attest-research-plan-chip attest-research-plan-chip--handoff",
+      text: t("chat.deepResearch.stage.resultTo", { numbers: planBranchNumbers(passesTo) }),
+    });
+  }
+  if (waitedBy.length) {
+    badges.createSpan({
+      cls: "attest-research-plan-branch__badge attest-research-plan-chip attest-research-plan-chip--wait",
+      text: t("chat.deepResearch.stage.waitedBy", { numbers: planBranchNumbers(waitedBy) }),
+    });
+  }
+  if (passesTo.length === 0 && waitedBy.length === 0) {
+    badges.createSpan({
+      cls: "attest-research-plan-branch__badge",
+      text: t("chat.deepResearch.stage.onlyReport"),
+    });
+  }
+}
+
+function renderSourceChips(
+  item: HTMLElement,
+  sources: readonly NumberedBranch[],
+  kind: "handoff" | "wait",
+  label: string,
+): void {
+  if (sources.length === 0) return;
+  const row = item.createDiv({ cls: "attest-research-plan-branch__sources" });
+  row.createSpan({ text: label, cls: "attest-research-plan-branch__source-label" });
+  for (const { branch, number } of sources) {
+    const chip = row.createSpan({
+      cls: `attest-research-plan-chip attest-research-plan-chip--${kind}`,
+      attr: { title: branch.title },
+    });
+    chip.createSpan({ cls: "attest-research-plan-chip__number", text: String(number) });
+    chip.createSpan({
+      cls: "attest-research-plan-chip__title",
+      text: branch.title,
+      attr: { dir: "auto" },
+    });
+  }
+}

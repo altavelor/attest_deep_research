@@ -284,7 +284,11 @@ export class ResearchService implements ConversationEngine {
   private async *route(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     const question = request.question.trim();
     const searchMode = resolveSearchMode(request);
-    const mode = request.forceSubAgent === true ? "thinking" : (request.mode ?? "instant");
+    const mode = request.research
+      ? "deep-research"
+      : request.forceSubAgent === true
+        ? "thinking"
+        : (request.mode ?? "instant");
     const modeParameters = researchModeRetrievalParameters(mode);
     const policy = resolveResearchExecutionPolicy({
       mode,

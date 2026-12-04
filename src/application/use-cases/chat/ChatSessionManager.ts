@@ -1,9 +1,10 @@
 import type { ChatRepository } from "@application/ports/chat";
-import type {
-  SaveChatInput,
-  SavedChat,
-  SavedChatSettings,
-  SavedChatSummary,
+import {
+  researchSectionView,
+  type SaveChatInput,
+  type SavedChat,
+  type SavedChatSettings,
+  type SavedChatSummary,
 } from "@core/chat/savedChat";
 import {
   chatHistoryActivity,
@@ -23,6 +24,7 @@ import {
 } from "@core/conversation";
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
+import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
@@ -31,7 +33,7 @@ import { normalizeStaleChats } from "./staleChatRecovery";
 import { terminalBudget } from "./terminalSave";
 import {
   createIdleSessionState,
-  resolveRunMode,
+  resolveRunInput,
   sessionStateFromSavedChat,
 } from "./chatSessionSnapshots";
 import type {
@@ -341,6 +343,11 @@ export class ChatSessionManager {
     }
   }
 
+  /** Reports an in-flight run start before the session status reflects it. */
+  isRunStarting(sessionId: string): boolean {
+    return this.starting.has(sessionId);
+  }
+
   /**
    * Persists the run-start snapshot, then either queues the session or starts
    * consuming its stream. The model is never contacted before the repository
@@ -373,6 +380,16 @@ export class ChatSessionManager {
       return { started: false };
     }
 
+    try {
+      checkPlanReplacementAdmission(
+        request.research,
+        request.question,
+        researchSectionView(state.deepResearch),
+      );
+    } catch (error) {
+      return { started: false, error };
+    }
+
     this.starting.add(sessionId);
     const runId = this.options.environment.createRunId();
     const startedAt = this.options.environment.now().toISOString();
@@ -389,7 +406,7 @@ export class ChatSessionManager {
       : state.messages;
     const messages = startAssistantProgress(
       withQuestion,
-      resolveRunMode(request.question, state.chatSettings),
+      resolveRunInput(request, state.chatSettings.researchMode).mode,
       answerMessageId(runId),
     );
 

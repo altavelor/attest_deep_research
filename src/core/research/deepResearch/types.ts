@@ -328,6 +328,30 @@ export interface ResearchReport {
 
 export type ResearchReportSummary = Omit<ResearchReport, "markdown">;
 
+export interface SnapshotBranch {
+  branchId: string;
+  title: string;
+  task: string;
+  expectedOutput: string;
+  priority: ResearchBranch["priority"];
+  enabled: boolean;
+  origin?: "review";
+  dependsOn: readonly string[];
+  handoffFrom: readonly string[];
+  state: BranchExecutionState;
+  partial: boolean;
+  reason: string | null;
+  sources: number;
+}
+
+export interface ResearchPlanSnapshot {
+  revision: number;
+  preset: ResearchPreset;
+  reportOutline: readonly string[];
+  branches: readonly SnapshotBranch[];
+  hypotheses: { cycles: number; total: number; supported: number; disconfirmed: number } | null;
+}
+
 export interface ResearchHistoryEntry {
   researchId: string;
   question: string;
@@ -336,6 +360,7 @@ export interface ResearchHistoryEntry {
   createdAt: string;
   updatedAt: string;
   report: ResearchReportSummary | null;
+  plan?: ResearchPlanSnapshot;
 }
 
 export interface DeepResearchSection {
@@ -379,12 +404,15 @@ export interface PlanEdit {
   knownOmissions?: readonly string[];
 }
 
-export type StalePlanDecisionPayload = { action: "continue" | "replan" | "cancel" };
+export type StalePlanDecisionPayload =
+  | { action: "continue" }
+  | { action: "cancel" }
+  | { action: "replan"; preset?: ResearchPreset; instruction?: string | null };
 
 export type PlanDecisionPayload =
   | { action: "approve" }
   | { action: "edit"; edit: PlanEdit }
-  | { action: "regenerate"; instruction: string | null };
+  | { action: "regenerate"; instruction: string | null; preset?: ResearchPreset };
 
 export type ResearchRuleResult<T> = { ok: true; value: T } | { ok: false; message: string };
 

@@ -1,5 +1,10 @@
 import type { MessageKey } from "@adapters/i18n";
-import { RESEARCH_PLAN_MODES, type ResearchState } from "@core/research/deepResearch";
+import {
+  RESEARCH_PLAN_MODES,
+  canReviewPlanDuringGathering,
+  type ResearchPlanMode,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { createMenuDropdown } from "../chatDropdown";
 import type { ResearchCardContext } from "./researchCardContext";
 
@@ -11,11 +16,29 @@ export function renderPlanModeSelector(
   parentEl: HTMLElement,
   state: ResearchState,
   context: ResearchCardContext,
+  withDescriptions = false,
+  onModeChange?: (mode: ResearchPlanMode) => void,
 ): void {
   const { t } = context;
   const label = t("chat.deepResearch.mode.label");
   const rowEl = parentEl.createDiv({ cls: "attest-research-mode" });
   rowEl.createSpan({ cls: "attest-research-mode__label", text: label });
+  const mode = context.planMode(state.researchId);
+  const proposeDescription = withDescriptions
+    ? t("chat.deepResearch.mode.description.propose")
+    : undefined;
+  let description: HTMLSpanElement | undefined;
+  const updateDescription = (selection: ResearchPlanMode): void => {
+    if (selection === "propose" && proposeDescription) {
+      description ??= rowEl.createSpan({
+        cls: "attest-research-mode__description",
+        text: proposeDescription,
+      });
+      return;
+    }
+    description?.remove();
+    description = undefined;
+  };
   const dropdown = createMenuDropdown(rowEl, {
     cls: "attest-research-mode__dropdown",
     menuCls: "attest-chat__research-menu",
@@ -24,13 +47,21 @@ export function renderPlanModeSelector(
     items: RESEARCH_PLAN_MODES.map((mode) => ({
       id: mode,
       name: t(`chat.deepResearch.mode.value.${mode}`),
+      description: mode === "propose" ? proposeDescription : undefined,
     })),
-    initialId: context.planMode(state.researchId),
+    initialId: mode,
     onSelect: (id) => {
       const mode = RESEARCH_PLAN_MODES.find((entry) => entry === id);
-      if (mode) context.onPlanMode(state.researchId, mode);
+      if (!mode) return;
+      updateDescription(mode);
+      context.onPlanMode(state.researchId, mode);
+      if (onModeChange) {
+        onModeChange(mode);
+        dropdown.el.focus({ preventScroll: true });
+      }
     },
   });
+  updateDescription(mode);
   const hint = disabledHint(state);
   if (!hint) return;
   dropdown.setDisabled(true);
@@ -41,6 +72,6 @@ export function renderPlanModeSelector(
 function disabledHint(state: ResearchState): MessageKey | null {
   if (state.phase === "awaiting-approval") return null;
   if (!state.review) return "chat.deepResearch.mode.hint.newResearches";
-  if (state.phase === "gathering" && !state.discovery) return null;
+  if (canReviewPlanDuringGathering(state)) return null;
   return "chat.deepResearch.mode.hint.noReviewPoints";
 }

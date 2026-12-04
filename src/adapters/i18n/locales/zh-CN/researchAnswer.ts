@@ -29,7 +29,7 @@ export const researchAnswer = researchAnswerMessages({
   shortenedStoredFindings: "以下分支的发现在保存时已被缩短：{branches}。",
   turnCancelled: "研究已取消。",
   turnPlanUpdated: "计划已更新到修订 {revision}。",
-  turnPlanRegenerated: "计划已重新生成（第 {used} 次，共 {max} 次）。",
+  turnPlanRegenerated: "计划已重新生成（修订 {revision}）。",
   turnPlanStale: "已批准的计划已过时；请继续、重新规划或取消研究。",
   turnObservationStale: "观察已记录。已批准的计划已过时；请继续、重新规划或取消研究。",
   turnNewPlan: "新计划已可供审阅。",

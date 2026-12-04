@@ -3,12 +3,20 @@ import { MAX_RESEARCH_SECTION_BYTES } from "./limits";
 import type { DeepResearchSection } from "./types";
 
 /**
- * Fits a research section into the size cap by dropping its oldest history entries and then, when it
- * is still over without any, by shortening the findings of the active research. Returns null when
+ * Fits a research section into the size cap by dropping its oldest plan snapshots, then its oldest
+ * history entries, and then shortening the findings of the active research. Returns null when
  * that is not enough.
  */
 export function fitResearchSection(section: DeepResearchSection): DeepResearchSection | null {
-  let history = section.history;
+  const withoutSnapshots = [...section.history];
+  for (let index = withoutSnapshots.length - 1; index >= 0; index--) {
+    const { plan, ...entry } = withoutSnapshots[index]!;
+    if (!plan) continue;
+    const candidate = { ...section, history: withoutSnapshots };
+    if (sectionBytes(candidate) <= MAX_RESEARCH_SECTION_BYTES) return candidate;
+    withoutSnapshots[index] = entry;
+  }
+  let history = withoutSnapshots;
   for (;;) {
     const candidate = { ...section, history };
     const excess = sectionBytes(candidate) - MAX_RESEARCH_SECTION_BYTES;

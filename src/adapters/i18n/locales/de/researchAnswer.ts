@@ -31,7 +31,7 @@ export const researchAnswer = researchAnswerMessages({
     "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",
   turnPlanUpdated: "Plan auf Revision {revision} aktualisiert.",
-  turnPlanRegenerated: "Plan neu erstellt (Generierung {used} von {max}).",
+  turnPlanRegenerated: "Plan neu erstellt (Revision {revision}).",
   turnPlanStale:
     "Der genehmigte Plan ist veraltet; fortfahren, neu planen oder die Recherche abbrechen.",
   turnObservationStale:

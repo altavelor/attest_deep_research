@@ -1,6 +1,6 @@
 import { ResearchAnswer } from "@core/answer";
 import { ResearchMode, ResearchSearchMode } from "@core/research";
-import { SavedChatSettings } from "@core/chat/savedChat";
+import { readResearchDepthSettings, type SavedChatSettings } from "@core/chat/savedChat";
 import { parsePositiveInteger } from "@shared";
 import { ChatModelSelectOption, IndexProfileSelectOption } from "./ChatComposer";
 
@@ -141,6 +141,7 @@ export function resolveChatSettings(
     searchMode: settings.searchMode,
     contextMode: settings.contextMode ?? defaults.contextMode,
     researchMode: availableResearchMode(settings.researchMode),
+    ...readResearchDepthSettings(settings.researchDepth, settings.researchDepthBinding),
     ...(settings.researchPlanMode ? { researchPlanMode: settings.researchPlanMode } : {}),
   };
 }

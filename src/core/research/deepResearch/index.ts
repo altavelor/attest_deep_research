@@ -1,6 +1,6 @@
 export * from "./types";
 export * from "./limits";
-export { budgetLimits } from "./budgetLimits";
+export { budgetLimits, presetFitsBudget } from "./budgetLimits";
 export {
   reportFacts,
   type ReportFacts,
@@ -26,7 +26,6 @@ export {
 } from "./planValidation";
 export {
   applyDecision,
-  canRegenerate,
   decisionMismatch,
   endResearch,
   parsePlanDecisionPayload,
@@ -36,8 +35,24 @@ export {
   type ResearchRuleCode,
   type ResearchTransition,
 } from "./planRules";
-export { addedBranches, applyPlanEdit, type PlanEditResult } from "./planEdit";
+export {
+  addedBranches,
+  applyPlanEdit,
+  withoutInactiveDependencies,
+  type PlanEditResult,
+} from "./planEdit";
 export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
+export { MAX_REVISION_PLAN_CHARS, planRevisionRequest } from "./planRevision";
+export {
+  branchLevels,
+  moveWithinStage,
+  orderByStage,
+  planStages,
+  sourceBlocker,
+  stageLevels,
+  type PlanStage,
+  type StageNode,
+} from "./planStages";
 export { nextResearchSection, validateResearchSection } from "./sectionValidation";
 export { fitResearchSection } from "./sectionSize";
 export { boundedReason, deepResearchRejected, type DeepResearchRejectionReason } from "./rejection";
@@ -53,10 +68,12 @@ export {
   addedStepRoom,
   admittedLevel,
   applyPlanProposal,
-  branchLevels,
+  canReviewPlanDuringGathering,
   initialPlanReview,
   parsePlanProposal,
   parsePlanReviewChoice,
+  planReviewsLeft,
+  possibleCheckpoints,
   reviewDue,
 } from "./planReview";
 export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";
@@ -150,7 +167,7 @@ export {
   containedQuote,
   objectiveCoverage,
 } from "./verification";
-export { readReportStats, sourcesFound } from "./reportStats";
+export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
@@ -158,6 +175,7 @@ export {
   acceptHypothesisDraft,
   boundNotes,
   currentHypotheses,
+  reportedHypotheses,
   cycleDecisionReason,
   nextCycleDecision,
   reduceHypothesis,
@@ -245,6 +263,7 @@ export {
 export {
   currentStageNumber,
   researchStages,
+  testsHypotheses,
   type ResearchStageRow,
   type ResearchStageStatus,
 } from "./researchStages";

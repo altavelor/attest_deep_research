@@ -1,8 +1,8 @@
 import {
-  MAX_PLAN_GENERATIONS,
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
   PLAN_REVIEW_LIMITS,
+  STORED_GENERATIONS_CAP,
   USER_ADDED_BRANCHES,
   RESEARCH_PRESET_LIMITS,
 } from "./limits";
@@ -40,7 +40,7 @@ export function validatePlan(plan: ResearchPlan): string | null {
   if (!sameLimits(plan.limits, RESEARCH_PRESET_LIMITS[plan.preset])) {
     return "The plan limits differ from its preset.";
   }
-  if (!isRevision(plan.generationsUsed) || plan.generationsUsed > MAX_PLAN_GENERATIONS) {
+  if (!isRevision(plan.generationsUsed) || plan.generationsUsed > STORED_GENERATIONS_CAP) {
     return "The plan used more generations than allowed.";
   }
   if (
@@ -96,7 +96,7 @@ export function validatePlan(plan: ResearchPlan): string | null {
     }
   }
   if (!branches.some((branch) => branch.enabled)) return "Enable at least one branch.";
-  if (hasCycle(branches, byId)) return "Branch dependencies form a cycle.";
+  if (hasDependencyCycle(byId)) return "Branch dependencies form a cycle.";
   return uncoveredObjective(plan);
 }
 
@@ -106,9 +106,9 @@ function sameLimits(left: ResearchLimits, right: ResearchLimits | undefined): bo
   return Object.keys(left).length === keys.length && keys.every((key) => left[key] === right[key]);
 }
 
-function hasCycle(
-  branches: readonly ResearchBranch[],
-  byId: ReadonlyMap<string, ResearchBranch>,
+/** Detects a dependency cycle in a graph indexed by branch identifier. */
+export function hasDependencyCycle(
+  byId: ReadonlyMap<string, Pick<ResearchBranch, "dependsOn">>,
 ): boolean {
   const state = new Map<string, "visiting" | "done">();
   const visit = (id: string): boolean => {
@@ -120,7 +120,7 @@ function hasCycle(
     state.set(id, "done");
     return cyclic;
   };
-  return branches.some((branch) => visit(branch.branchId));
+  return [...byId.keys()].some(visit);
 }
 
 function uncoveredObjective(plan: ResearchPlan): string | null {
