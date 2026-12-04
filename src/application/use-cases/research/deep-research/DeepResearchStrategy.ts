@@ -345,6 +345,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       generationsUsed,
       brief,
       createId: () => this.createId("plan"),
+      now: () => this.deps.now(),
     });
   }
 

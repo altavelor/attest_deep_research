@@ -57,8 +57,10 @@ describe("deep research report writing", () => {
     ).toBe(`> Partial report: required branches are missing (${title}).\n\nBody`);
   });
 
-  it("writes the report from every finding and the contested points of the discovery", async () => {
-    const plan = researchPlan([researchBranch(1)], "balanced");
+  it("writes the report from findings, discovery and known omissions", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced", {
+      knownOmissions: ["Regional tide data.", "The wind test was skipped."],
+    });
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
       workId: "w-1",
@@ -115,7 +117,7 @@ describe("deep research report writing", () => {
         cycles: [],
         notes: [],
         executions: [],
-        omissions: ["The wind test was skipped."],
+        omissions: ["The wind test was skipped.", "Monthly totals were unavailable."],
       },
       stopReason: "Stop.",
       labels: ENGLISH_RESEARCH_LABELS,
@@ -132,7 +134,11 @@ describe("deep research report writing", () => {
       "Verified claims:\n<verified>\n<claim>Wind lifts waves.</claim>\n<quote>Wind builds waves.</quote>\n<user-report>My tide log agrees.</user-report>\n[t2]\n</verified>",
     );
     expect(request).not.toContain("<contested");
-    expect(request).toContain("<omission>The wind test was skipped.</omission>");
+    expect(request.match(/<omission>.*<\/omission>/gu)).toEqual([
+      "<omission>Regional tide data.</omission>",
+      "<omission>The wind test was skipped.</omission>",
+      "<omission>Monthly totals were unavailable.</omission>",
+    ]);
     expect(written.synthesized).toBe(true);
     expect(written.markdown).toContain("wind lifts waves [t2].");
     expect(written.markdown).toContain("Stop reason: Stop.");

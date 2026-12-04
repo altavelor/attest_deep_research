@@ -46,7 +46,7 @@ export function openWorks(state: ResearchState): ResearchWork[] {
               branchId: execution.branchId,
               cycle: 1,
               kind: "gather" as const,
-              task: branchBriefText(branch),
+              task: branchBriefText(branch, state.question),
             },
           ]
         : [];

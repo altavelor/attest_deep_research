@@ -1,5 +1,5 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import type { ResearchChatHistoryMessage } from "@core/research";
+import { currentDateLine, type ResearchChatHistoryMessage } from "@core/research";
 import {
   boundedReason,
   briefText,
@@ -26,6 +26,7 @@ export interface ResearchPlanServiceOptions {
   generationsUsed: number;
   brief?: ResearchBrief | null;
   createId(): string;
+  now(): Date;
 }
 
 /**
@@ -59,7 +60,10 @@ export class ResearchPlanService {
         temperature: options.chatOptions.temperature,
         maxTokens: options.chatOptions.maxTokens,
         messages: [
-          { role: "system", content: planGenerationPrompt(maxBranches) },
+          {
+            role: "system",
+            content: `${planGenerationPrompt(maxBranches)}\n${currentDateLine(options.now())}`,
+          },
           ...(options.chatHistory ?? []).map((message) => ({
             ...message,
             content: framed

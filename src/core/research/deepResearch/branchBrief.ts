@@ -3,8 +3,12 @@ import { fitEscapedTexts } from "./taskBudget";
 import type { ResearchBranch } from "./types";
 
 export const MAX_BRANCH_BRIEF_CHARS = 8_000;
+export const MAX_BRIEF_QUESTION_CHARS = 1_000;
 export const MAX_GAP_TEXT_CHARS = 600;
 
+export const BRIEF_QUESTION_PREFIX = "Part of the research question: ";
+export const BRIEF_FRESHNESS_RULE =
+  "Prefer the newest data and state the year of every figure. When the newest you find is more than two years old, search once more naming the current year, and say if nothing newer exists.";
 export const BRIEF_OBJECTIVES_HEADING = "Objectives this branch serves:";
 export const BRIEF_EXPECTED_OUTPUT_PREFIX = "Expected output: ";
 export const DEPENDENCY_GAP_OPENING =
@@ -14,18 +18,26 @@ const GAP_SUFFIX = ". Say what stays unknown because of that.";
 const GAP_SEPARATOR = ", ";
 
 /**
- * Returns the brief of a gather branch: its task, the objectives it serves and its expected output,
- * with empty parts omitted. Objectives are listed in order while the brief stays within its bound
- * and the rest are counted as omitted, after which the end of the brief is cut at the bound.
+ * Returns the gather task with the research question, freshness rule, objectives and expected
+ * output. Objectives are listed in order while the brief stays within its bound and the rest are
+ * counted as omitted, after which the end of the brief is cut at the bound.
  */
-export function branchBriefText(branch: ResearchBranch): string {
+export function branchBriefText(branch: ResearchBranch, question: string): string {
+  const questionExcerpt = question.trim().replace(/\s+/gu, " ").slice(0, MAX_BRIEF_QUESTION_CHARS);
+  const questionLine = `${BRIEF_QUESTION_PREFIX}${questionExcerpt}`;
   const objectives = branch.objectives.filter(isFilled);
   const expected = isFilled(branch.expectedOutput)
     ? `${BRIEF_EXPECTED_OUTPUT_PREFIX}${branch.expectedOutput}`
     : "";
   const compose = (listed: number): string =>
     joinClosed(
-      [branch.task, objectivesBlock(objectives, listed), expected].filter(isFilled),
+      [
+        branch.task,
+        questionLine,
+        BRIEF_FRESHNESS_RULE,
+        objectivesBlock(objectives, listed),
+        expected,
+      ].filter(isFilled),
       "\n\n",
     );
   let listed = objectives.length;

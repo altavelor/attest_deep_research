@@ -283,19 +283,27 @@ describe("deep research child session scheduling", () => {
   });
 
   it("composes the brief of a gather work from its filled parts and keeps them through redaction", () => {
+    const question = "How do the costs compare?";
     const brief = (patch: Partial<ResearchBranch>) =>
-      openWorks(gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])))[0]!
-        .task;
+      openWorks({
+        ...gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])),
+        question,
+      })[0]!.task;
+    const context =
+      `Part of the research question: ${question}\n\n` +
+      "Prefer the newest data and state the year of every figure. When the newest you find is more than two years old, search once more naming the current year, and say if nothing newer exists.";
 
     expect(brief({ objectives: ["Objective", " "], expectedOutput: "A table" })).toBe(
-      "Do\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table",
+      `Do\n\n${context}\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table`,
     );
     expect(brief({ task: "Check the token:", objectives: [], expectedOutput: " " })).toBe(
-      "Check the token:",
+      `Check the token:.\n\n${context}`,
     );
-    expect(brief({ expectedOutput: "" })).toBe("Do\n\nObjectives this branch serves:\n- Objective");
+    expect(brief({ expectedOutput: "" })).toBe(
+      `Do\n\n${context}\n\nObjectives this branch serves:\n- Objective`,
+    );
     expect(brief({ objectives: [], expectedOutput: "A table" })).toBe(
-      "Do\n\nExpected output: A table",
+      `Do\n\n${context}\n\nExpected output: A table`,
     );
     expect(
       redactSensitiveText(
@@ -304,20 +312,23 @@ describe("deep research child session scheduling", () => {
             task: "Check the token:",
             objectives: ["Find the password:", "Name the secret="],
           }),
+          question,
         ),
       ),
     ).toBe(
-      "Check the token=[redacted]\n\nObjectives this branch serves:\n" +
+      `Check the token=[redacted]\n\n${context}\n\nObjectives this branch serves:\n` +
         "- Find the password=[redacted]\n- Name the secret=[redacted]\n\nExpected output: Findings",
     );
   });
 
   it("keeps the brief within its bound with the whole task and counts the omitted objectives", () => {
     const task = "t".repeat(4_000);
+    const question = "How do the costs compare?";
     const brief = (objectives: string[], expectedOutput: string) =>
-      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }));
+      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }), question);
     const long = Array.from({ length: 12 }, (_, index) => `${index}${"o".repeat(999)}`);
-    const room = MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
+    const room =
+      MAX_BRANCH_BRIEF_CHARS - `${brief([], "")}\n\nObjectives this branch serves:\n- `.length;
 
     const many = brief(long, "A table");
     const cut = brief(long, "e".repeat(5_000));
@@ -333,6 +344,14 @@ describe("deep research child session scheduling", () => {
     expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
       MAX_COMPOSED_BRANCH_TASK_CHARS,
     );
+  });
+
+  it("caps the question at 1,000 characters and keeps the branch objectives", () => {
+    const question = "q".repeat(1_000);
+    const brief = branchBriefText(researchBranch(1), `${question}tail`);
+
+    expect(brief).toContain(`Part of the research question: ${question}\n\n`);
+    expect(brief).toContain("Objectives this branch serves:\n- Objective");
   });
 
   it("redacts a work task, cuts it to the bound of its kind and closes its ending within it", async () => {
