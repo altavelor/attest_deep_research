@@ -397,29 +397,32 @@ describe("SubAgentRunner cancellation and budgets", () => {
     expect(events.map((event) => event.message)).not.toContain("Synthesizing evidence…");
   });
 
-  it("synthesizes from evidence after the round budget is exhausted", async () => {
-    const modelRound = scriptedRounds((request, index) => {
-      if (request.toolChoice?.type === "none") return textRound("Synthesized from evidence.");
-      return searchCallRound(String(index));
-    });
-    const logs: { type: string; reason?: string; rounds?: number }[] = [];
+  it("answers in the reserved round of the same conversation", async () => {
+    const modelRound = scriptedRounds((request, index) =>
+      request.toolChoice?.type === "none"
+        ? textRound("Answer from evidence.")
+        : searchCallRound(String(index)),
+    );
 
     const runner = new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
-      searchProvider: new FakeSearchProvider([webResult("q-1"), webResult("q-2")]),
+      searchProvider: new FakeSearchProvider([webResult("q-1")]),
       modelRound,
       model: "m",
-      logger: { logSubAgent: (event) => logs.push(event) },
     });
 
     const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 } });
 
-    expect(result.answerText).toBe("Synthesized from evidence.");
-    expect(logs.find((entry) => entry.type === "loop-complete")).toMatchObject({
-      ok: false,
-      reason: "model-round-limit-exceeded",
+    expect(result.answerText).toBe("Answer from evidence.");
+    expect(result.telemetry).toMatchObject({
+      hitRoundLimit: true,
       rounds: 2,
+      toolCalls: 1,
+      usedSynthesisFallback: false,
     });
+    expect(result.telemetry?.failureReason).toBeUndefined();
+    expect(modelRound.requests).toHaveLength(2);
+    expect(modelRound.requests[1].messages.at(-1)?.content).toMatch(/stop calling tools/i);
     expect(result.snapshot.evidence.length).toBeGreaterThan(0);
   });
 
@@ -609,18 +612,19 @@ describe("SubAgentRunner telemetry", () => {
     });
   }
 
-  it("reports the round limit as a closed failure reason", async () => {
+  it("falls back with a round-limit failure when the provider calls a tool in the reserved round", async () => {
     const runner = runnerWith(
       scriptedRounds((request, index) =>
-        request.toolChoice?.type === "none"
-          ? textRound("Synthesized.")
-          : searchCallRound(String(index)),
+        request.tools?.length === 0 ? textRound("Synthesized.") : searchCallRound(String(index)),
       ),
       [webResult("q-1"), webResult("q-2")],
     );
 
-    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 } });
+    const onToolCall = vi.fn();
+    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 }, onToolCall });
 
+    expect(result.answerText).toBe("Synthesized.");
+    expect(onToolCall).toHaveBeenCalledTimes(1);
     expect(result.telemetry).toMatchObject({
       hitRoundLimit: true,
       failureReason: "model-round-limit-exceeded",
@@ -684,9 +688,10 @@ describe("SubAgentRunner telemetry", () => {
   it("keeps the loop duration equal to the run duration without a synthesis pass", async () => {
     const runner = runnerWith(scriptedRounds(() => textRound("Answer.")));
 
-    const result = await runner.run({ task: "What is X?" });
+    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 1 } });
 
     expect(result.telemetry?.usedSynthesisFallback).toBe(false);
+    expect(result.telemetry?.hitRoundLimit).toBe(false);
     expect(result.telemetry?.loopDurationMs).toBe(result.telemetry?.durationMs);
     expect(result.telemetry?.answerChars).toBe("Answer.".length);
   });

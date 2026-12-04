@@ -2,7 +2,6 @@ import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/age
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { sourceLabel } from "@core/retrieval";
 import { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import { SearchProvider } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
@@ -19,6 +18,7 @@ import {
 } from "@application/research/subAgentPort";
 import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
+import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
 
 export interface SubAgentRunnerDeps {
@@ -43,7 +43,6 @@ const OTHER_TOOLS = "other";
 const DEFAULT_MAX_ROUNDS = 12;
 const DEFAULT_MAX_SEARCHES = 8;
 const DEFAULT_MAX_RESULT_CHARS = 30_000;
-const SYNTHESIS_EXCERPT_CHARS = 1_500;
 const SEARCH_BUDGET_REJECTION = "search-budget-exhausted";
 
 const SUB_AGENT_POLICY: ResearchExecutionPolicy = Object.freeze({
@@ -130,6 +129,7 @@ export class SubAgentRunner implements SubAgentPort {
       reasoning: this.deps.reasoning,
       signal: input.signal,
       maxRounds,
+      finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
       onToolCall: (id, name, label, round, args) => {
@@ -188,7 +188,9 @@ export class SubAgentRunner implements SubAgentPort {
       loopDurationMs,
       rounds: result.rounds,
       maxRounds,
-      hitRoundLimit: failureReason === "model-round-limit-exceeded",
+      hitRoundLimit:
+        failureReason === "model-round-limit-exceeded" ||
+        (result.ok && result.finalRoundForced === true),
       ...(failureReason ? { failureReason } : {}),
       toolCalls: result.totalCalls,
       toolCounts: countToolCalls(result.diagnostics),
@@ -209,17 +211,11 @@ export class SubAgentRunner implements SubAgentPort {
     snapshot: ResearchEvidenceSnapshot,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
-    const excerpts: string[] = [];
-    let excerptChars = 0;
-    for (const chunk of snapshot.evidence) {
-      const label =
-        chunk.source.kind === "web"
-          ? `${chunk.source.title || chunk.source.url} — ${chunk.source.url}`
-          : sourceLabel(chunk.source);
-      const excerpt = chunk.text.slice(0, SYNTHESIS_EXCERPT_CHARS);
-      excerptChars += excerpt.length;
-      excerpts.push(`[${chunk.id}] ${label}\n${excerpt}`);
-    }
+    const excerpts = forcedAnswerExcerpts(snapshot);
+    const excerptChars = excerpts.reduce(
+      (total, excerpt) => total + excerpt.length - excerpt.indexOf("\n") - 1,
+      0,
+    );
     log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
     if (excerpts.length === 0) {
       log({ type: "synthesis-complete", outputChars: 0 });
