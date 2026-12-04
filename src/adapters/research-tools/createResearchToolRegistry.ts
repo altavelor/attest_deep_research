@@ -29,7 +29,9 @@ export function createResearchToolRegistry(
   options: ResearchToolsetOptions,
   runtime?: { fetch: typeof fetch },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry();
+  const evidence = new ResearchEvidenceRegistry({
+    maxListedWebResults: options.maxListedWebResults,
+  });
   const artifacts = new AnswerArtifactRegistry();
   const availability: ResearchToolAvailability = {
     ...options.availability,

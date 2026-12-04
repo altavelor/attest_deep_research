@@ -52,6 +52,7 @@ export interface EvidenceRegistry {
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
+  reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,
     page: {

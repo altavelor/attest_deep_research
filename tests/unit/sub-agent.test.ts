@@ -216,6 +216,70 @@ describe("SubAgentRunner", () => {
     });
   });
 
+  it("lists sixty hits with the research budget while the default child still lists twenty", async () => {
+    const queries = ["first", "second", "third", "fourth"];
+    const lateUrl = "https://example.com/fourth/15";
+    const answer = `Answer [url:${lateUrl}]`;
+    const searchProvider = new FakeSearchProvider([
+      ...queries.flatMap((query) =>
+        Array.from({ length: 15 }, (_, index) => ({
+          source: webSource(`https://example.com/${query}/${index + 1}`),
+          rank: index + 1,
+          query,
+        })),
+      ),
+      { source: webSource("https://example.com/overflow"), rank: 1, query: "overflow" },
+    ]);
+    const run = async (budget?: { maxResultChars: number }) => {
+      const chatModel = new FakeChatModel([
+        [
+          {
+            content: "",
+            isComplete: true,
+            toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
+          },
+        ],
+        [
+          {
+            content: "",
+            isComplete: true,
+            toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
+          },
+        ],
+        [{ content: "", isComplete: true }],
+        [{ content: answer, isComplete: true }],
+      ]);
+      const runner = new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        searchProvider,
+        modelRound: new ChatCompletionsRoundAdapter(chatModel),
+        model: "qwen",
+      });
+      const onToolResult = vi.fn();
+      const result = await runner.run({ task: "Find sources", budget, onToolResult });
+      const synthesis = chatModel.requests.at(-1)?.messages.at(-1)?.content;
+      const diagnostics = onToolResult.mock.calls.map(
+        ([event]) => JSON.parse(event.resultJson).diagnostics,
+      );
+      return { result, synthesis, diagnostics };
+    };
+
+    const research = await run({ maxResultChars: 120_000 });
+    expect(research.diagnostics).toMatchObject([
+      { resultCount: 60, capacityExceededCount: 0 },
+      { resultCount: 0, capacityExceededCount: 1 },
+    ]);
+    expect(research.synthesis).toContain(lateUrl);
+    expect(research.result.snapshot.evidence).toHaveLength(25);
+    expect(research.result.snapshot.evidence).toContainEqual(
+      expect.objectContaining({ source: expect.objectContaining({ url: lateUrl }) }),
+    );
+
+    const thinking = await run();
+    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 20, capacityExceededCount: 40 });
+    expect(thinking.result.snapshot.evidence).toHaveLength(20);
+  });
+
   it("runs a tool-less synthesis pass when the loop ends without an answer", async () => {
     const chatModel = new FakeChatModel([
       [

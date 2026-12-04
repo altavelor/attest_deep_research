@@ -814,19 +814,33 @@ describe("sub-agent evidence import", () => {
     expect(state.outcome.answerText.match(/source unavailable/g)).toHaveLength(4);
   });
 
-  it("imports every cited web source of a research sub-agent past the ten-source cap", async () => {
+  it("admits cited research sources and opened pages ahead of unread hits at the fifty-item cap", async () => {
     const harness = importHarness({ budget: new FakeBudgetOwner() });
     harness.grants.set("scope-1", scopedGrant(harness.binding));
     const delegator = harness.delegator("scope-1");
     const { session, receipt } = await launchChild(delegator, "research");
     await settle();
-    const web = Array.from({ length: 11 }, (_, index) => childEvidence(`w${index}`));
-    harness.execution.finish(0, result(web.map((_, index) => `[w${index}]`).join(" "), web));
+    const unread = Array.from({ length: 50 }, (_, index) => childEvidence(`w${index}`));
+    const openedIds = ["opened-1", "opened-2"];
+    const opened = openedIds.map((id) => childEvidence(id, { tool: "fetch_web_page" }));
+    const cited = Array.from({ length: 11 }, (_, index) => `[w${39 + index}]`).join(" ");
+    harness.execution.finish(0, result(cited, [...unread, ...opened]));
     await settle();
 
     const state = await delegator.getResult(session.subAgentSessionId, receipt.runId);
 
-    expect(state.state === "completed" && state.outcome.evidence).toHaveLength(11);
+    expect(state.state).toBe("completed");
+    if (state.state !== "completed") return;
+    expect(
+      new Set(state.outcome.evidence.map(({ subAgentEvidenceId }) => subAgentEvidenceId)),
+    ).toEqual(
+      new Set([
+        ...Array.from({ length: 37 }, (_, index) => `w${index}`),
+        ...Array.from({ length: 11 }, (_, index) => `w${39 + index}`),
+        ...openedIds,
+      ]),
+    );
+    expect(state.outcome.answerText).not.toContain("[source unavailable]");
   });
 
   it("U8: an admitted element without an alias fails the import with its message", async () => {

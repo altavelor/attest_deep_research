@@ -101,93 +101,108 @@ export async function fetchRegisteredWebPage(
     return toolFailure("web-fetch-unsupported", "The web provider cannot fetch pages.");
   }
 
-  let result;
+  const release = deps.evidence.reserveWebPage?.(resultId);
+  if (release === null) return webPageCapacityFailure();
+
   try {
-    result = await deps.provider.fetchPage(safeUrl.url, {
-      ...DEFAULT_FETCH_OPTIONS,
-      maxContentChars: deps.pageCache
-        ? deps.pageCache.maxPageChars
-        : (maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars),
-      maxResponseBytes: maxResponseBytes ?? responseBytesForBatch(1, deps.pageCache !== undefined),
-      ...(signal ? { signal } : {}),
-    });
-  } catch {
-    return signal?.aborted
-      ? toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false)
-      : toolFailure("web-fetch-failed", "Page fetch failed.", true);
-  }
-  if (signal?.aborted) {
-    return toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false);
-  }
-  if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
-    return toolFailure("web-fetch-invalid-response", "Page fetch returned an invalid response.");
-  }
-  if (!result.ok) {
-    return result;
-  }
-  const finalUrl = validatePublicWebUrl(result.finalUrl);
-  if (
-    !finalUrl.ok ||
-    typeof result.content !== "string" ||
-    typeof result.contentType !== "string" ||
-    typeof result.truncated !== "boolean"
-  ) {
-    return toolFailure("web-fetch-invalid-response", "Page fetch returned unsafe metadata.");
-  }
+    let result;
+    try {
+      result = await deps.provider.fetchPage(safeUrl.url, {
+        ...DEFAULT_FETCH_OPTIONS,
+        maxContentChars: deps.pageCache
+          ? deps.pageCache.maxPageChars
+          : (maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars),
+        maxResponseBytes:
+          maxResponseBytes ?? responseBytesForBatch(1, deps.pageCache !== undefined),
+        ...(signal ? { signal } : {}),
+      });
+    } catch {
+      return signal?.aborted
+        ? toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false)
+        : toolFailure("web-fetch-failed", "Page fetch failed.", true);
+    }
+    if (signal?.aborted) {
+      return toolFailure("web-fetch-cancelled", "Page fetch was cancelled.", false);
+    }
+    if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+      return toolFailure("web-fetch-invalid-response", "Page fetch returned an invalid response.");
+    }
+    if (!result.ok) {
+      return result;
+    }
+    const finalUrl = validatePublicWebUrl(result.finalUrl);
+    if (
+      !finalUrl.ok ||
+      typeof result.content !== "string" ||
+      typeof result.contentType !== "string" ||
+      typeof result.truncated !== "boolean"
+    ) {
+      return toolFailure("web-fetch-invalid-response", "Page fetch returned unsafe metadata.");
+    }
 
-  const imageIds =
-    deps.artifacts && Array.isArray(result.pageImages)
-      ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
-      : [];
+    const imageIds =
+      deps.artifacts && Array.isArray(result.pageImages)
+        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
+        : [];
 
-  const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
-  const totalChars = result.content.length;
-  const version = pageFingerprint(result.content);
-  deps.pageCache?.put({
-    evidenceId: registered.evidenceId,
-    url: registered.canonicalUrl,
-    finalUrl: finalUrl.url,
-    title: registered.source.title,
-    snippet: registered.source.snippet,
-    contentType: result.contentType,
-    text: result.content,
-    truncated: result.truncated,
-    version,
-  });
-  const metadataChars = METADATA_CHARS + registered.canonicalUrl.length + finalUrl.url.length;
-  const room =
-    outputBudget === undefined
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, outputBudget - metadataChars);
-  const compact =
-    deps.pageCache !== undefined &&
-    maxContentChars === undefined &&
-    totalChars > Math.min(PAGE_INLINE_CHARS, room);
-  const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
-  const truncated = result.truncated || (!compact && content.length < totalChars);
-  deps.evidence.upgradeWebPage(resultId, {
-    content,
-    finalUrl: finalUrl.url,
-    truncated,
-    callId,
-    version,
-  });
-
-  return {
-    ok: true,
-    value: {
-      resultId,
+    const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
+    const totalChars = result.content.length;
+    const version = pageFingerprint(result.content);
+    deps.pageCache?.put({
       evidenceId: registered.evidenceId,
       url: registered.canonicalUrl,
       finalUrl: finalUrl.url,
-      totalChars,
-      ...(compact ? compactView(result.content, room) : { content }),
+      title: registered.source.title,
+      snippet: registered.source.snippet,
       contentType: result.contentType,
+      text: result.content,
+      truncated: result.truncated,
+      version,
+    });
+    const metadataChars = METADATA_CHARS + registered.canonicalUrl.length + finalUrl.url.length;
+    const room =
+      outputBudget === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, outputBudget - metadataChars);
+    const compact =
+      deps.pageCache !== undefined &&
+      maxContentChars === undefined &&
+      totalChars > Math.min(PAGE_INLINE_CHARS, room);
+    const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
+    const truncated = result.truncated || (!compact && content.length < totalChars);
+    deps.evidence.upgradeWebPage(resultId, {
+      content,
+      finalUrl: finalUrl.url,
       truncated,
-      ...(imageIds.length > 0 ? { imageIds } : {}),
-      untrustedEvidence: true,
-    },
-  };
+      callId,
+      version,
+    });
+
+    return {
+      ok: true,
+      value: {
+        resultId,
+        evidenceId: registered.evidenceId,
+        url: registered.canonicalUrl,
+        finalUrl: finalUrl.url,
+        totalChars,
+        ...(compact ? compactView(result.content, room) : { content }),
+        contentType: result.contentType,
+        truncated,
+        ...(imageIds.length > 0 ? { imageIds } : {}),
+        untrustedEvidence: true,
+      },
+    };
+  } finally {
+    release?.();
+  }
+}
+
+export function webPageCapacityFailure() {
+  return toolFailure(
+    "web-result-capacity",
+    "Too many web results registered for this answer. Results returned by earlier searches remain usable and citable — synthesize the answer from the evidence you already have instead of fetching more pages.",
+  );
 }
 
 /**
