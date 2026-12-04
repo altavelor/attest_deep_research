@@ -1,15 +1,19 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
+import { ARTIFACT_LIMITS, CHART_TYPES, type ChartArtifact } from "@core/media";
 import { currentDateLine } from "@core/research";
 import {
   boundedReason,
   deepResearchRejected,
   escapePromptText,
+  extractReportCharts,
   findingCharShare,
   findingPromptText,
   type ContestedPoint,
   type VerifiedClaim,
   type ResearchPlan,
+  MAX_REPORT_CHARTS,
   RESEARCH_LANGUAGE_RULE,
+  REPORT_CHART_FENCE,
 } from "@core/research/deepResearch";
 import { normalizeCitationTokens, removeUnknownCitationTokens } from "../strategies/citations";
 
@@ -41,6 +45,7 @@ export interface ReportSynthesisInput {
 export interface SynthesizedReport {
   markdown: string;
   removedTokens: number;
+  charts: ChartArtifact[];
 }
 
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
@@ -51,6 +56,9 @@ const SYSTEM_PROMPT = [
   "State each fact and caveat once, where it matters most. Be as short as the question allows.",
   "Give every figure with its year, place and unit. When sources give different values for the same measure, show them together once, explain what differs, and use the same wording if you refer to the measure elsewhere.",
   "Put three or more comparable values in a table that cites a source in every row. Omit any column you cannot fill.",
+  `Without being asked, add an ${REPORT_CHART_FENCE} fenced block after each table that compares at least three values of one measure or shows its change over time. Add at most ${MAX_REPORT_CHARTS} blocks in the report and none for incomparable values.`,
+  `Each chart block must be a JSON object with title, chartType (${CHART_TYPES.join(", ")}), xLabel, yLabel, caption and series. Each series has a name and points with an x label or number and a numeric y. Use at most ${ARTIFACT_LIMITS.chartSeries} series with up to ${ARTIFACT_LIMITS.chartPointsPerSeries} points each.`,
+  "Copy chart values exactly from the findings or source quotes, represented as JSON numbers. Do not calculate, round, convert units, or add citation tokens to chart captions.",
   "Write for a reader who knows only the question. Speak of sources and data. Never mention branches, findings, notes, runs, tools, source checks or how the report was produced.",
   "Cite only with the bracketed source tokens that appear in the findings, such as [s1r1].",
   "Where the sources settle a disagreement, use the settled position and never present the other as established. Where they leave it open, mark the claim as disputed in a few words where you use it, and explain the disagreement only in the contested section.",
@@ -114,7 +122,12 @@ export class ReportSynthesisService {
       ...input.contested.flatMap((point) => point.citationTokens),
       ...input.verified.flatMap((claim) => claim.citationTokens),
     ]);
-    const normalized = normalizeCitationTokens(reply, new Map(), {
+    const extracted = extractReportCharts(reply, [
+      ...input.findings.map((finding) => finding.text),
+      ...input.contested.flatMap((point) => point.quotes),
+      ...input.verified.flatMap((claim) => claim.quotes),
+    ]);
+    const normalized = normalizeCitationTokens(extracted.markdown, new Map(), {
       allowUnregisteredWebReferences: false,
     });
     const markdown = removeUnknownCitationTokens(normalized.text, known).trim();
@@ -128,7 +141,7 @@ export class ReportSynthesisService {
     }
     const removedTokens =
       normalized.rejectedTokens.length + [...normalized.ids].filter((id) => !known.has(id)).length;
-    return { markdown, removedTokens };
+    return { markdown, removedTokens, charts: extracted.charts };
   }
 }
 

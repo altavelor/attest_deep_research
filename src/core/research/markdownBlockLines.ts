@@ -3,13 +3,17 @@ interface Container {
   indent: number | null;
 }
 
-interface MarkdownBlockLine {
+export interface MarkdownBlockLine {
   start: number;
   end: number;
   content: string;
   container: number;
+  containerPrefix: string;
+  quotePath: readonly { id: number; prefixEnd: number }[];
   kind: "content" | "boundary" | "continuation" | "indented" | "fenced";
   reference?: { label: string; start: number };
+  fenceStart?: string;
+  fenceEnd?: true;
 }
 
 const QUOTE = / {0,3}> ?/uy;
@@ -36,19 +40,19 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     const line = expandTabs(match[1]);
     let offset = 0;
     let depth = 0;
-    let quotes = 0;
+    const quotePath: Array<{ id: number; prefixEnd: number }> = [];
 
     while (depth < containers.length) {
-      const { indent } = containers[depth];
+      const { id, indent } = containers[depth];
       if (offset === line.length) {
-        depth = quoteIndices[quotes] ?? containers.length;
+        depth = quoteIndices[quotePath.length] ?? containers.length;
         break;
       }
       if (indent === null) {
         const consumed = prefixLength(QUOTE, line, offset);
         if (consumed === 0) break;
         offset += consumed;
-        quotes++;
+        quotePath.push({ id, prefixEnd: offset });
       } else {
         const spaces = leadingSpaces(line, offset, indent);
         if (spaces < indent && offset + spaces < line.length) break;
@@ -58,16 +62,24 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     }
 
     containers.length = depth;
-    quoteIndices.length = quotes;
+    quoteIndices.length = quotePath.length;
     const carriedContainer = containers.at(-1)?.id ?? 0;
     let container = carriedContainer;
     if (fence?.container === container) {
       const content = line.slice(offset);
       const marker = content.match(FENCE_CLOSE)?.[1];
-      if (marker?.[0] === fence.marker[0] && marker.length >= fence.marker.length) {
-        fence = undefined;
-      }
-      yield { start, end, content, container, kind: "fenced" };
+      const closing = marker?.[0] === fence.marker[0] && marker.length >= fence.marker.length;
+      if (closing) fence = undefined;
+      yield {
+        start,
+        end,
+        content: rawContentAt(match[1], offset),
+        container,
+        containerPrefix: line.slice(0, offset),
+        quotePath,
+        kind: "fenced",
+        ...(closing ? { fenceEnd: true } : {}),
+      };
       continue;
     }
     fence = undefined;
@@ -80,6 +92,7 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
         container = nextContainer++;
         containers.push({ id: container, indent: null });
         offset += quote;
+        quotePath.push({ id: container, prefixEnd: offset });
         continue;
       }
 
@@ -93,11 +106,22 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
     }
 
     const content = line.slice(offset);
+    const containerPrefix = line.slice(0, offset);
     const marker = openingFence(content);
     if (marker) {
       fence = { marker, container };
       inParagraph = false;
-      yield { start, end, content, container, kind: "fenced" };
+      const fenceStart = content.slice(content.indexOf(marker) + marker.length).trim();
+      yield {
+        start,
+        end,
+        content,
+        container,
+        containerPrefix,
+        quotePath,
+        kind: "fenced",
+        fenceStart,
+      };
     } else {
       const continuedParagraph = inParagraph && container === carriedContainer;
       const label = continuedParagraph ? undefined : content.match(REFERENCE_DEFINITION)?.[1];
@@ -105,7 +129,7 @@ export function* markdownBlockLines(text: string): IterableIterator<MarkdownBloc
         label === undefined ? undefined : { label, start: start + match[1].indexOf("[") };
       const kind = lineKind(content, offset >= thematicStart, continuedParagraph, reference);
       inParagraph = (kind === "content" || kind === "continuation") && content.trim() !== "";
-      yield { start, end, content, container, kind, reference };
+      yield { start, end, content, container, containerPrefix, quotePath, kind, reference };
     }
   }
 }
@@ -117,6 +141,17 @@ function expandTabs(line: string): string {
     extra += width - 1;
     return " ".repeat(width);
   });
+}
+
+/** Preserves tabs in fence contents after stripping the expanded Markdown prefix. */
+function rawContentAt(line: string, offset: number): string {
+  let index = 0;
+  let column = 0;
+  while (index < line.length && column < offset) {
+    column += line[index] === "\t" ? 4 - (column % 4) : 1;
+    index += 1;
+  }
+  return line.slice(index);
 }
 
 function prefixLength(pattern: RegExp, line: string, offset: number): number {

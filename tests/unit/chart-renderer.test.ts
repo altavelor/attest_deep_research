@@ -52,6 +52,16 @@ describe("renderChartArtifact", () => {
     expect(container.querySelectorAll(".attest-chart__legend-item")).toHaveLength(2);
     expect(container.querySelectorAll(".attest-chart__table tbody tr")).toHaveLength(2);
     expect(container.textContent).toContain("Collected during the experiment.");
+
+    const reportChart = chart({
+      id: "report-chart-1",
+      series: [{ name: "First", points: [{ x: "January", y: 0.00001 }] }],
+    });
+    const report = document.createElement("div");
+    renderChartArtifact(report, reportChart, t);
+    expect(report.querySelector(".attest-chart__table tbody td:last-child")?.textContent).toBe(
+      "0.00001",
+    );
   });
 
   it("renders grouped bars and pie slices with point-based legends", () => {

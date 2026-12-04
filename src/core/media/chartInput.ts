@@ -6,6 +6,7 @@ import {
   CHART_TYPES,
   hasUniqueCategories,
   isDrawablePie,
+  REPORT_CHART_ID_PREFIX,
 } from "./artifacts";
 
 export type ChartValidation =
@@ -133,7 +134,10 @@ function optional<K extends string>(key: K, value: string | undefined) {
  * Markdown data table equivalent to the chart. Rendered next to the SVG for
  * screen readers and exported when the answer is saved to a note.
  */
-export function chartDataTable(chart: ChartArtifact): string {
+export function chartDataTable(
+  chart: ChartArtifact,
+  formatLabel: (value: string) => string = escapeCell,
+): string {
   const categories: Array<string | number> = [];
   for (const series of chart.series) {
     for (const point of series.points) {
@@ -141,17 +145,19 @@ export function chartDataTable(chart: ChartArtifact): string {
     }
   }
   const header = [chart.xLabel ?? "Category", ...chart.series.map((series) => series.name)];
+  const formatValue = chart.id.startsWith(REPORT_CHART_ID_PREFIX) ? String : formatNumber;
   const rows = categories.map((category) => {
     const cells = chart.series.map((series) => {
       const point = series.points.find((item) => String(item.x) === String(category));
-      return point ? formatNumber(point.y) : "";
+      return point ? formatValue(point.y) : "";
     });
-    return [String(category), ...cells];
+    const label = typeof category === "string" ? formatLabel(category) : String(category);
+    return [label, ...cells];
   });
   return [
-    `| ${header.map(escapeCell).join(" | ")} |`,
+    `| ${header.map(formatLabel).join(" | ")} |`,
     `| ${header.map(() => "---").join(" | ")} |`,
-    ...rows.map((row) => `| ${row.map(escapeCell).join(" | ")} |`),
+    ...rows.map((row) => `| ${row.join(" | ")} |`),
   ].join("\n");
 }
 

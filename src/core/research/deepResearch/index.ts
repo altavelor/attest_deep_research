@@ -171,6 +171,12 @@ export {
   objectiveCoverage,
 } from "./verification";
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
+export {
+  extractReportCharts,
+  MAX_REPORT_CHART_CHARS,
+  MAX_REPORT_CHARTS,
+  REPORT_CHART_FENCE,
+} from "./reportCharts";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

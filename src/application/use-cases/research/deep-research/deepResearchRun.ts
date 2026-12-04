@@ -105,13 +105,14 @@ export async function* runApprovedTurn(
       ...answered,
       ...(signal ? { signal } : {}),
       ...(ctx.request.resolveEvidence ? { resolveEvidence: ctx.request.resolveEvidence } : {}),
-      finalizeReport: (markdown) => {
+      finalizeReport: (markdown, artifacts) => {
         const answer: ResearchAnswer = {
           question: approved.question,
           answer: markdown,
           citations: [],
           evidence: [],
           followUpQuestions: [],
+          ...(artifacts.length > 0 ? { artifacts: [...artifacts] } : {}),
           createdAt: deps.now().toISOString(),
         };
         finalAnswer = withEvidenceCitations(ctx.request.finalizeAnswer?.(answer) ?? answer);

@@ -77,6 +77,25 @@ describe("saved note export", () => {
     expect(note).toContain("| Year | GW |");
     expect(note).toContain("| 2024 | 100 |");
     expect(note).toContain("Source: cited report.");
+
+    const embed = "![[private-note]]";
+    const hostile = formatResearchAnswerNote({
+      ...answer,
+      artifacts: [
+        {
+          type: "chart",
+          id: "report-chart-1",
+          chartType: "line",
+          title: embed,
+          caption: embed,
+          xLabel: embed,
+          series: [{ name: embed, points: [{ x: embed, y: -0.00001 }] }],
+        },
+      ],
+    });
+    expect(hostile).not.toContain(embed);
+    expect(hostile.match(/&#33;/gu)).toHaveLength(5);
+    expect(hostile).toContain(" | -0.00001 |");
   });
 
   it("neutralizes markdown delimiters in untrusted attribution", () => {

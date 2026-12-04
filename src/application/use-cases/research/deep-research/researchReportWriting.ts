@@ -1,3 +1,4 @@
+import type { ChartArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
@@ -38,6 +39,7 @@ export interface ReportWritingInput {
 export interface WrittenReport {
   markdown: string;
   synthesized: boolean;
+  charts?: ChartArtifact[];
   removedCitations: number;
   uncitedBranches: { branchId: string; title: string }[];
   summaryFailure?: string;
@@ -105,6 +107,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
         ? `${markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`
         : markdown,
       synthesized: true,
+      charts: synthesized.charts,
       removedCitations,
       uncitedBranches,
     };

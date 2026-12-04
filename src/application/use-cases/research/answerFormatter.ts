@@ -5,6 +5,7 @@ import { chartDataTable, sanitizeAnswerArtifacts, type AnswerImage } from "@core
 import { Citation, SourceReference } from "@core/model";
 import { formatCitation } from "@core/retrieval";
 import { normalizeCitationDensity, replaceCitationTokens } from "@core/research";
+import { literalMarkdown } from "@core/research/deepResearch";
 
 export function formatResearchAnswerNote(answer: ResearchAnswer): string {
   const citations = dedupeCitations(answer.citations);
@@ -94,11 +95,11 @@ function artifactSections(answer: ResearchAnswer): string[] {
       continue;
     }
     sections.push(
-      `## ${artifact.title}`,
+      `## ${literalMarkdown(artifact.title)}`,
       "",
-      chartDataTable(artifact),
+      chartDataTable(artifact, literalMarkdown),
       "",
-      ...(artifact.caption ? [artifact.caption, ""] : []),
+      ...(artifact.caption ? [literalMarkdown(artifact.caption), ""] : []),
     );
   }
   return sections;
