@@ -521,6 +521,14 @@ body.is-mobile
   );
 }
 
+.theme-dark .attest-research-editor {
+  --attest-research-editor-surface: color-mix(
+    in srgb,
+    var(--background-secondary),
+    var(--text-normal) 8%
+  );
+}
+
 .attest-research-editor__heading {
   margin: 0;
 }
@@ -749,6 +757,14 @@ body.is-mobile .attest-research-editor__menu .menu-item {
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   background: var(--background-secondary);
+}
+
+.theme-dark .attest-research-editor__picker {
+  background: color-mix(
+    in srgb,
+    var(--background-secondary),
+    var(--attest-research-editor-surface)
+  );
 }
 
 .attest-research-editor__source-option {
