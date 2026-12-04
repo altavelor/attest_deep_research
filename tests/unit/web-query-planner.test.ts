@@ -931,24 +931,118 @@ describe("FetchFallbackChain", () => {
     expect(order).toEqual(["primary", "fallback:primary", "jina", "fallback:jina", "wayback"]);
   });
 
-  it("returns the last failure when every link fails", async () => {
-    const chain = new FetchFallbackChain({
-      primary: { search: async () => [], fetchPage: async () => failedPage },
+  it("keeps the first HTTP failure and lists later failures in provider order", async () => {
+    const siteFailure = {
+      ok: false as const,
+      error: {
+        code: "web-fetch-http",
+        message: "Page fetch returned HTTP 403.",
+        retryable: false,
+        details: { status: 403, requestId: "site" },
+      },
+    };
+    const archiveFailure = {
+      ok: false as const,
+      error: {
+        code: "web-fetch-http",
+        message: "Fetch returned HTTP 502.",
+        retryable: true,
+        details: { status: 502 },
+      },
+    };
+    const archive = { id: "wayback", fetchPage: async () => archiveFailure };
+    const primary = { search: async () => [], fetchPage: async () => siteFailure };
+    const chain = new FetchFallbackChain({ primary, fallbacks: [archive] });
+    const fallbackOnly = new FetchFallbackChain({
+      primary: { search: primary.search },
       fallbacks: [
+        { id: "jina", fetchPage: async () => siteFailure },
+        archive,
         {
-          id: "wayback",
+          id: "reader",
           fetchPage: async () => ({
             ok: false as const,
-            error: { code: "web-fetch-no-snapshot", message: "none", retryable: false },
+            error: { code: "web-fetch-network", message: "Page fetch failed.", retryable: true },
           }),
         },
       ],
     });
+    const archived = { provider: "wayback", code: "web-fetch-http", status: 502 };
+
+    await expect(chain.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        ...siteFailure.error,
+        details: { ...siteFailure.error.details, fallbacks: [archived] },
+      },
+    });
+    await expect(fallbackOnly.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        ...siteFailure.error,
+        details: {
+          ...siteFailure.error.details,
+          fallbacks: [archived, { provider: "reader", code: "web-fetch-network" }],
+        },
+      },
+    });
+  });
+
+  it("treats bot check pages as failures until a provider returns readable content", async () => {
+    const challenge = "Подтвердите, что вы не робот.".padEnd(115, ".");
+    const archiveFetch = vi
+      .fn()
+      .mockResolvedValueOnce(okPage("archived"))
+      .mockResolvedValue(failedPage);
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: async () => okPage(challenge) },
+      fallbacks: [
+        { id: "jina", fetchPage: async () => okPage("setting cookie...") },
+        { id: "wayback", fetchPage: archiveFetch },
+      ],
+    });
 
     await expect(chain.fetchPage("https://a.dev/")).resolves.toMatchObject({
-      ok: false,
-      error: { code: "web-fetch-no-snapshot" },
+      ok: true,
+      content: "archived",
     });
+    await expect(chain.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "web-fetch-blocked",
+        message: "The site answered with a bot check instead of the page.",
+        retryable: false,
+        details: {
+          fallbacks: [
+            { provider: "jina", code: "web-fetch-blocked" },
+            { provider: "wayback", code: "web-fetch-http" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("caps only fallback timeouts and preserves the caller's other options", async () => {
+    const primaryFetch = vi.fn().mockResolvedValue(failedPage);
+    const fallbackFetch = vi.fn().mockResolvedValue(okPage("archived"));
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: primaryFetch },
+      fallbacks: [{ id: "wayback", fetchPage: fallbackFetch }],
+      fallbackTimeoutMs: 15_000,
+    });
+    const url = "https://a.dev/";
+    const options = { maxResponseBytes: 1_000 };
+
+    for (const [requested, expected] of [
+      [30_000, 15_000],
+      [10_000, 10_000],
+      [undefined, 15_000],
+    ] as const) {
+      const requestedOptions = { ...options, timeoutMs: requested };
+      await chain.fetchPage(url, requestedOptions);
+      expect(primaryFetch).toHaveBeenLastCalledWith(url, requestedOptions);
+      expect(fallbackFetch).toHaveBeenLastCalledWith(url, { ...options, timeoutMs: expected });
+    }
   });
 
   it("uses a fallback when the primary provider cannot fetch pages", async () => {
@@ -970,7 +1064,7 @@ describe("FetchFallbackChain", () => {
 
     await expect(chain.fetchPage("https://a.dev/")).resolves.toMatchObject({
       ok: false,
-      error: { code: "web-fetch-unavailable", retryable: false },
+      error: { code: "web-fetch-unavailable", retryable: false, details: { fallbacks: [] } },
     });
   });
 

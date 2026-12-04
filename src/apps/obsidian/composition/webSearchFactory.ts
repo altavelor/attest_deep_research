@@ -52,6 +52,7 @@ export function createWebSearchProvider(
   const fetchDelegate = new FetchFallbackChain({
     primary: duckDuckGo,
     fallbacks: createFetchFallbackProviders(options.settings.webSources, duckDuckGo, runtime),
+    fallbackTimeoutMs: 15_000,
     onFallback: (providerId, failure) =>
       options.logger.logError(failure.ok ? undefined : failure.error, {
         url: `fetch-fallback:${providerId}`,
