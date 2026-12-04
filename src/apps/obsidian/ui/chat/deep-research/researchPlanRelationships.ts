@@ -18,8 +18,8 @@ export function numberedPlanBranches(plan: ResearchPlan): PlanBranches {
 export function planBranchLinks(branch: ResearchBranch, branches: PlanBranches) {
   const receives = new Set(branch.handoffFrom);
   const resolve = (ids: Iterable<string>) => [...ids].flatMap((id) => branches.get(id) ?? []);
-  const dependants = [...branches.values()].filter(
-    (item) => item.branch.enabled && item.branch.dependsOn.includes(branch.branchId),
+  const dependants = [...branches.values()].filter((item) =>
+    item.branch.dependsOn.includes(branch.branchId),
   );
   return {
     receives: resolve(receives),

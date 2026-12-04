@@ -334,6 +334,53 @@ describe("deep research plan card", () => {
     ).toEqual(["Optional", "Disabled"]);
   });
 
+  it("shows a saved handoff to a disabled item while only enabled items feed the report", () => {
+    const host = document.createElement("div");
+    const state = pendingResearch(
+      researchPlan([
+        researchBranch(1),
+        researchBranch(2, {
+          priority: "optional",
+          enabled: false,
+          dependsOn: ["branch-1"],
+          handoffFrom: ["branch-1"],
+          expectedOutput: "A follow-up table",
+        }),
+      ]),
+    );
+    renderChatTranscript(host, stageTranscript(state));
+
+    const [source, receiver] = host.querySelectorAll(".attest-research-plan-branch");
+    expect(source!.querySelector(".attest-research-plan-branch__badge")?.textContent).toBe(
+      "result to 2",
+    );
+    expect(
+      receiver!.querySelector(
+        ".attest-research-plan-branch__sources .attest-research-plan-chip__title",
+      )?.textContent,
+    ).toBe("Branch 1");
+    expect(receiver!.querySelector(".attest-research-plan-branch__badge")).toBeNull();
+
+    editorButton(host, "Schema").click();
+    const schema = host.querySelector(".attest-research-plan-map")!;
+    const handoff = ".attest-research-plan-map__edge--handoff";
+    const report = ".attest-research-plan-map__edge--report";
+    const selected = ".attest-research-plan-map__edge--selected";
+    const details = schema.querySelector(".attest-research-plan-map__details")!;
+    expect(schema.querySelectorAll(handoff)).toHaveLength(1);
+    expect(schema.querySelectorAll(report)).toHaveLength(1);
+    editorButton(schema, "1 Branch 1").click();
+    expect(details.textContent).toContain("Passes results to items 2 and to the report");
+    expect(schema.querySelector(report + selected)).not.toBeNull();
+    editorButton(schema, "2 Branch 2 · Disabled").click();
+    expect(schema.querySelector(handoff + selected)).not.toBeNull();
+    expect(schema.querySelector(report + selected)).toBeNull();
+    expect(details.textContent).toContain("Disabled");
+    expect(details.textContent).not.toContain("Receives results");
+    expect(details.textContent).not.toContain("A follow-up table");
+    disposeChatTranscript(host);
+  });
+
   it("shares the branch selection between tabs and closes the schema details with focus restoration", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const state = sixBranchResearch();
