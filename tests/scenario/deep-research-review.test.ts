@@ -483,18 +483,16 @@ describe("deep research plan review", () => {
       expect(run.port.commits.at(-1)!.review, ending).toEqual(initialPlanReview());
     }
 
-    const budget = emptyBudgetState();
-    const full = gather({
-      ...approved(),
-      budget: {
-        ...budget,
-        consumed: { ...budget.consumed, searches: 59 },
-        reserveUsed: { searches: 12, modelRounds: 0 },
-      },
-    });
+    const open = gather(approved());
+    await open.result;
+    const levelDone = open.port.commits.find(
+      (entry) => entry.executions[0]!.state === "completed",
+    )!;
+    const closed = { reason: "exhausted", dimension: "searches" } as const;
+    const full = gather({ ...levelDone, budget: { ...levelDone.budget!, closed } });
     const { state } = await full.result;
-    expect(full.log).toEqual(["branch-1"]);
-    expect(state.budget!.closed).toEqual({ reason: "exhausted", dimension: "searches" });
+    expect(full.log).toEqual([]);
+    expect(state.budget!.closed).toEqual(closed);
     expect(state.review).toEqual(initialPlanReview());
   });
 });

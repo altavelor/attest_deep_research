@@ -159,7 +159,7 @@ describe("research budget owner", () => {
       { closed: { reason: "time", dimension: null }, open: true },
       { closed: { reason: "exhausted", dimension: "evidenceItems" }, open: true },
       { closed: { reason: "exhausted", dimension: "searches" }, open: false },
-      { closed: { reason: "user", dimension: null }, open: false },
+      { closed: { reason: "user", dimension: "evidenceItems" }, open: false },
     ] as const;
     for (const { closed, open } of cases) {
       const stored = { ...emptyBudgetState(), activeMs: 10 * limits.activeExecutionMs, closed };
