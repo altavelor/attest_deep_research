@@ -9,7 +9,9 @@ import {
   extractFollowUpQuestions,
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
+  thinkingWorkLimits,
 } from "@core/research";
+import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchMessages } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
@@ -99,6 +101,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     pageCache: OwnedPageCache | undefined,
   ): Promise<ThinkingRunResult> {
     const { request, question, searchMode, policy, indexDescription } = ctx;
+    const maxRounds = thinkingWorkLimits(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET).rounds;
     const assembled = this.deps.contextAssembler
       ? await this.deps.contextAssembler.assemble({
           question,
@@ -270,6 +273,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         tools: created.tools,
         policy: effectivePolicy,
         maxResultChars,
+        maxRounds,
         finalAnswerRound: true,
         temperature: this.deps.chatOptions.temperature,
         maxTokens: this.deps.chatOptions.maxTokens,
@@ -449,7 +453,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       promptDeltas: result.promptRounds,
       reasoningSegments: result.reasoningSegments,
       stopReasons: result.stopReasons,
-      budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars),
+      budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars, maxRounds),
       ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),
       ...(subAgentTelemetry.mapSources ? { mapSources: subAgentTelemetry.mapSources } : {}),
     };

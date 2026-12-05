@@ -22,6 +22,8 @@ function renderComposer(): HTMLTextAreaElement {
     researchMode: "instant",
     getResearchDepth: () => ({ preset: "balanced", locked: false }),
     onUpdateResearchDepth: () => {},
+    getThinkingLevel: () => "balanced",
+    onUpdateThinkingLevel: () => {},
     t,
     onSubmit: () => {},
     onStop: () => {},

@@ -66,6 +66,9 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "深度思考",
   "chat.composer.researchMode.thinkingBlocked":
     "所选模型不支持 Agent 模式。请在设置中运行能力测试，或改用支持 Agent 的模型。",
+  "chat.thinking.level.label": "工作量",
+  "chat.thinking.level.chip": "工作量：{value}",
+  "chat.thinking.level.description": "最多 {rounds} 轮工具调用",
   "chat.composer.model.aria": "模型",
   "chat.composer.model.placeholder": "模型",
   "chat.composer.attachment.activeFile": "当前文件（自动包含）：{path}",

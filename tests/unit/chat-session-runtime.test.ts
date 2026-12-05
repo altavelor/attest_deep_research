@@ -254,19 +254,24 @@ describe("chat session runtime research mode", () => {
     await harness.start();
     await settle();
 
-    expect(harness.requests[0]?.mode).toBe("thinking");
+    expect(harness.requests[0]).toMatchObject({ mode: "thinking", thinkingLevel: "balanced" });
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("thinking");
   });
 
   it("marks an Instant run so the transcript can skip the workflow block", async () => {
     const gate = deferred();
-    const harness = createHarness(async function* events() {
-      await gate.promise;
-      yield { type: "complete", answer: answerFor("Done") };
-    });
+    const harness = createHarness(
+      async function* events() {
+        await gate.promise;
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { thinkingLevel: "thorough" } },
+    );
 
     await harness.start();
     await settle();
+
+    expect(harness.requests[0]).not.toHaveProperty("thinkingLevel");
 
     expect(harness.state.messages.at(-1)?.researchProgress).toMatchObject({
       phase: "streaming",
@@ -278,16 +283,20 @@ describe("chat session runtime research mode", () => {
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("instant");
   });
 
-  it("uses Thinking mode for an explicit sub-agent directive", async () => {
-    const harness = createHarness(async function* events() {
-      yield { type: "complete", answer: answerFor("Done") };
-    });
+  it("uses Thinking mode and the chat's work level for an explicit sub-agent directive", async () => {
+    const harness = createHarness(
+      async function* events() {
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { thinkingLevel: "conservative" } },
+    );
 
     await harness.start("@run_subagent Compare the notes");
     await settle();
 
     expect(harness.requests[0]).toMatchObject({
       mode: "thinking",
+      thinkingLevel: "conservative",
       forceSubAgent: true,
       question: "Compare the notes",
     });

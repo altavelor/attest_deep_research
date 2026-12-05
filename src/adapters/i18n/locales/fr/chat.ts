@@ -68,6 +68,9 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "Réflexion",
   "chat.composer.researchMode.thinkingBlocked":
     "Le modèle sélectionné ne prend pas en charge le mode Agent. Lancer le test de capacités dans les paramètres ou choisir un modèle compatible Agent.",
+  "chat.thinking.level.label": "Niveau de recherche",
+  "chat.thinking.level.chip": "Recherche : {value}",
+  "chat.thinking.level.description": "Jusqu’à {rounds} tours d’outils",
   "chat.composer.model.aria": "Modèle",
   "chat.composer.model.placeholder": "Modèle",
   "chat.composer.attachment.activeFile": "Fichier actif (inclus automatiquement) : {path}",

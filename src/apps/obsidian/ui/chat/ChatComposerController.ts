@@ -3,7 +3,7 @@ import { setIcon } from "obsidian";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
 import type { ContextMode } from "@core/diagnostics";
-import type { ResearchPreset } from "@core/research/deepResearch";
+import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
 import type { Translate } from "@adapters/i18n";
 import { isSupportedContextDocumentPath } from "@shared";
@@ -26,6 +26,7 @@ export interface ChatComposerControllerOptions {
   getResearchMode: () => ResearchMode;
   getResearch: () => SavedChatDeepResearch | undefined;
   onUpdateResearchDepth: (sessionId: string, preset: ResearchPreset) => void;
+  onUpdateThinkingLevel: (sessionId: string, level: ResearchPreset) => void;
   getAttachedContextPaths: () => string[];
   getActiveFilePath: () => string | undefined;
   shouldIncludeActiveFileContext: () => boolean;
@@ -66,6 +67,8 @@ export class ChatComposerController {
       researchMode: this.options.getResearchMode(),
       getResearchDepth: () => composerDepth(this.options.getSettings(), this.options.getResearch()),
       onUpdateResearchDepth: (preset) => this.options.onUpdateResearchDepth(sessionId, preset),
+      getThinkingLevel: () => this.options.getSettings().thinkingLevel ?? DEFAULT_RESEARCH_PRESET,
+      onUpdateThinkingLevel: (level) => this.options.onUpdateThinkingLevel(sessionId, level),
       t: this.options.t,
       onSubmit: this.options.onSubmit,
       onStop: this.options.onStop,

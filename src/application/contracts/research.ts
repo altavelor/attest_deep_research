@@ -134,6 +134,7 @@ export interface ResearchRequest {
   includeContextDiagnostics?: boolean;
 
   forceSubAgent?: boolean;
+  thinkingLevel?: ResearchPreset;
   chatHistory?: ResearchChatHistoryMessage[];
   conversationRegistry?: ConversationRegistryPromptView;
   finalizeAnswer?: (answer: ResearchAnswer) => ResearchAnswer;
