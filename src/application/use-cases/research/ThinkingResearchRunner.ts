@@ -83,6 +83,7 @@ export interface ThinkingResearchSuccess {
   answerText: string;
   finalRoundForced?: boolean;
   finalAnswerSource?: "clean-synthesis";
+  answerCut?: true;
   diagnostics: ToolCallDiagnostic[];
   satisfiedTools: string[];
   repairedTools: string[];

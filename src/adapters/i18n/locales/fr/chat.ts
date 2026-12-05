@@ -120,6 +120,8 @@ export const chat: EnChatMessages = {
     "Recherche arrêtée : limite de taille des résultats dépassée.",
   "chat.fallback.contextLimitExceeded":
     "Recherche arrêtée : limite de la fenêtre de contexte atteinte.",
+  "chat.fallback.answerTruncated":
+    "La réponse a été coupée par la limite de sortie et peut être incomplète.",
   "chat.fallback.other": "Recherche arrêtée ({reason}).",
   "chat.fallback.incomplete": "La recherche n’a pas pu aboutir.",
   "chat.fallback.partial": "{reason} La réponse ci-dessous repose sur des résultats partiels.",

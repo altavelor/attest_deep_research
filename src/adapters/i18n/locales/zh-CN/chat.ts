@@ -111,6 +111,7 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolCallLimitExceeded": "研究已停止：工具调用过多。",
   "chat.fallback.toolResultBudgetExceeded": "研究已停止：超出结果大小上限。",
   "chat.fallback.contextLimitExceeded": "研究已停止：已达上下文窗口上限。",
+  "chat.fallback.answerTruncated": "回答因达到输出上限而被截断，内容可能不完整。",
   "chat.fallback.other": "研究已停止（{reason}）。",
   "chat.fallback.incomplete": "研究未能完成。",
   "chat.fallback.partial": "{reason} 以下回答基于部分结果。",

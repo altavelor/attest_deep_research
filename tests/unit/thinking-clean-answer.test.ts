@@ -53,7 +53,10 @@ describe("needsCleanAnswer", () => {
 });
 
 describe("answerFromCleanContext", () => {
-  async function cleanRequest(deliveredResults: string[]): Promise<ModelRoundRequest> {
+  async function cleanRequests(
+    deliveredResults: string[],
+    stopReason: "complete" | "length" = "complete",
+  ): Promise<ModelRoundRequest[]> {
     const requests: ModelRoundRequest[] = [];
     const pages = ["a", "b", "c", "d"].map((id) =>
       retrieved(id, markdownSource(`${id}.md`), "p".repeat(MAX_PAGE_EVIDENCE_CHARS)),
@@ -69,14 +72,18 @@ describe("answerFromCleanContext", () => {
         listModels: async () => ["m"],
         runRound: async (request) => {
           requests.push(request);
-          return { items: [{ type: "text", text: "Answer." }], stopReason: "complete" };
+          return { items: [{ type: "text", text: "Answer." }], stopReason };
         },
       },
       model: "m",
       onDelta: () => undefined,
       onRoundClassified: () => undefined,
     });
-    return requests[0]!;
+    return requests;
+  }
+
+  async function cleanRequest(deliveredResults: string[]): Promise<ModelRoundRequest> {
+    return (await cleanRequests(deliveredResults))[0]!;
   }
 
   function excerptLengths(request: ModelRoundRequest): number[] {
@@ -97,5 +104,7 @@ describe("answerFromCleanContext", () => {
     expect(excerptLengths(await cleanRequest([]))).toEqual([12_500, 12_500, 12_500, 12_500]);
     const oversized = await cleanRequest(["o".repeat(MAX_DELIVERY_ANSWER_CHARS + 1)]);
     expect(oversized.messages[0].content).toHaveLength(MAX_DELIVERY_ANSWER_CHARS);
+    const [, retry] = await cleanRequests([], "length");
+    expect(excerptLengths(retry!)).toEqual([5_000, 5_000, 5_000, 5_000]);
   });
 });

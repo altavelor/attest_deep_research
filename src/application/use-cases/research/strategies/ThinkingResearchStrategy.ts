@@ -479,6 +479,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         ? { clarification: clarification.clarification }
         : {}),
       createdAt: this.deps.now().toISOString(),
+      ...(result.ok && result.answerCut
+        ? { isFallback: true as const, fallbackReason: "answer-truncated" }
+        : {}),
     };
     const answer = result.ok
       ? (request.finalizeAnswer?.(unfinalizedAnswer) ?? unfinalizedAnswer)

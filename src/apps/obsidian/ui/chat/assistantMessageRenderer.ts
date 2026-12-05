@@ -243,6 +243,9 @@ function renderFallbackBanner(containerEl: HTMLElement, t: Translate, reason?: s
     : t("chat.fallback.incomplete");
   bannerEl.createSpan({
     cls: "attest-chat__fallback-notice-text",
-    text: t("chat.fallback.partial", { reason: text }),
+    text:
+      reason === "answer-truncated"
+        ? t("chat.fallback.answerTruncated")
+        : t("chat.fallback.partial", { reason: text }),
   });
 }

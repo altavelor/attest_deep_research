@@ -352,7 +352,16 @@ describe("SubAgentRunner", () => {
         },
       ],
       [{ content: "", isComplete: true }],
-      [{ content: "Synthesized from gathered evidence.", isComplete: true }],
+      ...["Synthesized from gathered evidence.", "Synthesized."].map((text) => [
+        {
+          content: "",
+          isComplete: true,
+          events: [
+            { type: "text-delta" as const, text },
+            { type: "complete" as const, stopReason: "length" as const },
+          ],
+        },
+      ]),
     ]);
     const searchProvider = new FakeSearchProvider([
       {
@@ -363,16 +372,20 @@ describe("SubAgentRunner", () => {
       },
     ]);
 
+    const logs: { type: string; stopReason?: string }[] = [];
     const runner = new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
       searchProvider,
       modelRound: new ChatCompletionsRoundAdapter(chatModel),
       model: "qwen",
+      logger: { logSubAgent: (event) => logs.push(event) },
     });
 
     const result = await runner.run({ task: "What is X?" });
 
     expect(result.answerText).toBe("Synthesized from gathered evidence.");
+    expect(chatModel.requests).toHaveLength(4);
+    expect(logs.find((entry) => entry.type === "synthesis-complete")?.stopReason).toBe("length");
     const sawSynthesisPrompt = chatModel.requests.some((request) =>
       request.messages.some((message) => message.content.includes("Gathered evidence:")),
     );

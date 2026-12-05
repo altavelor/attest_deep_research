@@ -17,13 +17,10 @@ import type { ThinkingRoundHooks } from "../subAgentRoundHooks";
 import { dedupeEvidence } from "./citations";
 import {
   forcedAnswerEvidenceMessage,
-  synthesizeForcedAnswer,
+  synthesizeBoundedAnswer,
   unusableAnswerText,
 } from "../forcedAnswerSynthesis";
-import {
-  FORCED_ANSWER_EVIDENCE_CHARS,
-  forcedAnswerExcerpts,
-} from "../sub-agent/forcedAnswerExcerpts";
+import { forcedAnswerExcerpts } from "../sub-agent/forcedAnswerExcerpts";
 
 export interface CleanAnswerInput {
   result: ThinkingResearchResult;
@@ -70,10 +67,10 @@ export function needsCleanAnswer(
 }
 
 /**
- * Replaces a failed or unusable Thinking run by an answer written in a new tool-less request
- * over the initial messages, the child results and excerpts of all gathered evidence. Running
- * children are awaited first; the original result stands when nothing was gathered, the
- * request yields no text or the recovery fails, and a stop during it ends the run as cancelled.
+ * Replaces a failed or unusable Thinking run by an answer written in a new tool-less request over
+ * the initial messages, child results and evidence excerpts, retried once when cut. Running
+ * children are awaited first; the original result stands when nothing was gathered, no text came
+ * or the recovery fails, and a stop during it ends the run as cancelled.
  */
 export async function answerFromCleanContext(
   input: CleanAnswerInput,
@@ -97,35 +94,51 @@ export async function answerFromCleanContext(
     };
     if (snapshot.evidence.length === 0 && childResults.length === 0) return result;
     const childChars = childResults.reduce((total, text) => total + text.length, 0);
-    const evidenceChars = Math.max(
-      MIN_EVIDENCE_CHARS,
-      Math.min(FORCED_ANSWER_EVIDENCE_CHARS, result.maxResultChars - childChars),
-    );
     if (!result.ok) input.onRoundClassified(result.rounds, "intermediate");
-    const round = result.rounds + 1;
-    const answer = await synthesizeForcedAnswer({
-      modelRound: input.modelRound,
-      model: input.model,
-      messages: [
-        ...input.messages,
-        ...childResults.map((content): ChatMessage => ({ role: "user", content })),
-        forcedAnswerEvidenceMessage(forcedAnswerExcerpts(snapshot, evidenceChars)),
-      ],
-      temperature: input.temperature,
-      maxTokens: input.maxTokens,
-      reasoning: input.reasoning,
-      signal: input.signal,
-      onDelta: (delta) =>
-        input.onDelta(
-          delta.type === "reasoningSummary" && delta.segmentId
-            ? { ...delta, segmentId: `round-${round}-${delta.segmentId}` }
-            : delta,
-          round,
-        ),
+    const firstRound = result.rounds + 1;
+    let attempts = 0;
+    let firstText = "";
+    const answer = await synthesizeBoundedAnswer((evidenceChars) => {
+      attempts += 1;
+      const round = result.rounds + attempts;
+      const excerptChars = Math.max(
+        MIN_EVIDENCE_CHARS,
+        Math.min(evidenceChars, result.maxResultChars - childChars),
+      );
+      return {
+        modelRound: input.modelRound,
+        model: input.model,
+        messages: [
+          ...input.messages,
+          ...childResults.map((content): ChatMessage => ({ role: "user", content })),
+          forcedAnswerEvidenceMessage(forcedAnswerExcerpts(snapshot, excerptChars)),
+        ],
+        temperature: input.temperature,
+        maxTokens: input.maxTokens,
+        reasoning: input.reasoning,
+        signal: input.signal,
+        onDelta: (delta) => {
+          if (delta.type === "text") {
+            if (round !== firstRound) return;
+            firstText += delta.text;
+          }
+          input.onDelta(
+            delta.type === "reasoningSummary" && delta.segmentId
+              ? { ...delta, segmentId: `round-${round}-${delta.segmentId}` }
+              : delta,
+            round,
+          );
+        },
+      };
     });
     const answered = !unusableAnswerText(answer.text);
-    input.onRoundClassified(round, answered ? "final" : "intermediate");
-    return answered ? cleanSuccess(result, answer.text) : result;
+    const replaced = answered && attempts > 1 && answer.text !== firstText;
+    input.onRoundClassified(firstRound, answered && !replaced ? "final" : "intermediate");
+    if (replaced) {
+      input.onDelta({ type: "text", text: answer.text }, firstRound + 1);
+      input.onRoundClassified(firstRound + 1, "final");
+    }
+    return answered ? cleanSuccess(result, answer.text, answer.stopReason === "length") : result;
   } catch {
     return input.signal?.aborted ? { ...runStats(result), ok: false, reason: "cancelled" } : result;
   }
@@ -164,8 +177,18 @@ function selectChildResults(results: readonly string[]): string[] {
   return selected;
 }
 
-function cleanSuccess(result: ThinkingResearchResult, answerText: string): ThinkingResearchSuccess {
-  return { ...runStats(result), ok: true, answerText, finalAnswerSource: "clean-synthesis" };
+function cleanSuccess(
+  result: ThinkingResearchResult,
+  answerText: string,
+  cut: boolean,
+): ThinkingResearchSuccess {
+  return {
+    ...runStats(result),
+    ok: true,
+    answerText,
+    finalAnswerSource: "clean-synthesis",
+    ...(cut ? { answerCut: true } : {}),
+  };
 }
 
 function runStats(result: ThinkingResearchResult): RunStats {
@@ -175,6 +198,7 @@ function runStats(result: ThinkingResearchResult): RunStats {
       answerText: _answerText,
       finalRoundForced: _forced,
       finalAnswerSource: _source,
+      answerCut: _cut,
       ...stats
     } = result;
     return stats;

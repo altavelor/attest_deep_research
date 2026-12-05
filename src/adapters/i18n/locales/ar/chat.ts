@@ -112,6 +112,7 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolCallLimitExceeded": "توقف البحث: عدد كبير جدًا من استدعاءات الأدوات.",
   "chat.fallback.toolResultBudgetExceeded": "توقف البحث: تم تجاوز حد حجم النتائج.",
   "chat.fallback.contextLimitExceeded": "توقف البحث: تم بلوغ حد نافذة السياق.",
+  "chat.fallback.answerTruncated": "اقتُطعت الإجابة بسبب حد الإخراج وقد تكون غير مكتملة.",
   "chat.fallback.other": "توقف البحث ({reason}).",
   "chat.fallback.incomplete": "تعذر إكمال البحث.",
   "chat.fallback.partial": "{reason} تعتمد الإجابة أدناه على نتائج جزئية.",
