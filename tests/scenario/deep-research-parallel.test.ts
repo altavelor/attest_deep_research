@@ -224,6 +224,29 @@ describe("deep research branches as child sessions", () => {
     expect(await second.request.subAgentParent!.listSessions!()).toHaveLength(2);
   });
 
+  it("stops the children of both branch scopes on a user stop", async () => {
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(
+      researchPlan([researchBranch(1), researchBranch(2)], "balanced"),
+    );
+    const rounds = new BranchModelRounds();
+    rounds.hang.add("aspect");
+    const stop = new AbortController();
+    let hanging = 0;
+    rounds.onHang = () => {
+      hanging += 1;
+      if (hanging === 2) stop.abort(new DOMException("Stopped", "AbortError"));
+    };
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const run = researchRun(request, state, rounds, stop.signal, { toolCapabilities: PARALLEL });
+    await run.events.catch(() => undefined);
+    await settle();
+
+    const states = (await request.subAgentParent!.listSessions!()).map((entry) => entry.state);
+    expect(states).toEqual(["interrupted", "interrupted"]);
+  });
+
   it("lets running branches finish after the evidence total is reached and admits nothing new", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);

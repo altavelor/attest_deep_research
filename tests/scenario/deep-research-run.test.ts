@@ -410,6 +410,21 @@ describe("deep research run", () => {
     );
   });
 
+  it("ends the turn as failed when every branch fails all its attempts", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.runRound = () => Promise.reject(new Error("Model down"));
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+    });
+
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("failed");
+    expect(completeAnswer(events)?.answer).toBe(`Research failed: ${final.terminalReason}`);
+  });
+
   it("continues a research stored as closed for time far past the old limit and writes its report with the model", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
