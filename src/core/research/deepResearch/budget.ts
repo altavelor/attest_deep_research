@@ -4,6 +4,7 @@ import type {
   ResearchBudgetState,
   ResearchLimits,
 } from "./types";
+import { isRetiredClosure } from "./budgetLimits";
 
 export interface BranchUsage {
   modelRounds: number;
@@ -48,14 +49,13 @@ export function emptyBudgetState(): ResearchBudgetState {
 /**
  * The in-memory budget of one research turn and its only admission authority: it opens from the
  * stored snapshot, consumes in full every allocation a dead turn left open, and counts active time
- * between `open` and the latest snapshot. Attempts are granted outside the finalization reserve
+ * between `open` and the latest snapshot only for display. Attempts are granted outside the finalization reserve
  * with at most an even share of the searches over the enabled branches. A plan review reserve, when
  * held, is open only to the attempts and the review rounds that are paid from it.
  */
 export class ResearchBudgetOwner {
   private state: ResearchBudgetState = emptyBudgetState();
   private openedAtMs = 0;
-  private closedOnTime = false;
   private reserve: BudgetReserve | null;
 
   constructor(
@@ -67,7 +67,10 @@ export class ResearchBudgetOwner {
     this.reserve = reserve ?? null;
   }
 
-  /** Opens the turn's budget from a snapshot and returns the allocations of a dead turn it consumed. */
+  /**
+   * Opens the turn's budget from a snapshot and returns the allocations of a dead turn it consumed.
+   * A stored closure that the current rules no longer produce reopens the budget.
+   */
   open(snapshot: ResearchBudgetState | null): readonly BranchAllocation[] {
     const base = snapshot ?? emptyBudgetState();
     let consumed = { ...base.consumed };
@@ -78,9 +81,14 @@ export class ResearchBudgetOwner {
         reserveUsed = addReserveUse(reserveUsed, allocation.modelRounds, allocation.searches);
       }
     }
-    this.state = { ...base, consumed, openAllocations: [], ...(reserveUsed && { reserveUsed }) };
+    this.state = {
+      ...base,
+      consumed,
+      openAllocations: [],
+      closed: isRetiredClosure(base.closed) ? null : base.closed,
+      ...(reserveUsed && { reserveUsed }),
+    };
     this.openedAtMs = this.nowMs();
-    this.closedOnTime = base.closed?.reason === "time";
     return base.openAllocations;
   }
 
@@ -97,7 +105,6 @@ export class ResearchBudgetOwner {
     fromReserve = false,
   ): AllocationResult {
     const { consumed, attemptsByBranch, openAllocations } = this.state;
-    if (!this.state.closed) this.checkDeadline();
     if (this.state.closed) return { ok: false, dimension: "closed" };
     if ((attemptsByBranch[attemptKey] ?? 0) >= this.limits.attemptsPerBranch) {
       return { ok: false, dimension: "branch-attempts" };
@@ -184,9 +191,8 @@ export class ResearchBudgetOwner {
     if (usage?.evidenceItems) this.recordEvidence(usage.evidenceItems);
   }
 
-  /** Charges evidence from a granted attempt up to the ceiling, unless the budget closed on time. */
+  /** Charges evidence from a granted attempt up to the ceiling, also after the budget closed. */
   chargeEvidence(items: number): boolean {
-    if (this.checkDeadline()) return false;
     this.recordEvidence(items);
     return true;
   }
@@ -204,7 +210,7 @@ export class ResearchBudgetOwner {
     return this.spendGathering(rounds);
   }
 
-  /** Spends one gathering round to assess a finished test unless the deadline has passed. */
+  /** Spends one gathering round to assess a finished test, also after the budget closed. */
   spendAssessment(): boolean {
     return this.spendGathering(1, true);
   }
@@ -222,7 +228,7 @@ export class ResearchBudgetOwner {
   }
 
   private spendGathering(rounds: number, allowAfterClosure = false): boolean {
-    if ((this.state.closed && !allowAfterClosure) || this.checkDeadline()) return false;
+    if (this.state.closed && !allowAfterClosure) return false;
     const available =
       this.limits.modelRoundsTotal -
       this.limits.finalizationReserveRounds -
@@ -235,7 +241,6 @@ export class ResearchBudgetOwner {
 
   /** Spends finalization rounds for verification or synthesis; false when none remain. */
   spendFinalization(rounds: number): boolean {
-    if (this.closedOnTime || this.remainingMs() <= 0) return false;
     const remaining = this.limits.modelRoundsTotal - this.state.consumed.modelRounds;
     if (remaining < rounds) return false;
     this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
@@ -243,23 +248,9 @@ export class ResearchBudgetOwner {
   }
 
   /** Closes the budget for the rest of the research; the first reason is kept. */
-  close(reason: "exhausted" | "time" | "user", dimension: string | null = null): void {
-    if (reason === "time") this.closedOnTime = true;
+  close(reason: "exhausted" | "user", dimension: string | null = null): void {
     if (this.state.closed) return;
     this.state = { ...this.state, closed: { reason, dimension } };
-  }
-
-  /** Checks the live deadline and closes the budget when it has been reached. */
-  checkDeadline(): boolean {
-    if (this.closedOnTime) return true;
-    if (this.remainingMs() > 0) return false;
-    this.close("time");
-    return true;
-  }
-
-  /** Returns the active execution time left before the time limit. */
-  remainingMs(): number {
-    return this.limits.activeExecutionMs - this.activeMs();
   }
 
   /** Returns the snapshot to store at a barrier, with active time counted up to now. */

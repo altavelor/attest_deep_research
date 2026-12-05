@@ -1558,7 +1558,13 @@ describe("research depth in the replacement window", () => {
     const active: ResearchState = {
       ...paused,
       plan: { ...paused.plan!, preset: "conservative", limits: presetLimits("conservative") },
-      budget: { ...paused.budget!, activeMs: presetLimits("conservative").activeExecutionMs + 1 },
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("conservative").searchesTotal + 1,
+        },
+      },
     };
     ui.replaceState(active);
     ui.view.redisplay();
@@ -1600,7 +1606,13 @@ describe("research depth in the replacement window", () => {
     const paused = pausedResearch(true);
     ui.replaceState({
       ...paused,
-      budget: { ...paused.budget!, closed: { reason: "time", dimension: null } },
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("thorough").searchesTotal + 1,
+        },
+      },
     });
     ui.view.redisplay();
     ui.button(ui.view.contentEl, "Replan").click();

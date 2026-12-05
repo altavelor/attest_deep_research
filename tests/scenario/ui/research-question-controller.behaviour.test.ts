@@ -407,7 +407,10 @@ const lengthRefusal = "The research plan instruction is too long; keep it under 
 it.each([
   {
     scenario: "the spent budget exceeds the preset",
-    budget: { ...spent, activeMs: presetLimits("conservative").activeExecutionMs + 1 },
+    budget: {
+      ...spent,
+      consumed: { ...spent.consumed, searches: presetLimits("conservative").searchesTotal + 1 },
+    },
     instruction: "Change the scope",
     refusal: "The research has spent more than this depth allows; continue or cancel instead.",
   },

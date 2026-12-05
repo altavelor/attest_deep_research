@@ -158,11 +158,6 @@ export async function runResearch(
 
   const stopTurn = (): void => turn.abort(deps.signal?.reason);
   deps.signal?.addEventListener("abort", stopTurn);
-  const closeOnTime = (): void => {
-    owner.close("time");
-    turn.abort(new DOMException("Research time limit reached", "AbortError"));
-  };
-  const cancelTimer = deps.setTimer(Math.max(0, owner.remainingMs()), closeOnTime);
   const detach = deps.subAgents?.attach(permits);
   const subAgent = deps.subAgents?.createRunner(
     (branchId) => permits.sessionByBranch()[branchId] ?? null,
@@ -185,7 +180,6 @@ export async function runResearch(
   const stopped = (): boolean => deps.signal?.aborted === true;
   try {
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
-    if (owner.remainingMs() <= 0) closeOnTime();
     const observed =
       deps.observation && discovery && start.discovery
         ? await suppliedObservation(start, deps.observation, discovery, stopped)
@@ -284,7 +278,6 @@ export async function runResearch(
     if (stopped() || !isAbort(error)) throw error;
   } finally {
     detach?.();
-    cancelTimer();
     deps.signal?.removeEventListener("abort", stopTurn);
   }
   if (stopped()) throw new DOMException("Research stopped", "AbortError");

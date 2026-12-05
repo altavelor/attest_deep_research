@@ -4,6 +4,7 @@ import {
   MAX_RESEARCH_TEXT_CHARS,
   deepResearchRejected,
   decisionMismatch,
+  isRetiredClosure,
   parsePlanDecisionPayload,
   parseStalePlanPayload,
   presetFitsBudget,
@@ -157,7 +158,7 @@ export function planReplacementBudgetRefusal(
   preset: ResearchPreset,
 ): string | null {
   if (presetFitsBudget(budget, preset)) return null;
-  return budget?.closed
+  return budget?.closed && !isRetiredClosure(budget.closed)
     ? "The research budget is closed, so a new plan could not run; continue or cancel instead."
     : "The research has spent more than this depth allows; continue or cancel instead.";
 }
