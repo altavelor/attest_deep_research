@@ -13,7 +13,12 @@ import {
   RoundPromptDeltaDiagnostic,
   ToolCallDiagnostic,
 } from "@core/diagnostics";
-import { ResearchExecutionPolicy } from "@core/research";
+import {
+  ResearchExecutionPolicy,
+  roundStage,
+  WRAP_UP_ROUNDS_LEFT,
+  wrapUpNotice,
+} from "@core/research";
 import { ToolManager } from "@application/tools/ToolManager";
 import { buildRoundPromptDelta } from "./thinkingPromptLog";
 import { collectThinkingModelRound } from "./ThinkingModelRoundCollector";
@@ -240,11 +245,11 @@ export class ThinkingResearchRunner {
         const roundPhase = phase;
         phases.push(phase);
         if (this.options.signal?.aborted) return failure("cancelled");
+        const stage = this.options.finalAnswerRound
+          ? roundStage(round - (roundLimit - maxRounds), maxRounds)
+          : "work";
         const finalRoundForced =
-          this.options.finalAnswerRound === true &&
-          maxRounds > 1 &&
-          round === roundLimit &&
-          missingTools(required, satisfied).length === 0;
+          stage === "answer" && missingTools(required, satisfied).length === 0;
         if (finalRoundForced) forceSynthesis = true;
 
         const toolChoice: ChatRequest["toolChoice"] = forceSynthesis
@@ -263,6 +268,11 @@ export class ThinkingResearchRunner {
           const deliveryMessage: ChatMessage = { role: "user", content: delivery };
           serviceMessages.add(deliveryMessage);
           roundMessages.push(deliveryMessage);
+        }
+        if (stage === "wrap-up" && !forceSynthesis) {
+          const notice: ChatMessage = { role: "user", content: wrapUpNotice(WRAP_UP_ROUNDS_LEFT) };
+          serviceMessages.add(notice);
+          roundMessages.push(notice);
         }
         if (
           continuation

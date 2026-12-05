@@ -1,11 +1,12 @@
 import { ThinkingResearchRunner } from "@application/use-cases/research/ThinkingResearchRunner";
 import { cutRoundMessage } from "@application/use-cases/research/thinkingCutRound";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
-import { ResearchExecutionPolicy } from "@core/research";
+import { ResearchExecutionPolicy, WRAP_UP_ROUNDS_LEFT, wrapUpNotice } from "@core/research";
 import { Tool, toolFailure } from "@core/agent";
 import { ThinkingToolRoundExecutor } from "@application/use-cases/research/ThinkingToolRoundExecutor";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
+  ChatMessage,
   ChatModelProvider,
   ChatRequest,
   ChatResponseChunk,
@@ -861,6 +862,7 @@ describe("ThinkingResearchRunner", () => {
 
     const early = await run([text("Cut ans", "length"), text("Short.")]);
     expect(early.result).toMatchObject({ ok: true, answerText: "Short.", rounds: 2 });
+    expect(early.result).not.toHaveProperty("finalRoundForced");
     expect(early.requests[1]!.toolChoice).toEqual({ type: "none" });
 
     const failing: [string, ModelRoundResult[], string[], number][] = [
@@ -914,6 +916,47 @@ describe("ThinkingResearchRunner", () => {
     expect(requests[1].continuationMessages).toHaveLength(1);
     expect(requests[2].toolChoice).toEqual({ type: "none" });
     expect(requests[2].continuationMessages ?? []).toEqual([]);
+  });
+
+  it("tells the model once, two tool rounds before the reserved answer round, that its work ends", async () => {
+    const notice = wrapUpNotice(WRAP_UP_ROUNDS_LEFT);
+    const notices = (messages: ChatMessage[] = []) =>
+      messages.filter((message) => message.content === notice).length;
+
+    const continued = progressingPageReads();
+    const result = await new ThinkingResearchRunner({
+      ...continued.options,
+      maxRounds: 12,
+      finalAnswerRound: true,
+    }).run();
+    expect(result).toMatchObject({ ok: true, rounds: 12, finalRoundForced: true });
+    expect(continued.requests.map((request) => notices(request.continuationMessages))).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+    ]);
+    expect(continued.requests.map((request) => notices(request.messages))).not.toContain(1);
+    expect(continued.requests[11].toolChoice).toEqual({ type: "none" });
+    expect(result.promptRounds[9].messages).toContainEqual({ role: "user", chars: notice.length });
+
+    const cut = progressingPageReads();
+    const sent: ChatMessage[][] = [];
+    const cutResult = await new ThinkingResearchRunner({
+      ...cut.options,
+      maxRounds: 12,
+      finalAnswerRound: true,
+      modelRound: {
+        listModels: async () => ["m"],
+        runRound: async (request) => {
+          sent.push([...request.messages]);
+          const { continuation: _continuation, ...reply } =
+            await cut.options.modelRound.runRound(request);
+          return sent.length === 10 ? { items: [], stopReason: "length" } : reply;
+        },
+      },
+    }).run();
+    expect(cutResult).toMatchObject({ ok: true, answerText: "final", rounds: 11 });
+    expect(sent[9].slice(0, sent[8].length)).toEqual(sent[8]);
+    expect(sent[9].at(-1)?.content).toBe(notice);
+    expect(sent.map((messages) => notices(messages))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
   });
 
   it("runs at most 3 run_subagent calls concurrently within one round", async () => {
