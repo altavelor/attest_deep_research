@@ -20,6 +20,7 @@ import { collectThinkingModelRound } from "./ThinkingModelRoundCollector";
 import { ThinkingToolRoundExecutor } from "./ThinkingToolRoundExecutor";
 import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
+import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -191,6 +192,8 @@ export class ThinkingResearchRunner {
     let continuationNudgeDelivered = false;
     let consecutiveNoProgressRounds = 0;
     let rounds = 0;
+    let cutRound: number | undefined;
+    let roundLimit = maxRounds;
     const phases: string[] = [];
     const promptRounds: RoundPromptDeltaDiagnostic[] = [];
     const serviceMessages = new Set<ChatMessage>();
@@ -231,7 +234,7 @@ export class ThinkingResearchRunner {
     };
 
     try {
-      for (let round = 1; round <= maxRounds; round += 1) {
+      for (let round = 1; round <= roundLimit; round += 1) {
         rounds = round;
         const roundPhase = phase;
         phases.push(phase);
@@ -239,7 +242,7 @@ export class ThinkingResearchRunner {
         const finalRoundForced =
           this.options.finalAnswerRound === true &&
           maxRounds > 1 &&
-          round === maxRounds &&
+          round === roundLimit &&
           missingTools(required, satisfied).length === 0;
         if (finalRoundForced) forceSynthesis = true;
 
@@ -281,6 +284,7 @@ export class ThinkingResearchRunner {
           ),
         );
         promptLoggedCount = messages.length;
+        const continuedRequest = continuation !== undefined;
         const response = await collectThinkingModelRound(
           this.options,
           this.options.modelRound,
@@ -309,10 +313,24 @@ export class ThinkingResearchRunner {
         usage.cachedInputTokens += response.usage.cachedInputTokens;
         toolOutputs = undefined;
         stopReasons.push(response.stopReason);
-        if (response.stopReason === "length" || response.stopReason === "error") {
-          return failure(
-            response.stopReason === "length" ? "context-limit-exceeded" : "provider-error",
-          );
+        if (response.stopReason === "error") return failure("provider-error");
+        if (response.stopReason === "length") {
+          const retry = canRetryCutRound({
+            alreadyRetried: cutRound !== undefined,
+            continuedRequest,
+            missingRequiredTools: missingTools(required, satisfied).length,
+          });
+          if (!retry) return failure("context-limit-exceeded");
+          cutRound = round;
+          roundLimit += 1;
+          forceSynthesis = true;
+          synthesisRequested = true;
+          continuation?.dispose();
+          continuation = undefined;
+          this.options.roundHooks?.afterRoundAccepted();
+          this.options.onRoundClassified?.(round, "intermediate");
+          messages.push(cutRoundMessage());
+          continue;
         }
         this.options.roundHooks?.afterRoundAccepted();
 
@@ -328,8 +346,10 @@ export class ThinkingResearchRunner {
             continue;
           }
           if (missing.length === 0 && phase !== "repair") {
-            const unusable = finalRoundForced && unusableAnswerText(response.content);
+            const retried = cutRound === round - 1;
+            const unusable = (finalRoundForced || retried) && unusableAnswerText(response.content);
             this.options.onRoundClassified?.(round, unusable ? "intermediate" : "final");
+            if (unusable && retried) return failure("context-limit-exceeded");
             return success(response.content, finalRoundForced);
           }
           if (phase === "bootstrap" && missing.length === 1) {

@@ -1,4 +1,5 @@
 import { ThinkingResearchRunner } from "@application/use-cases/research/ThinkingResearchRunner";
+import { cutRoundMessage } from "@application/use-cases/research/thinkingCutRound";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { ResearchExecutionPolicy } from "@core/research";
 import { Tool, toolFailure } from "@core/agent";
@@ -10,6 +11,7 @@ import {
   ChatResponseChunk,
   ModelRoundProvider,
   ModelRoundRequest,
+  ModelRoundResult,
   ProviderContinuationState,
 } from "@core/agent";
 import { eventually, settle } from "../support/async";
@@ -789,6 +791,98 @@ describe("ThinkingResearchRunner", () => {
 
     expect(result).toMatchObject({ ok: true, answerText: markup, finalRoundForced: true });
     expect(classified).toEqual([[2, "intermediate"]]);
+  });
+
+  it("retries one cut round without tools beyond the round limit, but never a cut continuation", async () => {
+    const text = (value: string, stopReason: "complete" | "length" = "complete") => ({
+      items: [{ type: "text" as const, text: value }],
+      stopReason,
+    });
+    const search: ModelRoundResult = {
+      items: [{ type: "toolCall", call: { id: "1", name: "search_index", arguments: {} } }],
+      stopReason: "tool_calls",
+    };
+    const continuation = (): ProviderContinuationState => ({
+      provider: "openai-compatible",
+      dispose: vi.fn(),
+    });
+    async function run(replies: ModelRoundResult[], requiredTools: string[] = []) {
+      const requests: ModelRoundRequest[] = [];
+      const classified: [number, string][] = [];
+      const accepted = vi.fn();
+      const result = await new ThinkingResearchRunner({
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async (request) => {
+            requests.push({ ...request, messages: [...request.messages] });
+            return replies[requests.length - 1]!;
+          },
+        },
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([tool("search_index").handler]),
+        policy: policy(requiredTools),
+        maxRounds: 2,
+        finalAnswerRound: true,
+        roundHooks: {
+          beforeModelRound: async () => null,
+          afterRoundAccepted: accepted,
+          beforeFinalize: async () => "ready",
+        },
+        onRoundClassified: (round, classification) => void classified.push([round, classification]),
+      }).run();
+      return { result, requests, classified, accepted };
+    }
+
+    const stray = continuation();
+    const atLimit = await run([
+      search,
+      { ...text("Cut ans", "length"), continuation: stray },
+      text("Short."),
+    ]);
+    expect(atLimit.result).toMatchObject({
+      ok: true,
+      answerText: "Short.",
+      finalRoundForced: true,
+      rounds: 3,
+      stopReasons: ["tool_calls", "length", "complete"],
+    });
+    expect(atLimit.requests[2]!.messages).toEqual([
+      ...atLimit.requests[1]!.messages,
+      cutRoundMessage(),
+    ]);
+    expect(atLimit.requests[2]!.continuation).toBeUndefined();
+    expect(stray.dispose).toHaveBeenCalled();
+    expect(atLimit.classified).toEqual([
+      [2, "intermediate"],
+      [3, "final"],
+    ]);
+    expect(atLimit.accepted).toHaveBeenCalledTimes(3);
+
+    const early = await run([text("Cut ans", "length"), text("Short.")]);
+    expect(early.result).toMatchObject({ ok: true, answerText: "Short.", rounds: 2 });
+    expect(early.requests[1]!.toolChoice).toEqual({ type: "none" });
+
+    const failing: [string, ModelRoundResult[], string[], number][] = [
+      ["second cut", [text("a", "length"), text("b", "length")], [], 2],
+      ["blank retry", [text("a", "length"), text(" ")], [], 2],
+      [
+        "cut continuation",
+        [{ ...search, continuation: continuation() }, text("a", "length")],
+        [],
+        2,
+      ],
+      ["required tool missing", [text("a", "length")], ["search_index"], 1],
+    ];
+    for (const [name, replies, requiredTools, requests] of failing) {
+      const failed = await run(replies, requiredTools);
+      expect(failed.result, name).toMatchObject({ ok: false, reason: "context-limit-exceeded" });
+      expect(failed.requests, name).toHaveLength(requests);
+      expect(
+        failed.classified.filter(([, classification]) => classification === "final"),
+        name,
+      ).toEqual([]);
+    }
   });
 
   it("delivers the synthesis nudge once on a continuation after the result budget runs out", async () => {
