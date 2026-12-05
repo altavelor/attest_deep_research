@@ -55,10 +55,14 @@ const FIND_CONTRADICTIONS = [
 const SHOW_IMAGES = [
   /\bimages?\b/,
   /\bgallery\b/,
-  /\bphotos?\b/,
+  /\bphoto(graph)?s?\b/,
+  /\bpictures\b/,
+  /\ba picture of\b/,
   /изображен\w*/,
   /картинк\w*/,
   /фотограф\w*/,
+  /(?<!\p{L})фото(?!\p{L})/u,
+  /иллюстрац\w*/,
 ];
 
 const SHOW_VISUALS = [
