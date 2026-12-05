@@ -121,7 +121,7 @@ function galleryImageLink(image: AnswerImage): string {
 
 function markdownLinkDestination(url: string): string | undefined {
   if (/[\s<>]/.test(url)) return undefined;
-  return url.replace(/[()|`]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
+  return url.replace(/[()|`\\]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
 }
 
 function escapeLinkText(value: string): string {
