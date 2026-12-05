@@ -13,6 +13,7 @@ import type { MapSourcesRunContext } from "@application/ports/mapSources";
 import type { ResearchSubAgentContext } from "@application/ports/subAgent";
 import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
 import type { BranchAllocation, ResearchBranch } from "@core/research/deepResearch";
+import { chatSourcePolicy, mapSourcesGrant } from "./chatGrants";
 import { researchGrant } from "./researchGrant";
 import {
   MapSourcesWorkerAdapter,
@@ -345,7 +346,10 @@ export class ChatSubAgents {
         this.ownedRuns.has(parentRunId) &&
         !this.closingRuns.has(parentRunId)
       ) {
-        this.grants.set(grantId, this.mapGrant(binding, request, limits));
+        this.grants.set(
+          grantId,
+          mapSourcesGrant(binding, this.sourcePolicy(request, false), limits),
+        );
       }
       return this.host!.delegatorFor(binding, { deliveryEpoch, grantId });
     };
@@ -361,37 +365,7 @@ export class ChatSubAgents {
     };
   }
 
-  private mapGrant(
-    binding: ParentRunBinding,
-    request: ChatRunRequest,
-    limits: MapSourcesWorkerLimits,
-  ): SubAgentDelegationGrant {
-    const policy = this.sourcePolicy(request, false);
-    const usesIndex = policy.indexScope !== "none";
-    return {
-      binding,
-      callerMode: "thinking",
-      budgetPolicy: { type: "local" },
-      maximumSourcePolicy: {
-        ...policy,
-        searchMode: usesIndex ? "indexOnly" : "none",
-        allowActiveFile: false,
-        allowNoteMutation: false,
-      },
-      origin: "map_sources",
-      limits: { ...limits, maxSearches: MAX_SUB_AGENT_SEARCHES },
-    };
-  }
-
   private sourcePolicy(request: ChatRunRequest, allowActiveFile: boolean): SubAgentSourcePolicy {
-    const searchMode = this.options.state.chatSettings.searchMode;
-    const usesIndex = searchMode === "indexOnly" || searchMode === "indexAndWeb";
-    return {
-      searchMode,
-      contextPaths: [...request.contextPaths],
-      indexScope: !usesIndex ? "none" : request.contextPaths.length > 0 ? "paths" : "all-allowed",
-      allowActiveFile,
-      allowNoteMutation: false,
-    };
+    return chatSourcePolicy(this.options.state.chatSettings.searchMode, request, allowActiveFile);
   }
 }
