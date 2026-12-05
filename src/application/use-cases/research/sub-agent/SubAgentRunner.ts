@@ -2,8 +2,13 @@ import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/age
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { sourceLabel } from "@core/retrieval";
-import { ResearchEvidenceSnapshot } from "@application/sources/evidence";
+import { listedWebResultsFor } from "@core/web";
+import {
+  expandShortWebCitations,
+  selectRunEvidence,
+  summarizeUnreadWebEvidence,
+  type ResearchEvidenceSnapshot,
+} from "@application/sources";
 import { SearchProvider } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
@@ -19,7 +24,9 @@ import {
 } from "@application/research/subAgentPort";
 import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
+import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
+import { trackWebSourceSelections } from "./webSourceTelemetry";
 
 export interface SubAgentRunnerDeps {
   toolsetFactory: ResearchToolsetFactory;
@@ -43,7 +50,6 @@ const OTHER_TOOLS = "other";
 const DEFAULT_MAX_ROUNDS = 12;
 const DEFAULT_MAX_SEARCHES = 8;
 const DEFAULT_MAX_RESULT_CHARS = 30_000;
-const SYNTHESIS_EXCERPT_CHARS = 1_500;
 const SEARCH_BUDGET_REJECTION = "search-budget-exhausted";
 
 const SUB_AGENT_POLICY: ResearchExecutionPolicy = Object.freeze({
@@ -70,9 +76,15 @@ export class SubAgentRunner implements SubAgentPort {
       },
       searchProvider: this.deps.searchProvider,
     };
+    const maxResultChars =
+      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const allowedHosts = domainResources(input.resources);
+    const webSources = trackWebSourceSelections(baseToolsetOptions.onWebSourceSelection);
     const toolsetOptions: ResearchToolsetOptions = {
       ...baseToolsetOptions,
+      answerMedia: false,
+      onWebSourceSelection: webSources.onSelection,
+      maxListedWebResults: listedWebResultsFor(maxResultChars),
       ...(baseToolsetOptions.searchProvider
         ? {
             searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),
@@ -85,8 +97,6 @@ export class SubAgentRunner implements SubAgentPort {
     const log = (event: SubAgentLogEvent): void => this.deps.logger?.logSubAgent(event);
     const startedAt = Date.now();
     const maxRounds = input.budget?.maxRounds ?? this.deps.maxRounds ?? DEFAULT_MAX_ROUNDS;
-    const maxResultChars =
-      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const maxSearches = input.budget?.maxSearches ?? this.deps.maxSearches ?? DEFAULT_MAX_SEARCHES;
 
     log({
@@ -130,6 +140,7 @@ export class SubAgentRunner implements SubAgentPort {
       reasoning: this.deps.reasoning,
       signal: input.signal,
       maxRounds,
+      finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
       onToolCall: (id, name, label, round, args) => {
@@ -172,6 +183,10 @@ export class SubAgentRunner implements SubAgentPort {
       emit?.({ type: SUB_AGENT_PHASE, message: "Synthesizing evidence…" });
       answerText = await this.synthesizeFromEvidence(input, snapshot, log);
     }
+    answerText = expandShortWebCitations(
+      answerText,
+      snapshot.evidence.map(({ id }) => id),
+    );
 
     const durationMs = usedSynthesisFallback ? Date.now() - startedAt : loopDurationMs;
     log({
@@ -188,7 +203,9 @@ export class SubAgentRunner implements SubAgentPort {
       loopDurationMs,
       rounds: result.rounds,
       maxRounds,
-      hitRoundLimit: failureReason === "model-round-limit-exceeded",
+      hitRoundLimit:
+        failureReason === "model-round-limit-exceeded" ||
+        (result.ok && result.finalRoundForced === true),
       ...(failureReason ? { failureReason } : {}),
       toolCalls: result.totalCalls,
       toolCounts: countToolCalls(result.diagnostics),
@@ -199,9 +216,18 @@ export class SubAgentRunner implements SubAgentPort {
       usedSynthesisFallback,
       answerChars: answerText.length,
       usage: result.usage,
+      ...webSources.telemetry(),
     };
 
-    return { answerText, snapshot, telemetry };
+    const selected = selectRunEvidence(snapshot, answerText);
+    return {
+      answerText,
+      snapshot: selected,
+      telemetry,
+      ...(selected.evidence.length < snapshot.evidence.length
+        ? { unreadWebEvidence: summarizeUnreadWebEvidence(snapshot) }
+        : {}),
+    };
   }
 
   private async synthesizeFromEvidence(
@@ -209,17 +235,11 @@ export class SubAgentRunner implements SubAgentPort {
     snapshot: ResearchEvidenceSnapshot,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
-    const excerpts: string[] = [];
-    let excerptChars = 0;
-    for (const chunk of snapshot.evidence) {
-      const label =
-        chunk.source.kind === "web"
-          ? `${chunk.source.title || chunk.source.url} — ${chunk.source.url}`
-          : sourceLabel(chunk.source);
-      const excerpt = chunk.text.slice(0, SYNTHESIS_EXCERPT_CHARS);
-      excerptChars += excerpt.length;
-      excerpts.push(`[${chunk.id}] ${label}\n${excerpt}`);
-    }
+    const excerpts = forcedAnswerExcerpts(snapshot);
+    const excerptChars = excerpts.reduce(
+      (total, excerpt) => total + excerpt.length - excerpt.indexOf("\n") - 1,
+      0,
+    );
     log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
     if (excerpts.length === 0) {
       log({ type: "synthesis-complete", outputChars: 0 });

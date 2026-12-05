@@ -1,3 +1,5 @@
+import type { WebSourceTally } from "./research/subAgent/webSourceTally";
+
 export const MAX_TRACE_SESSIONS = 12;
 export const MAX_TRACE_RUNS = 6;
 export const MAX_TRACE_STEPS = 80;
@@ -41,6 +43,7 @@ export interface SubAgentRunTrace {
     toolCalls: number;
     searchCalls?: number;
     toolCounts?: Record<string, number>;
+    webSources?: readonly WebSourceTally[];
     durationMs: number;
   };
   terminalReason: string | null;

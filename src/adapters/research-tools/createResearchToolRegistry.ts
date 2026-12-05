@@ -29,8 +29,11 @@ export function createResearchToolRegistry(
   options: ResearchToolsetOptions,
   runtime?: { fetch: typeof fetch },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry();
+  const evidence = new ResearchEvidenceRegistry({
+    maxListedWebResults: options.maxListedWebResults,
+  });
   const artifacts = new AnswerArtifactRegistry();
+  const answerMedia = options.answerMedia !== false;
   const availability: ResearchToolAvailability = {
     ...options.availability,
     retrieverAvailable: options.availability.retrieverAvailable && options.retriever !== undefined,
@@ -70,7 +73,7 @@ export function createResearchToolRegistry(
       new WebSource({
         provider: options.searchProvider,
         evidence,
-        artifacts,
+        ...(answerMedia ? { artifacts } : {}),
         ...(options.pageCache ? { pageCache: options.pageCache } : {}),
         ...(options.web ? { web: options.web } : {}),
         ...(options.onWebSourceSelection
@@ -128,7 +131,7 @@ export function createResearchToolRegistry(
     );
   }
 
-  if (hasAnyReadSource) {
+  if (answerMedia && hasAnyReadSource) {
     sources.register(
       new MediaSource({
         artifacts,

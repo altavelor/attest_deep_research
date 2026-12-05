@@ -3,6 +3,7 @@ import type {
   SubAgentExecutionPort,
   SubAgentExecutionRequest,
   SubAgentExecutionResult,
+  SubAgentPriorEvidenceItem,
 } from "@application/ports/subAgent";
 import type {
   SubAgentPort,
@@ -17,6 +18,7 @@ import type { ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { RetrievedChunk } from "@core/model";
 import {
   EARLIER_RUN_HEADINGS,
+  citedSubAgentLabels,
   isDocumentReadTool,
   mergeSubAgentUsage,
   toValidatedJson,
@@ -76,7 +78,13 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
     const failureReason = telemetry?.failureReason ?? null;
     return {
       answerText: output.answerText,
-      evidence: resultEvidence(request, output.snapshot, this.deps.now().toISOString()),
+      evidence: resultEvidence(
+        request,
+        output.snapshot,
+        this.deps.now().toISOString(),
+        output.answerText,
+      ),
+      ...(output.unreadWebEvidence ? { unreadWebEvidence: output.unreadWebEvidence } : {}),
       usage: {
         ...mergeSubAgentUsage(usages).usage,
         toolCalls: telemetry?.toolCalls ?? 0,
@@ -84,6 +92,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
           ? {
               searchCalls: telemetry.searchCalls,
               ...(telemetry.toolCounts ? { toolCounts: telemetry.toolCounts } : {}),
+              ...(telemetry.webSources ? { webSources: telemetry.webSources } : {}),
             }
           : {}),
       },
@@ -217,21 +226,44 @@ function taskWithContext(request: SubAgentExecutionRequest): string {
 }
 
 /**
- * Returns the run's own evidence, preceded by the resolved prior evidence when the run
- * continues a partial one, so the incomplete import keeps what the earlier run found.
+ * Prepends cited prior evidence and preserves all prior evidence for a partial continuation.
  */
 function resultEvidence(
   request: SubAgentExecutionRequest,
   snapshot: ResearchEvidenceSnapshot,
   now: string,
+  answerText: string,
 ): ValidatedJsonValue[] {
-  const own = childEvidence(snapshot, now);
-  if (!request.priorContext.continuesPartial) return own;
-  const prior = request.priorContext.priorEvidenceItems.flatMap((item) => {
+  const ownItems = childEvidence(snapshot, now);
+  const own = ownItems.map(({ value }) => value);
+  const { continuesPartial, priorEvidenceItems } = request.priorContext;
+  if (priorEvidenceItems.length === 0) return own;
+  const prior = continuesPartial
+    ? priorEvidenceItems
+    : citedPriorEvidence(
+        priorEvidenceItems,
+        ownItems.map(({ chunk }) => chunk),
+        answerText,
+      );
+  const carried = prior.flatMap((item) => {
     const value = toValidatedJson({ ...item });
     return value === undefined ? [] : [value];
   });
-  return [...prior, ...own];
+  return [...carried, ...own];
+}
+
+function citedPriorEvidence(
+  items: readonly SubAgentPriorEvidenceItem[],
+  own: readonly RetrievedChunk[],
+  answerText: string,
+): SubAgentPriorEvidenceItem[] {
+  const labels = citedSubAgentLabels(answerText, [...items, ...own]);
+  const ownUrls = new Set(own.flatMap(({ source }) => (source.kind === "web" ? [source.url] : [])));
+  return items.filter(
+    ({ id, source }) =>
+      labels.has(id) ||
+      (source.kind === "web" && labels.has(`url:${source.url}`) && !ownUrls.has(source.url)),
+  );
 }
 
 /**
@@ -239,7 +271,10 @@ function resultEvidence(
  * of an element is considered: a fetched page reports its fetch and a note its read, otherwise the first call whose
  * tool fits the source kind is reported, so evidence first seen through another tool is not dropped.
  */
-function childEvidence(snapshot: ResearchEvidenceSnapshot, now: string): ValidatedJsonValue[] {
+function childEvidence(
+  snapshot: ResearchEvidenceSnapshot,
+  now: string,
+): Array<{ chunk: RetrievedChunk; value: ValidatedJsonValue }> {
   return snapshot.evidence.flatMap((chunk) => {
     const calls = snapshot.provenance.find((entry) => entry.evidenceId === chunk.id)?.calls ?? [];
     const fetched = chunk.source.kind === "web" && chunk.source.wasContentFetched;
@@ -259,7 +294,7 @@ function childEvidence(snapshot: ResearchEvidenceSnapshot, now: string): Validat
       ...(call.query !== undefined ? { query: call.query } : {}),
       collectedAt: chunk.source.kind === "web" ? chunk.source.retrievedAt || now : now,
     });
-    return value === undefined ? [] : [value];
+    return value === undefined ? [] : [{ chunk, value }];
   });
 }
 

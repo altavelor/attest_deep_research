@@ -281,6 +281,11 @@ describe("deep research branches as child sessions", () => {
     expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "evidenceItems" });
     expect(rounds.startedRounds).toBeGreaterThan(startedAtClosure);
     expect(final.executions.map((entry) => entry.attempts)).toEqual([1, 1, 0]);
+    expect(final.executions.map((entry) => entry.state)).toEqual([
+      "completed",
+      "completed",
+      "pending",
+    ]);
     expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2"]);
   });
 

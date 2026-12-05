@@ -8,12 +8,14 @@ export interface CachedPage {
   text: string;
   truncated: boolean;
   version: string;
+  origin?: "search-provider";
 }
 
 /** The full text of the pages one agent session fetched, looked up by the evidence id of the page. */
 export interface PageCache {
   readonly maxPageChars: number;
   put(page: CachedPage): void;
+  remove?(evidenceId: string): void;
   get(evidenceId: string): CachedPage | undefined;
   list(): readonly CachedPage[];
 }

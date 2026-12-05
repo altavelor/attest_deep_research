@@ -1,8 +1,6 @@
-import { isDocumentReadTool } from "@core/research";
+import { isDocumentReadTool, type UnreadWebEvidence } from "@core/research";
 import {
   MAX_FINDING_CITATION_TOKENS,
-  MAX_UNREAD_SOURCE_CHARS,
-  MAX_UNREAD_SOURCES,
   applyPriorCitations,
   parseBranchClaims,
   priorPassages,
@@ -15,7 +13,12 @@ import type {
   ResearchWork,
 } from "@core/research/deepResearch";
 import type { RetrievedChunk } from "@core/model";
-import type { ResearchEvidenceSnapshot } from "@application/sources";
+import {
+  boundedUnreadUrls,
+  openedEvidenceIds,
+  unreadWebChunks,
+  type ResearchEvidenceSnapshot,
+} from "@application/sources";
 import { redactSensitiveText } from "@shared";
 
 export const RESEARCH_BRANCH_MAX_RESULT_CHARS = 120_000;
@@ -112,23 +115,15 @@ export function claimsField(
 }
 
 /** Counts the evidence items of a snapshot whose content a branch opened rather than found in a search hit. */
-export function openedDocuments(snapshot: ResearchEvidenceSnapshot): number {
-  return snapshot.provenance.filter((entry) =>
-    entry.calls.some((call) => isDocumentReadTool(call.tool)),
+export function openedDocuments(
+  snapshot: ResearchEvidenceSnapshot,
+  excludedEvidenceIds?: ReadonlySet<string>,
+): number {
+  return snapshot.provenance.filter(
+    (entry) =>
+      !excludedEvidenceIds?.has(entry.evidenceId) &&
+      entry.calls.some((call) => isDocumentReadTool(call.tool)),
   ).length;
-}
-
-function openedEvidenceIds(snapshot: ResearchEvidenceSnapshot): Set<string> {
-  return new Set(
-    snapshot.provenance
-      .filter((entry) => entry.calls.some((call) => isDocumentReadTool(call.tool)))
-      .map((entry) => entry.evidenceId),
-  );
-}
-
-function unreadWebChunks(snapshot: ResearchEvidenceSnapshot) {
-  const opened = openedEvidenceIds(snapshot);
-  return snapshot.evidence.filter((chunk) => chunk.source.kind === "web" && !opened.has(chunk.id));
 }
 
 /**
@@ -152,12 +147,6 @@ export function countCitedUnreadWebPages(
   ).size;
 }
 
-/** Counts the distinct web pages a branch found in search hits and never opened, up to the stored count bound. */
-export function countUnreadWebSources(snapshot: ResearchEvidenceSnapshot): number {
-  const count = new Set(unreadWebChunks(snapshot).map((chunk) => chunk.id)).size;
-  return Math.min(count, MAX_FINDING_CITATION_TOKENS);
-}
-
 /** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */
 export function countCitedUnreadWebSources(
   snapshot: ResearchEvidenceSnapshot,
@@ -170,21 +159,23 @@ export function countCitedUnreadWebSources(
   ).size;
 }
 
-/**
- * Lists the web pages a branch found in search hits and never opened, those its finding cites
- * first, as the gaps a later check of the branch should close. The list is bounded and has no repeats.
- */
-export function unreadWebSources(
+/** Returns the bounded unread handoff, with cited search hits first. */
+export function unreadWebFinding(
   snapshot: ResearchEvidenceSnapshot,
   citedEvidenceIds: ReadonlySet<string>,
-): string[] {
+  handoff?: UnreadWebEvidence,
+): Pick<BranchFinding, "unreadSources" | "unreadSourceCount"> {
   const unread = unreadWebChunks(snapshot);
-  const ordered = [
-    ...unread.filter((chunk) => citedEvidenceIds.has(chunk.id)),
-    ...unread.filter((chunk) => !citedEvidenceIds.has(chunk.id)),
-  ];
-  const urls = ordered.map((chunk) => (chunk.source.kind === "web" ? chunk.source.url : ""));
-  return [...new Set(urls)]
-    .filter((url) => url !== "" && url.length <= MAX_UNREAD_SOURCE_CHARS)
-    .slice(0, MAX_UNREAD_SOURCES);
+  const urls = boundedUnreadUrls([
+    ...unread.filter(({ id }) => citedEvidenceIds.has(id)).map(({ url }) => url),
+    ...(handoff?.urls ?? []),
+    ...unread.map(({ url }) => url),
+  ]);
+  return {
+    unreadSourceCount: Math.min(
+      MAX_FINDING_CITATION_TOKENS,
+      Math.max(new Set(unread.map(({ id }) => id)).size, handoff?.count ?? 0),
+    ),
+    ...(urls.length > 0 ? { unreadSources: urls } : {}),
+  };
 }

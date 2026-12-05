@@ -184,6 +184,35 @@ describe("sub-agent section validation", () => {
       "Sub-agent state has an invalid field: batches[0].refs[0].ref.",
       "Sub-agent state has an invalid field: batches[0].error.",
     ]);
+    const tally = { sourceId: "brave", queried: 1, empty: 0, failed: 0, skipped: 0, results: 2 };
+    const withWebSources = (webSources: unknown) =>
+      withRun(linked, (run) => {
+        run.usage = { ...(run.usage as object), webSources };
+      });
+    const validTallies = withWebSources([{ ...tally, lastFailure: "x".repeat(120) }]);
+    expect(validateSubAgentState(JSON.parse(JSON.stringify(validTallies)))).toEqual({
+      ok: true,
+      snapshot: validTallies,
+    });
+    expect(
+      [
+        null,
+        Array(17).fill(tally),
+        [{ ...tally, results: Infinity }],
+        [{ ...tally, sourceId: "x".repeat(81) }],
+        [{ ...tally, sourceId: "provider?apiKey=fake-source" }],
+        [{ ...tally, lastFailure: "x".repeat(121) }],
+        [{ ...tally, rawError: "extra" }],
+      ].map((value) => fieldOf(withWebSources(value))),
+    ).toEqual([
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].results.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].lastFailure.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].",
+    ]);
     const row = {
       sourcePath: "Notes/a.md",
       ok: true,

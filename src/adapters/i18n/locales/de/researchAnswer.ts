@@ -26,7 +26,7 @@ export const researchAnswer = researchAnswerMessages({
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
   shortenedFindings:
-    "Die Ergebnisse folgender Zweige wurden vor der Zusammenfassung gekürzt: {branches}.",
+    "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
   shortenedStoredFindings:
     "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",

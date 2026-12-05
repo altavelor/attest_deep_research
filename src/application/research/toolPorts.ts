@@ -61,6 +61,7 @@ export interface ResearchToolsetOptions {
   searchProvider?: SearchProvider;
 
   pageCache?: PageCache;
+  maxListedWebResults?: number;
 
   web?: ResearchModeWebParameters;
 
@@ -75,6 +76,8 @@ export interface ResearchToolsetOptions {
   vaultWriter?: VaultWriter;
 
   downloadFolder?: string;
+
+  answerMedia?: boolean;
 
   imageSearch?: ImageSearchRegistry;
 

@@ -146,6 +146,61 @@ describe("deep research discovery", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
   });
 
+  it("judges a completed literature check after the attempt total closes the budget", async () => {
+    const port = stored("thorough", [researchBranch(1), researchBranch(2)]);
+    const start = port.commits[0]!;
+    const plan = start.plan!;
+    port.commits[0] = {
+      ...start,
+      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 1 } },
+    };
+    const model = new DiscoveryModel([], ["supports"]);
+    const respond = model.streamChat.bind(model);
+    let proposals = 0;
+    vi.spyOn(model, "streamChat").mockImplementation(async function* (request) {
+      if (!String(request.messages[0]?.content).startsWith("You find contradictions")) {
+        yield* respond(request);
+        return;
+      }
+      proposals += 1;
+      yield {
+        content: JSON.stringify({
+          hypotheses: ["The moon causes tides", "Sea levels follow the moon"].map(
+            (claim, index) => ({
+              branch: index + 1,
+              revises: null,
+              claim,
+              alternative: "Wind causes tides",
+              prediction: "Tides follow the moon",
+              disconfirmation: "Tides ignore the moon",
+              test: { kind: "literature", method: "Compare tide times with the moon" },
+            }),
+          ),
+        }),
+        isComplete: true,
+      };
+    });
+
+    await answer(model, new ResearchRegistry(), {
+      question: "Continue",
+      researchState: port,
+      research: { type: "continue", researchId: start.researchId },
+    });
+
+    const final = port.commits.at(-1)!;
+    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
+    expect(final.report?.stopReason).toContain(ENGLISH_RESEARCH_LABELS.dimensionBranchAttempts);
+    expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual([
+      "supported",
+      "untested",
+    ]);
+    expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed", "unavailable"]);
+    expect(final.discovery?.observations).toMatchObject([
+      { producer: "source", verdict: "supports" },
+    ]);
+    expect(proposals).toBe(1);
+  });
+
   it("records why a cycle ended when the model proposes no hypotheses", async () => {
     const port = stored("balanced");
     const researchId = port.commits[0]!.researchId;
@@ -199,6 +254,7 @@ describe("deep research discovery", () => {
     expect(final.phase).toBe("completed");
     const discovery = [...resumed.commits].reverse().find((state) => state.discovery)!.discovery!;
     expect(discovery.cycles.map((cycle) => cycle.decision)).toEqual(["continue", "finish"]);
+    expect(discovery.hypotheses.map((entry) => entry.status)).toEqual(["supported"]);
     expect(discovery.observations).toMatchObject([
       {
         producer: "user",
@@ -207,6 +263,10 @@ describe("deep research discovery", () => {
         limitations: ["reported, not independently checked"],
       },
     ]);
+    const request = String(model.requests.at(-1)!.messages.at(-1)!.content);
+    expect(request).toContain('<contested outcome="the claim was not assessed against sources">');
+    expect(request).toContain(`<user-report>${report}</user-report>`);
+    expect(request).not.toContain("<verified>");
     expect(
       model.requests.filter((request) =>
         String(request.messages[0]?.content).startsWith("You find contradictions"),
@@ -262,7 +322,7 @@ describe("deep research discovery", () => {
       "Observation skipped by the user",
     );
     expect(String(model.requests.at(-1)!.messages.at(-1)!.content)).toContain(
-      '<contested outcome="not checked against sources">',
+      '<contested outcome="the claim was not assessed against sources">',
     );
   });
 

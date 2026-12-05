@@ -78,10 +78,18 @@ describe("deep research language", () => {
     expect(answerText(planned)).toBe(label(ru, "turnPlanReady", { count: 3 }));
     const regenerated = await run.decide({ action: "regenerate", instruction: null });
     expect(answerText(regenerated)).toBe("План создан заново (ревизия 2).");
+    const pending = run.port.commits.at(-1)!;
+    const plan = pending.plan!;
+    await run.port.commit({
+      ...pending,
+      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 1, verificationFollowUps: 0 } },
+    });
     const report = answerText(await run.decide({ action: "approve" }));
 
+    const reason = label(ru, "stopBudget", { dimension: ru.dimensionBranchAttempts });
+    expect(run.port.commits.at(-1)?.report?.stopReason).toBe(reason);
     expect(report).toContain(label(ru, "removedCitations", { count: 1 }));
-    expect(report).toContain(label(ru, "stopReasonLine", { reason: ru.stopSettled }));
+    expect(report.split("\n").at(-1)).toBe(label(ru, "stopReasonLine", { reason }));
     const systems = run.model.requests.map((request) => String(request.messages[0]?.content));
     expect(systems.length).toBeGreaterThan(3);
     expect(systems.filter((text) => !text.includes(RESEARCH_LANGUAGE_RULE))).toEqual([]);

@@ -41,7 +41,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
   private readonly boundAllocations = new Map<string, string>();
   private readonly reserved = new Map<string, SubAgentBudgetPermit>();
   private readonly claims = new Set<string>();
-  private closure: Closure | null = null;
+  private closure: Pick<Closure, "closureId" | "closedAt"> | null = null;
 
   constructor(private readonly options: ResearchBudgetPermitsOptions) {
     this.sessions = { ...options.sessionByBranch };
@@ -65,7 +65,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     creationKey: string,
   ): Promise<SubAgentBudgetRegistrationResult> {
     const branchId = this.branchOf(scopeId);
-    const closure = this.currentClosure();
+    const closure = this.registrationClosure(branchId);
     if (closure) return { type: "denied", creationKey, ...closure };
     const distinct = new Set([...Object.keys(this.sessions), ...this.registering.values()]);
     if (
@@ -90,7 +90,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     const branchId = this.registering.get(registration.registrationId);
     this.registering.delete(registration.registrationId);
     if (outcome.type === "aborted") return { type: "accepted" };
-    const closure = this.currentClosure();
+    const closure = this.registrationClosure(branchId);
     if (closure) return { type: "closed", ...closure };
     if (branchId === undefined || this.branchOf(registration.scopeId) !== branchId) {
       throw new Error("The session registration is unknown.");
@@ -104,8 +104,10 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     const replay = this.executions.get(actionKey);
     if (replay) return { type: "granted", permit: replay };
     const closure = this.currentClosure();
-    if (closure) return { type: "denied", actionKey, ...closure };
-    const allocation = this.openAllocationOf(branchId);
+    const allocation = this.openAllocationOf(branchId, true);
+    if (closure && (closure.reason.type === "deadline" || !allocation)) {
+      return { type: "denied", actionKey, ...closure };
+    }
     if (!allocation) {
       return {
         type: "work-denied",
@@ -156,27 +158,39 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     return true;
   }
 
-  private openAllocationOf(branchId: string): BranchAllocation | undefined {
+  private openAllocationOf(branchId: string, unboundOnly = false): BranchAllocation | undefined {
     return this.options.owner
       .snapshot()
       .openAllocations.find(
         (allocation) =>
-          allocation.branchId === branchId && !this.boundAllocations.has(allocationKey(allocation)),
+          allocation.branchId === branchId &&
+          (!unboundOnly || !this.boundAllocations.has(allocationKey(allocation))),
       );
   }
 
+  private registrationClosure(branchId: string | undefined): Closure | null {
+    const closure = this.currentClosure();
+    if (closure?.reason.type === "exhausted" && branchId && this.openAllocationOf(branchId)) {
+      return null;
+    }
+    return closure;
+  }
+
   private currentClosure(): Closure | null {
-    const closed = this.options.owner.snapshot().closed;
+    const { owner } = this.options;
+    const deadline = owner.checkDeadline();
+    const closed = owner.snapshot().closed;
     if (!closed) return null;
     this.closure ??= {
       closureId: `closure-${this.options.researchId}-${closed.reason}`,
       closedAt: this.options.now().toISOString(),
-      reason:
-        closed.reason === "time"
-          ? { type: "deadline" }
-          : { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
     };
-    return this.closure;
+    return {
+      ...this.closure,
+      reason: deadline
+        ? { type: "deadline" }
+        : { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
+    };
   }
 
   private branchOf(scopeId: string): string {

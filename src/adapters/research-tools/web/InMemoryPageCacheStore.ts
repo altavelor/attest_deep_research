@@ -69,6 +69,9 @@ export class InMemoryPageCacheStore implements PageCacheStore {
     return {
       maxPageChars: this.limits.maxPageChars,
       put: (page) => this.put(leaf, page),
+      remove: (evidenceId) => {
+        leaf.slots.delete(evidenceId);
+      },
       get: (evidenceId) => this.touch(leaf.slots.get(evidenceId)),
       list: () => [...leaf.slots.values()].map((slot) => slot.page),
       close: () => this.drop(leaf),
