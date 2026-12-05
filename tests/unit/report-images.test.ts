@@ -13,6 +13,7 @@ describe("report image requests", () => {
           fence("{invalid"),
           fence(JSON.stringify({ query: "   " })),
           fence(JSON.stringify({ query: longQuery + "q" })),
+          fence(JSON.stringify({ query: "a note that reads like a sentence" })),
           fence(JSON.stringify({ query: longQuery, title: longTitle + "t" })),
           fence(JSON.stringify({ query: " blue whale " })),
           fence(JSON.stringify({ query: "humpback whale", title: true })),
