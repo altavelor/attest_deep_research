@@ -1,4 +1,4 @@
-const MAX_QUERY_LENGTH = 200;
+export const MAX_IMAGE_QUERY_CHARS = 200;
 const MAX_CONTENT_TERMS = 4;
 const NARROW_TERM_COUNT = 2;
 
@@ -40,7 +40,7 @@ const MEDIUM_TERMS = new Set([
  * one entry, and never repeats a form.
  */
 export function imageQueryVariants(query: string): string[] {
-  const normalized = query.replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
+  const normalized = query.replace(/\s+/g, " ").trim().slice(0, MAX_IMAGE_QUERY_CHARS);
   if (!normalized) return [];
 
   const terms = normalized.split(" ");

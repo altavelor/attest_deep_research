@@ -212,6 +212,40 @@ describe("deep research report writing", () => {
     expect(chartOnly.charts).toBeUndefined();
   });
 
+  it("only instructs the model to request images when they are available", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const execution = {
+      ...gatheringResearch(plan).executions[0]!,
+      state: "completed" as const,
+      finding: { text: "Whales live in the sea.", citationTokens: [], partial: false },
+    };
+    const content = ["Report.", "```attest-images", '{"query":"blue whale"}', "```"].join("\n");
+    const model = new FakeChatModel([false, true].map(() => [{ content, isComplete: true }]));
+    const input = {
+      question: "Blue whales?",
+      plan,
+      executions: [execution],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+    };
+
+    for (const imagesAvailable of [false, true]) {
+      const written = await writeReportMarkdown({ ...input, imagesAvailable });
+      expect(written.markdown).toBe("Report.");
+      expect(written.imageRequests).toEqual([{ query: "blue whale" }]);
+    }
+
+    const prompts = model.requests.map((request) => String(request.messages[0]!.content));
+    expect(prompts[0]).not.toContain("attest-images");
+    expect(prompts[1]).toContain("attest-images");
+    expect(prompts[1]).toContain("abstract, financial or legal");
+  });
+
   it("ends a synthesized report with the reason when research stopped early", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {

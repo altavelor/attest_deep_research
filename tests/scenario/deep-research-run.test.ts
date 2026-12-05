@@ -1,4 +1,6 @@
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
+import type { ImageSearchRegistry } from "@application/ports";
+import { formatResearchAnswerNote } from "@application/use-cases/research";
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
 import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
 import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
@@ -18,7 +20,8 @@ import {
 } from "../support/deepResearch";
 import { fixedNow, markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
-import { FakeRetriever } from "../support/researchFakes";
+import { imageSearchSource, providerImage } from "../support/imageSearch";
+import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 
 const retriever = () =>
   new FakeRetriever({
@@ -37,6 +40,8 @@ interface Harness {
   model: PlanAndReportModel;
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
+  imageSearch?: ImageSearchRegistry;
+  searchMode?: ResearchRequest["searchMode"];
   timer?: (delayMs: number, callback: () => void) => () => void;
 }
 
@@ -45,8 +50,12 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
+      ...(harness.imageSearch
+        ? { imageSearch: harness.imageSearch, searchProvider: new FakeSearchProvider() }
+        : {}),
       ...(harness.timer ? { researchTimer: harness.timer } : {}),
     }).answer({
+      searchMode: harness.searchMode,
       ...request,
       mode: "deep-research",
       finalizeAnswer: harness.registry.finalizeAnswer,
@@ -206,7 +215,7 @@ describe("deep research run", () => {
     ).toEqual(["citation-verification-not-run"]);
   });
 
-  it("preserves report chart artifacts through chat persistence", async () => {
+  it("preserves report charts and galleries through chat persistence and commits the written report on a stop", async () => {
     const run = harness();
     run.rounds.closing = () => " The readings were 12.5 and 15.";
     const chart = {
@@ -222,7 +231,24 @@ describe("deep research run", () => {
         },
       ],
     };
-    run.model.reportSuffix = ["", "", "```attest-chart", JSON.stringify(chart), "```"].join("\n");
+    const stop = new AbortController();
+    let stopDuringSearch = false;
+    const search = vi.fn(async () => {
+      if (stopDuringSearch) stop.abort();
+      return [providerImage("tides", "Ocean tides")];
+    });
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.searchMode = "indexAndWeb";
+    run.model.reportSuffix = [
+      "",
+      "",
+      "```attest-chart",
+      JSON.stringify(chart),
+      "```",
+      "```attest-images",
+      '{"query":"ocean tides","title":"A tidal coast"}',
+      "```",
+    ].join("\n");
     const { port, decision } = await approvedResearch(run);
 
     const report = completeAnswer(
@@ -232,9 +258,18 @@ describe("deep research run", () => {
         research: decision,
       }),
     )!;
-    expect(report.artifacts).toEqual([{ ...chart, type: "chart", id: "report-chart-1" }]);
+    expect(report.artifacts).toMatchObject([
+      { ...chart, type: "chart", id: "report-chart-1" },
+      {
+        type: "image-gallery",
+        id: "report-gallery-1",
+        title: "A tidal coast",
+        images: [{ sourceUrl: "https://photos.example.org/tides", licenceName: "CC BY" }],
+      },
+    ]);
     expect(report.answer).toBe(port.commits.at(-1)!.report!.markdown);
     expect(report.answer).not.toContain("```attest-chart");
+    expect(report.answer).not.toContain("```attest-images");
 
     const fileSystem = new MemoryFileSystem();
     const repository = new FileChatRepository({ fileSystem, folder: "chats" });
@@ -250,6 +285,59 @@ describe("deep research run", () => {
       saved.id,
     );
     expect(reloadedChat?.messages.at(-1)?.answer?.artifacts).toEqual(report.artifacts);
+    const note = formatResearchAnswerNote(reloadedChat!.messages.at(-1)!.answer!);
+    expect(note).toContain("[Photo collection](https://photos.example.org/tides) | CC BY");
+
+    const synthesizing = reloaded(port.commits.find((state) => state.phase === "synthesizing")!);
+    const researchId = synthesizing.commits.at(-1)!.researchId;
+    stopDuringSearch = true;
+    const stopped = completeAnswer(
+      await answer(run, {
+        question: "Continue",
+        researchState: synthesizing,
+        research: { type: "continue", researchId },
+        signal: stop.signal,
+      }),
+    )!;
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(stopped.artifacts).toEqual([report.artifacts![0]]);
+    expect(synthesizing.commits.at(-1)).toMatchObject({
+      phase: "completed",
+      report: { markdown: stopped.answer },
+    });
+  });
+
+  it("does not send image queries when report image search is unavailable", async () => {
+    for (const unavailable of ["index-only", "index-only branches", "no source enabled"]) {
+      const run = harness();
+      const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+      run.imageSearch = {
+        enabledImageSources: () =>
+          unavailable === "no source enabled" ? [] : [imageSearchSource(search)],
+      };
+      run.searchMode = unavailable === "index-only" ? "indexOnly" : "indexAndWeb";
+      if (unavailable === "index-only branches") {
+        const plan = JSON.parse(run.model.plan) as { branches: { sourceScope?: string }[] };
+        for (const branch of plan.branches) branch.sourceScope = "indexOnly";
+        run.model.plan = JSON.stringify(plan);
+      }
+      run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+        "\n",
+      );
+      const { port, decision } = await approvedResearch(run);
+      const report = completeAnswer(
+        await answer(run, {
+          question: "Approve",
+          researchState: port,
+          research: decision,
+        }),
+      );
+
+      expect(run.model.requests.at(-1)!.messages[0]!.content).not.toContain("attest-images");
+      expect(report?.answer).not.toContain("attest-images");
+      expect(report?.artifacts).toBeUndefined();
+      expect(search).not.toHaveBeenCalled();
+    }
   });
 
   it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {

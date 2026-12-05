@@ -75,16 +75,16 @@ function artifactSections(answer: ResearchAnswer): string[] {
   for (const artifact of artifacts) {
     if (artifact.type === "image-gallery") {
       sections.push(
-        `## ${artifact.title ?? "Images"}`,
+        `## ${artifact.title ? literalMarkdown(artifact.title) : "Images"}`,
         "",
         "| Image | Source | Licence |",
         "| --- | --- | --- |",
         ...artifact.images.map((image) =>
           [
             "",
-            escapeTableCell(image.alt || image.sourceLabel),
+            literalMarkdown(image.alt || image.sourceLabel),
             galleryImageLink(image),
-            escapeTableCell(
+            literalMarkdown(
               image.licensed === true ? (image.licenceName ?? "—") : "Page reference",
             ),
             "",
@@ -111,7 +111,7 @@ function artifactSections(answer: ResearchAnswer): string[] {
  * the link, degrades to plain text rather than emitting extra Markdown.
  */
 function galleryImageLink(image: AnswerImage): string {
-  const label = escapeLinkText(image.sourceLabel);
+  const label = literalMarkdown(image.sourceLabel);
   if (/^https?:\/\//i.test(image.sourceUrl)) {
     const destination = markdownLinkDestination(image.sourceUrl);
     return destination ? `[${label}](${destination})` : label;

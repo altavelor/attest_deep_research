@@ -5,7 +5,7 @@ import {
   type ChartArtifact,
 } from "@core/media";
 import { isCitationHandle } from "../citationTokens";
-import { markdownBlockLines, type MarkdownBlockLine } from "../markdownBlockLines";
+import { stripReportFences } from "./reportFences";
 
 export const REPORT_CHART_FENCE = "attest-chart";
 export const MAX_REPORT_CHARTS = 3;
@@ -20,89 +20,38 @@ const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
 const CAPTION_TOKENS = /(?<! ) *\[[^\[\]\r\n]+\]/gu;
 
-interface ChartFence {
-  start: number;
-  bodyStart: number;
-  container: number;
-  lines: string[];
-}
-
 /** Removes the writer's chart fences and admits only bounded charts with grounded values. */
 export function extractReportCharts(
   markdown: string,
   groundingTexts: readonly string[],
 ): { markdown: string; charts: ChartArtifact[]; rejected: number } {
   const charts: ChartArtifact[] = [];
-  const report: string[] = [];
   let rejected = 0;
-  let copied = 0;
-  let open: ChartFence | undefined;
   let grounded: Set<string> | undefined;
-  let previousLine: MarkdownBlockLine | undefined;
-
-  const finishFence = (end: number, bodyEnd?: number) => {
-    if (!open) return;
-    report.push(markdown.slice(copied, open.start));
-    copied = end;
-    const eligible =
-      charts.length + rejected < MAX_REPORT_CHARTS &&
-      bodyEnd !== undefined &&
-      bodyLength(markdown, open.bodyStart, bodyEnd) <= MAX_REPORT_CHART_CHARS;
-    const chart = eligible
-      ? readChart(
-          open.lines.join("\n"),
-          (grounded ??= groundingNumbers(groundingTexts)),
-          `${REPORT_CHART_ID_PREFIX}${charts.length + 1}`,
-        )
-      : undefined;
-    if (chart) charts.push(chart);
-    else rejected += 1;
-    open = undefined;
-  };
-
-  for (const line of markdownBlockLines(markdown)) {
-    if (open && open.container !== line.container) finishFence(line.start);
-    if (open) {
-      if (line.fenceEnd) finishFence(line.end, line.start);
-      else if (line.end - open.bodyStart <= MAX_REPORT_CHART_CHARS + 2) {
-        open.lines.push(line.content);
-      }
-    } else if (line.fenceStart?.split(/\s+/u, 1)[0] === REPORT_CHART_FENCE) {
-      open = { start: line.start, bodyStart: line.end, container: line.container, lines: [] };
-    } else {
-      if (
-        previousLine &&
-        previousLine.end < line.start &&
-        previousLine.content.trim() !== "" &&
-        line.content.trim() !== ""
-      ) {
-        report.push(blockSeparator(markdown, previousLine, line));
-      }
-      previousLine = line;
-    }
-  }
-  finishFence(markdown.length);
-  return { markdown: report.join("") + markdown.slice(copied), charts, rejected };
-}
-
-function blockSeparator(
-  markdown: string,
-  previous: MarkdownBlockLine,
-  next: MarkdownBlockLine,
-): string {
-  const ending = markdown.slice(previous.end - 2, previous.end).match(/(?:\r\n|[\r\n])$/u)?.[0];
-  let sharedPrefixEnd = 0;
-  for (const [index, quote] of next.quotePath.entries()) {
-    if (previous.quotePath[index]?.id !== quote.id) break;
-    sharedPrefixEnd = quote.prefixEnd;
-  }
-  return next.containerPrefix.slice(0, sharedPrefixEnd).trimEnd() + (ending ?? "\n");
-}
-
-function bodyLength(markdown: string, start: number, end: number): number {
-  if (end > start && markdown[end - 1] === "\n") end -= 1;
-  if (end > start && markdown[end - 1] === "\r") end -= 1;
-  return end - start;
+  const stripped = stripReportFences(
+    markdown,
+    new Map([
+      [
+        REPORT_CHART_FENCE,
+        {
+          maxBodyChars: MAX_REPORT_CHART_CHARS,
+          read(body) {
+            const chart =
+              body !== undefined && charts.length + rejected < MAX_REPORT_CHARTS
+                ? readChart(
+                    body,
+                    (grounded ??= groundingNumbers(groundingTexts)),
+                    `${REPORT_CHART_ID_PREFIX}${charts.length + 1}`,
+                  )
+                : undefined;
+            if (chart) charts.push(chart);
+            else rejected += 1;
+          },
+        },
+      ],
+    ]),
+  );
+  return { markdown: stripped, charts, rejected };
 }
 
 function readChart(

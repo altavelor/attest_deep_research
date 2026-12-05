@@ -1,4 +1,4 @@
-import type { AnswerArtifact } from "@core/media";
+import type { AnswerArtifact, ImageGalleryArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   budgetLimits,
@@ -17,6 +17,7 @@ import {
   stopReasonOf,
   waveSize,
   type ResearchActivity,
+  type ReportImageRequest,
   type ResearchBudgetOwner,
   type ResearchPlanMode,
   type ResearchReport,
@@ -63,6 +64,10 @@ export interface ResearchRunDeps {
   planReviewAnswered?: true;
   signal?: AbortSignal;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
+  findReportImages?(
+    requests: readonly ReportImageRequest[],
+    signal?: AbortSignal,
+  ): Promise<ImageGalleryArtifact | null>;
   finalizeReport?(markdown: string, artifacts: readonly AnswerArtifact[]): string;
   now(): Date;
   setTimer(delayMs: number, callback: () => void): () => void;
@@ -90,8 +95,8 @@ export interface ResearchRunResult {
 /**
  * Executes an approved research from its last barrier to its end within one turn: it gathers every
  * unsettled work, pausing on a plan change a review proposes, looks for contradictions between the
- * findings with hypothesis tests, and writes the report while finalization rounds remain. The time
- * limit covers the whole turn; a user stop rethrows and leaves the research at its last barrier.
+ * findings with hypothesis tests, and writes the report while finalization rounds remain. A user stop
+ * before the report is written leaves the research at its last barrier.
  */
 export async function runResearch(
   start: ResearchState,
@@ -317,6 +322,7 @@ async function writeReport(
     synthesis: deps.synthesis,
     spendRound: () => owner.spendFinalization(1),
     now: deps.now(),
+    imagesAvailable: deps.findReportImages !== undefined,
     ...(deps.resolveEvidence ? { resolveEvidence: deps.resolveEvidence } : {}),
     ...(deps.signal ? { signal: deps.signal } : {}),
     onText: (text, thinking) => activity.writing(text, thinking),
@@ -337,12 +343,19 @@ async function writeReport(
     plan,
     deps.labels,
   );
+  const artifacts: AnswerArtifact[] = [...(written.charts ?? [])];
+  if (deps.findReportImages && written.imageRequests?.length && !deps.signal?.aborted) {
+    const gallery = await deps
+      .findReportImages(written.imageRequests, deps.signal)
+      .catch(() => null);
+    if (gallery && !deps.signal?.aborted) artifacts.push(gallery);
+  }
   const budget = owner.snapshot();
   const sourcesCited = citedSourceCount(finalMarkdown, deps.resolveEvidence);
   const report: ResearchReport = {
     reportId: deps.createId("report"),
     quality: decision.quality,
-    markdown: deps.finalizeReport?.(finalMarkdown, written.charts ?? []) ?? finalMarkdown,
+    markdown: deps.finalizeReport?.(finalMarkdown, artifacts) ?? finalMarkdown,
     completedBranches: decision.completedBranches,
     missingBranches: decision.missingBranches,
     stopReason,

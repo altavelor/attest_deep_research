@@ -38,12 +38,13 @@ export type { ImageDimensions } from "./imageHeader";
 
 export { isVaultFileFingerprint, vaultFileFingerprint } from "./vaultFingerprint";
 
-export { imageQueryVariants } from "./imageQuery";
+export { imageQueryVariants, MAX_IMAGE_QUERY_CHARS } from "./imageQuery";
 export {
   queryTerms,
   rankImageCandidates,
   RELEVANCE_CUTOFF,
   scoreImageCandidate,
+  sharesQueryTerm,
 } from "./imageRanking";
 export type { ScoredImageCandidate } from "./imageRanking";
 export { clampText, toAnswerImage } from "./imageCandidate";
