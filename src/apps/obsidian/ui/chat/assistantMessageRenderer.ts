@@ -3,6 +3,7 @@ import { MarkdownRenderer, setIcon } from "obsidian";
 import type { ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { ChatDisplayMessage } from "@core/conversation";
 import { messageMarkdownContent } from "@core/conversation";
+import { sanitizeAnswerArtifacts, splitArtifactMarkers, type AnswerArtifact } from "@core/media";
 import { linkifyUrlCitations, shortUrlCitationLabel } from "@application/use-cases/research";
 import type { Translate } from "@adapters/i18n";
 import { buildCitationRefs } from "./citations/CitationPopover";
@@ -117,22 +118,79 @@ function renderAssistantAnswer(
   if (message.answer?.clarification && options.clarification) {
     renderClarificationCard(answerEl, message, options.messages, options.clarification);
   }
-  void MarkdownRenderer.render(
-    options.app,
-    answerMarkdown(message),
-    answerEl,
-    "",
-    options.markdownContext,
-  ).then(() => {
+  const placement = placeAnswerArtifacts(answerMarkdown(message), message.answer?.artifacts);
+  const slots: HTMLElement[] = [];
+  let rendered: Promise<unknown>;
+  if (placement.placed.length === 0) {
+    rendered = renderMarkdown(placement.segments[0], answerEl, options);
+  } else {
+    const blocks = placement.segments.map((_, index) => {
+      const block = answerEl.createDiv({ cls: "markdown-rendered" });
+      if (index < placement.placed.length) {
+        slots.push(answerEl.createDiv({ cls: "attest-chat__answer-artifact-slot" }));
+      }
+      return block;
+    });
+    rendered = Promise.all(
+      placement.segments.map((segment, index) => renderMarkdown(segment, blocks[index], options)),
+    );
+  }
+  void rendered.then(() => {
     if (!versionTracker.isCurrent(renderVersion)) return;
     renderInlineCitationAnchors(answerEl, citationRefs, options);
-    renderAnswerArtifacts(answerEl, message.answer?.artifacts, {
+    const artifactOptions = {
       app: options.app,
       t: options.t,
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+    };
+    placement.placed.forEach((artifact, index) => {
+      renderAnswerArtifacts(slots[index], [artifact], artifactOptions);
     });
+    renderAnswerArtifacts(answerEl, placement.remaining, artifactOptions);
   });
+}
+
+function renderMarkdown(
+  markdown: string,
+  element: HTMLElement,
+  options: ChatTranscriptOptions,
+): Promise<void> {
+  return MarkdownRenderer.render(options.app, markdown, element, "", options.markdownContext);
+}
+
+/**
+ * Pairs each marker line with the valid artifact it names, placing every artifact at most once. A
+ * marker without such an artifact is dropped and the text around it joined, so the segments
+ * outnumber the placed artifacts by one.
+ */
+function placeAnswerArtifacts(
+  markdown: string,
+  artifacts: readonly AnswerArtifact[] | undefined,
+): {
+  segments: string[];
+  placed: AnswerArtifact[];
+  remaining: readonly AnswerArtifact[] | undefined;
+} {
+  const split = splitArtifactMarkers(markdown);
+  const available = sanitizeAnswerArtifacts(artifacts) ?? [];
+  const placed: AnswerArtifact[] = [];
+  const segments = [split.segments[0]];
+  split.ids.forEach((id, index) => {
+    const artifact = placed.some((entry) => entry.id === id)
+      ? undefined
+      : available.find((candidate) => candidate.id === id);
+    const next = split.segments[index + 1];
+    if (artifact) {
+      placed.push(artifact);
+      segments.push(next);
+    } else {
+      segments[segments.length - 1] += next;
+    }
+  });
+  const remaining =
+    placed.length === 0 ? artifacts : available.filter((artifact) => !placed.includes(artifact));
+  return { segments, placed, remaining };
 }
 
 /**
