@@ -240,7 +240,7 @@ export function splitArtifactMarkers(markdown: string): { segments: string[]; id
   const ids: string[] = [];
   let copied = 0;
   for (const line of markdownBlockLines(markdown)) {
-    if (line.container !== 0 || line.kind === "fenced" || line.kind === "indented") continue;
+    if (line.container !== 0 || line.kind === "fenced") continue;
     const id = artifactMarkerId(line.content);
     if (id === undefined) continue;
     segments.push(markdown.slice(copied, line.start));
