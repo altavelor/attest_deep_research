@@ -415,6 +415,16 @@ it.each([
     refusal: "The research has spent more than this depth allows; continue or cancel instead.",
   },
   {
+    scenario: "a stored time closure leaves only the spent budget as the reason",
+    budget: {
+      ...spent,
+      closed: { reason: "time" as const, dimension: null },
+      consumed: { ...spent.consumed, searches: presetLimits("conservative").searchesTotal + 1 },
+    },
+    instruction: "Change the scope",
+    refusal: "The research has spent more than this depth allows; continue or cancel instead.",
+  },
+  {
     scenario: "the instruction is too long with a fitting budget",
     budget: spent,
     instruction: overlongInstruction,
