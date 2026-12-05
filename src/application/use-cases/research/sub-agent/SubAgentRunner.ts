@@ -81,6 +81,7 @@ export class SubAgentRunner implements SubAgentPort {
     const webSources = trackWebSourceSelections(baseToolsetOptions.onWebSourceSelection);
     const toolsetOptions: ResearchToolsetOptions = {
       ...baseToolsetOptions,
+      answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
       maxListedWebResults: listedWebResultsFor(maxResultChars),
       ...(baseToolsetOptions.searchProvider
