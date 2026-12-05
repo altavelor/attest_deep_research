@@ -35,7 +35,7 @@ import { timestamp, type SubAgentManagerParts } from "./managerParts";
 import { scopeOf } from "./subAgentBudget";
 import { sessionFailure } from "./SubAgentStateStore";
 
-export const IMPORT_TIMEOUT_MS = 2_000;
+export const IMPORT_TIMEOUT_MS = 30_000;
 
 export interface SubAgentImportCommitter {
   commitImport(

@@ -696,6 +696,19 @@ describe("sub-agent evidence import", () => {
     expect(rejected).toMatchObject({ ok: false, error: { code: "checkpoint-corrupt" } });
   });
 
+  it("imports a result whose chat save takes many seconds", async () => {
+    const harness = importHarness();
+    const { delegator, sessionId, runId } = await launchWith(harness);
+    const saved = harness.chat.holdNext();
+    await runPastDeadline(20_000, async () => {
+      harness.execution.finish(0, result("Answer [e1]"));
+    });
+    saved();
+    await settle();
+
+    expect((await delegator.getResult(sessionId, runId)).state).toBe("completed");
+  });
+
   it("U5: repairs a failed import once per new epoch without re-running the child", async () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness);
