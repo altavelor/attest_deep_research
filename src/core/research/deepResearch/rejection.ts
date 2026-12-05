@@ -13,6 +13,7 @@ export type DeepResearchRejectionReason =
   | "research-preflight"
   | "research-generation-failed"
   | "research-continue-unavailable"
+  | "research-report-unavailable"
   | "research-input-too-long"
   | "research-export-folder"
   | "research-export-name";

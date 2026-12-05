@@ -89,6 +89,7 @@ export {
   withoutStaleRunRefs,
 } from "./schedule";
 export {
+  canReportFromCollected,
   formatWithoutModel,
   isPlanStale,
   parseStalePlanPayload,

@@ -420,6 +420,56 @@ describe("deep research run", () => {
     );
   });
 
+  it("writes a stopped research up from what it collected, running no branch, in a chat without a readable source", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.hang.add("Collect details");
+    const stop = new AbortController();
+    run.rounds.onHang = () => stop.abort();
+    await expect(
+      answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+        signal: stop.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const paused = port.commits.at(-1)!;
+    run.rounds.tasks.length = 0;
+    run.searchMode = "webOnly";
+    const resumed = reloaded(paused);
+    const events = await answer(run, {
+      question: "Report",
+      researchState: resumed,
+      research: { type: "report", researchId: paused.researchId },
+      includeContextDiagnostics: true,
+    });
+
+    expect(run.rounds.tasks).toEqual([]);
+    expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
+    expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
+      "completed",
+      "pending",
+      "pending",
+    ]);
+    const stopUser = ENGLISH_RESEARCH_LABELS.stopUser;
+    const final = resumed.commits.at(-1)!;
+    expect(final.report).toMatchObject({
+      quality: "partial",
+      stopReason: stopUser,
+      missingBranches: [
+        { branchId: "branch-2", reason: stopUser },
+        { branchId: "branch-3", reason: stopUser },
+      ],
+    });
+    const report = completeAnswer(events)!;
+    expect(report.answer).toContain("Partial report: required branches are missing (Details");
+    expect(report.answer).toContain(`Stop reason: ${stopUser}`);
+    const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
+    expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
+    expect(report.contextDiagnostics?.deepResearch?.turnKind).toBe("report");
+  });
+
   it("ends the turn as failed when every branch fails all its attempts", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
