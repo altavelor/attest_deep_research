@@ -307,6 +307,19 @@ describe("deep research report writing", () => {
     });
     expect((await writeReportMarkdown(aborting.input)).summaryFailure).toBe("Host aborted");
     expect(aborting.spent.rounds).toBe(1);
+
+    const stop = new AbortController();
+    const stopping = longFindingReport({
+      listModels: async () => [],
+      streamChat: () => {
+        stop.abort();
+        throw new DOMException("Stopped", "AbortError");
+      },
+    });
+    await expect(
+      writeReportMarkdown({ ...stopping.input, signal: stop.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopping.spent.rounds).toBe(1);
   });
 
   it("keeps the longer cut report with a note, or names the output limit when no text came", async () => {
@@ -319,7 +332,12 @@ describe("deep research report writing", () => {
         `A longer second one.${note}${SHORTENED_NOTE}`,
       ],
       [[cut("Only one."), whole("Never asked.")], 1, `Only one.${note}`],
-      [[cut("Before the failure."), whole("")], 2, `Before the failure.${note}`],
+      [
+        [cut("Before\n\n```text\nx\n```\n\nthe failure."), whole("")],
+        2,
+        `Before\n\n\`\`\`text\nx\n\`\`\`\n\nthe failure.${note}`,
+      ],
+      [[cut("Table:\n\n~~~~text\nhalf"), whole("")], 2, `Table:\n\n~~~~text\nhalf\n~~~~${note}`],
     ];
     for (const [replies, rounds, markdown] of kept) {
       const written = await writeReportMarkdown(

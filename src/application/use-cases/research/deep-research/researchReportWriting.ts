@@ -2,6 +2,7 @@ import { removeArtifactMarkers, type ChartArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
+  closeOpenFence,
   contestedPoints,
   distinctCitedSources,
   findingExcerpt,
@@ -116,7 +117,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
   const { report, concise } = outcome;
   const removedCitations = report.removedTokens + cited.removedTokens;
   const body = report.cut
-    ? `${report.markdown}\n\n> ${label(labels, "reportTruncated")}`
+    ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
     : report.markdown;
   const noted = withCitationNotes(body, removedCitations, labels);
   const markdown = withShortenedNote(

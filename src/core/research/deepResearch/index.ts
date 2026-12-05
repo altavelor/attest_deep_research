@@ -184,6 +184,7 @@ export {
   REPORT_IMAGE_FENCE,
   type ReportImageRequest,
 } from "./reportImages";
+export { closeOpenFence } from "./reportFences";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

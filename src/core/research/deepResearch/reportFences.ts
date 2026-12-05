@@ -76,6 +76,17 @@ export function stripReportFences(
   return report.join("") + markdown.slice(copied);
 }
 
+/** Closes a top-level code fence a cut text left open, so text appended after it is not code. */
+export function closeOpenFence(markdown: string): string {
+  let marker: string | undefined;
+  for (const line of markdownBlockLines(markdown)) {
+    if (line.container !== 0 || line.kind !== "fenced") continue;
+    if (line.fenceStart !== undefined) marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line.content)?.[1];
+    else if (line.fenceEnd) marker = undefined;
+  }
+  return marker === undefined ? markdown : `${markdown}\n${marker}`;
+}
+
 function blockSeparator(
   markdown: string,
   previous: MarkdownBlockLine,
