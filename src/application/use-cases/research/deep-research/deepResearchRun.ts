@@ -18,6 +18,7 @@ import { runResearch, type ResearchRunDeps, type ResearchRunResult } from "./res
 import { defaultTimer, referenceEvent } from "./strategyHelpers";
 import { preflightScope } from "./deepResearchTurns";
 import { turnRecorderOf } from "./DeepResearchTurnRecorder";
+import { findReportImages } from "./reportImages";
 
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
 
@@ -37,6 +38,14 @@ export async function* runApprovedTurn(
   answered: AnsweredDecision = {},
 ): TurnEvents {
   const scope = preflightScope(ctx.searchMode, sourcesOf(deps));
+  const imageSearch = deps.imageSearch;
+  const imagesAvailable =
+    scope !== "indexOnly" &&
+    approved.plan!.branches.some(
+      (branch) => branch.enabled && branch.sourceScope !== "indexOnly",
+    ) &&
+    imageSearch &&
+    imageSearch.enabledImageSources().length > 0;
   const signal = ctx.request.signal;
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
@@ -105,13 +114,19 @@ export async function* runApprovedTurn(
       ...answered,
       ...(signal ? { signal } : {}),
       ...(ctx.request.resolveEvidence ? { resolveEvidence: ctx.request.resolveEvidence } : {}),
-      finalizeReport: (markdown) => {
+      ...(imagesAvailable
+        ? {
+            findReportImages: (requests, signal) => findReportImages(imageSearch, requests, signal),
+          }
+        : {}),
+      finalizeReport: (markdown, artifacts) => {
         const answer: ResearchAnswer = {
           question: approved.question,
           answer: markdown,
           citations: [],
           evidence: [],
           followUpQuestions: [],
+          ...(artifacts.length > 0 ? { artifacts: [...artifacts] } : {}),
           createdAt: deps.now().toISOString(),
         };
         finalAnswer = withEvidenceCitations(ctx.request.finalizeAnswer?.(answer) ?? answer);

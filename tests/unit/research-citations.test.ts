@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expandShortWebCitations } from "@application/sources";
 import {
   citationOccurrencesFromText,
   citationIdsFromText,
@@ -63,6 +64,26 @@ describe("removeUnknownCitationTokens", () => {
 
     expect(normalized.text).toBe(text);
     expect(normalized.collapsedOccurrences).toBe(0);
+  });
+});
+
+describe("expandShortWebCitations", () => {
+  it("restores a shortened web citation only where one evidence id starts with it", () => {
+    const only = `web:a966f8a4${"0".repeat(56)}`;
+    const twins = [`web:c0ee01c4${"1".repeat(56)}`, `web:c0ee01c4${"2".repeat(56)}`];
+    const text =
+      "A [web:a966f8a4][web:c0ee01c4] B [web:a966f8] C [web:ffffffff] D `[web:a966f8a4]`";
+
+    expect(expandShortWebCitations(text, [only, ...twins])).toBe(
+      `A [${only}][web:c0ee01c4] B [web:a966f8] C [web:ffffffff] D \`[web:a966f8a4]\``,
+    );
+    const byUrl = new Map([["https://example.com/", "source-1:revision-1"]]);
+    expect(
+      normalizeCitationTokens("E [web:a966f8a4]", new Map([["https://example.com/", only]])).ids,
+    ).toEqual(new Set([only]));
+    expect(normalizeCitationTokens("F [web:a966f8a4]", byUrl, { evidenceIds: [only] }).ids).toEqual(
+      new Set([only]),
+    );
   });
 });
 

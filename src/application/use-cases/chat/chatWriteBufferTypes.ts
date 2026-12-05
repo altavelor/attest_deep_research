@@ -44,6 +44,6 @@ export const DEFAULT_CHAT_WRITE_LIMITS: ChatWriteBufferLimits = {
   saveGapMs: 2000,
   maxUpdates: 128,
   maxBatchBytes: 64 * 1024,
-  maxPendingBytes: 256 * 1024,
+  maxPendingBytes: 16 * 1024 * 1024,
   retryMaxMs: 30_000,
 };

@@ -106,11 +106,14 @@ export {
 } from "./findingBounds";
 export {
   MAX_BRANCH_BRIEF_CHARS,
+  MAX_BRIEF_QUESTION_CHARS,
   MAX_GAP_TEXT_CHARS,
   branchBriefText,
   dependencyGapText,
   BRIEF_EXPECTED_OUTPUT_PREFIX,
+  BRIEF_FRESHNESS_RULE,
   BRIEF_OBJECTIVES_HEADING,
+  BRIEF_QUESTION_PREFIX,
   DEPENDENCY_GAP_OPENING,
 } from "./branchBrief";
 export { literalMarkdown } from "./literalMarkdown";
@@ -168,6 +171,19 @@ export {
   objectiveCoverage,
 } from "./verification";
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
+export {
+  extractReportCharts,
+  MAX_REPORT_CHART_CHARS,
+  MAX_REPORT_CHARTS,
+  REPORT_CHART_FENCE,
+} from "./reportCharts";
+export {
+  extractReportImageRequests,
+  MAX_REPORT_IMAGE_QUERIES,
+  MAX_REPORT_IMAGES,
+  REPORT_IMAGE_FENCE,
+  type ReportImageRequest,
+} from "./reportImages";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

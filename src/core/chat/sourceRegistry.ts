@@ -68,10 +68,12 @@ export function createConversationSourceRegistry(): ConversationSourceRegistry {
   return { sources: [] };
 }
 
+/** Registers evidence, optionally keeping new chunks separate from specified existing aliases. */
 export function registerConversationEvidence(
   registry: ConversationSourceRegistry,
   evidence: readonly RetrievedChunk[],
   capturedAt: string,
+  separateFrom?: ReadonlySet<string>,
 ): { registry: ConversationSourceRegistry; revisionIdByEvidenceId: Map<string, string> } {
   let sources = registry.sources;
   const revisionIdByEvidenceId = new Map<string, string>();
@@ -119,7 +121,8 @@ export function registerConversationEvidence(
     const active = source.revisions.find((candidate) => candidate.status === "active");
     const matchesActive =
       active !== undefined &&
-      (active.contentHash === contentHash || extendsRevision(active, chunks));
+      (active.contentHash === contentHash || extendsRevision(active, chunks)) &&
+      (separateFrom === undefined || !active.chunks.some((chunk) => separateFrom.has(chunk.id)));
     const known = new Set(active?.chunks.map((chunk) => chunk.id) ?? []);
     const added = matchesActive ? chunks.filter((chunk) => !known.has(chunk.id)) : [];
     if (active && matchesActive && (added.length === 0 || active.usages.length === 0)) {

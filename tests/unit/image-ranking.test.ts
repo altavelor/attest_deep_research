@@ -5,6 +5,7 @@ import {
   rankImageCandidates,
   RELEVANCE_CUTOFF,
   scoreImageCandidate,
+  sharesQueryTerm,
   type ImageCandidate,
 } from "@core/media";
 
@@ -21,6 +22,16 @@ const candidate = (id: string, overrides: Partial<ImageCandidate> = {}): ImageCa
 });
 
 describe("candidate scoring", () => {
+  it("requires a whole query term in picture metadata rather than the provider label", () => {
+    const query = "blue whale";
+    expect(sharesQueryTerm(candidate("alt", { alt: "WHale in the sea" }), query)).toBe(true);
+    expect(sharesQueryTerm(candidate("caption", { caption: "Deep Blue Ocean" }), query)).toBe(true);
+    expect(sharesQueryTerm(candidate("Humpback%20whale"), query)).toBe(true);
+    expect(
+      sharesQueryTerm(candidate("mismatch", { alt: "bluefin", sourceLabel: "Whale" }), query),
+    ).toBe(false);
+  });
+
   const terms = queryTerms("solar system diagram");
 
   it("rewards matching text over a non-matching candidate", () => {

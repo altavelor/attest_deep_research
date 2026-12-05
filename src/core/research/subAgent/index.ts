@@ -25,6 +25,7 @@ export type {
   CreateSubAgentSessionInput,
   ImportedSubAgentEvidenceReference,
   ImportedSubAgentRunOutcome,
+  UnreadWebEvidence,
   NormalizedUsage,
   ParentRunBinding,
   ParentRunDeliveryContext,
@@ -101,6 +102,8 @@ export { applySubAgentDelta, checkSubAgentDelta } from "./stateDeltas";
 export {
   admitSubAgentEvidence,
   capSubAgentAnswer,
+  citedBracketLabels,
+  citedSubAgentLabels,
   MAX_IMPORTED_ANSWER_CHARS,
   MAX_IMPORTED_EVIDENCE_ITEMS,
   MAX_DROPPED_LABEL_CHARS,
@@ -108,6 +111,7 @@ export {
   MAX_IMPORTED_WEB_SOURCES,
   MAX_REGISTERED_SNIPPET_CHARS,
   isDocumentReadTool,
+  ownSubAgentWebUrls,
   parseSubAgentChildEvidence,
   readSubAgentImportItems,
   rewriteSubAgentCitations,
@@ -157,3 +161,11 @@ export {
   type SubAgentRedactor,
   type SubAgentToolCapture,
 } from "./observationCapture";
+export {
+  addWebSourceSelection,
+  isWebSourceTallyId,
+  MAX_TALLY_REASON_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  projectWebSourceTallies,
+  type WebSourceTally,
+} from "./webSourceTally";

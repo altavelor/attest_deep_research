@@ -1,6 +1,7 @@
 import { AttestError } from "@core/errors";
 import { ToolCallDiagnostic } from "@core/diagnostics";
 import { ChatToolCall, ChatToolDefinition } from "./tool";
+import { isWebFetchTool } from "./webFetchAttribution";
 import {
   ChatMessage,
   ModelRoundProvider,
@@ -202,7 +203,11 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         const execution = await options.executeTool(toolCall);
         const result = truncateResult(execution.result, remainingChars);
         const resolvedLabel = labeler.labelFromResult(toolCall.name, result);
-        const resultSummary = labeler.resultSummary(toolCall.name, result);
+        const webFetch = isWebFetchTool(toolCall.name);
+        const resultSummary = labeler.resultSummary(
+          toolCall.name,
+          webFetch ? execution.result : result,
+        );
         options.onEvent?.({
           type: "tool-call-end",
           id: toolCall.id,
@@ -217,7 +222,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           name: toolCall.name,
           status: execution.ok ? "success" : "failed",
           arguments: toolCall.arguments,
-          resultPreview: result.slice(0, RESULT_PREVIEW_CHARS),
+          resultPreview: webFetch
+            ? (resultSummary ?? "[redacted tool content]")
+            : result.slice(0, RESULT_PREVIEW_CHARS),
           resultBytes: result.length,
           round,
           reason: result.length < execution.result.length ? "tool-output-truncated" : undefined,

@@ -167,6 +167,10 @@
   font-size: var(--font-ui-smaller);
 }
 
+.attest-artifact.attest-chart {
+  max-width: min(100%, 680px);
+}
+
 .attest-chart__svg {
   width: 100%;
   height: auto;

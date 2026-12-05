@@ -3,6 +3,7 @@ export type { WebQueryPlannerOptions } from "./WebQueryPlanner";
 
 export { FetchFallbackChain } from "./FetchFallbackChain";
 export type { FetchFallbackChainOptions } from "./FetchFallbackChain";
+export { pageFetchAbortFailure, pageFetchRejection, pageFetchSafety } from "./pageFetchErrors";
 
 export { ModelWebQueryIntentClassifier } from "./WebQueryIntentClassifier";
 export type {

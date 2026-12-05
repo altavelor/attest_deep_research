@@ -9,6 +9,7 @@ import {
   MAX_WEB_QUERIES_PER_CALL,
   MAX_WEB_QUERY_CHARS,
   MAX_WEB_RESULT_LIMIT,
+  MIN_PROVIDER_PAGE_CHARS,
   WEB_QUERY_INTENTS,
   WEB_QUERY_RECENCIES,
 } from "@core/web";
@@ -147,13 +148,21 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
           const title = typeof source.title === "string" ? source.title.slice(0, 300) : "";
           const rawSnippet = typeof source.snippet === "string" ? source.snippet : "";
           const snippet = rawSnippet.slice(0, 1_000);
+          const extractedText = providerResult.extractedText;
+          const providerText = typeof extractedText === "string" ? extractedText.trim() : "";
           if (snippet.length < rawSnippet.length) {
             snippetsTruncated += 1;
           }
 
           try {
             const registered = deps.evidence.registerWebResult(
-              { url: source.url, title, snippet, rank },
+              {
+                url: source.url,
+                title,
+                snippet,
+                rank,
+                ...(providerText.length >= MIN_PROVIDER_PAGE_CHARS ? { providerText } : {}),
+              },
               { callId: context.callId, query },
             );
             if (seenHandles.has(registered.resultId)) {

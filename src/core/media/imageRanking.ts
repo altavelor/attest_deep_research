@@ -105,6 +105,15 @@ function termOverlap(candidate: ImageCandidate, terms: ReadonlySet<string>): num
   return matched / terms.size;
 }
 
+/** Checks for a whole query term in the picture's text or file name. */
+export function sharesQueryTerm(candidate: ImageCandidate, query: string): boolean {
+  const terms = queryTerms(query);
+  const metadata = queryTerms(
+    [candidate.alt, candidate.caption ?? "", candidateFileName(candidate)].join(" "),
+  );
+  return [...terms].some((term) => metadata.has(term));
+}
+
 export function queryTerms(query: string): Set<string> {
   return new Set(
     query

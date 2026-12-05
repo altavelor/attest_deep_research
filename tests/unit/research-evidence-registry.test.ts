@@ -1,4 +1,5 @@
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
+import { WebResultCapacityError } from "@application/sources";
 import { markdownSource, retrieved } from "../support/factories";
 
 describe("ResearchEvidenceRegistry", () => {
@@ -70,6 +71,58 @@ describe("ResearchEvidenceRegistry", () => {
       finalUrl: "https://www.example.com/final",
       truncated: false,
     });
+  });
+
+  it("lists sixty search results separately from the evidence slots", () => {
+    const registry = new ResearchEvidenceRegistry({ maxListedWebResults: 60 });
+    const register = (index: number) =>
+      registry.registerWebResult(
+        { url: `https://example.com/${index}`, title: "Page", snippet: "Snippet", rank: 1 },
+        { callId: "search", query: "q" },
+      );
+
+    const direct = registry.registerWebResult(
+      { url: "https://example.com/59", title: "Direct", snippet: "", rank: 1 },
+      { callId: "fetch", query: "url", fetch: true },
+    );
+    for (let index = 0; index < 60; index += 1) register(index);
+
+    expect(registry.remainingWebCapacity()).toBe(24);
+    expect(registry.snapshot().evidence).toHaveLength(60);
+    expect(() => register(60)).toThrow(WebResultCapacityError);
+    expect(register(59)).toEqual(direct);
+  });
+
+  it("charges one evidence slot per opened page, including a previously listed URL", () => {
+    const registry = new ResearchEvidenceRegistry({ maxListedWebResults: 60 });
+    const register = (index: number, fetch = false) =>
+      registry.registerWebResult(
+        { url: `https://example.com/${index}`, title: "Page", snippet: "Snippet", rank: 1 },
+        { callId: fetch ? "url" : "search", query: "q", fetch },
+      );
+    const open = ({ resultId, canonicalUrl }: ReturnType<typeof register>) =>
+      registry.upgradeWebPage(resultId, {
+        content: "Page text",
+        finalUrl: canonicalUrl,
+        truncated: false,
+        callId: "fetch",
+      });
+
+    for (let index = 0; index < 23; index += 1) open(register(index));
+    const listed = register(23);
+    expect(register(23, true)).toEqual(listed);
+    open(listed);
+    expect(registry.remainingWebCapacity()).toBe(1);
+
+    const direct = register(24, true);
+    expect(registry.remainingWebCapacity()).toBe(0);
+    open(direct);
+    const unread = register(25);
+    expect(() => open(unread)).toThrow(WebResultCapacityError);
+    expect(() =>
+      registry.addWebPassages(unread.resultId, [{ offset: 0, text: "Passage" }], "read"),
+    ).toThrow(WebResultCapacityError);
+    expect(() => register(26, true)).toThrow(WebResultCapacityError);
   });
 
   it("keeps handles isolated and returns a detached frozen snapshot", () => {
