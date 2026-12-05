@@ -22,7 +22,7 @@ const BRACKET_TOKEN = /\[([^\[\]\r\n]+)\]/gu;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
 const CAPTION_TOKENS = /(?<! ) *\[[^\[\]\r\n]+\]/gu;
-const BRACKET_GROUP = /\[[^\[\]\r\n]*\]/gu;
+const MARKER_CANDIDATE = /^[%[]/u;
 
 /**
  * Removes the writer's chart fences and admits only bounded charts with grounded values. An
@@ -71,7 +71,8 @@ function removeForgedMarkers(markdown: string): string {
   let kept = "";
   let copied = 0;
   for (const line of markdownBlockLines(markdown)) {
-    if (line.container !== 0 || line.kind === "fenced" || line.kind === "indented") continue;
+    if (line.container !== 0 || line.kind === "fenced") continue;
+    if (!MARKER_CANDIDATE.test(line.content)) continue;
     if (artifactMarkerId(withoutBracketGroups(line.content)) === undefined) continue;
     kept += markdown.slice(copied, line.start);
     copied = line.end;
@@ -79,9 +80,37 @@ function removeForgedMarkers(markdown: string): string {
   return kept + markdown.slice(copied);
 }
 
+/**
+ * Deletes bracket groups at any depth and the link destination right after each, in one pass. An
+ * unclosed group runs to the end of the text.
+ */
 function withoutBracketGroups(text: string): string {
-  const next = text.replace(BRACKET_GROUP, "");
-  return next === text ? text : withoutBracketGroups(next);
+  let kept = "";
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === "[") depth += 1;
+    else if (depth === 0) kept += character;
+    else if (character === "]") {
+      depth -= 1;
+      if (depth === 0) index = destinationEnd(text, index + 1) - 1;
+    }
+  }
+  return kept;
+}
+
+/** Finds the end of a parenthesised link destination; the scan stops at a space or a bracket. */
+function destinationEnd(text: string, start: number): number {
+  if (text[start] !== "(") return start;
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === "\\") index += 1;
+    else if (/[\s[\]]/u.test(character)) return start;
+    else if (character === "(") depth += 1;
+    else if (character === ")" && --depth === 0) return index + 1;
+  }
+  return start;
 }
 
 function readChart(
