@@ -422,6 +422,7 @@ export interface ThinkingAttemptDiagnostics {
   totalCalls: number;
   duplicateCalls: number;
   fallbackReason?: string;
+  finalAnswerSource?: "clean-synthesis";
   duplicatedCost: boolean;
   capabilityProvenance?: Record<string, string>;
   unknownCitationIds?: string[];
