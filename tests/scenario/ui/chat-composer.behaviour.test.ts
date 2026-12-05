@@ -126,7 +126,7 @@ describe("chat composer redisplay", () => {
   });
 
   it("re-disables the form when a run is still active", () => {
-    const harness = createComposer();
+    const harness = createComposer({ getResearchMode: () => "thinking" });
     harness.state.running = true;
     harness.controller.setFormRunning(true);
 
@@ -134,6 +134,10 @@ describe("chat composer redisplay", () => {
 
     expect(harness.textarea().disabled).toBe(true);
     expect(harness.modelButton().disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(".attest-chat__dropdown--thinking-level")
+        ?.disabled,
+    ).toBe(true);
     expect(harness.attachButton().disabled).toBe(true);
     expect(harness.submitButton().dataset.mode).toBe("stop");
     expect(harness.submitButton().getAttribute("data-icon")).toBe("square");

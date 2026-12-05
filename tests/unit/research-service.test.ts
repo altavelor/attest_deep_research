@@ -855,26 +855,33 @@ describe("ResearchService", () => {
       now: fixedNow,
     });
 
-    const events = await collectAsync(
-      service.answer({
-        question: "show the list of existing notes",
-        mode: "thinking",
-        thinkingLevel: "conservative",
-        searchMode: "indexOnly",
-        includeContextDiagnostics: true,
-      }),
-    );
+    const levels: [level: "conservative" | undefined, maxRounds: number][] = [
+      [undefined, 30],
+      ["conservative", 12],
+    ];
+    for (const [thinkingLevel, maxRounds] of levels) {
+      calls = 0;
+      const events = await collectAsync(
+        service.answer({
+          question: "show the list of existing notes",
+          mode: "thinking",
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+          searchMode: "indexOnly",
+          includeContextDiagnostics: true,
+        }),
+      );
 
-    const complete = events.at(-1);
-    if (complete?.type !== "complete") {
-      throw new Error("Expected a complete event despite the thinking provider error");
+      const complete = events.at(-1);
+      if (complete?.type !== "complete") {
+        throw new Error("Expected a complete event despite the thinking provider error");
+      }
+      expect(complete.answer.contextDiagnostics).toMatchObject({
+        executionStrategy: "instant-fallback",
+        thinking: { fallbackReason: "provider-error", budgets: { maxRounds } },
+        reasoning: { inputTokens: 600, cachedInputTokens: 360 },
+      });
+      expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });
     }
-    expect(complete.answer.contextDiagnostics).toMatchObject({
-      executionStrategy: "instant-fallback",
-      thinking: { fallbackReason: "provider-error", budgets: { maxRounds: 12 } },
-      reasoning: { inputTokens: 600, cachedInputTokens: 360 },
-    });
-    expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });
   });
 
   it("synthesizes from partial evidence when an thinking attempt fails after gathering evidence", async () => {
