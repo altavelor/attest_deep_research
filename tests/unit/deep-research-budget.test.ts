@@ -118,6 +118,7 @@ describe("research budget owner", () => {
     expect(budget.snapshot()).toMatchObject({ consumed: { evidenceItems: 3 }, closed: null });
     expect(budget.allocate("w-2", "branch-2").ok).toBe(true);
     budget.close("exhausted", "branchAttempts");
+    budget.close("exhausted", "searches");
     budget.chargeEvidence(1);
     budget.settle(first.allocation, { modelRounds: 1, searches: 0, evidenceItems: 1 });
     expect(budget.snapshot().consumed.evidenceItems).toBe(5);
@@ -162,7 +163,9 @@ describe("research budget owner", () => {
       { closed: { reason: "user", dimension: "evidenceItems" }, open: false },
     ] as const;
     for (const { closed, open } of cases) {
-      const stored = { ...emptyBudgetState(), activeMs: 10 * limits.activeExecutionMs, closed };
+      const base = emptyBudgetState();
+      const consumed = { ...base.consumed, evidenceItems: 500 };
+      const stored = { ...base, consumed, activeMs: 10 * limits.activeExecutionMs, closed };
       const budget = new ResearchBudgetOwner(limits, () => 0);
       const name = `${closed.reason} ${closed.dimension}`;
       budget.open(stored);

@@ -494,5 +494,13 @@ describe("deep research plan review", () => {
     expect(full.log).toEqual([]);
     expect(state.budget!.closed).toEqual(closed);
     expect(state.review).toEqual(initialPlanReview());
+
+    const strict = gather(
+      { ...levelDone, budget: { ...levelDone.budget!, closed } },
+      { mode: () => "strict" },
+    );
+    const states = (research: ResearchState) => research.executions.map((entry) => entry.state);
+    expect(states((await strict.result).state)).toEqual(states(levelDone));
+    expect(states(levelDone)).toContain("pending");
   });
 });
