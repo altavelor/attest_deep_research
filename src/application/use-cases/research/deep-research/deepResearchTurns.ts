@@ -132,15 +132,25 @@ export function preflightScope(
       "Deep Research needs a model with tool calling.",
     );
   }
-  const index = sources.index && (searchMode === "indexOnly" || searchMode === "indexAndWeb");
-  const web = sources.web && (searchMode === "webOnly" || searchMode === "indexAndWeb");
-  if (index && web) return "indexAndWeb";
-  if (index) return "indexOnly";
-  if (web) return "webOnly";
+  const scope = readableScope(searchMode, sources);
+  if (scope) return scope;
   throw deepResearchRejected(
     "research-preflight",
     "Deep Research needs a readable source for this chat's search mode.",
   );
+}
+
+/** Returns the scope the preflight would grant, or null where it would refuse the turn. */
+export function readableScope(
+  searchMode: ResearchSearchMode,
+  sources: ResearchSources,
+): ResearchSourceScope | null {
+  if (!sources.toolCalls) return null;
+  const index = sources.index && (searchMode === "indexOnly" || searchMode === "indexAndWeb");
+  const web = sources.web && (searchMode === "webOnly" || searchMode === "indexAndWeb");
+  if (index && web) return "indexAndWeb";
+  if (index) return "indexOnly";
+  return web ? "webOnly" : null;
 }
 
 /** Refuses a new plan of a preset that cannot carry the stored budget. */

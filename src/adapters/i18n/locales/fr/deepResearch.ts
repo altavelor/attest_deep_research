@@ -273,6 +273,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",
+  "chat.deepResearch.action.reportNow": "Rédiger le rapport avec les résultats",
+  "chat.deepResearch.turn.reportNow": "Rédaction du rapport à partir des résultats recueillis",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
   "chat.deepResearch.brief.summaryAssumptions": "hypothèses : {count}",
   "chat.deepResearch.brief.title": "Questions de clarification",

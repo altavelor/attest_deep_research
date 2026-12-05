@@ -174,7 +174,7 @@ export interface ContextDiagnostics {
   subAgentSessions?: SubAgentSessionTrace[];
 }
 
-export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel";
+export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel" | "report";
 
 export interface DeepResearchBranchDiagnostic {
   branchId: string;

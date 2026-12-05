@@ -9,6 +9,7 @@ import type {
   ResearchBudgetState,
   ResearchPlan,
   ResearchReport,
+  ResearchState,
   StalePlanDecisionPayload,
 } from "./types";
 
@@ -59,6 +60,18 @@ export function reportDecision(
       };
     }),
   };
+}
+
+/**
+ * Tells whether a paused research can be written up from what it collected: it gathers or
+ * discovers, waits on no decision and has a completed branch, which always carries its finding.
+ */
+export function canReportFromCollected(state: ResearchState): boolean {
+  return (
+    (state.phase === "gathering" || state.phase === "discovering") &&
+    state.pending === null &&
+    state.executions.some((execution) => execution.state === "completed")
+  );
 }
 
 /** Records the scale a report is read against: the plan's objectives and the research time. */

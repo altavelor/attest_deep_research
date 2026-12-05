@@ -16,18 +16,21 @@ import { ResearchReviewService } from "./ResearchReviewService";
 import { pumpEvents } from "./eventPump";
 import { runResearch, type ResearchRunDeps, type ResearchRunResult } from "./researchRun";
 import { defaultTimer, referenceEvent } from "./strategyHelpers";
-import { preflightScope } from "./deepResearchTurns";
+import { preflightScope, readableScope } from "./deepResearchTurns";
 import { turnRecorderOf } from "./DeepResearchTurnRecorder";
 import { findReportImages } from "./reportImages";
 
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
 
-export type AnsweredDecision = Pick<ResearchRunDeps, "observation" | "planReviewAnswered">;
+export type AnsweredDecision = Pick<
+  ResearchRunDeps,
+  "observation" | "planReviewAnswered" | "reportNow"
+>;
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
  * verifier and the report synthesis, forwarding progress events and ending with the report or the
- * failure of the research.
+ * failure of the research. A report written from what was collected needs no readable source.
  */
 export async function* runApprovedTurn(
   deps: DeepResearchStrategyDeps,
@@ -37,9 +40,12 @@ export async function* runApprovedTurn(
   createId: (prefix: string) => string,
   answered: AnsweredDecision = {},
 ): TurnEvents {
-  const scope = preflightScope(ctx.searchMode, sourcesOf(deps));
+  const scope = answered.reportNow
+    ? readableScope(ctx.searchMode, sourcesOf(deps))
+    : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;
   const imagesAvailable =
+    scope !== null &&
     scope !== "indexOnly" &&
     approved.plan!.branches.some(
       (branch) => branch.enabled && branch.sourceScope !== "indexOnly",

@@ -261,6 +261,8 @@ export const deepResearch = {
   "chat.deepResearch.action.continueAnyway": "Continue anyway",
   "chat.deepResearch.action.replan": "Replan",
   "chat.deepResearch.turn.continue": "Continue the research",
+  "chat.deepResearch.action.reportNow": "Write report from collected",
+  "chat.deepResearch.turn.reportNow": "Writing the report from collected results",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
   "chat.deepResearch.brief.summaryAssumptions": "assumptions: {count}",
   "chat.deepResearch.brief.title": "Clarifying questions",

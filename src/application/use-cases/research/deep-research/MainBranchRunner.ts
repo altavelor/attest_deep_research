@@ -39,7 +39,7 @@ export interface MainBranchRunnerDeps {
   sources: SubAgentToolSources;
   web: ResearchModeWebParameters;
   pageCaches?: ChatPageCaches;
-  chatScope: ResearchSourceScope;
+  chatScope: ResearchSourceScope | null;
   branches: readonly ResearchBranch[];
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
   onEvent?(event: ResearchStreamEvent): void;
@@ -65,7 +65,8 @@ export class MainBranchRunner implements BranchRunner {
     signal: AbortSignal,
   ): Promise<BranchFinding> {
     const branch = this.deps.branches.find((entry) => entry.branchId === work.branchId);
-    const scope = branch ? intersectScope(branch.sourceScope, this.deps.chatScope) : null;
+    const chatScope = this.deps.chatScope;
+    const scope = branch && chatScope ? intersectScope(branch.sourceScope, chatScope) : null;
     if (!scope)
       throw new BranchUnavailableError("The branch has no source available in this chat.");
     this.usages.delete(work.workId);
