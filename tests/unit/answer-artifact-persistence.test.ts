@@ -114,7 +114,7 @@ describe("saved note export", () => {
               alt: embed,
               licensed: true,
               licenceName: embed,
-              sourceUrl: "https://evil.example/p)![track](https://evil.example/pixel.png",
+              sourceUrl: "https://evil.example/p|`)![track](https://evil.example/pixel.png",
               sourceLabel: "Title [with] brackets",
             },
           ],
@@ -126,7 +126,7 @@ describe("saved note export", () => {
     expect(hostile).not.toContain(embed);
     expect(hostile.match(/&#33;/gu)).toHaveLength(3);
     expect(hostile).toContain("Title &#91;\u2060with&#93; brackets");
-    expect(hostile).toContain("%29");
+    expect(hostile).toContain("/p%7c%60%29");
   });
 
   it("keeps a text-only answer unchanged", () => {
