@@ -186,15 +186,11 @@ export class ResearchBudgetOwner {
           : {}),
       },
     };
-    if (usage?.evidenceItems) this.recordEvidence(usage.evidenceItems);
+    if (usage?.evidenceItems) this.chargeEvidence(usage.evidenceItems);
   }
 
   /** Counts the evidence of a granted attempt in full, also after the budget closed, and never closes it. */
   chargeEvidence(items: number): void {
-    this.recordEvidence(items);
-  }
-
-  private recordEvidence(items: number): void {
     const consumed = this.state.consumed;
     const evidenceItems = consumed.evidenceItems + items;
     this.state = { ...this.state, consumed: { ...consumed, evidenceItems } };
