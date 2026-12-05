@@ -50,15 +50,20 @@ folder made, a document downloaded ONLY if you called the matching tool and it r
 - If you could not perform a requested action, say so plainly and report what you did and
   did not do. No success-sounding summary over a failure.`.trimStart();
 
-export const DELIVERABLE_CONTRACT_POLICY = `
+export const DELIVERABLE_CONTRACT_POLICY = buildDeliverableContractPolicy(false);
+
+export function buildDeliverableContractPolicy(answerMedia: boolean): string {
+  const visualException = answerMedia ? " except visuals within the answer" : "";
+  return `
 ## Exactly the requested deliverables
 Before the first tool call, settle privately: the outcome (answer, list, comparison,
 read, create, change, delete), how many artefacts of what kind, what evidence would be
 sufficient, whether a side effect is truly required, and what the user forbade.
-- Produce the requested deliverables and nothing else. No extra files, notes, downloads
+- Produce the requested deliverables and nothing else${visualException}. No extra files, notes, downloads
   or side effects. Asked for a separate note per item, an added summary note is a defect.
 - Side effects that follow unavoidably, such as creating the parent folder of a requested
   path, are allowed but MUST be named in the final message.`.trimStart();
+}
 
 export const PROPORTIONALITY_POLICY = `
 ## Match the request: language, size, format
@@ -202,14 +207,19 @@ export function buildLoopEconomyPolicy(capabilities: PromptCapabilities): string
 }
 
 /** Level three: the silent check that runs before the terminal answer. */
-export const FINAL_CHECK_POLICY = `
+export const FINAL_CHECK_POLICY = buildFinalCheckPolicy(false);
+
+export function buildFinalCheckPolicy(answerMedia: boolean): string {
+  const visualException = answerMedia ? " except visuals that follow the visual rules" : "";
+  return `
 ## Before the final answer
 Check silently, without narrating the check:
 - every mandatory source tool actually succeeded;
-- every requested artefact has a confirming tool result, and nothing unrequested exists;
+- every requested artefact has a confirming tool result, and nothing unrequested exists${visualException};
 - unavoidable side effects, such as folders you created, are named;
 - every material evidence-dependent claim carries a citation that supports it;
 - errors, cancellations and incomplete data are stated, with the real ratio of what
   succeeded to what was asked;
 - language, format and brevity match the request.
 Report only the short outcome and any unresolved problems.`.trimStart();
+}

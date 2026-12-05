@@ -191,6 +191,36 @@ describe("SubAgentRunner", () => {
     expect(toolsetOptionsSeen[0]).toMatchObject({ availability: toolContext.availability });
   });
 
+  it("turns answer media off for the child even when provided by the caller", async () => {
+    const chatModel = new FakeChatModel();
+    const toolsetFactory = vi.fn(createResearchToolRegistry);
+    const runner = new SubAgentRunner({
+      toolsetFactory,
+      modelRound: new ChatCompletionsRoundAdapter(chatModel),
+      model: "qwen",
+    });
+
+    await runner.run({
+      task: "Find images of orchids.",
+      toolContext: {
+        availability: {
+          searchMode: "webOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        searchProvider: new FakeSearchProvider([]),
+        documentImageCandidates: vi.fn(async () => []),
+        answerMedia: true,
+      },
+    });
+
+    expect.soft(toolsetFactory.mock.calls[0]?.[0].answerMedia).toBe(false);
+    expect(chatModel.requests[0]?.messages[0]?.content).not.toContain("## Showing visuals");
+  });
+
   it("falls back to a web-only toolset when no toolContext is supplied", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
     const availabilitiesSeen: unknown[] = [];

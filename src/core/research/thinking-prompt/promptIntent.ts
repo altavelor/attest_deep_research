@@ -9,6 +9,7 @@ export interface PromptIntent {
   compareDocuments: boolean;
   findContradictions: boolean;
   showVisuals: boolean;
+  showImages: boolean;
 }
 
 const COMPILE_KNOWLEDGE = [
@@ -51,36 +52,41 @@ const FIND_CONTRADICTIONS = [
   /расхожден\w*/,
 ];
 
+const SHOW_IMAGES = [
+  /\bimages?\b/,
+  /\bgallery\b/,
+  /\bphotos?\b/,
+  /изображен\w*/,
+  /картинк\w*/,
+  /фотограф\w*/,
+];
+
 const SHOW_VISUALS = [
   /\bchart\b/,
   /(?<!knowledge\s{1,4})\bgraph\b/,
   /\bplot\b/,
   /\bdiagram\b/,
   /\bvisuali[sz]\w*\b/,
-  /\bimages?\b/,
-  /\bgallery\b/,
-  /\bphotos?\b/,
   /график\w*/,
   /диаграмм\w*/,
-  /изображен\w*/,
-  /картинк\w*/,
 ];
 
 /**
  * Classifies which optional workflow modules the request actually calls for. The
- * classification is lexical and deterministic; a module whose intent is not matched
- * still gets its short universal form, never silence.
+ * classification is lexical and deterministic, including image terms in a refusal.
  */
 export function classifyPromptIntent(input: PromptIntentInput): PromptIntent {
   const question = input.question.toLocaleLowerCase();
   const matches = (patterns: readonly RegExp[]): boolean =>
     patterns.some((pattern) => pattern.test(question));
 
+  const showImages = matches(SHOW_IMAGES);
   return {
     compileKnowledge: matches(COMPILE_KNOWLEDGE),
     download: matches(DOWNLOAD) || input.requiredTools.includes("download_document"),
     compareDocuments: matches(COMPARE_DOCUMENTS),
     findContradictions: matches(FIND_CONTRADICTIONS),
-    showVisuals: matches(SHOW_VISUALS),
+    showVisuals: showImages || matches(SHOW_VISUALS),
+    showImages,
   };
 }

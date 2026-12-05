@@ -20,6 +20,7 @@ import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import type { SearchProvider } from "@application/ports";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
 import type { ContextDiagnostics } from "@core/diagnostics";
+import { findWebSourceDescriptor, WIKIMEDIA_COMMONS_SOURCE_ID } from "@core/web";
 
 const CAPABILITIES: ToolCallingCapabilities = {
   calls: true,
@@ -83,15 +84,16 @@ function context(
   overrides: Partial<ResearchExecutionContext["request"]> = {},
 ): ResearchExecutionContext {
   const searchMode = overrides.searchMode ?? "indexOnly";
+  const question = overrides.question ?? "What is X?";
   return {
     request: {
-      question: "What is X?",
+      question,
       mode: "thinking",
-      searchMode: "indexOnly",
+      searchMode,
       includeContextDiagnostics: true,
       ...overrides,
     },
-    question: "What is X?",
+    question,
     searchMode,
     retrieval: researchModeRetrievalParameters("thinking"),
     policy: POLICY,
@@ -679,7 +681,7 @@ describe("ThinkingResearchStrategy web source tracing", () => {
 });
 
 describe("ThinkingResearchStrategy media tool availability", () => {
-  it("offers image search when an enabled external image source is configured", async () => {
+  it("offers image search in a web chat when an external image source is enabled", async () => {
     const rounds = scriptedRounds(() => ({
       items: [{ type: "text" as const, text: "done" }],
       stopReason: "complete" as const,
@@ -691,10 +693,70 @@ describe("ThinkingResearchStrategy media tool availability", () => {
     };
 
     await drain(
-      strategy(rounds, undefined, { imageSearch: imageSearch as never }).execute(context()),
+      strategy(
+        rounds,
+        { search: vi.fn().mockResolvedValue([]) },
+        {
+          imageSearch: imageSearch as never,
+        },
+      ).execute(context({ searchMode: "indexAndWeb" })),
     );
 
     expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).toContain("search_images");
+  });
+
+  it("allows remote image queries only in web modes or for questions with image terms", async () => {
+    const cases = [
+      ["indexOnly", "Describe the history of this building.", false],
+      ["indexOnly", "Chart the building's energy use.", false],
+      ["indexOnly", "Draw a diagram of the building.", false],
+      ["indexOnly", "Show images of the building.", true],
+      ["indexOnly", "Покажи фотографии здания.", true],
+      ["indexAndWeb", "Describe the history of this building.", true],
+      ["webOnly", "Describe the history of this building.", true],
+    ] as const;
+    for (const [searchMode, question, allowsRemote] of cases) {
+      const rounds = scriptedRounds((_request, index) =>
+        index === 1
+          ? {
+              items: [
+                {
+                  type: "toolCall",
+                  call: {
+                    id: "image",
+                    name: "search_images",
+                    arguments: { query: "old building" },
+                  },
+                },
+              ],
+              stopReason: "tool_calls",
+            }
+          : { items: [{ type: "text", text: "Done." }], stopReason: "complete" },
+      );
+      const searchImages = vi.fn(async () => []);
+      const documentImageCandidates = vi.fn(async () => []);
+      const imageSearch = {
+        enabledImageSources: () => [
+          { descriptor: findWebSourceDescriptor(WIKIMEDIA_COMMONS_SOURCE_ID)!, searchImages },
+        ],
+      };
+
+      await drain(
+        strategy(
+          rounds,
+          { search: vi.fn().mockResolvedValue([]) },
+          {
+            imageSearch,
+            documentImageCandidates,
+          },
+        ).execute(context({ question, searchMode })),
+      );
+
+      expect
+        .soft(searchImages.mock.calls.length > 0, `${searchMode}: ${question}`)
+        .toBe(allowsRemote);
+      expect(documentImageCandidates).toHaveBeenCalledOnce();
+    }
   });
 
   it("offers image search for indexed document images without enabling a web image source", async () => {

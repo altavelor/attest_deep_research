@@ -77,6 +77,8 @@ export interface ResearchToolsetOptions {
 
   downloadFolder?: string;
 
+  answerMedia?: boolean;
+
   imageSearch?: ImageSearchRegistry;
 
   documentImageCandidates?: (
