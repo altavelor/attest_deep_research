@@ -254,8 +254,9 @@ export class ThinkingResearchRunner {
           roundMessages.push(deliveryMessage);
         }
         if (
-          (finalRoundForced && (!synthesisRequested || continuation)) ||
-          (forceSynthesis && continuation && !continuationNudgeDelivered)
+          continuation
+            ? forceSynthesis && !continuationNudgeDelivered
+            : finalRoundForced && !synthesisRequested
         ) {
           roundMessages.push({ role: "user", content: SYNTHESIS_NUDGE });
           if (continuation) continuationNudgeDelivered = true;
