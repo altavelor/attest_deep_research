@@ -241,11 +241,15 @@ describe("research budget reserve", () => {
     expect(held.allocate("w-1", "branch-2")).toMatchObject({ allocation: { modelRounds: 12 } });
   });
 
-  it("keeps back an attempt, its rounds and a planned search share for each held branch", () => {
+  it("keeps back an attempt, its rounds and a planned search share for each held branch outside the unused reserve", () => {
     const base = emptyBudgetState();
     const spent = (consumed: Partial<ResearchBudgetState["consumed"]>) => ({
       ...base,
       consumed: { ...base.consumed, ...consumed },
+    });
+    const paying = (searches: number, reserveSearches: number) => ({
+      ...spent({ searches }),
+      reserveUsed: { modelRounds: 0, searches: reserveSearches },
     });
     const wide = (consumed: Partial<ResearchBudgetState["consumed"]>) => {
       const budget = new ResearchBudgetOwner({ ...limits, modelRoundsTotal: 52 }, () => 0);
@@ -262,8 +266,10 @@ describe("research budget reserve", () => {
       [wide({ branchAttempts: 7 }), false, 2, { allocation: { modelRounds: 12, searches: 10 } }],
       [reservedOwner(), false, 1, { allocation: { modelRounds: 6, searches: 7 } }],
       [reservedOwner(spent({ modelRounds: 6 })), false, 1, held],
-      [reservedOwner(spent({ searches: 13 })), true, 1, held],
-      [reservedOwner(spent({ searches: 12 })), true, 1, { allocation: { searches: 1 } }],
+      [reservedOwner(paying(13, 6)), true, 1, held],
+      [reservedOwner(paying(12, 6)), true, 1, { allocation: { searches: 1 } }],
+      [reservedOwner(paying(13, 5)), true, 1, { allocation: { searches: 1 } }],
+      [reservedOwner(spent({ modelRounds: 24 })), true, 1, { allocation: { modelRounds: 6 } }],
       [wide({ modelRounds: 36 }), false, 1, { ok: false, dimension: "modelRounds" }],
     ] as const;
     for (const [index, [budget, paid, owed, expected]] of rows.entries()) {

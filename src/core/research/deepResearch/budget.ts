@@ -96,9 +96,9 @@ export class ResearchBudgetOwner {
   /**
    * Grants one attempt of a branch work, capped per key, or names the dimension that denies it,
    * which is `reserved` while open allocations may still return the missing capacity. Capacity of
-   * the plan review reserve is refused as `plan-reserve`, except to an attempt paid from it. A full
-   * attempt, its rounds and a planned search share are kept back for each of `held` required
-   * branches owed their first attempt, and `held` is the refusal when only that is left.
+   * the plan review reserve is refused as `plan-reserve`, except to an attempt paid from it, which may
+   * use the larger of the unused reserve and what is left outside the held part. A full attempt, its
+   * rounds and a planned search share are held for each of `held` owed required branches.
    */
   allocate(
     workId: string,
@@ -146,8 +146,15 @@ export class ResearchBudgetOwner {
         searches + sum(openAllocations, "searches") > later.searches;
       return { ok: false, dimension: waits ? "reserved" : "plan-reserve" };
     }
-    const freeRounds = rounds - kept.modelRounds - held * this.limits.modelRoundsPerAttempt;
-    const freeSearches = searches - kept.searches - held * this.searchShare(false);
+    const own = paid ? this.unusedReserve(openAllocations) : NO_RESERVE_USE;
+    const freeRounds = Math.max(
+      Math.min(rounds, own.modelRounds),
+      rounds - kept.modelRounds - held * this.limits.modelRoundsPerAttempt,
+    );
+    const freeSearches = Math.max(
+      Math.min(searches, own.searches),
+      searches - kept.searches - held * this.searchShare(false),
+    );
     const freeAttempts = this.limits.attemptsTotal - consumed.branchAttempts - held;
     if (Math.min(freeRounds, freeSearches, freeAttempts) < 1) {
       return { ok: false, dimension: "held" };

@@ -384,7 +384,7 @@ describe("deep research plan review", () => {
     const branches = [
       researchBranch(1),
       researchBranch(2),
-      researchBranch(3, { priority: "optional", dependsOn: ["branch-2"] }),
+      researchBranch(3, { dependsOn: ["branch-2"] }),
       researchBranch(4, {
         priority: "optional",
         origin: "review",
