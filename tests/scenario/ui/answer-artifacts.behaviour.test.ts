@@ -240,6 +240,8 @@ describe("answer artifact placement", () => {
       "Second.",
       "%%attest-artifact report-chart-9%%",
       "Third.",
+      "%%attest-artifact report-chart-2%%",
+      "Fourth.",
       "%%attest-artifact report-chart-1%%",
       "%%attest-artifact chart_1%%",
       "Last.",
@@ -298,7 +300,7 @@ describe("answer artifact placement", () => {
     expect(layout).toEqual([
       "text: First [1].\n\n",
       "chart: Second chart",
-      "text: \nSecond.\nThird.\n",
+      "text: \nSecond.\nThird.\nFourth.\n",
       "chart: Rate [web-source-1]",
       "text: %%attest-artifact chart_1%%\nLast.",
       "attest-artifact attest-chart + attest-artifact attest-gallery",

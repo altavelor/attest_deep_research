@@ -102,15 +102,21 @@ describe("research export", () => {
     expect(text).toContain("C Bad D [unknown-token-1]");
   });
 
-  it("writes the report without its chart marker lines", () => {
+  it("writes the report without its top-level chart marker lines", () => {
+    const kept = [
+      "    %%attest-artifact report-chart-2%%",
+      "```\n%%attest-artifact report-chart-3%%\n```",
+      "- %%attest-artifact report-chart-4%%",
+      "> %%attest-artifact report-chart-5%%",
+    ].join("\n\n");
     const text = serializeResearchExport({
-      report: finishedReport("Before.\n\n%%attest-artifact report-chart-1%%\n\nAfter."),
+      report: finishedReport(`Before.\n\n%%attest-artifact report-chart-1%%\n\nAfter.\n\n${kept}`),
       chatId: "chat-1",
       researchId: "research-1",
       sources: new Map(),
     });
 
-    expect(text.endsWith("---\n\nBefore.\n\nAfter.\n")).toBe(true);
+    expect(text.endsWith(`---\n\nBefore.\n\nAfter.\n\n${kept}\n`)).toBe(true);
   });
 
   it("neutralises active markup outside code", () => {
