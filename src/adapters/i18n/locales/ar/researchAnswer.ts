@@ -24,6 +24,7 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "مُبلغ عنها، دون تحقق مستقل",
   partialReport: "تقرير جزئي: فروع إلزامية مفقودة ({branches}).",
   removedCitations: "أُزيلت {count} استشهادات بلا مصدر من النتائج.",
+  reportTruncated: "اقتُطع التقرير بسبب حد الإخراج وقد يكون غير مكتمل.",
   shortenedFindings: "اختُصر بعض المحتوى الذي جُمع قبل إعداد الملخص. الموضوعات: {topics}.",
   shortenedStoredFindings: "اختُصرت نتائج الفروع التالية عند حفظها: {branches}.",
   turnCancelled: "أُلغي البحث.",

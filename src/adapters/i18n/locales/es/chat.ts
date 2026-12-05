@@ -121,6 +121,8 @@ export const chat: EnChatMessages = {
     "Investigación detenida: se superó el límite de tamaño de los resultados.",
   "chat.fallback.contextLimitExceeded":
     "Investigación detenida: se alcanzó el límite de la ventana de contexto.",
+  "chat.fallback.answerTruncated":
+    "La respuesta se cortó por el límite de salida y puede estar incompleta.",
   "chat.fallback.other": "Investigación detenida ({reason}).",
   "chat.fallback.incomplete": "La investigación no se pudo completar.",
   "chat.fallback.partial": "{reason} La respuesta siguiente se basa en resultados parciales.",

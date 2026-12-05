@@ -49,6 +49,7 @@ export interface ReportSynthesisInput {
   omissions: readonly string[];
   now: Date;
   imagesAvailable?: boolean;
+  concise?: boolean;
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
 }
@@ -58,6 +59,7 @@ export interface SynthesizedReport {
   removedTokens: number;
   charts: ChartArtifact[];
   imageRequests: ReportImageRequest[];
+  cut?: boolean;
 }
 
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
@@ -87,13 +89,22 @@ const SYSTEM_PROMPT = [
   RESEARCH_LANGUAGE_RULE,
 ].join(" ");
 
+export const CONCISE_REPORT_INSTRUCTION =
+  "An earlier report ran past the output limit. Write a much shorter report: keep every objective, state each point in as few words as possible and finish the report well within the limit.";
+
 const IMAGE_INSTRUCTION = `Without being asked, add up to ${MAX_REPORT_IMAGE_QUERIES} ${REPORT_IMAGE_FENCE} fenced blocks if the question concerns something a reader can see and a picture would help. Each block must be a JSON object with a query of two or three concrete English words and an optional title. Omit image requests for abstract, financial or legal subjects.`;
+
+/** Returns how many characters of each finding a report request carries; a concise one takes half. */
+export function reportFindingShare(count: number, concise = false): number {
+  const share = findingCharShare(count);
+  return concise ? Math.floor(share / 2) : share;
+}
 
 /**
  * Synthesizes the report with one model call in a fresh context that sees only the current date,
  * the question, the objectives, the outline, the findings of every branch and the contested
- * points, with no tools and a bounded output, reporting the streamed text and the reasoning word
- * count as they grow. Tokens that no finding or contested point lists are removed.
+ * points, with no tools and a bounded output, reporting the streamed text and reasoning word count.
+ * Unlisted citation tokens are removed, and a reply stopped at the output limit is marked as cut.
  */
 export class ReportSynthesisService {
   constructor(private readonly options: ReportSynthesisOptions) {}
@@ -117,6 +128,7 @@ export class ReportSynthesisService {
             content: [
               SYSTEM_PROMPT,
               ...(input.imagesAvailable ? [IMAGE_INSTRUCTION] : []),
+              ...(input.concise ? [CONCISE_REPORT_INSTRUCTION] : []),
               currentDateLine(input.now),
             ].join("\n"),
           },
@@ -156,17 +168,18 @@ export class ReportSynthesisService {
       removeUnknownCitationTokens(normalized.text, known).trim(),
       extracted.markdown,
     );
-    if (removeArtifactMarkers(markdown).trim() === "") {
-      throw deepResearchRejected(
-        "research-generation-failed",
-        cut
-          ? `The output limit was reached after ${thinking.words} words of reasoning, before the report.`
-          : "The report came back empty.",
-      );
+    if (!cut && removeArtifactMarkers(markdown).trim() === "") {
+      throw deepResearchRejected("research-generation-failed", "The report came back empty.");
     }
     const removedTokens =
       normalized.rejectedTokens.length + [...normalized.ids].filter((id) => !known.has(id)).length;
-    return { markdown, removedTokens, charts: extracted.charts, imageRequests: images.requests };
+    return {
+      markdown,
+      removedTokens,
+      charts: extracted.charts,
+      imageRequests: images.requests,
+      ...(cut ? { cut } : {}),
+    };
   }
 }
 
@@ -190,7 +203,7 @@ const OUTCOME: Record<ContestedPoint["status"], string> = {
 };
 
 function synthesisRequest(input: ReportSynthesisInput): string {
-  const share = findingCharShare(input.findings.length);
+  const share = reportFindingShare(input.findings.length, input.concise);
   const findings = input.findings.map(
     (finding) =>
       `<finding topic="${escapeAttribute(finding.title)}">\n${findingPromptText(finding, share)}\n</finding>`,

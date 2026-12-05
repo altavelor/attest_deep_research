@@ -24,6 +24,7 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "rapportée, non vérifiée de façon indépendante",
   partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
+  reportTruncated: "Le rapport a été coupé par la limite de sortie et peut être incomplet.",
   shortenedFindings:
     "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
   shortenedStoredFindings:

@@ -5,6 +5,7 @@ import type {
   ModelRoundRequest,
   ModelRoundResult,
 } from "@core/agent";
+import { FORCED_ANSWER_EVIDENCE_CHARS } from "./sub-agent/forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./sub-agent/leakedToolCallMarkup";
 
 export interface ForcedAnswerRequest {
@@ -85,6 +86,22 @@ export async function synthesizeForcedAnswer(request: ForcedAnswerRequest): Prom
       error: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+/**
+ * Runs a forced answer with the full evidence budget and, when the output limit cut it, once more
+ * with half of it. A whole answer of the retry wins; otherwise the longer text is returned as cut.
+ */
+export async function synthesizeBoundedAnswer(
+  build: (evidenceChars: number) => ForcedAnswerRequest,
+): Promise<ForcedAnswer> {
+  const first = await synthesizeForcedAnswer(build(FORCED_ANSWER_EVIDENCE_CHARS));
+  if (first.stopReason !== "length") return first;
+  const request = build(FORCED_ANSWER_EVIDENCE_CHARS / 2);
+  if (request.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  const second = await synthesizeForcedAnswer(request);
+  if (second.stopReason !== "length" && !unusableAnswerText(second.text)) return second;
+  return second.text.trim().length > first.text.trim().length ? second : first;
 }
 
 function isAbortError(error: unknown): boolean {

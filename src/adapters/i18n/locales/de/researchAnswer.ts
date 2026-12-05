@@ -24,6 +24,8 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "berichtet, nicht unabhängig geprüft",
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
+  reportTruncated:
+    "Der Bericht wurde durch das Ausgabelimit abgeschnitten und ist möglicherweise unvollständig.",
   shortenedFindings:
     "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
   shortenedStoredFindings:

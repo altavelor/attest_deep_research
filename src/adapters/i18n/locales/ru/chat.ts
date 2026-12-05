@@ -120,6 +120,7 @@ export const chat: EnChatMessages = {
     "Исследование остановлено: превышен предел размера результатов.",
   "chat.fallback.contextLimitExceeded":
     "Исследование остановлено: достигнут предел контекстного окна.",
+  "chat.fallback.answerTruncated": "Ответ оборван из-за лимита вывода и может быть неполным.",
   "chat.fallback.other": "Исследование остановлено ({reason}).",
   "chat.fallback.incomplete": "Не удалось завершить исследование.",
   "chat.fallback.partial": "{reason} Ответ ниже основан на неполных результатах.",

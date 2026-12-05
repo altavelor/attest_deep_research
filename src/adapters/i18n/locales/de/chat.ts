@@ -120,6 +120,8 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolResultBudgetExceeded":
     "Recherche gestoppt: Grenze für die Ergebnisgröße überschritten.",
   "chat.fallback.contextLimitExceeded": "Recherche gestoppt: Grenze des Kontextfensters erreicht.",
+  "chat.fallback.answerTruncated":
+    "Die Antwort wurde durch das Ausgabelimit abgeschnitten und ist möglicherweise unvollständig.",
   "chat.fallback.other": "Recherche gestoppt ({reason}).",
   "chat.fallback.incomplete": "Recherche konnte nicht abgeschlossen werden.",
   "chat.fallback.partial": "{reason} Die Antwort unten beruht auf Teilergebnissen.",

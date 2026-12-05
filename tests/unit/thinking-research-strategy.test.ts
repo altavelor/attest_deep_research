@@ -930,6 +930,59 @@ describe("ThinkingResearchStrategy clean answer", () => {
     expect(complete.answer.contextDiagnostics?.thinking?.stopReasons).toHaveLength(30);
   });
 
+  it("shows a cut clean answer as truncated unless the shorter retry is whole", async () => {
+    const reply = (value: string, stopReason: "complete" | "length") => ({
+      items: [{ type: "text" as const, text: value }],
+      stopReason,
+    });
+    const cases = [
+      {
+        retry: reply("Short [c1].", "length"),
+        shown: "Longer cut answer [c1].",
+        flags: { isFallback: true, fallbackReason: "answer-truncated" },
+        checkpoints: ["checkpoint-delta round-3", "checkpoint-promote round-3"],
+      },
+      {
+        retry: reply("Whole [c1].", "complete"),
+        shown: "Whole [c1].",
+        flags: { isFallback: undefined, fallbackReason: undefined },
+        checkpoints: [
+          "checkpoint-delta round-3",
+          "checkpoint-complete round-3",
+          "checkpoint-delta round-4",
+          "checkpoint-promote round-4",
+        ],
+      },
+    ];
+
+    for (const { retry, shown, flags, checkpoints } of cases) {
+      const modelRound = scriptedRounds((_request, index) => {
+        if (index === 1) return toolRound(index);
+        if (index === 2) return { items: [], stopReason: "error" as const };
+        return index === 3 ? reply("Longer cut answer [c1].", "length") : retry;
+      });
+
+      const { events } = await drain(
+        strategy(modelRound, undefined, { retriever: factRetriever() }).execute(context()),
+      );
+
+      const complete = events.find((event) => event.type === "complete");
+      if (complete?.type !== "complete") throw new Error("no completion");
+      expect(complete.answer.answer).toBe(shown);
+      expect({
+        isFallback: complete.answer.isFallback,
+        fallbackReason: complete.answer.fallbackReason,
+      }).toEqual(flags);
+      expect(
+        events.flatMap((event) =>
+          "checkpointId" in event && event.checkpointId !== "round-2"
+            ? [`${event.type} ${event.checkpointId}`]
+            : [],
+        ),
+      ).toEqual(checkpoints);
+    }
+  });
+
   it("keeps the fallback when a required tool is unsatisfied", async () => {
     const modelRound = scriptedRounds((_request, index) =>
       index === 1 ? toolRound(index) : { items: [], stopReason: "error" as const },
