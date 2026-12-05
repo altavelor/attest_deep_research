@@ -295,9 +295,12 @@ describe("sub-agent round pool of a Thinking turn", () => {
     await finish({ rounds: 0 }, "map_sources");
     claim("e");
     pool.refund("d");
+    pool.refund("d");
     claim("e");
+    await finish({ rounds: 4 });
+    claim("f");
 
-    expect(claims).toEqual([true, true, true, false, false, true, true, false, true]);
+    expect(claims).toEqual([true, true, true, false, false, true, true, false, true, false]);
     expect(
       subAgents.beginParentRun("run-2", request, "deep-research", "balanced")?.parent.childRounds,
     ).toBeUndefined();

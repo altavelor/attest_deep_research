@@ -347,7 +347,7 @@ describe("chat session runtime delegation", () => {
     });
     const state = manager.createSession({ ...settings, researchMode: "thinking" });
     const run = (activeFilePath: string, mode: SavedChatSettings["researchMode"]) => {
-      state.chatSettings = { ...settings, researchMode: mode };
+      state.chatSettings = { ...settings, researchMode: mode, thinkingLevel: "conservative" };
       return manager.start(state.sessionId, {
         question: "Question?",
         chatHistory: [],
@@ -368,6 +368,8 @@ describe("chat session runtime delegation", () => {
     const [{ delegator, delivery }] = children.hosts[0]!.bindings;
     expect(requests[0]?.subAgentDelegator).toBe(delegator);
     expect(requests[0]?.subAgentParent?.parentRunId).toBe("run-1");
+    const pool = requests[0]!.subAgentParent!.childRounds!;
+    expect([pool.claim("a"), pool.claim("b")]).toEqual([true, false]);
     expect((await requests[0]?.subAgentParent?.listSessions?.())?.[0]?.sessionId).toBe("s-1");
     expect((await requests[0]?.subAgentParent?.traceSessions?.())?.[0]?.sessionId).toBe(
       "traced-run-1",

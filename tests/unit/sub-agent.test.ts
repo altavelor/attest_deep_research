@@ -162,10 +162,19 @@ describe("SubAgentTool", () => {
     const parent = { ...fakeParentRun().parent, childRounds: new ChildRoundPool(12, 12) };
     const tool = new SubAgentTool({ delegator, parent });
 
-    const failed = await tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId: "a" }));
-    const next = await tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId: "b" }));
+    const call = (callId: string) =>
+      tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId }));
 
-    expect([failed.ok, next.ok]).toEqual([false, true]);
+    const failed = await call("a");
+    const next = await call("b");
+    delegator.create = async () => {
+      throw new SubAgentSessionFailure(subAgentSessionError("idempotency-conflict"));
+    };
+    const replay = await call("b");
+    delegator.create = create;
+    const later = await call("c");
+
+    expect([failed.ok, next.ok, replay.ok, later.ok]).toEqual([false, true, false, false]);
   });
 
   it("rejects an empty task", () => {

@@ -3,12 +3,12 @@ import { RoundPool, type ValidatedJsonValue } from "@core/research";
 
 /**
  * The sub-agent round pool of one Thinking parent run. Each submission key is charged one full
- * child allowance once; a child that finishes returns the part of its allowance its telemetry
- * shows unused, and a result without a readable non-negative round count returns nothing.
+ * child allowance once and refunded only when every claim of that key was refunded; a finished
+ * child returns the unused part of its allowance that its telemetry shows, an unreadable count nothing.
  */
 export class ChildRoundPool implements SubAgentRoundClaims {
   private readonly pool: RoundPool;
-  private readonly charged = new Set<string>();
+  private readonly openClaims = new Map<string, number>();
 
   constructor(
     total: number,
@@ -18,14 +18,20 @@ export class ChildRoundPool implements SubAgentRoundClaims {
   }
 
   claim(key: string): boolean {
-    if (this.charged.has(key)) return true;
-    if (!this.pool.claim(this.allowance)) return false;
-    this.charged.add(key);
+    const open = this.openClaims.get(key);
+    if (open === undefined && !this.pool.claim(this.allowance)) return false;
+    this.openClaims.set(key, (open ?? 0) + 1);
     return true;
   }
 
   refund(key: string): void {
-    if (this.charged.delete(key)) this.pool.release(this.allowance);
+    const open = this.openClaims.get(key);
+    if (open === undefined) return;
+    if (open > 1) this.openClaims.set(key, open - 1);
+    else {
+      this.openClaims.delete(key);
+      this.pool.release(this.allowance);
+    }
   }
 
   releaseUnused(telemetry: ValidatedJsonValue): void {
