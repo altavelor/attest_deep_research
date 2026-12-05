@@ -6,6 +6,7 @@ import {
   type ContestedPoint,
 } from "@core/research/deepResearch";
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
+import { CONCISE_REPORT_INSTRUCTION } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import {
   citedSourceCount,
   withMissingNote,
@@ -15,6 +16,46 @@ import { splitCitationText } from "@apps/obsidian/ui/chat/citations/citationText
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { markdownSource, retrieved } from "../support/factories";
 import { FakeChatModel } from "../support/researchFakes";
+import type { ChatModelProvider, ChatResponseChunk } from "@core/agent";
+
+const whole = (content: string): ChatResponseChunk[] => [{ content, isComplete: true }];
+
+const cut = (content: string): ChatResponseChunk[] => [
+  { content, isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
+];
+
+function longFindingReport(chatModel: ChatModelProvider, rounds = 2) {
+  const plan = researchPlan([researchBranch(1)], "balanced");
+  const spent = { rounds: 0 };
+  return {
+    spent,
+    input: {
+      question: "Readings?",
+      plan,
+      executions: [
+        {
+          ...gatheringResearch(plan).executions[0]!,
+          state: "completed" as const,
+          finding: {
+            text: `Readings were 17 and 18. ${"a".repeat(19_975)}`,
+            citationTokens: [],
+            partial: false,
+          },
+        },
+      ],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
+      spendRound: () => spent.rounds < rounds && ++spent.rounds > 0,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+    },
+  };
+}
+
+const SHORTENED_NOTE =
+  "\n\n> Some collected material was shortened before the summary. Topics: Branch 1.";
 
 describe("deep research report writing", () => {
   it("lists the findings with their sources and the missing branches without a model, titles and reasons literally", () => {
@@ -190,6 +231,7 @@ describe("deep research report writing", () => {
       [
         `${markdown}\n${chart}\n${secondTable}`,
         chart,
+        chart,
         ...forgedLines.map(([line]) => `${line}\n${markdown}\n${chart}\n${secondTable}`),
       ].map((content) => [{ content, isComplete: true }]),
     );
@@ -222,6 +264,102 @@ describe("deep research report writing", () => {
       const forged = await writeReportMarkdown(input);
       expect.soft(forged.markdown, line).toBe(expected);
       expect.soft(forged.charts, line).toHaveLength(1);
+    }
+  });
+
+  it("retries a cut or failed report concisely on half the finding share, and a whole retry wins", async () => {
+    const images = ["Half a rep", "```attest-images", '{"query":"blue whale"}', "```"].join("\n");
+    for (const first of [cut(images), whole("")]) {
+      const model = new FakeChatModel([first, whole("Whole report.")]);
+      const { input, spent } = longFindingReport(model);
+
+      const written = await writeReportMarkdown(input);
+
+      expect(written).toMatchObject({ synthesized: true, imageRequests: [] });
+      expect(written.markdown).toBe(`Whole report.${SHORTENED_NOTE}`);
+      expect(written.summaryFailure).toBeUndefined();
+      expect(spent.rounds).toBe(2);
+      expect(
+        model.requests.map((request) =>
+          request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION),
+        ),
+      ).toEqual([false, true]);
+      expect(model.requests[1]!.messages[1]!.content).toContain("[cut: 5000 characters omitted]");
+    }
+
+    const controller = new AbortController();
+    const stopped = new FakeChatModel([cut("Half"), whole("Whole report.")]);
+    const { input, spent } = longFindingReport(stopped);
+    await expect(
+      writeReportMarkdown({
+        ...input,
+        signal: controller.signal,
+        onText: () => controller.abort(),
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect([stopped.requests.length, spent.rounds]).toEqual([1, 1]);
+
+    const aborting = longFindingReport({
+      listModels: async () => [],
+      streamChat: () => {
+        throw new DOMException("Host aborted", "AbortError");
+      },
+    });
+    expect((await writeReportMarkdown(aborting.input)).summaryFailure).toBe("Host aborted");
+    expect(aborting.spent.rounds).toBe(1);
+  });
+
+  it("keeps the longer cut report with a note, or names the output limit when no text came", async () => {
+    const note = `\n\n> ${ENGLISH_RESEARCH_LABELS.reportTruncated}`;
+    const kept: [ChatResponseChunk[][], number, string][] = [
+      [[cut("A longer first report."), cut("Short.")], 2, `A longer first report.${note}`],
+      [
+        [cut("Short."), cut("A longer second one.")],
+        2,
+        `A longer second one.${note}${SHORTENED_NOTE}`,
+      ],
+      [[cut("Only one."), whole("Never asked.")], 1, `Only one.${note}`],
+      [[cut("Before the failure."), whole("")], 2, `Before the failure.${note}`],
+    ];
+    for (const [replies, rounds, markdown] of kept) {
+      const written = await writeReportMarkdown(
+        longFindingReport(new FakeChatModel(replies), rounds).input,
+      );
+
+      expect(written).toMatchObject({ synthesized: true, markdown });
+    }
+
+    const chartOnly = [
+      "```attest-chart",
+      JSON.stringify({
+        title: "Readings",
+        chartType: "bar",
+        series: [
+          {
+            name: "Readings",
+            points: [
+              { x: "A", y: 17 },
+              { x: "B", y: 18 },
+            ],
+          },
+        ],
+      }),
+      "```",
+    ].join("\n");
+    for (const replies of [
+      [cut(""), whole("")],
+      [whole(""), cut(chartOnly)],
+    ]) {
+      const written = await writeReportMarkdown(
+        longFindingReport(new FakeChatModel(replies)).input,
+      );
+
+      expect(written.synthesized).toBe(false);
+      expect(written.charts).toBeUndefined();
+      expect(written.markdown).toContain(ENGLISH_RESEARCH_LABELS.unverifiedIntro);
+      expect(written.summaryFailure).toBe(
+        "The output limit was reached after 0 words of reasoning, before the report.",
+      );
     }
   });
 

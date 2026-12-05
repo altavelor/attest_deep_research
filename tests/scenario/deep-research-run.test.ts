@@ -8,7 +8,10 @@ import {
   validateResearchSection,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import {
+  CONCISE_REPORT_INSTRUCTION,
+  MAX_REPORT_OUTPUT_TOKENS,
+} from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import {
   bindAnswerToConversationRegistry,
@@ -354,7 +357,7 @@ describe("deep research run", () => {
     }
   });
 
-  it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {
+  it("continues a stopped research without rerunning completed branches, keeps its budget and records a summary cut twice", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
     run.rounds.hang.add("Collect details");
@@ -401,6 +404,13 @@ describe("deep research run", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(
       paused.budget!.consumed.modelRounds + 12,
     );
+    const synthesizing = resumed.commits.find((state) => state.phase === "synthesizing")!;
+    expect(final.budget!.consumed.modelRounds).toBe(synthesizing.budget!.consumed.modelRounds + 2);
+    expect(
+      run.model.requests
+        .slice(-2)
+        .map((request) => request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION)),
+    ).toEqual([false, true]);
     const synthesis = String(run.model.requests.at(-1)?.messages.at(-1)?.content);
     expect(synthesis).toContain(first!.finding!.citationTokens[0]);
     expect(synthesis).not.toContain("source-7:revision-7");
