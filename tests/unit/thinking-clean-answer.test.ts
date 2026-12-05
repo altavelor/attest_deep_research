@@ -79,6 +79,11 @@ describe("answerFromCleanContext", () => {
     return requests[0]!;
   }
 
+  function excerptLengths(request: ModelRoundRequest): number[] {
+    const runs = request.messages.at(-1)!.content.match(/p{2,}/g) ?? [];
+    return runs.map((run) => run.length);
+  }
+
   it("bounds the child results and gives the excerpts what they leave of the result budget", async () => {
     const newest = "n".repeat(40_000);
     const repeated = "r".repeat(5_000);
@@ -88,13 +93,8 @@ describe("answerFromCleanContext", () => {
 
     const contents = request.messages.map((message) => message.content);
     expect(contents.slice(0, -1)).toEqual([filling, repeated, newest]);
-    expect(
-      contents
-        .at(-1)
-        ?.match(/p+/g)
-        ?.map((run) => run.length)
-        .filter((run) => run > 1),
-    ).toEqual([7_500, 7_500, 7_500, 7_500]);
+    expect(excerptLengths(request)).toEqual([7_500, 7_500, 7_500, 7_500]);
+    expect(excerptLengths(await cleanRequest([]))).toEqual([12_500, 12_500, 12_500, 12_500]);
     const oversized = await cleanRequest(["o".repeat(MAX_DELIVERY_ANSWER_CHARS + 1)]);
     expect(oversized.messages[0].content).toHaveLength(MAX_DELIVERY_ANSWER_CHARS);
   });
