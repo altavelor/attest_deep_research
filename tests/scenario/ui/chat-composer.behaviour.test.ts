@@ -454,7 +454,9 @@ describe("research depth in the composer", () => {
     menuItem("Thinking").click();
     expect([level()?.getAttribute("aria-label"), depth()]).toEqual(["Work: balanced", null]);
     level()?.click();
-    expect(menuItem("Thorough").textContent).toContain("Up to 50 rounds of tool work");
+    expect(menuItem("Thorough").textContent).toContain(
+      "Up to 50 rounds of tool work · 60 for sub-agents",
+    );
     menuItem("Economy").click();
     mode().click();
     menuItem("Deep Research").click();
