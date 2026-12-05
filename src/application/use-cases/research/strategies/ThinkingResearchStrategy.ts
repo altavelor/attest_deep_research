@@ -243,6 +243,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         tools: created.tools,
         policy: effectivePolicy,
         maxResultChars,
+        finalAnswerRound: true,
         temperature: this.deps.chatOptions.temperature,
         maxTokens: this.deps.chatOptions.maxTokens,
         reasoning: this.deps.reasoning,

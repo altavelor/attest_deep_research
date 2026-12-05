@@ -205,6 +205,64 @@ describe("ThinkingResearchStrategy failure paths", () => {
     });
   });
 
+  it("answers in the last round of a model that keeps calling tools", async () => {
+    let searches = 0;
+    const retriever = {
+      search: async () => {
+        searches += 1;
+        const source = {
+          id: `c${searches}`,
+          kind: "web" as const,
+          title: `Page ${searches}`,
+          url: `https://example.com/${searches}`,
+          snippet: "",
+          retrievedAt: "2026-01-01T00:00:00.000Z",
+          wasContentFetched: true,
+        };
+        const chunk = {
+          id: source.id,
+          text: `Fact ${searches}.`,
+          score: 1,
+          contentHash: source.id,
+          source,
+        };
+        return {
+          chunks: [chunk],
+          citations: [{ id: source.id, source, label: source.title }],
+          usedFallback: false,
+        };
+      },
+    };
+    const modelRound = scriptedRounds((request, index) =>
+      request.toolChoice?.type === "none"
+        ? {
+            items: [{ type: "text" as const, text: "Final answer." }],
+            stopReason: "complete" as const,
+          }
+        : {
+            items: [
+              {
+                type: "toolCall" as const,
+                call: { id: `${index}`, name: "search_index", arguments: { query: `q${index}` } },
+              },
+            ],
+            stopReason: "tool_calls" as const,
+          },
+    );
+
+    const { events, outcome } = await drain(
+      strategy(modelRound, undefined, { retriever }).execute(context()),
+    );
+
+    expect(outcome).toEqual({ kind: "completed" });
+    expect(modelRound.requests).toHaveLength(30);
+    expect(modelRound.requests[28].toolChoice).toEqual({ type: "auto" });
+    expect(modelRound.requests[29].toolChoice).toEqual({ type: "none" });
+    expect(events.find((event) => event.type === "complete")).toMatchObject({
+      answer: { answer: "Final answer." },
+    });
+  });
+
   it("falls back without calling the model when the thinking prompt exceeds the context limit", async () => {
     const modelRound = scriptedRounds(() => ({
       items: [{ type: "text" as const, text: "must not run" }],
