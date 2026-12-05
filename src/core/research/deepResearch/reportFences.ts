@@ -10,10 +10,13 @@ interface ReportFence {
 
 export interface ReportFenceReader {
   maxBodyChars?: number;
-  read(body: string | undefined): void;
+  read(body: string | undefined): string | void;
 }
 
-/** Removes recognized report fences and keeps the Markdown blocks around them separate. */
+/**
+ * Removes recognized report fences and keeps the Markdown blocks around them separate. Text a
+ * reader returns replaces a top-level fence; a nested fence leaves nothing.
+ */
 export function stripReportFences(
   markdown: string,
   readers: ReadonlyMap<string, ReportFenceReader>,
@@ -30,7 +33,11 @@ export function stripReportFences(
     const complete =
       bodyEnd !== undefined &&
       bodyLength(markdown, open.bodyStart, bodyEnd) <= (open.reader.maxBodyChars ?? Infinity);
-    open.reader.read(complete ? open.lines.join("\n") : undefined);
+    const replacement = open.reader.read(complete ? open.lines.join("\n") : undefined);
+    if (typeof replacement === "string" && open.container === 0) {
+      report.push(replacement);
+      previousLine = undefined;
+    }
     open = undefined;
   };
 

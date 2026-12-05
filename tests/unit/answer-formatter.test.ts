@@ -1,4 +1,8 @@
-import { formatResearchAnswerNote, researchAnswerNotePath } from "@application/use-cases/research";
+import {
+  formatResearchAnswerAppendBlock,
+  formatResearchAnswerNote,
+  researchAnswerNotePath,
+} from "@application/use-cases/research";
 import { ResearchAnswer } from "@core/answer";
 import { SourceReference } from "@core/model";
 
@@ -129,6 +133,17 @@ Use local models with citations [1].
     expect(note).not.toMatch(/[^\\]\]\(https:\/\/evil/u);
     expect(note).toContain("](https://example.com/report)");
   });
+});
+
+it("saves and appends the answer without its chart marker lines", () => {
+  const marked: ResearchAnswer = {
+    ...answer(),
+    answer: "Before [local-1].\n\n%%attest-artifact report-chart-1%%\n\nAfter.",
+  };
+
+  for (const text of [formatResearchAnswerNote(marked), formatResearchAnswerAppendBlock(marked)]) {
+    expect(text).toContain("## Answer\n\nBefore [1].\n\nAfter.\n\n## Citations");
+  }
 });
 
 it("keeps vault paths with spaces and parentheses clickable in the bibliography", () => {

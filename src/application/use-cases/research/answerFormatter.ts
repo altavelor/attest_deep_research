@@ -1,7 +1,12 @@
 import { citationTarget } from "./citationLinks";
 import { linkifyUrlCitations } from "./urlCitations";
 import { AnswerWebReference, ResearchAnswer } from "@core/answer";
-import { chartDataTable, sanitizeAnswerArtifacts, type AnswerImage } from "@core/media";
+import {
+  chartDataTable,
+  removeArtifactMarkers,
+  sanitizeAnswerArtifacts,
+  type AnswerImage,
+} from "@core/media";
 import { Citation, SourceReference } from "@core/model";
 import { formatCitation } from "@core/retrieval";
 import { normalizeCitationDensity, replaceCitationTokens } from "@core/research";
@@ -52,7 +57,10 @@ function renderAnswerBody(
     numberById.set(reference.id, dedupedCitations.length + index + 1);
   });
 
-  const normalizedAnswer = normalizeCitationDensity(answer.answer, new Set(numberById.keys()));
+  const normalizedAnswer = normalizeCitationDensity(
+    removeArtifactMarkers(answer.answer),
+    new Set(numberById.keys()),
+  );
   const numbered = replaceCitationTokens(
     normalizedAnswer,
     new Set(numberById.keys()),

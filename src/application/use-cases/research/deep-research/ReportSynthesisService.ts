@@ -1,5 +1,11 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import { ARTIFACT_LIMITS, CHART_TYPES, type ChartArtifact } from "@core/media";
+import {
+  ARTIFACT_LIMITS,
+  CHART_TYPES,
+  removeArtifactMarkers,
+  splitArtifactMarkers,
+  type ChartArtifact,
+} from "@core/media";
 import { currentDateLine } from "@core/research";
 import {
   boundedReason,
@@ -146,8 +152,11 @@ export class ReportSynthesisService {
     const normalized = normalizeCitationTokens(images.markdown, new Map(), {
       allowUnregisteredWebReferences: false,
     });
-    const markdown = removeUnknownCitationTokens(normalized.text, known).trim();
-    if (markdown === "") {
+    const markdown = keepingPlacedMarkers(
+      removeUnknownCitationTokens(normalized.text, known).trim(),
+      extracted.markdown,
+    );
+    if (removeArtifactMarkers(markdown).trim() === "") {
       throw deepResearchRejected(
         "research-generation-failed",
         cut
@@ -159,6 +168,18 @@ export class ReportSynthesisService {
       normalized.rejectedTokens.length + [...normalized.ids].filter((id) => !known.has(id)).length;
     return { markdown, removedTokens, charts: extracted.charts, imageRequests: images.requests };
   }
+}
+
+/**
+ * Keeps the chart markers only when the cleaned report holds exactly the markers chart extraction
+ * placed, in the same order. When a later pass turned other text into a marker, every marker is
+ * removed and the charts are drawn after the text.
+ */
+function keepingPlacedMarkers(markdown: string, extracted: string): string {
+  const placed = splitArtifactMarkers(extracted).ids;
+  const found = splitArtifactMarkers(markdown).ids;
+  const same = found.length === placed.length && found.every((id, index) => id === placed[index]);
+  return same ? markdown : removeArtifactMarkers(markdown);
 }
 
 const OUTCOME: Record<ContestedPoint["status"], string> = {
