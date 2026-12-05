@@ -26,7 +26,7 @@ export function createThinkingLevelDropdown(
       id: level,
       name: t(`chat.deepResearch.depth.name.${level}`),
       description: t("chat.thinking.level.description", {
-        rounds: thinkingWorkLimits(level).rounds,
+        ...thinkingWorkLimits(level),
       }),
     })),
     buttonLabel: (id) => {

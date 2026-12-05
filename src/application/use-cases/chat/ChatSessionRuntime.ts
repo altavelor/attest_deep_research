@@ -222,7 +222,8 @@ export class ChatSessionRuntime {
       this.state.chatSettings.researchMode,
     );
 
-    const subAgents = this.subAgents.beginParentRun(runId, request, mode);
+    const thinkingLevel = this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
+    const subAgents = this.subAgents.beginParentRun(runId, request, mode, thinkingLevel);
     try {
       const service = this.host.environment.createResearchService(this.state.chatSettings);
       let completed = false;
@@ -231,9 +232,7 @@ export class ChatSessionRuntime {
         question,
         forceSubAgent: forceSubAgent || undefined,
         mode,
-        ...(mode === "thinking"
-          ? { thinkingLevel: this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET }
-          : {}),
+        ...(mode === "thinking" ? { thinkingLevel } : {}),
         searchMode: this.state.chatSettings.searchMode,
         contextMode: this.state.chatSettings.contextMode ?? "include",
         contextPaths: request.contextPaths.length > 0 ? request.contextPaths : undefined,
