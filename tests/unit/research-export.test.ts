@@ -102,6 +102,17 @@ describe("research export", () => {
     expect(text).toContain("C Bad D [unknown-token-1]");
   });
 
+  it("writes the report without its chart marker lines", () => {
+    const text = serializeResearchExport({
+      report: finishedReport("Before.\n\n%%attest-artifact report-chart-1%%\n\nAfter."),
+      chatId: "chat-1",
+      researchId: "research-1",
+      sources: new Map(),
+    });
+
+    expect(text.endsWith("---\n\nBefore.\n\nAfter.\n")).toBe(true);
+  });
+
   it("neutralises active markup outside code", () => {
     const rows = [
       ["![[Secret.md]]", "[[Secret.md]]"],

@@ -1,3 +1,4 @@
+import { removeArtifactMarkers } from "@core/media";
 import type { SourceReference } from "@core/model";
 import { CITATION_TOKEN_SOURCE, isMarkdownCodeIndex, markdownCodeRanges } from "../citationTokens";
 import { neutralizeExportMarkdown } from "./exportMarkdown";
@@ -67,9 +68,9 @@ export function exportFileName(title: string, date: Date, attempt: number): stri
 }
 
 /**
- * Serialises a report as a Markdown note with YAML front matter. A citation token of the
- * conversation registry becomes a wikilink to its vault note or, for an http(s) source, a Markdown
- * link; every other bracket text stays as written.
+ * Serialises a report as a Markdown note with YAML front matter and without artifact markers. A
+ * citation token of the conversation registry becomes a wikilink to its vault note or, for an
+ * http(s) source, a Markdown link; every other bracket text stays as written.
  */
 export function serializeResearchExport(input: ResearchExportInput): string {
   const { report } = input;
@@ -82,7 +83,7 @@ export function serializeResearchExport(input: ResearchExportInput): string {
     `quality: ${yamlString(report.quality)}`,
     "---",
   ].join("\n");
-  return `${frontMatter}\n\n${neutralizeExportMarkdown(linkCitations(report.markdown, input.sources))}\n`;
+  return `${frontMatter}\n\n${neutralizeExportMarkdown(linkCitations(removeArtifactMarkers(report.markdown), input.sources))}\n`;
 }
 
 function linkCitations(text: string, sources: ReadonlyMap<string, SourceReference>): string {
