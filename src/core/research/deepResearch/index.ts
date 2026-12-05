@@ -177,6 +177,13 @@ export {
   MAX_REPORT_CHARTS,
   REPORT_CHART_FENCE,
 } from "./reportCharts";
+export {
+  extractReportImageRequests,
+  MAX_REPORT_IMAGE_QUERIES,
+  MAX_REPORT_IMAGES,
+  REPORT_IMAGE_FENCE,
+  type ReportImageRequest,
+} from "./reportImages";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

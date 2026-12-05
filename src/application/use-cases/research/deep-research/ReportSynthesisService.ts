@@ -6,14 +6,18 @@ import {
   deepResearchRejected,
   escapePromptText,
   extractReportCharts,
+  extractReportImageRequests,
   findingCharShare,
   findingPromptText,
   type ContestedPoint,
   type VerifiedClaim,
   type ResearchPlan,
+  type ReportImageRequest,
   MAX_REPORT_CHARTS,
+  MAX_REPORT_IMAGE_QUERIES,
   RESEARCH_LANGUAGE_RULE,
   REPORT_CHART_FENCE,
+  REPORT_IMAGE_FENCE,
 } from "@core/research/deepResearch";
 import { normalizeCitationTokens, removeUnknownCitationTokens } from "../strategies/citations";
 
@@ -38,6 +42,7 @@ export interface ReportSynthesisInput {
   verified: readonly VerifiedClaim[];
   omissions: readonly string[];
   now: Date;
+  imagesAvailable?: boolean;
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
 }
@@ -46,6 +51,7 @@ export interface SynthesizedReport {
   markdown: string;
   removedTokens: number;
   charts: ChartArtifact[];
+  imageRequests: ReportImageRequest[];
 }
 
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
@@ -75,6 +81,8 @@ const SYSTEM_PROMPT = [
   RESEARCH_LANGUAGE_RULE,
 ].join(" ");
 
+const IMAGE_INSTRUCTION = `Without being asked, add up to ${MAX_REPORT_IMAGE_QUERIES} ${REPORT_IMAGE_FENCE} fenced blocks if the question concerns something a reader can see and a picture would help. Each block must be a JSON object with a query of two or three concrete English words and an optional title. Omit image requests for abstract, financial or legal subjects.`;
+
 /**
  * Synthesizes the report with one model call in a fresh context that sees only the current date,
  * the question, the objectives, the outline, the findings of every branch and the contested
@@ -98,7 +106,14 @@ export class ReportSynthesisService {
           MAX_REPORT_OUTPUT_TOKENS,
         ),
         messages: [
-          { role: "system", content: `${SYSTEM_PROMPT}\n${currentDateLine(input.now)}` },
+          {
+            role: "system",
+            content: [
+              SYSTEM_PROMPT,
+              ...(input.imagesAvailable ? [IMAGE_INSTRUCTION] : []),
+              currentDateLine(input.now),
+            ].join("\n"),
+          },
           { role: "user", content: synthesisRequest(input) },
         ],
         ...(input.signal ? { signal: input.signal } : {}),
@@ -127,7 +142,8 @@ export class ReportSynthesisService {
       ...input.contested.flatMap((point) => point.quotes),
       ...input.verified.flatMap((claim) => claim.quotes),
     ]);
-    const normalized = normalizeCitationTokens(extracted.markdown, new Map(), {
+    const images = extractReportImageRequests(extracted.markdown);
+    const normalized = normalizeCitationTokens(images.markdown, new Map(), {
       allowUnregisteredWebReferences: false,
     });
     const markdown = removeUnknownCitationTokens(normalized.text, known).trim();
@@ -141,7 +157,7 @@ export class ReportSynthesisService {
     }
     const removedTokens =
       normalized.rejectedTokens.length + [...normalized.ids].filter((id) => !known.has(id)).length;
-    return { markdown, removedTokens, charts: extracted.charts };
+    return { markdown, removedTokens, charts: extracted.charts, imageRequests: images.requests };
   }
 }
 

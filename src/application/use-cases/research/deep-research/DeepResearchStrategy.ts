@@ -4,6 +4,7 @@ import type {
   ChatRequest,
   ToolCallingCapabilities,
 } from "@core/agent";
+import type { ImageSearchRegistry } from "@application/ports";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
 import type { SubAgentPort } from "@application/research/subAgentPort";
@@ -63,6 +64,7 @@ export interface DeepResearchStrategyDeps {
   toolCapabilities: ToolCallingCapabilities;
   hasIndex: boolean;
   hasWeb: boolean;
+  imageSearch?: ImageSearchRegistry;
   now(): Date;
   createId?(): string;
   createBranchEngine(): SubAgentPort;

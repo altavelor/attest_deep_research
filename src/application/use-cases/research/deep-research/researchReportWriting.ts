@@ -16,6 +16,7 @@ import {
   type ResearchDiscovery,
   type ResearchLabels,
   type ResearchPlan,
+  type ReportImageRequest,
 } from "@core/research/deepResearch";
 import type { ReportFinding, ReportSynthesisService } from "./ReportSynthesisService";
 import { citationIdsFromText, removeUnknownCitationTokens } from "../strategies/citations";
@@ -31,6 +32,7 @@ export interface ReportWritingInput {
   synthesis: ReportSynthesisService;
   spendRound(): boolean;
   now: Date;
+  imagesAvailable?: boolean;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
@@ -40,6 +42,7 @@ export interface WrittenReport {
   markdown: string;
   synthesized: boolean;
   charts?: ChartArtifact[];
+  imageRequests?: ReportImageRequest[];
   removedCitations: number;
   uncitedBranches: { branchId: string; title: string }[];
   summaryFailure?: string;
@@ -96,6 +99,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
       contested: resolvedContested(input),
       verified: resolvedVerified(input),
       omissions: [...new Set([...plan.knownOmissions, ...(input.discovery?.omissions ?? [])])],
+      ...(input.imagesAvailable ? { imagesAvailable: true } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
     });
@@ -108,6 +112,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
         : markdown,
       synthesized: true,
       charts: synthesized.charts,
+      imageRequests: synthesized.imageRequests,
       removedCitations,
       uncitedBranches,
     };

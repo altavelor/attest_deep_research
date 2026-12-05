@@ -99,17 +99,21 @@ describe("saved note export", () => {
   });
 
   it("neutralizes markdown delimiters in untrusted attribution", () => {
+    const embed = "![[private-note]]";
     const hostile = formatResearchAnswerNote({
       ...answer,
       artifacts: [
         {
           type: "image-gallery",
           id: "gallery_1",
+          title: embed,
           images: [
             {
               id: "img_1",
               fullUrl: "https://cdn.example.com/a.png",
-              alt: "Alt",
+              alt: embed,
+              licensed: true,
+              licenceName: embed,
               sourceUrl: "https://evil.example/p)![track](https://evil.example/pixel.png",
               sourceLabel: "Title [with] brackets",
             },
@@ -119,7 +123,9 @@ describe("saved note export", () => {
     });
 
     expect(hostile).not.toContain("![track](");
-    expect(hostile).toContain("Title \\[with\\] brackets");
+    expect(hostile).not.toContain(embed);
+    expect(hostile.match(/&#33;/gu)).toHaveLength(3);
+    expect(hostile).toContain("Title &#91;\u2060with&#93; brackets");
     expect(hostile).toContain("%29");
   });
 
