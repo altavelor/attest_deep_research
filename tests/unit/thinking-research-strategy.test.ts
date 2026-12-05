@@ -192,6 +192,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
 
     expect(modelRound.requests).toHaveLength(2);
     expect(events.find((event) => event.type === "tool-call-end")).toMatchObject({ ok: true });
+    expect(events.some((event) => event.type === "checkpoint-complete")).toBe(false);
     expect(outcome).toMatchObject({
       kind: "failed",
       failure: { ok: false, reason: "provider-error" },
@@ -877,8 +878,21 @@ describe("ThinkingResearchStrategy clean answer", () => {
       return textRound("Clean answer [c1].");
     });
 
+    const contextAssembler = {
+      assemble: async () => ({
+        explicitEvidence: [retrieved("attached", markdownSource("Attached.md"), "Attached fact.")],
+      }),
+    };
+    const conversationRegistry = {
+      catalog: [],
+      relevantEvidence: [retrieved("earlier", markdownSource("Earlier.md"), "Earlier fact.")],
+    };
+
     const { events, outcome } = await drain(
-      strategy(modelRound, undefined, { retriever: factRetriever() }).execute(context()),
+      strategy(modelRound, undefined, {
+        retriever: factRetriever(),
+        contextAssembler: contextAssembler as never,
+      }).execute(context({ conversationRegistry: conversationRegistry as never })),
     );
 
     expect(outcome).toEqual({ kind: "completed" });
@@ -890,7 +904,13 @@ describe("ThinkingResearchStrategy clean answer", () => {
       false,
     );
     expect(clean.messages.at(-1)?.content).toContain(forcedAnswerEvidenceMessage([]).content);
-    expect(clean.messages.at(-1)?.content).toContain("[c1] Notes/Fact.md\nThe fact.");
+    for (const excerpt of [
+      "[attached] Attached.md\nAttached fact.",
+      "[c1] Notes/Fact.md\nThe fact.",
+      "[earlier] Earlier.md\nEarlier fact.",
+    ]) {
+      expect(clean.messages.at(-1)?.content).toContain(excerpt);
+    }
     expect(events).toContainEqual({
       type: "checkpoint-promote",
       checkpointId: "round-31",
@@ -978,19 +998,29 @@ describe("ThinkingResearchStrategy clean answer", () => {
         return "resume-with-results";
       },
     };
-    const modelRound = scriptedRounds((request, index) =>
-      request.tools?.length === 0
-        ? textRound("Child says [child-1].")
-        : index === 1
-          ? toolRound(index)
-          : { items: [], stopReason: "error" as const },
-    );
+    const modelRound = scriptedRounds((request, index) => {
+      if (request.tools?.length === 0) return textRound("Child says [child-1].");
+      if (index === 1) return toolRound(index);
+      request.onDelta?.({ type: "text", text: "Partial" });
+      return { items: [], stopReason: "error" as const };
+    });
 
     const { events, outcome } = await drain(
       strategy(modelRound).execute(context({ subAgentParent: parent })),
     );
 
     expect(outcome).toEqual({ kind: "completed" });
+    expect(
+      events.flatMap((event) =>
+        event.type === "checkpoint-delta" || event.type === "checkpoint-complete"
+          ? [`${event.type} ${event.checkpointId}`]
+          : [],
+      ),
+    ).toEqual([
+      "checkpoint-delta round-2",
+      "checkpoint-complete round-2",
+      "checkpoint-delta round-3",
+    ]);
     const cleanMessages = modelRound.requests[2].messages;
     expect(cleanMessages.at(-3)?.content).toContain("First child.");
     expect(cleanMessages.at(-2)?.content).toContain("Child answer.");
@@ -1003,24 +1033,45 @@ describe("ThinkingResearchStrategy clean answer", () => {
     });
   });
 
-  it("ends the turn as cancelled when Stop arrives during the clean request", async () => {
-    const controller = new AbortController();
-    const modelRound = scriptedRounds((request, index) => {
-      if (request.tools?.length === 0) {
+  it("ends the turn as cancelled when Stop arrives during the child wait or the clean request", async () => {
+    for (const stopAt of ["child-wait", "clean-request"] as const) {
+      const controller = new AbortController();
+      const stop = (): never => {
         controller.abort();
         throw new DOMException("Cancelled", "AbortError");
-      }
-      return index === 30 ? textRound("") : toolRound(index);
-    });
+      };
+      const { parent } = fakeParentRun();
+      parent.coordinator.beforeFinalize = async (signal) =>
+        stopAt === "child-wait" && signal ? stop() : "ready";
+      const modelRound = scriptedRounds((request, index) => {
+        if (request.tools?.length === 0) return stop();
+        return index === 30 && stopAt === "clean-request" ? textRound("") : toolRound(index);
+      });
 
-    const { events, outcome } = await drain(
-      strategy(modelRound, undefined, { retriever: factRetriever() }).execute(
-        context({ signal: controller.signal }),
-      ),
+      const { events, outcome } = await drain(
+        strategy(modelRound, undefined, { retriever: factRetriever() }).execute(
+          context({ signal: controller.signal, subAgentParent: parent }),
+        ),
+      );
+
+      expect(modelRound.requests, stopAt).toHaveLength(stopAt === "child-wait" ? 30 : 31);
+      expect(outcome, stopAt).toEqual({ kind: "cancelled" });
+      expect(events.some((event) => event.type === "complete")).toBe(false);
+    }
+  });
+
+  it("keeps the fallback when the child hooks keep failing", async () => {
+    const { parent } = fakeParentRun();
+    parent.coordinator.beforeModelRound = async () => {
+      throw new Error("Results are unreadable.");
+    };
+    const modelRound = scriptedRounds(() => textRound("must not run"));
+
+    const { outcome } = await drain(
+      strategy(modelRound).execute(context({ subAgentParent: parent })),
     );
 
-    expect(modelRound.requests).toHaveLength(31);
-    expect(outcome).toEqual({ kind: "cancelled" });
-    expect(events.some((event) => event.type === "complete")).toBe(false);
+    expect(modelRound.requests).toHaveLength(0);
+    expect(outcome).toMatchObject({ kind: "failed", failure: { reason: "provider-error" } });
   });
 });

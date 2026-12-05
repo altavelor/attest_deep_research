@@ -72,8 +72,8 @@ export function needsCleanAnswer(
 /**
  * Replaces a failed or unusable Thinking run by an answer written in a new tool-less request
  * over the initial messages, the child results and excerpts of all gathered evidence. Running
- * children are awaited first; the original result stands when nothing was gathered or the
- * request yields no text, and a stop during the recovery ends the run as cancelled.
+ * children are awaited first; the original result stands when nothing was gathered, the
+ * request yields no text or the recovery fails, and a stop during it ends the run as cancelled.
  */
 export async function answerFromCleanContext(
   input: CleanAnswerInput,
@@ -101,6 +101,7 @@ export async function answerFromCleanContext(
       MIN_EVIDENCE_CHARS,
       Math.min(FORCED_ANSWER_EVIDENCE_CHARS, result.maxResultChars - childChars),
     );
+    if (!result.ok) input.onRoundClassified(result.rounds, "intermediate");
     const round = result.rounds + 1;
     const answer = await synthesizeForcedAnswer({
       modelRound: input.modelRound,
@@ -125,9 +126,8 @@ export async function answerFromCleanContext(
     const answered = !unusableAnswerText(answer.text);
     input.onRoundClassified(round, answered ? "final" : "intermediate");
     return answered ? cleanSuccess(result, answer.text) : result;
-  } catch (error) {
-    if (input.signal?.aborted) return { ...runStats(result), ok: false, reason: "cancelled" };
-    throw error;
+  } catch {
+    return input.signal?.aborted ? { ...runStats(result), ok: false, reason: "cancelled" } : result;
   }
 }
 
