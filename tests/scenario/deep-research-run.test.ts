@@ -308,7 +308,8 @@ describe("deep research run", () => {
   });
 
   it("does not send image queries when report image search is unavailable", async () => {
-    for (const unavailable of ["index-only", "index-only branches", "no source enabled"]) {
+    const cases = ["index-only", "index-only branches", "web branch disabled", "no source enabled"];
+    for (const unavailable of cases) {
       const run = harness();
       const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
       run.imageSearch = {
@@ -325,6 +326,16 @@ describe("deep research run", () => {
         "\n",
       );
       const { port, decision } = await approvedResearch(run);
+      if (unavailable === "web branch disabled") {
+        const pending = port.commits.at(-1)!;
+        const branches = pending.plan!.branches.map((branch, index) => ({
+          ...branch,
+          ...(index === pending.plan!.branches.length - 1
+            ? { sourceScope: "webOnly" as const, enabled: false }
+            : { sourceScope: "indexOnly" as const }),
+        }));
+        port.commits.push({ ...pending, plan: { ...pending.plan!, branches } });
+      }
       const report = completeAnswer(
         await answer(run, {
           question: "Approve",

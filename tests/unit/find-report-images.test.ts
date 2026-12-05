@@ -29,8 +29,10 @@ describe("report image search", () => {
         : query === "polar bear"
           ? [
               providerImage("one", "Polar bear"),
-              providerImage("two", "Polar bear"),
-              providerImage("four", "Polar bear"),
+              providerImage("two", "Polar bear", { licenceUrl: "https://127.0.0.1/licence" }),
+              providerImage("four", "Polar bear", {
+                licenceUrl: "https://licences.example.org/by.html",
+              }),
             ]
           : [],
     );
@@ -55,6 +57,12 @@ describe("report image search", () => {
         "CC BY",
       ]),
     );
+    expect(gallery?.images.map(({ licenceUrl }) => licenceUrl)).toEqual([
+      "https://creativecommons.org/licenses/by/4.0/",
+      undefined,
+      "https://creativecommons.org/licenses/by/4.0/",
+      "https://licences.example.org/by.html",
+    ]);
     expect(search.mock.calls.map(([query]) => query)).toEqual([
       "blue whale password=[redacted]",
       "polar bear",
