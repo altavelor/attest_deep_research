@@ -248,7 +248,7 @@ export interface DeepResearchDiagnostics {
     branches: DeepResearchBranchDiagnostic[];
   } | null;
   budget: {
-    consumed: Array<{ dimension: string; used: number; limit: number }>;
+    consumed: Array<{ dimension: string; used: number; limit: number | null }>;
     activeMs: number;
     activeLimitMs: number | null;
     closedReason: string | null;

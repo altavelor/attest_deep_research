@@ -73,6 +73,8 @@ describe("deep research turn diagnostics", () => {
         openAllocations: 0,
       },
     });
+    const unlimited = run.budget!.consumed.filter((entry) => entry.limit === null);
+    expect(unlimited.map((entry) => entry.dimension)).toEqual(["evidenceItems"]);
     const gathered = run.works.filter((work) => work.kind === "gather");
     expect(gathered.map((work) => work.state)).toEqual(["completed", "completed", "completed"]);
     expect(gathered[0]).toMatchObject({ runner: "main", runs: [{ attempt: 1, path: "main" }] });
