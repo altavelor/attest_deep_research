@@ -104,7 +104,7 @@ describe("answerFromCleanContext", () => {
     expect(excerptLengths(await cleanRequest([]))).toEqual([12_500, 12_500, 12_500, 12_500]);
     const oversized = await cleanRequest(["o".repeat(MAX_DELIVERY_ANSWER_CHARS + 1)]);
     expect(oversized.messages[0].content).toHaveLength(MAX_DELIVERY_ANSWER_CHARS);
-    const [, retry] = await cleanRequests([], "length");
-    expect(excerptLengths(retry!)).toEqual([5_000, 5_000, 5_000, 5_000]);
+    const [, retry] = await cleanRequests(["over", filling, repeated, repeated, newest], "length");
+    expect(excerptLengths(retry!)).toEqual([2_500, 2_500, 2_500, 2_500]);
   });
 });

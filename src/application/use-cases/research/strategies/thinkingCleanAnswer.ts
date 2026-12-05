@@ -20,7 +20,10 @@ import {
   synthesizeBoundedAnswer,
   unusableAnswerText,
 } from "../forcedAnswerSynthesis";
-import { forcedAnswerExcerpts } from "../sub-agent/forcedAnswerExcerpts";
+import {
+  FORCED_ANSWER_EVIDENCE_CHARS,
+  forcedAnswerExcerpts,
+} from "../sub-agent/forcedAnswerExcerpts";
 
 export interface CleanAnswerInput {
   result: ThinkingResearchResult;
@@ -94,6 +97,10 @@ export async function answerFromCleanContext(
     };
     if (snapshot.evidence.length === 0 && childResults.length === 0) return result;
     const childChars = childResults.reduce((total, text) => total + text.length, 0);
+    const fullEvidenceChars = Math.min(
+      FORCED_ANSWER_EVIDENCE_CHARS,
+      result.maxResultChars - childChars,
+    );
     if (!result.ok) input.onRoundClassified(result.rounds, "intermediate");
     const firstRound = result.rounds + 1;
     let attempts = 0;
@@ -103,7 +110,7 @@ export async function answerFromCleanContext(
       const round = result.rounds + attempts;
       const excerptChars = Math.max(
         MIN_EVIDENCE_CHARS,
-        Math.min(evidenceChars, result.maxResultChars - childChars),
+        Math.floor((fullEvidenceChars * evidenceChars) / FORCED_ANSWER_EVIDENCE_CHARS),
       );
       return {
         modelRound: input.modelRound,
