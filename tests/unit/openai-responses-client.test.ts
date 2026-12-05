@@ -338,6 +338,51 @@ describe("OpenAiResponsesClient", () => {
     second.continuation?.dispose();
   });
 
+  it("sends neither tool choice nor parallel calls without a tool", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        streamResponse([
+          { type: "response.completed", response: { status: "completed", output: [] } },
+        ]),
+      );
+    const client = new OpenAiResponsesClient({
+      baseUrl: "https://api.openai.com/v1",
+      fetch: fetchMock,
+    });
+    await client.runRound({
+      model: "gpt-5",
+      messages: [{ role: "user", content: "answer" }],
+      tools: [],
+      toolChoice: { type: "none" },
+      parallelToolCalls: false,
+    });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("tools");
+    expect(body).not.toHaveProperty("tool_choice");
+    expect(body).not.toHaveProperty("parallel_tool_calls");
+  });
+
+  it("rejects a specific choice of an undefined tool before HTTP", async () => {
+    const fetchMock = vi.fn();
+    const client = new OpenAiResponsesClient({
+      baseUrl: "https://api.openai.com/v1",
+      fetch: fetchMock,
+    });
+    await expect(
+      client.runRound({
+        model: "gpt-5",
+        messages: [{ role: "user", content: "answer" }],
+        tools: [],
+        toolChoice: { type: "specific", name: "missing" },
+      }),
+    ).rejects.toMatchObject({
+      code: "UNSUPPORTED_CAPABILITY",
+      message: "Unknown specific tool: missing",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("fails closed for incomplete and truncated streams", async () => {
     const incomplete = new OpenAiResponsesClient({
       baseUrl: "https://api.openai.com/v1",

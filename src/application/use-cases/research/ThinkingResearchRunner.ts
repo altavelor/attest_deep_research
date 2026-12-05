@@ -184,6 +184,7 @@ export class ThinkingResearchRunner {
     let repairTool: string | undefined;
     let forceSynthesis = false;
     let synthesisRequested = false;
+    let continuationNudgeDelivered = false;
     let consecutiveNoProgressRounds = 0;
     let rounds = 0;
     const phases: string[] = [];
@@ -252,8 +253,13 @@ export class ThinkingResearchRunner {
           serviceMessages.add(deliveryMessage);
           roundMessages.push(deliveryMessage);
         }
-        if (finalRoundForced && (!synthesisRequested || continuation)) {
+        if (
+          continuation
+            ? forceSynthesis && !continuationNudgeDelivered
+            : finalRoundForced && !synthesisRequested
+        ) {
           roundMessages.push({ role: "user", content: SYNTHESIS_NUDGE });
+          if (continuation) continuationNudgeDelivered = true;
         }
         if (!continuation) messages.push(...roundMessages);
         promptRounds.push(

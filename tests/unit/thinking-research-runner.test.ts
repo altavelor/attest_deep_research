@@ -758,6 +758,37 @@ describe("ThinkingResearchRunner", () => {
     expect(requests[2].continuation).toBe(continuation);
   });
 
+  it("delivers the synthesis nudge once on a continuation after the result budget runs out", async () => {
+    const { options, requests } = progressingPageReads();
+
+    const beforeFinalize = vi
+      .fn()
+      .mockResolvedValueOnce("resume-with-results")
+      .mockResolvedValue("ready");
+
+    const result = await new ThinkingResearchRunner({
+      ...options,
+      maxResultChars: 10,
+      finalAnswerRound: true,
+      roundHooks: {
+        beforeModelRound: async () => null,
+        afterRoundAccepted: () => {},
+        beforeFinalize,
+      },
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, answerText: "final", rounds: 3 });
+    expect(requests[1]).toMatchObject({
+      toolChoice: { type: "none" },
+      continuationMessages: [
+        { role: "user", content: expect.stringMatching(/stop calling tools/i) },
+      ],
+    });
+    expect(requests[1].continuationMessages).toHaveLength(1);
+    expect(requests[2].toolChoice).toEqual({ type: "none" });
+    expect(requests[2].continuationMessages ?? []).toEqual([]);
+  });
+
   it("runs at most 3 run_subagent calls concurrently within one round", async () => {
     let active = 0;
     let maxActive = 0;

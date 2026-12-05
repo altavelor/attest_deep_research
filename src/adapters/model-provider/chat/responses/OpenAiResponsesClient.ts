@@ -99,13 +99,7 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
       stream: true,
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
       ...(request.maxTokens !== undefined ? { max_output_tokens: request.maxTokens } : {}),
-      ...(request.tools?.length ? { tools: request.tools.map(mapTool) } : {}),
-      ...(request.toolChoice
-        ? { tool_choice: mapToolChoice(request.toolChoice, request.tools ?? []) }
-        : {}),
-      ...(request.parallelToolCalls !== undefined
-        ? { parallel_tool_calls: request.parallelToolCalls }
-        : {}),
+      ...toolFields(request),
       ...(request.reasoning?.enabled
         ? {
             reasoning: {
@@ -329,6 +323,23 @@ function mapTool(tool: ChatToolDefinition): Record<string, unknown> {
     description: tool.function.description,
     parameters: tool.function.parameters,
     strict: false,
+  };
+}
+
+/**
+ * Builds the tool definitions with their choice and parallelism fields, sending none of them
+ * without a tool, because hosts reject `tool_choice` when `tools` is absent.
+ */
+function toolFields(request: ModelRoundRequest): Record<string, unknown> {
+  const tools = request.tools ?? [];
+  const toolChoice = request.toolChoice ? mapToolChoice(request.toolChoice, tools) : undefined;
+  if (tools.length === 0) return {};
+  return {
+    tools: tools.map(mapTool),
+    ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
+    ...(request.parallelToolCalls !== undefined
+      ? { parallel_tool_calls: request.parallelToolCalls }
+      : {}),
   };
 }
 
