@@ -96,6 +96,49 @@ describe("SubAgentParentCoordinator", () => {
     expect(board.closed).toEqual([]);
   });
 
+  it("U3e: bounds the finalize wait only while no child runs or writes its import", async () => {
+    const bound = SubAgentParentCoordinator.maxFinalizeWaitMs;
+    const cases = [
+      { status: "running", later: [], closedAt: [] },
+      { status: "completed", later: [], closedAt: [] },
+      { status: "queued", later: [], closedAt: [bound] },
+      {
+        status: "queued",
+        later: [
+          [bound / 2, "running"],
+          [bound * 0.8, "queued"],
+        ],
+        closedAt: [bound * 1.8],
+      },
+    ] as const;
+    for (const { status, later, closedAt } of cases) {
+      const board = resultBoard();
+      board.pendingAs("r1", status);
+      const closedTimes: number[] = [];
+      let started = 0;
+      const closeAll = board.host.closeAll;
+      board.host.closeAll = (id, reason) => {
+        closedTimes.push(Date.now() - started);
+        return closeAll(id, reason);
+      };
+      const coordinator = coordinatorOver(board);
+      let waiting: Promise<string> = Promise.resolve("");
+      await runPastDeadline(bound * 2, async () => {
+        started = Date.now();
+        waiting = coordinator.beforeFinalize();
+        for (const [at, next] of later) {
+          setTimeout(() => {
+            board.pendingAs("r1", next);
+            board.signal();
+          }, at);
+        }
+      });
+      coordinator.dispose();
+      expect(await waiting).toBe("ready");
+      expect(closedTimes, `${status} ${later.length}`).toEqual(closedAt);
+    }
+  });
+
   it("U3b: wakes one waiting loop for a success, a failure, a stop and a bounded import failure", async () => {
     const board = resultBoard();
     const coordinator = coordinatorOver(board);
