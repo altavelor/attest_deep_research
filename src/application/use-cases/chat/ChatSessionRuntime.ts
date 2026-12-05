@@ -59,6 +59,7 @@ import type {
 const COMMITTED_RESEARCH_EVENTS: ReadonlySet<ResearchStreamEvent["type"]> = new Set([
   "research",
   "delta",
+  "usage",
   "complete",
 ]);
 

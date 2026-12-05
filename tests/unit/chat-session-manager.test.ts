@@ -10,6 +10,7 @@ import type { SaveChatInput, SavedChat, SavedChatSettings } from "@core/chat/sav
 import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
+import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
   chatModelProfileId: "model-id",
@@ -1113,17 +1114,26 @@ describe("chat session manager stop of a deep research", () => {
     await settle();
 
     manager.stop(session.sessionId);
-    const report = gated.requests[0]!.finalizeAnswer!(answerFor("The report."));
-    gated.gates[0]!.emit({ type: "status", message: "late" });
+    const page = retrieved("web:page", webSource("https://example.com/tides"), "Tides.");
+    const report = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("The report."),
+      evidence: [page],
+    });
+    gated.gates[0]!.emit({ type: "tool-call-start", id: "late", name: "search_web", label: "q" });
     gated.gates[0]!.emit({ type: "delta", content: report.answer });
+    gated.gates[0]!.emit({ type: "usage", inputTokens: 7, outputTokens: 3 });
     gated.gates[0]!.emit({ type: "complete", answer: report });
     gated.gates[0]!.end();
     await settle();
 
     expect(session.status).toBe("completed");
     expect(session.interruptionReason).toBeNull();
-    expect(session.progressLabel).toBeNull();
     expect(session.lastAnswer?.answer).toBe("The report.");
-    expect(session.messages.at(-1)?.content).toBe("The report.");
+    expect(session.messages.at(-1)).toMatchObject({
+      content: "The report.",
+      usage: { inputTokens: 7, outputTokens: 3 },
+    });
+    expect(JSON.stringify(session.messages)).not.toContain("search_web");
+    expect(session.sourceRegistry.sources).toHaveLength(1);
   });
 });
