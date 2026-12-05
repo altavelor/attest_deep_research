@@ -3,6 +3,7 @@ export {
   citationOccurrencesFromText,
   citationsForEvidence,
   dedupeEvidence,
+  expandShortWebCitations,
   mergeCitationRemovalCounts,
   mergeCitations,
   normalizeCitationTokens,

@@ -77,9 +77,13 @@ describe("expandShortWebCitations", () => {
     expect(expandShortWebCitations(text, [only, ...twins])).toBe(
       `A [${only}][web:c0ee01c4] B [web:a966f8] C [web:ffffffff] D \`[web:a966f8a4]\``,
     );
+    const byUrl = new Map([["https://example.com/", "source-1:revision-1"]]);
     expect(
       normalizeCitationTokens("E [web:a966f8a4]", new Map([["https://example.com/", only]])).ids,
     ).toEqual(new Set([only]));
+    expect(normalizeCitationTokens("F [web:a966f8a4]", byUrl, { evidenceIds: [only] }).ids).toEqual(
+      new Set([only]),
+    );
   });
 });
 

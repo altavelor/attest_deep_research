@@ -89,6 +89,7 @@ export interface NormalizedCitationTokens {
 
 export interface NormalizeCitationTokenOptions {
   allowUnregisteredWebReferences?: boolean;
+  evidenceIds?: readonly string[];
 }
 
 const CITATION_TOKEN = /\[([^\]\n]{1,200})\]/g;
@@ -121,7 +122,7 @@ export function normalizeCitationTokens(
   urlToEvidenceId: ReadonlyMap<string, string>,
   options: NormalizeCitationTokenOptions = {},
 ): NormalizedCitationTokens {
-  const text = expandShortWebCitations(answer, urlToEvidenceId.values());
+  const text = expandShortWebCitations(answer, options.evidenceIds ?? urlToEvidenceId.values());
   const ids = new Set<string>();
   const rejectedTokens = new Set<string>();
   const webReferenceIdByUrl = new Map<string, string>();

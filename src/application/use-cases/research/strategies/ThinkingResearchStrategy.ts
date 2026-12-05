@@ -33,6 +33,7 @@ import {
   citationOccurrencesFromText,
   citationIdsFromText,
   dedupeEvidence,
+  expandShortWebCitations,
   mergeCitationRemovalCounts,
   mergeCitations,
   normalizeCitationTokens,
@@ -320,11 +321,17 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ),
     );
     const urlToEvidenceId = webUrlEvidenceIndex(evidence);
+    const cited = result.ok
+      ? expandShortWebCitations(
+          result.answerText,
+          evidence.map(({ id }) => id),
+        )
+      : "";
     const unverifiedCitations = result.ok
-      ? verifyCitations(result.answerText, evidence, { urlToEvidenceId })
+      ? verifyCitations(cited, evidence, { urlToEvidenceId })
       : [];
     const normalized = result.ok
-      ? normalizeCitationTokens(result.answerText, urlToEvidenceId, {
+      ? normalizeCitationTokens(cited, urlToEvidenceId, {
           allowUnregisteredWebReferences: false,
         })
       : {
