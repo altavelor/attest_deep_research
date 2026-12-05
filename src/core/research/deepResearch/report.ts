@@ -1,3 +1,4 @@
+import { isRetiredClosure } from "./budgetLimits";
 import { MAX_RESEARCH_TEXT_CHARS, isResearchPreset } from "./limits";
 import { literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
@@ -72,7 +73,7 @@ export function reportScale(plan: ResearchPlan, activeMs: number): ResearchRepor
 /** Names why the run stopped, from the budget closure or the normal end of the plan. */
 export function stopReasonOf(budget: ResearchBudgetState | null, labels: ResearchLabels): string {
   const closed = budget?.closed;
-  if (!closed) return labels.stopSettled;
+  if (!closed || isRetiredClosure(closed)) return labels.stopSettled;
   if (closed.reason === "user") return labels.stopUser;
   return label(labels, "stopBudget", { dimension: dimensionName(closed.dimension, labels) });
 }
