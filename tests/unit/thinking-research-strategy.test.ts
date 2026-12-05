@@ -15,7 +15,8 @@ import type {
 } from "@core/agent";
 import type { ResearchExecutionPolicy } from "@core/research";
 import { researchModeRetrievalParameters } from "@core/research";
-import { fixedNow } from "../support/factories";
+import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
+import { citation, fixedNow, markdownSource, retrieved } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import type { SearchProvider } from "@application/ports";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
@@ -191,6 +192,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
 
     expect(modelRound.requests).toHaveLength(2);
     expect(events.find((event) => event.type === "tool-call-end")).toMatchObject({ ok: true });
+    expect(events.some((event) => event.type === "checkpoint-complete")).toBe(false);
     expect(outcome).toMatchObject({
       kind: "failed",
       failure: { ok: false, reason: "provider-error" },
@@ -837,5 +839,239 @@ describe("ThinkingResearchStrategy media tool availability", () => {
 
     expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).toContain("search_images");
     expect(documentImageCandidates).not.toHaveBeenCalled();
+  });
+});
+
+describe("ThinkingResearchStrategy clean answer", () => {
+  const fact = retrieved("c1", markdownSource("Notes/Fact.md"), "The fact.");
+
+  function factRetriever() {
+    return {
+      search: async () => ({
+        chunks: [fact],
+        citations: [citation("c1", fact.source)],
+        usedFallback: false,
+      }),
+    };
+  }
+
+  function toolRound(index: number, name = "search_index"): ModelRoundResult {
+    return {
+      items: [
+        {
+          type: "toolCall" as const,
+          call: { id: `${index}`, name, arguments: { query: `q${index}` } },
+        },
+      ],
+      stopReason: "tool_calls" as const,
+    };
+  }
+
+  function textRound(text: string): ModelRoundResult {
+    return { items: [{ type: "text" as const, text }], stopReason: "complete" as const };
+  }
+
+  it("answers from a tool-less request when the model calls tools in the reserved round", async () => {
+    const modelRound = scriptedRounds((request, index) => {
+      if (request.tools?.length !== 0) return toolRound(index);
+      request.onDelta?.({ type: "reasoningSummary", segmentId: "s", text: "plan" });
+      return textRound("Clean answer [c1].");
+    });
+
+    const contextAssembler = {
+      assemble: async () => ({
+        explicitEvidence: [retrieved("attached", markdownSource("Attached.md"), "Attached fact.")],
+      }),
+    };
+    const conversationRegistry = {
+      catalog: [],
+      relevantEvidence: [retrieved("earlier", markdownSource("Earlier.md"), "Earlier fact.")],
+    };
+
+    const { events, outcome } = await drain(
+      strategy(modelRound, undefined, {
+        retriever: factRetriever(),
+        contextAssembler: contextAssembler as never,
+      }).execute(context({ conversationRegistry: conversationRegistry as never })),
+    );
+
+    expect(outcome).toEqual({ kind: "completed" });
+    expect(modelRound.requests).toHaveLength(31);
+    const clean = modelRound.requests[30];
+    expect(clean).toMatchObject({ tools: [], toolChoice: { type: "none" } });
+    expect(clean.messages[0]).toEqual(modelRound.requests[0].messages[0]);
+    expect(clean.messages.some((message) => message.role === "tool" || message.toolCalls)).toBe(
+      false,
+    );
+    expect(clean.messages.at(-1)?.content).toContain(forcedAnswerEvidenceMessage([]).content);
+    for (const excerpt of [
+      "[attached] Attached.md\nAttached fact.",
+      "[c1] Notes/Fact.md\nThe fact.",
+      "[earlier] Earlier.md\nEarlier fact.",
+    ]) {
+      expect(clean.messages.at(-1)?.content).toContain(excerpt);
+    }
+    expect(events).toContainEqual({
+      type: "checkpoint-promote",
+      checkpointId: "round-31",
+      round: 31,
+    });
+    expect(events).toContainEqual({ type: "reasoning", segmentId: "round-31-s", content: "plan" });
+    const complete = events.find((event) => event.type === "complete");
+    if (complete?.type !== "complete") throw new Error("no completion");
+    expect(complete.answer).toMatchObject({
+      answer: "Clean answer [c1].",
+      citations: [{ id: "c1" }],
+      contextDiagnostics: {
+        executionStrategy: "thinking",
+        thinking: { finalAnswerSource: "clean-synthesis", rounds: 30 },
+      },
+    });
+    expect(complete.answer.contextDiagnostics?.thinking?.stopReasons).toHaveLength(30);
+  });
+
+  it("keeps the fallback when a required tool is unsatisfied", async () => {
+    const modelRound = scriptedRounds((_request, index) =>
+      index === 1 ? toolRound(index) : { items: [], stopReason: "error" as const },
+    );
+    const required = {
+      ...context({ searchMode: "indexAndWeb" }),
+      policy: {
+        ...POLICY,
+        requiredTools: ["search_web"],
+        bootstrapChoice: { type: "specific" as const, name: "search_web" },
+      },
+    };
+
+    const { outcome } = await drain(
+      strategy(
+        modelRound,
+        { search: vi.fn().mockResolvedValue([]) },
+        {
+          retriever: factRetriever(),
+        },
+      ).execute(required),
+    );
+
+    expect(modelRound.requests).toHaveLength(2);
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      failure: { reason: "provider-error" },
+      answer: { evidence: [{ id: "c1" }] },
+    });
+  });
+
+  it("awaits a running child after a provider error and answers from its results", async () => {
+    const childFact = retrieved("child-1", markdownSource("Child.md"), "Child fact.");
+    const { parent } = fakeParentRun({
+      evidence: [childFact],
+      citations: [citation("child-1", childFact.source)],
+      provenance: [],
+    });
+    const finished = (runId: string, answerText: string) => ({
+      ref: { sessionId: "s-1", runId },
+      result: {
+        state: "completed" as const,
+        resultRevision: 1,
+        outcome: {
+          run: { status: "completed", origin: "direct" } as never,
+          answerText,
+          evidence: [],
+          importId: `i-${runId}`,
+        },
+      },
+    });
+    let waiting = [finished("r-0", "First child.")];
+    let childRunning = true;
+    const acknowledged = vi.fn((results: readonly { ref: { runId: string } }[]) => {
+      waiting = waiting.filter(
+        (entry) => !results.some((done) => done.ref.runId === entry.ref.runId),
+      );
+    });
+    parent.coordinator = {
+      beforeModelRound: async () => waiting,
+      acknowledgeResults: acknowledged,
+      beforeFinalize: async () => {
+        if (!childRunning) return "ready";
+        childRunning = false;
+        waiting = [finished("r-1", "Child answer.")];
+        return "resume-with-results";
+      },
+    };
+    const modelRound = scriptedRounds((request, index) => {
+      if (request.tools?.length === 0) return textRound("Child says [child-1].");
+      if (index === 1) return toolRound(index);
+      request.onDelta?.({ type: "text", text: "Partial" });
+      return { items: [], stopReason: "error" as const };
+    });
+
+    const { events, outcome } = await drain(
+      strategy(modelRound).execute(context({ subAgentParent: parent })),
+    );
+
+    expect(outcome).toEqual({ kind: "completed" });
+    expect(
+      events.flatMap((event) =>
+        event.type === "checkpoint-delta" || event.type === "checkpoint-complete"
+          ? [`${event.type} ${event.checkpointId}`]
+          : [],
+      ),
+    ).toEqual([
+      "checkpoint-delta round-2",
+      "checkpoint-complete round-2",
+      "checkpoint-delta round-3",
+    ]);
+    const cleanMessages = modelRound.requests[2].messages;
+    expect(cleanMessages.at(-3)?.content).toContain("First child.");
+    expect(cleanMessages.at(-2)?.content).toContain("Child answer.");
+    expect(cleanMessages.at(-1)?.content).toContain("[child-1] Child.md\nChild fact.");
+    expect(acknowledged).toHaveBeenLastCalledWith([
+      { ref: { sessionId: "s-1", runId: "r-1" }, resultRevision: 1 },
+    ]);
+    expect(events.find((event) => event.type === "complete")).toMatchObject({
+      answer: { answer: "Child says [child-1].", citations: [{ id: "child-1" }] },
+    });
+  });
+
+  it("ends the turn as cancelled when Stop arrives during the child wait or the clean request", async () => {
+    for (const stopAt of ["child-wait", "clean-request"] as const) {
+      const controller = new AbortController();
+      const stop = (): never => {
+        controller.abort();
+        throw new DOMException("Cancelled", "AbortError");
+      };
+      const { parent } = fakeParentRun();
+      parent.coordinator.beforeFinalize = async (signal) =>
+        stopAt === "child-wait" && signal ? stop() : "ready";
+      const modelRound = scriptedRounds((request, index) => {
+        if (request.tools?.length === 0) return stop();
+        return index === 30 && stopAt === "clean-request" ? textRound("") : toolRound(index);
+      });
+
+      const { events, outcome } = await drain(
+        strategy(modelRound, undefined, { retriever: factRetriever() }).execute(
+          context({ signal: controller.signal, subAgentParent: parent }),
+        ),
+      );
+
+      expect(modelRound.requests, stopAt).toHaveLength(stopAt === "child-wait" ? 30 : 31);
+      expect(outcome, stopAt).toEqual({ kind: "cancelled" });
+      expect(events.some((event) => event.type === "complete")).toBe(false);
+    }
+  });
+
+  it("keeps the fallback when the child hooks keep failing", async () => {
+    const { parent } = fakeParentRun();
+    parent.coordinator.beforeModelRound = async () => {
+      throw new Error("Results are unreadable.");
+    };
+    const modelRound = scriptedRounds(() => textRound("must not run"));
+
+    const { outcome } = await drain(
+      strategy(modelRound).execute(context({ subAgentParent: parent })),
+    );
+
+    expect(modelRound.requests).toHaveLength(0);
+    expect(outcome).toMatchObject({ kind: "failed", failure: { reason: "provider-error" } });
   });
 });

@@ -159,6 +159,7 @@ export interface ThinkingLoopSection {
   satisfiedTools: string[];
   repairedTools: string[];
   fallbackReason?: string;
+  finalAnswerSource?: "clean-synthesis";
   stopReasons: string[];
   budgets: {
     maxRounds: number;

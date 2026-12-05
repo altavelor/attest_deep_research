@@ -897,6 +897,18 @@ describe("ResearchService", () => {
         if (calls === 2) {
           throw new Error("provider exploded after gathering evidence");
         }
+        if (calls === 3) {
+          yield {
+            content: "",
+            isComplete: true,
+            events: [
+              { type: "text-delta", text: '<|tool_calls|><|invoke name="search_index">' },
+              usageEvent(40, 0),
+              { type: "complete", stopReason: "complete" },
+            ],
+          };
+          return;
+        }
         yield {
           content: "Best-effort answer from partial results [idx-1]",
           isComplete: true,
@@ -957,6 +969,7 @@ describe("ResearchService", () => {
 
     expect(complete.answer.evidence?.map((chunk) => chunk.id)).toContain("idx-1");
     expect(complete.answer.citations).toEqual([expect.objectContaining({ id: "idx-1" })]);
+    expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 640, outputTokens: 3 });
   });
 
   it.each([

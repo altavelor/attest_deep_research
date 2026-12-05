@@ -170,7 +170,11 @@ describe("ThinkingResearchRunner", () => {
       },
     }).run();
 
-    expect(result).toMatchObject({ ok: false, reason: "provider-error" });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "provider-error",
+      deliveredResults: ["child results"],
+    });
     expect(accepted).not.toHaveBeenCalled();
   });
 
@@ -756,6 +760,35 @@ describe("ThinkingResearchRunner", () => {
       ],
     });
     expect(requests[2].continuation).toBe(continuation);
+  });
+
+  it("keeps an unusable reserved-round reply a forced success without promoting it", async () => {
+    const markup = '<|tool_calls|><|invoke name="search_index">';
+    const provider = new ScriptedProvider([
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "1", name: "search_index", arguments: {} }],
+        },
+      ],
+      [{ content: markup, isComplete: true }],
+    ]);
+    const classified: [number, string][] = [];
+
+    const result = await new ThinkingResearchRunner({
+      modelRound: new ChatCompletionsRoundAdapter(provider),
+      model: "m",
+      messages: [{ role: "user", content: "q" }],
+      tools: new ToolManager([tool("search_index").handler]),
+      policy: policy([]),
+      maxRounds: 2,
+      finalAnswerRound: true,
+      onRoundClassified: (round, classification) => void classified.push([round, classification]),
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, answerText: markup, finalRoundForced: true });
+    expect(classified).toEqual([[2, "intermediate"]]);
   });
 
   it("delivers the synthesis nudge once on a continuation after the result budget runs out", async () => {

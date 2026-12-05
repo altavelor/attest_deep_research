@@ -74,4 +74,21 @@ describe("forcedAnswerExcerpts", () => {
       FORCED_ANSWER_EVIDENCE_CHARS,
     );
   });
+
+  it("shrinks the opened-document share with the evidence budget and keeps the search-hit share", () => {
+    const longPage = "x".repeat(MAX_PAGE_EVIDENCE_CHARS);
+    const hits = Array.from({ length: 20 }, (_, index) =>
+      page(`hit-${index}`, "h".repeat(500), false),
+    );
+
+    const result = forcedAnswerExcerpts(
+      { evidence: [page("opened", longPage), ...hits], citations: [], provenance: [] },
+      12_000,
+    );
+
+    expect(result.map((excerpt) => excerptText(excerpt).length)).toEqual([
+      2_000,
+      ...hits.map(() => 500),
+    ]);
+  });
 });

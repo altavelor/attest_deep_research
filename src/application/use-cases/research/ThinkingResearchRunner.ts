@@ -19,6 +19,7 @@ import { buildRoundPromptDelta } from "./thinkingPromptLog";
 import { collectThinkingModelRound } from "./ThinkingModelRoundCollector";
 import { ThinkingToolRoundExecutor } from "./ThinkingToolRoundExecutor";
 import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
+import { unusableAnswerText } from "./forcedAnswerSynthesis";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -80,6 +81,7 @@ export interface ThinkingResearchSuccess {
   ok: true;
   answerText: string;
   finalRoundForced?: boolean;
+  finalAnswerSource?: "clean-synthesis";
   diagnostics: ToolCallDiagnostic[];
   satisfiedTools: string[];
   repairedTools: string[];
@@ -94,6 +96,7 @@ export interface ThinkingResearchSuccess {
   reasoningItemCount: number;
   reasoningSegments: ReasoningSegmentAttribution[];
   continuationRounds: number;
+  deliveredResults: string[];
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -119,6 +122,7 @@ export interface ThinkingResearchFailure {
   reasoningItemCount: number;
   reasoningSegments: ReasoningSegmentAttribution[];
   continuationRounds: number;
+  deliveredResults: string[];
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -197,6 +201,7 @@ export class ThinkingResearchRunner {
     let reasoningItemCount = 0;
     const reasoningSegments: ReasoningSegmentAttribution[] = [];
     let continuationRounds = 0;
+    const deliveredResults: string[] = [];
     const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 };
 
     const failure = (reason: ThinkingFallbackReason): ThinkingResearchFailure => ({
@@ -216,6 +221,7 @@ export class ThinkingResearchRunner {
       reasoningItemCount,
       reasoningSegments,
       continuationRounds,
+      deliveredResults,
       usage,
     });
 
@@ -249,6 +255,7 @@ export class ThinkingResearchRunner {
         const delivery = await this.options.roundHooks?.beforeModelRound();
         const roundMessages: ChatMessage[] = [];
         if (delivery) {
+          deliveredResults.push(delivery);
           const deliveryMessage: ChatMessage = { role: "user", content: delivery };
           serviceMessages.add(deliveryMessage);
           roundMessages.push(deliveryMessage);
@@ -321,7 +328,8 @@ export class ThinkingResearchRunner {
             continue;
           }
           if (missing.length === 0 && phase !== "repair") {
-            this.options.onRoundClassified?.(round, "final");
+            const unusable = finalRoundForced && unusableAnswerText(response.content);
+            this.options.onRoundClassified?.(round, unusable ? "intermediate" : "final");
             return success(response.content, finalRoundForced);
           }
           if (phase === "bootstrap" && missing.length === 1) {
