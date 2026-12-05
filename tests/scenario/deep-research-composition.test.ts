@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
-const edges = vi.hoisted(() => ({ model: null as unknown, rounds: null as unknown }));
+const edges = vi.hoisted(() => ({
+  model: null as unknown,
+  rounds: null as unknown,
+  clients: [] as [string, unknown][],
+}));
 
 vi.mock("@apps/obsidian/composition/modelClientFactory", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  createChatModelClient: () => edges.model,
-  createResponsesRoundProvider: () => edges.rounds,
+  createChatModelClient: (...args: unknown[]) => {
+    edges.clients.push(["chat", args[3]]);
+    return edges.model;
+  },
+  createResponsesRoundProvider: (...args: unknown[]) => {
+    edges.clients.push(["rounds", args[5]]);
+    return edges.rounds;
+  },
 }));
 
 vi.mock("@apps/obsidian/composition/indexingFactory", async (importOriginal) => {
@@ -188,6 +198,14 @@ describe("deep research through the composition factory", () => {
     const mainPath = await composedRun();
     expect(mainPath.report?.completedBranches).toHaveLength(3);
     expect(mainPath.sessions).toEqual([]);
+    const untimed = { generationTimeoutMs: null };
+    expect(edges.clients).toEqual(
+      expect.arrayContaining([
+        ["chat", untimed],
+        ["rounds", untimed],
+        ["chat", undefined],
+      ]),
+    );
 
     const parent = await parentTurn();
     expect(

@@ -746,10 +746,10 @@ describe("deep research child session scheduling", () => {
 
   it.each([
     ["a user stop rethrows", false],
-    ["a time-limit closure ends the run", true],
+    ["a user stop after an exhaustion closure ends the run", true],
   ])(
     "abandons a child that never settles after the abort, charges its allocation: %s",
-    async (_case, timeLimit) => {
+    async (_case, exhausted) => {
       const single = researchPlan([researchBranch(1)], "balanced", {
         approvedAt: "2026-01-01T00:00:00.000Z",
       });
@@ -759,7 +759,7 @@ describe("deep research child session scheduling", () => {
       const child: BranchRunner = {
         path: "sub-agent",
         run: () => {
-          if (timeLimit) owner.close("time");
+          if (exhausted) owner.close("exhausted", "searches");
           stop.abort(new DOMException("Stopped", "AbortError"));
           return new Promise(() => undefined);
         },
@@ -792,7 +792,7 @@ describe("deep research child session scheduling", () => {
       );
       await scheduler.drain();
 
-      expect(outcome instanceof DOMException).toBe(!timeLimit);
+      expect(outcome instanceof DOMException).toBe(!exhausted);
       const snapshot = owner.snapshot();
       expect(snapshot.openAllocations).toEqual([]);
       expect(snapshot.consumed.modelRounds).toBe(single.limits.modelRoundsPerAttempt);

@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Fehlende Zweige",
   stopReasonLine: "Abbruchgrund: {reason}",
   stopSettled: "Alle geplanten Zweige sind abgeschlossen.",
-  stopTime: "Das Zeitlimit der Ausführung wurde erreicht.",
   stopUser: "Vom Benutzer gestoppt.",
   stopBudget: "Das Recherchebudget ist erschöpft ({dimension}).",
   noBranchCompleted: "Kein Zweig wurde abgeschlossen. {reason}",

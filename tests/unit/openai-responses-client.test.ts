@@ -1,5 +1,12 @@
 import { OpenAiResponsesClient } from "@adapters/model-provider";
+import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
 import { chunkedStream } from "../support/streams";
+import { abortedPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 function streamResponse(events: unknown[]): Response {
   const encoder = new TextEncoder();
@@ -46,6 +53,22 @@ describe("OpenAiResponsesClient", () => {
         signal: controller.signal,
       }),
     ).rejects.toBe(reason);
+  });
+
+  it("aborts a round after the default timeout unless its generation is untimed", async () => {
+    for (const [generationTimeoutMs, aborted] of [
+      [undefined, true],
+      [null, false],
+    ] as const) {
+      const outcome = await abortedPastDeadline(DEFAULT_PROVIDER_TIMEOUT_MS, (fetch, signal) =>
+        new OpenAiResponsesClient({ baseUrl: "http://x/v1", fetch, generationTimeoutMs }).runRound({
+          model: "m",
+          messages: [{ role: "user", content: "Hi" }],
+          signal,
+        }),
+      );
+      expect(outcome, String(generationTimeoutMs)).toBe(aborted);
+    }
   });
 
   it("cancels the response body when the caller aborts mid-stream", async () => {

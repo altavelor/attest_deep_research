@@ -770,6 +770,10 @@ export function resultBoard(parentRunId = "parent-1") {
             : { state, resultRevision, run, error: { code, message: code } },
       );
     },
+    pendingAs(runId: string, status: SubAgentRunSummary["status"]): void {
+      const run = { status, origin: "direct" } as unknown as SubAgentRunSummary;
+      states.set(runId, { state: "pending", resultRevision: 1, run });
+    },
     signal(): void {
       for (const listener of [...listeners]) listener();
     },

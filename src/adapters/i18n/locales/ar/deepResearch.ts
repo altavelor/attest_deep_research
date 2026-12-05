@@ -27,9 +27,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "متوازن",
   "chat.deepResearch.depth.short.thorough": "معمّق",
   "chat.deepResearch.depth.description":
-    "حتى {branches} بندًا · عمليات البحث: {searches} · {minutes} دقيقة · دورات الفرضيات: {cycles} · مراجعات الخطة: {reviews}",
+    "حتى {branches} بندًا · عمليات البحث: {searches} · دورات الفرضيات: {cycles} · مراجعات الخطة: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "حتى {branches} بندًا · عمليات البحث: {searches} · {minutes} دقيقة · بلا فحص للفرضيات · مراجعات الخطة: {reviews}",
+    "حتى {branches} بندًا · عمليات البحث: {searches} · بلا فحص للفرضيات · مراجعات الخطة: {reviews}",
   "chat.deepResearch.depth.locked": "يحتفظ هذا البحث بعمقه. يمكنك تغييره باستخدام «إعادة إنشاء».",
   "chat.deepResearch.depth.unavailable":
     "مستوى «{name}» غير متاح: تجاوز البحث بالفعل ما يسمح به هذا المستوى.",
@@ -197,7 +197,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.turn.cancel": "إلغاء البحث",
   "chat.deepResearch.progress.phase.gathering": "جمع المصادر",
   "chat.deepResearch.progress.stageOf": "البحث · المرحلة {current} من {total}",
-  "chat.deepResearch.progress.time": "{minutes} من {max} دقيقة",
+  "chat.deepResearch.progress.time": "{minutes} دقيقة",
   "chat.deepResearch.progress.gathered": "جُمع {done} من {total} من بنود الخطة",
   "chat.deepResearch.progress.show": "إظهار",
   "chat.deepResearch.progress.hide": "إخفاء",
@@ -226,7 +226,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.task": "المهمة",
   "chat.deepResearch.progress.details": "فتح تفاصيل الوكيل",
   "chat.deepResearch.progress.budget":
-    "الجولات {rounds} من {maxRounds} · المحاولات {attempts} من {maxAttempts} · {minutes} من {maxMinutes} دقيقة",
+    "الجولات {rounds} من {maxRounds} · المحاولات {attempts} من {maxAttempts} · {minutes} دقيقة",
   "chat.deepResearch.paused": "متوقف مؤقتًا. تابع من آخر خطوة مكتملة أو ألغِ البحث.",
   "chat.deepResearch.stale": "الخطة المعتمدة قديمة. تابع على أي حال أو أعد التخطيط أو ألغِ.",
   "chat.deepResearch.report.heading.complete": "تقرير البحث",
@@ -240,7 +240,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.stat.branches": "بنود الخطة المجمّعة",
   "chat.deepResearch.report.stat.sources": "المصادر المقتبسة من المصادر التي عُثر عليها",
   "chat.deepResearch.report.stat.minutes": "{minutes} دقيقة",
-  "chat.deepResearch.report.stat.time": "وقت التنفيذ · الحد {max} دقيقة",
+  "chat.deepResearch.report.stat.time": "وقت التنفيذ",
   "chat.deepResearch.report.warning.summaryFailure": "لم تُكتب الخلاصة: {reason}",
   "chat.deepResearch.report.warning.noDocuments":
     "لم تُفتح أي صفحة: النتائج تستند إلى مقتطفات البحث فقط.",

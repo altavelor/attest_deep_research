@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "缺失的分支",
   stopReasonLine: "停止原因：{reason}",
   stopSettled: "所有计划的分支均已结束。",
-  stopTime: "已达到执行时间上限。",
   stopUser: "已被用户停止。",
   stopBudget: "研究预算已用尽（{dimension}）。",
   noBranchCompleted: "没有分支完成。{reason}",

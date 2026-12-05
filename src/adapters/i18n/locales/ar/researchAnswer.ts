@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "الفروع المفقودة",
   stopReasonLine: "سبب التوقف: {reason}",
   stopSettled: "اكتملت جميع الفروع المجدولة.",
-  stopTime: "تم بلوغ الحد الزمني للتنفيذ.",
   stopUser: "أوقفه المستخدم.",
   stopBudget: "استُنفدت ميزانية البحث ({dimension}).",
   noBranchCompleted: "لم يكتمل أي فرع. {reason}",

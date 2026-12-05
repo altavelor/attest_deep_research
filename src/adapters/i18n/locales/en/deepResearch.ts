@@ -25,9 +25,9 @@ export const deepResearch = {
   "chat.deepResearch.depth.short.balanced": "Bal.",
   "chat.deepResearch.depth.short.thorough": "Thor.",
   "chat.deepResearch.depth.description":
-    "Up to {branches} items · {searches} searches · {minutes} min · hypothesis cycles: {cycles} · plan reviews: {reviews}",
+    "Up to {branches} items · {searches} searches · hypothesis cycles: {cycles} · plan reviews: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Up to {branches} items · {searches} searches · {minutes} min · no hypothesis check · plan reviews: {reviews}",
+    "Up to {branches} items · {searches} searches · no hypothesis check · plan reviews: {reviews}",
   "chat.deepResearch.depth.locked": "This research keeps its depth. Change it with Regenerate.",
   "chat.deepResearch.depth.unavailable":
     "{name} is unavailable: the research has already spent more than it allows.",
@@ -199,7 +199,7 @@ export const deepResearch = {
   "chat.deepResearch.turn.cancel": "Cancel the research",
   "chat.deepResearch.progress.phase.gathering": "Gathering sources",
   "chat.deepResearch.progress.stageOf": "Research · stage {current} of {total}",
-  "chat.deepResearch.progress.time": "{minutes} of {max} min",
+  "chat.deepResearch.progress.time": "{minutes} min",
   "chat.deepResearch.progress.gathered": "Gathered {done} of {total} plan items",
   "chat.deepResearch.progress.show": "Show",
   "chat.deepResearch.progress.hide": "Hide",
@@ -231,7 +231,7 @@ export const deepResearch = {
   "chat.deepResearch.progress.task": "Task",
   "chat.deepResearch.progress.details": "Open agent details",
   "chat.deepResearch.progress.budget":
-    "Rounds {rounds} of {maxRounds} · attempts {attempts} of {maxAttempts} · {minutes} of {maxMinutes} min",
+    "Rounds {rounds} of {maxRounds} · attempts {attempts} of {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "Paused. Continue from the last completed step or cancel the research.",
   "chat.deepResearch.stale": "The approved plan is old. Continue anyway, replan or cancel.",
@@ -246,7 +246,7 @@ export const deepResearch = {
   "chat.deepResearch.report.stat.branches": "plan items gathered",
   "chat.deepResearch.report.stat.sources": "sources cited of found",
   "chat.deepResearch.report.stat.minutes": "{minutes} min",
-  "chat.deepResearch.report.stat.time": "run time · limit {max} min",
+  "chat.deepResearch.report.stat.time": "run time",
   "chat.deepResearch.report.warning.summaryFailure": "The summary was not written: {reason}",
   "chat.deepResearch.report.warning.noDocuments":
     "No page was opened: the findings rest on search snippets only.",

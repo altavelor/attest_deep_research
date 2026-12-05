@@ -28,9 +28,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Equil.",
   "chat.deepResearch.depth.short.thorough": "Exh.",
   "chat.deepResearch.depth.description":
-    "Hasta {branches} elementos · {searches} búsquedas · {minutes} min · ciclos de hipótesis: {cycles} · revisiones del plan: {reviews}",
+    "Hasta {branches} elementos · {searches} búsquedas · ciclos de hipótesis: {cycles} · revisiones del plan: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Hasta {branches} elementos · {searches} búsquedas · {minutes} min · sin verificación de hipótesis · revisiones del plan: {reviews}",
+    "Hasta {branches} elementos · {searches} búsquedas · sin verificación de hipótesis · revisiones del plan: {reviews}",
   "chat.deepResearch.depth.locked":
     "Esta investigación mantiene su profundidad. Cámbiala con «Regenerar».",
   "chat.deepResearch.depth.unavailable":
@@ -205,7 +205,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.turn.cancel": "Cancelar la investigación",
   "chat.deepResearch.progress.phase.gathering": "Recopilando fuentes",
   "chat.deepResearch.progress.stageOf": "Investigación · etapa {current} de {total}",
-  "chat.deepResearch.progress.time": "{minutes} de {max} min",
+  "chat.deepResearch.progress.time": "{minutes} min",
   "chat.deepResearch.progress.gathered": "Recopilados {done} de {total} puntos del plan",
   "chat.deepResearch.progress.show": "Mostrar",
   "chat.deepResearch.progress.hide": "Ocultar",
@@ -238,7 +238,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.task": "Tarea",
   "chat.deepResearch.progress.details": "Abrir detalles del agente",
   "chat.deepResearch.progress.budget":
-    "Rondas {rounds} de {maxRounds} · intentos {attempts} de {maxAttempts} · {minutes} de {maxMinutes} min",
+    "Rondas {rounds} de {maxRounds} · intentos {attempts} de {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "En pausa. Continúa desde el último paso completado o cancela la investigación.",
   "chat.deepResearch.stale":
@@ -254,7 +254,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.stat.branches": "puntos del plan reunidos",
   "chat.deepResearch.report.stat.sources": "fuentes citadas de las encontradas",
   "chat.deepResearch.report.stat.minutes": "{minutes} min",
-  "chat.deepResearch.report.stat.time": "tiempo de ejecución · límite {max} min",
+  "chat.deepResearch.report.stat.time": "tiempo de ejecución",
   "chat.deepResearch.report.warning.summaryFailure": "No se redactó el resumen: {reason}",
   "chat.deepResearch.report.warning.noDocuments":
     "No se abrió ninguna página: los hallazgos se basan solo en extractos de búsqueda.",

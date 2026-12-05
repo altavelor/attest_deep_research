@@ -2,7 +2,12 @@ import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import type { ImageSearchRegistry } from "@application/ports";
 import { formatResearchAnswerNote } from "@application/use-cases/research";
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
-import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  emptyBudgetState,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import {
@@ -42,7 +47,6 @@ interface Harness {
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
   searchMode?: ResearchRequest["searchMode"];
-  timer?: (delayMs: number, callback: () => void) => () => void;
 }
 
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
@@ -53,7 +57,6 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
       ...(harness.imageSearch
         ? { imageSearch: harness.imageSearch, searchProvider: new FakeSearchProvider() }
         : {}),
-      ...(harness.timer ? { researchTimer: harness.timer } : {}),
     }).answer({
       searchMode: harness.searchMode,
       ...request,
@@ -407,36 +410,39 @@ describe("deep research run", () => {
     );
   });
 
-  it("closes the budget at the time limit, aborts the running branch and reports without a model", async () => {
+  it("ends the turn as failed when every branch fails all its attempts", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
-    let fire: () => void = () => undefined;
-    let cancelled = false;
-    run.timer = (_delay, callback) => {
-      fire = callback;
-      return () => (cancelled = true);
-    };
-    run.rounds.hang.add("Collect details");
-    run.rounds.onHang = () => fire();
+    run.rounds.runRound = () => Promise.reject(new Error("Model down"));
     const events = await answer(run, {
       question: "Approve",
       researchState: port,
       research: decision,
     });
 
-    const synthesizing = port.commits.findIndex((state) => state.phase === "synthesizing");
-    expect(port.commits[synthesizing - 1]).toMatchObject({
-      executions: [{ state: "completed" }, { state: "pending" }, { state: "pending" }],
-      budget: { openAllocations: [], closed: { reason: "time", dimension: null } },
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("failed");
+    expect(completeAnswer(events)?.answer).toBe(`Research failed: ${final.terminalReason}`);
+  });
+
+  it("continues a research stored as closed for time far past the old limit and writes its report with the model", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    const pending = port.commits.at(-1)!;
+    const activeMs = 10 * pending.plan!.limits.activeExecutionMs;
+    const closed = { reason: "time" as const, dimension: null };
+    port.commits.push({ ...pending, budget: { ...emptyBudgetState(), activeMs, closed } });
+    let reported = false;
+    run.model.onReport = () => (reported = true);
+    await answer(run, { question: "Approve", researchState: port, research: decision });
+
+    const final = port.commits.at(-1)!;
+    expect(reported).toBe(true);
+    expect(final.budget!.closed).toBeNull();
+    expect(final.report).toMatchObject({
+      quality: "complete",
+      missingBranches: [],
+      stopReason: ENGLISH_RESEARCH_LABELS.stopSettled,
     });
-    expect(cancelled).toBe(true);
-    expect(port.commits.at(-1)!.report).toMatchObject({
-      quality: "partial",
-      missingBranches: [{ branchId: "branch-2" }, { branchId: "branch-3" }],
-    });
-    expect(completeAnswer(events)?.answer).toContain(
-      "The active execution time limit was reached.",
-    );
-    expect(run.model.requests).toHaveLength(2);
   });
 });

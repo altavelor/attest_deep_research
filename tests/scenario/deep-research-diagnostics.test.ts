@@ -18,14 +18,7 @@ describe("deep research turn diagnostics", () => {
     const model = new PlanAndReportModel();
     const rounds = new BranchModelRounds();
     const registry = new ResearchRegistry();
-    let fire: () => void = () => undefined;
-    const service = deepResearchService(model, {
-      modelRound: rounds,
-      researchTimer: (_delay, callback) => {
-        fire = callback;
-        return () => undefined;
-      },
-    });
+    const service = deepResearchService(model, { modelRound: rounds });
     const port = new MemoryResearchState();
     const turn = (question: string, extra: object) =>
       collectAsync(
@@ -57,8 +50,6 @@ describe("deep research turn diagnostics", () => {
     });
 
     const pending = port.commits.at(-1)!;
-    rounds.hang.add("Collect details");
-    rounds.onHang = () => fire();
     const approved = await turn("Approve", {
       includeContextDiagnostics: true,
       research: {
@@ -75,10 +66,15 @@ describe("deep research turn diagnostics", () => {
     expect(run).toMatchObject({
       turnKind: "decision",
       phaseBefore: "awaiting-approval",
-      budget: { closedReason: "time", closedDimension: null, openAllocations: 0 },
+      budget: {
+        activeLimitMs: null,
+        closedReason: null,
+        closedDimension: null,
+        openAllocations: 0,
+      },
     });
     const gathered = run.works.filter((work) => work.kind === "gather");
-    expect(gathered.map((work) => work.state)).toEqual(["completed", "pending", "pending"]);
+    expect(gathered.map((work) => work.state)).toEqual(["completed", "completed", "completed"]);
     expect(gathered[0]).toMatchObject({ runner: "main", runs: [{ attempt: 1, path: "main" }] });
     expect(gathered[0]!.findingChars).toBeGreaterThan(0);
     expect(gathered[0]!.runs[0]!.rounds).not.toBeNull();

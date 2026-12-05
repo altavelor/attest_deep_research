@@ -3,7 +3,6 @@ import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import {
   branchProgressRows,
-  budgetLimits,
   currentStageNumber,
   formatClock,
   researchStages,
@@ -55,7 +54,6 @@ export function renderStageProgress(
       cls: "attest-research-progress__summary",
       text: t("chat.deepResearch.progress.time", {
         minutes: Math.floor(budget.activeMs / 60_000),
-        max: Math.floor(budgetLimits(plan).activeExecutionMs / 60_000),
       }),
     });
   }

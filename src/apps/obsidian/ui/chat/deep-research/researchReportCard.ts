@@ -128,7 +128,7 @@ function renderStats(reportEl: HTMLElement, facts: ReportFacts, t: Translate): v
   if (time) {
     stat(
       t("chat.deepResearch.report.stat.minutes", { minutes: time.minutes }),
-      t("chat.deepResearch.report.stat.time", { max: time.limitMinutes }),
+      t("chat.deepResearch.report.stat.time"),
       "is-neutral",
     );
   }

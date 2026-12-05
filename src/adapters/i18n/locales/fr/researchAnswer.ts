@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Branches manquantes",
   stopReasonLine: "Raison de l'arrêt : {reason}",
   stopSettled: "Toutes les branches prévues sont terminées.",
-  stopTime: "La limite de temps d'exécution a été atteinte.",
   stopUser: "Arrêtée par l'utilisateur.",
   stopBudget: "Le budget de la recherche est épuisé ({dimension}).",
   noBranchCompleted: "Aucune branche n'a abouti. {reason}",

@@ -20,6 +20,7 @@ export interface OpenAiResponsesClientOptions {
   apiKey?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  generationTimeoutMs?: number | null;
   logger?: PluginRequestLogger;
   reasoningEfforts?: readonly string[];
   reasoningSummary?: boolean;
@@ -49,13 +50,19 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
   private readonly continuations = new WeakMap<ResponsesContinuation, ContinuationPayload>();
   private readonly reasoningEfforts: Set<string>;
   private readonly reasoningSummary: boolean;
+  private readonly generationTimeoutMs?: number | null;
 
   constructor(options: OpenAiResponsesClientOptions) {
     this.http = new ProviderHttpClient({
-      ...options,
+      baseUrl: options.baseUrl,
+      apiKey: options.apiKey,
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+      logger: options.logger,
       unavailableCode: "MODEL_PROVIDER_UNAVAILABLE",
       unavailableMessage: "The Responses provider is unavailable.",
     });
+    this.generationTimeoutMs = options.generationTimeoutMs;
     this.reasoningEfforts = new Set(options.reasoningEfforts ?? []);
     this.reasoningSummary = options.reasoningSummary === true;
   }
@@ -118,7 +125,7 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
         body: JSON.stringify(body),
         signal: request.signal,
       },
-      { redactBody: true },
+      { redactBody: true, timeoutMs: this.generationTimeoutMs },
     );
     if (!response.body) throw protocolError("responses-empty-stream");
 

@@ -108,40 +108,31 @@ describe("research budget owner", () => {
     expect(budget.snapshot().closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
   });
 
-  it("charges granted evidence up to the ceiling through closures other than time", () => {
-    const cases = [
-      { reason: "exhausted", dimension: "branchAttempts", granted: true, charged: 2 },
-      { reason: "time", dimension: null, granted: false, charged: 0 },
-    ] as const;
-    for (const { reason, dimension, granted, charged } of cases) {
-      const budget = new ResearchBudgetOwner({ ...limits, evidenceItemsTotal: 2 }, () => 0);
-      budget.open(null);
-      const first = budget.allocate("w-1", "branch-1");
-      if (!first.ok) throw new Error(first.dimension);
-      budget.close(reason, dimension);
+  it("charges granted evidence up to the ceiling after the budget closed", () => {
+    const budget = new ResearchBudgetOwner({ ...limits, evidenceItemsTotal: 2 }, () => 0);
+    budget.open(null);
+    const first = budget.allocate("w-1", "branch-1");
+    if (!first.ok) throw new Error(first.dimension);
+    budget.close("exhausted", "branchAttempts");
 
-      expect(budget.chargeEvidence(3), reason).toBe(granted);
-      expect(budget.snapshot().consumed.evidenceItems, reason).toBe(charged);
-      expect(budget.snapshot().closed, reason).toEqual({ reason, dimension });
-      if (granted) {
-        budget.settle(first.allocation, { modelRounds: 1, searches: 0, evidenceItems: 1 });
-        expect(budget.snapshot().consumed.evidenceItems).toBe(charged);
-      }
-    }
+    expect(budget.chargeEvidence(3)).toBe(true);
+    expect(budget.snapshot().consumed.evidenceItems).toBe(2);
+    expect(budget.snapshot().closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
+    budget.settle(first.allocation, { modelRounds: 1, searches: 0, evidenceItems: 1 });
+    expect(budget.snapshot().consumed.evidenceItems).toBe(2);
   });
 
-  it("spends the last gathering round on an assessment after exhaustion but never after time", () => {
-    const exhausted = owner(23);
+  it("spends the last gathering round on an assessment after exhaustion, however long it ran", () => {
+    let now = 0;
+    const exhausted = new ResearchBudgetOwner(limits, () => now);
+    const base = emptyBudgetState();
+    exhausted.open({ ...base, consumed: { ...base.consumed, modelRounds: 23 } });
     exhausted.close("exhausted", "branchAttempts");
+    now = 10 * limits.activeExecutionMs;
     expect(exhausted.spendDiscovery(1)).toBe(false);
     expect(exhausted.spendAssessment()).toBe(true);
     expect(exhausted.spendAssessment()).toBe(false);
     expect(exhausted.snapshot().consumed.modelRounds).toBe(24);
-
-    const expired = owner(23);
-    expired.close("time");
-    expect(expired.spendAssessment()).toBe(false);
-    expect(expired.snapshot().consumed.modelRounds).toBe(23);
   });
 
   it("consumes in full an allocation a dead turn left open", () => {
@@ -161,19 +152,27 @@ describe("research budget owner", () => {
     });
   });
 
+  it("reopens a stored time closure far past the old limit and keeps other closures", () => {
+    const cases = [
+      { closed: { reason: "time", dimension: null }, open: true },
+      { closed: { reason: "exhausted", dimension: "searches" }, open: false },
+      { closed: { reason: "user", dimension: null }, open: false },
+    ] as const;
+    for (const { closed, open } of cases) {
+      const stored = { ...emptyBudgetState(), activeMs: 10 * limits.activeExecutionMs, closed };
+      const budget = new ResearchBudgetOwner(limits, () => 0);
+      budget.open(stored);
+      expect(budget.snapshot().closed, closed.reason).toEqual(open ? null : closed);
+      expect(budget.allocate("w-1", "branch-1").ok, closed.reason).toBe(open);
+      expect(budget.spendFinalization(1), closed.reason).toBe(true);
+      expect(presetFitsBudget(stored, "conservative"), closed.reason).toBe(open);
+    }
+  });
+
   it("shares the searches over the enabled branches of the plan", () => {
     const budget = new ResearchBudgetOwner(limits, () => 0, 2);
     budget.open(null);
     expect(budget.allocate("w-1", "branch-1")).toMatchObject({ allocation: { searches: 30 } });
-  });
-
-  it("closes the budget for time when an attempt is asked for past the time limit", () => {
-    let now = 0;
-    const budget = new ResearchBudgetOwner(limits, () => now);
-    budget.open(null);
-    now = limits.activeExecutionMs;
-    expect(budget.allocate("w-1", "branch-1")).toEqual({ ok: false, dimension: "closed" });
-    expect(budget.snapshot().closed).toEqual({ reason: "time", dimension: null });
   });
 });
 
@@ -305,7 +304,7 @@ describe("whether a preset fits the spent budget", () => {
       presetFitsBudget(
         {
           ...emptyBudgetState(),
-          closed: { reason: "time", dimension: "activeMs" },
+          closed: { reason: "exhausted", dimension: "searches" },
         },
         "thorough",
       ),
@@ -359,14 +358,5 @@ describe("whether a preset fits the spent budget", () => {
     expect(fits(limits.modelRoundsTotal - 12, limits.searchesTotal - 9)).toBe(true);
     expect(fits(limits.modelRoundsTotal - 11, limits.searchesTotal - 9)).toBe(false);
     expect(fits(limits.modelRoundsTotal - 12, limits.searchesTotal - 8)).toBe(false);
-  });
-
-  it("accepts the exact active time ceiling and refuses one millisecond more", () => {
-    const { activeExecutionMs } = presetLimits("conservative");
-    const base = emptyBudgetState();
-    expect(presetFitsBudget({ ...base, activeMs: activeExecutionMs }, "conservative")).toBe(true);
-    expect(presetFitsBudget({ ...base, activeMs: activeExecutionMs + 1 }, "conservative")).toBe(
-      false,
-    );
   });
 });
