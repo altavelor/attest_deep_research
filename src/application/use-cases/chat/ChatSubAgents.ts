@@ -12,8 +12,9 @@ import type {
 import type { MapSourcesRunContext } from "@application/ports/mapSources";
 import type { ResearchSubAgentContext } from "@application/ports/subAgent";
 import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
-import type { BranchAllocation, ResearchBranch } from "@core/research/deepResearch";
+import type { BranchAllocation, ResearchBranch, ResearchPreset } from "@core/research/deepResearch";
 import { chatSourcePolicy, mapSourcesGrant } from "./chatGrants";
+import { ChildRoundPool } from "./childRoundPool";
 import { researchGrant } from "./researchGrant";
 import {
   MapSourcesWorkerAdapter,
@@ -31,6 +32,7 @@ import {
   type ParentRunBinding,
   type ResearchMode,
   type SubAgentSourcePolicy,
+  thinkingWorkLimits,
 } from "@core/research";
 import { ChatSubAgentBridge } from "./ChatSubAgentBridge";
 import { ChatSubAgentEvidenceBridge } from "./ChatSubAgentEvidenceBridge";
@@ -74,6 +76,7 @@ export class ChatSubAgents {
   private readonly coordinators = new Map<string, SubAgentParentCoordinator>();
   private readonly router = new ResearchScopeRouter();
   private readonly requests = new Map<string, ChatRunRequest>();
+  private readonly pools = new Map<string, ChildRoundPool>();
   private binding: ParentRunBinding | null = null;
   private generation = 0;
   private epoch = 0;
@@ -130,12 +133,14 @@ export class ChatSubAgents {
   /**
    * Binds a Thinking or Deep Research parent run of a durable chat: a new binding generation
    * and delivery epoch. A Thinking run gets its grant from the run request; a Deep Research
-   * run gets no general grant, only per-branch grants through its research context.
+   * run gets no general grant, only per-branch grants through its research context. A Thinking
+   * run also owns the sub-agent round pool of its work level.
    */
   beginParentRun(
     runId: string,
     request: ChatRunRequest,
     mode: ResearchMode,
+    level: ResearchPreset,
   ): ChatSubAgentParentRun | null {
     const chatId = this.options.state.chatId;
     const { recoveredFromPrevious } = this.options.state;
@@ -152,7 +157,13 @@ export class ChatSubAgents {
     const grantId = `grant-${runId}`;
     this.binding = binding;
     this.ownedRuns.add(runId);
-    if (!research) this.grants.set(grantId, this.grant(binding, request));
+    const pool = research
+      ? undefined
+      : new ChildRoundPool(thinkingWorkLimits(level).childRounds, CHILD_MAX_ROUNDS);
+    if (pool) {
+      this.grants.set(grantId, this.grant(binding, request));
+      this.pools.set(runId, pool);
+    }
     this.requests.set(runId, request);
     const host = this.host;
     const delegator = this.host.delegatorFor(binding, { deliveryEpoch: this.epoch, grantId });
@@ -188,6 +199,7 @@ export class ChatSubAgents {
         },
         ...(host.promptSessions ? { listSessions: () => host.promptSessions!() } : {}),
         traceSessions: () => host.inspection().traces(runId),
+        ...(pool ? { childRounds: pool } : {}),
       },
     };
   }
@@ -230,6 +242,7 @@ export class ChatSubAgents {
 
   private revokeGrants(runId: string): void {
     this.requests.delete(runId);
+    this.pools.delete(runId);
     for (const grantId of [...this.grants.keys()]) {
       if (
         grantId === `grant-${runId}` ||
@@ -274,6 +287,7 @@ export class ChatSubAgents {
     this.coordinators.clear();
     this.grants.clear();
     this.requests.clear();
+    this.pools.clear();
     this.ownedRuns.clear();
     this.closingRuns.clear();
     this.binding = null;
@@ -289,7 +303,10 @@ export class ChatSubAgents {
     if (!execution) return Promise.reject(new Error("No parent run can execute sub-agent work."));
     const redact = this.options.services?.redact ?? ((text: string) => text);
     const { priorContext } = request;
-    return execution.run({
+    const parentRunId = this.binding?.parentRunId;
+    const pool =
+      request.origin === "direct" && parentRunId ? this.pools.get(parentRunId) : undefined;
+    const running = execution.run({
       ...request,
       priorContext: {
         ...priorContext,
@@ -300,6 +317,11 @@ export class ChatSubAgents {
             })
           : [],
       },
+    });
+    if (!pool) return running;
+    return running.then((result) => {
+      pool.releaseUnused(result.telemetry);
+      return result;
     });
   }
 

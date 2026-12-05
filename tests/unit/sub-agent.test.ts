@@ -23,6 +23,7 @@ import { SUB_AGENT_PHASE, SUB_AGENT_TOOL_END, SUB_AGENT_TOOL_START } from "@appl
 import { RESULT_BUDGET_STUB } from "@application/use-cases/research/ThinkingToolRoundExecutor";
 import { fakeParentRun, recordingDelegator, sourcePolicy } from "../support/subAgentSessions";
 import { subAgentToolContext } from "@application/use-cases/research/sub-agent/subAgentToolContext";
+import { ChildRoundPool } from "@application/use-cases/chat/childRoundPool";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -128,6 +129,43 @@ describe("SubAgentTool", () => {
     const result = await tool.execute({ task: "q", maxSearches: 8 }, toolContext());
 
     expect(result).toMatchObject({ ok: false, error: { code: "not-authorized" } });
+  });
+
+  it("refuses a run the round pool cannot cover before submitting and lets a replayed call through", async () => {
+    const { delegator, calls } = recordingDelegator();
+    const parent = { ...fakeParentRun().parent, childRounds: new ChildRoundPool(12, 12) };
+    const tool = new SubAgentTool({ delegator, parent });
+    const call = (callId: string) =>
+      tool.execute({ task: "q", maxSearches: 8 }, toolContext({ round: 1, callId }));
+
+    const results = [await call("a"), await call("a"), await call("b")];
+
+    expect(results.map((result) => result.ok)).toEqual([true, true, false]);
+    expect(results[2]).toEqual({
+      ok: false,
+      error: {
+        code: "sub-agent-rounds-spent",
+        message: "No sub-agent work is left in this turn. Continue with your own tools.",
+        retryable: false,
+      },
+    });
+    expect(calls.map((entry) => entry.method)).toEqual(["create", "run", "create", "run"]);
+  });
+
+  it("returns the claim of a submission that throws", async () => {
+    const { delegator } = recordingDelegator();
+    const create = delegator.create.bind(delegator);
+    delegator.create = async () => {
+      delegator.create = create;
+      throw new Error("Disk full");
+    };
+    const parent = { ...fakeParentRun().parent, childRounds: new ChildRoundPool(12, 12) };
+    const tool = new SubAgentTool({ delegator, parent });
+
+    const failed = await tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId: "a" }));
+    const next = await tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId: "b" }));
+
+    expect([failed.ok, next.ok]).toEqual([false, true]);
   });
 
   it("rejects an empty task", () => {

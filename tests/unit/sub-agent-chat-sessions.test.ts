@@ -11,11 +11,18 @@ import {
   type SubAgentSessionRecord,
   type SubAgentTransition,
 } from "@core/research";
+import type { SubAgentExecutionRequest } from "@application/ports/subAgent";
+import type { ChatSessionState } from "@application/use-cases/chat";
+import { ChatSubAgents } from "@application/use-cases/chat/ChatSubAgents";
+import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import { settle } from "../support/async";
+import { fakeChildHosts } from "../support/chatSessions";
 import { subAgentSection } from "../support/chatDocuments";
 import {
   AT,
   delegationGrant,
+  executionResult,
+  FakeSubAgentExecution,
   launchChild,
   managerHarness,
   managerParts,
@@ -229,6 +236,71 @@ describe("chat-scoped sub-agent sessions", () => {
     expect(live?.canStop).toBe(true);
     expect(await inspection.stopFromUser(session.subAgentSessionId, receipt.runId)).toBe("stale");
     expect(await inspection.stopFromUser(session.subAgentSessionId, retry.runId)).toBe("stopped");
+  });
+});
+
+describe("sub-agent round pool of a Thinking turn", () => {
+  it("returns the unused rounds a finished direct child reports and nothing for unreadable counts", async () => {
+    const children = fakeChildHosts();
+    const subAgents = new ChatSubAgents({
+      state: {
+        chatId: "chat-1",
+        recoveredFromPrevious: false,
+        chatSettings: { chatModelProfileId: "m", searchMode: "webOnly", researchMode: "thinking" },
+        sourceRegistry: createConversationSourceRegistry(),
+      } as ChatSessionState,
+      createManager: children.factory,
+      services: { repository: { load: async () => null }, redact: (text) => text },
+      writer: { markDirty: () => "accepted", flushThrough: async () => undefined },
+      now: () => new Date(AT),
+      createId: () => "id",
+      logError: () => undefined,
+      saveRegistry: async () => undefined,
+      onTimelineChanged: () => undefined,
+    });
+    const request = {
+      question: "Q",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    };
+    const { parent } = subAgents.beginParentRun("run-1", request, "thinking", "balanced")!;
+    const execution = new FakeSubAgentExecution();
+    parent.bindExecution(execution);
+    const pool = parent.childRounds!;
+    const claims: boolean[] = [];
+    const claim = (...keys: string[]) => keys.forEach((key) => claims.push(pool.claim(key)));
+    const finish = async (telemetry: unknown, origin: "direct" | "map_sources" = "direct") => {
+      const index = execution.requests.length;
+      const run = children.hosts[0]!.context.execution.run({
+        origin,
+        priorContext: { priorEvidence: [] },
+      } as unknown as SubAgentExecutionRequest);
+      if (telemetry === "throws") execution.fail(index);
+      else execution.finish(index, { ...executionResult(), telemetry: telemetry as null });
+      await run.catch(() => undefined);
+    };
+
+    claim("a", "b", "c", "d");
+    await finish({ rounds: 5 });
+    claim("d");
+    await finish({ rounds: 5 });
+    claim("d", "d");
+    for (const telemetry of [{ rounds: 13 }, { rounds: -1 }, { rounds: "0" }, {}, null, "throws"]) {
+      await finish(telemetry);
+    }
+    await finish({ rounds: 0 }, "map_sources");
+    claim("e");
+    pool.refund("d");
+    claim("e");
+
+    expect(claims).toEqual([true, true, true, false, false, true, true, false, true]);
+    expect(
+      subAgents.beginParentRun("run-2", request, "deep-research", "balanced")?.parent.childRounds,
+    ).toBeUndefined();
   });
 });
 

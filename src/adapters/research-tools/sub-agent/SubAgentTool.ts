@@ -88,7 +88,8 @@ function parseSubAgentInput(input: Record<string, unknown>): ToolParseResult<Sub
  * Sends one command to a child session through the parent run's delegator and returns
  * its accepted receipt at once; the result is delivered separately. The create and
  * submission identities derive from the parent run, model round and call, so a replayed
- * call reuses the session and run it already started instead of starting another.
+ * call reuses the session and run it already started instead of starting another. A run that
+ * the parent's sub-agent round pool cannot cover is refused before anything is submitted.
  */
 export const SubAgentTool = defineTool<SubAgentToolDeps, SubAgentInput, SubAgentOutput>({
   name: SUB_AGENT_TOOL,
@@ -130,14 +131,23 @@ export const SubAgentTool = defineTool<SubAgentToolDeps, SubAgentInput, SubAgent
   parse: parseSubAgentInput,
   execute: async (deps, input, context) => {
     const identity = subAgentCallIdentity(deps.parent.parentRunId, context.round, context.callId);
+    const submissionId = `submit-${identity}`;
+    const rounds = deps.parent.childRounds;
+    if (rounds && !rounds.claim(submissionId)) {
+      return toolFailure(
+        "sub-agent-rounds-spent",
+        "No sub-agent work is left in this turn. Continue with your own tools.",
+      );
+    }
     try {
-      const receipt = await submit(deps.delegator, input, identity);
+      const receipt = await submit(deps.delegator, input, identity, submissionId);
       return {
         ok: true,
         value: { state: "accepted", receipt },
         diagnostic: { runId: receipt.runId, sessionId: receipt.sessionId, accepted: true },
       };
     } catch (error) {
+      rounds?.refund(submissionId);
       return subAgentToolFailure(error);
     }
   },
@@ -147,8 +157,8 @@ async function submit(
   delegator: SubAgentDelegator,
   input: SubAgentInput,
   identity: string,
+  submissionId: string,
 ): Promise<SubAgentRunReceipt> {
-  const submissionId = `submit-${identity}`;
   if (input.sessionId === undefined) {
     const session = await delegator.create({
       createRequestId: `create-${identity}`,
