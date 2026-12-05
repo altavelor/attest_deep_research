@@ -57,11 +57,7 @@ async function* readChatCompletionsRound(
     temperature: request.temperature,
     max_tokens: request.maxTokens ?? dialect.defaultMaxTokens,
     stream: true,
-    ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
-    ...(request.toolChoice ? { tool_choice: mapOpenAiToolChoice(request, dialect) } : {}),
-    ...(request.parallelToolCalls !== undefined
-      ? { parallel_tool_calls: request.parallelToolCalls }
-      : {}),
+    ...toolFields(request, dialect),
   } satisfies Record<string, unknown>;
   const optionalFields = rejectedFields.accepted(request.model, {
     ...(dialect.sendsReasoningFields ? reasoningBody(request) : {}),
@@ -261,6 +257,25 @@ function reasoningBody(request: ChatRequest): Record<string, unknown> {
         : {}),
     },
     chat_template_kwargs: { enable_thinking: request.reasoningEnabled },
+  };
+}
+
+/**
+ * Builds the tool definitions with their choice and parallelism fields, sending none of them
+ * without a tool, because hosts reject `tool_choice` when `tools` is absent.
+ */
+function toolFields(
+  request: ChatRequest,
+  dialect: ChatCompletionsDialect,
+): Record<string, unknown> {
+  const toolChoice = request.toolChoice ? mapOpenAiToolChoice(request, dialect) : undefined;
+  if (!request.tools?.length) return {};
+  return {
+    tools: request.tools,
+    ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
+    ...(request.parallelToolCalls !== undefined
+      ? { parallel_tool_calls: request.parallelToolCalls }
+      : {}),
   };
 }
 

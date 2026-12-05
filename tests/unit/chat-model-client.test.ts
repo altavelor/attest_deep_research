@@ -765,6 +765,23 @@ describe("ChatModelClient", () => {
     expect(body.parallel_tool_calls).toBe(true);
   });
 
+  it("sends neither tool choice nor parallel calls without a tool", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse(["data: [DONE]\n\n"]));
+    const client = new ChatModelClient({ baseUrl: "http://localhost:1234/v1", fetch: fetchMock });
+    for await (const _ of client.streamChat({
+      model: "m",
+      messages: [{ role: "user", content: "answer" }],
+      tools: [],
+      toolChoice: { type: "none" },
+      parallelToolCalls: false,
+    })) {
+    }
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("tools");
+    expect(body).not.toHaveProperty("tool_choice");
+    expect(body).not.toHaveProperty("parallel_tool_calls");
+  });
+
   it.each([
     ["https://api.anthropic.com/v1", undefined, 4096],
     ["https://EU.API.Anthropic.com/v1", 512, 512],
