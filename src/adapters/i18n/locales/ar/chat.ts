@@ -66,6 +66,9 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "تفكير",
   "chat.composer.researchMode.thinkingBlocked":
     "لا يدعم النموذج المحدد وضع الوكيل. شغّل اختبار القدرات في الإعدادات أو اختر نموذجًا يدعم وضع الوكيل.",
+  "chat.thinking.level.label": "مستوى العمل",
+  "chat.thinking.level.chip": "العمل: {value}",
+  "chat.thinking.level.description": "حتى {rounds} جولة من العمل بالأدوات",
   "chat.composer.model.aria": "النموذج",
   "chat.composer.model.placeholder": "النموذج",
   "chat.composer.attachment.activeFile": "الملف النشط (مضمّن تلقائيًا): {path}",

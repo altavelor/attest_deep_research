@@ -68,6 +68,9 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "Denken",
   "chat.composer.researchMode.thinkingBlocked":
     "Das ausgewählte Modell unterstützt den Agent-Modus nicht. Den Fähigkeitstest in den Einstellungen ausführen oder ein agentfähiges Modell wählen.",
+  "chat.thinking.level.label": "Arbeitsumfang",
+  "chat.thinking.level.chip": "Umfang: {value}",
+  "chat.thinking.level.description": "Bis zu {rounds} Runden Werkzeugarbeit",
   "chat.composer.model.aria": "Modell",
   "chat.composer.model.placeholder": "Modell",
   "chat.composer.attachment.activeFile": "Aktive Datei (automatisch einbezogen): {path}",

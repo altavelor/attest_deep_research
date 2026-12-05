@@ -74,6 +74,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     onUpdateSearchMode: () => {},
     onUpdateResearchMode: () => {},
     onUpdateResearchDepth: () => {},
+    onUpdateThinkingLevel: () => {},
     getActiveSubAgentCount: () => 0,
     hasSubAgentRuns: () => false,
     onOpenSubAgents: () => {},
@@ -427,6 +428,37 @@ describe("research depth in the composer", () => {
     menuItem("Thorough").click();
     composer.redisplay();
     expect(depth()?.getAttribute("aria-label")).toBe("Depth: thorough");
+  });
+
+  it("shows the Thinking work level only in Thinking and restores a chosen level after redisplay", () => {
+    const level = () =>
+      container.querySelector<HTMLButtonElement>(".attest-chat__dropdown--thinking-level");
+    let researchMode: ResearchMode = "instant";
+    let settings: SavedChatSettings = { chatModelProfileId: "model-a", searchMode: "indexOnly" };
+    const composer = createComposer({
+      getSettings: () => settings,
+      getResearchMode: () => researchMode,
+      onUpdateResearchMode: (value) => {
+        researchMode = value;
+      },
+      onUpdateThinkingLevel: (_sessionId, value) => {
+        settings = { ...settings, thinkingLevel: value };
+      },
+    });
+    expect(level()).toBeNull();
+    mode().click();
+    menuItem("Thinking").click();
+    expect([level()?.getAttribute("aria-label"), depth()]).toEqual(["Work: balanced", null]);
+    level()?.click();
+    expect(menuItem("Thorough").textContent).toContain("Up to 50 rounds of tool work");
+    menuItem("Economy").click();
+    mode().click();
+    menuItem("Deep Research").click();
+    expect([level(), depth()?.getAttribute("aria-label")]).toEqual([null, "Depth: balanced"]);
+    researchMode = "thinking";
+    composer.redisplay();
+    expect(level()?.getAttribute("aria-label")).toBe("Work: economy");
+    expect(settings.researchDepth).toBeUndefined();
   });
 
   it("locks to the research binding before planning and the plan depth after planning", () => {

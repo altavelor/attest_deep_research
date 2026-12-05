@@ -65,6 +65,9 @@ export const chat = {
   "chat.composer.researchMode.thinking": "Thinking",
   "chat.composer.researchMode.thinkingBlocked":
     "The selected model does not support Agent mode. Run the capability test in settings or pick an Agent-capable model.",
+  "chat.thinking.level.label": "Work level",
+  "chat.thinking.level.chip": "Work: {value}",
+  "chat.thinking.level.description": "Up to {rounds} rounds of tool work",
   "chat.composer.model.aria": "Model",
   "chat.composer.model.placeholder": "Model",
   "chat.composer.attachment.activeFile": "Active file (included automatically): {path}",

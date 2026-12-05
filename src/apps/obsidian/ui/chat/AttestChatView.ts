@@ -256,6 +256,7 @@ export class AttestChatView extends ItemView {
       getResearch: () => this.session.deepResearch,
       onUpdateResearchDepth: (sessionId, preset) =>
         void this.updateResearchDepth(sessionId, preset),
+      onUpdateThinkingLevel: (sessionId, level) => void this.updateThinkingLevel(sessionId, level),
       getAttachedContextPaths: () => this.attachedContextPaths,
       getActiveFilePath: () => this.app.workspace.getActiveFile()?.path,
       shouldIncludeActiveFileContext: () => this.services.shouldIncludeActiveFileContext(),
@@ -1241,6 +1242,17 @@ export class AttestChatView extends ItemView {
     const session = this.sessions.getSession(sessionId);
     if (!session) return;
     this.sessions.update(sessionId, { chatSettings: { ...session.chatSettings, researchDepth } });
+    await this.saveCurrentChat(sessionId);
+  }
+
+  private async updateThinkingLevel(
+    sessionId: string,
+    thinkingLevel: ResearchPreset,
+  ): Promise<void> {
+    if (!this.isSessionDisplayed(sessionId)) return;
+    const session = this.sessions.getSession(sessionId);
+    if (!session) return;
+    this.sessions.update(sessionId, { chatSettings: { ...session.chatSettings, thinkingLevel } });
     await this.saveCurrentChat(sessionId);
   }
 
