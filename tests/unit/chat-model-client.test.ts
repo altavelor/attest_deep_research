@@ -839,7 +839,7 @@ describe("ChatModelClient", () => {
         .streamChat({
           model: "m",
           messages: [],
-          tools: [tool],
+          tools: [],
           toolChoice: { type: "specific", name: "missing" },
         })
         [Symbol.asyncIterator]()
