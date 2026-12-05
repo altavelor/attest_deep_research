@@ -715,6 +715,8 @@ describe("ThinkingResearchStrategy media tool availability", () => {
       ["indexOnly", "Покажи фото здания.", true],
       ["indexOnly", "Show me photographs of the building.", true],
       ["indexOnly", "Explain the big picture of the project.", false],
+      ["indexOnly", "Give me a picture of the risks described in my notes.", false],
+      ["indexOnly", "Show me pictures of the building.", true],
       ["indexAndWeb", "Describe the history of this building.", true],
       ["webOnly", "Describe the history of this building.", true],
     ] as const;

@@ -16,7 +16,7 @@ describe("report image requests", () => {
           fence(JSON.stringify({ query: "a note that reads like a sentence" })),
           fence(JSON.stringify({ query: longQuery, title: longTitle + "t" })),
           fence(JSON.stringify({ query: " blue whale " })),
-          fence(JSON.stringify({ query: "humpback whale", title: true })),
+          fence(JSON.stringify({ query: "humpback whale in the open sea", title: true })),
           fence(JSON.stringify({ query: "gray whale" })),
           "After.",
         ].join("\n"),
@@ -25,7 +25,7 @@ describe("report image requests", () => {
           requests: [
             { query: longQuery, title: longTitle },
             { query: "blue whale" },
-            { query: "humpback whale" },
+            { query: "humpback whale in the open sea" },
           ],
         },
       },

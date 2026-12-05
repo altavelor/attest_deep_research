@@ -56,13 +56,12 @@ const SHOW_IMAGES = [
   /\bimages?\b/,
   /\bgallery\b/,
   /\bphoto(graph)?s?\b/,
-  /\bpictures\b/,
-  /\ba picture of\b/,
+  /\b(show|find|display)\b[^.?!]{0,20}\b(a picture of|pictures)\b/,
   /изображен\w*/,
   /картинк\w*/,
   /фотограф\w*/,
   /(?<!\p{L})фото(?!\p{L})/u,
-  /иллюстрац\w*/,
+  /(покаж|найди|найти)[^.?!]{0,30}иллюстрац/,
 ];
 
 const SHOW_VISUALS = [
