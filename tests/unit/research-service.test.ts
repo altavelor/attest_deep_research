@@ -859,6 +859,7 @@ describe("ResearchService", () => {
       service.answer({
         question: "show the list of existing notes",
         mode: "thinking",
+        thinkingLevel: "conservative",
         searchMode: "indexOnly",
         includeContextDiagnostics: true,
       }),
@@ -870,7 +871,7 @@ describe("ResearchService", () => {
     }
     expect(complete.answer.contextDiagnostics).toMatchObject({
       executionStrategy: "instant-fallback",
-      thinking: { fallbackReason: "provider-error" },
+      thinking: { fallbackReason: "provider-error", budgets: { maxRounds: 12 } },
       reasoning: { inputTokens: 600, cachedInputTokens: 360 },
     });
     expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });

@@ -207,7 +207,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
     });
   });
 
-  it("answers in the last round of a model that keeps calling tools", async () => {
+  it("answers in the last round of its work level when the model keeps calling tools", async () => {
     let searches = 0;
     const retriever = {
       search: async () => {
@@ -235,34 +235,45 @@ describe("ThinkingResearchStrategy failure paths", () => {
         };
       },
     };
-    const modelRound = scriptedRounds((request, index) =>
-      request.toolChoice?.type === "none"
-        ? {
-            items: [{ type: "text" as const, text: "Final answer." }],
-            stopReason: "complete" as const,
-          }
-        : {
-            items: [
-              {
-                type: "toolCall" as const,
-                call: { id: `${index}`, name: "search_index", arguments: { query: `q${index}` } },
-              },
-            ],
-            stopReason: "tool_calls" as const,
-          },
-    );
+    const levels: [level: "conservative" | undefined, rounds: number][] = [
+      [undefined, 30],
+      ["conservative", 12],
+    ];
+    for (const [thinkingLevel, rounds] of levels) {
+      const modelRound = scriptedRounds((request, index) =>
+        request.toolChoice?.type === "none"
+          ? {
+              items: [{ type: "text" as const, text: "Final answer." }],
+              stopReason: "complete" as const,
+            }
+          : {
+              items: [
+                {
+                  type: "toolCall" as const,
+                  call: { id: `${index}`, name: "search_index", arguments: { query: `q${index}` } },
+                },
+              ],
+              stopReason: "tool_calls" as const,
+            },
+      );
 
-    const { events, outcome } = await drain(
-      strategy(modelRound, undefined, { retriever }).execute(context()),
-    );
+      const { events, outcome } = await drain(
+        strategy(modelRound, undefined, { retriever }).execute(
+          context(thinkingLevel ? { thinkingLevel } : {}),
+        ),
+      );
 
-    expect(outcome).toEqual({ kind: "completed" });
-    expect(modelRound.requests).toHaveLength(30);
-    expect(modelRound.requests[28].toolChoice).toEqual({ type: "auto" });
-    expect(modelRound.requests[29].toolChoice).toEqual({ type: "none" });
-    expect(events.find((event) => event.type === "complete")).toMatchObject({
-      answer: { answer: "Final answer." },
-    });
+      expect(outcome).toEqual({ kind: "completed" });
+      expect(modelRound.requests).toHaveLength(rounds);
+      expect(modelRound.requests[rounds - 2].toolChoice).toEqual({ type: "auto" });
+      expect(modelRound.requests[rounds - 1].toolChoice).toEqual({ type: "none" });
+      expect(events.find((event) => event.type === "complete")).toMatchObject({
+        answer: {
+          answer: "Final answer.",
+          contextDiagnostics: { thinking: { budgets: { maxRounds: rounds } } },
+        },
+      });
+    }
   });
 
   it("falls back without calling the model when the thinking prompt exceeds the context limit", async () => {

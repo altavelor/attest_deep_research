@@ -231,6 +231,9 @@ export class ChatSessionRuntime {
         question,
         forceSubAgent: forceSubAgent || undefined,
         mode,
+        ...(mode === "thinking"
+          ? { thinkingLevel: this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET }
+          : {}),
         searchMode: this.state.chatSettings.searchMode,
         contextMode: this.state.chatSettings.contextMode ?? "include",
         contextPaths: request.contextPaths.length > 0 ? request.contextPaths : undefined,
