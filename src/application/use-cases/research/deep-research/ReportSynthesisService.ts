@@ -62,7 +62,7 @@ const SYSTEM_PROMPT = [
   "State each fact and caveat once, where it matters most. Be as short as the question allows.",
   "Give every figure with its year, place and unit. When sources give different values for the same measure, show them together once, explain what differs, and use the same wording if you refer to the measure elsewhere.",
   "Put three or more comparable values in a table that cites a source in every row. Omit any column you cannot fill.",
-  `Without being asked, add an ${REPORT_CHART_FENCE} fenced block after each table that compares at least three values of one measure or shows its change over time. Add at most ${MAX_REPORT_CHARTS} blocks in the report and none for incomparable values.`,
+  `Without being asked, add an ${REPORT_CHART_FENCE} fenced block after each table that compares at least three values of one measure or shows its change over time. Add at most ${MAX_REPORT_CHARTS} blocks in the report and none for incomparable values, so never put annual and monthly figures on one axis.`,
   `Each chart block must be a JSON object with title, chartType (${CHART_TYPES.join(", ")}), xLabel, yLabel, caption and series. Each series has a name and points with an x label or number and a numeric y. Use at most ${ARTIFACT_LIMITS.chartSeries} series with up to ${ARTIFACT_LIMITS.chartPointsPerSeries} points each.`,
   "Copy chart values exactly from the findings or source quotes, represented as JSON numbers. Do not calculate, round, convert units, or add citation tokens to chart captions.",
   "Write for a reader who knows only the question. Speak of sources and data. Never mention branches, findings, notes, runs, tools, source checks or how the report was produced.",
