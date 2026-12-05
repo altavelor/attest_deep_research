@@ -59,8 +59,8 @@ export function turnBudget(
 
 /**
  * Gathers a research under plan review: while changes can still be proposed, branches start level
- * by level and a review follows each level. Returns the state paused on a proposal, or null once
- * gathering is over and the reserve is released.
+ * by level and a review follows each level, which deferred and held works do not keep open. Returns
+ * the state paused on a proposal, or null once gathering is over and the reserve is released.
  */
 export async function gatherUnderReview(
   gathering: ReviewedGathering,
@@ -82,7 +82,7 @@ export async function gatherUnderReview(
   };
   for (;;) {
     const heldBack = new Set<string>();
-    const { deferred } = await runSchedulingPhase({
+    const { deferred, held } = await runSchedulingPhase({
       ...phase,
       executions: gathering.state().executions,
       works: openWorks(gathering.state(), redactSensitiveText),
@@ -94,7 +94,9 @@ export async function gatherUnderReview(
     });
     if (phase.turnSignal.aborted || owner.snapshot().closed) break;
     const { executions, review } = gathering.state();
-    const level = reviewPossible() ? reviewDue(plan, executions, review!, deferred) : null;
+    const level = reviewPossible()
+      ? reviewDue(plan, executions, review!, new Set([...deferred, ...held]))
+      : null;
     if (level !== null) {
       const paused = await reviewLevel(gathering, level);
       if (paused) return paused;
