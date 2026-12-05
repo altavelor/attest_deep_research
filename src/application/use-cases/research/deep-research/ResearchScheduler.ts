@@ -4,6 +4,7 @@ import {
   ENGLISH_RESEARCH_LABELS,
   label,
   nextReadyExecution,
+  owedFirstAttempts,
   type BranchAllocation,
   type BranchExecution,
   type ResearchBudgetOwner,
@@ -68,14 +69,16 @@ export const STOP_SETTLE_MS = 10_000;
  * Runs research works in waves in dependency and priority order, in child sessions with a sub-agent
  * runner and otherwise one at a time on the main path, with a barrier before and after each attempt.
  * A user stop leaves its open allocations for the next turn, a budget closure settles them, and an
- * attempt still unsettled at the settle deadline is abandoned. Unadmitted works stay pending, and
- * works only the plan review reserve denies are set aside as deferred.
+ * attempt still unsettled at the settle deadline is abandoned. Unadmitted works stay pending: those
+ * only the plan review reserve denies are set aside as deferred, and those denied to keep capacity
+ * for owed required branches wait as held until another pass.
  */
 export class ResearchScheduler {
   private executions: BranchExecution[];
   private readonly flights = new Map<string, Flight>();
   private readonly renewed = new Set<string>();
   private readonly deferredWorks = new Set<string>();
+  private readonly heldWorks = new Set<string>();
   private cancelDeadline: (() => void) | null = null;
   private readonly onAbort = (): void => {
     this.cancelDeadline ??= this.deps.setTimer(STOP_SETTLE_MS, () => {
@@ -118,6 +121,11 @@ export class ResearchScheduler {
     return new Set(this.deferredWorks);
   }
 
+  /** Returns the works the last launch pass denied to keep capacity for owed required branches. */
+  held(): ReadonlySet<string> {
+    return new Set(this.heldWorks);
+  }
+
   /** Waits until every attempt still in flight has settled or was abandoned after the caller aborted the signal. */
   async drain(): Promise<void> {
     await Promise.all([...this.flights.values()].map((flight) => flight.done));
@@ -131,6 +139,7 @@ export class ResearchScheduler {
     const admitted: Admission[] = [];
     const exhaustedWorks = new Map<string, Partial<BranchExecution>>();
     const busyBranches = new Set([...this.flights.values()].map(({ work }) => work.branchId));
+    this.heldWorks.clear();
     while (this.flights.size + admitted.length < this.deps.waveSize) {
       const next = nextReadyExecution(
         this.executions.filter(
@@ -140,6 +149,7 @@ export class ResearchScheduler {
               !busyBranches.has(entry.branchId) &&
               !exhaustedWorks.has(entry.workId) &&
               !this.deferredWorks.has(entry.workId) &&
+              !this.heldWorks.has(entry.workId) &&
               (this.deps.admit?.(entry) ?? true)),
         ),
         plan,
@@ -153,10 +163,19 @@ export class ResearchScheduler {
         work.branchId,
         work.kind === "test" ? work.workId : work.branchId,
         plan.branches.find((branch) => branch.branchId === work.branchId)?.origin === "review",
+        owedFirstAttempts(
+          plan,
+          this.executions.filter((entry) => !busyBranches.has(entry.branchId)),
+          work.branchId,
+        ),
       );
       if (!granted.ok) {
         if (granted.dimension === "plan-reserve") {
           this.deferredWorks.add(work.workId);
+          continue;
+        }
+        if (granted.dimension === "held") {
+          this.heldWorks.add(work.workId);
           continue;
         }
         if (granted.dimension !== "branch-attempts") break;

@@ -84,6 +84,7 @@ export {
   intersectScope,
   nextReadyExecution,
   openWorks,
+  owedFirstAttempts,
   resumeExecutions,
   withoutStaleRunRefs,
 } from "./schedule";

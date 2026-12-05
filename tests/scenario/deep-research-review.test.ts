@@ -384,7 +384,7 @@ describe("deep research plan review", () => {
     const branches = [
       researchBranch(1),
       researchBranch(2),
-      researchBranch(3, { dependsOn: ["branch-2"] }),
+      researchBranch(3, { priority: "optional", dependsOn: ["branch-2"] }),
       researchBranch(4, {
         priority: "optional",
         origin: "review",
@@ -424,6 +424,23 @@ describe("deep research plan review", () => {
       "branch-3#1:9",
     ]);
     expect(state.executions.map((entry) => entry.state)).toEqual(Array(5).fill("completed"));
+  });
+
+  it("counts a level with held work as finished, keeping the reserve, so the owed branch of the next one runs", async () => {
+    const branches = [
+      researchBranch(1),
+      researchBranch(2, { priority: "optional" }),
+      researchBranch(3, { dependsOn: ["branch-1"] }),
+    ];
+    const budget = emptyBudgetState();
+    const run = gather({
+      ...approved(branches),
+      budget: { ...budget, consumed: { ...budget.consumed, modelRounds: 107 } },
+    });
+    await run.result;
+
+    expect(run.log).toEqual(["branch-1", "review", "branch-3", "branch-2", "review"]);
+    expect(grants(run.port.commits)).toEqual(["branch-1#1:16", "branch-3#1:16", "branch-2#1:16"]);
   });
 
   it("opens the gate when no review can follow, with the reviews or the searches used up", async () => {
