@@ -29,10 +29,13 @@ const profile = {
 const ctx = { logger: undefined } as unknown as CompositionContext;
 
 describe("Responses round provider composition", () => {
-  it("passes the generation timeout to its Chat Completions fallback", async () => {
-    for (const [options, aborted] of [
-      [{}, true],
-      [{ generationTimeoutMs: null }, false],
+  it("passes the generation timeout to the Responses client and its Chat Completions fallback", async () => {
+    const fallback = { enabled: true, effort: "high", summary: "off" } as const;
+    for (const [reasoning, options, aborted] of [
+      [fallback, {}, true],
+      [fallback, { generationTimeoutMs: null }, false],
+      [undefined, {}, true],
+      [undefined, { generationTimeoutMs: null }, false],
     ] as const) {
       const outcome = await abortedPastDeadline(DEFAULT_PROVIDER_TIMEOUT_MS, (fetch, signal) => {
         transport.current = fetch;
@@ -47,11 +50,13 @@ describe("Responses round provider composition", () => {
         return provider.runRound({
           model: "m",
           messages: [{ role: "user", content: "Hi" }],
-          reasoning: { enabled: true, effort: "high", summary: "off" },
+          ...(reasoning ? { reasoning } : {}),
           signal,
         });
       });
-      expect(outcome, JSON.stringify(options)).toBe(aborted);
+      expect(outcome, `${reasoning ? "fallback" : "primary"} ${JSON.stringify(options)}`).toBe(
+        aborted,
+      );
     }
   });
 });
