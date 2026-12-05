@@ -45,7 +45,6 @@ export const ENGLISH_RESEARCH_LABELS = {
   dimensionBranchAttempts: "branch attempts",
   dimensionModelRounds: "model rounds",
   dimensionSearches: "searches",
-  dimensionEvidenceItems: "evidence items",
   dimensionBudget: "budget",
   dependsOnFailed: 'Depends on "{title}", which did not complete.',
   cancelledByReview: "Cancelled by the plan review: {reason}",

@@ -124,9 +124,7 @@ export class ResearchBudgetOwner {
           ? "modelRounds"
           : searches < 1
             ? "searches"
-            : consumed.evidenceItems >= this.limits.evidenceItemsTotal
-              ? "evidenceItems"
-              : null;
+            : null;
     if (denied) {
       const waitingForOpen =
         (denied === "branchAttempts" && openAllocations.length > 0) ||
@@ -191,18 +189,15 @@ export class ResearchBudgetOwner {
     if (usage?.evidenceItems) this.recordEvidence(usage.evidenceItems);
   }
 
-  /** Charges evidence from a granted attempt up to the ceiling, also after the budget closed. */
-  chargeEvidence(items: number): boolean {
+  /** Counts the evidence of a granted attempt in full, also after the budget closed, and never closes it. */
+  chargeEvidence(items: number): void {
     this.recordEvidence(items);
-    return true;
   }
 
   private recordEvidence(items: number): void {
     const consumed = this.state.consumed;
-    const total = this.limits.evidenceItemsTotal;
-    const evidenceItems = Math.min(consumed.evidenceItems + items, total);
+    const evidenceItems = consumed.evidenceItems + items;
     this.state = { ...this.state, consumed: { ...consumed, evidenceItems } };
-    if (evidenceItems === total) this.close("exhausted", "evidenceItems");
   }
 
   /** Spends hypothesis proposal rounds from the gather pool while the budget is open. */

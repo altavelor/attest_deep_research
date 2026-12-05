@@ -44,7 +44,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "محاولات الفروع",
   dimensionModelRounds: "جولات النموذج",
   dimensionSearches: "عمليات البحث",
-  dimensionEvidenceItems: "عناصر الأدلة",
   dimensionBudget: "الميزانية",
   dependsOnFailed: "يعتمد على «{title}» الذي لم يكتمل.",
   cancelledByReview: "ألغتها مراجعة الخطة: {reason}",

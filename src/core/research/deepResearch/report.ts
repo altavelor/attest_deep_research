@@ -82,7 +82,6 @@ function dimensionName(dimension: string | null, labels: ResearchLabels): string
   if (dimension === "branchAttempts") return labels.dimensionBranchAttempts;
   if (dimension === "modelRounds") return labels.dimensionModelRounds;
   if (dimension === "searches") return labels.dimensionSearches;
-  if (dimension === "evidenceItems") return labels.dimensionEvidenceItems;
   return dimension ?? labels.dimensionBudget;
 }
 
