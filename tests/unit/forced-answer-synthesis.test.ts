@@ -1,7 +1,9 @@
 import { synthesizeForcedAnswer } from "@application/use-cases/research/forcedAnswerSynthesis";
 import type { ModelRoundRequest, ModelRoundResult } from "@core/agent";
 
-function provider(reply: () => ModelRoundResult) {
+type Reply = (request: ModelRoundRequest) => ModelRoundResult;
+
+function provider(reply: Reply) {
   const requests: ModelRoundRequest[] = [];
   return {
     requests,
@@ -9,25 +11,32 @@ function provider(reply: () => ModelRoundResult) {
       listModels: async () => ["m"],
       runRound: async (request: ModelRoundRequest) => {
         requests.push(request);
-        return reply();
+        return reply(request);
       },
     },
   };
 }
 
-function text(value: string, stopReason: ModelRoundResult["stopReason"]): () => ModelRoundResult {
+function text(value: string, stopReason: ModelRoundResult["stopReason"]): Reply {
   return () => ({ items: [{ type: "text", text: value }], stopReason });
 }
 
 describe("synthesizeForcedAnswer", () => {
   it("sends one tool-less request and keeps only usable text", async () => {
     const usage = { inputTokens: 7, outputTokens: 3, reasoningTokens: 0, cachedInputTokens: 0 };
-    const cases: [() => ModelRoundResult, object][] = [
+    const cases: [Reply, object][] = [
       [
         () => ({ items: [{ type: "text", text: "Answer." }], stopReason: "complete", usage }),
         { text: "Answer.", stopReason: "complete", usage },
       ],
       [text("Cut answ", "length"), { text: "Cut answ", stopReason: "length" }],
+      [
+        (request) => {
+          request.onDelta?.({ type: "text", text: "Streamed." });
+          return text("Streamed.", "complete")(request);
+        },
+        { text: "Streamed." },
+      ],
       [text('<|tool_calls|><|invoke name="search_web">', "complete"), { text: "" }],
       [text("Broken", "error"), { text: "", stopReason: "error" }],
       [
