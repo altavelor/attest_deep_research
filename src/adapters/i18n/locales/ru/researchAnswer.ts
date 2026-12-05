@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Невыполненные ветви",
   stopReasonLine: "Причина остановки: {reason}",
   stopSettled: "Все запланированные ветви завершены.",
-  stopTime: "Достигнут лимит времени выполнения.",
   stopUser: "Остановлено пользователем.",
   stopBudget: "Бюджет исследования исчерпан ({dimension}).",
   noBranchCompleted: "Ни одна ветвь не завершилась. {reason}",

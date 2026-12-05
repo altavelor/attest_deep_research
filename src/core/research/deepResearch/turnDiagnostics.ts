@@ -100,7 +100,7 @@ export function deepResearchTurnDiagnostics(
             limit: plan ? budgetLimits(plan)[LIMIT_OF[dimension]] : 0,
           })),
           activeMs: state.budget.activeMs,
-          activeLimitMs: plan ? budgetLimits(plan).activeExecutionMs : null,
+          activeLimitMs: null,
           closedReason: state.budget.closed?.reason ?? null,
           closedDimension: optionalText(state.budget.closed?.dimension ?? null),
           openAllocations: state.budget.openAllocations.length,

@@ -66,7 +66,12 @@ describe("deep research turn diagnostics", () => {
     expect(run).toMatchObject({
       turnKind: "decision",
       phaseBefore: "awaiting-approval",
-      budget: { closedReason: null, closedDimension: null, openAllocations: 0 },
+      budget: {
+        activeLimitMs: null,
+        closedReason: null,
+        closedDimension: null,
+        openAllocations: 0,
+      },
     });
     const gathered = run.works.filter((work) => work.kind === "gather");
     expect(gathered.map((work) => work.state)).toEqual(["completed", "completed", "completed"]);

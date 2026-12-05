@@ -119,8 +119,8 @@ describe("deep research report facts", () => {
       [{ kind: "noDocuments" }],
       [],
       [{ kind: "removedCitations", count: 2 }],
-      null,
-      { minutes: 2, limitMinutes: 30 },
+      { minutes: 2 },
+      { minutes: 2 },
     ]);
   });
 

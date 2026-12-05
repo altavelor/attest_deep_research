@@ -7,7 +7,6 @@ export const ENGLISH_RESEARCH_LABELS = {
   missingBranches: "Missing branches",
   stopReasonLine: "Stop reason: {reason}",
   stopSettled: "All scheduled branches settled.",
-  stopTime: "The active execution time limit was reached.",
   stopUser: "Stopped by the user.",
   stopBudget: "The research budget is exhausted ({dimension}).",
   noBranchCompleted: "No branch completed. {reason}",

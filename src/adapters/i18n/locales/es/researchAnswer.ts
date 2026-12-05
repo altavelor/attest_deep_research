@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Ramas faltantes",
   stopReasonLine: "Motivo de parada: {reason}",
   stopSettled: "Todas las ramas programadas han terminado.",
-  stopTime: "Se alcanzó el límite de tiempo de ejecución.",
   stopUser: "Detenida por el usuario.",
   stopBudget: "El presupuesto de la investigación se agotó ({dimension}).",
   noBranchCompleted: "Ninguna rama se completó. {reason}",

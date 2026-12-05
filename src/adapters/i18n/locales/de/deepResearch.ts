@@ -27,9 +27,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Ausgew.",
   "chat.deepResearch.depth.short.thorough": "Gründl.",
   "chat.deepResearch.depth.description":
-    "Bis zu {branches} Punkte · {searches} Suchen · {minutes} Min. · Hypothesenzyklen: {cycles} · Planprüfungen: {reviews}",
+    "Bis zu {branches} Punkte · {searches} Suchen · Hypothesenzyklen: {cycles} · Planprüfungen: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Bis zu {branches} Punkte · {searches} Suchen · {minutes} Min. · keine Hypothesenprüfung · Planprüfungen: {reviews}",
+    "Bis zu {branches} Punkte · {searches} Suchen · keine Hypothesenprüfung · Planprüfungen: {reviews}",
   "chat.deepResearch.depth.locked":
     "Diese Recherche behält ihre Tiefe. Ändere sie über „Neu erstellen“.",
   "chat.deepResearch.depth.unavailable":
@@ -206,7 +206,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.turn.cancel": "Recherche abbrechen",
   "chat.deepResearch.progress.phase.gathering": "Quellen sammeln",
   "chat.deepResearch.progress.stageOf": "Recherche · Phase {current} von {total}",
-  "chat.deepResearch.progress.time": "{minutes} von {max} Min.",
+  "chat.deepResearch.progress.time": "{minutes} Min.",
   "chat.deepResearch.progress.gathered": "{done} von {total} Planpunkten gesammelt",
   "chat.deepResearch.progress.show": "Anzeigen",
   "chat.deepResearch.progress.hide": "Ausblenden",
@@ -236,7 +236,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.task": "Aufgabe",
   "chat.deepResearch.progress.details": "Agentendetails öffnen",
   "chat.deepResearch.progress.budget":
-    "Runden {rounds} von {maxRounds} · Versuche {attempts} von {maxAttempts} · {minutes} von {maxMinutes} Min.",
+    "Runden {rounds} von {maxRounds} · Versuche {attempts} von {maxAttempts} · {minutes} Min.",
   "chat.deepResearch.paused":
     "Pausiert. Ab dem letzten abgeschlossenen Schritt fortsetzen oder die Recherche abbrechen.",
   "chat.deepResearch.stale":
@@ -252,7 +252,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.stat.branches": "Planpunkte gesammelt",
   "chat.deepResearch.report.stat.sources": "zitierte von gefundenen Quellen",
   "chat.deepResearch.report.stat.minutes": "{minutes} Min.",
-  "chat.deepResearch.report.stat.time": "Laufzeit · Limit {max} Min.",
+  "chat.deepResearch.report.stat.time": "Laufzeit",
   "chat.deepResearch.report.warning.summaryFailure":
     "Die Zusammenfassung wurde nicht geschrieben: {reason}",
   "chat.deepResearch.report.warning.noDocuments":

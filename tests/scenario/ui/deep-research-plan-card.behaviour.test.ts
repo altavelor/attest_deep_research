@@ -2203,13 +2203,13 @@ describe("deep research plan card", () => {
       host.querySelector<HTMLElement>(".attest-research-stages__rows")!.hidden,
     ]).toEqual([
       ["Research · stage 1 of 2"],
-      ["5 of 60 min"],
+      ["5 min"],
       ["Gathered 1 of 2 plan items"],
       ["attest-research-stage is-running is-live", "attest-research-stage is-pending"],
       ["1:41", "—"],
       ["Proposing hypotheses from the findings · cycle 2"],
       [],
-      ["Rounds 7 of 280 · attempts 2 of 18 · 5 of 60 min"],
+      ["Rounds 7 of 280 · attempts 2 of 18 · 5 min"],
       true,
     ]);
     tickStageClocks(host, 200_000);
@@ -2488,7 +2488,7 @@ describe("deep research plan card", () => {
     ]).toEqual([
       ["Partial"],
       ["The active execution time limit was reached."],
-      ["1 / 2plan items gathered", "3 / 12sources cited of found", "2 minrun time · limit 30 min"],
+      ["1 / 2plan items gathered", "3 / 12sources cited of found", "2 minrun time"],
       [
         "The summary was not written: Model error",
         "No page was opened: the findings rest on search snippets only.",
