@@ -6,19 +6,25 @@ import { parseServerSentEvents } from "../../common/streams";
 
 /**
  * Posts a streaming Chat Completions request and yields each SSE chunk as a JSON object until `[DONE]`.
- * Malformed frames and mid-stream provider errors surface as `MODEL_PROVIDER_UNAVAILABLE`.
+ * Malformed frames and mid-stream provider errors surface as `MODEL_PROVIDER_UNAVAILABLE`. A given
+ * `timeoutMs` replaces the client's request timeout; `null` arms none.
  */
 export async function openChatCompletionsStream(
   http: ProviderHttpClient,
   body: Record<string, unknown>,
   signal?: AbortSignal,
+  timeoutMs?: number | null,
 ): Promise<AsyncIterable<Record<string, unknown>>> {
-  const response = await http.request("/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const response = await http.request(
+    "/chat/completions",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    },
+    { timeoutMs },
+  );
   if (!response.body) {
     throw new AttestError({
       code: "MODEL_PROVIDER_UNAVAILABLE",

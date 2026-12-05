@@ -27,3 +27,32 @@ export async function runPastDeadline<T>(
     vi.useRealTimers();
   }
 }
+
+/**
+ * Sends a request over a transport that answers only by failing on abort, lets the given time pass
+ * under a fake clock and tells whether the request was aborted by then. A stop signal handed to the
+ * request ends it afterwards.
+ */
+export async function abortedPastDeadline(
+  elapsedMs: number,
+  send: (transport: typeof fetch, stop: AbortSignal) => Promise<unknown>,
+): Promise<boolean> {
+  const stop = new AbortController();
+  let request: AbortSignal | null = null;
+  const transport = ((_url: unknown, init?: RequestInit) => {
+    const signal = init!.signal!;
+    request = signal;
+    return new Promise<Response>((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+    );
+  }) as typeof fetch;
+  let settled: Promise<unknown> = Promise.resolve();
+  const read = await runPastDeadline(elapsedMs, async () => {
+    settled = send(transport, stop.signal).catch(() => undefined);
+    return () => (request as AbortSignal | null)?.aborted === true;
+  });
+  const aborted = read();
+  stop.abort(new DOMException("Stopped", "AbortError"));
+  await settled;
+  return aborted;
+}

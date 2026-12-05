@@ -3,7 +3,8 @@ import type { ChatRequest } from "@core/agent";
 import { AttestError } from "@core/errors";
 import { USAGE_GRACE_MS } from "@adapters/model-provider/chat/streaming/openAiChatStream";
 import { chunkedStream } from "../support/streams";
-import { runPastDeadline } from "../support/timers";
+import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
+import { abortedPastDeadline, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -864,6 +865,27 @@ describe("ChatModelClient", () => {
       message: "Specific tool is not defined: missing.",
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aborts a request after the default timeout unless a generation is untimed", async () => {
+    const cases = [
+      { generationTimeoutMs: undefined, list: false, aborted: true },
+      { generationTimeoutMs: null, list: false, aborted: false },
+      { generationTimeoutMs: null, list: true, aborted: true },
+    ];
+    for (const { generationTimeoutMs, list, aborted } of cases) {
+      const outcome = await abortedPastDeadline(DEFAULT_PROVIDER_TIMEOUT_MS, (fetch, signal) => {
+        const client = new ChatModelClient({ baseUrl: "http://x/v1", fetch, generationTimeoutMs });
+        if (list) return client.listModels();
+        const request = {
+          model: "m",
+          messages: [{ role: "user" as const, content: "Hi" }],
+          signal,
+        };
+        return client.streamChat(request)[Symbol.asyncIterator]().next();
+      });
+      expect(outcome, `${generationTimeoutMs} ${list}`).toBe(aborted);
+    }
   });
 
   it("maps unavailable chat providers to recoverable errors", async () => {

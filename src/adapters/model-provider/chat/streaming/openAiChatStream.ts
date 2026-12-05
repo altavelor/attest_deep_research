@@ -22,6 +22,7 @@ interface OpenAiChatStreamOptions {
   dialect: ChatCompletionsDialect;
   onReasoningObserved?: (observation: { protocol: "chat-completions"; dialect: string }) => void;
   rejectedFields?: RejectedFieldMemory;
+  generationTimeoutMs?: number | null;
 }
 
 export const USAGE_GRACE_MS = 1_500;
@@ -48,6 +49,7 @@ async function* readChatCompletionsRound(
     dialect,
     onReasoningObserved,
     rejectedFields = new RejectedFieldMemory(),
+    generationTimeoutMs,
   }: OpenAiChatStreamOptions,
   streamAbort: AbortController,
 ): AsyncIterable<ChatResponseChunk> {
@@ -65,7 +67,7 @@ async function* readChatCompletionsRound(
   });
 
   const open = (body: Record<string, unknown>): Promise<AsyncIterable<Record<string, unknown>>> =>
-    openChatCompletionsStream(http, body, streamAbort.signal);
+    openChatCompletionsStream(http, body, streamAbort.signal, generationTimeoutMs);
 
   let stream: AsyncIterable<Record<string, unknown>>;
   let attempt: Record<string, unknown> = optionalFields;

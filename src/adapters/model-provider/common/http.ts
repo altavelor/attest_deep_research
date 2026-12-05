@@ -37,10 +37,14 @@ export class ProviderHttpClient {
     this.unavailableMessage = options.unavailableMessage;
   }
 
+  /**
+   * Sends one provider request and returns its response once the headers arrive. The request is
+   * aborted after the client's timeout, or after `timeoutMs` when given; `null` arms no timer.
+   */
   async request(
     path: string,
     init: RequestInit,
-    logging: { redactBody?: boolean } = {},
+    logging: { redactBody?: boolean; timeoutMs?: number | null } = {},
   ): Promise<Response> {
     const controller = new AbortController();
     const externalSignal = init.signal;
@@ -48,10 +52,14 @@ export class ProviderHttpClient {
     externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
     if (externalSignal?.aborted) abortFromExternal();
     let timedOut = false;
-    const timeout = scheduleTimeout(() => {
-      timedOut = true;
-      controller.abort(new DOMException("The provider request timed out.", "TimeoutError"));
-    }, this.timeoutMs);
+    const timeoutMs = logging.timeoutMs === undefined ? this.timeoutMs : logging.timeoutMs;
+    const timeout =
+      timeoutMs === null
+        ? null
+        : scheduleTimeout(() => {
+            timedOut = true;
+            controller.abort(new DOMException("The provider request timed out.", "TimeoutError"));
+          }, timeoutMs);
     const url = `${this.baseUrl}${path}`;
     const method = init.method ?? "GET";
     const requestInit = withAuthorization(
@@ -122,7 +130,7 @@ export class ProviderHttpClient {
       this.logger?.logError(wrappedError, logContext);
       throw wrappedError;
     } finally {
-      timeout.cancel();
+      timeout?.cancel();
       externalSignal?.removeEventListener("abort", abortFromExternal);
     }
   }
