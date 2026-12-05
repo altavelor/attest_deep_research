@@ -1,5 +1,10 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import { ARTIFACT_LIMITS, CHART_TYPES, type ChartArtifact } from "@core/media";
+import {
+  ARTIFACT_LIMITS,
+  CHART_TYPES,
+  removeArtifactMarkers,
+  type ChartArtifact,
+} from "@core/media";
 import { currentDateLine } from "@core/research";
 import {
   boundedReason,
@@ -147,7 +152,7 @@ export class ReportSynthesisService {
       allowUnregisteredWebReferences: false,
     });
     const markdown = removeUnknownCitationTokens(normalized.text, known).trim();
-    if (markdown === "") {
+    if (removeArtifactMarkers(markdown).trim() === "") {
       throw deepResearchRejected(
         "research-generation-failed",
         cut

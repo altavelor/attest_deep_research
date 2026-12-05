@@ -1,10 +1,13 @@
 import {
+  artifactMarker,
+  artifactMarkerId,
   isAnswerArtifact,
   REPORT_CHART_ID_PREFIX,
   validateChartInput,
   type ChartArtifact,
 } from "@core/media";
 import { isCitationHandle } from "../citationTokens";
+import { markdownBlockLines } from "../markdownBlockLines";
 import { stripReportFences } from "./reportFences";
 
 export const REPORT_CHART_FENCE = "attest-chart";
@@ -19,8 +22,13 @@ const BRACKET_TOKEN = /\[([^\[\]\r\n]+)\]/gu;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
 const CAPTION_TOKENS = /(?<! ) *\[[^\[\]\r\n]+\]/gu;
+const BRACKET_GROUP = /\[[^\[\]\r\n]*\]/gu;
 
-/** Removes the writer's chart fences and admits only bounded charts with grounded values. */
+/**
+ * Removes the writer's chart fences and admits only bounded charts with grounded values. An
+ * accepted top-level fence leaves a marker line where it stood; marker lines the writer typed
+ * itself are removed first.
+ */
 export function extractReportCharts(
   markdown: string,
   groundingTexts: readonly string[],
@@ -29,7 +37,7 @@ export function extractReportCharts(
   let rejected = 0;
   let grounded: Set<string> | undefined;
   const stripped = stripReportFences(
-    markdown,
+    removeForgedMarkers(markdown),
     new Map([
       [
         REPORT_CHART_FENCE,
@@ -44,14 +52,36 @@ export function extractReportCharts(
                     `${REPORT_CHART_ID_PREFIX}${charts.length + 1}`,
                   )
                 : undefined;
-            if (chart) charts.push(chart);
-            else rejected += 1;
+            if (!chart) {
+              rejected += 1;
+              return;
+            }
+            charts.push(chart);
+            return `\n${artifactMarker(chart.id)}\n\n`;
           },
         },
       ],
     ]),
   );
   return { markdown: stripped, charts, rejected };
+}
+
+/** Drops top-level lines outside code that would read as a marker once citation tokens are gone. */
+function removeForgedMarkers(markdown: string): string {
+  let kept = "";
+  let copied = 0;
+  for (const line of markdownBlockLines(markdown)) {
+    if (line.container !== 0 || line.kind === "fenced" || line.kind === "indented") continue;
+    if (artifactMarkerId(withoutBracketGroups(line.content)) === undefined) continue;
+    kept += markdown.slice(copied, line.start);
+    copied = line.end;
+  }
+  return kept + markdown.slice(copied);
+}
+
+function withoutBracketGroups(text: string): string {
+  const next = text.replace(BRACKET_GROUP, "");
+  return next === text ? text : withoutBracketGroups(next);
 }
 
 function readChart(

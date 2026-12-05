@@ -200,7 +200,9 @@ describe("deep research report writing", () => {
     };
 
     const written = await writeReportMarkdown(input);
-    expect(written.markdown).toBe(`${markdown}\n\n${secondTable}`);
+    expect(written.markdown).toBe(
+      `${markdown}\n\n%%attest-artifact report-chart-1%%\n\n${secondTable}`,
+    );
     expect(written.charts).toMatchObject([{ id: "report-chart-1", title: "Annual readings" }]);
     expect(model.requests[0]!.messages[0]!.content).toContain("attest-chart");
 
