@@ -1103,3 +1103,27 @@ async function seedStaleChat(repository: ChatRepository): Promise<void> {
     lastRun: { runId: "run-stale", startedAt: "2026-06-01T10:00:00.000Z", status: "running" },
   });
 }
+
+describe("chat session manager stop of a deep research", () => {
+  it("keeps the report a stopped research had already saved and drops its other events", async () => {
+    const gated = createGatedService();
+    const { manager } = createTestSessionManager({ createResearchService: gated.service });
+    const session = manager.createSession({ ...settings, researchMode: "deep-research" });
+    await manager.start(session.sessionId, request("Tides?"));
+    await settle();
+
+    manager.stop(session.sessionId);
+    const report = gated.requests[0]!.finalizeAnswer!(answerFor("The report."));
+    gated.gates[0]!.emit({ type: "status", message: "late" });
+    gated.gates[0]!.emit({ type: "delta", content: report.answer });
+    gated.gates[0]!.emit({ type: "complete", answer: report });
+    gated.gates[0]!.end();
+    await settle();
+
+    expect(session.status).toBe("completed");
+    expect(session.interruptionReason).toBeNull();
+    expect(session.progressLabel).toBeNull();
+    expect(session.lastAnswer?.answer).toBe("The report.");
+    expect(session.messages.at(-1)?.content).toBe("The report.");
+  });
+});

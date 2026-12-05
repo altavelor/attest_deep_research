@@ -41,6 +41,7 @@ import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
+import type { ResearchRequest } from "@application/contracts/research";
 import { scheduleTimeout } from "@shared";
 import { stampRunChain } from "./chainStamping";
 import { ChatSubAgents } from "./ChatSubAgents";
@@ -54,6 +55,12 @@ import type {
   ChatSessionEnvironment,
   ChatSessionState,
 } from "./chatSessionTypes";
+
+const COMMITTED_RESEARCH_EVENTS: ReadonlySet<ResearchStreamEvent["type"]> = new Set([
+  "research",
+  "delta",
+  "complete",
+]);
 
 export interface ChatSessionRuntimeHost {
   environment: ChatSessionEnvironment;
@@ -238,7 +245,7 @@ export class ChatSessionRuntime {
               ),
             }
           : {}),
-        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId),
+        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId, mode),
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
@@ -265,7 +272,11 @@ export class ChatSessionRuntime {
             }
           : {}),
       })) {
-        if (this.isFenced(runId)) break;
+        const late = this.isFenced(runId);
+        if (late) {
+          if (!this.deliversStoppedResearch(runId, mode)) break;
+          if (!COMMITTED_RESEARCH_EVENTS.has(raw.type)) continue;
+        }
         const event = redactToolEvent(raw, this.host.environment.subAgentServices?.redact);
         diagnostics.record(event);
         if (event.type === "complete" && event.answer.contextDiagnostics) {
@@ -276,8 +287,9 @@ export class ChatSessionRuntime {
           runId,
           request.modelLabel,
           request.includeContextDiagnostics === true,
+          late,
         );
-        if (!this.isFenced(runId)) stampRunChain(this.state, runId);
+        if (late || !this.isFenced(runId)) stampRunChain(this.state, runId);
         if (event.type === "complete") completed = true;
       }
 
@@ -300,8 +312,21 @@ export class ChatSessionRuntime {
     else this.diagnostics?.recordCoalescedUpdate();
   }
 
-  private registerAnswerSources(answer: ResearchAnswer, runId: string): ResearchAnswer {
-    if (this.isFenced(runId)) return answer;
+  /** True while a research the user stopped may still deliver the answer of what it had already saved. */
+  private deliversStoppedResearch(runId: string, mode: ResearchRequest["mode"]): boolean {
+    return (
+      mode === "deep-research" &&
+      this.state.activeRunId === runId &&
+      this.state.status === "stopping"
+    );
+  }
+
+  private registerAnswerSources(
+    answer: ResearchAnswer,
+    runId: string,
+    mode: ResearchRequest["mode"],
+  ): ResearchAnswer {
+    if (this.isFenced(runId) && !this.deliversStoppedResearch(runId, mode)) return answer;
     const assistantMessage = this.state.messages
       .filter((message) => message.role === "assistant")
       .at(-1);
@@ -329,8 +354,9 @@ export class ChatSessionRuntime {
     runId: string,
     modelLabel: string,
     keepContext: boolean,
+    late: boolean,
   ): void {
-    if (this.isFenced(runId)) return;
+    if (!late && this.isFenced(runId)) return;
 
     if (event.type === "status") {
       this.state.progressLabel = event.message;
