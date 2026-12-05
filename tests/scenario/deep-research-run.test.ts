@@ -49,6 +49,7 @@ interface Harness {
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
+  webSearch?: false;
   searchMode?: ResearchRequest["searchMode"];
 }
 
@@ -57,8 +58,9 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
-      ...(harness.imageSearch
-        ? { imageSearch: harness.imageSearch, searchProvider: new FakeSearchProvider() }
+      ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
+      ...(harness.imageSearch && harness.webSearch !== false
+        ? { searchProvider: new FakeSearchProvider() }
         : {}),
     }).answer({
       searchMode: harness.searchMode,
@@ -420,8 +422,14 @@ describe("deep research run", () => {
     );
   });
 
-  it("writes a stopped research up from what it collected, running no branch, in a chat without a readable source", async () => {
+  it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {
     const run = harness();
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.searchMode = "indexAndWeb";
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
     const { port, decision } = await approvedResearch(run);
     run.rounds.hang.add("Collect details");
     const stop = new AbortController();
@@ -437,6 +445,7 @@ describe("deep research run", () => {
     const paused = port.commits.at(-1)!;
     run.rounds.tasks.length = 0;
     run.searchMode = "webOnly";
+    run.webSearch = false;
     const resumed = reloaded(paused);
     const events = await answer(run, {
       question: "Report",
@@ -446,6 +455,7 @@ describe("deep research run", () => {
     });
 
     expect(run.rounds.tasks).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
     expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
     expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
       "completed",
@@ -468,6 +478,53 @@ describe("deep research run", () => {
     const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
     expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
     expect(report.contextDiagnostics?.deepResearch?.turnKind).toBe("report");
+
+    const testing = reloaded({
+      ...paused,
+      phase: "discovering",
+      discovery: {
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "The moon drives tides",
+            alternative: "Wind drives tides",
+            prediction: "A lunar cycle",
+            disconfirmation: "No cycle",
+            status: "untested",
+            observationIds: [],
+          },
+        ],
+        tests: [
+          {
+            testId: "test-1",
+            hypothesisId: "h-1",
+            hypothesisRevision: 1,
+            kind: "literature-check",
+            method: "Check tide tables",
+            status: "proposed",
+          },
+        ],
+        observations: [],
+        cycles: [],
+        notes: [],
+        executions: [
+          { ...paused.executions[1]!, workId: "test-1", branchId: "branch-1", attempts: 0 },
+        ],
+        omissions: [],
+      },
+    });
+    await answer(run, {
+      question: "Report",
+      researchState: testing,
+      research: { type: "report", researchId: paused.researchId },
+    });
+    expect(testing.commits[1]!.discovery!.executions.map((execution) => execution.state)).toEqual([
+      "pending",
+    ]);
+    expect(testing.commits.at(-1)!.phase).toBe("completed");
   });
 
   it("ends the turn as failed when every branch fails all its attempts", async () => {
