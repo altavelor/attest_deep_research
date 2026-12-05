@@ -1119,7 +1119,13 @@ describe("chat session manager stop of a deep research", () => {
       ...answerFor("The report."),
       evidence: [page],
     });
-    gated.gates[0]!.emit({ type: "tool-call-start", id: "late", name: "search_web", label: "q" });
+    gated.gates[0]!.emit({
+      type: "tool-call-start",
+      id: "late",
+      name: "search_web",
+      label: "q",
+      round: 1,
+    });
     gated.gates[0]!.emit({ type: "delta", content: report.answer });
     gated.gates[0]!.emit({ type: "usage", inputTokens: 7, outputTokens: 3 });
     gated.gates[0]!.emit({ type: "complete", answer: report });
