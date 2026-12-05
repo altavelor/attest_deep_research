@@ -26,6 +26,7 @@ import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
 import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
+import { synthesizeForcedAnswer } from "../forcedAnswerSynthesis";
 import { trackWebSourceSelections } from "./webSourceTelemetry";
 
 export interface SubAgentRunnerDeps {
@@ -246,45 +247,33 @@ export class SubAgentRunner implements SubAgentPort {
       return "";
     }
 
-    try {
-      const round = await this.deps.modelRound.runRound({
-        model: this.deps.model,
-        messages: [
-          {
-            role: "system",
-            content:
-              "The sub-agent's tool loop ended (out of budget or rounds) before writing a final " +
-              "answer. Do NOT call any tool. Using only the evidence below, write the best possible " +
-              "final answer to the task, citing sources with the same [url:...] / [evidenceId] format " +
-              "already used in the tool results. Partial findings are far more useful than none.",
-          },
-          {
-            role: "user",
-            content: `Task: ${input.task}\n\nGathered evidence:\n${excerpts.join("\n\n")}`,
-          },
-        ],
-        tools: [],
-        toolChoice: { type: "none" },
-        temperature: this.deps.temperature,
-        maxTokens: this.deps.maxTokens,
-        reasoning: this.deps.reasoning,
-        signal: input.signal,
-      });
-
-      const text = round.items
-        .filter((item) => item.type === "text")
-        .map((item) => item.text)
-        .join("");
-      log({ type: "synthesis-complete", outputChars: text.length });
-      return text;
-    } catch (error) {
-      log({
-        type: "synthesis-complete",
-        outputChars: 0,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return "";
-    }
+    const answer = await synthesizeForcedAnswer({
+      modelRound: this.deps.modelRound,
+      model: this.deps.model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "The sub-agent's tool loop ended (out of budget or rounds) before writing a final " +
+            "answer. Do NOT call any tool. Using only the evidence below, write the best possible " +
+            "final answer to the task, citing sources with the same [url:...] / [evidenceId] format " +
+            "already used in the tool results. Partial findings are far more useful than none.",
+        },
+        {
+          role: "user",
+          content: `Task: ${input.task}\n\nGathered evidence:\n${excerpts.join("\n\n")}`,
+        },
+      ],
+      temperature: this.deps.temperature,
+      maxTokens: this.deps.maxTokens,
+      reasoning: this.deps.reasoning,
+      signal: input.signal,
+    }).catch((error: unknown) => ({
+      text: "",
+      error: error instanceof Error ? error.message : String(error),
+    }));
+    log({ type: "synthesis-complete", outputChars: answer.text.length, error: answer.error });
+    return answer.text;
   }
 }
 

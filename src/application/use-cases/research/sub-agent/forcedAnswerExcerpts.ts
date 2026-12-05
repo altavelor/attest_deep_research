@@ -9,7 +9,14 @@ const SEARCH_HIT_BUDGET_CHARS = 10_000;
 const SEARCH_HIT_EXCERPT_CHARS = 500;
 const SYNTHESIS_EXCERPT_CHARS = 1_500;
 
-export function forcedAnswerExcerpts(snapshot: ResearchEvidenceSnapshot): string[] {
+/**
+ * Formats the evidence of a run as cited excerpts within `evidenceChars`: opened documents share
+ * what the fixed search-hit allowance leaves, and unread search hits keep that allowance.
+ */
+export function forcedAnswerExcerpts(
+  snapshot: ResearchEvidenceSnapshot,
+  evidenceChars = FORCED_ANSWER_EVIDENCE_CHARS,
+): string[] {
   const opened: RetrievedChunk[] = [];
   const unread: RetrievedChunk[] = [];
   for (const chunk of snapshot.evidence) {
@@ -18,7 +25,7 @@ export function forcedAnswerExcerpts(snapshot: ResearchEvidenceSnapshot): string
   }
 
   const excerpts: string[] = [];
-  let remainingOpenedChars = FORCED_ANSWER_EVIDENCE_CHARS - SEARCH_HIT_BUDGET_CHARS;
+  let remainingOpenedChars = Math.max(0, evidenceChars - SEARCH_HIT_BUDGET_CHARS);
   for (const [index, chunk] of opened.entries()) {
     const share = Math.floor(remainingOpenedChars / (opened.length - index));
     const length = Math.min(chunk.text.length, MAX_PAGE_EVIDENCE_CHARS, share);
