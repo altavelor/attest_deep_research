@@ -203,7 +203,5 @@ function allocationKey(allocation: BranchAllocation): string {
 function exhaustedUnit(
   dimension: string | null,
 ): Extract<SubAgentBudgetClosureReason, { type: "exhausted" }>["dimension"] {
-  return dimension === "modelRounds" || dimension === "searches" || dimension === "evidenceItems"
-    ? dimension
-    : "branchAttempts";
+  return dimension === "modelRounds" || dimension === "searches" ? dimension : "branchAttempts";
 }

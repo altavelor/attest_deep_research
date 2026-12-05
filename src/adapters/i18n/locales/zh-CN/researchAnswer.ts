@@ -44,7 +44,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "分支尝试次数",
   dimensionModelRounds: "模型轮次",
   dimensionSearches: "搜索次数",
-  dimensionEvidenceItems: "证据条目",
   dimensionBudget: "预算",
   dependsOnFailed: "依赖于“{title}”，但它未完成。",
   cancelledByReview: "已被计划审查取消：{reason}",

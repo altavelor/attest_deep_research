@@ -47,7 +47,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "tentatives de branche",
   dimensionModelRounds: "tours du modèle",
   dimensionSearches: "recherches",
-  dimensionEvidenceItems: "éléments de preuve",
   dimensionBudget: "budget",
   dependsOnFailed: "Dépend de « {title} », qui n'a pas abouti.",
   cancelledByReview: "Annulée par la révision du plan : {reason}",

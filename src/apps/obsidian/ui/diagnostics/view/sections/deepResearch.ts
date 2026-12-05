@@ -75,7 +75,10 @@ function budgetNodes(research: Research): ReportNode[] {
     dataTable(
       [],
       [
-        ...budget.consumed.map((entry) => [entry.dimension, `${entry.used} / ${entry.limit}`]),
+        ...budget.consumed.map((entry) => [
+          entry.dimension,
+          `${entry.used} / ${shown(entry.limit)}`,
+        ]),
         ["activeMs", `${budget.activeMs} / ${shown(budget.activeLimitMs)}`],
       ],
     ),
