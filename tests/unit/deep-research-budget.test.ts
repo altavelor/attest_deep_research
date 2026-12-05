@@ -241,6 +241,38 @@ describe("research budget reserve", () => {
     expect(held.allocate("w-1", "branch-2")).toMatchObject({ allocation: { modelRounds: 12 } });
   });
 
+  it("keeps back an attempt, its rounds and a planned search share for each held branch", () => {
+    const base = emptyBudgetState();
+    const spent = (consumed: Partial<ResearchBudgetState["consumed"]>) => ({
+      ...base,
+      consumed: { ...base.consumed, ...consumed },
+    });
+    const wide = (consumed: Partial<ResearchBudgetState["consumed"]>) => {
+      const budget = new ResearchBudgetOwner({ ...limits, modelRoundsTotal: 52 }, () => 0);
+      budget.open(spent(consumed));
+      return budget;
+    };
+    const held = { ok: false, dimension: "held" };
+    const rows = [
+      [wide({ modelRounds: 12 }), false, 2, held],
+      [wide({ modelRounds: 11 }), false, 2, { allocation: { modelRounds: 1, searches: 10 } }],
+      [wide({ searches: 40 }), false, 2, held],
+      [wide({ searches: 39 }), false, 2, { allocation: { modelRounds: 12, searches: 1 } }],
+      [wide({ branchAttempts: 8 }), false, 2, held],
+      [wide({ branchAttempts: 7 }), false, 2, { allocation: { modelRounds: 12, searches: 10 } }],
+      [reservedOwner(), false, 1, { allocation: { modelRounds: 6, searches: 7 } }],
+      [reservedOwner(spent({ modelRounds: 6 })), false, 1, held],
+      [reservedOwner(spent({ searches: 13 })), true, 1, held],
+      [reservedOwner(spent({ searches: 12 })), true, 1, { allocation: { searches: 1 } }],
+      [wide({ modelRounds: 36 }), false, 1, { ok: false, dimension: "modelRounds" }],
+    ] as const;
+    for (const [index, [budget, paid, owed, expected]] of rows.entries()) {
+      const result = budget.allocate("w-1", "branch-1", "branch-1", paid, owed);
+      expect(result, `row ${index}`).toMatchObject(expected);
+      expect(budget.snapshot().closed === null, `row ${index}`).toBe(index < rows.length - 1);
+    }
+  });
+
   it("counts a dead reserved attempt and a review round as use of the reserve", () => {
     const base = emptyBudgetState();
     const budget = reservedOwner({

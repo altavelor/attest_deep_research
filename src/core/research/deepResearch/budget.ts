@@ -27,7 +27,8 @@ export type AllocationResult =
   | { ok: true; allocation: BranchAllocation }
   | {
       ok: false;
-      dimension: BudgetDimension | "branch-attempts" | "closed" | "reserved" | "plan-reserve";
+      dimension:
+        BudgetDimension | "branch-attempts" | "closed" | "reserved" | "plan-reserve" | "held";
     };
 
 type ReserveUse = NonNullable<ResearchBudgetState["reserveUsed"]>;
@@ -93,16 +94,18 @@ export class ResearchBudgetOwner {
   }
 
   /**
-   * Grants one attempt of a branch work, capped per key, or names the dimension that denies it.
-   * At the shared attempt limit, or when open allocations hold the remaining rounds or searches,
-   * admission waits for those allocations to settle. Capacity held by the plan review reserve is
-   * refused as `plan-reserve`. An attempt paid from the reserve may use everything left.
+   * Grants one attempt of a branch work, capped per key, or names the dimension that denies it,
+   * which is `reserved` while open allocations may still return the missing capacity. Capacity of
+   * the plan review reserve is refused as `plan-reserve`, except to an attempt paid from it. A full
+   * attempt, its rounds and a planned search share are kept back for each of `held` required
+   * branches owed their first attempt, and `held` is the refusal when only that is left.
    */
   allocate(
     workId: string,
     branchId: string,
     attemptKey = branchId,
     fromReserve = false,
+    held = 0,
   ): AllocationResult {
     const { consumed, attemptsByBranch, openAllocations } = this.state;
     if (this.state.closed) return { ok: false, dimension: "closed" };
@@ -143,13 +146,19 @@ export class ResearchBudgetOwner {
         searches + sum(openAllocations, "searches") > later.searches;
       return { ok: false, dimension: waits ? "reserved" : "plan-reserve" };
     }
+    const freeRounds = rounds - kept.modelRounds - held * this.limits.modelRoundsPerAttempt;
+    const freeSearches = searches - kept.searches - held * this.searchShare(false);
+    const freeAttempts = this.limits.attemptsTotal - consumed.branchAttempts - held;
+    if (Math.min(freeRounds, freeSearches, freeAttempts) < 1) {
+      return { ok: false, dimension: "held" };
+    }
     const attempt = (attemptsByBranch[attemptKey] ?? 0) + 1;
     const allocation: BranchAllocation = {
       workId,
       branchId,
       attempt,
-      modelRounds: Math.min(this.limits.modelRoundsPerAttempt, rounds - kept.modelRounds),
-      searches: Math.min(this.searchShare(paid), searches - kept.searches),
+      modelRounds: Math.min(this.limits.modelRoundsPerAttempt, freeRounds),
+      searches: Math.min(this.searchShare(paid), freeSearches),
       ...(paid && { reserved: true as const }),
     };
     this.state = {
