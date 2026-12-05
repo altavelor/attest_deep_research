@@ -206,9 +206,12 @@ const commitTrace = (commits: readonly ResearchState[]) =>
 describe("deep research plan review", () => {
   it("gathers a strict research in the order of a research without reviews, holding the reserve only while gathering", async () => {
     const model = new ReviewModel();
-    const run = chatTurn(approved(), model);
+    const question = `${"q".repeat(970)} "token": "${"fake-token ".repeat(12)}"`;
+    const run = chatTurn({ ...approved(), question }, model);
     const events = await run.events;
 
+    expect(run.rounds.tasks[0]).toContain('"token": "[redacted]"');
+    expect(run.rounds.tasks[0]).not.toContain("fake-token");
     expect(commitTrace(run.port.commits)).toEqual([
       "gathering: pending pending []",
       "gathering: running pending [24]",

@@ -141,15 +141,15 @@ export class ResearchScheduler {
     const { plan, owner } = this.deps;
     const admitted: Admission[] = [];
     const exhaustedWorks = new Map<string, Partial<BranchExecution>>();
-    const claimed = new Set<string>();
+    const busyBranches = new Set([...this.flights.values()].map(({ work }) => work.branchId));
     while (this.flights.size + admitted.length < this.deps.waveSize) {
       const next = nextReadyExecution(
         this.executions.filter(
           (entry) =>
             entry.state !== "pending" ||
             (byId.has(entry.workId) &&
-              !this.flights.has(entry.workId) &&
-              !claimed.has(entry.workId) &&
+              !busyBranches.has(entry.branchId) &&
+              !exhaustedWorks.has(entry.workId) &&
               !this.deferredWorks.has(entry.workId) &&
               (this.deps.admit?.(entry) ?? true)),
         ),
@@ -171,7 +171,6 @@ export class ResearchScheduler {
           continue;
         }
         if (granted.dimension !== "branch-attempts") break;
-        claimed.add(work.workId);
         exhaustedWorks.set(
           work.workId,
           exhausted(
@@ -184,7 +183,7 @@ export class ResearchScheduler {
         );
         continue;
       }
-      claimed.add(work.workId);
+      busyBranches.add(work.branchId);
       admitted.push({ work, allocation: granted.allocation, runner });
     }
     await this.start(admitted, exhaustedWorks);

@@ -3,14 +3,16 @@ import {
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
+import type { SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
-  unreadWebSources,
+  unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
 import { separateClaimLines } from "@core/research/deepResearch";
 import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
+import { AT, recordingDelegator } from "../support/subAgentSessions";
 
 const gatherWork = {
   workId: "w-1",
@@ -19,6 +21,64 @@ const gatherWork = {
   kind: "gather" as const,
   task: "T",
 };
+
+it("keeps carried citations in the branch finding and excludes them from fetch and source usage", async () => {
+  const ownId = "web:fresh";
+  const carriedId = `subagent:import-${"a".repeat(32)}:1`;
+  const importId = `import-${"b".repeat(32)}`;
+  const evidence = [ownId, carriedId].map((id, index) => ({
+    conversationEvidenceId: `subagent:${importId}:${index + 1}`,
+    conversationSourceId: `source-${index + 1}`,
+    conversationRevisionId: `source-${index + 1}:revision-1`,
+    subAgentEvidenceId: id,
+    subAgentSessionId: "s-1",
+    subAgentRunId: "run-of-w-1-a1",
+    collectedAt: AT,
+    attempt: 1,
+    incomplete: false,
+  }));
+  const [, carried] = evidence;
+  const { delegator } = recordingDelegator({
+    "run-of-w-1-a1": {
+      state: "completed",
+      resultRevision: 1,
+      outcome: {
+        run: { usage: { modelRounds: 1, toolCalls: 1 } } as SubAgentRunSummary,
+        answerText: `Follow-up [${carried.conversationEvidenceId}].`,
+        evidence,
+        importId,
+      },
+    },
+  });
+  const runner = new SubAgentBranchRunner({
+    branches: pendingResearch().plan!.branches,
+    delegator: () => delegator,
+    resolver: {
+      resolve: async () => ({
+        evidence: evidence.map((entry, index) =>
+          retrieved(
+            entry.conversationEvidenceId,
+            webSource(`https://example.com/${index}`),
+            "Body",
+          ),
+        ),
+        citations: [],
+        provenance: evidence.map(({ conversationEvidenceId }) => ({
+          evidenceId: conversationEvidenceId,
+          calls: [{ callId: conversationEvidenceId, tool: "fetch_web_page" }],
+        })),
+      }),
+    },
+    sessionOf: () => "s-1",
+  });
+  const work = { ...gatherWork, kind: "test" as const };
+  const allocation = { ...work, attempt: 1, modelRounds: 2, searches: 2 };
+
+  const finding = await runner.run(work, allocation, new AbortController().signal);
+
+  expect(finding.citationTokens).toEqual([carried.conversationRevisionId]);
+  expect(runner.usage(work.workId)).toMatchObject({ fetches: 1, sources: 1 });
+});
 
 describe("claims of a branch finding", () => {
   it("checks a quote against every passage of a source and gives none to other works or plain text", () => {
@@ -215,14 +275,14 @@ describe("unread web sources of a branch", () => {
       ...Array.from({ length: 7 }, (_, index) => page(`p-${index}`, `https://e.test/${index}`)),
       page("again", "https://e.test/0"),
     ];
-    const urls = unreadWebSources(
+    const urls = unreadWebFinding(
       {
         evidence,
         citations: [],
         provenance: [{ evidenceId: "opened", calls: [{ callId: "c", tool: "fetch_web_page" }] }],
       },
       new Set(),
-    );
+    ).unreadSources;
     expect(urls).toEqual([0, 1, 2, 3, 4].map((index) => `https://e.test/${index}`));
   });
 });
@@ -244,7 +304,7 @@ describe("cited unread web sources of a branch", () => {
     const cited = new Set(["opened", "p-0", "p-6", "p-9"]);
 
     expect(countCitedUnreadWebSources(snapshot, cited)).toBe(2);
-    expect(unreadWebSources(snapshot, cited)).toHaveLength(5);
+    expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });
 });

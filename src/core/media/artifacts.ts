@@ -1,6 +1,7 @@
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 
 export const CHART_TYPES = ["bar", "line", "scatter", "pie"] as const;
+export const REPORT_CHART_ID_PREFIX = "report-chart-";
 
 export type ChartType = (typeof CHART_TYPES)[number];
 

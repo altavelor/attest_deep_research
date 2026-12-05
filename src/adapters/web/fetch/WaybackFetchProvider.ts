@@ -4,7 +4,9 @@ import {
   WebPageFetchOptions,
   WebPageFetchResult,
 } from "@application/ports";
-import { FetchHttpRuntime, fetchFailure, requestText } from "./fetchHttp";
+import { pageFetchAbortFailure } from "@application/web";
+import { withFetchDeadline } from "./fetchDeadline";
+import { FetchHttpRuntime, fetchFailure, readTextResponse } from "./fetchHttp";
 
 export class WaybackFetchProvider implements PageFetchProvider {
   readonly id = "wayback";
@@ -14,39 +16,49 @@ export class WaybackFetchProvider implements PageFetchProvider {
     private readonly runtime: FetchHttpRuntime = {},
   ) {}
 
-  async fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
-    const response = await requestText(
-      { url: `https://archive.org/wayback/available?url=${encodeURIComponent(url)}` },
-      this.runtime,
-      options.timeoutMs,
-    );
-    if (!response.ok) {
-      return response.result;
-    }
-
-    let snapshotUrl = "";
-    try {
-      const payload = JSON.parse(response.text) as {
-        archived_snapshots?: { closest?: { available?: unknown; url?: unknown } };
-      };
-      const closest = payload.archived_snapshots?.closest;
-      if (closest?.available === true && typeof closest.url === "string") {
-        snapshotUrl = closest.url.replace(/^http:\/\//, "https://");
-      }
-    } catch {
-      return fetchFailure(
-        "web-fetch-bad-response",
-        "Wayback returned an unexpected response.",
-        false,
+  fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
+    return withFetchDeadline(options, this.runtime.timeoutMs, async (deadline) => {
+      const { signal } = deadline;
+      const response = await readTextResponse(
+        { url: `https://archive.org/wayback/available?url=${encodeURIComponent(url)}` },
+        this.runtime,
+        signal,
+        options.maxResponseBytes,
       );
-    }
-    if (!snapshotUrl) {
-      return fetchFailure("web-fetch-no-snapshot", "No archived snapshot is available.", false);
-    }
+      signal.throwIfAborted();
+      if (!response.ok) return response;
 
-    if (!this.pageFetcher.fetchPage) {
-      return fetchFailure("web-fetch-unavailable", "No page-fetch provider is configured.", false);
-    }
-    return this.pageFetcher.fetchPage(snapshotUrl, options);
+      let snapshotUrl = "";
+      try {
+        const payload = JSON.parse(response.text) as {
+          archived_snapshots?: { closest?: { available?: unknown; url?: unknown } };
+        };
+        const closest = payload.archived_snapshots?.closest;
+        if (closest?.available === true && typeof closest.url === "string") {
+          snapshotUrl = closest.url.replace(/^http:\/\//, "https://");
+        }
+      } catch {
+        return fetchFailure(
+          "web-fetch-bad-response",
+          "Wayback returned an unexpected response.",
+          false,
+        );
+      }
+      if (!snapshotUrl) {
+        return fetchFailure("web-fetch-no-snapshot", "No archived snapshot is available.", false);
+      }
+
+      if (!this.pageFetcher.fetchPage) {
+        return fetchFailure(
+          "web-fetch-unavailable",
+          "No page-fetch provider is configured.",
+          false,
+        );
+      }
+      const timeoutMs = deadline.remainingMs();
+      if (timeoutMs <= 0) return pageFetchAbortFailure(false);
+
+      return this.pageFetcher.fetchPage(snapshotUrl, { ...options, timeoutMs, signal });
+    });
   }
 }

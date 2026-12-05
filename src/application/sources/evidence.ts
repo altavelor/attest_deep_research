@@ -1,5 +1,6 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
+import type { CachedPage } from "@application/ports";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -27,6 +28,8 @@ export interface RegisteredWebResult {
 
 export interface WebHandleEntry extends RegisteredWebResult {
   source: WebSourceReference;
+  providerText?: string;
+  pageOrigin?: "direct" | "search-provider";
 }
 
 /** Raised when a run has already registered as many web sources as its budget allows. */
@@ -48,10 +51,12 @@ export interface EvidenceRegistry {
     provenance: { callId: string; tool: "read_note" | "get_active_note" },
   ): string;
   registerWebResult(
-    result: { url: string; title: string; snippet: string; rank: number },
+    result: { url: string; title: string; snippet: string; rank: number; providerText?: string },
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
+  canReadCachedPage(page: Pick<CachedPage, "evidenceId" | "origin" | "version">): boolean;
+  reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,
     page: {
@@ -60,6 +65,7 @@ export interface EvidenceRegistry {
       truncated: boolean;
       callId: string;
       version?: string;
+      origin?: "search-provider";
     },
   ): void;
   addWebPassages(

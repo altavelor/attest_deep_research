@@ -254,6 +254,7 @@ export class ResearchService implements ConversationEngine {
       toolCapabilities,
       hasIndex: options.retriever !== undefined,
       hasWeb: options.searchProvider !== undefined,
+      ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
       now,
       createBranchEngine: () => new SubAgentRunner(this.subAgentRunnerDeps),
       branchSources: this.subAgentSources,

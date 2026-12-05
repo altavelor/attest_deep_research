@@ -30,13 +30,16 @@ export function committedOutcome(
   const entry = parts.store.state?.imports.find(
     (row) => row.runId === run.subAgentRunId && row.sessionId === record.session.subAgentSessionId,
   );
-  if (!entry) return parts.outcomes.get(run.subAgentRunId);
+  const memory = parts.outcomes.get(run.subAgentRunId);
+  if (!entry) return memory;
   if (entry.state !== "committed" || parts.imports.isBroken(entry.importId)) return undefined;
+  const unread = memory?.importId === entry.importId ? memory.unreadWebEvidence : undefined;
   return {
     run: importedRunSummary(run, entry.answerText),
     answerText: entry.answerText,
     evidence: entry.aliases,
     importId: entry.importId,
+    ...(unread ? { unreadWebEvidence: unread } : {}),
     ...(entry.evidenceBudgetExhausted ? { evidenceBudgetExhausted: true } : {}),
   };
 }

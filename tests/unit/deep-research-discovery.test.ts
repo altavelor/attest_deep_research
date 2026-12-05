@@ -536,19 +536,28 @@ describe("deep research discovery rules", () => {
     expect(contestedPoints(null)).toEqual([]);
   });
 
-  it("keeps the claims a source check supported out of the contested points", () => {
+  it("classifies current claims by source observations and attributes user reports separately", () => {
     const discovery = {
       hypotheses: [
         {
           ...hypothesis,
           hypothesisId: "h-a",
           claim: "Checked claim",
-          status: "supported" as const,
+          status: "disconfirmed" as const,
           observationIds: ["o-1", "o-3"],
         },
         {
           ...hypothesis,
           hypothesisId: "h-b",
+          claim: "Earlier claim",
+          status: "supported" as const,
+          observationIds: ["o-5"],
+        },
+        {
+          ...hypothesis,
+          hypothesisId: "h-b",
+          revision: 2,
+          previousRevision: 1,
           claim: "Reported claim",
           status: "supported" as const,
           observationIds: ["o-2"],
@@ -558,14 +567,20 @@ describe("deep research discovery rules", () => {
           hypothesisId: "h-c",
           claim: "Open claim",
           status: "inconclusive" as const,
-          observationIds: [],
+          observationIds: ["o-4"],
         },
       ],
       tests: [],
       observations: [
         observation("o-1", "supports"),
         { ...observation("o-2", "supports"), producer: "user" as const, quote: "Own result" },
-        { ...observation("o-3", "supports"), producer: "user" as const, quote: "Agreeing log" },
+        {
+          ...observation("o-3", "contradicts"),
+          producer: "user" as const,
+          quote: "Conflicting log",
+        },
+        { ...observation("o-4", "inconclusive"), quote: null },
+        observation("o-5", "supports"),
       ],
       cycles: [],
       notes: [],
@@ -577,13 +592,27 @@ describe("deep research discovery rules", () => {
       {
         claim: "Checked claim",
         quotes: ["Tides follow the moon closely."],
-        userReports: ["Agreeing log"],
+        userReports: ["Conflicting log"],
         citationTokens: ["e1"],
       },
     ]);
-    expect(contestedPoints(discovery).map((point) => point.claim)).toEqual([
-      "Reported claim",
-      "Open claim",
+    expect(contestedPoints(discovery)).toEqual([
+      {
+        claim: "Reported claim",
+        alternative: hypothesis.alternative,
+        status: "untested",
+        quotes: [],
+        userReports: ["Own result"],
+        citationTokens: [],
+      },
+      {
+        claim: "Open claim",
+        alternative: hypothesis.alternative,
+        status: "inconclusive",
+        quotes: [],
+        userReports: [],
+        citationTokens: ["e1"],
+      },
     ]);
     expect(verifiedClaims(null)).toEqual([]);
   });
@@ -765,11 +794,13 @@ describe("deep research discovery rules", () => {
       chatOptions: {},
       resolveEvidence: (tokens) =>
         tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "Registry passage.")),
-      spendRound: () => true,
+      spendRound: () => false,
+      spendAssessmentRound: () => true,
       createId: (prefix) => `${prefix}-1`,
       now: () => "2026-01-01T00:00:00.000Z",
     }).assessReport(hypothesis, proposed, "It held [source-1:revision-1].");
     expect(observation).toMatchObject({
+      verdict: "supports",
       citationTokens: [],
       limitations: [USER_OBSERVATION_LIMITATION],
     });

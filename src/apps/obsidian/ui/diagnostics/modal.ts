@@ -40,9 +40,13 @@ function tryBuildReport(diagnostics: ContextDiagnostics): DiagnosticReportV3 | n
   }
 }
 
-function tryRenderReport(container: HTMLElement, report: DiagnosticReportV3): boolean {
+function tryRenderReport(
+  container: HTMLElement,
+  report: DiagnosticReportV3,
+  t: Translate,
+): boolean {
   try {
-    renderReport(container, report);
+    renderReport(container, report, t);
     return true;
   } catch {
     return false;
@@ -104,7 +108,7 @@ class DiagnosticReportModal extends Modal {
     downloadButton.addEventListener("click", () => {
       if (!report) return;
       downloadDiagnosticHtml(
-        renderDiagnosticHtmlDocument(report),
+        renderDiagnosticHtmlDocument(report, this.t),
         report.stats.runId || undefined,
         browserDownloadEnvironment(this.contentEl.ownerDocument),
       );
@@ -118,7 +122,7 @@ class DiagnosticReportModal extends Modal {
     const readablePanel = this.contentEl.createDiv({
       cls: "attest-chat__diagnostic-readable",
     });
-    const readable = report !== null && tryRenderReport(readablePanel, report);
+    const readable = report !== null && tryRenderReport(readablePanel, report, this.t);
     if (!readable) {
       readablePanel.empty();
       readablePanel.createEl("p", {

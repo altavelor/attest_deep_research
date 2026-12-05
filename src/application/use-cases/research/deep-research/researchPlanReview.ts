@@ -13,6 +13,7 @@ import {
   type ResearchPlanMode,
   type ResearchState,
 } from "@core/research/deepResearch";
+import { redactSensitiveText } from "@shared";
 import type { ResearchResumeEntry } from "./researchResume";
 import { runSchedulingPhase, type SchedulingPhase } from "./researchScheduling";
 
@@ -84,7 +85,7 @@ export async function gatherUnderReview(
     const { deferred } = await runSchedulingPhase({
       ...phase,
       executions: gathering.state().executions,
-      works: openWorks(gathering.state()),
+      works: openWorks(gathering.state(), redactSensitiveText),
       admit: (execution) => {
         const admitted = admits(execution);
         if (!admitted) heldBack.add(execution.workId);

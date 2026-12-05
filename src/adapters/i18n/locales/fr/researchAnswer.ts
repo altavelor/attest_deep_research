@@ -26,7 +26,7 @@ export const researchAnswer = researchAnswerMessages({
   partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
   shortenedFindings:
-    "Les résultats des branches suivantes ont été raccourcis avant la synthèse : {branches}.",
+    "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
   shortenedStoredFindings:
     "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",

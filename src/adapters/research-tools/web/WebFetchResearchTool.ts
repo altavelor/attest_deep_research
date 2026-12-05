@@ -1,7 +1,7 @@
 import { BATCH_OUTPUT_CHARS, MAX_WEB_FETCH_RESULT_IDS } from "@core/web";
 import type { PageCache, SearchProvider } from "@application/ports";
 import { EvidenceRegistry } from "@application/sources";
-import { ToolError, ToolParseResult, toolFailure } from "@core/agent";
+import { ToolError, ToolParseResult, toolFailure, webFetchAttribution } from "@core/agent";
 import { WEB_FETCH_TOOL } from "@core/agent";
 import { defineTool, strArray } from "@application/sources/tools";
 import {
@@ -167,9 +167,11 @@ export const WebFetchResearchTool = defineTool<
     );
     const pages = deps.pageCache ? deferPagesOverBudget(fetchedPages) : fetchedPages;
     const failed = pages.reduce((count, page) => count + (page.ok ? 0 : 1), 0);
+    const attribution = webFetchAttribution(pages);
 
     return {
       ok: true,
+      ...(attribution ? { diagnostic: attribution } : {}),
       value: {
         pages,
         diagnostics: {

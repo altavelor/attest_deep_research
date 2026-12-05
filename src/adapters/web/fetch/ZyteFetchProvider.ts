@@ -27,10 +27,10 @@ export class ZyteFetchProvider implements PageFetchProvider {
         body: JSON.stringify({ url, browserHtml: true }),
       },
       this.runtime,
-      options.timeoutMs,
+      options,
     );
     if (!response.ok) {
-      return response.result;
+      return response;
     }
 
     let html = "";

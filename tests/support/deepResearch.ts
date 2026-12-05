@@ -305,6 +305,7 @@ export class PlanAndReportModel implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
   onReport: () => void = () => undefined;
   cutReport = false;
+  reportSuffix = "";
   plan = planReply(3);
 
   async listModels(): Promise<string[]> {
@@ -341,7 +342,7 @@ export class PlanAndReportModel implements ChatModelProvider {
       return;
     }
     yield {
-      content: `# Report\n\nThe moon pulls the oceans and causes tides [${token}]. Waves exist [source-9:revision-9].`,
+      content: `# Report\n\nThe moon pulls the oceans and causes tides [${token}]. Waves exist [source-9:revision-9].${this.reportSuffix}`,
       isComplete: true,
       events: [
         {

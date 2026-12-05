@@ -1,4 +1,5 @@
 import { PluginDebugLogger } from "@adapters/settings";
+import { PdfJsTextParser } from "@adapters/extractors";
 import {
   createFetchFallbackProviders,
   createWebSearchSources,
@@ -34,7 +35,11 @@ export function createWebSearchProvider(
   const duckDuckGoProfile = options.settings.webSources.find(
     (profile) => profile.sourceId === DUCKDUCKGO_DESCRIPTOR.id,
   );
-  const duckDuckGo = new DuckDuckGoSearchProvider(runtime);
+  const duckDuckGo = new DuckDuckGoSearchProvider({
+    ...runtime,
+    fetchSupportsManualRedirects: false,
+    pdfParser: new PdfJsTextParser(),
+  });
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
     ...(isWebSourceActive(duckDuckGoProfile)
@@ -52,6 +57,7 @@ export function createWebSearchProvider(
   const fetchDelegate = new FetchFallbackChain({
     primary: duckDuckGo,
     fallbacks: createFetchFallbackProviders(options.settings.webSources, duckDuckGo, runtime),
+    fallbackTimeoutMs: 15_000,
     onFallback: (providerId, failure) =>
       options.logger.logError(failure.ok ? undefined : failure.error, {
         url: `fetch-fallback:${providerId}`,

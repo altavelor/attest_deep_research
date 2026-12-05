@@ -1,0 +1,90 @@
+import { markdownBlockLines, type MarkdownBlockLine } from "../markdownBlockLines";
+
+interface ReportFence {
+  start: number;
+  bodyStart: number;
+  reader: ReportFenceReader;
+  container: number;
+  lines: string[];
+}
+
+export interface ReportFenceReader {
+  maxBodyChars?: number;
+  read(body: string | undefined): void;
+}
+
+/** Removes recognized report fences and keeps the Markdown blocks around them separate. */
+export function stripReportFences(
+  markdown: string,
+  readers: ReadonlyMap<string, ReportFenceReader>,
+): string {
+  const report: string[] = [];
+  let copied = 0;
+  let open: ReportFence | undefined;
+  let previousLine: MarkdownBlockLine | undefined;
+
+  const finishFence = (end: number, bodyEnd?: number) => {
+    if (!open) return;
+    report.push(markdown.slice(copied, open.start));
+    copied = end;
+    const complete =
+      bodyEnd !== undefined &&
+      bodyLength(markdown, open.bodyStart, bodyEnd) <= (open.reader.maxBodyChars ?? Infinity);
+    open.reader.read(complete ? open.lines.join("\n") : undefined);
+    open = undefined;
+  };
+
+  for (const line of markdownBlockLines(markdown)) {
+    if (open && open.container !== line.container) finishFence(line.start);
+    if (open) {
+      if (line.fenceEnd) finishFence(line.end, line.start);
+      else if (line.end - open.bodyStart <= (open.reader.maxBodyChars ?? Infinity) + 2) {
+        open.lines.push(line.content);
+      }
+    } else {
+      const language = line.fenceStart?.split(/\s+/u, 1)[0];
+      const reader = language === undefined ? undefined : readers.get(language);
+      if (reader) {
+        open = {
+          start: line.start,
+          bodyStart: line.end,
+          container: line.container,
+          lines: [],
+          reader,
+        };
+        continue;
+      }
+      if (
+        previousLine &&
+        previousLine.end < line.start &&
+        previousLine.content.trim() !== "" &&
+        line.content.trim() !== ""
+      ) {
+        report.push(blockSeparator(markdown, previousLine, line));
+      }
+      previousLine = line;
+    }
+  }
+  finishFence(markdown.length);
+  return report.join("") + markdown.slice(copied);
+}
+
+function blockSeparator(
+  markdown: string,
+  previous: MarkdownBlockLine,
+  next: MarkdownBlockLine,
+): string {
+  const ending = markdown.slice(previous.end - 2, previous.end).match(/(?:\r\n|[\r\n])$/u)?.[0];
+  let sharedPrefixEnd = 0;
+  for (const [index, quote] of next.quotePath.entries()) {
+    if (previous.quotePath[index]?.id !== quote.id) break;
+    sharedPrefixEnd = quote.prefixEnd;
+  }
+  return next.containerPrefix.slice(0, sharedPrefixEnd).trimEnd() + (ending ?? "\n");
+}
+
+function bodyLength(markdown: string, start: number, end: number): number {
+  if (end > start && markdown[end - 1] === "\n") end -= 1;
+  if (end > start && markdown[end - 1] === "\r") end -= 1;
+  return end - start;
+}

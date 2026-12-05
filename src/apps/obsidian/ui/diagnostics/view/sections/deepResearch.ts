@@ -1,8 +1,14 @@
-import type { DeepResearchBranchDiagnostic, DeepResearchDiagnostics } from "@core/diagnostics";
+import type { Translate } from "@adapters/i18n";
+import type {
+  DeepResearchBranchDiagnostic,
+  DeepResearchDiagnostics,
+  SubAgentSessionTrace,
+} from "@core/diagnostics";
 import { recordsOf } from "../../report/rowReaders";
 import { card, dataTable, dl, sub } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ReportNode } from "../tree";
+import { researchWebSourceTalliesNodes } from "./researchWebSourceTallies";
 
 type Research = DeepResearchDiagnostics;
 
@@ -17,7 +23,11 @@ function shown(value: unknown): string {
 }
 
 /** Draws the Deep Research card with every recorded text kept as plain text, or null without research data. */
-export function deepResearchNode(research: Research | null): ReportNode | null {
+export function deepResearchNode(
+  research: Research | null,
+  sessions: readonly SubAgentSessionTrace[] = [],
+  t?: Translate,
+): ReportNode | null {
   if (!research) return null;
   return card(
     "Deep Research",
@@ -34,6 +44,7 @@ export function deepResearchNode(research: Research | null): ReportNode | null {
       ...budgetNodes(research),
       ...hypothesisNodes(research),
       ...cycleNodes(research),
+      ...researchWebSourceTalliesNodes(sessions, t),
     ],
     { id: SECTION_IDS.deepResearch },
   );

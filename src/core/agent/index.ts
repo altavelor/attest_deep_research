@@ -7,3 +7,4 @@ export * from "./AgentLoop";
 export * from "./modelNames";
 export * from "./serverPresets";
 export * from "./unavailableTool";
+export * from "./webFetchAttribution";

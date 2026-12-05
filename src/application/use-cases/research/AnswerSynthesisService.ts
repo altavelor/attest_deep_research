@@ -309,6 +309,7 @@ export class AnswerSynthesisService {
     const urlToEvidenceId = webUrlEvidenceIndex(citationEvidence);
     const normalized = normalizeCitationTokens(rewrite.text, urlToEvidenceId, {
       allowUnregisteredWebReferences: false,
+      evidenceIds: citationEvidence.map(({ id }) => id),
     });
     const knownCitationIds = new Set(citationEvidence.map((chunk) => chunk.id));
     const webReferenceIds = new Set(normalized.webReferences.map((reference) => reference.id));

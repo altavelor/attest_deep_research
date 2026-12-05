@@ -25,10 +25,11 @@ import {
 export interface PdfPageText {
   pageNumber: number;
   text: string;
+  hasMore?: boolean;
 }
 
 export interface PdfPageTextParser {
-  parsePages(data: ArrayBuffer): AsyncIterable<PdfPageText>;
+  parsePages(data: ArrayBuffer, signal?: AbortSignal): AsyncIterable<PdfPageText>;
   parseDocument?(data: ArrayBuffer): Promise<PdfParsedDocument>;
 }
 
@@ -163,20 +164,55 @@ export class PdfJsTextParser implements PdfPageTextParser {
     this.pageConcurrency = positiveIntegerOrDefault(options.pageConcurrency, 3);
   }
 
-  async *parsePages(data: ArrayBuffer): AsyncIterable<PdfPageText> {
-    const parsed = await this.parseDocument(data);
-    for (const page of parsed.pages) {
-      yield page;
+  async *parsePages(data: ArrayBuffer, signal?: AbortSignal): AsyncIterable<PdfPageText> {
+    signal?.throwIfAborted();
+    const pdfjs: PdfJsRuntime = await loadPdfJs();
+    signal?.throwIfAborted();
+    const loadingTask = openPdf(pdfjs, data);
+    let destroyed = false;
+    const destroy = () => {
+      if (destroyed) return;
+      destroyed = true;
+      void Promise.resolve()
+        .then(() => loadingTask.destroy())
+        .catch(() => undefined);
+    };
+
+    let rejectAbort!: (reason: unknown) => void;
+    const aborted = new Promise<never>((_, reject) => {
+      rejectAbort = reject;
+    });
+    const abort = () => {
+      rejectAbort(signal?.reason);
+      destroy();
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+
+    try {
+      signal?.throwIfAborted();
+      const document = await Promise.race([loadingTask.promise, aborted]);
+      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+        signal?.throwIfAborted();
+        const items = await Promise.race([
+          readPageTextItems(document, pageNumber, signal),
+          aborted,
+        ]);
+        signal?.throwIfAborted();
+        yield {
+          pageNumber,
+          text: formatPdfTextItems(items),
+          hasMore: pageNumber < document.numPages,
+        };
+      }
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      destroy();
     }
   }
 
   async parseDocument(data: ArrayBuffer): Promise<PdfParsedDocument> {
-    const pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs") = await loadPdfJs();
-    const loadingTask = pdfjs.getDocument({
-      data: new Uint8Array(data).slice(),
-      useSystemFonts: true,
-      verbosity: pdfjs.VerbosityLevel.ERRORS,
-    });
+    const pdfjs: PdfJsRuntime = await loadPdfJs();
+    const loadingTask = openPdf(pdfjs, data);
 
     try {
       const document = await loadingTask.promise;
@@ -205,6 +241,18 @@ export class PdfJsTextParser implements PdfPageTextParser {
   }
 }
 
+type PdfJsRuntime = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+
+function openPdf(pdfjs: PdfJsRuntime, data: ArrayBuffer) {
+  const options: Parameters<PdfJsRuntime["getDocument"]>[0] & { isEvalSupported: boolean } = {
+    data: new Uint8Array(data).slice(),
+    isEvalSupported: false,
+    useSystemFonts: true,
+    verbosity: pdfjs.VerbosityLevel.ERRORS,
+  };
+  return pdfjs.getDocument(options);
+}
+
 interface PdfJsPage {
   getTextContent(options: { disableCombineTextItems: boolean }): Promise<{
     items: PdfTextContentItem[];
@@ -229,16 +277,26 @@ async function parsePdfPage(
   document: PdfJsDocument,
   pageNumber: number,
 ): Promise<PdfPageText & { lines: PdfTextLine[] }> {
+  const items = await readPageTextItems(document, pageNumber);
+  return {
+    pageNumber,
+    text: formatPdfTextItems(items),
+    lines: linesFromTextItems(items, pageNumber),
+  };
+}
+
+async function readPageTextItems(
+  document: PdfJsDocument,
+  pageNumber: number,
+  signal?: AbortSignal,
+): Promise<PdfTextContentItem[]> {
   const page = await document.getPage(pageNumber);
+  signal?.throwIfAborted();
   const textContent = await page.getTextContent({
     disableCombineTextItems: false,
   });
 
-  return {
-    pageNumber,
-    text: formatPdfTextItems(textContent.items),
-    lines: linesFromTextItems(textContent.items, pageNumber),
-  };
+  return textContent.items;
 }
 
 /**

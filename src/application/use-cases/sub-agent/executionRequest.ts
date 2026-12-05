@@ -3,7 +3,12 @@ import type {
   SubAgentExecutionRequest,
   SubAgentPriorContext,
 } from "@application/ports/subAgent";
-import type { SubAgentRunSummary, SubAgentSessionRecord } from "@core/research";
+import {
+  citedBracketLabels,
+  type ImportedSubAgentEvidenceReference,
+  type SubAgentRunSummary,
+  type SubAgentSessionRecord,
+} from "@core/research";
 import type { SubAgentManagerParts } from "./managerParts";
 import { committedOutcome } from "./resultState";
 
@@ -73,12 +78,16 @@ function priorContextOf(
     .reverse()
     .map((candidate) => committedOutcome(parts, record, candidate))
     .find((outcome) => outcome !== undefined);
+  const previousResult = run.retryOfRunId ? null : (previous?.answerText ?? null);
   const base: SubAgentPriorContext = {
     summary: bounded(record.session.contextSummary),
-    previousResult: run.retryOfRunId ? null : bounded(previous?.answerText ?? null),
+    previousResult: bounded(previousResult),
     partialSummary: null,
     continuesPartial: false,
-    priorEvidence: (previous?.evidence ?? []).slice(-MAX_PRIOR_EVIDENCE),
+    ...(previous
+      ? { priorImport: { importId: previous.importId, runId: previous.run.subAgentRunId } }
+      : {}),
+    priorEvidence: preferredPriorEvidence(previous?.evidence ?? [], previousResult),
     priorEvidenceItems: [],
   };
   if (!run.continuedFromRunId) return base;
@@ -88,6 +97,22 @@ function priorContextOf(
     partialSummary: bounded(partial?.resultSummary ?? null),
     continuesPartial: true,
   };
+}
+
+export function preferredPriorEvidence(
+  references: readonly ImportedSubAgentEvidenceReference[],
+  previousResult: string | null,
+): ImportedSubAgentEvidenceReference[] {
+  const labels = citedBracketLabels(bounded(previousResult) ?? "");
+  const candidates = references.filter(
+    (reference) => typeof reference?.conversationEvidenceId === "string",
+  );
+  const cited = (reference: ImportedSubAgentEvidenceReference): boolean =>
+    labels.has(reference.conversationEvidenceId);
+  const preferred = candidates.filter(cited);
+  if (preferred.length >= MAX_PRIOR_EVIDENCE) return preferred.slice(0, MAX_PRIOR_EVIDENCE);
+  const remaining = candidates.filter((reference) => !cited(reference));
+  return [...preferred, ...remaining.slice(preferred.length - MAX_PRIOR_EVIDENCE)];
 }
 
 function bounded(text: string | null): string | null {

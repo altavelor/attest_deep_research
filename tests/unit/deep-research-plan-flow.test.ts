@@ -1,10 +1,14 @@
+import { ResearchPlanService } from "@application/use-cases/research/deep-research";
+import { currentDateLine } from "@core/research";
 import { possibleCheckpoints, testsHypotheses } from "@core/research/deepResearch";
 import {
   pendingResearch,
+  planReply,
   researchBranch,
   researchPlan,
   reviewableResearch,
 } from "../support/deepResearch";
+import { FakeChatModel } from "../support/researchFakes";
 
 const chain = [
   researchBranch(1),
@@ -22,6 +26,36 @@ const emptyDiscovery = {
   executions: [],
   omissions: [],
 };
+
+describe("research plan generation", () => {
+  it("includes the injected current date when generating and revising the plan", async () => {
+    const initialDate = new Date("2026-12-04T12:00:00Z");
+    const revisedDate = new Date("2027-01-02T12:00:00Z");
+    let now = initialDate;
+    const chatModel = new FakeChatModel([{ content: planReply(), isComplete: true }]);
+    const service = new ResearchPlanService({
+      chatModel,
+      model: "model",
+      chatOptions: {},
+      chatScope: "indexOnly",
+      preset: "balanced",
+      generationsUsed: 1,
+      createId: () => "plan-1",
+      now: () => now,
+    });
+
+    const plan = await service.generate("Question?", null);
+    now = revisedDate;
+    await service.generate("Question?", "Focus on costs", plan);
+
+    expect(chatModel.requests.map((request) => request.messages[0])).toEqual(
+      [initialDate, revisedDate].map((date) => ({
+        role: "system",
+        content: expect.stringContaining(currentDateLine(date)),
+      })),
+    );
+  });
+});
 
 describe("possible plan review checkpoints", () => {
   it("shows the preset's first checkpoints only when changes can be proposed", () => {

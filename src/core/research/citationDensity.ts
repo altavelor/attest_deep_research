@@ -1,3 +1,11 @@
+import {
+  isMarkdownCodeIndex,
+  markdownCodeRanges,
+  markdownTableRanges,
+  type MarkdownCodeRange,
+} from "./citationTokens";
+import { markdownBlockLines } from "./markdownBlockLines";
+
 export interface CitationDensityOptions {
   maxLabelsPerSentence?: number;
 }
@@ -17,8 +25,8 @@ interface CitationOccurrence {
   removed: boolean;
 }
 
-const BRACKET_TOKEN = /\[([^\]\n]{1,200})\]/g;
-const PARAGRAPH_BREAK = /\n[ \t]*\n/g;
+const BRACKET_TOKEN = /\[([^\]\r\n]{1,200})\]/g;
+const PARAGRAPH_BREAK = /(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)/g;
 const SENTENCE_END = /(?:[.!?]+(?=\s|$)|[。！？]+)/g;
 
 export function normalizeCitationDensity(
@@ -36,7 +44,7 @@ export function normalizeCitationDensityWithDiagnostics(
 ): CitationDensityResult {
   if (citationLabels.size === 0) return unchangedDensityResult(text);
 
-  const occurrences = citationOccurrences(text, citationLabels);
+  const occurrences = citationOccurrences(text, citationLabels, markdownTableRanges(text));
   if (occurrences.length < 2) return unchangedDensityResult(text);
 
   const remainingByLabel = occurrenceCounts(occurrences);
@@ -83,32 +91,67 @@ export function replaceCitationTokens(
   return result + text.slice(copiedUpTo);
 }
 
+/** Produces the text used to locate prose paragraphs and sentences. */
+function textOutsideTables(text: string, tables: readonly MarkdownCodeRange[]): string {
+  const sections: string[] = [];
+  let copiedUpTo = 0;
+  for (const { start, end } of tables) {
+    if (copiedUpTo < start) sections.push(text.slice(copiedUpTo, start));
+    copiedUpTo = end;
+  }
+  sections.push(text.slice(copiedUpTo));
+  for (let index = 1; index < sections.length; index++) {
+    if (sections[index - 1].endsWith("\r") && sections[index].startsWith("\n")) {
+      sections[index - 1] = sections[index - 1].slice(0, -1) + "\n";
+    }
+  }
+  return sections.join("");
+}
+
 function citationOccurrences(
   text: string,
   citationLabels: ReadonlySet<string>,
+  tables?: readonly MarkdownCodeRange[],
 ): CitationOccurrence[] {
-  const paragraphBreaks = [...text.matchAll(PARAGRAPH_BREAK)];
-  const protectedMarkdownStarts = protectedMarkdownBracketStarts(text, citationLabels);
-  const codeRanges = markdownCodeRanges(text);
+  const forDensity = tables !== undefined;
+  const prose = tables?.length ? textOutsideTables(text, tables) : text;
+  const paragraphBreaks = [...prose.matchAll(PARAGRAPH_BREAK)];
+  const codeRanges = markdownCodeRanges(text, true);
+  const { protectedStarts, definitions } = protectedMarkdownBrackets(
+    text,
+    citationLabels,
+    forDensity ? codeRanges : undefined,
+  );
   const occurrences: CitationOccurrence[] = [];
   let paragraph = 0;
   let paragraphStart = 0;
+  let tableIndex = 0;
+  let omittedLength = 0;
 
   for (const match of text.matchAll(BRACKET_TOKEN)) {
     const start = match.index;
     if (start === undefined) continue;
+    if (tables) {
+      while (tableIndex < tables.length && tables[tableIndex].end <= start) {
+        omittedLength += tables[tableIndex].end - tables[tableIndex].start;
+        tableIndex++;
+      }
+      if (tableIndex < tables.length && tables[tableIndex].start <= start) continue;
+    }
     const label = match[1].trim();
     if (
       !citationLabels.has(label) ||
       isMarkdownCodeIndex(start, codeRanges) ||
-      protectedMarkdownStarts.has(start) ||
+      protectedStarts.has(start) ||
+      (forDensity && definitions.has(normalizeReferenceId(label))) ||
       isInlineMarkdownLink(text, start + match[0].length)
     )
       continue;
 
+    const proseStart = start - omittedLength;
     while (
       paragraph < paragraphBreaks.length &&
-      (paragraphBreaks[paragraph].index ?? 0) + paragraphBreaks[paragraph][0].length <= start
+      (paragraphBreaks[paragraph].index ?? 0) + paragraphBreaks[paragraph][0].length <= proseStart
     ) {
       const boundary = paragraphBreaks[paragraph];
       paragraphStart = (boundary.index ?? 0) + boundary[0].length;
@@ -120,7 +163,7 @@ function citationOccurrences(
       end: start + match[0].length,
       label,
       paragraph,
-      sentence: sentenceNumber(text.slice(paragraphStart, start)),
+      sentence: sentenceNumber(prose.slice(paragraphStart, proseStart)),
       removed: false,
     });
   }
@@ -132,18 +175,24 @@ function isInlineMarkdownLink(text: string, tokenEnd: number): boolean {
   return text[tokenEnd] === "(";
 }
 
-function protectedMarkdownBracketStarts(
+function protectedMarkdownBrackets(
   text: string,
   citationLabels: ReadonlySet<string>,
-): Set<number> {
+  codeRanges?: readonly MarkdownCodeRange[],
+): { protectedStarts: Set<number>; definitions: Set<string> } {
   const protectedStarts = new Set<number>();
   const definitions = new Set<string>();
-  for (const match of text.matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]*\S+/gm)) {
-    definitions.add(normalizeReferenceId(match[1]));
-    protectedStarts.add((match.index ?? 0) + match[0].indexOf("["));
+  let codeIndex = 0;
+  for (const { label, start } of referenceDefinitions(text, codeRanges !== undefined)) {
+    if (codeRanges) {
+      while (codeIndex < codeRanges.length && codeRanges[codeIndex].end <= start) codeIndex++;
+      if (codeIndex < codeRanges.length && codeRanges[codeIndex].start <= start) continue;
+    }
+    definitions.add(normalizeReferenceId(label));
+    protectedStarts.add(start);
   }
 
-  for (const match of text.matchAll(/!?\[([^\]\n]*)\]\[([^\]\n]*)\]/g)) {
+  for (const match of text.matchAll(/!?\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]/g)) {
     const referenceId = normalizeReferenceId(match[2] || match[1]);
     const secondLabel = match[2].trim();
     const clearlyReference = !citationLabels.has(secondLabel) || definitions.has(referenceId);
@@ -153,7 +202,22 @@ function protectedMarkdownBracketStarts(
     protectedStarts.add(firstStart);
     if (secondStart !== -1) protectedStarts.add(secondStart);
   }
-  return protectedStarts;
+  return { protectedStarts, definitions };
+}
+
+function* referenceDefinitions(
+  text: string,
+  requireBlockBoundary: boolean,
+): IterableIterator<{ label: string; start: number }> {
+  if (requireBlockBoundary) {
+    for (const { reference } of markdownBlockLines(text)) {
+      if (reference) yield reference;
+    }
+  } else {
+    for (const match of text.matchAll(/^ {0,3}\[([^\]\r\n]+)\]:[ \t]*\S+/gm)) {
+      yield { label: match[1], start: match.index + match[0].indexOf("[") };
+    }
+  }
 }
 
 function normalizeReferenceId(value: string): string {
@@ -264,4 +328,3 @@ function removeOccurrences(text: string, occurrences: readonly CitationOccurrenc
   }
   return result + text.slice(copiedUpTo);
 }
-import { isMarkdownCodeIndex, markdownCodeRanges } from "./citationTokens";

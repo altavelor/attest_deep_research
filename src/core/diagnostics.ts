@@ -3,10 +3,16 @@ import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
+import type { WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
 export type { DeepResearchQuality } from "./diagnosticsQuality";
 export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
+export type {
+  WebSourceDiagnostic,
+  WebSourceOutcome,
+  WebSourceSelectionDiagnostics,
+} from "./diagnosticsWeb";
 
 export type ContextMode = "include" | "filter";
 
@@ -472,58 +478,6 @@ export interface WebContextDiagnostics {
   };
 
   sourceSelection?: WebSourceSelectionDiagnostics;
-}
-
-export type WebSourceOutcome =
-  | "queried"
-  | "excluded"
-  | "intent-filtered"
-  | "health-skipped"
-  | "deadline-exceeded"
-  | "cancelled"
-  | "failed";
-
-export interface WebSourceDiagnostic {
-  sourceId: string;
-  label: string;
-  activation: "off" | "auto" | "always";
-  outcome: WebSourceOutcome;
-
-  queryOrder?: number;
-
-  returnedResults?: number;
-
-  promptResults?: number;
-
-  reason?: string;
-
-  durationMs?: number;
-}
-
-export interface WebSourceSelectionDiagnostics {
-  mode: "instant" | "thinking";
-
-  deadlineMs: number;
-
-  perSourceLimit: number;
-
-  mergedLimit?: number;
-
-  deadlineExceeded: boolean;
-
-  cancelled: boolean;
-
-  query?: string;
-
-  intent?: string;
-
-  intentOrigin?: "explicit" | "model" | "heuristic";
-
-  intentReason?: string;
-
-  language?: string;
-
-  sources: WebSourceDiagnostic[];
 }
 
 export interface WebResultDiagnostic {

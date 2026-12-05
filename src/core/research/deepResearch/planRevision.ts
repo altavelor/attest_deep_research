@@ -1,5 +1,5 @@
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS } from "./planDraft";
-import { escapePromptText } from "./promptText";
+import { escapePromptText, singleLinePromptText } from "./promptText";
 import { fitEscapedTexts } from "./taskBudget";
 import type { ResearchBranch, ResearchPlan } from "./types";
 
@@ -28,7 +28,7 @@ export function planRevisionRequest(
     return lines.join("\n");
   };
   const texts = fitEscapedTexts(
-    [...branches.map(({ task }) => task), ...knownOmissions].map(planFieldText),
+    [...branches.map(({ task }) => task), ...knownOmissions].map(singleLinePromptText),
     MAX_REVISION_PLAN_CHARS - render([]).length,
     { maxLengths: branches.map(() => MAX_PLAN_TASK_CHARS), markCuts: true },
   );
@@ -44,13 +44,8 @@ export function planRevisionRequest(
   );
 }
 
-/** Keeps each stored field on one prompt line and replaces any unpaired UTF-16 surrogate. */
-function planFieldText(text: string): string {
-  return text.replace(/[\n\r\v\f\u0085\u2028\u2029]+/gu, " ").replace(/\p{Surrogate}/gu, "\uFFFD");
-}
-
 function branchHeader(branch: ResearchBranch, number: number): string {
-  const title = planFieldText(branch.title)
+  const title = singleLinePromptText(branch.title)
     .slice(0, MAX_PLAN_TITLE_CHARS)
     .replace(/[\uD800-\uDBFF]$/u, "");
   const disabled = branch.enabled ? "" : ", disabled by the user";

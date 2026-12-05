@@ -1,5 +1,6 @@
 import {
   DEEP_RESEARCH_SCHEMA,
+  MAX_PLAN_LIST_ITEMS,
   applyDecision,
   applyPlanEdit,
   parsePlanDecisionPayload,
@@ -324,11 +325,30 @@ describe("deep research untrusted plan input", () => {
         return [`branch-${number}`, linked ?? [], linked];
       }),
     );
-    expect(planGenerationPrompt(3)).toContain('"buildsOn": number[]');
-    expect(planGenerationPrompt(3)).not.toContain("dependsOn");
-    expect(planGenerationPrompt(3)).toMatch(
+    const prompt = planGenerationPrompt(3);
+    expect(prompt).toContain('"buildsOn": number[]');
+    expect(prompt).not.toContain("dependsOn");
+    expect(prompt).toMatch(
       /refer to another branch by its title.*never by its number or position/iu,
     );
+    expect(prompt).toMatch(/objectives every distinct thing.*cause, comparison and consequence/iu);
+    expect(prompt).toMatch(/Assign every objective to a branch.*knownOmissions/u);
+    expect(prompt).toMatch(/latest data.*current year/iu);
+  });
+
+  it("appends uncovered objectives once, in order and within the omission limit", () => {
+    const existing = [
+      "Omitted by the model",
+      ...Array.from({ length: MAX_PLAN_LIST_ITEMS - 2 }, (_, index) => `Other gap ${index}`),
+    ];
+    const reply = JSON.stringify({
+      objectives: ["Assigned", "Omitted by the model", "Uncovered", "Beyond the limit"],
+      knownOmissions: ["Assigned", ...existing],
+      branches: [{ title: "T", task: "Do", objectives: [1] }],
+    });
+    const parsed = parsePlanDraft(reply, draftContext);
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.value.knownOmissions).toEqual([...existing, "Uncovered"]);
   });
 
   it("rejects a generated plan above the preset branch count", () => {

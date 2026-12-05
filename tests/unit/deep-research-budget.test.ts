@@ -91,6 +91,59 @@ describe("research budget owner", () => {
     expect(budget.allocate("w-3", "branch-3")).toEqual({ ok: false, dimension: "modelRounds" });
   });
 
+  it("waits for the last allocated attempt to settle before closing on the attempt total", () => {
+    const budget = new ResearchBudgetOwner({ ...limits, attemptsTotal: 1 }, () => 0);
+    budget.open(null);
+    const first = budget.allocate("w-1", "branch-1");
+    if (!first.ok) throw new Error(first.dimension);
+
+    expect(budget.allocate("w-2", "branch-2")).toEqual({ ok: false, dimension: "reserved" });
+    expect(budget.snapshot().closed).toBeNull();
+
+    budget.settle(first.allocation, { modelRounds: 1, searches: 0, evidenceItems: 0 });
+    expect(budget.allocate("w-2", "branch-2")).toEqual({
+      ok: false,
+      dimension: "branchAttempts",
+    });
+    expect(budget.snapshot().closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
+  });
+
+  it("charges granted evidence up to the ceiling through closures other than time", () => {
+    const cases = [
+      { reason: "exhausted", dimension: "branchAttempts", granted: true, charged: 2 },
+      { reason: "time", dimension: null, granted: false, charged: 0 },
+    ] as const;
+    for (const { reason, dimension, granted, charged } of cases) {
+      const budget = new ResearchBudgetOwner({ ...limits, evidenceItemsTotal: 2 }, () => 0);
+      budget.open(null);
+      const first = budget.allocate("w-1", "branch-1");
+      if (!first.ok) throw new Error(first.dimension);
+      budget.close(reason, dimension);
+
+      expect(budget.chargeEvidence(3), reason).toBe(granted);
+      expect(budget.snapshot().consumed.evidenceItems, reason).toBe(charged);
+      expect(budget.snapshot().closed, reason).toEqual({ reason, dimension });
+      if (granted) {
+        budget.settle(first.allocation, { modelRounds: 1, searches: 0, evidenceItems: 1 });
+        expect(budget.snapshot().consumed.evidenceItems).toBe(charged);
+      }
+    }
+  });
+
+  it("spends the last gathering round on an assessment after exhaustion but never after time", () => {
+    const exhausted = owner(23);
+    exhausted.close("exhausted", "branchAttempts");
+    expect(exhausted.spendDiscovery(1)).toBe(false);
+    expect(exhausted.spendAssessment()).toBe(true);
+    expect(exhausted.spendAssessment()).toBe(false);
+    expect(exhausted.snapshot().consumed.modelRounds).toBe(24);
+
+    const expired = owner(23);
+    expired.close("time");
+    expect(expired.spendAssessment()).toBe(false);
+    expect(expired.snapshot().consumed.modelRounds).toBe(23);
+  });
+
   it("consumes in full an allocation a dead turn left open", () => {
     const budget = new ResearchBudgetOwner(limits, () => 0);
     const allocation = {

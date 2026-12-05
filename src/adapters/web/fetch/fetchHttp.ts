@@ -1,6 +1,8 @@
-import { WebPageFetchFailure } from "@application/ports";
+import type { WebPageFetchFailure, WebPageFetchOptions } from "@application/ports";
+import { pageFetchRejection } from "@application/web";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
-import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
+import { fetchTransportOrUnavailable, positiveIntegerOrDefault } from "@shared";
+import { withFetchDeadline } from "./fetchDeadline";
 
 export interface FetchHttpRuntime {
   fetch?: typeof fetch;
@@ -8,8 +10,8 @@ export interface FetchHttpRuntime {
   logger?: PluginRequestLogger;
 }
 
-export const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 export const DEFAULT_MAX_CONTENT_CHARS = 12_000;
+const DEFAULT_MAX_RESPONSE_BYTES = 4_194_304;
 
 export interface HttpRequestSpec {
   url: string;
@@ -18,21 +20,26 @@ export interface HttpRequestSpec {
   body?: string;
 }
 
-export type HttpTextResult =
-  { ok: true; text: string; status: number } | { ok: false; result: WebPageFetchFailure };
+type HttpTextResult = { ok: true; text: string; status: number } | WebPageFetchFailure;
 
-export async function requestText(
+export function requestText(
   spec: HttpRequestSpec,
   runtime: FetchHttpRuntime,
-  timeoutOverrideMs?: number,
+  options: WebPageFetchOptions = {},
 ): Promise<HttpTextResult> {
+  return withFetchDeadline(options, runtime.timeoutMs, ({ signal }) =>
+    readTextResponse(spec, runtime, signal, options.maxResponseBytes),
+  );
+}
+
+export async function readTextResponse(
+  spec: HttpRequestSpec,
+  runtime: FetchHttpRuntime,
+  signal: AbortSignal,
+  maxResponseBytes: number | undefined,
+): Promise<HttpTextResult> {
+  signal.throwIfAborted();
   const fetchImpl = fetchTransportOrUnavailable(runtime.fetch);
-  const controller = new AbortController();
-  const timeoutMs =
-    typeof timeoutOverrideMs === "number" && timeoutOverrideMs > 0
-      ? timeoutOverrideMs
-      : (runtime.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS);
-  const timeout = scheduleTimeout(() => controller.abort(), timeoutMs);
   const context = { url: spec.url, method: spec.method ?? "GET", headers: spec.headers ?? {} };
 
   try {
@@ -41,37 +48,79 @@ export async function requestText(
       method: context.method,
       headers: context.headers,
       ...(spec.body !== undefined ? { body: spec.body } : {}),
-      signal: controller.signal,
+      signal,
     });
+    if (signal.aborted || !response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      signal.throwIfAborted();
+    }
     runtime.logger?.logResponse({
       ...context,
       status: response.status,
       statusText: response.statusText,
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      return {
-        ok: false,
-        result: fetchFailure(
-          "web-fetch-http",
-          `Fetch returned HTTP ${response.status}.`,
-          response.status === 429 || response.status >= 500,
-          { status: response.status },
-        ),
-      };
+      return fetchFailure(
+        "web-fetch-http",
+        `Fetch returned HTTP ${response.status}.`,
+        response.status === 429 || response.status >= 500,
+        { status: response.status },
+      );
     }
-    return { ok: true, text: await response.text(), status: response.status };
+
+    const maxBytes = positiveIntegerOrDefault(maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
+    const text = await readBoundedText(response, signal, maxBytes);
+    return text === undefined
+      ? fetchFailure(
+          "web-fetch-response-too-large",
+          "Page response exceeded the size limit.",
+          false,
+          {
+            maxBytes,
+          },
+        )
+      : { ok: true, text, status: response.status };
   } catch (error) {
-    runtime.logger?.logError(error, context);
-    const isAbort = error instanceof Error && error.name === "AbortError";
-    return {
-      ok: false,
-      result: isAbort
-        ? fetchFailure("web-fetch-timeout", "Page fetch timed out.", true)
-        : fetchFailure("web-fetch-network", "Page fetch failed.", true),
-    };
+    signal.throwIfAborted();
+    const failure = pageFetchRejection(error);
+    runtime.logger?.logError(failure.error, context);
+    return failure;
+  }
+}
+
+async function readBoundedText(
+  response: Response,
+  signal: AbortSignal,
+  maxBytes: number,
+): Promise<string | undefined> {
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    void response.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+
+  const cancel = () => void reader.cancel().catch(() => undefined);
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return text + decoder.decode();
+
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        cancel();
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
   } finally {
-    timeout.cancel();
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
 }
 

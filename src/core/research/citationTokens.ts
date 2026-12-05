@@ -1,3 +1,5 @@
+import { markdownBlockLines } from "./markdownBlockLines";
+
 export const LITERAL_TEXT_BREAK = "\u2060";
 
 const CITATION_HANDLE_SOURCE = "[^\\]\\n\\s]{8,}";
@@ -32,16 +34,78 @@ export interface MarkdownCodeRange {
   end: number;
 }
 
-/** Locates fenced and inline Markdown code so citation processing leaves examples unchanged. */
-export function markdownCodeRanges(text: string): MarkdownCodeRange[] {
-  const ranges = fencedCodeRanges(text);
-  for (const match of text.matchAll(/(`+)(?!`)([^\n]*?)\1/gmu)) {
+/** Locates Markdown code so citation processing leaves examples unchanged. */
+export function markdownCodeRanges(text: string, includeContainers = false): MarkdownCodeRange[] {
+  const ranges = includeContainers ? containerCodeRanges(text) : fencedCodeRanges(text);
+  const inlineCode = includeContainers ? /(`+)(?!`)([^\r\n]*?)\1/gu : /(`+)(?!`)([^\n]*?)\1/gu;
+  for (const match of text.matchAll(inlineCode)) {
     const start = match.index ?? 0;
     if (!isMarkdownCodeIndex(start, ranges)) {
       ranges.push({ start, end: start + match[0].length });
     }
   }
   return ranges.sort((left, right) => left.start - right.start);
+}
+
+/** Locates Markdown tables outside code, including the line breaks within and after each table. */
+export function markdownTableRanges(text: string): MarkdownCodeRange[] {
+  const ranges: MarkdownCodeRange[] = [];
+  let header: { start: number; container: number; columns: number } | undefined;
+  let table: { range: MarkdownCodeRange; container: number } | undefined;
+
+  for (const { start, end, content, container, kind } of markdownBlockLines(text)) {
+    if (kind !== "content") {
+      header = undefined;
+      table = undefined;
+      continue;
+    }
+
+    const { cells, hasPipe } = splitTableRow(content);
+    if (table?.container === container && hasPipe) {
+      table.range.end = end;
+      continue;
+    }
+
+    table = undefined;
+    if (
+      header?.container === container &&
+      header.columns === cells.length &&
+      cells.every((cell) => /^:?-+:?$/u.test(cell.trim()))
+    ) {
+      const range = { start: header.start, end };
+      ranges.push(range);
+      table = { range, container };
+      header = undefined;
+    } else {
+      header =
+        hasPipe && cells.length > 0 ? { start, container, columns: cells.length } : undefined;
+    }
+  }
+  return ranges;
+}
+
+function splitTableRow(content: string): { cells: string[]; hasPipe: boolean } {
+  const row = content.trim();
+  const cells: string[] = [];
+  let start = 0;
+  for (const match of row.matchAll(/\\.|(\|)/gu)) {
+    if (!match[1]) continue;
+    if (match.index > 0) cells.push(row.slice(start, match.index));
+    start = match.index + 1;
+  }
+  if (start < row.length) cells.push(row.slice(start));
+  return { cells, hasPipe: start > 0 };
+}
+
+function containerCodeRanges(text: string): MarkdownCodeRange[] {
+  const ranges: MarkdownCodeRange[] = [];
+  for (const { start, end, kind } of markdownBlockLines(text)) {
+    if (kind !== "fenced" && kind !== "indented") continue;
+    const previous = ranges.at(-1);
+    if (previous?.end === start) previous.end = end;
+    else ranges.push({ start, end });
+  }
+  return ranges;
 }
 
 function fencedCodeRanges(text: string): MarkdownCodeRange[] {

@@ -57,7 +57,7 @@ export interface SearchImagesOutput {
 export const ImageSearchTool = defineTool<ImageSearchDeps, SearchImagesInput, SearchImagesOutput>({
   name: IMAGE_SEARCH_TOOL,
   description:
-    "Find images for the answer from the enabled image resources, from documents read in this run, and from pages already fetched with fetch_web_page. Use two or three concrete subject words rather than a full question — resources index short file metadata, and English matches best. Returns opaque imageIds to pass to present_image_gallery; it never returns URLs you can invent.",
+    "Find images for the answer from the enabled image resources, from documents read in this run, and from already fetched pages. Use two or three concrete subject words rather than a full question — resources index short file metadata, and English matches best. Returns opaque imageIds to pass to present_image_gallery; it never returns URLs you can invent.",
   schema: {
     query: str(MAX_QUERY_LENGTH, {
       required: true,
@@ -199,10 +199,10 @@ export const PresentImageGalleryTool = defineTool<
   PresentGalleryOutput
 >({
   name: PRESENT_IMAGE_GALLERY_TOOL,
-  description: `Show up to ${ARTIFACT_LIMITS.galleryImages} images found in this run below the answer. Pass only imageIds returned by search_images; URLs are rejected. Keep the citation for each image in nearby prose.`,
+  description: `Show up to ${ARTIFACT_LIMITS.galleryImages} images found in this run below the answer. Pass only imageIds returned by image search or a page fetch. URLs are rejected. Keep the citation for each image in nearby prose.`,
   schema: {
     imageIds: strArray(ARTIFACT_LIMITS.galleryImages, 64, {
-      description: `Between 1 and ${ARTIFACT_LIMITS.galleryImages} imageIds from search_images.`,
+      description: `Between 1 and ${ARTIFACT_LIMITS.galleryImages} imageIds from image search or a page fetch.`,
     }),
     title: str(ARTIFACT_LIMITS.titleLength, { description: "Optional gallery heading." }),
   },

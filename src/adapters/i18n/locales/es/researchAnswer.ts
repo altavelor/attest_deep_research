@@ -25,8 +25,7 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "informada, no comprobada de forma independiente",
   partialReport: "Informe parcial: faltan ramas obligatorias ({branches}).",
   removedCitations: "Se eliminaron {count} cita(s) sin fuente de los hallazgos.",
-  shortenedFindings:
-    "Los hallazgos de las siguientes ramas se acortaron antes del resumen: {branches}.",
+  shortenedFindings: "Parte del material recopilado se acortó antes del resumen. Temas: {topics}.",
   shortenedStoredFindings:
     "Los hallazgos de las siguientes ramas se acortaron al guardarlos: {branches}.",
   turnCancelled: "Investigación cancelada.",

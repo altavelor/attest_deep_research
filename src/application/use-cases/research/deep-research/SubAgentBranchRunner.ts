@@ -16,6 +16,7 @@ import {
   MAX_SUB_AGENT_SEARCHES,
   SubAgentSessionFailure,
   replaceMarkdownCitationTokens,
+  subAgentAliasOrdinal,
   type ImportedSubAgentRunOutcome,
   type SubAgentResultState,
   type SubAgentRunReceipt,
@@ -32,8 +33,7 @@ import {
   openedDocuments,
   withPriorCitations,
   countCitedUnreadWebSources,
-  countUnreadWebSources,
-  unreadWebSources,
+  unreadWebFinding,
   type BranchChildRun,
   type BranchRunner,
 } from "./branchRunner";
@@ -188,12 +188,22 @@ export class SubAgentBranchRunner implements BranchRunner {
   ): Promise<BranchFinding> {
     const snapshot = await this.deps.resolver.resolve(outcome);
     const usage = this.usages.get(work.workId);
-    if (usage)
+    if (usage) {
+      const carriedIds = new Set(
+        outcome.evidence
+          .filter(
+            (entry) =>
+              typeof entry.subAgentEvidenceId === "string" &&
+              subAgentAliasOrdinal(entry.subAgentEvidenceId) !== null,
+          )
+          .map((entry) => entry.conversationEvidenceId),
+      );
       this.usages.set(work.workId, {
         ...usage,
-        fetches: openedDocuments(snapshot),
-        sources: outcome.evidence.length,
+        fetches: openedDocuments(snapshot, carriedIds),
+        sources: outcome.evidence.length - carriedIds.size,
       });
+    }
     const present = new Set(snapshot.evidence.map((chunk) => chunk.id));
     const revisionOf = new Map(
       outcome.evidence
@@ -211,7 +221,6 @@ export class SubAgentBranchRunner implements BranchRunner {
     const citedEvidenceIds = new Set(
       [...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id),
     );
-    const unread = unreadWebSources(snapshot, citedEvidenceIds);
     return {
       ...bounded,
       citationTokens: findingCitationTokens(
@@ -221,8 +230,7 @@ export class SubAgentBranchRunner implements BranchRunner {
       ),
       partial: outcome.evidenceBudgetExhausted === true,
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
-      unreadSourceCount: countUnreadWebSources(snapshot),
-      ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...unreadWebFinding(snapshot, citedEvidenceIds, outcome.unreadWebEvidence),
       ...claimsField(
         work,
         text,

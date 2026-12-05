@@ -1,10 +1,12 @@
-import { SearchProvider } from "@application/ports";
-import { EvidenceRegistry } from "@application/sources";
 import { ToolParseResult, toolFailure } from "@core/agent";
 import { WEB_FETCH_SECTION_TOOL } from "@core/agent";
 import { defineTool, int, str } from "@application/sources/tools";
 import { rankSectionsByQuery } from "@core/web";
-import { fetchRegisteredWebPage } from "./fetchRegisteredWebPage";
+import {
+  fetchRegisteredWebPage,
+  type FetchRegisteredWebPageDeps,
+  type FetchWebPageOutput,
+} from "./fetchRegisteredWebPage";
 
 interface FetchWebSectionInput {
   resultId: string;
@@ -12,7 +14,10 @@ interface FetchWebSectionInput {
   limit: number;
 }
 
-export interface FetchWebSectionOutput {
+export interface FetchWebSectionOutput extends Pick<
+  FetchWebPageOutput,
+  "origin" | "directFetchError" | "hint"
+> {
   resultId: string;
   evidenceId: string;
   url: string;
@@ -53,7 +58,7 @@ function parseFetchWebSectionInput(
 }
 
 export const WebFetchSectionTool = defineTool<
-  { provider: SearchProvider; evidence: EvidenceRegistry },
+  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "pageCache">,
   FetchWebSectionInput,
   FetchWebSectionOutput
 >({
@@ -71,10 +76,12 @@ export const WebFetchSectionTool = defineTool<
   parse: parseFetchWebSectionInput,
   execute: async (deps, input, context) => {
     const fetched = await fetchRegisteredWebPage(
-      { provider: deps.provider, evidence: deps.evidence },
+      { provider: deps.provider, evidence: deps.evidence, pageCache: deps.pageCache },
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
+      undefined,
+      context.signal,
     );
     if (!fetched.ok) {
       return fetched;
@@ -83,15 +90,18 @@ export const WebFetchSectionTool = defineTool<
     const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
       limit: input.limit,
     });
+    const { origin, directFetchError, hint } = fetched.value;
 
     return {
       ok: true,
+      ...(fetched.diagnostic ? { diagnostic: fetched.diagnostic } : {}),
       value: {
         resultId: fetched.value.resultId,
         evidenceId: fetched.value.evidenceId,
         url: fetched.value.url,
         finalUrl: fetched.value.finalUrl,
         query: input.query,
+        ...(origin ? { origin, directFetchError, hint } : {}),
         sections: ranked.map((section, index) => ({
           text: section.text,
           score: section.score,

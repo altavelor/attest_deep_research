@@ -36,10 +36,11 @@ import {
 import { validateSubAgentTaskInput } from "@core/research";
 import { redactSensitiveText } from "@shared";
 import { executionConsistent } from "@core/research/deepResearch/executionValidation";
-import { countUnreadWebSources } from "@application/use-cases/research/deep-research/branchRunner";
+import { unreadWebFinding } from "@application/use-cases/research/deep-research/branchRunner";
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { runSummary } from "../support/subAgentInspection";
+import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 import {
@@ -154,10 +155,11 @@ describe("unread source count", () => {
     const evidence = Array.from({ length: 205 }, (_, index) => chunk(index));
     const snapshot = { evidence, citations: [], provenance: [] };
 
-    expect(countUnreadWebSources({ ...snapshot, evidence: [chunk(1), chunk(1), chunk(2)] })).toBe(
-      2,
-    );
-    expect(countUnreadWebSources(snapshot)).toBe(200);
+    expect(
+      unreadWebFinding({ ...snapshot, evidence: [chunk(1), chunk(1), chunk(2)] }, new Set())
+        .unreadSourceCount,
+    ).toBe(2);
+    expect(unreadWebFinding(snapshot, new Set()).unreadSourceCount).toBe(200);
   });
 });
 
@@ -282,19 +284,27 @@ describe("deep research child session scheduling", () => {
   });
 
   it("composes the brief of a gather work from its filled parts and keeps them through redaction", () => {
+    const question = "How do the costs compare?";
     const brief = (patch: Partial<ResearchBranch>) =>
-      openWorks(gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])))[0]!
-        .task;
+      openWorks({
+        ...gatheringResearch(researchPlan([researchBranch(1, { task: "Do", ...patch })])),
+        question,
+      })[0]!.task;
+    const context =
+      `Part of the research question: ${question}\n\n` +
+      "Prefer the newest data and state the year of every figure. When the newest you find is more than two years old, search once more naming the current year, and say if nothing newer exists.";
 
     expect(brief({ objectives: ["Objective", " "], expectedOutput: "A table" })).toBe(
-      "Do\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table",
+      `Do\n\n${context}\n\nObjectives this branch serves:\n- Objective\n\nExpected output: A table`,
     );
     expect(brief({ task: "Check the token:", objectives: [], expectedOutput: " " })).toBe(
-      "Check the token:",
+      `Check the token:.\n\n${context}`,
     );
-    expect(brief({ expectedOutput: "" })).toBe("Do\n\nObjectives this branch serves:\n- Objective");
+    expect(brief({ expectedOutput: "" })).toBe(
+      `Do\n\n${context}\n\nObjectives this branch serves:\n- Objective`,
+    );
     expect(brief({ objectives: [], expectedOutput: "A table" })).toBe(
-      "Do\n\nExpected output: A table",
+      `Do\n\n${context}\n\nExpected output: A table`,
     );
     expect(
       redactSensitiveText(
@@ -303,20 +313,23 @@ describe("deep research child session scheduling", () => {
             task: "Check the token:",
             objectives: ["Find the password:", "Name the secret="],
           }),
+          question,
         ),
       ),
     ).toBe(
-      "Check the token=[redacted]\n\nObjectives this branch serves:\n" +
+      `Check the token=[redacted]\n\n${context}\n\nObjectives this branch serves:\n` +
         "- Find the password=[redacted]\n- Name the secret=[redacted]\n\nExpected output: Findings",
     );
   });
 
   it("keeps the brief within its bound with the whole task and counts the omitted objectives", () => {
     const task = "t".repeat(4_000);
+    const question = "How do the costs compare?";
     const brief = (objectives: string[], expectedOutput: string) =>
-      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }));
+      branchBriefText(researchBranch(1, { task, objectives, expectedOutput }), question);
     const long = Array.from({ length: 12 }, (_, index) => `${index}${"o".repeat(999)}`);
-    const room = MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
+    const roomBeforeContext =
+      MAX_BRANCH_BRIEF_CHARS - `${task}\n\nObjectives this branch serves:\n- `.length;
 
     const many = brief(long, "A table");
     const cut = brief(long, "e".repeat(5_000));
@@ -326,12 +339,39 @@ describe("deep research child session scheduling", () => {
       many.endsWith(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: A table`),
     ).toBe(true);
     expect(cut).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
-    expect(cut).toContain("(12 more objectives omitted)\n\nExpected output: eee");
-    expect(brief(["o".repeat(room)], "")).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
-    expect(brief(["o".repeat(room + 1)], "").endsWith("(1 more objectives omitted)")).toBe(true);
+    expect(cut).toContain(`- ${long[2]}\n(9 more objectives omitted)\n\nExpected output: eee`);
+    const edge = brief([`Boundary objective ${"o".repeat(roomBeforeContext - 19)}`], "");
+    expect(edge).toHaveLength(MAX_BRANCH_BRIEF_CHARS);
+    expect(edge).toMatch(/\n- Boundary objective o+…$/u);
+    expect(brief(["o".repeat(roomBeforeContext + 1)], "")).toMatch(
+      /\(1 more objectives omitted\)$/u,
+    );
     expect(branchTaskText(cut, "x".repeat(35)).length).toBeLessThanOrEqual(
       MAX_COMPOSED_BRANCH_TASK_CHARS,
     );
+
+    const objective = `Boundary objective ${"o".repeat(3_650)} "token": "${"fake-objective ".repeat(8)}"`;
+    const branch = researchBranch(1, { task, objectives: [objective] });
+    const state = gatheringResearch(
+      researchPlan([branch], "thorough", { objectives: [objective] }),
+    );
+    const redacted = openWorks({ ...state, question }, redactSensitiveText)[0]!.task;
+    expect(redacted).toContain('"token": "[redacted]"');
+    expect(redacted).not.toContain("fake-objective");
+  });
+
+  it("caps the question at 1,000 characters and keeps the branch objectives", () => {
+    const question = "q".repeat(1_000);
+    const brief = branchBriefText(researchBranch(1), `${question}tail`);
+
+    expect(brief).toContain(`Part of the research question: ${question}\n\n`);
+    expect(brief).toContain("Objectives this branch serves:\n- Objective");
+    const nearBoundary = "q".repeat(999);
+    for (const continuation of ["😀", "<"]) {
+      expect(branchBriefText(researchBranch(1), nearBoundary + continuation)).toContain(
+        `Part of the research question: ${nearBoundary}\n\n`,
+      );
+    }
   });
 
   it("redacts a work task, cuts it to the bound of its kind and closes its ending within it", async () => {
@@ -540,6 +580,64 @@ describe("deep research child session scheduling", () => {
       ["completed", 1],
       ["failed", 0],
     ]);
+  });
+
+  it("starts tests of different branches together and waits to reuse an active branch session", async () => {
+    const two = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+    const owner = new ResearchBudgetOwner(budgetLimits(two), () => 0, 2);
+    owner.open(null);
+    const works: ResearchWork[] = [
+      { workId: "t-1", branchId: "branch-1", cycle: 2, kind: "test", task: "T" },
+      { workId: "t-2", branchId: "branch-1", cycle: 2, kind: "test", task: "T" },
+      { workId: "t-3", branchId: "branch-2", cycle: 2, kind: "test", task: "T" },
+    ];
+    const initial = initialExecutions(two);
+    const executions = works.map(({ workId, branchId }): BranchExecution => ({
+      ...initial.find((entry) => entry.branchId === branchId)!,
+      workId,
+    }));
+    const first = deferred<void>();
+    const other = deferred<void>();
+    const started: string[] = [];
+    const active = new Set<string>();
+    const released: string[] = [];
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async ({ branchId, workId }) => {
+        started.push(workId);
+        if (active.has(branchId)) throw new UnusableBranchSessionError(branchId);
+        active.add(branchId);
+        if (workId === "t-1") await first.promise;
+        if (workId === "t-3") await other.promise;
+        active.delete(branchId);
+        return finding;
+      },
+      usage: () => ({ modelRounds: 1, searches: 1, evidenceItems: 0 }),
+    };
+    const running = new ResearchScheduler({
+      plan: two,
+      executions,
+      owner,
+      runners: { main: child, subAgent: child, releaseSession: (id) => released.push(id) },
+      waveSize: 3,
+      signal: new AbortController().signal,
+      setTimer: () => () => undefined,
+      barrier: async () => undefined,
+    }).run(works);
+
+    await settle();
+    const firstWave = [...started];
+    other.resolve();
+    await settle();
+    const whileFirstIsRunning = [...started];
+    first.resolve();
+    const results = await running;
+
+    expect(firstWave).toEqual(["t-1", "t-3"]);
+    expect(whileFirstIsRunning).toEqual(firstWave);
+    expect(started).toEqual(["t-1", "t-3", "t-2"]);
+    expect(released).toEqual([]);
+    expect(results.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
   });
 
   it("keeps every barrier of a retried test work valid, counting its attempts apart from the branch gather", async () => {
@@ -767,6 +865,14 @@ describe("deep research child session scheduling", () => {
             run,
             answerText: `Opened [chunk-1] and heard [chunk-2].${" x".repeat(15_000)}\n\nKEY CLAIMS\n- Opened [chunk-1]`,
             importId: "import-1",
+            ...(searches === 2
+              ? {
+                  unreadWebEvidence: {
+                    count: 36,
+                    urls: ["https://e.test/trimmed?secret=fake-child-key", "https://e.test/cited"],
+                  },
+                }
+              : {}),
             evidence: ["chunk-1", "chunk-2"].map((id) => ({
               conversationEvidenceId: id,
               conversationRevisionId: `${id}:revision-1`,
@@ -782,7 +888,11 @@ describe("deep research child session scheduling", () => {
           resolve: async () => ({
             evidence: [
               retrieved("chunk-1", webSource("https://e.test/opened"), "A"),
-              retrieved("chunk-3", webSource("https://e.test/uncited"), "C"),
+              retrieved(
+                "chunk-3",
+                webSource("https://e.test/uncited?password=fake-imported-key"),
+                "C",
+              ),
               retrieved("chunk-2", webSource("https://e.test/cited"), "B"),
             ],
             citations: [],
@@ -812,8 +922,16 @@ describe("deep research child session scheduling", () => {
 
       const finding = await runner.run(work, allocation, new AbortController().signal);
 
-      expect(finding.unreadSources).toEqual(["https://e.test/cited", "https://e.test/uncited"]);
-      expect(finding.unreadSourceCount).toBe(2);
+      expect(finding.unreadSources).toEqual(
+        searches === 2
+          ? [
+              "https://e.test/cited",
+              "https://e.test/trimmed?secret=%5Bredacted%5D",
+              "https://e.test/uncited?password=%5Bredacted%5D",
+            ]
+          : ["https://e.test/cited", "https://e.test/uncited?password=%5Bredacted%5D"],
+      );
+      expect(finding.unreadSourceCount).toBe(searches === 2 ? 36 : 2);
       expect(finding.claims).toEqual([
         { text: "Opened", citationTokens: ["chunk-1:revision-1"], quote: null },
       ]);

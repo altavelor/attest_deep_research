@@ -7,11 +7,15 @@ import type {
   SubAgentPreparedImport,
   SubAgentPreparedImportRequest,
 } from "@application/ports/subAgent";
+import { validateUnreadWebEvidence } from "@application/sources";
 import {
   MAX_IMPORTED_EVIDENCE_ITEMS,
   isDocumentReadTool,
   readSubAgentImportItems,
+  subAgentAliasOrdinal,
   subAgentAliasPrefix,
+  subAgentAllowedHosts,
+  subAgentHostAllowed,
   toValidatedJson,
   type ImportedSubAgentRunOutcome,
   type SubAgentImportItem,
@@ -31,7 +35,7 @@ import { timestamp, type SubAgentManagerParts } from "./managerParts";
 import { scopeOf } from "./subAgentBudget";
 import { sessionFailure } from "./SubAgentStateStore";
 
-export const IMPORT_TIMEOUT_MS = 2_000;
+export const IMPORT_TIMEOUT_MS = 30_000;
 
 export interface SubAgentImportCommitter {
   commitImport(
@@ -134,8 +138,10 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
               action: "evidence-append",
               units: {
                 evidenceItems: prepared.items.length,
-                documentReads: prepared.items.filter((item) =>
-                  item.calls.some((call) => isDocumentReadTool(call.tool)),
+                documentReads: prepared.items.filter(
+                  (item) =>
+                    subAgentAliasOrdinal(item.subAgentEvidenceId) === null &&
+                    item.calls.some((call) => isDocumentReadTool(call.tool)),
                 ).length,
               },
             },
@@ -255,16 +261,20 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
     );
   }
 
-  committed(outcome: ImportedSubAgentRunOutcome): SubAgentImportRecord | null {
-    const entry = this.importRecord(outcome.importId);
+  committed(ref: {
+    importId: string;
+    run: { subAgentRunId: string };
+  }): SubAgentImportRecord | null {
+    const entry = this.importRecord(ref.importId);
     const session = entry ? this.parts.store.record(entry.sessionId)?.session : undefined;
     if (
       !entry ||
       !session ||
       entry.state !== "committed" ||
-      entry.runId !== outcome.run.subAgentRunId ||
+      entry.runId !== ref.run.subAgentRunId ||
       session.status === "archived" ||
-      this.parts.fences.isRevoked(session.parentRunId)
+      this.parts.fences.isRevoked(session.parentRunId) ||
+      !this.intact(entry)
     ) {
       return null;
     }
@@ -289,23 +299,25 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
     prepared: SubAgentPreparedImport,
     result: SubAgentExecutionResult | null,
   ): Promise<ImportedSubAgentRunOutcome> {
+    const execution: SubAgentExecutionResult = result ?? {
+      answerText: prepared.answerText,
+      evidence: [],
+      usage: {
+        requestCount: 0,
+        modelRounds: 0,
+        toolCalls: 0,
+        durationMs: 0,
+        source: "unavailable",
+      },
+      incomplete: false,
+      terminalReason: null,
+      telemetry: null,
+    };
+    const { unreadWebEvidence, ...importResult } = execution;
     const request: SubAgentPreparedImportRequest = {
       sessionId: prepared.sessionId,
       runId: prepared.runId,
-      result: result ?? {
-        answerText: prepared.answerText,
-        evidence: [],
-        usage: {
-          requestCount: 0,
-          modelRounds: 0,
-          toolCalls: 0,
-          durationMs: 0,
-          source: "unavailable",
-        },
-        incomplete: false,
-        terminalReason: null,
-        telemetry: null,
-      },
+      result: importResult,
       prepared,
     };
     const registered = await this.bridge.commit(request);
@@ -318,11 +330,22 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
     if (JSON.stringify(entry.aliases) !== JSON.stringify(aliases)) {
       this.parts.store.putImport({ ...entry, aliases });
     }
+    const resources = this.parts.sessionOptions.get(prepared.sessionId)?.resources ?? [];
+    const allowedHosts = subAgentAllowedHosts(resources);
+    const unread =
+      run.effectiveSourcePolicy.searchMode === "indexOnly"
+        ? undefined
+        : validateUnreadWebEvidence(
+            unreadWebEvidence,
+            (url) => subAgentHostAllowed(url, allowedHosts),
+            (url) => this.parts.observation.redact(url, "url"),
+          );
     return {
       run: importedRunSummary(run, prepared.answerText),
       answerText: prepared.answerText,
       evidence: aliases,
       importId: prepared.importId,
+      ...(unread ? { unreadWebEvidence: unread } : {}),
       ...(prepared.evidenceBudgetExhausted ? { evidenceBudgetExhausted: true } : {}),
     };
   }

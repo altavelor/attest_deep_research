@@ -68,7 +68,8 @@ function recordPassages(
   let accepted: RecordedPage["accepted"];
   try {
     accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
-  } catch {
+  } catch (error) {
+    if (isWebResultCapacityError(error)) throw error;
     deps.evidence.upgradeWebPage(registered.resultId, {
       content: page.text.slice(
         0,
@@ -78,6 +79,7 @@ function recordPassages(
       truncated: page.truncated,
       callId,
       version: page.version,
+      ...(page.origin ? { origin: page.origin } : {}),
     });
     accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
   }
@@ -175,7 +177,8 @@ function shownUrl(url: string): string {
 
 function cachedPageOf(deps: PageSearchDeps, resultId: string): CachedPage | undefined {
   const handle = deps.evidence.resolveWebResult(resultId);
-  return handle ? deps.pageCache.get(handle.evidenceId) : undefined;
+  const page = handle ? deps.pageCache.get(handle.evidenceId) : undefined;
+  return page && deps.evidence.canReadCachedPage(page) ? page : undefined;
 }
 
 export const FindInPagesTool = defineTool<
@@ -250,7 +253,7 @@ export const FindInPagesTool = defineTool<
         "No page has been fetched in this session yet. Call fetch_web_page first.",
       );
     }
-    let pages: CachedPage[] = [...cached];
+    let pages = cached.filter((page) => deps.evidence.canReadCachedPage(page));
     if (input.resultIds) {
       const selected: CachedPage[] = [];
       for (const resultId of input.resultIds) {
@@ -306,21 +309,25 @@ export const FindInPagesTool = defineTool<
       text: string;
       score: number;
     }[] = [];
-    try {
-      for (const page of new Set(kept.map((match) => match.page))) {
-        const passages = kept
-          .filter((match) => match.page === page)
-          .map((match) => ({
-            offset: match.offset,
-            text: page.text.slice(match.offset, match.offset + match.length),
-          }));
+    let capacityOmittedPages = 0;
+    for (const page of new Set(kept.map((match) => match.page))) {
+      const passages = kept
+        .filter((match) => match.page === page)
+        .map((match) => ({
+          offset: match.offset,
+          text: page.text.slice(match.offset, match.offset + match.length),
+        }));
+      try {
         recorded.set(
           page.evidenceId,
           recordPassages(deps, page, passages, context.callId, input.query),
         );
+      } catch (error) {
+        if (!isWebResultCapacityError(error)) throw error;
+        capacityOmittedPages += 1;
       }
-    } catch (error) {
-      if (!isWebResultCapacityError(error)) throw error;
+    }
+    if (capacityOmittedPages > 0 && recorded.size === 0) {
       return toolFailure(
         "web-result-capacity",
         "Too many web results registered for this answer; search the pages already listed.",
@@ -328,7 +335,12 @@ export const FindInPagesTool = defineTool<
     }
     let withheld = 0;
     for (const match of kept) {
-      const { accepted, ...page } = recorded.get(match.page.evidenceId)!;
+      const entry = recorded.get(match.page.evidenceId);
+      if (!entry) {
+        withheld += 1;
+        continue;
+      }
+      const { accepted, ...page } = entry;
       const passage = accepted.find((entry) => entry.offset === match.offset);
       if (!passage) {
         withheld += 1;
@@ -350,6 +362,7 @@ export const FindInPagesTool = defineTool<
         matches: outputs,
         pages: listed.entries,
         ...(listed.omitted > 0 ? { omittedPages: listed.omitted } : {}),
+        ...(capacityOmittedPages > 0 ? { capacityOmittedPages } : {}),
         truncatedMatches: kept.length - withheld < matches.length,
         untrustedEvidence: true,
       },

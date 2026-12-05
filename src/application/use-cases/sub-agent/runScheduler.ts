@@ -225,7 +225,7 @@ export class SubAgentRunScheduler implements SubAgentImportCommitter {
       });
       return;
     }
-    await this.complete(slot, redacted, { ...result.usage, durationMs });
+    await this.complete(slot, redacted, { ...redacted.usage, durationMs });
   }
 
   private redacted(result: SubAgentExecutionResult): SubAgentExecutionResult | null {

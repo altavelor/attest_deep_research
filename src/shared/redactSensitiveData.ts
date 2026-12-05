@@ -58,7 +58,8 @@ function redactSensitiveString(value: string): string {
     .replace(SENSITIVE_ASSIGNMENT, "$1=[redacted]");
 }
 
-function redactUrlQuerySecrets(value: string): string {
+/** Removes URL userinfo and redacts credential-like query parameters. */
+export function redactUrlQuerySecrets(value: string): string {
   let url: URL;
   try {
     url = new URL(value);

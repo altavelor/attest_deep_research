@@ -4,6 +4,7 @@ import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnos
 import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
+  classifyPromptIntent,
   estimateTextTokens,
   extractFollowUpQuestions,
   normalizeCitationDensityWithDiagnostics,
@@ -32,6 +33,7 @@ import {
   citationOccurrencesFromText,
   citationIdsFromText,
   dedupeEvidence,
+  expandShortWebCitations,
   mergeCitationRemovalCounts,
   mergeCitations,
   normalizeCitationTokens,
@@ -142,6 +144,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
 
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
+    const remoteImageSearchAllowed =
+      searchMode === "webOnly" ||
+      searchMode === "indexAndWeb" ||
+      classifyPromptIntent({ question, requiredTools: policy.requiredTools }).showImages;
     const created = this.deps.toolsetFactory({
       availability: {
         searchMode,
@@ -165,7 +171,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
           omittedWebSourceSelections += 1;
         }
       },
-      ...(this.deps.imageSearch ? { imageSearch: this.deps.imageSearch } : {}),
+      ...(remoteImageSearchAllowed && this.deps.imageSearch
+        ? { imageSearch: this.deps.imageSearch }
+        : {}),
       ...(this.deps.documentImageCandidates
         ? {
             documentImageCandidates: (query) =>
@@ -313,11 +321,17 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ),
     );
     const urlToEvidenceId = webUrlEvidenceIndex(evidence);
+    const cited = result.ok
+      ? expandShortWebCitations(
+          result.answerText,
+          evidence.map(({ id }) => id),
+        )
+      : "";
     const unverifiedCitations = result.ok
-      ? verifyCitations(result.answerText, evidence, { urlToEvidenceId })
+      ? verifyCitations(cited, evidence, { urlToEvidenceId })
       : [];
     const normalized = result.ok
-      ? normalizeCitationTokens(result.answerText, urlToEvidenceId, {
+      ? normalizeCitationTokens(cited, urlToEvidenceId, {
           allowUnregisteredWebReferences: false,
         })
       : {

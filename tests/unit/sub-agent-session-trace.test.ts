@@ -9,6 +9,7 @@ import {
   TRACE_LABEL_CHARS,
   buildSessionTraces,
 } from "@application/use-cases/sub-agent/sessionTrace";
+import { redactSensitiveText } from "@shared";
 import { MAX_TRACE_TOOL_COUNTS } from "@core/diagnosticsTrace";
 import type { SubAgentObservationRecord } from "@core/research";
 import { AT } from "../support/subAgentSessions";
@@ -333,6 +334,37 @@ describe("buildSessionTraces", () => {
     ]);
     expect(traces.at(-1)?.omittedRuns).toBe(1);
     expect(traces[0].omittedRuns).toBe(0);
+  });
+
+  it("carries bounded source counts and redacts a quoted failure before clipping the trace", () => {
+    const run = runSummary("r1", "s1");
+    const tally = {
+      sourceId: "brave",
+      queried: 1,
+      empty: 0,
+      failed: 1,
+      skipped: 0,
+      results: 2,
+      lastFailure: `Blocked: ${"x".repeat(85)} {"apiKey":"fake-private ${"x".repeat(130)}"} trailing details`,
+    };
+    run.usage.webSources = [
+      tally,
+      { ...tally, sourceId: "provider?apiKey=fake-source" },
+      ...Array.from({ length: 16 }, (_, index) => ({ ...tally, sourceId: `source-${index}` })),
+    ];
+
+    const [trace] = buildSessionTraces(
+      traceInputs([traceSession("s1", [run])], [], { redact: redactSensitiveText }),
+      "parent-1",
+    );
+
+    const { webSources } = trace.runs[0].usage;
+    expect(webSources).toHaveLength(15);
+    expect(webSources?.[0]).toEqual({
+      ...tally,
+      lastFailure: redactSensitiveText(tally.lastFailure).slice(0, 120),
+    });
+    expect(JSON.stringify(webSources)).not.toMatch(/fake-(private|source)/);
   });
 
   it("reports the run header with reported counts only, at most twenty tool counts and a safe terminal reason", () => {

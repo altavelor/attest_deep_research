@@ -179,41 +179,45 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
   ].join("\n");
 }
 
+export const PROACTIVE_CHART_RULE =
+  `Use ${PRESENT_CHART_TOOL} for three or more values of one measure, trends over time, or shares ` +
+  "of a whole. Use only figures from tools or the user. Keep units and never estimate.";
+
+const VISIBLE_SUBJECT =
+  "For a visible subject (place, object, organism, device, building, artwork)";
+const GALLERY_RULE = `show relevant \`imageIds\` in one ${PRESENT_IMAGE_GALLERY_TOOL} of up to four images. Skip if none fit.`;
+
+export const PROACTIVE_IMAGE_RULE =
+  `${VISIBLE_SUBJECT}, call ${IMAGE_SEARCH_TOOL} with two or three concrete English words, ` +
+  `then ${GALLERY_RULE}`;
+
+const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from fetched pages when available and ${GALLERY_RULE}`;
+
+export const ASKED_VISUAL_RULE =
+  "For a requested visual, show it or explain why the data or tools do not allow it.";
+
 /** Level five: when a chart or gallery earns its place in the answer. */
 export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: boolean): string {
-  const present = registered(capabilities.tools, [
-    IMAGE_SEARCH_TOOL,
-    PRESENT_IMAGE_GALLERY_TOOL,
-    PRESENT_CHART_TOOL,
-  ]);
-  const heading = `## Showing visuals (${present.join(", ")})`;
-
-  if (!wanted) {
-    return [
-      heading,
-      "Use these only when the user asked for a visual or when one genuinely carries the answer. " +
-        "Never use them to decorate.",
-    ].join("\n");
-  }
-
   const lines = [
-    heading,
-    "- Tables are ordinary Markdown with headers and no HTML; keep them narrow enough to read.",
-    `- ${PRESENT_CHART_TOOL} takes chart DATA (bar, line, scatter, pie): at most ` +
-      `${ARTIFACT_LIMITS.chartSeries} series and ${ARTIFACT_LIMITS.chartPointsPerSeries} points ` +
-      "per series. SVG, HTML, CSS, scripts and image URLs are rejected.",
-    "- Keep the citation for every visual in the surrounding prose or its caption.",
+    "## Showing visuals",
+    "- Skip visuals if the user declines. Skip unsolicited visuals for single values, yes/no answers, " +
+      "brief facts or decoration.",
   ];
-  if (capabilities.imageSearch) {
-    lines.splice(
-      1,
-      0,
-      `- Call ${IMAGE_SEARCH_TOOL} first and pass the returned \`imageId\` handles to ` +
-        `${PRESENT_IMAGE_GALLERY_TOOL}; URLs are rejected. Query it with two or three concrete ` +
-        "subject words, not the full question, and prefer English. On `no-image-candidates`, " +
-        "retry once with fewer words before giving up.",
+
+  if (capabilities.tools.has(PRESENT_CHART_TOOL)) {
+    lines.push(
+      `- ${PROACTIVE_CHART_RULE}`,
+      `- Chart limits: ${ARTIFACT_LIMITS.chartSeries} series, ${ARTIFACT_LIMITS.chartPointsPerSeries} ` +
+        "points each. Supply data only.",
     );
   }
+  if (capabilities.tools.has(PRESENT_IMAGE_GALLERY_TOOL)) {
+    if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
+    else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
+  }
+  if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
+  lines.push("- Make visuals before answering. Cite sources in captions or nearby prose.");
+
   return lines.join("\n");
 }
 

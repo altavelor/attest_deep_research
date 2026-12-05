@@ -585,6 +585,7 @@ export class ChatSessionManager {
 
     if (result.outcome === "completed") {
       state.status = "completed";
+      state.interruptionReason = null;
       state.unreadCompletion = !this.isDisplayed(sessionId);
     } else if (result.outcome === "failed") {
       state.status = "failed";

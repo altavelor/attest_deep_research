@@ -27,11 +27,10 @@ import {
   claimsField,
   findingCitationTokens,
   openedDocuments,
-  unreadWebSources,
+  unreadWebFinding,
   withPriorCitations,
   type BranchRunner,
   countCitedUnreadWebPages,
-  countUnreadWebSources,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -135,8 +134,13 @@ export class MainBranchRunner implements BranchRunner {
     if (mapped.text === "") throw new BranchNoFindingsError();
     const bounded = boundFindingText(mapped.text);
     const cited = citationIdsFromText(bounded.text);
-    const unread = unreadWebSources(result.snapshot, cited);
     const citedChunks = (registered.evidence ?? []).filter((chunk) => cited.has(chunk.id));
+    const citedUrls = webUrlEvidenceIndex(citedChunks);
+    const citedSnapshotIds = new Set(
+      evidence.flatMap(({ id, source }) =>
+        source.kind === "web" && citedUrls.has(source.url) ? [id] : [],
+      ),
+    );
     return {
       ...bounded,
       citationTokens: findingCitationTokens(
@@ -146,8 +150,7 @@ export class MainBranchRunner implements BranchRunner {
       ),
       partial: telemetry?.failureReason !== undefined,
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
-      unreadSourceCount: countUnreadWebSources(result.snapshot),
-      ...(unread.length > 0 ? { unreadSources: unread } : {}),
+      ...unreadWebFinding(result.snapshot, citedSnapshotIds, result.unreadWebEvidence),
       ...claimsField(
         work,
         mapped.text,

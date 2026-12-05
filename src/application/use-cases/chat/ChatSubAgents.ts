@@ -292,7 +292,12 @@ export class ChatSubAgents {
       ...request,
       priorContext: {
         ...priorContext,
-        priorEvidenceItems: this.evidence.priorEvidenceItems(priorContext.priorEvidence, redact),
+        priorEvidenceItems: priorContext.priorImport
+          ? this.evidence.priorEvidenceItems(priorContext.priorEvidence, redact, {
+              ...priorContext.priorImport,
+              sessionId: request.sessionId,
+            })
+          : [],
       },
     });
   }

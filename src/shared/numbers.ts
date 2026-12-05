@@ -14,6 +14,10 @@ export function parseNonNegativeInteger(value: string | undefined): number | nul
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
+export function isPositiveFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
 export function isPositiveInteger(value: unknown): value is number {
   return Number.isInteger(value) && typeof value === "number" && value > 0;
 }

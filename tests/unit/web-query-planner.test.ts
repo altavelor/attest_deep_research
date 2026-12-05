@@ -291,6 +291,46 @@ describe("mergeRankedResults", () => {
 });
 
 describe("WebQueryPlanner", () => {
+  it("keeps the first result's metadata and the longest text for a shared URL", async () => {
+    const first = result("https://example.com/article/", 1);
+    const duplicate = result("https://EXAMPLE.com:443/article/#section", 1);
+    const extractedText = "The full article supplied by a search provider.";
+    const planner = new WebQueryPlanner({
+      registry: {
+        enabledSources: () => [
+          fakeSource("brave", [first]),
+          fakeSource("exa", [{ ...duplicate, extractedText }]),
+          fakeSource("tavily", [{ ...duplicate, extractedText: "An excerpt." }]),
+        ],
+      },
+    });
+
+    const results = await planner.search("article", { mode: "instant" });
+
+    expect(results).toEqual([
+      { ...first, source: { ...first.source, wasContentFetched: true }, extractedText },
+    ]);
+  });
+
+  it("keeps ranking deduplication without transferring text across distinct or unsafe URLs", async () => {
+    const pairs = [
+      ["https://example.com/scheme", "http://example.com/scheme"],
+      ["https://example.com/path/", "https://example.com/path"],
+      ["https://example.com/credentials", "https://user@example.com/credentials"],
+      ["https://user@example.com/kept", "https://example.com/kept"],
+    ] as const;
+    const first = pairs.map(([url], rank) => result(url, rank + 1));
+    const later = pairs.map(([, url], rank) => ({
+      ...result(url, rank + 1),
+      extractedText: "Text for this particular address.",
+    }));
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [fakeSource("brave", first), fakeSource("exa", later)] },
+    });
+
+    expect(await planner.search("article", { mode: "instant" })).toEqual(first);
+  });
+
   it("queries every enabled source in thinking mode and merges with new ranks", async () => {
     const arxiv = fakeSource("arxiv", [result("https://arxiv.org/1", 1)]);
     const scholar = fakeSource("semantic-scholar", [
@@ -885,26 +925,31 @@ describe("FetchFallbackChain", () => {
     error: { code: "web-fetch-http", message: "HTTP 403", retryable: false },
   };
 
-  it("returns the primary result without touching fallbacks when it succeeds", async () => {
+  it("accepts a truncated primary excerpt mentioning bot checks without touching fallbacks", async () => {
     const fallbackFetch = vi.fn();
+    const excerpt = {
+      ...okPage("The phrase checking your browser can appear in articles."),
+      truncated: true,
+    };
     const chain = new FetchFallbackChain({
-      primary: { search: async () => [], fetchPage: async () => okPage("native") },
+      primary: { search: async () => [], fetchPage: async () => excerpt },
       fallbacks: [{ id: "jina", fetchPage: fallbackFetch }],
     });
 
     const page = await chain.fetchPage("https://a.dev/");
-    expect(page).toMatchObject({ ok: true, content: "native" });
+    expect(page).toEqual(excerpt);
     expect(fallbackFetch).not.toHaveBeenCalled();
   });
 
-  it("walks the chain in order and returns the first success", async () => {
+  it("walks the chain after a primary rejection and returns the first success", async () => {
     const order: string[] = [];
+    const onFallback = vi.fn((id: string) => order.push(`fallback:${id}`));
     const chain = new FetchFallbackChain({
       primary: {
         search: async () => [],
         fetchPage: async () => {
           order.push("primary");
-          return failedPage;
+          throw new Error("Untrusted transport error.");
         },
       },
       fallbacks: [
@@ -923,32 +968,170 @@ describe("FetchFallbackChain", () => {
           },
         },
       ],
-      onFallback: (id) => order.push(`fallback:${id}`),
+      onFallback,
     });
 
     const page = await chain.fetchPage("https://a.dev/");
     expect(page).toMatchObject({ ok: true, content: "archived" });
+    expect(onFallback).toHaveBeenCalledWith("primary", {
+      ok: false,
+      error: { code: "web-fetch-network", message: "Page fetch failed.", retryable: true },
+    });
     expect(order).toEqual(["primary", "fallback:primary", "jina", "fallback:jina", "wayback"]);
   });
 
-  it("returns the last failure when every link fails", async () => {
-    const chain = new FetchFallbackChain({
-      primary: { search: async () => [], fetchPage: async () => failedPage },
+  it("keeps the first HTTP failure and lists later failures in provider order", async () => {
+    const siteFailure = {
+      ok: false as const,
+      error: {
+        code: "web-fetch-http",
+        message: "Page fetch returned HTTP 403.",
+        retryable: false,
+        details: { status: 403, requestId: "site" },
+      },
+    };
+    const archiveFailure = {
+      ok: false as const,
+      error: {
+        code: "web-fetch-http",
+        message: "Fetch returned HTTP 502.",
+        retryable: true,
+        details: { status: 502 },
+      },
+    };
+    const archive = { id: "wayback", fetchPage: async () => archiveFailure };
+    const primary = { search: async () => [], fetchPage: async () => siteFailure };
+    const chain = new FetchFallbackChain({ primary, fallbacks: [archive] });
+    const fallbackOnly = new FetchFallbackChain({
+      primary: { search: primary.search },
       fallbacks: [
+        { id: "jina", fetchPage: async () => siteFailure },
+        archive,
         {
-          id: "wayback",
-          fetchPage: async () => ({
-            ok: false as const,
-            error: { code: "web-fetch-no-snapshot", message: "none", retryable: false },
-          }),
+          id: "reader",
+          fetchPage: async () => {
+            throw new Error("Untrusted transport error.");
+          },
         },
+      ],
+    });
+    const archived = { provider: "wayback", code: "web-fetch-http", status: 502 };
+
+    await expect(chain.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        ...siteFailure.error,
+        details: { ...siteFailure.error.details, fallbacks: [archived] },
+      },
+    });
+    await expect(fallbackOnly.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        ...siteFailure.error,
+        details: {
+          ...siteFailure.error.details,
+          fallbacks: [archived, { provider: "reader", code: "web-fetch-network" }],
+        },
+      },
+    });
+  });
+
+  it("treats bot check pages as failures until a provider returns readable content", async () => {
+    const challenge = "Подтвердите, что вы не робот.".padEnd(115, ".");
+    const archiveFetch = vi
+      .fn()
+      .mockResolvedValueOnce(okPage("archived"))
+      .mockResolvedValue(failedPage);
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: async () => okPage(challenge) },
+      fallbacks: [
+        { id: "jina", fetchPage: async () => okPage("setting cookie...") },
+        { id: "wayback", fetchPage: archiveFetch },
       ],
     });
 
     await expect(chain.fetchPage("https://a.dev/")).resolves.toMatchObject({
-      ok: false,
-      error: { code: "web-fetch-no-snapshot" },
+      ok: true,
+      content: "archived",
     });
+    await expect(chain.fetchPage("https://a.dev/")).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "web-fetch-blocked",
+        message: "The site answered with a bot check instead of the page.",
+        retryable: false,
+        details: {
+          fallbacks: [
+            { provider: "jina", code: "web-fetch-blocked" },
+            { provider: "wayback", code: "web-fetch-http" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("returns cancellation and stops dispatching providers after caller abort", async () => {
+    const caller = new AbortController();
+    const primaryFetch = vi.fn().mockResolvedValue(failedPage);
+    const laterFetch = vi.fn().mockResolvedValue(okPage("unneeded"));
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: primaryFetch },
+      fallbacks: [
+        {
+          id: "jina",
+          fetchPage: async () => {
+            caller.abort();
+            return failedPage;
+          },
+        },
+        { id: "wayback", fetchPage: laterFetch },
+      ],
+    });
+    const cancelled = {
+      ok: false,
+      error: {
+        code: "web-fetch-cancelled",
+        message: "Page fetch was cancelled.",
+        retryable: false,
+      },
+    };
+
+    await expect(chain.fetchPage("https://a.dev/", { signal: caller.signal })).resolves.toEqual(
+      cancelled,
+    );
+    await expect(chain.fetchPage("https://a.dev/", { signal: caller.signal })).resolves.toEqual(
+      cancelled,
+    );
+    expect(primaryFetch).toHaveBeenCalledTimes(1);
+    expect(laterFetch).not.toHaveBeenCalled();
+  });
+
+  it("caps only fallback timeouts and preserves the caller's other options", async () => {
+    const primaryFetch = vi.fn().mockResolvedValue(failedPage);
+    const fallbackFetch = vi.fn().mockResolvedValue(okPage("archived"));
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: primaryFetch },
+      fallbacks: [{ id: "wayback", fetchPage: fallbackFetch }],
+      fallbackTimeoutMs: 15_000,
+    });
+    const url = "https://a.dev/";
+    const options = { maxResponseBytes: 1_000 };
+
+    for (const [requested, expected] of [
+      [30_000, 15_000],
+      [10_000, 10_000],
+      [100.5, 100.5],
+      [undefined, 15_000],
+      [0, 15_000],
+      [-1, 15_000],
+      [NaN, 15_000],
+      [Infinity, 15_000],
+    ] as const) {
+      const requestedOptions = { ...options, timeoutMs: requested };
+      await chain.fetchPage(url, requestedOptions);
+      expect(primaryFetch).toHaveBeenLastCalledWith(url, requestedOptions);
+      expect(fallbackFetch).toHaveBeenLastCalledWith(url, { ...options, timeoutMs: expected });
+    }
   });
 
   it("uses a fallback when the primary provider cannot fetch pages", async () => {
@@ -970,7 +1153,7 @@ describe("FetchFallbackChain", () => {
 
     await expect(chain.fetchPage("https://a.dev/")).resolves.toMatchObject({
       ok: false,
-      error: { code: "web-fetch-unavailable", retryable: false },
+      error: { code: "web-fetch-unavailable", retryable: false, details: { fallbacks: [] } },
     });
   });
 

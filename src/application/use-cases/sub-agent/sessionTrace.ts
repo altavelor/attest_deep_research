@@ -1,4 +1,5 @@
 import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
+import { isWebFetchTool, webFetchAttributionMarker } from "@core/agent";
 import {
   capRedactedText,
   safeSubAgentCode,
@@ -121,7 +122,7 @@ function runTrace(
     status: run.status,
     startedAt: run.startedAt,
     completedAt: run.completedAt,
-    usage: runUsage(run.usage),
+    usage: runUsage(run.usage, inputs.redact),
     terminalReason: run.terminalReason === null ? null : safeSubAgentCode(run.terminalReason),
     evidenceCount: run.evidenceCount,
     ...(imported
@@ -220,6 +221,10 @@ function toolStep(
   const duration = started && completed ? Date.parse(completed) - Date.parse(started) : NaN;
   const badge = payload.badge as Row | undefined;
   const round = payload.round;
+  const attribution =
+    status === "complete" && isWebFetchTool(payload.name)
+      ? webFetchAttributionMarker(payload.resultSummary)
+      : undefined;
   return {
     kind: "tool",
     ...text("name", payload.name, redact, TRACE_LABEL_CHARS),
@@ -239,6 +244,7 @@ function toolStep(
     ...(status === "failed" && typeof badge?.text === "string"
       ? { failureCode: safeSubAgentCode(redact(badge.text)) }
       : {}),
+    ...(attribution ? { message: boundDiagnosticText(redact(attribution)) } : {}),
   };
 }
 
