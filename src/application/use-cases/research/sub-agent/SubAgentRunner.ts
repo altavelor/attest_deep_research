@@ -4,6 +4,7 @@ import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
 import { listedWebResultsFor } from "@core/web";
 import {
+  expandShortWebCitations,
   selectRunEvidence,
   summarizeUnreadWebEvidence,
   type ResearchEvidenceSnapshot,
@@ -182,6 +183,10 @@ export class SubAgentRunner implements SubAgentPort {
       emit?.({ type: SUB_AGENT_PHASE, message: "Synthesizing evidence…" });
       answerText = await this.synthesizeFromEvidence(input, snapshot, log);
     }
+    answerText = expandShortWebCitations(
+      answerText,
+      snapshot.evidence.map(({ id }) => id),
+    );
 
     const durationMs = usedSynthesisFallback ? Date.now() - startedAt : loopDurationMs;
     log({

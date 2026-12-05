@@ -314,6 +314,34 @@ describe("SubAgentRunner", () => {
     expect(thinking.result.snapshot.evidence).toHaveLength(20);
   });
 
+  it("returns the full evidence id for a web citation the child model shortened", async () => {
+    const run = async (answer: string) =>
+      new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        searchProvider: new FakeSearchProvider([
+          { source: webSource("https://e.com/x"), rank: 1, query: "a" },
+        ]),
+        modelRound: new ChatCompletionsRoundAdapter(
+          new FakeChatModel([
+            [
+              {
+                content: "",
+                isComplete: true,
+                toolCalls: [{ id: "1", name: "search_web", arguments: { query: "a" } }],
+              },
+            ],
+            [{ content: answer, isComplete: true }],
+          ]),
+        ),
+        model: "qwen",
+      }).run({ task: "What is X?" });
+    const id = (await run("Found.")).snapshot.evidence[0].id;
+
+    const result = await run(`Fact [${id.slice(0, 12)}].`);
+
+    expect(result.answerText).toBe(`Fact [${id}].`);
+  });
+
   it("runs a tool-less synthesis pass when the loop ends without an answer", async () => {
     const chatModel = new FakeChatModel([
       [

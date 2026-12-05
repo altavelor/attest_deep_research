@@ -93,6 +93,20 @@ export interface NormalizeCitationTokenOptions {
 
 const CITATION_TOKEN = /\[([^\]\n]{1,200})\]/g;
 
+const SHORT_WEB_CITATION = /^web:[0-9a-f]{8,63}$/u;
+
+/** Restores web citations a model shortened, where exactly one of the evidence ids starts with the label. */
+export function expandShortWebCitations(text: string, evidenceIds: Iterable<string>): string {
+  const known = [...new Set(evidenceIds)];
+  const codeRanges = markdownCodeRanges(text);
+  return text.replace(CITATION_TOKEN, (whole, inner: string, start: number) => {
+    const label = inner.trim();
+    if (!SHORT_WEB_CITATION.test(label) || isMarkdownCodeIndex(start, codeRanges)) return whole;
+    const matches = known.filter((id) => id.startsWith(label));
+    return matches.length === 1 ? `[${matches[0]}]` : whole;
+  });
+}
+
 /**
  * Rewrite the answer's `[…]` citation tokens into a single handle form the
  * renderer can anchor. Models cite web sources by `[url:https://…]`; a URL that
@@ -103,10 +117,11 @@ const CITATION_TOKEN = /\[([^\]\n]{1,200})\]/g;
  * left untouched, and adjacent repeats of the same handle collapse into one.
  */
 export function normalizeCitationTokens(
-  text: string,
+  answer: string,
   urlToEvidenceId: ReadonlyMap<string, string>,
   options: NormalizeCitationTokenOptions = {},
 ): NormalizedCitationTokens {
+  const text = expandShortWebCitations(answer, urlToEvidenceId.values());
   const ids = new Set<string>();
   const rejectedTokens = new Set<string>();
   const webReferenceIdByUrl = new Map<string, string>();
