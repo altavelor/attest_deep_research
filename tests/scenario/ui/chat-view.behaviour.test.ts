@@ -792,6 +792,8 @@ describe("saved chats from the chat view", () => {
     await repository.saveChat(savedChat);
     const saveChat = vi.spyOn(repository, "commitChatDocument");
     const { view, leaf } = await openView({ sessions: manager });
+    const newChat = () => view.contentEl.querySelector('[aria-label="New chat"]');
+    expect(newChat()).toBeNull();
 
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
@@ -806,6 +808,7 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__message")).toBeNull();
     });
     expect(view.contentEl.querySelector(".attest-chat__empty-state")).not.toBeNull();
+    expect(newChat()).toBeNull();
     await leaf.detach();
   });
 });
@@ -1629,7 +1632,9 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     .fn()
     .mockResolvedValueOnce([summary])
     .mockReturnValueOnce(refresh.promise);
+  const { manager: sessions } = createTestSessionManager();
   const { view, leaf } = await openView({
+    sessions,
     listSavedChats,
     getChatModelProfiles: () => [{ id: "model", name: "Model", supportsAgentMode: true }],
   });
@@ -1646,6 +1651,8 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     const depth = root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-depth")!;
     depth.click();
     const economy = pick("Economy");
+    sessions.update(old.sessionId, { messages: savedChat.messages });
+    (view as unknown as { renderToolbarActions(): void }).renderToolbarActions();
     root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
     await eventually(() => expect(listSavedChats).toHaveBeenCalledTimes(2));
     expect(depth.isConnected).toBe(true);

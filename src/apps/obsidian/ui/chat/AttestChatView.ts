@@ -638,6 +638,7 @@ export class AttestChatView extends ItemView {
         this.messages.some(
           (message) => message.role === "assistant" && message.answer !== undefined,
         ),
+      hasMessages: this.messages.length > 0,
       isDebugMode: this.services.isDebugMode(),
       historyActivity: this.sessions.activity(this.savedChatSession.savedChats),
       disabled: this.isSetupRequired,
