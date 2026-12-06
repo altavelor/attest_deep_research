@@ -119,7 +119,11 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
   const body = report.cut
     ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
     : report.markdown;
-  const noted = withCitationNotes(body, removedCitations, labels);
+  const noted = withUncitedNote(
+    withCitationNotes(body, removedCitations, labels),
+    uncitedBranches,
+    labels,
+  );
   const markdown = withShortenedNote(
     noted,
     findings,
@@ -292,6 +296,18 @@ function withCitationNotes(
 ): string {
   return removedTokens > 0
     ? `${markdown}\n\n> ${label(labels, "removedCitations", { count: removedTokens })}`
+    : markdown;
+}
+
+function withUncitedNote(
+  markdown: string,
+  uncited: readonly { title: string }[],
+  labels: ResearchLabels,
+): string {
+  return uncited.length > 0
+    ? `${markdown}\n\n> ${label(labels, "uncitedFindings", {
+        topics: uncited.map((branch) => literalMarkdown(branch.title)).join(", "),
+      })}`
     : markdown;
 }
 

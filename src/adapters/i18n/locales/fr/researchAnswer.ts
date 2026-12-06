@@ -27,6 +27,8 @@ export const researchAnswer = researchAnswerMessages({
   reportTruncated: "Le rapport a été coupé par la limite de sortie et peut être incomplet.",
   shortenedFindings:
     "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
+  uncitedFindings:
+    "Les résultats sur {topics} ne citent aucune source vérifiable ; leurs affirmations ne sont donc pas vérifiées.",
   shortenedStoredFindings:
     "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",

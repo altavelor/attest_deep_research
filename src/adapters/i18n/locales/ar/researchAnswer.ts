@@ -26,6 +26,8 @@ export const researchAnswer = researchAnswerMessages({
   removedCitations: "أُزيلت {count} استشهادات بلا مصدر من النتائج.",
   reportTruncated: "اقتُطع التقرير بسبب حد الإخراج وقد يكون غير مكتمل.",
   shortenedFindings: "اختُصر بعض المحتوى الذي جُمع قبل إعداد الملخص. الموضوعات: {topics}.",
+  uncitedFindings:
+    "لا تستشهد نتائج {topics} بأي مصدر يمكن التحقق منه، لذا فإن ادعاءاتها غير موثّقة.",
   shortenedStoredFindings: "اختُصرت نتائج الفروع التالية عند حفظها: {branches}.",
   turnCancelled: "أُلغي البحث.",
   turnPlanUpdated: "حُدّثت الخطة إلى المراجعة {revision}.",

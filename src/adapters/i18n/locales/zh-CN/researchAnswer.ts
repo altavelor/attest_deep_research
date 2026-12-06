@@ -26,6 +26,7 @@ export const researchAnswer = researchAnswerMessages({
   removedCitations: "已从发现中移除 {count} 条无来源的引用。",
   reportTruncated: "报告因达到输出上限而被截断，内容可能不完整。",
   shortenedFindings: "部分收集到的材料在撰写总结前经过删节。涉及的主题：{topics}。",
+  uncitedFindings: "关于{topics}的发现没有引用可核查的来源，因此其结论未经核实。",
   shortenedStoredFindings: "以下分支的发现在保存时已被缩短：{branches}。",
   turnCancelled: "研究已取消。",
   turnPlanUpdated: "计划已更新到修订 {revision}。",

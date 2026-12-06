@@ -27,6 +27,8 @@ export const researchAnswer = researchAnswerMessages({
   reportTruncated: "Отчёт оборван из-за лимита вывода и может быть неполным.",
   shortenedFindings:
     "Часть собранных материалов сократили перед подготовкой сводного обзора. Темы: {topics}.",
+  uncitedFindings:
+    "Результаты по темам {topics} не ссылаются на проверяемые источники, поэтому их утверждения не проверены.",
   shortenedStoredFindings: "При сохранении сокращены результаты ветвей: {branches}.",
   turnCancelled: "Исследование отменено.",
   turnPlanUpdated: "План обновлён до редакции {revision}.",

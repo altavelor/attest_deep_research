@@ -28,6 +28,8 @@ export const researchAnswer = researchAnswerMessages({
     "Der Bericht wurde durch das Ausgabelimit abgeschnitten und ist möglicherweise unvollständig.",
   shortenedFindings:
     "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
+  uncitedFindings:
+    "Die Ergebnisse zu {topics} nennen keine prüfbare Quelle, ihre Aussagen sind daher nicht verifiziert.",
   shortenedStoredFindings:
     "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",

@@ -26,6 +26,8 @@ export const ENGLISH_RESEARCH_LABELS = {
   removedCitations: "{count} citation(s) without a source in the findings were removed.",
   reportTruncated: "The report was cut by the output limit and may be incomplete.",
   shortenedFindings: "Some collected material was shortened before the summary. Topics: {topics}.",
+  uncitedFindings:
+    "The findings on {topics} cite no checkable source, so their claims are not verified.",
   shortenedStoredFindings: "Findings of {branches} were shortened when they were stored.",
   turnCancelled: "Research cancelled.",
   turnPlanUpdated: "Plan updated to revision {revision}.",
