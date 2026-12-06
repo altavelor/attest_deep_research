@@ -25,7 +25,11 @@ import {
   REPORT_CHART_FENCE,
   REPORT_IMAGE_FENCE,
 } from "@core/research/deepResearch";
-import { normalizeCitationTokens, removeUnknownCitationTokens } from "../strategies/citations";
+import {
+  expandShortSourceCitations,
+  normalizeCitationTokens,
+  removeUnknownCitationTokens,
+} from "../strategies/citations";
 
 export interface ReportSynthesisOptions {
   chatModel: ChatModelProvider;
@@ -74,7 +78,7 @@ const SYSTEM_PROMPT = [
   `Each chart block must be a JSON object with title, chartType (${CHART_TYPES.join(", ")}), xLabel, yLabel, caption and series. Each series has a name and points with an x label or number and a numeric y. Use at most ${ARTIFACT_LIMITS.chartSeries} series with up to ${ARTIFACT_LIMITS.chartPointsPerSeries} points each.`,
   "Copy chart values exactly from the findings or source quotes, represented as JSON numbers. Do not calculate, round, convert units, or add citation tokens to chart captions.",
   "Write for a reader who knows only the question. Speak of sources and data. Never mention branches, findings, notes, runs, tools, source checks or how the report was produced.",
-  "Cite only with the bracketed source tokens that appear in the findings, such as [s1r1].",
+  "Cite only with the bracketed source tokens that appear in the findings, such as [source-1:revision-1].",
   "Where the sources settle a disagreement, use the settled position and never present the other as established. Where they leave it open, mark the claim as disputed in a few words where you use it, and explain the disagreement only in the contested section.",
   "Use the contested points listed and add any other disagreement you notice between findings.",
   "Keep the contested section compact. Give each point one table row or short paragraph presenting both positions with their citations and whether the sources settle it.",
@@ -161,7 +165,8 @@ export class ReportSynthesisService {
       ...input.verified.flatMap((claim) => claim.quotes),
     ]);
     const images = extractReportImageRequests(extracted.markdown);
-    const normalized = normalizeCitationTokens(images.markdown, new Map(), {
+    const expanded = expandShortSourceCitations(images.markdown, known);
+    const normalized = normalizeCitationTokens(expanded.text, new Map(), {
       allowUnregisteredWebReferences: false,
     });
     const markdown = keepingPlacedMarkers(
@@ -172,7 +177,9 @@ export class ReportSynthesisService {
       throw deepResearchRejected("research-generation-failed", "The report came back empty.");
     }
     const removedTokens =
-      normalized.rejectedTokens.length + [...normalized.ids].filter((id) => !known.has(id)).length;
+      expanded.removed +
+      normalized.rejectedTokens.length +
+      [...normalized.ids].filter((id) => !known.has(id)).length;
     return {
       markdown,
       removedTokens,

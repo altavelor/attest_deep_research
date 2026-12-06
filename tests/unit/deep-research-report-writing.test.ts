@@ -536,6 +536,40 @@ describe("deep research report writing", () => {
     expect(written.markdown).not.toContain("[source-2:revision-2]");
   });
 
+  it("turns the short source tokens a model writes into the finding tokens and counts the unknown ones as removed", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const execution = {
+      ...gatheringResearch(plan).executions[0]!,
+      state: "completed" as const,
+      finding: {
+        text: "Tides [source-1:revision-1].",
+        citationTokens: ["source-1:revision-1"],
+        partial: false,
+      },
+    };
+    const model = new FakeChatModel([
+      [{ content: "Tides rise [s1r1]. Waves fall [s9r1].", isComplete: true }],
+    ]);
+    const written = await writeReportMarkdown({
+      question: "Tides?",
+      plan,
+      executions: [execution],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: (tokens) =>
+        tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x")),
+    });
+
+    expect(written.markdown).toContain("Tides rise [source-1:revision-1]. Waves fall");
+    expect(written.markdown).not.toContain("[s9r1]");
+    expect(written.removedCitations).toBe(1);
+  });
+
   it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
     const plan = researchPlan(
       [researchBranch(1, { title: "1. Tides" }), researchBranch(2)],
