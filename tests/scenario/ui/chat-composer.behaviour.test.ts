@@ -425,14 +425,14 @@ describe("research depth in the composer", () => {
     expect(depth()).toBeNull();
     mode().click();
     menuItem("Deep Research").click();
-    expect(depth()?.getAttribute("aria-label")).toBe("Depth: balanced");
-    expect(depth()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("balanced");
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: Balanced");
+    expect(depth()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("Balanced");
     depth()?.click();
     expect(menuItem("Balanced").getAttribute("aria-checked")).toBe("true");
     expect(menuItem("Economy").textContent).toContain("no hypothesis check");
     menuItem("Thorough").click();
     composer.redisplay();
-    expect(depth()?.getAttribute("aria-label")).toBe("Depth: thorough");
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: Thorough");
   });
 
   it("shows the Thinking work level only in Thinking and restores a chosen level after redisplay", () => {
@@ -453,8 +453,8 @@ describe("research depth in the composer", () => {
     expect(level()).toBeNull();
     mode().click();
     menuItem("Thinking").click();
-    expect([level()?.getAttribute("aria-label"), depth()]).toEqual(["Work: balanced", null]);
-    expect(level()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("balanced");
+    expect([level()?.getAttribute("aria-label"), depth()]).toEqual(["Work: Balanced", null]);
+    expect(level()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("Balanced");
     level()?.click();
     expect(menuItem("Thorough").textContent).toContain(
       "Up to 50 rounds of tool work · 60 for sub-agents",
@@ -462,10 +462,10 @@ describe("research depth in the composer", () => {
     menuItem("Economy").click();
     mode().click();
     menuItem("Deep Research").click();
-    expect([level(), depth()?.getAttribute("aria-label")]).toEqual([null, "Depth: balanced"]);
+    expect([level(), depth()?.getAttribute("aria-label")]).toEqual([null, "Depth: Balanced"]);
     researchMode = "thinking";
     composer.redisplay();
-    expect(level()?.getAttribute("aria-label")).toBe("Work: economy");
+    expect(level()?.getAttribute("aria-label")).toBe("Work: Economy");
     expect(settings.researchDepth).toBeUndefined();
   });
 
@@ -491,17 +491,17 @@ describe("research depth in the composer", () => {
       getResearch: () => research,
     });
     expect(depth()?.disabled).toBe(true);
-    expect(depth()?.getAttribute("aria-label")).toBe("Depth: economy");
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: Economy");
     expect(depth()?.title).toBe("This research keeps its depth. Change it with Regenerate.");
     research = { status: "ready", section: nextResearchSection(null, pending) };
     composer.controller.syncResearchDepth();
-    expect(depth()?.getAttribute("aria-label")).toBe("Depth: thorough");
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: Thorough");
     expect(depth()?.disabled).toBe(true);
     research = undefined;
     composer.controller.setFormRunning(true);
     expect(depth()?.disabled).toBe(true);
     composer.controller.setFormRunning(false);
-    expect(depth()?.getAttribute("aria-label")).toBe("Depth: balanced");
+    expect(depth()?.getAttribute("aria-label")).toBe("Depth: Balanced");
     expect(depth()?.disabled).toBe(false);
   });
 });

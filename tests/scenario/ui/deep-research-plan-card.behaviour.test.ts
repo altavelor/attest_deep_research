@@ -1915,7 +1915,7 @@ describe("deep research plan card", () => {
       },
     );
     expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
-      "Items: 2 · stages: 1 · depth: thorough · revision 1",
+      "Items: 2 · stages: 1 · depth: Thorough · revision 1",
     );
     expect(host.querySelector("textarea")).toBeNull();
     [...host.querySelectorAll("button")]
