@@ -426,6 +426,7 @@ describe("research depth in the composer", () => {
     mode().click();
     menuItem("Deep Research").click();
     expect(depth()?.getAttribute("aria-label")).toBe("Depth: balanced");
+    expect(depth()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("balanced");
     depth()?.click();
     expect(menuItem("Balanced").getAttribute("aria-checked")).toBe("true");
     expect(menuItem("Economy").textContent).toContain("no hypothesis check");
@@ -453,6 +454,7 @@ describe("research depth in the composer", () => {
     mode().click();
     menuItem("Thinking").click();
     expect([level()?.getAttribute("aria-label"), depth()]).toEqual(["Work: balanced", null]);
+    expect(level()?.querySelector(".attest-chat__dropdown-value")?.textContent).toBe("balanced");
     level()?.click();
     expect(menuItem("Thorough").textContent).toContain(
       "Up to 50 rounds of tool work · 60 for sub-agents",

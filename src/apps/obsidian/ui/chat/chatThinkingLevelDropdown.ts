@@ -31,10 +31,10 @@ export function createThinkingLevelDropdown(
     })),
     buttonLabel: (id) => {
       const level = isResearchPreset(id) ? id : DEFAULT_RESEARCH_PRESET;
+      const value = t(`chat.deepResearch.depth.value.${level}`);
       return {
-        full: t("chat.thinking.level.chip", {
-          value: t(`chat.deepResearch.depth.value.${level}`),
-        }),
+        full: t("chat.thinking.level.chip", { value }),
+        text: value,
         short: t(`chat.deepResearch.depth.short.${level}`),
       };
     },

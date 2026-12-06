@@ -27,7 +27,7 @@ export function createMenuDropdown(
     initialId: string;
     onSelect(id: string): void;
     menuCls?: string;
-    buttonLabel?(id: string): { full: string; short: string };
+    buttonLabel?(id: string): { full: string; text: string; short: string };
   },
 ): MenuDropdownHandle {
   const wrapEl = parentEl.createSpan({ cls: "attest-chat__dropdown-wrap" });
@@ -50,7 +50,7 @@ export function createMenuDropdown(
   const renderLabel = (): void => {
     const label = config.buttonLabel?.(currentId);
     if (label && shortEl) {
-      valueEl.setText(label.full);
+      valueEl.setText(label.text);
       shortEl.setText(label.short);
       buttonEl.setAttr("aria-label", label.full);
       buttonEl.setAttr("title", label.full);
