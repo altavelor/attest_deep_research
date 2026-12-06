@@ -658,17 +658,21 @@ export class AttestChatView extends ItemView {
   }
 
   private async startNewChat(): Promise<void> {
-    await this.saveCurrentChat();
     const previous = this.session;
     const created = this.sessions.createSession(createDefaultChatSettings(this.services));
     this.selectSession(created.sessionId);
-    if (previous.sessionId !== created.sessionId) {
-      this.sessions.discardSession(previous.sessionId);
-    }
     this.editingMessageIndex = null;
     this.closeHistoryPopover();
-    await this.savedChatSession.refresh();
     this.render();
+    await this.saveCurrentChat(previous.sessionId);
+    if (previous.sessionId !== this.selectedSessionId) {
+      this.sessions.discardSession(previous.sessionId);
+    }
+    await this.savedChatSession.refresh();
+    if (this.isSessionDisplayed(created.sessionId)) {
+      this.renderToolbarActions();
+      this.renderMessages();
+    }
   }
 
   private openSourcesModal(targetRevisionId?: string): void {

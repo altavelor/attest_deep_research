@@ -1655,7 +1655,7 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     (view as unknown as { renderToolbarActions(): void }).renderToolbarActions();
     root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
     await eventually(() => expect(listSavedChats).toHaveBeenCalledTimes(2));
-    expect(depth.isConnected).toBe(true);
+    expect(depth.isConnected).toBe(false);
     expect(view.displayedSession?.sessionId).not.toBe(old.sessionId);
     economy.click();
     expect(view.displayedSession?.chatSettings.researchDepth).toBeUndefined();
