@@ -220,7 +220,7 @@ describe("deep research run", () => {
       buildDiagnosticReportV3(bound.contextDiagnostics!).findings.findings.map(
         (finding) => finding.code,
       ),
-    ).toEqual(["citation-verification-not-run"]);
+    ).toEqual([]);
   });
 
   it("preserves report charts and galleries through chat persistence and commits the written report on a stop", async () => {
