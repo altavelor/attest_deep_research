@@ -177,7 +177,7 @@ describe("diagnostic report window", () => {
       Array.from(quality.querySelectorAll(".dr-cell-warning")).map((cell) => cell.textContent),
     ).toEqual(["3", "33%", "2", "3", "2"]);
     expect(quality.textContent).toContain("Sources cited by the report: 4");
-    expect(quality.textContent).toContain("Not recorded in this version: verification");
+    expect(quality.textContent).not.toContain("erification");
   });
 
   it("names each quality group a report saved before this version lacks and draws no Quality card for a run without works", () => {
@@ -192,7 +192,6 @@ describe("diagnostic report window", () => {
       "Not recorded in this version: source funnel",
       "Not recorded in this version: citation integrity",
       "Not recorded in this version: statement coverage",
-      "Not recorded in this version: verification",
       "Not recorded in this version: efficiency",
     ]);
     const empty = createContainer();
