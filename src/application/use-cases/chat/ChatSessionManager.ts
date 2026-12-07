@@ -26,6 +26,7 @@ import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
+import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
 import { deepResearchRejected } from "@core/research/deepResearch";
@@ -177,7 +178,18 @@ export class ChatSessionManager {
   ): void {
     const state = this.getSession(sessionId);
     if (!state) return;
+    const previous = state.chatSettings;
     Object.assign(state, patch);
+    if (patch.chatSettings && this.options.persistDiagnostics()) {
+      recordSettingsChange(state, previous, this.options.environment.now());
+    }
+  }
+
+  /** Journals a history compaction of a live session while diagnostics are kept. */
+  recordCompaction(sessionId: string, compactedCount: number, automatic: boolean): void {
+    const state = this.getSession(sessionId);
+    if (!state || !this.options.persistDiagnostics()) return;
+    recordCompaction(state, compactedCount, automatic, this.options.environment.now());
   }
 
   /**
@@ -409,6 +421,11 @@ export class ChatSessionManager {
       resolveRunInput(request, state.chatSettings.researchMode).mode,
       answerMessageId(runId),
     );
+    if (this.options.persistDiagnostics()) {
+      const question = request.appendQuestion ? withQuestion.at(-1) : undefined;
+      const at = question ? new Date(question.createdAt) : this.options.environment.now();
+      ensureBaseline(state, state.chatSettings, at);
+    }
 
     try {
       await runtime.persist({

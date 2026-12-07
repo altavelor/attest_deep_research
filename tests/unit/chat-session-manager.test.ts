@@ -8,6 +8,7 @@ import type { ChatRepository } from "@application/ports";
 import type { ResearchAnswer } from "@core/answer";
 import type { SaveChatInput, SavedChat, SavedChatSettings } from "@core/chat/savedChat";
 import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
+import { settingsValues } from "@core/chat/diagnosticsSettings";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
 import { retrieved, webSource } from "../support/factories";
@@ -1141,5 +1142,83 @@ describe("chat session manager stop of a deep research", () => {
     });
     expect(JSON.stringify(session.messages)).not.toContain("search_web");
     expect(session.sourceRegistry.sources).toHaveLength(1);
+  });
+});
+
+describe("chat session manager diagnostic journal", () => {
+  const now = new Date("2026-01-01T00:00:00.000Z");
+
+  function sessionWithTurn(manager: ChatSessionManager): ChatSessionState {
+    const session = newSession(manager);
+    manager.update(session.sessionId, {
+      messages: [{ role: "user", content: "Question?", createdAt: now.toISOString() }],
+    });
+    return session;
+  }
+
+  it("records a settings change through update only while diagnostics are kept", () => {
+    const kept = createTestSessionManager({ persistDiagnostics: true }).manager;
+    const dropped = createTestSessionManager().manager;
+    const recorded = sessionWithTurn(kept);
+    const ignored = sessionWithTurn(dropped);
+
+    for (const [manager, session] of [
+      [kept, recorded],
+      [dropped, ignored],
+    ] as const) {
+      manager.update(session.sessionId, {
+        chatSettings: { ...settings, thinkingLevel: "thorough" },
+      });
+    }
+
+    expect(recorded.diagnosticJournal.entries).toEqual([
+      { kind: "baseline", at: now.toISOString(), values: settingsValues(settings) },
+      {
+        kind: "settings.changed",
+        at: now.toISOString(),
+        field: "thinkingLevel",
+        from: "balanced",
+        to: "thorough",
+      },
+    ]);
+    expect(ignored.diagnosticJournal.entries).toEqual([]);
+  });
+
+  it("saves a baseline stamped with the new question in the run-start snapshot", async () => {
+    const gated = createGatedService();
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: gated.service,
+      persistDiagnostics: true,
+      now: () => new Date("2020-01-01T00:00:00.000Z"),
+    });
+    const dropped = createTestSessionManager({ createResearchService: gated.service }).manager;
+    const session = newSession(manager);
+    const ignored = newSession(dropped);
+
+    await manager.start(session.sessionId, request("Question?"));
+    await dropped.start(ignored.sessionId, request("Question?"));
+
+    const saved = await repository.loadChat(session.chatId!);
+    expect(saved?.diagnosticJournal?.entries).toEqual([
+      { kind: "baseline", at: session.messages[0]!.createdAt, values: settingsValues(settings) },
+    ]);
+    expect(ignored.diagnosticJournal.entries).toEqual([]);
+  });
+
+  it("journals one compaction of a known session while diagnostics are kept", () => {
+    const kept = createTestSessionManager({ persistDiagnostics: true }).manager;
+    const dropped = createTestSessionManager().manager;
+    const recorded = newSession(kept);
+    const ignored = newSession(dropped);
+
+    kept.recordCompaction(recorded.sessionId, 3, false);
+    kept.recordCompaction("session-unknown", 5, true);
+    dropped.recordCompaction(ignored.sessionId, 3, false);
+
+    expect(recorded.diagnosticJournal.entries).toEqual([
+      { kind: "baseline", at: now.toISOString(), values: settingsValues(settings) },
+      { kind: "history.compacted", at: now.toISOString(), compactedCount: 3, automatic: false },
+    ]);
+    expect(ignored.diagnosticJournal.entries).toEqual([]);
   });
 });
