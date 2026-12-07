@@ -880,7 +880,6 @@ export class AttestChatView extends ItemView {
       },
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
-      onOpenDiagnosticReport: (diagnostics) => this.diagnosticModal.open(diagnostics),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage

@@ -12,7 +12,6 @@ export {
   cleanupDanglingMarkdown,
   messageMarkdownContent,
   shouldShowAnswerNoteActions,
-  shouldShowDiagnosticAction,
   stripCitationsSection,
   stripChainDisplayFields,
   stripFollowUpSection,

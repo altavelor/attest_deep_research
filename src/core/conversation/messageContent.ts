@@ -1,12 +1,5 @@
 import { ChainItem, ChatDisplayMessage } from "./model";
 
-export function shouldShowDiagnosticAction(
-  message: ChatDisplayMessage,
-  isDebugMode: boolean,
-): boolean {
-  return isDebugMode && message.role === "assistant" && message.contextDiagnostics !== undefined;
-}
-
 export function shouldShowAnswerNoteActions(message: ChatDisplayMessage): boolean {
   return message.role === "assistant" && message.answer !== undefined;
 }

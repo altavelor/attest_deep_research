@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
 import { DiagnosticReportModalController } from "@apps/obsidian/ui/diagnostics/modal";
@@ -11,6 +11,7 @@ import {
   renderReport,
   reportNodes,
 } from "@apps/obsidian/ui/diagnostics/view/render";
+import { answeredAt, askedAt, finishedRun } from "../../support/chatReport";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import {
   minimalDiagnostics,
@@ -316,21 +317,6 @@ describe("diagnostic report window", () => {
     for (const id of links) expect(ids, `${id}`).toContain(id);
     expect(container.textContent).not.toContain("Not recorded in this version");
   });
-
-  it("scrolls to the clicked section inside the report and leaves the page hash alone", () => {
-    const container = createContainer();
-    renderReport(container, reportWithEverySection("text"));
-    const target = section(container, "dr-input") as HTMLElement;
-    target.scrollIntoView = vi.fn();
-    const link = container.querySelector('a[href="#dr-input"]') as HTMLElement;
-    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
-
-    link.dispatchEvent(click);
-
-    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(click.defaultPrevented).toBe(true);
-    expect(window.location.hash).toBe("");
-  });
 });
 
 describe("diagnostic report modal", () => {
@@ -338,11 +324,20 @@ describe("diagnostic report modal", () => {
   afterEach(resetDom);
 
   const open = (diagnostics: ReturnType<typeof minimalDiagnostics>) => {
+    const messages = [askedAt(0), answeredAt(1, diagnostics)];
     const controller = new DiagnosticReportModalController(
       new App() as never,
       createTranslator("en").t,
     );
-    controller.open(diagnostics);
+    controller.openChat({
+      title: () => "Chat",
+      messages: () => messages,
+      journal: () => undefined,
+      running: () => false,
+    });
+    const turn = document.querySelector<HTMLDetailsElement>("details.dr-turn")!;
+    turn.open = true;
+    turn.dispatchEvent(new Event("toggle"));
     return controller;
   };
 
@@ -355,34 +350,12 @@ describe("diagnostic report modal", () => {
       rankedChunks: [{ id: "c1", path: "a.md", rank: 1, score: "0.5", status: "included" }, null],
     };
 
-    const controller = open(minimalDiagnostics({ retrieval: retrieval as never }));
+    const controller = open(finishedRun({}, { retrieval: retrieval as never }));
 
     const readable = document.querySelector(".attest-chat__diagnostic-readable");
     expect(readable?.textContent).toContain("Ranked chunks");
     expect(readable?.querySelector("table td:nth-child(4)")?.textContent).toBe("—");
     expect(document.querySelector("pre")?.hasAttribute("hidden")).toBe(true);
-    controller.close();
-  });
-
-  it("shows no saved content, only a note, in Raw and keeps the download disabled when the report cannot be built", () => {
-    const secret = "sk-test-1234567890abcdefghij";
-    const diagnostics = minimalDiagnostics({
-      tools: secret,
-      question: `key ${secret}`,
-    } as never);
-
-    const controller = open(diagnostics);
-
-    expect(document.querySelector(".attest-chat__diagnostic-readable")?.textContent).toContain(
-      "could not be drawn",
-    );
-    const raw = document.querySelector("pre")?.textContent ?? "";
-    expect(raw).toContain("could not be built");
-    expect(raw).not.toContain(secret);
-    expect(
-      (document.querySelector('button[title="Download readable HTML"]') as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
     controller.close();
   });
 

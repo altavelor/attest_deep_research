@@ -33,7 +33,6 @@ function options(overrides: Partial<ChatTranscriptOptions> = {}): ChatTranscript
     onOpenChunk: vi.fn(),
     onOpenToolOutput: vi.fn(),
     onHighlightCitation: vi.fn(),
-    onOpenDiagnosticReport: vi.fn(),
     onSaveAnswerToNewNote: vi.fn(),
     onAppendAnswerToActiveNote: vi.fn(),
     ...overrides,
@@ -302,9 +301,8 @@ describe("ChatTranscript", () => {
     ]);
   });
 
-  it("exposes a debug diagnostic for an assistant response and preserves its model label", () => {
+  it("renders no diagnostic action for a debug assistant response and preserves its model label", () => {
     const transcript = document.createElement("div");
-    const onOpenDiagnosticReport = vi.fn();
     const diagnostics = { contextMode: "include" } as never;
 
     renderChatTranscript(
@@ -312,13 +310,18 @@ describe("ChatTranscript", () => {
       options({
         assistantLabel: "Fallback model",
         isDebugMode: true,
-        onOpenDiagnosticReport,
         messages: [
           {
             role: "assistant",
             content: "A grounded answer",
             createdAt: "2026-01-01T12:34:00.000Z",
             modelName: "Research model",
+            contextDiagnostics: diagnostics,
+          },
+          {
+            role: "user",
+            content: "A question",
+            createdAt: "2026-01-01T12:33:00.000Z",
             contextDiagnostics: diagnostics,
           },
         ],
@@ -328,8 +331,7 @@ describe("ChatTranscript", () => {
     expect(transcript.querySelector(".attest-chat__message-label")?.textContent).toBe(
       "Research model",
     );
-    transcript.querySelector<HTMLButtonElement>(".attest-chat__message-diagnostic")?.click();
-    expect(onOpenDiagnosticReport).toHaveBeenCalledWith(diagnostics);
+    expect(transcript.querySelector(".attest-chat__message-diagnostic")).toBeNull();
   });
 
   it("adds the sources block and puts the answer actions in the final answer block when a streamed answer completes", () => {
