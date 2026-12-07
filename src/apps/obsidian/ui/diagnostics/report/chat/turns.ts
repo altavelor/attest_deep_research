@@ -2,7 +2,7 @@ import { ChatDisplayMessage } from "@core/conversation";
 import { redactSensitiveText } from "@shared";
 import { AttentionItem, attentionItems } from "../attention";
 import { totalTokens } from "../totals";
-import { DiagnosticReportV3 } from "../types";
+import { RunFlow } from "../types";
 import { buildRunFlow } from "./runFlow";
 import { TurnItem, TurnStatus } from "./types";
 
@@ -13,7 +13,7 @@ export interface ChatTurn {
 
 interface OpenTurn {
   question: ChatDisplayMessage;
-  flows: DiagnosticReportV3[];
+  flows: RunFlow[];
 }
 
 const MAX_QUESTION_CHARS = 200;
@@ -74,7 +74,7 @@ function toChatTurn({ question, flows }: OpenTurn, number: number, live: boolean
   };
 }
 
-function statusOf(last: DiagnosticReportV3 | undefined, live: boolean): TurnStatus {
+function statusOf(last: RunFlow | undefined, live: boolean): TurnStatus {
   if (last && FINAL_STATUSES.has(last.stats.status)) return last.stats.status as TurnStatus;
   if (live) return "running";
   return last ? "interrupted" : "no-diagnostics";

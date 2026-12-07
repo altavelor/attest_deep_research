@@ -20,13 +20,12 @@ import {
 } from "@apps/obsidian/ui/diagnostics/report/sections";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import {
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
-import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
@@ -123,12 +122,11 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
 describe("report run data", () => {
   const usage = { inputTokens: 12, outputTokens: 3, requests: 2, limitedRequests: 1 };
 
-  it("builds a schema 5 report that prints its version and copies the run usage only when all four counts are valid", () => {
+  it("builds a flow without a schema version that copies the run usage only when all four counts are valid", () => {
     const report = buildDiagnosticReportV3(minimalDiagnostics({ usage }));
 
-    expect(report.schemaVersion).toBe(5);
+    expect(report).not.toHaveProperty("schemaVersion");
     expect(report.usage).toEqual(usage);
-    expect(emitHtml([headerNode(report)])).toContain("· v5");
     const metrics = headerMetrics(report);
     expect(metrics.find((metric) => metric.label === "Total tokens")?.value).toBe("12 / 3");
     expect(metrics.map((metric) => metric.label)).not.toContain("Cached input tokens");
@@ -605,7 +603,7 @@ describe("diagnostic report format helpers", () => {
   });
 });
 
-function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
+function metricsReport(overrides: Record<string, unknown>): RunFlow {
   return {
     reasoning: {
       thinkingLoop: null,
@@ -614,7 +612,7 @@ function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
     stats: { durationMs: 0 },
     preflight: { context: { budget: { usedTokens: 0 } } },
     ...overrides,
-  } as unknown as DiagnosticReportV3;
+  } as unknown as RunFlow;
 }
 
 function markup(node: ReportNode | null): string {
@@ -783,7 +781,7 @@ describe("header token metrics with child requests", () => {
         tokens: { inputTokens: 100, outputTokens: 10, reasoningTokens: 7, cachedInputTokens: 50 },
       },
       usage: { inputTokens: 400, outputTokens: 40 },
-    } as unknown as DiagnosticReportV3;
+    } as unknown as RunFlow;
 
     const metrics = headerMetrics(report);
 

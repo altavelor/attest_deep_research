@@ -1,17 +1,17 @@
 import { totalTokens } from "@apps/obsidian/ui/diagnostics/report/totals";
-import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 
 function report(
   reasoning: [number, number, number, number],
   stages?: { stage: string; inputTokens: number; outputTokens: number }[],
   usage?: unknown,
-): DiagnosticReportV3 {
+): RunFlow {
   const [inputTokens, outputTokens, reasoningTokens, cachedInputTokens] = reasoning;
   return {
     reasoning: { tokens: { inputTokens, outputTokens, reasoningTokens, cachedInputTokens } },
     deepResearch: stages ? { tokensByStage: stages } : null,
     usage: usage ?? null,
-  } as unknown as DiagnosticReportV3;
+  } as unknown as RunFlow;
 }
 
 describe("total tokens", () => {

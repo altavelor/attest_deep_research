@@ -2,7 +2,7 @@ import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { AddAttention } from "./attentionQuality";
 import { branchRows, stageRows } from "./rows";
 import { countOf, recordsOf, textOf } from "./rowReaders";
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 
 const RUN_TRACE_ANCHOR = "dr-run-trace";
 const STAGES_ANCHOR = "dr-stages";
@@ -12,14 +12,14 @@ const LISTED_CALLS = 5;
 const LISTED_CODES = 5;
 
 /** Adds the failure of the turn, the tool calls that failed or were skipped, the output-limit hits and the failed steps of sub-agent sessions. */
-export function runItems(report: DiagnosticReportV3, add: AddAttention): void {
+export function runItems(report: RunFlow, add: AddAttention): void {
   failedRunItem(report, add);
   toolCallItems(report, add);
   outputLimitItem(report, add);
   sessionFailureItems(report, add);
 }
 
-function failedRunItem(report: DiagnosticReportV3, add: AddAttention): void {
+function failedRunItem(report: RunFlow, add: AddAttention): void {
   if (report.stats?.status !== "failed") return;
   add(
     "error",
@@ -30,7 +30,7 @@ function failedRunItem(report: DiagnosticReportV3, add: AddAttention): void {
   );
 }
 
-function toolCallItems(report: DiagnosticReportV3, add: AddAttention): void {
+function toolCallItems(report: RunFlow, add: AddAttention): void {
   const calls = recordsOf(report.reasoning?.thinkingLoop?.rounds).flatMap((round) =>
     recordsOf(round.toolCalls).map((call) => ({ call, round: countOf(round.round) })),
   );
@@ -55,7 +55,7 @@ function toolCallItems(report: DiagnosticReportV3, add: AddAttention): void {
   }
 }
 
-function outputLimitItem(report: DiagnosticReportV3, add: AddAttention): void {
+function outputLimitItem(report: RunFlow, add: AddAttention): void {
   const limited = stageRows(report).filter((stage) => (stage.limitedRequests ?? 0) > 0);
   if (limited.length > 0) {
     add(
@@ -79,7 +79,7 @@ function outputLimitItem(report: DiagnosticReportV3, add: AddAttention): void {
   }
 }
 
-function sessionFailureItems(report: DiagnosticReportV3, add: AddAttention): void {
+function sessionFailureItems(report: RunFlow, add: AddAttention): void {
   const named = new Set(branchRows(report).map((row) => row.sessionId));
   for (const trace of report.subAgents ?? []) {
     for (const run of trace.runs) {

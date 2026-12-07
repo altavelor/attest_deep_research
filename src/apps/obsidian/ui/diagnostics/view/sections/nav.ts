@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "../../report/types";
+import { RunFlow } from "../../report/types";
 import { ReportSection, reportSections } from "../sectionList";
 import { ReportNode, el, withAttrs } from "../tree";
 
@@ -24,6 +24,6 @@ export function navFromSections(sections: readonly ReportSection[]): ReportNode 
   );
 }
 
-export function navNode(report: DiagnosticReportV3): ReportNode {
+export function navNode(report: RunFlow): ReportNode {
   return navFromSections(reportSections(report));
 }

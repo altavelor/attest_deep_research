@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "../../../report/types";
+import { RunFlow } from "../../../report/types";
 import { webSourceSelectionNode, webSourceSelectionsNode } from "../../webSources";
 import {
   BadgeVariant,
@@ -15,7 +15,7 @@ import {
 } from "../../primitives";
 import { ReportNode, el } from "../../tree";
 
-export function policyNodes(report: DiagnosticReportV3): ReportNode[] {
+export function policyNodes(report: RunFlow): ReportNode[] {
   const { request } = report;
   const { thinkingPolicy } = request;
   return [
@@ -39,7 +39,7 @@ export function policyNodes(report: DiagnosticReportV3): ReportNode[] {
   ];
 }
 
-export function retrievalNodes(report: DiagnosticReportV3): ReportNode[] {
+export function retrievalNodes(report: RunFlow): ReportNode[] {
   const retrieval = report.request.retrieval;
   if (!retrieval) return [];
   const nodes: ReportNode[] = [];
@@ -78,7 +78,7 @@ export function retrievalNodes(report: DiagnosticReportV3): ReportNode[] {
   return nodes;
 }
 
-export function webNodes(report: DiagnosticReportV3): ReportNode[] {
+export function webNodes(report: RunFlow): ReportNode[] {
   const { web } = report.request;
   const thinkingSelections = webSourceSelectionsNode(
     report.request.webSourceSelections,
@@ -101,7 +101,7 @@ export function webNodes(report: DiagnosticReportV3): ReportNode[] {
   return nodes.filter((node): node is ReportNode => node !== null);
 }
 
-export function warningNodes(report: DiagnosticReportV3): ReportNode[] {
+export function warningNodes(report: RunFlow): ReportNode[] {
   const { warnings } = report.preflight;
   if (warnings.length === 0) return [];
   return [sub("Warnings"), callout("warning", bulletList(warnings))];

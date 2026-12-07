@@ -12,15 +12,15 @@ import {
 } from "../sections";
 import { sessionTracesOf } from "../sessionTraces";
 import { withholdSubAgentDiagnostics } from "../subAgentProjection";
-import { DiagnosticReportV3 } from "../types";
+import { RunFlow } from "../types";
 
-const finishedFlows = new WeakMap<ContextDiagnostics, DiagnosticReportV3>();
+const finishedFlows = new WeakMap<ContextDiagnostics, RunFlow>();
 
 /**
  * Builds the redacted flow of one run from its saved diagnostics. A finished run (one with
  * `run`) is built once per diagnostics object; a run in progress is rebuilt on every call.
  */
-export function buildRunFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
+export function buildRunFlow(saved: ContextDiagnostics): RunFlow {
   if (!saved.run) return assembleFlow(saved);
   const cached = finishedFlows.get(saved);
   if (cached) return cached;
@@ -29,7 +29,7 @@ export function buildRunFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
   return flow;
 }
 
-function assembleFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
+function assembleFlow(saved: ContextDiagnostics): RunFlow {
   const diagnostics = withholdSubAgentDiagnostics(saved);
   const model = buildModelSection(diagnostics);
   const preflight = buildPreflightSection(diagnostics);
@@ -40,7 +40,6 @@ function assembleFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
   const findings = computeFindings({ model, preflight, request, reasoning, answer });
 
   return redactSensitiveData({
-    schemaVersion: 5,
     question: diagnostics.question ?? "",
     settings: runSettingsOf(diagnostics.settings),
     findings,

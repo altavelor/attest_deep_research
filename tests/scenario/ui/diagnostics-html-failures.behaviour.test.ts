@@ -11,7 +11,7 @@ import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/inter
 import { navNode } from "@apps/obsidian/ui/diagnostics/view/sections/nav";
 import { runTraceNode } from "@apps/obsidian/ui/diagnostics/view/sections/runTrace";
 import type { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
-import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { createContainer, resetDom } from "../../support/domHarness";
 import { wrongTypedReport } from "../../support/diagnosticReport";
@@ -58,7 +58,7 @@ function diagnostics(overrides: Partial<ContextDiagnostics> = {}): ContextDiagno
   };
 }
 
-function failingReport(): DiagnosticReportV3 {
+function failingReport(): RunFlow {
   return buildDiagnosticReportV3(
     diagnostics({
       question: HOSTILE,

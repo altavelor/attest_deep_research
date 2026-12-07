@@ -12,7 +12,7 @@ import {
 } from "@core/diagnostics";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
-import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 
 export function minimalDiagnostics(
   overrides: Partial<ContextDiagnostics> = {},
@@ -51,7 +51,7 @@ export function minimalDiagnostics(
 }
 
 /** Builds a report with a finding, a traced tool round, a Deep Research block and stream internals, all carrying the given text. */
-export function reportWithEverySection(text: string): DiagnosticReportV3 {
+export function reportWithEverySection(text: string): RunFlow {
   const report = buildDiagnosticReportV3(
     minimalDiagnostics({
       question: text,
@@ -185,9 +185,7 @@ export const RECORDED_SETTINGS: RunSettingsSnapshot = {
 };
 
 /** Builds the report of a Deep Research run from the given research block fields. */
-export function researchReport(
-  overrides: Partial<DeepResearchDiagnostics> = {},
-): DiagnosticReportV3 {
+export function researchReport(overrides: Partial<DeepResearchDiagnostics> = {}): RunFlow {
   return buildDiagnosticReportV3(
     minimalDiagnostics({
       settings: RECORDED_SETTINGS,
@@ -205,7 +203,7 @@ export function timeSpanBetween(startSeconds: number, endSeconds: number) {
 }
 
 /** Builds a Deep Research report with two branches (the second depends on the first, one failed) and two stages, with or without recorded times. */
-export function twoBranchReport(timed: boolean): DiagnosticReportV3 {
+export function twoBranchReport(timed: boolean): RunFlow {
   const span = (start: number, end: number) => (timed ? timeSpanBetween(start, end) : {});
   const stageCounts = timed ? { requests: 4, limitedRequests: 1 } : {};
   return researchReport({
@@ -352,7 +350,7 @@ export interface QualityReportParts {
 }
 
 /** Builds the report of a Deep Research run from works, saved traces, quality counts, stages, answer statistics and run usage. */
-export function qualityReport(parts: QualityReportParts = {}): DiagnosticReportV3 {
+export function qualityReport(parts: QualityReportParts = {}): RunFlow {
   return buildDiagnosticReportV3(
     minimalDiagnostics({
       executionStrategy: "deep-research",
@@ -377,7 +375,7 @@ export function qualityReport(parts: QualityReportParts = {}): DiagnosticReportV
 export const FOREIGN_NODE = { tag: "div", cls: "x", attrs: { id: "app" }, children: [] };
 
 /** Builds the report of a saved chat whose pass-through fields hold an array, an object or a boolean where text belongs. */
-export function wrongTypedReport(): DiagnosticReportV3 {
+export function wrongTypedReport(): RunFlow {
   const wrong = [["x"], FOREIGN_NODE, true];
   const [asArray, asObject, asBoolean] = wrong;
   const source = {
@@ -435,7 +433,7 @@ export function wrongTypedReport(): DiagnosticReportV3 {
 }
 
 /** Builds the report of a Deep Research run with every data group recorded: times, funnel, traces, citation integrity, verification, usage and failures that link into the page. */
-export function fullResearchReport(): DiagnosticReportV3 {
+export function fullResearchReport(): RunFlow {
   const branch = (branchId: string, title: string, dependsOn?: string[]) => ({
     branchId,
     title,

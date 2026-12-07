@@ -1,11 +1,11 @@
-import { DiagnosticReportV3 } from "../../report/types";
+import { RunFlow } from "../../report/types";
 import { headerMetrics } from "../../report/headerMetrics";
 import { BadgeVariant, badge } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ElementNode, el, withAttrs } from "../tree";
 
 /** Draws the always-visible report header: question, status badges, run identity and headline metrics. */
-export function headerNode(report: DiagnosticReportV3): ElementNode {
+export function headerNode(report: RunFlow): ElementNode {
   const { stats, model } = report;
   const statusVariant: BadgeVariant =
     stats.status === "completed" ? "success" : stats.status === "failed" ? "danger" : "neutral";
@@ -18,7 +18,7 @@ export function headerNode(report: DiagnosticReportV3): ElementNode {
     el(
       "header",
       "dr-header",
-      el("p", "dr-eyebrow", `Attest diagnostic report · v${report.schemaVersion}`),
+      el("p", "dr-eyebrow", "Attest diagnostic report"),
       el(
         "p",
         "dr-question",

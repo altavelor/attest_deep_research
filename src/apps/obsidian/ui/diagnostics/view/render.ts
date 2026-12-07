@@ -1,7 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { buildDiagnosticReportV3 } from "../report/build";
-import { DiagnosticReportV3 } from "../report/types";
+import { RunFlow } from "../report/types";
 import { reportCss } from "./css";
 import { emitDom } from "./emitDom";
 import { emitHtml, escapeHtml } from "./emitHtml";
@@ -12,7 +12,7 @@ import { ReportNode, compact, el } from "./tree";
 
 const SECTION_LINK = 'a[href^="#dr-"]';
 
-export function reportNodes(report: DiagnosticReportV3, t?: Translate): ReportNode[] {
+export function reportNodes(report: RunFlow, t?: Translate): ReportNode[] {
   const sections = reportSections(report, t);
   return compact([
     navFromSections(sections),
@@ -21,11 +21,7 @@ export function reportNodes(report: DiagnosticReportV3, t?: Translate): ReportNo
 }
 
 /** Draws the report into the container and scrolls to in-report sections on link clicks without touching the page hash. */
-export function renderReport(
-  container: HTMLElement,
-  report: DiagnosticReportV3,
-  t?: Translate,
-): void {
+export function renderReport(container: HTMLElement, report: RunFlow, t?: Translate): void {
   container.empty();
   const root = container.createDiv({ cls: "dr-root" });
   emitDom(root, reportNodes(report, t));
@@ -46,7 +42,7 @@ export function formatDiagnosticReportHtml(diagnostics: ContextDiagnostics): str
   return renderDiagnosticHtmlDocument(buildDiagnosticReportV3(diagnostics));
 }
 
-export function renderDiagnosticHtmlDocument(report: DiagnosticReportV3, t?: Translate): string {
+export function renderDiagnosticHtmlDocument(report: RunFlow, t?: Translate): string {
   const title = `Diagnostic report · ${escapeHtml(report.stats.runId || "unknown")}`;
   return `<!doctype html>
 <html lang="en">

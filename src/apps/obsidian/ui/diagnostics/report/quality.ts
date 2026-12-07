@@ -2,7 +2,7 @@ import type { DeepResearchQuality, SubAgentSessionTrace } from "@core/diagnostic
 import { BranchRow, branchRows } from "./rows";
 import { MAX_READ_COUNT, Rec, countOf, recordsOf, sumCounts, textOf } from "./rowReaders";
 import { totalTokens } from "./totals";
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 
 export const SHALLOW_SEARCH_SHARE = 0.25;
 export const SHALLOW_OPENED_MAX = 1;
@@ -47,7 +47,7 @@ interface BranchData {
 }
 
 /** Returns the source funnel, citation integrity, verification and efficiency figures of a Deep Research report, or null for any other report. */
-export function qualityScorecard(report: DiagnosticReportV3): Scorecard | null {
+export function qualityScorecard(report: RunFlow): Scorecard | null {
   if (!report.deepResearch) return null;
   const quality = report.deepResearch.quality;
   const sources = quality?.report ?? null;
@@ -92,7 +92,7 @@ export function unavailableByBranch(
   return byBranch;
 }
 
-function gatherBranches(report: DiagnosticReportV3, rows: readonly BranchRow[]): BranchData[] {
+function gatherBranches(report: RunFlow, rows: readonly BranchRow[]): BranchData[] {
   const works = new Map<string, Rec>();
   const runsOfBranch = new Map<string, Rec[]>();
   for (const work of recordsOf(report.deepResearch?.works)) {
@@ -198,7 +198,7 @@ function isShallow({ runs }: BranchData): boolean {
   );
 }
 
-function tokensPerSource(report: DiagnosticReportV3, cited: number): number | null {
+function tokensPerSource(report: RunFlow, cited: number): number | null {
   const tokens = totalTokens(report);
   if (!tokens || cited <= 0) return null;
   const total = tokens.inputTokens + tokens.outputTokens;

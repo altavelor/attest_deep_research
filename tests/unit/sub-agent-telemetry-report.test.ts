@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
-import type { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import type { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 import { compact } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { SUB_AGENT_RESULTS_PREAMBLE } from "@application/research";
 import type { ContextDiagnostics, ThinkingAttemptDiagnostics } from "@core/diagnostics";
@@ -82,7 +82,7 @@ function diagnostics(overrides: Partial<ContextDiagnostics> = {}): ContextDiagno
   };
 }
 
-function renderInternals(report: DiagnosticReportV3): string {
+function renderInternals(report: RunFlow): string {
   return emitHtml(compact([internalsNode(report)]));
 }
 
