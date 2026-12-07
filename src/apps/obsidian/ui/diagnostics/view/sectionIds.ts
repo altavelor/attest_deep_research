@@ -1,5 +1,4 @@
 export const SECTION_IDS = {
-  header: "dr-header",
   attention: "dr-attention",
   timeline: "dr-timeline",
   branches: "dr-branches",

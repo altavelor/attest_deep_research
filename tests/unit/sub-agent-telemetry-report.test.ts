@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
 import type { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
@@ -88,7 +88,7 @@ function renderInternals(report: RunFlow): string {
 
 describe("sub-agent telemetry in the diagnostic report", () => {
   it("keeps the per-call telemetry on the run_subagent call through redaction", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking(),
         tools: [
@@ -117,7 +117,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("aggregates the wave into a run summary that reports the slowest run", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking({ rounds: 1, totalCalls: 3 }),
         tools: [
@@ -163,7 +163,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
 
   it("counts a cache replay of the same sub-agent once", () => {
     const record = telemetry({ runId: "run-1", durationMs: 1_500 });
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking({ totalCalls: 2, duplicateCalls: 1 }),
         tools: [
@@ -195,7 +195,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("keeps map_sources launches out of the sub-agent count", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking(),
         tools: [
@@ -224,7 +224,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("prefers the summary the producer already recorded", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking({
           subAgents: {
@@ -256,7 +256,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("reads and renders a report recorded before telemetry existed, withholding child output", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking({
           promptDeltas: [
@@ -295,7 +295,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("renders both namespaces as separate blocks", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking(),
         tools: [
@@ -327,7 +327,7 @@ describe("sub-agent telemetry in the diagnostic report", () => {
   });
 
   it("renders the map_sources block alone when no sub-agent was launched directly", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         thinking: thinking(),
         tools: [

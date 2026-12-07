@@ -12,7 +12,7 @@ import {
   CONCISE_REPORT_INSTRUCTION,
   MAX_REPORT_OUTPUT_TOKENS,
 } from "@application/use-cases/research/deep-research/ReportSynthesisService";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import {
   bindAnswerToConversationRegistry,
   createConversationSourceRegistry,
@@ -200,9 +200,7 @@ describe("deep research run", () => {
       uncitedPromptSourceIds: [],
       unknownCitationIds: [],
     });
-    const codes = buildDiagnosticReportV3(diagnostics).findings?.findings.map(
-      (finding) => finding.code,
-    );
+    const codes = buildRunFlow(diagnostics).findings?.findings.map((finding) => finding.code);
     expect(codes).not.toContain("unknown-citations");
     const registered = registerConversationEvidence(
       createConversationSourceRegistry(),
@@ -217,9 +215,7 @@ describe("deep research run", () => {
     expect(bound.contextDiagnostics?.answer).toEqual(diagnostics.answer);
     expect(bound.contextDiagnostics?.answer?.citations.uncitedPromptSourceIds).toEqual([]);
     expect(
-      buildDiagnosticReportV3(bound.contextDiagnostics!).findings.findings.map(
-        (finding) => finding.code,
-      ),
+      buildRunFlow(bound.contextDiagnostics!).findings.findings.map((finding) => finding.code),
     ).toEqual([]);
   });
 

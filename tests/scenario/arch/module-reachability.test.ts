@@ -4,10 +4,7 @@ import { listSourceModules, reachableModules } from "../../support/moduleGraph";
 
 const ENTRY_POINTS = ["src/apps/obsidian/main.ts"];
 
-const MODULES_REACHED_ONLY_BY_TESTS = [
-  "src/apps/obsidian/pluginMetadata.ts",
-  "src/apps/obsidian/ui/diagnostics/view/render.ts",
-];
+const MODULES_REACHED_ONLY_BY_TESTS = ["src/apps/obsidian/pluginMetadata.ts"];
 
 describe("module reachability", () => {
   const modules = listSourceModules();

@@ -11,7 +11,7 @@ import {
   SubAgentStepTrace,
 } from "@core/diagnostics";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 
 export function minimalDiagnostics(
@@ -52,7 +52,7 @@ export function minimalDiagnostics(
 
 /** Builds a report with a finding, a traced tool round, a Deep Research block and stream internals, all carrying the given text. */
 export function reportWithEverySection(text: string): RunFlow {
-  const report = buildDiagnosticReportV3(
+  const report = buildRunFlow(
     minimalDiagnostics({
       question: text,
       executionStrategy: "thinking",
@@ -186,7 +186,7 @@ export const RECORDED_SETTINGS: RunSettingsSnapshot = {
 
 /** Builds the report of a Deep Research run from the given research block fields. */
 export function researchReport(overrides: Partial<DeepResearchDiagnostics> = {}): RunFlow {
-  return buildDiagnosticReportV3(
+  return buildRunFlow(
     minimalDiagnostics({
       settings: RECORDED_SETTINGS,
       deepResearch: researchDiagnostics(overrides),
@@ -351,7 +351,7 @@ export interface QualityReportParts {
 
 /** Builds the report of a Deep Research run from works, saved traces, quality counts, stages, answer statistics and run usage. */
 export function qualityReport(parts: QualityReportParts = {}): RunFlow {
-  return buildDiagnosticReportV3(
+  return buildRunFlow(
     minimalDiagnostics({
       executionStrategy: "deep-research",
       toolCapabilities: {
@@ -417,7 +417,7 @@ export function wrongTypedReport(): RunFlow {
       hypotheses: [{ hypothesisId: asObject, status: asBoolean }] as never,
     }),
   };
-  return buildDiagnosticReportV3(
+  return buildRunFlow(
     minimalDiagnostics({
       question: asArray as never,
       executionStrategy: asObject as never,
@@ -442,7 +442,7 @@ export function fullResearchReport(): RunFlow {
     priority: "required",
     ...(dependsOn ? { dependsOn } : {}),
   });
-  return buildDiagnosticReportV3(
+  return buildRunFlow(
     minimalDiagnostics({
       settings: RECORDED_SETTINGS,
       question: "Compare the plans",
