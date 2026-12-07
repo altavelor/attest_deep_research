@@ -1,5 +1,6 @@
 import {
   appendJournalEntries,
+  diffSettings,
   emptyJournal,
   MAX_JOURNAL_ENTRIES,
   type JournalEntry,
@@ -43,4 +44,27 @@ it("keeps the baseline and the newest entries at the cap, counts the dropped one
     entries: compactions(1, MAX_JOURNAL_ENTRIES),
     omitted: Number.MAX_SAFE_INTEGER,
   });
+});
+
+it("lists changed settings in field order with null for a missing side and skips equal values", () => {
+  expect(
+    diffSettings(
+      {
+        thinkingLevel: "low",
+        searchMode: "indexOnly",
+        chatModelProfileId: "a",
+        contextMode: "include",
+      },
+      {
+        thinkingLevel: "high",
+        searchMode: "indexOnly",
+        indexProfileId: "i",
+        contextMode: "include",
+      },
+    ),
+  ).toEqual([
+    { field: "chatModelProfileId", from: "a", to: null },
+    { field: "indexProfileId", from: null, to: "i" },
+    { field: "thinkingLevel", from: "low", to: "high" },
+  ]);
 });
