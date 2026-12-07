@@ -57,6 +57,13 @@ describe("chat report turns", () => {
               usage: usage(5, 1),
               deepResearch: research,
               modelName: "gpt",
+              executionStrategy: "deep-research",
+              toolCapabilities: {
+                calls: true,
+                choiceRequired: false,
+                choiceSpecific: false,
+                parallelCalls: false,
+              },
               settings: { runMode: "deep-research", thinkingLevel: "deep" },
             },
           ),
@@ -86,7 +93,7 @@ describe("chat report turns", () => {
       outputTokens: 3,
       errors: 2,
       warnings: 1,
-      mode: "instant",
+      mode: "deep-research",
       model: "gpt",
       settings: { runMode: "deep-research", thinkingLevel: "deep" },
     });
@@ -98,5 +105,7 @@ describe("chat report turns", () => {
       "running",
     ]);
     expect(waiting.coverage.turnsWithoutDiagnostics).toEqual([]);
+    const ended = turnsOf([askedAt(0), answeredAt(1, finishedRun())], true);
+    expect(ended.map((turn) => turn.status)).toEqual(["completed"]);
   });
 });

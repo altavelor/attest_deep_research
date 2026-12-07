@@ -82,6 +82,7 @@ describe("chat report stream", () => {
       ...turnsEveryTen(1),
     ];
     const fromMarker = chatReportOf(messages);
+    const withChange = chatReportOf(messages, [changedAt(3, "thinkingLevel", "fast", "deep")]);
     const journalled = chatReportOf(messages, [
       { kind: "history.compacted", at: isoAt(6), compactedCount: 4, automatic: true },
     ]);
@@ -93,6 +94,8 @@ describe("chat report stream", () => {
       automatic: false,
       fromMarker: true,
     });
+    expect(labelsOf(withChange.stream)).toEqual(["turn 1", "settings 1", "compaction", "turn 2"]);
+    expect(withChange.stream[2]).toMatchObject({ fromMarker: true });
     expect(labelsOf(journalled.stream)).toEqual(["turn 1", "compaction", "turn 2"]);
     expect(journalled.stream[1]).toEqual({
       kind: "compaction",
