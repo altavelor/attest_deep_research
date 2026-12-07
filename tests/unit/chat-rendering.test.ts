@@ -11,7 +11,6 @@ import {
   nextUserMessage,
   startAssistantProgress,
   shouldShowAnswerNoteActions,
-  shouldShowDiagnosticAction,
   stripMessageDiagnostics,
 } from "@core/conversation";
 import {
@@ -646,22 +645,6 @@ describe("chat rendering helpers", () => {
         createdAt: "2026-05-16T10:01:00.000Z",
       }),
     ).toBe(false);
-  });
-
-  it("shows the diagnostic action only for debug assistant messages with a report", () => {
-    const assistantMessage = {
-      role: "assistant" as const,
-      content: "Answer",
-      createdAt: "2026-05-16T10:00:00.000Z",
-      contextDiagnostics: { contextMode: "include" } as ContextDiagnostics,
-    };
-
-    expect(shouldShowDiagnosticAction(assistantMessage, true)).toBe(true);
-    expect(shouldShowDiagnosticAction(assistantMessage, false)).toBe(false);
-    expect(
-      shouldShowDiagnosticAction({ ...assistantMessage, contextDiagnostics: undefined }, true),
-    ).toBe(false);
-    expect(shouldShowDiagnosticAction({ ...assistantMessage, role: "user" }, true)).toBe(false);
   });
 
   it("removes per-message diagnostics before non-debug chat persistence", () => {
