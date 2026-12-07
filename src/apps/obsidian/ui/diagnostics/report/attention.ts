@@ -14,7 +14,7 @@ export interface AttentionItem {
   anchor?: string;
 }
 
-const SEVERITY_RANK: Record<AttentionSeverity, number> = { error: 0, warning: 1, info: 2 };
+export const SEVERITY_RANK: Record<AttentionSeverity, number> = { error: 0, warning: 1, info: 2 };
 const RESEARCH_ANCHOR = "dr-deep-research";
 const BRANCHES_ANCHOR = "dr-branches";
 const FINDING_ANCHORS: Partial<Record<Finding["affectedSection"], string>> = {

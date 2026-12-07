@@ -155,7 +155,7 @@ export function researchWork(
   };
 }
 
-function researchDiagnostics(
+export function researchDiagnostics(
   overrides: Partial<DeepResearchDiagnostics> = {},
 ): DeepResearchDiagnostics {
   return {

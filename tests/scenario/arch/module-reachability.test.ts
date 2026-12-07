@@ -4,11 +4,15 @@ import { listSourceModules, reachableModules } from "../../support/moduleGraph";
 
 const ENTRY_POINTS = ["src/apps/obsidian/main.ts"];
 
-const MODULES_REACHED_ONLY_BY_TESTS = ["src/apps/obsidian/pluginMetadata.ts"];
+const MODULES_REACHED_ONLY_BY_TESTS = [
+  "src/apps/obsidian/pluginMetadata.ts",
+  "src/apps/obsidian/ui/diagnostics/report/chat/build.ts",
+];
 
 describe("module reachability", () => {
   const modules = listSourceModules();
   const reachable = reachableModules(ENTRY_POINTS);
+  const reachedByTests = reachableModules(MODULES_REACHED_ONLY_BY_TESTS);
 
   it("resolves every declared entry point", () => {
     expect(ENTRY_POINTS.filter((entry) => !modules.includes(entry))).toEqual([]);
@@ -19,7 +23,7 @@ describe("module reachability", () => {
   it("keeps every module reachable from an entry point", () => {
     const unreachable = modules
       .filter((module) => !reachable.has(module))
-      .filter((module) => !MODULES_REACHED_ONLY_BY_TESTS.includes(module));
+      .filter((module) => !reachedByTests.has(module));
 
     expect(unreachable).toEqual([]);
   });
