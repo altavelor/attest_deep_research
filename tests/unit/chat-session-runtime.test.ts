@@ -267,20 +267,24 @@ describe("chat session runtime research mode", () => {
           answer: { ...answerFor("Done"), contextDiagnostics: diagnostics },
         };
       },
-      {
-        chatSettings: {
-          researchMode: "thinking",
-          thinkingLevel: "thorough",
-          researchDepth: "conservative",
-        },
-      },
+      { chatSettings: { thinkingLevel: "thorough", researchDepth: "conservative" } },
     );
 
-    await harness.start("Question?", true);
+    await harness.manager.start(harness.state.sessionId, {
+      question: "Question?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      includeActiveFile: false,
+      includeContextDiagnostics: true,
+      modelLabel: "Model Label",
+      thinking: true,
+    });
     await settle();
 
     expect(harness.state.lastAnswer?.contextDiagnostics?.settings).toMatchObject({
       runMode: "thinking",
+      researchMode: "instant",
       thinkingLevel: "thorough",
       researchDepth: "conservative",
     });
