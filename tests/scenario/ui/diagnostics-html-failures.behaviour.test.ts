@@ -182,6 +182,40 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(headings).not.toContain("Web search (preflight)");
   });
 
+  it("draws the settings of a run by its mode and says when an old report recorded none", () => {
+    const settings = {
+      chatModelProfileId: "model-1",
+      searchMode: "indexOnly",
+      contextMode: "include",
+      researchMode: "instant",
+      thinkingLevel: "thorough",
+      researchDepth: "conservative",
+      researchDepthBinding: "r1:thorough",
+      researchPlanMode: "r1:propose",
+    };
+    const labelsOf = (runMode: "instant" | "thinking" | "deep-research"): string[] =>
+      Array.from(
+        parse(
+          inputNode(buildDiagnosticReportV3(diagnostics({ settings: { ...settings, runMode } }))),
+        ).querySelectorAll(".dr-facts dt"),
+      ).map((label) => label.textContent ?? "");
+    const common = ["Run mode", "Model", "Search mode", "Context mode", "Research mode"];
+
+    expect(labelsOf("instant")).toEqual(expect.arrayContaining(common));
+    expect(labelsOf("instant")).not.toContain("Thinking level");
+    expect(labelsOf("instant")).not.toContain("Research depth");
+    expect(labelsOf("thinking")).toContain("Thinking level");
+    expect(labelsOf("thinking")).not.toContain("Research depth");
+    expect(labelsOf("deep-research")).toEqual(
+      expect.arrayContaining(["Research depth", "Depth binding", "Plan mode"]),
+    );
+    expect(labelsOf("deep-research")).not.toContain("Thinking level");
+    expect(labelsOf("deep-research")).not.toContain("Index");
+    expect(parse(inputNode(buildDiagnosticReportV3(diagnostics()))).textContent).toContain(
+      "Not recorded in this version: Settings of this run",
+    );
+  });
+
   it("renders unknown citation ids as escaped code chips in the internals card", () => {
     const container = parse(internalsNode(failingReport()));
 

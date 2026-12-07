@@ -10,6 +10,7 @@ import {
   SubAgentSessionTrace,
   SubAgentStepTrace,
 } from "@core/diagnostics";
+import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
 
@@ -174,12 +175,24 @@ function researchDiagnostics(
   };
 }
 
+export const RECORDED_SETTINGS: RunSettingsSnapshot = {
+  runMode: "deep-research",
+  chatModelProfileId: "model-1",
+  searchMode: "indexOnly",
+  contextMode: "include",
+  researchMode: "deep-research",
+  researchDepth: "balanced",
+};
+
 /** Builds the report of a Deep Research run from the given research block fields. */
 export function researchReport(
   overrides: Partial<DeepResearchDiagnostics> = {},
 ): DiagnosticReportV3 {
   return buildDiagnosticReportV3(
-    minimalDiagnostics({ deepResearch: researchDiagnostics(overrides) }),
+    minimalDiagnostics({
+      settings: RECORDED_SETTINGS,
+      deepResearch: researchDiagnostics(overrides),
+    }),
   );
 }
 
@@ -433,6 +446,7 @@ export function fullResearchReport(): DiagnosticReportV3 {
   });
   return buildDiagnosticReportV3(
     minimalDiagnostics({
+      settings: RECORDED_SETTINGS,
       question: "Compare the plans",
       executionStrategy: "deep-research",
       toolCapabilities: {

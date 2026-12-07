@@ -258,6 +258,60 @@ describe("chat session runtime research mode", () => {
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("thinking");
   });
 
+  it("stores the thinking level and depth a run started with in its context diagnostics", async () => {
+    const diagnostics = createEmptyContextDiagnostics("include", "thinking");
+    const harness = createHarness(
+      async function* events() {
+        yield {
+          type: "complete",
+          answer: { ...answerFor("Done"), contextDiagnostics: diagnostics },
+        };
+      },
+      {
+        chatSettings: {
+          researchMode: "thinking",
+          thinkingLevel: "thorough",
+          researchDepth: "conservative",
+        },
+      },
+    );
+
+    await harness.start("Question?", true);
+    await settle();
+
+    expect(harness.state.lastAnswer?.contextDiagnostics?.settings).toMatchObject({
+      runMode: "thinking",
+      thinkingLevel: "thorough",
+      researchDepth: "conservative",
+    });
+  });
+
+  it("keeps the settings snapshot on the diagnostics of a run stopped after its context event", async () => {
+    const gate = deferred();
+    const harness = createHarness(
+      async function* events() {
+        yield {
+          type: "context",
+          diagnostics: createEmptyContextDiagnostics("include", "thinking"),
+        };
+        await gate.promise;
+        yield { type: "complete", answer: answerFor("never") };
+      },
+      { chatSettings: { researchMode: "thinking", thinkingLevel: "thorough" } },
+    );
+
+    await harness.start("Question?", true);
+    await settle();
+    harness.manager.stop(harness.state.sessionId);
+    gate.resolve();
+    await settle();
+
+    expect(harness.state.messages.at(-1)?.contextDiagnostics?.settings).toMatchObject({
+      runMode: "thinking",
+      thinkingLevel: "thorough",
+    });
+  });
+
   it("marks an Instant run so the transcript can skip the workflow block", async () => {
     const gate = deferred();
     const harness = createHarness(
