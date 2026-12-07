@@ -357,6 +357,8 @@ export class AttestChatView extends ItemView {
       },
       setProgressStatus: (message) => this.composer.setProgressStatus(message),
       renderMessages: () => this.renderMessages(),
+      onCompacted: (sessionId, count, automatic) =>
+        this.sessions.recordCompaction(sessionId, count, automatic),
       t: this.t,
     });
     this.indexSearch = new IndexSearchController({
