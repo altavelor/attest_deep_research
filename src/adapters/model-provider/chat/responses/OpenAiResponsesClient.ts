@@ -20,6 +20,7 @@ export interface OpenAiResponsesClientOptions {
   apiKey?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  generationTimeoutMs?: number | null;
   logger?: PluginRequestLogger;
   reasoningEfforts?: readonly string[];
   reasoningSummary?: boolean;
@@ -49,13 +50,19 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
   private readonly continuations = new WeakMap<ResponsesContinuation, ContinuationPayload>();
   private readonly reasoningEfforts: Set<string>;
   private readonly reasoningSummary: boolean;
+  private readonly generationTimeoutMs?: number | null;
 
   constructor(options: OpenAiResponsesClientOptions) {
     this.http = new ProviderHttpClient({
-      ...options,
+      baseUrl: options.baseUrl,
+      apiKey: options.apiKey,
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+      logger: options.logger,
       unavailableCode: "MODEL_PROVIDER_UNAVAILABLE",
       unavailableMessage: "The Responses provider is unavailable.",
     });
+    this.generationTimeoutMs = options.generationTimeoutMs;
     this.reasoningEfforts = new Set(options.reasoningEfforts ?? []);
     this.reasoningSummary = options.reasoningSummary === true;
   }
@@ -99,13 +106,7 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
       stream: true,
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
       ...(request.maxTokens !== undefined ? { max_output_tokens: request.maxTokens } : {}),
-      ...(request.tools?.length ? { tools: request.tools.map(mapTool) } : {}),
-      ...(request.toolChoice
-        ? { tool_choice: mapToolChoice(request.toolChoice, request.tools ?? []) }
-        : {}),
-      ...(request.parallelToolCalls !== undefined
-        ? { parallel_tool_calls: request.parallelToolCalls }
-        : {}),
+      ...toolFields(request),
       ...(request.reasoning?.enabled
         ? {
             reasoning: {
@@ -124,7 +125,7 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
         body: JSON.stringify(body),
         signal: request.signal,
       },
-      { redactBody: true },
+      { redactBody: true, timeoutMs: this.generationTimeoutMs },
     );
     if (!response.body) throw protocolError("responses-empty-stream");
 
@@ -329,6 +330,23 @@ function mapTool(tool: ChatToolDefinition): Record<string, unknown> {
     description: tool.function.description,
     parameters: tool.function.parameters,
     strict: false,
+  };
+}
+
+/**
+ * Builds the tool definitions with their choice and parallelism fields, sending none of them
+ * without a tool, because hosts reject `tool_choice` when `tools` is absent.
+ */
+function toolFields(request: ModelRoundRequest): Record<string, unknown> {
+  const tools = request.tools ?? [];
+  const toolChoice = request.toolChoice ? mapToolChoice(request.toolChoice, tools) : undefined;
+  if (tools.length === 0) return {};
+  return {
+    tools: tools.map(mapTool),
+    ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
+    ...(request.parallelToolCalls !== undefined
+      ? { parallel_tool_calls: request.parallelToolCalls }
+      : {}),
   };
 }
 

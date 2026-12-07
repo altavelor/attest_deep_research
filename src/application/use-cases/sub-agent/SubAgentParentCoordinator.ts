@@ -17,12 +17,11 @@ export interface SubAgentParentCoordinatorDeps {
 }
 
 /**
- * Delivers the terminal results of one parent run's children at model round boundaries
- * and keeps the parent from publishing a final answer while children are pending. It
- * waits on result signals only, never polls, and bounds the whole finalize wait of the
- * parent run once; when that bound passes, every child is closed as finalize-timeout.
- * A child whose result cannot be read counts as pending until that bound, and so does
- * an unfinished map_sources batch of the run until its matrix is published.
+ * Delivers the terminal results of one parent run's children at model round boundaries and keeps
+ * the parent from publishing a final answer while children are pending, waiting on result signals
+ * only. While a child runs or its import is written the wait is unbounded; otherwise queued runs,
+ * unreadable results and unfinished map_sources batches are waited on within one bound, after
+ * which every child is closed as finalize-timeout.
  */
 export class SubAgentParentCoordinator implements SubAgentParentCoordinatorPort {
   static readonly maxFinalizeWaitMs = 600_000;
@@ -53,17 +52,17 @@ export class SubAgentParentCoordinator implements SubAgentParentCoordinatorPort 
       const unsubscribe = this.deps.host.subscribeResults(() => wake());
       try {
         if (this.disposed) return "ready";
-        const { undelivered, pending } = await this.scan();
+        const { undelivered, pending, running } = await this.scan();
         if (undelivered.length > 0) return "resume-with-results";
         if (pending === 0) return "ready";
-        const deadline = this.startDeadline();
-        if (deadline.expired) {
+        const deadline = running ? this.clearDeadline() : this.startDeadline();
+        if (deadline?.expired) {
           await this.deps.host
             .closeAll(this.deps.parentRunId, "finalize-timeout")
             .catch((error: unknown) => this.deps.logError?.(error));
           return "ready";
         }
-        await waitFor([changed, deadline.reached, this.released], signal);
+        await waitFor([changed, this.released, ...(deadline ? [deadline.reached] : [])], signal);
       } finally {
         unsubscribe();
       }
@@ -77,21 +76,33 @@ export class SubAgentParentCoordinator implements SubAgentParentCoordinatorPort 
     this.release();
   }
 
-  private async scan(): Promise<{ undelivered: SubAgentDeliveredResult[]; pending: number }> {
+  private async scan(): Promise<{
+    undelivered: SubAgentDeliveredResult[];
+    pending: number;
+    running: boolean;
+  }> {
     const refs = this.deps.host.listRunRefs(this.deps.parentRunId);
     const undelivered: SubAgentDeliveredResult[] = [];
     let pending = this.deps.pendingBatches?.() ?? 0;
+    let running = false;
     for (const ref of refs) {
       const result = await this.deps.delegator
         .getResult(ref.sessionId, ref.runId)
         .catch(() => null);
       if (!result || result.state === "pending") {
         pending += 1;
+        running ||= result?.run.status === "running" || result?.run.status === "completed";
       } else if ((this.acknowledged.get(refKey(ref)) ?? -1) < result.resultRevision) {
         undelivered.push({ ref, result });
       }
     }
-    return { undelivered, pending };
+    return { undelivered, pending, running };
+  }
+
+  private clearDeadline(): null {
+    this.deadline?.cancel();
+    this.deadline = null;
+    return null;
   }
 
   private startDeadline(): NonNullable<SubAgentParentCoordinator["deadline"]> {

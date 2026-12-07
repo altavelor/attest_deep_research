@@ -10,6 +10,7 @@ import { nextHorizontalWheelScrollLeft } from "./horizontalWheelScroll";
 import { createMentionAutocomplete } from "./mentionAutocompleteController";
 import { createMenuDropdown, DropdownItem, showDropdownMenu } from "./chatDropdown";
 import { createResearchDepthDropdown, type ComposerDepth } from "./chatResearchDepthDropdown";
+import { createThinkingLevelDropdown } from "./chatThinkingLevelDropdown";
 import { createSubAgentsButton } from "./sub-agents/index";
 
 export interface ChatModelSelectOption {
@@ -67,6 +68,8 @@ export interface ChatComposerOptions {
   researchMode: ResearchMode;
   getResearchDepth: () => ComposerDepth;
   onUpdateResearchDepth: (preset: ResearchPreset) => void;
+  getThinkingLevel: () => ResearchPreset;
+  onUpdateThinkingLevel: (level: ResearchPreset) => void;
   t: Translate;
   onSubmit: () => void;
   onStop: () => void;
@@ -251,7 +254,7 @@ export function renderChatComposer(
     initialId: currentResearchMode,
     onSelect: (id) => {
       currentResearchMode = composerResearchMode(id);
-      researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
+      syncModeSelectors();
       options.onUpdateResearchMode(currentResearchMode);
     },
   });
@@ -263,6 +266,18 @@ export function renderChatComposer(
     options.getResearchDepth,
     options.onUpdateResearchDepth,
   );
+  const thinkingLevelDropdown = createThinkingLevelDropdown(
+    modelRow,
+    researchModeDropdown.el.parentElement!,
+    t,
+    options.getThinkingLevel,
+    options.onUpdateThinkingLevel,
+  );
+
+  function syncModeSelectors(): void {
+    researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
+    thinkingLevelDropdown.setVisible(currentResearchMode === "thinking");
+  }
 
   const subAgentsButton = createSubAgentsButton(
     containerEl.ownerDocument,
@@ -307,7 +322,7 @@ export function renderChatComposer(
       researchModeDropdown.setValue("instant");
       options.onUpdateResearchMode("instant");
     }
-    researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
+    syncModeSelectors();
   }
   syncResearchModeAvailability();
 
@@ -350,6 +365,7 @@ export function renderChatComposer(
       sourcesModeDropdown.setDisabled(disabled);
       researchModeDropdown.setDisabled(disabled);
       researchDepthDropdown.setDisabled(disabled);
+      thinkingLevelDropdown.setDisabled(disabled);
       contextModeDropdown.setDisabled(disabled);
       indexButton.disabled = disabled || indexButton.hasClass("is-hidden");
       attachButton.disabled = disabled;

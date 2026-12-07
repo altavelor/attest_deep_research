@@ -174,7 +174,7 @@ export interface ContextDiagnostics {
   subAgentSessions?: SubAgentSessionTrace[];
 }
 
-export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel";
+export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel" | "report";
 
 export interface DeepResearchBranchDiagnostic {
   branchId: string;
@@ -248,7 +248,7 @@ export interface DeepResearchDiagnostics {
     branches: DeepResearchBranchDiagnostic[];
   } | null;
   budget: {
-    consumed: Array<{ dimension: string; used: number; limit: number }>;
+    consumed: Array<{ dimension: string; used: number; limit: number | null }>;
     activeMs: number;
     activeLimitMs: number | null;
     closedReason: string | null;
@@ -422,6 +422,7 @@ export interface ThinkingAttemptDiagnostics {
   totalCalls: number;
   duplicateCalls: number;
   fallbackReason?: string;
+  finalAnswerSource?: "clean-synthesis";
   duplicatedCost: boolean;
   capabilityProvenance?: Record<string, string>;
   unknownCitationIds?: string[];

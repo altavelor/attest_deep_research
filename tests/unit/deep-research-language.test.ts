@@ -46,11 +46,17 @@ describe("deep research language", () => {
     expect(researchLanguageOf(old.ok ? old.value.active! : state)).toBe("ru");
   });
 
-  it("names the exhausted budget dimension in the research language", () => {
+  it("names the exhausted budget dimension in the research language and a stored time closure as settled", () => {
     const ru = createResearchLabelCatalogue().labelsFor("ru");
-    const closed = { reason: "exhausted" as const, dimension: "modelRounds" };
-    expect(stopReasonOf({ ...emptyBudgetState(), closed }, ru)).toBe(
-      label(ru, "stopBudget", { dimension: ru.dimensionModelRounds }),
-    );
+    const cases = [
+      [
+        { reason: "exhausted", dimension: "modelRounds" },
+        label(ru, "stopBudget", { dimension: ru.dimensionModelRounds }),
+      ],
+      [{ reason: "time", dimension: null }, ru.stopSettled],
+    ] as const;
+    for (const [closed, reason] of cases) {
+      expect(stopReasonOf({ ...emptyBudgetState(), closed }, ru), closed.reason).toBe(reason);
+    }
   });
 });

@@ -67,6 +67,10 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "Размышление",
   "chat.composer.researchMode.thinkingBlocked":
     "Выбранная модель не поддерживает режим агента. Запустите проверку возможностей в настройках или выберите модель с поддержкой агента.",
+  "chat.thinking.level.label": "Уровень проработки",
+  "chat.thinking.level.chip": "Проработка: {value}",
+  "chat.thinking.level.description":
+    "До {rounds} раундов работы с инструментами · {childRounds} для субагентов",
   "chat.composer.model.aria": "Модель",
   "chat.composer.model.placeholder": "Модель",
   "chat.composer.attachment.activeFile": "Активный файл (добавляется автоматически): {path}",
@@ -120,6 +124,7 @@ export const chat: EnChatMessages = {
     "Исследование остановлено: превышен предел размера результатов.",
   "chat.fallback.contextLimitExceeded":
     "Исследование остановлено: достигнут предел контекстного окна.",
+  "chat.fallback.answerTruncated": "Ответ оборван из-за лимита вывода и может быть неполным.",
   "chat.fallback.other": "Исследование остановлено ({reason}).",
   "chat.fallback.incomplete": "Не удалось завершить исследование.",
   "chat.fallback.partial": "{reason} Ответ ниже основан на неполных результатах.",

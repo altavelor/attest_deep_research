@@ -164,6 +164,17 @@ export interface SubAgentParentRun {
   attachEvidence(capacity: { remainingWebCapacity?(): number }): void;
   listSessions?(): Promise<readonly SubAgentPromptSession[]>;
   traceSessions?(): Promise<readonly SubAgentSessionTrace[]>;
+  childRounds?: SubAgentRoundClaims;
+}
+
+/**
+ * The sub-agent round pool of one parent run, charged once per submission key. A repeated
+ * claim with a key already charged succeeds without charging again; a refund returns the charge
+ * only once every claim of its key was refunded.
+ */
+export interface SubAgentRoundClaims {
+  claim(key: string): boolean;
+  refund(key: string): void;
 }
 
 export type SubAgentMainEventIntent =

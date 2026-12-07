@@ -105,7 +105,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     if (replay) return { type: "granted", permit: replay };
     const closure = this.currentClosure();
     const allocation = this.openAllocationOf(branchId, true);
-    if (closure && (closure.reason.type === "deadline" || !allocation)) {
+    if (closure && !allocation) {
       return { type: "denied", actionKey, ...closure };
     }
     if (!allocation) {
@@ -130,9 +130,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     const replay = this.reserved.get(request.actionKey);
     if (replay) return { type: "granted", permit: replay };
     const items = request.action === "evidence-append" ? (request.units.documentReads ?? 0) : 0;
-    const granted = this.options.owner.chargeEvidence(items);
-    if (!granted)
-      return { type: "denied", actionKey: request.actionKey, ...this.currentClosure()! };
+    this.options.owner.chargeEvidence(items);
     const permit = {
       permitId: `permit-${request.actionKey}`,
       scopeId,
@@ -177,9 +175,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
   }
 
   private currentClosure(): Closure | null {
-    const { owner } = this.options;
-    const deadline = owner.checkDeadline();
-    const closed = owner.snapshot().closed;
+    const closed = this.options.owner.snapshot().closed;
     if (!closed) return null;
     this.closure ??= {
       closureId: `closure-${this.options.researchId}-${closed.reason}`,
@@ -187,9 +183,7 @@ export class ResearchBudgetPermits implements SubAgentBudgetPermitPort {
     };
     return {
       ...this.closure,
-      reason: deadline
-        ? { type: "deadline" }
-        : { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
+      reason: { type: "exhausted", dimension: exhaustedUnit(closed.dimension) },
     };
   }
 
@@ -209,7 +203,5 @@ function allocationKey(allocation: BranchAllocation): string {
 function exhaustedUnit(
   dimension: string | null,
 ): Extract<SubAgentBudgetClosureReason, { type: "exhausted" }>["dimension"] {
-  return dimension === "modelRounds" || dimension === "searches" || dimension === "evidenceItems"
-    ? dimension
-    : "branchAttempts";
+  return dimension === "modelRounds" || dimension === "searches" ? dimension : "branchAttempts";
 }

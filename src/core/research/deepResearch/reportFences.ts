@@ -10,10 +10,13 @@ interface ReportFence {
 
 export interface ReportFenceReader {
   maxBodyChars?: number;
-  read(body: string | undefined): void;
+  read(body: string | undefined): string | void;
 }
 
-/** Removes recognized report fences and keeps the Markdown blocks around them separate. */
+/**
+ * Removes recognized report fences and keeps the Markdown blocks around them separate. Text a
+ * reader returns replaces a top-level fence; a nested fence leaves nothing.
+ */
 export function stripReportFences(
   markdown: string,
   readers: ReadonlyMap<string, ReportFenceReader>,
@@ -30,7 +33,11 @@ export function stripReportFences(
     const complete =
       bodyEnd !== undefined &&
       bodyLength(markdown, open.bodyStart, bodyEnd) <= (open.reader.maxBodyChars ?? Infinity);
-    open.reader.read(complete ? open.lines.join("\n") : undefined);
+    const replacement = open.reader.read(complete ? open.lines.join("\n") : undefined);
+    if (typeof replacement === "string" && open.container === 0) {
+      report.push(replacement);
+      previousLine = undefined;
+    }
     open = undefined;
   };
 
@@ -67,6 +74,17 @@ export function stripReportFences(
   }
   finishFence(markdown.length);
   return report.join("") + markdown.slice(copied);
+}
+
+/** Closes a top-level code fence a cut text left open, so text appended after it is not code. */
+export function closeOpenFence(markdown: string): string {
+  let marker: string | undefined;
+  for (const line of markdownBlockLines(markdown)) {
+    if (line.container !== 0 || line.kind !== "fenced") continue;
+    if (line.fenceStart !== undefined) marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line.content)?.[1];
+    else if (line.fenceEnd) marker = undefined;
+  }
+  return marker === undefined ? markdown : `${markdown}\n${marker}`;
 }
 
 function blockSeparator(

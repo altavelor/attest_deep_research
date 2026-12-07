@@ -1,5 +1,12 @@
 import { OpenAiResponsesClient } from "@adapters/model-provider";
+import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
 import { chunkedStream } from "../support/streams";
+import { abortedPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 function streamResponse(events: unknown[]): Response {
   const encoder = new TextEncoder();
@@ -46,6 +53,22 @@ describe("OpenAiResponsesClient", () => {
         signal: controller.signal,
       }),
     ).rejects.toBe(reason);
+  });
+
+  it("aborts a round after the default timeout unless its generation is untimed", async () => {
+    for (const [generationTimeoutMs, aborted] of [
+      [undefined, true],
+      [null, false],
+    ] as const) {
+      const outcome = await abortedPastDeadline(DEFAULT_PROVIDER_TIMEOUT_MS, (fetch, signal) =>
+        new OpenAiResponsesClient({ baseUrl: "http://x/v1", fetch, generationTimeoutMs }).runRound({
+          model: "m",
+          messages: [{ role: "user", content: "Hi" }],
+          signal,
+        }),
+      );
+      expect(outcome, String(generationTimeoutMs)).toBe(aborted);
+    }
   });
 
   it("cancels the response body when the caller aborts mid-stream", async () => {
@@ -336,6 +359,51 @@ describe("OpenAiResponsesClient", () => {
     expect(JSON.stringify(secondBody.input)).toContain("encrypted-sentinel");
     first.continuation?.dispose();
     second.continuation?.dispose();
+  });
+
+  it("sends neither tool choice nor parallel calls without a tool", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        streamResponse([
+          { type: "response.completed", response: { status: "completed", output: [] } },
+        ]),
+      );
+    const client = new OpenAiResponsesClient({
+      baseUrl: "https://api.openai.com/v1",
+      fetch: fetchMock,
+    });
+    await client.runRound({
+      model: "gpt-5",
+      messages: [{ role: "user", content: "answer" }],
+      tools: [],
+      toolChoice: { type: "none" },
+      parallelToolCalls: false,
+    });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("tools");
+    expect(body).not.toHaveProperty("tool_choice");
+    expect(body).not.toHaveProperty("parallel_tool_calls");
+  });
+
+  it("rejects a specific choice of an undefined tool before HTTP", async () => {
+    const fetchMock = vi.fn();
+    const client = new OpenAiResponsesClient({
+      baseUrl: "https://api.openai.com/v1",
+      fetch: fetchMock,
+    });
+    await expect(
+      client.runRound({
+        model: "gpt-5",
+        messages: [{ role: "user", content: "answer" }],
+        tools: [],
+        toolChoice: { type: "specific", name: "missing" },
+      }),
+    ).rejects.toMatchObject({
+      code: "UNSUPPORTED_CAPABILITY",
+      message: "Unknown specific tool: missing",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("fails closed for incomplete and truncated streams", async () => {

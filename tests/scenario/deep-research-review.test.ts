@@ -1,8 +1,5 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
-import {
-  ResearchReviewService,
-  type AttachedResearchBudget,
-} from "@application/use-cases/research/deep-research";
+import { ResearchReviewService } from "@application/use-cases/research/deep-research";
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
@@ -12,7 +9,6 @@ import {
   emptyBudgetState,
   initialPlanReview,
   nextResearchSection,
-  researchScopeId,
   validateResearchSection,
   type ResearchBranch,
   type ResearchPlanMode,
@@ -111,7 +107,6 @@ interface Gathering {
   onRun?: (branchId: string) => void;
   signal?: AbortSignal;
   model?: ReviewModel;
-  documentReads?: number;
   resolveEvidence?: () => never[];
 }
 
@@ -120,17 +115,11 @@ function gather(state: ResearchState, options: Gathering = {}) {
   const port = new MemoryResearchState();
   const failing = new Set(options.failing);
   let failed = false;
-  let permits: AttachedResearchBudget | undefined;
   const runner: BranchRunner = {
     path: "main",
     run: async (work) => {
       log.push(work.branchId);
       options.onRun?.(work.branchId);
-      await permits?.reserve(researchScopeId(state.researchId, work.branchId), {
-        actionKey: work.workId,
-        action: "evidence-append",
-        units: { documentReads: options.documentReads! },
-      });
       failed = failing.delete(work.branchId);
       if (failed) throw new Error("No luck.");
       return {
@@ -151,17 +140,6 @@ function gather(state: ResearchState, options: Gathering = {}) {
       synthesize: async () => ({ markdown: "Report", removedTokens: 0 }),
     } as unknown as ReportSynthesisService,
     labels: ENGLISH_RESEARCH_LABELS,
-    ...(options.documentReads
-      ? {
-          subAgents: {
-            attach: (budget) => {
-              permits = budget;
-              return () => undefined;
-            },
-            createRunner: () => ({ ...runner, path: "sub-agent" as const }),
-          },
-        }
-      : {}),
     planReview: {
       mode: options.mode ?? (() => "propose"),
       createService: (calls) =>
@@ -448,6 +426,23 @@ describe("deep research plan review", () => {
     expect(state.executions.map((entry) => entry.state)).toEqual(Array(5).fill("completed"));
   });
 
+  it("counts a level with held work as finished, keeping the reserve, so the owed branch of the next one runs", async () => {
+    const branches = [
+      researchBranch(1),
+      researchBranch(2, { priority: "optional" }),
+      researchBranch(3, { dependsOn: ["branch-1"] }),
+    ];
+    const budget = emptyBudgetState();
+    const run = gather({
+      ...approved(branches),
+      budget: { ...budget, consumed: { ...budget.consumed, modelRounds: 107 } },
+    });
+    await run.result;
+
+    expect(run.log).toEqual(["branch-1", "review", "branch-3", "branch-2", "review"]);
+    expect(grants(run.port.commits)).toEqual(["branch-1#1:16", "branch-3#1:16", "branch-2#1:16"]);
+  });
+
   it("opens the gate when no review can follow, with the reviews or the searches used up", async () => {
     const used = gather({ ...approved(), review: { ...initialPlanReview(), rounds: 2 } });
     await used.result;
@@ -505,10 +500,24 @@ describe("deep research plan review", () => {
       expect(run.port.commits.at(-1)!.review, ending).toEqual(initialPlanReview());
     }
 
-    const full = gather(approved(), { documentReads: 120 });
+    const open = gather(approved());
+    await open.result;
+    const levelDone = open.port.commits.find(
+      (entry) => entry.executions[0]!.state === "completed",
+    )!;
+    const closed = { reason: "exhausted", dimension: "searches" } as const;
+    const full = gather({ ...levelDone, budget: { ...levelDone.budget!, closed } });
     const { state } = await full.result;
-    expect(full.log).toEqual(["branch-1"]);
-    expect(state.budget!.closed).toEqual({ reason: "exhausted", dimension: "evidenceItems" });
+    expect(full.log).toEqual([]);
+    expect(state.budget!.closed).toEqual(closed);
     expect(state.review).toEqual(initialPlanReview());
+
+    const strict = gather(
+      { ...levelDone, budget: { ...levelDone.budget!, closed } },
+      { mode: () => "strict" },
+    );
+    const states = (research: ResearchState) => research.executions.map((entry) => entry.state);
+    expect(states((await strict.result).state)).toEqual(states(levelDone));
+    expect(states(levelDone)).toContain("pending");
   });
 });

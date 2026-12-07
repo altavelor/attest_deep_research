@@ -105,8 +105,9 @@ describe("chat rendering helpers", () => {
         chatModelProfileId: "model",
         searchMode: "indexOnly",
         researchPlanMode,
-      }).researchPlanMode,
-    ).toEqual(researchPlanMode);
+        thinkingLevel: "thorough",
+      }),
+    ).toMatchObject({ researchPlanMode, thinkingLevel: "thorough" });
   });
 
   it("keeps included context paths, a clarification reply and the research mark on the sent user message", () => {

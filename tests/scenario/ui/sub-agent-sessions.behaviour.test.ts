@@ -97,6 +97,13 @@ async function openView(harness: Harness): Promise<AttestChatView> {
   return leaf.view as unknown as AttestChatView;
 }
 
+function askQuestion(harness: Harness, view: AttestChatView): void {
+  harness.manager.update(view.displayedSession!.sessionId, {
+    messages: [{ role: "user", content: "Question", createdAt: "2026-01-01T00:00:00.000Z" }],
+  });
+  (view as unknown as { renderToolbarActions(): void }).renderToolbarActions();
+}
+
 function agentsButton(view: AttestChatView): HTMLButtonElement | null {
   return view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__agents-button");
 }
@@ -296,6 +303,7 @@ describe("sub-agent sessions button and modal", () => {
     harness.state.prepare = (next) => {
       next.snapshotReply = () => nextRead.promise;
     };
+    askQuestion(harness, view);
     view.contentEl.querySelector<HTMLButtonElement>('[aria-label^="New chat"]')!.click();
     await settle();
     expect(agentsButton(view)).toBeNull();
@@ -778,6 +786,7 @@ describe("sub-agent sessions button and modal", () => {
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__agents-button")!.click();
     await settle();
     cards()[0].click();
+    askQuestion(harness, view);
     view.contentEl.querySelector<HTMLButtonElement>('[aria-label^="New chat"]')!.click();
     await settle();
     gate.resolve();

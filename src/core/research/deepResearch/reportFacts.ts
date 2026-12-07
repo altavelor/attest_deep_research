@@ -15,7 +15,6 @@ export type ReportWarning =
 
 export interface ReportTime {
   minutes: number;
-  limitMinutes: number;
 }
 
 export interface ReportFacts {
@@ -58,13 +57,7 @@ export function reportFacts(entry: ResearchHistoryEntry): ReportFacts {
     sources: report.stats
       ? { done: report.stats.sourcesCited, total: report.stats.sourcesFound }
       : null,
-    time:
-      report.scale && report.scale.activeLimitMs > 0
-        ? {
-            minutes: Math.floor(report.scale.activeMs / MINUTE_MS),
-            limitMinutes: Math.floor(report.scale.activeLimitMs / MINUTE_MS),
-          }
-        : null,
+    time: report.scale ? { minutes: Math.floor(report.scale.activeMs / MINUTE_MS) } : null,
     warnings: reportWarnings(report),
   };
 }

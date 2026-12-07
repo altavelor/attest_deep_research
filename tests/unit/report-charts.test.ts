@@ -35,7 +35,9 @@ describe("report charts", () => {
       "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91; intervals [12, 18]; estimate [1234.567]; intervals [12.34–56.78] and [1,234;5,678]; threshold 0.000000100; baseline 0.",
     ]);
 
-    expect(result.markdown).toBe(`Answer\n\n${example}\n\n\n## Next section\n`);
+    expect(result.markdown).toBe(
+      `Answer\n\n${example}\n\n\n%%attest-artifact report-chart-1%%\n\n\n## Next section\n`,
+    );
     expect.soft(result.rejected).toBe(0);
 
     const quoted = [
@@ -129,10 +131,48 @@ describe("report charts", () => {
     }
   });
 
+  it("leaves no marker for a nested chart and drops marker lines the writer typed", () => {
+    const markdown = [
+      "%%attest-artifact report-chart-1[s9][[x]]%%  ",
+      "%%attest-artifact report-chart-99%%",
+      "%%attest-artifact report-chart-0%%",
+      "~~~",
+      "%%attest-artifact report-chart-2%%",
+      "~~~",
+      "> %%attest-artifact report-chart-3%%",
+      "",
+      "- Item",
+      "  ```attest-chart",
+      `  ${chartInput([1, 2])}`,
+      "  ```",
+      "",
+      "End.",
+    ].join("\n");
+
+    const result = extractReportCharts(markdown, ["1 and 2."]);
+
+    expect(result.markdown).toBe(
+      [
+        "%%attest-artifact report-chart-0%%",
+        "~~~",
+        "%%attest-artifact report-chart-2%%",
+        "~~~",
+        "> %%attest-artifact report-chart-3%%",
+        "",
+        "- Item",
+        "",
+        "End.",
+      ].join("\n"),
+    );
+    expect(result.charts.map(({ id }) => id)).toEqual(["report-chart-1"]);
+  });
+
   it("considers only the first three chart fences and numbers accepted artifacts in order", () => {
     const fence = chartFence(chartInput([1, 2]));
     const allValid = extractReportCharts(Array<string>(4).fill(fence).join("\n"), ["1 and 2."]);
-    expect(allValid.markdown).toBe("");
+    expect(allValid.markdown).toBe(
+      [1, 2, 3].map((number) => `\n%%attest-artifact report-chart-${number}%%\n\n`).join(""),
+    );
     expect(allValid.rejected).toBe(1);
     expect(allValid.charts.map(({ id }) => id)).toEqual([
       "report-chart-1",

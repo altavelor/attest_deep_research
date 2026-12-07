@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Fehlende Zweige",
   stopReasonLine: "Abbruchgrund: {reason}",
   stopSettled: "Alle geplanten Zweige sind abgeschlossen.",
-  stopTime: "Das Zeitlimit der Ausführung wurde erreicht.",
   stopUser: "Vom Benutzer gestoppt.",
   stopBudget: "Das Recherchebudget ist erschöpft ({dimension}).",
   noBranchCompleted: "Kein Zweig wurde abgeschlossen. {reason}",
@@ -25,8 +24,12 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "berichtet, nicht unabhängig geprüft",
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
+  reportTruncated:
+    "Der Bericht wurde durch das Ausgabelimit abgeschnitten und ist möglicherweise unvollständig.",
   shortenedFindings:
     "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
+  uncitedFindings:
+    "Die Ergebnisse zu {topics} nennen keine prüfbare Quelle, ihre Aussagen sind daher nicht verifiziert.",
   shortenedStoredFindings:
     "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",
@@ -49,7 +52,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "Zweigversuche",
   dimensionModelRounds: "Modellrunden",
   dimensionSearches: "Suchen",
-  dimensionEvidenceItems: "Belege",
   dimensionBudget: "Budget",
   dependsOnFailed: "Hängt von „{title}“ ab, das nicht abgeschlossen wurde.",
   cancelledByReview: "Durch die Planprüfung abgebrochen: {reason}",

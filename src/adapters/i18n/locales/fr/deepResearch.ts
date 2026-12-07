@@ -21,16 +21,16 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.name.conservative": "Économique",
   "chat.deepResearch.depth.name.balanced": "Équilibrée",
   "chat.deepResearch.depth.name.thorough": "Approfondie",
-  "chat.deepResearch.depth.value.conservative": "économique",
-  "chat.deepResearch.depth.value.balanced": "équilibrée",
-  "chat.deepResearch.depth.value.thorough": "approfondie",
+  "chat.deepResearch.depth.value.conservative": "Économique",
+  "chat.deepResearch.depth.value.balanced": "Équilibrée",
+  "chat.deepResearch.depth.value.thorough": "Approfondie",
   "chat.deepResearch.depth.short.conservative": "Écon.",
   "chat.deepResearch.depth.short.balanced": "Équil.",
   "chat.deepResearch.depth.short.thorough": "Approf.",
   "chat.deepResearch.depth.description":
-    "Jusqu’à {branches} éléments · {searches} recherches · {minutes} min · cycles d’hypothèses : {cycles} · révisions du plan : {reviews}",
+    "Jusqu’à {branches} éléments · {searches} recherches · cycles d’hypothèses : {cycles} · révisions du plan : {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Jusqu’à {branches} éléments · {searches} recherches · {minutes} min · sans vérification des hypothèses · révisions du plan : {reviews}",
+    "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews}",
   "chat.deepResearch.depth.locked":
     "Cette recherche conserve sa profondeur. Modifiez-la avec « Régénérer ».",
   "chat.deepResearch.depth.unavailable":
@@ -208,7 +208,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.turn.cancel": "Annuler la recherche",
   "chat.deepResearch.progress.phase.gathering": "Collecte des sources",
   "chat.deepResearch.progress.stageOf": "Recherche · étape {current} sur {total}",
-  "chat.deepResearch.progress.time": "{minutes} sur {max} min",
+  "chat.deepResearch.progress.time": "{minutes} min",
   "chat.deepResearch.progress.gathered": "{done} points du plan sur {total} collectés",
   "chat.deepResearch.progress.show": "Afficher",
   "chat.deepResearch.progress.hide": "Masquer",
@@ -241,7 +241,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.task": "Tâche",
   "chat.deepResearch.progress.details": "Ouvrir les détails de l'agent",
   "chat.deepResearch.progress.budget":
-    "Tours {rounds} sur {maxRounds} · tentatives {attempts} sur {maxAttempts} · {minutes} sur {maxMinutes} min",
+    "Tours {rounds} sur {maxRounds} · tentatives {attempts} sur {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "En pause. Reprenez depuis la dernière étape terminée ou annulez la recherche.",
   "chat.deepResearch.stale":
@@ -257,7 +257,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.stat.branches": "points du plan rassemblés",
   "chat.deepResearch.report.stat.sources": "sources citées sur trouvées",
   "chat.deepResearch.report.stat.minutes": "{minutes} min",
-  "chat.deepResearch.report.stat.time": "durée d'exécution · limite {max} min",
+  "chat.deepResearch.report.stat.time": "durée d'exécution",
   "chat.deepResearch.report.warning.summaryFailure": "La synthèse n'a pas été rédigée : {reason}",
   "chat.deepResearch.report.warning.noDocuments":
     "Aucune page n'a été ouverte : les résultats reposent uniquement sur des extraits de recherche.",
@@ -273,6 +273,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",
+  "chat.deepResearch.action.reportNow": "Rédiger le rapport avec les résultats",
+  "chat.deepResearch.turn.reportNow": "Rédaction du rapport à partir des résultats recueillis",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
   "chat.deepResearch.brief.summaryAssumptions": "hypothèses : {count}",
   "chat.deepResearch.brief.title": "Questions de clarification",

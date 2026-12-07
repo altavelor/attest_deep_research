@@ -224,7 +224,7 @@ describe("deep research branches as child sessions", () => {
     expect(await second.request.subAgentParent!.listSessions!()).toHaveLength(2);
   });
 
-  it("stops the children of both branch scopes at the time limit", async () => {
+  it("stops the children of both branch scopes on a user stop", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const state = gatheringResearch(
@@ -232,28 +232,22 @@ describe("deep research branches as child sessions", () => {
     );
     const rounds = new BranchModelRounds();
     rounds.hang.add("aspect");
-    let fire: () => void = () => undefined;
+    const stop = new AbortController();
     let hanging = 0;
     rounds.onHang = () => {
       hanging += 1;
-      if (hanging === 2) fire();
+      if (hanging === 2) stop.abort(new DOMException("Stopped", "AbortError"));
     };
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
-    const run = researchRun(request, state, rounds, undefined, {
-      toolCapabilities: PARALLEL,
-      researchTimer: (_delay, callback) => {
-        fire = callback;
-        return () => undefined;
-      },
-    });
-    await run.events;
+    const run = researchRun(request, state, rounds, stop.signal, { toolCapabilities: PARALLEL });
+    await run.events.catch(() => undefined);
     await settle();
 
     const states = (await request.subAgentParent!.listSessions!()).map((entry) => entry.state);
     expect(states).toEqual(["interrupted", "interrupted"]);
   });
 
-  it("lets running branches finish after the evidence total is reached and admits nothing new", async () => {
+  it("admits the next branch while one runs after the evidence total is crossed", async () => {
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const plan = researchPlan(
@@ -272,21 +266,21 @@ describe("deep research branches as child sessions", () => {
       toolCapabilities: PARALLEL,
       noteTools: tidesNoteTools(),
     });
-    await eventually(() => expect(run.port.commits.at(-1)!.executions[0]!.state).toBe("completed"));
-    const startedAtClosure = rounds.startedRounds;
+    await eventually(() =>
+      expect(run.port.commits.at(-1)!.executions.map((entry) => entry.state)).toEqual([
+        "completed",
+        "running",
+        "completed",
+      ]),
+    );
     rounds.releaseHangs();
     await run.events;
 
     const final = run.port.commits.find((entry) => entry.phase === "synthesizing")!;
-    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "evidenceItems" });
-    expect(rounds.startedRounds).toBeGreaterThan(startedAtClosure);
-    expect(final.executions.map((entry) => entry.attempts)).toEqual([1, 1, 0]);
-    expect(final.executions.map((entry) => entry.state)).toEqual([
-      "completed",
-      "completed",
-      "pending",
-    ]);
-    expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2"]);
+    expect(final.budget!.closed).toBeNull();
+    expect(final.budget!.consumed.evidenceItems).toBeGreaterThan(1);
+    expect(final.executions.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
+    expect(Object.keys(final.sessionByBranch)).toEqual(["branch-1", "branch-2", "branch-3"]);
   });
 
   it("holds a branch of a stored plan back until the one it depends on completes", async () => {

@@ -35,6 +35,17 @@ export function budgetLimits(plan: Pick<ResearchPlan, "limits" | "branches">): R
   return grown;
 }
 
+/**
+ * Checks whether a stored closure is one the current rules no longer produce: a time limit or an
+ * exhausted evidence total.
+ */
+export function isRetiredClosure(closed: ResearchBudgetState["closed"]): boolean {
+  return (
+    closed?.reason === "time" ||
+    (closed?.reason === "exhausted" && closed.dimension === "evidenceItems")
+  );
+}
+
 /** Checks whether a fresh plan of the requested preset can carry the research's spent budget. */
 export function presetFitsBudget(
   budget: ResearchBudgetState | null,
@@ -42,11 +53,7 @@ export function presetFitsBudget(
 ): boolean {
   if (!budget) return true;
   const limits = budgetLimits({ limits: RESEARCH_PRESET_LIMITS[preset], branches: [] });
-  return (
-    !budget.closed &&
-    budget.activeMs <= limits.activeExecutionMs &&
-    budgetFitsLimits(budget, limits)
-  );
+  return (!budget.closed || isRetiredClosure(budget.closed)) && budgetFitsLimits(budget, limits);
 }
 
 /** Checks the spent and allocated amounts that a plan's limits bound in storage. */

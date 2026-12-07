@@ -20,16 +20,16 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.name.conservative": "Экономная",
   "chat.deepResearch.depth.name.balanced": "Сбалансированная",
   "chat.deepResearch.depth.name.thorough": "Тщательная",
-  "chat.deepResearch.depth.value.conservative": "экономная",
-  "chat.deepResearch.depth.value.balanced": "сбалансированная",
-  "chat.deepResearch.depth.value.thorough": "тщательная",
+  "chat.deepResearch.depth.value.conservative": "Экономная",
+  "chat.deepResearch.depth.value.balanced": "Сбалансированная",
+  "chat.deepResearch.depth.value.thorough": "Тщательная",
   "chat.deepResearch.depth.short.conservative": "Эконом.",
   "chat.deepResearch.depth.short.balanced": "Сбаланс.",
   "chat.deepResearch.depth.short.thorough": "Тщат.",
   "chat.deepResearch.depth.description":
-    "Пунктов: до {branches} · поисков: {searches} · минут: {minutes} · циклов гипотез: {cycles} · проверок плана: до {reviews}",
+    "Пунктов: до {branches} · поисков: {searches} · циклов гипотез: {cycles} · проверок плана: до {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Пунктов: до {branches} · поисков: {searches} · минут: {minutes} · без проверки гипотез · проверок плана: до {reviews}",
+    "Пунктов: до {branches} · поисков: {searches} · без проверки гипотез · проверок плана: до {reviews}",
   "chat.deepResearch.depth.locked":
     "Это исследование сохраняет глубину. Изменить её можно через «Переделать».",
   "chat.deepResearch.depth.unavailable":
@@ -200,7 +200,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.turn.cancel": "Отменить исследование",
   "chat.deepResearch.progress.phase.gathering": "Сбор источников",
   "chat.deepResearch.progress.stageOf": "Исследование · этап {current} из {total}",
-  "chat.deepResearch.progress.time": "{minutes} из {max} мин",
+  "chat.deepResearch.progress.time": "{minutes} мин",
   "chat.deepResearch.progress.gathered": "Собрано {done} из {total} пунктов плана",
   "chat.deepResearch.progress.show": "Показать",
   "chat.deepResearch.progress.hide": "Скрыть",
@@ -230,7 +230,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.task": "Задача",
   "chat.deepResearch.progress.details": "Открыть детали агента",
   "chat.deepResearch.progress.budget":
-    "Раунды {rounds} из {maxRounds} · попытки {attempts} из {maxAttempts} · {minutes} из {maxMinutes} мин",
+    "Раунды {rounds} из {maxRounds} · попытки {attempts} из {maxAttempts} · {minutes} мин",
   "chat.deepResearch.paused":
     "Приостановлено. Продолжите с последнего завершённого шага или отмените исследование.",
   "chat.deepResearch.stale": "Утверждённый план устарел. Продолжите, перепланируйте или отмените.",
@@ -245,7 +245,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.stat.branches": "пунктов плана собрано",
   "chat.deepResearch.report.stat.sources": "источников процитировано из найденных",
   "chat.deepResearch.report.stat.minutes": "{minutes} мин",
-  "chat.deepResearch.report.stat.time": "время выполнения · лимит {max} мин",
+  "chat.deepResearch.report.stat.time": "время выполнения",
   "chat.deepResearch.report.warning.summaryFailure": "Сводка не написана: {reason}",
   "chat.deepResearch.report.warning.noDocuments":
     "Ни одна страница не открыта: выводы опираются только на сниппеты поиска.",
@@ -260,6 +260,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Всё равно продолжить",
   "chat.deepResearch.action.replan": "Перепланировать",
   "chat.deepResearch.turn.continue": "Продолжить исследование",
+  "chat.deepResearch.action.reportNow": "Написать отчёт по собранному",
+  "chat.deepResearch.turn.reportNow": "Написание отчёта по собранным результатам",
   "chat.deepResearch.brief.summaryTitle": "Уточнения",
   "chat.deepResearch.brief.summaryAssumptions": "допущения: {count}",
   "chat.deepResearch.brief.title": "Уточняющие вопросы",

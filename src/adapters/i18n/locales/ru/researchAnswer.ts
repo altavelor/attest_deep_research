@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Невыполненные ветви",
   stopReasonLine: "Причина остановки: {reason}",
   stopSettled: "Все запланированные ветви завершены.",
-  stopTime: "Достигнут лимит времени выполнения.",
   stopUser: "Остановлено пользователем.",
   stopBudget: "Бюджет исследования исчерпан ({dimension}).",
   noBranchCompleted: "Ни одна ветвь не завершилась. {reason}",
@@ -25,8 +24,11 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "сообщено пользователем, независимо не проверено",
   partialReport: "Неполный отчёт: отсутствуют обязательные ветви ({branches}).",
   removedCitations: "Удалено ссылок без источника в результатах: {count}.",
+  reportTruncated: "Отчёт оборван из-за лимита вывода и может быть неполным.",
   shortenedFindings:
     "Часть собранных материалов сократили перед подготовкой сводного обзора. Темы: {topics}.",
+  uncitedFindings:
+    "Результаты по темам {topics} не ссылаются на проверяемые источники, поэтому их утверждения не проверены.",
   shortenedStoredFindings: "При сохранении сокращены результаты ветвей: {branches}.",
   turnCancelled: "Исследование отменено.",
   turnPlanUpdated: "План обновлён до редакции {revision}.",
@@ -47,7 +49,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "попытки ветвей",
   dimensionModelRounds: "раунды модели",
   dimensionSearches: "поиски",
-  dimensionEvidenceItems: "источники",
   dimensionBudget: "бюджет",
   dependsOnFailed: "Зависит от «{title}», которая не завершилась.",
   cancelledByReview: "Отменено проверкой плана: {reason}",

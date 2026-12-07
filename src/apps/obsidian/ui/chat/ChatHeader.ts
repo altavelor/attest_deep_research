@@ -9,6 +9,7 @@ export type AttestPanel = "chat" | "indexSearch";
 export interface ChatHeaderOptions {
   activePanel: AttestPanel;
   hasCompletedAnswer: boolean;
+  hasMessages: boolean;
   isDebugMode: boolean;
   historyActivity: ChatHistoryActivity;
   disabled?: boolean;
@@ -53,12 +54,14 @@ export function renderChatWindowActions(
       onClick: options.onOpenSources,
     });
   }
-  createHeaderIconButton(actions, {
-    icon: "message-square-plus",
-    label: options.t("chat.action.newChat"),
-    disabled: options.disabled === true,
-    onClick: options.onNewChat,
-  });
+  if (options.hasMessages) {
+    createHeaderIconButton(actions, {
+      icon: "message-square-plus",
+      label: options.t("chat.action.newChat"),
+      disabled: options.disabled === true,
+      onClick: options.onNewChat,
+    });
+  }
 }
 
 function createPanelTab(

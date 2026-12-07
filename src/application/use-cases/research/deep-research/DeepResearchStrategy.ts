@@ -12,6 +12,7 @@ import type { SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 import {
   STORED_GENERATIONS_CAP,
   applyDecision,
+  canReportFromCollected,
   parseStalePlanPayload,
   decisionMismatch,
   deepResearchRejected,
@@ -76,7 +77,7 @@ export interface DeepResearchStrategyDeps {
 
 /**
  * Runs one turn of a Deep Research that spans several ordinary chat turns: start a research and
- * put its plan up for review, apply a plan decision, or cancel. Every state change is committed
+ * put its plan up for review, apply a plan decision, write a paused research up, or cancel. Every state change is committed
  * through the research state port with the expected revision before the turn completes.
  */
 export class DeepResearchStrategy implements ResearchStrategy {
@@ -119,6 +120,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       if (!active) throw stale();
       return yield* this.decide(ctx, port, active, turn.decision);
     }
+    if (turn.type === "report") return yield* this.reportNow(ctx, port, active, turn.researchId);
     if (!active || active.researchId !== turn.researchId) throw stale();
     if (turn.type === "continue") return yield* this.resume(ctx, port, active);
     const labels = this.labels(active);
@@ -258,6 +260,23 @@ export class DeepResearchStrategy implements ResearchStrategy {
       return yield* finish(ctx, asked, this.labels(active).turnPlanStale);
     }
     return yield* this.run(ctx, port, active);
+  }
+
+  private reportNow(
+    ctx: ResearchExecutionContext,
+    port: ResearchStatePort,
+    active: ResearchState | null,
+    researchId: string,
+  ): TurnEvents {
+    if (active?.researchId !== researchId || !canReportFromCollected(active)) {
+      throw deepResearchRejected(
+        "research-report-unavailable",
+        "There is nothing to write a report from yet.",
+      );
+    }
+    return runApprovedTurn(this.deps, ctx, port, active, (prefix) => this.createId(prefix), {
+      reportNow: true,
+    });
   }
 
   private async *decideStale(

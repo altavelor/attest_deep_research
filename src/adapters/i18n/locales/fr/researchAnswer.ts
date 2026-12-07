@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Branches manquantes",
   stopReasonLine: "Raison de l'arrêt : {reason}",
   stopSettled: "Toutes les branches prévues sont terminées.",
-  stopTime: "La limite de temps d'exécution a été atteinte.",
   stopUser: "Arrêtée par l'utilisateur.",
   stopBudget: "Le budget de la recherche est épuisé ({dimension}).",
   noBranchCompleted: "Aucune branche n'a abouti. {reason}",
@@ -25,8 +24,11 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "rapportée, non vérifiée de façon indépendante",
   partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
+  reportTruncated: "Le rapport a été coupé par la limite de sortie et peut être incomplet.",
   shortenedFindings:
     "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
+  uncitedFindings:
+    "Les résultats sur {topics} ne citent aucune source vérifiable ; leurs affirmations ne sont donc pas vérifiées.",
   shortenedStoredFindings:
     "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",
@@ -48,7 +50,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "tentatives de branche",
   dimensionModelRounds: "tours du modèle",
   dimensionSearches: "recherches",
-  dimensionEvidenceItems: "éléments de preuve",
   dimensionBudget: "budget",
   dependsOnFailed: "Dépend de « {title} », qui n'a pas abouti.",
   cancelledByReview: "Annulée par la révision du plan : {reason}",

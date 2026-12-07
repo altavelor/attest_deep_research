@@ -2,8 +2,16 @@ import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import type { ImageSearchRegistry } from "@application/ports";
 import { formatResearchAnswerNote } from "@application/use-cases/research";
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
-import { validateResearchSection, type ResearchState } from "@core/research/deepResearch";
-import { MAX_REPORT_OUTPUT_TOKENS } from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  emptyBudgetState,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
+import {
+  CONCISE_REPORT_INSTRUCTION,
+  MAX_REPORT_OUTPUT_TOKENS,
+} from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
 import {
   bindAnswerToConversationRegistry,
@@ -41,8 +49,8 @@ interface Harness {
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
+  webSearch?: false;
   searchMode?: ResearchRequest["searchMode"];
-  timer?: (delayMs: number, callback: () => void) => () => void;
 }
 
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
@@ -50,10 +58,10 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
-      ...(harness.imageSearch
-        ? { imageSearch: harness.imageSearch, searchProvider: new FakeSearchProvider() }
+      ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
+      ...(harness.imageSearch && harness.webSearch !== false
+        ? { searchProvider: new FakeSearchProvider() }
         : {}),
-      ...(harness.timer ? { researchTimer: harness.timer } : {}),
     }).answer({
       searchMode: harness.searchMode,
       ...request,
@@ -212,7 +220,7 @@ describe("deep research run", () => {
       buildDiagnosticReportV3(bound.contextDiagnostics!).findings.findings.map(
         (finding) => finding.code,
       ),
-    ).toEqual(["citation-verification-not-run"]);
+    ).toEqual([]);
   });
 
   it("preserves report charts and galleries through chat persistence and commits the written report on a stop", async () => {
@@ -351,7 +359,7 @@ describe("deep research run", () => {
     }
   });
 
-  it("continues a stopped research without rerunning completed branches, keeps its budget and records a cut summary", async () => {
+  it("continues a stopped research without rerunning completed branches, keeps its budget and records a summary cut twice", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
     run.rounds.hang.add("Collect details");
@@ -398,6 +406,13 @@ describe("deep research run", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(
       paused.budget!.consumed.modelRounds + 12,
     );
+    const synthesizing = resumed.commits.find((state) => state.phase === "synthesizing")!;
+    expect(final.budget!.consumed.modelRounds).toBe(synthesizing.budget!.consumed.modelRounds + 2);
+    expect(
+      run.model.requests
+        .slice(-2)
+        .map((request) => request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION)),
+    ).toEqual([false, true]);
     const synthesis = String(run.model.requests.at(-1)?.messages.at(-1)?.content);
     expect(synthesis).toContain(first!.finding!.citationTokens[0]);
     expect(synthesis).not.toContain("source-7:revision-7");
@@ -407,36 +422,144 @@ describe("deep research run", () => {
     );
   });
 
-  it("closes the budget at the time limit, aborts the running branch and reports without a model", async () => {
+  it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {
+    const run = harness();
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.searchMode = "indexAndWeb";
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.hang.add("Collect details");
+    const stop = new AbortController();
+    run.rounds.onHang = () => stop.abort();
+    await expect(
+      answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+        signal: stop.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const paused = port.commits.at(-1)!;
+    run.rounds.tasks.length = 0;
+    run.searchMode = "webOnly";
+    run.webSearch = false;
+    const resumed = reloaded(paused);
+    const events = await answer(run, {
+      question: "Report",
+      researchState: resumed,
+      research: { type: "report", researchId: paused.researchId },
+      includeContextDiagnostics: true,
+    });
+
+    expect(run.rounds.tasks).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+    expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
+    expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
+      "completed",
+      "pending",
+      "pending",
+    ]);
+    const stopUser = ENGLISH_RESEARCH_LABELS.stopUser;
+    const final = resumed.commits.at(-1)!;
+    expect(final.report).toMatchObject({
+      quality: "partial",
+      stopReason: stopUser,
+      missingBranches: [
+        { branchId: "branch-2", reason: stopUser },
+        { branchId: "branch-3", reason: stopUser },
+      ],
+    });
+    const report = completeAnswer(events)!;
+    expect(report.answer).toContain("Partial report: required branches are missing (Details");
+    expect(report.answer).toContain(`Stop reason: ${stopUser}`);
+    const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
+    expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
+    expect(report.contextDiagnostics?.deepResearch?.turnKind).toBe("report");
+
+    const testing = reloaded({
+      ...paused,
+      phase: "discovering",
+      discovery: {
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "The moon drives tides",
+            alternative: "Wind drives tides",
+            prediction: "A lunar cycle",
+            disconfirmation: "No cycle",
+            status: "untested",
+            observationIds: [],
+          },
+        ],
+        tests: [
+          {
+            testId: "test-1",
+            hypothesisId: "h-1",
+            hypothesisRevision: 1,
+            kind: "literature-check",
+            method: "Check tide tables",
+            status: "proposed",
+          },
+        ],
+        observations: [],
+        cycles: [],
+        notes: [],
+        executions: [
+          { ...paused.executions[1]!, workId: "test-1", branchId: "branch-1", attempts: 0 },
+        ],
+        omissions: [],
+      },
+    });
+    await answer(run, {
+      question: "Report",
+      researchState: testing,
+      research: { type: "report", researchId: paused.researchId },
+    });
+    expect(testing.commits[1]!.discovery!.executions.map((execution) => execution.state)).toEqual([
+      "pending",
+    ]);
+    expect(testing.commits.at(-1)!.phase).toBe("completed");
+  });
+
+  it("ends the turn as failed when every branch fails all its attempts", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
-    let fire: () => void = () => undefined;
-    let cancelled = false;
-    run.timer = (_delay, callback) => {
-      fire = callback;
-      return () => (cancelled = true);
-    };
-    run.rounds.hang.add("Collect details");
-    run.rounds.onHang = () => fire();
+    run.rounds.runRound = () => Promise.reject(new Error("Model down"));
     const events = await answer(run, {
       question: "Approve",
       researchState: port,
       research: decision,
     });
 
-    const synthesizing = port.commits.findIndex((state) => state.phase === "synthesizing");
-    expect(port.commits[synthesizing - 1]).toMatchObject({
-      executions: [{ state: "completed" }, { state: "pending" }, { state: "pending" }],
-      budget: { openAllocations: [], closed: { reason: "time", dimension: null } },
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("failed");
+    expect(completeAnswer(events)?.answer).toBe(`Research failed: ${final.terminalReason}`);
+  });
+
+  it("continues a research stored as closed for time far past the old limit and writes its report with the model", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    const pending = port.commits.at(-1)!;
+    const activeMs = 10 * pending.plan!.limits.activeExecutionMs;
+    const closed = { reason: "time" as const, dimension: null };
+    port.commits.push({ ...pending, budget: { ...emptyBudgetState(), activeMs, closed } });
+    let reported = false;
+    run.model.onReport = () => (reported = true);
+    await answer(run, { question: "Approve", researchState: port, research: decision });
+
+    const final = port.commits.at(-1)!;
+    expect(reported).toBe(true);
+    expect(final.budget!.closed).toBeNull();
+    expect(final.report).toMatchObject({
+      quality: "complete",
+      missingBranches: [],
+      stopReason: ENGLISH_RESEARCH_LABELS.stopSettled,
     });
-    expect(cancelled).toBe(true);
-    expect(port.commits.at(-1)!.report).toMatchObject({
-      quality: "partial",
-      missingBranches: [{ branchId: "branch-2" }, { branchId: "branch-3" }],
-    });
-    expect(completeAnswer(events)?.answer).toContain(
-      "The active execution time limit was reached.",
-    );
-    expect(run.model.requests).toHaveLength(2);
   });
 });

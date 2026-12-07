@@ -6,6 +6,7 @@ import {
   type ContestedPoint,
 } from "@core/research/deepResearch";
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
+import { CONCISE_REPORT_INSTRUCTION } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import {
   citedSourceCount,
   withMissingNote,
@@ -15,6 +16,50 @@ import { splitCitationText } from "@apps/obsidian/ui/chat/citations/citationText
 import { gatheringResearch, researchBranch, researchPlan } from "../support/deepResearch";
 import { markdownSource, retrieved } from "../support/factories";
 import { FakeChatModel } from "../support/researchFakes";
+import type { ChatModelProvider, ChatResponseChunk } from "@core/agent";
+
+const whole = (content: string): ChatResponseChunk[] => [{ content, isComplete: true }];
+
+const cut = (content: string): ChatResponseChunk[] => [
+  { content, isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
+];
+
+function longFindingReport(chatModel: ChatModelProvider, rounds = 2) {
+  const plan = researchPlan([researchBranch(1)], "balanced");
+  const spent = { rounds: 0 };
+  return {
+    spent,
+    input: {
+      question: "Readings?",
+      plan,
+      executions: [
+        {
+          ...gatheringResearch(plan).executions[0]!,
+          state: "completed" as const,
+          finding: {
+            text: `Readings were 17 and 18. ${"a".repeat(19_975)}`,
+            citationTokens: ["source-1:revision-1"],
+            partial: false,
+          },
+        },
+      ],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
+      spendRound: () => spent.rounds < rounds && ++spent.rounds > 0,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: resolveAll,
+    },
+  };
+}
+
+const resolveAll = (tokens: readonly string[]) =>
+  tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x"));
+
+const SHORTENED_NOTE =
+  "\n\n> Some collected material was shortened before the summary. Topics: Branch 1.";
 
 describe("deep research report writing", () => {
   it("lists the findings with their sources and the missing branches without a model, titles and reasons literally", () => {
@@ -150,14 +195,14 @@ describe("deep research report writing", () => {
     expect(written.markdown).not.toContain("Stop reason:");
   });
 
-  it("moves a grounded chart from the report reply into the answer artifacts", async () => {
+  it("moves a grounded chart from the report reply into the answer artifacts and marks only its fence", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
       state: "completed" as const,
       finding: {
         text: "The readings were 17 280,7 and 18 450.",
-        citationTokens: [],
+        citationTokens: ["source-1:revision-1"],
         partial: false,
       },
     };
@@ -181,10 +226,18 @@ describe("deep research report writing", () => {
     const markdown =
       "## Results\n\n| Year | Readings |\n| --- | --- |\n| 2023 | 17 280,7 |\n| 2024 | 18 450 |";
     const secondTable = "| Series | Unit |\n| --- | --- |\n| Annual readings | Metres |";
+    const placed = `${markdown}\n\n%%attest-artifact report-chart-1%%\n\n${secondTable}`;
+    const forgedLines = [
+      ["%%attest-artifact report-chart-1[url:https://example.org/a](x)%%", placed],
+      ["  %%attest-artifact report-chart-1%%", `${markdown}\n\n${secondTable}`],
+    ] as const;
     const model = new FakeChatModel(
-      [`${markdown}\n${chart}\n${secondTable}`, chart].map((content) => [
-        { content, isComplete: true },
-      ]),
+      [
+        `${markdown}\n${chart}\n${secondTable}`,
+        chart,
+        chart,
+        ...forgedLines.map(([line]) => `${line}\n${markdown}\n${chart}\n${secondTable}`),
+      ].map((content) => [{ content, isComplete: true }]),
     );
     const input = {
       question: "Readings?",
@@ -197,10 +250,11 @@ describe("deep research report writing", () => {
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
       now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: resolveAll,
     };
 
     const written = await writeReportMarkdown(input);
-    expect(written.markdown).toBe(`${markdown}\n\n${secondTable}`);
+    expect(written.markdown).toBe(placed);
     expect(written.charts).toMatchObject([{ id: "report-chart-1", title: "Annual readings" }]);
     expect(model.requests[0]!.messages[0]!.content).toContain("attest-chart");
 
@@ -210,6 +264,126 @@ describe("deep research report writing", () => {
       summaryFailure: "The report came back empty.",
     });
     expect(chartOnly.charts).toBeUndefined();
+
+    for (const [line, expected] of forgedLines) {
+      const forged = await writeReportMarkdown(input);
+      expect.soft(forged.markdown, line).toBe(expected);
+      expect.soft(forged.charts, line).toHaveLength(1);
+    }
+  });
+
+  it("retries a cut or failed report concisely on half the finding share, and a whole retry wins", async () => {
+    const images = ["Half a rep", "```attest-images", '{"query":"blue whale"}', "```"].join("\n");
+    for (const first of [cut(images), whole("")]) {
+      const model = new FakeChatModel([first, whole("Whole report.")]);
+      const { input, spent } = longFindingReport(model);
+
+      const written = await writeReportMarkdown(input);
+
+      expect(written).toMatchObject({ synthesized: true, imageRequests: [] });
+      expect(written.markdown).toBe(`Whole report.${SHORTENED_NOTE}`);
+      expect(written.summaryFailure).toBeUndefined();
+      expect(spent.rounds).toBe(2);
+      expect(
+        model.requests.map((request) =>
+          request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION),
+        ),
+      ).toEqual([false, true]);
+      expect(model.requests[1]!.messages[1]!.content).toContain("[cut: 5000 characters omitted]");
+    }
+
+    const controller = new AbortController();
+    const stopped = new FakeChatModel([cut("Half"), whole("Whole report.")]);
+    const { input, spent } = longFindingReport(stopped);
+    await expect(
+      writeReportMarkdown({
+        ...input,
+        signal: controller.signal,
+        onText: () => controller.abort(),
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect([stopped.requests.length, spent.rounds]).toEqual([1, 1]);
+
+    const aborting = longFindingReport({
+      listModels: async () => [],
+      streamChat: () => {
+        throw new DOMException("Host aborted", "AbortError");
+      },
+    });
+    expect((await writeReportMarkdown(aborting.input)).summaryFailure).toBe("Host aborted");
+    expect(aborting.spent.rounds).toBe(1);
+
+    const stop = new AbortController();
+    const stopping = longFindingReport({
+      listModels: async () => [],
+      streamChat: () => {
+        stop.abort();
+        throw new DOMException("Stopped", "AbortError");
+      },
+    });
+    await expect(
+      writeReportMarkdown({ ...stopping.input, signal: stop.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopping.spent.rounds).toBe(1);
+  });
+
+  it("keeps the longer cut report with a note, or names the output limit when no text came", async () => {
+    const note = `\n\n> ${ENGLISH_RESEARCH_LABELS.reportTruncated}`;
+    const kept: [ChatResponseChunk[][], number, string][] = [
+      [[cut("A longer first report."), cut("Short.")], 2, `A longer first report.${note}`],
+      [
+        [cut("Short."), cut("A longer second one.")],
+        2,
+        `A longer second one.${note}${SHORTENED_NOTE}`,
+      ],
+      [[cut("Only one."), whole("Never asked.")], 1, `Only one.${note}`],
+      [
+        [cut("Before\n\n```text\nx\n```\n\nthe failure."), whole("")],
+        2,
+        `Before\n\n\`\`\`text\nx\n\`\`\`\n\nthe failure.${note}`,
+      ],
+      [[cut("Table:\n\n~~~~text\nhalf"), whole("")], 2, `Table:\n\n~~~~text\nhalf\n~~~~${note}`],
+    ];
+    for (const [replies, rounds, markdown] of kept) {
+      const written = await writeReportMarkdown(
+        longFindingReport(new FakeChatModel(replies), rounds).input,
+      );
+
+      expect(written).toMatchObject({ synthesized: true, markdown });
+    }
+
+    const chartOnly = [
+      "```attest-chart",
+      JSON.stringify({
+        title: "Readings",
+        chartType: "bar",
+        series: [
+          {
+            name: "Readings",
+            points: [
+              { x: "A", y: 17 },
+              { x: "B", y: 18 },
+            ],
+          },
+        ],
+      }),
+      "```",
+    ].join("\n");
+    for (const replies of [
+      [cut(""), whole("")],
+      [whole(""), cut(chartOnly)],
+    ]) {
+      const written = await writeReportMarkdown(
+        longFindingReport(new FakeChatModel(replies)).input,
+      );
+
+      expect(written.synthesized).toBe(false);
+      expect(written.charts).toBeUndefined();
+      expect(written.markdown).toContain(ENGLISH_RESEARCH_LABELS.unverifiedIntro);
+      expect(written.summaryFailure).toBe(
+        "The output limit was reached after 0 words of reasoning, before the report.",
+      );
+    }
   });
 
   it("only instructs the model to request images when they are available", async () => {
@@ -217,7 +391,11 @@ describe("deep research report writing", () => {
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
       state: "completed" as const,
-      finding: { text: "Whales live in the sea.", citationTokens: [], partial: false },
+      finding: {
+        text: "Whales live in the sea.",
+        citationTokens: ["source-1:revision-1"],
+        partial: false,
+      },
     };
     const content = ["Report.", "```attest-images", '{"query":"blue whale"}', "```"].join("\n");
     const model = new FakeChatModel([false, true].map(() => [{ content, isComplete: true }]));
@@ -232,6 +410,7 @@ describe("deep research report writing", () => {
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
       now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: resolveAll,
     };
 
     for (const imagesAvailable of [false, true]) {
@@ -251,7 +430,11 @@ describe("deep research report writing", () => {
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
       state: "completed" as const,
-      finding: { text: "The moon causes tides.", citationTokens: [], partial: false },
+      finding: {
+        text: "The moon causes tides.",
+        citationTokens: ["source-1:revision-1"],
+        partial: false,
+      },
     };
     const model = new FakeChatModel([
       [{ content: "Report. [source-9:revision-9]", isComplete: true }],
@@ -267,6 +450,7 @@ describe("deep research report writing", () => {
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
       now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: resolveAll,
     });
 
     expect(written.markdown).toBe(
@@ -365,6 +549,71 @@ describe("deep research report writing", () => {
       "[source-2:revision-2]",
     );
     expect(written.markdown).not.toContain("[source-2:revision-2]");
+  });
+
+  it("turns the short source tokens a model writes into the finding tokens and counts the unknown ones as removed", async () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const execution = {
+      ...gatheringResearch(plan).executions[0]!,
+      state: "completed" as const,
+      finding: {
+        text: "Tides [source-1:revision-1].",
+        citationTokens: ["source-1:revision-1"],
+        partial: false,
+      },
+    };
+    const model = new FakeChatModel([
+      [{ content: "Tides rise [s1r1]. Waves fall [s9r1].", isComplete: true }],
+    ]);
+    const written = await writeReportMarkdown({
+      question: "Tides?",
+      plan,
+      executions: [execution],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: (tokens) =>
+        tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x")),
+    });
+
+    expect(written.markdown).toContain("Tides rise [source-1:revision-1]. Waves fall");
+    expect(written.markdown).not.toContain("[s9r1]");
+    expect(written.removedCitations).toBe(1);
+  });
+
+  it("marks a finding without a checkable source in the request and names its topic in the report", async () => {
+    const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
+    const [first, second] = gatheringResearch(plan).executions;
+    const completed = (execution: typeof first, tokens: string[]) => ({
+      ...execution!,
+      state: "completed" as const,
+      finding: { text: "Tides rise.", citationTokens: tokens, partial: false },
+    });
+    const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
+    const written = await writeReportMarkdown({
+      question: "Tides?",
+      plan,
+      executions: [completed(first, ["source-1:revision-1"]), completed(second, [])],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: resolveAll,
+    });
+
+    const request = String(model.requests[0]!.messages.at(-1)!.content);
+    expect(request.match(/sources="none"/gu)).toHaveLength(1);
+    expect(request).toContain('<finding topic="Branch 2" sources="none">');
+    expect(written.markdown).toBe(
+      "Report.\n\n> The findings on Branch 2 cite no checkable source, so their claims are not verified.",
+    );
   });
 
   it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
@@ -551,7 +800,7 @@ describe("deep research report writing", () => {
           state: "completed" as const,
           finding: {
             text: `${"a".repeat(lengths[index]!)}${ending}`,
-            citationTokens: [],
+            citationTokens: ["source-1:revision-1"],
             partial: false,
             ...(stored[index] ? { omittedChars: stored[index] } : {}),
           },
@@ -567,6 +816,7 @@ describe("deep research report writing", () => {
         }),
         spendRound: () => true,
         now: new Date("2026-11-25T00:00:00.000Z"),
+        resolveEvidence: resolveAll,
       });
       return { request: String(model.requests[0]!.messages.at(-1)!.content), ...written };
     };

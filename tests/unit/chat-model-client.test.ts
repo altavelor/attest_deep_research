@@ -3,7 +3,8 @@ import type { ChatRequest } from "@core/agent";
 import { AttestError } from "@core/errors";
 import { USAGE_GRACE_MS } from "@adapters/model-provider/chat/streaming/openAiChatStream";
 import { chunkedStream } from "../support/streams";
-import { runPastDeadline } from "../support/timers";
+import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
+import { abortedPastDeadline, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -765,6 +766,23 @@ describe("ChatModelClient", () => {
     expect(body.parallel_tool_calls).toBe(true);
   });
 
+  it("sends neither tool choice nor parallel calls without a tool", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse(["data: [DONE]\n\n"]));
+    const client = new ChatModelClient({ baseUrl: "http://localhost:1234/v1", fetch: fetchMock });
+    for await (const _ of client.streamChat({
+      model: "m",
+      messages: [{ role: "user", content: "answer" }],
+      tools: [],
+      toolChoice: { type: "none" },
+      parallelToolCalls: false,
+    })) {
+    }
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("tools");
+    expect(body).not.toHaveProperty("tool_choice");
+    expect(body).not.toHaveProperty("parallel_tool_calls");
+  });
+
   it.each([
     ["https://api.anthropic.com/v1", undefined, 4096],
     ["https://EU.API.Anthropic.com/v1", 512, 512],
@@ -822,7 +840,7 @@ describe("ChatModelClient", () => {
         .streamChat({
           model: "m",
           messages: [],
-          tools: [tool],
+          tools: [],
           toolChoice: { type: "specific", name: "missing" },
         })
         [Symbol.asyncIterator]()
@@ -847,6 +865,27 @@ describe("ChatModelClient", () => {
       message: "Specific tool is not defined: missing.",
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aborts a request after the default timeout unless a generation is untimed", async () => {
+    const cases = [
+      { generationTimeoutMs: undefined, list: false, aborted: true },
+      { generationTimeoutMs: null, list: false, aborted: false },
+      { generationTimeoutMs: null, list: true, aborted: true },
+    ];
+    for (const { generationTimeoutMs, list, aborted } of cases) {
+      const outcome = await abortedPastDeadline(DEFAULT_PROVIDER_TIMEOUT_MS, (fetch, signal) => {
+        const client = new ChatModelClient({ baseUrl: "http://x/v1", fetch, generationTimeoutMs });
+        if (list) return client.listModels();
+        const request = {
+          model: "m",
+          messages: [{ role: "user" as const, content: "Hi" }],
+          signal,
+        };
+        return client.streamChat(request)[Symbol.asyncIterator]().next();
+      });
+      expect(outcome, `${generationTimeoutMs} ${list}`).toBe(aborted);
+    }
   });
 
   it("maps unavailable chat providers to recoverable errors", async () => {

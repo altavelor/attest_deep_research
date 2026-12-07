@@ -1,7 +1,7 @@
+import { isRetiredClosure } from "./budgetLimits";
 import { MAX_RESEARCH_TEXT_CHARS, isResearchPreset } from "./limits";
 import { literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
-import { budgetLimits } from "./budgetLimits";
 import type {
   BranchExecution,
   ResearchMissingBranch,
@@ -9,6 +9,7 @@ import type {
   ResearchBudgetState,
   ResearchPlan,
   ResearchReport,
+  ResearchState,
   StalePlanDecisionPayload,
 } from "./types";
 
@@ -61,20 +62,31 @@ export function reportDecision(
   };
 }
 
+/**
+ * Tells whether a paused research can be written up from what it collected: it gathers or
+ * discovers, waits on no decision and has a completed branch, which always carries its finding.
+ */
+export function canReportFromCollected(state: ResearchState): boolean {
+  return (
+    (state.phase === "gathering" || state.phase === "discovering") &&
+    state.pending === null &&
+    state.executions.some((execution) => execution.state === "completed")
+  );
+}
+
 /** Records the scale a report is read against: the plan's objectives and the research time. */
 export function reportScale(plan: ResearchPlan, activeMs: number): ResearchReportScale {
   return {
     objectives: plan.objectives.length,
     activeMs: Math.max(0, Math.floor(activeMs)),
-    activeLimitMs: budgetLimits(plan).activeExecutionMs,
+    activeLimitMs: 0,
   };
 }
 
 /** Names why the run stopped, from the budget closure or the normal end of the plan. */
 export function stopReasonOf(budget: ResearchBudgetState | null, labels: ResearchLabels): string {
   const closed = budget?.closed;
-  if (!closed) return labels.stopSettled;
-  if (closed.reason === "time") return labels.stopTime;
+  if (!closed || isRetiredClosure(closed)) return labels.stopSettled;
   if (closed.reason === "user") return labels.stopUser;
   return label(labels, "stopBudget", { dimension: dimensionName(closed.dimension, labels) });
 }
@@ -83,7 +95,6 @@ function dimensionName(dimension: string | null, labels: ResearchLabels): string
   if (dimension === "branchAttempts") return labels.dimensionBranchAttempts;
   if (dimension === "modelRounds") return labels.dimensionModelRounds;
   if (dimension === "searches") return labels.dimensionSearches;
-  if (dimension === "evidenceItems") return labels.dimensionEvidenceItems;
   return dimension ?? labels.dimensionBudget;
 }
 

@@ -26,6 +26,7 @@ export interface SchedulingPhase {
 export interface ScheduledWorks {
   executions: readonly BranchExecution[];
   deferred: ReadonlySet<string>;
+  held: ReadonlySet<string>;
 }
 
 /**
@@ -53,7 +54,11 @@ export async function runSchedulingPhase(phase: SchedulingPhase): Promise<Schedu
     ...(phase.admit ? { admit: phase.admit } : {}),
   });
   try {
-    return { executions: await scheduler.run(phase.works), deferred: scheduler.deferred() };
+    return {
+      executions: await scheduler.run(phase.works),
+      deferred: scheduler.deferred(),
+      held: scheduler.held(),
+    };
   } finally {
     if (!work.signal.aborted)
       work.abort(new DOMException("Research scheduling ended", "AbortError"));

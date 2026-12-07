@@ -66,6 +66,10 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "تفكير",
   "chat.composer.researchMode.thinkingBlocked":
     "لا يدعم النموذج المحدد وضع الوكيل. شغّل اختبار القدرات في الإعدادات أو اختر نموذجًا يدعم وضع الوكيل.",
+  "chat.thinking.level.label": "مستوى العمل",
+  "chat.thinking.level.chip": "العمل: {value}",
+  "chat.thinking.level.description":
+    "حتى {rounds} جولة من العمل بالأدوات · {childRounds} للوكلاء الفرعيين",
   "chat.composer.model.aria": "النموذج",
   "chat.composer.model.placeholder": "النموذج",
   "chat.composer.attachment.activeFile": "الملف النشط (مضمّن تلقائيًا): {path}",
@@ -112,6 +116,7 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolCallLimitExceeded": "توقف البحث: عدد كبير جدًا من استدعاءات الأدوات.",
   "chat.fallback.toolResultBudgetExceeded": "توقف البحث: تم تجاوز حد حجم النتائج.",
   "chat.fallback.contextLimitExceeded": "توقف البحث: تم بلوغ حد نافذة السياق.",
+  "chat.fallback.answerTruncated": "اقتُطعت الإجابة بسبب حد الإخراج وقد تكون غير مكتملة.",
   "chat.fallback.other": "توقف البحث ({reason}).",
   "chat.fallback.incomplete": "تعذر إكمال البحث.",
   "chat.fallback.partial": "{reason} تعتمد الإجابة أدناه على نتائج جزئية.",

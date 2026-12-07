@@ -526,6 +526,133 @@ describe("deep research child session scheduling", () => {
     }
   });
 
+  const scarce = (
+    plan: ReturnType<typeof researchPlan>,
+    gatherRounds: number,
+    roundsUsed?: number,
+    waveSize = 3,
+  ) => {
+    const limits = budgetLimits(plan);
+    const owner = new ResearchBudgetOwner(
+      { ...limits, modelRoundsTotal: limits.finalizationReserveRounds + gatherRounds },
+      () => 0,
+      plan.branches.length,
+    );
+    owner.open(null);
+    const log: string[] = [];
+    const child: BranchRunner = {
+      path: "sub-agent",
+      run: async (work) => {
+        log.push(work.workId);
+        return finding;
+      },
+      ...(roundsUsed
+        ? { usage: () => ({ modelRounds: roundsUsed, searches: 1, evidenceItems: 0 }) }
+        : {}),
+    };
+    const scheduler = (
+      executions: readonly BranchExecution[] = initialExecutions(plan),
+      admit?: (execution: BranchExecution) => boolean,
+    ) =>
+      new ResearchScheduler({
+        plan,
+        executions,
+        owner,
+        runners: { main: child, subAgent: child },
+        waveSize,
+        signal: new AbortController().signal,
+        setTimer: () => () => undefined,
+        barrier: async () => undefined,
+        ...(admit ? { admit } : {}),
+      });
+    return { owner, log, scheduler };
+  };
+  const works = (...branches: number[]) => branches.map((index) => `branch-${index}-gather-1`);
+
+  it("keeps an optional work waiting while a required branch is owed its first attempt", async () => {
+    const chain = researchPlan(
+      [
+        researchBranch(1),
+        researchBranch(2, { dependsOn: ["branch-1"] }),
+        researchBranch(3, { priority: "optional" }),
+      ],
+      "balanced",
+    );
+    const start = initialExecutions(chain);
+    const firstDone = [{ ...start[0]!, state: "completed" as const, finding }, ...start.slice(1)];
+    const waiting = scarce(chain, 12);
+    const gated = waiting.scheduler(firstDone, (entry) => entry.branchId !== "branch-2");
+    const left = await gated.run(gatherWorks(chain));
+
+    expect(waiting.log).toEqual([]);
+    expect([...gated.held()]).toEqual(works(3));
+    expect(waiting.owner.snapshot().closed).toBeNull();
+    await waiting.scheduler(left).run(gatherWorks(chain));
+    expect(waiting.log).toEqual(works(2));
+
+    const short = scarce(chain, 24);
+    await short.scheduler().run(gatherWorks(chain));
+    expect(short.log).toEqual(works(1, 2));
+    const enough = scarce(chain, 36);
+    await enough.scheduler().run(gatherWorks(chain));
+    expect(enough.log).toEqual(works(1, 3, 2));
+
+    const idle = researchPlan(
+      [...chain.branches, researchBranch(4, { enabled: false })],
+      "balanced",
+    );
+    const free = scarce(idle, 12);
+    const failedFirst = [
+      { ...start[0]!, state: "failed" as const },
+      ...start.slice(1),
+      { ...start[1]!, workId: works(4)[0]!, branchId: "branch-4" },
+    ];
+    await free.scheduler(failedFirst).run(gatherWorks(chain));
+    expect(free.log).toEqual(works(3));
+    const testing = scarce(chain, 12);
+    const tests = ["branch-1", "branch-3"].map((branchId) => ({
+      workId: `test-${branchId}`,
+      branchId,
+      cycle: 2,
+      kind: "test" as const,
+      task: "T",
+    }));
+    const untested = tests.map(({ workId, branchId }) => ({ ...start[0]!, workId, branchId }));
+    await testing.scheduler(untested, (entry) => entry.branchId === "branch-3").run(tests);
+    expect(testing.log).toEqual(["test-branch-3"]);
+  });
+
+  it("grants the direct and indirect ancestors of an owed branch although rounds are short", async () => {
+    const deep = researchPlan(
+      [
+        researchBranch(1, { priority: "optional" }),
+        researchBranch(2, { priority: "optional" }),
+        researchBranch(3, { priority: "optional", dependsOn: ["branch-2"] }),
+        researchBranch(4, { dependsOn: ["branch-3"] }),
+      ],
+      "balanced",
+    );
+    const run = scarce(deep, 12, 1, 1);
+    await run.scheduler().run(gatherWorks(deep));
+
+    expect(run.log).toEqual(works(2, 3, 4, 1));
+  });
+
+  it("gives the capacity of one attempt to one of two owed branches ahead of a required retry", async () => {
+    const three = researchPlan(
+      [researchBranch(1), researchBranch(2), researchBranch(3)],
+      "balanced",
+    );
+    const [first, ...others] = initialExecutions(three);
+    const run = scarce(three, 12);
+    const executions = await run
+      .scheduler([{ ...first!, attempts: 1 }, ...others])
+      .run(gatherWorks(three));
+
+    expect(run.log).toEqual(works(2));
+    expect(executions.map((entry) => entry.state)).toEqual(["pending", "completed", "pending"]);
+  });
+
   it("runs the works one at a time on the main path when no sub-agent runner exists", async () => {
     const two = researchPlan([researchBranch(1), researchBranch(2)], "balanced", {
       approvedAt: "2026-01-01T00:00:00.000Z",
@@ -746,10 +873,10 @@ describe("deep research child session scheduling", () => {
 
   it.each([
     ["a user stop rethrows", false],
-    ["a time-limit closure ends the run", true],
+    ["a user stop after an exhaustion closure ends the run", true],
   ])(
     "abandons a child that never settles after the abort, charges its allocation: %s",
-    async (_case, timeLimit) => {
+    async (_case, exhausted) => {
       const single = researchPlan([researchBranch(1)], "balanced", {
         approvedAt: "2026-01-01T00:00:00.000Z",
       });
@@ -759,7 +886,7 @@ describe("deep research child session scheduling", () => {
       const child: BranchRunner = {
         path: "sub-agent",
         run: () => {
-          if (timeLimit) owner.close("time");
+          if (exhausted) owner.close("exhausted", "searches");
           stop.abort(new DOMException("Stopped", "AbortError"));
           return new Promise(() => undefined);
         },
@@ -792,7 +919,7 @@ describe("deep research child session scheduling", () => {
       );
       await scheduler.drain();
 
-      expect(outcome instanceof DOMException).toBe(!timeLimit);
+      expect(outcome instanceof DOMException).toBe(!exhausted);
       const snapshot = owner.snapshot();
       expect(snapshot.openAllocations).toEqual([]);
       expect(snapshot.consumed.modelRounds).toBe(single.limits.modelRoundsPerAttempt);

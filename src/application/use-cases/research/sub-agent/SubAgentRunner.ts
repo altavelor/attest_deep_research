@@ -26,6 +26,7 @@ import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
 import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
+import { synthesizeBoundedAnswer, type ForcedAnswer } from "../forcedAnswerSynthesis";
 import { trackWebSourceSelections } from "./webSourceTelemetry";
 
 export interface SubAgentRunnerDeps {
@@ -235,19 +236,24 @@ export class SubAgentRunner implements SubAgentPort {
     snapshot: ResearchEvidenceSnapshot,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
-    const excerpts = forcedAnswerExcerpts(snapshot);
-    const excerptChars = excerpts.reduce(
-      (total, excerpt) => total + excerpt.length - excerpt.indexOf("\n") - 1,
-      0,
-    );
-    log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
-    if (excerpts.length === 0) {
+    const logStart = (excerpts: string[]): string[] => {
+      const excerptChars = excerpts.reduce(
+        (total, excerpt) => total + excerpt.length - excerpt.indexOf("\n") - 1,
+        0,
+      );
+      log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
+      return excerpts;
+    };
+    if (forcedAnswerExcerpts(snapshot).length === 0) {
+      logStart([]);
       log({ type: "synthesis-complete", outputChars: 0 });
       return "";
     }
 
-    try {
-      const round = await this.deps.modelRound.runRound({
+    const answer = await synthesizeBoundedAnswer((evidenceChars) => {
+      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars));
+      return {
+        modelRound: this.deps.modelRound,
         model: this.deps.model,
         messages: [
           {
@@ -263,28 +269,23 @@ export class SubAgentRunner implements SubAgentPort {
             content: `Task: ${input.task}\n\nGathered evidence:\n${excerpts.join("\n\n")}`,
           },
         ],
-        tools: [],
-        toolChoice: { type: "none" },
         temperature: this.deps.temperature,
         maxTokens: this.deps.maxTokens,
         reasoning: this.deps.reasoning,
         signal: input.signal,
-      });
-
-      const text = round.items
-        .filter((item) => item.type === "text")
-        .map((item) => item.text)
-        .join("");
-      log({ type: "synthesis-complete", outputChars: text.length });
-      return text;
-    } catch (error) {
-      log({
-        type: "synthesis-complete",
-        outputChars: 0,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return "";
-    }
+      };
+    }).catch((error: unknown): ForcedAnswer => ({
+      text: "",
+      stopReason: "failed",
+      error: error instanceof Error ? error.message : String(error),
+    }));
+    log({
+      type: "synthesis-complete",
+      outputChars: answer.text.length,
+      stopReason: answer.stopReason,
+      error: answer.error,
+    });
+    return answer.text;
   }
 }
 

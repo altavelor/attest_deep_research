@@ -35,7 +35,7 @@ export function reopenedBudget(state: ResearchState, now: () => Date): ResearchS
   return { ...owner.snapshot(), activeMs: state.budget.activeMs };
 }
 
-/** Schedules the research time limit with the platform timer. */
+/** Schedules a research timer, such as the stop settle deadline, with the platform timer. */
 export function defaultTimer(delayMs: number, callback: () => void): () => void {
   return scheduleTimeout(callback, delayMs).cancel;
 }

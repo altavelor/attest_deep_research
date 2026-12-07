@@ -66,6 +66,9 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "深度思考",
   "chat.composer.researchMode.thinkingBlocked":
     "所选模型不支持 Agent 模式。请在设置中运行能力测试，或改用支持 Agent 的模型。",
+  "chat.thinking.level.label": "工作量",
+  "chat.thinking.level.chip": "工作量：{value}",
+  "chat.thinking.level.description": "最多 {rounds} 轮工具调用 · 子代理 {childRounds} 轮",
   "chat.composer.model.aria": "模型",
   "chat.composer.model.placeholder": "模型",
   "chat.composer.attachment.activeFile": "当前文件（自动包含）：{path}",
@@ -111,6 +114,7 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolCallLimitExceeded": "研究已停止：工具调用过多。",
   "chat.fallback.toolResultBudgetExceeded": "研究已停止：超出结果大小上限。",
   "chat.fallback.contextLimitExceeded": "研究已停止：已达上下文窗口上限。",
+  "chat.fallback.answerTruncated": "回答因达到输出上限而被截断，内容可能不完整。",
   "chat.fallback.other": "研究已停止（{reason}）。",
   "chat.fallback.incomplete": "研究未能完成。",
   "chat.fallback.partial": "{reason} 以下回答基于部分结果。",
