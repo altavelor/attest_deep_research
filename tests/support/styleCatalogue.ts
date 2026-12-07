@@ -233,6 +233,7 @@ function renderSavedChatSurfaces(host: HTMLElement): void {
     onPanelChange: () => {},
     onOpenHistory: () => {},
     onOpenSources: () => {},
+    onOpenDiagnostics: () => {},
     onNewChat: () => {},
   });
 }

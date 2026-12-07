@@ -277,6 +277,33 @@ describe("chat view panel selection", () => {
   });
 });
 
+describe("chat diagnostic report action", () => {
+  const reportButton = (view: AttestChatView) =>
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="Open diagnostic report"]');
+
+  it("appears only in debug mode with messages and opens the report of the chat", async () => {
+    const debug = await openView();
+    expect(reportButton(debug.view)).toBeNull();
+
+    debug.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(reportButton(debug.view)).not.toBeNull());
+    reportButton(debug.view)!.click();
+
+    const readable = document.querySelector(".attest-chat__diagnostic-readable");
+    expect(readable?.textContent).toContain("Find sources");
+    await debug.leaf.detach();
+    expect(document.querySelector(".attest-chat__diagnostic-readable")).toBeNull();
+
+    const plain = await openView({ isDebugMode: () => false });
+    plain.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() =>
+      expect(plain.view.contentEl.querySelector('[aria-label="New chat"]')).not.toBeNull(),
+    );
+    expect(reportButton(plain.view)).toBeNull();
+    await plain.leaf.detach();
+  });
+});
+
 describe("conversation sources action", () => {
   function sourcesButton(view: AttestChatView): HTMLButtonElement | null {
     return view.contentEl.querySelector<HTMLButtonElement>('[aria-label="Conversation sources"]');

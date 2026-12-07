@@ -4,13 +4,14 @@ import { ContextDiagnostics } from "@core/diagnostics";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "../shared/clipboard";
+import { ChatReportModal, ChatReportSource } from "./chatModal";
 import { buildDiagnosticReportV3 } from "./report/build";
 import type { DiagnosticReportV3 } from "./report/types";
 import { browserDownloadEnvironment, downloadDiagnosticHtml } from "./download";
 import { renderDiagnosticHtmlDocument, renderReport } from "./view/render";
 
 export class DiagnosticReportModalController {
-  private modal: DiagnosticReportModal | null = null;
+  private modal: Modal | null = null;
 
   constructor(
     private readonly app: App,
@@ -21,6 +22,12 @@ export class DiagnosticReportModalController {
   open(diagnostics: ContextDiagnostics): void {
     this.close();
     this.modal = new DiagnosticReportModal(this.app, diagnostics, this.t, this.getDirection);
+    this.modal.open();
+  }
+
+  openChat(source: ChatReportSource): void {
+    this.close();
+    this.modal = new ChatReportModal(this.app, source, this.t, this.getDirection);
     this.modal.open();
   }
 
