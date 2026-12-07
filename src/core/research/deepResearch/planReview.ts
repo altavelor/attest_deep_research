@@ -102,9 +102,9 @@ export function possibleCheckpoints(
 }
 
 /**
- * Returns the highest unreviewed level up to which every execution is settled or held by the budget
- * reserve, or null when there is none or the preset's reviews are used up. The deferred set names
- * the works the reserve denied; their pending dependants are held with them.
+ * Returns the highest unreviewed level up to which every execution is settled or set aside by the
+ * budget, or null when there is none or the preset's reviews are used up. The deferred set names
+ * the works the budget denied for now; their pending dependants are set aside with them.
  */
 export function reviewDue(
   plan: ResearchPlan,

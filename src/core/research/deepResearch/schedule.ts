@@ -135,6 +135,34 @@ export function nextReadyExecution(
 }
 
 /**
+ * Returns how many branches a candidate branch must leave capacity for: the enabled required ones
+ * whose gather work still waits for its first attempt. Such an owed branch, and a branch an owed one
+ * depends on directly or indirectly, leaves none.
+ */
+export function owedFirstAttempts(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  candidateId: string,
+): number {
+  const untried = new Set(
+    executions
+      .filter((execution) => execution.state === "pending" && execution.attempts === 0)
+      .map((execution) => execution.workId),
+  );
+  const owed = plan.branches.filter(
+    (branch) =>
+      branch.enabled &&
+      branch.priority === "required" &&
+      untried.has(gatherWorkId(branch.branchId)),
+  );
+  const claiming = new Set(owed.map((branch) => branch.branchId));
+  for (const id of claiming) {
+    for (const dependency of branchOf(plan, id)!.dependsOn) claiming.add(dependency);
+  }
+  return claiming.has(candidateId) ? 0 : owed.length;
+}
+
+/**
  * Returns the titles of the optional branches a branch waits for that ended failed, skipped or
  * blocked, in the order of its dependencies.
  */

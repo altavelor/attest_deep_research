@@ -1,15 +1,18 @@
 import { ThinkingResearchRunner } from "@application/use-cases/research/ThinkingResearchRunner";
+import { cutRoundMessage } from "@application/use-cases/research/thinkingCutRound";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
-import { ResearchExecutionPolicy } from "@core/research";
+import { ResearchExecutionPolicy, WRAP_UP_ROUNDS_LEFT, wrapUpNotice } from "@core/research";
 import { Tool, toolFailure } from "@core/agent";
 import { ThinkingToolRoundExecutor } from "@application/use-cases/research/ThinkingToolRoundExecutor";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
+  ChatMessage,
   ChatModelProvider,
   ChatRequest,
   ChatResponseChunk,
   ModelRoundProvider,
   ModelRoundRequest,
+  ModelRoundResult,
   ProviderContinuationState,
 } from "@core/agent";
 import { eventually, settle } from "../support/async";
@@ -170,7 +173,11 @@ describe("ThinkingResearchRunner", () => {
       },
     }).run();
 
-    expect(result).toMatchObject({ ok: false, reason: "provider-error" });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "provider-error",
+      deliveredResults: ["child results"],
+    });
     expect(accepted).not.toHaveBeenCalled();
   });
 
@@ -756,6 +763,200 @@ describe("ThinkingResearchRunner", () => {
       ],
     });
     expect(requests[2].continuation).toBe(continuation);
+  });
+
+  it("keeps an unusable reserved-round reply a forced success without promoting it", async () => {
+    const markup = '<|tool_calls|><|invoke name="search_index">';
+    const provider = new ScriptedProvider([
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "1", name: "search_index", arguments: {} }],
+        },
+      ],
+      [{ content: markup, isComplete: true }],
+    ]);
+    const classified: [number, string][] = [];
+
+    const result = await new ThinkingResearchRunner({
+      modelRound: new ChatCompletionsRoundAdapter(provider),
+      model: "m",
+      messages: [{ role: "user", content: "q" }],
+      tools: new ToolManager([tool("search_index").handler]),
+      policy: policy([]),
+      maxRounds: 2,
+      finalAnswerRound: true,
+      onRoundClassified: (round, classification) => void classified.push([round, classification]),
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, answerText: markup, finalRoundForced: true });
+    expect(classified).toEqual([[2, "intermediate"]]);
+  });
+
+  it("retries one cut round without tools beyond the round limit, but never a cut continuation", async () => {
+    const text = (value: string, stopReason: "complete" | "length" = "complete") => ({
+      items: [{ type: "text" as const, text: value }],
+      stopReason,
+    });
+    const search: ModelRoundResult = {
+      items: [{ type: "toolCall", call: { id: "1", name: "search_index", arguments: {} } }],
+      stopReason: "tool_calls",
+    };
+    const continuation = (): ProviderContinuationState => ({
+      provider: "openai-compatible",
+      dispose: vi.fn(),
+    });
+    async function run(replies: ModelRoundResult[], requiredTools: string[] = []) {
+      const requests: ModelRoundRequest[] = [];
+      const classified: [number, string][] = [];
+      const accepted = vi.fn();
+      const result = await new ThinkingResearchRunner({
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async (request) => {
+            requests.push({ ...request, messages: [...request.messages] });
+            return replies[requests.length - 1]!;
+          },
+        },
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([tool("search_index").handler]),
+        policy: policy(requiredTools),
+        maxRounds: 2,
+        finalAnswerRound: true,
+        roundHooks: {
+          beforeModelRound: async () => null,
+          afterRoundAccepted: accepted,
+          beforeFinalize: async () => "ready",
+        },
+        onRoundClassified: (round, classification) => void classified.push([round, classification]),
+      }).run();
+      return { result, requests, classified, accepted };
+    }
+
+    const stray = continuation();
+    const atLimit = await run([
+      search,
+      { ...text("Cut ans", "length"), continuation: stray },
+      text("Short."),
+    ]);
+    expect(atLimit.result).toMatchObject({
+      ok: true,
+      answerText: "Short.",
+      finalRoundForced: true,
+      rounds: 3,
+      stopReasons: ["tool_calls", "length", "complete"],
+    });
+    expect(atLimit.requests[2]!.messages).toEqual([
+      ...atLimit.requests[1]!.messages,
+      cutRoundMessage(),
+    ]);
+    expect(atLimit.requests[2]!.continuation).toBeUndefined();
+    expect(stray.dispose).toHaveBeenCalled();
+    expect(atLimit.classified).toEqual([
+      [2, "intermediate"],
+      [3, "final"],
+    ]);
+    expect(atLimit.accepted).toHaveBeenCalledTimes(3);
+
+    const early = await run([text("Cut ans", "length"), text("Short.")]);
+    expect(early.result).toMatchObject({ ok: true, answerText: "Short.", rounds: 2 });
+    expect(early.result).not.toHaveProperty("finalRoundForced");
+    expect(early.requests[1]!.toolChoice).toEqual({ type: "none" });
+
+    const failing: [string, ModelRoundResult[], string[], number][] = [
+      ["second cut", [text("a", "length"), text("b", "length")], [], 2],
+      ["blank retry", [text("a", "length"), text(" ")], [], 2],
+      [
+        "cut continuation",
+        [{ ...search, continuation: continuation() }, text("a", "length")],
+        [],
+        2,
+      ],
+      ["required tool missing", [text("a", "length")], ["search_index"], 1],
+    ];
+    for (const [name, replies, requiredTools, requests] of failing) {
+      const failed = await run(replies, requiredTools);
+      expect(failed.result, name).toMatchObject({ ok: false, reason: "context-limit-exceeded" });
+      expect(failed.requests, name).toHaveLength(requests);
+      expect(
+        failed.classified.filter(([, classification]) => classification === "final"),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it("delivers the synthesis nudge once on a continuation after the result budget runs out", async () => {
+    const { options, requests } = progressingPageReads();
+
+    const beforeFinalize = vi
+      .fn()
+      .mockResolvedValueOnce("resume-with-results")
+      .mockResolvedValue("ready");
+
+    const result = await new ThinkingResearchRunner({
+      ...options,
+      maxResultChars: 10,
+      finalAnswerRound: true,
+      roundHooks: {
+        beforeModelRound: async () => null,
+        afterRoundAccepted: () => {},
+        beforeFinalize,
+      },
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, answerText: "final", rounds: 3 });
+    expect(requests[1]).toMatchObject({
+      toolChoice: { type: "none" },
+      continuationMessages: [
+        { role: "user", content: expect.stringMatching(/stop calling tools/i) },
+      ],
+    });
+    expect(requests[1].continuationMessages).toHaveLength(1);
+    expect(requests[2].toolChoice).toEqual({ type: "none" });
+    expect(requests[2].continuationMessages ?? []).toEqual([]);
+  });
+
+  it("tells the model once, two tool rounds before the reserved answer round, that its work ends", async () => {
+    const notice = wrapUpNotice(WRAP_UP_ROUNDS_LEFT);
+    const notices = (messages: ChatMessage[] = []) =>
+      messages.filter((message) => message.content === notice).length;
+
+    const continued = progressingPageReads();
+    const result = await new ThinkingResearchRunner({
+      ...continued.options,
+      maxRounds: 12,
+      finalAnswerRound: true,
+    }).run();
+    expect(result).toMatchObject({ ok: true, rounds: 12, finalRoundForced: true });
+    expect(continued.requests.map((request) => notices(request.continuationMessages))).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+    ]);
+    expect(continued.requests.map((request) => notices(request.messages))).not.toContain(1);
+    expect(continued.requests[11].toolChoice).toEqual({ type: "none" });
+    expect(result.promptRounds[9].messages).toContainEqual({ role: "user", chars: notice.length });
+
+    const cut = progressingPageReads();
+    const sent: ChatMessage[][] = [];
+    const cutResult = await new ThinkingResearchRunner({
+      ...cut.options,
+      maxRounds: 12,
+      finalAnswerRound: true,
+      modelRound: {
+        listModels: async () => ["m"],
+        runRound: async (request) => {
+          sent.push([...request.messages]);
+          const { continuation: _continuation, ...reply } =
+            await cut.options.modelRound.runRound(request);
+          return sent.length === 10 ? { items: [], stopReason: "length" } : reply;
+        },
+      },
+    }).run();
+    expect(cutResult).toMatchObject({ ok: true, answerText: "final", rounds: 11 });
+    expect(sent[9].slice(0, sent[8].length)).toEqual(sent[8]);
+    expect(sent[9].at(-1)?.content).toBe(notice);
+    expect(sent.map((messages) => notices(messages))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
   });
 
   it("runs at most 3 run_subagent calls concurrently within one round", async () => {

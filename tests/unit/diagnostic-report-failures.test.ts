@@ -223,11 +223,10 @@ describe("diagnostic report sections with missing optional data", () => {
     expect(buildAnswerSection(baseDiagnostics({ answer: stats }))).toMatchObject({ stats });
     const report = buildDiagnosticReportV3(baseDiagnostics({ answer: stats }));
     expect(report.findings.findings.map((finding) => finding.code)).toEqual(
-      expect.arrayContaining([
-        "citation-verification-not-run",
-        "citation-density-high",
-        "prompt-sources-uncited",
-      ]),
+      expect.arrayContaining(["citation-density-high", "prompt-sources-uncited"]),
+    );
+    expect(report.findings.findings.map((finding) => finding.code)).not.toContain(
+      "citation-verification-not-run",
     );
     expect(buildAnswerSection(baseDiagnostics()).stats).toBeNull();
   });

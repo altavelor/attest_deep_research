@@ -28,6 +28,7 @@ import {
   type ChatDocument,
 } from "./chatDocumentCodec";
 import { ChatFileStore, type CurrentChatDocument } from "./chatFileStore";
+import { chatSummaryCacheOf, type ChatSummaryCache } from "./chatSummaryCache";
 
 export interface FileChatRepositoryOptions {
   fileSystem: FileSystemPort;
@@ -48,6 +49,7 @@ export class FileChatRepository implements ChatRepository {
   private readonly now: () => Date;
   private readonly createId: () => string;
   private readonly files: ChatFileStore;
+  private readonly summaries: ChatSummaryCache;
 
   constructor(options: FileChatRepositoryOptions) {
     this.fileSystem = options.fileSystem;
@@ -55,6 +57,7 @@ export class FileChatRepository implements ChatRepository {
     this.now = options.now ?? (() => new Date());
     this.createId = options.createId ?? createChatId;
     this.files = new ChatFileStore(options.fileSystem, options.folder);
+    this.summaries = chatSummaryCacheOf(options.fileSystem);
   }
 
   async listChats(): Promise<SavedChatSummary[]> {
@@ -64,23 +67,23 @@ export class FileChatRepository implements ChatRepository {
       .map((entry) => vaultBasename(entry.name, ".json"))
       .filter(isSafeChatId);
     const summaries: SavedChatSummary[] = [];
+    const listed = new Set<string>();
 
     for (const id of files) {
-      const chat = (await this.files.readCurrent(id))?.document.chat;
-      if (!chat) continue;
-      summaries.push({
-        id: chat.id,
-        title: chat.title,
-        updatedAt: chat.updatedAt,
-        messageCount: chat.messages.filter((message) => message.kind !== "compact-summary").length,
-        isFavorite: chat.isFavorite === true,
-        unreadCompletion: chat.unreadCompletion === true,
-        ...(chat.lastRun ? { lastRun: chat.lastRun } : {}),
-        ...(chat.deepResearch?.status === "ready" && chat.deepResearch.section.active?.pending
-          ? { requiresUserAction: true }
-          : {}),
-      });
+      const path = this.files.mainPath(id);
+      listed.add(path);
+      const stat = await this.fileSystem.stat(path);
+      const stamp = stat ? `${stat.modifiedTime}:${stat.size}` : null;
+      let summary = this.summaries.recall(path, stamp);
+      if (summary === undefined) {
+        const began = this.summaries.begin();
+        const chat = (await this.files.readCurrent(id))?.document.chat;
+        summary = chat ? summarizeChat(chat) : null;
+        this.summaries.remember(path, stamp, summary, began);
+      }
+      if (summary) summaries.push(summary);
     }
+    this.summaries.retain(listed);
 
     return summaries.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   }
@@ -258,8 +261,12 @@ export class FileChatRepository implements ChatRepository {
 
   private async mutateChat<T>(id: string, operation: () => Promise<T>): Promise<T> {
     const path = this.files.mainPath(id);
+    const invalidate = () => this.summaries.invalidate(path);
     const previous = FileChatRepository.mutationQueues.get(path) ?? Promise.resolve();
-    const result = previous.catch(() => undefined).then(operation);
+    const result = previous
+      .catch(() => undefined)
+      .then(operation)
+      .finally(invalidate);
     const settled = result.then(
       () => undefined,
       () => undefined,
@@ -274,6 +281,21 @@ export class FileChatRepository implements ChatRepository {
       }
     }
   }
+}
+
+function summarizeChat(chat: SavedChat): SavedChatSummary {
+  return {
+    id: chat.id,
+    title: chat.title,
+    updatedAt: chat.updatedAt,
+    messageCount: chat.messages.filter((message) => message.kind !== "compact-summary").length,
+    isFavorite: chat.isFavorite === true,
+    unreadCompletion: chat.unreadCompletion === true,
+    ...(chat.lastRun ? { lastRun: chat.lastRun } : {}),
+    ...(chat.deepResearch?.status === "ready" && chat.deepResearch.section.active?.pending
+      ? { requiresUserAction: true }
+      : {}),
+  };
 }
 
 function assertBaseline(document: ChatDocument, change: ChatDocumentChange): void {

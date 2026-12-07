@@ -33,6 +33,10 @@ export {
   type NormalizeCitationTokenOptions,
 } from "./citations";
 export {
+  expandShortSourceCitations,
+  type ExpandedShortSourceCitations,
+} from "./shortSourceCitations";
+export {
   boundedUnreadUrls,
   openedEvidenceIds,
   summarizeUnreadWebEvidence,

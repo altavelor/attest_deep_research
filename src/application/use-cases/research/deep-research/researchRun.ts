@@ -62,6 +62,7 @@ export interface ResearchRunDeps {
   planReview?: ResearchRunPlanReview;
   observation?: SuppliedObservation;
   planReviewAnswered?: true;
+  reportNow?: true;
   signal?: AbortSignal;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
   findReportImages?(
@@ -96,7 +97,8 @@ export interface ResearchRunResult {
  * Executes an approved research from its last barrier to its end within one turn: it gathers every
  * unsettled work, pausing on a plan change a review proposes, looks for contradictions between the
  * findings with hypothesis tests, and writes the report while finalization rounds remain. A user stop
- * before the report is written leaves the research at its last barrier.
+ * before the report is written leaves the research at its last barrier; `reportNow` writes it from
+ * what was collected, as stopped by the user, without scheduling any work.
  */
 export async function runResearch(
   start: ResearchState,
@@ -155,14 +157,22 @@ export async function runResearch(
     await commit({ pending: null, executions: resumeExecutions(start.executions) });
     return writeReport(start, current, owner, deps, commit, activity);
   }
+  if (deps.reportNow) {
+    await commit({
+      phase: "synthesizing",
+      executions: resumeExecutions(start.executions),
+      discovery: start.discovery && {
+        ...start.discovery,
+        executions: resumeExecutions(start.discovery.executions),
+      },
+    });
+    return writeReport(start, current, owner, deps, commit, activity, {
+      reason: deps.labels.stopUser,
+    });
+  }
 
   const stopTurn = (): void => turn.abort(deps.signal?.reason);
   deps.signal?.addEventListener("abort", stopTurn);
-  const closeOnTime = (): void => {
-    owner.close("time");
-    turn.abort(new DOMException("Research time limit reached", "AbortError"));
-  };
-  const cancelTimer = deps.setTimer(Math.max(0, owner.remainingMs()), closeOnTime);
   const detach = deps.subAgents?.attach(permits);
   const subAgent = deps.subAgents?.createRunner(
     (branchId) => permits.sessionByBranch()[branchId] ?? null,
@@ -185,7 +195,6 @@ export async function runResearch(
   const stopped = (): boolean => deps.signal?.aborted === true;
   try {
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
-    if (owner.remainingMs() <= 0) closeOnTime();
     const observed =
       deps.observation && discovery && start.discovery
         ? await suppliedObservation(start, deps.observation, discovery, stopped)
@@ -284,7 +293,6 @@ export async function runResearch(
     if (stopped() || !isAbort(error)) throw error;
   } finally {
     detach?.();
-    cancelTimer();
     deps.signal?.removeEventListener("abort", stopTurn);
   }
   if (stopped()) throw new DOMException("Research stopped", "AbortError");
@@ -298,11 +306,12 @@ async function writeReport(
   deps: ResearchRunDeps,
   commit: (patch: Partial<ResearchState>) => Promise<ResearchState>,
   activity: ResearchActivityReporter,
+  stopped?: { reason: string },
 ): Promise<ResearchRunResult> {
   const plan = start.plan!;
   if (current.phase !== "synthesizing") await commit({ phase: "synthesizing" });
   const budgetAtSynthesis = owner.snapshot();
-  const stopReason = stopReasonOf(budgetAtSynthesis, deps.labels);
+  const stopReason = stopped?.reason ?? stopReasonOf(budgetAtSynthesis, deps.labels);
   const executions = current.executions;
   const decision = reportDecision(plan, executions, stopReason, deps.labels);
   if (decision.kind === "failed") {
@@ -317,7 +326,7 @@ async function writeReport(
     executions,
     discovery: current.discovery ?? null,
     stopReason,
-    stoppedEarly: budgetAtSynthesis.closed !== null,
+    stoppedEarly: stopped !== undefined || budgetAtSynthesis.closed !== null,
     labels: deps.labels,
     synthesis: deps.synthesis,
     spendRound: () => owner.spendFinalization(1),

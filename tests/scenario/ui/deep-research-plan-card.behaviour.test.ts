@@ -1915,7 +1915,7 @@ describe("deep research plan card", () => {
       },
     );
     expect(host.querySelector(".attest-research-card__meta")?.textContent).toBe(
-      "Items: 2 · stages: 1 · depth: thorough · revision 1",
+      "Items: 2 · stages: 1 · depth: Thorough · revision 1",
     );
     expect(host.querySelector("textarea")).toBeNull();
     [...host.querySelectorAll("button")]
@@ -2019,7 +2019,7 @@ describe("deep research plan card", () => {
     );
   });
 
-  it("shows a paused research as numbered branch rows that open in place and sends Continue", () => {
+  it("shows a paused research as numbered branch rows that open in place and sends Continue or a report from what it collected", () => {
     const pending = pendingResearch(
       researchPlan([
         researchBranch(1),
@@ -2061,12 +2061,12 @@ describe("deep research plan card", () => {
       onTurn,
       onOpenSubAgentSession,
     };
-    const render = (): HTMLElement => {
+    const render = (shown: ResearchState = state): HTMLElement => {
       const host = document.createElement("div");
       renderResearchCard(
         host,
-        { researchId: state.researchId, artifact: "plan", revision: state.revision },
-        context,
+        { researchId: shown.researchId, artifact: "plan", revision: shown.revision },
+        { ...context, view: { status: "ready", active: shown, history: [] } },
       );
       return host;
     };
@@ -2123,6 +2123,29 @@ describe("deep research plan card", () => {
     expect(onTurn).toHaveBeenCalledWith(
       { type: "continue", researchId: state.researchId },
       "Continue the research",
+    );
+    const reportNow = "Write report from collected";
+    const uncollected = {
+      ...state,
+      revision: state.revision + 1,
+      executions: initialExecutions(pending.plan!),
+    };
+    const discovering = { ...state, revision: state.revision + 2, phase: "discovering" as const };
+    expect(
+      [state, uncollected, discovering].map((shown) =>
+        texts(render(shown), ".attest-research-card__action"),
+      ),
+    ).toEqual([
+      ["Continue", reportNow, "Cancel research"],
+      ["Continue", "Cancel research"],
+      ["Continue", reportNow, "Cancel research"],
+    ]);
+    [...render(discovering).querySelectorAll("button")]
+      .find((button) => button.textContent === reportNow)!
+      .click();
+    expect(onTurn).toHaveBeenLastCalledWith(
+      { type: "report", researchId: state.researchId },
+      "Writing the report from collected results",
     );
   });
 
@@ -2203,13 +2226,13 @@ describe("deep research plan card", () => {
       host.querySelector<HTMLElement>(".attest-research-stages__rows")!.hidden,
     ]).toEqual([
       ["Research · stage 1 of 2"],
-      ["5 of 60 min"],
+      ["5 min"],
       ["Gathered 1 of 2 plan items"],
       ["attest-research-stage is-running is-live", "attest-research-stage is-pending"],
       ["1:41", "—"],
       ["Proposing hypotheses from the findings · cycle 2"],
       [],
-      ["Rounds 7 of 280 · attempts 2 of 18 · 5 of 60 min"],
+      ["Rounds 7 of 280 · attempts 2 of 18 · 5 min"],
       true,
     ]);
     tickStageClocks(host, 200_000);
@@ -2488,7 +2511,7 @@ describe("deep research plan card", () => {
     ]).toEqual([
       ["Partial"],
       ["The active execution time limit was reached."],
-      ["1 / 2plan items gathered", "3 / 12sources cited of found", "2 minrun time · limit 30 min"],
+      ["1 / 2plan items gathered", "3 / 12sources cited of found", "2 minrun time"],
       [
         "The summary was not written: Model error",
         "No page was opened: the findings rest on search snippets only.",

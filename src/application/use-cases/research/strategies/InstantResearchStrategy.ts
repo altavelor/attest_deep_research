@@ -1,6 +1,7 @@
 import { formatCitation } from "@core/retrieval";
 import { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
-import { estimateTextTokens } from "@core/research";
+import { estimateTextTokens, thinkingWorkLimits } from "@core/research";
+import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { RetrievalResult } from "@application/contracts";
 import type { AssembledContext } from "@application/use-cases/chat";
@@ -230,7 +231,12 @@ export class InstantResearchStrategy implements ResearchStrategy {
     if (degradation) {
       diagnostics.warnings.push(degradation);
     }
-    this.applyThinkingDiagnostics(diagnostics, policy, failedThinkingAttempt);
+    this.applyThinkingDiagnostics(
+      diagnostics,
+      policy,
+      failedThinkingAttempt,
+      request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET,
+    );
 
     yield* this.deps.answerSynthesis.synthesize({
       question,
@@ -268,6 +274,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
     diagnostics: ContextDiagnostics,
     policy: ResearchExecutionContext["policy"],
     failedThinkingAttempt: ThinkingResearchFailure | undefined,
+    thinkingLevel: ResearchPreset,
   ): void {
     if (failedThinkingAttempt) {
       diagnostics.thinking = {
@@ -288,6 +295,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
         budgets: thinkingBudgets(
           failedThinkingAttempt.totalResultChars,
           failedThinkingAttempt.maxResultChars,
+          thinkingWorkLimits(thinkingLevel).rounds,
         ),
       };
       if (this.deps.reasoningDiagnostics) {

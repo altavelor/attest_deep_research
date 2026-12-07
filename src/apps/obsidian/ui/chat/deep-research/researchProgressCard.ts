@@ -1,7 +1,8 @@
-import type {
-  ResearchPlan,
-  ResearchState,
-  StalePlanDecisionPayload,
+import {
+  canReportFromCollected,
+  type ResearchPlan,
+  type ResearchState,
+  type StalePlanDecisionPayload,
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
 import { cancelAction, renderActions, type CardAction } from "./researchCardActions";
@@ -12,7 +13,8 @@ import { renderStageProgress } from "./researchStageProgress";
 /**
  * Renders the progress of an approved research: the branch progress block while the gather wave
  * runs, then the stages that follow it. While no turn runs, a pending plan review offers its
- * proposal, an old plan its three stale-plan choices, and any other research Continue and Cancel.
+ * proposal, an old plan its three stale-plan choices, and any other research Continue and Cancel,
+ * with writing the report from collected results once a branch has completed.
  */
 export function renderProgress(
   cardEl: HTMLElement,
@@ -40,6 +42,15 @@ export function renderProgress(
       input: { type: "continue", researchId: state.researchId },
       primary: true,
     },
+    ...(canReportFromCollected(state)
+      ? [
+          {
+            label: t("chat.deepResearch.action.reportNow"),
+            turnLabel: t("chat.deepResearch.turn.reportNow"),
+            input: { type: "report" as const, researchId: state.researchId },
+          },
+        ]
+      : []),
     cancelAction(state, t),
   ]);
 }

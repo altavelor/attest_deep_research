@@ -194,7 +194,6 @@ export function renderBudget(
       attempts: budget.branchAttempts,
       maxAttempts: limits.attemptsTotal,
       minutes: Math.floor(budget.activeMs / 60_000),
-      maxMinutes: Math.floor(limits.activeExecutionMs / 60_000),
     }),
   });
 }

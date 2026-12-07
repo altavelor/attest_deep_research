@@ -135,6 +135,45 @@ describe("deep research strategy", () => {
       expect(port.commits).toHaveLength(1);
     }
   });
+
+  it("refuses a report from collected results that has nothing to write up, without a commit or model call", async () => {
+    const paused = pausedResearch();
+    const collected: ResearchState = {
+      ...paused,
+      executions: paused.executions.map((execution, index) =>
+        index === 0
+          ? {
+              ...execution,
+              state: "completed",
+              finding: { text: "Found tides", citationTokens: [], partial: false },
+            }
+          : execution,
+      ),
+    };
+    const rows: [ResearchState, string][] = [
+      [paused, paused.researchId],
+      [{ ...collected, pending: pausedResearch(true).pending }, paused.researchId],
+      [collected, "research-other"],
+      [{ ...collected, phase: "completed" }, paused.researchId],
+    ];
+    for (const [state, researchId] of rows) {
+      const port = new MemoryResearchState();
+      port.commits.push(state);
+      const model = new FakeChatModel();
+      const answer = deepResearchService(model).answer({
+        question: "Report",
+        mode: "deep-research",
+        researchState: port,
+        research: { type: "report", researchId },
+      });
+      await expect(collectAsync(answer)).rejects.toMatchObject({
+        message: "There is nothing to write a report from yet.",
+        details: { reason: "research-report-unavailable" },
+      });
+      expect(port.commits).toHaveLength(1);
+      expect(model.requests).toHaveLength(0);
+    }
+  });
 });
 
 function staleTurn(state: ResearchState, payload: unknown, model = new FakeChatModel()) {

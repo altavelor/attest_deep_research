@@ -1,6 +1,6 @@
 export * from "./types";
 export * from "./limits";
-export { budgetLimits, presetFitsBudget } from "./budgetLimits";
+export { budgetLimits, isRetiredClosure, presetFitsBudget } from "./budgetLimits";
 export {
   reportFacts,
   type ReportFacts,
@@ -84,10 +84,12 @@ export {
   intersectScope,
   nextReadyExecution,
   openWorks,
+  owedFirstAttempts,
   resumeExecutions,
   withoutStaleRunRefs,
 } from "./schedule";
 export {
+  canReportFromCollected,
   formatWithoutModel,
   isPlanStale,
   parseStalePlanPayload,
@@ -184,6 +186,7 @@ export {
   REPORT_IMAGE_FENCE,
   type ReportImageRequest,
 } from "./reportImages";
+export { closeOpenFence } from "./reportFences";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

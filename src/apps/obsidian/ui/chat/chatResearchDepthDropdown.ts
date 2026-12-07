@@ -56,10 +56,10 @@ export function createResearchDepthDropdown(
     })),
     buttonLabel: (id) => {
       const preset = isResearchPreset(id) ? id : DEFAULT_RESEARCH_PRESET;
+      const value = t(`chat.deepResearch.depth.value.${preset}`);
       return {
-        full: t("chat.deepResearch.depth.chip", {
-          value: t(`chat.deepResearch.depth.value.${preset}`),
-        }),
+        full: t("chat.deepResearch.depth.chip", { value }),
+        text: value,
         short: t(`chat.deepResearch.depth.short.${preset}`),
       };
     },

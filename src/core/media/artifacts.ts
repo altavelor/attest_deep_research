@@ -1,7 +1,11 @@
+import { markdownBlockLines } from "@core/research/markdownBlockLines";
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 
 export const CHART_TYPES = ["bar", "line", "scatter", "pie"] as const;
 export const REPORT_CHART_ID_PREFIX = "report-chart-";
+
+const ARTIFACT_MARKER_LINE = /^%%attest-artifact (report-chart-[1-9][0-9]?)%%\s*$/u;
+const LEADING_BLANK_LINES = /^(?:[ \t]*(?:\r\n|[\r\n]))+/u;
 
 export type ChartType = (typeof CHART_TYPES)[number];
 
@@ -215,4 +219,42 @@ export function sanitizeAnswerArtifacts(value: unknown): AnswerArtifact[] | unde
   if (!Array.isArray(value)) return undefined;
   const artifacts = value.filter(isAnswerArtifact);
   return artifacts.length > 0 ? artifacts : undefined;
+}
+
+/** Builds the line that marks where the report writer placed an artifact. */
+export function artifactMarker(id: string): string {
+  return `%%attest-artifact ${id}%%`;
+}
+
+/** Returns the report chart id a single Markdown line marks, ignoring trailing whitespace. */
+export function artifactMarkerId(line: string): string | undefined {
+  return ARTIFACT_MARKER_LINE.exec(line)?.[1];
+}
+
+/**
+ * Splits Markdown at top-level marker lines outside code, dropping each marker line with its line
+ * ending. There is always one more segment than there are ids.
+ */
+export function splitArtifactMarkers(markdown: string): { segments: string[]; ids: string[] } {
+  const segments: string[] = [];
+  const ids: string[] = [];
+  let copied = 0;
+  for (const line of markdownBlockLines(markdown)) {
+    if (line.container !== 0 || line.kind === "fenced") continue;
+    const id = artifactMarkerId(line.content);
+    if (id === undefined) continue;
+    segments.push(markdown.slice(copied, line.start));
+    ids.push(id);
+    copied = line.end;
+  }
+  segments.push(markdown.slice(copied));
+  return { segments, ids };
+}
+
+/** Removes every marker line together with the blank lines that follow it. */
+export function removeArtifactMarkers(markdown: string): string {
+  const { segments } = splitArtifactMarkers(markdown);
+  return segments
+    .map((segment, index) => (index === 0 ? segment : segment.replace(LEADING_BLANK_LINES, "")))
+    .join("");
 }

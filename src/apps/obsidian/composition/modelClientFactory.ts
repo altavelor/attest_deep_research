@@ -19,16 +19,26 @@ import type { ModelRoundProvider } from "@core/agent";
 import { CompositionContext } from "./CompositionContext";
 import { resolveProviderFetch } from "@apps/obsidian/modelProviderRuntime";
 
+export interface ModelClientOptions {
+  generationTimeoutMs?: number | null;
+}
+
+/**
+ * Builds the Chat Completions client of a server; a given profile records the reasoning format
+ * it observes. `generationTimeoutMs: null` lets a generation run until Stop.
+ */
 export function createChatModelClient(
   ctx: CompositionContext,
   server: ServerProfile,
   profile?: ChatModelProfile,
+  options: ModelClientOptions = {},
 ): ChatModelClient {
   return new ChatModelClient({
     baseUrl: server.baseUrl,
     apiKey: server.apiKey,
     logger: ctx.logger,
     fetch: resolveProviderFetch(server, "streaming", ctx.isMobile === true),
+    generationTimeoutMs: options.generationTimeoutMs,
     ...(profile
       ? {
           onReasoningObserved: (observation: { protocol: "chat-completions"; dialect: string }) => {
@@ -63,6 +73,7 @@ export function createResponsesRoundProvider(
   server: ServerProfile,
   effectiveProtocol: "chat-completions" | "responses",
   reasoning: { enabled: boolean; effort?: string; summary: "off" | "auto" },
+  options: ModelClientOptions = {},
 ): ModelRoundProvider | undefined {
   if (effectiveProtocol !== "responses") return undefined;
   const decision = resolveResponsesProviderPolicy({
@@ -81,8 +92,9 @@ export function createResponsesRoundProvider(
       fetch: resolveProviderFetch(server, "streaming", ctx.isMobile === true),
       reasoningEfforts: decision.efforts,
       reasoningSummary: decision.summary,
+      generationTimeoutMs: options.generationTimeoutMs,
     }),
-    new ChatCompletionsRoundAdapter(createChatModelClient(ctx, server)),
+    new ChatCompletionsRoundAdapter(createChatModelClient(ctx, server, undefined, options)),
   );
 }
 

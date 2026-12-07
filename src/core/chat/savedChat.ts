@@ -53,6 +53,7 @@ export interface SavedChatSettings {
   researchDepth?: ResearchPreset;
   researchDepthBinding?: { researchId: string; preset: ResearchPreset };
   researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
+  thinkingLevel?: ResearchPreset;
 }
 
 export interface SavedChat {
@@ -179,7 +180,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       SavedChat,
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
-    chatSettings: withValidResearchDepth(chat.chatSettings!),
+    chatSettings: withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
     messages: chat.messages!.map((message) => withValidClarification(withValidReply(message))),
     schemaVersion: CHAT_SCHEMA_VERSION,
     sourceRegistry:
@@ -492,4 +493,16 @@ export function readResearchDepthSettings(
 function withValidResearchDepth(settings: SavedChatSettings): SavedChatSettings {
   const { researchDepth, researchDepthBinding, ...rest } = settings;
   return { ...rest, ...readResearchDepthSettings(researchDepth, researchDepthBinding) };
+}
+
+/** Keeps the chat's Thinking work level when it is a known level. */
+export function readThinkingLevel(
+  thinkingLevel: unknown,
+): Pick<SavedChatSettings, "thinkingLevel"> {
+  return isResearchPreset(thinkingLevel) ? { thinkingLevel } : {};
+}
+
+function withValidThinkingLevel(settings: SavedChatSettings): SavedChatSettings {
+  const { thinkingLevel, ...rest } = settings;
+  return { ...rest, ...readThinkingLevel(thinkingLevel) };
 }

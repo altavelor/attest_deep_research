@@ -107,6 +107,7 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
         totalCalls: 5,
         duplicateCalls: 0,
         duplicatedCost: false,
+        finalAnswerSource: "clean-synthesis",
       },
       tools: [call({ id: "a", round: 1 })],
     } as unknown as ContextDiagnostics;
@@ -115,6 +116,7 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
 
     expect(section.thinkingLoop?.totalCalls).toBe(5);
     expect(section.thinkingLoop?.totalRounds).toBe(3);
+    expect(section.thinkingLoop?.finalAnswerSource).toBe("clean-synthesis");
   });
 });
 

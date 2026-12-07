@@ -221,6 +221,7 @@ export function buildReasoningSection(d: ContextDiagnostics): ReasoningSection {
           satisfiedTools: thinking.satisfiedTools,
           repairedTools: thinking.repairedTools,
           ...(thinking.fallbackReason ? { fallbackReason: thinking.fallbackReason } : {}),
+          ...(thinking.finalAnswerSource ? { finalAnswerSource: thinking.finalAnswerSource } : {}),
           stopReasons: thinking.stopReasons ?? [],
           budgets: thinking.budgets ?? null,
           ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),

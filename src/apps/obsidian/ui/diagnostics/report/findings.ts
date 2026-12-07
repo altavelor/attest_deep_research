@@ -173,17 +173,6 @@ export function computeFindings(sections: ReportSections): FindingsSection {
     });
   }
 
-  if (answer.stats && !answer.stats.citations.verificationRan) {
-    findings.push({
-      severity: "warning",
-      code: "citation-verification-not-run",
-      title: "Citation verification was not run",
-      detail:
-        "Citation checks were not performed for this answer, so no conclusion about citation validity can be drawn.",
-      affectedSection: "answer",
-      evidence: {},
-    });
-  }
   if (answer.stats && answer.stats.citations.per100Words > 10) {
     findings.push({
       severity: "warning",

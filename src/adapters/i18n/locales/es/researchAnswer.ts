@@ -7,7 +7,6 @@ export const researchAnswer = researchAnswerMessages({
   missingBranches: "Ramas faltantes",
   stopReasonLine: "Motivo de parada: {reason}",
   stopSettled: "Todas las ramas programadas han terminado.",
-  stopTime: "Se alcanzó el límite de tiempo de ejecución.",
   stopUser: "Detenida por el usuario.",
   stopBudget: "El presupuesto de la investigación se agotó ({dimension}).",
   noBranchCompleted: "Ninguna rama se completó. {reason}",
@@ -25,7 +24,10 @@ export const researchAnswer = researchAnswerMessages({
   observationLimitation: "informada, no comprobada de forma independiente",
   partialReport: "Informe parcial: faltan ramas obligatorias ({branches}).",
   removedCitations: "Se eliminaron {count} cita(s) sin fuente de los hallazgos.",
+  reportTruncated: "El informe se cortó por el límite de salida y puede estar incompleto.",
   shortenedFindings: "Parte del material recopilado se acortó antes del resumen. Temas: {topics}.",
+  uncitedFindings:
+    "Los hallazgos sobre {topics} no citan ninguna fuente verificable, por lo que sus afirmaciones no están verificadas.",
   shortenedStoredFindings:
     "Los hallazgos de las siguientes ramas se acortaron al guardarlos: {branches}.",
   turnCancelled: "Investigación cancelada.",
@@ -48,7 +50,6 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBranchAttempts: "intentos de rama",
   dimensionModelRounds: "rondas del modelo",
   dimensionSearches: "búsquedas",
-  dimensionEvidenceItems: "elementos de evidencia",
   dimensionBudget: "presupuesto",
   dependsOnFailed: "Depende de «{title}», que no se completó.",
   cancelledByReview: "Cancelada por la revisión del plan: {reason}",

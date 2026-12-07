@@ -35,7 +35,7 @@ describe("deep research branch table", () => {
 });
 
 describe("deep research plan card", () => {
-  it("lists the planned branches that are records and nothing for lists that are missing or hold null", () => {
+  it("lists the planned branches that are records, nothing for lists that are missing or hold null, and the budget", () => {
     const plan = { revision: 1, preset: "fast", limits: {} };
     const branch = {
       branchId: "b-1",
@@ -51,12 +51,28 @@ describe("deep research plan card", () => {
         ...others,
       } as never);
 
+    const budget = {
+      consumed: [
+        { dimension: "searches", used: 2, limit: 60 },
+        { dimension: "evidenceItems", used: 130, limit: null },
+      ],
+      activeMs: 5,
+      activeLimitMs: null,
+      closedReason: null,
+      closedDimension: null,
+      openAllocations: 0,
+    };
     expect(
-      rowTexts(card([null, branch, 5, { branchId: "b-2", title: {}, sourceScope: "web" }])),
+      rowTexts(
+        card([null, branch, 5, { branchId: "b-2", title: {}, sourceScope: "web" }], { budget }),
+      ),
     ).toEqual([
       ["Branch", "Title", "Scope", "Priority", "Enabled"],
       ["b-1", "T", "web", "high", "true"],
       ["b-2", "—", "web", "—", "—"],
+      ["searches", "2 / 60"],
+      ["evidenceItems", "130 / —"],
+      ["activeMs", "5 / —"],
     ]);
     const without = card("x", { hypotheses: "x", cycleDecisions: [null] });
     expect(rowTexts(without)).toEqual([["Branch", "Title", "Scope", "Priority", "Enabled"]]);

@@ -855,25 +855,33 @@ describe("ResearchService", () => {
       now: fixedNow,
     });
 
-    const events = await collectAsync(
-      service.answer({
-        question: "show the list of existing notes",
-        mode: "thinking",
-        searchMode: "indexOnly",
-        includeContextDiagnostics: true,
-      }),
-    );
+    const levels: [level: "conservative" | undefined, maxRounds: number][] = [
+      [undefined, 30],
+      ["conservative", 12],
+    ];
+    for (const [thinkingLevel, maxRounds] of levels) {
+      calls = 0;
+      const events = await collectAsync(
+        service.answer({
+          question: "show the list of existing notes",
+          mode: "thinking",
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+          searchMode: "indexOnly",
+          includeContextDiagnostics: true,
+        }),
+      );
 
-    const complete = events.at(-1);
-    if (complete?.type !== "complete") {
-      throw new Error("Expected a complete event despite the thinking provider error");
+      const complete = events.at(-1);
+      if (complete?.type !== "complete") {
+        throw new Error("Expected a complete event despite the thinking provider error");
+      }
+      expect(complete.answer.contextDiagnostics).toMatchObject({
+        executionStrategy: "instant-fallback",
+        thinking: { fallbackReason: "provider-error", budgets: { maxRounds } },
+        reasoning: { inputTokens: 600, cachedInputTokens: 360 },
+      });
+      expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });
     }
-    expect(complete.answer.contextDiagnostics).toMatchObject({
-      executionStrategy: "instant-fallback",
-      thinking: { fallbackReason: "provider-error" },
-      reasoning: { inputTokens: 600, cachedInputTokens: 360 },
-    });
-    expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });
   });
 
   it("synthesizes from partial evidence when an thinking attempt fails after gathering evidence", async () => {
@@ -896,6 +904,18 @@ describe("ResearchService", () => {
         }
         if (calls === 2) {
           throw new Error("provider exploded after gathering evidence");
+        }
+        if (calls === 3) {
+          yield {
+            content: "",
+            isComplete: true,
+            events: [
+              { type: "text-delta", text: '<|tool_calls|><|invoke name="search_index">' },
+              usageEvent(40, 0),
+              { type: "complete", stopReason: "complete" },
+            ],
+          };
+          return;
         }
         yield {
           content: "Best-effort answer from partial results [idx-1]",
@@ -957,6 +977,7 @@ describe("ResearchService", () => {
 
     expect(complete.answer.evidence?.map((chunk) => chunk.id)).toContain("idx-1");
     expect(complete.answer.citations).toEqual([expect.objectContaining({ id: "idx-1" })]);
+    expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 640, outputTokens: 3 });
   });
 
   it.each([

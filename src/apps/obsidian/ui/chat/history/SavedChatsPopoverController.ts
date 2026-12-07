@@ -37,12 +37,17 @@ export class SavedChatsPopoverController {
       this.close();
       return;
     }
-    await this.options.refreshSavedChats();
     this.anchorEl = anchorEl;
-    this.popoverEl = this.options.hostEl.createDiv({ cls: "attest-chat__history-popover" });
+    const popoverEl = this.options.hostEl.createDiv({ cls: "attest-chat__history-popover" });
+    this.popoverEl = popoverEl;
     this.render();
-    positionSavedChatsPopover(this.options.hostEl, anchorEl, this.popoverEl);
+    positionSavedChatsPopover(this.options.hostEl, anchorEl, popoverEl);
     document.addEventListener("pointerdown", this.onDocumentPointerDown, true);
+    const shown = JSON.stringify(this.options.getSavedChats());
+    await this.options.refreshSavedChats();
+    if (this.popoverEl === popoverEl && JSON.stringify(this.options.getSavedChats()) !== shown) {
+      this.render();
+    }
   }
 
   render(): void {

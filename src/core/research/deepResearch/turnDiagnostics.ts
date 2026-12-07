@@ -10,6 +10,7 @@ import type {
   BranchExecution,
   BudgetDimension,
   ResearchLimits,
+  ResearchPlan,
   ResearchReport,
   ResearchState,
 } from "./types";
@@ -25,11 +26,11 @@ export const MAX_DIAGNOSTIC_ID_CHARS = 80;
 export const MAX_DIAGNOSTIC_DEPENDENCIES = 10;
 export const MAX_DIAGNOSTIC_DEPENDENCY_CHARS = 64;
 
-const LIMIT_OF: Record<BudgetDimension, keyof ResearchLimits> = {
+const LIMIT_OF: Record<BudgetDimension, keyof ResearchLimits | null> = {
   branchAttempts: "attemptsTotal",
   modelRounds: "modelRoundsTotal",
   searches: "searchesTotal",
-  evidenceItems: "evidenceItemsTotal",
+  evidenceItems: null,
 };
 
 export interface DeepResearchTurnRecord {
@@ -97,10 +98,10 @@ export function deepResearchTurnDiagnostics(
           consumed: (Object.keys(LIMIT_OF) as BudgetDimension[]).map((dimension) => ({
             dimension,
             used: state.budget!.consumed[dimension],
-            limit: plan ? budgetLimits(plan)[LIMIT_OF[dimension]] : 0,
+            limit: limitOf(plan, LIMIT_OF[dimension]),
           })),
           activeMs: state.budget.activeMs,
-          activeLimitMs: plan ? budgetLimits(plan).activeExecutionMs : null,
+          activeLimitMs: null,
           closedReason: state.budget.closed?.reason ?? null,
           closedDimension: optionalText(state.budget.closed?.dimension ?? null),
           openAllocations: state.budget.openAllocations.length,
@@ -202,6 +203,11 @@ function qualityDiagnostics({ stats, verification }: ResearchReport): DeepResear
         }
       : null,
   };
+}
+
+function limitOf(plan: ResearchPlan | null, key: keyof ResearchLimits | null): number | null {
+  if (key === null) return null;
+  return plan ? budgetLimits(plan)[key] : 0;
 }
 
 function optionalText(text: string | null): string | null {

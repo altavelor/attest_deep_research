@@ -16,7 +16,6 @@ export function researchDepthDescription(t: Translate, preset: ResearchPreset): 
     {
       branches: limits.branches,
       searches: limits.searchesTotal,
-      minutes: limits.activeExecutionMs / 60_000,
       cycles,
       reviews: PLAN_REVIEW_LIMITS[preset].reviews,
     },

@@ -65,6 +65,10 @@ export const chat = {
   "chat.composer.researchMode.thinking": "Thinking",
   "chat.composer.researchMode.thinkingBlocked":
     "The selected model does not support Agent mode. Run the capability test in settings or pick an Agent-capable model.",
+  "chat.thinking.level.label": "Work level",
+  "chat.thinking.level.chip": "Work: {value}",
+  "chat.thinking.level.description":
+    "Up to {rounds} rounds of tool work · {childRounds} for sub-agents",
   "chat.composer.model.aria": "Model",
   "chat.composer.model.placeholder": "Model",
   "chat.composer.attachment.activeFile": "Active file (included automatically): {path}",
@@ -111,6 +115,7 @@ export const chat = {
   "chat.fallback.toolCallLimitExceeded": "Research stopped: too many tool calls.",
   "chat.fallback.toolResultBudgetExceeded": "Research stopped: result size limit exceeded.",
   "chat.fallback.contextLimitExceeded": "Research stopped: context window limit reached.",
+  "chat.fallback.answerTruncated": "The answer was cut by the output limit and may be incomplete.",
   "chat.fallback.other": "Research stopped ({reason}).",
   "chat.fallback.incomplete": "Research could not complete.",
   "chat.fallback.partial": "{reason} The answer below is based on partial results.",

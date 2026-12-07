@@ -67,6 +67,30 @@ describe("ChatTranscript", () => {
     expect(transcript.querySelector(".attest-chat__message")).toBeNull();
   });
 
+  it("names only the output limit on the banner of a cut answer", () => {
+    const transcript = document.createElement("div");
+
+    renderChatTranscript(
+      transcript,
+      options({
+        messages: ["answer-truncated", "loop-detected"].map((fallbackReason) => ({
+          role: "assistant" as const,
+          content: "Answer.",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          isFallback: true as const,
+          fallbackReason,
+        })),
+      }),
+    );
+
+    expect(
+      Array.from(
+        transcript.querySelectorAll(".attest-chat__fallback-notice-text"),
+        (banner) => banner.textContent,
+      ),
+    ).toEqual(["chat.fallback.answerTruncated", "chat.fallback.partial"]);
+  });
+
   it("renders a clarification reply as one compact line and a typed reply in full", () => {
     const transcript = document.createElement("div");
     const at = "2026-01-01T12:34:00.000Z";

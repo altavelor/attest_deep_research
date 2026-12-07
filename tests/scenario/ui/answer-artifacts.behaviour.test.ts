@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { App, TFile } from "obsidian";
+import { App, Component, TFile } from "obsidian";
 
 import {
   disposeAnswerArtifacts,
   renderAnswerArtifacts,
 } from "@apps/obsidian/ui/chat/artifacts/artifactRenderer";
-import type { AnswerArtifact } from "@core/media";
+import { renderAssistantMessageContent } from "@apps/obsidian/ui/chat/assistantMessageRenderer";
+import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
+import type { ChatDisplayMessage } from "@core/conversation";
+import type { AnswerArtifact, ChartArtifact } from "@core/media";
 import type { DocumentImageResolver } from "@application/ports";
 import { createTranslator } from "@adapters/i18n";
 import { createContainer, resetDom } from "../../support/domHarness";
@@ -197,5 +200,111 @@ describe("answer artifact disposal", () => {
     await settle();
 
     expect(tracker.live()).toHaveLength(0);
+  });
+});
+
+describe("answer artifact placement", () => {
+  function chart(id: string, title: string): ChartArtifact {
+    return {
+      type: "chart",
+      id,
+      title,
+      chartType: "bar",
+      series: [
+        {
+          name: "Rate",
+          points: [
+            { x: "A", y: 1 },
+            { x: "B", y: 2 },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("draws each marked report chart in place and keeps other artifacts after the text", async () => {
+    const source = {
+      id: "web-source-1",
+      kind: "web" as const,
+      title: "Rates",
+      url: "https://example.org/rates",
+      snippet: "",
+      retrievedAt: "2026-01-01T00:00:00.000Z",
+      wasContentFetched: true,
+    };
+    const content = [
+      "First [web-source-1].",
+      "",
+      "%%attest-artifact report-chart-2%%",
+      "",
+      "Second.",
+      "%%attest-artifact report-chart-9%%",
+      "Third.",
+      "%%attest-artifact report-chart-2%%",
+      "Fourth.",
+      "%%attest-artifact report-chart-1%%",
+      "%%attest-artifact chart_1%%",
+      "Last.",
+    ].join("\n");
+    const message: ChatDisplayMessage = {
+      role: "assistant",
+      content,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      evidence: [{ id: "web-source-1", text: "Rates rose.", score: 1, contentHash: "h", source }],
+      answer: {
+        question: "Rates?",
+        answer: content,
+        citations: [{ id: "web-source-1", label: "Rates", source }],
+        followUpQuestions: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        artifacts: [
+          chart("report-chart-1", "Rate [web-source-1]"),
+          chart("report-chart-2", "Second chart"),
+          chart("chart_1", "Thinking chart"),
+          {
+            ...gallery([
+              {
+                ...embeddedImage,
+                sourceUrl: "https://example.org/page",
+                fullUrl: "https://example.org/figure.png",
+                vaultSource: undefined,
+              },
+            ]),
+            id: "report-gallery-1",
+          },
+        ],
+      },
+    };
+    const options = {
+      app: new App(),
+      t,
+      markdownContext: new Component(),
+      isDebugMode: false,
+      onOpenToolOutput: () => {},
+      onOpenCitationPopover: () => {},
+      onScheduleCitationPopoverClose: () => {},
+      onScrollCitationBlockIntoView: () => {},
+    } as unknown as ChatTranscriptOptions;
+
+    renderAssistantMessageContent(container, message, options);
+    await settle();
+
+    const answerEl = container.querySelector(".attest-chat__answer-content")!;
+    const layout = Array.from(answerEl.children, (child) =>
+      child.matches(".attest-chat__answer-artifact-slot")
+        ? `chart: ${child.querySelector(".attest-artifact__title")?.textContent}`
+        : child.matches(".attest-artifacts")
+          ? Array.from(child.children, (artifact) => artifact.className).join(" + ")
+          : `text: ${child.textContent}`,
+    );
+    expect(layout).toEqual([
+      "text: First [1].\n\n",
+      "chart: Second chart",
+      "text: \nSecond.\nThird.\nFourth.\n",
+      "chart: Rate [web-source-1]",
+      "text: %%attest-artifact chart_1%%\nLast.",
+      "attest-artifact attest-chart + attest-artifact attest-gallery",
+    ]);
+    expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
   });
 });

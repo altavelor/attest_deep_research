@@ -140,10 +140,6 @@ function citationNodes(answer: Answer): ReportNode[] {
       ["Sentences with citations", `${citations.sentenceCoverage}%`],
       ["Maximum labels per sentence", String(citations.maxLabelsPerSentence)],
       ["Collapsed citation occurrences", String(citations.collapsedOccurrences)],
-      [
-        "Citation verification",
-        citations.verificationRan ? badge("ran", "success") : badge("not run", "warning"),
-      ],
       ["Citation distribution", distribution || "—"],
       ["Prompt sources not cited", citations.uncitedPromptSourceIds.join(", ") || "—"],
     ]),

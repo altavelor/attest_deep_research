@@ -130,7 +130,7 @@ function coverageNodes(scorecard: Scorecard): ReportNode[] {
 }
 
 function verificationNodes({ verification }: Scorecard): ReportNode[] {
-  if (!verification) return [sub("Verification"), notRecorded("verification")];
+  if (!verification) return [];
   return group(
     "Verification",
     [

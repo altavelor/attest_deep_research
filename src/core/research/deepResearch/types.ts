@@ -64,7 +64,8 @@ export type ResearchTurnInput =
   | { type: "start" }
   | { type: "decision"; decision: ResearchDecision }
   | { type: "continue"; researchId: string }
-  | { type: "cancel"; researchId: string };
+  | { type: "cancel"; researchId: string }
+  | { type: "report"; researchId: string };
 
 export type ResearchSourceScope = "indexOnly" | "webOnly" | "indexAndWeb";
 

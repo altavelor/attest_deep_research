@@ -160,9 +160,13 @@ export function semanticDegradationWarning(
   return `Index search degraded to keyword-only ranking: semantic (embedding) search failed — ${errors.join("; ")}`;
 }
 
-export function thinkingBudgets(usedResultChars: number, maxResultChars: number) {
+export function thinkingBudgets(
+  usedResultChars: number,
+  maxResultChars: number,
+  maxRounds: number,
+) {
   return {
-    maxRounds: 30,
+    maxRounds,
     maxResultChars,
     usedResultChars,
   };

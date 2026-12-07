@@ -366,7 +366,7 @@ describe("deep research discovery", () => {
     expect(resumed.commits).toEqual([waiting]);
   });
 
-  it("keeps a supplied observation as inconclusive when the time limit interrupts its assessment", async () => {
+  it("keeps a supplied observation as inconclusive when an abort other than a stop interrupts its assessment", async () => {
     const model = new DiscoveryModel(["observation"], ["supports"]);
     const port = stored("balanced");
     const researchId = port.commits[0]!.researchId;
@@ -377,12 +377,10 @@ describe("deep research discovery", () => {
     });
     const waiting = port.commits.at(-1)!;
     const resumed = reloaded(waiting);
-    let timeLimit = (): void => undefined;
     const judge = {
       listModels: async () => ["model"],
-      async *streamChat(request: { signal?: AbortSignal }) {
-        timeLimit();
-        throw request.signal!.reason;
+      async *streamChat() {
+        throw new DOMException("Aborted", "AbortError");
       },
     };
     let id = 0;
@@ -403,10 +401,7 @@ describe("deep research discovery", () => {
         }),
       observation: { testId: waiting.pending!.subjectId!, text: "It held." },
       now: fixedNow,
-      setTimer: (_delayMs, callback) => {
-        timeLimit = callback;
-        return () => undefined;
-      },
+      setTimer: () => () => undefined,
       createId: (prefix) => `${prefix}-${(id += 1)}`,
       onState: () => undefined,
       onStatus: () => undefined,

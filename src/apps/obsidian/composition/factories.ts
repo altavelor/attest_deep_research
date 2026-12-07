@@ -70,6 +70,8 @@ export {
 } from "./indexingFactory";
 import type { CompositionContext } from "./CompositionContext";
 
+const UNTIMED_GENERATION = { generationTimeoutMs: null };
+
 function usesIndex(searchMode: ResearchSearchMode | undefined): boolean {
   return searchMode !== "webOnly" && searchMode !== "none";
 }
@@ -116,6 +118,7 @@ export function createResearchService(
     chatServer,
     effectiveProtocol,
     reasoning,
+    UNTIMED_GENERATION,
   );
   const capabilitySnapshot =
     settings.modelCapabilityCache[
@@ -134,7 +137,7 @@ export function createResearchService(
     runToolLoop,
     translate: (key, params) => ctx.translator.t(key as MessageKey, params),
     researchLabels: createResearchLabelCatalogue(),
-    chatModel: createChatModelClient(ctx, chatServer, chatProfile),
+    chatModel: createChatModelClient(ctx, chatServer, chatProfile, UNTIMED_GENERATION),
     ...(modelRound ? { modelRound } : {}),
     reasoning,
     subAgentLogger: ctx.logger,

@@ -8,8 +8,8 @@ export interface SuppliedObservation {
 }
 
 /**
- * Assesses a supplied observation; when the time limit interrupts the judgement, it is kept as
- * inconclusive. An observation without text skips the observation stage of the research.
+ * Assesses a supplied observation; when an abort other than the user's stop interrupts the
+ * judgement, it is kept as inconclusive. An observation without text skips the observation stage of the research.
  */
 export async function suppliedObservation(
   start: ResearchState,

@@ -18,6 +18,7 @@ import {
 } from "../support/deepResearch";
 import {
   ResearchBudgetOwner,
+  emptyBudgetState,
   initialExecutions,
   presetLimits,
   researchScopeId,
@@ -102,53 +103,43 @@ describe("deep research budget scopes", () => {
       units: { evidenceItems: 2, documentReads: 2 },
     });
     expect(opened.type).toBe("granted");
-    expect(owner.snapshot()).toMatchObject({
-      consumed: { evidenceItems: 1 },
-      closed: { reason: "exhausted", dimension: "evidenceItems" },
-    });
+    expect(owner.snapshot()).toMatchObject({ consumed: { evidenceItems: 2 }, closed: null });
 
-    const timed = new ResearchBudgetOwner(limits, () => 0);
-    const timedPort = permits(timed);
-    timed.allocate("w-1", "branch-1");
-    timed.allocate("w-2", "branch-2");
-    const registration = await timedPort.beginSessionRegistration(a!, "register-1");
+    const closing = new ResearchBudgetOwner(limits, () => 0);
+    const closingPort = permits(closing);
+    const registration = await closingPort.beginSessionRegistration(a!, "register-1");
     if (registration.type !== "registered") throw new Error(registration.type);
-    timed.close("time");
-    const denied = await timedPort.reserve(a!, {
-      actionKey: "after-time",
-      action: "evidence-append",
-      units: { documentReads: 0 },
-    });
+    closing.close("exhausted", "searches");
+    const denied = await closingPort.beginSessionRegistration(b!, "register-2");
     const closureId = denied.type === "denied" ? denied.closureId : "none";
 
     const claims = [
-      await timedPort.claimClosureCleanup(a!, closureId),
-      await timedPort.claimClosureCleanup(b!, closureId),
-      await timedPort.claimClosureCleanup(a!, closureId),
+      await closingPort.claimClosureCleanup(a!, closureId),
+      await closingPort.claimClosureCleanup(b!, closureId),
+      await closingPort.claimClosureCleanup(a!, closureId),
     ];
 
     expect(searched.type).toBe("granted");
-    expect(denied.type).toBe("denied");
+    expect(denied).toMatchObject({
+      type: "denied",
+      reason: { type: "exhausted", dimension: "searches" },
+    });
     expect(claims).toEqual([true, true, false]);
     expect(
-      await timedPort.finishSessionRegistration(registration.registration, {
+      await closingPort.finishSessionRegistration(registration.registration, {
         type: "published",
         sessionId: "session-1",
       }),
     ).toMatchObject({ type: "closed", closureId });
-    expect(await timedPort.beginSessionRegistration(b!, "register-2")).toMatchObject({
-      type: "denied",
-      closureId,
-    });
-    expect(await timedPort.beginExecution(b!, "key-after")).toMatchObject({
+    expect(await closingPort.beginExecution(b!, "key-after")).toMatchObject({
       type: "denied",
       closureId,
     });
   });
 
-  it("registers and starts work after evidence exhaustion until the deadline", async () => {
+  it("registers, starts and imports allocated work after a search closure, however long the research ran", async () => {
     let now = 0;
-    const owner = new ResearchBudgetOwner({ ...limits, evidenceItemsTotal: 1 }, () => now, 3);
+    const owner = new ResearchBudgetOwner(limits, () => now, 3);
     const port = permits(owner);
     const first = researchScopeId("research-1", "branch-1");
     const second = researchScopeId("research-1", "branch-2");
@@ -159,7 +150,7 @@ describe("deep research budget scopes", () => {
     owner.allocate("w-3", "branch-3");
     const started = await port.beginSessionRegistration(first, "register-1");
     if (started.type !== "registered") throw new Error(started.type);
-    owner.chargeEvidence(1);
+    owner.close("exhausted", "searches");
 
     expect(
       await port.finishSessionRegistration(started.registration, {
@@ -184,39 +175,32 @@ describe("deep research budget scopes", () => {
     const refused = await port.beginSessionRegistration(unallocated, "unallocated");
     if (refused.type !== "denied") throw new Error(refused.type);
     const { closureId } = refused;
-    expect(refused.reason).toEqual({ type: "exhausted", dimension: "evidenceItems" });
+    expect(refused.reason).toEqual({ type: "exhausted", dimension: "searches" });
     expect(await port.beginExecution(unallocated, "key-3")).toMatchObject({ type: "denied" });
     expect(await port.claimClosureCleanup(unallocated, closureId)).toBe(true);
     const append = { action: "evidence-append", units: { documentReads: 1 } } as const;
     const reserved = await port.reserve(second, { ...append, actionKey: "append" });
     expect(reserved.type).toBe("granted");
 
-    now = limits.activeExecutionMs;
-    const deadline = { closureId, reason: { type: "deadline" } };
-    expect(await port.reserve(first, { ...append, actionKey: "late-append" })).toMatchObject({
-      type: "denied",
-      ...deadline,
-    });
-    owner.close("time");
+    now = 10 * limits.activeExecutionMs;
+    expect((await port.reserve(first, { ...append, actionKey: "late-append" })).type).toBe(
+      "granted",
+    );
     expect(
       await port.finishSessionRegistration(pending.registration, {
         type: "published",
         sessionId: "session-3",
       }),
-    ).toMatchObject({ type: "closed", ...deadline });
-    expect(await port.beginSessionRegistration(third, "late-register")).toMatchObject({
-      type: "denied",
-      ...deadline,
-    });
-    expect(await port.beginExecution(first, "late-execution")).toMatchObject({
-      type: "denied",
-      ...deadline,
-    });
+    ).toEqual({ type: "accepted" });
+    expect((await port.beginExecution(first, "late-execution")).type).toBe("granted");
     expect(await port.beginExecution(second, "key-1")).toEqual(execution);
     expect(await port.reserve(second, { ...append, actionKey: "append" })).toEqual(reserved);
     expect(await port.claimClosureCleanup(unallocated, closureId)).toBe(false);
     expect(await port.claimClosureCleanup(first, closureId)).toBe(true);
-    expect(owner.snapshot().closed).toEqual({ reason: "exhausted", dimension: "evidenceItems" });
+    expect(owner.snapshot()).toMatchObject({
+      consumed: { evidenceItems: 2 },
+      closed: { reason: "exhausted", dimension: "searches" },
+    });
   });
 });
 
@@ -266,28 +250,33 @@ describe("deep research waves", () => {
     expect(signals).toHaveLength(2);
   });
 
-  it("times a run with branches added above the preset under the grown budget", async () => {
+  it("arms no research timer, however long the research already ran", async () => {
     const branches = Array.from({ length: 7 }, (_, index) => researchBranch(index + 1));
     const port = new MemoryResearchState();
     port.commit = () => Promise.reject(new Error("stop"));
     const delays: number[] = [];
-    const run = runResearch(gatheringResearch(researchPlan(branches, "conservative")), {
-      port,
-      runner: { path: "main", run: () => Promise.reject(new Error("unused")) },
-      synthesis: {} as ReportSynthesisService,
-      labels: ENGLISH_RESEARCH_LABELS,
-      now: () => new Date("2026-01-01T01:00:00.000Z"),
-      setTimer: (delayMs) => {
-        delays.push(delayMs);
-        return () => undefined;
+    const start = gatheringResearch(researchPlan(branches, "conservative"));
+    const ran = { ...emptyBudgetState(), activeMs: 10 * limits.activeExecutionMs };
+    const run = runResearch(
+      { ...start, budget: ran },
+      {
+        port,
+        runner: { path: "main", run: () => Promise.reject(new Error("unused")) },
+        synthesis: {} as ReportSynthesisService,
+        labels: ENGLISH_RESEARCH_LABELS,
+        now: () => new Date("2026-01-01T01:00:00.000Z"),
+        setTimer: (delayMs) => {
+          delays.push(delayMs);
+          return () => undefined;
+        },
+        createId: (prefix) => `${prefix}-1`,
+        onState: () => undefined,
+        onStatus: () => undefined,
       },
-      createId: (prefix) => `${prefix}-1`,
-      onState: () => undefined,
-      onStatus: () => undefined,
-    });
+    );
 
     await expect(run).rejects.toThrow("stop");
-    expect(delays).toEqual([35 * 60_000]);
+    expect(delays).toEqual([]);
   });
 
   it("saves no run reference to a session the branch no longer maps to", async () => {

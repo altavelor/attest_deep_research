@@ -1,12 +1,16 @@
 export {
   ARTIFACT_LIMITS,
+  artifactMarker,
+  artifactMarkerId,
   CHART_TYPES,
   hasUniqueCategories,
   isAnswerArtifact,
   isAnswerImage,
   isDrawablePie,
+  removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,
+  splitArtifactMarkers,
 } from "./artifacts";
 export type {
   AnswerArtifact,

@@ -1,0 +1,110 @@
+import type { ThinkingResearchResult } from "@application/use-cases/research/ThinkingResearchRunner";
+import {
+  answerFromCleanContext,
+  needsCleanAnswer,
+} from "@application/use-cases/research/strategies/thinkingCleanAnswer";
+import { MAX_DELIVERY_ANSWER_CHARS } from "@application/research/subAgentResults";
+import type { ModelRoundRequest } from "@core/agent";
+import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
+import { markdownSource, retrieved } from "../support/factories";
+
+const STATS = {
+  diagnostics: [],
+  satisfiedTools: [],
+  repairedTools: [],
+  rounds: 2,
+  totalCalls: 1,
+  duplicateCalls: 0,
+  phases: [],
+  promptRounds: [],
+  stopReasons: [],
+  maxResultChars: 100_000,
+  totalResultChars: 0,
+  reasoningItemCount: 0,
+  reasoningSegments: [],
+  continuationRounds: 0,
+  deliveredResults: [],
+  usage: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 },
+};
+
+function failed(
+  reason: Extract<ThinkingResearchResult, { ok: false }>["reason"],
+): ThinkingResearchResult {
+  return { ...STATS, ok: false, reason };
+}
+
+describe("needsCleanAnswer", () => {
+  it("accepts only an unusable forced answer and failures a new context can recover", () => {
+    const empty: ThinkingResearchResult = { ...STATS, ok: true, answerText: "" };
+    const cases: [string, ThinkingResearchResult, boolean][] = [
+      ["unforced empty success of a turn-ending tool", empty, false],
+      ["forced empty success", { ...empty, finalRoundForced: true }, true],
+      ["forced answer", { ...empty, answerText: "A.", finalRoundForced: true }, false],
+      ["context limit", failed("context-limit-exceeded"), true],
+      ["context limit before any round", { ...failed("context-limit-exceeded"), rounds: 0 }, false],
+      ["loop", failed("loop-detected"), false],
+      ["result budget", failed("tool-result-budget-exceeded"), false],
+    ];
+
+    for (const [name, result, expected] of cases) {
+      expect(needsCleanAnswer(result, []), name).toBe(expected);
+    }
+  });
+});
+
+describe("answerFromCleanContext", () => {
+  async function cleanRequests(
+    deliveredResults: string[],
+    stopReason: "complete" | "length" = "complete",
+  ): Promise<ModelRoundRequest[]> {
+    const requests: ModelRoundRequest[] = [];
+    const pages = ["a", "b", "c", "d"].map((id) =>
+      retrieved(id, markdownSource(`${id}.md`), "p".repeat(MAX_PAGE_EVIDENCE_CHARS)),
+    );
+    await answerFromCleanContext({
+      result: { ...failed("provider-error"), deliveredResults },
+      requiredTools: [],
+      messages: [],
+      evidence: { snapshot: () => ({ evidence: pages, citations: [], provenance: [] }) },
+      explicitEvidence: [],
+      registryEvidence: [],
+      modelRound: {
+        listModels: async () => ["m"],
+        runRound: async (request) => {
+          requests.push(request);
+          return { items: [{ type: "text", text: "Answer." }], stopReason };
+        },
+      },
+      model: "m",
+      onDelta: () => undefined,
+      onRoundClassified: () => undefined,
+    });
+    return requests;
+  }
+
+  async function cleanRequest(deliveredResults: string[]): Promise<ModelRoundRequest> {
+    return (await cleanRequests(deliveredResults))[0]!;
+  }
+
+  function excerptLengths(request: ModelRoundRequest): number[] {
+    const runs = request.messages.at(-1)!.content.match(/p{2,}/g) ?? [];
+    return runs.map((run) => run.length);
+  }
+
+  it("bounds the child results and gives the excerpts what they leave of the result budget", async () => {
+    const newest = "n".repeat(40_000);
+    const repeated = "r".repeat(5_000);
+    const filling = "f".repeat(MAX_DELIVERY_ANSWER_CHARS - newest.length - repeated.length);
+
+    const request = await cleanRequest(["over", filling, repeated, repeated, newest]);
+
+    const contents = request.messages.map((message) => message.content);
+    expect(contents.slice(0, -1)).toEqual([filling, repeated, newest]);
+    expect(excerptLengths(request)).toEqual([7_500, 7_500, 7_500, 7_500]);
+    expect(excerptLengths(await cleanRequest([]))).toEqual([12_500, 12_500, 12_500, 12_500]);
+    const oversized = await cleanRequest(["o".repeat(MAX_DELIVERY_ANSWER_CHARS + 1)]);
+    expect(oversized.messages[0].content).toHaveLength(MAX_DELIVERY_ANSWER_CHARS);
+    const [, retry] = await cleanRequests(["over", filling, repeated, repeated, newest], "length");
+    expect(excerptLengths(retry!)).toEqual([2_500, 2_500, 2_500, 2_500]);
+  });
+});

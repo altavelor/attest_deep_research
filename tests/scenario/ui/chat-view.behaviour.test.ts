@@ -792,6 +792,8 @@ describe("saved chats from the chat view", () => {
     await repository.saveChat(savedChat);
     const saveChat = vi.spyOn(repository, "commitChatDocument");
     const { view, leaf } = await openView({ sessions: manager });
+    const newChat = () => view.contentEl.querySelector('[aria-label="New chat"]');
+    expect(newChat()).toBeNull();
 
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
@@ -806,6 +808,7 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__message")).toBeNull();
     });
     expect(view.contentEl.querySelector(".attest-chat__empty-state")).not.toBeNull();
+    expect(newChat()).toBeNull();
     await leaf.detach();
   });
 });
@@ -1558,7 +1561,13 @@ describe("research depth in the replacement window", () => {
     const active: ResearchState = {
       ...paused,
       plan: { ...paused.plan!, preset: "conservative", limits: presetLimits("conservative") },
-      budget: { ...paused.budget!, activeMs: presetLimits("conservative").activeExecutionMs + 1 },
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("conservative").searchesTotal + 1,
+        },
+      },
     };
     ui.replaceState(active);
     ui.view.redisplay();
@@ -1600,7 +1609,13 @@ describe("research depth in the replacement window", () => {
     const paused = pausedResearch(true);
     ui.replaceState({
       ...paused,
-      budget: { ...paused.budget!, closed: { reason: "time", dimension: null } },
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("thorough").searchesTotal + 1,
+        },
+      },
     });
     ui.view.redisplay();
     ui.button(ui.view.contentEl, "Replan").click();
@@ -1617,7 +1632,9 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     .fn()
     .mockResolvedValueOnce([summary])
     .mockReturnValueOnce(refresh.promise);
+  const { manager: sessions } = createTestSessionManager();
   const { view, leaf } = await openView({
+    sessions,
     listSavedChats,
     getChatModelProfiles: () => [{ id: "model", name: "Model", supportsAgentMode: true }],
   });
@@ -1634,9 +1651,11 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     const depth = root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-depth")!;
     depth.click();
     const economy = pick("Economy");
+    sessions.update(old.sessionId, { messages: savedChat.messages });
+    (view as unknown as { renderToolbarActions(): void }).renderToolbarActions();
     root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
     await eventually(() => expect(listSavedChats).toHaveBeenCalledTimes(2));
-    expect(depth.isConnected).toBe(true);
+    expect(depth.isConnected).toBe(false);
     expect(view.displayedSession?.sessionId).not.toBe(old.sessionId);
     economy.click();
     expect(view.displayedSession?.chatSettings.researchDepth).toBeUndefined();

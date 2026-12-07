@@ -139,6 +139,37 @@ describe("FileChatStore", () => {
     expect(await store.loadChat(first.id)).toEqual(second);
   });
 
+  it("lists unchanged chat files from the remembered summaries and reads the changed ones again", async () => {
+    const first = new FileChatStore({ fileSystem, folder, createId: () => "cached-chat" });
+    await first.saveChat({
+      messages: [{ role: "user", content: "Cached", createdAt: "2026-06-10T10:00:00Z" }],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: CHAT_SETTINGS,
+    });
+    const reads = vi.spyOn(fileSystem, "readText");
+    const second = new FileChatStore({ fileSystem, folder });
+    await second.listChats();
+    const afterFirstListing = reads.mock.calls.length;
+
+    await second.listChats();
+    expect(reads.mock.calls.length).toBe(afterFirstListing);
+
+    await first.setChatFavorite("cached-chat", true);
+    expect((await second.listChats())[0]).toMatchObject({ isFavorite: true });
+    expect(reads.mock.calls.length).toBeGreaterThan(afterFirstListing);
+
+    const path = `${folder}/cached-chat.json`;
+    const text = await fileSystem.readText(path);
+    await fileSystem.writeText(path, text.replace('"isFavorite":true', '"isFavorite":false'));
+    expect((await second.listChats())[0]).toMatchObject({ isFavorite: false });
+
+    vi.spyOn(fileSystem, "stat").mockResolvedValue({ kind: "file", size: 1, modifiedTime: 1 });
+    await second.listChats();
+    await first.setChatFavorite("cached-chat", true);
+    expect((await second.listChats())[0]).toMatchObject({ isFavorite: true });
+  });
+
   it("persists favorite state without changing the saved chat history", async () => {
     const store = new FileChatStore({ fileSystem, folder, createId: () => "favorite-chat" });
     await store.saveChat({
