@@ -29,6 +29,8 @@ export function normalizeSettingsState(settings: AttestSettings): void {
   settings.researchExportFolder = researchExportFolder(settings.researchExportFolder);
   settings.expandSearchQuery =
     typeof settings.expandSearchQuery === "boolean" ? settings.expandSearchQuery : true;
+  settings.scriptCalculations =
+    typeof settings.scriptCalculations === "boolean" ? settings.scriptCalculations : true;
   migrateLegacyWebSettings(settings);
   migrateWebSourceActivation(settings);
   normalizeWebSources(settings);
