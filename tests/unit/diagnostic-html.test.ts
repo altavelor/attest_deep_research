@@ -1,4 +1,6 @@
+import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
 import { formatDiagnosticReportHtml } from "@apps/obsidian/ui/diagnostics/view/render";
+import { answeredAt, askedAt, chatReportOf, finishedRun } from "../support/chatReport";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { deepResearchTurnDiagnostics, emptyBudgetState } from "@core/research/deepResearch";
 import {
@@ -142,6 +144,25 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).toContain('class="dr-root dr-auto"');
     expect(html).not.toMatch(/<link\s+rel=["']stylesheet/);
     expect(html).not.toMatch(/@import\s+url\(/);
+  });
+
+  it("holds every flow of a chat under a closed turn together with the chat styles", () => {
+    const html = renderChatHtmlDocument(
+      chatReportOf([
+        askedAt(0),
+        answeredAt(1, finishedRun({ status: "failed" })),
+        askedAt(2),
+        answeredAt(3, finishedRun()),
+      ]),
+    );
+
+    const turns = html.match(/<details class="dr-turn[^>]*>/g) ?? [];
+    expect(turns).toHaveLength(2);
+    expect(turns.filter((tag) => tag.includes("open"))).toEqual([]);
+    expect(html.match(/Settings of this run/g)).toHaveLength(2);
+    expect(html).toContain(".dr-root .dr-turn-bad");
+    expect(html).toContain("<title>Diagnostic report · Chat “Chat”</title>");
+    expect(html).not.toContain(' id="dr-');
   });
 
   it("renders the deep research block with its budget closure, stage tokens and escaped titles", () => {
