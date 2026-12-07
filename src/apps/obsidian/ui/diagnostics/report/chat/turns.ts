@@ -57,7 +57,7 @@ function toChatTurn({ question, flows }: OpenTurn, number: number, live: boolean
     item: {
       kind: "turn",
       number,
-      at: question.createdAt,
+      at: redactSensitiveText(question.createdAt),
       question: redactSensitiveText(question.content).slice(0, MAX_QUESTION_CHARS),
       status: statusOf(last, live),
       durationMs: sum(flows.map((flow) => countOf(flow.stats.durationMs))),

@@ -33,7 +33,7 @@ export function mergeStream(
   const emitUntil = (at: string | null) => {
     for (; next < events.length && (at === null || events[next].at <= at); next++) {
       const event = events[next];
-      if (event.kind === "baseline") recordedFrom ??= event.at;
+      if (event.kind === "baseline") recordedFrom ??= redactSensitiveText(event.at);
       const owner = event.kind === "settings.changed" ? turnOfRun.get(event.during ?? "") : null;
       if (owner) owner.during.push(settingChange(event as JournalSettingsEntry));
       else appendEvent(stream, event);
@@ -82,17 +82,18 @@ function turnsByRunId(turns: readonly TurnItem[]): Map<string, TurnItem> {
 }
 
 function appendEvent(stream: StreamItem[], event: StreamEvent): void {
+  const at = redactSensitiveText(event.at);
   if (event.kind === "compaction") {
-    stream.push(event);
+    stream.push({ ...event, at });
   } else if (event.kind === "history.compacted") {
-    const { at, compactedCount, automatic } = event;
+    const { compactedCount, automatic } = event;
     stream.push({ kind: "compaction", at, compactedCount, automatic, fromMarker: false });
   } else if (event.kind === "baseline") {
-    stream.push({ kind: "baseline", at: event.at, values: redactedValues(event.values) });
+    stream.push({ kind: "baseline", at, values: redactedValues(event.values) });
   } else {
     const previous = stream.at(-1);
     if (previous?.kind === "settings") previous.changes.push(settingChange(event));
-    else stream.push({ kind: "settings", at: event.at, changes: [settingChange(event)] });
+    else stream.push({ kind: "settings", at, changes: [settingChange(event)] });
   }
 }
 
@@ -101,7 +102,7 @@ function settingChange({ field, from, to, during }: JournalSettingsEntry): Setti
     field,
     from: redactedValue(from),
     to: redactedValue(to),
-    ...(during !== undefined ? { during } : {}),
+    ...(during !== undefined ? { during: redactSensitiveText(during) } : {}),
   };
 }
 

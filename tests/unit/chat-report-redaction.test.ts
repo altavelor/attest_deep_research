@@ -1,20 +1,23 @@
 import { buildChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/build";
 import { askedAt, changedAt } from "../support/chatReport";
-import { isoAt } from "../support/diagnosticReport";
 
 describe("chat report redaction", () => {
-  it("redacts a secret in the title, a question and the setting values", () => {
+  it("redacts a secret in the title, a question, the setting values, a run id and a time", () => {
     const report = buildChatDiagnosticReport({
       title: "Chat token=title-secret",
-      messages: [askedAt(0, "Why does api_key=question-secret fail?")],
+      messages: [
+        askedAt(0, "Why does api_key=question-secret fail?"),
+        { ...askedAt(5), createdAt: "token=turn-at-secret" },
+      ],
       journal: {
         entries: [
           {
             kind: "baseline",
-            at: isoAt(0),
+            at: "token=baseline-at-secret",
             values: { chatModelProfileId: "password=base-secret" },
           },
           changedAt(1, "indexProfileId", "Bearer from-secret", "secret=to-secret"),
+          changedAt(2, "thinkingLevel", "fast", "deep", "token=during-secret"),
         ],
         omitted: 3,
       },
@@ -28,10 +31,15 @@ describe("chat report redaction", () => {
       "base-secret",
       "from-secret",
       "to-secret",
+      "during-secret",
+      "turn-at-secret",
+      "baseline-at-secret",
     ]) {
       expect(raw).not.toContain(secret);
     }
-    expect(report.stream[1]).toMatchObject({ question: "Why does api_key=[redacted] fail?" });
+    expect(report.stream[0]).toMatchObject({ question: "Why does api_key=[redacted] fail?" });
+    expect(report.stream[1]).toMatchObject({ changes: [{}, { during: "token=[redacted]" }] });
+    expect(report.coverage.recordedFrom).toBe("token=[redacted]");
     expect(report.coverage.journalOmitted).toBe(3);
   });
 });
