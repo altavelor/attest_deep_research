@@ -233,6 +233,26 @@ describe("chat diagnostic report window", () => {
       controller.close();
     }
 
+    const drawing = new DiagnosticReportModalController(
+      new App() as never,
+      createTranslator("en").t,
+    );
+    drawing.openChat({
+      title: () => "Chat",
+      messages: () => messages,
+      journal: () => undefined,
+      running: () => false,
+    });
+    const panel = document.querySelector<HTMLElement>(".attest-chat__diagnostic-readable")!;
+    panel.createDiv = () => {
+      panel.createEl("p", { text: "half drawn" });
+      throw new Error(`draw failure with ${SECRET}`);
+    };
+    document.querySelector<HTMLButtonElement>('button[title="Refresh report"]')!.click();
+
+    expect(panel.textContent).toBe(CHAT_REPORT_FAILURE);
+    drawing.close();
+
     const report = chatReportOf([
       askedAt(0),
       answeredAt(1, finishedRun()),
