@@ -6,6 +6,7 @@ import type {
   ConversationRegistryPromptView,
 } from "@core/chat/sourceRegistry";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
+import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import type { ResearchActivity, ResearchTurnInput } from "@core/research/deepResearch";
 import type { ChatSessionStatus, InterruptionReason } from "@core/chat/chatSession";
 import type { ResearchService } from "@application/use-cases/research";
@@ -36,6 +37,7 @@ export interface ChatSessionState {
   subAgentNotices: readonly SubAgentNoticeEntry[];
   timelineSequence: number;
   recoveredFromPrevious: boolean;
+  diagnosticJournal: ChatDiagnosticJournal;
   deepResearch?: SavedChatDeepResearch;
 }
 
