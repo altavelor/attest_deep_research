@@ -421,6 +421,7 @@ export class ChatSessionManager {
       resolveRunInput(request, state.chatSettings.researchMode).mode,
       answerMessageId(runId),
     );
+    const journalBeforeRun = state.diagnosticJournal;
     if (this.options.persistDiagnostics()) {
       const question = request.appendQuestion ? withQuestion.at(-1) : undefined;
       const at = question ? new Date(question.createdAt) : this.options.environment.now();
@@ -435,6 +436,7 @@ export class ChatSessionManager {
       });
       if (state.chatId === null) throw new Error("The chat was not saved before its run started.");
     } catch (error) {
+      state.diagnosticJournal = journalBeforeRun;
       this.starting.delete(sessionId);
       this.releaseSlot(sessionId, runId);
       this.options.environment.logError?.(error);
