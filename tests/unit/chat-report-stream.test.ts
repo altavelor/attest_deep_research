@@ -78,7 +78,11 @@ describe("chat report stream", () => {
     const messages: ChatDisplayMessage[] = [
       { ...askedAt(1), compacted: true },
       { ...answeredAt(2), compacted: true },
-      answeredAt(5, undefined, { kind: "compact-summary", content: "Summary" }),
+      answeredAt(5, undefined, {
+        kind: "compact-summary",
+        content: "Summary",
+        compacted: true,
+      }),
       ...turnsEveryTen(1),
     ];
     const fromMarker = chatReportOf(messages);

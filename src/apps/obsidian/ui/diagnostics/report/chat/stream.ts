@@ -54,7 +54,9 @@ function eventsOf(
   if (entries.some((entry) => entry.kind === "history.compacted")) return [...entries];
   const marker = messages.find((message) => message.kind === "compact-summary");
   if (!marker) return [...entries];
-  const compactedCount = messages.filter((message) => message.compacted === true).length;
+  const compactedCount = messages.filter(
+    (message) => message.compacted === true && message.kind !== "compact-summary",
+  ).length;
   return [
     ...entries,
     {
