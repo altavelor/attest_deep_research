@@ -1,4 +1,5 @@
 import {
+  ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
@@ -33,6 +34,8 @@ import {
   SUMMARIZE_INDEX_SOURCE_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_SECTION_TOOL,
+  FIND_IN_PAGES_TOOL,
+  READ_PAGE_RANGE_TOOL,
   WEB_FETCH_TOOL,
   WEB_FETCH_URL_TOOL,
   WEB_PAGE_METADATA_TOOL,
@@ -164,6 +167,19 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
         ? `Reading the part of the page about ${quoted(query)}`
         : "Reading the relevant part of the page";
     },
+  },
+  [FIND_IN_PAGES_TOOL]: {
+    title: "Search pages",
+    intent: ({ args }) => {
+      const query = str(args, "query");
+      return query
+        ? `Searching the fetched pages for ${quoted(query)}`
+        : "Searching the fetched pages";
+    },
+  },
+  [READ_PAGE_RANGE_TOOL]: {
+    title: "Read page range",
+    intent: () => "Reading a part of a fetched page",
   },
   [WEB_PAGE_METADATA_TOOL]: {
     title: "Page details",
@@ -375,6 +391,15 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       const kind = str(args, "chartType");
       const shape = kind ? `${kind} chart` : "chart";
       return title ? `Drawing the ${shape} ${quoted(title)}` : `Drawing a ${shape}`;
+    },
+  },
+  [ASK_CLARIFICATION_TOOL]: {
+    title: "Ask clarifying questions",
+    intent: ({ args }) => {
+      const questions = count(args, "questions");
+      return questions > 0
+        ? `Asking ${questions} clarifying ${questions === 1 ? "question" : "questions"}`
+        : "Asking clarifying questions";
     },
   },
 };

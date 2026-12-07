@@ -18,7 +18,14 @@ import {
   launchChild,
   managerHarness,
   managerParts,
+  nextParentRun,
+  readySubAgentRecord,
 } from "../support/subAgentSessions";
+import {
+  MAX_ANSWER_CHARS,
+  buildInspectionDetail,
+  hasStoppableWork,
+} from "@application/use-cases/sub-agent/inspectionView";
 
 type Harness = ReturnType<typeof managerHarness>;
 
@@ -203,6 +210,36 @@ describe("sub-agent inspection snapshot", () => {
       (intent) => intent.type === "notice" && intent.entry.kind === "stopped",
     );
     expect(stopped?.entry).toMatchObject({ durationMs: 250 });
+  });
+
+  it("tells the host once about every session archived by a user stop or by stopping an import, and survives a failing host", async () => {
+    const archived: string[] = [];
+    const harness = managerHarness({
+      onSessionArchived: (sessionId) => {
+        archived.push(sessionId);
+        throw new Error("host failed");
+      },
+    });
+    const delegator = harness.delegator();
+    const first = await launchChild(delegator, "alpha");
+    const second = await launchChild(delegator, "beta");
+    harness.execution.finish(1);
+    harness.imports.mode = "hold";
+    harness.execution.finish(0);
+    await settle();
+    const running = await card(harness, second.session.subAgentSessionId);
+    const inspection = harness.manager.inspection();
+
+    expect(await inspection.stopFromUser(second.session.subAgentSessionId, "stale-run")).toBe(
+      "stale",
+    );
+    expect(archived).toEqual([]);
+    expect(
+      await inspection.stopFromUser(second.session.subAgentSessionId, running.controlRunId),
+    ).toBe("stopped");
+    await delegator.stop(first.session.subAgentSessionId);
+
+    expect(archived).toEqual([second.session.subAgentSessionId, first.session.subAgentSessionId]);
   });
 
   it("sums usage per request, replaces live by final and keeps unknown totals partial", async () => {
@@ -424,6 +461,28 @@ describe("sub-agent user stop", () => {
     );
   });
 
+  it("traces the sessions of one parent run with their observed tool calls", async () => {
+    const harness = managerHarness();
+    const { session } = await launchChild(harness.delegator(), "alpha");
+    const { delegator } = nextParentRun(harness);
+    const later = await launchChild(delegator, "beta");
+    observe(harness, 0, { type: "tool-start", item: toolItem(harness, 0, "c1") });
+
+    const first = await harness.manager.inspection().traces("parent-1");
+    const second = await harness.manager.inspection().traces("parent-2");
+
+    expect(first.map((trace) => trace.sessionId)).toEqual([session.subAgentSessionId]);
+    expect(first[0].runs[0].steps).toMatchObject([{ kind: "tool", label: "Search c1" }]);
+    expect(second.map((trace) => trace.sessionId)).toEqual([later.session.subAgentSessionId]);
+    expect(await harness.manager.inspection().traces("parent-3")).toEqual([]);
+    const reloaded = managerHarness({
+      load: async () => managerParts(harness.manager).store.state!,
+    });
+    expect(
+      (await reloaded.manager.inspection().traces("parent-1")).map((trace) => trace.sessionId),
+    ).toEqual([session.subAgentSessionId]);
+  });
+
   it("archives running and importing sessions, leaves idle ones and keeps the fence when the archive save fails", async () => {
     const harness = managerHarness();
     const delegator = harness.delegator();
@@ -472,6 +531,15 @@ describe("sub-agent user stop", () => {
       ),
     ).rejects.toBeDefined();
   });
+  it("offers no stop for a failed session that still holds its pending import", () => {
+    const session = { ...readySubAgentRecord().session, pendingImportRunId: "run-1" };
+    const live = () => false;
+    expect([
+      hasStoppableWork({ ...session, status: "importing" }, live),
+      hasStoppableWork({ ...session, status: "failed" }, live),
+    ]).toEqual([true, false]);
+  });
+
   it("keeps a session importing, stoppable and closable until its import-committed write is durable", async () => {
     const harness = managerHarness();
     const delegator = harness.delegator();
@@ -678,5 +746,46 @@ describe("sub-agent inspection hardening", () => {
     expect([Object.getPrototypeOf(copy), copy.polluted]).toEqual([Object.prototype, undefined]);
     expect(redactSubAgentJson(cyclic, (text) => text).self).toBeNull();
     expect((await card(harness, failing.session.subAgentSessionId)).status).toBe("failed");
+  });
+});
+
+describe("final answers of a session", () => {
+  it("lists the latest committed answer of each run, redacted and cut, and skips discarded ones", () => {
+    const record = readySubAgentRecord("session-1");
+    const entry = (runId: string, state: string, answerText: string) => ({
+      state,
+      sessionId: "session-1",
+      runId,
+      answerText,
+    });
+    const detail = buildInspectionDetail(
+      {
+        state: {
+          chatId: "chat-1",
+          records: [record],
+          imports: [
+            entry("run-1", "committed", "first"),
+            entry("run-1", "committed", "second token=SECRET"),
+            entry("run-2", "tombstoned", "discarded"),
+            entry("run-3", "prepared", "not committed"),
+            { ...entry("run-4", "committed", "other"), sessionId: "session-2" },
+            entry("run-5", "committed", "x".repeat(MAX_ANSWER_CHARS + 1)),
+          ],
+          observation: [],
+        } as never,
+        revision: 1,
+        debug: false,
+        redact: (text) => text.replace("SECRET", "[redacted]"),
+        elapsed: () => 0,
+        liveRevision: () => 0,
+        parentLive: () => true,
+      },
+      "session-1",
+    );
+
+    expect(detail!.answers).toEqual([
+      { runId: "run-1", text: "second token=[redacted]", truncated: false },
+      { runId: "run-5", text: "x".repeat(MAX_ANSWER_CHARS), truncated: true },
+    ]);
   });
 });

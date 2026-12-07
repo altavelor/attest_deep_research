@@ -1,4 +1,5 @@
-import type { ToolEvent } from "@core/agent";
+import type { UnreadWebEvidence, WebSourceTally } from "@core/research";
+import type { ModelRoundResult, ToolEvent } from "@core/agent";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { ThinkingFallbackReason } from "@application/use-cases/research/ThinkingResearchRunner";
 
@@ -48,6 +49,8 @@ export interface SubAgentTelemetry {
   hitRoundLimit: boolean;
   failureReason?: SubAgentFailureReason;
   toolCalls: number;
+  toolCounts?: Readonly<Record<string, number>>;
+  webSources?: readonly WebSourceTally[];
   duplicateToolCalls: number;
   searchCalls: number;
   maxSearches: number;
@@ -61,6 +64,7 @@ export interface SubAgentRunResult {
   answerText: string;
 
   snapshot: ResearchEvidenceSnapshot;
+  unreadWebEvidence?: UnreadWebEvidence;
 
   telemetry?: SubAgentTelemetry;
 }
@@ -106,7 +110,12 @@ export type SubAgentLogEvent =
       durationMs: number;
     }
   | { type: "synthesis-start"; sourceCount: number; excerptChars: number }
-  | { type: "synthesis-complete"; outputChars: number; error?: string }
+  | {
+      type: "synthesis-complete";
+      outputChars: number;
+      stopReason?: ModelRoundResult["stopReason"] | "failed";
+      error?: string;
+    }
   | {
       type: "session-complete";
       sourceCount: number;

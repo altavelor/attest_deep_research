@@ -1,6 +1,7 @@
 import type {
   SubAgentInspectionDetail,
   SubAgentInspectionSnapshot,
+  SubAgentRunAnswer,
   SubAgentSessionCard,
 } from "@application/contracts/subAgentInspection";
 import {
@@ -48,13 +49,23 @@ export function controlRunIdOf(record: SubAgentSessionRecord): string | null {
   );
 }
 
-/** True when the session has an active run or pending import whose owning parent run is live. */
+const WORKING_STATUSES: ReadonlySet<SubAgentSessionSummary["status"]> = new Set([
+  "queued",
+  "running",
+  "importing",
+  "stopping",
+]);
+
+/**
+ * True when a working session has an active run or pending import whose owning parent run is
+ * live. A failed session keeps its pending import for a late commit, but has nothing to stop.
+ */
 export function hasStoppableWork(
   session: SubAgentSessionSummary,
   isRevoked: (parentRunId: string) => boolean,
 ): boolean {
   return (
-    session.status !== "archived" &&
+    WORKING_STATUSES.has(session.status) &&
     (session.activeSubAgentRunId !== null || session.pendingImportRunId !== null) &&
     !isRevoked(session.parentRunId)
   );
@@ -100,6 +111,27 @@ export function buildInspectionDetail(
     selectedRunId: controlRunIdOf(record),
     initialPrompts: record.runs.map((run) => initialPrompt(run, observation)),
     lifetime,
+    answers: runAnswers(inputs, sessionId),
+  });
+}
+
+export const MAX_ANSWER_CHARS = 30_000;
+
+/** Returns the committed final answer of each run of a session, redacted and cut to a bounded size. */
+function runAnswers(inputs: SubAgentInspectionInputs, sessionId: string): SubAgentRunAnswer[] {
+  const latest = new Map<string, string>();
+  for (const entry of inputs.state?.imports ?? []) {
+    if (entry.sessionId === sessionId && entry.state === "committed") {
+      latest.set(entry.runId, entry.answerText);
+    }
+  }
+  return [...latest].map(([runId, text]) => {
+    const redacted = inputs.redact(text);
+    return {
+      runId,
+      text: redacted.slice(0, MAX_ANSWER_CHARS),
+      truncated: redacted.length > MAX_ANSWER_CHARS,
+    };
   });
 }
 
@@ -113,7 +145,7 @@ function publicRun(run: SubAgentRunSummary, redact: (text: string) => string): S
   };
 }
 
-function ownRecords(state: SubAgentStateSnapshot | null): readonly SubAgentSessionRecord[] {
+export function ownRecords(state: SubAgentStateSnapshot | null): readonly SubAgentSessionRecord[] {
   if (!state) return [];
   return state.records.filter((record) => record.session.chatSessionId === state.chatId);
 }

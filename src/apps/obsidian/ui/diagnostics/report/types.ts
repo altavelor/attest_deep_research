@@ -2,15 +2,18 @@ import { ApiFormat } from "@core/agent";
 import { ChatToolChoice } from "@core/agent";
 import {
   ContextDiagnostics,
+  DeepResearchDiagnostics,
   RoundPromptDeltaDiagnostic,
+  RunUsageDiagnostics,
   SubAgentGroupSummary,
   SubAgentRunSummary,
+  SubAgentSessionTrace,
   ToolCallDiagnostic,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
 
 export interface DiagnosticReportV3 {
-  schemaVersion: 4;
+  schemaVersion: 5;
   question: string;
   findings: FindingsSection;
   model: ModelSection;
@@ -19,6 +22,9 @@ export interface DiagnosticReportV3 {
   reasoning: ReasoningSection;
   answer: AnswerSection;
   stats: StatsSection;
+  deepResearch: DeepResearchDiagnostics | null;
+  usage: RunUsageDiagnostics | null;
+  subAgents: SubAgentSessionTrace[];
 }
 
 export interface FindingsSection {
@@ -101,6 +107,16 @@ export interface PreflightSection {
   warnings: string[];
 }
 
+export interface RankedChunkRow {
+  id: string;
+  path: string;
+  rank: number;
+  score?: number;
+  status: string;
+  reason?: string;
+  dropReason?: string;
+}
+
 export interface RequestSection {
   searchMode: string;
   thinkingPolicy: {
@@ -111,15 +127,7 @@ export interface RequestSection {
   retrieval: {
     queryVariants: string[];
     filteredSourcePaths: string[];
-    rankedChunks: Array<{
-      id: string;
-      path: string;
-      rank: number;
-      score: number;
-      status: "included" | "dropped" | "filtered";
-      reason?: string;
-      dropReason?: string;
-    }>;
+    rankedChunks: RankedChunkRow[];
     includedChunkIds: string[];
     droppedChunkIds: string[];
     scoreStats: { min: number; max: number; avg: number } | null;
@@ -151,6 +159,7 @@ export interface ThinkingLoopSection {
   satisfiedTools: string[];
   repairedTools: string[];
   fallbackReason?: string;
+  finalAnswerSource?: "clean-synthesis";
   stopReasons: string[];
   budgets: {
     maxRounds: number;

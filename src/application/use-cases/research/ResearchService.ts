@@ -1,3 +1,6 @@
+import type { ChatPageCaches } from "@application/ports/pageCache";
+import { TokenUsageMeter } from "./TokenUsageMeter";
+import { withRunDiagnostics } from "./runDiagnostics";
 import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCompaction";
 import { SearchProvider } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
@@ -41,6 +44,9 @@ import { ResearchExecutionContext, ResearchStrategyDeps } from "./strategies/Res
 import { ThinkingResearchStrategy } from "./strategies/ThinkingResearchStrategy";
 import type { AnswerTranslate } from "./pseudoToolCallCleanup";
 import { InstantResearchStrategy } from "./strategies/InstantResearchStrategy";
+import { DeepResearchStrategy } from "./deep-research";
+import type { ResearchLabelsPort } from "@application/ports/researchLabels";
+import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import { SubAgentRunner, type SubAgentRunnerDeps } from "./sub-agent/SubAgentRunner";
 import { SubAgentLogger } from "@application/research/subAgentPort";
 import type { SubAgentExecutionPort } from "@application/ports/subAgent";
@@ -92,6 +98,8 @@ export interface ResearchServiceOptions {
   reasoningDiagnostics?: AnswerSynthesisServiceOptions["reasoningDiagnostics"];
 
   subAgentLogger?: SubAgentLogger;
+  researchTimer?: (delayMs: number, callback: () => void) => () => void;
+  researchLabels?: ResearchLabelsPort;
 }
 
 const DEFAULT_EVIDENCE_LIMIT = 8;
@@ -116,6 +124,7 @@ export class ResearchService implements ConversationEngine {
 
   private readonly thinking: ThinkingResearchStrategy;
   private readonly instant: InstantResearchStrategy;
+  private readonly deep: DeepResearchStrategy;
   private readonly subAgentRunnerDeps: SubAgentRunnerDeps;
   private readonly subAgentSources: Pick<
     ResearchServiceOptions,
@@ -123,7 +132,17 @@ export class ResearchService implements ConversationEngine {
   >;
   private readonly now: () => Date;
 
-  constructor(options: ResearchServiceOptions) {
+  private readonly usage: TokenUsageMeter;
+
+  constructor(unmetered: ResearchServiceOptions) {
+    this.usage = new TokenUsageMeter(unmetered.now);
+    const options: ResearchServiceOptions = {
+      ...unmetered,
+      chatModel: this.usage.chatModel(unmetered.chatModel),
+      ...(unmetered.modelRound
+        ? { modelRound: this.usage.roundProvider(unmetered.modelRound) }
+        : {}),
+    };
     const evidenceLimit = options.evidenceLimit ?? DEFAULT_EVIDENCE_LIMIT;
     const now = options.now ?? (() => new Date());
     const chatOptions = {
@@ -227,21 +246,56 @@ export class ResearchService implements ConversationEngine {
     };
     this.thinking = new ThinkingResearchStrategy(deps);
     this.instant = new InstantResearchStrategy(deps);
+    this.deep = new DeepResearchStrategy({
+      chatModel: options.chatModel,
+      chatModelName: options.chatModelName,
+      ...(options.apiFormat ? { apiFormat: options.apiFormat } : {}),
+      chatOptions,
+      toolCapabilities,
+      hasIndex: options.retriever !== undefined,
+      hasWeb: options.searchProvider !== undefined,
+      ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
+      now,
+      createBranchEngine: () => new SubAgentRunner(this.subAgentRunnerDeps),
+      branchSources: this.subAgentSources,
+      ...(options.researchTimer ? { setTimer: options.researchTimer } : {}),
+      researchLabels: options.researchLabels ?? { labelsFor: () => ENGLISH_RESEARCH_LABELS },
+      onStage: (stage) => this.usage.enter(stage),
+    });
   }
 
+  /**
+   * Answers one request in its research mode and reports the tokens its model calls used, child
+   * runs included, just before the final answer, whose diagnostics get the run total and, for
+   * deep research, the usage per stage.
+   */
   async *answer(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
+    this.usage.reset();
+    for await (const event of this.route(request)) {
+      if (event.type !== "complete") {
+        yield event;
+        continue;
+      }
+      const usage = this.usage.total();
+      if (usage) yield { type: "usage", ...usage };
+      yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
+    }
+  }
+
+  private async *route(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     const question = request.question.trim();
     const searchMode = resolveSearchMode(request);
-    const mode = request.forceSubAgent === true ? "thinking" : (request.mode ?? "instant");
+    const mode = request.research
+      ? "deep-research"
+      : request.forceSubAgent === true
+        ? "thinking"
+        : (request.mode ?? "instant");
     const modeParameters = researchModeRetrievalParameters(mode);
     const policy = resolveResearchExecutionPolicy({
       mode,
       capabilities: this.toolCapabilities,
       apiFormat: this.apiFormat,
     });
-    if (policy.strategy === "deep-research") {
-      throw new Error("Deep Research is not available yet.");
-    }
     const indexDescription =
       searchMode === "indexOnly" || searchMode === "indexAndWeb"
         ? this.indexDescription
@@ -259,8 +313,18 @@ export class ResearchService implements ConversationEngine {
       indexDescription,
     };
 
+    if (policy.strategy === "deep-research") {
+      request.subAgentParent?.bindExecution(
+        this.subAgentExecution(ctx.retrieval.web, request.pageCaches),
+      );
+      yield* this.deep.execute(ctx);
+      return;
+    }
+
     if (policy.strategy === "thinking") {
-      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web));
+      request.subAgentParent?.bindExecution(
+        this.subAgentExecution(ctx.retrieval.web, request.pageCaches),
+      );
     }
 
     let executionStrategy: ResearchExecutionStrategy = policy.strategy;
@@ -320,7 +384,10 @@ export class ResearchService implements ConversationEngine {
    * runner with the same model configuration is created only when a child run starts,
    * with tools limited by that run's source policy.
    */
-  private subAgentExecution(web: ResearchModeWebParameters): SubAgentExecutionPort {
+  private subAgentExecution(
+    web: ResearchModeWebParameters,
+    pageCaches: ChatPageCaches | undefined,
+  ): SubAgentExecutionPort {
     const label = this.chatModelName;
     return new SubAgentExecutionAdapter({
       selectModel: () => ({
@@ -333,8 +400,10 @@ export class ResearchService implements ConversationEngine {
         modelRound: this.subAgentRunnerDeps.modelRound,
       }),
       createRunner: (modelRound) => new SubAgentRunner({ ...this.subAgentRunnerDeps, modelRound }),
-      toolContext: (request) =>
-        subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
+      toolContext: (request) => ({
+        ...subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
+        ...(pageCaches ? { pageCache: pageCaches.openSession(request.sessionId) } : {}),
+      }),
       now: this.now,
     });
   }

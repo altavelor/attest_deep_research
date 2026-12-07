@@ -1,3 +1,4 @@
+import type { ChatPageCaches } from "@application/ports";
 import { ResearchService } from "@application/use-cases/research";
 import { MarkdownExtractor } from "@adapters/extractors";
 import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
@@ -24,6 +25,7 @@ import { collectAsync, settle } from "../support/async";
 import { FakeChatModel, FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 import type { SearchProvider, SearchProviderResult } from "@application/ports/web";
 import { ChatModelProvider } from "@core/agent";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { MemoryContextFiles } from "../support/noteFakes";
 function usageEvent(inputTokens: number, cachedInputTokens: number) {
   return {
@@ -206,8 +208,10 @@ describe("extractFollowUpQuestions", () => {
 });
 
 describe("ResearchService", () => {
-  it("records Instant diagnostics without a thinking section", async () => {
-    const chatModel = new FakeChatModel([{ content: "Answer.", isComplete: true }]);
+  it("records Instant diagnostics without a thinking section and reports each answer's tokens", async () => {
+    const chatModel = new FakeChatModel([
+      { content: "Answer.", isComplete: true, events: [usageEvent(12, 0)] },
+    ]);
     const service = new ResearchService({
       toolsetFactory: createResearchToolRegistry,
       runToolLoop,
@@ -230,15 +234,70 @@ describe("ResearchService", () => {
 
     const completion = events.at(-1);
     if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+    const again = await collectAsync(service.answer({ question: "Again", mode: "instant" }));
+    expect([events.at(-2), again.at(-2)]).toEqual([
+      { type: "usage", inputTokens: 12, outputTokens: 1 },
+      { type: "usage", inputTokens: 12, outputTokens: 1 },
+    ]);
     expect(completion.answer.contextDiagnostics?.executionStrategy).toBe("instant");
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 12,
+      outputTokens: 1,
+      requests: 1,
+      limitedRequests: 0,
+    });
     expect(completion.answer.contextDiagnostics?.thinking).toBeUndefined();
     expect(completion.answer.contextDiagnostics?.answer).toMatchObject({
       citations: { verificationRan: true, occurrences: 0 },
     });
     expect(completion.answer.contextDiagnostics?.capabilityProvenance).toEqual({ calls: "probe" });
-    expect(chatModel.requests).toHaveLength(1);
     expect(chatModel.requests[0].tools).toBeUndefined();
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
+  });
+
+  it("attaches the sub-agent traces on completion, also an empty list, and keeps the answer when the read fails or is missing", async () => {
+    const trace: SubAgentSessionTrace = {
+      sessionId: "s1",
+      description: "Task",
+      status: "ready",
+      runs: [],
+      omittedRuns: 0,
+    };
+    const answerWith = async (traceSessions?: () => Promise<readonly SubAgentSessionTrace[]>) => {
+      const service = new ResearchService({
+        toolsetFactory: createResearchToolRegistry,
+        runToolLoop,
+        modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+        retriever: new FakeRetriever(emptyRetrieval()),
+        chatModel: new FakeChatModel([{ content: "Done.", isComplete: true }]),
+        chatModelName: "qwen",
+        now: fixedNow,
+      });
+      const events = await collectAsync(
+        service.answer({
+          question: "Delegate",
+          mode: "instant",
+          searchMode: "none",
+          includeContextDiagnostics: true,
+          subAgentParent: { ...fakeParentRun().parent, traceSessions },
+        }),
+      );
+      const completion = events.at(-1);
+      if (completion?.type !== "complete") throw new Error("The run did not complete.");
+      return completion.answer;
+    };
+
+    const traced = await answerWith(async () => [trace]);
+    const failed = await answerWith(() => Promise.reject(new Error("state unavailable")));
+    const empty = await answerWith(async () => []);
+    const unread = await answerWith();
+
+    expect(traced.contextDiagnostics?.subAgentSessions).toEqual([trace]);
+    expect(failed.answer).toBe("Done.");
+    expect(failed.contextDiagnostics).toBeDefined();
+    expect(failed.contextDiagnostics).not.toHaveProperty("subAgentSessions");
+    expect(empty.contextDiagnostics?.subAgentSessions).toEqual([]);
+    expect(unread.contextDiagnostics).not.toHaveProperty("subAgentSessions");
   });
 
   it("records normalized, unknown and web-reference citation diagnostics for Instant", async () => {
@@ -275,6 +334,13 @@ describe("ResearchService", () => {
     );
     const completion = events.at(-1);
     if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+    expect(events.some((event) => event.type === "usage")).toBe(false);
+    expect(completion.answer.contextDiagnostics?.usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      requests: 1,
+      limitedRequests: 0,
+    });
 
     expect(completion.answer).toMatchObject({
       answer: "Evidence [local-source-1], unknown , web .",
@@ -375,7 +441,7 @@ describe("ResearchService", () => {
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
   });
 
-  it("disables extended thinking during Instant synthesis", async () => {
+  it("disables extended thinking during Instant synthesis and counts the round's tokens", async () => {
     let receivedReasoning: unknown;
     const modelRound = {
       listModels: async () => ["gpt-5"],
@@ -392,6 +458,7 @@ describe("ResearchService", () => {
             { type: "text" as const, text: "Answer." },
           ],
           stopReason: "complete" as const,
+          usage: { inputTokens: 9, outputTokens: 4, reasoningTokens: 0, cachedInputTokens: 0 },
         };
       },
     };
@@ -416,6 +483,7 @@ describe("ResearchService", () => {
     );
     expect(events).toContainEqual({ type: "delta", content: "Answer." });
     expect(receivedReasoning).toEqual({ enabled: false, summary: "off" });
+    expect(events).toContainEqual({ type: "usage", inputTokens: 9, outputTokens: 4 });
   });
 
   it("notifies the user when Thinking falls back to Instant", async () => {
@@ -468,7 +536,17 @@ describe("ResearchService", () => {
           toolCalls: [{ id: "c1", name: "search_index", arguments: { query: "q" } }],
         },
       ],
-      [{ content: "Thinking answer [idx-1]", isComplete: true }],
+      [
+        {
+          content: "Thinking answer [idx-1]",
+          isComplete: true,
+          events: [
+            { type: "text-delta", text: "Thinking answer [idx-1]" },
+            usageEvent(7, 0),
+            { type: "complete", stopReason: "complete" },
+          ],
+        },
+      ],
     ]);
     const service = new ResearchService({
       toolsetFactory: createResearchToolRegistry,
@@ -506,6 +584,7 @@ describe("ResearchService", () => {
         contextDiagnostics: {
           executionStrategy: "thinking",
           thinking: { requiredTools: [] },
+          usage: { inputTokens: 7, outputTokens: 1, requests: 2, limitedRequests: 0 },
         },
       },
     });
@@ -583,6 +662,77 @@ describe("ResearchService", () => {
         expect.objectContaining({ function: expect.objectContaining({ name: "run_subagent" }) }),
       ]),
     );
+  });
+
+  it("gives each child run the page cache of its own agent session", async () => {
+    const cache = {
+      maxPageChars: 1,
+      put: vi.fn(),
+      get: vi.fn(),
+      list: vi.fn(() => []),
+      close: vi.fn(),
+    };
+    const pageCaches = {
+      openRun: vi.fn(() => cache),
+      openSession: vi.fn(() => cache),
+    } as unknown as ChatPageCaches;
+    const toolsetFactory = vi.fn(createResearchToolRegistry);
+    const chatModel = new FakeChatModel([
+      [{ content: "First attempt", isComplete: true }],
+      [{ content: "Repair attempt", isComplete: true }],
+      [{ content: "Fallback answer", isComplete: true }],
+      [{ content: "Child answer", isComplete: true }],
+    ]);
+    const service = new ResearchService({
+      toolsetFactory,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      toolCapabilities: {
+        calls: true,
+        choiceRequired: true,
+        choiceSpecific: true,
+        parallelCalls: true,
+      },
+      now: fixedNow,
+    });
+    let bound: { run(request: never): Promise<unknown> } | undefined;
+    const parent = fakeParentRun().parent;
+
+    await collectAsync(
+      service.answer({
+        question: "Delegate this",
+        forceSubAgent: true,
+        searchMode: "indexOnly",
+        pageCaches,
+        subAgentDelegator: recordingDelegator().delegator,
+        subAgentParent: { ...parent, bindExecution: (execution) => (bound = execution) },
+      }),
+    );
+    await bound!.run({
+      sessionId: "child-1",
+      runId: "run-1",
+      attempt: 1,
+      task: "Look it up",
+      sourcePolicy: {
+        searchMode: "webOnly",
+        contextPaths: [],
+        indexScope: "none",
+        allowActiveFile: false,
+        allowNoteMutation: false,
+      },
+      resources: [],
+      limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
+      priorContext: { continuesPartial: false, priorEvidenceItems: [] },
+      signal: new AbortController().signal,
+      observe: () => undefined,
+      onObservation: () => undefined,
+    } as never);
+
+    expect(pageCaches.openSession).toHaveBeenCalledWith("child-1");
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageCache).toBe(cache);
   });
 
   it("does not require get_active_note when active-file inclusion is enabled without an active file", async () => {
@@ -705,24 +855,33 @@ describe("ResearchService", () => {
       now: fixedNow,
     });
 
-    const events = await collectAsync(
-      service.answer({
-        question: "show the list of existing notes",
-        mode: "thinking",
-        searchMode: "indexOnly",
-        includeContextDiagnostics: true,
-      }),
-    );
+    const levels: [level: "conservative" | undefined, maxRounds: number][] = [
+      [undefined, 30],
+      ["conservative", 12],
+    ];
+    for (const [thinkingLevel, maxRounds] of levels) {
+      calls = 0;
+      const events = await collectAsync(
+        service.answer({
+          question: "show the list of existing notes",
+          mode: "thinking",
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+          searchMode: "indexOnly",
+          includeContextDiagnostics: true,
+        }),
+      );
 
-    const complete = events.at(-1);
-    if (complete?.type !== "complete") {
-      throw new Error("Expected a complete event despite the thinking provider error");
+      const complete = events.at(-1);
+      if (complete?.type !== "complete") {
+        throw new Error("Expected a complete event despite the thinking provider error");
+      }
+      expect(complete.answer.contextDiagnostics).toMatchObject({
+        executionStrategy: "instant-fallback",
+        thinking: { fallbackReason: "provider-error", budgets: { maxRounds } },
+        reasoning: { inputTokens: 600, cachedInputTokens: 360 },
+      });
+      expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 600, outputTokens: 2 });
     }
-    expect(complete.answer.contextDiagnostics).toMatchObject({
-      executionStrategy: "instant-fallback",
-      thinking: { fallbackReason: "provider-error" },
-      reasoning: { inputTokens: 600, cachedInputTokens: 360 },
-    });
   });
 
   it("synthesizes from partial evidence when an thinking attempt fails after gathering evidence", async () => {
@@ -745,6 +904,18 @@ describe("ResearchService", () => {
         }
         if (calls === 2) {
           throw new Error("provider exploded after gathering evidence");
+        }
+        if (calls === 3) {
+          yield {
+            content: "",
+            isComplete: true,
+            events: [
+              { type: "text-delta", text: '<|tool_calls|><|invoke name="search_index">' },
+              usageEvent(40, 0),
+              { type: "complete", stopReason: "complete" },
+            ],
+          };
+          return;
         }
         yield {
           content: "Best-effort answer from partial results [idx-1]",
@@ -806,6 +977,7 @@ describe("ResearchService", () => {
 
     expect(complete.answer.evidence?.map((chunk) => chunk.id)).toContain("idx-1");
     expect(complete.answer.citations).toEqual([expect.objectContaining({ id: "idx-1" })]);
+    expect(events.at(-2)).toEqual({ type: "usage", inputTokens: 640, outputTokens: 3 });
   });
 
   it.each([

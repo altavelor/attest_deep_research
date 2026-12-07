@@ -10,6 +10,12 @@ import type {
   SubAgentSessionManagerFactory,
 } from "@application/ports/subAgent";
 import type { MapSourcesRunContext } from "@application/ports/mapSources";
+import type { ResearchSubAgentContext } from "@application/ports/subAgent";
+import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
+import type { BranchAllocation, ResearchBranch, ResearchPreset } from "@core/research/deepResearch";
+import { chatSourcePolicy, mapSourcesGrant } from "./chatGrants";
+import { ChildRoundPool } from "./childRoundPool";
+import { researchGrant } from "./researchGrant";
 import {
   MapSourcesWorkerAdapter,
   type MapSourcesWorkerLimits,
@@ -26,6 +32,7 @@ import {
   type ParentRunBinding,
   type ResearchMode,
   type SubAgentSourcePolicy,
+  thinkingWorkLimits,
 } from "@core/research";
 import { ChatSubAgentBridge } from "./ChatSubAgentBridge";
 import { ChatSubAgentEvidenceBridge } from "./ChatSubAgentEvidenceBridge";
@@ -35,6 +42,7 @@ export interface ChatSubAgentsOptions {
   state: ChatSessionState;
   createManager?: SubAgentSessionManagerFactory;
   services?: ChatSubAgentServices;
+  onSessionArchived?(sessionId: string): void;
   writer: SubAgentDurableWriter;
   now(): Date;
   createId(): string;
@@ -47,6 +55,7 @@ export interface ChatSubAgentParentRun {
   delegator: SubAgentDelegator;
   parent: SubAgentParentRun;
   mapSources?: MapSourcesRunContext;
+  research?: ResearchSubAgentContext;
 }
 
 const CHILD_MAX_ROUNDS = 12;
@@ -65,6 +74,9 @@ export class ChatSubAgents {
   private readonly ownedRuns = new Set<string>();
   private readonly closingRuns = new Set<string>();
   private readonly coordinators = new Map<string, SubAgentParentCoordinator>();
+  private readonly router = new ResearchScopeRouter();
+  private readonly requests = new Map<string, ChatRunRequest>();
+  private readonly pools = new Map<string, ChildRoundPool>();
   private binding: ParentRunBinding | null = null;
   private generation = 0;
   private epoch = 0;
@@ -92,6 +104,7 @@ export class ChatSubAgents {
     this.host =
       options.createManager && options.services
         ? options.createManager({
+            budget: this.router,
             getChatId: () => state.chatId,
             repository: options.services.repository,
             writer: options.writer,
@@ -110,22 +123,30 @@ export class ChatSubAgents {
               ? { isDebugCapture: options.services.isDebugCapture }
               : {}),
             mainEvents: this.bridge,
+            ...(options.onSessionArchived
+              ? { onSessionArchived: (sessionId: string) => options.onSessionArchived?.(sessionId) }
+              : {}),
           })
         : null;
   }
 
   /**
-   * Binds a Thinking parent run of a durable chat: a new binding generation, delivery
-   * epoch and grant whose source policy and active file come from the run request.
+   * Binds a Thinking or Deep Research parent run of a durable chat: a new binding generation
+   * and delivery epoch. A Thinking run gets its grant from the run request; a Deep Research
+   * run gets no general grant, only per-branch grants through its research context. A Thinking
+   * run also owns the sub-agent round pool of its work level.
    */
   beginParentRun(
     runId: string,
     request: ChatRunRequest,
     mode: ResearchMode,
+    level: ResearchPreset,
   ): ChatSubAgentParentRun | null {
     const chatId = this.options.state.chatId;
     const { recoveredFromPrevious } = this.options.state;
-    if (!this.host || mode !== "thinking" || chatId === null || recoveredFromPrevious) return null;
+    const research = mode === "deep-research";
+    if (!this.host || chatId === null || recoveredFromPrevious) return null;
+    if (mode !== "thinking" && !research) return null;
     this.generation += 1;
     this.epoch += 1;
     const binding = {
@@ -136,10 +157,17 @@ export class ChatSubAgents {
     const grantId = `grant-${runId}`;
     this.binding = binding;
     this.ownedRuns.add(runId);
-    this.grants.set(grantId, this.grant(binding, request));
+    const pool = research
+      ? undefined
+      : new ChildRoundPool(thinkingWorkLimits(level).childRounds, CHILD_MAX_ROUNDS);
+    if (pool) {
+      this.grants.set(grantId, this.grant(binding, request));
+      this.pools.set(runId, pool);
+    }
+    this.requests.set(runId, request);
     const host = this.host;
     const delegator = this.host.delegatorFor(binding, { deliveryEpoch: this.epoch, grantId });
-    const batches = this.host.batches?.();
+    const batches = research ? undefined : this.host.batches?.();
     const coordinator = new SubAgentParentCoordinator({
       delegator,
       host: this.host,
@@ -150,6 +178,14 @@ export class ChatSubAgents {
     this.coordinators.set(runId, coordinator);
     return {
       ...(batches ? { mapSources: this.mapSourcesContext(binding, request, batches) } : {}),
+      ...(research
+        ? {
+            research: {
+              delegator: (branch, allocation) => this.researchDelegator(branch, allocation),
+              attachBudget: (port) => this.router.attach(port),
+            },
+          }
+        : {}),
       delegator,
       parent: {
         parentRunId: runId,
@@ -162,6 +198,8 @@ export class ChatSubAgents {
           if (this.binding?.parentRunId === runId) this.capacity = capacity;
         },
         ...(host.promptSessions ? { listSessions: () => host.promptSessions!() } : {}),
+        traceSessions: () => host.inspection().traces(runId),
+        ...(pool ? { childRounds: pool } : {}),
       },
     };
   }
@@ -203,11 +241,41 @@ export class ChatSubAgents {
   }
 
   private revokeGrants(runId: string): void {
+    this.requests.delete(runId);
+    this.pools.delete(runId);
     for (const grantId of [...this.grants.keys()]) {
-      if (grantId === `grant-${runId}` || grantId.startsWith(`grant-${runId}-map-`)) {
+      if (
+        grantId === `grant-${runId}` ||
+        grantId.startsWith(`grant-${runId}-map-`) ||
+        grantId.startsWith(`grant-${runId}-research-`)
+      ) {
         this.grants.delete(grantId);
       }
     }
+  }
+
+  /**
+   * Returns the delegator of one branch attempt of the current Deep Research parent run. Its
+   * grant is bound to the branch's budget scope of the attached research, searches the branch
+   * scope within the chat's sources without active file or note mutation, and takes its round
+   * and search limits from the allocation.
+   */
+  researchDelegator(branch: ResearchBranch, allocation: BranchAllocation): SubAgentDelegator {
+    const binding = this.binding;
+    const researchId = this.router.activeResearchId();
+    const request = binding ? this.requests.get(binding.parentRunId) : undefined;
+    if (!this.host || !binding || !request || researchId === null) {
+      throw new Error("No Deep Research parent run can delegate this branch.");
+    }
+    const { parentRunId } = binding;
+    const grantId = `grant-${parentRunId}-research-${branch.branchId}-${allocation.attempt}`;
+    if (!this.closingRuns.has(parentRunId)) {
+      this.grants.set(
+        grantId,
+        researchGrant(binding, this.sourcePolicy(request, false), branch, allocation, researchId),
+      );
+    }
+    return this.host.delegatorFor(binding, { deliveryEpoch: this.epoch, grantId });
   }
 
   inspection(): SubAgentInspectionPort | null {
@@ -218,6 +286,8 @@ export class ChatSubAgents {
     for (const coordinator of this.coordinators.values()) coordinator.dispose();
     this.coordinators.clear();
     this.grants.clear();
+    this.requests.clear();
+    this.pools.clear();
     this.ownedRuns.clear();
     this.closingRuns.clear();
     this.binding = null;
@@ -233,12 +303,25 @@ export class ChatSubAgents {
     if (!execution) return Promise.reject(new Error("No parent run can execute sub-agent work."));
     const redact = this.options.services?.redact ?? ((text: string) => text);
     const { priorContext } = request;
-    return execution.run({
+    const parentRunId = this.binding?.parentRunId;
+    const pool =
+      request.origin === "direct" && parentRunId ? this.pools.get(parentRunId) : undefined;
+    const running = execution.run({
       ...request,
       priorContext: {
         ...priorContext,
-        priorEvidenceItems: this.evidence.priorEvidenceItems(priorContext.priorEvidence, redact),
+        priorEvidenceItems: priorContext.priorImport
+          ? this.evidence.priorEvidenceItems(priorContext.priorEvidence, redact, {
+              ...priorContext.priorImport,
+              sessionId: request.sessionId,
+            })
+          : [],
       },
+    });
+    if (!pool) return running;
+    return running.then((result) => {
+      pool.releaseUnused(result.telemetry);
+      return result;
     });
   }
 
@@ -285,7 +368,10 @@ export class ChatSubAgents {
         this.ownedRuns.has(parentRunId) &&
         !this.closingRuns.has(parentRunId)
       ) {
-        this.grants.set(grantId, this.mapGrant(binding, request, limits));
+        this.grants.set(
+          grantId,
+          mapSourcesGrant(binding, this.sourcePolicy(request, false), limits),
+        );
       }
       return this.host!.delegatorFor(binding, { deliveryEpoch, grantId });
     };
@@ -301,37 +387,7 @@ export class ChatSubAgents {
     };
   }
 
-  private mapGrant(
-    binding: ParentRunBinding,
-    request: ChatRunRequest,
-    limits: MapSourcesWorkerLimits,
-  ): SubAgentDelegationGrant {
-    const policy = this.sourcePolicy(request, false);
-    const usesIndex = policy.indexScope !== "none";
-    return {
-      binding,
-      callerMode: "thinking",
-      budgetPolicy: { type: "local" },
-      maximumSourcePolicy: {
-        ...policy,
-        searchMode: usesIndex ? "indexOnly" : "none",
-        allowActiveFile: false,
-        allowNoteMutation: false,
-      },
-      origin: "map_sources",
-      limits: { ...limits, maxSearches: MAX_SUB_AGENT_SEARCHES },
-    };
-  }
-
   private sourcePolicy(request: ChatRunRequest, allowActiveFile: boolean): SubAgentSourcePolicy {
-    const searchMode = this.options.state.chatSettings.searchMode;
-    const usesIndex = searchMode === "indexOnly" || searchMode === "indexAndWeb";
-    return {
-      searchMode,
-      contextPaths: [...request.contextPaths],
-      indexScope: !usesIndex ? "none" : request.contextPaths.length > 0 ? "paths" : "all-allowed",
-      allowActiveFile,
-      allowNoteMutation: false,
-    };
+    return chatSourcePolicy(this.options.state.chatSettings.searchMode, request, allowActiveFile);
   }
 }

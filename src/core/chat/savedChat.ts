@@ -2,6 +2,10 @@ import { ChatDisplayMessage } from "@core/conversation/model";
 import { ResearchAnswer } from "@core/answer";
 import { ResearchSearchMode } from "@core/research/searchMode";
 import { ResearchMode } from "@core/research/researchMode";
+import {
+  readAnswerClarification,
+  readClarificationReply,
+} from "@core/research/thinkingClarification";
 import { ContextMode } from "@core/diagnostics";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
 import { condenseTitleText } from "./titlePolicy";
@@ -26,6 +30,15 @@ import {
   ConversationSourceRegistry,
   createConversationSourceRegistry,
 } from "./sourceRegistry";
+import {
+  isResearchId,
+  isResearchPreset,
+  validateResearchSection,
+  type DeepResearchSection,
+  type ResearchPlanMode,
+  type ResearchPreset,
+  type ResearchSectionView,
+} from "@core/research/deepResearch";
 
 export const CHAT_SCHEMA_VERSION = 4;
 const SAFE_CHAT_ID = /^[a-zA-Z0-9_-]+$/;
@@ -37,6 +50,10 @@ export interface SavedChatSettings {
   contextMode?: ContextMode;
 
   researchMode?: ResearchMode;
+  researchDepth?: ResearchPreset;
+  researchDepthBinding?: { researchId: string; preset: ResearchPreset };
+  researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
+  thinkingLevel?: ResearchPreset;
 }
 
 export interface SavedChat {
@@ -55,6 +72,7 @@ export interface SavedChat {
   isFavorite?: boolean;
   lastRun?: SavedChatRunState;
   subAgents?: SavedChatSubAgents;
+  deepResearch?: SavedChatDeepResearch;
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];
   timelineSequence?: number;
@@ -65,6 +83,10 @@ export type SavedChatSubAgents =
   | { status: "ready"; snapshot: SubAgentStateSnapshot }
   | { status: "unreadable"; raw: ValidatedJsonValue; reason: string };
 
+export type SavedChatDeepResearch =
+  | { status: "ready"; section: DeepResearchSection }
+  | { status: "unreadable"; raw: ValidatedJsonValue; reason: string };
+
 export interface SavedChatSummary {
   id: string;
   title: string;
@@ -73,6 +95,7 @@ export interface SavedChatSummary {
   isFavorite: boolean;
   unreadCompletion: boolean;
   lastRun?: SavedChatRunState;
+  requiresUserAction?: boolean;
 }
 
 export interface SaveChatInput {
@@ -90,6 +113,7 @@ export interface SaveChatInput {
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];
   timelineSequence?: number;
+  researchSection?: DeepResearchSection;
 }
 
 export function inferChatTitle(messages: ChatDisplayMessage[]): string {
@@ -138,6 +162,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     unreadCompletion: _unreadCompletion,
     lastRun: _lastRun,
     subAgents: _subAgents,
+    deepResearch: _deepResearch,
     recoveredFrom: _recoveredFrom,
     subAgentDispatches: _subAgentDispatches,
     subAgentNotices: _subAgentNotices,
@@ -145,6 +170,9 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     ...rest
   } = chat;
   const subAgents = parseSavedChatSubAgents((value as { subAgents?: unknown }).subAgents, chat.id!);
+  const deepResearch = parseSavedChatDeepResearch(
+    (value as { deepResearch?: unknown }).deepResearch,
+  );
   const timeline = isCurrent ? parseSavedTimeline(value as Record<string, unknown>) : null;
 
   return {
@@ -152,6 +180,8 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       SavedChat,
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
+    chatSettings: withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
+    messages: chat.messages!.map((message) => withValidClarification(withValidReply(message))),
     schemaVersion: CHAT_SCHEMA_VERSION,
     sourceRegistry:
       schemaVersion === 2
@@ -160,6 +190,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     unreadCompletion: isCurrent && chat.unreadCompletion === true,
     ...(lastRun ? { lastRun } : {}),
     ...(subAgents ? { subAgents } : {}),
+    ...(deepResearch ? { deepResearch } : {}),
     ...(timeline ?? {}),
   };
 }
@@ -209,6 +240,50 @@ export function parseSavedChatSubAgents(
     return { status: "unreadable", raw, reason: "Sub-agent state belongs to another chat." };
   }
   return { status: "ready", snapshot: validation.snapshot };
+}
+
+/**
+ * Reads the optional Deep Research section. An absent section yields undefined; an invalid
+ * one is kept verbatim as unreadable so the chat stays readable and the section is never reset.
+ */
+export function parseSavedChatDeepResearch(value: unknown): SavedChatDeepResearch | undefined {
+  if (value === undefined) return undefined;
+  const validation = validateResearchSection(value);
+  if (!validation.ok) {
+    return {
+      status: "unreadable",
+      raw: toValidatedJson(value) ?? null,
+      reason: validation.message,
+    };
+  }
+  return { status: "ready", section: validation.value };
+}
+
+/** Presents a saved Deep Research section; an absent section is an empty ready one. */
+export function researchSectionView(saved: SavedChatDeepResearch | undefined): ResearchSectionView {
+  if (!saved) return { status: "ready", active: null, history: [] };
+  if (saved.status === "unreadable") return { status: "unreadable", reason: saved.reason };
+  return { status: "ready", active: saved.section.active, history: saved.section.history };
+}
+
+/** Drops a malformed clarification from a stored answer and keeps the rest of the message. */
+function withValidClarification(message: ChatDisplayMessage): ChatDisplayMessage {
+  const answer: unknown = isRecord(message) ? message.answer : undefined;
+  if (!isRecord(answer) || answer.clarification === undefined) return message;
+  const clarification = readAnswerClarification(answer.clarification);
+  const { clarification: _stored, ...rest } = answer as unknown as ResearchAnswer;
+  return {
+    ...message,
+    answer: clarification ? { ...rest, clarification } : rest,
+  };
+}
+
+/** Drops a malformed clarification reply from a stored user message and keeps the message. */
+function withValidReply(message: ChatDisplayMessage): ChatDisplayMessage {
+  if (!isRecord(message) || message.clarificationReply === undefined) return message;
+  const { clarificationReply: stored, ...rest } = message;
+  const reply = readClarificationReply(stored);
+  return reply ? { ...rest, clarificationReply: reply } : rest;
 }
 
 function hasSavedChatBase(chat: Partial<SavedChat>): boolean {
@@ -387,4 +462,47 @@ function isSavedChatSettings(value: unknown): value is SavedChatSettings {
       settings.researchMode === "thinking" ||
       settings.researchMode === "deep-research")
   );
+}
+
+/** Reads the depth bound to this research, if the chat has one for it. */
+export function boundResearchDepth(
+  settings: SavedChatSettings,
+  researchId: string,
+): ResearchPreset | null {
+  const binding = settings.researchDepthBinding;
+  return binding?.researchId === researchId ? binding.preset : null;
+}
+
+/** Keeps the chat's depth choice and binding when each has a valid value. */
+export function readResearchDepthSettings(
+  researchDepth: unknown,
+  researchDepthBinding: unknown,
+): Pick<SavedChatSettings, "researchDepth" | "researchDepthBinding"> {
+  const binding = researchDepthBinding;
+  return {
+    ...(isResearchPreset(researchDepth) ? { researchDepth } : {}),
+    ...(isRecord(binding) &&
+    !Array.isArray(binding) &&
+    isResearchId(binding.researchId) &&
+    isResearchPreset(binding.preset)
+      ? { researchDepthBinding: { researchId: binding.researchId, preset: binding.preset } }
+      : {}),
+  };
+}
+
+function withValidResearchDepth(settings: SavedChatSettings): SavedChatSettings {
+  const { researchDepth, researchDepthBinding, ...rest } = settings;
+  return { ...rest, ...readResearchDepthSettings(researchDepth, researchDepthBinding) };
+}
+
+/** Keeps the chat's Thinking work level when it is a known level. */
+export function readThinkingLevel(
+  thinkingLevel: unknown,
+): Pick<SavedChatSettings, "thinkingLevel"> {
+  return isResearchPreset(thinkingLevel) ? { thinkingLevel } : {};
+}
+
+function withValidThinkingLevel(settings: SavedChatSettings): SavedChatSettings {
+  const { thinkingLevel, ...rest } = settings;
+  return { ...rest, ...readThinkingLevel(thinkingLevel) };
 }

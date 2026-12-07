@@ -66,12 +66,19 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "تفكير",
   "chat.composer.researchMode.thinkingBlocked":
     "لا يدعم النموذج المحدد وضع الوكيل. شغّل اختبار القدرات في الإعدادات أو اختر نموذجًا يدعم وضع الوكيل.",
+  "chat.thinking.level.label": "مستوى العمل",
+  "chat.thinking.level.chip": "العمل: {value}",
+  "chat.thinking.level.description":
+    "حتى {rounds} جولة من العمل بالأدوات · {childRounds} للوكلاء الفرعيين",
   "chat.composer.model.aria": "النموذج",
   "chat.composer.model.placeholder": "النموذج",
   "chat.composer.attachment.activeFile": "الملف النشط (مضمّن تلقائيًا): {path}",
   "chat.composer.attachment.remove": "إزالة {path}",
   "chat.composer.submit.ask": "اسأل",
   "chat.composer.submit.stop": "أوقف الإجابة الحالية",
+
+  "chat.setup.description": "اضبط نموذج محادثة لبدء استخدام Attest.",
+  "chat.setup.open": "فتح معالج الإعداد",
 
   "chat.status.noChatModel": "أنشئ واختر ملف نموذج محادثة في إعدادات Attest.",
   "chat.status.noIndex": "أنشئ واختر فهرسًا نشطًا في إعدادات Attest.",
@@ -98,6 +105,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "مستندات السياق",
   "chat.message.edit": "تحرير السؤال",
   "chat.message.copy": "نسخ الرسالة",
+  "chat.message.tokens": "الرموز: {input} إدخال · {output} إخراج",
   "chat.message.diagnostic": "فتح تقرير التشخيص",
   "chat.answer.saveToNewNote": "حفظ الإجابة في ملاحظة جديدة",
   "chat.answer.appendToActiveNote": "إلحاق الإجابة بالملاحظة النشطة",
@@ -108,6 +116,7 @@ export const chat: EnChatMessages = {
   "chat.fallback.toolCallLimitExceeded": "توقف البحث: عدد كبير جدًا من استدعاءات الأدوات.",
   "chat.fallback.toolResultBudgetExceeded": "توقف البحث: تم تجاوز حد حجم النتائج.",
   "chat.fallback.contextLimitExceeded": "توقف البحث: تم بلوغ حد نافذة السياق.",
+  "chat.fallback.answerTruncated": "اقتُطعت الإجابة بسبب حد الإخراج وقد تكون غير مكتملة.",
   "chat.fallback.other": "توقف البحث ({reason}).",
   "chat.fallback.incomplete": "تعذر إكمال البحث.",
   "chat.fallback.partial": "{reason} تعتمد الإجابة أدناه على نتائج جزئية.",
@@ -132,6 +141,7 @@ export const chat: EnChatMessages = {
   "chat.agent.attempt": "المحاولة {attempt}",
   "chat.agent.showFullCommand": "إظهار الأمر كاملًا",
   "chat.agent.showFullReply": "إظهار الرد كاملًا",
+  "chat.agent.showTask": "عرض المهمة",
   "chat.agent.showLess": "إظهار أقل",
   "chat.agent.evidence": "المصدر {ordinal}",
   "chat.agent.meta.toolCalls": "استدعاءات الأدوات: {count}",

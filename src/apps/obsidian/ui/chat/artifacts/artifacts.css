@@ -167,6 +167,10 @@
   font-size: var(--font-ui-smaller);
 }
 
+.attest-artifact.attest-chart {
+  max-width: min(100%, 680px);
+}
+
 .attest-chart__svg {
   width: 100%;
   height: auto;
@@ -330,4 +334,8 @@
 .attest-chat__answer-content td {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.attest-chat__answer-artifact-slot > .attest-artifacts {
+  margin-block: var(--size-4-4);
 }

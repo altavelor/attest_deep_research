@@ -68,12 +68,19 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "Réflexion",
   "chat.composer.researchMode.thinkingBlocked":
     "Le modèle sélectionné ne prend pas en charge le mode Agent. Lancer le test de capacités dans les paramètres ou choisir un modèle compatible Agent.",
+  "chat.thinking.level.label": "Niveau de recherche",
+  "chat.thinking.level.chip": "Recherche : {value}",
+  "chat.thinking.level.description":
+    "Jusqu’à {rounds} tours d’outils · {childRounds} pour les sous-agents",
   "chat.composer.model.aria": "Modèle",
   "chat.composer.model.placeholder": "Modèle",
   "chat.composer.attachment.activeFile": "Fichier actif (inclus automatiquement) : {path}",
   "chat.composer.attachment.remove": "Retirer {path}",
   "chat.composer.submit.ask": "Demander",
   "chat.composer.submit.stop": "Arrêter la réponse en cours",
+
+  "chat.setup.description": "Configurez un modèle de chat pour commencer à utiliser Attest.",
+  "chat.setup.open": "Ouvrir l'assistant de configuration",
 
   "chat.status.noChatModel":
     "Créer et sélectionner un profil de modèle de chat dans les paramètres Attest.",
@@ -104,6 +111,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Documents de contexte",
   "chat.message.edit": "Modifier la question",
   "chat.message.copy": "Copier le message",
+  "chat.message.tokens": "Jetons : {input} en entrée · {output} en sortie",
   "chat.message.diagnostic": "Ouvrir le rapport de diagnostic",
   "chat.answer.saveToNewNote": "Enregistrer la réponse dans une nouvelle note",
   "chat.answer.appendToActiveNote": "Ajouter la réponse à la note active",
@@ -116,6 +124,8 @@ export const chat: EnChatMessages = {
     "Recherche arrêtée : limite de taille des résultats dépassée.",
   "chat.fallback.contextLimitExceeded":
     "Recherche arrêtée : limite de la fenêtre de contexte atteinte.",
+  "chat.fallback.answerTruncated":
+    "La réponse a été coupée par la limite de sortie et peut être incomplète.",
   "chat.fallback.other": "Recherche arrêtée ({reason}).",
   "chat.fallback.incomplete": "La recherche n’a pas pu aboutir.",
   "chat.fallback.partial": "{reason} La réponse ci-dessous repose sur des résultats partiels.",
@@ -140,6 +150,7 @@ export const chat: EnChatMessages = {
   "chat.agent.attempt": "essai {attempt}",
   "chat.agent.showFullCommand": "Afficher la commande entière",
   "chat.agent.showFullReply": "Afficher la réponse entière",
+  "chat.agent.showTask": "Afficher la tâche",
   "chat.agent.showLess": "Afficher moins",
   "chat.agent.evidence": "source {ordinal}",
   "chat.agent.meta.toolCalls": "Appels d’outils : {count}",

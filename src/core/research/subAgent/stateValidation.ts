@@ -3,7 +3,14 @@ import { isSubAgentModelSnapshot } from "./observationModel";
 import { toValidatedJson } from "./stateSnapshot";
 import { isSubAgentStateId } from "./stateIds";
 import { checkMapSourcesBatches } from "./batchState";
+import { MAX_DROPPED_LABEL_CHARS, MAX_DROPPED_LABELS } from "./importItems";
 import { readSubAgentSearchBudget, validateSubAgentResources } from "./validation";
+import {
+  isWebSourceTallyId,
+  MAX_TALLY_REASON_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  WEB_SOURCE_TALLY_COUNT_KEYS,
+} from "./webSourceTally";
 
 export type SubAgentStateValidationCode = "unsupported-state-version" | "invalid-state-field";
 
@@ -13,6 +20,12 @@ export type SubAgentStateValidation =
 
 type Rec = Record<string, unknown>;
 
+const MAX_TOOL_COUNT_KEYS = 64;
+const WEB_SOURCE_TALLY_FIELDS: readonly string[] = [
+  "sourceId",
+  ...WEB_SOURCE_TALLY_COUNT_KEYS,
+  "lastFailure",
+];
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 const SESSION_STATUSES = [
   "ready",
@@ -194,8 +207,35 @@ function checkRun(run: Rec, path: string): string {
   ]) {
     if (usage[key] !== undefined) count(usage[key], `${path}.usage.${key}`);
   }
+  if (usage.searchCalls !== undefined) count(usage.searchCalls, `${path}.usage.searchCalls`);
+  if (usage.toolCounts !== undefined) {
+    const counts = rec(usage.toolCounts, `${path}.usage.toolCounts`);
+    if (Object.keys(counts).length > MAX_TOOL_COUNT_KEYS) invalid(`${path}.usage.toolCounts`);
+    for (const [name, value] of Object.entries(counts)) {
+      count(value, `${path}.usage.toolCounts.${name}`);
+    }
+  }
+  if (usage.webSources !== undefined) checkWebSources(usage.webSources, `${path}.usage.webSources`);
   oneOf(usage.source, ["provider", "estimated", "unavailable"], `${path}.usage.source`);
   return run.subAgentRunId as string;
+}
+
+function checkWebSources(value: unknown, path: string): void {
+  if (!Array.isArray(value) || value.length > MAX_WEB_SOURCE_TALLIES) invalid(path);
+  list(value, path).forEach((tally, index) => {
+    const field = `${path}[${index}]`;
+    const { sourceId, lastFailure } = tally;
+    if (Object.keys(tally).some((key) => !WEB_SOURCE_TALLY_FIELDS.includes(key))) invalid(field);
+    if (!isWebSourceTallyId(sourceId)) invalid(`${field}.sourceId`);
+    for (const key of WEB_SOURCE_TALLY_COUNT_KEYS) {
+      count(tally[key], `${field}.${key}`);
+    }
+    if (
+      lastFailure !== undefined &&
+      (typeof lastFailure !== "string" || lastFailure.length > MAX_TALLY_REASON_CHARS)
+    )
+      invalid(`${field}.lastFailure`);
+  });
 }
 
 function checkSourcePolicy(value: unknown, path: string): void {
@@ -225,6 +265,15 @@ function checkImport(entry: Rec, path: string): void {
     typeof entry.evidenceBudgetExhausted !== "boolean"
   )
     invalid(`${path}.evidenceBudgetExhausted`);
+  if (entry.droppedEvidence !== undefined) count(entry.droppedEvidence, `${path}.droppedEvidence`);
+  if (entry.droppedLabels !== undefined) {
+    const labels = entry.droppedLabels as unknown[];
+    list(labels, `${path}.droppedLabels`, (label, labelPath) => {
+      text(label, labelPath);
+      if ((label as string).length > MAX_DROPPED_LABEL_CHARS) invalid(labelPath);
+    });
+    if (labels.length > MAX_DROPPED_LABELS) invalid(`${path}.droppedLabels`);
+  }
 }
 
 function checkRunReference(

@@ -127,6 +127,9 @@ describe("diagnostic findings for a failing run", () => {
     expect(codes).toContain("stream-terminal-missing");
     expect(codes).toContain("unknown-citations");
     expect(codes).toContain("unverified-citations");
+    expect(
+      report.findings.findings.find((finding) => finding.code === "unverified-citations")?.severity,
+    ).toBe("info");
     expect(codes).toContain("index-stale");
 
     const unknownCitation = report.findings.findings.find(
@@ -185,10 +188,14 @@ describe("diagnostic findings for a failing run", () => {
     expect(report.findings.summary).toBe("No errors. 1 warning(s): stream-terminal-missing.");
   });
 
-  it("reports no issues for a clean instant run", () => {
+  it("reports no issues for a clean instant run and no thinking policy for deep research", () => {
     const report = buildDiagnosticReportV3(baseDiagnostics({ executionStrategy: "instant" }));
+    const deep = buildDiagnosticReportV3(baseDiagnostics({ executionStrategy: "deep-research" }));
 
     expect(report.findings.findings).toEqual([]);
+    expect(deep.findings.findings.map((finding) => finding.code)).not.toContain(
+      "thinking-policy-fallback",
+    );
     expect(report.findings.summary).toBe("No issues detected.");
   });
 });
@@ -216,11 +223,10 @@ describe("diagnostic report sections with missing optional data", () => {
     expect(buildAnswerSection(baseDiagnostics({ answer: stats }))).toMatchObject({ stats });
     const report = buildDiagnosticReportV3(baseDiagnostics({ answer: stats }));
     expect(report.findings.findings.map((finding) => finding.code)).toEqual(
-      expect.arrayContaining([
-        "citation-verification-not-run",
-        "citation-density-high",
-        "prompt-sources-uncited",
-      ]),
+      expect.arrayContaining(["citation-density-high", "prompt-sources-uncited"]),
+    );
+    expect(report.findings.findings.map((finding) => finding.code)).not.toContain(
+      "citation-verification-not-run",
     );
     expect(buildAnswerSection(baseDiagnostics()).stats).toBeNull();
   });

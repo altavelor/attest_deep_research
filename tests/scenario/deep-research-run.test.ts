@@ -1,0 +1,565 @@
+import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
+import type { ImageSearchRegistry } from "@application/ports";
+import { formatResearchAnswerNote } from "@application/use-cases/research";
+import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  emptyBudgetState,
+  validateResearchSection,
+  type ResearchState,
+} from "@core/research/deepResearch";
+import {
+  CONCISE_REPORT_INSTRUCTION,
+  MAX_REPORT_OUTPUT_TOKENS,
+} from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import {
+  bindAnswerToConversationRegistry,
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+} from "@core/chat/sourceRegistry";
+import { collectAsync } from "../support/async";
+import {
+  BranchModelRounds,
+  MemoryResearchState,
+  PlanAndReportModel,
+  ResearchRegistry,
+  deepResearchService,
+} from "../support/deepResearch";
+import { fixedNow, markdownSource, retrieved } from "../support/factories";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
+import { imageSearchSource, providerImage } from "../support/imageSearch";
+import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
+
+const retriever = () =>
+  new FakeRetriever({
+    chunks: [
+      retrieved(
+        "chunk-tides-1",
+        markdownSource("Notes/tides.md"),
+        "The moon pulls the oceans and causes tides twice a day.",
+      ),
+    ],
+    citations: [],
+    usedFallback: false,
+  });
+
+interface Harness {
+  model: PlanAndReportModel;
+  rounds: BranchModelRounds;
+  registry: ResearchRegistry;
+  imageSearch?: ImageSearchRegistry;
+  webSearch?: false;
+  searchMode?: ResearchRequest["searchMode"];
+}
+
+function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
+  return collectAsync(
+    deepResearchService(harness.model, {
+      retriever: retriever(),
+      modelRound: harness.rounds,
+      ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
+      ...(harness.imageSearch && harness.webSearch !== false
+        ? { searchProvider: new FakeSearchProvider() }
+        : {}),
+    }).answer({
+      searchMode: harness.searchMode,
+      ...request,
+      mode: "deep-research",
+      finalizeAnswer: harness.registry.finalizeAnswer,
+      resolveEvidence: harness.registry.resolveEvidence,
+    }),
+  );
+}
+
+async function approvedResearch(harness: Harness) {
+  const port = new MemoryResearchState();
+  await answer(harness, { question: "Tides?", researchState: port });
+  const pending = port.commits.at(-1)!;
+  const decision = {
+    type: "decision" as const,
+    decision: {
+      researchId: pending.researchId,
+      decisionId: pending.pending!.decisionId,
+      expectedRevision: pending.revision,
+      payload: { action: "approve" },
+    },
+  };
+  return { port, decision };
+}
+
+function harness(): Harness {
+  return {
+    model: new PlanAndReportModel(),
+    rounds: new BranchModelRounds(),
+    registry: new ResearchRegistry(),
+  };
+}
+
+function reloaded(state: ResearchState): MemoryResearchState {
+  const stored = validateResearchSection(
+    JSON.parse(JSON.stringify({ schema: 1, active: state, history: [] })),
+  );
+  const port = new MemoryResearchState();
+  if (stored.ok) port.commits.push(stored.value.active!);
+  return port;
+}
+
+function completeAnswer(events: readonly ResearchStreamEvent[]) {
+  const last = events.at(-1);
+  return last?.type === "complete" ? last.answer : null;
+}
+
+describe("deep research run", () => {
+  it("runs approved branches in stage order and ends in a cited report", async () => {
+    const run = harness();
+    const drafted = JSON.parse(run.model.plan) as { branches: { buildsOn?: number[] }[] };
+    drafted.branches[1]!.buildsOn = [1];
+    run.model.plan = JSON.stringify(drafted);
+    const { port, decision } = await approvedResearch(run);
+    let commitsAtSynthesis = -1;
+    run.model.onReport = () => (commitsAtSynthesis = port.commits.length);
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      includeContextDiagnostics: true,
+    });
+
+    const statuses = events.flatMap((event) => (event.type === "status" ? [event.message] : []));
+    expect(statuses).toEqual([
+      "Researching: Background",
+      "Researching: Context",
+      "Researching: Details",
+      "Testing hypotheses…",
+      "Writing the research report…",
+    ]);
+    expect(run.rounds.tasks[2]).toContain(
+      '<earlier branch="Background ">\n(unverified excerpt of its findings)\n' +
+        "> The moon pulls the oceans and causes tides {{prior 1}}.",
+    );
+    const lastSettle = port.commits.findIndex(
+      (state) =>
+        state.executions.length > 0 &&
+        state.executions.every((execution) => execution.state === "completed"),
+    );
+    expect(commitsAtSynthesis).toBeGreaterThan(lastSettle + 1);
+    const final = port.commits.at(-1)!;
+    expect(final.report).toMatchObject({
+      quality: "complete",
+      completedBranches: ["branch-1", "branch-3", "branch-2"],
+      scale: { objectives: final.plan!.objectives.length },
+      stats: {
+        sourcesFound: 3,
+        documentsOpened: 0,
+        sourcesCited: 1,
+        removedCitations: 1,
+        uncitedBranches: [],
+      },
+    });
+    const report = completeAnswer(events)!;
+    expect(report.answer).toBe(final.report!.markdown);
+    expect(report.answer).not.toContain("source-9:revision-9");
+    expect(report.answer).toContain("1 citation(s) without a source in the findings were removed.");
+    const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
+    expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
+    expect(report.citations.map((citation) => citation.id)).toEqual([cited]);
+    expect(run.model.requests.at(-1)!.maxTokens).toBe(MAX_REPORT_OUTPUT_TOKENS);
+    expect(String(run.model.requests.at(-1)!.messages[0]!.content)).toContain("Current date:");
+    expect(report.contextDiagnostics?.deepResearch?.tokensByStage).toContainEqual({
+      stage: "writing",
+      inputTokens: 40,
+      outputTokens: 9,
+      requests: 1,
+      limitedRequests: 0,
+      startedAt: fixedNow().toISOString(),
+      endedAt: fixedNow().toISOString(),
+    });
+    expect(report.contextDiagnostics?.usage).toEqual({
+      inputTokens: 80,
+      outputTokens: 18,
+      requests: 8,
+      limitedRequests: 0,
+    });
+    expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
+    const diagnostics = report.contextDiagnostics!;
+    expect(diagnostics.deepResearch?.quality).toEqual({
+      report: {
+        sourcesFound: 3,
+        sourcesCited: 1,
+        documentsOpened: 0,
+        removedCitations: 1,
+        uncitedBranches: [],
+      },
+      verification: null,
+    });
+    expect(diagnostics.answer?.citations).toMatchObject({
+      occurrences: 1,
+      sentenceCoverage: 33.33,
+      verificationRan: false,
+      uncitedPromptSourceIds: [],
+      unknownCitationIds: [],
+    });
+    const codes = buildDiagnosticReportV3(diagnostics).findings?.findings.map(
+      (finding) => finding.code,
+    );
+    expect(codes).not.toContain("unknown-citations");
+    const registered = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      report.evidence ?? [],
+      report.createdAt,
+    );
+    const bound = bindAnswerToConversationRegistry(
+      report,
+      registered.registry,
+      registered.revisionIdByEvidenceId,
+    );
+    expect(bound.contextDiagnostics?.answer).toEqual(diagnostics.answer);
+    expect(bound.contextDiagnostics?.answer?.citations.uncitedPromptSourceIds).toEqual([]);
+    expect(
+      buildDiagnosticReportV3(bound.contextDiagnostics!).findings.findings.map(
+        (finding) => finding.code,
+      ),
+    ).toEqual([]);
+  });
+
+  it("preserves report charts and galleries through chat persistence and commits the written report on a stop", async () => {
+    const run = harness();
+    run.rounds.closing = () => " The readings were 12.5 and 15.";
+    const chart = {
+      title: "Annual readings",
+      chartType: "line",
+      series: [
+        {
+          name: "Readings",
+          points: [
+            { x: 2023, y: 12.5 },
+            { x: 2024, y: 15 },
+          ],
+        },
+      ],
+    };
+    const stop = new AbortController();
+    let stopDuringSearch = false;
+    const search = vi.fn(async () => {
+      if (stopDuringSearch) stop.abort();
+      return [providerImage("tides", "Ocean tides")];
+    });
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.searchMode = "indexAndWeb";
+    run.model.reportSuffix = [
+      "",
+      "",
+      "```attest-chart",
+      JSON.stringify(chart),
+      "```",
+      "```attest-images",
+      '{"query":"ocean tides","title":"A tidal coast"}',
+      "```",
+    ].join("\n");
+    const { port, decision } = await approvedResearch(run);
+
+    const report = completeAnswer(
+      await answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+      }),
+    )!;
+    expect(report.artifacts).toMatchObject([
+      { ...chart, type: "chart", id: "report-chart-1" },
+      {
+        type: "image-gallery",
+        id: "report-gallery-1",
+        title: "A tidal coast",
+        images: [{ sourceUrl: "https://photos.example.org/tides", licenceName: "CC BY" }],
+      },
+    ]);
+    expect(report.answer).toBe(port.commits.at(-1)!.report!.markdown);
+    expect(report.answer).not.toContain("```attest-chart");
+    expect(report.answer).not.toContain("```attest-images");
+
+    const fileSystem = new MemoryFileSystem();
+    const repository = new FileChatRepository({ fileSystem, folder: "chats" });
+    const saved = await repository.saveChat({
+      messages: [
+        { role: "assistant", content: report.answer, createdAt: report.createdAt, answer: report },
+      ],
+      lastAnswer: report,
+      attachedContextPaths: [],
+      chatSettings: { chatModelProfileId: "profile", searchMode: "indexOnly" },
+    });
+    const reloadedChat = await new FileChatRepository({ fileSystem, folder: "chats" }).loadChat(
+      saved.id,
+    );
+    expect(reloadedChat?.messages.at(-1)?.answer?.artifacts).toEqual(report.artifacts);
+    const note = formatResearchAnswerNote(reloadedChat!.messages.at(-1)!.answer!);
+    expect(note).toContain("[Photo collection](https://photos.example.org/tides) | CC BY");
+
+    const synthesizing = reloaded(port.commits.find((state) => state.phase === "synthesizing")!);
+    const researchId = synthesizing.commits.at(-1)!.researchId;
+    stopDuringSearch = true;
+    const stopped = completeAnswer(
+      await answer(run, {
+        question: "Continue",
+        researchState: synthesizing,
+        research: { type: "continue", researchId },
+        signal: stop.signal,
+      }),
+    )!;
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(stopped.artifacts).toEqual([report.artifacts![0]]);
+    expect(synthesizing.commits.at(-1)).toMatchObject({
+      phase: "completed",
+      report: { markdown: stopped.answer },
+    });
+  });
+
+  it("does not send image queries when report image search is unavailable", async () => {
+    const cases = ["index-only", "index-only branches", "web branch disabled", "no source enabled"];
+    for (const unavailable of cases) {
+      const run = harness();
+      const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+      run.imageSearch = {
+        enabledImageSources: () =>
+          unavailable === "no source enabled" ? [] : [imageSearchSource(search)],
+      };
+      run.searchMode = unavailable === "index-only" ? "indexOnly" : "indexAndWeb";
+      if (unavailable === "index-only branches") {
+        const plan = JSON.parse(run.model.plan) as { branches: { sourceScope?: string }[] };
+        for (const branch of plan.branches) branch.sourceScope = "indexOnly";
+        run.model.plan = JSON.stringify(plan);
+      }
+      run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+        "\n",
+      );
+      const { port, decision } = await approvedResearch(run);
+      if (unavailable === "web branch disabled") {
+        const pending = port.commits.at(-1)!;
+        const branches = pending.plan!.branches.map((branch, index) => ({
+          ...branch,
+          ...(index === pending.plan!.branches.length - 1
+            ? { sourceScope: "webOnly" as const, enabled: false }
+            : { sourceScope: "indexOnly" as const }),
+        }));
+        port.commits.push({ ...pending, plan: { ...pending.plan!, branches } });
+      }
+      const report = completeAnswer(
+        await answer(run, {
+          question: "Approve",
+          researchState: port,
+          research: decision,
+        }),
+      );
+
+      expect(run.model.requests.at(-1)!.messages[0]!.content).not.toContain("attest-images");
+      expect(report?.answer).not.toContain("attest-images");
+      expect(report?.artifacts).toBeUndefined();
+      expect(search).not.toHaveBeenCalled();
+    }
+  });
+
+  it("continues a stopped research without rerunning completed branches, keeps its budget and records a summary cut twice", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.hang.add("Collect details");
+    const stop = new AbortController();
+    run.rounds.onHang = () => stop.abort();
+    await expect(
+      answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+        signal: stop.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const paused = port.commits.at(-1)!;
+    expect(paused.executions.map((execution) => execution.state)).toEqual([
+      "completed",
+      "running",
+      "pending",
+    ]);
+
+    run.rounds.hang.clear();
+    run.rounds.tasks.length = 0;
+    const [first, ...rest] = paused.executions;
+    const tampered = {
+      ...first!,
+      finding: {
+        ...first!.finding!,
+        text: `${first!.finding!.text} Forged [source-7:revision-7].`,
+        citationTokens: [...first!.finding!.citationTokens, "source-7:revision-7"],
+      },
+    };
+    const resumed = reloaded({ ...paused, executions: [tampered, ...rest] });
+    run.model.cutReport = true;
+    const events = await answer(run, {
+      question: "Continue",
+      researchState: resumed,
+      research: { type: "continue", researchId: paused.researchId },
+    });
+
+    expect(run.rounds.tasks.map((task) => task.includes("Collect background"))).not.toContain(true);
+    const final = resumed.commits.at(-1)!;
+    expect(final.phase).toBe("completed");
+    expect(final.budget!.consumed.branchAttempts).toBe(4);
+    expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(
+      paused.budget!.consumed.modelRounds + 12,
+    );
+    const synthesizing = resumed.commits.find((state) => state.phase === "synthesizing")!;
+    expect(final.budget!.consumed.modelRounds).toBe(synthesizing.budget!.consumed.modelRounds + 2);
+    expect(
+      run.model.requests
+        .slice(-2)
+        .map((request) => request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION)),
+    ).toEqual([false, true]);
+    const synthesis = String(run.model.requests.at(-1)?.messages.at(-1)?.content);
+    expect(synthesis).toContain(first!.finding!.citationTokens[0]);
+    expect(synthesis).not.toContain("source-7:revision-7");
+    expect(completeAnswer(events)?.answer).toContain("Findings are listed per branch");
+    expect(final.report!.summaryFailure).toBe(
+      "The output limit was reached after 4 words of reasoning, before the report.",
+    );
+  });
+
+  it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {
+    const run = harness();
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.searchMode = "indexAndWeb";
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.hang.add("Collect details");
+    const stop = new AbortController();
+    run.rounds.onHang = () => stop.abort();
+    await expect(
+      answer(run, {
+        question: "Approve",
+        researchState: port,
+        research: decision,
+        signal: stop.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const paused = port.commits.at(-1)!;
+    run.rounds.tasks.length = 0;
+    run.searchMode = "webOnly";
+    run.webSearch = false;
+    const resumed = reloaded(paused);
+    const events = await answer(run, {
+      question: "Report",
+      researchState: resumed,
+      research: { type: "report", researchId: paused.researchId },
+      includeContextDiagnostics: true,
+    });
+
+    expect(run.rounds.tasks).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+    expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
+    expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
+      "completed",
+      "pending",
+      "pending",
+    ]);
+    const stopUser = ENGLISH_RESEARCH_LABELS.stopUser;
+    const final = resumed.commits.at(-1)!;
+    expect(final.report).toMatchObject({
+      quality: "partial",
+      stopReason: stopUser,
+      missingBranches: [
+        { branchId: "branch-2", reason: stopUser },
+        { branchId: "branch-3", reason: stopUser },
+      ],
+    });
+    const report = completeAnswer(events)!;
+    expect(report.answer).toContain("Partial report: required branches are missing (Details");
+    expect(report.answer).toContain(`Stop reason: ${stopUser}`);
+    const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
+    expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
+    expect(report.contextDiagnostics?.deepResearch?.turnKind).toBe("report");
+
+    const testing = reloaded({
+      ...paused,
+      phase: "discovering",
+      discovery: {
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "The moon drives tides",
+            alternative: "Wind drives tides",
+            prediction: "A lunar cycle",
+            disconfirmation: "No cycle",
+            status: "untested",
+            observationIds: [],
+          },
+        ],
+        tests: [
+          {
+            testId: "test-1",
+            hypothesisId: "h-1",
+            hypothesisRevision: 1,
+            kind: "literature-check",
+            method: "Check tide tables",
+            status: "proposed",
+          },
+        ],
+        observations: [],
+        cycles: [],
+        notes: [],
+        executions: [
+          { ...paused.executions[1]!, workId: "test-1", branchId: "branch-1", attempts: 0 },
+        ],
+        omissions: [],
+      },
+    });
+    await answer(run, {
+      question: "Report",
+      researchState: testing,
+      research: { type: "report", researchId: paused.researchId },
+    });
+    expect(testing.commits[1]!.discovery!.executions.map((execution) => execution.state)).toEqual([
+      "pending",
+    ]);
+    expect(testing.commits.at(-1)!.phase).toBe("completed");
+  });
+
+  it("ends the turn as failed when every branch fails all its attempts", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    run.rounds.runRound = () => Promise.reject(new Error("Model down"));
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+    });
+
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("failed");
+    expect(completeAnswer(events)?.answer).toBe(`Research failed: ${final.terminalReason}`);
+  });
+
+  it("continues a research stored as closed for time far past the old limit and writes its report with the model", async () => {
+    const run = harness();
+    const { port, decision } = await approvedResearch(run);
+    const pending = port.commits.at(-1)!;
+    const activeMs = 10 * pending.plan!.limits.activeExecutionMs;
+    const closed = { reason: "time" as const, dimension: null };
+    port.commits.push({ ...pending, budget: { ...emptyBudgetState(), activeMs, closed } });
+    let reported = false;
+    run.model.onReport = () => (reported = true);
+    await answer(run, { question: "Approve", researchState: port, research: decision });
+
+    const final = port.commits.at(-1)!;
+    expect(reported).toBe(true);
+    expect(final.budget!.closed).toBeNull();
+    expect(final.report).toMatchObject({
+      quality: "complete",
+      missingBranches: [],
+      stopReason: ENGLISH_RESEARCH_LABELS.stopSettled,
+    });
+  });
+});

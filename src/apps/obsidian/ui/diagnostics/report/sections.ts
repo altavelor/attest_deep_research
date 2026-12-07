@@ -1,7 +1,9 @@
 import { ContextDiagnostics } from "@core/diagnostics";
 import { summarizeSubAgentTelemetry } from "@core/research";
+import { Rec, countOf, listOf, recordsOf, textOf } from "./rowReaders";
 import {
   ThinkingLoopRound,
+  RankedChunkRow,
   AnswerSection,
   ModelSection,
   PreflightSection,
@@ -103,6 +105,25 @@ export function buildPreflightSection(d: ContextDiagnostics): PreflightSection {
   };
 }
 
+function textsOf(value: unknown): string[] {
+  return listOf(value).filter((entry): entry is string => typeof entry === "string");
+}
+
+function rankedChunk(chunk: Rec): RankedChunkRow {
+  const score = chunk.score;
+  const reason = textOf(chunk.reason);
+  const dropReason = textOf(chunk.dropReason);
+  return {
+    id: textOf(chunk.id) ?? "",
+    path: textOf(chunk.path) ?? "",
+    rank: countOf(chunk.rank) ?? 0,
+    ...(typeof score === "number" && Number.isFinite(score) ? { score } : {}),
+    status: textOf(chunk.status) ?? "unknown",
+    ...(reason ? { reason } : {}),
+    ...(dropReason ? { dropReason } : {}),
+  };
+}
+
 export function buildRequestSection(d: ContextDiagnostics): RequestSection {
   const thinking = d.thinking;
   const policyReason =
@@ -113,18 +134,16 @@ export function buildRequestSection(d: ContextDiagnostics): RequestSection {
     droppedChunkIds: [],
     filteredSourcePaths: [],
   };
-  const rankedChunks = retrieval.rankedChunks ?? [];
-
-  let scoreStats: RequestSection["retrieval"] extends null
-    ? never
-    : NonNullable<RequestSection["retrieval"]>["scoreStats"] = null;
-  if (rankedChunks.length > 0) {
-    const scores = rankedChunks.map((c) => c.score);
-    const min = Math.min(...scores);
-    const max = Math.max(...scores);
-    const avg = scores.reduce((s, v) => s + v, 0) / scores.length;
-    scoreStats = { min, max, avg };
-  }
+  const rankedChunks = recordsOf(retrieval.rankedChunks).map(rankedChunk);
+  const scores = rankedChunks.flatMap((chunk) => (chunk.score === undefined ? [] : [chunk.score]));
+  const scoreStats =
+    scores.length > 0
+      ? {
+          min: Math.min(...scores),
+          max: Math.max(...scores),
+          avg: scores.reduce((sum, value) => sum + value, 0) / scores.length,
+        }
+      : null;
 
   return {
     searchMode: d.searchMode ?? "unknown",
@@ -134,19 +153,11 @@ export function buildRequestSection(d: ContextDiagnostics): RequestSection {
       bootstrapChoice: thinking?.bootstrapChoice ?? null,
     },
     retrieval: {
-      queryVariants: retrieval.queryVariants,
-      filteredSourcePaths: retrieval.filteredSourcePaths,
-      rankedChunks: rankedChunks.map((c) => ({
-        id: c.id,
-        path: c.path,
-        rank: c.rank,
-        score: c.score,
-        status: c.status,
-        ...(c.reason ? { reason: c.reason } : {}),
-        ...(c.dropReason ? { dropReason: c.dropReason } : {}),
-      })),
-      includedChunkIds: retrieval.includedChunkIds,
-      droppedChunkIds: retrieval.droppedChunkIds,
+      queryVariants: textsOf(retrieval.queryVariants),
+      filteredSourcePaths: textsOf(retrieval.filteredSourcePaths),
+      rankedChunks,
+      includedChunkIds: textsOf(retrieval.includedChunkIds),
+      droppedChunkIds: textsOf(retrieval.droppedChunkIds),
       scoreStats,
     },
     web: d.web ?? null,
@@ -210,6 +221,7 @@ export function buildReasoningSection(d: ContextDiagnostics): ReasoningSection {
           satisfiedTools: thinking.satisfiedTools,
           repairedTools: thinking.repairedTools,
           ...(thinking.fallbackReason ? { fallbackReason: thinking.fallbackReason } : {}),
+          ...(thinking.finalAnswerSource ? { finalAnswerSource: thinking.finalAnswerSource } : {}),
           stopReasons: thinking.stopReasons ?? [],
           budgets: thinking.budgets ?? null,
           ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),

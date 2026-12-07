@@ -20,9 +20,10 @@ import type {
   ToolContext,
 } from "@core/agent";
 import { SUB_AGENT_PHASE, SUB_AGENT_TOOL_END, SUB_AGENT_TOOL_START } from "@application/research";
-import { SYNTHESIS_TOOL_STUB } from "@application/use-cases/research/ThinkingToolRoundExecutor";
+import { RESULT_BUDGET_STUB } from "@application/use-cases/research/ThinkingToolRoundExecutor";
 import { fakeParentRun, recordingDelegator, sourcePolicy } from "../support/subAgentSessions";
 import { subAgentToolContext } from "@application/use-cases/research/sub-agent/subAgentToolContext";
+import { ChildRoundPool } from "@application/use-cases/chat/childRoundPool";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -130,6 +131,52 @@ describe("SubAgentTool", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "not-authorized" } });
   });
 
+  it("refuses a run the round pool cannot cover before submitting and lets a replayed call through", async () => {
+    const { delegator, calls } = recordingDelegator();
+    const parent = { ...fakeParentRun().parent, childRounds: new ChildRoundPool(12, 12) };
+    const tool = new SubAgentTool({ delegator, parent });
+    const call = (callId: string) =>
+      tool.execute({ task: "q", maxSearches: 8 }, toolContext({ round: 1, callId }));
+
+    const results = [await call("a"), await call("a"), await call("b")];
+
+    expect(results.map((result) => result.ok)).toEqual([true, true, false]);
+    expect(results[2]).toEqual({
+      ok: false,
+      error: {
+        code: "sub-agent-rounds-spent",
+        message: "No sub-agent work is left in this turn. Continue with your own tools.",
+        retryable: false,
+      },
+    });
+    expect(calls.map((entry) => entry.method)).toEqual(["create", "run", "create", "run"]);
+  });
+
+  it("returns the claim of a submission that throws", async () => {
+    const { delegator } = recordingDelegator();
+    const create = delegator.create.bind(delegator);
+    delegator.create = async () => {
+      delegator.create = create;
+      throw new Error("Disk full");
+    };
+    const parent = { ...fakeParentRun().parent, childRounds: new ChildRoundPool(12, 12) };
+    const tool = new SubAgentTool({ delegator, parent });
+
+    const call = (callId: string) =>
+      tool.execute({ task: "q", maxSearches: 8 }, toolContext({ callId }));
+
+    const failed = await call("a");
+    const next = await call("b");
+    delegator.create = async () => {
+      throw new SubAgentSessionFailure(subAgentSessionError("idempotency-conflict"));
+    };
+    const replay = await call("b");
+    delegator.create = create;
+    const later = await call("c");
+
+    expect([failed.ok, next.ok, replay.ok, later.ok]).toEqual([false, true, false, false]);
+  });
+
   it("rejects an empty task", () => {
     const tool = new SubAgentTool({
       delegator: recordingDelegator().delegator,
@@ -191,6 +238,36 @@ describe("SubAgentRunner", () => {
     expect(toolsetOptionsSeen[0]).toMatchObject({ availability: toolContext.availability });
   });
 
+  it("turns answer media off for the child even when provided by the caller", async () => {
+    const chatModel = new FakeChatModel();
+    const toolsetFactory = vi.fn(createResearchToolRegistry);
+    const runner = new SubAgentRunner({
+      toolsetFactory,
+      modelRound: new ChatCompletionsRoundAdapter(chatModel),
+      model: "qwen",
+    });
+
+    await runner.run({
+      task: "Find images of orchids.",
+      toolContext: {
+        availability: {
+          searchMode: "webOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        searchProvider: new FakeSearchProvider([]),
+        documentImageCandidates: vi.fn(async () => []),
+        answerMedia: true,
+      },
+    });
+
+    expect.soft(toolsetFactory.mock.calls[0]?.[0].answerMedia).toBe(false);
+    expect(chatModel.requests[0]?.messages[0]?.content).not.toContain("## Showing visuals");
+  });
+
   it("falls back to a web-only toolset when no toolContext is supplied", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
     const availabilitiesSeen: unknown[] = [];
@@ -216,6 +293,102 @@ describe("SubAgentRunner", () => {
     });
   });
 
+  it("lists sixty hits with the research budget while the default child still lists twenty", async () => {
+    const queries = ["first", "second", "third", "fourth"];
+    const lateUrl = "https://example.com/fourth/15";
+    const answer = `Answer [url:${lateUrl}]`;
+    const searchProvider = new FakeSearchProvider([
+      ...queries.flatMap((query) =>
+        Array.from({ length: 15 }, (_, index) => ({
+          source: webSource(`https://example.com/${query}/${index + 1}`),
+          rank: index + 1,
+          query,
+        })),
+      ),
+      { source: webSource("https://example.com/overflow"), rank: 1, query: "overflow" },
+    ]);
+    const run = async (budget?: { maxResultChars: number }) => {
+      const chatModel = new FakeChatModel([
+        [
+          {
+            content: "",
+            isComplete: true,
+            toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
+          },
+        ],
+        [
+          {
+            content: "",
+            isComplete: true,
+            toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
+          },
+        ],
+        [{ content: "", isComplete: true }],
+        [{ content: answer, isComplete: true }],
+      ]);
+      const runner = new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        searchProvider,
+        modelRound: new ChatCompletionsRoundAdapter(chatModel),
+        model: "qwen",
+      });
+      const onToolResult = vi.fn();
+      const result = await runner.run({ task: "Find sources", budget, onToolResult });
+      const synthesis = chatModel.requests.at(-1)?.messages.at(-1)?.content;
+      const diagnostics = onToolResult.mock.calls.map(
+        ([event]) => JSON.parse(event.resultJson).diagnostics,
+      );
+      return { result, synthesis, diagnostics };
+    };
+
+    const research = await run({ maxResultChars: 120_000 });
+    expect(research.diagnostics).toMatchObject([
+      { resultCount: 60, capacityExceededCount: 0 },
+      { resultCount: 0, capacityExceededCount: 1 },
+    ]);
+    expect(research.synthesis).toContain(lateUrl);
+    expect(research.result.snapshot.evidence).toHaveLength(25);
+    expect(research.result.unreadWebEvidence).toEqual({
+      count: 60,
+      urls: Array.from({ length: 5 }, (_, index) => `https://example.com/first/${index + 1}`),
+    });
+    expect(research.result.snapshot.evidence).toContainEqual(
+      expect.objectContaining({ source: expect.objectContaining({ url: lateUrl }) }),
+    );
+
+    const thinking = await run();
+    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 20, capacityExceededCount: 40 });
+    expect(thinking.result.snapshot.evidence).toHaveLength(20);
+  });
+
+  it("returns the full evidence id for a web citation the child model shortened", async () => {
+    const run = async (answer: string) =>
+      new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        searchProvider: new FakeSearchProvider([
+          { source: webSource("https://e.com/x"), rank: 1, query: "a" },
+        ]),
+        modelRound: new ChatCompletionsRoundAdapter(
+          new FakeChatModel([
+            [
+              {
+                content: "",
+                isComplete: true,
+                toolCalls: [{ id: "1", name: "search_web", arguments: { query: "a" } }],
+              },
+            ],
+            [{ content: answer, isComplete: true }],
+          ]),
+        ),
+        model: "qwen",
+      }).run({ task: "What is X?" });
+    const id = (await run("Found.")).snapshot.evidence[0].id;
+
+    const result = await run(`Fact [${id.slice(0, 12)}].`);
+
+    expect(result.answerText).toBe(`Fact [${id}].`);
+  });
+
   it("runs a tool-less synthesis pass when the loop ends without an answer", async () => {
     const chatModel = new FakeChatModel([
       [
@@ -226,7 +399,16 @@ describe("SubAgentRunner", () => {
         },
       ],
       [{ content: "", isComplete: true }],
-      [{ content: "Synthesized from gathered evidence.", isComplete: true }],
+      ...["Synthesized from gathered evidence.", "Synthesized."].map((text) => [
+        {
+          content: "",
+          isComplete: true,
+          events: [
+            { type: "text-delta" as const, text },
+            { type: "complete" as const, stopReason: "length" as const },
+          ],
+        },
+      ]),
     ]);
     const searchProvider = new FakeSearchProvider([
       {
@@ -237,16 +419,20 @@ describe("SubAgentRunner", () => {
       },
     ]);
 
+    const logs: { type: string; stopReason?: string }[] = [];
     const runner = new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
       searchProvider,
       modelRound: new ChatCompletionsRoundAdapter(chatModel),
       model: "qwen",
+      logger: { logSubAgent: (event) => logs.push(event) },
     });
 
     const result = await runner.run({ task: "What is X?" });
 
     expect(result.answerText).toBe("Synthesized from gathered evidence.");
+    expect(chatModel.requests).toHaveLength(4);
+    expect(logs.find((entry) => entry.type === "synthesis-complete")?.stopReason).toBe("length");
     const sawSynthesisPrompt = chatModel.requests.some((request) =>
       request.messages.some((message) => message.content.includes("Gathered evidence:")),
     );
@@ -397,33 +583,36 @@ describe("SubAgentRunner cancellation and budgets", () => {
     expect(events.map((event) => event.message)).not.toContain("Synthesizing evidence…");
   });
 
-  it("synthesizes from evidence after the round budget is exhausted", async () => {
-    const modelRound = scriptedRounds((request, index) => {
-      if (request.toolChoice?.type === "none") return textRound("Synthesized from evidence.");
-      return searchCallRound(String(index));
-    });
-    const logs: { type: string; reason?: string; rounds?: number }[] = [];
+  it("answers in the reserved round of the same conversation", async () => {
+    const modelRound = scriptedRounds((request, index) =>
+      request.toolChoice?.type === "none"
+        ? textRound("Answer from evidence.")
+        : searchCallRound(String(index)),
+    );
 
     const runner = new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
-      searchProvider: new FakeSearchProvider([webResult("q-1"), webResult("q-2")]),
+      searchProvider: new FakeSearchProvider([webResult("q-1")]),
       modelRound,
       model: "m",
-      logger: { logSubAgent: (event) => logs.push(event) },
     });
 
     const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 } });
 
-    expect(result.answerText).toBe("Synthesized from evidence.");
-    expect(logs.find((entry) => entry.type === "loop-complete")).toMatchObject({
-      ok: false,
-      reason: "model-round-limit-exceeded",
+    expect(result.answerText).toBe("Answer from evidence.");
+    expect(result.telemetry).toMatchObject({
+      hitRoundLimit: true,
       rounds: 2,
+      toolCalls: 1,
+      usedSynthesisFallback: false,
     });
+    expect(result.telemetry?.failureReason).toBeUndefined();
+    expect(modelRound.requests).toHaveLength(2);
+    expect(modelRound.requests[1].messages.at(-1)?.content).toMatch(/stop calling tools/i);
     expect(result.snapshot.evidence.length).toBeGreaterThan(0);
   });
 
-  it("replaces tool output with the synthesis stub once the result budget is exceeded", async () => {
+  it("replaces tool output with the budget stub once the result budget is exceeded", async () => {
     const modelRound = scriptedRounds((_request, index) =>
       index === 1 ? searchCallRound("1") : textRound("Answer within budget."),
     );
@@ -439,7 +628,8 @@ describe("SubAgentRunner cancellation and budgets", () => {
 
     expect(result.answerText).toBe("Answer within budget.");
     const toolMessage = modelRound.requests[1].messages.find((message) => message.role === "tool");
-    expect(toolMessage?.content).toBe(SYNTHESIS_TOOL_STUB);
+    expect(toolMessage?.content).toBe(RESULT_BUDGET_STUB);
+    expect(RESULT_BUDGET_STUB).toContain("tool output budget");
     expect(toolMessage?.content).not.toContain("xxxx");
   });
 
@@ -608,18 +798,88 @@ describe("SubAgentRunner telemetry", () => {
     });
   }
 
-  it("reports the round limit as a closed failure reason", async () => {
+  it("tallies web selections per run after redacting reasons and still calls the given listener", async () => {
+    const listener = vi.fn();
+    const privateReason = `Blocked: {"apiKey":"fake-private ${"x".repeat(130)}"}`;
+    const runner = new SubAgentRunner({
+      toolsetFactory: createResearchToolRegistry,
+      modelRound: scriptedRounds((_request, index) =>
+        index <= 2 ? searchCallRound(String(index)) : textRound("Answer."),
+      ),
+      model: "m",
+    });
+    const result = await runner.run({
+      task: "What is X?",
+      toolContext: {
+        availability: {
+          searchMode: "webOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        searchProvider: {
+          search: async (query, options) => {
+            options?.onSourceSelection?.({
+              mode: "thinking",
+              deadlineMs: 1000,
+              perSourceLimit: 3,
+              deadlineExceeded: false,
+              cancelled: false,
+              sources: [
+                query === "q-1"
+                  ? {
+                      sourceId: "ddg",
+                      label: "DuckDuckGo",
+                      activation: "auto",
+                      outcome: "failed",
+                      reason: privateReason,
+                    }
+                  : {
+                      sourceId: "ddg",
+                      label: "DuckDuckGo",
+                      activation: "auto",
+                      outcome: "queried",
+                      returnedResults: 0,
+                    },
+              ],
+            });
+            return [];
+          },
+        },
+        onWebSourceSelection: listener,
+      },
+    });
+
+    expect(listener.mock.calls.map(([selection]) => selection.query)).toEqual(["q-1", "q-2"]);
+    expect(listener.mock.calls[0][0].sources[0].reason).toBe(privateReason);
+    expect(result.telemetry?.webSources).toEqual([
+      {
+        sourceId: "ddg",
+        queried: 1,
+        empty: 1,
+        failed: 1,
+        skipped: 0,
+        results: 0,
+        lastFailure: 'Blocked: {"apiKey":"[redacted]"}',
+      },
+    ]);
+  });
+
+  it("falls back with a round-limit failure when the provider calls a tool in the reserved round", async () => {
     const runner = runnerWith(
       scriptedRounds((request, index) =>
-        request.toolChoice?.type === "none"
-          ? textRound("Synthesized.")
-          : searchCallRound(String(index)),
+        request.tools?.length === 0 ? textRound("Synthesized.") : searchCallRound(String(index)),
       ),
       [webResult("q-1"), webResult("q-2")],
     );
 
-    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 } });
+    const onToolCall = vi.fn();
+    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 2 }, onToolCall });
 
+    expect(result.answerText).toBe("Synthesized.");
+    expect(onToolCall).toHaveBeenCalledTimes(1);
     expect(result.telemetry).toMatchObject({
       hitRoundLimit: true,
       failureReason: "model-round-limit-exceeded",
@@ -650,17 +910,43 @@ describe("SubAgentRunner telemetry", () => {
       searchBudgetRejections: 1,
       hitRoundLimit: false,
       toolCalls: 2,
+      toolCounts: { search_web: 2 },
       usedSynthesisFallback: false,
     });
     expect(result.telemetry?.failureReason).toBeUndefined();
   });
 
-  it("keeps the loop duration equal to the run duration without a synthesis pass", async () => {
-    const runner = runnerWith(scriptedRounds(() => textRound("Answer.")));
+  it("counts a tool name the model made up in one bucket instead of under its own key", async () => {
+    const runner = runnerWith(
+      scriptedRounds((request, index) => {
+        if (request.toolChoice?.type === "none" || index > 2) return textRound("Answer.");
+        if (index === 1) {
+          return {
+            items: [
+              {
+                type: "toolCall" as const,
+                call: { id: "1", name: "constructor", arguments: {} },
+              },
+            ],
+            stopReason: "tool_calls" as const,
+          };
+        }
+        return searchCallRound("2");
+      }),
+    );
 
     const result = await runner.run({ task: "What is X?" });
 
+    expect(result.telemetry?.toolCounts).toEqual({ other: 1, search_web: 1 });
+  });
+
+  it("keeps the loop duration equal to the run duration without a synthesis pass", async () => {
+    const runner = runnerWith(scriptedRounds(() => textRound("Answer.")));
+
+    const result = await runner.run({ task: "What is X?", budget: { maxRounds: 1 } });
+
     expect(result.telemetry?.usedSynthesisFallback).toBe(false);
+    expect(result.telemetry?.hitRoundLimit).toBe(false);
     expect(result.telemetry?.loopDurationMs).toBe(result.telemetry?.durationMs);
     expect(result.telemetry?.answerChars).toBe("Answer.".length);
   });

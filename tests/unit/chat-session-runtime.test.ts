@@ -5,7 +5,9 @@ import type { ChatSessionManager } from "@application/use-cases/chat";
 import type { ResearchService, ResearchStreamEvent } from "@application/use-cases/research";
 import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchAnswer } from "@core/answer";
+import { createEmptyContextDiagnostics } from "@application/use-cases/research/strategies/ResearchDiagnostics";
 import { AttestError } from "@core/errors";
+import { deepResearchRejected } from "@core/research/deepResearch";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { parentWorkflowChain, type ChainItem } from "@core/conversation";
 import { buildThinkingResearchMessages } from "@core/research";
@@ -44,7 +46,7 @@ interface Harness {
   requests: ResearchRequest[];
   changes: ChatSessionChange[];
   logged: unknown[];
-  start(question?: string): Promise<void>;
+  start(question?: string, includeContextDiagnostics?: boolean): Promise<void>;
 }
 
 function createHarness(
@@ -78,14 +80,14 @@ function createHarness(
     requests,
     changes,
     logged,
-    start: async (question = "Question?") => {
+    start: async (question = "Question?", includeContextDiagnostics = false) => {
       await manager.start(state.sessionId, {
         question,
         chatHistory: [],
         appendQuestion: true,
         contextPaths: [],
         includeActiveFile: false,
-        includeContextDiagnostics: false,
+        includeContextDiagnostics,
         modelLabel: "Model Label",
       });
     },
@@ -119,6 +121,50 @@ describe("chat session runtime streaming", () => {
     expect(harness.state.messages.at(-1)?.content).toBe("Final");
     expect(harness.state.lastAnswer?.answer).toBe("Final");
     expect(harness.state.status).toBe("completed");
+  });
+
+  it("keeps the diagnostics a failed turn emitted before any text on its own message, marked failed with the reason", async () => {
+    const diagnostics = createEmptyContextDiagnostics("include", "deep-research");
+    let turn = 0;
+    const harness = createHarness(async function* events() {
+      turn += 1;
+      if (turn === 1) {
+        yield { type: "complete", answer: answerFor("First") };
+        return;
+      }
+      yield { type: "context", diagnostics };
+      throw deepResearchRejected(
+        "research-invalid-plan",
+        "The active research state is malformed.",
+      );
+    });
+
+    await harness.start("Question?", true);
+    await settle();
+    await harness.start("Question?", true);
+    await settle();
+
+    const assistants = harness.state.messages.filter((message) => message.role === "assistant");
+    expect(harness.state.status).toBe("failed");
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0]?.contextDiagnostics).toBeUndefined();
+    expect(assistants[1]?.contextDiagnostics?.run).toMatchObject({
+      status: "failed",
+      terminalReason: "The active research state is malformed. (research-invalid-plan)",
+    });
+  });
+
+  it("drops the preliminary diagnostics of a failed turn that did not ask for them", async () => {
+    const harness = createHarness(async function* events() {
+      yield { type: "context", diagnostics: createEmptyContextDiagnostics("include", "instant") };
+      throw new Error("network down");
+    });
+
+    await harness.start();
+    await settle();
+
+    expect(harness.state.status).toBe("failed");
+    expect(harness.state.messages.at(-1)?.contextDiagnostics).toBeUndefined();
   });
 
   it("shows a streaming round as the provisional body and demotes it when it is not final", async () => {
@@ -165,17 +211,34 @@ describe("chat session runtime streaming", () => {
     expect(harness.changes.map((change) => change.kind)).toContain("answer");
   });
 
-  it("reports streaming progress through progress changes only", async () => {
+  it("reports progress and research activity as progress and keeps the answer's token usage", async () => {
+    const gate = deferred();
+    const activity = {
+      researchId: "research-1",
+      at: 0,
+      stage: "writing" as const,
+      stages: {},
+      step: { kind: "writing" as const, words: 3, headings: [] },
+      budget: { activeMs: 0, modelRounds: 0, branchAttempts: 0 },
+    };
     const harness = createHarness(async function* events() {
       yield { type: "status", message: "Searching" };
+      yield { type: "research-activity", activity };
+      await gate.promise;
+      yield { type: "usage", inputTokens: 7, outputTokens: 3 };
       yield { type: "complete", answer: answerFor("Done") };
     });
 
     await harness.start();
     await settle();
+    expect(harness.state.researchActivity).toEqual(activity);
 
-    expect(harness.changes.filter((change) => change.kind === "progress")).toHaveLength(1);
-    expect(harness.state.progressLabel).toBeNull();
+    gate.resolve();
+    await settle();
+
+    expect(harness.changes.filter((change) => change.kind === "progress")).toHaveLength(2);
+    expect([harness.state.progressLabel, harness.state.researchActivity]).toEqual([null, null]);
+    expect(harness.state.messages.at(-1)?.usage).toEqual({ inputTokens: 7, outputTokens: 3 });
   });
 });
 
@@ -191,19 +254,24 @@ describe("chat session runtime research mode", () => {
     await harness.start();
     await settle();
 
-    expect(harness.requests[0]?.mode).toBe("thinking");
+    expect(harness.requests[0]).toMatchObject({ mode: "thinking", thinkingLevel: "balanced" });
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("thinking");
   });
 
   it("marks an Instant run so the transcript can skip the workflow block", async () => {
     const gate = deferred();
-    const harness = createHarness(async function* events() {
-      await gate.promise;
-      yield { type: "complete", answer: answerFor("Done") };
-    });
+    const harness = createHarness(
+      async function* events() {
+        await gate.promise;
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { thinkingLevel: "thorough" } },
+    );
 
     await harness.start();
     await settle();
+
+    expect(harness.requests[0]).not.toHaveProperty("thinkingLevel");
 
     expect(harness.state.messages.at(-1)?.researchProgress).toMatchObject({
       phase: "streaming",
@@ -215,20 +283,48 @@ describe("chat session runtime research mode", () => {
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("instant");
   });
 
-  it("uses Thinking mode for an explicit sub-agent directive", async () => {
-    const harness = createHarness(async function* events() {
-      yield { type: "complete", answer: answerFor("Done") };
-    });
+  it("uses Thinking mode and the chat's work level for an explicit sub-agent directive", async () => {
+    const harness = createHarness(
+      async function* events() {
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { thinkingLevel: "conservative" } },
+    );
 
     await harness.start("@run_subagent Compare the notes");
     await settle();
 
     expect(harness.requests[0]).toMatchObject({
       mode: "thinking",
+      thinkingLevel: "conservative",
       forceSubAgent: true,
       question: "Compare the notes",
     });
     expect(harness.state.messages.at(-1)?.researchProgress?.mode).toBe("thinking");
+  });
+});
+
+describe("chat session runtime research plan mode", () => {
+  it("passes a research run a reader of the plan mode that follows the current chat settings", async () => {
+    const harness = createHarness(
+      async function* events() {
+        yield { type: "complete", answer: answerFor("Done") };
+      },
+      { chatSettings: { researchMode: "deep-research" } },
+    );
+    await harness.start();
+    await settle();
+    const read = harness.requests[0]!.researchPlanModeOf!;
+    expect(read("research-1")).toBe("strict");
+
+    harness.manager.update(harness.state.sessionId, {
+      chatSettings: {
+        ...harness.state.chatSettings,
+        researchPlanMode: { researchId: "research-1", mode: "propose" },
+      },
+    });
+
+    expect([read("research-1"), read("research-2")]).toEqual(["propose", "strict"]);
   });
 });
 
@@ -251,7 +347,7 @@ describe("chat session runtime delegation", () => {
     });
     const state = manager.createSession({ ...settings, researchMode: "thinking" });
     const run = (activeFilePath: string, mode: SavedChatSettings["researchMode"]) => {
-      state.chatSettings = { ...settings, researchMode: mode };
+      state.chatSettings = { ...settings, researchMode: mode, thinkingLevel: "conservative" };
       return manager.start(state.sessionId, {
         question: "Question?",
         chatHistory: [],
@@ -272,7 +368,12 @@ describe("chat session runtime delegation", () => {
     const [{ delegator, delivery }] = children.hosts[0]!.bindings;
     expect(requests[0]?.subAgentDelegator).toBe(delegator);
     expect(requests[0]?.subAgentParent?.parentRunId).toBe("run-1");
+    const pool = requests[0]!.subAgentParent!.childRounds!;
+    expect([pool.claim("a"), pool.claim("b")]).toEqual([true, false]);
     expect((await requests[0]?.subAgentParent?.listSessions?.())?.[0]?.sessionId).toBe("s-1");
+    expect((await requests[0]?.subAgentParent?.traceSessions?.())?.[0]?.sessionId).toBe(
+      "traced-run-1",
+    );
     expect(grants[0]).toMatchObject({
       callerMode: "thinking",
       budgetPolicy: { type: "local" },

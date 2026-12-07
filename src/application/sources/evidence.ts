@@ -1,6 +1,6 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
-import type { ScriptJsonValue } from "@application/ports/scriptRunner";
+import type { CachedPage, ScriptJsonValue } from "@application/ports";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -28,6 +28,8 @@ export interface RegisteredWebResult {
 
 export interface WebHandleEntry extends RegisteredWebResult {
   source: WebSourceReference;
+  providerText?: string;
+  pageOrigin?: "direct" | "search-provider";
 }
 
 export interface ComputationRecord {
@@ -63,14 +65,28 @@ export interface EvidenceRegistry {
     provenance: { callId: string; tool: "read_note" | "get_active_note" },
   ): string;
   registerWebResult(
-    result: { url: string; title: string; snippet: string; rank: number },
-    provenance: { callId: string; query: string },
+    result: { url: string; title: string; snippet: string; rank: number; providerText?: string },
+    provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
+  canReadCachedPage(page: Pick<CachedPage, "evidenceId" | "origin" | "version">): boolean;
+  reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,
-    page: { content: string; finalUrl: string; truncated: boolean; callId: string },
+    page: {
+      content: string;
+      finalUrl: string;
+      truncated: boolean;
+      callId: string;
+      version?: string;
+      origin?: "search-provider";
+    },
   ): void;
+  addWebPassages(
+    resultId: string,
+    passages: readonly { offset: number; text: string }[],
+    callId: string,
+  ): readonly { offset: number; text: string }[];
   snapshot(): ResearchEvidenceSnapshot;
   importRegisteredSnapshot(snapshot: ResearchEvidenceSnapshot): void;
   remainingWebCapacity?(): number;

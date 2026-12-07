@@ -2,6 +2,7 @@ import type { ResearchMode } from "../researchMode";
 import type { ResearchSearchMode } from "../searchMode";
 import type { SubAgentModelSnapshot } from "./modelSnapshot";
 import type { SubAgentTaskOrigin } from "./validation";
+import type { WebSourceTally } from "./webSourceTally";
 
 export type SubAgentSessionStatus =
   "ready" | "queued" | "running" | "importing" | "stopping" | "failed" | "interrupted" | "archived";
@@ -37,6 +38,9 @@ export interface NormalizedUsage {
   requestCount: number;
   modelRounds: number;
   toolCalls: number;
+  searchCalls?: number;
+  toolCounts?: Readonly<Record<string, number>>;
+  webSources?: readonly WebSourceTally[];
   durationMs: number;
   source: "provider" | "estimated" | "unavailable";
 }
@@ -170,12 +174,19 @@ export interface ImportedSubAgentEvidenceReference {
   incomplete: boolean;
 }
 
+/** Transient candidate links from a child run before evidence export filtering. */
+export interface UnreadWebEvidence {
+  count: number;
+  urls: readonly string[];
+}
+
 export interface ImportedSubAgentRunOutcome {
   run: SubAgentRunSummary;
   answerText: string;
   evidence: readonly ImportedSubAgentEvidenceReference[];
   importId: string;
   evidenceBudgetExhausted?: boolean;
+  unreadWebEvidence?: UnreadWebEvidence;
 }
 
 export interface SubAgentResultError {

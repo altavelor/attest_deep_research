@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SubAgentSessionFailure,
   applySubAgentTransition,
+  subAgentSessionError,
   deriveSubAgentTitle,
   readSubAgentSearchBudget,
   reduceSubAgentSourcePolicy,
@@ -27,14 +29,36 @@ describe("sub-agent tool input validation", () => {
     });
   });
 
-  it("rejects a direct task over 2000 characters unless the host grants map_sources", () => {
+  it("rejects a direct task over 2000 characters unless the host grants map_sources or research", () => {
     expect(validateSubAgentTaskInput("a".repeat(2_001))).toEqual({
       ok: false,
       code: "task-too-long",
       message: "Task must not exceed 2000 characters.",
     });
+    expect(validateSubAgentTaskInput("a".repeat(2_001), "direct", "thinking").ok).toBe(false);
     expect(validateSubAgentTaskInput("a".repeat(8_192), "map_sources").ok).toBe(true);
-    expect(validateSubAgentTaskInput("a".repeat(8_193), "map_sources").ok).toBe(false);
+    expect(validateSubAgentTaskInput("a".repeat(8_193), "map_sources", "deep-research").ok).toBe(
+      false,
+    );
+    expect(validateSubAgentTaskInput(` ${"a".repeat(16_384)} `, "direct", "deep-research").ok).toBe(
+      true,
+    );
+    expect(validateSubAgentTaskInput("a".repeat(16_385), "direct", "deep-research")).toEqual({
+      ok: false,
+      code: "task-too-long",
+      message: "Task must not exceed 16384 characters.",
+    });
+  });
+
+  it("names the rejection reason in the failure message and keeps the fixed text without one", () => {
+    const withReason = new SubAgentSessionFailure(
+      subAgentSessionError("invalid-input", { reason: "task-too-long" }),
+    );
+    const without = new SubAgentSessionFailure(subAgentSessionError("invalid-input"));
+
+    expect(withReason.message).toBe("Недопустимые параметры команды. (task-too-long)");
+    expect(withReason.error.message).toBe("Недопустимые параметры команды.");
+    expect(without.message).toBe("Недопустимые параметры команды.");
   });
 
   it("defaults, clamps and rejects search budgets and resources with stable codes", () => {

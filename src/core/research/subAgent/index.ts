@@ -1,8 +1,15 @@
 export * from "./subAgentDirective";
 export * from "./subAgentFraming";
+export {
+  EARLIER_RUN_HEADINGS,
+  splitSystemPrompt,
+  type PromptPart,
+  type PromptPartKind,
+} from "./promptParts";
 export * from "./subAgentTelemetrySummary";
 export {
   DEFAULT_SUB_AGENT_SEARCHES,
+  MAX_RESEARCH_BRANCH_TASK_CHARS,
   MAX_SUB_AGENT_RESOURCE_CHARS,
   MAX_SUB_AGENT_RESOURCES,
   MAX_SUB_AGENT_SEARCHES,
@@ -18,6 +25,7 @@ export type {
   CreateSubAgentSessionInput,
   ImportedSubAgentEvidenceReference,
   ImportedSubAgentRunOutcome,
+  UnreadWebEvidence,
   NormalizedUsage,
   ParentRunBinding,
   ParentRunDeliveryContext,
@@ -94,10 +102,16 @@ export { applySubAgentDelta, checkSubAgentDelta } from "./stateDeltas";
 export {
   admitSubAgentEvidence,
   capSubAgentAnswer,
+  citedBracketLabels,
+  citedSubAgentLabels,
   MAX_IMPORTED_ANSWER_CHARS,
   MAX_IMPORTED_EVIDENCE_ITEMS,
+  MAX_DROPPED_LABEL_CHARS,
+  MAX_DROPPED_LABELS,
   MAX_IMPORTED_WEB_SOURCES,
   MAX_REGISTERED_SNIPPET_CHARS,
+  isDocumentReadTool,
+  ownSubAgentWebUrls,
   parseSubAgentChildEvidence,
   readSubAgentImportItems,
   rewriteSubAgentCitations,
@@ -126,6 +140,7 @@ export {
   subAgentInterruptedText,
   subAgentNoticeKey,
   SUB_AGENT_REDACTION_MARKER,
+  SUB_AGENT_STOP_REASONS,
   type SubAgentDispatchEntry,
   type SubAgentInitialPrompt,
   type SubAgentInitialPromptState,
@@ -136,6 +151,7 @@ export {
   type SubAgentPayloadState,
   type SubAgentPromptMessage,
   type SubAgentPromptRole,
+  type SubAgentStopReason,
   type SubAgentWorkflowItem,
 } from "./observationModel";
 export {
@@ -145,3 +161,11 @@ export {
   type SubAgentRedactor,
   type SubAgentToolCapture,
 } from "./observationCapture";
+export {
+  addWebSourceSelection,
+  isWebSourceTallyId,
+  MAX_TALLY_REASON_CHARS,
+  MAX_WEB_SOURCE_TALLIES,
+  projectWebSourceTallies,
+  type WebSourceTally,
+} from "./webSourceTally";

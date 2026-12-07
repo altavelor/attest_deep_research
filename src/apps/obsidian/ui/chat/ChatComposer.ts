@@ -2,12 +2,15 @@ import { setIcon } from "obsidian";
 
 import { SavedChatSettings } from "@core/chat/savedChat";
 import type { ResearchSearchMode } from "@application/use-cases/research";
+import type { ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
 import type { ContextMode } from "@core/diagnostics";
 import type { Translate } from "@adapters/i18n";
 import { nextHorizontalWheelScrollLeft } from "./horizontalWheelScroll";
 import { createMentionAutocomplete } from "./mentionAutocompleteController";
 import { createMenuDropdown, DropdownItem, showDropdownMenu } from "./chatDropdown";
+import { createResearchDepthDropdown, type ComposerDepth } from "./chatResearchDepthDropdown";
+import { createThinkingLevelDropdown } from "./chatThinkingLevelDropdown";
 import { createSubAgentsButton } from "./sub-agents/index";
 
 export interface ChatModelSelectOption {
@@ -39,6 +42,7 @@ export interface ComposerControls {
   getContextMode(): ContextMode;
 
   setDisabled(disabled: boolean): void;
+  syncResearchDepth(): void;
 
   setAttachmentsPresent(present: boolean): void;
 }
@@ -62,6 +66,10 @@ export interface ChatComposerOptions {
   availableIndexes: IndexProfileSelectOption[];
   contextFilePaths: string[];
   researchMode: ResearchMode;
+  getResearchDepth: () => ComposerDepth;
+  onUpdateResearchDepth: (preset: ResearchPreset) => void;
+  getThinkingLevel: () => ResearchPreset;
+  onUpdateThinkingLevel: (level: ResearchPreset) => void;
   t: Translate;
   onSubmit: () => void;
   onStop: () => void;
@@ -95,7 +103,12 @@ function researchModeItems(t: Translate): DropdownItem[] {
   return [
     { id: "instant", name: t("chat.composer.researchMode.instant") },
     { id: "thinking", name: t("chat.composer.researchMode.thinking") },
+    { id: "deep-research", name: t("chat.composer.researchMode.deepResearch") },
   ];
+}
+
+function composerResearchMode(id: string): ResearchMode {
+  return id === "thinking" || id === "deep-research" ? id : "instant";
 }
 
 export function renderChatComposer(
@@ -231,8 +244,7 @@ export function renderChatComposer(
   }
   syncIndexButton();
 
-  let currentResearchMode: Extract<ResearchMode, "instant" | "thinking"> =
-    options.researchMode === "thinking" ? "thinking" : "instant";
+  let currentResearchMode = composerResearchMode(options.researchMode);
   const researchModeDropdown = createMenuDropdown(modelRow, {
     cls: "attest-chat__dropdown--research-mode",
     menuCls: "attest-chat__research-menu",
@@ -241,10 +253,31 @@ export function renderChatComposer(
     items: researchModeItems(t),
     initialId: currentResearchMode,
     onSelect: (id) => {
-      currentResearchMode = id === "thinking" ? "thinking" : "instant";
+      currentResearchMode = composerResearchMode(id);
+      syncModeSelectors();
       options.onUpdateResearchMode(currentResearchMode);
     },
   });
+
+  const researchDepthDropdown = createResearchDepthDropdown(
+    modelRow,
+    researchModeDropdown.el.parentElement!,
+    t,
+    options.getResearchDepth,
+    options.onUpdateResearchDepth,
+  );
+  const thinkingLevelDropdown = createThinkingLevelDropdown(
+    modelRow,
+    researchModeDropdown.el.parentElement!,
+    t,
+    options.getThinkingLevel,
+    options.onUpdateThinkingLevel,
+  );
+
+  function syncModeSelectors(): void {
+    researchDepthDropdown.setVisible(currentResearchMode === "deep-research");
+    thinkingLevelDropdown.setVisible(currentResearchMode === "thinking");
+  }
 
   const subAgentsButton = createSubAgentsButton(
     containerEl.ownerDocument,
@@ -281,15 +314,15 @@ export function renderChatComposer(
     const supportsAgent =
       options.availableModels.find((model) => model.id === currentModel)?.supportsAgentMode ===
       true;
-    researchModeDropdown.setItemDisabled(
-      "thinking",
-      supportsAgent ? undefined : t("chat.composer.researchMode.thinkingBlocked"),
-    );
-    if (!supportsAgent && currentResearchMode === "thinking") {
+    const blocked = supportsAgent ? undefined : t("chat.composer.researchMode.thinkingBlocked");
+    researchModeDropdown.setItemDisabled("thinking", blocked);
+    researchModeDropdown.setItemDisabled("deep-research", blocked);
+    if (!supportsAgent && currentResearchMode !== "instant") {
       currentResearchMode = "instant";
       researchModeDropdown.setValue("instant");
       options.onUpdateResearchMode("instant");
     }
+    syncModeSelectors();
   }
   syncResearchModeAvailability();
 
@@ -326,10 +359,13 @@ export function renderChatComposer(
       currentIndexId = id;
     },
     getContextMode: () => currentContextMode,
+    syncResearchDepth: researchDepthDropdown.sync,
     setDisabled: (disabled) => {
       modelDropdown.setDisabled(disabled);
       sourcesModeDropdown.setDisabled(disabled);
       researchModeDropdown.setDisabled(disabled);
+      researchDepthDropdown.setDisabled(disabled);
+      thinkingLevelDropdown.setDisabled(disabled);
       contextModeDropdown.setDisabled(disabled);
       indexButton.disabled = disabled || indexButton.hasClass("is-hidden");
       attachButton.disabled = disabled;

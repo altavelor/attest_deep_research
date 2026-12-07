@@ -4,6 +4,7 @@ import type {
   MapSourcesBatchRecord,
   ImportedSubAgentEvidenceReference,
   ImportedSubAgentRunOutcome,
+  UnreadWebEvidence,
   NormalizedUsage,
   ParentRunBinding,
   ParentRunDeliveryContext,
@@ -28,8 +29,10 @@ import type {
   ValidatedJsonValue,
   SubAgentPromptSession,
 } from "@core/research";
+import type { SubAgentSessionTrace } from "@core/diagnostics";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { SourceReference } from "@core/model";
+import type { BranchAllocation, ResearchBranch } from "@core/research/deepResearch";
 import type {
   SubAgentInspectionDetail,
   SubAgentInspectionSnapshot,
@@ -104,6 +107,7 @@ export interface SubAgentInspectionPort {
   getSession(sessionId: string): Promise<SubAgentInspectionDetail | null>;
   subscribe(listener: (snapshot: SubAgentInspectionSnapshot) => void): () => void;
   stopFromUser(sessionId: string, expectedRunId: string | null): Promise<SubAgentUserStopResult>;
+  traces(parentRunId: string): Promise<readonly SubAgentSessionTrace[]>;
 }
 
 export interface SubAgentHost extends SubAgentLifecycle {
@@ -159,6 +163,18 @@ export interface SubAgentParentRun {
   bindExecution(execution: SubAgentExecutionPort): void;
   attachEvidence(capacity: { remainingWebCapacity?(): number }): void;
   listSessions?(): Promise<readonly SubAgentPromptSession[]>;
+  traceSessions?(): Promise<readonly SubAgentSessionTrace[]>;
+  childRounds?: SubAgentRoundClaims;
+}
+
+/**
+ * The sub-agent round pool of one parent run, charged once per submission key. A repeated
+ * claim with a key already charged succeeds without charging again; a refund returns the charge
+ * only once every claim of its key was refunded.
+ */
+export interface SubAgentRoundClaims {
+  claim(key: string): boolean;
+  refund(key: string): void;
 }
 
 export type SubAgentMainEventIntent =
@@ -197,6 +213,7 @@ export interface SubAgentPriorContext {
   previousResult: string | null;
   partialSummary: string | null;
   continuesPartial: boolean;
+  priorImport?: { importId: string; runId: string };
   priorEvidence: readonly ImportedSubAgentEvidenceReference[];
   priorEvidenceItems: readonly SubAgentPriorEvidenceItem[];
 }
@@ -225,6 +242,7 @@ export interface SubAgentExecutionRequest {
 export interface SubAgentExecutionResult {
   answerText: string;
   evidence: readonly ValidatedJsonValue[];
+  unreadWebEvidence?: UnreadWebEvidence;
   usage: NormalizedUsage;
   incomplete: boolean;
   terminalReason: string | null;
@@ -264,6 +282,8 @@ export interface SubAgentPreparedImport {
   items: readonly SubAgentImportItem[];
   answerText: string;
   evidenceBudgetExhausted: boolean;
+  droppedEvidence?: number;
+  droppedLabels?: string[];
   repairOnly?: boolean;
 }
 
@@ -277,7 +297,7 @@ export interface SubAgentImportedEvidenceResolver {
 
 export interface SubAgentImportLookup {
   isCurrent(prepared: SubAgentPreparedImport): boolean;
-  committed(outcome: ImportedSubAgentRunOutcome): SubAgentImportRecord | null;
+  committed(ref: { importId: string; run: { subAgentRunId: string } }): SubAgentImportRecord | null;
 }
 
 export type SubAgentBudgetUnit =
@@ -286,6 +306,7 @@ export type SubAgentBudgetUnit =
   | "searches"
   | "fetches"
   | "evidenceItems"
+  | "documentReads"
   | "verificationFollowUps"
   | "inputTokens"
   | "outputTokens";
@@ -374,8 +395,19 @@ export interface SubAgentSessionManagerContext {
   monotonicNow?(): number;
   isDebugCapture?(): boolean;
   mainEvents?: SubAgentMainEventSink;
+  onSessionArchived?(sessionId: string): void;
 }
 
 export type SubAgentSessionManagerFactory = (
   context: SubAgentSessionManagerContext,
 ) => SubAgentHost;
+
+/**
+ * What a Deep Research turn gets from its chat for delegated branches: a delegator per branch
+ * attempt bound to that branch's budget scope, and the hook that attaches the research's permit
+ * port to the chat manager's budget router for the turn.
+ */
+export interface ResearchSubAgentContext {
+  delegator(branch: ResearchBranch, allocation: BranchAllocation): SubAgentDelegator;
+  attachBudget(port: SubAgentBudgetPermitPort & { readonly researchId: string }): () => void;
+}

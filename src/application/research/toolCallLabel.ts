@@ -1,4 +1,10 @@
-import { humanizeToolName } from "@core/agent";
+import {
+  humanizeToolName,
+  isWebFetchTool,
+  WEB_FETCH_SECTION_TOOL,
+  WEB_FETCH_TOOL,
+  webFetchAttribution,
+} from "@core/agent";
 
 const MAX_LABEL_CHARS = 60;
 
@@ -115,23 +121,7 @@ export function resolveResultSummary(name: string, resultJson: string): string |
       return `${ok}/${results.length} reachable`;
     }
 
-    if (name === "fetch_web_page") {
-      const value = root.value as Record<string, unknown> | undefined;
-      const pages = value?.pages;
-      if (!Array.isArray(pages)) return undefined;
-      let totalChars = 0;
-      let failed = 0;
-      for (const page of pages) {
-        const entry = page as Record<string, unknown>;
-        if (entry.ok === true && typeof entry.content === "string") {
-          totalChars += entry.content.length;
-        } else {
-          failed += 1;
-        }
-      }
-      const size = `~${(totalChars / 1024).toFixed(1)} kb`;
-      return failed > 0 ? `${size} (${failed} failed)` : size;
-    }
+    if (isWebFetchTool(name)) return summarizeFetch(name, root);
 
     if (name === "read_note" || name === "get_active_note") {
       const value = root.value as Record<string, unknown> | undefined;
@@ -174,6 +164,38 @@ export function resolveResultSummary(name: string, resultJson: string): string |
   } catch {
     return undefined;
   }
+}
+
+function summarizeFetch(name: string, root: Record<string, unknown>): string | undefined {
+  if (root.ok === false) return undefined;
+  const value = isRecord(root.value) ? root.value : root;
+  if (name === WEB_FETCH_SECTION_TOOL) {
+    if (!Array.isArray(value.sections)) return undefined;
+    const count = value.sections.length;
+    return appendAttribution(`${count} ${count === 1 ? "section" : "sections"}`, [value]);
+  }
+  const pages = name === WEB_FETCH_TOOL ? value.pages : [{ ...value, ok: true }];
+  if (!Array.isArray(pages)) return undefined;
+  const fetched = pages.filter(
+    (page: unknown): page is Record<string, unknown> => isRecord(page) && page.ok === true,
+  );
+  const totalChars = fetched.reduce((total, page) => total + pageChars(page), 0);
+  const failed = pages.length - fetched.length;
+  const size = `~${(totalChars / 1024).toFixed(1)} kb`;
+  return appendAttribution(failed > 0 ? `${size} (${failed} failed)` : size, fetched);
+}
+
+function pageChars(page: Record<string, unknown>): number {
+  const { totalChars, content } = page;
+  if (typeof totalChars === "number" && Number.isSafeInteger(totalChars) && totalChars >= 0)
+    return totalChars;
+  return typeof content === "string" ? content.length : 0;
+}
+
+function appendAttribution(summary: string, pages: readonly unknown[]): string {
+  const attribution = webFetchAttribution(pages);
+  if (!attribution) return summary;
+  return `${summary} · ${attribution.origin} (${attribution.directFetchErrors.join(", ")})`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

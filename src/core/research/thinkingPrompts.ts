@@ -1,5 +1,6 @@
 import { ChatMessage } from "@core/agent/protocol";
 import {
+  ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
@@ -44,8 +45,8 @@ import {
   buildEvidenceModelPolicy,
   buildIdentitySection,
   buildLoopEconomyPolicy,
-  DELIVERABLE_CONTRACT_POLICY,
-  FINAL_CHECK_POLICY,
+  buildDeliverableContractPolicy,
+  buildFinalCheckPolicy,
   PROPORTIONALITY_POLICY,
   SOURCE_SELECTION_POLICY,
   TOOL_FAILURE_POLICY,
@@ -73,6 +74,7 @@ import {
   buildCompileKnowledgeSection,
   buildFindClaimsSection,
   buildMapSourcesSection,
+  buildClarificationSection,
   buildRichMediaSection,
   buildSubAgentSection,
   buildVaultNavigationSection,
@@ -142,7 +144,11 @@ function policySections(
       }),
     ),
     section("action-honesty", "policy", ACTION_HONESTY_POLICY),
-    section("deliverable-contract", "policy", DELIVERABLE_CONTRACT_POLICY),
+    section(
+      "deliverable-contract",
+      "policy",
+      buildDeliverableContractPolicy(capabilities.richMedia),
+    ),
     section("proportionality", "policy", PROPORTIONALITY_POLICY),
     section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities)),
     optionalSection(
@@ -177,12 +183,19 @@ function policySections(
     ),
     section("tool-failure", "policy", TOOL_FAILURE_POLICY),
     section("loop-economy", "policy", buildLoopEconomyPolicy(capabilities)),
-    section("final-check", "policy", FINAL_CHECK_POLICY),
+    section("final-check", "policy", buildFinalCheckPolicy(capabilities.richMedia)),
   ];
 }
 
 function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent): PromptSection[] {
   return [
+    optionalSection(
+      "clarification",
+      "workflow",
+      capabilities.clarification,
+      buildClarificationSection,
+      [ASK_CLARIFICATION_TOOL],
+    ),
     optionalSection(
       "vault-navigation",
       "workflow",

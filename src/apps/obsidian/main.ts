@@ -25,7 +25,8 @@ import { DEFAULT_LOCALE, resolveLocale } from "@core/i18n";
 import { createTranslator } from "@adapters/i18n";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
-import { isWebSourceActive } from "@core/web";
+import { isWebSourceActive, pageCacheLimits } from "@core/web";
+import { InMemoryPageCacheStore } from "@adapters/research-tools";
 import { WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
@@ -44,6 +45,7 @@ import {
   createEnrichmentService,
   createIndexingService,
   createQueryExpansionService,
+  createResearchExportService,
   createResearchService,
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
@@ -72,6 +74,7 @@ export default class AttestPlugin extends Plugin {
   settings: AttestSettings = DEFAULT_SETTINGS;
   readonly logger = new PluginDebugLogger({ getSettings: () => this.settings });
   private readonly pdfTextCache = new PdfTextCache();
+  private readonly pageCacheStore = new InMemoryPageCacheStore(pageCacheLimits(Platform.isMobile));
   private translator: UiTranslator = createTranslator(DEFAULT_LOCALE);
   private onboardingModal?: OnboardingModal;
   private unloaded = false;
@@ -182,6 +185,7 @@ export default class AttestPlugin extends Plugin {
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
+      createPageCaches: () => this.pageCacheStore.createChat(),
     });
     return this.chatSessionManager;
   }
@@ -238,6 +242,9 @@ export default class AttestPlugin extends Plugin {
           getDefaultIndexProfileId: () => this.settings.newChatDefaults.indexProfileId,
           getDefaultSearchMode: () => this.settings.newChatDefaults.searchMode,
           getDefaultResearchMode: () => this.settings.newChatDefaults.researchMode,
+          exportResearchReport: (report, context, folder) =>
+            createResearchExportService(this.composition, context).export(report, folder),
+          getResearchExportFolder: () => this.settings.researchExportFolder,
           getIndexProfiles: () =>
             this.settings.indexProfiles.map((profile) => ({
               id: profile.id,
@@ -249,6 +256,7 @@ export default class AttestPlugin extends Plugin {
           getIndexSearchEmbedderWarning: (indexProfileId) =>
             indexSearchEmbedderWarning(this.settings, this.translate, indexProfileId),
           openIndexSettings: () => this.openSettingsTab(),
+          openSetup: () => this.openOnboarding(),
           resolveDocumentImage: (documentPath, locator, contentHash) =>
             createDocumentImageResolver(this.composition).resolve(
               documentPath,
@@ -281,24 +289,6 @@ export default class AttestPlugin extends Plugin {
       },
     );
     this.addSettingTab(new AttestSettingTab(this.app, this));
-    this.app.workspace.onLayoutReady(() => this.openOnboardingOnFirstRun());
-  }
-
-  /**
-   * Shows the first-run wizard once, and only for a vault that has never had a
-   * server profile: an upgrade from a configured installation must not be
-   * interrupted by it.
-   */
-  private openOnboardingOnFirstRun(): void {
-    if (
-      this.unloaded ||
-      this.settings.onboardingCompleted ||
-      this.settings.serverProfiles.length > 0
-    ) {
-      return;
-    }
-
-    this.openOnboarding();
   }
 
   openOnboarding(onClosed?: () => void): void {
@@ -370,6 +360,7 @@ export default class AttestPlugin extends Plugin {
     await this.saveData(nextSettings);
     if (!this.unloaded) {
       this.settings = nextSettings;
+      this.refreshChatViews();
     }
     return applied;
   }

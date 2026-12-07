@@ -1,0 +1,100 @@
+import type { ChatModelProvider, ChatRequest } from "@core/agent";
+import { currentDateLine, type ResearchChatHistoryMessage } from "@core/research";
+import {
+  boundedReason,
+  briefText,
+  escapePromptText,
+  maxGeneratedBranches,
+  deepResearchRejected,
+  parsePlanDraft,
+  planGenerationPrompt,
+  planRevisionRequest,
+  type ResearchBrief,
+  type ResearchPlan,
+  type ResearchPreset,
+  type ResearchSourceScope,
+} from "@core/research/deepResearch";
+
+export interface ResearchPlanServiceOptions {
+  chatModel: ChatModelProvider;
+  model: string;
+  chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
+  chatHistory?: readonly ResearchChatHistoryMessage[];
+  signal?: AbortSignal;
+  chatScope: ResearchSourceScope;
+  preset: ResearchPreset;
+  generationsUsed: number;
+  brief?: ResearchBrief | null;
+  createId(): string;
+  now(): Date;
+}
+
+/**
+ * Generates a reviewable research plan with one model call. The reply is untrusted: it is parsed
+ * into a validated plan with host identifiers and preset limits, and any failure is readable.
+ */
+export class ResearchPlanService {
+  constructor(private readonly options: ResearchPlanServiceOptions) {}
+
+  async generate(
+    question: string,
+    instruction: string | null,
+    current?: ResearchPlan,
+  ): Promise<ResearchPlan> {
+    const { options } = this;
+    const maxBranches = maxGeneratedBranches(options.preset);
+    const brief = briefText(options.brief ?? null);
+    const framed = Boolean(instruction && current);
+    const questionText = framed ? escapePromptText(question) : question;
+    let revision = "";
+    if (instruction) {
+      revision = current
+        ? planRevisionRequest(current, instruction, maxBranches)
+        : `Revise the plan: ${instruction}`;
+    }
+    const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");
+    let reply = "";
+    try {
+      for await (const chunk of options.chatModel.streamChat({
+        model: options.model,
+        temperature: options.chatOptions.temperature,
+        maxTokens: options.chatOptions.maxTokens,
+        messages: [
+          {
+            role: "system",
+            content: `${planGenerationPrompt(maxBranches)}\n${currentDateLine(options.now())}`,
+          },
+          ...(options.chatHistory ?? []).map((message) => ({
+            ...message,
+            content: framed
+              ? message.content.replace(/<\/?current_plan>/gu, escapePromptText)
+              : message.content,
+          })),
+          { role: "user", content: request },
+        ],
+        ...(options.signal ? { signal: options.signal } : {}),
+      })) {
+        reply += chunk.content;
+      }
+    } catch (error) {
+      if ((error as { name?: unknown }).name === "AbortError") throw error;
+      throw deepResearchRejected(
+        "research-generation-failed",
+        `The plan could not be generated: ${boundedReason(error instanceof Error ? error.message : "model error")}`,
+      );
+    }
+    const parsed = parsePlanDraft(reply, {
+      planId: options.createId(),
+      preset: options.preset,
+      chatScope: options.chatScope,
+      generationsUsed: options.generationsUsed,
+    });
+    if (!parsed.ok) {
+      throw deepResearchRejected(
+        "research-generation-failed",
+        `The plan could not be generated: ${parsed.message}`,
+      );
+    }
+    return parsed.value;
+  }
+}

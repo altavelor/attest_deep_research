@@ -130,6 +130,7 @@ export interface AttestSettings {
   expandSearchQuery: boolean;
   scriptCalculations: boolean;
   downloadFolder: string;
+  researchExportFolder: string;
   debugMode: boolean;
   onboardingCompleted: boolean;
   onboardingProfileIds: OnboardingProfileIds;

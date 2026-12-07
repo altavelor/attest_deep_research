@@ -1,18 +1,27 @@
 import { formatCitation } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
+  classifyPromptIntent,
   estimateTextTokens,
   extractFollowUpQuestions,
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
+  thinkingWorkLimits,
 } from "@core/research";
+import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchMessages } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
-import type { WebSearchOptions } from "@application/ports";
-import { SUB_AGENT_TOOL } from "@core/agent";
+import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
+import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
+import {
+  AskClarificationTool,
+  clarificationAllowed,
+  type ClarificationRecorder,
+} from "../clarificationTool";
 import { subAgentRoundHooks } from "../subAgentRoundHooks";
 import { createAsyncEventChannel } from "@application/AsyncEventChannel";
 import { ThinkingResearchRunner, ThinkingResearchFailure } from "../ThinkingResearchRunner";
@@ -26,6 +35,7 @@ import {
   citationOccurrencesFromText,
   citationIdsFromText,
   dedupeEvidence,
+  expandShortWebCitations,
   mergeCitationRemovalCounts,
   mergeCitations,
   normalizeCitationTokens,
@@ -33,9 +43,9 @@ import {
   webUrlEvidenceIndex,
 } from "./citations";
 import { verifyCitations } from "./citationVerification";
+import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
 
-const MAX_TRACED_WEB_SEARCHES = 20;
 import {
   thinkingBudgets,
   createEmptyContextDiagnostics,
@@ -62,8 +72,12 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   ): AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome> {
     yield { type: "status", message: "Synthesizing answer..." };
     const liveEvents = createAsyncEventChannel<ResearchStreamEvent>();
-    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() =>
-      liveEvents.close(),
+    const pageCache = ctx.request.pageCaches?.openRun();
+    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event), pageCache).finally(
+      () => {
+        pageCache?.close();
+        liveEvents.close();
+      },
     );
     for await (const event of liveEvents) yield event;
     const thinking = await thinkingPromise;
@@ -84,8 +98,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   private async run(
     ctx: ResearchExecutionContext,
     onEvent: (event: ResearchStreamEvent) => void,
+    pageCache: OwnedPageCache | undefined,
   ): Promise<ThinkingRunResult> {
     const { request, question, searchMode, policy, indexDescription } = ctx;
+    const maxRounds = thinkingWorkLimits(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET).rounds;
     const assembled = this.deps.contextAssembler
       ? await this.deps.contextAssembler.assemble({
           question,
@@ -132,6 +148,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
 
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
+    const remoteImageSearchAllowed =
+      searchMode === "webOnly" ||
+      searchMode === "indexAndWeb" ||
+      classifyPromptIntent({ question, requiredTools: policy.requiredTools }).showImages;
     const created = this.deps.toolsetFactory({
       availability: {
         searchMode,
@@ -146,6 +166,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       urlStatusChecker: this.deps.urlStatusChecker,
       indexSourcePaths: request.contextPaths,
       searchProvider: this.deps.searchProvider,
+      ...(pageCache ? { pageCache } : {}),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
         if (webSourceSelections.length < MAX_TRACED_WEB_SEARCHES) {
@@ -154,7 +175,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
           omittedWebSourceSelections += 1;
         }
       },
-      ...(this.deps.imageSearch ? { imageSearch: this.deps.imageSearch } : {}),
+      ...(remoteImageSearchAllowed && this.deps.imageSearch
+        ? { imageSearch: this.deps.imageSearch }
+        : {}),
       ...(this.deps.documentImageCandidates
         ? {
             documentImageCandidates: (query) =>
@@ -173,6 +196,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       vaultWriter: this.deps.vaultWriter,
       downloadFolder: this.deps.downloadFolder,
     });
+    const clarification: ClarificationRecorder = {};
+    if (clarificationAllowed(request.chatHistory)) {
+      created.tools.register(new AskClarificationTool(clarification));
+    }
     const effectivePolicy =
       request.forceSubAgent === true && created.tools.has(SUB_AGENT_TOOL)
         ? { ...policy, requiredTools: Object.freeze([...policy.requiredTools, SUB_AGENT_TOOL]) }
@@ -209,43 +236,52 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       contextLimitTokens: this.deps.contextLimitTokens,
       usedTokens: estimatedTokens,
     });
+    const modelRound = this.deps.modelRound ?? this.deps.modelRoundFactory(this.deps.chatModel);
+    const streamDelta = (delta: ModelRoundDelta, round: number): void =>
+      onEvent(
+        delta.type === "text"
+          ? { type: "checkpoint-delta", checkpointId: `round-${round}`, round, content: delta.text }
+          : {
+              type: "reasoning",
+              segmentId: delta.segmentId ?? `reasoning-${round}`,
+              content: delta.text,
+            },
+      );
+    const classifyRound = (round: number, classification: "intermediate" | "final"): void =>
+      onEvent({
+        type: classification === "final" ? "checkpoint-promote" : "checkpoint-complete",
+        checkpointId: `round-${round}`,
+        round,
+      });
+    const roundHooks = request.subAgentParent
+      ? subAgentRoundHooks(
+          request.subAgentParent,
+          created.evidence,
+          request.subAgentMapSources ? { batches: request.subAgentMapSources.batches } : {},
+        )
+      : undefined;
+    const explicitEvidence = [...(assembled?.explicitEvidence ?? []), ...activeNoteEvidence];
+    const registryEvidence = request.conversationRegistry?.relevantEvidence ?? [];
     let result: Awaited<ReturnType<ThinkingResearchRunner["run"]>>;
     if (this.deps.contextLimitTokens && estimatedTokens > this.deps.contextLimitTokens) {
       result = emptyThinkingFailure("context-limit-exceeded", maxResultChars);
     } else {
       result = await new ThinkingResearchRunner({
-        modelRound: this.deps.modelRound ?? this.deps.modelRoundFactory(this.deps.chatModel),
+        modelRound,
         model: this.deps.chatModelName,
         messages,
         tools: created.tools,
         policy: effectivePolicy,
         maxResultChars,
+        maxRounds,
+        finalAnswerRound: true,
         temperature: this.deps.chatOptions.temperature,
         maxTokens: this.deps.chatOptions.maxTokens,
         reasoning: this.deps.reasoning,
         signal: request.signal,
-        onDelta: (delta, round) => {
-          if (delta.type === "text") {
-            onEvent({
-              type: "checkpoint-delta",
-              checkpointId: `round-${round}`,
-              round,
-              content: delta.text,
-            });
-          } else {
-            onEvent({
-              type: "reasoning",
-              segmentId: delta.segmentId ?? `reasoning-${round}`,
-              content: delta.text,
-            });
-          }
-        },
-        onRoundClassified: (round, classification) =>
-          onEvent({
-            type: classification === "final" ? "checkpoint-promote" : "checkpoint-complete",
-            checkpointId: `round-${round}`,
-            round,
-          }),
+        endingTool: ASK_CLARIFICATION_TOOL,
+        onDelta: streamDelta,
+        onRoundClassified: classifyRound,
         onToolCall: (id, name, label, round, args) =>
           onEvent({
             type: "tool-call-start",
@@ -270,20 +306,27 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
             resultSummary,
             resultJson,
           }),
-        ...(request.subAgentParent
-          ? {
-              roundHooks: subAgentRoundHooks(
-                request.subAgentParent,
-                created.evidence,
-                request.subAgentMapSources ? { batches: request.subAgentMapSources.batches } : {},
-              ),
-            }
-          : {}),
+        ...(roundHooks ? { roundHooks } : {}),
       }).run();
+      result = await answerFromCleanContext({
+        result,
+        requiredTools: effectivePolicy.requiredTools,
+        messages,
+        evidence: created.evidence,
+        explicitEvidence,
+        registryEvidence,
+        ...(roundHooks ? { roundHooks } : {}),
+        modelRound,
+        model: this.deps.chatModelName,
+        temperature: this.deps.chatOptions.temperature,
+        maxTokens: this.deps.chatOptions.maxTokens,
+        reasoning: this.deps.reasoning,
+        signal: request.signal,
+        onDelta: streamDelta,
+        onRoundClassified: classifyRound,
+      });
     }
     const snapshot = created.evidence.snapshot();
-    const explicitEvidence = [...(assembled?.explicitEvidence ?? []), ...activeNoteEvidence];
-    const registryEvidence = request.conversationRegistry?.relevantEvidence ?? [];
     const evidence = dedupeEvidence([
       ...explicitEvidence,
       ...snapshot.evidence,
@@ -297,11 +340,17 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ),
     );
     const urlToEvidenceId = webUrlEvidenceIndex(evidence);
+    const cited = result.ok
+      ? expandShortWebCitations(
+          result.answerText,
+          evidence.map(({ id }) => id),
+        )
+      : "";
     const unverifiedCitations = result.ok
-      ? verifyCitations(result.answerText, evidence, { urlToEvidenceId })
+      ? verifyCitations(cited, evidence, { urlToEvidenceId })
       : [];
     const normalized = result.ok
-      ? normalizeCitationTokens(result.answerText, urlToEvidenceId, {
+      ? normalizeCitationTokens(cited, urlToEvidenceId, {
           allowUnregisteredWebReferences: false,
         })
       : {
@@ -382,14 +431,6 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     if (degradation && !diagnostics.warnings.includes(degradation)) {
       diagnostics.warnings.push(degradation);
     }
-    if (unverifiedCitations.length > 0) {
-      const warning =
-        `${unverifiedCitations.length} citation(s) could not be verified against the cited ` +
-        "source text — the claim may be misattributed. Re-read the source before relying on it.";
-      if (!diagnostics.warnings.includes(warning)) {
-        diagnostics.warnings.push(warning);
-      }
-    }
     const subAgentTelemetry = summarizeSubAgentTelemetry(result.diagnostics);
     diagnostics.thinking = {
       policyReason: policy.reason,
@@ -401,6 +442,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       totalCalls: result.totalCalls,
       duplicateCalls: result.duplicateCalls,
       ...(!result.ok ? { fallbackReason: result.reason } : {}),
+      ...(result.ok && result.finalAnswerSource
+        ? { finalAnswerSource: result.finalAnswerSource }
+        : {}),
       duplicatedCost: !result.ok,
       capabilityProvenance: this.deps.toolCapabilityProvenance,
       ...(unknownCitationIds.length > 0 ? { unknownCitationIds } : {}),
@@ -409,7 +453,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       promptDeltas: result.promptRounds,
       reasoningSegments: result.reasoningSegments,
       stopReasons: result.stopReasons,
-      budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars),
+      budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars, maxRounds),
       ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),
       ...(subAgentTelemetry.mapSources ? { mapSources: subAgentTelemetry.mapSources } : {}),
     };
@@ -435,7 +479,13 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(result.ok && created.artifacts.snapshot()
         ? { artifacts: created.artifacts.snapshot()! }
         : {}),
+      ...(result.ok && clarification.clarification
+        ? { clarification: clarification.clarification }
+        : {}),
       createdAt: this.deps.now().toISOString(),
+      ...(result.ok && result.answerCut
+        ? { isFallback: true as const, fallbackReason: "answer-truncated" }
+        : {}),
     };
     const answer = result.ok
       ? (request.finalizeAnswer?.(unfinalizedAnswer) ?? unfinalizedAnswer)
@@ -484,6 +534,7 @@ function emptyThinkingFailure(
     reasoningItemCount: 0,
     reasoningSegments: [],
     continuationRounds: 0,
+    deliveredResults: [],
     usage: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 },
   };
 }

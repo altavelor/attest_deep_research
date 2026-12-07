@@ -51,14 +51,23 @@ export function subAgentSessionError(
   };
 }
 
-/** Error thrown by sub-agent facades; it carries the safe session error for its code. */
+/** Error thrown by sub-agent facades; its message is the safe text of its code followed by the rejection reason, when one is given. */
 export class SubAgentSessionFailure extends Error {
   constructor(readonly error: SubAgentSessionError) {
-    super(error.message);
+    super(withReason(error));
     this.name = "SubAgentSessionFailure";
   }
 
   get code(): SubAgentSessionErrorCode {
     return this.error.code;
   }
+}
+
+function withReason(error: SubAgentSessionError): string {
+  const details = error.details;
+  const reason =
+    typeof details === "object" && details !== null && !Array.isArray(details)
+      ? (details as { readonly [key: string]: SubAgentErrorDetail }).reason
+      : undefined;
+  return typeof reason === "string" ? `${error.message} (${reason})` : error.message;
 }

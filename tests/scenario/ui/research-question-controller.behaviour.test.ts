@@ -8,8 +8,24 @@ import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/
 import type { ResearchService } from "@application/use-cases/research";
 import type { ChatDisplayMessage } from "@core/conversation";
 import { createTranslator } from "@adapters/i18n";
+import { chatHistoryForPrompt, shouldCompactForContext } from "@application/use-cases/chat";
+import { clarificationAllowed } from "@application/use-cases/research/clarificationTool";
+import { renderClarificationCard } from "@apps/obsidian/ui/chat/clarificationCard";
+import { ClarificationDrafts } from "@apps/obsidian/ui/chat/clarificationDrafts";
+import {
+  MAX_RESEARCH_TEXT_CHARS,
+  emptyBudgetState,
+  presetLimits,
+  type ResearchSectionView,
+} from "@core/research/deepResearch";
+import { pendingResearch, researchPlan } from "../../support/deepResearch";
 import { takeNotices } from "../../support/obsidian";
-import { resetDom, restoreDomTimers, useDomFakeTimers } from "../../support/domHarness";
+import {
+  installObsidianDomHelpers,
+  resetDom,
+  restoreDomTimers,
+  useDomFakeTimers,
+} from "../../support/domHarness";
 
 const t = createTranslator("en").t;
 
@@ -38,6 +54,8 @@ function createHarness(overrides: Partial<ResearchQuestionControllerOptions> = {
       questionInput = "";
     },
     getMessages: () => messages,
+    getResearchMode: () => "instant",
+    getResearchState: () => ({ status: "ready", active: null, history: [] }),
     setMessages: (_sessionId, next) => {
       messages = next;
     },
@@ -185,6 +203,29 @@ describe("ResearchQuestionController submission", () => {
     );
   });
 
+  it("checks a clarification reply against the context window and keeps its Thinking turn", async () => {
+    const reply = { answers: { "question-1": "Postgres" }, skipped: false };
+    let limit = 1;
+    const harness = createHarness({ getContextLimitTokens: () => limit });
+
+    await expect(harness.controller.submitClarificationReply("Answers", reply)).resolves.toEqual({
+      started: false,
+      reason: "The current chat is too long for the selected model context window.",
+    });
+    expect(harness.requests).toEqual([]);
+    expect(takeNotices()).toEqual([]);
+
+    limit = 100_000;
+    await expect(harness.controller.submitClarificationReply("Answers", reply)).resolves.toEqual({
+      started: true,
+    });
+    expect(harness.requests[0]).toMatchObject({
+      question: "Answers",
+      thinking: true,
+      clarificationReply: reply,
+    });
+  });
+
   it("forwards a stop request to the session manager", () => {
     const harness = createHarness();
 
@@ -215,6 +256,75 @@ describe("ResearchQuestionController submission", () => {
 });
 
 describe("ResearchQuestionController compaction", () => {
+  it("keeps a card reply linked to its card when automatic compaction fires", async () => {
+    installObsidianDomHelpers();
+    const at = "2026-01-01T00:00:00.000Z";
+    const card: ChatDisplayMessage = {
+      role: "assistant",
+      content: "",
+      createdAt: at,
+      answer: {
+        question: "Q",
+        answer: "",
+        citations: [],
+        followUpQuestions: [],
+        createdAt: at,
+        clarification: {
+          questions: [{ questionId: "question-1", prompt: "Which database?", suggestions: [] }],
+        },
+      },
+    };
+    let messages: ChatDisplayMessage[] = [
+      ...Array.from({ length: 7 }, (_, index) => ({
+        role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        content: "Long history entry. ".repeat(60),
+        createdAt: at,
+      })),
+      card,
+    ];
+    const reply = { answers: { "question-1": "Postgres" }, skipped: false };
+    const harness = createHarness({
+      getMessages: () => messages,
+      setMessages: (_sessionId, next) => {
+        messages = next;
+      },
+      getContextLimitTokens: () => 2000,
+      createResearchService: () =>
+        ({
+          summarizeChatHistoryForCompaction: async () => ({
+            userGoals: [],
+            decisions: [],
+            unresolvedQuestions: [],
+            citedSourcesAlreadyUsed: [],
+          }),
+        }) as unknown as ResearchService,
+    });
+
+    await harness.controller.submitClarificationReply("Answers", reply);
+
+    expect(messages.some((message) => message.content === t("chat.compact.automaticMessage"))).toBe(
+      true,
+    );
+    expect(clarificationAllowed(chatHistoryForPrompt(harness.requests[0]!.chatHistory))).toBe(
+      false,
+    );
+    const stored = messages.find((message) => message.answer?.clarification)!;
+    const host = document.createElement("div");
+    renderClarificationCard(
+      host,
+      stored,
+      [...messages, { role: "user", content: "Answers", createdAt: at, clarificationReply: reply }],
+      {
+        t,
+        running: false,
+        onReply: async () => ({ started: true }),
+        drafts: new ClarificationDrafts(),
+        requestRedisplay: () => {},
+      },
+    );
+    expect(host.textContent).toContain("Postgres");
+  });
+
   it("reports that there is nothing to compact", async () => {
     const harness = createHarness({ getQuestionInput: () => "/compact" });
 
@@ -289,3 +399,113 @@ describe("ResearchQuestionController running state", () => {
     expect(messages["session-b"]).toEqual([]);
   });
 });
+
+const spent = emptyBudgetState();
+const overlongInstruction = "x".repeat(MAX_RESEARCH_TEXT_CHARS + 1);
+const lengthRefusal = "The research plan instruction is too long; keep it under 4,000 characters.";
+
+it.each([
+  {
+    scenario: "the spent budget exceeds the preset",
+    budget: {
+      ...spent,
+      consumed: { ...spent.consumed, searches: presetLimits("conservative").searchesTotal + 1 },
+    },
+    instruction: "Change the scope",
+    refusal: "The research has spent more than this depth allows; continue or cancel instead.",
+  },
+  {
+    scenario: "a stored time closure leaves only the spent budget as the reason",
+    budget: {
+      ...spent,
+      closed: { reason: "time" as const, dimension: null },
+      consumed: { ...spent.consumed, searches: presetLimits("conservative").searchesTotal + 1 },
+    },
+    instruction: "Change the scope",
+    refusal: "The research has spent more than this depth allows; continue or cancel instead.",
+  },
+  {
+    scenario: "the instruction is too long with a fitting budget",
+    budget: spent,
+    instruction: overlongInstruction,
+    refusal: lengthRefusal,
+  },
+  {
+    scenario: "the instruction is too long without a budget",
+    budget: null,
+    instruction: overlongInstruction,
+    refusal: lengthRefusal,
+  },
+])(
+  "preserves history, context, and draft when $scenario",
+  async ({ budget, instruction, refusal }) => {
+    const research = { ...pendingResearch(researchPlan(undefined, "conservative")), budget };
+    const section: ResearchSectionView = { status: "ready", active: research, history: [] };
+    const messages: ChatDisplayMessage[] = Array.from({ length: 8 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: "Long history entry. ".repeat(80),
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    const summarize = vi.fn();
+    const setMessages = vi.fn();
+    const clearQuestionInput = vi.fn();
+    const clearContextPaths = vi.fn();
+    const setEditingMessageIndex = vi.fn();
+    const saveCurrentChat = vi.fn();
+    const updateChatModel = vi.fn(async () => {});
+    let contextLimitTokens: number | undefined = 2000;
+    let question = instruction;
+    expect(shouldCompactForContext({ question, messages, contextLimitTokens })).toBe(true);
+    const harness = createHarness({
+      getMessages: () => messages,
+      getQuestionInput: () => question,
+      getResearchMode: () => "deep-research",
+      getResearchState: () => section,
+      getContextLimitTokens: () => contextLimitTokens,
+      createResearchService: () =>
+        ({
+          summarizeChatHistoryForCompaction: summarize,
+        }) as unknown as ResearchService,
+      setMessages,
+      clearQuestionInput,
+      clearContextPaths,
+      setEditingMessageIndex,
+      saveCurrentChat,
+      updateChatModel,
+    });
+
+    await harness.controller.submitQuestion();
+    await harness.controller.submitEditedQuestion(0, instruction);
+    await expect(
+      harness.controller.submitResearchTurn(
+        {
+          type: "decision",
+          decision: {
+            researchId: research.researchId,
+            decisionId: research.pending!.decisionId,
+            expectedRevision: research.revision,
+            payload: { action: "regenerate", preset: "conservative", instruction },
+          },
+        },
+        "Replace plan",
+      ),
+    ).rejects.toThrow(refusal);
+
+    expect(harness.statuses).toEqual([refusal, refusal]);
+    expect(summarize).not.toHaveBeenCalled();
+    expect(setMessages).not.toHaveBeenCalled();
+    expect(saveCurrentChat).not.toHaveBeenCalled();
+    expect(updateChatModel).not.toHaveBeenCalled();
+    expect(clearQuestionInput).not.toHaveBeenCalled();
+    expect(clearContextPaths).not.toHaveBeenCalled();
+    expect(setEditingMessageIndex).not.toHaveBeenCalled();
+    expect(harness.requests).toHaveLength(0);
+
+    if (instruction === overlongInstruction) {
+      contextLimitTokens = undefined;
+      question = instruction.slice(0, MAX_RESEARCH_TEXT_CHARS);
+      await harness.controller.submitQuestion();
+      expect(harness.requests[0]?.question).toBe(question);
+    }
+  },
+);

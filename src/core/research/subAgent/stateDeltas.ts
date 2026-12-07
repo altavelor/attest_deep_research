@@ -98,6 +98,8 @@ const LISTS: Readonly<Record<string, { list: ListKey; idField: string; fields: s
       "createdAt",
       "tombstoneReason",
       "evidenceBudgetExhausted",
+      "droppedEvidence",
+      "droppedLabels",
     ],
   },
   action: {

@@ -34,6 +34,7 @@ export function computeFindings(sections: ReportSections): FindingsSection {
 
   if (
     model.executionStrategy !== "instant" &&
+    model.executionStrategy !== "deep-research" &&
     request.thinkingPolicy.policyReason !== "thinking-eligible" &&
     request.thinkingPolicy.policyReason !== "instant-selected"
   ) {
@@ -163,26 +164,15 @@ export function computeFindings(sections: ReportSections): FindingsSection {
 
   if (answer.unverifiedCitations.length > 0) {
     findings.push({
-      severity: "warning",
+      severity: "info",
       code: "unverified-citations",
-      title: "Answer cites sources whose text does not support the claim",
-      detail: `${answer.unverifiedCitations.length} citation(s) point to a real evidence chunk whose wording does not lexically overlap the surrounding claim. The citation may be misattributed — verify against the source before relying on it.`,
+      title: "Some citations share few words with their claim",
+      detail: `${answer.unverifiedCitations.length} citation(s) point to evidence that shares few words with the sentence before the citation. The check compares words, not meaning, and skips claims written in a different script than the source; compare these claims with their sources.`,
       affectedSection: "answer",
       evidence: { ids: answer.unverifiedCitations },
     });
   }
 
-  if (answer.stats && !answer.stats.citations.verificationRan) {
-    findings.push({
-      severity: "warning",
-      code: "citation-verification-not-run",
-      title: "Citation verification was not run",
-      detail:
-        "Citation checks were not performed for this answer, so no conclusion about citation validity can be drawn.",
-      affectedSection: "answer",
-      evidence: {},
-    });
-  }
   if (answer.stats && answer.stats.citations.per100Words > 10) {
     findings.push({
       severity: "warning",

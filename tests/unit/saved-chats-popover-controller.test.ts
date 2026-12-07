@@ -14,7 +14,7 @@ vi.mock("@apps/obsidian/ui/chat/history/SavedChatsPanel", () => ({
 
 import { SavedChatsPopoverController } from "@apps/obsidian/ui/chat/history/SavedChatsPopoverController";
 
-function controller() {
+function controller(chats: () => unknown[] = () => []) {
   const host = document.createElement("div");
   const refreshSavedChats = vi.fn().mockResolvedValue(undefined);
   const instance = new SavedChatsPopoverController({
@@ -26,7 +26,7 @@ function controller() {
         return element;
       },
     }),
-    getSavedChats: () => [],
+    getSavedChats: chats as never,
     getCurrentChatId: () => null,
     t: ((key: string) => key) as never,
     onOpenChat: vi.fn(),
@@ -45,13 +45,18 @@ describe("SavedChatsPopoverController", () => {
     vi.clearAllMocks();
   });
 
-  it("refreshes data before opening and closes on a repeated toggle", async () => {
-    const state = controller();
+  it("opens at once, redraws when the refresh changed the list and closes on a repeated toggle", async () => {
+    let chats: unknown[] = [];
+    const state = controller(() => chats);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    state.refreshSavedChats.mockReturnValue(held);
     const anchor = document.createElement("button");
 
-    await state.instance.toggle(anchor);
+    const opening = state.instance.toggle(anchor);
 
-    expect(state.refreshSavedChats).toHaveBeenCalledOnce();
     expect(state.instance.isOpen()).toBe(true);
     expect(renderSavedChatsPopoverContent).toHaveBeenCalledOnce();
     expect(positionSavedChatsPopover).toHaveBeenCalledWith(
@@ -59,11 +64,38 @@ describe("SavedChatsPopoverController", () => {
       anchor,
       expect.any(HTMLElement),
     );
+    chats = [{ id: "chat-1" }];
+    release();
+    await opening;
+    expect(state.refreshSavedChats).toHaveBeenCalledOnce();
+    expect(renderSavedChatsPopoverContent).toHaveBeenCalledTimes(2);
 
     await state.instance.toggle(anchor);
 
     expect(state.instance.isOpen()).toBe(false);
     expect(state.host.children).toHaveLength(0);
+  });
+
+  it("keeps the open list when the refresh changed nothing or the popover was closed meanwhile", async () => {
+    let chats: unknown[] = [];
+    const state = controller(() => chats);
+    const anchor = document.createElement("button");
+    await state.instance.toggle(anchor);
+    expect(renderSavedChatsPopoverContent).toHaveBeenCalledOnce();
+    state.instance.close();
+
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    state.refreshSavedChats.mockReturnValue(held);
+    const opening = state.instance.toggle(anchor);
+    state.instance.close();
+    chats = [{ id: "chat-1" }];
+    release();
+    await opening;
+
+    expect(renderSavedChatsPopoverContent).toHaveBeenCalledTimes(2);
   });
 
   it("closes when a pointer lands outside both the popover and its anchor", async () => {

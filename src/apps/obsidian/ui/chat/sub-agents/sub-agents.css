@@ -402,6 +402,23 @@
   text-transform: uppercase;
 }
 
+.attest-sub-agents__prompt-part {
+  min-width: 0;
+}
+
+.attest-sub-agents__prompt-part > summary {
+  padding: 0.25rem 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.attest-sub-agents__prompt-part-size {
+  margin-inline-start: 0.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+
 .attest-sub-agents__prompt-content {
   margin: 0;
   padding: 0.5rem;
@@ -489,6 +506,10 @@
 
   .attest-sub-agents__card-model {
     flex-basis: 100%;
+  }
+
+  .attest-sub-agents__prompt-part > summary {
+    padding: 0.75rem 0;
   }
 }
 

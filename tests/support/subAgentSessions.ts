@@ -462,6 +462,7 @@ export interface ManagerHarnessOptions {
   evidenceImport?: SubAgentEvidenceImportPort;
   redact?: (text: string) => string;
   execution?: SubAgentExecutionPort;
+  onSessionArchived?: (sessionId: string) => void;
 }
 
 /** Builds one untrusted child evidence value as the runner reports it, web by default. */
@@ -567,6 +568,7 @@ export function managerHarness(options: ManagerHarnessOptions = {}) {
     monotonicNow: () => probes.clockMs,
     isDebugCapture: () => probes.debug,
     mainEvents: { publish: (intents) => void mainEvents.push(...intents) },
+    ...(options.onSessionArchived ? { onSessionArchived: options.onSessionArchived } : {}),
   };
   const manager = createSubAgentSessionManager(context);
   const delegator = (grantId = "grant-1", deliveryEpoch = 1) =>
@@ -767,6 +769,10 @@ export function resultBoard(parentRunId = "parent-1") {
             ? { state, resultRevision, run }
             : { state, resultRevision, run, error: { code, message: code } },
       );
+    },
+    pendingAs(runId: string, status: SubAgentRunSummary["status"]): void {
+      const run = { status, origin: "direct" } as unknown as SubAgentRunSummary;
+      states.set(runId, { state: "pending", resultRevision: 1, run });
     },
     signal(): void {
       for (const listener of [...listeners]) listener();

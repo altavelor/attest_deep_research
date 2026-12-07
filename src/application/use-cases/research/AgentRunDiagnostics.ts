@@ -78,16 +78,30 @@ export class AgentRunDiagnosticCollector {
   }
 
   complete(diagnostics: ContextDiagnostics): void {
-    const completedAt = this.now();
     this.push("run.completed", undefined, "success");
+    this.finish(diagnostics, { status: "completed", lastPhase: "persistence" });
+  }
+
+  /** Marks the run of a turn that ended with an error as failed and keeps the bounded reason. */
+  fail(diagnostics: ContextDiagnostics, reason: string): void {
+    this.push("run.failed", undefined, "failed");
+    this.finish(diagnostics, { status: "failed", lastPhase: "failure", terminalReason: reason });
+  }
+
+  private finish(
+    diagnostics: ContextDiagnostics,
+    end: { status: "completed" | "failed"; lastPhase: string; terminalReason?: string },
+  ): void {
+    const completedAt = this.now();
     diagnostics.reportSchemaVersion = 4;
     diagnostics.run = {
       runId: this.options.runId,
       answerId: this.options.answerId,
-      status: "completed",
+      status: end.status,
       startedAt: new Date(this.startedAtMs).toISOString(),
       durationMs: Math.max(0, completedAt - this.startedAtMs),
-      lastPhase: "persistence",
+      lastPhase: end.lastPhase,
+      ...(end.terminalReason ? { terminalReason: end.terminalReason } : {}),
       timeline: [...this.timeline],
       ...(this.omittedTimelineEvents > 0
         ? { omittedTimelineEvents: this.omittedTimelineEvents }

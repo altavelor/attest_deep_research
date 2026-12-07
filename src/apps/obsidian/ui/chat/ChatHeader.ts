@@ -9,8 +9,10 @@ export type AttestPanel = "chat" | "indexSearch";
 export interface ChatHeaderOptions {
   activePanel: AttestPanel;
   hasCompletedAnswer: boolean;
+  hasMessages: boolean;
   isDebugMode: boolean;
   historyActivity: ChatHistoryActivity;
+  disabled?: boolean;
   t: Translate;
   onPanelChange: (panel: AttestPanel) => void;
   onOpenHistory: (anchorEl: HTMLElement) => void;
@@ -40,7 +42,7 @@ export function renderChatWindowActions(
       options.historyActivity,
       options.t,
     ),
-    disabled: false,
+    disabled: options.disabled === true,
     onClick: () => options.onOpenHistory(historyButton),
   });
   renderChatHistoryActivity(historyButton, options.historyActivity);
@@ -48,16 +50,18 @@ export function renderChatWindowActions(
     createHeaderIconButton(actions, {
       icon: "book-open",
       label: options.t("chat.action.sources"),
-      disabled: false,
+      disabled: options.disabled === true,
       onClick: options.onOpenSources,
     });
   }
-  createHeaderIconButton(actions, {
-    icon: "message-square-plus",
-    label: options.t("chat.action.newChat"),
-    disabled: false,
-    onClick: options.onNewChat,
-  });
+  if (options.hasMessages) {
+    createHeaderIconButton(actions, {
+      icon: "message-square-plus",
+      label: options.t("chat.action.newChat"),
+      disabled: options.disabled === true,
+      onClick: options.onNewChat,
+    });
+  }
 }
 
 function createPanelTab(
@@ -75,6 +79,7 @@ function createPanelTab(
       "aria-selected": String(options.activePanel === panel),
     },
   });
+  button.disabled = options.disabled === true;
   button.addEventListener("click", () => options.onPanelChange(panel));
 }
 

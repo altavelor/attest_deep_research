@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { ChatStorageError, type SavedChat } from "@application/ports";
 import { ChatWriteBuffer, type ChatWriteBufferLimits } from "@application/use-cases/chat";
-import type { SubAgentBufferedValue } from "@core/research";
+import { LOCAL_RUN_CAPACITY } from "@application/use-cases/sub-agent";
+import { MAX_IMPORTED_EVIDENCE_ITEMS, type SubAgentBufferedValue } from "@core/research";
+import { MAX_IMPORTED_TEXT_CHARS } from "@core/research/subAgent/importItems";
 import {
   chatInput,
   ManualClock,
@@ -10,6 +12,7 @@ import {
   sessionDelta,
   subAgentSection,
 } from "../support/chatDocuments";
+import { settle } from "../support/async";
 import { applyAll, readySubAgentRecord, runToImport } from "../support/subAgentSessions";
 
 const BASE = { content: "c", subAgents: "s" };
@@ -167,6 +170,25 @@ describe("ChatWriteBuffer durability", () => {
     expect(sessionTitles(repository)).toEqual(["Renamed", "Second"]);
   });
 
+  it("holds a barrier on a delta overwritten before its batch starts until the value is durable", async () => {
+    const { repository, writer } = setup();
+    const release = repository.holdNext();
+    void writer.flushThrough(writer.markChatDirty(chatInput()), "barrier");
+    writer.markDirty("a", 2, sessionDelta("session-1"));
+    const waiting = writer.flushThrough(2, "barrier");
+    writer.markDirty("a", 3, sessionDelta("session-1", { title: "Overwritten" }));
+    release();
+    const releaseSecond = repository.holdNext();
+    let durable = false;
+    void waiting.then(() => (durable = true));
+    await settle();
+    expect(durable).toBe(false);
+
+    releaseSecond();
+    await waiting;
+    expect(sessionTitles(repository)).toEqual(["-", "Overwritten"]);
+  });
+
   it("stops writing after the chat file disappeared", async () => {
     const { repository, clock, writer, errors } = setup();
     repository.failNext(new ChatStorageError("chat-missing", "gone"));
@@ -299,6 +321,17 @@ describe("ChatWriteBuffer limits", () => {
     );
     await writer.flushThrough(writer.markChatDirty(chatInput({ title: "Still saved" })), "barrier");
     expect(repository.commits.at(-1)?.chat?.title).toBe("Still saved");
+  });
+
+  it("holds the largest import records of concurrently finishing runs before they are written", () => {
+    const { writer } = setup({ maxBatchBytes: 1e9 });
+    const pages = "я".repeat(MAX_IMPORTED_EVIDENCE_ITEMS * MAX_IMPORTED_TEXT_CHARS);
+
+    const statuses = Array.from({ length: LOCAL_RUN_CAPACITY }, (_, index) =>
+      writer.markDirty(`o${index}`, index + 1, observation(`o${index}`, pages)),
+    );
+
+    expect(statuses).toEqual(Array(LOCAL_RUN_CAPACITY).fill("accepted"));
   });
 
   it("applies backpressure only to pending deltas and coalesces parallel barriers", async () => {

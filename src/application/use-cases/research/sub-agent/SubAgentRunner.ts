@@ -1,9 +1,14 @@
-import { ChatMessage, ModelRoundProvider } from "@core/agent";
+import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { sourceLabel } from "@core/retrieval";
-import { ResearchEvidenceSnapshot } from "@application/sources/evidence";
+import { listedWebResultsFor } from "@core/web";
+import {
+  expandShortWebCitations,
+  selectRunEvidence,
+  summarizeUnreadWebEvidence,
+  type ResearchEvidenceSnapshot,
+} from "@application/sources";
 import { SearchProvider } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
@@ -19,7 +24,10 @@ import {
 } from "@application/research/subAgentPort";
 import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
+import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
+import { synthesizeBoundedAnswer, type ForcedAnswer } from "../forcedAnswerSynthesis";
+import { trackWebSourceSelections } from "./webSourceTelemetry";
 
 export interface SubAgentRunnerDeps {
   toolsetFactory: ResearchToolsetFactory;
@@ -39,10 +47,10 @@ export interface SubAgentRunnerDeps {
   logger?: SubAgentLogger;
 }
 
+const OTHER_TOOLS = "other";
 const DEFAULT_MAX_ROUNDS = 12;
 const DEFAULT_MAX_SEARCHES = 8;
 const DEFAULT_MAX_RESULT_CHARS = 30_000;
-const SYNTHESIS_EXCERPT_CHARS = 1_500;
 const SEARCH_BUDGET_REJECTION = "search-budget-exhausted";
 
 const SUB_AGENT_POLICY: ResearchExecutionPolicy = Object.freeze({
@@ -69,9 +77,15 @@ export class SubAgentRunner implements SubAgentPort {
       },
       searchProvider: this.deps.searchProvider,
     };
+    const maxResultChars =
+      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const allowedHosts = domainResources(input.resources);
+    const webSources = trackWebSourceSelections(baseToolsetOptions.onWebSourceSelection);
     const toolsetOptions: ResearchToolsetOptions = {
       ...baseToolsetOptions,
+      answerMedia: false,
+      onWebSourceSelection: webSources.onSelection,
+      maxListedWebResults: listedWebResultsFor(maxResultChars),
       ...(baseToolsetOptions.searchProvider
         ? {
             searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),
@@ -84,8 +98,6 @@ export class SubAgentRunner implements SubAgentPort {
     const log = (event: SubAgentLogEvent): void => this.deps.logger?.logSubAgent(event);
     const startedAt = Date.now();
     const maxRounds = input.budget?.maxRounds ?? this.deps.maxRounds ?? DEFAULT_MAX_ROUNDS;
-    const maxResultChars =
-      input.budget?.maxResultChars ?? this.deps.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
     const maxSearches = input.budget?.maxSearches ?? this.deps.maxSearches ?? DEFAULT_MAX_SEARCHES;
 
     log({
@@ -129,6 +141,7 @@ export class SubAgentRunner implements SubAgentPort {
       reasoning: this.deps.reasoning,
       signal: input.signal,
       maxRounds,
+      finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
       onToolCall: (id, name, label, round, args) => {
@@ -171,6 +184,10 @@ export class SubAgentRunner implements SubAgentPort {
       emit?.({ type: SUB_AGENT_PHASE, message: "Synthesizing evidence…" });
       answerText = await this.synthesizeFromEvidence(input, snapshot, log);
     }
+    answerText = expandShortWebCitations(
+      answerText,
+      snapshot.evidence.map(({ id }) => id),
+    );
 
     const durationMs = usedSynthesisFallback ? Date.now() - startedAt : loopDurationMs;
     log({
@@ -187,9 +204,12 @@ export class SubAgentRunner implements SubAgentPort {
       loopDurationMs,
       rounds: result.rounds,
       maxRounds,
-      hitRoundLimit: failureReason === "model-round-limit-exceeded",
+      hitRoundLimit:
+        failureReason === "model-round-limit-exceeded" ||
+        (result.ok && result.finalRoundForced === true),
       ...(failureReason ? { failureReason } : {}),
       toolCalls: result.totalCalls,
+      toolCounts: countToolCalls(result.diagnostics),
       duplicateToolCalls: result.duplicateCalls,
       searchCalls: searches.performed,
       maxSearches,
@@ -197,9 +217,18 @@ export class SubAgentRunner implements SubAgentPort {
       usedSynthesisFallback,
       answerChars: answerText.length,
       usage: result.usage,
+      ...webSources.telemetry(),
     };
 
-    return { answerText, snapshot, telemetry };
+    const selected = selectRunEvidence(snapshot, answerText);
+    return {
+      answerText,
+      snapshot: selected,
+      telemetry,
+      ...(selected.evidence.length < snapshot.evidence.length
+        ? { unreadWebEvidence: summarizeUnreadWebEvidence(snapshot) }
+        : {}),
+    };
   }
 
   private async synthesizeFromEvidence(
@@ -207,25 +236,24 @@ export class SubAgentRunner implements SubAgentPort {
     snapshot: ResearchEvidenceSnapshot,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
-    const excerpts: string[] = [];
-    let excerptChars = 0;
-    for (const chunk of snapshot.evidence) {
-      const label =
-        chunk.source.kind === "web"
-          ? `${chunk.source.title || chunk.source.url} — ${chunk.source.url}`
-          : sourceLabel(chunk.source);
-      const excerpt = chunk.text.slice(0, SYNTHESIS_EXCERPT_CHARS);
-      excerptChars += excerpt.length;
-      excerpts.push(`[${chunk.id}] ${label}\n${excerpt}`);
-    }
-    log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
-    if (excerpts.length === 0) {
+    const logStart = (excerpts: string[]): string[] => {
+      const excerptChars = excerpts.reduce(
+        (total, excerpt) => total + excerpt.length - excerpt.indexOf("\n") - 1,
+        0,
+      );
+      log({ type: "synthesis-start", sourceCount: excerpts.length, excerptChars });
+      return excerpts;
+    };
+    if (forcedAnswerExcerpts(snapshot).length === 0) {
+      logStart([]);
       log({ type: "synthesis-complete", outputChars: 0 });
       return "";
     }
 
-    try {
-      const round = await this.deps.modelRound.runRound({
+    const answer = await synthesizeBoundedAnswer((evidenceChars) => {
+      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars));
+      return {
+        modelRound: this.deps.modelRound,
         model: this.deps.model,
         messages: [
           {
@@ -241,28 +269,23 @@ export class SubAgentRunner implements SubAgentPort {
             content: `Task: ${input.task}\n\nGathered evidence:\n${excerpts.join("\n\n")}`,
           },
         ],
-        tools: [],
-        toolChoice: { type: "none" },
         temperature: this.deps.temperature,
         maxTokens: this.deps.maxTokens,
         reasoning: this.deps.reasoning,
         signal: input.signal,
-      });
-
-      const text = round.items
-        .filter((item) => item.type === "text")
-        .map((item) => item.text)
-        .join("");
-      log({ type: "synthesis-complete", outputChars: text.length });
-      return text;
-    } catch (error) {
-      log({
-        type: "synthesis-complete",
-        outputChars: 0,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return "";
-    }
+      };
+    }).catch((error: unknown): ForcedAnswer => ({
+      text: "",
+      stopReason: "failed",
+      error: error instanceof Error ? error.message : String(error),
+    }));
+    log({
+      type: "synthesis-complete",
+      outputChars: answer.text.length,
+      stopReason: answer.stopReason,
+      error: answer.error,
+    });
+    return answer.text;
   }
 }
 
@@ -282,6 +305,15 @@ function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
     else performed += 1;
   }
   return { performed, rejected };
+}
+
+function countToolCalls(diagnostics: readonly ToolCallDiagnostic[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const diagnostic of diagnostics) {
+    const name = CATALOGUE_TOOL_NAMES.has(diagnostic.name) ? diagnostic.name : OTHER_TOOLS;
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return counts;
 }
 
 function newRunId(): string {

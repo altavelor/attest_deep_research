@@ -1,8 +1,9 @@
 import { setIcon } from "obsidian";
 
 import type { ResearchSearchMode } from "@application/use-cases/research";
-import type { SavedChatSettings } from "@core/chat/savedChat";
+import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
 import type { ContextMode } from "@core/diagnostics";
+import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
 import type { Translate } from "@adapters/i18n";
 import { isSupportedContextDocumentPath } from "@shared";
@@ -13,6 +14,7 @@ import {
   renderAttachedContext,
   renderChatComposer,
 } from "./ChatComposer";
+import { composerDepth } from "./chatResearchDepthDropdown";
 import { contextWindowStatus } from "./chatViewStatus";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 
@@ -22,10 +24,14 @@ export interface ChatComposerControllerOptions {
   getAvailableIndexes: () => IndexProfileSelectOption[];
   getContextFilePaths: () => string[];
   getResearchMode: () => ResearchMode;
+  getResearch: () => SavedChatDeepResearch | undefined;
+  onUpdateResearchDepth: (sessionId: string, preset: ResearchPreset) => void;
+  onUpdateThinkingLevel: (sessionId: string, level: ResearchPreset) => void;
   getAttachedContextPaths: () => string[];
   getActiveFilePath: () => string | undefined;
   shouldIncludeActiveFileContext: () => boolean;
   isRunning: () => boolean;
+  isLocked?: () => boolean;
   getDraft: () => string;
   onDraftChange: (draft: string) => void;
   getContextWindowUsage: () => ContextWindowUsage | null;
@@ -51,7 +57,7 @@ export class ChatComposerController {
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
 
-  render(containerEl: HTMLElement): void {
+  render(containerEl: HTMLElement, sessionId: string): void {
     const draft = this.options.getDraft();
     this.refs = renderChatComposer(containerEl, {
       settings: this.options.getSettings(),
@@ -59,6 +65,10 @@ export class ChatComposerController {
       availableIndexes: this.options.getAvailableIndexes(),
       contextFilePaths: this.options.getContextFilePaths(),
       researchMode: this.options.getResearchMode(),
+      getResearchDepth: () => composerDepth(this.options.getSettings(), this.options.getResearch()),
+      onUpdateResearchDepth: (preset) => this.options.onUpdateResearchDepth(sessionId, preset),
+      getThinkingLevel: () => this.options.getSettings().thinkingLevel ?? DEFAULT_RESEARCH_PRESET,
+      onUpdateThinkingLevel: (level) => this.options.onUpdateThinkingLevel(sessionId, level),
       t: this.options.t,
       onSubmit: this.options.onSubmit,
       onStop: this.options.onStop,
@@ -88,7 +98,7 @@ export class ChatComposerController {
     const refs = this.refs;
     if (!refs) return;
     const buttonEl = refs.subAgentsButtonEl;
-    if (!this.options.hasSubAgentRuns()) {
+    if (this.isLocked() || !this.options.hasSubAgentRuns()) {
       buttonEl.remove();
       return;
     }
@@ -167,6 +177,11 @@ export class ChatComposerController {
     this.refs?.controls.setIndexProfileId(indexProfileId);
   }
 
+  /** Updates the displayed depth after an active research changes. */
+  syncResearchDepth(): void {
+    this.refs?.controls.syncResearchDepth();
+  }
+
   setProgressStatus(message: string | null): void {
     this.refs?.progressStatusEl.setText(message ?? "");
   }
@@ -181,8 +196,9 @@ export class ChatComposerController {
     refs.submitButtonEl.dataset.mode = running ? "stop" : "ask";
     refs.submitButtonEl.empty();
     setIcon(refs.submitButtonEl, running ? "square" : "arrow-up");
-    refs.textareaEl.disabled = running;
-    refs.controls.setDisabled(running);
+    const disabled = running || this.isLocked();
+    refs.textareaEl.disabled = disabled;
+    refs.controls.setDisabled(disabled);
     this.updateSubmitAvailability();
   }
 
@@ -205,7 +221,7 @@ export class ChatComposerController {
     }
 
     const activeFilePathForDisplay = this.activeFilePathForDisplay(activeFilePath);
-    const explicitlyAttachedPaths = this.options.getAttachedContextPaths();
+    const explicitlyAttachedPaths = this.isLocked() ? [] : this.options.getAttachedContextPaths();
     const paths = [...explicitlyAttachedPaths];
     if (activeFilePathForDisplay && !paths.includes(activeFilePathForDisplay)) {
       paths.push(activeFilePathForDisplay);
@@ -223,8 +239,12 @@ export class ChatComposerController {
     refs.controls.setAttachmentsPresent(paths.length > 0);
   }
 
+  private isLocked(): boolean {
+    return this.options.isLocked?.() === true;
+  }
+
   private activeFilePathForDisplay(activeFilePath?: string | null): string | undefined {
-    if (!this.options.shouldIncludeActiveFileContext()) {
+    if (this.isLocked() || !this.options.shouldIncludeActiveFileContext()) {
       return undefined;
     }
 

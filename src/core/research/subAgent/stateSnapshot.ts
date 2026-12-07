@@ -30,6 +30,8 @@ export interface SubAgentImportRecord {
   createdAt: string;
   tombstoneReason?: string;
   evidenceBudgetExhausted?: boolean;
+  droppedEvidence?: number;
+  droppedLabels?: readonly string[];
 }
 
 export type SubAgentPendingActionState =

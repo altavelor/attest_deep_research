@@ -8,8 +8,8 @@ const PAGE =
   "It ended the war between the two nations. Later trade resumed across the border.";
 
 describe("WebFetchSectionTool", () => {
-  function setup() {
-    const fetchPage = vi.fn().mockResolvedValue({
+  function setup(providerText?: string) {
+    const response = {
       ok: true,
       url: "https://example.com/a",
       finalUrl: "https://example.com/a",
@@ -18,11 +18,18 @@ describe("WebFetchSectionTool", () => {
       bytes: PAGE.length,
       truncated: false,
       redirects: [],
-    });
+    };
+    const fetchPage = vi.fn().mockResolvedValue(response);
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry({ createHandle: () => "sec-handle" });
     const registered = evidence.registerWebResult(
-      { url: "https://example.com/a", title: "A", snippet: "s", rank: 1 },
+      {
+        url: "https://example.com/a",
+        title: "A",
+        snippet: "s",
+        rank: 1,
+        ...(providerText ? { providerText } : {}),
+      },
       { callId: "search", query: "q" },
     );
     return {
@@ -30,11 +37,36 @@ describe("WebFetchSectionTool", () => {
       evidence,
       registered,
       fetchPage,
+      response,
     };
   }
 
+  it("keeps its own download limit and leaves the page cache of the session untouched", async () => {
+    const { evidence, registered, fetchPage } = setup();
+    const cached: unknown[] = [];
+    const deps = {
+      provider: { search: vi.fn(), fetchPage },
+      evidence,
+      pageCache: {
+        maxPageChars: 10,
+        put: (page: unknown) => cached.push(page),
+        get: vi.fn(),
+        list: vi.fn(),
+      },
+    };
+
+    await executeTool(new WebFetchSectionTool(deps), {
+      id: "call",
+      name: "fetch_web_section",
+      arguments: { resultId: registered.resultId, query: "treaty" },
+    });
+
+    expect(cached).toEqual([]);
+    expect(fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
+  });
+
   it("returns only passages relevant to the focused query", async () => {
-    const { tool, registered } = setup();
+    const { tool, evidence, registered } = setup();
 
     const execution = await executeTool(tool, {
       id: "call",
@@ -49,16 +81,59 @@ describe("WebFetchSectionTool", () => {
 
     expect(execution.value.sections.every((s) => !s.text.includes("trade resumed"))).toBe(true);
     expect(execution.value.diagnostics.untrustedEvidence).toBe(true);
+    expect(execution.value).not.toHaveProperty("origin");
+    expect(evidence.snapshot().evidence[0]?.text).toBe(PAGE);
   });
 
-  it("upgrades evidence with the fetched page so citations resolve", async () => {
-    const { tool, evidence, registered } = setup();
-    await executeTool(tool, {
+  it("upgrades evidence and identifies the provider text used for a section", async () => {
+    const { tool, evidence, registered, fetchPage } = setup(PAGE.repeat(10));
+    fetchPage.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "web-fetch-http", message: "Page fetch returned HTTP 403.", retryable: false },
+    });
+    const execution = await executeTool(tool, {
       id: "call",
       name: "fetch_web_section",
       arguments: { resultId: registered.resultId, query: "treaty", limit: 2 },
     });
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        origin: "search-provider",
+        directFetchError: "web-fetch-http",
+        hint: expect.stringContaining("it may be incomplete"),
+        sections: expect.arrayContaining([
+          expect.objectContaining({ text: expect.stringContaining("treaty") }),
+        ]),
+      },
+    });
     expect(evidence.snapshot().evidence[0]?.text).toContain("treaty");
+  });
+
+  it("passes cancellation to the provider and keeps late text out of evidence", async () => {
+    const { tool, evidence, registered, fetchPage, response } = setup();
+    const controller = new AbortController();
+    fetchPage.mockImplementationOnce(async (_url, options) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort();
+      return response;
+    });
+
+    const result = await executeTool(
+      tool,
+      {
+        id: "call",
+        name: "fetch_web_section",
+        arguments: { resultId: registered.resultId, query: "treaty" },
+      },
+      { signal: controller.signal },
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    expect(evidence.snapshot().evidence[0]?.text).toBe("s");
   });
 
   it("rejects an unregistered resultId", async () => {

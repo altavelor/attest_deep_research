@@ -1,5 +1,18 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
+import type { RunUsageDiagnostics } from "./diagnosticsRun";
+import type { DeepResearchQuality } from "./diagnosticsQuality";
+import type { SubAgentSessionTrace } from "./diagnosticsTrace";
+import type { WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
+
+export type { RunUsageDiagnostics } from "./diagnosticsRun";
+export type { DeepResearchQuality } from "./diagnosticsQuality";
+export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
+export type {
+  WebSourceDiagnostic,
+  WebSourceOutcome,
+  WebSourceSelectionDiagnostics,
+} from "./diagnosticsWeb";
 
 export type ContextMode = "include" | "filter";
 
@@ -156,6 +169,96 @@ export interface ContextDiagnostics {
   projection?: ProjectionDiagnostics;
   delivery?: DeliveryDiagnostics;
   answer?: AnswerDiagnostics;
+  deepResearch?: DeepResearchDiagnostics;
+  usage?: RunUsageDiagnostics;
+  subAgentSessions?: SubAgentSessionTrace[];
+}
+
+export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel" | "report";
+
+export interface DeepResearchBranchDiagnostic {
+  branchId: string;
+  title: string;
+  sourceScope: string;
+  enabled: boolean;
+  priority: string;
+  dependsOn?: string[];
+}
+
+export interface DeepResearchChildRunDiagnostic {
+  attempt: number;
+  path: "main" | "sub-agent";
+  rounds: number | null;
+  searches: number | null;
+  evidenceItems: number | null;
+  tools?: Record<string, number>;
+  allocatedRounds: number;
+  allocatedSearches: number;
+  childOutcome?: string;
+  childEvidence?: number;
+  fetches?: number;
+  sources?: number;
+  claims?: number;
+  quotedClaims?: number;
+  error?: string;
+  startedAt?: string;
+  endedAt?: string;
+  sessionId?: string;
+  runId?: string;
+}
+
+export interface DeepResearchWorkDiagnostic {
+  workId: string;
+  kind: "gather" | "test" | "follow-up";
+  branchId: string;
+  runner: string;
+  state: string;
+  terminalReason: string | null;
+  attempts: number;
+  findingChars: number;
+  citationTokens: number;
+  unreadSources?: number;
+  citedUnreadSources?: number;
+  partial: boolean;
+  runs: DeepResearchChildRunDiagnostic[];
+}
+
+export interface DeepResearchDiagnostics {
+  researchId: string | null;
+  turnKind: DeepResearchTurnKind;
+  phaseBefore: string | null;
+  phaseAfter: string | null;
+  terminalReason: string | null;
+  stopReason: string | null;
+  summaryFailure?: string | null;
+  quality?: DeepResearchQuality;
+  tokensByStage?: Array<{
+    stage: string;
+    inputTokens: number;
+    outputTokens: number;
+    requests?: number;
+    limitedRequests?: number;
+    startedAt?: string;
+    endedAt?: string;
+  }>;
+  plan: {
+    revision: number;
+    preset: string;
+    limits: Record<string, number>;
+    branches: DeepResearchBranchDiagnostic[];
+  } | null;
+  budget: {
+    consumed: Array<{ dimension: string; used: number; limit: number | null }>;
+    activeMs: number;
+    activeLimitMs: number | null;
+    closedReason: string | null;
+    closedDimension: string | null;
+    openAllocations: number;
+  } | null;
+  works: DeepResearchWorkDiagnostic[];
+  omittedWorks: number;
+  hypotheses: Array<{ hypothesisId: string; status: string }>;
+  cycleDecisions: Array<{ ordinal: number; decision: string; reason: string }>;
 }
 
 export interface AnswerDiagnostics {
@@ -319,6 +422,7 @@ export interface ThinkingAttemptDiagnostics {
   totalCalls: number;
   duplicateCalls: number;
   fallbackReason?: string;
+  finalAnswerSource?: "clean-synthesis";
   duplicatedCost: boolean;
   capabilityProvenance?: Record<string, string>;
   unknownCitationIds?: string[];
@@ -375,58 +479,6 @@ export interface WebContextDiagnostics {
   };
 
   sourceSelection?: WebSourceSelectionDiagnostics;
-}
-
-export type WebSourceOutcome =
-  | "queried"
-  | "excluded"
-  | "intent-filtered"
-  | "health-skipped"
-  | "deadline-exceeded"
-  | "cancelled"
-  | "failed";
-
-export interface WebSourceDiagnostic {
-  sourceId: string;
-  label: string;
-  activation: "off" | "auto" | "always";
-  outcome: WebSourceOutcome;
-
-  queryOrder?: number;
-
-  returnedResults?: number;
-
-  promptResults?: number;
-
-  reason?: string;
-
-  durationMs?: number;
-}
-
-export interface WebSourceSelectionDiagnostics {
-  mode: "instant" | "thinking";
-
-  deadlineMs: number;
-
-  perSourceLimit: number;
-
-  mergedLimit?: number;
-
-  deadlineExceeded: boolean;
-
-  cancelled: boolean;
-
-  query?: string;
-
-  intent?: string;
-
-  intentOrigin?: "explicit" | "model" | "heuristic";
-
-  intentReason?: string;
-
-  language?: string;
-
-  sources: WebSourceDiagnostic[];
 }
 
 export interface WebResultDiagnostic {

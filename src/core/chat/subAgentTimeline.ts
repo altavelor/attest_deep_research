@@ -2,7 +2,7 @@ import type { ChatDisplayMessage } from "@core/conversation/model";
 import {
   capRedactedText,
   MAX_REPLY_EXCERPT_BYTES,
-  MAX_SUB_AGENT_TASK_CHARS,
+  MAX_RESEARCH_BRANCH_TASK_CHARS,
   type NormalizedUsage,
   type SubAgentDispatchEntry,
   type SubAgentNoticeEntry,
@@ -52,7 +52,7 @@ const USAGE_COUNTS = [
 
 /**
  * Reads untrusted saved dispatch entries: malformed entries are dropped, a repeated
- * event key keeps its first entry and the command body never exceeds the task limit.
+ * event key keeps its first entry and the command body never exceeds the longest task limit.
  */
 export function parseSubAgentDispatches(value: unknown): SubAgentDispatchEntry[] {
   if (!Array.isArray(value)) return [];
@@ -268,7 +268,7 @@ function readDispatch(value: unknown): SubAgentDispatchEntry | null {
     !isId(value.runId) ||
     !isId(value.parentRunId) ||
     typeof value.body !== "string" ||
-    value.body.length > MAX_SUB_AGENT_TASK_CHARS ||
+    value.body.length > MAX_RESEARCH_BRANCH_TASK_CHARS ||
     typeof value.createdAt !== "string" ||
     !COMMAND_KINDS.has(value.commandKind as string) ||
     !isSequence(value.attempt) ||

@@ -3,12 +3,20 @@ import {
   type ResearchStreamEvent,
 } from "@application/use-cases/research";
 import { chatHistoryForPrompt } from "./ChatCompaction";
-import { parseSubAgentDirective } from "@core/research";
-import type { ResearchMode } from "@core/research";
 import { ResearchAnswer } from "@core/answer";
+import type { ContextDiagnostics } from "@core/diagnostics";
+import { isAttestError, toUserMessage } from "@core/errors";
+import {
+  DEFAULT_RESEARCH_PRESET,
+  boundDiagnosticText,
+  planModeOf,
+} from "@core/research/deepResearch";
 import {
   answerMessageId,
   attachAnswerDetailsToLastAssistantMessage,
+  attachAnswerUsage,
+  attachContextDiagnostics,
+  attachResearchReference,
   completeAssistantCheckpoint,
   finalizeLastAssistantReasoning,
   nextAssistantCheckpoint,
@@ -26,14 +34,19 @@ import {
   bindAnswerToConversationRegistry,
   recordConversationCitationUsages,
   registerConversationEvidence,
+  resolveConversationEvidence,
 } from "@core/chat/sourceRegistry";
 import type { ChatRepository } from "@application/ports/chat";
+import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
-import type { SaveChatInput } from "@core/chat/savedChat";
+import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
+import type { ResearchRequest } from "@application/contracts/research";
 import { scheduleTimeout } from "@shared";
 import { stampRunChain } from "./chainStamping";
 import { ChatSubAgents } from "./ChatSubAgents";
+import { ChatResearchState, type ResearchPlanEditRequest } from "./ChatResearchState";
+import { resolveRunInput } from "./chatSessionSnapshots";
 import { ChatWriteBuffer } from "./ChatWriteBuffer";
 import { redactToolEvent } from "./toolEventRedaction";
 import type {
@@ -42,6 +55,13 @@ import type {
   ChatSessionEnvironment,
   ChatSessionState,
 } from "./chatSessionTypes";
+
+const COMMITTED_RESEARCH_EVENTS: ReadonlySet<ResearchStreamEvent["type"]> = new Set([
+  "research",
+  "delta",
+  "usage",
+  "complete",
+]);
 
 export interface ChatSessionRuntimeHost {
   environment: ChatSessionEnvironment;
@@ -58,9 +78,12 @@ export interface ChatSessionRuntimeHost {
 export class ChatSessionRuntime {
   private controller: AbortController | null = null;
   private diagnostics: AgentRunDiagnosticCollector | null = null;
+  private keptContext: ContextDiagnostics | null = null;
   private fencedRunIds = new Set<string>();
   private readonly writes: ChatWriteBuffer;
   private readonly subAgents: ChatSubAgents;
+  private readonly research: ChatResearchState;
+  private pageCaches: ChatPageCaches | undefined;
 
   constructor(
     readonly state: ChatSessionState,
@@ -79,12 +102,18 @@ export class ChatSessionRuntime {
       scheduleTimeout: environment.scheduleTimeout ?? scheduleTimeout,
       onStorageError: (error) => environment.logError?.(error),
     });
+    this.research = new ChatResearchState({
+      state,
+      persist: () => this.persist(host.saveInput(state)),
+      persistLater: () => this.persistLater(host.saveInput(state)),
+    });
     this.subAgents = new ChatSubAgents({
       state,
       ...(environment.createSubAgentSessionManager
         ? { createManager: environment.createSubAgentSessionManager }
         : {}),
       ...(environment.subAgentServices ? { services: environment.subAgentServices } : {}),
+      onSessionArchived: (sessionId: string) => this.pageCaches?.closeSession(sessionId),
       writer: this.writes,
       now: () => environment.now(),
       createId: () => environment.createRunId(),
@@ -117,6 +146,20 @@ export class ChatSessionRuntime {
     }
   }
 
+  /** Commits a manual edit of the pending research plan of this chat without a run. */
+  editResearchPlan(request: ResearchPlanEditRequest): Promise<void> {
+    const { environment } = this.host;
+    return this.research.editPlan(request, {
+      now: environment.now().toISOString(),
+      nextDecisionId: `decision-${environment.createRunId()}`,
+    });
+  }
+
+  private openPageCaches(): ChatPageCaches | undefined {
+    this.pageCaches ??= this.host.environment.createPageCaches?.();
+    return this.pageCaches;
+  }
+
   /** Closes the children of a terminal parent run before its terminal save. */
   closeSubAgents(runId: string, reason: string): Promise<void> {
     return this.subAgents.closeParentRun(runId, reason);
@@ -137,6 +180,7 @@ export class ChatSessionRuntime {
 
   /** Releases this chat's sub-agent manager and flushes or drops its writer. */
   async dispose(): Promise<void> {
+    this.pageCaches?.close();
     await this.subAgents.dispose();
     await this.writes.dispose();
   }
@@ -173,20 +217,22 @@ export class ChatSessionRuntime {
       answerId: answerMessageId(runId),
     });
     this.diagnostics = diagnostics;
-    const { forceSubAgent, cleanedQuestion } = parseSubAgentDirective(request.question);
-    const mode: ResearchMode = forceSubAgent
-      ? "thinking"
-      : (this.state.chatSettings.researchMode ?? "instant");
+    const { question, mode, forceSubAgent } = resolveRunInput(
+      request,
+      this.state.chatSettings.researchMode,
+    );
 
-    const subAgents = this.subAgents.beginParentRun(runId, request, mode);
+    const thinkingLevel = this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
+    const subAgents = this.subAgents.beginParentRun(runId, request, mode, thinkingLevel);
     try {
       const service = this.host.environment.createResearchService(this.state.chatSettings);
       let completed = false;
 
       for await (const raw of service.answer({
-        question: cleanedQuestion || request.question,
+        question,
         forceSubAgent: forceSubAgent || undefined,
         mode,
+        ...(mode === "thinking" ? { thinkingLevel } : {}),
         searchMode: this.state.chatSettings.searchMode,
         contextMode: this.state.chatSettings.contextMode ?? "include",
         contextPaths: request.contextPaths.length > 0 ? request.contextPaths : undefined,
@@ -198,28 +244,55 @@ export class ChatSessionRuntime {
           ? {
               conversationRegistry: this.host.environment.buildRegistryPromptView(
                 this.state.sourceRegistry,
-                cleanedQuestion || request.question,
+                question,
               ),
             }
           : {}),
-        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId),
+        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId, mode),
+        resolveEvidence: (revisionIds) =>
+          resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
+        ...pageCachesOf(this.openPageCaches()),
+        ...(mode === "deep-research"
+          ? {
+              researchState: this.research,
+              researchDepths: {
+                chosen: () => this.state.chatSettings.researchDepth ?? DEFAULT_RESEARCH_PRESET,
+                boundTo: (researchId) => boundResearchDepth(this.state.chatSettings, researchId),
+                bind: (researchId, preset) => this.research.bindDepth(researchId, preset),
+              },
+              researchPlanModeOf: (researchId: string) =>
+                planModeOf(this.state.chatSettings.researchPlanMode, researchId),
+              ...(request.research ? { research: request.research } : {}),
+            }
+          : {}),
         ...(subAgents
           ? {
               subAgentDelegator: subAgents.delegator,
               subAgentParent: subAgents.parent,
               ...(subAgents.mapSources ? { subAgentMapSources: subAgents.mapSources } : {}),
+              ...(subAgents.research ? { subAgentResearch: subAgents.research } : {}),
             }
           : {}),
       })) {
-        if (this.isFenced(runId)) break;
+        const late = this.isFenced(runId);
+        if (late) {
+          if (!this.deliversStoppedResearch(runId, mode)) break;
+          if (!COMMITTED_RESEARCH_EVENTS.has(raw.type)) continue;
+        }
         const event = redactToolEvent(raw, this.host.environment.subAgentServices?.redact);
         diagnostics.record(event);
         if (event.type === "complete" && event.answer.contextDiagnostics) {
           diagnostics.complete(event.answer.contextDiagnostics);
         }
-        this.applyEvent(event, runId, request.modelLabel);
-        if (!this.isFenced(runId)) stampRunChain(this.state, runId);
+        this.applyEvent(
+          event,
+          runId,
+          request.modelLabel,
+          request.includeContextDiagnostics === true,
+          late,
+        );
+        if (late || !this.isFenced(runId)) stampRunChain(this.state, runId);
         if (event.type === "complete") completed = true;
       }
 
@@ -227,8 +300,10 @@ export class ChatSessionRuntime {
     } catch (error) {
       if (isAbortError(error)) return { outcome: "interrupted" };
       this.host.environment.logError?.(error);
+      if (this.keptContext) diagnostics.fail(this.keptContext, failureReason(error));
       return { outcome: "failed", error };
     } finally {
+      this.keptContext = null;
       this.controller = null;
       this.diagnostics = null;
     }
@@ -240,8 +315,21 @@ export class ChatSessionRuntime {
     else this.diagnostics?.recordCoalescedUpdate();
   }
 
-  private registerAnswerSources(answer: ResearchAnswer, runId: string): ResearchAnswer {
-    if (this.isFenced(runId)) return answer;
+  /** True while a research the user stopped may still deliver the answer of what it had already saved. */
+  private deliversStoppedResearch(runId: string, mode: ResearchRequest["mode"]): boolean {
+    return (
+      mode === "deep-research" &&
+      this.state.activeRunId === runId &&
+      this.state.status === "stopping"
+    );
+  }
+
+  private registerAnswerSources(
+    answer: ResearchAnswer,
+    runId: string,
+    mode: ResearchRequest["mode"],
+  ): ResearchAnswer {
+    if (this.isFenced(runId) && !this.deliversStoppedResearch(runId, mode)) return answer;
     const assistantMessage = this.state.messages
       .filter((message) => message.role === "assistant")
       .at(-1);
@@ -264,8 +352,14 @@ export class ChatSessionRuntime {
     return boundAnswer;
   }
 
-  private applyEvent(event: ResearchStreamEvent, runId: string, modelLabel: string): void {
-    if (this.isFenced(runId)) return;
+  private applyEvent(
+    event: ResearchStreamEvent,
+    runId: string,
+    modelLabel: string,
+    keepContext: boolean,
+    late: boolean,
+  ): void {
+    if (!late && this.isFenced(runId)) return;
 
     if (event.type === "status") {
       this.state.progressLabel = event.message;
@@ -273,7 +367,23 @@ export class ChatSessionRuntime {
       return;
     }
 
-    if (event.type === "context") return;
+    if (event.type === "context") {
+      if (!keepContext) return;
+      this.keptContext = event.diagnostics;
+      this.state.messages = attachContextDiagnostics(this.state.messages, event.diagnostics);
+      return;
+    }
+
+    if (event.type === "usage") {
+      this.state.messages = attachAnswerUsage(this.state.messages, event);
+      return;
+    }
+
+    if (event.type === "research-activity") {
+      this.state.researchActivity = event.activity;
+      this.emit(runId, "progress");
+      return;
+    }
 
     if (event.type === "delta") {
       this.state.messages = nextAssistantMessage(this.state.messages, event.content);
@@ -358,6 +468,12 @@ export class ChatSessionRuntime {
       return;
     }
 
+    if (event.type === "research") {
+      this.state.messages = attachResearchReference(this.state.messages, event.reference);
+      this.emit(runId, "messages");
+      return;
+    }
+
     if (event.type === "answer-reset") {
       this.state.messages = resetLastAssistantContent(this.state.messages);
       this.emit(runId, "messages");
@@ -391,4 +507,14 @@ export function isAbortError(error: unknown): boolean {
     error !== null &&
     (error as { name?: unknown }).name === "AbortError"
   );
+}
+
+function pageCachesOf(caches: ChatPageCaches | undefined): { pageCaches?: ChatPageCaches } {
+  return caches ? { pageCaches: caches } : {};
+}
+
+function failureReason(error: unknown): string {
+  const reason = isAttestError(error) ? error.details?.reason : undefined;
+  const message = toUserMessage(error);
+  return boundDiagnosticText(typeof reason === "string" ? `${message} (${reason})` : message);
 }

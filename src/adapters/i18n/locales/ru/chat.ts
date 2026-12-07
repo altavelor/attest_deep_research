@@ -67,12 +67,19 @@ export const chat: EnChatMessages = {
   "chat.composer.researchMode.thinking": "Размышление",
   "chat.composer.researchMode.thinkingBlocked":
     "Выбранная модель не поддерживает режим агента. Запустите проверку возможностей в настройках или выберите модель с поддержкой агента.",
+  "chat.thinking.level.label": "Уровень проработки",
+  "chat.thinking.level.chip": "Проработка: {value}",
+  "chat.thinking.level.description":
+    "До {rounds} раундов работы с инструментами · {childRounds} для субагентов",
   "chat.composer.model.aria": "Модель",
   "chat.composer.model.placeholder": "Модель",
   "chat.composer.attachment.activeFile": "Активный файл (добавляется автоматически): {path}",
   "chat.composer.attachment.remove": "Убрать {path}",
   "chat.composer.submit.ask": "Спросить",
   "chat.composer.submit.stop": "Остановить текущий ответ",
+
+  "chat.setup.description": "Настройте чат-модель, чтобы начать работу с Attest.",
+  "chat.setup.open": "Открыть мастер настройки",
 
   "chat.status.noChatModel": "Создайте и выберите профиль чат-модели в настройках Attest.",
   "chat.status.noIndex": "Создайте и выберите активный индекс в настройках Attest.",
@@ -102,6 +109,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Документы контекста",
   "chat.message.edit": "Изменить вопрос",
   "chat.message.copy": "Копировать сообщение",
+  "chat.message.tokens": "Токены: {input} вход · {output} выход",
   "chat.message.diagnostic": "Открыть диагностический отчёт",
   "chat.answer.saveToNewNote": "Сохранить ответ в новую заметку",
   "chat.answer.appendToActiveNote": "Добавить ответ в активную заметку",
@@ -116,6 +124,7 @@ export const chat: EnChatMessages = {
     "Исследование остановлено: превышен предел размера результатов.",
   "chat.fallback.contextLimitExceeded":
     "Исследование остановлено: достигнут предел контекстного окна.",
+  "chat.fallback.answerTruncated": "Ответ оборван из-за лимита вывода и может быть неполным.",
   "chat.fallback.other": "Исследование остановлено ({reason}).",
   "chat.fallback.incomplete": "Не удалось завершить исследование.",
   "chat.fallback.partial": "{reason} Ответ ниже основан на неполных результатах.",
@@ -140,6 +149,7 @@ export const chat: EnChatMessages = {
   "chat.agent.attempt": "попытка {attempt}",
   "chat.agent.showFullCommand": "Показать команду целиком",
   "chat.agent.showFullReply": "Показать ответ целиком",
+  "chat.agent.showTask": "Показать задачу",
   "chat.agent.showLess": "Свернуть",
   "chat.agent.evidence": "источник {ordinal}",
   "chat.agent.meta.toolCalls": "Вызовов инструментов: {count}",

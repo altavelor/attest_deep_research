@@ -196,7 +196,7 @@ function queueRun(
   lineage: Pick<SubAgentRunSummary, "command" | "origin" | "attempt"> &
     Partial<Pick<SubAgentRunSummary, "retryOfRunId" | "continuedFromRunId">>,
 ): SubAgentTransitionResult {
-  const task = validateSubAgentTaskInput(lineage.command, lineage.origin);
+  const task = validateSubAgentTaskInput(lineage.command, lineage.origin, launch.callerMode);
   if (!task.ok) return rejected("invalid-input", { reason: task.code });
   if (record.runs.some((run) => run.subAgentRunId === launch.runId)) {
     return rejected("invalid-state");

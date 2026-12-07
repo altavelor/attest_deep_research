@@ -65,12 +65,19 @@ export const chat = {
   "chat.composer.researchMode.thinking": "Thinking",
   "chat.composer.researchMode.thinkingBlocked":
     "The selected model does not support Agent mode. Run the capability test in settings or pick an Agent-capable model.",
+  "chat.thinking.level.label": "Work level",
+  "chat.thinking.level.chip": "Work: {value}",
+  "chat.thinking.level.description":
+    "Up to {rounds} rounds of tool work · {childRounds} for sub-agents",
   "chat.composer.model.aria": "Model",
   "chat.composer.model.placeholder": "Model",
   "chat.composer.attachment.activeFile": "Active file (included automatically): {path}",
   "chat.composer.attachment.remove": "Remove {path}",
   "chat.composer.submit.ask": "Ask",
   "chat.composer.submit.stop": "Stop the current answer",
+
+  "chat.setup.description": "Set up a chat model to start using Attest.",
+  "chat.setup.open": "Open setup wizard",
 
   "chat.status.noChatModel": "Create and select a chat model profile in Attest settings.",
   "chat.status.noIndex": "Create and select an active index in Attest settings.",
@@ -97,6 +104,7 @@ export const chat = {
   "chat.message.contextDocuments.aria": "Context documents",
   "chat.message.edit": "Edit question",
   "chat.message.copy": "Copy message",
+  "chat.message.tokens": "Tokens: {input} in · {output} out",
   "chat.message.diagnostic": "Open diagnostic report",
   "chat.answer.saveToNewNote": "Save answer to new note",
   "chat.answer.appendToActiveNote": "Append answer to active note",
@@ -107,6 +115,7 @@ export const chat = {
   "chat.fallback.toolCallLimitExceeded": "Research stopped: too many tool calls.",
   "chat.fallback.toolResultBudgetExceeded": "Research stopped: result size limit exceeded.",
   "chat.fallback.contextLimitExceeded": "Research stopped: context window limit reached.",
+  "chat.fallback.answerTruncated": "The answer was cut by the output limit and may be incomplete.",
   "chat.fallback.other": "Research stopped ({reason}).",
   "chat.fallback.incomplete": "Research could not complete.",
   "chat.fallback.partial": "{reason} The answer below is based on partial results.",
@@ -131,6 +140,7 @@ export const chat = {
   "chat.agent.attempt": "attempt {attempt}",
   "chat.agent.showFullCommand": "Show full command",
   "chat.agent.showFullReply": "Show full reply",
+  "chat.agent.showTask": "Show task",
   "chat.agent.showLess": "Show less",
   "chat.agent.evidence": "source {ordinal}",
   "chat.agent.meta.toolCalls": "Tool calls: {count}",

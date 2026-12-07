@@ -3,21 +3,25 @@ import type { App } from "./workspace";
 type KeyHandler = (event: KeyboardEvent) => boolean | void;
 
 export class Scope {
-  private readonly handlers = new Map<string, KeyHandler>();
+  private readonly handlers = new Map<string, { modifiers: string[]; handler: KeyHandler }>();
 
-  register(_modifiers: string[], key: string, handler: KeyHandler): KeyHandler {
-    this.handlers.set(key, handler);
+  register(modifiers: string[], key: string, handler: KeyHandler): KeyHandler {
+    this.handlers.set(key, { modifiers, handler });
     return handler;
   }
 
   unregister(handler: KeyHandler): void {
-    for (const [key, registered] of this.handlers) {
+    for (const [key, { handler: registered }] of this.handlers) {
       if (registered === handler) this.handlers.delete(key);
     }
   }
 
   handleKey(event: KeyboardEvent): void {
-    this.handlers.get(event.key)?.(event);
+    const shortcut = this.handlers.get(event.key);
+    if (!shortcut) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (shortcut.modifiers.includes("Mod") !== mod) return;
+    if (shortcut.handler(event) === false) event.preventDefault();
   }
 }
 
@@ -54,6 +58,11 @@ export class Modal {
   close(): void {
     this.onClose();
     this.containerEl.remove();
+  }
+
+  setTitle(title: string): this {
+    this.titleEl.textContent = title;
+    return this;
   }
 
   onOpen(): void {}

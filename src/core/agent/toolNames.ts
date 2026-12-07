@@ -20,11 +20,14 @@ export const WEB_FETCH_TOOL = "fetch_web_page";
 export const WEB_FETCH_URL_TOOL = "fetch_url";
 export const WEB_FETCH_SECTION_TOOL = "fetch_web_section";
 export const WEB_PAGE_METADATA_TOOL = "get_page_metadata";
+export const FIND_IN_PAGES_TOOL = "find_in_pages";
+export const READ_PAGE_RANGE_TOOL = "read_page_range";
 
 export const IMAGE_SEARCH_TOOL = "search_images";
 export const PRESENT_IMAGE_GALLERY_TOOL = "present_image_gallery";
 export const PRESENT_CHART_TOOL = "present_chart";
 
+export const ASK_CLARIFICATION_TOOL = "ask_clarification";
 export const RUN_JS_TOOL = "run_js";
 
 export const SUB_AGENT_TOOL = "run_subagent";
@@ -64,6 +67,8 @@ export const PROMPT_TOOL_NAMES = [
   GET_SOURCE_SUMMARY_TOOL,
   WEB_SEARCH_TOOL,
   WEB_FETCH_TOOL,
+  FIND_IN_PAGES_TOOL,
+  READ_PAGE_RANGE_TOOL,
   SUB_AGENT_TOOL,
   SUB_AGENT_RESULT_TOOL,
   SUB_AGENT_WAIT_TOOL,
@@ -101,4 +106,5 @@ export const CATALOGUE_TOOL_NAMES: ReadonlySet<string> = new Set([
   WEB_FETCH_URL_TOOL,
   WEB_FETCH_SECTION_TOOL,
   WEB_PAGE_METADATA_TOOL,
+  ASK_CLARIFICATION_TOOL,
 ]);

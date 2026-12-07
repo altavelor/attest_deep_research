@@ -10,6 +10,7 @@ import type { SaveChatInput, SavedChat, SavedChatSettings } from "@core/chat/sav
 import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
+import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
   chatModelProfileId: "model-id",
@@ -777,6 +778,29 @@ describe("chat session manager lifecycle", () => {
     });
   });
 
+  it("hands every run of a chat the same page caches and closes them when the manager is disposed", async () => {
+    const caches = { close: vi.fn() };
+    const createPageCaches = vi.fn(() => caches as never);
+    const gated = createGatedService();
+    const { manager } = createTestSessionManager({
+      createResearchService: gated.service,
+      createPageCaches,
+    });
+    const session = newSession(manager);
+    await manager.start(session.sessionId, request("Question"));
+    await settle();
+    gated.gates[0].emit({ type: "complete", answer: answerFor("Done") });
+    gated.gates[0].end();
+    await settle();
+    await manager.start(session.sessionId, request("Again"));
+    await settle();
+
+    expect(gated.requests.map((entry) => entry.pageCaches)).toEqual([caches, caches]);
+    expect(createPageCaches).toHaveBeenCalledTimes(1);
+    await manager.dispose();
+    expect(caches.close).toHaveBeenCalledTimes(1);
+  });
+
   it("abandons a run whose first save finished after dispose", async () => {
     const gated = createGatedService();
     const { manager } = createTestSessionManager({ createResearchService: gated.service });
@@ -1080,3 +1104,42 @@ async function seedStaleChat(repository: ChatRepository): Promise<void> {
     lastRun: { runId: "run-stale", startedAt: "2026-06-01T10:00:00.000Z", status: "running" },
   });
 }
+
+describe("chat session manager stop of a deep research", () => {
+  it("keeps the report a stopped research had already saved and drops its other events", async () => {
+    const gated = createGatedService();
+    const { manager } = createTestSessionManager({ createResearchService: gated.service });
+    const session = manager.createSession({ ...settings, researchMode: "deep-research" });
+    await manager.start(session.sessionId, request("Tides?"));
+    await settle();
+
+    manager.stop(session.sessionId);
+    const page = retrieved("web:page", webSource("https://example.com/tides"), "Tides.");
+    const report = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("The report."),
+      evidence: [page],
+    });
+    gated.gates[0]!.emit({
+      type: "tool-call-start",
+      id: "late",
+      name: "search_web",
+      label: "q",
+      round: 1,
+    });
+    gated.gates[0]!.emit({ type: "delta", content: report.answer });
+    gated.gates[0]!.emit({ type: "usage", inputTokens: 7, outputTokens: 3 });
+    gated.gates[0]!.emit({ type: "complete", answer: report });
+    gated.gates[0]!.end();
+    await settle();
+
+    expect(session.status).toBe("completed");
+    expect(session.interruptionReason).toBeNull();
+    expect(session.lastAnswer?.answer).toBe("The report.");
+    expect(session.messages.at(-1)).toMatchObject({
+      content: "The report.",
+      usage: { inputTokens: 7, outputTokens: 3 },
+    });
+    expect(JSON.stringify(session.messages)).not.toContain("search_web");
+    expect(session.sourceRegistry.sources).toHaveLength(1);
+  });
+});

@@ -51,6 +51,55 @@ describe("createResearchToolRegistry", () => {
     expect(first.evidence).not.toBe(second.evidence);
   });
 
+  it("keeps page text but omits answer media tools and fetched image handles when disabled", async () => {
+    const url = "https://example.com/article";
+    const content = "Body with a photo.";
+    const created = createResearchToolRegistry({
+      answerMedia: false,
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      documentImageCandidates: vi.fn(async () => []),
+      searchProvider: {
+        search: vi.fn(),
+        fetchPage: vi.fn().mockResolvedValue({
+          ok: true,
+          finalUrl: url,
+          content,
+          contentType: "text/html",
+          truncated: false,
+          pageImages: [
+            {
+              id: "page:photo",
+              origin: "page",
+              fullUrl: "https://example.com/photo.jpg",
+              alt: "A photo",
+              sourceUrl: url,
+              sourceLabel: "example.com",
+            },
+          ],
+        }),
+      },
+    });
+
+    const result = await created.tools.execute({
+      id: "fetch",
+      name: "fetch_url",
+      arguments: { url },
+    });
+
+    expect
+      .soft(created.tools.definitions(["search_images", "present_image_gallery", "present_chart"]))
+      .toEqual([]);
+    expect(result).toMatchObject({ ok: true, value: { content } });
+    if (result.ok) expect(result.value).not.toHaveProperty("imageIds");
+  });
+
   it("does not expose or report index and web tools when dependencies are absent", () => {
     const created = createResearchToolRegistry({
       availability: {

@@ -115,6 +115,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     expandSearchQuery: settings.expandSearchQuery,
     scriptCalculations: settings.scriptCalculations,
     downloadFolder: settings.downloadFolder,
+    researchExportFolder: settings.researchExportFolder,
     debugMode: settings.debugMode,
     onboardingCompleted: settings.onboardingCompleted === true,
     onboardingProfileIds: readOnboardingProfileIds(settings),

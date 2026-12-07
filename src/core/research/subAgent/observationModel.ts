@@ -42,6 +42,15 @@ export interface SubAgentWorkflowItem {
   payloadState: SubAgentPayloadState;
 }
 
+export type SubAgentStopReason = "complete" | "tool_calls" | "length" | "error";
+
+export const SUB_AGENT_STOP_REASONS: readonly SubAgentStopReason[] = [
+  "complete",
+  "tool_calls",
+  "length",
+  "error",
+];
+
 export type SubAgentObservationEvent =
   | {
       type: "model-started";
@@ -49,7 +58,14 @@ export type SubAgentObservationEvent =
       model: SubAgentModelSnapshot;
       prompt: SubAgentInitialPrompt;
     }
-  | { type: "usage"; runId: string; requestId: string; usage: NormalizedUsage; final: boolean }
+  | {
+      type: "usage";
+      runId: string;
+      requestId: string;
+      usage: NormalizedUsage;
+      final: boolean;
+      stopReason?: SubAgentStopReason;
+    }
   | { type: "tool-start" | "tool-end"; item: SubAgentWorkflowItem }
   | { type: "phase"; runId: string; phase: string; occurredAt: string };
 

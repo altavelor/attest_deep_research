@@ -1,4 +1,5 @@
 import {
+  ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
   FIND_CLAIMS_TOOL,
@@ -9,6 +10,7 @@ import {
   MAP_SOURCES_TOOL,
   NOTE_MUTATION_TOOLS,
   PRESENT_CHART_TOOL,
+  PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
   READ_NOTE_TOOL,
   RUN_JS_TOOL,
@@ -34,6 +36,7 @@ export interface PromptCapabilities {
   findClaims: boolean;
   richMedia: boolean;
   imageSearch: boolean;
+  clarification: boolean;
   calculations: boolean;
 
   parallelToolCalls: boolean;
@@ -48,10 +51,12 @@ export interface PromptCapabilityInput {
 /** Derives the capability flags the prompt branches on from the registered tool names. */
 export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptCapabilities {
   const tools: ToolSet = new Set(input.availableTools);
+  const webFetch = tools.has(WEB_FETCH_TOOL);
+  const imageSearch = tools.has(IMAGE_SEARCH_TOOL);
   return {
     tools,
     web: tools.has(WEB_SEARCH_TOOL),
-    webFetch: tools.has(WEB_FETCH_TOOL),
+    webFetch,
     index: tools.has(INDEX_SEARCH_TOOL),
     indexUrlAudit: tools.has(LIST_INDEX_URLS_TOOL) || tools.has(CHECK_URLS_TOOL),
     noteRead: tools.has(READ_NOTE_TOOL) || tools.has(GET_ACTIVE_NOTE_TOOL),
@@ -61,8 +66,11 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
     subAgent: tools.has(SUB_AGENT_TOOL),
     mapSources: tools.has(MAP_SOURCES_TOOL),
     findClaims: tools.has(FIND_CLAIMS_TOOL),
-    richMedia: tools.has(PRESENT_CHART_TOOL),
-    imageSearch: tools.has(IMAGE_SEARCH_TOOL),
+    richMedia:
+      tools.has(PRESENT_CHART_TOOL) ||
+      (tools.has(PRESENT_IMAGE_GALLERY_TOOL) && (imageSearch || webFetch)),
+    imageSearch,
+    clarification: tools.has(ASK_CLARIFICATION_TOOL),
     calculations: tools.has(RUN_JS_TOOL),
     parallelToolCalls: input.parallelToolCalls === true,
   };

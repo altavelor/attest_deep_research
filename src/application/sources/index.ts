@@ -15,6 +15,33 @@ export type {
   WebHandleEntry,
 } from "./evidence";
 export { WebResultCapacityError, isWebResultCapacityError } from "./evidence";
+export { MAX_EXPORTED_WEB, selectRunEvidence } from "./runEvidence";
 
 export { validatePublicWebUrl } from "./WebUrlPolicy";
 export type { WebUrlValidationResult } from "./WebUrlPolicy";
+
+export {
+  citationIdsFromText,
+  citationOccurrencesFromText,
+  citationsForEvidence,
+  dedupeEvidence,
+  expandShortWebCitations,
+  mergeCitationRemovalCounts,
+  mergeCitations,
+  normalizeCitationTokens,
+  removeUnknownCitationTokens,
+  webUrlEvidenceIndex,
+  type NormalizedCitationTokens,
+  type NormalizeCitationTokenOptions,
+} from "./citations";
+export {
+  expandShortSourceCitations,
+  type ExpandedShortSourceCitations,
+} from "./shortSourceCitations";
+export {
+  boundedUnreadUrls,
+  openedEvidenceIds,
+  summarizeUnreadWebEvidence,
+  unreadWebChunks,
+  validateUnreadWebEvidence,
+} from "./unreadWebEvidence";

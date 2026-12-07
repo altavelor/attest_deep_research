@@ -1,4 +1,4 @@
-import type { MessageKey } from "@adapters/i18n";
+import { createResearchLabelCatalogue, type MessageKey } from "@adapters/i18n";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import {
   LlmClaimExtractor,
@@ -52,6 +52,7 @@ import {
 } from "./indexingFactory";
 
 export type { CompositionContext } from "./CompositionContext";
+export { createResearchExportService } from "./researchExportFactory";
 export {
   createChatModelClient,
   createQueryExpansionService,
@@ -69,6 +70,8 @@ export {
   createVectorIndexStoreForProfile,
 } from "./indexingFactory";
 import type { CompositionContext } from "./CompositionContext";
+
+const UNTIMED_GENERATION = { generationTimeoutMs: null };
 
 function usesIndex(searchMode: ResearchSearchMode | undefined): boolean {
   return searchMode !== "webOnly" && searchMode !== "none";
@@ -117,6 +120,7 @@ export function createResearchService(
     chatServer,
     effectiveProtocol,
     reasoning,
+    UNTIMED_GENERATION,
   );
   const capabilitySnapshot =
     settings.modelCapabilityCache[
@@ -138,7 +142,8 @@ export function createResearchService(
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
     runToolLoop,
     translate: (key, params) => ctx.translator.t(key as MessageKey, params),
-    chatModel: createChatModelClient(ctx, chatServer, chatProfile),
+    researchLabels: createResearchLabelCatalogue(),
+    chatModel: createChatModelClient(ctx, chatServer, chatProfile, UNTIMED_GENERATION),
     ...(modelRound ? { modelRound } : {}),
     reasoning,
     subAgentLogger: ctx.logger,

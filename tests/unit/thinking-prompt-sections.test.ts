@@ -1,18 +1,23 @@
 import {
+  ASKED_VISUAL_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
+  PROACTIVE_CHART_RULE,
+  PROACTIVE_IMAGE_RULE,
   PromptProfileId,
   PromptSection,
 } from "@core/research";
 import {
+  ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
   FIND_CLAIMS_TOOL,
+  FIND_IN_PAGES_TOOL,
   GET_ACTIVE_NOTE_TOOL,
   GET_SOURCE_SUMMARY_TOOL,
   IMAGE_SEARCH_TOOL,
@@ -27,6 +32,7 @@ import {
   READ_INDEX_CHUNK_TOOL,
   READ_INDEX_SECTION_TOOL,
   READ_NOTE_TOOL,
+  READ_PAGE_RANGE_TOOL,
   RUN_JS_TOOL,
   SEARCH_NOTES_TOOL,
   SUB_AGENT_TOOL,
@@ -73,7 +79,16 @@ const PROFILES: Array<{ id: PromptProfileId; tools: string[]; variant: "vault" |
   { id: "web-only", tools: [...WEB_TOOLS], variant: "research" },
   {
     id: "index-web-mutations-workflows",
-    tools: [...INDEX_TOOLS, ...WEB_TOOLS, ...NOTE_TOOLS, ...MUTATION_TOOLS, ...WORKFLOW_TOOLS],
+    tools: [
+      ...INDEX_TOOLS,
+      ...WEB_TOOLS,
+      ...NOTE_TOOLS,
+      ...MUTATION_TOOLS,
+      ...WORKFLOW_TOOLS,
+      ASK_CLARIFICATION_TOOL,
+      FIND_IN_PAGES_TOOL,
+      READ_PAGE_RANGE_TOOL,
+    ],
     variant: "research",
   },
 ];
@@ -243,6 +258,78 @@ describe("prompt section validation", () => {
       dropped: true,
     });
     expect(result.text).not.toContain("<index-description>");
+  });
+});
+
+describe("rich media prompt guidance", () => {
+  it("gives full guidance for usable visual tools and reserves the requested rule for visual words", () => {
+    const chart = [PRESENT_CHART_TOOL];
+    const gallery = [PRESENT_IMAGE_GALLERY_TOOL];
+    const search = [IMAGE_SEARCH_TOOL];
+    const fetch = [WEB_FETCH_TOOL];
+    const general = "How have prices changed over time?";
+    const cases = [
+      {
+        tools: [...chart, ...gallery, ...search, ...fetch],
+        question: general,
+        chart: true,
+        search: true,
+      },
+      {
+        tools: [...chart, ...gallery, ...search],
+        question: "Show a chart",
+        chart: true,
+        search: true,
+        asked: true,
+      },
+      { tools: [...chart, ...gallery, ...fetch], question: general, chart: true, fetched: true },
+      { tools: [...gallery, ...fetch], question: general, fetched: true },
+      { tools: [...chart, ...gallery], question: general, chart: true },
+      { tools: [...chart, ...search], question: general, chart: true },
+      { tools: fetch, question: "Show an image" },
+    ];
+
+    for (const testCase of cases) {
+      const { tools, question } = testCase;
+      const sections = buildThinkingPromptSections({
+        question,
+        requiredTools: [],
+        toolContext: { availableTools: tools },
+      });
+      const richMedia = sections.find(
+        (candidate) => candidate.id === "rich-media" && candidate.enabled,
+      );
+      const content = richMedia?.content ?? "";
+      const expected = {
+        chart: testCase.chart === true,
+        search: testCase.search === true,
+        fetched: testCase.fetched === true,
+        asked: testCase.asked === true,
+      };
+
+      expect
+        .soft(
+          {
+            chart: content.includes(PROACTIVE_CHART_RULE),
+            search: content.includes(PROACTIVE_IMAGE_RULE),
+            fetched: content.includes("from fetched pages"),
+            asked: content.includes(ASKED_VISUAL_RULE),
+          },
+          `${tools.join(", ")} | ${question}`,
+        )
+        .toEqual(expected);
+      expect.soft(Boolean(richMedia)).toBe(expected.chart || expected.search || expected.fetched);
+      for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
+        if (!tools.includes(name)) expect.soft(content).not.toContain(name);
+      }
+      const finalCheck = sections.find((candidate) => candidate.id === "final-check")?.content;
+      expect
+        .soft(finalCheck)
+        .toContain(richMedia ? "follow the visual rules" : "nothing unrequested exists");
+      expect(
+        sections.find((candidate) => candidate.id === "deliverable-contract")?.content,
+      ).toContain("No extra files, notes, downloads");
+    }
   });
 });
 

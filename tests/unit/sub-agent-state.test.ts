@@ -151,6 +151,16 @@ describe("sub-agent section validation", () => {
       [
         { ...linked, imports: [{ ...imported, chatId: "chat-2" }] },
         { ...linked, imports: [{ ...imported, sessionId: "session-9" }] },
+        { ...linked, imports: [{ ...imported, droppedEvidence: -1 }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: ["x".repeat(201)] }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: [5] }] },
+        { ...linked, imports: [{ ...imported, droppedLabels: Array(21).fill("x") }] },
+        {
+          ...linked,
+          imports: [
+            { ...imported, droppedEvidence: 21, droppedLabels: Array(20).fill("x".repeat(200)) },
+          ],
+        },
         { ...linked, pendingActions: [{ ...action, runId: "run-9" }] },
         {
           ...linked,
@@ -165,9 +175,43 @@ describe("sub-agent section validation", () => {
     ).toEqual([
       "Sub-agent state has an invalid field: imports[0].chatId.",
       "Sub-agent state has an invalid field: imports[0].sessionId.",
+      "Sub-agent state has an invalid field: imports[0].droppedEvidence.",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels[0].",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels[0].",
+      "Sub-agent state has an invalid field: imports[0].droppedLabels.",
+      "valid",
       "Sub-agent state has an invalid field: pendingActions[0].runId.",
       "Sub-agent state has an invalid field: batches[0].refs[0].ref.",
       "Sub-agent state has an invalid field: batches[0].error.",
+    ]);
+    const tally = { sourceId: "brave", queried: 1, empty: 0, failed: 0, skipped: 0, results: 2 };
+    const withWebSources = (webSources: unknown) =>
+      withRun(linked, (run) => {
+        run.usage = { ...(run.usage as object), webSources };
+      });
+    const validTallies = withWebSources([{ ...tally, lastFailure: "x".repeat(120) }]);
+    expect(validateSubAgentState(JSON.parse(JSON.stringify(validTallies)))).toEqual({
+      ok: true,
+      snapshot: validTallies,
+    });
+    expect(
+      [
+        null,
+        Array(17).fill(tally),
+        [{ ...tally, results: Infinity }],
+        [{ ...tally, sourceId: "x".repeat(81) }],
+        [{ ...tally, sourceId: "provider?apiKey=fake-source" }],
+        [{ ...tally, lastFailure: "x".repeat(121) }],
+        [{ ...tally, rawError: "extra" }],
+      ].map((value) => fieldOf(withWebSources(value))),
+    ).toEqual([
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].results.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].sourceId.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].lastFailure.",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.webSources[0].",
     ]);
     const row = {
       sourcePath: "Notes/a.md",
@@ -310,6 +354,37 @@ describe("sub-agent section validation", () => {
       "Sub-agent state has an invalid field: records[0].runs[0].usage.toolCalls.",
     ],
     [
+      "a tool count that is not a counter",
+      withRun(
+        subAgentSection(),
+        (run) => (run.usage = { ...(run.usage as object), toolCounts: { search_web: -1 } }),
+      ),
+      "invalid-state-field",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.toolCounts.search_web.",
+    ],
+    [
+      "a search count that is not a counter",
+      withRun(
+        subAgentSection(),
+        (run) => (run.usage = { ...(run.usage as object), searchCalls: 1.5 }),
+      ),
+      "invalid-state-field",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.searchCalls.",
+    ],
+    [
+      "more tool names than the bound",
+      withRun(
+        subAgentSection(),
+        (run) =>
+          (run.usage = {
+            ...(run.usage as object),
+            toolCounts: Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`tool-${i}`, 1])),
+          }),
+      ),
+      "invalid-state-field",
+      "Sub-agent state has an invalid field: records[0].runs[0].usage.toolCounts.",
+    ],
+    [
       "an unknown import discriminant",
       subAgentSection([], { imports: [{ state: "applied" }] as never }),
       "invalid-state-field",
@@ -326,6 +401,14 @@ describe("sub-agent section validation", () => {
     expect(checkSubAgentDelta({ op: "set", entity: "batch", id: "b", fields: { rows: [] } })).toBe(
       "Field rows is not allowed for batch",
     );
+    expect(
+      checkSubAgentDelta({
+        op: "set",
+        entity: "import",
+        id: "i",
+        fields: { droppedEvidence: 2, droppedLabels: ["x"] },
+      }),
+    ).toBeNull();
     const linked = { ...withRun(subAgentSection(), () => undefined), batches: [batchRecord()] };
     const { batchId, ...record } = batchRecord({ batchId: "batch-2" });
     const fields = record as unknown as Readonly<Record<string, never>>;

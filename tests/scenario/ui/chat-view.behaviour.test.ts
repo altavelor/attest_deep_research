@@ -25,8 +25,25 @@ import {
   restoreDomTimers,
   useDomFakeTimers,
 } from "../../support/domHarness";
-import { createTestSessionManager } from "../../support/chatSessions";
+import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
+import {
+  pausedResearch,
+  pendingResearch,
+  researchBranch,
+  researchPlan,
+} from "../../support/deepResearch";
+import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
+import {
+  applyDecision,
+  deepResearchRejected,
+  MAX_RESEARCH_TEXT_CHARS,
+  nextResearchSection,
+  presetLimits,
+  withPlanForReview,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
+import { deferred } from "../../support/subAgentSessions";
 
 const searchWeb: ChainItem = {
   kind: "tool-call",
@@ -126,6 +143,7 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
+    openSetup: () => {},
     searchIndex: async () => ({ chunks: [] }),
     sessions,
     listSavedChats: async () => [summary],
@@ -774,6 +792,8 @@ describe("saved chats from the chat view", () => {
     await repository.saveChat(savedChat);
     const saveChat = vi.spyOn(repository, "commitChatDocument");
     const { view, leaf } = await openView({ sessions: manager });
+    const newChat = () => view.contentEl.querySelector('[aria-label="New chat"]');
+    expect(newChat()).toBeNull();
 
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
@@ -788,6 +808,7 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__message")).toBeNull();
     });
     expect(view.contentEl.querySelector(".attest-chat__empty-state")).not.toBeNull();
+    expect(newChat()).toBeNull();
     await leaf.detach();
   });
 });
@@ -815,4 +836,832 @@ describe("chat view research composition", () => {
     });
     await leaf.detach();
   });
+});
+
+describe("chat view clarification card", () => {
+  it("keeps the typed answers and shows the refusal after the transcript re-rendered", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const start = vi.fn(async () => ({ started: false, error: new Error("disk full") }));
+    manager.start = start as unknown as typeof manager.start;
+    const asked: ChatDisplayMessage = {
+      id: "asked",
+      role: "assistant",
+      content: "",
+      createdAt: summary.updatedAt,
+      answer: {
+        ...completedAnswer,
+        answer: "",
+        clarification: {
+          questions: [{ questionId: "question-1", prompt: "Which database?", suggestions: [] }],
+        },
+      },
+    };
+    const chat: SavedChat = { ...savedChat, messages: [...savedChat.messages, asked] };
+    await repository.saveChat(chat);
+    const { view, leaf } = await openView({ sessions: manager, loadSavedChat: async () => chat });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const card = () => view.contentEl.querySelector(".attest-clarification-card")!;
+    const send = () =>
+      [...card().querySelectorAll("button")].find((el) => el.textContent === "Send answers")!;
+    await eventually(() => expect(card()).not.toBeNull());
+    const field = card().querySelector("textarea")!;
+    field.value = "Postgres";
+    field.dispatchEvent(new Event("input"));
+
+    send().click();
+
+    await eventually(() => {
+      expect(card().querySelector("[role=alert]")!.textContent).toBe(
+        "The chat could not be saved, so the run did not start.",
+      );
+    });
+    expect(card().querySelector("textarea")).not.toBe(field);
+    expect(card().querySelector("textarea")!.value).toBe("Postgres");
+    send().click();
+    await eventually(() => expect(start).toHaveBeenCalledTimes(2));
+    await leaf.detach();
+  });
+});
+
+/** Opens a saved pending plan with a historical card and the real view lifecycle. */
+async function openPendingPlan(
+  options: Parameters<typeof createTestSessionManager>[0] = {},
+  otherChat?: SavedChatSummary & { copyPlan?: boolean },
+) {
+  const { manager, repository } = createTestSessionManager(options);
+  const pending = pendingResearch();
+  const reference = (revision: number): NonNullable<ChatDisplayMessage["research"]> => ({
+    researchId: pending.researchId,
+    artifact: "plan",
+    revision,
+  });
+  const message = (revision: number): ChatDisplayMessage => ({
+    role: "assistant",
+    content: "",
+    research: reference(revision),
+    createdAt: summary.updatedAt,
+  });
+  const data = (state: ResearchState) => ({
+    status: "ready" as const,
+    section: nextResearchSection(null, state),
+  });
+  const chat: SavedChat = {
+    ...savedChat,
+    messages: [...savedChat.messages, message(pending.revision - 1), message(pending.revision)],
+    deepResearch: data(pending),
+  };
+  await repository.saveChat({ ...chat, researchSection: data(pending).section });
+  if (otherChat)
+    await repository.saveChat({
+      ...savedChat,
+      id: otherChat.id,
+      title: otherChat.title,
+      ...(otherChat.copyPlan
+        ? { messages: chat.messages, researchSection: data(pending).section }
+        : {}),
+    });
+  const opened = await openView({
+    sessions: manager,
+    listSavedChats: async () => (otherChat ? [summary, otherChat] : [summary]),
+    loadSavedChat: (id) => repository.loadChat(id),
+  });
+  const { view } = opened;
+  const button = (root: ParentNode, label: string) =>
+    [...root.querySelectorAll("button")].find((item) => item.textContent === label)!;
+  const regenerate = () => button(view.contentEl, "Regenerate…");
+  const modal = () => document.querySelector<HTMLElement>(".attest-regenerate-plan-modal")!;
+  const confirm = () => button(modal(), "Regenerate plan");
+  const field = () => modal().querySelector("textarea")!;
+  const openSavedPlan = async () => {
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    await eventually(() => expect(regenerate(), view.contentEl.textContent ?? "").toBeDefined());
+  };
+  const switchTo = async (chat: SavedChatSummary) => {
+    const transcript = () => view.contentEl.querySelector(".attest-chat__transcript");
+    const previous = transcript();
+    view.contentEl.querySelector<HTMLButtonElement>('button[aria-label^="Chats history"]')!.click();
+    const entry = () =>
+      [...view.contentEl.querySelectorAll<HTMLElement>(".attest-chat__saved-title")].find(
+        (title) => title.textContent === chat.title,
+      );
+    await eventually(() => expect(entry()).toBeDefined());
+    entry()!.click();
+    await eventually(() => {
+      expect(view.displayedSession?.chatId).toBe(chat.id);
+      expect(transcript()).not.toBe(previous);
+    });
+  };
+  const setDraft = (text: string) => {
+    const input = field();
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+  };
+  const replaceState = (state: ResearchState, withReference = false) => {
+    const session = view.displayedSession!;
+    session.deepResearch = data(state);
+    if (withReference)
+      manager.update(session.sessionId, {
+        messages: [...session.messages, message(state.revision)],
+      });
+  };
+  await openSavedPlan();
+  return {
+    ...opened,
+    manager,
+    repository,
+    pending,
+    regenerate,
+    modal,
+    confirm,
+    field,
+    button,
+    setDraft,
+    replaceState,
+    openSavedPlan,
+    switchTo,
+  };
+}
+
+describe("chat view plan regeneration", () => {
+  it("waits for Mod+Enter outside composition and sends a blank instruction once", async () => {
+    const runs = gatedResearch();
+    const plan = await openPendingPlan({ createResearchService: runs.service });
+    plan.regenerate().click();
+    plan.regenerate().click();
+    expect(document.querySelectorAll(".attest-regenerate-plan-modal")).toHaveLength(1);
+    expect(document.activeElement).toBe(plan.field());
+    expect(plan.field().maxLength).toBe(MAX_RESEARCH_TEXT_CHARS);
+    plan.setDraft("   ");
+    plan.modal().querySelector<HTMLInputElement>('input[value="conservative"]')!.click();
+    const field = plan.field();
+    const confirm = (ctrlKey: boolean, isComposing = false) =>
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ctrlKey, isComposing }),
+      );
+
+    confirm(false);
+    confirm(true, true);
+    expect(plan.modal()).not.toBeNull();
+    expect(runs.requests).toHaveLength(0);
+    confirm(true);
+    confirm(true);
+    expect(plan.modal()).toBeNull();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    expect(runs.requests[0]).toMatchObject({
+      question: "Regenerate the research plan",
+      research: {
+        type: "decision",
+        decision: { payload: { action: "regenerate", instruction: null, preset: "conservative" } },
+      },
+    });
+    runs.end(0);
+    await eventually(() => expect(plan.regenerate()).toBeDefined());
+    await plan.leaf.detach();
+  });
+
+  it("keeps a regeneration marked through idle-chat switches during startup and execution", async () => {
+    const runs = gatedResearch();
+    const idle = { ...summary, id: "idle-chat", title: "Idle chat" };
+    const plan = await openPendingPlan({ createResearchService: runs.service }, idle);
+    const root = plan.view.contentEl;
+    const expectSent = () => {
+      expect(root.querySelector(".attest-research-decision [role=status]")?.textContent).toBe(
+        "Regenerating the plan…",
+      );
+      expect(plan.regenerate()).toBeUndefined();
+    };
+    let release!: () => void;
+    const starting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const start = plan.manager.start.bind(plan.manager);
+    const submit = vi.spyOn(plan.manager, "start").mockImplementationOnce(async (...args) => {
+      await starting;
+      return start(...args);
+    });
+
+    plan.regenerate().click();
+    plan.confirm().click();
+    await eventually(() => expect(submit).toHaveBeenCalledTimes(1));
+    await plan.switchTo(idle);
+    await plan.switchTo(summary);
+    await eventually(expectSent);
+
+    const next = { ...plan.pending, revision: plan.pending.revision + 1 };
+    plan.replaceState(next);
+    plan.view.redisplay();
+    expect(plan.regenerate().disabled).toBe(true);
+    plan.regenerate().click();
+    expect(plan.modal()).toBeNull();
+    plan.replaceState(plan.pending);
+    plan.view.redisplay();
+
+    release();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    await plan.switchTo(idle);
+    await plan.switchTo(summary);
+    await eventually(expectSent);
+    runs.end(0);
+    await eventually(() => expect(plan.regenerate().disabled).toBe(false));
+    expect(submit).toHaveBeenCalledTimes(1);
+    await plan.leaf.detach();
+  });
+
+  it("keeps drafts with their saved chat and drops them only when that chat has a newer plan", async () => {
+    const copy = { ...summary, id: "copied-chat", title: "Copied plan", copyPlan: true };
+    const plan = await openPendingPlan({}, copy);
+    const start = vi.spyOn(plan.manager, "start");
+    plan.regenerate().click();
+    const draft = "Separate the costs by region";
+    plan.setDraft(draft);
+    plan.modal().querySelector<HTMLInputElement>('input[value="conservative"]')!.click();
+    plan.button(plan.modal(), "Cancel").click();
+    expect(plan.modal()).toBeNull();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    expect(plan.modal().querySelector<HTMLInputElement>('input[value="thorough"]')?.checked).toBe(
+      true,
+    );
+    plan.field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(plan.modal()).toBeNull();
+    const selectBranch = () =>
+      plan.view.contentEl.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!;
+    selectBranch().click();
+    await plan.switchTo(copy);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe("");
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("false");
+    const copyDraft = "Check the primary sources";
+    plan.setDraft(copyDraft);
+
+    await plan.switchTo(summary);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("true");
+
+    await plan.switchTo(copy);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(copyDraft);
+    const next = withPlanForReview(
+      plan.pending,
+      { ...plan.pending.plan!, revision: plan.pending.plan!.revision + 1 },
+      "decision-2",
+      summary.updatedAt,
+    );
+    plan.replaceState(next, true);
+    plan.view.redisplay();
+    plan.button(plan.modal(), "Cancel").click();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe("");
+    await plan.switchTo(summary);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    expect(selectBranch().getAttribute("aria-expanded")).toBe("true");
+    expect(start).not.toHaveBeenCalled();
+    await plan.leaf.detach();
+  });
+
+  it.each([
+    { startup: "successful", refused: false },
+    { startup: "refused", refused: true },
+  ])("guards both views through a $startup regeneration startup", async ({ refused }) => {
+    const runs = gatedResearch();
+    const first = await openPendingPlan({ createResearchService: runs.service });
+    const second = await openView({ sessions: first.manager });
+    expect(second.view.displayedSession?.sessionId).toBe(first.view.displayedSession?.sessionId);
+    first.regenerate().click();
+    const firstModal = first.modal();
+    const regenerateInSecondView = () => first.button(second.view.contentEl, "Regenerate…");
+    regenerateInSecondView().click();
+    const secondModal = [
+      ...document.querySelectorAll<HTMLElement>(".attest-regenerate-plan-modal"),
+    ].find((modal) => modal !== firstModal)!;
+    expect(secondModal).toBeDefined();
+
+    const start = vi.spyOn(first.manager, "start");
+    const commit = first.repository.commitChatDocument.bind(first.repository);
+    let modelSavePaused = false;
+    let runSavePaused = false;
+    let releaseModel!: () => void;
+    let releaseRun!: () => void;
+    const modelGate = new Promise<void>((resolve) => {
+      releaseModel = resolve;
+    });
+    const runGate = new Promise<void>((resolve) => {
+      releaseRun = resolve;
+    });
+    vi.spyOn(first.repository, "commitChatDocument").mockImplementation(async (input) => {
+      if (input.chat?.lastRun?.status === "running" && !runSavePaused) {
+        runSavePaused = true;
+        await runGate;
+        if (refused) throw new Error("Run startup save failed");
+      } else if (!modelSavePaused) {
+        modelSavePaused = true;
+        await modelGate;
+      }
+      return commit(input);
+    });
+
+    try {
+      first.button(firstModal, "Regenerate plan").click();
+      await eventually(() => expect(modelSavePaused).toBe(true));
+      expect(start).not.toHaveBeenCalled();
+      expect(second.view.displayedSession?.status).toBe("idle");
+
+      first.button(secondModal, "Regenerate plan").click();
+      expect(secondModal.isConnected).toBe(true);
+      expect(secondModal.querySelector("[role=alert]")?.textContent).toBe(
+        "The plan changed while this window was open. Close it and use the latest card.",
+      );
+
+      releaseModel();
+      await eventually(() => expect(runSavePaused).toBe(true));
+      expect(second.view.displayedSession?.status).toBe("idle");
+      first.button(secondModal, "Cancel").click();
+      regenerateInSecondView().click();
+      expect(first.modal()).toBeNull();
+      second.view.redisplay();
+      expect(regenerateInSecondView().disabled).toBe(true);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseModel();
+      releaseRun();
+      try {
+        if (refused) {
+          await eventually(() => expect(first.regenerate().disabled).toBe(false));
+          expect(runs.requests).toHaveLength(0);
+        } else {
+          await eventually(() => expect(runs.requests).toHaveLength(1));
+          runs.end(0);
+        }
+        await eventually(() => expect(regenerateInSecondView().disabled).toBe(false));
+      } finally {
+        await first.leaf.detach();
+        await second.leaf.detach();
+      }
+    }
+
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks the decision ID, state revision and running status live on the first confirm", async () => {
+    const plan = await openPendingPlan();
+    const start = vi.spyOn(plan.manager, "start");
+    const draft = "Focus on the estimated costs";
+    for (const changed of [
+      { ...plan.pending, pending: { ...plan.pending.pending!, decisionId: "decision-2" } },
+      { ...plan.pending, revision: plan.pending.revision + 1 },
+      plan.pending,
+    ]) {
+      plan.regenerate().click();
+      plan.setDraft(draft);
+      plan.replaceState(changed);
+      if (changed === plan.pending) plan.view.displayedSession!.status = "running";
+      plan.confirm().click();
+      expect(plan.modal().querySelector("[role=alert]")?.textContent).toBe(
+        "The plan changed while this window was open. Close it and use the latest card.",
+      );
+      expect(plan.field().value).toBe(draft);
+      expect(plan.confirm().disabled).toBe(true);
+      plan.button(plan.modal(), "Cancel").click();
+      plan.replaceState(plan.pending);
+    }
+    plan.view.displayedSession!.status = "idle";
+    expect(start).not.toHaveBeenCalled();
+    await plan.leaf.detach();
+  });
+
+  it("restores the instruction for retry after a refusal and after a failure advances state", async () => {
+    const answer = vi.fn(async function* (request: ResearchRequest) {
+      const research = request.researchState!.read();
+      if (research.status !== "ready" || !research.active)
+        throw new Error("Expected active research");
+      const active = research.active;
+      const decision = request.research;
+      if (decision?.type !== "decision") throw new Error("Expected a decision");
+      const next = applyDecision(active, decision.decision, {
+        now: summary.updatedAt,
+        nextDecisionId: "decision-2",
+      });
+      if (!next.ok) throw new Error(next.message);
+      await request.researchState!.commit(next.state, active.revision);
+      throw deepResearchRejected(
+        "research-generation-failed",
+        "The plan could not be generated: malformed plan reply.",
+      );
+    });
+    const plan = await openPendingPlan({
+      createResearchService: () => ({ answer }) as unknown as ResearchService,
+    });
+    const start = vi.spyOn(plan.manager, "start").mockResolvedValueOnce({ started: false });
+    plan.regenerate().click();
+    const draft = "  Focus on @run_subagent costs ";
+    plan.setDraft(draft);
+    const sent = () =>
+      [...plan.view.contentEl.querySelectorAll("[role=status]")].find(
+        (entry) => entry.textContent === "Regenerating the plan…",
+      );
+    plan.confirm().click();
+    expect(sent()).toBeDefined();
+    await eventually(() => expect(plan.regenerate()).toBeDefined());
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    plan.confirm().click();
+    await eventually(() => {
+      expect(plan.regenerate()).toBeDefined();
+      expect(plan.view.contentEl.textContent).toContain(
+        "The plan could not be generated: malformed plan reply.",
+      );
+    });
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        mode: "deep-research",
+        forceSubAgent: undefined,
+        question: "Regenerate the research plan: Focus on @run_subagent costs",
+        research: {
+          type: "decision",
+          decision: {
+            researchId: plan.pending.researchId,
+            decisionId: "decision-1",
+            expectedRevision: plan.pending.revision,
+            payload: {
+              action: "regenerate",
+              instruction: "Focus on @run_subagent costs",
+              preset: "thorough",
+            },
+          },
+        },
+      }),
+    );
+    const cards = plan.view.contentEl.querySelectorAll(".attest-research-card");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.textContent).toContain("An older revision of this plan");
+    expect(cards[1]?.contains(plan.regenerate())).toBe(true);
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    start.mockResolvedValueOnce({ started: false });
+    plan.confirm().click();
+    await eventually(() => expect(start).toHaveBeenCalledTimes(3));
+    expect(start.mock.calls[2]![1].research).toMatchObject({
+      decision: { decisionId: "decision-2", expectedRevision: plan.pending.revision + 1 },
+    });
+    await plan.leaf.detach();
+  });
+
+  it("closes the modal on a chat switch and releases its controls when the view closes", async () => {
+    const plan = await openPendingPlan();
+    const start = vi.spyOn(plan.manager, "start");
+    plan.regenerate().click();
+    const draft = "Find more sources";
+    plan.setDraft(draft);
+    plan.view.contentEl.querySelector<HTMLButtonElement>('button[aria-label="New chat"]')!.click();
+    await eventually(() => expect(plan.modal()).toBeNull());
+    await plan.openSavedPlan();
+    plan.regenerate().click();
+    expect(plan.field().value).toBe(draft);
+    const oldConfirm = plan.confirm();
+    const oldField = plan.field();
+    const oldModal = plan.modal();
+    await plan.leaf.detach();
+
+    expect(plan.modal()).toBeNull();
+    oldConfirm.click();
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      ctrlKey: true,
+      cancelable: true,
+      bubbles: true,
+    });
+    oldModal.appendChild(oldField);
+    expect(oldField.dispatchEvent(event)).toBe(true);
+    expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat view research plan mode", () => {
+  it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
+    const pending = pendingResearch(
+      researchPlan([researchBranch(1), researchBranch(2, { priority: "optional" })]),
+    );
+    const { researchId } = pending;
+    const reference = (revision: number) => ({ researchId, artifact: "plan" as const, revision });
+    const chat: SavedChat = {
+      ...savedChat,
+      chatSettings: { ...savedChat.chatSettings, contextMode: "filter" },
+      messages: [
+        ...savedChat.messages,
+        {
+          role: "assistant",
+          content: "",
+          createdAt: summary.updatedAt,
+          research: reference(pending.revision),
+        },
+      ],
+      deepResearch: { status: "ready", section: nextResearchSection(null, pending) },
+    };
+    const runs = gatedResearch();
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: runs.service,
+    });
+    await repository.saveChat(chat);
+    const stored = async () => (await repository.loadChat(chat.id))!.chatSettings.researchPlanMode;
+    const open = async (overrides: Partial<AttestChatViewServices>) => {
+      const opened = await openView(overrides);
+      const root = opened.view.contentEl;
+      root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      const dropdown = () =>
+        root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
+      await eventually(() => expect(dropdown()).not.toBeNull());
+      const button = (label: string) =>
+        [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+      const choose = (label: string) => {
+        dropdown().click();
+        [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+          .find((item) => item.textContent?.startsWith(label))!
+          .click();
+        document.querySelector(".menu")!.remove();
+      };
+      return { ...opened, root, dropdown, button, choose };
+    };
+    const first = await open({ sessions: manager, loadSavedChat: async () => chat });
+
+    first.choose("Propose steps");
+    await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
+    first.button("Edit plan").click();
+    expect(first.dropdown()).toBeNull();
+    expect(runs.requests).toHaveLength(0);
+
+    first.button("Discard changes").click();
+    expect(first.dropdown().textContent).toContain("Propose steps");
+    first.button("Start research").click();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    const request = runs.requests[0]!;
+    const approval = applyDecision(
+      pending,
+      {
+        researchId,
+        decisionId: "decision-1",
+        expectedRevision: pending.revision,
+        payload: { action: "approve" },
+      },
+      { now: summary.updatedAt, nextDecisionId: "decision-2" },
+    );
+    if (!approval.ok) throw new Error(approval.message);
+    await request.researchState!.commit(approval.state, pending.revision);
+    runs.emit(0, { type: "research", reference: reference(approval.state.revision) });
+    await eventually(() => expect(first.dropdown().disabled).toBe(false));
+    await eventually(() => expect(first.button("Start research")).toBeUndefined());
+
+    const before = first.dropdown();
+    first.choose("Strictly by plan");
+    expect(first.dropdown()).not.toBe(before);
+    expect(request.researchPlanModeOf!(researchId)).toBe("strict");
+    const next = { ...approval.state, revision: approval.state.revision + 1 };
+    await request.researchState!.commit(next, approval.state.revision);
+    expect(await stored()).toEqual({ researchId, mode: "strict" });
+    runs.emit(0, { type: "research", reference: reference(next.revision) });
+    const reviewed = {
+      ...next,
+      revision: next.revision + 1,
+      pending: { decisionId: "decision-r", kind: "plan-review" as const, artifactRevision: 1 },
+      review: {
+        reviewedLevel: 0,
+        rounds: 1,
+        proposal: { add: [], cancel: [{ branchId: "branch-2", reason: "Settled" }] },
+      },
+    };
+    await request.researchState!.commit(reviewed, next.revision);
+    runs.emit(0, { type: "research", reference: reference(reviewed.revision) });
+    await eventually(() => expect(first.dropdown()).not.toBeNull());
+    first.choose("Propose steps");
+    runs.end(0);
+    await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
+    const box = () =>
+      first.root.querySelector<HTMLInputElement>(".attest-research-review__choice input")!;
+    await eventually(() => expect(box()).not.toBeNull());
+    const unchecked = box();
+    unchecked.checked = false;
+    unchecked.dispatchEvent(new Event("change"));
+    first.choose("Strictly by plan");
+    expect(box()).not.toBe(unchecked);
+    expect(box().checked).toBe(false);
+    first.choose("Propose steps");
+    await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
+    await first.leaf.detach();
+
+    const reloaded = await open({
+      sessions: createTestSessionManager({ repository }).manager,
+      loadSavedChat: async () => (await repository.loadChat(chat.id))!,
+    });
+    expect(reloaded.dropdown().textContent).toBe("Propose steps");
+
+    const owner = (
+      reloaded.view as unknown as { transcriptOptions(): ChatTranscriptOptions }
+    ).transcriptOptions().research!;
+    reloaded.dropdown().click();
+    reloaded.root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(reloaded.dropdown()).toBeNull());
+    expect(owner.planMode(researchId)).toBe("propose");
+    [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+      .find((item) => item.textContent === "Strictly by plan")!
+      .click();
+    await eventually(async () =>
+      expect((await repository.loadChat(chat.id))!.chatSettings).toMatchObject({
+        contextMode: "filter",
+        researchPlanMode: { researchId, mode: "strict" },
+      }),
+    );
+    await reloaded.leaf.detach();
+  });
+});
+
+describe("chat view without a configured chat model", () => {
+  function enabledControls(view: AttestChatView): HTMLElement[] {
+    return [
+      ...view.contentEl.querySelectorAll<
+        HTMLButtonElement | HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement
+      >("button, textarea, input, select"),
+    ].filter((control) => !control.disabled);
+  }
+
+  it("offers only the setup button, which opens the wizard", async () => {
+    const openSetup = vi.fn();
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [],
+      getDefaultChatModelProfileId: () => "",
+      openSetup,
+    });
+
+    const enabled = enabledControls(view);
+    expect(enabled.map((control) => control.className)).toEqual([
+      "mod-cta attest-chat__setup-button",
+    ]);
+    expect(enabled[0].textContent).toBe("Open setup wizard");
+    expect(view.contentEl.querySelector(".attest-chat__setup-text")?.textContent).toBe(
+      "Set up a chat model to start using Attest.",
+    );
+    expect(view.contentEl.querySelector(".attest-chat__saved-item")).toBeNull();
+    expect(view.contentEl.querySelector(".attest-index-search")).toBeNull();
+    enabled[0].click();
+    expect(openSetup).toHaveBeenCalledTimes(1);
+    await leaf.detach();
+  });
+
+  it("keeps the question from starting a run", async () => {
+    const createResearchService = vi.fn();
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [],
+      getDefaultChatModelProfileId: () => "",
+      createResearchService,
+    });
+
+    await view.runCommand({ contextPaths: [], question: "Anything?", submit: true });
+
+    expect(createResearchService).not.toHaveBeenCalled();
+    await leaf.detach();
+  });
+
+  it("becomes usable once a profile exists and the view is redisplayed", async () => {
+    let profiles: { id: string; name: string }[] = [];
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => profiles,
+      getDefaultChatModelProfileId: () => profiles[0]?.id ?? "",
+    });
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("");
+
+    profiles = [{ id: "model", name: "Model" }];
+    view.redisplay();
+
+    expect(view.contentEl.querySelector(".attest-chat__setup")).toBeNull();
+    expect(view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")?.disabled).toBe(
+      false,
+    );
+    expect(view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")?.disabled).toBe(
+      false,
+    );
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("model");
+    await leaf.detach();
+  });
+
+  it("treats a suspended profile as configured", async () => {
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [{ id: "model", name: "Model", isSuspended: true }],
+    });
+
+    expect(view.contentEl.querySelector(".attest-chat__setup")).toBeNull();
+    await leaf.detach();
+  });
+});
+
+describe("research depth in the replacement window", () => {
+  it("opens a stale-plan window and preselects the nearest affordable depth", async () => {
+    const runs = gatedResearch();
+    const ui = await openPendingPlan({ createResearchService: runs.service });
+    const paused = pausedResearch(true);
+    const active: ResearchState = {
+      ...paused,
+      plan: { ...paused.plan!, preset: "conservative", limits: presetLimits("conservative") },
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("conservative").searchesTotal + 1,
+        },
+      },
+    };
+    ui.replaceState(active);
+    ui.view.redisplay();
+    ui.button(ui.view.contentEl, "Replan").click();
+    expect(runs.requests).toHaveLength(0);
+    const radio = (value: string) =>
+      ui.modal().querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
+    expect(radio("conservative").disabled).toBe(true);
+    expect(radio("balanced").checked).toBe(true);
+    expect(radio("balanced").closest("label")?.querySelector('[data-icon="check"]')).not.toBeNull();
+    expect(ui.modal().textContent).toContain("Collected results are dropped");
+    expect(ui.modal().textContent).toContain("Economy is unavailable");
+    radio("thorough").click();
+    ui.setDraft("Read @run_subagent as text.");
+    ui.confirm().click();
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    expect(runs.requests[0]).toMatchObject({
+      mode: "deep-research",
+      forceSubAgent: undefined,
+      question: "Regenerate the research plan: Read @run_subagent as text.",
+      research: {
+        type: "decision",
+        decision: {
+          payload: {
+            action: "replan",
+            instruction: "Read @run_subagent as text.",
+            preset: "thorough",
+          },
+        },
+      },
+    });
+    expect(ui.view.displayedSession?.messages.at(-1)?.researchProgress?.mode).toBe("deep-research");
+    runs.end(0);
+    await ui.leaf.detach();
+  });
+
+  it("disables confirmation when every depth is outside the spent budget", async () => {
+    const ui = await openPendingPlan();
+    const paused = pausedResearch(true);
+    ui.replaceState({
+      ...paused,
+      budget: {
+        ...paused.budget!,
+        consumed: {
+          ...paused.budget!.consumed,
+          searches: presetLimits("thorough").searchesTotal + 1,
+        },
+      },
+    });
+    ui.view.redisplay();
+    ui.button(ui.view.contentEl, "Replan").click();
+    expect(ui.modal().querySelectorAll("input:disabled")).toHaveLength(3);
+    expect(ui.modal().textContent).toContain("Continue it or cancel it.");
+    expect(ui.confirm().disabled).toBe(true);
+    await ui.leaf.detach();
+  });
+});
+
+it("ignores a choice made in the old depth menu while a new chat is loading", async () => {
+  const refresh = deferred<SavedChatSummary[]>();
+  const listSavedChats = vi
+    .fn()
+    .mockResolvedValueOnce([summary])
+    .mockReturnValueOnce(refresh.promise);
+  const { manager: sessions } = createTestSessionManager();
+  const { view, leaf } = await openView({
+    sessions,
+    listSavedChats,
+    getChatModelProfiles: () => [{ id: "model", name: "Model", supportsAgentMode: true }],
+  });
+  const root = view.contentEl;
+  const lastMenu = () => [...document.querySelectorAll(".menu")].at(-1)!;
+  const pick = (label: string) =>
+    [...lastMenu().querySelectorAll<HTMLElement>(".menu-item")].find((element) =>
+      element.textContent?.startsWith(label),
+    )!;
+  const old = view.displayedSession!;
+  try {
+    root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-mode")!.click();
+    pick("Deep Research").click();
+    const depth = root.querySelector<HTMLButtonElement>(".attest-chat__dropdown--research-depth")!;
+    depth.click();
+    const economy = pick("Economy");
+    sessions.update(old.sessionId, { messages: savedChat.messages });
+    (view as unknown as { renderToolbarActions(): void }).renderToolbarActions();
+    root.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(listSavedChats).toHaveBeenCalledTimes(2));
+    expect(depth.isConnected).toBe(false);
+    expect(view.displayedSession?.sessionId).not.toBe(old.sessionId);
+    economy.click();
+    expect(view.displayedSession?.chatSettings.researchDepth).toBeUndefined();
+    expect(old.chatSettings.researchDepth).toBeUndefined();
+  } finally {
+    refresh.resolve([summary]);
+    await leaf.detach();
+  }
 });

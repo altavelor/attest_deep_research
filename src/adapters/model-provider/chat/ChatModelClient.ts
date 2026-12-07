@@ -15,6 +15,7 @@ export interface ChatModelClientOptions {
   apiKey?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  generationTimeoutMs?: number | null;
   logger?: PluginRequestLogger;
   onReasoningObserved?: (observation: { protocol: "chat-completions"; dialect: string }) => void;
 }
@@ -25,9 +26,11 @@ export class ChatModelClient implements ChatModelProvider {
   private readonly logger?: PluginRequestLogger;
   private readonly rejectedFields = new RejectedFieldMemory();
   private readonly onReasoningObserved?: ChatModelClientOptions["onReasoningObserved"];
+  private readonly generationTimeoutMs?: number | null;
 
   constructor(options: ChatModelClientOptions) {
     this.logger = options.logger;
+    this.generationTimeoutMs = options.generationTimeoutMs;
     this.onReasoningObserved = options.onReasoningObserved;
     this.dialect = resolveChatCompletionsDialect(options.baseUrl);
     this.http = new ProviderHttpClient({
@@ -54,6 +57,7 @@ export class ChatModelClient implements ChatModelProvider {
         dialect: this.dialect,
         onReasoningObserved: this.onReasoningObserved,
         rejectedFields: this.rejectedFields,
+        generationTimeoutMs: this.generationTimeoutMs,
       });
     } catch (error) {
       this.logger?.logError(error);

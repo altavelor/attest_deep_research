@@ -491,42 +491,15 @@ describe("Attest first-run wizard", () => {
     return document.querySelector(".attest-onboarding");
   }
 
-  it("opens once the layout is ready in a vault that was never configured", async () => {
-    await plugin.onload();
-
-    expect(wizardEl()).not.toBeNull();
-  });
-
-  it("leaves an already configured vault alone", async () => {
-    await asStubPlugin(plugin).saveData({
-      ...DEFAULT_SETTINGS,
-      serverProfiles: [
-        {
-          id: "server-1",
-          name: "OpenAI",
-          apiFormat: "openai-compatible",
-          baseUrl: "https://api.openai.com/v1",
-          createdAt: "2024-01-01T00:00:00.000Z",
-          updatedAt: "2024-01-01T00:00:00.000Z",
-        },
-      ],
-    });
-
+  it("does not open by itself in a vault that was never configured", async () => {
     await plugin.onload();
 
     expect(wizardEl()).toBeNull();
   });
 
-  it("does not come back after it was finished or skipped", async () => {
-    await asStubPlugin(plugin).saveData({ ...DEFAULT_SETTINGS, onboardingCompleted: true });
-
+  it("records the skip so the setup is not forced again", async () => {
     await plugin.onload();
-
-    expect(wizardEl()).toBeNull();
-  });
-
-  it("records the skip so the next launch stays quiet", async () => {
-    await plugin.onload();
+    plugin.openOnboarding();
 
     const skip = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".attest-onboarding button"),
@@ -577,6 +550,7 @@ describe("Attest first-run wizard", () => {
       () => new Promise<void>((resolve) => (release = resolve)),
     );
     await plugin.onload();
+    plugin.openOnboarding();
     const skip = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".attest-onboarding button"),
     ).find((candidate) => candidate.textContent === "Skip, configure manually");
@@ -589,37 +563,54 @@ describe("Attest first-run wizard", () => {
     expect(plugin.settings.onboardingCompleted).toBe(false);
   });
 
-  it("does not commit completed settings after unload while persistence is pending", async () => {
-    let release: (() => void) | undefined;
-    vi.spyOn(asStubPlugin(plugin), "saveData").mockImplementation(
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
-    const complete = plugin as unknown as {
-      completeOnboarding(result: {
-        scope: "webOnly";
+  describe("completing the wizard", () => {
+    const complete = () =>
+      (
+        plugin as unknown as {
+          completeOnboarding(result: {
+            scope: "webOnly";
+            chat: {
+              server: { name: string; apiFormat: "openai-compatible"; baseUrl: string };
+              modelName: string;
+            };
+          }): Promise<unknown>;
+        }
+      ).completeOnboarding({
+        scope: "webOnly",
         chat: {
-          server: { name: string; apiFormat: "openai-compatible"; baseUrl: string };
-          modelName: string;
-        };
-      }): Promise<unknown>;
-    };
-    const pending = complete.completeOnboarding({
-      scope: "webOnly",
-      chat: {
-        server: {
-          name: "OpenAI",
-          apiFormat: "openai-compatible",
-          baseUrl: "https://api.openai.com/v1",
+          server: {
+            name: "OpenAI",
+            apiFormat: "openai-compatible",
+            baseUrl: "https://api.openai.com/v1",
+          },
+          modelName: "gpt-4.1-mini",
         },
-        modelName: "gpt-4.1-mini",
-      },
+      });
+
+    it("refreshes the open chat views so an unconfigured chat becomes usable", async () => {
+      const refresh = vi.spyOn(plugin, "refreshChatViews");
+
+      await complete();
+
+      expect(plugin.settings.chatModelProfiles).toHaveLength(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
     });
 
-    plugin.unload();
-    release?.();
-    await pending;
+    it("does not commit completed settings after unload while persistence is pending", async () => {
+      let release: (() => void) | undefined;
+      vi.spyOn(asStubPlugin(plugin), "saveData").mockImplementation(
+        () => new Promise<void>((resolve) => (release = resolve)),
+      );
+      const refresh = vi.spyOn(plugin, "refreshChatViews");
+      const pending = complete();
 
-    expect(plugin.settings.serverProfiles).toHaveLength(0);
-    expect(plugin.settings.onboardingCompleted).toBe(false);
+      plugin.unload();
+      release?.();
+      await pending;
+
+      expect(plugin.settings.serverProfiles).toHaveLength(0);
+      expect(plugin.settings.onboardingCompleted).toBe(false);
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 });

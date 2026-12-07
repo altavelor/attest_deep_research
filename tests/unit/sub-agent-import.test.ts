@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "@shared";
 
-import type { SubAgentPreparedImport } from "@application/ports";
+import type { SubAgentExecutionRequest, SubAgentPreparedImport } from "@application/ports";
 import { ChatSubAgentEvidenceBridge } from "@application/use-cases/chat";
+import { preferredPriorEvidence } from "@application/use-cases/sub-agent/executionRequest";
 import { planSubAgentImport } from "@application/use-cases/sub-agent/importPlan";
 import { removeOrphanSubAgentAliases } from "@core/chat/subAgentAliases";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
@@ -21,6 +22,7 @@ import {
   childEvidence,
   delegationGrant,
   executionResult,
+  FakeBudgetOwner,
   FakeChatRegistry,
   importHarness,
   launchChild,
@@ -28,11 +30,14 @@ import {
   managerParts,
   readySubAgentRecord,
   runToImport,
+  scopedGrant,
   sourcePolicy,
 } from "../support/subAgentSessions";
 import { IMPORT_TIMEOUT_MS, SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import { scriptedModelRounds } from "../support/researchFakes";
+import { markdownSource, retrieved, webSource } from "../support/factories";
 import { runPastDeadline } from "../support/timers";
+import { redactSensitiveText } from "@shared";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -64,8 +69,11 @@ function forgeImport(
   store.putImport(change(store.state!.imports.at(-1)!));
 }
 
-async function launchWith(harness: ReturnType<typeof importHarness>, resources?: string[]) {
-  const delegator = harness.delegator();
+async function launchWith(
+  harness: ReturnType<typeof importHarness>,
+  resources?: string[],
+  delegator = harness.delegator(),
+) {
   const session = await delegator.create({
     createRequestId: "create-a",
     title: "Task",
@@ -80,6 +88,24 @@ async function launchWith(harness: ReturnType<typeof importHarness>, resources?:
 }
 
 describe("sub-agent evidence import", () => {
+  it("prioritizes evidence cited within the bounded previous result over uncited references", () => {
+    const evidence = Array.from({ length: 22 }, (_, index) => ({
+      conversationEvidenceId: `subagent:import-${"a".repeat(32)}:${index + 1}`,
+      conversationSourceId: `source-${index + 1}`,
+      conversationRevisionId: `source-${index + 1}:revision-1`,
+      subAgentEvidenceId: `p${index}`,
+      subAgentSessionId: "s-1",
+      subAgentRunId: "r-1",
+      collectedAt: AT,
+      attempt: 1,
+      incomplete: false,
+    }));
+    const [cited, afterCut] = evidence;
+    const result = `[${cited.conversationEvidenceId}] ${"x".repeat(4_000)} [${afterCut.conversationEvidenceId}]`;
+
+    expect(preferredPriorEvidence(evidence, result)).toEqual([cited, ...evidence.slice(-19)]);
+  });
+
   it("U1: rewrites every citation-bearing field to this import's aliases", async () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
@@ -108,6 +134,7 @@ describe("sub-agent evidence import", () => {
     expect(harness.chat.registry.sources[0].id).toBe(
       state.outcome.evidence[0].conversationSourceId,
     );
+    expect(importDeltas(harness)[0]).toMatchObject({ droppedEvidence: 1, droppedLabels: ["e2"] });
     expect(JSON.stringify(harness.writer.deltas)).not.toMatch(/\[(e1|e2|parent-src|url:[^\]]*)\]/);
   });
 
@@ -122,6 +149,49 @@ describe("sub-agent evidence import", () => {
     const alias = state.outcome.evidence[0].conversationEvidenceId;
     const whole = Math.floor(MAX_IMPORTED_ANSWER_CHARS / (alias.length + 2));
     expect(state.outcome.answerText).toBe(`[${alias}]`.repeat(whole));
+    expect(importDeltas(harness)[0].droppedEvidence).toBe(0);
+    expect(importDeltas(harness)[0]).not.toHaveProperty("droppedLabels");
+  });
+
+  it("U1: stores the number of dropped candidates and only the first twenty of their ids, cut to 200 characters", async () => {
+    const harness = importHarness();
+    const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
+    const foreign = Array.from({ length: 25 }, (_, index) =>
+      childEvidence(
+        index === 0
+          ? "https://other.org/page?token=SECRET#part"
+          : index === 1
+            ? "n?a=b#c"
+            : index === 2
+              ? "https://other.org/doc#frag?x=1"
+              : index === 3
+                ? "http://x/y?k=1"
+                : index === 4
+                  ? "url:ftp://x/a#f"
+                  : `${String(index).padStart(2, "0")}${"d".repeat(250)}`,
+        {
+          source: { kind: "web", url: `https://other.org/${index}`, title: "O" },
+        },
+      ),
+    );
+    harness.execution.finish(0, result("[e1]", [childEvidence("e1"), ...foreign]));
+    await settle();
+
+    await delegator.getResult(sessionId, runId);
+
+    const [stored] = importDeltas(harness);
+    expect(stored.droppedEvidence).toBe(25);
+    expect(stored.droppedLabels).toEqual([
+      "https://other.org/page",
+      "n?a=b#c",
+      "https://other.org/doc",
+      "http://x/y",
+      "url:ftp://x/a",
+      ...Array.from(
+        { length: 15 },
+        (_, index) => `${String(index + 5).padStart(2, "0")}${"d".repeat(198)}`,
+      ),
+    ]);
   });
 
   it("U1: drops web sources beyond the parent's remaining capacity at prepare", async () => {
@@ -178,8 +248,10 @@ describe("sub-agent evidence import", () => {
     await settle();
     const state = await delegator.getResult(sessionId, runId);
     if (state.state !== "completed") throw new Error("The first run did not complete.");
-    const items = harness.bridge.priorEvidenceItems(state.outcome.evidence, (value) =>
-      value.replace("SECRET", "[redacted]"),
+    const items = harness.bridge.priorEvidenceItems(
+      state.outcome.evidence,
+      (value) => value.replace("SECRET", "[redacted]"),
+      { sessionId, runId, importId: state.outcome.importId },
     );
     const tasks: string[] = [];
     const adapter = new SubAgentExecutionAdapter({
@@ -208,6 +280,263 @@ describe("sub-agent evidence import", () => {
     expect(run.evidence).toEqual([
       expect.objectContaining({ id: state.outcome.evidence[0]!.conversationEvidenceId }),
     ]);
+  });
+
+  it("reports a page fetched or a note read after its search as the document read", async () => {
+    const harness = importHarness();
+    await launchWith(harness, ["example.com"]);
+    const page = retrieved(
+      "web:p",
+      { ...webSource("https://example.com/p"), wasContentFetched: true },
+      "Page body",
+    );
+    const note = retrieved("note:n", markdownSource("n.md"), "Note body");
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText: "Done",
+          snapshot: {
+            evidence: [page, note],
+            citations: [],
+            provenance: [
+              {
+                evidenceId: page.id,
+                calls: [
+                  { callId: "c1", query: "q", tool: "search_web" as const },
+                  { callId: "c2", tool: "fetch_web_page" as const },
+                ],
+              },
+              {
+                evidenceId: note.id,
+                calls: [
+                  { callId: "c3", query: "q", tool: "search_index" as const },
+                  { callId: "c4", tool: "read_note" as const },
+                ],
+              },
+            ],
+          },
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+
+    const run = await adapter.run(harness.execution.requests[0]!);
+
+    expect(run.evidence).toEqual([
+      expect.objectContaining({ tool: "fetch_web_page" }),
+      expect.objectContaining({ tool: "read_note" }),
+    ]);
+  });
+
+  it("carries only Markdown citations within the import window that need an earlier excerpt", async () => {
+    const freshUrl = "https://example.com/fresh";
+    const sharedUrl = "https://example.com/shared";
+    const oldUrl = "https://example.com/old";
+    const pages = [freshUrl, sharedUrl].map((url, index) =>
+      retrieved(`fresh-${index}`, { ...webSource(url), wasContentFetched: true }, "Fresh page"),
+    );
+    const longUrl = `https://example.com/${"x".repeat(200)}`;
+    const priorEvidenceItems = [
+      freshUrl,
+      sharedUrl,
+      oldUrl,
+      longUrl,
+      "https://example.com/fence",
+      "https://example.com/inline",
+      "https://example.com/after",
+    ].map((url, index) => ({
+      id: `subagent:import-${"a".repeat(32)}:${index + 1}`,
+      source: { ...webSource(url), wasContentFetched: true },
+      text: "Earlier excerpt",
+      tool: "fetch_web_page" as const,
+      collectedAt: AT,
+    }));
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText:
+            `Fresh [url:${freshUrl}] [url:${sharedUrl}]. ` +
+            `Earlier [${priorEvidenceItems[1].id}][${pages[1].id}] [url:${oldUrl}] [url:${longUrl}]. ` +
+            "`[" +
+            priorEvidenceItems[5].id +
+            "]`\n\n```text\n[" +
+            priorEvidenceItems[4].id +
+            "]\n```\n" +
+            "x".repeat(MAX_IMPORTED_ANSWER_CHARS) +
+            `[${priorEvidenceItems[6].id}]`,
+          snapshot: {
+            evidence: pages,
+            citations: [],
+            provenance: pages.map(({ id }) => ({
+              evidenceId: id,
+              calls: [{ callId: id, tool: "fetch_web_page" }],
+            })),
+          },
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+
+    const request: SubAgentExecutionRequest = {
+      sessionId: "s-1",
+      runId: "r-1",
+      attempt: 1,
+      task: "Find fresh material",
+      sourcePolicy: sourcePolicy(),
+      resources: [],
+      limits: { maxRounds: 1, maxResultChars: MAX_IMPORTED_ANSWER_CHARS, maxSearches: 1 },
+      priorContext: {
+        summary: null,
+        previousResult: null,
+        partialSummary: null,
+        continuesPartial: false,
+        priorEvidence: [],
+        priorEvidenceItems,
+      },
+      signal: new AbortController().signal,
+      observe: () => undefined,
+      onObservation: () => undefined,
+    };
+    const output = await adapter.run(request);
+
+    expect(output.evidence).toEqual([
+      expect.objectContaining({ id: priorEvidenceItems[1].id, text: "Earlier excerpt" }),
+      expect.objectContaining({ id: priorEvidenceItems[2].id, text: "Earlier excerpt" }),
+      ...pages.map(({ id }) => expect.objectContaining({ id, text: "Fresh page" })),
+    ]);
+  });
+
+  it("admits the newly read page for a URL citation ahead of carried or out-of-window citations", () => {
+    const sharedUrl = "https://example.com/shared";
+    const carried = `subagent:import-${"a".repeat(32)}:1`;
+    const childPage = (id: string, url: string) =>
+      childEvidence(id, {
+        source: { kind: "web", url, title: "Page" },
+        tool: "fetch_web_page",
+      });
+    const input = {
+      chatId: "chat-1",
+      sessionId: "s-1",
+      runId: "r-1",
+      generation: 1,
+      attempt: 1,
+      policy: sourcePolicy(),
+      resources: [],
+      webCapacity: 1,
+      incomplete: true,
+      now: AT,
+    };
+    const evidence = [
+      childPage(carried, sharedUrl),
+      childPage("late", "https://example.com/late"),
+      childPage("fresh", sharedUrl),
+    ];
+    const onlyUrl = planSubAgentImport({
+      ...input,
+      result: result(
+        `Fresh [url:${sharedUrl}]. ${"x".repeat(MAX_IMPORTED_ANSWER_CHARS)} [late]`,
+        evidence,
+      ),
+    }).prepared;
+    expect(onlyUrl.items.map((item) => item.subAgentEvidenceId)).toEqual(["fresh"]);
+    expect(onlyUrl.answerText).toMatch(`Fresh [${onlyUrl.items[0].conversationEvidenceId}].`);
+
+    const explicitAlias = planSubAgentImport({
+      ...input,
+      result: result(`Earlier [${carried}]. Fresh [url:${sharedUrl}].`, evidence),
+    }).prepared;
+    expect(explicitAlias.items.map((item) => item.subAgentEvidenceId)).toEqual([carried]);
+    expect(explicitAlias.answerText).toBe(
+      `Earlier [${explicitAlias.items[0].conversationEvidenceId}]. Fresh [source unavailable].`,
+    );
+  });
+
+  it("checkpoints only safe source ids and declared tally fields with redacted reasons", async () => {
+    const harness = importHarness({ redact: redactSensitiveText });
+    const { delegator, sessionId, runId } = await launchWith(harness);
+    const tally = {
+      sourceId: "brave",
+      queried: 0,
+      empty: 0,
+      failed: 1,
+      skipped: 0,
+      results: 0,
+      lastFailure: `Blocked: {"apiKey":"fake-private ${"x".repeat(130)}"}`,
+    };
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText: "Done",
+          snapshot: { evidence: [], citations: [], provenance: [] },
+          telemetry: {
+            toolCalls: 1,
+            searchCalls: 1,
+            webSources: [
+              { ...tally, rawError: { apiKey: "fake-extra" } },
+              { ...tally, sourceId: "provider?apiKey=fake-source" },
+            ],
+          } as never,
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+    const execution = await adapter.run(harness.execution.requests[0]!);
+    harness.execution.finish(0, { ...execution, evidence: [childEvidence("e1")] });
+    await settle();
+
+    const result = await delegator.getResult(sessionId, runId);
+
+    expect(result.state).toBe("completed");
+    if (result.state !== "completed") return;
+    expect(result.outcome.run.usage.webSources).toEqual([
+      { ...tally, lastFailure: 'Blocked: {"apiKey":"[redacted]"}' },
+    ]);
+    const checkpoint = JSON.stringify(harness.writer.deltas);
+    expect(checkpoint).toContain('"webSources"');
+    expect(checkpoint).not.toMatch(/fake-(private|extra|source)/);
+  });
+
+  it("reports the search calls and per-tool counts the runner measured in the run usage", async () => {
+    const harness = importHarness();
+    await launchWith(harness, ["example.com"]);
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+      }),
+      createRunner: () => ({
+        run: async () => ({
+          answerText: "Done",
+          snapshot: { evidence: [], citations: [], provenance: [] },
+          telemetry: {
+            toolCalls: 4,
+            searchCalls: 2,
+            toolCounts: { search_web: 2, find_in_pages: 2 },
+          } as never,
+        }),
+      }),
+      now: () => new Date(AT),
+    });
+
+    const run = await adapter.run(harness.execution.requests[0]!);
+
+    expect(run.usage).toMatchObject({
+      toolCalls: 4,
+      searchCalls: 2,
+      toolCounts: { search_web: 2, find_in_pages: 2 },
+    });
   });
 
   it("U2: replays a prepare with the same importId and registers its source once", async () => {
@@ -367,6 +696,19 @@ describe("sub-agent evidence import", () => {
     expect(rejected).toMatchObject({ ok: false, error: { code: "checkpoint-corrupt" } });
   });
 
+  it("imports a result whose chat save takes many seconds", async () => {
+    const harness = importHarness();
+    const { delegator, sessionId, runId } = await launchWith(harness);
+    const saved = harness.chat.holdNext();
+    await runPastDeadline(20_000, async () => {
+      harness.execution.finish(0, result("Answer [e1]"));
+    });
+    saved();
+    await settle();
+
+    expect((await delegator.getResult(sessionId, runId)).state).toBe("completed");
+  });
+
   it("U5: repairs a failed import once per new epoch without re-running the child", async () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness);
@@ -500,7 +842,7 @@ describe("sub-agent evidence import", () => {
     expect(harness.chat.attempts).toBe(1);
   });
 
-  it("U8: imports only allowed hosts, search provenance and ten web sources", async () => {
+  it("U8: imports only allowed hosts, search provenance and ten web sources, cited ones first", async () => {
     const harness = importHarness();
     const { delegator, sessionId, runId } = await launchWith(harness, ["example.com"]);
     const web = Array.from({ length: 11 }, (_, index) => childEvidence(`w${index}`));
@@ -533,8 +875,66 @@ describe("sub-agent evidence import", () => {
     const imported = state.outcome.evidence.map((alias) => alias.subAgentEvidenceId);
     expect(imported).toHaveLength(11);
     expect(imported).toContain("n1");
-    expect(imported).not.toContain("w10");
-    expect(state.outcome.answerText.match(/source unavailable/g)).toHaveLength(5);
+    expect(imported).toContain("w10");
+    expect(imported).not.toContain("w9");
+    expect(state.outcome.answerText.match(/source unavailable/g)).toHaveLength(4);
+  });
+
+  it("admits cited research sources and opened pages ahead of unread hits at the fifty-item cap", async () => {
+    const redact = vi.fn((text: string, key?: string) =>
+      text === "https://example.com/redirected-by-redactor"
+        ? "https://other.test/after-redaction"
+        : redactSensitiveText(text, key),
+    );
+    const harness = importHarness({ budget: new FakeBudgetOwner(), redact });
+    harness.grants.set("scope-1", scopedGrant(harness.binding));
+    const delegator = harness.delegator("scope-1");
+    const { sessionId, runId } = await launchWith(harness, ["example.com"], delegator);
+    await settle();
+    const unread = Array.from({ length: 50 }, (_, index) => childEvidence(`w${index}`));
+    const openedIds = ["opened-1", "opened-2"];
+    const opened = openedIds.map((id) => childEvidence(id, { tool: "fetch_web_page" }));
+    const cited = Array.from({ length: 11 }, (_, index) => `[w${39 + index}]`).join(" ");
+    harness.execution.finish(0, {
+      ...result(cited, [...unread, ...opened]),
+      unreadWebEvidence: {
+        count: 50,
+        urls: [
+          "https://EXAMPLE.com:443/transient?api_key=fake-child-key#fragment",
+          "https://fake-user:fake-password@example.com/disallowed-userinfo",
+          "https://other.test/not-in-scope",
+          "https://example.com/redirected-by-redactor",
+          "https://example.com/" + "x".repeat(500),
+        ],
+      },
+    });
+    await settle();
+
+    const state = await delegator.getResult(sessionId, runId);
+
+    expect(state.state).toBe("completed");
+    if (state.state !== "completed") return;
+    expect(
+      new Set(state.outcome.evidence.map(({ subAgentEvidenceId }) => subAgentEvidenceId)),
+    ).toEqual(
+      new Set([
+        ...Array.from({ length: 37 }, (_, index) => `w${index}`),
+        ...Array.from({ length: 11 }, (_, index) => `w${39 + index}`),
+        ...openedIds,
+      ]),
+    );
+    expect(state.outcome.answerText).not.toContain("[source unavailable]");
+    expect(state.outcome.unreadWebEvidence).toEqual({
+      count: 50,
+      urls: ["https://example.com/transient?api_key=%5Bredacted%5D"],
+    });
+    expect(redact).not.toHaveBeenCalledWith(
+      "https://fake-user:fake-password@example.com/disallowed-userinfo",
+      "url",
+    );
+    expect(redact).not.toHaveBeenCalledWith("https://other.test/not-in-scope", "url");
+    expect(redact).toHaveBeenCalledWith("https://example.com/redirected-by-redactor", "url");
+    expect(JSON.stringify(importDeltas(harness))).not.toContain("transient");
   });
 
   it("U8: an admitted element without an alias fails the import with its message", async () => {

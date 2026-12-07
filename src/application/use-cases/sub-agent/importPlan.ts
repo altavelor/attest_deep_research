@@ -7,8 +7,10 @@ import {
   capSubAgentAnswer,
   MAX_IMPORTED_ANSWER_CHARS,
   MAX_IMPORTED_EVIDENCE_ITEMS,
+  ownSubAgentWebUrls,
   parseSubAgentChildEvidence,
   rewriteSubAgentCitations,
+  subAgentAliasOrdinal,
   subAgentAliasPrefix,
   subAgentAllowedHosts,
   type SubAgentChildEvidence,
@@ -19,6 +21,7 @@ import {
 } from "@core/research";
 import { sha256Hex } from "@shared";
 import { digestOf } from "./digest";
+import { droppedEvidenceSummary } from "./importDropped";
 
 export interface SubAgentImportPlanInput {
   chatId: string;
@@ -29,6 +32,7 @@ export interface SubAgentImportPlanInput {
   policy: SubAgentSourcePolicy;
   resources: readonly string[];
   webCapacity: number;
+  webSourceCap?: number;
   incomplete: boolean;
   result: SubAgentExecutionResult;
   now: string;
@@ -70,6 +74,8 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
     subAgentAllowedHosts(input.resources),
     input.policy,
     input.webCapacity,
+    input.result.answerText,
+    input.webSourceCap,
   );
   const keyed = admitted
     .map((item) => ({ item, key: identityKey(item.source, item.text, item.id) }))
@@ -78,10 +84,16 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
   const importId = importIdOf({ ...input, evidenceDigest });
   const prefix = subAgentAliasPrefix(importId);
   const replacements = new Map<string, string>();
+  const ownWebUrls = ownSubAgentWebUrls(parsed);
   const items = keyed.map(({ item }, index): SubAgentImportItem => {
     const alias = `${prefix}${index + 1}`;
     replacements.set(item.id, alias);
-    if (item.source.kind === "web") replacements.set(`url:${item.source.url}`, alias);
+    if (
+      item.source.kind === "web" &&
+      (subAgentAliasOrdinal(item.id) === null || !ownWebUrls.has(item.source.url))
+    ) {
+      replacements.set(`url:${item.source.url}`, alias);
+    }
     return importItem(item, alias, item.collectedAt ?? input.now, input);
   });
   const aliases = new Set(replacements.values());
@@ -105,6 +117,7 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
       items,
       answerText,
       evidenceBudgetExhausted,
+      ...droppedEvidenceSummary(parsed, admitted),
     },
   };
 }

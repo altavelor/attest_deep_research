@@ -1,5 +1,5 @@
 import { isSubAgentTool } from "@core/conversation";
-import { ChatMessage, ChatToolCall, ModelToolOutput, ToolEvent } from "@core/agent";
+import { ChatMessage, ChatToolCall, isWebFetchTool, ModelToolOutput, ToolEvent } from "@core/agent";
 import { ToolCallDiagnostic } from "@core/diagnostics";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
@@ -10,6 +10,7 @@ import {
 import {
   CachedExecution,
   contentBearingTool,
+  pageStateTool,
   extractEvidenceIds,
   launchParallelToolPool,
   uncachedTool,
@@ -22,6 +23,10 @@ import {
 const PREVIEW_CHARS = 600;
 export const SYNTHESIS_TOOL_STUB =
   "[omitted: stop calling tools — answer from the evidence already gathered]";
+
+export const RESULT_BUDGET_STUB =
+  "[omitted: the tool output budget of this run is spent, so this result was not shown to you; " +
+  "answer from the evidence already gathered]";
 
 export const SEARCH_BUDGET_STUB =
   '{"ok":false,"error":{"code":"search-budget-exhausted","message":"The search budget for ' +
@@ -61,6 +66,7 @@ export interface ThinkingToolRoundResult {
 /** Executes one round of tool calls while retaining cache, budget, and diagnostics for the run. */
 export class ThinkingToolRoundExecutor {
   private readonly cache = new Map<string, CachedExecution>();
+  private readonly pageResults = new Map<string, string>();
   private readonly mandatoryFailures = new Map<string, boolean>();
   private readonly seenEvidenceIds = new Set<string>();
   private readonly callDiagnostics: ToolCallDiagnostic[] = [];
@@ -181,6 +187,7 @@ export class ThinkingToolRoundExecutor {
       const bypassCache = uncachedTool(call.name);
       const cacheHit = !!cachedExecution && !retryMandatory && !bypassCache;
       let execution: CachedExecution;
+      let capacityRefused = false;
       if (cacheHit) {
         execution = cachedExecution;
         this.duplicateCallsCount += 1;
@@ -195,9 +202,20 @@ export class ThinkingToolRoundExecutor {
               emit: (event) => this.options.onToolEvent?.(call.id, event),
             });
         execution = serializeExecution(raw);
-        if (!bypassCache) {
+        capacityRefused = !raw.ok && raw.error.code === "web-result-capacity";
+        if (!bypassCache && !capacityRefused) {
           this.cache.set(key, execution);
         }
+      }
+
+      const comparePageResult = pageStateTool(call.name) || capacityRefused;
+      const repeatedPageResult =
+        comparePageResult && this.pageResults.get(key) === execution.result;
+      if (comparePageResult) this.pageResults.set(key, execution.result);
+      else this.pageResults.delete(key);
+      if (repeatedPageResult) {
+        this.duplicateCallsCount += 1;
+        roundDuplicates += 1;
       }
 
       this.recordExecution({
@@ -210,7 +228,7 @@ export class ThinkingToolRoundExecutor {
       if (this.totalResultCharsCount + execution.result.length > this.options.maxResultChars) {
         this.budgetExhausted = true;
       }
-      const transcriptResult = this.budgetExhausted ? SYNTHESIS_TOOL_STUB : execution.result;
+      const transcriptResult = this.budgetExhausted ? RESULT_BUDGET_STUB : execution.result;
       this.totalResultCharsCount += transcriptResult.length;
       this.appendToolResult(
         call.id,
@@ -220,7 +238,7 @@ export class ThinkingToolRoundExecutor {
         toolOutputs,
       );
 
-      if (!cacheHit && execution.ok && contentBearingTool(call.name)) {
+      if (!cacheHit && !repeatedPageResult && execution.ok && contentBearingTool(call.name)) {
         roundFetchedContent = true;
       }
       if (execution.ok && searchTool(call.name)) {
@@ -257,10 +275,16 @@ export class ThinkingToolRoundExecutor {
     );
   }
 
+  /**
+   * Records a call answered with a stub in the diagnostics. A call refused because the answer is
+   * due is kept out of the visible chain, since it is not a failure the reader can act on.
+   */
   private recordStubbedCall(call: ChatToolCall, result: string, round: number): void {
-    const label = toolCallChainLabel(call.name, call.arguments);
-    this.options.onToolCall?.(call.id, call.name, label, round, call.arguments);
-    this.options.onToolResult?.(call.id, false, undefined, undefined, result);
+    if (result !== SYNTHESIS_TOOL_STUB) {
+      const label = toolCallChainLabel(call.name, call.arguments);
+      this.options.onToolCall?.(call.id, call.name, label, round, call.arguments);
+      this.options.onToolResult?.(call.id, false, undefined, undefined, result);
+    }
     this.totalResultCharsCount += result.length;
     this.callDiagnostics.push({
       id: call.id,
@@ -305,9 +329,11 @@ export class ThinkingToolRoundExecutor {
       arguments: call.arguments,
       resultPreview: isSubAgentTool(call.name)
         ? "[withheld sub-agent output]"
-        : contentBearingTool(call.name)
-          ? "[redacted tool content]"
-          : execution.result.slice(0, PREVIEW_CHARS),
+        : isWebFetchTool(call.name)
+          ? (resultSummary ?? "[redacted tool content]")
+          : contentBearingTool(call.name)
+            ? "[redacted tool content]"
+            : execution.result.slice(0, PREVIEW_CHARS),
       resultBytes: execution.result.length,
       round: options.round,
       ...(this.cache.get(key) === execution &&

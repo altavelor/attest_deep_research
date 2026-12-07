@@ -1,11 +1,16 @@
 export {
   ARTIFACT_LIMITS,
+  artifactMarker,
+  artifactMarkerId,
   CHART_TYPES,
   hasUniqueCategories,
   isAnswerArtifact,
   isAnswerImage,
   isDrawablePie,
+  removeArtifactMarkers,
+  REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,
+  splitArtifactMarkers,
 } from "./artifacts";
 export type {
   AnswerArtifact,
@@ -37,12 +42,13 @@ export type { ImageDimensions } from "./imageHeader";
 
 export { isVaultFileFingerprint, vaultFileFingerprint } from "./vaultFingerprint";
 
-export { imageQueryVariants } from "./imageQuery";
+export { imageQueryVariants, MAX_IMAGE_QUERY_CHARS } from "./imageQuery";
 export {
   queryTerms,
   rankImageCandidates,
   RELEVANCE_CUTOFF,
   scoreImageCandidate,
+  sharesQueryTerm,
 } from "./imageRanking";
 export type { ScoredImageCandidate } from "./imageRanking";
 export { clampText, toAnswerImage } from "./imageCandidate";
