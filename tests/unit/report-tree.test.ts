@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_NODE } from "../support/diagnosticReport";
+import { createContainer, installObsidianDomHelpers } from "../support/domHarness";
+import { emitDom } from "@apps/obsidian/ui/diagnostics/view/emitDom";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import {
   card,
   dl,
+  lazyDetails,
   notRecorded,
   panel,
   sub,
@@ -117,5 +121,32 @@ describe("report tree emitters", () => {
 
     expect(html).toContain("<div><dt>Short</dt>");
     expect(html).toContain('<div class="dr-fact-wide"><dt>Long</dt>');
+  });
+
+  it("builds a lazy body when the reader first opens it and never again, and at once for HTML or an open disclosure", () => {
+    installObsidianDomHelpers();
+    const build = vi.fn(() => [el("p", undefined, "body")]);
+    const closed = lazyDetails(["head"], build);
+    const container = createContainer();
+
+    emitDom(container, [closed]);
+    const details = container.querySelector("details") as HTMLDetailsElement;
+    expect(build).not.toHaveBeenCalled();
+    expect(details.textContent).toBe("head");
+    for (const open of [true, false, true]) {
+      details.open = open;
+      details.dispatchEvent(new Event("toggle"));
+    }
+
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(details.querySelectorAll("p")).toHaveLength(1);
+    expect(emitHtml([closed])).toBe(
+      '<details><summary class="dr-lazy-title">head</summary><p>body</p></details>',
+    );
+    expect(build).toHaveBeenCalledTimes(2);
+    const opened = createContainer();
+    emitDom(opened, [lazyDetails(["head"], build, { open: true })]);
+    expect(build).toHaveBeenCalledTimes(3);
+    expect(opened.querySelector("details[open] p")?.textContent).toBe("body");
   });
 });

@@ -1,4 +1,4 @@
-import { ReportNode, isTextNode, sanitize } from "./tree";
+import { ReportNode, isTextNode, lazyBody, sanitize } from "./tree";
 
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -22,5 +22,6 @@ function emitNode(node: ReportNode): string {
   const { tag, attrs } = sanitize(node);
   const cls = node.cls ? ` class="${escapeHtml(node.cls)}"` : "";
   const attributes = attrs.map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join("");
-  return `<${tag}${cls}${attributes}>${emitHtml(node.children)}</${tag}>`;
+  const body = node.lazy ? [...node.children, ...lazyBody(node)] : node.children;
+  return `<${tag}${cls}${attributes}>${emitHtml(body)}</${tag}>`;
 }
