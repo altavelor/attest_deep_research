@@ -1,6 +1,6 @@
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { headerMetrics } from "@apps/obsidian/ui/diagnostics/report/headerMetrics";
-import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 import { sessionTrace, traceStep } from "../support/diagnosticReport";
 
 type Overrides = Record<string, unknown>;
@@ -36,15 +36,15 @@ function research(overrides: Overrides = {}): Overrides {
   };
 }
 
-function report(overrides: Overrides = {}): DiagnosticReportV3 {
+function report(overrides: Overrides = {}): RunFlow {
   return {
     findings: { findings: [] },
     deepResearch: null,
     ...overrides,
-  } as unknown as DiagnosticReportV3;
+  } as unknown as RunFlow;
 }
 
-function withResearch(overrides: Overrides): DiagnosticReportV3 {
+function withResearch(overrides: Overrides): RunFlow {
   return report({ deepResearch: research(overrides) });
 }
 
@@ -58,7 +58,7 @@ const finding = (severity: string, code: string) => ({
 });
 
 describe("attention items", () => {
-  const rows: [string, DiagnosticReportV3, [string, string, string][]][] = [
+  const rows: [string, RunFlow, [string, string, string][]][] = [
     [
       "a recorded finding",
       report({ findings: { findings: [finding("warning", "all-chunks-dropped")] } }),

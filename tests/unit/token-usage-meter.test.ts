@@ -1,7 +1,7 @@
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { minimalDiagnostics } from "../support/diagnosticReport";
 import type { ChatResponseChunk, ModelRoundResult } from "@core/agent";
 import { collectAsync } from "../support/async";
@@ -156,7 +156,7 @@ describe("token usage meter", () => {
     });
     expect(attachRunUsage(untouched, new TokenUsageMeter(() => FIXED))).toBe(untouched);
     expect(
-      attentionItems(buildDiagnosticReportV3(attached)).map((item) => [item.code, item.detail]),
+      attentionItems(buildRunFlow(attached)).map((item) => [item.code, item.detail]),
     ).toContainEqual(["output-limited", "1 of 1 requests."]);
   });
 

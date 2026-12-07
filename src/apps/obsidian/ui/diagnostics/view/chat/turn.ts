@@ -1,7 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import { headerMetrics } from "../../report/headerMetrics";
 import { formatCount, formatDuration } from "../../report/format";
-import { DiagnosticReportV3 } from "../../report/types";
+import { RunFlow } from "../../report/types";
 import { SettingChange, TurnItem } from "../../report/chat/types";
 import {
   BadgeVariant,
@@ -93,7 +93,7 @@ function duringLine(change: SettingChange): ElementNode {
 }
 
 /** Draws one run flow: its metric strip and every section of the run report, without the report header, navigation or in-page anchors. */
-export function flowNodes(flow: DiagnosticReportV3, t?: Translate): ReportNode[] {
+export function flowNodes(flow: RunFlow, t?: Translate): ReportNode[] {
   const metrics = headerMetrics(flow);
   const strip =
     metrics.length > 0 &&

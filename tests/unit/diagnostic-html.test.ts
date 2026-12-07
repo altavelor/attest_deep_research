@@ -1,5 +1,4 @@
 import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
-import { formatDiagnosticReportHtml } from "@apps/obsidian/ui/diagnostics/view/render";
 import { answeredAt, askedAt, chatReportOf, finishedRun } from "../support/chatReport";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { deepResearchTurnDiagnostics, emptyBudgetState } from "@core/research/deepResearch";
@@ -77,9 +76,15 @@ function diagnosticFixture(): ContextDiagnostics {
   };
 }
 
+function htmlOf(diagnostics: ContextDiagnostics): string {
+  return renderChatHtmlDocument(
+    chatReportOf([askedAt(0, diagnostics.question), answeredAt(1, diagnostics)]),
+  );
+}
+
 describe("readable diagnostic HTML (v3)", () => {
   it("exports escaped self-contained HTML without executable or remote resources", () => {
-    const html = formatDiagnosticReportHtml(diagnosticFixture());
+    const html = htmlOf(diagnosticFixture());
     expect(html).toContain("<!doctype html>");
     expect(html).toContain("Attest");
 
@@ -88,21 +93,17 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).not.toMatch(/(?:src|href)=["']https?:/);
   });
 
-  it("lays out the question, run identity, navigation and open reference sections", () => {
-    const html = formatDiagnosticReportHtml(diagnosticFixture());
-    expect(html).toContain("What is the meaning of life?");
-    expect(html).toContain("run-1");
-    expect(html).toContain("dr-nav");
-    for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
-      expect(html).toContain(`id="${target}"`);
-    }
-    expect(html).toContain('href="#dr-input"');
-    expect(html).toContain('href="#dr-internals"');
-    expect(html).toContain('id="dr-input"');
-    expect(html).toContain('id="dr-internals"');
-    expect(html).toMatch(/<details class="dr-card" id="dr-input" open=""><summary/);
-    expect(html).not.toContain('id="dr-timeline"');
-    expect(html).not.toContain('href="#dr-timeline"');
+  it("lays out the question in the turn row and the open reference cards without anchors", () => {
+    const html = htmlOf(diagnosticFixture());
+    expect(html).toContain('<span class="dr-turn-question">What is the meaning of life?</span>');
+    expect(html).not.toContain("<nav");
+    expect(html).not.toContain('href="#');
+    expect(html).not.toContain(' id="dr-');
+    expect(html).toMatch(/<details class="dr-card" open=""><summary class="dr-card-title">Input</);
+    expect(html).toMatch(
+      /<details class="dr-card" open=""><summary class="dr-card-title">Internals</,
+    );
+    expect(html).not.toContain(">Timeline<");
   });
 
   it("renders the per-round incremental prompt delta", () => {
@@ -130,7 +131,7 @@ describe("readable diagnostic HTML (v3)", () => {
         },
       ],
     };
-    const html = formatDiagnosticReportHtml(diagnostics);
+    const html = htmlOf(diagnostics);
 
     expect(html).toContain("system prompt &lt;contents&gt;");
     expect(html).toContain("call-1");
@@ -138,7 +139,7 @@ describe("readable diagnostic HTML (v3)", () => {
   });
 
   it("is a self-contained single HTML file with inlined CSS", () => {
-    const html = formatDiagnosticReportHtml(diagnosticFixture());
+    const html = htmlOf(diagnosticFixture());
     expect(html).toContain("<style>");
     expect(html).toContain(".dr-root");
     expect(html).toContain('class="dr-root dr-auto"');
@@ -184,14 +185,14 @@ describe("readable diagnostic HTML (v3)", () => {
       after,
       runs: new Map(),
     });
-    const html = formatDiagnosticReportHtml({
+    const html = htmlOf({
       ...diagnosticFixture(),
       deepResearch: {
         ...deepResearch,
         tokensByStage: [{ stage: "writing", inputTokens: 40, outputTokens: 9 }],
       },
     });
-    expect(html).toContain('id="dr-deep-research"');
+    expect(html).toContain('<summary class="dr-card-title">Deep Research</summary>');
     expect(html).toContain("exhausted searches");
     expect(html).toContain("<tr><td>writing</td><td>40</td><td>9</td></tr>");
     expect(html).toContain("<dt>Summary failure</dt><dd>The report came back &lt;empty&gt;.</dd>");

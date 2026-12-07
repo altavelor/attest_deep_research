@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "../../../report/types";
+import { RunFlow } from "../../../report/types";
 import {
   BadgeVariant,
   badge,
@@ -17,7 +17,7 @@ function utilizationTone(percent: number): string {
   return percent > 90 ? "danger" : percent > 75 ? "warning" : "success";
 }
 
-export function contextNodes(report: DiagnosticReportV3): ReportNode[] {
+export function contextNodes(report: RunFlow): ReportNode[] {
   const { preflight } = report;
   const budget = preflight.context.budget;
   const limit = budget.limitTokens !== null ? String(budget.limitTokens) : "∞";

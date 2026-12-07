@@ -13,8 +13,7 @@ import {
 } from "@core/diagnostics";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 
-export interface DiagnosticReportV3 {
-  schemaVersion: 5;
+export interface RunFlow {
   question: string;
   settings: RunSettingsSnapshot | null;
   findings: FindingsSection;

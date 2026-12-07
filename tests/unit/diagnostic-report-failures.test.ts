@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import {
   buildAnswerSection,
   buildModelSection,
@@ -100,7 +100,7 @@ function failingDiagnostics(): ContextDiagnostics {
 
 describe("diagnostic findings for a failing run", () => {
   it("redacts secrets carried by diagnostics from external failures", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       baseDiagnostics({
         warnings: ["Provider rejected api_key=secret-key and Authorization: Bearer secret-token"],
       }),
@@ -114,7 +114,7 @@ describe("diagnostic findings for a failing run", () => {
   });
 
   it("reports every failure branch and orders errors before warnings and info", () => {
-    const report = buildDiagnosticReportV3(failingDiagnostics());
+    const report = buildRunFlow(failingDiagnostics());
     const codes = report.findings.findings.map((finding) => finding.code);
 
     expect(codes).toContain("tool-calls-blocked");
@@ -146,7 +146,7 @@ describe("diagnostic findings for a failing run", () => {
   });
 
   it("names only the unsatisfied required tools in the evidence", () => {
-    const report = buildDiagnosticReportV3(failingDiagnostics());
+    const report = buildRunFlow(failingDiagnostics());
     const finding = report.findings.findings.find(
       (candidate) => candidate.code === "mandatory-tool-unsatisfied",
     );
@@ -155,14 +155,14 @@ describe("diagnostic findings for a failing run", () => {
   });
 
   it("summarises errors by code when errors are present", () => {
-    const report = buildDiagnosticReportV3(failingDiagnostics());
+    const report = buildRunFlow(failingDiagnostics());
 
     expect(report.findings.summary).toMatch(/^3 error\(s\) found: /);
     expect(report.findings.summary).toContain("tool-calls-blocked");
   });
 
   it("summarises warnings only when no error was found", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       baseDiagnostics({
         executionStrategy: "instant",
         stream: {
@@ -189,8 +189,8 @@ describe("diagnostic findings for a failing run", () => {
   });
 
   it("reports no issues for a clean instant run and no thinking policy for deep research", () => {
-    const report = buildDiagnosticReportV3(baseDiagnostics({ executionStrategy: "instant" }));
-    const deep = buildDiagnosticReportV3(baseDiagnostics({ executionStrategy: "deep-research" }));
+    const report = buildRunFlow(baseDiagnostics({ executionStrategy: "instant" }));
+    const deep = buildRunFlow(baseDiagnostics({ executionStrategy: "deep-research" }));
 
     expect(report.findings.findings).toEqual([]);
     expect(deep.findings.findings.map((finding) => finding.code)).not.toContain(
@@ -221,7 +221,7 @@ describe("diagnostic report sections with missing optional data", () => {
       },
     };
     expect(buildAnswerSection(baseDiagnostics({ answer: stats }))).toMatchObject({ stats });
-    const report = buildDiagnosticReportV3(baseDiagnostics({ answer: stats }));
+    const report = buildRunFlow(baseDiagnostics({ answer: stats }));
     expect(report.findings.findings.map((finding) => finding.code)).toEqual(
       expect.arrayContaining(["citation-density-high", "prompt-sources-uncited"]),
     );

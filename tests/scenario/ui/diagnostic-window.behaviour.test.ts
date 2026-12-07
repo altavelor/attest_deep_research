@@ -4,15 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@adapters/i18n";
 import { DiagnosticReportModalController } from "@apps/obsidian/ui/diagnostics/modal";
 import { App } from "../../support/obsidian";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
+import { ChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
+import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
+import { flowNodes } from "@apps/obsidian/ui/diagnostics/view/chat/turn";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import {
-  renderDiagnosticHtmlDocument,
-  renderReport,
-  reportNodes,
-} from "@apps/obsidian/ui/diagnostics/view/render";
-import { answeredAt, askedAt, finishedRun } from "../../support/chatReport";
+import { answeredAt, askedAt, chatReportOf, finishedRun } from "../../support/chatReport";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
+import { drawFlow, flowCard } from "../../support/flowDraw";
 import {
   minimalDiagnostics,
   RECORDED_SETTINGS,
@@ -31,8 +31,18 @@ import {
 
 const HOSTILE = '<script>alert("x")</script>';
 
-function section(container: HTMLElement, id: string): HTMLElement | null {
-  return container.querySelector(`[id="${id}"]`);
+function oneTurnChatOf(flow: RunFlow): ChatDiagnosticReport {
+  const chat = chatReportOf([askedAt(0), answeredAt(1, finishedRun())]);
+  return {
+    ...chat,
+    stream: chat.stream.map((item) => (item.kind === "turn" ? { ...item, flows: [flow] } : item)),
+  };
+}
+
+function cardTitles(container: HTMLElement): (string | null)[] {
+  return Array.from(container.querySelectorAll("summary.dr-card-title")).map(
+    (summary) => summary.textContent,
+  );
 }
 
 describe("diagnostic report window", () => {
@@ -42,15 +52,12 @@ describe("diagnostic report window", () => {
   it("shows hostile question, finding and tool argument text as plain text", () => {
     const container = createContainer();
 
-    renderReport(container, reportWithEverySection(HOSTILE));
+    drawFlow(container, reportWithEverySection(HOSTILE));
 
     expect(container.shadowRoot).toBeNull();
-    expect(container.querySelector(".dr-root")).not.toBeNull();
-    expect(container.querySelector(".dr-root.dr-auto")).toBeNull();
     expect(container.querySelector("script, style")).toBeNull();
-    expect(container.querySelector(".dr-question")?.textContent).toBe(HOSTILE);
-    expect(section(container, "dr-attention")?.textContent).toContain(HOSTILE);
-    expect(section(container, "dr-run-trace")?.textContent).toContain(
+    expect(flowCard(container, "Attention")?.textContent).toContain(HOSTILE);
+    expect(flowCard(container, "Run trace")?.textContent).toContain(
       JSON.stringify({ query: HOSTILE }),
     );
   });
@@ -58,77 +65,72 @@ describe("diagnostic report window", () => {
   it("draws no attention card and no deep research for a report that lacks them", () => {
     const container = createContainer();
 
-    renderReport(
+    drawFlow(
       container,
-      buildDiagnosticReportV3(minimalDiagnostics({ question: "Q", executionStrategy: "instant" })),
+      buildRunFlow(minimalDiagnostics({ question: "Q", executionStrategy: "instant" })),
     );
 
-    expect(section(container, "dr-attention")).toBeNull();
-    expect(section(container, "dr-deep-research")).toBeNull();
-    for (const id of ["dr-timeline", "dr-branches", "dr-stages"]) {
-      expect(section(container, id), id).toBeNull();
+    expect(flowCard(container, "Attention")).toBeNull();
+    expect(flowCard(container, "Deep Research")).toBeNull();
+    for (const title of ["Timeline", "Branches", "Stages"]) {
+      expect(flowCard(container, title), title).toBeNull();
     }
-    const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
-      anchor.getAttribute("href"),
-    );
-    expect(anchors).toEqual(["#dr-input"]);
+    expect(cardTitles(container)).toEqual(["Input"]);
   });
 
   it("draws the timeline, the branch table and the stage table open ahead of a plan card that no longer repeats them", () => {
     const container = createContainer();
 
-    renderReport(container, twoBranchReport(true));
+    drawFlow(container, twoBranchReport(true));
 
-    const ids = Array.from(container.querySelectorAll("[id^='dr-']")).map((element) => element.id);
-    const research = ["dr-timeline", "dr-branches", "dr-stages", "dr-quality", "dr-deep-research"];
-    expect(ids.filter((id) => research.includes(id))).toEqual(research);
-    for (const id of research) {
-      expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
+    const research = ["Timeline", "Branches", "Stages", "Quality", "Deep Research"];
+    expect(cardTitles(container).filter((title) => research.includes(title ?? ""))).toEqual(
+      research,
+    );
+    for (const title of research) {
+      expect(flowCard(container, title)?.hasAttribute("open"), title).toBe(true);
     }
-    const plan = section(container, "dr-deep-research")?.textContent ?? "";
+    const plan = flowCard(container, "Deep Research")?.textContent ?? "";
     expect(plan).toContain("Plan revision 1");
     expect(plan).not.toContain("Works");
     expect(plan).not.toContain("Tokens by stage");
-    const timeline = section(container, "dr-timeline") as HTMLElement;
+    const timeline = flowCard(container, "Timeline") as HTMLElement;
     expect(timeline.querySelectorAll("td[colspan]").length).toBeGreaterThan(5);
     expect(container.querySelector("[style]")).toBeNull();
-    const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
-      anchor.getAttribute("href"),
-    );
-    expect(anchors).toEqual([
-      "#dr-attention",
-      "#dr-timeline",
-      "#dr-branches",
-      "#dr-stages",
-      "#dr-quality",
-      "#dr-deep-research",
-      "#dr-input",
+    expect(cardTitles(container)).toEqual([
+      "Attention",
+      "Timeline",
+      "Branches",
+      "Stages",
+      "Quality",
+      "Deep Research",
+      "Input",
     ]);
-    expect(section(container, "dr-branches")?.textContent).toContain("2 more works omitted");
+    expect(flowCard(container, "Branches")?.textContent).toContain("2 more works omitted");
   });
 
   it("names the missing groups of a report saved before times were recorded, but not for a run that never started", () => {
     const container = createContainer();
 
-    renderReport(container, twoBranchReport(false));
+    drawFlow(container, twoBranchReport(false));
 
-    expect(section(container, "dr-timeline")?.textContent).toBe(
+    expect(flowCard(container, "Timeline")?.textContent).toBe(
       "TimelineNot recorded in this version: timeline",
     );
-    const headers = (id: string) =>
-      Array.from(section(container, id)?.querySelectorAll("th") ?? []).map(
+    const headers = (title: string) =>
+      Array.from(flowCard(container, title)?.querySelectorAll("th") ?? []).map(
         (header) => header.textContent,
       );
-    expect(section(container, "dr-branches")?.textContent).toContain("branch times");
-    expect(section(container, "dr-stages")?.textContent).toContain("stage times");
-    expect(headers("dr-branches")).not.toContain("Duration");
-    expect(headers("dr-stages")).toEqual(["Stage", "Input", "Output"]);
-    expect(section(container, "dr-stages")?.textContent).not.toContain("—");
+    expect(flowCard(container, "Branches")?.textContent).toContain("branch times");
+    expect(flowCard(container, "Stages")?.textContent).toContain("stage times");
+    expect(headers("Branches")).not.toContain("Duration");
+    expect(headers("Stages")).toEqual(["Stage", "Input", "Output"]);
+    expect(flowCard(container, "Stages")?.textContent).not.toContain("—");
 
     const idle = createContainer();
-    renderReport(idle, researchReport({ works: [researchWork({ attempts: 0 })] }));
-    expect(section(idle, "dr-branches")).not.toBeNull();
-    expect(section(idle, "dr-timeline")).toBeNull();
+    drawFlow(idle, researchReport({ works: [researchWork({ attempts: 0 })] }));
+    expect(flowCard(idle, "Branches")).not.toBeNull();
+    expect(flowCard(idle, "Timeline")).toBeNull();
     expect(idle.textContent).not.toContain("Not recorded");
   });
 
@@ -163,9 +165,9 @@ describe("diagnostic report window", () => {
       },
     });
 
-    renderReport(container, report);
+    drawFlow(container, report);
 
-    const quality = section(container, "dr-quality") as HTMLElement;
+    const quality = flowCard(container, "Quality") as HTMLElement;
     expect(quality.hasAttribute("open")).toBe(true);
     const rows = Array.from(quality.querySelectorAll("tbody tr")).map((row) =>
       Array.from(row.children).map((cell) => cell.textContent),
@@ -185,10 +187,10 @@ describe("diagnostic report window", () => {
   it("names each quality group a report saved before this version lacks and draws no Quality card for a run without works", () => {
     const container = createContainer();
 
-    renderReport(container, twoBranchReport(true));
+    drawFlow(container, twoBranchReport(true));
 
     const notes = Array.from(
-      section(container, "dr-quality")?.querySelectorAll("p.dr-muted") ?? [],
+      flowCard(container, "Quality")?.querySelectorAll("p.dr-muted") ?? [],
     ).map((note) => note.textContent);
     expect(notes).toEqual([
       "Not recorded in this version: source funnel",
@@ -197,8 +199,8 @@ describe("diagnostic report window", () => {
       "Not recorded in this version: efficiency",
     ]);
     const empty = createContainer();
-    renderReport(empty, researchReport({ works: [] }));
-    expect(section(empty, "dr-quality")).toBeNull();
+    drawFlow(empty, researchReport({ works: [] }));
+    expect(flowCard(empty, "Quality")).toBeNull();
   });
 
   it("draws a session trace below the branch row that names it, with hostile text as text, and the other traces in a Sub-agents card", () => {
@@ -214,9 +216,9 @@ describe("diagnostic report window", () => {
       subAgents: [sessionTrace("s-1", [hostile]), sessionTrace("s-9", [traceStep()])],
     };
 
-    renderReport(container, report);
+    drawFlow(container, report);
 
-    const branches = section(container, "dr-branches")!;
+    const branches = flowCard(container, "Branches")!;
     const traces = branches.querySelectorAll("details.dr-trace");
     expect(traces).toHaveLength(1);
     expect(traces[0].hasAttribute("open")).toBe(true);
@@ -224,22 +226,19 @@ describe("diagnostic report window", () => {
     expect(traces[0].textContent).toContain(HOSTILE);
     expect(container.querySelector("script")).toBeNull();
     expect(branches.textContent).not.toContain("sub-agent traces");
-    const card = section(container, "dr-sub-agents")!;
+    const card = flowCard(container, "Sub-agent sessions")!;
     expect(card.hasAttribute("open")).toBe(true);
     expect(card.textContent).toContain("Task s-9");
     expect(card.textContent).not.toContain("Task s-1");
-    const anchors = Array.from(container.querySelectorAll(".dr-nav-anchor")).map((anchor) =>
-      anchor.getAttribute("href"),
-    );
-    expect(anchors).toContain("#dr-sub-agents");
+    expect(cardTitles(container)).toContain("Sub-agent sessions");
   });
 
   it("draws the sessions of a report without branch rows in the Sub-agents card alone", () => {
     const container = createContainer();
 
-    renderReport(
+    drawFlow(
       container,
-      buildDiagnosticReportV3(
+      buildRunFlow(
         minimalDiagnostics({
           settings: RECORDED_SETTINGS,
           executionStrategy: "thinking",
@@ -248,28 +247,21 @@ describe("diagnostic report window", () => {
       ),
     );
 
-    expect(section(container, "dr-sub-agents")?.textContent).toContain("Task s-5");
-    expect(section(container, "dr-sub-agents")?.querySelector("details.dr-trace")).not.toBeNull();
-    expect(section(container, "dr-branches")).toBeNull();
+    expect(flowCard(container, "Sub-agent sessions")?.textContent).toContain("Task s-5");
+    expect(
+      flowCard(container, "Sub-agent sessions")?.querySelector("details.dr-trace"),
+    ).not.toBeNull();
+    expect(flowCard(container, "Branches")).toBeNull();
     expect(container.textContent).not.toContain("Not recorded");
   });
 
-  it("keeps the header and every card open", () => {
+  it("keeps every card open", () => {
     const container = createContainer();
 
-    renderReport(container, reportWithEverySection("text"));
+    drawFlow(container, reportWithEverySection("text"));
 
-    const header = section(container, "dr-header");
-    expect(header?.closest("details:not([open])")).toBeNull();
-    expect(header?.textContent).toContain("text");
-    for (const id of [
-      "dr-attention",
-      "dr-run-trace",
-      "dr-deep-research",
-      "dr-input",
-      "dr-internals",
-    ]) {
-      expect(section(container, id)?.hasAttribute("open"), id).toBe(true);
+    for (const title of ["Attention", "Run trace", "Deep Research", "Input", "Internals"]) {
+      expect(flowCard(container, title)?.hasAttribute("open"), title).toBe(true);
     }
   });
 
@@ -282,39 +274,34 @@ describe("diagnostic report window", () => {
       const container = createContainer();
       const reference = createContainer();
 
-      renderReport(container, report);
-      const body = emitHtml(reportNodes(report));
+      drawFlow(container, report);
+      const body = emitHtml(flowNodes(report));
       reference.innerHTML = body;
 
       expect(container.textContent).toBe(reference.textContent);
-      expect(renderDiagnosticHtmlDocument(report)).toContain(body);
+      expect(renderChatHtmlDocument(oneTurnChatOf(report))).toContain(body);
     }
   });
 
-  it("links every anchor of a completely recorded Deep Research report to one drawn section and names no missing data", () => {
+  it("draws every card of a completely recorded Deep Research flow without anchors and names no missing data", () => {
     const container = createContainer();
 
-    renderReport(container, fullResearchReport());
+    drawFlow(container, fullResearchReport());
 
-    const ids = Array.from(container.querySelectorAll("[id]")).map((element) => element.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    const links = Array.from(container.querySelectorAll('a[href^="#dr-"]')).map((link) =>
-      link.getAttribute("href")?.slice(1),
-    );
-    expect(new Set(links)).toEqual(
+    expect(new Set(cardTitles(container))).toEqual(
       new Set([
-        "dr-attention",
-        "dr-timeline",
-        "dr-branches",
-        "dr-stages",
-        "dr-quality",
-        "dr-sub-agents",
-        "dr-deep-research",
-        "dr-input",
-        "dr-internals",
+        "Attention",
+        "Timeline",
+        "Branches",
+        "Stages",
+        "Quality",
+        "Sub-agent sessions",
+        "Deep Research",
+        "Input",
+        "Internals",
       ]),
     );
-    for (const id of links) expect(ids, `${id}`).toContain(id);
+    expect(container.querySelector("[id], a[href]")).toBeNull();
     expect(container.textContent).not.toContain("Not recorded in this version");
   });
 });
@@ -367,10 +354,7 @@ describe("diagnostic report modal", () => {
     const trace = sessionTrace("s-1", [step("length"), step("bogus")]);
     const container = createContainer();
 
-    renderReport(
-      container,
-      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: [trace] })),
-    );
+    drawFlow(container, buildRunFlow(minimalDiagnostics({ subAgentSessions: [trace] })));
 
     expect(container.textContent).toContain("stop: length");
     expect(container.textContent).not.toContain("bogus");

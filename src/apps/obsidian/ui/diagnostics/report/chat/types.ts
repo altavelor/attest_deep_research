@@ -3,7 +3,7 @@ import type {
   SettingsField,
   SettingsValues,
 } from "@core/diagnosticsSettingsTypes";
-import type { DiagnosticReportV3 } from "../types";
+import type { RunFlow } from "../types";
 
 export interface ChatDiagnosticReport {
   schemaVersion: 1;
@@ -87,5 +87,5 @@ export interface TurnItem {
   model: string | null;
   settings: RunSettingsSnapshot | null;
   during: SettingChange[];
-  flows: DiagnosticReportV3[];
+  flows: RunFlow[];
 }

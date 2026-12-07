@@ -18,15 +18,14 @@ import {
   buildReasoningSection,
   buildRequestSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import {
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
-import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
@@ -123,12 +122,11 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
 describe("report run data", () => {
   const usage = { inputTokens: 12, outputTokens: 3, requests: 2, limitedRequests: 1 };
 
-  it("builds a schema 5 report that prints its version and copies the run usage only when all four counts are valid", () => {
-    const report = buildDiagnosticReportV3(minimalDiagnostics({ usage }));
+  it("builds a flow without a schema version that copies the run usage only when all four counts are valid", () => {
+    const report = buildRunFlow(minimalDiagnostics({ usage }));
 
-    expect(report.schemaVersion).toBe(5);
+    expect(report).not.toHaveProperty("schemaVersion");
     expect(report.usage).toEqual(usage);
-    expect(emitHtml([headerNode(report)])).toContain("· v5");
     const metrics = headerMetrics(report);
     expect(metrics.find((metric) => metric.label === "Total tokens")?.value).toBe("12 / 3");
     expect(metrics.map((metric) => metric.label)).not.toContain("Cached input tokens");
@@ -140,7 +138,7 @@ describe("report run data", () => {
       "12",
     ]) {
       const diagnostics = minimalDiagnostics({ usage: broken as never });
-      expect(buildDiagnosticReportV3(diagnostics).usage).toBeNull();
+      expect(buildRunFlow(diagnostics).usage).toBeNull();
     }
     const stored = {
       runMode: "deep-research",
@@ -148,7 +146,7 @@ describe("report run data", () => {
       model: "x",
       searchMode: 3,
     };
-    const settings = buildDiagnosticReportV3(
+    const settings = buildRunFlow(
       minimalDiagnostics({ settings: { ...stored, thinkingLevel: "y".repeat(300) } as never }),
     ).settings;
     expect(settings).toEqual({
@@ -158,7 +156,7 @@ describe("report run data", () => {
     });
     for (const broken of [undefined, { ...stored, runMode: "other" }, "thinking"]) {
       const diagnostics = minimalDiagnostics({ settings: broken as never });
-      expect(buildDiagnosticReportV3(diagnostics).settings).toBeNull();
+      expect(buildRunFlow(diagnostics).settings).toBeNull();
     }
   });
 
@@ -229,7 +227,7 @@ describe("report run data", () => {
       ],
     };
 
-    const report = buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: research as never }));
+    const report = buildRunFlow(minimalDiagnostics({ deepResearch: research as never }));
 
     expect(report.deepResearch).toEqual({
       ...research,
@@ -262,7 +260,7 @@ describe("report run data bounds", () => {
       })),
       cycleDecisions: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ ordinal: index })),
     };
-    const saved = buildDiagnosticReportV3(
+    const saved = buildRunFlow(
       minimalDiagnostics({ deepResearch: research as never }),
     ).deepResearch;
     return {
@@ -297,8 +295,8 @@ describe("report quality data", () => {
   const counts = { sourcesFound: 9, sourcesCited: 4, documentsOpened: 3, removedCitations: 1 };
   const verification = { supported: 5, conflicted: 0, unsupported: 1, unresolved: 2 };
   const quality = (value: unknown) =>
-    buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: { quality: value } as never }))
-      .deepResearch?.quality;
+    buildRunFlow(minimalDiagnostics({ deepResearch: { quality: value } as never })).deepResearch
+      ?.quality;
 
   it("keeps each quality group only when it is an object of valid counts and bounds the uncited branch list", () => {
     const long = "x".repeat(500);
@@ -343,7 +341,7 @@ describe("report quality data", () => {
 describe("report sub-agent traces", () => {
   it("defaults to no traces and keeps only the well-typed saved entries and fields", () => {
     const build = (value: unknown) =>
-      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
+      buildRunFlow(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
     const run = {
       runId: "r1",
       attempt: 1,
@@ -605,7 +603,7 @@ describe("diagnostic report format helpers", () => {
   });
 });
 
-function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
+function metricsReport(overrides: Record<string, unknown>): RunFlow {
   return {
     reasoning: {
       thinkingLoop: null,
@@ -614,7 +612,7 @@ function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
     stats: { durationMs: 0 },
     preflight: { context: { budget: { usedTokens: 0 } } },
     ...overrides,
-  } as unknown as DiagnosticReportV3;
+  } as unknown as RunFlow;
 }
 
 function markup(node: ReportNode | null): string {
@@ -783,7 +781,7 @@ describe("header token metrics with child requests", () => {
         tokens: { inputTokens: 100, outputTokens: 10, reasoningTokens: 7, cachedInputTokens: 50 },
       },
       usage: { inputTokens: 400, outputTokens: 40 },
-    } as unknown as DiagnosticReportV3;
+    } as unknown as RunFlow;
 
     const metrics = headerMetrics(report);
 
