@@ -13,6 +13,7 @@ import {
   PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
   READ_NOTE_TOOL,
+  RUN_JS_TOOL,
   SUB_AGENT_TOOL,
   WEB_FETCH_TOOL,
   WEB_SEARCH_TOOL,
@@ -36,6 +37,7 @@ export interface PromptCapabilities {
   richMedia: boolean;
   imageSearch: boolean;
   clarification: boolean;
+  calculations: boolean;
 
   parallelToolCalls: boolean;
 }
@@ -69,6 +71,7 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
       (tools.has(PRESENT_IMAGE_GALLERY_TOOL) && (imageSearch || webFetch)),
     imageSearch,
     clarification: tools.has(ASK_CLARIFICATION_TOOL),
+    calculations: tools.has(RUN_JS_TOOL),
     parallelToolCalls: input.parallelToolCalls === true,
   };
 }

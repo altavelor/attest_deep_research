@@ -1,6 +1,6 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
-import type { CachedPage } from "@application/ports";
+import type { CachedPage, ScriptJsonValue } from "@application/ports";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -30,6 +30,20 @@ export interface WebHandleEntry extends RegisteredWebResult {
   source: WebSourceReference;
   providerText?: string;
   pageOrigin?: "direct" | "search-provider";
+}
+
+export interface ComputationRecord {
+  computationId: string;
+  callId: string;
+  purpose?: string;
+  code: string;
+  inputs: ScriptJsonValue;
+  result: ScriptJsonValue;
+  logs: readonly string[];
+}
+
+export interface ComputationRecorder {
+  registerComputation(computation: Omit<ComputationRecord, "computationId">): string;
 }
 
 /** Raised when a run has already registered as many web sources as its budget allows. */

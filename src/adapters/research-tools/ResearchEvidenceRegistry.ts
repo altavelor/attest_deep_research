@@ -3,6 +3,8 @@ import { formatCitation } from "@core/retrieval";
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
 import {
+  ComputationRecord,
+  ComputationRecorder,
   EvidenceCallProvenance,
   EvidenceRegistry,
   RegisteredWebResult,
@@ -55,7 +57,7 @@ interface PageParts {
  * Registers one answer's evidence under stable IDs and bounded web handles, with capacity reserved
  * for page reads.
  */
-export class ResearchEvidenceRegistry implements EvidenceRegistry {
+export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRecorder {
   private readonly createHandle: () => string;
   private readonly now: () => Date;
   private readonly maxWebResults: number;
@@ -64,6 +66,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
   private readonly handles = new Map<string, WebHandleEntry>();
   private readonly handlesByUrl = new Map<string, WebHandleEntry>();
   private readonly pages = new Map<string, PageParts>();
+  private readonly computationEntries: ComputationRecord[] = [];
 
   constructor(options: ResearchEvidenceRegistryOptions = {}) {
     this.createHandle = options.createHandle ?? (() => `result_${crypto.randomUUID()}`);
@@ -272,6 +275,16 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry {
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
     appendCall(entry.calls, { callId, tool: "fetch_web_page" });
     return accepted;
+  }
+
+  registerComputation(computation: Omit<ComputationRecord, "computationId">): string {
+    const computationId = `calc_${this.computationEntries.length + 1}`;
+    this.computationEntries.push(cloneValue({ ...computation, computationId }));
+    return computationId;
+  }
+
+  computations(): readonly ComputationRecord[] {
+    return deepFreeze(this.computationEntries.map((entry) => cloneValue(entry)));
   }
 
   snapshot(): ResearchEvidenceSnapshot {
