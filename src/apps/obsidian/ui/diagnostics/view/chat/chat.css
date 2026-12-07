@@ -1,0 +1,104 @@
+.dr-root .dr-chat-tiles .dr-tile-note {
+  display: block;
+  font-size: 11px;
+  color: var(--dr-muted);
+}
+.dr-root .dr-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dr-root .dr-row,
+.dr-root .dr-turn {
+  border: 1px solid var(--dr-border);
+  border-radius: 8px;
+  background: var(--dr-surface);
+}
+.dr-root .dr-row {
+  padding: 8px 12px;
+  background: var(--dr-surface-2);
+}
+.dr-root .dr-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.dr-root .dr-row-settings .dr-list {
+  margin-top: 6px;
+}
+.dr-root .dr-turn {
+  border-left-width: 3px;
+}
+.dr-root .dr-turn-bad {
+  border-left-color: var(--dr-danger);
+  background: var(--dr-danger-bg);
+}
+.dr-root .dr-turn-bare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  color: var(--dr-muted);
+}
+.dr-root .dr-lazy-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.dr-root .dr-turn[open] > .dr-lazy-title {
+  border-bottom: 1px solid var(--dr-border);
+}
+.dr-root .dr-turn-number {
+  font-weight: 600;
+  color: var(--dr-muted);
+}
+.dr-root .dr-turn-question {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr-root .dr-turn-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dr-root .dr-turn > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+.dr-root .dr-turn > .dr-ran-with,
+.dr-root .dr-turn > .dr-during {
+  margin-top: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dr-root .dr-turn > :last-child {
+  margin-bottom: 12px;
+}
+.dr-root .dr-repeat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+.dr-root .dr-repeat-title {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .dr-root .dr-chat-tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dr-root .dr-turn-question {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
