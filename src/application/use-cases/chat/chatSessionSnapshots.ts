@@ -1,6 +1,7 @@
 import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import type { SavedChat, SavedChatSettings } from "@core/chat/savedChat";
 import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
+import { emptyJournal } from "@core/diagnosticsJournal";
 import { parseSubAgentDirective } from "@core/research";
 import type { ResearchMode } from "@core/research";
 import type { ChatRunRequest, ChatSessionState } from "./chatSessionTypes";
@@ -30,6 +31,7 @@ export function createIdleSessionState(
     subAgentNotices: [],
     timelineSequence: 0,
     recoveredFromPrevious: false,
+    diagnosticJournal: emptyJournal(),
   };
 }
 
@@ -62,6 +64,7 @@ export function sessionStateFromSavedChat(
     unreadCompletion: chat.unreadCompletion,
     interruptionReason: lastRun?.status === "interrupted" ? lastRun.interruptionReason : null,
     recoveredFromPrevious: chat.recoveredFrom === "previous",
+    diagnosticJournal: chat.diagnosticJournal ?? emptyJournal(),
     ...(chat.deepResearch ? { deepResearch: chat.deepResearch } : {}),
   };
 }

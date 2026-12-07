@@ -4,6 +4,7 @@ import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import { ChatDocumentSubAgentRepository } from "@adapters/filesystem/sub-agent/ChatDocumentSubAgentRepository";
 import { ChatStorageError, type ChatFileBaseline } from "@application/ports";
 import { ChatWriteBuffer } from "@application/use-cases/chat";
+import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import type { SubAgentStateSnapshot } from "@core/research";
 import {
   chatInput,
@@ -350,6 +351,33 @@ describe("chat document repository over a vault that refuses replacing renames",
       }),
     ]);
     expect(saved.subAgentNotices[0].sequence).toBeLessThan(saved.timelineSequence);
+  });
+
+  it("keeps the diagnostic journal through saves without it and recovery, and drops a damaged one", async () => {
+    const { fileSystem, repository } = setup();
+    const journal: ChatDiagnosticJournal = {
+      entries: [{ kind: "baseline", at: COMPLETED.startedAt, values: { searchMode: "indexOnly" } }],
+      omitted: 0,
+    };
+    const running = { runId: "r", startedAt: COMPLETED.startedAt, status: "running" as const };
+    await repository.saveChat(chatInput({ diagnosticJournal: journal }));
+    await repository.saveChat(chatInput({ title: "Debug off", lastRun: running }));
+    const keys = Object.keys(JSON.parse(await fileSystem.readText(MAIN)));
+
+    await createTestSessionManager({ repository }).manager.normalizeStaleChats();
+
+    expect(keys.indexOf("diagnosticJournal")).toBe(keys.indexOf("timelineSequence") + 1);
+    const recovered = await repository.loadChat("chat-1");
+    expect(recovered).toMatchObject({ title: "Debug off", lastRun: { status: "interrupted" } });
+    expect(recovered?.diagnosticJournal).toEqual(journal);
+    const raw = JSON.parse(await fileSystem.readText(MAIN));
+    await fileSystem.writeText(
+      MAIN,
+      JSON.stringify({ ...raw, diagnosticJournal: { entries: "damaged", omitted: 0 } }),
+    );
+    expect(await repository.loadChat("chat-1")).not.toHaveProperty("diagnosticJournal");
+    await repository.saveChat(chatInput());
+    expect(JSON.parse(await fileSystem.readText(MAIN))).not.toHaveProperty("diagnosticJournal");
   });
 
   it("creates a new chat through the buffer before control returns and never retries a failed create", async () => {

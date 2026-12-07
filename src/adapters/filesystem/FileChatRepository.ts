@@ -236,6 +236,7 @@ export class FileChatRepository implements ChatRepository {
   private buildChat(id: string, input: SaveChatInput, existing: SavedChat | undefined): SavedChat {
     const now = this.now().toISOString();
     const lastRun = input.lastRun ?? existing?.lastRun;
+    const diagnosticJournal = input.diagnosticJournal ?? existing?.diagnosticJournal;
     return {
       schemaVersion: CHAT_SCHEMA_VERSION,
       id,
@@ -254,6 +255,7 @@ export class FileChatRepository implements ChatRepository {
       subAgentDispatches: input.subAgentDispatches ?? existing?.subAgentDispatches ?? [],
       subAgentNotices: input.subAgentNotices ?? existing?.subAgentNotices ?? [],
       timelineSequence: input.timelineSequence ?? existing?.timelineSequence ?? 0,
+      ...(diagnosticJournal ? { diagnosticJournal } : {}),
       ...(existing?.subAgents ? { subAgents: existing.subAgents } : {}),
       ...(existing?.deepResearch ? { deepResearch: existing.deepResearch } : {}),
     };
