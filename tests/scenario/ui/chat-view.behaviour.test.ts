@@ -304,6 +304,53 @@ describe("chat diagnostic report action", () => {
   });
 });
 
+describe("chat diagnostic journal from the chat view", () => {
+  it("journals the compaction a /compact command performs in a debug-mode chat", async () => {
+    const { manager: sessions } = createTestSessionManager({ persistDiagnostics: true });
+    const { view, leaf } = await openView({
+      sessions,
+      createResearchService: () =>
+        ({
+          summarizeChatHistoryForCompaction: async () => ({
+            userGoals: ["Keep the decision"],
+            decisions: [],
+            unresolvedQuestions: [],
+            citedSourcesAlreadyUsed: [],
+          }),
+        }) as unknown as ResearchService,
+    });
+    const session = view.displayedSession!;
+    const at = "2026-01-01T00:00:00.000Z";
+    sessions.update(session.sessionId, {
+      messages: [
+        { role: "user", content: "Old goal", createdAt: at },
+        { role: "assistant", content: "Old answer", createdAt: at },
+        { role: "user", content: "Middle question", createdAt: at },
+        { role: "assistant", content: "Middle answer", createdAt: at },
+        { role: "user", content: "Recent question", createdAt: at },
+        { role: "assistant", content: "Recent answer", createdAt: at },
+      ],
+    });
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+
+    input.value = "/compact";
+    input.dispatchEvent(new Event("input"));
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")?.click();
+
+    await eventually(() =>
+      expect(session.diagnosticJournal.entries.map((entry) => entry.kind)).toEqual([
+        "baseline",
+        "history.compacted",
+      ]),
+    );
+    expect(session.diagnosticJournal.entries[1]).toMatchObject({
+      compactedCount: 2,
+      automatic: false,
+    });
+    await leaf.detach();
+  });
+});
+
 describe("conversation sources action", () => {
   function sourcesButton(view: AttestChatView): HTMLButtonElement | null {
     return view.contentEl.querySelector<HTMLButtonElement>('[aria-label="Conversation sources"]');

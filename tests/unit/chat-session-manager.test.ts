@@ -1211,6 +1211,24 @@ describe("chat session manager diagnostic journal", () => {
     expect(resumed.diagnosticJournal.entries[0]?.at).toBe("2020-01-01T00:00:00.000Z");
   });
 
+  it("restores the journal when the run-start save fails, so a retry records the settings it runs with", async () => {
+    const gated = createGatedService();
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: gated.service,
+      persistDiagnostics: true,
+    });
+    const session = newSession(manager);
+    const saveChat = vi
+      .spyOn(repository, "commitChatDocument")
+      .mockRejectedValueOnce(new Error("Vault is read-only."));
+
+    const failed = await manager.start(session.sessionId, request("Question?"));
+
+    expect(failed.started).toBe(false);
+    expect(session.diagnosticJournal.entries).toEqual([]);
+    saveChat.mockRestore();
+  });
+
   it("journals one compaction of a known session while diagnostics are kept", () => {
     const kept = createTestSessionManager({ persistDiagnostics: true }).manager;
     const dropped = createTestSessionManager().manager;
