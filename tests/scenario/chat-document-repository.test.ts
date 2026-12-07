@@ -359,9 +359,23 @@ describe("chat document repository over a vault that refuses replacing renames",
       entries: [{ kind: "baseline", at: COMPLETED.startedAt, values: { searchMode: "indexOnly" } }],
       omitted: 0,
     };
+    const grown: ChatDiagnosticJournal = {
+      entries: [
+        ...journal.entries,
+        {
+          kind: "history.compacted",
+          at: COMPLETED.completedAt,
+          compactedCount: 2,
+          automatic: true,
+        },
+      ],
+      omitted: 0,
+    };
     const running = { runId: "r", startedAt: COMPLETED.startedAt, status: "running" as const };
     await repository.saveChat(chatInput({ diagnosticJournal: journal }));
+    await repository.saveChat(chatInput({ diagnosticJournal: grown }));
     await repository.saveChat(chatInput({ title: "Debug off", lastRun: running }));
+    const beforeRecovery = await repository.loadChat("chat-1");
     const keys = Object.keys(JSON.parse(await fileSystem.readText(MAIN)));
 
     await createTestSessionManager({ repository }).manager.normalizeStaleChats();
@@ -369,7 +383,8 @@ describe("chat document repository over a vault that refuses replacing renames",
     expect(keys.indexOf("diagnosticJournal")).toBe(keys.indexOf("timelineSequence") + 1);
     const recovered = await repository.loadChat("chat-1");
     expect(recovered).toMatchObject({ title: "Debug off", lastRun: { status: "interrupted" } });
-    expect(recovered?.diagnosticJournal).toEqual(journal);
+    expect(beforeRecovery?.diagnosticJournal).toEqual(grown);
+    expect(recovered?.diagnosticJournal).toEqual(grown);
     const raw = JSON.parse(await fileSystem.readText(MAIN));
     await fileSystem.writeText(
       MAIN,

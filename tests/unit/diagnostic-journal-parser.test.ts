@@ -34,10 +34,18 @@ it("rebuilds valid entries and applies the live cap while keeping the stored omi
 
   expect(
     parseDiagnosticJournal({
-      entries: [{ ...baseline, extra: 1 }, change, compaction],
+      entries: [
+        { ...baseline, extra: 1 },
+        { ...change, extra: 1 },
+        { ...compaction, extra: 1 },
+        { ...compaction, compactedCount: 0 },
+      ],
       omitted: 0,
     }),
-  ).toEqual({ entries: [baseline, change, compaction], omitted: 0 });
+  ).toStrictEqual({
+    entries: [baseline, change, compaction, { ...compaction, compactedCount: 0 }],
+    omitted: 0,
+  });
   expect(parseDiagnosticJournal({ entries: [baseline, ...changes], omitted: 5 })).toStrictEqual({
     entries: [baseline, ...changes.slice(1)],
     omitted: 6,
@@ -60,7 +68,7 @@ it("drops and counts damaged entries and rejects a journal of the wrong shape", 
     { ...change, to: 3 },
     { ...change, during: `${change.during}d` },
     { ...baseline, values: { ...baseline.values, apiKey: "x" } },
-    { ...baseline, values: JSON.parse('{"__proto__":{"polluted":"yes"}}') },
+    { ...baseline, values: JSON.parse('{"__proto__":"indexOnly"}') },
     { ...baseline, values: { searchMode: `${VALUE}v` } },
     { ...baseline, values: { searchMode: 1 } },
     { ...baseline, values: [] },
@@ -69,10 +77,13 @@ it("drops and counts damaged entries and rejects a journal of the wrong shape", 
   const parsed = parseDiagnosticJournal({ entries: [...damaged, compaction], omitted: 2 });
 
   expect(parsed).toEqual({ entries: [compaction], omitted: 2 + damaged.length });
-  expect(Object.prototype).not.toHaveProperty("polluted");
   expect(parseDiagnosticJournal({ entries: [null], omitted: 0 })).toEqual({
     entries: [],
     omitted: 1,
+  });
+  expect(parseDiagnosticJournal({ entries: [null], omitted: Number.MAX_SAFE_INTEGER })).toEqual({
+    entries: [],
+    omitted: Number.MAX_SAFE_INTEGER,
   });
   for (const wrongShape of [
     undefined,

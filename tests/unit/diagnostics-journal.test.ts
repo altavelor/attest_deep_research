@@ -29,7 +29,7 @@ it("keeps the baseline and the newest entries at the cap, counts the dropped one
 
   const overflowing = appendJournalEntries(full, compactions(MAX_JOURNAL_ENTRIES, 2));
   const withoutBaseline = appendJournalEntries(
-    { entries: compactions(0, MAX_JOURNAL_ENTRIES), omitted: 3 },
+    { entries: compactions(0, MAX_JOURNAL_ENTRIES), omitted: Number.MAX_SAFE_INTEGER },
     compactions(MAX_JOURNAL_ENTRIES, 1),
   );
 
@@ -39,5 +39,8 @@ it("keeps the baseline and the newest entries at the cap, counts the dropped one
     entries: [baseline, ...compactions(3, MAX_JOURNAL_ENTRIES - 1)],
     omitted: 2,
   });
-  expect(withoutBaseline).toEqual({ entries: compactions(1, MAX_JOURNAL_ENTRIES), omitted: 4 });
+  expect(withoutBaseline).toEqual({
+    entries: compactions(1, MAX_JOURNAL_ENTRIES),
+    omitted: Number.MAX_SAFE_INTEGER,
+  });
 });
