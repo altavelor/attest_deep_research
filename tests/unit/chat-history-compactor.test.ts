@@ -68,13 +68,14 @@ describe("ChatHistoryCompactor", () => {
   });
 
   it("adds an automatic status message, persists it, then replaces old history with a summary", async () => {
-    const state = harness([
+    const original = [
       message("user", "Old goal"),
       message("assistant", "Old answer"),
       message("user", "Recent question"),
       message("assistant", "Recent answer"),
       message("user", "Current question"),
-    ]);
+    ];
+    const state = harness(original);
 
     await expect(state.compactor.compactHistory("session-1", { automatic: true })).resolves.toBe(
       true,
@@ -87,6 +88,9 @@ describe("ChatHistoryCompactor", () => {
     );
     expect(state.renderMessages).toHaveBeenCalledTimes(2);
     expect(state.messages.some((item) => item.kind === "compact-summary")).toBe(true);
+    const manual = harness(original);
+    await manual.compactor.compactHistory("session-2", { automatic: false });
+    expect(manual.onCompacted).toHaveBeenCalledExactlyOnceWith("session-2", 1, false);
     expect(state.setProgressStatus).toHaveBeenLastCalledWith("chat.compact.done");
   });
 

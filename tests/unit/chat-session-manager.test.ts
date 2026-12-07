@@ -1194,15 +1194,21 @@ describe("chat session manager diagnostic journal", () => {
     const dropped = createTestSessionManager({ createResearchService: gated.service }).manager;
     const session = newSession(manager);
     const ignored = newSession(dropped);
+    const resumed = newSession(manager);
+    manager.update(resumed.sessionId, {
+      messages: [{ role: "user", content: "Earlier?", createdAt: "2019-06-01T00:00:00.000Z" }],
+    });
 
     await manager.start(session.sessionId, request("Question?"));
     await dropped.start(ignored.sessionId, request("Question?"));
+    await manager.start(resumed.sessionId, { ...request("Earlier?"), appendQuestion: false });
 
     const saved = await repository.loadChat(session.chatId!);
     expect(saved?.diagnosticJournal?.entries).toEqual([
       { kind: "baseline", at: session.messages[0]!.createdAt, values: settingsValues(settings) },
     ]);
     expect(ignored.diagnosticJournal.entries).toEqual([]);
+    expect(resumed.diagnosticJournal.entries[0]?.at).toBe("2020-01-01T00:00:00.000Z");
   });
 
   it("journals one compaction of a known session while diagnostics are kept", () => {
