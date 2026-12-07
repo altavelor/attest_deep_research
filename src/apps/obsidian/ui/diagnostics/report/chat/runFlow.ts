@@ -14,8 +14,22 @@ import { sessionTracesOf } from "../sessionTraces";
 import { withholdSubAgentDiagnostics } from "../subAgentProjection";
 import { DiagnosticReportV3 } from "../types";
 
-/** Builds the redacted flow of one run from its saved diagnostics. */
+const finishedFlows = new WeakMap<ContextDiagnostics, DiagnosticReportV3>();
+
+/**
+ * Builds the redacted flow of one run from its saved diagnostics. A finished run (one with
+ * `run`) is built once per diagnostics object; a run in progress is rebuilt on every call.
+ */
 export function buildRunFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
+  if (!saved.run) return assembleFlow(saved);
+  const cached = finishedFlows.get(saved);
+  if (cached) return cached;
+  const flow = assembleFlow(saved);
+  finishedFlows.set(saved, flow);
+  return flow;
+}
+
+function assembleFlow(saved: ContextDiagnostics): DiagnosticReportV3 {
   const diagnostics = withholdSubAgentDiagnostics(saved);
   const model = buildModelSection(diagnostics);
   const preflight = buildPreflightSection(diagnostics);
