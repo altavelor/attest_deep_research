@@ -65,11 +65,14 @@ describe("Obsidian review compliance", () => {
     expect(composer).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
     expect(controller).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
     for (const source of reportFiles) {
-      expect(source).not.toMatch(/\.(?:inner|outer)HTML\s*=/);
+      expect(source).not.toMatch(/\.(?:inner|outer)HTML\s*\+?=/);
       expect(source).not.toContain("attachShadow");
       expect(source).not.toContain('createElement("style")');
       expect(source).not.toContain("createContextualFragment");
       expect(source).not.toContain("insertAdjacentHTML");
+      expect(source).not.toContain("eval(");
+      expect(source).not.toContain("new Function(");
+      expect(source).not.toContain("document.write(");
     }
   });
 });

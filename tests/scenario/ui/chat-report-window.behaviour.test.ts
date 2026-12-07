@@ -55,6 +55,12 @@ describe("chat diagnostic report window", () => {
   afterEach(resetDom);
 
   it("shows the totals of the chat as tiles without a settings-changes tile and hides zero-value tiles", () => {
+    const marker: ChatDisplayMessage = {
+      role: "assistant",
+      kind: "compact-summary",
+      content: "Summary",
+      createdAt: isoAt(4),
+    };
     const container = draw(
       chatReportOf(
         [
@@ -62,20 +68,37 @@ describe("chat diagnostic report window", () => {
           answeredAt(1, finishedRun({ durationMs: 1500 }, { usage: usage(10, 2) })),
           askedAt(2),
           answeredAt(3, finishedRun({ status: "failed", durationMs: 500 }, { usage: usage(5, 1) })),
+          answeredAt(3.5, undefined, { compacted: true }),
+          marker,
+          askedAt(5),
+          answeredAt(6, finishedRun({}, { usage: { ...usage(0, 0), limitedRequests: 1 } })),
         ],
         [changedAt(1, "thinkingLevel", "light", "deep")],
       ),
     );
 
     const tiles = texts(container, ".dr-chat-tiles .dr-metric");
-    expect(tiles.slice(0, 3)).toEqual([
-      "Turns22 with diagnostics",
-      "Duration2.0 s",
+    expect(tiles).toEqual([
+      "Turns33 with diagnostics",
+      "Duration3.0 s",
       "Tokens in / out15 / 3",
+      "Errors1",
+      "Warnings1",
+      "Compactions1",
     ]);
-    expect(tiles).toHaveLength(4);
-    expect(tiles[3]).toMatch(/^Errors\d+$/);
     expect(container.textContent).not.toContain("Settings changes");
+    expect(container.querySelector(".dr-row-compaction")?.textContent).toContain(
+      "History compacted · 1 message summarised · from the saved marker",
+    );
+    expect(texts(container, ".dr-turn-facts .dr-badge")).toEqual([
+      "instant",
+      "ok",
+      "instant",
+      "failed",
+      "1 error",
+      "instant",
+      "1 warning",
+    ]);
     const quiet = draw(chatReportOf([askedAt(0), answeredAt(1, finishedRun({ durationMs: 0 }))]));
     expect(texts(quiet, ".dr-chat-tiles .dr-metric")).toEqual(["Turns11 with diagnostics"]);
   });
@@ -86,18 +109,25 @@ describe("chat diagnostic report window", () => {
       changedAt(3, "thinkingLevel", "light", "deep"),
       { kind: "history.compacted", at: isoAt(5), compactedCount: 4, automatic: true },
     ];
-    const container = draw(
-      chatReportOf(
-        [
-          askedAt(1),
-          answeredAt(2, finishedRun()),
-          askedAt(4),
-          answeredAt(5.5, finishedRun({ status: "failed" })),
-        ],
-        journal,
-      ),
+    const report = chatReportOf(
+      [
+        askedAt(1),
+        answeredAt(2, finishedRun()),
+        askedAt(4),
+        answeredAt(5.5, finishedRun({ status: "failed" })),
+      ],
+      journal,
     );
+    report.repeated = [
+      { code: "a", title: "Slow output", severity: "warning", turns: [3] },
+      { code: "b", title: "Broken tool", severity: "error", turns: [1, 2, 4] },
+    ];
+    const container = draw(report);
 
+    expect(texts(container, ".dr-repeat")).toEqual([
+      "warningSlow outputTurn 3",
+      "errorBroken toolTurns 1–2, 4",
+    ]);
     const rows = Array.from(container.querySelectorAll(".dr-stream > *"));
     expect(rows.map((row) => row.className)).toEqual([
       "dr-row dr-row-settings",
@@ -134,7 +164,7 @@ describe("chat diagnostic report window", () => {
     expect(first.textContent).toContain("Settings of this run");
     expect(second.textContent).toContain("Settings of this run");
     expect(first.textContent).toContain("Ran with Run mode: deep-research");
-    expect(container.querySelectorAll("[id], a")).toHaveLength(0);
+    expect(container.querySelectorAll("[id], [aria-controls], a")).toHaveLength(0);
     expect(container.querySelectorAll("details.dr-card").length).toBeGreaterThan(2);
   });
 
@@ -161,37 +191,47 @@ describe("chat diagnostic report window", () => {
     expect(texts(bare, ".dr-turn-bare")[0]).toContain("No diagnostics saved");
   });
 
-  it("draws one fixed text when the report cannot be built or a flow cannot be drawn, and never the error", () => {
+  it("draws one fixed text when the report cannot be built or drawn or a flow cannot be drawn, and never the error", () => {
     const messages: ChatDisplayMessage[] = [askedAt(0), answeredAt(1, finishedRun())];
-    const app = new App() as never;
-    const controller = new DiagnosticReportModalController(app, createTranslator("en").t);
-    controller.openChat({
-      title: () => {
+    const failing = [
+      () => {
         throw new Error(`failure with ${SECRET}`);
       },
-      messages: () => messages,
-      journal: () => undefined,
-      running: () => false,
-    });
+      () => "Chat",
+    ];
+    const unreadable = changedAt(1, "searchMode", "a", "b");
+    Object.assign(unreadable, { field: Symbol(SECRET) });
+    for (const [index, title] of failing.entries()) {
+      const controller = new DiagnosticReportModalController(
+        new App() as never,
+        createTranslator("en").t,
+      );
+      controller.openChat({
+        title,
+        messages: () => messages,
+        journal: () => ({ entries: index === 0 ? [] : [unreadable], omitted: 0 }),
+        running: () => false,
+      });
 
-    expect(document.querySelector(".attest-chat__diagnostic-readable")?.textContent).toBe(
-      CHAT_REPORT_FAILURE,
-    );
-    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("button"));
-    expect(
-      buttons
-        .filter(
-          (button) =>
-            button.title === "Download readable HTML" || button.title === "Refresh report",
-        )
-        .map((button) => button.disabled),
-    ).toEqual([true, true]);
-    buttons.find((button) => button.textContent === "Raw")?.click();
-    expect(document.querySelector("pre")?.textContent).toBe(
-      JSON.stringify({ error: CHAT_REPORT_FAILURE }, null, 2),
-    );
-    expect(document.body.textContent).not.toContain(SECRET);
-    controller.close();
+      expect(document.querySelector(".attest-chat__diagnostic-readable")?.textContent).toBe(
+        CHAT_REPORT_FAILURE,
+      );
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("button"));
+      expect(
+        buttons
+          .filter(
+            (button) =>
+              button.title === "Download readable HTML" || button.title === "Refresh report",
+          )
+          .map((button) => button.disabled),
+      ).toEqual([true, true]);
+      buttons.find((button) => button.textContent === "Raw")?.click();
+      expect(document.querySelector("pre")?.textContent).toBe(
+        JSON.stringify({ error: CHAT_REPORT_FAILURE }, null, 2),
+      );
+      expect(document.body.textContent).not.toContain(SECRET);
+      controller.close();
+    }
 
     const report = chatReportOf([
       askedAt(0),
@@ -215,6 +255,10 @@ describe("chat diagnostic report window", () => {
     expect(fine.textContent).not.toContain("This part could not be drawn.");
     expect(fine.textContent).toContain("Ran with");
     expect(container.textContent).not.toContain(SECRET);
+    const html = renderChatHtmlDocument(report);
+    expect(html).toContain("This part could not be drawn.");
+    expect(html).toContain("Ran with");
+    expect(html).not.toContain(SECRET);
   });
 
   it("keeps hostile question, setting and flow text as text in the window and escaped in the document", () => {
@@ -231,8 +275,8 @@ describe("chat diagnostic report window", () => {
       messages: [askedAt(0, HOSTILE), answeredAt(1, flowDiagnostics)],
       journal: {
         entries: [
-          { kind: "baseline", at: isoAt(0), values: { chatModelProfileId: HOSTILE } },
-          changedAt(1, "searchMode", HOSTILE, HOSTILE),
+          { kind: "baseline", at: "<b>garbage", values: { chatModelProfileId: HOSTILE } },
+          { ...changedAt(1, "searchMode", HOSTILE, HOSTILE), at: "<i>junk" },
         ],
         omitted: 0,
       },
@@ -249,6 +293,9 @@ describe("chat diagnostic report window", () => {
     expect(container.querySelector(".dr-row-settings")?.textContent).toContain(HOSTILE);
     expect(container.querySelector(".dr-ran-with")?.textContent).toContain(HOSTILE);
     expect(container.querySelector(".dr-turn")?.textContent).toContain(HOSTILE);
+    expect(texts(container, ".dr-row-head .dr-mono")).toEqual(["<b>garbage", "<i>junk"]);
+    expect(container.textContent).toContain("Settings are recorded from <b>garbage");
+    expect(container.querySelector("b, i")).toBeNull();
     const html = renderChatHtmlDocument(report);
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
@@ -276,17 +323,32 @@ describe("chat diagnostic report window", () => {
         (candidate) => candidate.textContent === label || candidate.title === label,
       )!;
     const raw = document.querySelector("pre")!;
+    const readable = document.querySelector<HTMLElement>(".attest-chat__diagnostic-readable")!;
 
     expect(raw.textContent).toBe("");
     button("Raw").click();
     expect(JSON.parse(raw.textContent ?? "").title).toBe("Chat");
     button("Readable").click();
+    const empty = readable.empty.bind(readable);
+    readable.empty = () => {
+      empty();
+      readable.scrollTop = 0;
+    };
+    readable.scrollTop = 120;
     messages.push(askedAt(2, "Second question"), answeredAt(3, finishedRun()));
     expect(document.body.textContent).not.toContain("Second question");
     button("Refresh report").click();
 
     expect(document.body.textContent).toContain("Second question");
     expect(document.querySelector(".dr-chat-tiles")?.textContent).toContain("Turns2");
+    expect(readable.scrollTop).toBe(120);
+    button("Raw").click();
+    expect(raw.textContent).toContain("Second question");
+    messages.push(askedAt(4, "Third question"));
+    button("Refresh report").click();
+    expect(raw.textContent).toContain("Third question");
+    expect(raw.hidden).toBe(false);
+    button("Readable").click();
     controller.openChat(source);
     expect(document.querySelectorAll(".attest-chat__diagnostic-readable")).toHaveLength(1);
     controller.close();

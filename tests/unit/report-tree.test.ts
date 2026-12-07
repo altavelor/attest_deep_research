@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_NODE } from "../support/diagnosticReport";
 import { createContainer, installObsidianDomHelpers } from "../support/domHarness";
+import { stripAnchors } from "@apps/obsidian/ui/diagnostics/view/chat/turn";
 import { emitDom } from "@apps/obsidian/ui/diagnostics/view/emitDom";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import {
@@ -123,8 +124,9 @@ describe("report tree emitters", () => {
     expect(html).toContain('<div class="dr-fact-wide"><dt>Long</dt>');
   });
 
-  it("builds a lazy body when the reader first opens it and never again, and at once for HTML or an open disclosure", () => {
+  it("builds a lazy body when the reader first opens it and never again, at once for HTML or an open disclosure, and keeps it when anchors are stripped", () => {
     installObsidianDomHelpers();
+    const link = withAttrs(el("a", "l", "go"), { href: "#dr-input" });
     const build = vi.fn(() => [el("p", undefined, "body")]);
     const closed = lazyDetails(["head"], build);
     const container = createContainer();
@@ -133,6 +135,8 @@ describe("report tree emitters", () => {
     const details = container.querySelector("details") as HTMLDetailsElement;
     expect(build).not.toHaveBeenCalled();
     expect(details.textContent).toBe("head");
+    details.dispatchEvent(new Event("toggle"));
+    expect(build).not.toHaveBeenCalled();
     for (const open of [true, false, true]) {
       details.open = open;
       details.dispatchEvent(new Event("toggle"));
@@ -148,5 +152,14 @@ describe("report tree emitters", () => {
     emitDom(opened, [lazyDetails(["head"], build, { open: true })]);
     expect(build).toHaveBeenCalledTimes(3);
     expect(opened.querySelector("details[open] p")?.textContent).toBe("body");
+    const stripped = stripAnchors([
+      withAttrs(
+        lazyDetails(["head"], () => [link]),
+        { id: "dr-x", "aria-controls": "dr-y" },
+      ),
+    ]);
+    expect(emitHtml(stripped)).toBe(
+      '<details><summary class="dr-lazy-title">head</summary><span class="l">go</span></details>',
+    );
   });
 });
