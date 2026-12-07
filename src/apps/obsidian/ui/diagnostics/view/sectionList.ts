@@ -20,7 +20,6 @@ export interface ReportSection {
   id: string;
   label: string;
   node: ReportNode | null;
-  inNav?: boolean;
 }
 
 /** Builds every body section once so the navigation and the page agree on which sections are drawn. */
@@ -35,7 +34,6 @@ export function reportSections(report: RunFlow, t?: Translate): ReportSection[] 
       id: SECTION_IDS.attention,
       label: "Attention",
       node: attentionNode(attention),
-      inNav: attention.length > 0,
     },
     {
       id: SECTION_IDS.timeline,
