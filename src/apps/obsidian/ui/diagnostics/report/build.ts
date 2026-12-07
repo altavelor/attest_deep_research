@@ -10,7 +10,7 @@ import {
 } from "./sections";
 import { computeFindings } from "./findings";
 import { DiagnosticReportV3 } from "./types";
-import { runUsageOf, withValidRunData } from "./runData";
+import { runSettingsOf, runUsageOf, withValidRunData } from "./runData";
 import { sessionTracesOf } from "./sessionTraces";
 import { redactSensitiveData } from "@shared";
 
@@ -27,6 +27,7 @@ export function buildDiagnosticReportV3(saved: ContextDiagnostics): DiagnosticRe
   return redactSensitiveData({
     schemaVersion: 5,
     question: diagnostics.question ?? "",
+    settings: runSettingsOf(diagnostics.settings),
     findings,
     model,
     preflight,

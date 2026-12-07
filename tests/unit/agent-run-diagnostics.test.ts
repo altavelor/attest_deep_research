@@ -65,4 +65,16 @@ describe("AgentRunDiagnosticCollector", () => {
     expect(JSON.stringify(diagnostics.run)).not.toContain("private reasoning");
     expect(JSON.stringify(diagnostics.run)).not.toContain("draft");
   });
+
+  it("copies the run settings onto the diagnostics of a completed and of a failed run", () => {
+    const settings = { runMode: "thinking", thinkingLevel: "thorough" } as const;
+    const completed = emptyDiagnostics();
+    const failed = emptyDiagnostics();
+
+    new AgentRunDiagnosticCollector({ runId: "r1", answerId: "a1", settings }).complete(completed);
+    new AgentRunDiagnosticCollector({ runId: "r2", answerId: "a2", settings }).fail(failed, "boom");
+
+    expect(completed.settings).toEqual(settings);
+    expect(failed.settings).toEqual(settings);
+  });
 });

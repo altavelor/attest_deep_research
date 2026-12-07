@@ -142,6 +142,24 @@ describe("report run data", () => {
       const diagnostics = minimalDiagnostics({ usage: broken as never });
       expect(buildDiagnosticReportV3(diagnostics).usage).toBeNull();
     }
+    const stored = {
+      runMode: "deep-research",
+      researchDepth: "thorough",
+      model: "x",
+      searchMode: 3,
+    };
+    const settings = buildDiagnosticReportV3(
+      minimalDiagnostics({ settings: { ...stored, thinkingLevel: "y".repeat(300) } as never }),
+    ).settings;
+    expect(settings).toEqual({
+      runMode: "deep-research",
+      researchDepth: "thorough",
+      thinkingLevel: "y".repeat(120),
+    });
+    for (const broken of [undefined, { ...stored, runMode: "other" }, "thinking"]) {
+      const diagnostics = minimalDiagnostics({ settings: broken as never });
+      expect(buildDiagnosticReportV3(diagnostics).settings).toBeNull();
+    }
   });
 
   it("keeps stage, dependency and run fields of the right type, drops the others and reads every list as records only", () => {

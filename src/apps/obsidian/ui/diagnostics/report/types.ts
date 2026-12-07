@@ -11,10 +11,12 @@ import {
   ToolCallDiagnostic,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
+import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 
 export interface DiagnosticReportV3 {
   schemaVersion: 5;
   question: string;
+  settings: RunSettingsSnapshot | null;
   findings: FindingsSection;
   model: ModelSection;
   preflight: PreflightSection;

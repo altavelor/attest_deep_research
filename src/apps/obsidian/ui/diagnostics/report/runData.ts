@@ -7,6 +7,11 @@ import type {
 } from "@core/diagnostics";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import {
+  MAX_SETTING_VALUE_CHARS,
+  SETTINGS_FIELDS,
+  type RunSettingsSnapshot,
+} from "@core/diagnosticsSettingsTypes";
+import {
   MAX_DIAGNOSTIC_ENTRIES,
   MAX_DIAGNOSTIC_RUNS_PER_WORK,
   MAX_DIAGNOSTIC_WORKS,
@@ -50,6 +55,21 @@ export function runUsageOf(value: unknown): RunUsageDiagnostics | null {
     requests: requests as number,
     limitedRequests: limitedRequests as number,
   };
+}
+
+const RUN_MODES: readonly string[] = ["instant", "thinking", "deep-research"];
+
+/** Returns the settings a run recorded, keeping only known keys with text values cut to the stored cap, or null when the run mode is missing or unknown. */
+export function runSettingsOf(value: unknown): RunSettingsSnapshot | null {
+  if (!isRecord(value)) return null;
+  const { runMode } = value;
+  if (typeof runMode !== "string" || !RUN_MODES.includes(runMode)) return null;
+  const snapshot: Record<string, string> = { runMode };
+  for (const field of SETTINGS_FIELDS) {
+    const entry = value[field];
+    if (typeof entry === "string") snapshot[field] = entry.slice(0, MAX_SETTING_VALUE_CHARS);
+  }
+  return snapshot as RunSettingsSnapshot;
 }
 
 /** Returns the Deep Research block with every list read as records only, cut to the size the writer keeps, and every saved-in-this-version field dropped when its type is wrong. */

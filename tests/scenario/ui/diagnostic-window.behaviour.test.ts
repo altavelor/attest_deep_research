@@ -14,6 +14,7 @@ import {
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import {
   minimalDiagnostics,
+  RECORDED_SETTINGS,
   reportWithEverySection,
   researchReport,
   researchWork,
@@ -239,6 +240,7 @@ describe("diagnostic report window", () => {
       container,
       buildDiagnosticReportV3(
         minimalDiagnostics({
+          settings: RECORDED_SETTINGS,
           executionStrategy: "thinking",
           subAgentSessions: [sessionTrace("s-5", [traceStep()])],
         }),
