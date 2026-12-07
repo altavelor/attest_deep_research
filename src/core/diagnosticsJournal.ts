@@ -1,4 +1,8 @@
-import type { SettingsField, SettingsValues } from "./diagnosticsSettingsTypes";
+import {
+  SETTINGS_FIELDS,
+  type SettingsField,
+  type SettingsValues,
+} from "./diagnosticsSettingsTypes";
 
 export interface JournalBaselineEntry {
   kind: "baseline";
@@ -29,6 +33,12 @@ export interface ChatDiagnosticJournal {
   omitted: number;
 }
 
+export interface SettingsDelta {
+  field: SettingsField;
+  from: string | null;
+  to: string | null;
+}
+
 export const MAX_JOURNAL_ENTRIES = 500;
 
 /** Returns a journal with no entries and nothing omitted. */
@@ -53,4 +63,13 @@ export function appendJournalEntries(
     entries: [...head, ...all.slice(head.length + excess)],
     omitted: Math.min(Number.MAX_SAFE_INTEGER, journal.omitted + excess),
   };
+}
+
+/** Lists the settings whose resolved value differs, in `SETTINGS_FIELDS` order, with `null` for a missing side. */
+export function diffSettings(previous: SettingsValues, next: SettingsValues): SettingsDelta[] {
+  return SETTINGS_FIELDS.filter((field) => previous[field] !== next[field]).map((field) => ({
+    field,
+    from: previous[field] ?? null,
+    to: next[field] ?? null,
+  }));
 }
