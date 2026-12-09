@@ -3,6 +3,7 @@ import {
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
+  buildThinkingResearchPrompt,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
   PROACTIVE_CHART_RULE,
@@ -145,6 +146,45 @@ describe("prompt section ordering", () => {
       const ids = sectionsFor(profile).map((section) => section.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
+  });
+});
+
+describe("prompt section marks", () => {
+  it("marks each kept section in assembled order and cuts the system text back into the trimmed contents", () => {
+    const profile = PROFILES[0];
+    const options = {
+      question: WORST_CASE_QUESTION,
+      requiredTools: [],
+      attachedFiles: [{ path: "Notes/A.md", coverage: "full" as const }],
+      subAgentSessions: [
+        { sessionId: "s-1", title: "Task", state: "finished" as const, lastRunId: "r", attempt: 1 },
+      ],
+      toolContext: {
+        availableTools: [...profile.tools, SUB_AGENT_TOOL],
+        parallelToolCalls: true,
+      },
+    };
+    const kept = assemblePromptSections(buildThinkingPromptSections(options), {
+      availableTools: new Set(options.toolContext.availableTools),
+    }).sections;
+
+    const { messages, systemSections } = buildThinkingResearchPrompt(options);
+
+    const text = messages[0].content;
+    expect(systemSections.map((mark) => mark.id)).toEqual(kept.map((section) => section.id));
+    expect(systemSections[0]).toEqual({ id: "identity", start: 0 });
+    expect(systemSections.map((mark) => mark.id)).toContain("attachment-manifest");
+    expect(systemSections.map((mark) => mark.id).indexOf("sub-agent-sessions")).toBeLessThan(
+      systemSections.map((mark) => mark.id).indexOf("attachment-manifest"),
+    );
+    expect(systemSections.map((mark) => mark.id)).not.toContain("conversation-registry");
+    const pieces = systemSections.map((mark, index) =>
+      text.slice(mark.start, systemSections[index + 1]?.start ?? text.length),
+    );
+    expect(
+      pieces.map((piece, index) => (index < pieces.length - 1 ? piece.slice(0, -2) : piece)),
+    ).toEqual(kept.map((section) => section.content.trim()));
+    expect(buildThinkingResearchMessages(options)).toEqual(messages);
   });
 });
 

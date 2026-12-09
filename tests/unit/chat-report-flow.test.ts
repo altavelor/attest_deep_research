@@ -43,8 +43,15 @@ describe("buildRunFlow", () => {
             {
               round: 1,
               toolChoice: "auto",
-              messages: [{ role: "user", chars: 9, content: "ROUND-ONE" }],
+              messages: [
+                { role: "system", chars: 11, content: "SYS-A SYS-B" },
+                { role: "user", chars: 9, content: "ROUND-ONE" },
+              ],
             },
+          ],
+          promptSections: [
+            { id: "sys-a", start: 0 },
+            { id: "sys-b", start: 6 },
           ],
         },
       },
@@ -58,6 +65,10 @@ describe("buildRunFlow", () => {
     expect(drawn(plain).split("ROUND-ONE")).toHaveLength(2);
     expect(drawn(elided)).not.toContain("ROUND-ONE");
     expect(elided.prompt).toEqual(plain.prompt);
-    expect(saved.thinking?.promptDeltas?.[0].messages[0].content).toBe("ROUND-ONE");
+    expect(plain.prompt?.system?.sections).toEqual([
+      { id: "sys-a", start: 0 },
+      { id: "sys-b", start: 6 },
+    ]);
+    expect(saved.thinking?.promptDeltas?.[0].messages[1].content).toBe("ROUND-ONE");
   });
 });

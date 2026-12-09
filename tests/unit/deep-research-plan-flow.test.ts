@@ -85,12 +85,36 @@ describe("research plan generation", () => {
     const { prompt, requestsSoFar } = prompts[0]!;
     expect(requestsSoFar).toBe(0);
     expect(prompt.system?.text).toContain(currentDateLine(date));
+    expect(prompt.system?.sections?.map((mark) => mark.id)).toEqual(["instructions", "date"]);
+    const sentSystem = chatModel.requests[0]!.messages[0]!.content;
+    expect(prompt.system?.text).toBe(sentSystem);
+    expect(sentSystem.endsWith(`\n${currentDateLine(date)}`)).toBe(true);
+    expect(chatModel.requests[0]!.messages.at(-1)!.content).toBe(prompt.input[0]!.text);
+    expect(prompt.system?.sections?.[1]?.start).toBe(sentSystem.indexOf(currentDateLine(date)));
+    expect(prompt.input[0]?.sections).toEqual([
+      { id: "question", start: 0 },
+      { id: "assumptions", start: "Question?\n\n".length },
+    ]);
     expect(prompt.history).toEqual({ messages: 2, chars: "Earlier".length + "Reply".length });
     expect(prompt.input).toHaveLength(1);
     expect(prompt.input[0]).toMatchObject({
       role: "user",
       text: "Question?\n\nAssumptions:\n- Plain reading",
     });
+
+    const unbriefed: RunPromptSnapshot[] = [];
+    await new ResearchPlanService({
+      chatModel: new FakeChatModel([{ content: planReply(), isComplete: true }]),
+      model: "model",
+      chatOptions: {},
+      chatScope: "indexOnly",
+      preset: "balanced",
+      generationsUsed: 1,
+      createId: () => "plan-2",
+      now: () => date,
+      onPrompt: (snapshot) => unbriefed.push(snapshot),
+    }).generate("Question?", null);
+    expect(unbriefed[0]?.input[0]?.sections).toEqual([{ id: "question", start: 0 }]);
   });
 });
 

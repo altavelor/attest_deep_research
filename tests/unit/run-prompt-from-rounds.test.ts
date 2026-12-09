@@ -17,7 +17,7 @@ const service: Row = { role: "user", chars: 7 };
 
 describe("promptFromRounds", () => {
   it("reads the system text, a history mark and the question from round 1 and ignores later rounds", () => {
-    const prompt = promptFromRounds([
+    const rows = [
       round(2, [user("later")]),
       round(1, [
         system,
@@ -25,13 +25,26 @@ describe("promptFromRounds", () => {
         { role: "assistant", chars: 30, content: "earlier a" },
         user("question"),
       ]),
-    ]);
+    ];
+    const marks = [
+      { id: "identity", start: 0 },
+      { id: "citation-policy", start: 3 },
+    ];
 
-    expect(prompt).toEqual({
+    expect(promptFromRounds(rows)).toEqual({
       system: { text: "policy", chars: 9_000, truncatedChars: 8_994 },
       history: { messages: 2, chars: 40 },
       input: [{ role: "user", text: "question", chars: 8 }],
     });
+    expect(promptFromRounds(rows, marks)).toEqual({
+      system: { text: "policy", chars: 9_000, truncatedChars: 8_994, sections: marks },
+      history: { messages: 2, chars: 40 },
+      input: [{ role: "user", text: "question", chars: 8 }],
+    });
+    expect(
+      promptFromRounds(rows, [...marks, { id: "late", start: 6 }])?.system?.sections,
+    ).toBeUndefined();
+    expect(promptFromRounds(rows, "identity")?.system?.sections).toBeUndefined();
   });
 
   it("gives nothing without a usable round 1 and keeps the last question with content as the input", () => {
