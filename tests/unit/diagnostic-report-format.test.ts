@@ -6,7 +6,13 @@ import {
   isNoteworthyRound,
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
-import { MAX_PROMPT_INPUT_CHARS, MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
+import {
+  MAX_PROMPT_INPUT_CHARS,
+  MAX_PROMPT_SECTION_ID_CHARS,
+  MAX_PROMPT_SECTIONS,
+  MAX_PROMPT_SYSTEM_CHARS,
+} from "@core/diagnosticsPromptTypes";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import {
@@ -199,6 +205,98 @@ describe("report run data", () => {
       history: null,
       input: [],
     });
+    const marked = (sections: unknown) =>
+      prompt({
+        system: { text: "abcdef", chars: 6, sections },
+        input: [{ role: "user", text: "uvwxyz", chars: 6, sections }],
+      });
+    const withoutMarks = {
+      system: { text: "abcdef", chars: 6 },
+      history: null,
+      input: [{ role: "user", text: "uvwxyz", chars: 6 }],
+    };
+    const storedMarks = [
+      { id: "head", start: 0, extra: 1 },
+      { id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS), start: 3 },
+    ];
+    const read = marked(storedMarks);
+    expect(read?.system?.sections).toEqual([
+      { id: "head", start: 0 },
+      { id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS), start: 3 },
+    ]);
+    expect(read?.input[0].sections).toEqual(read?.system?.sections);
+    expect(read?.system?.sections?.[0]).not.toBe(storedMarks[0]);
+    const full = Array.from({ length: MAX_PROMPT_SECTIONS }, (_, index) => ({
+      id: `s${index}`,
+      start: index,
+    }));
+    expect(
+      prompt({ system: { text: "a".repeat(100), chars: 100, sections: full } })?.system,
+    ).toMatchObject({
+      sections: full,
+    });
+    const badLists: unknown[] = [
+      [{ id: "Head", start: 0 }],
+      [{ id: "-head", start: 0 }],
+      [{ id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS + 1), start: 0 }],
+      [{ id: 5, start: 0 }],
+      [{ id: "a", start: 1 }],
+      [{ id: "a", start: "0" }],
+      [{ id: "a", start: 0.5 }],
+      [{ id: "a", start: Number.MAX_SAFE_INTEGER + 1 }],
+      [null],
+      [
+        { id: "a", start: 0 },
+        { id: "a", start: 3 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 3 },
+        { id: "c", start: 3 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 6 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "B", start: 3 },
+      ],
+      [],
+      "a",
+      { 0: { id: "a", start: 0 }, length: 1 },
+    ];
+    for (const list of badLists) expect(marked(list)).toEqual(withoutMarks);
+    let entriesRead = 0;
+    const oversize = Array.from({ length: MAX_PROMPT_SECTIONS + 1 }, () => ({ id: "a", start: 0 }));
+    Object.defineProperty(oversize, 0, {
+      get() {
+        entriesRead += 1;
+        return { id: "a", start: 0 };
+      },
+    });
+    expect(marked(oversize)).toEqual(withoutMarks);
+    expect(entriesRead).toBe(0);
+    const cutSections = [
+      { id: "a", start: 0 },
+      { id: "b", start: MAX_PROMPT_SYSTEM_CHARS },
+    ];
+    const cutText = "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 5);
+    expect(
+      prompt({ system: { text: cutText, chars: cutText.length, sections: cutSections } })?.system,
+    ).not.toHaveProperty("sections");
+    const swallowed = joinPromptParts(
+      [
+        { id: "notes", text: "Notes password:" },
+        { id: "next", text: "Next heading" },
+      ],
+      "\n\n",
+    );
+    const flowed = prompt({
+      system: { text: swallowed.text, chars: swallowed.text.length, sections: swallowed.sections },
+    })?.system;
+    expect(flowed?.text).toBe("Notes password=[redacted] heading");
+    expect(flowed).not.toHaveProperty("sections");
     for (const chars of [-5, 1.5, "x"]) {
       expect(prompt({ history: { messages: 2, chars }, input: [] })).toBeNull();
     }
