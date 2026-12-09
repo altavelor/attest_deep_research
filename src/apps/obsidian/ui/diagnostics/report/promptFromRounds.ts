@@ -1,4 +1,8 @@
-import { PromptDeltaMessageDiagnostic, RoundPromptDeltaDiagnostic } from "@core/diagnostics";
+import {
+  ContextDiagnostics,
+  PromptDeltaMessageDiagnostic,
+  RoundPromptDeltaDiagnostic,
+} from "@core/diagnostics";
 import { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { runPromptOf } from "./runData";
 
@@ -31,4 +35,26 @@ function lastQuestionIndex(rows: readonly PromptDeltaMessageDiagnostic[]): numbe
 
 function promptTextOfRow(row: PromptDeltaMessageDiagnostic): { text: string; chars: number } {
   return { text: row.content ?? "", chars: row.chars };
+}
+
+/** Returns a copy of the diagnostics whose round-1 prompt delta keeps each message's role, size and tool fields but not its text. Without a round 1 it returns the given object, and the given object is never changed. */
+export function elideRoundOnePrompt(diagnostics: ContextDiagnostics): ContextDiagnostics {
+  const thinking = diagnostics.thinking;
+  if (!thinking?.promptDeltas?.some((delta) => delta.round === 1)) return diagnostics;
+  return {
+    ...diagnostics,
+    thinking: {
+      ...thinking,
+      promptDeltas: thinking.promptDeltas.map((delta) =>
+        delta.round === 1
+          ? {
+              ...delta,
+              messages: delta.messages.map(
+                ({ content: _content, truncatedChars: _truncatedChars, ...kept }) => kept,
+              ),
+            }
+          : delta,
+      ),
+    },
+  };
 }

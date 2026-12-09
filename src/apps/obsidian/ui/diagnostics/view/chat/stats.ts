@@ -48,7 +48,7 @@ export function statsTiles(stats: ChatStats): ElementNode {
   );
 }
 
-/** Draws the muted lines under the tiles: turns per mode and model, the turns without diagnostics and where settings recording starts. */
+/** Draws the muted lines under the tiles: turns per mode and model, the turns without diagnostics, the turns without a prompt and where settings recording starts. */
 export function contextLines(report: ChatDiagnosticReport): ElementNode[] {
   const { stats, coverage } = report;
   const lines: ElementNode[] = [];
@@ -59,6 +59,9 @@ export function contextLines(report: ChatDiagnosticReport): ElementNode[] {
   if (breakdown.length > 0) lines.push(el("p", "dr-meta", breakdown.join(" · ")));
   if (coverage.turnsWithoutDiagnostics.length > 0) {
     lines.push(el("p", "dr-meta", withoutDiagnosticsText(coverage.turnsWithoutDiagnostics)));
+  }
+  if (coverage.turnsWithoutPrompt.length > 0) {
+    lines.push(el("p", "dr-meta", withoutPromptText(coverage.turnsWithoutPrompt)));
   }
   lines.push(el("p", "dr-meta", recordingText(coverage)));
   return lines;
@@ -80,6 +83,10 @@ function countsText(label: string, counts: Record<string, number>): string {
 function withoutDiagnosticsText(turns: readonly number[]): string {
   const plural = turns.length > 1;
   return `${plural ? "Turns" : "Turn"} ${turnRanges(turns)} ${plural ? "have" : "has"} no diagnostics saved`;
+}
+
+function withoutPromptText(turns: readonly number[]): string {
+  return `Prompt not recorded for ${turns.length > 1 ? "turns" : "turn"} ${turnRanges(turns)}`;
 }
 
 /** Collapses an ascending list of turn numbers into ranges such as `1–3, 5`. */

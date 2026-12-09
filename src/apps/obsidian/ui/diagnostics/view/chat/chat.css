@@ -102,3 +102,39 @@
     white-space: normal;
   }
 }
+.dr-root .dr-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dr-root .dr-prompts > details {
+  border: 1px solid var(--dr-border);
+  border-radius: 8px;
+  background: var(--dr-surface);
+}
+.dr-root .dr-prompts > details[open] {
+  padding-bottom: 8px;
+}
+.dr-root .dr-prompts details > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+.dr-root .dr-prompt-text {
+  background: var(--dr-surface-2);
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+.dr-root .dr-prompt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}

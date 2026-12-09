@@ -1,4 +1,5 @@
 import { ChatDisplayMessage } from "@core/conversation";
+import type { ContextDiagnostics } from "@core/diagnostics";
 import { redactSensitiveText } from "@shared";
 import { AttentionItem, attentionItems } from "../attention";
 import { totalTokens } from "../totals";
@@ -13,7 +14,7 @@ export interface ChatTurn {
 
 interface OpenTurn {
   question: ChatDisplayMessage;
-  flows: RunFlow[];
+  saved: ContextDiagnostics[];
 }
 
 const MAX_QUESTION_CHARS = 200;
@@ -26,7 +27,8 @@ const FINAL_STATUSES: ReadonlySet<string> = new Set([
 
 /**
  * Splits the messages into turns, each opened by a user question and holding the flows of the
- * answers that follow it. The last turn of a chat with an active run counts as running.
+ * answers that follow it. The last turn of a chat with an active run counts as running, and only the
+ * last flow of a turn leaves out the round-1 prompt text that the turn draws as its prompt.
  */
 export function collectTurns(
   messages: readonly ChatDisplayMessage[],
@@ -34,9 +36,9 @@ export function collectTurns(
 ): ChatTurn[] {
   const open: OpenTurn[] = [];
   for (const message of messages) {
-    if (opensTurn(message)) open.push({ question: message, flows: [] });
+    if (opensTurn(message)) open.push({ question: message, saved: [] });
     else if (message.role === "assistant" && message.contextDiagnostics) {
-      open.at(-1)?.flows.push(buildRunFlow(message.contextDiagnostics));
+      open.at(-1)?.saved.push(message.contextDiagnostics);
     }
   }
   return open.map((turn, index) =>
@@ -48,7 +50,10 @@ function opensTurn(message: ChatDisplayMessage): boolean {
   return message.role === "user" && (message.kind === undefined || message.kind === "message");
 }
 
-function toChatTurn({ question, flows }: OpenTurn, number: number, live: boolean): ChatTurn {
+function toChatTurn({ question, saved }: OpenTurn, number: number, live: boolean): ChatTurn {
+  const flows = saved.map((diagnostics, index) =>
+    buildRunFlow(diagnostics, { elideRoundOne: index === saved.length - 1 }),
+  );
   const attention = flows.flatMap((flow) => attentionItems(flow));
   const tokens = flows.map(totalTokens);
   const last = flows.at(-1);
