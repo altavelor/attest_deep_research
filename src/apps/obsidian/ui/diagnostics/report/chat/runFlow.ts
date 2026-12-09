@@ -1,6 +1,7 @@
 import { ContextDiagnostics } from "@core/diagnostics";
 import { redactSensitiveData } from "@shared";
 import { computeFindings } from "../findings";
+import { promptFromRounds } from "../promptFromRounds";
 import { runPromptOf, runSettingsOf, runUsageOf, withValidRunData } from "../runData";
 import {
   buildAnswerSection,
@@ -42,7 +43,7 @@ function assembleFlow(saved: ContextDiagnostics): RunFlow {
   return redactSensitiveData({
     question: diagnostics.question ?? "",
     settings: runSettingsOf(diagnostics.settings),
-    prompt: runPromptOf(diagnostics.prompt),
+    prompt: runPromptOf(diagnostics.prompt) ?? promptFromRounds(diagnostics.thinking?.promptDeltas),
     findings,
     model,
     preflight,

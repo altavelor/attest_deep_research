@@ -205,6 +205,25 @@ describe("report run data", () => {
     for (const empty of [undefined, {}, { system: { text: 1 }, input: "x" }, "prompt", [1]]) {
       expect(prompt(empty)).toBeNull();
     }
+    const thinking = {
+      policyReason: "thinking-selected",
+      promptDeltas: [
+        { round: 1, toolChoice: "null", messages: [{ role: "user", chars: 1, content: "q" }] },
+      ],
+    } as never;
+    const fromRounds = {
+      system: null,
+      history: null,
+      input: [{ role: "user", text: "q", chars: 1 }],
+    };
+    const flowPrompt = (overrides: Partial<ContextDiagnostics>) =>
+      buildRunFlow(minimalDiagnostics({ thinking, ...overrides })).prompt;
+    expect(flowPrompt({})).toEqual(fromRounds);
+    expect(flowPrompt({ prompt: { system: { text: "s", chars: 1 } } as never })).toEqual({
+      system: { text: "s", chars: 1 },
+      history: null,
+      input: [],
+    });
   });
 
   it("keeps stage, dependency and run fields of the right type, drops the others and reads every list as records only", () => {
