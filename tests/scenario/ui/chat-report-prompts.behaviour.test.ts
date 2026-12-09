@@ -210,15 +210,15 @@ describe("chat report prompts window", () => {
     open(entry);
     const spans = Array.from(entry.querySelectorAll(":scope > details"));
     expect(spans.map((span) => span.querySelector("summary")?.textContent)).toEqual([
-      "Rules8 characters",
-      "Clock9 characters",
+      "Rules6 characters",
+      "Clock7 characters",
       "Notice11 characters",
     ]);
     expect(spans.some((span) => span.hasAttribute("open") || span.querySelector("pre"))).toBe(
       false,
     );
     open(spans[1]);
-    expect(spans[1].querySelector("pre")?.textContent).toBe("clock 1\n\n");
+    expect(spans[1].querySelector("pre")?.textContent).toBe("clock 1");
     expect(entry.querySelectorAll(":scope > pre")).toHaveLength(0);
 
     openAll(container, "Full text");
@@ -228,7 +228,7 @@ describe("chat report prompts window", () => {
     const second = turns[1].querySelector(".dr-prompts")!;
     expect(rows(turns[1])).toEqual([
       "Clockchanged7 characters",
-      "Evidencechanged15 characters",
+      "Evidencechanged13 characters",
       "Citation policynew4 characters",
     ]);
     expect(
