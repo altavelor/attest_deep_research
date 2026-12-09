@@ -4,15 +4,16 @@ export interface LineDelta {
   removed: number;
 }
 
-const MAX_CACHED_PAIRS = 1024;
+const MAX_CACHED_CHARS = 4_000_000;
 const cache = new Map<string, Map<string, LineDelta>>();
-let cachedPairs = 0;
+let cachedChars = 0;
 
 /**
  * Compares two texts as sets of non-blank lines and reports the lines of the new text that the
  * old one lacks, in order and once each, with the counts of the distinct lines kept and dropped.
  * Order is not compared, so a moved line is neither added nor removed; the result of a pair of
- * texts is remembered, so rebuilding a report of the same chat does not compare them again.
+ * texts is remembered within a bound of retained characters, so rebuilding a report of the same
+ * chat does not compare them again. Both line endings are read as a line break.
  */
 export function lineDelta(previous: string, next: string): LineDelta {
   const cached =
@@ -21,14 +22,15 @@ export function lineDelta(previous: string, next: string): LineDelta {
 }
 
 function remember(previous: string, next: string, delta: LineDelta): LineDelta {
-  if (cachedPairs >= MAX_CACHED_PAIRS) {
+  const size = previous.length + next.length;
+  if (cachedChars + size > MAX_CACHED_CHARS) {
     cache.clear();
-    cachedPairs = 0;
+    cachedChars = 0;
   }
   const row = cache.get(previous) ?? new Map<string, LineDelta>();
   row.set(next, delta);
   cache.set(previous, row);
-  cachedPairs += 1;
+  cachedChars += size;
   return delta;
 }
 
@@ -45,5 +47,5 @@ function compare(previous: string, next: string): LineDelta {
 
 /** Returns the lines of a text that are not blank, in order and with repeats. */
 export function contentLines(text: string): string[] {
-  return text.split("\n").filter((line) => line.trim() !== "");
+  return text.split(/\r?\n/).filter((line) => line.trim() !== "");
 }
