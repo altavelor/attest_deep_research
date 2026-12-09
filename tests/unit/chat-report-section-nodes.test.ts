@@ -35,7 +35,7 @@ describe("prompt section nodes", () => {
     expect(html).not.toContain(`n${MAX_PROMPT_LINES_SHOWN}`);
     expect(html).toContain('dr-badge-accent">changed</span>');
     expect(html).toMatch(
-      /<strong>Shrunk<\/strong><span class="dr-badge dr-badge-accent">changed<\/span><span class="dr-muted">30 characters<\/span><span class="dr-muted">lines removed<\/span><\/div><p class="dr-muted">Removed: /,
+      /<strong>Shrunk<\/strong><span class="dr-badge dr-badge-accent">changed<\/span><span class="dr-muted">30 characters<\/span><span class="dr-muted">no new lines<\/span><\/div><p class="dr-muted">Removed: /,
     );
     expect(html).toContain("Removed: &lt;img src=x onerror=alert(1)&gt;");
     expect(html).toContain('<p class="dr-muted">Unchanged: Same one, Same two</p>');

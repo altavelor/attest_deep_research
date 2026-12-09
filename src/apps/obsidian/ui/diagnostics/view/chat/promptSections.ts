@@ -32,7 +32,7 @@ export function sectionNodes(changes: readonly SectionChange[]): ReportNode[] {
           el("strong", undefined, sectionLabel(change.id)),
           badge(change.state, change.state === "new" ? "success" : "accent"),
           muted(`${formatCount(change.chars)} characters`),
-          onlyLost ? muted("lines removed") : null,
+          onlyLost ? muted("no new lines") : null,
         ),
         ...linesNodes(change.added),
       );

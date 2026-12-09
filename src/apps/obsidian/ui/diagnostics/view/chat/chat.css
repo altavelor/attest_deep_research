@@ -144,4 +144,5 @@
   gap: 8px;
   align-items: center;
   margin-top: 6px;
+  overflow-wrap: anywhere;
 }
