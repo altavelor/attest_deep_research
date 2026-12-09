@@ -28,6 +28,7 @@ import {
   pendingResearch,
   planReply,
 } from "../support/deepResearch";
+import type { ContextDiagnostics } from "@core/diagnostics";
 import type { ResearchState, ResearchTurnInput } from "@core/research/deepResearch";
 import { FakeChatModel } from "../support/researchFakes";
 
@@ -70,7 +71,7 @@ describe("deep research strategy", () => {
     expect(ended.terminalReason!.length).toBeLessThanOrEqual(500);
   });
 
-  it("keeps the initial plan request in the turn diagnostics, and none when the turn ends at clarification questions", async () => {
+  it("keeps the initial plan request in the turn diagnostics, also when the plan call fails, and none when the turn ends at clarification questions", async () => {
     const turn = async (clarification: object) => {
       const model = new FakeChatModel([
         [{ content: JSON.stringify(clarification), isComplete: true }],
@@ -96,6 +97,35 @@ describe("deep research strategy", () => {
     });
     expect(asked?.deepResearch?.phaseAfter).toBe("awaiting-clarification");
     expect(asked).not.toHaveProperty("prompt");
+
+    const events: string[] = [];
+    let failureContext: ContextDiagnostics | undefined;
+    let calls = 0;
+    const failing = deepResearchService({
+      listModels: async () => [],
+      async *streamChat() {
+        if (++calls > 1) throw new Error("provider down");
+        yield {
+          content: JSON.stringify({ status: "ready", assumptions: [] }),
+          isComplete: true,
+        };
+      },
+    }).answer({
+      question: "Tides?",
+      mode: "deep-research",
+      researchState: new MemoryResearchState(),
+      includeContextDiagnostics: true,
+    });
+    await expect(
+      (async () => {
+        for await (const event of failing) {
+          events.push(event.type);
+          if (event.type === "context") failureContext = event.diagnostics;
+        }
+      })(),
+    ).rejects.toThrow("The plan could not be generated");
+    expect(events.at(-1)).toBe("context");
+    expect(failureContext?.prompt?.input[0]?.text).toBe("Tides?");
   });
 
   it("rejects an over-long question readably before any state commit", async () => {
