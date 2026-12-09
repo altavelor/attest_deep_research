@@ -1,5 +1,6 @@
 import type { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
-import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
+import type { PromptSectionMark, RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { applyPrompts } from "@apps/obsidian/ui/diagnostics/report/chat/prompts";
 import { collectTurns } from "@apps/obsidian/ui/diagnostics/report/chat/turns";
 import { TurnItem } from "@apps/obsidian/ui/diagnostics/report/chat/types";
@@ -13,10 +14,26 @@ function snapshot(system: string | null, ...input: string[]): RunPromptSnapshot 
   };
 }
 
-function cutSystem(text: string, truncatedChars: number): RunPromptSnapshot {
+function sectioned(parts: [string, string][], truncatedChars = 0): RunPromptSnapshot {
+  const { text, sections } = joinPromptParts(
+    parts.map(([id, partText]) => ({ id, text: partText })),
+    "\n\n",
+  );
   return {
     ...snapshot(null),
-    system: { text, chars: text.length + truncatedChars, truncatedChars },
+    system: {
+      text,
+      chars: text.length + truncatedChars,
+      sections,
+      ...(truncatedChars > 0 ? { truncatedChars } : {}),
+    },
+  };
+}
+
+function marked(text: string, sections: PromptSectionMark[]): RunPromptSnapshot {
+  return {
+    ...snapshot("policy"),
+    input: [{ role: "user", text, chars: text.length, sections }],
   };
 }
 
@@ -44,35 +61,112 @@ function reportOf(...runs: (ContextDiagnostics | ContextDiagnostics[] | null)[])
 describe("chat report prompts", () => {
   it("lists each mode's system prompt once and compares a turn with the previous turn of its mode", () => {
     const { report, turns } = reportOf(
-      run("instant", cutSystem("policy\nclock 1", 6)),
-      run("instant", cutSystem("policy\nclock 1", 6)),
+      run(
+        "instant",
+        sectioned(
+          [
+            ["rules", "policy"],
+            ["clock", "clock 1"],
+          ],
+          6,
+        ),
+      ),
+      run(
+        "instant",
+        sectioned(
+          [
+            ["rules", "policy"],
+            ["clock", "clock 1"],
+          ],
+          6,
+        ),
+      ),
       run("thinking", snapshot("deep policy")),
-      run("instant", snapshot("policy\nclock 2")),
+      run(
+        "instant",
+        sectioned([
+          ["rules", "policy"],
+          ["clock", "clock 2"],
+        ]),
+      ),
       run("instant-fallback", snapshot("policy\nclock 2\nnotice")),
-      run("instant", cutSystem("policy\nclock 2\nnotice\nmore", 100)),
-      run("instant", snapshot("policy\nclock 2\nnotice")),
+      run(
+        "instant",
+        sectioned(
+          [
+            ["rules", "policy"],
+            ["clock", "clock 2"],
+            ["notice", "notice"],
+            ["more", "more"],
+          ],
+          100,
+        ),
+      ),
+      run(
+        "instant",
+        sectioned([
+          ["rules", "policy"],
+          ["clock", "clock 2"],
+          ["notice", "notice"],
+        ]),
+      ),
     );
 
     expect(report.systemPrompts).toEqual([
-      { mode: "instant", firstTurn: 1, text: "policy\nclock 1", chars: 20, truncatedChars: 6 },
+      {
+        mode: "instant",
+        firstTurn: 1,
+        text: "policy\n\nclock 1",
+        chars: 21,
+        truncatedChars: 6,
+        sections: [
+          { id: "rules", text: "policy\n\n", chars: 8 },
+          { id: "clock", text: "clock 1", chars: 7 },
+        ],
+      },
       { mode: "thinking", firstTurn: 3, text: "deep policy", chars: 11 },
     ]);
     expect(report.systemPrompts[1]).not.toHaveProperty("truncatedChars");
+    expect(report.systemPrompts[1]).not.toHaveProperty("sections");
     expect(turns.map((turn) => turn.prompt?.systemChange)).toEqual([
       null,
       null,
       null,
-      { added: ["clock 2"], same: 1, removed: 1, truncated: true },
+      {
+        added: ["clock 2"],
+        same: 1,
+        removed: 1,
+        truncated: true,
+        sections: [
+          { id: "rules", state: "same", chars: 8, added: [] },
+          { id: "clock", state: "changed", chars: 7, added: ["clock 2"] },
+        ],
+      },
       { added: ["notice"], same: 2, removed: 0, truncated: false },
       { added: ["more"], same: 3, removed: 0, truncated: true },
-      { added: [], same: 3, removed: 1, truncated: true },
+      {
+        added: [],
+        same: 3,
+        removed: 1,
+        truncated: true,
+        sections: [
+          { id: "rules", state: "same", chars: 8, added: [] },
+          { id: "clock", state: "same", chars: 9, added: [] },
+          { id: "notice", state: "same", chars: 6, added: [] },
+          { id: "more", state: "removed", chars: 4, added: [] },
+        ],
+      },
     ]);
   });
 
   it("decides by the last flow, skips Deep Research in the coverage and carries the input as a delta", () => {
+    const marks = [
+      { id: "instructions", start: 0 },
+      { id: "question", start: 6 },
+    ];
     const withHistory: RunPromptSnapshot = {
       ...snapshot("policy"),
-      input: [{ role: "user", text: "intro\nq1", chars: 20, truncatedChars: 12 }],
+      input: [{ role: "user", text: "intro\nq1", chars: 20, truncatedChars: 12, sections: marks }],
       history: { messages: 2, chars: 40 },
     };
     const historyOnly = { ...snapshot(null), history: { messages: 1, chars: 5 } };
@@ -83,7 +177,7 @@ describe("chat report prompts", () => {
     const messages = messagesOf(
       run("instant", withHistory),
       run("instant", historyOnly),
-      run("instant", snapshot("policy", "intro\nq2")),
+      run("instant", marked("intro\nq2", marks)),
       run("thinking", snapshot(null, "intro\nq1")),
       run("instant", assistantInput("intro\nq3")),
       null,
@@ -120,7 +214,16 @@ describe("chat report prompts", () => {
           chars: 20,
           truncatedChars: 12,
           first: true,
-          change: { added: ["intro", "q1"], same: 0, removed: 0, truncated: true },
+          change: {
+            added: ["intro", "q1"],
+            same: 0,
+            removed: 0,
+            truncated: true,
+            sections: [
+              { id: "instructions", state: "new", chars: 6, added: ["intro"] },
+              { id: "question", state: "new", chars: 2, added: ["q1"] },
+            ],
+          },
         },
       ],
     });
@@ -134,14 +237,20 @@ describe("chat report prompts", () => {
       first: false,
       change: { added: ["q2"], same: 1, removed: 1, truncated: true },
     });
+    expect(turns[2].prompt?.input[0].change.sections).toEqual([
+      { id: "instructions", state: "same", chars: 6, added: [] },
+      { id: "question", state: "changed", chars: 2, added: ["q2"] },
+    ]);
     expect(turns[2].prompt?.input[0]).not.toHaveProperty("truncatedChars");
     expect(turns[3].prompt?.input[0].first).toBe(true);
+    expect(turns[3].prompt?.input[0].change).not.toHaveProperty("sections");
     expect(turns[4].prompt?.input[0]).toMatchObject({ role: "assistant", first: true });
     expect(turns[9].prompt?.input[0]).toMatchObject({
       first: false,
       truncatedChars: 3,
       change: { added: ["q5"], same: 1, removed: 1, truncated: true },
     });
+    expect(turns[9].prompt?.input[0].change).not.toHaveProperty("sections");
     expect(turns[10].prompt?.systemChange).toBeNull();
   });
 
