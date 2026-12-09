@@ -176,6 +176,8 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(turns.filter((tag) => tag.includes("open"))).toEqual([]);
     expect(html.match(/Settings of this run/g)).toHaveLength(2);
     expect(html).toContain(".dr-root .dr-turn-bad");
+    expect(html).toContain('<details><summary class="dr-lazy-title">Prompt of this turn');
+    expect(html).toContain(".dr-root .dr-prompt-text");
     expect(html).toContain("<title>Diagnostic report · Chat “Chat”</title>");
     expect(html).not.toContain(' id="dr-');
   });

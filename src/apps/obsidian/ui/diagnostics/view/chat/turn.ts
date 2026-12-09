@@ -14,6 +14,7 @@ import {
 } from "../primitives";
 import { reportSections } from "../sectionList";
 import { ElementNode, ReportNode, compact, el, isTextNode, withAttrs, withLazy } from "../tree";
+import { turnPromptNodes } from "./prompt";
 import { runSettingsRows, settingChangeText } from "./settingLabels";
 
 const DROPPED_ATTRIBUTES: ReadonlySet<string> = new Set(["id", "aria-controls"]);
@@ -80,6 +81,7 @@ function turnBody(turn: TurnItem, t?: Translate): ReportNode[] {
       : notRecorded("settings of this run"),
   );
   for (const change of turn.during) nodes.push(duringLine(change));
+  nodes.push(...turnPromptNodes(turn));
   turn.flows.forEach((flow, index) => {
     if (turn.flows.length > 1) nodes.push(el("h4", "dr-sub", `Run ${index + 1}`));
     nodes.push(...flowNodes(flow, t));

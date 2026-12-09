@@ -5,6 +5,7 @@ import { emitDom } from "../emitDom";
 import { emitHtml, escapeHtml } from "../emitHtml";
 import { BadgeVariant, badge, card, muted } from "../primitives";
 import { ReportNode, compact, el } from "../tree";
+import { systemPromptNodes } from "./prompt";
 import { contextLines, emptyChatNode, statsTiles, turnRanges } from "./stats";
 import { streamNodes } from "./stream";
 
@@ -14,7 +15,7 @@ const SEVERITY_VARIANT: Record<RepeatedProblem["severity"], BadgeVariant> = {
   info: "neutral",
 };
 
-/** Builds the readable tree of a chat report: header with statistics, the repeated problems and the stream. */
+/** Builds the readable tree of a chat report: header with statistics, the repeated problems, the system prompts and the stream. */
 export function chatReportNodes(report: ChatDiagnosticReport, t?: Translate): ReportNode[] {
   return compact([
     el(
@@ -29,6 +30,7 @@ export function chatReportNodes(report: ChatDiagnosticReport, t?: Translate): Re
         ...contextLines(report),
       ),
       repeatedCard(report.repeated),
+      ...systemPromptNodes(report.systemPrompts),
       report.stream.length === 0
         ? emptyChatNode()
         : el("div", "dr-stream", ...streamNodes(report.stream, t)),
