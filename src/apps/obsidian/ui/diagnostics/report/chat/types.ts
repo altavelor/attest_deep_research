@@ -1,3 +1,4 @@
+import type { PromptHistoryMark, PromptRole } from "@core/diagnosticsPromptTypes";
 import type {
   RunSettingsSnapshot,
   SettingsField,
@@ -10,6 +11,7 @@ export interface ChatDiagnosticReport {
   title: string;
   stats: ChatStats;
   coverage: ChatCoverage;
+  systemPrompts: SystemPromptEntry[];
   repeated: RepeatedProblem[];
   stream: StreamItem[];
 }
@@ -31,6 +33,36 @@ export interface ChatCoverage {
   turnsWithoutDiagnostics: number[];
   recordedFrom: string | null;
   journalOmitted: number;
+  turnsWithoutPrompt: number[];
+}
+
+export interface SystemPromptEntry {
+  mode: string;
+  firstTurn: number;
+  text: string;
+  chars: number;
+  truncatedChars?: number;
+}
+
+export interface PromptChange {
+  added: string[];
+  same: number;
+  removed: number;
+  truncated: boolean;
+}
+
+export interface InputChange {
+  role: PromptRole;
+  chars: number;
+  truncatedChars?: number;
+  first: boolean;
+  change: PromptChange;
+}
+
+export interface TurnPrompt {
+  history: PromptHistoryMark | null;
+  systemChange: PromptChange | null;
+  input: InputChange[];
 }
 
 export interface RepeatedProblem {
@@ -87,5 +119,6 @@ export interface TurnItem {
   model: string | null;
   settings: RunSettingsSnapshot | null;
   during: SettingChange[];
+  prompt: TurnPrompt | null;
   flows: RunFlow[];
 }

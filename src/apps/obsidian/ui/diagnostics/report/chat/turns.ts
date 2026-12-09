@@ -69,6 +69,7 @@ function toChatTurn({ question, flows }: OpenTurn, number: number, live: boolean
       model: last?.model.name || null,
       settings: last?.settings ?? null,
       during: [],
+      prompt: null,
       flows,
     },
   };
