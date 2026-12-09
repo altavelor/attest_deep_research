@@ -60,6 +60,7 @@ describe("redactSensitiveText", () => {
       '{"password": "x", "token": "Bearer sk-abc123\\',
       '{"password": "[redacted]", "token": "Bearer [redacted]"',
     ],
+    ['{"api_key": "sk-abc\n\nrest', '{"api_key": "[redacted]"'],
     ['{"a_key": "ab', '{"a_key": "ab'],
   ])("removes the credential of %s", (text, redacted) => {
     expect(redactSensitiveText(text)).toBe(redacted);
