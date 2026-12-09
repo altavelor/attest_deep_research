@@ -199,6 +199,9 @@ describe("report run data", () => {
       history: null,
       input: [],
     });
+    for (const chars of [-5, 1.5, "x"]) {
+      expect(prompt({ history: { messages: 2, chars }, input: [] })).toBeNull();
+    }
     for (const empty of [undefined, {}, { system: { text: 1 }, input: "x" }, "prompt", [1]]) {
       expect(prompt(empty)).toBeNull();
     }
