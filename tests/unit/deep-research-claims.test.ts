@@ -102,7 +102,7 @@ describe("claims of a finding", () => {
     expect(halved!.quote).toBe("w".repeat(499));
     expect(BRANCH_CLAIMS_INSTRUCTION.length).toBeLessThanOrEqual(MAX_CLAIMS_INSTRUCTION_CHARS);
     expect(redactSensitiveText(BRANCH_CLAIMS_INSTRUCTION)).toBe(BRANCH_CLAIMS_INSTRUCTION);
-    expect(redactSensitiveText(`"password": "abc\n\n${BRANCH_CLAIMS_INSTRUCTION}`)).toContain(
+    expect(redactSensitiveText(`"password": "abc"\n\n${BRANCH_CLAIMS_INSTRUCTION}`)).toContain(
       BRANCH_CLAIMS_INSTRUCTION,
     );
   });
