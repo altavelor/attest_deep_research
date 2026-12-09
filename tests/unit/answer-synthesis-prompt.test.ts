@@ -1,0 +1,50 @@
+import { runToolLoop } from "@adapters/research-tools";
+import { AnswerSynthesisService } from "@application/use-cases/research/AnswerSynthesisService";
+import type { ContextDiagnostics } from "@core/diagnostics";
+import { collectAsync } from "../support/async";
+import { minimalDiagnostics } from "../support/diagnosticReport";
+import { fixedNow } from "../support/factories";
+import { FakeChatModel } from "../support/researchFakes";
+
+describe("AnswerSynthesisService prompt capture", () => {
+  const request = { question: "Why?", evidence: [], citations: [], evidenceLimit: 8 };
+  const synthesize = (contextDiagnostics?: ContextDiagnostics) => {
+    const chatModel = new FakeChatModel();
+    const service = new AnswerSynthesisService({
+      runToolLoop,
+      chatModel,
+      chatModelName: "qwen",
+      chatOptions: {},
+      now: fixedNow,
+    });
+    return collectAsync(
+      service.synthesize({
+        ...request,
+        chatHistory: [{ role: "user", content: "earlier" }],
+        fallback: { reason: "tool-loop-exhausted" },
+        ...(contextDiagnostics ? { contextDiagnostics } : {}),
+      }),
+    ).then((events) => ({ events, chatModel }));
+  };
+
+  it("stores the prompt in the diagnostics it is given, with the partial-results notice, and nothing without them", async () => {
+    const diagnostics = minimalDiagnostics();
+
+    const { events, chatModel } = await synthesize(diagnostics);
+
+    const sent = chatModel.requests[0]!.messages;
+    expect(diagnostics.prompt?.system?.text).toBe(sent[0]!.content);
+    expect(diagnostics.prompt?.system?.text).toContain("PARTIAL results");
+    expect(diagnostics.prompt?.history?.messages).toBe(1);
+    expect(diagnostics.prompt?.input[0]?.text).not.toContain("Previous chat:");
+    expect(sent[1]!.content).toContain("Previous chat:");
+    const complete = events.find((event) => event.type === "complete");
+    expect(complete).toMatchObject({
+      answer: { contextDiagnostics: { prompt: diagnostics.prompt } },
+    });
+    const { events: bare } = await synthesize();
+    expect(bare.find((event) => event.type === "complete")).not.toHaveProperty(
+      "answer.contextDiagnostics",
+    );
+  });
+});

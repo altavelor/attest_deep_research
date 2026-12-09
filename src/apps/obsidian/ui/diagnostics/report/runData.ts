@@ -5,6 +5,15 @@ import type {
   DeepResearchWorkDiagnostic,
   RunUsageDiagnostics,
 } from "@core/diagnostics";
+import { capPromptInput, capPromptText } from "@core/diagnosticsPrompt";
+import {
+  MAX_PROMPT_SYSTEM_CHARS,
+  PROMPT_ROLES,
+  type PromptHistoryMark,
+  type PromptRole,
+  type PromptText,
+  type RunPromptSnapshot,
+} from "@core/diagnosticsPromptTypes";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import {
   MAX_SETTING_VALUE_CHARS,
@@ -70,6 +79,45 @@ export function runSettingsOf(value: unknown): RunSettingsSnapshot | null {
     if (typeof entry === "string") snapshot[field] = entry.slice(0, MAX_SETTING_VALUE_CHARS);
   }
   return snapshot as RunSettingsSnapshot;
+}
+
+/** Returns the prompt a run recorded as new objects, cutting each text to the stored caps and recomputing every truncation count, or null when nothing usable is stored. */
+export function runPromptOf(value: unknown): RunPromptSnapshot | null {
+  if (!isRecord(value)) return null;
+  const system = promptTextOf(value.system, MAX_PROMPT_SYSTEM_CHARS);
+  const history = historyMarkOf(value.history);
+  const input = capPromptInput(
+    (Array.isArray(value.input) ? value.input : []).flatMap((entry) => {
+      const text = isRecord(entry) ? rawPromptTextOf(entry) : null;
+      const role = isRecord(entry) ? entry.role : null;
+      return text && isPromptRole(role) ? [{ role, ...text }] : [];
+    }),
+  );
+  if (!system && !history && input.length === 0) return null;
+  return { system, history, input };
+}
+
+function rawPromptTextOf(entry: Record<string, unknown>): { text: string; chars: number } | null {
+  if (typeof entry.text !== "string") return null;
+  return { text: entry.text, chars: isSafeCount(entry.chars) ? entry.chars : entry.text.length };
+}
+
+function promptTextOf(value: unknown, limit: number): PromptText | null {
+  const raw = isRecord(value) ? rawPromptTextOf(value) : null;
+  return raw ? capPromptText(raw.text, raw.chars, limit) : null;
+}
+
+function historyMarkOf(value: unknown): PromptHistoryMark | null {
+  if (!isRecord(value) || !isSafeCount(value.messages) || !isSafeCount(value.chars)) return null;
+  return { messages: value.messages, chars: value.chars };
+}
+
+function isSafeCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPromptRole(value: unknown): value is PromptRole {
+  return PROMPT_ROLES.some((role) => role === value);
 }
 
 /** Returns the Deep Research block with every list read as records only, cut to the size the writer keeps, and every saved-in-this-version field dropped when its type is wrong. */
