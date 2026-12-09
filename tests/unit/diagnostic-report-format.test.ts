@@ -6,6 +6,7 @@ import {
   isNoteworthyRound,
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
+import { MAX_PROMPT_INPUT_CHARS, MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import {
@@ -157,6 +158,49 @@ describe("report run data", () => {
     for (const broken of [undefined, { ...stored, runMode: "other" }, "thinking"]) {
       const diagnostics = minimalDiagnostics({ settings: broken as never });
       expect(buildRunFlow(diagnostics).settings).toBeNull();
+    }
+    const prompt = (value: unknown) =>
+      buildRunFlow(minimalDiagnostics({ prompt: value as never })).prompt;
+    const half = MAX_PROMPT_INPUT_CHARS / 2 + 1;
+    expect(
+      prompt({
+        extra: 1,
+        system: {
+          text: "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 5),
+          chars: 40_000.5,
+          truncatedChars: 99,
+        },
+        history: { messages: 2, chars: 30, extra: 1 },
+        input: [
+          { role: "user", text: "u".repeat(half), chars: half, truncatedChars: 99, extra: 1 },
+          { role: "assistant", text: "a".repeat(half), chars: half },
+          { role: "robot", text: "r", chars: 1 },
+          { role: "tool", text: 5, chars: 1 },
+          { role: "system", text: "tail", chars: 4 },
+        ],
+      }),
+    ).toEqual({
+      system: {
+        text: "s".repeat(MAX_PROMPT_SYSTEM_CHARS),
+        chars: MAX_PROMPT_SYSTEM_CHARS + 5,
+        truncatedChars: 5,
+      },
+      history: { messages: 2, chars: 30 },
+      input: [
+        { role: "user", text: "u".repeat(half), chars: half },
+        { role: "assistant", text: "a".repeat(half - 2), chars: half, truncatedChars: 2 },
+        { role: "system", text: "", chars: 4, truncatedChars: 4 },
+      ],
+    });
+    expect(
+      prompt({ system: { text: "x", chars: -1 }, history: { messages: -1, chars: 1 } }),
+    ).toEqual({
+      system: { text: "x", chars: 1 },
+      history: null,
+      input: [],
+    });
+    for (const empty of [undefined, {}, { system: { text: 1 }, input: "x" }, "prompt", [1]]) {
+      expect(prompt(empty)).toBeNull();
     }
   });
 

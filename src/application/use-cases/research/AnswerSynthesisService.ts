@@ -1,6 +1,7 @@
 import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
+import { snapshotInstantPrompt } from "./instantPromptSnapshot";
 import { buildAnswerDiagnostics } from "./strategies/answerDiagnostics";
 import { verifyCitations } from "./strategies/citationVerification";
 import {
@@ -153,6 +154,13 @@ export class AnswerSynthesisService {
       },
       { role: "user" as const, content: prompt },
     ];
+    if (input.contextDiagnostics) {
+      input.contextDiagnostics.prompt = snapshotInstantPrompt(
+        promptOptions,
+        messages[0]!.content,
+        prompt,
+      );
+    }
 
     if (toolLoopEnabled) {
       const events = createAsyncEventChannel<ToolLoopEvent>();

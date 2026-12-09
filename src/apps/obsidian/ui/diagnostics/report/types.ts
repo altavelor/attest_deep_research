@@ -11,11 +11,13 @@ import {
   ToolCallDiagnostic,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
+import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 
 export interface RunFlow {
   question: string;
   settings: RunSettingsSnapshot | null;
+  prompt: RunPromptSnapshot | null;
   findings: FindingsSection;
   model: ModelSection;
   preflight: PreflightSection;

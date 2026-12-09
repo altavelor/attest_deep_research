@@ -4,6 +4,7 @@ import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
 import type { WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
+import type { RunPromptSnapshot } from "./diagnosticsPromptTypes";
 import type { RunSettingsSnapshot } from "./diagnosticsSettingsTypes";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
@@ -124,6 +125,8 @@ export interface ContextDiagnostics {
   question?: string;
 
   settings?: RunSettingsSnapshot;
+
+  prompt?: RunPromptSnapshot;
 
   modelName?: string;
 
