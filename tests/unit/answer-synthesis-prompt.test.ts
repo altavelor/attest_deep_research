@@ -43,6 +43,7 @@ describe("AnswerSynthesisService prompt capture", () => {
       "fallback-notice",
     ]);
     const sentSystem = sent[0]!.content;
+    expect(sentSystem).toContain("\n\nIMPORTANT: The research process");
     expect(sentSystem.slice(sections[3]!.start)).toMatch(/^IMPORTANT: The research process/);
     expect(sentSystem.slice(sections[1]!.start)).toMatch(/^## Citation policy/);
     expect(diagnostics.prompt?.history?.messages).toBe(1);

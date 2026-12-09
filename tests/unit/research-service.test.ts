@@ -195,6 +195,15 @@ describe("buildResearchPrompt", () => {
 });
 
 describe("research prompt builders, exact text", () => {
+  const originalTimeZone = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "UTC";
+  });
+  afterEach(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
   it("builds the system prompt from its blocks, one blank line apart, ending in the index description", () => {
     const system = buildResearchSystemPrompt({
       now: new Date("2026-05-16T12:00:00.000Z"),
