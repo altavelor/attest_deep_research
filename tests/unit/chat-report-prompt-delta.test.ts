@@ -39,6 +39,8 @@ describe("lineDelta", () => {
       expect(comparisons(firstPrevious, firstNext)).toBe(0);
       expect(comparisons("x", "y")).toBe(1);
       expect(comparisons(firstPrevious, firstNext)).toBe(1);
+      expect(comparisons("x", "y")).toBe(0);
+      expect(comparisons(firstPrevious, firstNext)).toBe(0);
     } finally {
       split.mockRestore();
     }
