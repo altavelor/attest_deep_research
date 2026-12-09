@@ -226,6 +226,42 @@ describe("report run data", () => {
     ]);
     expect(read?.input[0].sections).toEqual(read?.system?.sections);
     expect(read?.system?.sections?.[0]).not.toBe(storedMarks[0]);
+    const budgeted = prompt({
+      input: [
+        {
+          role: "user",
+          text: "u".repeat(MAX_PROMPT_INPUT_CHARS - 2),
+          chars: MAX_PROMPT_INPUT_CHARS - 2,
+          sections: [
+            { id: "a", start: 0 },
+            { id: "b", start: 3 },
+          ],
+        },
+        {
+          role: "tool",
+          text: "wxyz",
+          chars: 4,
+          sections: [
+            { id: "c", start: 0 },
+            { id: "d", start: 3 },
+          ],
+        },
+        { role: "tool", text: "q", chars: 1, sections: [{ id: "e", start: 0 }] },
+      ],
+    })?.input;
+    expect(budgeted?.map((message) => message.sections)).toEqual([
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 3 },
+      ],
+      undefined,
+      undefined,
+    ]);
+    expect(budgeted?.map((message) => message.text.length)).toEqual([
+      MAX_PROMPT_INPUT_CHARS - 2,
+      2,
+      0,
+    ]);
     const full = Array.from({ length: MAX_PROMPT_SECTIONS }, (_, index) => ({
       id: `s${index}`,
       start: index,

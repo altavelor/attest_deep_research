@@ -8,7 +8,15 @@ import {
 describe("snapshotRunPrompt", () => {
   it("keeps a system text at the cap whole, cuts one above it and reports the cut only then", () => {
     const atCap = snapshotRunPrompt({ system: "s".repeat(MAX_PROMPT_SYSTEM_CHARS), input: [] });
-    const above = snapshotRunPrompt({ system: "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 1), input: [] });
+    const above = snapshotRunPrompt({
+      system: "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 1),
+      systemSections: [
+        { id: "first", start: 0 },
+        { id: "last-kept", start: MAX_PROMPT_SYSTEM_CHARS - 1 },
+        { id: "at-cut", start: MAX_PROMPT_SYSTEM_CHARS },
+      ],
+      input: [],
+    });
 
     expect(atCap.system).toEqual({
       text: "s".repeat(MAX_PROMPT_SYSTEM_CHARS),
@@ -16,26 +24,11 @@ describe("snapshotRunPrompt", () => {
     });
     expect(above.system?.text).toHaveLength(MAX_PROMPT_SYSTEM_CHARS);
     expect(above.system).toMatchObject({ chars: MAX_PROMPT_SYSTEM_CHARS + 1, truncatedChars: 1 });
-    expect(snapshotRunPrompt({ input: [] })).toEqual({ system: null, history: null, input: [] });
-  });
-
-  it("keeps the section marks that start before the system cut and drops one that starts at it", () => {
-    const text = "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 5);
-    const snapshot = snapshotRunPrompt({
-      system: text,
-      systemSections: [
-        { id: "first", start: 0 },
-        { id: "last-kept", start: MAX_PROMPT_SYSTEM_CHARS - 1 },
-        { id: "at-cut", start: MAX_PROMPT_SYSTEM_CHARS },
-        { id: "beyond", start: MAX_PROMPT_SYSTEM_CHARS + 2 },
-      ],
-      input: [],
-    });
-
-    expect(snapshot.system?.sections).toEqual([
+    expect(above.system?.sections).toEqual([
       { id: "first", start: 0 },
       { id: "last-kept", start: MAX_PROMPT_SYSTEM_CHARS - 1 },
     ]);
+    expect(snapshotRunPrompt({ input: [] })).toEqual({ system: null, history: null, input: [] });
   });
 
   it("joins the non-empty parts with the separator at the end of the preceding section", () => {
