@@ -1,4 +1,6 @@
 import { buildChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/build";
+import { redactPromptSections } from "@apps/obsidian/ui/diagnostics/report/promptSections";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
 import { answeredAt, askedAt, changedAt, finishedRun } from "../support/chatReport";
 
 describe("chat report redaction", () => {
@@ -60,5 +62,49 @@ describe("chat report redaction", () => {
     });
     expect(report.coverage.recordedFrom).toBe("token=[redacted]");
     expect(report.coverage.journalOmitted).toBe(3);
+
+    const joined = joinPromptParts(
+      [
+        { id: "rules", text: "Rules" },
+        { id: "body", text: "token=middle-secret" },
+        { id: "tail", text: "Tail" },
+      ],
+      "\n\n",
+    );
+    const marked = { text: joined.text, chars: joined.text.length, sections: joined.sections };
+    const redacted = redactPromptSections({
+      system: marked,
+      history: null,
+      input: [{ role: "user", ...marked }],
+    });
+    const plain = { role: "user" as const, text: "token=plain-secret", chars: 18 };
+    for (const text of [redacted.system, redacted.input[0]]) {
+      expect(text?.text).toBe("Rules\n\ntoken=[redacted]\n\nTail");
+      expect(text?.chars).toBe(joined.text.length);
+      expect(
+        text?.sections?.map((mark) => [mark.id, text.text.slice(mark.start).split("\n")[0]]),
+      ).toEqual([
+        ["rules", "Rules"],
+        ["body", "token=[redacted]"],
+        ["tail", "Tail"],
+      ]);
+    }
+    expect(redactPromptSections({ system: null, history: null, input: [plain] }).input[0]).toBe(
+      plain,
+    );
+
+    const swallowed = joinPromptParts(
+      [
+        { id: "notes", text: "Notes password:" },
+        { id: "next", text: "Next heading" },
+      ],
+      "\n\n",
+    );
+    const dropped = redactPromptSections({
+      system: { text: swallowed.text, chars: 29, sections: swallowed.sections },
+      history: null,
+      input: [],
+    });
+    expect(dropped.system).toEqual({ text: swallowed.text, chars: 29 });
   });
 });

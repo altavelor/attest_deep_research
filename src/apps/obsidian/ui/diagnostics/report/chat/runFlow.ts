@@ -2,6 +2,7 @@ import { ContextDiagnostics } from "@core/diagnostics";
 import { redactSensitiveData } from "@shared";
 import { computeFindings } from "../findings";
 import { elideRoundOnePrompt, promptFromRounds } from "../promptFromRounds";
+import { redactPromptSections } from "../promptSections";
 import { runPromptOf, runSettingsOf, runUsageOf, withValidRunData } from "../runData";
 import {
   buildAnswerSection,
@@ -41,8 +42,9 @@ export function buildRunFlow(saved: ContextDiagnostics, options: RunFlowOptions 
 function assembleFlow(saved: ContextDiagnostics, elide: boolean): RunFlow {
   const withheld = withholdSubAgentDiagnostics(saved);
   const stored = runPromptOf(withheld.prompt);
-  const prompt = stored ?? promptFromRounds(withheld.thinking?.promptDeltas);
-  const diagnostics = elide && prompt && !stored ? elideRoundOnePrompt(withheld) : withheld;
+  const derived = stored ?? promptFromRounds(withheld.thinking?.promptDeltas);
+  const prompt = derived && redactPromptSections(derived);
+  const diagnostics = elide && derived && !stored ? elideRoundOnePrompt(withheld) : withheld;
   const model = buildModelSection(diagnostics);
   const preflight = buildPreflightSection(diagnostics);
   const request = buildRequestSection(diagnostics);
