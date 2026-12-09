@@ -44,8 +44,8 @@ export function turnPromptNodes(turn: TurnItem): ReportNode[] {
     ];
   }
   const newLines =
-    (prompt.systemChange?.added.length ?? 0) +
-    prompt.input.reduce((sum, input) => sum + input.change.added.length, 0);
+    (prompt.systemChange ? addedCount(prompt.systemChange) : 0) +
+    prompt.input.reduce((sum, input) => sum + addedCount(input.change), 0);
   return [
     el(
       "div",
@@ -58,7 +58,7 @@ export function turnPromptNodes(turn: TurnItem): ReportNode[] {
             el(
               "p",
               undefined,
-              `System prompt changed: +${countOf(change.added.length, "line")}, −${countOf(change.removed, "line")}`,
+              `System prompt changed: +${countOf(addedCount(change), "line")}, −${countOf(change.removed, "line")}`,
             ),
             ...changeNodes(change),
           );
@@ -97,7 +97,7 @@ function inputNodes(turn: TurnItem, input: InputChange, index: number): ReportNo
       muted(
         input.first
           ? "first prompt of this mode"
-          : `+${countOf(change.added.length, "new line")} · ${formatCount(change.same)} same as the previous turn`,
+          : `+${countOf(addedCount(change), "new line")} · ${formatCount(change.same)} same as the previous turn`,
       ),
     ),
     ...changeNodes(change),
@@ -110,6 +110,13 @@ function inputNodes(turn: TurnItem, input: InputChange, index: number): ReportNo
     );
   }
   return nodes;
+}
+
+/** Counts the lines a change adds as its section rows list them, or as the whole text does when it has no sections. */
+function addedCount(change: PromptChange): number {
+  return change.sections
+    ? change.sections.reduce((sum, section) => sum + section.added.length, 0)
+    : change.added.length;
 }
 
 function changeNodes(change: PromptChange): ReportNode[] {

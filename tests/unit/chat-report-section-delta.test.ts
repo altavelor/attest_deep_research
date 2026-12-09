@@ -18,9 +18,9 @@ describe("section delta", () => {
     ]);
 
     expect(spans).toEqual([
-      { id: "head", text: "head\n\n", chars: 6 },
-      { id: "rules", text: "rules\nkeep\n\n", chars: 12 },
-      { id: "gone", text: "gone\n\n", chars: 6 },
+      { id: "head", text: "head", chars: 4 },
+      { id: "rules", text: "rules\nkeep", chars: 10 },
+      { id: "gone", text: "gone", chars: 4 },
       { id: "tail", text: "tail", chars: 4 },
     ]);
     expect(sectionSpans(text, undefined)).toBeUndefined();
@@ -38,7 +38,7 @@ describe("section delta", () => {
       { id: "rules", state: "changed", chars: 17, added: ["more"] },
       { id: "tail", state: "same", chars: 6, added: [] },
       { id: "fresh", state: "new", chars: 13, added: ["fresh", "lines"] },
-      { id: "gone", state: "removed", chars: 6, added: [] },
+      { id: "gone", state: "removed", chars: 4, added: [] },
     ]);
     expect(sectionChanges(null, next).map((change) => change.state)).toEqual([
       "new",

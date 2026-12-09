@@ -180,10 +180,10 @@ describe("chat report prompts window", () => {
         withInput(
           sectionedPrompt([
             ["rules", "policy"],
-            ["clock", "clock 2"],
+            ["clock", "clock 2\nnotice text"],
           ]),
           [
-            ["task", "do it"],
+            ["task", "do it\nev one"],
             ["evidence", "ev one\nev two"],
             ["citation-policy", "cite"],
           ],
@@ -210,15 +210,15 @@ describe("chat report prompts window", () => {
     open(entry);
     const spans = Array.from(entry.querySelectorAll(":scope > details"));
     expect(spans.map((span) => span.querySelector("summary")?.textContent)).toEqual([
-      "Rules8 characters",
-      "Clock9 characters",
+      "Rules6 characters",
+      "Clock7 characters",
       "Notice11 characters",
     ]);
     expect(spans.some((span) => span.hasAttribute("open") || span.querySelector("pre"))).toBe(
       false,
     );
     open(spans[1]);
-    expect(spans[1].querySelector("pre")?.textContent).toBe("clock 1\n\n");
+    expect(spans[1].querySelector("pre")?.textContent).toBe("clock 1");
     expect(entry.querySelectorAll(":scope > pre")).toHaveLength(0);
 
     openAll(container, "Full text");
@@ -227,18 +227,22 @@ describe("chat report prompts window", () => {
       Array.from(turn.querySelectorAll(".dr-prompt-section"), (row) => row.textContent ?? "");
     const second = turns[1].querySelector(".dr-prompts")!;
     expect(rows(turns[1])).toEqual([
-      "Clockchanged7 characters",
-      "Evidencechanged15 characters",
+      "Clockchanged19 characters",
+      "Taskchanged12 characters",
+      "Evidencechanged13 characters",
       "Citation policynew4 characters",
     ]);
     expect(
       Array.from(second.querySelectorAll(":scope > details > pre"), (pre) => pre.textContent),
-    ).toEqual(["clock 2", "ev two", "cite"]);
+    ).toEqual(["clock 2\nnotice text", "ev one", "ev two", "cite"]);
+    expect(second.querySelector("summary")?.textContent).toBe("Prompt of this turn+5 lines");
+    expect(second.textContent).toContain("System prompt changed: +2 lines, −1 line");
+    expect(second.querySelector(".dr-prompt-meta")?.textContent).toContain("+3 new lines");
     const notes = Array.from(
       second.querySelectorAll(":scope > details > p.dr-muted"),
       (p) => p.textContent,
     );
-    expect(notes).toEqual(["Removed: Notice", "Unchanged: Rules", "Unchanged: Task"]);
+    expect(notes).toEqual(["Removed: Notice", "Unchanged: Rules"]);
     expect(second.textContent).not.toContain("policy\n");
 
     const third = turns[2].querySelector(".dr-prompts")!;

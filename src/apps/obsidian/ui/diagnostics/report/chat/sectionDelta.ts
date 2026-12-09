@@ -3,8 +3,8 @@ import { contentLines, lineDelta } from "./promptDelta";
 import type { PromptSectionSpan, SectionChange } from "./types";
 
 /**
- * Cuts a prompt text into one span per section mark, the last span running to the end of the text.
- * A mark outside the text or not after the previous one is skipped, and a text without usable
+ * Cuts a prompt text into one span per section mark, the last span running to the end of the text,
+ * and drops the whitespace that ends each span. A mark outside the text or not after the previous one is skipped, and a text without usable
  * marks has no spans.
  */
 export function sectionSpans(
@@ -20,7 +20,7 @@ export function sectionSpans(
   }
   if (starts.length === 0) return undefined;
   return starts.map((mark, index) => {
-    const sectionText = text.slice(mark.start, starts[index + 1]?.start);
+    const sectionText = text.slice(mark.start, starts[index + 1]?.start).trimEnd();
     return { id: mark.id, text: sectionText, chars: sectionText.length };
   });
 }

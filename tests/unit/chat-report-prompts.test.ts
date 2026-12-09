@@ -109,7 +109,7 @@ describe("chat report prompts", () => {
         chars: 21,
         truncatedChars: 6,
         sections: [
-          { id: "rules", text: "policy\n\n", chars: 8 },
+          { id: "rules", text: "policy", chars: 6 },
           { id: "clock", text: "clock 1", chars: 7 },
         ],
       },
@@ -127,7 +127,7 @@ describe("chat report prompts", () => {
         removed: 1,
         truncated: true,
         sections: [
-          { id: "rules", state: "same", chars: 8, added: [] },
+          { id: "rules", state: "same", chars: 6, added: [] },
           { id: "clock", state: "changed", chars: 7, added: ["clock 2"] },
         ],
       },
@@ -139,8 +139,8 @@ describe("chat report prompts", () => {
         removed: 1,
         truncated: true,
         sections: [
-          { id: "rules", state: "same", chars: 8, added: [] },
-          { id: "clock", state: "same", chars: 9, added: [] },
+          { id: "rules", state: "same", chars: 6, added: [] },
+          { id: "clock", state: "same", chars: 7, added: [] },
           { id: "notice", state: "same", chars: 6, added: [] },
           { id: "more", state: "removed", chars: 4, added: [] },
         ],
@@ -215,7 +215,7 @@ describe("chat report prompts", () => {
             removed: 0,
             truncated: true,
             sections: [
-              { id: "instructions", state: "new", chars: 6, added: ["intro"] },
+              { id: "instructions", state: "new", chars: 5, added: ["intro"] },
               { id: "question", state: "new", chars: 2, added: ["q1"] },
             ],
           },
@@ -233,7 +233,7 @@ describe("chat report prompts", () => {
       change: { added: ["q2"], same: 1, removed: 1, truncated: true },
     });
     expect(turns[2].prompt?.input[0].change.sections).toEqual([
-      { id: "instructions", state: "same", chars: 6, added: [] },
+      { id: "instructions", state: "same", chars: 5, added: [] },
       { id: "question", state: "changed", chars: 2, added: ["q2"] },
     ]);
     expect(turns[2].prompt?.input[0]).not.toHaveProperty("truncatedChars");
