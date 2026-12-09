@@ -332,18 +332,8 @@ describe("ThinkingResearchStrategy failure paths", () => {
       items: [{ type: "text" as const, text: "Done." }],
       stopReason: "complete" as const,
     }));
-    const complete = async (extra: object) => {
-      const { events } = await drain(strategy(answers).execute({ ...context(), ...extra }));
-      const done = events.find((event) => event.type === "complete");
-      if (done?.type !== "complete") throw new Error("no completion");
-      return done.answer.contextDiagnostics?.thinking?.promptSections;
-    };
-
-    const plain = await complete({});
-    expect(plain?.[0]).toEqual({ id: "identity", start: 0 });
-
-    const long = await complete({
-      indexDescription: { text: "d".repeat(40_000), diagnostics: {} },
+    const withRegistry = (descriptionChars: number) => ({
+      indexDescription: { text: "d".repeat(descriptionChars), diagnostics: {} },
       request: {
         ...context().request,
         conversationRegistry: {
@@ -355,10 +345,32 @@ describe("ThinkingResearchStrategy failure paths", () => {
         },
       },
     });
-    const ids = long?.map((mark) => mark.id);
-    expect(ids).toContain("index-description");
-    expect(ids).not.toContain("conversation-registry");
-    expect(long?.at(-1)?.start).toBeLessThan(MAX_PROMPT_SYSTEM_CHARS);
+    const complete = async (extra: object) => {
+      const { events } = await drain(strategy(answers).execute({ ...context(), ...extra }));
+      const done = events.find((event) => event.type === "complete");
+      if (done?.type !== "complete") throw new Error("no completion");
+      return done.answer.contextDiagnostics?.thinking?.promptSections;
+    };
+    const registryStart = async (descriptionChars: number) => {
+      answers.requests.length = 0;
+      await complete(withRegistry(descriptionChars));
+      return answers.requests[0].messages[0].content!.indexOf("Conversation source registry.");
+    };
+
+    const plain = await complete({});
+    expect(plain?.[0]).toEqual({ id: "identity", start: 0 });
+
+    const probe = 40_000;
+    const atCap = probe + MAX_PROMPT_SYSTEM_CHARS - (await registryStart(probe));
+    expect(await registryStart(atCap)).toBe(MAX_PROMPT_SYSTEM_CHARS);
+    const beforeCap = await complete(withRegistry(atCap - 1));
+    const atCapMarks = await complete(withRegistry(atCap));
+    expect(beforeCap?.at(-1)).toEqual({
+      id: "conversation-registry",
+      start: MAX_PROMPT_SYSTEM_CHARS - 1,
+    });
+    expect(atCapMarks?.map((mark) => mark.id)).toContain("index-description");
+    expect(atCapMarks?.map((mark) => mark.id)).not.toContain("conversation-registry");
   });
 
   it("records unknown citation ids in diagnostics without presenting them as verified evidence", async () => {
