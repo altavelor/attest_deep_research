@@ -36,12 +36,26 @@ export interface ChatCoverage {
   turnsWithoutPrompt: number[];
 }
 
+export interface PromptSectionSpan {
+  id: string;
+  text: string;
+  chars: number;
+}
+
+export interface SectionChange {
+  id: string;
+  state: "new" | "changed" | "same" | "removed";
+  chars: number;
+  added: string[];
+}
+
 export interface SystemPromptEntry {
   mode: string;
   firstTurn: number;
   text: string;
   chars: number;
   truncatedChars?: number;
+  sections?: PromptSectionSpan[];
 }
 
 export interface PromptChange {
@@ -49,6 +63,7 @@ export interface PromptChange {
   same: number;
   removed: number;
   truncated: boolean;
+  sections?: SectionChange[];
 }
 
 export interface InputChange {

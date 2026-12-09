@@ -1,9 +1,17 @@
 import type { PromptInputMessage, PromptText } from "@core/diagnosticsPromptTypes";
 import { contentLines, lineDelta } from "./promptDelta";
-import type { InputChange, PromptChange, SystemPromptEntry, TurnItem, TurnPrompt } from "./types";
+import { sectionChanges, sectionSpans } from "./sectionDelta";
+import type {
+  InputChange,
+  PromptChange,
+  PromptSectionSpan,
+  SystemPromptEntry,
+  TurnItem,
+  TurnPrompt,
+} from "./types";
 
 interface KeptPrompt {
-  system: { text: string; truncated: boolean } | null;
+  system: { text: string; truncated: boolean; spans: PromptSectionSpan[] | undefined } | null;
   input: readonly PromptInputMessage[];
 }
 
@@ -35,11 +43,13 @@ export function applyPrompts(turns: readonly TurnItem[]): AppliedPrompts {
     const before = kept.get(mode) ?? { system: null, input: [] };
     const system = snapshot.system;
     let systemChange: PromptChange | null = null;
-    if (system && !before.system) systemPrompts.push(entryOf(mode, turn.number, system));
+    const spans = system ? sectionSpans(system.text, system.sections) : undefined;
+    if (system && !before.system) systemPrompts.push(entryOf(mode, turn.number, system, spans));
     else if (system && before.system && system.text !== before.system.text) {
       systemChange = {
         ...lineDelta(before.system.text, system.text),
         truncated: before.system.truncated || isTruncated(system),
+        ...sectionsOf(before.system.spans, spans),
       };
     }
     const prompt: TurnPrompt = {
@@ -48,7 +58,7 @@ export function applyPrompts(turns: readonly TurnItem[]): AppliedPrompts {
       input: snapshot.input.map((message, index) => inputChangeOf(message, before.input[index])),
     };
     kept.set(mode, {
-      system: system ? { text: system.text, truncated: isTruncated(system) } : before.system,
+      system: system ? { text: system.text, truncated: isTruncated(system), spans } : before.system,
       input: snapshot.input.length > 0 ? snapshot.input : before.input,
     });
     return { ...turn, prompt };
@@ -65,14 +75,27 @@ function isTruncated(text: PromptText): boolean {
   return text.truncatedChars !== undefined;
 }
 
-function entryOf(mode: string, firstTurn: number, system: PromptText): SystemPromptEntry {
+function entryOf(
+  mode: string,
+  firstTurn: number,
+  system: PromptText,
+  spans: PromptSectionSpan[] | undefined,
+): SystemPromptEntry {
   return {
     mode,
     firstTurn,
     text: system.text,
     chars: system.chars,
     ...(system.truncatedChars !== undefined ? { truncatedChars: system.truncatedChars } : {}),
+    ...(spans ? { sections: spans } : {}),
   };
+}
+
+function sectionsOf(
+  previous: readonly PromptSectionSpan[] | undefined,
+  next: readonly PromptSectionSpan[] | undefined,
+): Pick<PromptChange, "sections"> {
+  return previous && next ? { sections: sectionChanges(previous, next) } : {};
 }
 
 function inputChangeOf(
@@ -80,12 +103,20 @@ function inputChangeOf(
   previous: PromptInputMessage | undefined,
 ): InputChange {
   const comparable = previous?.role === message.role ? previous : undefined;
+  const spans = sectionSpans(message.text, message.sections);
   const change: PromptChange = comparable
     ? {
         ...lineDelta(comparable.text, message.text),
         truncated: isTruncated(comparable) || isTruncated(message),
+        ...sectionsOf(sectionSpans(comparable.text, comparable.sections), spans),
       }
-    : { added: contentLines(message.text), same: 0, removed: 0, truncated: isTruncated(message) };
+    : {
+        added: contentLines(message.text),
+        same: 0,
+        removed: 0,
+        truncated: isTruncated(message),
+        ...(spans ? { sections: sectionChanges(null, spans) } : {}),
+      };
   return {
     role: message.role,
     chars: message.chars,
