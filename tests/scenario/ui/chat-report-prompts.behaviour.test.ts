@@ -180,7 +180,7 @@ describe("chat report prompts window", () => {
         withInput(
           sectionedPrompt([
             ["rules", "policy"],
-            ["clock", "clock 2"],
+            ["clock", "clock 2\nnotice text"],
           ]),
           [
             ["task", "do it"],
@@ -227,13 +227,15 @@ describe("chat report prompts window", () => {
       Array.from(turn.querySelectorAll(".dr-prompt-section"), (row) => row.textContent ?? "");
     const second = turns[1].querySelector(".dr-prompts")!;
     expect(rows(turns[1])).toEqual([
-      "Clockchanged7 characters",
+      "Clockchanged19 characters",
       "Evidencechanged13 characters",
       "Citation policynew4 characters",
     ]);
     expect(
       Array.from(second.querySelectorAll(":scope > details > pre"), (pre) => pre.textContent),
-    ).toEqual(["clock 2", "ev two", "cite"]);
+    ).toEqual(["clock 2\nnotice text", "ev two", "cite"]);
+    expect(second.querySelector("summary")?.textContent).toBe("Prompt of this turn+4 lines");
+    expect(second.textContent).toContain("System prompt changed: +2 lines, −1 line");
     const notes = Array.from(
       second.querySelectorAll(":scope > details > p.dr-muted"),
       (p) => p.textContent,
