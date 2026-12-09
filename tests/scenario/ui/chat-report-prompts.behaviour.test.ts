@@ -70,13 +70,21 @@ describe("chat report prompts window", () => {
       run("instant", prompt("POLICY\nclock 1", "context\nquestion one")),
       run("instant", prompt("POLICY\nclock 1", "context\nquestion two", true)),
       run("instant", prompt("POLICY\nclock 2", `context\n${lines(250, "extra ")}`)),
-      run("thinking", prompt("THINK-POLICY", "think question")),
+      run("thinking", {
+        ...prompt(null, "think question"),
+        system: { text: "THINK-POLICY", chars: 30_012, truncatedChars: 30_000 },
+      }),
+      run("thinking", {
+        system: { text: "THINK-POLICY\nmore", chars: 30_017, truncatedChars: 30_000 },
+        history: null,
+        input: [{ role: "user", text: "cut", chars: 4_000, truncatedChars: 3_500 }],
+      }),
     );
     const starts = Array.from(container.querySelectorAll("main > .dr-prompts > details > summary"));
 
     expect(starts.map((start) => start.textContent)).toEqual([
       "instantas sent in turn 114 characters",
-      "thinkingas sent in turn 412 characters",
+      "thinkingas sent in turn 430.0k characters+30.0k truncated",
     ]);
     expect(container.querySelector("main > .dr-prompts > h4")?.textContent).toBe("System prompts");
     expect(container.querySelectorAll("main > .dr-prompts > details[open]")).toHaveLength(0);
@@ -85,6 +93,7 @@ describe("chat report prompts window", () => {
     openAll(container, "Full text");
 
     expect(occurrences(container, "THINK-POLICY")).toBe(1);
+    expect(occurrences(container, "clock 1")).toBe(1);
     expect(container.querySelectorAll("main > .dr-prompts > details")).toHaveLength(2);
     const [, second, third] = Array.from(container.querySelectorAll("details.dr-turn"));
     const secondBlock = second.querySelector(".dr-prompts")!;
@@ -115,9 +124,23 @@ describe("chat report prompts window", () => {
     expect(thirdBlock.querySelector(":scope > details > details pre")?.textContent).toContain(
       "extra 249",
     );
+
+    const fifthBlock = Array.from(container.querySelectorAll("details.dr-turn"))[4].querySelector(
+      ".dr-prompts",
+    )!;
+    expect(fifthBlock.textContent).toContain("System prompt changed: +1 line, −0 lines");
+    expect(fifthBlock.textContent).toContain(
+      "The prompt was cut, so a change beyond the cut can be hidden.",
+    );
+    expect(fifthBlock.querySelector(".dr-prompt-meta")?.textContent).toContain(
+      "user4.0k characters+4.0k truncated",
+    );
+    expect(second.textContent).not.toContain("The prompt was cut");
+    open(fifthBlock.querySelector(":scope > details > details")!);
+    expect(fifthBlock.textContent).toContain("Full text · 4.0k characters");
   });
 
-  it("draws the system text of a Thinking turn once and keeps round-1 text only for a flow with its own prompt", () => {
+  it("draws the system text of a Thinking turn once and keeps round-1 text for a replaced flow and for a flow with its own prompt", () => {
     const thinking = {
       policyReason: "thinking-eligible",
       requiredTools: [],
@@ -145,25 +168,44 @@ describe("chat report prompts window", () => {
         messages: [{ role: "tool", chars: 9, toolCallId: "call-2" }],
       },
     ];
-    const container = chatOf(
-      run("thinking", undefined, {
-        thinking: { ...thinking, promptDeltas: delta(["SYSTEM-ONCE", "ask"]) },
-      }),
-      run("thinking", prompt("OWN-SYSTEM", "own ask"), {
-        thinking: { ...thinking, promptDeltas: delta(["TRACE-SYSTEM", "TRACE-KEPT"]) },
-      }),
+    const flow = (status: "replaced" | "completed", content: string[]) =>
+      finishedRun(
+        { status },
+        { executionStrategy: "thinking", thinking: { ...thinking, promptDeltas: delta(content) } },
+      );
+    const own = run("thinking", prompt("OWN-SYSTEM", "own ask"), {
+      thinking: { ...thinking, promptDeltas: delta(["TRACE-SYSTEM", "TRACE-KEPT"]) },
+    });
+    const container = createContainer();
+    renderChatReport(
+      container,
+      chatReportOf([
+        askedAt(0),
+        answeredAt(1, flow("replaced", ["SYSTEM-FIRST", "ask-first"])),
+        answeredAt(2, flow("completed", ["SYSTEM-ONCE", "ask"])),
+        askedAt(3),
+        answeredAt(4, own),
+      ]),
     );
 
     openAll(container);
 
     expect(occurrences(container, "SYSTEM-ONCE")).toBe(1);
-    const [fromRounds, own] = Array.from(container.querySelectorAll("details.dr-turn"));
-    const [elidedRound, laterRound] = Array.from(fromRounds.querySelectorAll(".dr-trace-prompt"));
-    expect(elidedRound.textContent).toContain("system · 11 chars");
-    expect(elidedRound.textContent).not.toContain("ask");
+    expect(occurrences(container, "SYSTEM-FIRST")).toBe(1);
+    const [multi, single] = Array.from(container.querySelectorAll("details.dr-turn"));
+    expect(Array.from(multi.querySelectorAll("h4.dr-sub"), (h) => h.textContent)).toContain(
+      "Run 2",
+    );
+    const [replacedRound, , lastRound, laterRound] = Array.from(
+      multi.querySelectorAll(".dr-trace-prompt"),
+    );
+    expect(replacedRound.textContent).toContain("SYSTEM-FIRST");
+    expect(replacedRound.textContent).toContain("ask-first");
+    expect(lastRound.textContent).toContain("system · 11 chars");
+    expect(lastRound.textContent).not.toContain("ask");
     expect(laterRound.textContent).toContain("call-2");
-    expect(own.querySelector(".dr-trace-prompt")?.textContent).toContain("TRACE-KEPT");
-    expect(own.querySelector(".dr-trace-prompt")?.textContent).toContain("TRACE-SYSTEM");
+    expect(single.querySelector(".dr-trace-prompt")?.textContent).toContain("TRACE-KEPT");
+    expect(single.querySelector(".dr-trace-prompt")?.textContent).toContain("TRACE-SYSTEM");
   });
 
   it("keeps hostile system and input text as text in the window and escaped in the document", () => {
