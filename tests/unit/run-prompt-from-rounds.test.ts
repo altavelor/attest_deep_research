@@ -1,5 +1,9 @@
-import { promptFromRounds } from "@apps/obsidian/ui/diagnostics/report/promptFromRounds";
-import type { RoundPromptDeltaDiagnostic } from "@core/diagnostics";
+import {
+  elideRoundOnePrompt,
+  promptFromRounds,
+} from "@apps/obsidian/ui/diagnostics/report/promptFromRounds";
+import type { ContextDiagnostics, RoundPromptDeltaDiagnostic } from "@core/diagnostics";
+import { minimalDiagnostics } from "../support/diagnosticReport";
 
 type Row = RoundPromptDeltaDiagnostic["messages"][number];
 
@@ -58,5 +62,55 @@ describe("promptFromRounds", () => {
         input: [],
       },
     );
+  });
+});
+
+describe("elideRoundOnePrompt", () => {
+  it("drops the text of round 1 only, keeps roles, sizes and tool fields and never changes its input", () => {
+    const tool: Row = {
+      role: "assistant",
+      chars: 12,
+      content: "calling",
+      truncatedChars: 3,
+      toolCallId: "call-1",
+      toolCallNames: ["search"],
+    };
+    const later = round(2, [user("later text")]);
+    const diagnostics: ContextDiagnostics = {
+      ...minimalDiagnostics(),
+      thinking: {
+        policyReason: "thinking-eligible",
+        requiredTools: [],
+        satisfiedTools: [],
+        repairedTools: [],
+        rounds: 2,
+        totalCalls: 0,
+        duplicateCalls: 0,
+        duplicatedCost: false,
+        promptDeltas: [round(1, [system, tool]), later],
+      },
+    };
+
+    const elided = elideRoundOnePrompt(diagnostics);
+
+    expect(elided.thinking?.promptDeltas).toEqual([
+      {
+        ...round(1, []),
+        messages: [
+          { role: "system", chars: 9_000 },
+          { role: "assistant", chars: 12, toolCallId: "call-1", toolCallNames: ["search"] },
+        ],
+      },
+      later,
+    ]);
+    expect(elided.thinking?.promptDeltas?.[1]).toBe(later);
+    expect(diagnostics.thinking?.promptDeltas?.[0].messages[0]).toBe(system);
+    const withoutRoundOne = {
+      ...diagnostics,
+      thinking: { ...diagnostics.thinking!, promptDeltas: [later] },
+    };
+    expect(elideRoundOnePrompt(withoutRoundOne)).toBe(withoutRoundOne);
+    const plain = minimalDiagnostics();
+    expect(elideRoundOnePrompt(plain)).toBe(plain);
   });
 });

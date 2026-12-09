@@ -122,7 +122,7 @@ describe("readable diagnostic HTML (v3)", () => {
         {
           round: 1,
           toolChoice: '{"type":"auto"}',
-          messages: [{ role: "user", chars: 22, content: "system prompt <contents>" }],
+          messages: [{ role: "user", chars: 24, content: "system prompt <contents>" }],
         },
         {
           round: 2,
@@ -133,9 +133,11 @@ describe("readable diagnostic HTML (v3)", () => {
     };
     const html = htmlOf(diagnostics);
 
-    expect(html).toContain("system prompt &lt;contents&gt;");
-    expect(html).toContain("call-1");
-    expect(html).toContain("Prompt Δ");
+    const traces = html.match(/<details class="dr-trace-prompt">.*?<\/details>/gs) ?? [];
+    expect(traces).toHaveLength(2);
+    expect(traces[0]).toContain("Prompt Δ · 1 message(s)");
+    expect(traces[0]).not.toContain("system prompt");
+    expect(traces[1]).toContain("call-1");
   });
 
   it("is a self-contained single HTML file with inlined CSS", () => {
@@ -151,7 +153,19 @@ describe("readable diagnostic HTML (v3)", () => {
     const html = renderChatHtmlDocument(
       chatReportOf([
         askedAt(0),
-        answeredAt(1, finishedRun({ status: "failed" })),
+        answeredAt(
+          1,
+          finishedRun(
+            { status: "failed" },
+            {
+              prompt: {
+                system: null,
+                history: null,
+                input: [{ role: "user", text: "q", chars: 1 }],
+              },
+            },
+          ),
+        ),
         askedAt(2),
         answeredAt(3, finishedRun()),
       ]),
