@@ -70,6 +70,34 @@ describe("deep research strategy", () => {
     expect(ended.terminalReason!.length).toBeLessThanOrEqual(500);
   });
 
+  it("keeps the initial plan request in the turn diagnostics, and none when the turn ends at clarification questions", async () => {
+    const turn = async (clarification: object) => {
+      const model = new FakeChatModel([
+        [{ content: JSON.stringify(clarification), isComplete: true }],
+        [{ content: planReply(), isComplete: true }],
+      ]);
+      const answer = deepResearchService(model).answer({
+        question: "Tides?",
+        mode: "deep-research",
+        researchState: new MemoryResearchState(),
+        includeContextDiagnostics: true,
+      });
+      const events = await collectAsync(answer);
+      const last = events.at(-1);
+      return last?.type === "complete" ? last.answer.contextDiagnostics : undefined;
+    };
+
+    const planned = await turn({ status: "ready", assumptions: ["Plain reading"] });
+    expect(planned?.prompt?.input[0]?.text).toBe("Tides?\n\nAssumptions:\n- Plain reading");
+    const asked = await turn({
+      status: "questions",
+      assumptions: [],
+      questions: [{ prompt: "Which?", suggestions: [] }],
+    });
+    expect(asked?.deepResearch?.phaseAfter).toBe("awaiting-clarification");
+    expect(asked).not.toHaveProperty("prompt");
+  });
+
   it("rejects an over-long question readably before any state commit", async () => {
     const port = new MemoryResearchState();
     const model = new FakeChatModel();
