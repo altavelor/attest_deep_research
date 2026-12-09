@@ -1,5 +1,5 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import { snapshotRunPrompt } from "@core/diagnosticsPrompt";
+import { joinPromptParts, snapshotRunPrompt } from "@core/diagnosticsPrompt";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { currentDateLine, type ResearchChatHistoryMessage } from "@core/research";
 import {
@@ -55,13 +55,27 @@ export class ResearchPlanService {
         ? planRevisionRequest(current, instruction, maxBranches)
         : `Revise the plan: ${instruction}`;
     }
-    const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");
-    const system = `${planGenerationPrompt(maxBranches)}\n${currentDateLine(options.now())}`;
+    const { text: request, sections: requestSections } = joinPromptParts(
+      [
+        { id: "question", text: questionText },
+        { id: "assumptions", text: brief },
+        { id: "revision", text: revision },
+      ],
+      "\n\n",
+    );
+    const { text: system, sections: systemSections } = joinPromptParts(
+      [
+        { id: "instructions", text: planGenerationPrompt(maxBranches) },
+        { id: "date", text: currentDateLine(options.now()) },
+      ],
+      "\n",
+    );
     if (instruction === null) {
       const history = options.chatHistory ?? [];
       options.onPrompt?.(
         snapshotRunPrompt({
           system,
+          systemSections,
           ...(history.length > 0
             ? {
                 history: {
@@ -70,7 +84,7 @@ export class ResearchPlanService {
                 },
               }
             : {}),
-          input: [{ role: "user", content: request }],
+          input: [{ role: "user", content: request, sections: requestSections }],
         }),
       );
     }

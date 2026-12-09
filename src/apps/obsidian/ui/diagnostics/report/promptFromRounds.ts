@@ -6,9 +6,10 @@ import {
 import { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { runPromptOf } from "./runData";
 
-/** Derives the prompt of a Thinking run from its first round: the leading system message, a history mark and the last user message that has content. The result goes through `runPromptOf`, so the stored size caps apply again. */
+/** Derives the prompt of a Thinking run from its first round: the leading system message with the stored section marks, a history mark and the last user message that has content. The result goes through `runPromptOf`, so the stored size caps and the mark rules apply again. */
 export function promptFromRounds(
   deltas: readonly RoundPromptDeltaDiagnostic[] | undefined,
+  systemSections?: unknown,
 ): RunPromptSnapshot | null {
   const rows = deltas?.find((delta) => delta.round === 1)?.messages;
   if (!rows || rows.length === 0) return null;
@@ -17,7 +18,7 @@ export function promptFromRounds(
   const inputIndex = lastQuestionIndex(rest);
   const history = rest.filter((_, index) => index !== inputIndex);
   return runPromptOf({
-    system: system ? promptTextOfRow(system) : null,
+    system: system ? { ...promptTextOfRow(system), sections: systemSections } : null,
     history:
       history.length > 0
         ? { messages: history.length, chars: history.reduce((sum, row) => sum + row.chars, 0) }
