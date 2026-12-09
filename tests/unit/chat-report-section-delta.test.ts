@@ -10,6 +10,7 @@ describe("section delta", () => {
       { id: "below", start: -1 },
       { id: "head", start: 0 },
       { id: "rules", start: 6 },
+      { id: "dup", start: 6 },
       { id: "late", start: 40 },
       { id: "gone", start: 18 },
       { id: "back", start: 10 },

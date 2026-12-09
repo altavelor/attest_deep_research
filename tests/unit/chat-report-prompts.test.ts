@@ -186,6 +186,9 @@ describe("chat report prompts", () => {
       [run("instant", snapshot("policy")), run("instant")],
       [run("instant"), run("instant", assistantInput("intro\nq5", 3))],
       run("thinking", snapshot("deep")),
+      run("instant", marked("intro\nq6", marks)),
+      run("instant", snapshot("policy", "intro\nq7")),
+      run("instant", marked("intro\nq8", marks)),
     );
     const report = chatReportOf(messages);
     const turns = report.stream.filter((item): item is TurnItem => item.kind === "turn");
@@ -202,6 +205,9 @@ describe("chat report prompts", () => {
       true,
       true,
       true,
+      false,
+      false,
+      false,
       false,
       false,
     ]);
@@ -252,6 +258,9 @@ describe("chat report prompts", () => {
     });
     expect(turns[9].prompt?.input[0].change).not.toHaveProperty("sections");
     expect(turns[10].prompt?.systemChange).toBeNull();
+    expect(turns[11].prompt?.input[0].change.sections).toHaveLength(2);
+    expect(turns[12].prompt?.input[0].change).not.toHaveProperty("sections");
+    expect(turns[13].prompt?.input[0].change).not.toHaveProperty("sections");
   });
 
   it("returns new turn items and files turns without a mode under the unknown key", () => {
