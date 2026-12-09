@@ -5,6 +5,8 @@ import type {
   JournalEntry,
   JournalSettingsEntry,
 } from "@core/diagnosticsJournal";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
+import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import type { SettingsField } from "@core/diagnosticsSettingsTypes";
 import { buildChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/build";
 import { ChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/types";
@@ -78,4 +80,25 @@ export function chatReportOf(
   const journal: ChatDiagnosticJournal | undefined =
     entries.length > 0 ? { entries: [...entries], omitted: 0 } : undefined;
   return buildChatDiagnosticReport({ title: "Chat", messages, journal, running });
+}
+
+/** Builds the prompt of a run whose system text is the given parts joined with marks, cut by the given number of characters when any. */
+export function sectionedPrompt(
+  parts: readonly [string, string][],
+  truncatedChars = 0,
+): RunPromptSnapshot {
+  const { text, sections } = joinPromptParts(
+    parts.map(([id, partText]) => ({ id, text: partText })),
+    "\n\n",
+  );
+  return {
+    system: {
+      text,
+      chars: text.length + truncatedChars,
+      sections,
+      ...(truncatedChars > 0 ? { truncatedChars } : {}),
+    },
+    history: null,
+    input: [],
+  };
 }

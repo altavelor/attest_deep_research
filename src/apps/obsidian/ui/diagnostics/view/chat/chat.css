@@ -138,3 +138,10 @@
   align-items: center;
   margin-top: 6px;
 }
+.dr-root .dr-prompt-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}

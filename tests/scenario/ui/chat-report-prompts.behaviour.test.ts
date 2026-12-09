@@ -2,13 +2,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import {
   renderChatHtmlDocument,
   renderChatReport,
 } from "@apps/obsidian/ui/diagnostics/view/chat/render";
 import { MAX_PROMPT_LINES_SHOWN } from "@apps/obsidian/ui/diagnostics/view/chat/prompt";
-import { answeredAt, askedAt, chatReportOf, finishedRun } from "../../support/chatReport";
+import {
+  answeredAt,
+  askedAt,
+  chatReportOf,
+  finishedRun,
+  sectionedPrompt,
+} from "../../support/chatReport";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 
 const HOSTILE = '<script>alert("x")</script>';
@@ -140,6 +147,116 @@ describe("chat report prompts window", () => {
     expect(fifthBlock.textContent).toContain("Full text · 4.0k characters");
   });
 
+  it("draws the system prompt as closed sections and a later turn as its changed sections only", () => {
+    const withInput = (system: RunPromptSnapshot, input: [string, string][]): RunPromptSnapshot => {
+      const joined = joinPromptParts(
+        input.map(([id, text]) => ({ id, text })),
+        "\n\n",
+      );
+      return {
+        ...system,
+        input: [
+          { role: "user", text: joined.text, chars: joined.text.length, sections: joined.sections },
+        ],
+      };
+    };
+    const container = chatOf(
+      run(
+        "instant",
+        withInput(
+          sectionedPrompt([
+            ["rules", "policy"],
+            ["clock", "clock 1"],
+            ["notice", "notice text"],
+          ]),
+          [
+            ["task", "do it"],
+            ["evidence", "ev one"],
+          ],
+        ),
+      ),
+      run(
+        "instant",
+        withInput(
+          sectionedPrompt([
+            ["rules", "policy"],
+            ["clock", "clock 2"],
+          ]),
+          [
+            ["task", "do it"],
+            ["evidence", "ev one\nev two"],
+            ["citation-policy", "cite"],
+          ],
+        ),
+      ),
+      run(
+        "instant",
+        withInput(
+          sectionedPrompt(
+            [
+              ["rules", "policy"],
+              ["clock", "clock 3"],
+            ],
+            9,
+          ),
+          [["task", "other"]],
+        ),
+      ),
+      run("instant", prompt("plain policy", "plain ask")),
+    );
+
+    const entry = container.querySelector("main > .dr-prompts > details")!;
+    expect(entry.querySelector("summary")?.textContent).toContain("as sent in turn 1");
+    open(entry);
+    const spans = Array.from(entry.querySelectorAll(":scope > details"));
+    expect(spans.map((span) => span.querySelector("summary")?.textContent)).toEqual([
+      "Rules8 characters",
+      "Clock9 characters",
+      "Notice11 characters",
+    ]);
+    expect(spans.some((span) => span.hasAttribute("open") || span.querySelector("pre"))).toBe(
+      false,
+    );
+    open(spans[1]);
+    expect(spans[1].querySelector("pre")?.textContent).toBe("clock 1\n\n");
+    expect(entry.querySelectorAll(":scope > pre")).toHaveLength(0);
+
+    openAll(container, "Full text");
+    const turns = Array.from(container.querySelectorAll("details.dr-turn"));
+    const rows = (turn: Element) =>
+      Array.from(turn.querySelectorAll(".dr-prompt-section"), (row) => row.textContent ?? "");
+    const second = turns[1].querySelector(".dr-prompts")!;
+    expect(rows(turns[1])).toEqual([
+      "Clockchanged7 characters",
+      "Evidencechanged15 characters",
+      "Citation policynew4 characters",
+    ]);
+    expect(
+      Array.from(second.querySelectorAll(":scope > details > pre"), (pre) => pre.textContent),
+    ).toEqual(["clock 2", "ev two", "cite"]);
+    const notes = Array.from(
+      second.querySelectorAll(":scope > details > p.dr-muted"),
+      (p) => p.textContent,
+    );
+    expect(notes).toEqual(["Removed: Notice", "Unchanged: Rules", "Unchanged: Task"]);
+    expect(second.textContent).not.toContain("policy\n");
+
+    const third = turns[2].querySelector(".dr-prompts")!;
+    expect(rows(turns[2])).toEqual(["Clockchanged7 characters", "Taskchanged5 characters"]);
+    expect(third.textContent).toContain(
+      "The prompt was cut, so a change beyond the cut can be hidden.",
+    );
+    expect(third.textContent).toContain("Removed: Evidence");
+    expect(third.textContent).toContain("Removed: Citation policy");
+    expect(third.textContent).toContain("Unchanged: Rules");
+    expect(third.textContent).not.toContain("Unchanged: Rules,");
+
+    const fourth = turns[3].querySelector(".dr-prompts")!;
+    expect(fourth.querySelectorAll(".dr-prompt-section")).toHaveLength(0);
+    expect(fourth.textContent).toContain("System prompt changed: +1 line, −2 lines");
+    expect(fourth.querySelector(":scope > details > pre")?.textContent).toBe("plain policy");
+  });
+
   it("draws the system text of a Thinking turn once and keeps round-1 text for a replaced flow and for a flow with its own prompt", () => {
     const thinking = {
       policyReason: "thinking-eligible",
@@ -212,6 +329,19 @@ describe("chat report prompts window", () => {
     const report = chatReportOf([
       askedAt(0),
       answeredAt(1, run("instant", prompt(HOSTILE, `ask ${HOSTILE}`))),
+      askedAt(2),
+      answeredAt(3, run("thinking", sectionedPrompt([["rules", HOSTILE]]))),
+      askedAt(4),
+      answeredAt(
+        5,
+        run(
+          "thinking",
+          sectionedPrompt([
+            ["rules", HOSTILE],
+            ["extra", `more ${HOSTILE}`],
+          ]),
+        ),
+      ),
     ]);
     const container = createContainer();
 
@@ -220,11 +350,14 @@ describe("chat report prompts window", () => {
 
     expect(container.querySelector("script, style, img")).toBeNull();
     expect(container.querySelector("main > .dr-prompts pre")?.textContent).toBe(HOSTILE);
-    expect(occurrences(container, HOSTILE)).toBe(3);
+    expect(container.querySelector("main > .dr-prompts details > details pre")?.textContent).toBe(
+      HOSTILE,
+    );
+    expect(occurrences(container, HOSTILE)).toBe(5);
     const html = renderChatHtmlDocument(report);
     expect(html).not.toContain("<script");
     expect(html.match(/<style/g)).toHaveLength(1);
-    expect(html.match(/&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/g)).toHaveLength(3);
+    expect(html.match(/&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/g)).toHaveLength(5);
     expect(html).toContain('<details><summary class="dr-lazy-title">Prompt of this turn');
   });
 

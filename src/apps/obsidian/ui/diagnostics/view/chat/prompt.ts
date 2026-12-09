@@ -1,9 +1,11 @@
 import { formatCount } from "../../report/format";
-import { InputChange, SystemPromptEntry, TurnItem } from "../../report/chat/types";
+import { InputChange, PromptChange, SystemPromptEntry, TurnItem } from "../../report/chat/types";
 import { badge, lazyDetails, muted, notRecorded, sub } from "../primitives";
 import { ElementNode, ReportNode, el } from "../tree";
+import { countOf, linesNodes } from "./promptLines";
+import { sectionNodes, spanNodes } from "./promptSections";
 
-export const MAX_PROMPT_LINES_SHOWN = 200;
+export { MAX_PROMPT_LINES_SHOWN } from "./promptLines";
 
 const DEEP_RESEARCH_MODE = "deep-research";
 
@@ -23,7 +25,8 @@ export function systemPromptNodes(entries: readonly SystemPromptEntry[]): Report
             muted(`${formatCount(entry.chars)} characters`),
             truncatedBadge(entry.truncatedChars),
           ],
-          () => [el("pre", "dr-prompt-text", entry.text)],
+          () =>
+            entry.sections ? spanNodes(entry.sections) : [el("pre", "dr-prompt-text", entry.text)],
         ),
       ),
     ),
@@ -57,7 +60,7 @@ export function turnPromptNodes(turn: TurnItem): ReportNode[] {
               undefined,
               `System prompt changed: +${countOf(change.added.length, "line")}, −${countOf(change.removed, "line")}`,
             ),
-            ...linesNodes(change.added),
+            ...changeNodes(change),
           );
           if (change.truncated) {
             nodes.push(
@@ -97,7 +100,7 @@ function inputNodes(turn: TurnItem, input: InputChange, index: number): ReportNo
           : `+${countOf(change.added.length, "new line")} · ${formatCount(change.same)} same as the previous turn`,
       ),
     ),
-    ...linesNodes(change.added),
+    ...changeNodes(change),
   ];
   if (fullText !== undefined) {
     nodes.push(
@@ -109,25 +112,12 @@ function inputNodes(turn: TurnItem, input: InputChange, index: number): ReportNo
   return nodes;
 }
 
-function linesNodes(lines: readonly string[]): ReportNode[] {
-  if (lines.length === 0) return [];
-  const nodes: ReportNode[] = [
-    el("pre", "dr-prompt-text", lines.slice(0, MAX_PROMPT_LINES_SHOWN).join("\n")),
-  ];
-  if (lines.length > MAX_PROMPT_LINES_SHOWN) {
-    nodes.push(
-      el("p", "dr-muted", `+${countOf(lines.length - MAX_PROMPT_LINES_SHOWN, "more line")}`),
-    );
-  }
-  return nodes;
+function changeNodes(change: PromptChange): ReportNode[] {
+  return change.sections ? sectionNodes(change.sections) : linesNodes(change.added);
 }
 
 function truncatedBadge(truncatedChars: number | undefined): ElementNode | null {
   return truncatedChars === undefined
     ? null
     : badge(`+${formatCount(truncatedChars)} truncated`, "warning");
-}
-
-function countOf(count: number, noun: string): string {
-  return `${formatCount(count)} ${noun}${count === 1 ? "" : "s"}`;
 }

@@ -1,5 +1,11 @@
 import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
-import { answeredAt, askedAt, chatReportOf, finishedRun } from "../support/chatReport";
+import {
+  answeredAt,
+  askedAt,
+  chatReportOf,
+  finishedRun,
+  sectionedPrompt,
+} from "../support/chatReport";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { deepResearchTurnDiagnostics, emptyBudgetState } from "@core/research/deepResearch";
 import {
@@ -167,7 +173,7 @@ describe("readable diagnostic HTML (v3)", () => {
           ),
         ),
         askedAt(2),
-        answeredAt(3, finishedRun()),
+        answeredAt(3, finishedRun({}, { prompt: sectionedPrompt([["citation-policy", "cite"]]) })),
       ]),
     );
 
@@ -178,6 +184,10 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).toContain(".dr-root .dr-turn-bad");
     expect(html).toContain('<details><summary class="dr-lazy-title">Prompt of this turn');
     expect(html).toContain(".dr-root .dr-prompt-text");
+    expect(html).toContain(".dr-root .dr-prompt-section");
+    expect(html).toContain(
+      '<details><summary class="dr-lazy-title">Citation policy<span class="dr-muted">4 characters</span></summary><pre class="dr-prompt-text">cite</pre></details>',
+    );
     expect(html).toContain("<title>Diagnostic report · Chat “Chat”</title>");
     expect(html).not.toContain(' id="dr-');
   });

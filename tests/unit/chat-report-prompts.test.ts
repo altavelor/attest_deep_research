@@ -1,32 +1,21 @@
 import type { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
-import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark, RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { applyPrompts } from "@apps/obsidian/ui/diagnostics/report/chat/prompts";
 import { collectTurns } from "@apps/obsidian/ui/diagnostics/report/chat/turns";
 import { TurnItem } from "@apps/obsidian/ui/diagnostics/report/chat/types";
-import { answeredAt, askedAt, chatReportOf, finishedRun } from "../support/chatReport";
+import {
+  answeredAt,
+  askedAt,
+  chatReportOf,
+  finishedRun,
+  sectionedPrompt,
+} from "../support/chatReport";
 
 function snapshot(system: string | null, ...input: string[]): RunPromptSnapshot {
   return {
     system: system === null ? null : { text: system, chars: system.length },
     history: null,
     input: input.map((text) => ({ role: "user", text, chars: text.length })),
-  };
-}
-
-function sectioned(parts: [string, string][], truncatedChars = 0): RunPromptSnapshot {
-  const { text, sections } = joinPromptParts(
-    parts.map(([id, partText]) => ({ id, text: partText })),
-    "\n\n",
-  );
-  return {
-    ...snapshot(null),
-    system: {
-      text,
-      chars: text.length + truncatedChars,
-      sections,
-      ...(truncatedChars > 0 ? { truncatedChars } : {}),
-    },
   };
 }
 
@@ -63,7 +52,7 @@ describe("chat report prompts", () => {
     const { report, turns } = reportOf(
       run(
         "instant",
-        sectioned(
+        sectionedPrompt(
           [
             ["rules", "policy"],
             ["clock", "clock 1"],
@@ -73,7 +62,7 @@ describe("chat report prompts", () => {
       ),
       run(
         "instant",
-        sectioned(
+        sectionedPrompt(
           [
             ["rules", "policy"],
             ["clock", "clock 1"],
@@ -84,7 +73,7 @@ describe("chat report prompts", () => {
       run("thinking", snapshot("deep policy")),
       run(
         "instant",
-        sectioned([
+        sectionedPrompt([
           ["rules", "policy"],
           ["clock", "clock 2"],
         ]),
@@ -92,7 +81,7 @@ describe("chat report prompts", () => {
       run("instant-fallback", snapshot("policy\nclock 2\nnotice")),
       run(
         "instant",
-        sectioned(
+        sectionedPrompt(
           [
             ["rules", "policy"],
             ["clock", "clock 2"],
@@ -104,7 +93,7 @@ describe("chat report prompts", () => {
       ),
       run(
         "instant",
-        sectioned([
+        sectionedPrompt([
           ["rules", "policy"],
           ["clock", "clock 2"],
           ["notice", "notice"],
