@@ -1,4 +1,6 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
+import { snapshotRunPrompt } from "@core/diagnosticsPrompt";
+import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { currentDateLine, type ResearchChatHistoryMessage } from "@core/research";
 import {
   boundedReason,
@@ -27,6 +29,7 @@ export interface ResearchPlanServiceOptions {
   brief?: ResearchBrief | null;
   createId(): string;
   now(): Date;
+  onPrompt?(prompt: RunPromptSnapshot): void;
 }
 
 /**
@@ -53,6 +56,24 @@ export class ResearchPlanService {
         : `Revise the plan: ${instruction}`;
     }
     const request = [questionText, brief, revision].filter((part) => part !== "").join("\n\n");
+    const system = `${planGenerationPrompt(maxBranches)}\n${currentDateLine(options.now())}`;
+    if (instruction === null) {
+      const history = options.chatHistory ?? [];
+      options.onPrompt?.(
+        snapshotRunPrompt({
+          system,
+          ...(history.length > 0
+            ? {
+                history: {
+                  messages: history.length,
+                  chars: history.reduce((sum, message) => sum + message.content.length, 0),
+                },
+              }
+            : {}),
+          input: [{ role: "user", content: request }],
+        }),
+      );
+    }
     let reply = "";
     try {
       for await (const chunk of options.chatModel.streamChat({
@@ -60,10 +81,7 @@ export class ResearchPlanService {
         temperature: options.chatOptions.temperature,
         maxTokens: options.chatOptions.maxTokens,
         messages: [
-          {
-            role: "system",
-            content: `${planGenerationPrompt(maxBranches)}\n${currentDateLine(options.now())}`,
-          },
+          { role: "system", content: system },
           ...(options.chatHistory ?? []).map((message) => ({
             ...message,
             content: framed
