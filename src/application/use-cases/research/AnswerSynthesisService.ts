@@ -1,7 +1,7 @@
 import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
-import { snapshotInstantPrompt } from "./instantPromptSnapshot";
+import { instantSystemParts, snapshotInstantPrompt } from "./instantPromptSnapshot";
 import { buildAnswerDiagnostics } from "./strategies/answerDiagnostics";
 import { verifyCitations } from "./strategies/citationVerification";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@core/diagnostics";
 import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
 import { AttestError } from "@core/errors";
 import {
   AttachedFileManifestEntry,
@@ -27,7 +28,6 @@ import {
   BuildResearchPromptOptions,
   estimateResearchRequestTokens,
   extractFollowUpQuestions,
-  buildResearchSystemPrompt,
   labelResearchEvidence,
   rewriteCitationLabels,
   normalizeCitationDensityWithDiagnostics,
@@ -114,8 +114,8 @@ export class AnswerSynthesisService {
   async *synthesize(input: AnswerSynthesisInput): AsyncIterable<ResearchStreamEvent> {
     this.assertWithinContextWindow(input);
     const fallbackNotice = input.fallback
-      ? `\n\nIMPORTANT: The research process could not complete (${input.fallback.reason}).\nYou are synthesizing a best-effort answer from PARTIAL results.\nBegin your response with a clear notice that the answer may be incomplete.\nDo not pretend to have complete information.`
-      : "";
+      ? `IMPORTANT: The research process could not complete (${input.fallback.reason}).\nYou are synthesizing a best-effort answer from PARTIAL results.\nBegin your response with a clear notice that the answer may be incomplete.\nDo not pretend to have complete information.`
+      : undefined;
     const toolLoopEnabled = input.toolsEnabled === true && this.noteTools !== undefined;
     const systemPromptOptions = {
       indexDescription: input.indexDescription?.text,
@@ -138,6 +138,7 @@ export class AnswerSynthesisService {
       retrievalDiagnostics: input.retrievalDiagnostics,
     };
     const prompt = buildResearchPrompt(promptOptions);
+    const systemParts = instantSystemParts(systemPromptOptions, fallbackNotice);
     let answerText = "";
     let toolDiagnostics: ToolCallDiagnostic[] = [];
     const reasoning = input.disableThinking
@@ -150,16 +151,12 @@ export class AnswerSynthesisService {
     const messages = [
       {
         role: "system" as const,
-        content: buildResearchSystemPrompt(systemPromptOptions) + fallbackNotice,
+        content: joinPromptParts(systemParts, "\n\n").text,
       },
       { role: "user" as const, content: prompt },
     ];
     if (input.contextDiagnostics) {
-      input.contextDiagnostics.prompt = snapshotInstantPrompt(
-        promptOptions,
-        messages[0]!.content,
-        prompt,
-      );
+      input.contextDiagnostics.prompt = snapshotInstantPrompt(promptOptions, systemParts, prompt);
     }
 
     if (toolLoopEnabled) {

@@ -1,23 +1,45 @@
-import { snapshotRunPrompt } from "@core/diagnosticsPrompt";
-import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
-import { buildResearchPrompt, type BuildResearchPromptOptions } from "@core/research";
+import { joinPromptParts, snapshotRunPrompt } from "@core/diagnosticsPrompt";
+import type { PromptPart, RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
+import {
+  buildResearchPromptParts,
+  buildResearchSystemPromptParts,
+  type BuildResearchPromptOptions,
+  type ResearchSystemPromptOptions,
+} from "@core/research";
+
+/** Returns the blocks of the Instant system prompt, with the partial-results notice as a last block when one is given. */
+export function instantSystemParts(
+  options: ResearchSystemPromptOptions,
+  fallbackNotice?: string,
+): PromptPart[] {
+  const parts = buildResearchSystemPromptParts(options);
+  return fallbackNotice ? [...parts, { id: "fallback-notice", text: fallbackNotice }] : parts;
+}
 
 /**
  * Describes the prompt of an Instant run for the diagnostic report: the system text, the user
- * input rebuilt without the chat history, and the size of the history block it removed.
+ * input rebuilt without the chat history, the section marks of both, and the size of the history
+ * block it removed.
  */
 export function snapshotInstantPrompt(
   options: BuildResearchPromptOptions,
-  system: string,
+  systemParts: readonly PromptPart[],
   prompt: string,
 ): RunPromptSnapshot {
   const historyMessages = options.chatHistory?.length ?? 0;
-  const withoutHistory = buildResearchPrompt({ ...options, chatHistory: [] });
+  const system = joinPromptParts(systemParts, "\n\n");
+  const withoutHistory = joinPromptParts(
+    buildResearchPromptParts({ ...options, chatHistory: [] }),
+    "\n\n",
+  );
   return snapshotRunPrompt({
-    system,
+    system: system.text,
+    systemSections: system.sections,
     ...(historyMessages > 0
-      ? { history: { messages: historyMessages, chars: prompt.length - withoutHistory.length } }
+      ? {
+          history: { messages: historyMessages, chars: prompt.length - withoutHistory.text.length },
+        }
       : {}),
-    input: [{ role: "user", content: withoutHistory }],
+    input: [{ role: "user", content: withoutHistory.text, sections: withoutHistory.sections }],
   });
 }

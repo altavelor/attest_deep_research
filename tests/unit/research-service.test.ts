@@ -8,6 +8,7 @@ import { stableId } from "@adapters/extractors";
 import { QueryExpansionService } from "@adapters/retrieval";
 import {
   buildResearchPrompt,
+  buildResearchPromptParts,
   buildResearchSystemPrompt,
   extractFollowUpQuestions,
 } from "@core/research";
@@ -354,6 +355,44 @@ describe("research prompt builders, exact text", () => {
         "Web search ran.",
       ].join("\n"),
     );
+  });
+
+  it("lists only the blocks that are present, in prompt order", () => {
+    const ids = (options: Parameters<typeof buildResearchPromptParts>[0]) =>
+      buildResearchPromptParts(options).map((part) => part.id);
+
+    expect(ids({ question: "Q", evidence: [], maxEvidenceItems: 2 })).toEqual([
+      "instructions",
+      "question",
+      "explicit-context",
+      "graph-context",
+      "retrieved-evidence",
+      "web-evidence",
+      "conversation-registry",
+      "conversation-evidence",
+    ]);
+    expect(
+      ids({
+        question: "Q",
+        evidence: [],
+        maxEvidenceItems: 2,
+        chatHistory: [{ role: "user", content: "earlier" }],
+        attachedFiles: [{ path: "Notes/a.md", coverage: "full" }],
+        retrievalDiagnostics: "diag",
+      }),
+    ).toEqual([
+      "instructions",
+      "history",
+      "question",
+      "attachments",
+      "explicit-context",
+      "graph-context",
+      "retrieved-evidence",
+      "web-evidence",
+      "conversation-registry",
+      "conversation-evidence",
+      "retrieval-diagnostics",
+    ]);
   });
 });
 
