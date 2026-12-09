@@ -7,10 +7,13 @@ import type {
 } from "@core/diagnostics";
 import { capPromptInput, capPromptText } from "@core/diagnosticsPrompt";
 import {
+  MAX_PROMPT_SECTION_ID_CHARS,
+  MAX_PROMPT_SECTIONS,
   MAX_PROMPT_SYSTEM_CHARS,
   PROMPT_ROLES,
   type PromptHistoryMark,
   type PromptRole,
+  type PromptSectionMark,
   type PromptText,
   type RunPromptSnapshot,
 } from "@core/diagnosticsPromptTypes";
@@ -66,6 +69,8 @@ export function runUsageOf(value: unknown): RunUsageDiagnostics | null {
   };
 }
 
+const SECTION_ID = /^[a-z0-9][a-z0-9-]*$/;
+
 const RUN_MODES: readonly string[] = ["instant", "thinking", "deep-research"];
 
 /** Returns the settings a run recorded, keeping only known keys with text values cut to the stored cap, or null when the run mode is missing or unknown. */
@@ -81,30 +86,66 @@ export function runSettingsOf(value: unknown): RunSettingsSnapshot | null {
   return snapshot as RunSettingsSnapshot;
 }
 
-/** Returns the prompt a run recorded as new objects, cutting each text to the stored caps and recomputing every truncation count, or null when nothing usable is stored. */
+/** Returns the prompt a run recorded as new objects, cutting each text to the stored caps and recomputing every truncation count, or null when nothing usable is stored. Section marks are kept per text only when the whole list is valid. */
 export function runPromptOf(value: unknown): RunPromptSnapshot | null {
   if (!isRecord(value)) return null;
   const system = promptTextOf(value.system, MAX_PROMPT_SYSTEM_CHARS);
   const history = historyMarkOf(value.history);
-  const input = capPromptInput(
-    (Array.isArray(value.input) ? value.input : []).flatMap((entry) => {
-      const text = isRecord(entry) ? rawPromptTextOf(entry) : null;
-      const role = isRecord(entry) ? entry.role : null;
-      return text && isPromptRole(role) ? [{ role, ...text }] : [];
-    }),
+  const entries = (Array.isArray(value.input) ? value.input : []).flatMap((entry) => {
+    const text = isRecord(entry) ? rawPromptTextOf(entry) : null;
+    const role = isRecord(entry) ? entry.role : null;
+    return text && isPromptRole(role) ? [{ role, ...text }] : [];
+  });
+  const input = capPromptInput(entries.map(({ role, text, chars }) => ({ role, text, chars }))).map(
+    (message, index) => withSections(message, entries[index].sections),
   );
   if (!system && !history && input.length === 0) return null;
   return { system, history, input };
 }
 
-function rawPromptTextOf(entry: Record<string, unknown>): { text: string; chars: number } | null {
+function rawPromptTextOf(
+  entry: Record<string, unknown>,
+): { text: string; chars: number; sections: unknown } | null {
   if (typeof entry.text !== "string") return null;
-  return { text: entry.text, chars: isSafeCount(entry.chars) ? entry.chars : entry.text.length };
+  return {
+    text: entry.text,
+    chars: isSafeCount(entry.chars) ? entry.chars : entry.text.length,
+    sections: entry.sections,
+  };
 }
 
 function promptTextOf(value: unknown, limit: number): PromptText | null {
   const raw = isRecord(value) ? rawPromptTextOf(value) : null;
-  return raw ? capPromptText(raw.text, raw.chars, limit) : null;
+  return raw ? withSections(capPromptText(raw.text, raw.chars, limit), raw.sections) : null;
+}
+
+function withSections<T extends PromptText>(capped: T, stored: unknown): T {
+  const sections = sectionMarksOf(stored, capped.text.length);
+  return sections ? { ...capped, sections } : capped;
+}
+
+function sectionMarksOf(value: unknown, textLength: number): PromptSectionMark[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PROMPT_SECTIONS) {
+    return null;
+  }
+  const marks: PromptSectionMark[] = [];
+  const seen = new Set<string>();
+  for (const entry of value as unknown[]) {
+    if (!isRecord(entry)) return null;
+    const { id, start } = entry;
+    const previous = marks.length > 0 ? marks[marks.length - 1].start : -1;
+    const validId =
+      typeof id === "string" && id.length <= MAX_PROMPT_SECTION_ID_CHARS && SECTION_ID.test(id);
+    const validStart =
+      typeof start === "number" &&
+      Number.isSafeInteger(start) &&
+      start < textLength &&
+      (marks.length === 0 ? start === 0 : start > previous);
+    if (!validId || !validStart || seen.has(id)) return null;
+    seen.add(id);
+    marks.push({ id, start });
+  }
+  return marks;
 }
 
 function historyMarkOf(value: unknown): PromptHistoryMark | null {
