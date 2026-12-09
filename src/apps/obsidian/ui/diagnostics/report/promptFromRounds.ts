@@ -1,0 +1,34 @@
+import { PromptDeltaMessageDiagnostic, RoundPromptDeltaDiagnostic } from "@core/diagnostics";
+import { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
+import { runPromptOf } from "./runData";
+
+/** Derives the prompt of a Thinking run from its first round: the leading system message, a history mark and the last user message that has content. The result goes through `runPromptOf`, so the stored size caps apply again. */
+export function promptFromRounds(
+  deltas: readonly RoundPromptDeltaDiagnostic[] | undefined,
+): RunPromptSnapshot | null {
+  const rows = deltas?.find((delta) => delta.round === 1)?.messages;
+  if (!rows || rows.length === 0) return null;
+  const system = rows[0].role === "system" ? rows[0] : null;
+  const rest = system ? rows.slice(1) : rows;
+  const inputIndex = lastQuestionIndex(rest);
+  const history = rest.filter((_, index) => index !== inputIndex);
+  return runPromptOf({
+    system: system ? promptTextOfRow(system) : null,
+    history:
+      history.length > 0
+        ? { messages: history.length, chars: history.reduce((sum, row) => sum + row.chars, 0) }
+        : null,
+    input: inputIndex >= 0 ? [{ role: "user", ...promptTextOfRow(rest[inputIndex]) }] : [],
+  });
+}
+
+function lastQuestionIndex(rows: readonly PromptDeltaMessageDiagnostic[]): number {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (rows[index].role === "user" && rows[index].content !== undefined) return index;
+  }
+  return -1;
+}
+
+function promptTextOfRow(row: PromptDeltaMessageDiagnostic): { text: string; chars: number } {
+  return { text: row.content ?? "", chars: row.chars };
+}
