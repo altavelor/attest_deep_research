@@ -21,6 +21,7 @@ import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import type { SearchProvider } from "@application/ports";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
 import type { ContextDiagnostics } from "@core/diagnostics";
+import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
 import { findWebSourceDescriptor, WIKIMEDIA_COMMONS_SOURCE_ID } from "@core/web";
 
 const CAPABILITIES: ToolCallingCapabilities = {
@@ -324,6 +325,40 @@ describe("ThinkingResearchStrategy failure paths", () => {
       answer: { answer: "No sources found.", citations: [], evidence: [] },
     });
     expect(events.find((event) => event.type === "tool-call-end")).toMatchObject({ ok: true });
+  });
+
+  it("stores the marks of the system prompt with the attempt and none at or beyond the stored text", async () => {
+    const answers = scriptedRounds(() => ({
+      items: [{ type: "text" as const, text: "Done." }],
+      stopReason: "complete" as const,
+    }));
+    const complete = async (extra: object) => {
+      const { events } = await drain(strategy(answers).execute({ ...context(), ...extra }));
+      const done = events.find((event) => event.type === "complete");
+      if (done?.type !== "complete") throw new Error("no completion");
+      return done.answer.contextDiagnostics?.thinking?.promptSections;
+    };
+
+    const plain = await complete({});
+    expect(plain?.[0]).toEqual({ id: "identity", start: 0 });
+
+    const long = await complete({
+      indexDescription: { text: "d".repeat(40_000), diagnostics: {} },
+      request: {
+        ...context().request,
+        conversationRegistry: {
+          catalog: [
+            { sourceId: "s", title: "T", kind: "markdown", canonicalKey: "k", revisions: [] },
+          ],
+          catalogText: "catalog",
+          relevantEvidence: [],
+        },
+      },
+    });
+    const ids = long?.map((mark) => mark.id);
+    expect(ids).toContain("index-description");
+    expect(ids).not.toContain("conversation-registry");
+    expect(long?.at(-1)?.start).toBeLessThan(MAX_PROMPT_SYSTEM_CHARS);
   });
 
   it("records unknown citation ids in diagnostics without presenting them as verified evidence", async () => {

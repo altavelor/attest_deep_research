@@ -34,6 +34,27 @@ describe("promptFromRounds", () => {
     });
   });
 
+  it("attaches the stored marks to the system text only and ignores marks of a wrong shape", () => {
+    const rows = [round(1, [system, user("question")])];
+    const marks = [
+      { id: "identity", start: 0 },
+      { id: "citation-policy", start: 3 },
+    ];
+
+    expect(promptFromRounds(rows, marks)).toEqual({
+      system: { text: "policy", chars: 9_000, truncatedChars: 8_994, sections: marks },
+      history: null,
+      input: [{ role: "user", text: "question", chars: 8 }],
+    });
+    expect(
+      promptFromRounds(rows, [
+        { id: "identity", start: 0 },
+        { id: "late", start: 6 },
+      ])?.system?.sections,
+    ).toBeUndefined();
+    expect(promptFromRounds(rows, "identity")?.system?.sections).toBeUndefined();
+  });
+
   it("gives nothing without a usable round 1 and keeps the last question with content as the input", () => {
     expect(promptFromRounds(undefined)).toBeNull();
     expect(promptFromRounds([round(2, [user("q")])])).toBeNull();
