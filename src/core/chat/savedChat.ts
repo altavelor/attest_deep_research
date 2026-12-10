@@ -9,6 +9,7 @@ import {
 import { ContextMode } from "@core/diagnostics";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import { parseDiagnosticJournal } from "./diagnosticJournal";
+import { readMcpServerOverrides, type McpServerOverrides } from "@core/mcp";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
 import { condenseTitleText } from "./titlePolicy";
 import {
@@ -56,6 +57,7 @@ export interface SavedChatSettings {
   researchDepthBinding?: { researchId: string; preset: ResearchPreset };
   researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
   thinkingLevel?: ResearchPreset;
+  mcpServerOverrides?: McpServerOverrides;
 }
 
 export interface SavedChat {
@@ -188,7 +190,9 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       SavedChat,
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
-    chatSettings: withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
+    chatSettings: withValidMcpServerOverrides(
+      withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
+    ),
     messages: chat.messages!.map((message) => withValidClarification(withValidReply(message))),
     schemaVersion: CHAT_SCHEMA_VERSION,
     sourceRegistry:
@@ -273,6 +277,14 @@ export function researchSectionView(saved: SavedChatDeepResearch | undefined): R
   if (!saved) return { status: "ready", active: null, history: [] };
   if (saved.status === "unreadable") return { status: "unreadable", reason: saved.reason };
   return { status: "ready", active: saved.section.active, history: saved.section.history };
+}
+
+/** Replaces stored MCP server overrides with their validated form, dropping the key when none survive. */
+function withValidMcpServerOverrides(settings: SavedChatSettings): SavedChatSettings {
+  if (!Object.prototype.hasOwnProperty.call(settings, "mcpServerOverrides")) return settings;
+  const { mcpServerOverrides: stored, ...rest } = settings;
+  const mcpServerOverrides = readMcpServerOverrides(stored);
+  return mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
 }
 
 /** Drops a malformed clarification from a stored answer and keeps the rest of the message. */
