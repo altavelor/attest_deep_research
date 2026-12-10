@@ -13,7 +13,6 @@ import { createResearchToolRegistry } from "@adapters/research-tools/createResea
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { FakeChatModel, FakeSearchProvider } from "../support/researchFakes";
 import { webSource } from "../support/factories";
-import { searchCallCharsFor } from "@core/web";
 import type {
   ModelRoundProvider,
   ModelRoundRequest,
@@ -340,7 +339,7 @@ describe("SubAgentRunner", () => {
     });
 
     const [broad, next] = onToolResult.mock.calls.map(([event]) => JSON.parse(event.resultJson));
-    expect(JSON.stringify(broad.results).length).toBeLessThanOrEqual(searchCallCharsFor(30_000));
+    expect(JSON.stringify(broad.results).length).toBeLessThanOrEqual(7_500);
     expect(new Set(broad.results.map(({ query }: { query: string }) => query))).toEqual(
       new Set(queries),
     );

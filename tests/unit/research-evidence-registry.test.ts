@@ -140,7 +140,31 @@ describe("ResearchEvidenceRegistry", () => {
       truncated: false,
       callId: "fetch",
     });
-    expect(registry.snapshot()).not.toBe(listed);
+    const opened = registry.snapshot();
+    expect(opened).not.toBe(listed);
+
+    const chunk = retrieved("chunk-1", markdownSource("Notes/One.md"), "Evidence");
+    registry.registerIndexChunk(chunk, { callId: "index-1", query: "q" });
+    const indexed = registry.snapshot();
+    expect(indexed).not.toBe(opened);
+    registry.registerIndexChunk(chunk, { callId: "index-2", query: "q" });
+    const reindexed = registry.snapshot();
+    expect(reindexed).not.toBe(indexed);
+
+    registry.registerNoteEvidence(
+      { evidenceId: "note-1", source: markdownSource("Notes/Two.md"), content: "Note" },
+      { callId: "note", tool: "read_note" },
+    );
+    const noted = registry.snapshot();
+    expect(noted).not.toBe(reindexed);
+
+    const other = new ResearchEvidenceRegistry();
+    other.registerIndexChunk(retrieved("chunk-2", markdownSource("Notes/Three.md"), "Other"), {
+      callId: "other",
+      query: "q",
+    });
+    registry.importRegisteredSnapshot(other.snapshot());
+    expect(registry.snapshot()).not.toBe(noted);
   });
 
   it("keeps handles isolated and returns a detached frozen snapshot", () => {
