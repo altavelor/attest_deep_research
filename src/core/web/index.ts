@@ -31,6 +31,7 @@ export {
 } from "./webSources";
 
 export { selectWebSources } from "./sourceSelection";
+export { hostAllowed } from "./hostAllowed";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";
 export type {
