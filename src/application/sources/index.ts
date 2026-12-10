@@ -1,4 +1,5 @@
 export { AttachmentSource } from "./AttachmentSource";
+export { McpSource } from "./McpSource";
 export type { AttachmentSourceOptions } from "./AttachmentSource";
 
 export { SourceManager } from "./DataSource";

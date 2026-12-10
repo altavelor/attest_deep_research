@@ -8,7 +8,7 @@ import {
   ToolEvent,
   WEB_SEARCH_TOOL,
 } from "@core/agent";
-import { ToolCallDiagnostic } from "@core/diagnostics";
+import { ToolCallDiagnostic, withheldMcpPayload } from "@core/diagnostics";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
   resolveLabelFromResult,
@@ -309,17 +309,19 @@ export class ThinkingToolRoundExecutor {
     this.totalResultCharsCount += result.length;
     const stubReason =
       result === SEARCH_BUDGET_STUB ? "search-budget-exhausted" : "synthesis-forced";
-    this.callDiagnostics.push({
-      id: call.id,
-      name: call.name,
-      status: "failed",
-      arguments: call.arguments,
-      resultPreview: result.slice(0, PREVIEW_CHARS),
-      resultBytes: result.length,
-      round,
-      reason: stubReason,
-      errorCode: stubReason,
-    });
+    this.callDiagnostics.push(
+      withheldMcpPayload({
+        id: call.id,
+        name: call.name,
+        status: "failed",
+        arguments: call.arguments,
+        resultPreview: result.slice(0, PREVIEW_CHARS),
+        resultBytes: result.length,
+        round,
+        reason: stubReason,
+        errorCode: stubReason,
+      }),
+    );
   }
 
   private recordExecution(options: {
@@ -346,27 +348,29 @@ export class ThinkingToolRoundExecutor {
       this.mandatoryFailures.set(call.name, execution.retryable);
     }
     const key = normalizedCallKey(call);
-    this.callDiagnostics.push({
-      id: call.id,
-      name: call.name,
-      status: execution.ok ? "success" : "failed",
-      arguments: call.arguments,
-      resultPreview: isSubAgentTool(call.name)
-        ? "[withheld sub-agent output]"
-        : isWebFetchTool(call.name)
-          ? (resultSummary ?? "[redacted tool content]")
-          : returnsContent(call.name, this.options.tools.pageScope(call.name))
-            ? "[redacted tool content]"
-            : execution.result.slice(0, PREVIEW_CHARS),
-      resultBytes: execution.result.length,
-      round: options.round,
-      ...(this.cache.get(key) === execution &&
-      this.callDiagnostics.some((item) => normalizedDiagnosticKey(item) === key)
-        ? { reason: "duplicate-result-reused" }
-        : {}),
-      ...execution.failure,
-      ...(execution.diagnostic ? { metadata: execution.diagnostic } : {}),
-    });
+    this.callDiagnostics.push(
+      withheldMcpPayload({
+        id: call.id,
+        name: call.name,
+        status: execution.ok ? "success" : "failed",
+        arguments: call.arguments,
+        resultPreview: isSubAgentTool(call.name)
+          ? "[withheld sub-agent output]"
+          : isWebFetchTool(call.name)
+            ? (resultSummary ?? "[redacted tool content]")
+            : returnsContent(call.name, this.options.tools.pageScope(call.name))
+              ? "[redacted tool content]"
+              : execution.result.slice(0, PREVIEW_CHARS),
+        resultBytes: execution.result.length,
+        round: options.round,
+        ...(this.cache.get(key) === execution &&
+        this.callDiagnostics.some((item) => normalizedDiagnosticKey(item) === key)
+          ? { reason: "duplicate-result-reused" }
+          : {}),
+        ...execution.failure,
+        ...(execution.diagnostic ? { metadata: execution.diagnostic } : {}),
+      }),
+    );
   }
 
   private appendToolResult(

@@ -1,3 +1,4 @@
+import type { McpTurnToolset } from "@application/ports/mcp";
 import type { SearchProvider } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
 import type { PageExtractor } from "@application/ports/pageExtractor";
@@ -54,6 +55,7 @@ export interface EvidenceSnapshotProvider {
 
 export interface ResearchToolsetOptions {
   availability: ResearchToolAvailability;
+  mcp?: McpTurnToolset;
   noteTools?: NoteToolService;
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;

@@ -12,6 +12,7 @@ import {
   type ResearchWork,
 } from "@core/research/deepResearch";
 import type { ResearchStreamEvent } from "@application/contracts/research";
+import type { McpTurnToolset } from "@application/ports";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import {
   citationIdsFromText,
@@ -40,6 +41,7 @@ export interface MainBranchRunnerDeps {
   web: ResearchModeWebParameters;
   chatScope: ResearchSourceScope | null;
   branches: readonly ResearchBranch[];
+  mcp?: McpTurnToolset;
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
   onEvent?: (event: ResearchStreamEvent) => void;
   now(): Date;
@@ -49,8 +51,8 @@ export interface MainBranchRunnerDeps {
  * Runs a branch in the parent run with the Thinking engine: the branch task is the question of a
  * fresh model context, tools follow the branch scope intersected with the chat's scope without
  * sub-agents or note mutation, and the allocation bounds rounds and searches. Pages are shared
- * with other runs of the chat. Evidence enters the conversation
- * registry through the answer registration of the chat turn.
+ * with other runs of the chat. Evidence enters the conversation registry through the answer
+ * registration of the chat turn; MCP tools of the turn are offered but never become evidence.
  */
 export class MainBranchRunner implements BranchRunner {
   readonly path = "main" as const;
@@ -83,7 +85,7 @@ export class MainBranchRunner implements BranchRunner {
     );
     const result = await this.deps.engine.run({
       task: work.task,
-      toolContext,
+      toolContext: { ...toolContext, ...(this.deps.mcp ? { mcp: this.deps.mcp } : {}) },
       budget: {
         maxRounds: allocation.modelRounds,
         maxSearches: allocation.searches,
@@ -92,7 +94,12 @@ export class MainBranchRunner implements BranchRunner {
       reviewCitations: true,
       signal,
       onToolCall: (call) =>
-        emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),
+        emit?.({
+          type: "tool-call-start",
+          ...call,
+          id: `${work.workId}:${call.id}`,
+          label: this.deps.mcp?.labelOf(call.name, call.args) ?? call.label,
+        }),
       onToolResult: (outcome) =>
         emit?.({ type: "tool-call-end", ...outcome, id: `${work.workId}:${outcome.id}` }),
     });

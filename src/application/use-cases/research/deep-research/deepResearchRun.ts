@@ -17,6 +17,7 @@ import type {
 import type { DeepResearchStrategyDeps } from "./DeepResearchStrategy";
 import { answerPlanReviewAutomatically } from "./autoPlanReview";
 import { MainBranchRunner } from "./MainBranchRunner";
+import { serialMcpToolset } from "./serialMcpToolset";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
 import { ReportReviewService } from "./ReportReviewService";
 import { ReportSynthesisService } from "./ReportSynthesisService";
@@ -59,6 +60,7 @@ export async function* runApprovedTurn(
   ctx.request.subAgentParent?.bindExecution(deps.branchExecution(ctx.retrieval.web, pageToolSet));
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
+  const mcp = ctx.request.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
     const imagesAvailable =
       readsWeb &&
@@ -73,6 +75,7 @@ export async function* runApprovedTurn(
         web: ctx.retrieval.web,
         chatScope: scope,
         branches: start.plan!.branches,
+        ...(mcp ? { mcp } : {}),
         ...(ctx.request.finalizeAnswer ? { registerAnswer: ctx.request.finalizeAnswer } : {}),
         onEvent: push,
         now: deps.now,
