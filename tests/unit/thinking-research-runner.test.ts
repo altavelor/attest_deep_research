@@ -394,7 +394,10 @@ describe("ThinkingResearchRunner", () => {
   });
 
   it("reuses duplicate results while counting calls", async () => {
-    const search = tool("search_index");
+    const search = tool(
+      "search_index",
+      vi.fn().mockResolvedValue(toolFailure("web-fetch-http", "Bad.", false, { status: 503 })),
+    );
     const call = { id: "1", name: "search_index", arguments: { query: "x" } };
     const provider = new ScriptedProvider([
       [{ content: "", isComplete: true, toolCalls: [call] }],
@@ -406,10 +409,15 @@ describe("ThinkingResearchRunner", () => {
       model: "m",
       messages: [],
       tools: new ToolManager([search.handler]),
-      policy: policy(["search_index"]),
+      policy: policy([]),
     }).run();
     expect(result).toMatchObject({ ok: true, totalCalls: 2, duplicateCalls: 1 });
     expect(search.execute).toHaveBeenCalledTimes(1);
+    expect(result.ok && result.diagnostics[1]).toMatchObject({
+      reason: "duplicate-result-reused",
+      errorCode: "web-fetch-http",
+      errorStatus: 503,
+    });
   });
 
   it("retries direct reads after an evidence capacity refusal and still counts duplicate results", async () => {
