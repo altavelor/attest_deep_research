@@ -125,6 +125,20 @@ export class HttpWebSearchSource implements WebSearchSource {
     }));
   }
 
+  /** True when the request compiled from `options.structured` still carries each of its `any` alternatives. */
+  keepsEveryAlternative(options: WebSearchOptions): boolean {
+    const { structured } = options;
+    if (!structured || !this.definition.compileQuery) {
+      return false;
+    }
+    const compiled = JSON.stringify(this.compile(options));
+    return structured.any.every((_, dropped) => {
+      const any = structured.any.filter((_, index) => index !== dropped);
+      const without = this.compile({ ...options, structured: { ...structured, any } });
+      return JSON.stringify(without) !== compiled;
+    });
+  }
+
   /** Translates the structured query into the source's syntax, when there is one and the source can. */
   private compile({ structured, recency }: WebSearchOptions): CompiledWebQuery | undefined {
     if (!structured || !this.definition.compileQuery) {

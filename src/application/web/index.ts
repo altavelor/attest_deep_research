@@ -32,7 +32,15 @@ export {
 export type { WebSearchCacheOptions } from "./WebSearchCache";
 
 export { WaveRunner } from "./WaveRunner";
-export type { PlannedSource, WaveRunnerDeps, WaveSearch, WaveSearchOutcome } from "./WaveRunner";
+export type {
+  CollectLimits,
+  PlannedSource,
+  SourceRequest,
+  WaveAnswer,
+  WaveRunnerDeps,
+  WaveSearch,
+  WaveSearchOutcome,
+} from "./WaveRunner";
 export type { CascadeRule } from "./cascadeRule";
 
 export { scopeSearchProvider } from "./scopedSearchProvider";

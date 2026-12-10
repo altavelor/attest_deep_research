@@ -1,7 +1,7 @@
 import type { WebQuery } from "./webQuery";
 
 const EDGE_PUNCTUATION = /^[\s.,;:!?]+|[\s.,;:!?]+$/g;
-const QUERY_TOKEN = /[\p{L}\p{N}]+|[+#&@]/gu;
+const QUERY_TOKEN = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*|[+#&@]/gu;
 
 /**
  * Reduces a query to its comparable form: NFKC, lower case, collapsed whitespace and no leading
@@ -12,8 +12,8 @@ export function normalizeWebQuery(query: string): string {
 }
 
 /**
- * Returns the sorted, repeat-free letter and digit runs of the normal form plus its `+`, `#`, `&`
- * and `@` symbols, joined by a space. Queries with the same words in another order share a key,
+ * Returns the sorted, repeat-free words of the normal form (letters, digits and their combining
+ * marks) plus its `+`, `#`, `&` and `@` symbols, joined by a space. Queries with the same words in another order share a key,
  * while `C++` and `C#` do not. A query without tokens gives "".
  */
 export function webQueryTokenKey(query: string): string {

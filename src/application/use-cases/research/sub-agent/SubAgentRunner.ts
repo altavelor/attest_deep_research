@@ -9,7 +9,7 @@ import {
   summarizeUnreadWebEvidence,
   type ResearchEvidenceSnapshot,
 } from "@application/sources";
-import { SearchProvider } from "@application/ports/web";
+import { SearchProvider, type SearchProviderResult } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
   SUB_AGENT_PHASE,
@@ -338,9 +338,16 @@ function restrictSearchProvider(
   if (allowedHosts.length === 0) return provider;
   return {
     search: async (query, options) =>
-      (await provider.search(query, { ...options, allowedHosts })).filter((result) =>
-        hostAllowed(result.source.url, allowedHosts),
-      ),
+      onAllowedHosts(await provider.search(query, { ...options, allowedHosts }), allowedHosts),
+    ...(provider.searchBatch
+      ? {
+          searchBatch: async (queries, options) =>
+            (await provider.searchBatch!(queries, { ...options, allowedHosts })).map((outcome) => ({
+              ...outcome,
+              results: onAllowedHosts(outcome.results, allowedHosts),
+            })),
+        }
+      : {}),
     ...(provider.scoped
       ? { scoped: () => restrictSearchProvider(provider.scoped!(), allowedHosts) }
       : {}),
@@ -382,6 +389,13 @@ function restrictSearchProvider(
       ? { searchSourceLabels: (query, options) => provider.searchSourceLabels!(query, options) }
       : {}),
   };
+}
+
+function onAllowedHosts(
+  results: readonly SearchProviderResult[],
+  allowedHosts: readonly string[],
+): SearchProviderResult[] {
+  return results.filter((result) => hostAllowed(result.source.url, allowedHosts));
 }
 
 function restrictedPageFailure() {

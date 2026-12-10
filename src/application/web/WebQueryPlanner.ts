@@ -3,11 +3,10 @@ import { ScheduledTimeout, scheduleTimeout } from "@shared";
 import {
   classifyWebQuery,
   detectQueryLanguage,
-  inferQueryRecency,
-  mergeRankedResults,
   selectWebSources,
   webSearchStage,
   WebQueryIntent,
+  WebSearchStage,
   WebSelectionMode,
   WebSourceCandidate,
   WebSourceExclusion,
@@ -16,6 +15,8 @@ import {
 import {
   SearchProvider,
   SearchProviderResult,
+  WebBatchOutcome,
+  WebBatchQuery,
   WebDocumentFetchResult,
   WebPageFetchOptions,
   WebPageFetchResult,
@@ -27,16 +28,13 @@ import { WebQueryIntentClassifier } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner, WaveSearchOutcome } from "./WaveRunner";
 import { cascadeRule } from "./cascadeRule";
-import { applyCallFilters } from "./callFilters";
-import {
-  buildSelectionDiagnostics,
-  countPromptResults,
-  ResolvedIntent,
-} from "./selectionDiagnostics";
+import { mergeSearchResults } from "./mergeSearchResults";
+import { buildSelectionDiagnostics, countPromptResults } from "./selectionDiagnostics";
+import { PreparedSearch, ResolvedIntent, sourceSearchOptions } from "./preparedSearch";
+import { runBatch, searchEachFacet } from "./BatchSearch";
 import { WebRequestLedger } from "./WebRequestLedger";
 import type { WebSearchCache } from "./WebSearchCache";
 import { scopeSearchProvider } from "./scopedSearchProvider";
-import { validatePublicWebUrl } from "@application/sources";
 
 export interface WebQueryPlannerOptions {
   registry: WebSourceRegistry;
@@ -82,44 +80,13 @@ export class WebQueryPlanner implements SearchProvider {
   }
 
   async search(query: string, options: WebSearchOptions = {}): Promise<SearchProviderResult[]> {
-    const meter = options.meter ?? this.ledger;
-    const mode: WebSelectionMode = options.mode ?? "thinking";
-    const stage =
-      mode === "thinking" && this.options.cascade !== false
-        ? (options.stage ?? webSearchStage(meter.totals()))
-        : undefined;
-    meter.recordSearch();
-    const language = options.language ?? detectQueryLanguage(query);
-    const recency = options.recency ?? inferQueryRecency(query);
-    const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
-    const perSourceLimit = options.perSourceLimit ?? options.limit ?? DEFAULT_PER_SOURCE_LIMIT;
-    const mergedLimit = options.limit ?? Number.POSITIVE_INFINITY;
-
-    const startedAt = this.nowMs();
-    const intent = await this.resolveIntent(query, mode, options, deadlineMs);
-    const plan = this.planSources({ mode, language }, intent.intent);
-    const remainingMs = Math.max(0, deadlineMs - (this.nowMs() - startedAt));
-
+    const prepared = await this.prepare([query], options);
+    const { planned, meter, stage, perSourceLimit } = prepared;
     const report = (run: Omit<WaveSearchOutcome, "lists">, newResults = 0): void => {
-      options.onSourceSelection?.(
-        buildSelectionDiagnostics({
-          mode,
-          deadlineMs,
-          perSourceLimit,
-          mergedLimit,
-          deadlineExceeded: run.deadlineExceeded,
-          cancelled: run.cancelled,
-          stage,
-          waves: run.wavesRun,
-          language,
-          intent,
-          diagnostics: plan.diagnostics,
-          newResults,
-        }),
-      );
+      options.onSourceSelection?.(buildSelectionDiagnostics(prepared, run, { newResults }));
     };
 
-    if (plan.planned.length === 0) {
+    if (planned.length === 0) {
       report({
         deadlineExceeded: false,
         cancelled: options.signal?.aborted === true,
@@ -128,37 +95,81 @@ export class WebQueryPlanner implements SearchProvider {
       return [];
     }
 
-    const searchOptions: WebSearchOptions = {
-      ...options,
-      language,
-      limit: perSourceLimit,
-      perSourceLimit,
-      ...(recency ? { recency } : {}),
-      ...(intent.intent ? { intent: intent.intent } : {}),
-    };
-
+    const searchOptions = sourceSearchOptions(query, options, prepared);
     const run = await this.waves.runWaves({
-      planned: plan.planned,
+      planned,
       query,
       options: searchOptions,
-      deadlineMs: remainingMs,
+      deadlineMs: prepared.remainingMs,
       signal: options.signal,
-      maxConcurrent: options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
+      maxConcurrent: prepared.maxConcurrent,
       meter,
       ...(stage
         ? { cascade: cascadeRule(stage, searchOptions, options.limit ?? perSourceLimit) }
         : {}),
     });
 
-    const merged = mergeRankedResults(run.lists, (result) => result.source.url, keepLongestText);
-    const limited = applyCallFilters(merged, searchOptions)
-      .slice(0, mergedLimit)
-      .map((result, index) => ({ ...result, rank: index + 1 }));
-
-    countPromptResults(plan.planned, run.lists, limited);
+    const { merged, limited } = mergeSearchResults(run.lists, searchOptions, prepared.mergedLimit);
+    countPromptResults(planned, run.lists, limited);
     report(run, meter.noteUrls(merged.map((result) => result.source.url)));
 
     return limited;
+  }
+
+  /**
+   * Searches the facets of one call in a single stage. A call without a cascade, with one facet or
+   * with `mergeFacets: false` runs them as separate searches.
+   */
+  async searchBatch(
+    queries: readonly WebBatchQuery[],
+    options: WebSearchOptions = {},
+  ): Promise<WebBatchOutcome[]> {
+    const stage = this.stageOf(options);
+    const staged = stage ? { ...options, stage } : options;
+    if (!stage || options.mergeFacets === false || queries.length < 2) {
+      return searchEachFacet(this, queries, staged);
+    }
+    const prepared = await this.prepare(
+      queries.map(({ text }) => text),
+      staged,
+    );
+    return runBatch(this.waves, queries, staged, { ...prepared, stage });
+  }
+
+  private stageOf(options: WebSearchOptions): WebSearchStage | undefined {
+    const cascades = (options.mode ?? "thinking") === "thinking" && this.options.cascade !== false;
+    if (!cascades) return undefined;
+    return options.stage ?? webSearchStage((options.meter ?? this.ledger).totals());
+  }
+
+  /** Counts one search per query, resolves a shared intent and plans the sources before any request. */
+  private async prepare(
+    queries: readonly string[],
+    options: WebSearchOptions,
+  ): Promise<PreparedSearch> {
+    const text = queries.join(" | ");
+    const meter = options.meter ?? this.ledger;
+    const mode: WebSelectionMode = options.mode ?? "thinking";
+    const stage = this.stageOf(options);
+    queries.forEach(() => meter.recordSearch());
+    const language = options.language ?? detectQueryLanguage(text);
+    const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+
+    const startedAt = this.nowMs();
+    const intent = await this.resolveIntent(text, mode, options, deadlineMs);
+    return {
+      mode,
+      stage,
+      language,
+      intent,
+      ...this.planSources({ mode, language }, intent.intent),
+      meter,
+      deadlineMs,
+      remainingMs: Math.max(0, deadlineMs - (this.nowMs() - startedAt)),
+      perSourceLimit: options.perSourceLimit ?? options.limit ?? DEFAULT_PER_SOURCE_LIMIT,
+      mergedLimit: options.limit ?? Number.POSITIVE_INFINITY,
+      maxConcurrent: options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
+    };
   }
 
   scoped(): SearchProvider {
@@ -359,19 +370,6 @@ export class WebQueryPlanner implements SearchProvider {
   private requireFetchDelegate(): SearchProvider | undefined {
     return this.options.fetchDelegate;
   }
-}
-
-function keepLongestText(
-  kept: SearchProviderResult,
-  duplicate: SearchProviderResult,
-): SearchProviderResult {
-  const { extractedText } = duplicate;
-  const keptLength = typeof kept.extractedText === "string" ? kept.extractedText.length : 0;
-  if (typeof extractedText !== "string" || extractedText.length <= keptLength) return kept;
-  const keptUrl = validatePublicWebUrl(kept.source.url);
-  const duplicateUrl = validatePublicWebUrl(duplicate.source.url);
-  if (!keptUrl.ok || !duplicateUrl.ok || keptUrl.url !== duplicateUrl.url) return kept;
-  return { ...kept, extractedText, source: { ...kept.source, wasContentFetched: true } };
 }
 
 function exclusionReason(

@@ -20,8 +20,9 @@ import {
   WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
+import { searchEachFacet } from "@application/web/BatchSearch";
 import { settle } from "../support/async";
-import { runPastDeadline } from "../support/timers";
+import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -1355,6 +1356,326 @@ describe("WebQueryPlanner cascade", () => {
     expect(negated.map((item) => item.source.url)).toEqual([
       "https://example.com/one",
       "https://other.org/tariffs",
+    ]);
+  });
+});
+
+describe("WebQueryPlanner batch", () => {
+  const FACETS = ["tariffs", "exports", "ports", "customs"].map((text) => ({ text }));
+  const UNION = "customs exports ports tariffs";
+  type Answer = (query: string) => string[] | Error | Promise<string[]>;
+
+  function batchFixture(answers: Record<string, Answer>, mostAlternatives = FACETS.length) {
+    const sent: Array<[string, string, number | undefined]> = [];
+    const traces: WebSourceSelectionDiagnostics[] = [];
+    const sources = Object.entries(answers).map(([id, answer]): WebSearchSource => ({
+      descriptor: {
+        ...findWebSourceDescriptor(id)!,
+        strengths: ["general"],
+        languages: undefined,
+      },
+      activation: "auto",
+      keepsEveryAlternative: (options) => options.structured!.any.length <= mostAlternatives,
+      search: async (query, options) => {
+        sent.push([id, query, options?.limit]);
+        const titles = await answer(query);
+        if (titles instanceof Error) throw titles;
+        return titles.map((title, index) => {
+          const found = result(`https://${id}.dev/${title.replace(/ /g, "-")}`, index + 1, query);
+          return { ...found, source: { ...found.source, title } };
+        });
+      },
+    }));
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => sources },
+      cache: new WebSearchCache(),
+    });
+    const options = {
+      intent: "general" as const,
+      onSourceSelection: (trace: WebSourceSelectionDiagnostics) => traces.push(trace),
+    };
+    const rows = (trace: WebSourceSelectionDiagnostics) =>
+      trace.sources.map((row) => [row.sourceId, row.outcome, row.requests, row.returnedResults]);
+    return { sent, traces, planner, options, rows };
+  }
+
+  const each: Answer = (query) => [`${query} report`, `${query} data`];
+
+  it("sends one union to a source with OR and one request per facet to a source without", async () => {
+    const { sent, traces, planner, options, rows } = batchFixture({
+      openalex: () => ["Ports", "Tariffs", "Exports", "Customs", "Weather"],
+      tavily: (query) => [`${query} news`],
+    });
+    const call = { ...options, limit: 2, perSourceLimit: 7 };
+
+    const outcomes = await planner.searchBatch(FACETS, call);
+
+    expect(sent).toEqual([
+      ["openalex", UNION, 25],
+      ["tavily", "tariffs", 7],
+      ["tavily", "exports", 7],
+      ["tavily", "ports", 7],
+      ["tavily", "customs", 7],
+    ]);
+    expect(
+      outcomes.map(({ query, failed, results }) => [
+        query,
+        failed,
+        results.map((item) => [item.source.title, item.query, item.rank]),
+      ]),
+    ).toEqual(
+      ["Tariffs", "Exports", "Ports", "Customs"].map((title) => {
+        const facet = title.toLowerCase();
+        return [
+          facet,
+          false,
+          [
+            [title, facet, 1],
+            [`${facet} news`, facet, 2],
+          ],
+        ];
+      }),
+    );
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({
+      query: "tariffs | exports | ports | customs",
+      stage: "direct",
+      waves: 1,
+      requests: 5,
+      cached: 0,
+      newResults: 9,
+    });
+    expect(rows(traces[0])).toEqual([
+      ["openalex", "queried", 1, 5],
+      ["tavily", "queried", 4, 4],
+    ]);
+    expect(traces[0].sources.map((row) => row.promptResults)).toEqual([4, 4]);
+    expect(planner.requestTotals()).toMatchObject({ searches: 4, requests: 5, uniqueUrls: 9 });
+
+    const repeated = await planner.searchBatch([...FACETS].reverse(), {
+      ...call,
+      stage: "direct",
+    });
+
+    expect(sent).toHaveLength(5);
+    expect(repeated.map(({ query, failed, results }) => [query, failed, results.length])).toEqual(
+      [...FACETS].reverse().map(({ text }) => [text, false, 2]),
+    );
+    expect(traces[1]).toMatchObject({ requests: 0, cached: 5, waves: 1 });
+    expect(rows(traces[1])).toEqual([
+      ["openalex", "cached", 0, 5],
+      ["tavily", "cached", 0, 4],
+    ]);
+
+    const narrow = batchFixture({ openalex: each }, 2);
+    await narrow.planner.searchBatch(FACETS, narrow.options);
+    expect(narrow.sent.map(([, query]) => query)).toEqual(["exports tariffs", "ports", "customs"]);
+
+    const dated = batchFixture({ openalex: each });
+    await dated.planner.searchBatch([FACETS[0], FACETS[1], { text: "ports today" }], {
+      ...dated.options,
+      perSourceLimit: 7,
+    });
+    expect(dated.sent).toEqual([
+      ["openalex", "exports tariffs", 14],
+      ["openalex", "ports today", 7],
+    ]);
+  });
+
+  it("asks the next wave only about the facets still short of results that pass their filters", async () => {
+    const { sent, traces, planner, options, rows } = batchFixture({
+      openalex: (query) =>
+        query === "ports" ? ["ports spam"] : ["tariffs one", "tariffs two", "customs one"],
+      tavily: (query) => (query === "customs" ? ["customs two"] : []),
+      brave: each,
+    });
+    const ports = {
+      text: "ports",
+      structured: { all: ["ports"], any: [], phrases: [], not: ["spam"], domains: [] },
+    };
+
+    const outcomes = await planner.searchBatch([FACETS[0], ports, FACETS[3]], {
+      ...options,
+      limit: 2,
+    });
+
+    const asked = (source: string) =>
+      sent.filter(([id]) => id === source).map(([, query]) => query);
+    expect([asked("openalex"), asked("tavily"), asked("brave")]).toEqual([
+      ["customs tariffs", "ports"],
+      ["tariffs", "ports", "customs"],
+      ["ports"],
+    ]);
+    expect(outcomes[1].results.map((item) => item.source.title)).toEqual([
+      "ports report",
+      "ports data",
+    ]);
+    expect(traces[0]).toMatchObject({ waves: 2, requests: 6 });
+    expect(rows(traces[0])[2]).toEqual(["brave", "queried", 1, 2]);
+  });
+
+  it("fails only the facet that no request answered and stops asking a source that gets suspended", async () => {
+    const partial = batchFixture({
+      openalex: () => new Error("boom"),
+      tavily: (query) => (query === "exports" ? new Error("no exports") : [`${query} news`]),
+    });
+
+    const outcomes = await partial.planner.searchBatch(FACETS, partial.options);
+
+    expect(outcomes.map((outcome) => outcome.failed)).toEqual([false, true, false, false]);
+    expect(partial.rows(partial.traces[0])).toEqual([
+      ["openalex", "failed", 1, undefined],
+      ["tavily", "queried", 4, 3],
+    ]);
+    expect(partial.traces[0].sources[1].reason).toBe("no exports");
+    expect(partial.planner.requestTotals()).toMatchObject({ requests: 5, failed: 2 });
+
+    const refused = batchFixture({
+      openalex: () => new Error("boom"),
+      tavily: () =>
+        new AttestError({
+          code: "WEB_SEARCH_FAILED",
+          message: "Tavily rejected the credentials.",
+          details: { sourceId: "tavily", reason: "unauthorized" },
+        }),
+    });
+
+    const none = await refused.planner.searchBatch(FACETS, refused.options);
+
+    expect(none.map((outcome) => outcome.failed)).toEqual([true, true, true, true]);
+    expect(refused.sent.map(([id]) => id)).toEqual(["openalex", "tavily"]);
+    expect(refused.rows(refused.traces[0])[1]).toEqual(["tavily", "failed", 1, undefined]);
+
+    const hung = batchFixture({
+      tavily: (query) => (query === "tariffs" ? ["tariffs news"] : new Promise<never>(() => {})),
+    });
+
+    const late = await runPastDeadline(400, () =>
+      hung.planner.searchBatch(FACETS, { ...hung.options, deadlineMs: 100 }),
+    );
+
+    expect(late.map((outcome) => outcome.failed)).toEqual([false, true, true, true]);
+    expect(hung.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 2 });
+    expect(hung.traces[0].sources[0]).toMatchObject({ outcome: "queried", durationMs: 400 });
+    expect(hung.planner.requestTotals()).toMatchObject({ requests: 2, failed: 1 });
+
+    const slow = batchFixture({ tavily: (query) => replyAfter(60, [`${query} news`]) });
+
+    const inTurn = await runPastDeadline(240, () =>
+      slow.planner.searchBatch(FACETS, { ...slow.options, deadlineMs: 100 }),
+    );
+
+    expect(inTurn.map((outcome) => [outcome.failed, outcome.results.length])).toEqual(
+      FACETS.map(() => [false, 1]),
+    );
+
+    const warm = batchFixture({
+      tavily: (query) => (query === "tariffs" ? new Promise<never>(() => {}) : [`${query} news`]),
+    });
+    await warm.planner.searchBatch(FACETS.slice(2), warm.options);
+
+    const behind = await runPastDeadline(300, () =>
+      warm.planner.searchBatch([FACETS[0], ...FACETS.slice(2)], {
+        ...warm.options,
+        stage: "direct",
+        deadlineMs: 100,
+      }),
+    );
+
+    expect(behind.map((outcome) => [outcome.failed, outcome.results.length])).toEqual([
+      [true, 0],
+      [false, 1],
+      [false, 1],
+    ]);
+    expect(warm.traces[1]).toMatchObject({ requests: 1, cached: 2 });
+    expect(warm.planner.requestTotals()).toMatchObject({ requests: 3, cached: 2 });
+
+    const joined = batchFixture({ openalex: () => new Promise<never>(() => {}) });
+
+    await runPastDeadline(100, () =>
+      joined.planner.searchBatch(FACETS, { ...joined.options, deadlineMs: 100 }),
+    );
+
+    expect(joined.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 1 });
+
+    const stop = new AbortController();
+    const stopped = batchFixture({
+      tavily: (query) => {
+        stop.abort();
+        return [`${query} news`];
+      },
+    });
+
+    await stopped.planner.searchBatch(FACETS, { ...stopped.options, signal: stop.signal });
+
+    expect(stopped.sent).toHaveLength(1);
+    expect(stopped.traces[0]).toMatchObject({ cancelled: true, deadlineExceeded: false });
+    expect(stopped.planner.requestTotals()).toMatchObject({ requests: 1, failed: 0 });
+
+    const sourceless = batchFixture({});
+
+    await expect(sourceless.planner.searchBatch(FACETS, sourceless.options)).resolves.toEqual(
+      FACETS.map(({ text }) => ({ query: text, results: [], failed: false })),
+    );
+  });
+
+  it("searches facet by facet, all in one stage, when merging is off or there is one facet", async () => {
+    const { sent, traces, planner, options } = batchFixture({ openalex: each, tavily: each });
+    const seen = new WebRequestLedger();
+    seen.noteUrls(Array.from({ length: 7 }, (_, index) => `https://seen.dev/${index}`));
+
+    const outcomes = await planner.searchBatch(FACETS.slice(0, 2), {
+      ...options,
+      limit: 2,
+      mergeFacets: false,
+      meter: seen,
+    });
+    await planner.searchBatch([FACETS[2]], options);
+    await planner.searchBatch(FACETS.slice(2), { ...options, mode: "instant" });
+
+    expect(sent.map(([id, query]) => `${id} ${query}`)).toEqual([
+      "openalex tariffs",
+      "tavily tariffs",
+      "openalex exports",
+      "tavily exports",
+      "openalex ports",
+      "tavily ports",
+      "tavily ports",
+      "tavily customs",
+    ]);
+    expect(traces.map((trace) => [trace.query, trace.stage])).toEqual([
+      ["tariffs", "direct"],
+      ["exports", "direct"],
+      ["ports", "direct"],
+      ["ports", undefined],
+      ["customs", undefined],
+    ]);
+    expect(outcomes.map(({ query, failed, results }) => [query, failed, results.length])).toEqual([
+      ["tariffs", false, 2],
+      ["exports", false, 2],
+    ]);
+
+    const stop = new AbortController();
+    const asked: string[] = [];
+    const separate = await searchEachFacet(
+      {
+        search: async (query) => {
+          asked.push(query);
+          if (query === "exports") throw new Error("boom");
+          if (query === "ports") stop.abort();
+          return [result(`https://${query}.dev/`, 1)];
+        },
+      },
+      FACETS,
+      { signal: stop.signal },
+    );
+
+    expect(asked).toEqual(["tariffs", "exports", "ports"]);
+    expect(separate.map((outcome) => [outcome.failed, outcome.results.length])).toEqual([
+      [false, 1],
+      [true, 0],
+      [false, 1],
+      [true, 0],
     ]);
   });
 });

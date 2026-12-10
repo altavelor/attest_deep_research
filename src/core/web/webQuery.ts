@@ -9,6 +9,11 @@ export interface WebQuery {
   domains: readonly string[];
 }
 
+export interface WebBatchQuery {
+  text: string;
+  structured?: WebQuery;
+}
+
 export const MAX_WEB_QUERY_TERMS = 8;
 export const MAX_WEB_QUERY_DOMAINS = 5;
 
@@ -36,7 +41,8 @@ const HAS_ALPHANUMERIC = /[\p{L}\p{N}]/u;
 const HOST_LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?";
 const HOST_NAME = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})+$`, "u");
 const MAX_HOST_CHARS = 253;
-const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+export const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 const MIN_NEGATED_TERM_CHARS = 3;
 
 /**
@@ -130,7 +136,7 @@ export function parseWebQuery(value: unknown): WebQuery | null {
 
 /** Wraps plain text as a query with one `all` term, moving `site:` filters into `domains`. */
 export function webQueryFromText(text: string): WebQuery {
-  const extraction = extractSiteFilters(text);
+  const extraction = extractSiteFilters(text.normalize("NFKC"));
   return {
     all: uniqueTerms([sanitizeWebTerm(extraction.query)]),
     any: [],

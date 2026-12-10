@@ -489,6 +489,25 @@ describe("structured query compilation", () => {
     for (const [id, param, structured, expected] of table) {
       expect((await sentStructured(id, structured)).params[param], id).toBe(expected);
     }
+
+    const keeps = (id: string, any: string[], recency?: "week") =>
+      new HttpWebSearchSource(
+        WEB_SOURCE_DEFINITIONS.find((entry) => entry.descriptor.id === id)!,
+      ).keepsEveryAlternative({ structured: webQuery({ any }), recency });
+    const four = ["b", "c", "d", "e"].map((letter) => word(letter, 60));
+    const wordy = ["b", "c", "d", "e"].map((letter) => Array(8).fill(`${letter}x`).join(" "));
+    expect([
+      keeps("openalex", four.slice(0, 2)),
+      keeps("openalex", four),
+      keeps("newsapi", four),
+      keeps("openalex", wordy),
+      keeps("arxiv", wordy),
+      keeps("google-cse", ["y", "z"]),
+      keeps("google-cse", [...four, "z"]),
+      keeps("openalex", ["2026", "tariffs", "quotas"]),
+      keeps("openalex", ["2026", "tariffs", "quotas"], "week"),
+      keeps("tavily", ["y", "z"]),
+    ]).toEqual([true, false, true, true, false, true, false, true, false, false]);
   });
 
   it("compiles only structured queries and applies freshness and site filters first", async () => {

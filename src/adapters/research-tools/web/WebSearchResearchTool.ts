@@ -1,4 +1,4 @@
-import { SearchProvider } from "@application/ports";
+import { SearchProvider, type SearchProviderResult } from "@application/ports";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
 import { EvidenceRegistry, validatePublicWebUrl } from "@application/sources";
@@ -24,6 +24,7 @@ import {
 } from "./searchCallBound";
 import { defineTool, enumOf, int, raw, str } from "@application/sources/tools";
 import { webQueriesSchema } from "./webQueriesSchema";
+import { askProvider } from "./askProvider";
 
 export interface SearchWebOutput {
   query?: string;
@@ -110,46 +111,45 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
       const totals = deps.provider.requestTotals?.();
       const stage = totals ? webSearchStage(totals) : undefined;
 
-      for (const [queryIndex, query] of input.queries.entries()) {
-        if (context.signal?.aborted) break;
-        const structured = input.structured?.[queryIndex];
-        let providerResults;
-        try {
-          providerResults = await deps.provider.search(query, {
-            mode: "thinking",
-            limit: input.limit,
-            maxFetches: 0,
-            signal: context.signal,
-            ...(deps.web
-              ? {
-                  perSourceLimit: deps.web.perSourceLimit,
-                  deadlineMs: deps.web.deadlineMs,
-                  maxConcurrentSources: deps.web.maxConcurrentSources,
-                }
-              : {}),
-            ...(deps.onSourceSelection
-              ? {
-                  onSourceSelection: (selection) =>
-                    deps.onSourceSelection?.({ ...selection, query }),
-                }
-              : {}),
-            ...(structured ? { structured } : {}),
-            ...(stage ? { stage } : {}),
-            ...(input.category ? { intent: input.category } : {}),
-            ...(input.recency ? { recency: input.recency } : {}),
-          });
-        } catch {
+      const responses = await askProvider(deps.provider, input, {
+        mode: "thinking",
+        limit: input.limit,
+        maxFetches: 0,
+        signal: context.signal,
+        ...(deps.web
+          ? {
+              perSourceLimit: deps.web.perSourceLimit,
+              deadlineMs: deps.web.deadlineMs,
+              maxConcurrentSources: deps.web.maxConcurrentSources,
+            }
+          : {}),
+        ...(deps.onSourceSelection
+          ? { onSourceSelection: (selection) => deps.onSourceSelection?.(selection) }
+          : {}),
+        ...(stage ? { stage } : {}),
+        ...(input.category ? { intent: input.category } : {}),
+        ...(input.recency ? { recency: input.recency } : {}),
+      });
+
+      for (const [queryIndex, response] of responses.entries()) {
+        if (response.failed) {
           failedQueryCount += 1;
           continue;
         }
+        const providerResults = response.results;
         if (!Array.isArray(providerResults)) {
           invalidResponse = true;
           failedQueryCount += 1;
           continue;
         }
+        const query = input.queries[queryIndex];
+        const structured = input.structured?.[queryIndex];
 
         const hits: CollectedHit[] = [];
-        for (const providerResult of providerResults.slice(0, input.limit)) {
+        for (const providerResult of (providerResults as SearchProviderResult[]).slice(
+          0,
+          input.limit,
+        )) {
           const source = providerResult?.source;
           const rank = providerResult?.rank;
           if (

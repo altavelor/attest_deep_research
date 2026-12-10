@@ -2,6 +2,7 @@ import { WebSourceReference } from "@core/model";
 import type { ImageCandidate } from "@core/media";
 import { ToolError } from "@core/agent";
 import type {
+  WebBatchQuery,
   WebSelectionMode,
   WebQueryIntent,
   WebQueryLanguage,
@@ -13,11 +14,19 @@ import type {
 } from "@core/web";
 import type { WebRequestTotals, WebSourceSelectionDiagnostics } from "@core/diagnostics";
 
+export type { WebBatchQuery };
+
 export interface SearchProviderResult {
   source: WebSourceReference;
   extractedText?: string;
   rank: number;
   query: string;
+}
+
+export interface WebBatchOutcome {
+  query: string;
+  results: SearchProviderResult[];
+  failed: boolean;
 }
 
 export interface WebRequestMeter {
@@ -53,6 +62,8 @@ export interface WebSearchOptions {
   stage?: WebSearchStage;
 
   allowedHosts?: readonly string[];
+
+  mergeFacets?: boolean;
 
   meter?: WebRequestMeter;
 
@@ -127,6 +138,11 @@ export type WebDocumentFetchResult = WebDocumentFetchSuccess | WebPageFetchFailu
 export interface SearchProvider {
   search(query: string, options?: WebSearchOptions): Promise<SearchProviderResult[]>;
 
+  searchBatch?(
+    queries: readonly WebBatchQuery[],
+    options?: WebSearchOptions,
+  ): Promise<WebBatchOutcome[]>;
+
   searchSourceLabels?(query: string, options?: WebSearchOptions): readonly string[];
   fetchPage?(url: string, options?: WebPageFetchOptions): Promise<WebPageFetchResult>;
 
@@ -145,6 +161,8 @@ export interface WebSearchSource extends SearchProvider {
   activation: WebSourceActivation;
 
   cacheFingerprint?(): string;
+
+  keepsEveryAlternative?(options: WebSearchOptions): boolean;
 }
 
 export interface WebSourceRegistry {
