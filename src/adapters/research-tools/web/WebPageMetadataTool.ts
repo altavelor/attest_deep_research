@@ -1,5 +1,5 @@
 import { SearchProvider, WebPageMetadata } from "@application/ports";
-import { validatePublicWebUrl } from "@application/sources";
+import { describeUnsafeWebUrl, validatePublicWebUrl } from "@application/sources";
 import { toolFailure } from "@core/agent";
 import { WEB_PAGE_METADATA_TOOL } from "@core/agent";
 import { defineTool, str } from "@application/sources/tools";
@@ -33,7 +33,7 @@ export const WebPageMetadataTool = defineTool<
   execute: async (deps, input) => {
     const safeUrl = validatePublicWebUrl(input.url);
     if (!safeUrl.ok) {
-      return toolFailure("unsafe-web-url", `The URL is not allowed (${safeUrl.reason}).`);
+      return toolFailure("unsafe-web-url", describeUnsafeWebUrl(safeUrl.reason));
     }
     if (!deps.provider.fetchMetadata) {
       return toolFailure("web-metadata-unsupported", "The web provider cannot fetch metadata.");
