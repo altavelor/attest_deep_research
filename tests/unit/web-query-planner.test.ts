@@ -1246,26 +1246,37 @@ describe("WebQueryPlanner cascade", () => {
     expect(asked).toEqual(["a", "c"]);
   });
 
-  it("gives a later wave only the time that is left and skips it when there is none", async () => {
-    const shared = cascadeFixture();
-    let sharedClock = 0;
-    shared.sources[0].search = async () => {
-      sharedClock = 20;
-      return [];
+  it("halves the time left for every wave but the last and skips a wave when none is left", async () => {
+    const shared = cascadeFixture({ b: ["https://b.dev/"] });
+    const hang = (): Promise<SearchProviderResult[]> => new Promise(() => {});
+    let answerLate: (results: SearchProviderResult[]) => void = () => {};
+    const answerB = shared.sources[1].search;
+    shared.sources[0].search = () => new Promise((resolve) => (answerLate = resolve));
+    shared.sources[1].search = async (query, options) => {
+      answerLate([result("https://late.dev/", 1)]);
+      await Promise.resolve();
+      return answerB(query, options);
     };
-    shared.sources[1].search = shared.sources[3].search = () => new Promise(() => {});
-    const waiting = new WebQueryPlanner({
-      registry: { enabledSources: () => shared.sources },
-      now: () => sharedClock,
-    });
-    await runPastDeadline(5, () => shared.search(waiting, { deadlineMs: 25 }));
-    expect(shared.traces[0]).toMatchObject({ waves: 2, deadlineExceeded: true });
-    expect(shared.fates(shared.traces[0]).slice(1)).toEqual([
-      ["b", 2, "deadline-exceeded", true],
+    shared.sources[3].search = shared.sources[4].search = hang;
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => shared.sources } });
+
+    const found = await runPastDeadline(100, () => shared.search(planner, { deadlineMs: 100 }));
+
+    expect(found.map((item) => item.source.url)).toEqual(["https://b.dev/"]);
+    expect(shared.traces[0]).toMatchObject({ waves: 3, deadlineExceeded: true });
+    expect(shared.fates(shared.traces[0])).toEqual([
+      ["a", 1, "deadline-exceeded", true],
+      ["b", 2, "queried", true],
       ["c", 1, "queried", true],
       ["d", 2, "deadline-exceeded", true],
-      ["e", 3, "deadline-exceeded", false],
+      ["e", 3, "deadline-exceeded", true],
     ]);
+    expect(shared.traces[0].sources.map((entry) => entry.durationMs)).toEqual([50, 0, 0, 25, 25]);
+    expect(shared.traces[0].sources[0].returnedResults).toBeUndefined();
+    expect(planner.requestTotals()).toMatchObject({ requests: 5, failed: 3, uniqueUrls: 1 });
+
+    await runPastDeadline(75, () => shared.search(planner, { deadlineMs: 100, limit: 1 }));
+    expect(shared.traces[1]).toMatchObject({ waves: 2, deadlineExceeded: false });
 
     const spent = cascadeFixture();
     let clock = 0;

@@ -7,6 +7,7 @@ export const DIRECT_STAGE_URLS = 8;
 export const CASCADE_FIRST_WAVE_DIRECT = 2;
 export const CASCADE_FIRST_WAVE_REFINE = 1;
 export const CASCADE_NEXT_WAVE = 2;
+export const CASCADE_WAVE_TIME_SHARE = 0.5;
 
 /** Names the stage of a search scope: `direct` until it has seen `DIRECT_STAGE_URLS` distinct URLs, then `refine`. */
 export function webSearchStage(totals: Pick<WebRequestTotals, "uniqueUrls">): WebSearchStage {

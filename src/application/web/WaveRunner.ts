@@ -1,5 +1,5 @@
 import type { WebSourceDiagnostic } from "@core/diagnostics";
-import { planWebWaves, type WebSourceCandidate } from "@core/web";
+import { CASCADE_WAVE_TIME_SHARE, planWebWaves, type WebSourceCandidate } from "@core/web";
 import { scheduleTimeout } from "@shared";
 import type {
   SearchProviderResult,
@@ -49,8 +49,10 @@ export class WaveRunner {
 
   /**
    * Asks the planned sources wave by wave inside one shared deadline, until the cascade has enough
-   * results; without a cascade all sources form one wave. A source left unasked is marked as not
-   * needed, cancelled or out of time, and the result lists keep the planned order.
+   * results; without a cascade all sources form one wave. While later waves remain, a wave gets only
+   * `CASCADE_WAVE_TIME_SHARE` of the time left, so a hung source cannot starve them. A source left
+   * unasked is marked as not needed, cancelled or out of time, and the result lists keep the planned
+   * order.
    */
   async runWaves(search: WaveSearch): Promise<WaveSearchOutcome> {
     const { planned, signal, cascade } = search;
@@ -69,14 +71,15 @@ export class WaveRunner {
 
     for (const wave of waves) {
       const remainingMs = Math.max(0, search.deadlineMs - elapsed());
-      if (reached > 0 && (enough || deadlineExceeded || remainingMs === 0 || signal?.aborted)) {
+      if (reached > 0 && (enough || remainingMs === 0 || signal?.aborted)) {
         break;
       }
+      const laterWavesRemain = reached < waves.length - 1;
       const collected = await this.collectWithDeadline(
         wave,
         search.query,
         search.options,
-        remainingMs,
+        laterWavesRemain ? remainingMs * CASCADE_WAVE_TIME_SHARE : remainingMs,
         signal,
         search.maxConcurrent,
         search.meter,
@@ -84,7 +87,7 @@ export class WaveRunner {
       wave.forEach((entry, index) => {
         lists[planned.indexOf(entry)] = collected.lists[index];
       });
-      deadlineExceeded ||= collected.deadlineExceeded;
+      deadlineExceeded ||= collected.deadlineExceeded && !laterWavesRemain;
       cancelled ||= collected.cancelled;
       enough = cascade?.isEnough(lists) === true;
       reached += 1;
@@ -97,7 +100,7 @@ export class WaveRunner {
         continue;
       }
       diagnostic.durationMs = elapsed();
-      if (signal?.aborted && !deadlineExceeded) {
+      if (signal?.aborted) {
         diagnostic.outcome = "cancelled";
         cancelled = true;
       } else {
