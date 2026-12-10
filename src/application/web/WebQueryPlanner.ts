@@ -1,8 +1,4 @@
-import type {
-  WebRequestTotals,
-  WebSourceDiagnostic,
-  WebSourceSelectionDiagnostics,
-} from "@core/diagnostics";
+import type { WebRequestTotals, WebSourceDiagnostic } from "@core/diagnostics";
 import { ScheduledTimeout, scheduleTimeout } from "@shared";
 import {
   classifyWebQuery,
@@ -12,7 +8,6 @@ import {
   selectWebSources,
   webSearchStage,
   WebQueryIntent,
-  WebSearchStage,
   WebSelectionMode,
   WebSourceCandidate,
   WebSourceExclusion,
@@ -28,10 +23,15 @@ import {
   WebSearchOptions,
   WebSourceRegistry,
 } from "@application/ports";
-import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntentClassifier";
+import { WebQueryIntentClassifier } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner, WaveSearchOutcome } from "./WaveRunner";
 import { cascadeRule } from "./cascadeRule";
+import {
+  buildSelectionDiagnostics,
+  countPromptResults,
+  ResolvedIntent,
+} from "./selectionDiagnostics";
 import { WebRequestLedger } from "./WebRequestLedger";
 import type { WebSearchCache } from "./WebSearchCache";
 import { scopeSearchProvider } from "./scopedSearchProvider";
@@ -59,12 +59,6 @@ export interface WebQueryPlannerOptions {
 const DEFAULT_DEADLINE_MS = 20_000;
 const DEFAULT_PER_SOURCE_LIMIT = 6;
 const DEFAULT_MAX_CONCURRENT_SOURCES = 6;
-
-interface ResolvedIntent {
-  intent?: WebQueryIntent;
-  origin?: WebQueryIntentOrigin;
-  reason?: string;
-}
 
 export class WebQueryPlanner implements SearchProvider {
   private readonly health: WebSourceHealthTracker;
@@ -377,56 +371,6 @@ function keepLongestText(
   const duplicateUrl = validatePublicWebUrl(duplicate.source.url);
   if (!keptUrl.ok || !duplicateUrl.ok || keptUrl.url !== duplicateUrl.url) return kept;
   return { ...kept, extractedText, source: { ...kept.source, wasContentFetched: true } };
-}
-
-function countPromptResults(
-  planned: readonly PlannedSource[],
-  lists: readonly SearchProviderResult[][],
-  kept: readonly SearchProviderResult[],
-): void {
-  const keptUrls = new Set(kept.map((result) => result.source.url));
-  planned.forEach((entry, index) => {
-    if (entry.diagnostic.outcome !== "queried" && entry.diagnostic.outcome !== "cached") {
-      return;
-    }
-    entry.diagnostic.promptResults = lists[index].filter((result) =>
-      keptUrls.has(result.source.url),
-    ).length;
-  });
-}
-
-function buildSelectionDiagnostics(input: {
-  mode: WebSelectionMode;
-  deadlineMs: number;
-  perSourceLimit: number;
-  mergedLimit: number;
-  deadlineExceeded: boolean;
-  cancelled: boolean;
-  stage: WebSearchStage | undefined;
-  waves: number;
-  language: string;
-  intent: ResolvedIntent;
-  diagnostics: WebSourceDiagnostic[];
-  newResults: number;
-}): WebSourceSelectionDiagnostics {
-  return {
-    mode: input.mode,
-    deadlineMs: input.deadlineMs,
-    perSourceLimit: input.perSourceLimit,
-    ...(Number.isFinite(input.mergedLimit) ? { mergedLimit: input.mergedLimit } : {}),
-    deadlineExceeded: input.deadlineExceeded,
-    cancelled: input.cancelled,
-    ...(input.stage ? { stage: input.stage } : {}),
-    waves: input.waves,
-    language: input.language,
-    ...(input.intent.intent ? { intent: input.intent.intent } : {}),
-    ...(input.intent.origin ? { intentOrigin: input.intent.origin } : {}),
-    ...(input.intent.reason ? { intentReason: input.intent.reason } : {}),
-    requests: input.diagnostics.filter((entry) => entry.started === true).length,
-    cached: input.diagnostics.filter((entry) => entry.outcome === "cached").length,
-    newResults: input.newResults,
-    sources: input.diagnostics,
-  };
 }
 
 function exclusionReason(
