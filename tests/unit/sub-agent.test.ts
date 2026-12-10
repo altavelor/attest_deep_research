@@ -344,12 +344,12 @@ describe("SubAgentRunner", () => {
     const research = await run({ maxResultChars: 120_000 });
     expect(research.diagnostics).toMatchObject([
       { resultCount: 60, capacityExceededCount: 0 },
-      { resultCount: 0, capacityExceededCount: 1 },
+      { resultCount: 1, capacityExceededCount: 0 },
     ]);
     expect(research.synthesis).toContain(lateUrl);
     expect(research.result.snapshot.evidence).toHaveLength(25);
     expect(research.result.unreadWebEvidence).toEqual({
-      count: 60,
+      count: 61,
       urls: Array.from({ length: 5 }, (_, index) => `https://example.com/first/${index + 1}`),
     });
     expect(research.result.snapshot.evidence).toContainEqual(
@@ -357,8 +357,8 @@ describe("SubAgentRunner", () => {
     );
 
     const thinking = await run();
-    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 20, capacityExceededCount: 40 });
-    expect(thinking.result.snapshot.evidence).toHaveLength(20);
+    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 60, capacityExceededCount: 0 });
+    expect(thinking.result.snapshot.evidence).toHaveLength(25);
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {

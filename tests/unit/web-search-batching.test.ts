@@ -100,34 +100,6 @@ describe("search_web batched queries", () => {
 });
 
 describe("search_web evidence budget diagnostics", () => {
-  it("reports an exhausted evidence budget instead of an empty-result retry hint", async () => {
-    const registry = new ResearchEvidenceRegistry({ maxWebResults: 1 });
-    const provider = providerFor({
-      first: ["https://a.example.com/one"],
-      second: ["https://b.example.com/two"],
-    });
-    const tool = new WebSearchResearchTool({ provider, evidence: registry });
-
-    await executeTool(tool, { id: "c1", name: "search_web", arguments: { query: "first" } });
-    const execution = await executeTool(tool, {
-      id: "c2",
-      name: "search_web",
-      arguments: { query: "second" },
-    });
-
-    expect(execution).toMatchObject({
-      ok: true,
-      value: {
-        results: [],
-        diagnostics: { capacityExceededCount: 1, invalidResultCount: 0, resultCount: 0 },
-      },
-    });
-    if (!execution.ok) return;
-    const hint = (execution.value as { diagnostics: { hint?: string } }).diagnostics.hint ?? "";
-    expect(hint).toMatch(/evidence budget/i);
-    expect(hint).not.toMatch(/retry with 2-4 plain keywords/i);
-  });
-
   it("still counts a malformed provider result as invalid, not as exhausted capacity", async () => {
     const provider: SearchProvider = {
       search: vi.fn().mockResolvedValue([{ source: { kind: "web" }, rank: 1 }]),

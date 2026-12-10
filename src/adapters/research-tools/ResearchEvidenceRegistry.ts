@@ -10,7 +10,6 @@ import {
   RegisteredWebResult,
   ResearchEvidenceSnapshot,
   WebHandleEntry,
-  WebResultCapacityError,
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
 import {
@@ -20,7 +19,7 @@ import {
   MIN_READ_RANGE_CHARS,
   trimToBoundary,
 } from "@core/web";
-import { ListedWebCapacity } from "./ListedWebCapacity";
+import { WebPageSlots } from "./WebPageSlots";
 
 interface MutableEvidenceEntry {
   chunk: RetrievedChunk;
@@ -32,11 +31,10 @@ interface MutableEvidenceEntry {
 export interface ResearchEvidenceRegistryOptions {
   createHandle?: () => string;
   now?: () => Date;
-  maxWebResults?: number;
-  maxListedWebResults?: number;
+  maxOpenedWebPages?: number;
 }
 
-const DEFAULT_MAX_WEB_RESULTS = 25;
+export const DEFAULT_MAX_OPENED_WEB_PAGES = 25;
 const PASSAGE_SEPARATOR_CHARS = 40;
 
 interface PagePart {
@@ -54,14 +52,13 @@ interface PageParts {
 }
 
 /**
- * Registers one answer's evidence under stable IDs and bounded web handles, with capacity reserved
- * for page reads.
+ * Registers one answer's evidence under stable IDs and web handles. Listed hits are unbounded; opened
+ * pages share a fixed number of slots.
  */
 export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRecorder {
   private readonly createHandle: () => string;
   private readonly now: () => Date;
-  private readonly maxWebResults: number;
-  private readonly listedCapacity?: ListedWebCapacity;
+  private readonly pageSlots: WebPageSlots;
   private readonly entries = new Map<string, MutableEvidenceEntry>();
   private readonly handles = new Map<string, WebHandleEntry>();
   private readonly handlesByUrl = new Map<string, WebHandleEntry>();
@@ -71,10 +68,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   constructor(options: ResearchEvidenceRegistryOptions = {}) {
     this.createHandle = options.createHandle ?? (() => `result_${crypto.randomUUID()}`);
     this.now = options.now ?? (() => new Date());
-    this.maxWebResults = options.maxWebResults ?? DEFAULT_MAX_WEB_RESULTS;
-    if (options.maxListedWebResults !== undefined) {
-      this.listedCapacity = new ListedWebCapacity(options.maxListedWebResults, this.maxWebResults);
-    }
+    this.pageSlots = new WebPageSlots(options.maxOpenedWebPages ?? DEFAULT_MAX_OPENED_WEB_PAGES);
   }
 
   registerIndexChunk(chunk: RetrievedChunk, provenance: { callId: string; query: string }): string {
@@ -141,7 +135,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     };
 
     if (existingHandle) {
-      if (provenance.fetch !== true) this.listedCapacity?.register(existingHandle.resultId, false);
       if (providerText && !existingHandle.providerText) existingHandle.providerText = providerText;
       const entry = this.entries.get(existingHandle.evidenceId);
       if (entry) {
@@ -178,7 +171,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       ...(providerText ? { providerText } : {}),
     };
 
-    this.listedCapacity?.register(resultId, provenance.fetch === true);
+    if (provenance.fetch === true) this.pageSlots.commit(resultId);
     this.entries.set(evidenceId, {
       chunk,
       citation: { ...formatCitation(source), id: evidenceId },
@@ -204,9 +197,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   }
 
   reserveWebPage(resultId: string): (() => void) | null {
-    if (!this.listedCapacity) return () => {};
     if (!this.handles.has(resultId)) throw new Error("Unknown web result handle.");
-    return this.listedCapacity.reserve(resultId);
+    return this.pageSlots.reserve(resultId);
   }
 
   upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
@@ -219,7 +211,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       throw new Error("Registered web evidence is unavailable.");
     }
 
-    this.listedCapacity?.commit(resultId);
+    this.pageSlots.commit(resultId);
     handle.pageOrigin = page.origin ?? "direct";
     const source: WebSourceReference = {
       ...entry.chunk.source,
@@ -261,7 +253,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     const handle = this.handles.get(resultId);
     const entry = handle ? this.entries.get(handle.evidenceId) : undefined;
     const parts = handle ? this.pages.get(handle.evidenceId) : undefined;
-    if (handle) this.listedCapacity?.assertSlotAvailable(resultId);
+    if (handle) this.pageSlots.assertSlotAvailable(resultId);
     if (!entry || !parts) {
       throw new Error("Registered web page is unavailable.");
     }
@@ -301,7 +293,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   }
 
   remainingWebCapacity(): number {
-    return this.listedCapacity?.remaining() ?? Math.max(0, this.maxWebResults - this.handles.size);
+    return this.pageSlots.remaining();
   }
 
   /**
@@ -326,14 +318,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   }
 
   private assertCanRegisterWebResult(fetch: boolean): void {
-    if (this.listedCapacity) {
-      this.listedCapacity.assertCanRegister(fetch);
-      return;
-    }
-    const limit = fetch
-      ? this.maxWebResults
-      : this.maxWebResults - Math.floor(this.maxWebResults / 5);
-    if (this.handles.size >= limit) throw new WebResultCapacityError(this.maxWebResults);
+    if (fetch) this.pageSlots.assertSlotAvailable();
   }
 
   private uniqueHandle(): string {

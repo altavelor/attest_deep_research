@@ -120,7 +120,7 @@ describe("WebFetchResearchTool", () => {
       truncated: false,
       redirects: [],
     }));
-    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const evidence = new ResearchEvidenceRegistry({ maxOpenedWebPages: 1 });
     const [first, second] = ["a", "b"].map((path) =>
       evidence.registerWebResult(
         { url: `https://example.com/${path}`, title: path, snippet: "Snippet", rank: 1 },
@@ -157,7 +157,7 @@ describe("WebFetchResearchTool", () => {
   });
 
   it("frees the slot only after both failed downloads of a listed page release it", async () => {
-    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const evidence = new ResearchEvidenceRegistry({ maxOpenedWebPages: 1 });
     const { resultId } = evidence.registerWebResult(
       { url: "https://example.com/page", title: "Page", snippet: "Snippet", rank: 1 },
       { callId: "search", query: "q" },
@@ -640,7 +640,7 @@ describe("WebFetchResearchTool cancellation", () => {
         };
       }),
     };
-    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 1, maxListedWebResults: 60 });
+    const evidence = new ResearchEvidenceRegistry({ maxOpenedWebPages: 1 });
     const resultId = evidence.registerWebResult(
       {
         url: "https://example.com/page",
