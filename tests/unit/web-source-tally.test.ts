@@ -34,7 +34,7 @@ it("counts each selected source outcome and bounds the sources and last failure"
     selection([
       { sourceId: "ddg", outcome: "queried", returnedResults: 0 },
       { sourceId: "ddg", outcome: "failed", reason: "challenge" },
-      { sourceId: "ddg", outcome: "health-skipped", reason: longReason + "y" },
+      { sourceId: "ddg", outcome: "health-skipped", reason: longReason + "y", started: false },
       ...Array.from({ length: 15 }, (_, index) => ({
         sourceId: `other-${index}`,
         outcome: "queried" as const,

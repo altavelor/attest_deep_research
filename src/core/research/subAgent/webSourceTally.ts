@@ -66,10 +66,10 @@ export function addWebSourceSelection(
       .map((tally) => [tally.sourceId, { ...tally }]),
   );
   for (const source of selection.sources) {
-    if (source.started === false) continue;
     const failed = source.outcome === "failed" || source.outcome === "deadline-exceeded";
     const skipped = source.outcome === "health-skipped";
     const queried = source.outcome === "queried";
+    if (source.started === false && !skipped) continue;
     if (!queried && !failed && !skipped) continue;
     const { sourceId } = source;
     if (!isWebSourceTallyId(sourceId)) continue;
