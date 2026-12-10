@@ -20,6 +20,13 @@ import {
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
+import { McpServerProfileModal, McpServersSection } from "@apps/obsidian/ui/settings/mcp";
+import { readMcpServerProfiles } from "@core/mcp";
+import {
+  createMcpButton,
+  McpServersController,
+  renderMcpApprovalCards,
+} from "@apps/obsidian/ui/chat/mcp";
 import type { ChainItem, ChatDisplayMessage } from "@core/conversation";
 import type { ChatSessionStatus } from "@core/chat/chatSession";
 import type { RetrievedChunk } from "@core/model";
@@ -261,6 +268,179 @@ function renderSettingsSurfaces(host: HTMLElement): void {
   }).render(host.createDiv());
 }
 
+function renderMcpSettingsSurfaces(host: HTMLElement): void {
+  const mcpServers = readMcpServerProfiles([
+    {
+      id: "http",
+      name: "Tracker",
+      transport: {
+        kind: "streamable-http",
+        url: "http://tracker.example/mcp",
+        headers: [{ name: "Authorization", value: "Bearer token", secret: true }],
+      },
+    },
+    {
+      id: "stdio",
+      name: "Files",
+      transport: { kind: "stdio", command: "npx", args: ["-y"], env: [] },
+    },
+  ]);
+  new McpServersSection({
+    app: new App(),
+    t,
+    settings: { ...structuredClone(DEFAULT_SETTINGS), mcpServers },
+    desktop: false,
+    checks: { check: () => new Promise(() => {}), isChecking: () => false },
+    saveSettings: async () => {},
+    requestRedisplay: () => {},
+  }).render(host.createDiv());
+  renderMcpCatalogSurfaces(host);
+  for (const profile of mcpServers) {
+    const modal = new McpServerProfileModal(new App(), {
+      t,
+      desktop: false,
+      profile,
+      profiles: mcpServers,
+      onSave: async () => {},
+    });
+    modal.open();
+    host.appendChild(modal.containerEl);
+  }
+}
+
+function renderMcpCatalogSurfaces(host: HTMLElement): void {
+  const tools = Array.from({ length: 51 }, (_, index) => ({
+    name: `tool_${index}`,
+    title: "Tool",
+    description: "d".repeat(index === 0 ? 400 : 10),
+    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+    annotations: { readOnlyHint: index === 1, destructiveHint: index === 2 },
+  }));
+  const [profile] = readMcpServerProfiles([
+    {
+      id: "catalog",
+      name: "Catalog",
+      transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
+      modelAccess: { deniedTools: ["tool_2"] },
+      catalogStale: true,
+      lastCheckError: { code: "mcp-unauthorized", message: "rejected", at: "" },
+      catalog: {
+        protocolVersion: "2025-11-25",
+        serverInfo: { name: "tracker", version: "1.0.0" },
+        instructions: "Search first.",
+        supports: { tools: true, prompts: true, resources: true },
+        tools,
+        prompts: [{ name: "triage", arguments: [{ name: "issue", required: true }] }],
+        resources: [{ uri: "tracker://a", name: "a", mimeType: "text/plain", size: 10 }],
+        truncated: true,
+        checkedAt: "2026-01-01T00:00:00.000Z",
+      },
+    },
+  ]);
+  const open = (client?: { inspect: () => Promise<never> }) => {
+    const modal = new McpServerProfileModal(new App(), {
+      t,
+      desktop: true,
+      profile,
+      profiles: [profile],
+      ...(client ? { client } : {}),
+      onSave: async () => {},
+    });
+    modal.open();
+    host.appendChild(modal.containerEl);
+    return modal.containerEl;
+  };
+  open().querySelector<HTMLButtonElement>(".attest-mcp-catalog__link")?.click();
+  for (const kind of ["prompt", "resource"]) {
+    open().querySelector<HTMLButtonElement>(`[data-kind="${kind}"]`)?.click();
+  }
+  open({ inspect: () => new Promise<never>(() => {}) })
+    .querySelector<HTMLButtonElement>(".attest-mcp-catalog__check")
+    ?.click();
+  const params = open().querySelectorAll<HTMLButtonElement>(".attest-mcp-catalog__link");
+  params[1]?.click();
+}
+
+function renderMcpChatSurfaces(host: HTMLElement): void {
+  for (const state of [
+    { enabledCount: 0, errorCount: 0, modelToolless: false },
+    { enabledCount: 2, errorCount: 1, modelToolless: true },
+  ]) {
+    const button = createMcpButton(document, t, () => {});
+    button.update(state);
+    host.appendChild(button.buttonEl);
+  }
+  const [tracker, files] = readMcpServerProfiles([
+    {
+      id: "tracker",
+      name: "Tracker",
+      enabledByDefault: true,
+      transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
+      modelAccess: { deniedTools: ["tool_0"] },
+      catalog: {
+        protocolVersion: "2025-11-25",
+        serverInfo: { name: "tracker" },
+        supports: { tools: true, prompts: true, resources: true },
+        tools: Array.from({ length: 11 }, (_, index) => ({
+          name: `tool_${index}`,
+          description: "Finds issues",
+          inputSchema: { type: "object" },
+        })),
+        prompts: [{ name: "triage", arguments: [] }],
+        resources: [{ uri: "tracker://labels", name: "labels.md" }],
+        truncated: false,
+        checkedAt: "2026-01-01T00:00:00.000Z",
+      },
+    },
+    {
+      id: "files",
+      name: "Files",
+      transport: { kind: "stdio", command: "npx", args: [], env: [] },
+    },
+  ]);
+  new McpServersController({
+    t,
+    desktop: false,
+    checks: { subscribe: () => () => {}, isChecking: () => false },
+    getServers: () => [
+      { profile: tracker!, enabled: true, overridden: false },
+      { profile: files!, enabled: true, overridden: true },
+    ],
+    isRunning: () => true,
+    getToollessModelName: () => "Gemma",
+    setServerEnabled: async () => {},
+    checkServer: async () => {},
+    resetServers: async () => {},
+    openSettings: () => {},
+    requestClose: () => {},
+    onServersChanged: () => {},
+  }).mount(host.createDiv({ cls: "attest-mcp-modal" }));
+}
+
+function renderMcpApprovalSurfaces(host: HTMLElement): void {
+  const request = {
+    chatSessionId: "s1",
+    callId: "c1",
+    serverId: "tracker",
+    serverName: "Tracker",
+    itemKind: "tool" as const,
+    itemName: "create_issue",
+    itemTitle: "Create issue",
+    arguments: { title: "x".repeat(400) },
+    readOnly: false,
+    destructive: false,
+  };
+  renderMcpApprovalCards(host.createDiv({ cls: "attest-chat__mcp-approvals" }), {
+    t: createTranslator("en").t,
+    pending: [
+      { id: "a", request },
+      { id: "b", request: { ...request, readOnly: true } },
+      { id: "c", request: { ...request, itemKind: "resource", destructive: true } },
+    ],
+    onResolve: () => {},
+  });
+}
+
 function renderSubAgentModalSurfaces(host: HTMLElement): void {
   const t = createTranslator("en").t;
   const store = { loadLocalStorage: () => null, saveLocalStorage: () => {} };
@@ -290,6 +470,9 @@ export function renderStyleCatalogue(): Set<string> {
   renderIndexSearchSurfaces(host);
   renderSavedChatSurfaces(host);
   renderSettingsSurfaces(host);
+  renderMcpSettingsSurfaces(host);
+  renderMcpChatSurfaces(host);
+  renderMcpApprovalSurfaces(host);
 
   const applied = new Set<string>();
   for (const el of Array.from(host.querySelectorAll("*"))) {

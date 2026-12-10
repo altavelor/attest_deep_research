@@ -1,4 +1,4 @@
-import { ProviderHttpClient } from "@adapters/model-provider/common/http";
+import { createLogContext, ProviderHttpClient } from "@adapters/model-provider/common/http";
 
 function client(fetchImpl: typeof fetch, timeoutMs = 30_000): ProviderHttpClient {
   return new ProviderHttpClient({
@@ -71,6 +71,72 @@ describe("ProviderHttpClient headers", () => {
       "x-default": "default",
       "x-shared": "request",
       Authorization: "Bearer sk-test",
+    });
+  });
+});
+
+describe("provider request log body", () => {
+  it("withholds the arguments and results of MCP tool calls and keeps other tool calls", () => {
+    const body = {
+      model: "m",
+      messages: [
+        {
+          role: "assistant",
+          tool_calls: [
+            { id: "a", function: { name: "mcp_tracker_search", arguments: '{"q":"PRIVATE"}' } },
+            { id: "b", function: { name: "search_index", arguments: '{"q":"tides"}' } },
+          ],
+        },
+        { role: "tool", tool_call_id: "a", content: "PRIVATE result" },
+        { role: "tool", tool_call_id: "b", content: "tides result" },
+      ],
+    };
+    const logged = createLogContext(
+      "https://x.test",
+      "POST",
+      { body: JSON.stringify(body) },
+      false,
+    );
+
+    expect(JSON.stringify(logged)).not.toContain("PRIVATE");
+    expect(logged.requestBody).toMatchObject({
+      messages: [
+        {
+          tool_calls: [
+            { function: { arguments: "[MCP arguments withheld]" } },
+            { function: { arguments: '{"q":"tides"}' } },
+          ],
+        },
+        { content: "[MCP result withheld]" },
+        { content: "tides result" },
+      ],
+    });
+  });
+
+  it("withholds MCP function calls and their outputs in a Responses input", () => {
+    const body = {
+      input: [
+        { type: "function_call", call_id: "a", name: "mcp_tracker_search", arguments: "PRIVATE" },
+        { type: "function_call", call_id: "b", name: "search_index", arguments: "tides" },
+        { type: "function_call_output", call_id: "a", output: "PRIVATE result" },
+        { type: "function_call_output", call_id: "b", output: "tides result" },
+      ],
+    };
+    const logged = createLogContext(
+      "https://x.test",
+      "POST",
+      { body: JSON.stringify(body) },
+      false,
+    );
+
+    expect(JSON.stringify(logged)).not.toContain("PRIVATE");
+    expect(logged.requestBody).toMatchObject({
+      input: [
+        { arguments: "[MCP arguments withheld]" },
+        { arguments: "tides" },
+        { output: "[MCP result withheld]" },
+        { output: "tides result" },
+      ],
     });
   });
 });

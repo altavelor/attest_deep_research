@@ -29,6 +29,7 @@ export interface TestSessionManagerOptions {
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
+  createMcpTurnToolset?: ChatSessionEnvironment["createMcpTurnToolset"];
 }
 
 /** Builds a session manager over an in-memory chat repository for tests. */
@@ -58,6 +59,9 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
         selectConversationRegistryPromptView(registry, question),
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
+      ...(options.createMcpTurnToolset
+        ? { createMcpTurnToolset: options.createMcpTurnToolset }
+        : {}),
       ...(options.createSubAgentSessionManager
         ? {
             createSubAgentSessionManager: options.createSubAgentSessionManager,

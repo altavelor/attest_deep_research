@@ -9,6 +9,20 @@ import {
   buildStatsSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
 import { ContextDiagnostics } from "@core/diagnostics";
+import type { McpDiagnostics, McpServerDiagnostics } from "@core/mcp";
+
+function mcpServer(overrides: Partial<McpServerDiagnostics> = {}): McpServerDiagnostics {
+  return {
+    id: "tracker",
+    name: "Tracker",
+    transport: "stdio",
+    endpoint: "npx",
+    enabledInChat: true,
+    offeredTools: 0,
+    toolApproval: "ask",
+    ...overrides,
+  };
+}
 
 function baseDiagnostics(overrides: Partial<ContextDiagnostics> = {}): ContextDiagnostics {
   return {
@@ -99,6 +113,46 @@ function failingDiagnostics(): ContextDiagnostics {
 }
 
 describe("diagnostic findings for a failing run", () => {
+  it("adds the MCP section after stats and leaves every other section of a turn without MCP as it was", () => {
+    const mcp: McpDiagnostics = {
+      servers: [mcpServer({ offeredTools: 2 })],
+      calls: [],
+      omittedTools: 0,
+    };
+    const without = buildRunFlow(baseDiagnostics());
+    const withMcp = buildRunFlow(baseDiagnostics({ mcp }));
+
+    expect(without.mcp).toBeNull();
+    expect(withMcp.mcp).toEqual(mcp);
+    expect(JSON.stringify({ ...withMcp, mcp: null })).toBe(JSON.stringify(without));
+  });
+
+  it("explains an enabled MCP server whose tools did not reach the model", () => {
+    const report = buildRunFlow(
+      baseDiagnostics({
+        mcp: {
+          servers: [
+            mcpServer({ lastErrorCode: "mcp-unauthorized" }),
+            mcpServer({ id: "off", name: "Off", enabledInChat: false }),
+            mcpServer({ id: "on", name: "On", offeredTools: 1 }),
+          ],
+          calls: [],
+          omittedTools: 0,
+        },
+      }),
+    );
+
+    expect(
+      report.findings.findings.filter((finding) => finding.code === "mcp-server-not-offered"),
+    ).toEqual([
+      expect.objectContaining({
+        title: "Server Tracker is enabled, but its tools were not passed to the model",
+        detail: expect.stringContaining("mcp-unauthorized") as unknown,
+        affectedSection: "mcp",
+      }),
+    ]);
+  });
+
   it("redacts secrets carried by diagnostics from external failures", () => {
     const report = buildRunFlow(
       baseDiagnostics({
