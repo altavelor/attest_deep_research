@@ -148,7 +148,7 @@ export function webRequestsNode(totals: WebRequestTotals | null | undefined): Re
   const saved = recordOf(totals);
   if (!saved) return null;
   const bySource = recordOf(saved.bySource) ?? {};
-  const rows: ReportChild[][] = Object.entries(bySource).flatMap(([sourceId, entry]) => {
+  const sourceRows: ReportChild[][] = Object.entries(bySource).flatMap(([sourceId, entry]) => {
     const count = recordOf(entry);
     return count
       ? [
@@ -161,6 +161,7 @@ export function webRequestsNode(totals: WebRequestTotals | null | undefined): Re
         ]
       : [];
   });
+  const rows = sourceRows.slice(0, MAX_TRACED_WEB_SOURCES);
   rows.push([
     "Total",
     countOf(saved.requests) ?? 0,
@@ -173,5 +174,7 @@ export function webRequestsNode(totals: WebRequestTotals | null | undefined): Re
       ["Unique URLs", String(countOf(saved.uniqueUrls) ?? 0)],
     ]),
     dataTable(["Source", "Requests", "Failed", "From cache"], rows),
+    sourceRows.length > MAX_TRACED_WEB_SOURCES &&
+      el("p", "dr-note", `${MAX_TRACED_WEB_SOURCES} of ${sourceRows.length} sources shown`),
   ]);
 }

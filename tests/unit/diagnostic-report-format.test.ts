@@ -46,6 +46,7 @@ import {
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
 import { minimalDiagnostics } from "../support/diagnosticReport";
+import { plainText, rowTexts } from "../support/reportTree";
 import {
   ContextDiagnostics,
   ToolCallDiagnostic,
@@ -925,9 +926,32 @@ describe("web source selection rendering", () => {
     expect(line).toContain("4 (from cache 1, new results 2)");
     expect(markup(webSourceSelectionNode(selection))).not.toContain("Provider requests");
     expect(table).toContain("From cache");
-    expect(table.match(/<tr>/g)).toHaveLength(4);
-    expect(table.indexOf("brave")).toBeLessThan(table.indexOf("Total"));
+    expect(rowTexts(webRequestsNode(totals))).toEqual([
+      ["Source", "Requests", "Failed", "From cache"],
+      ["brave", "3", "1", "0"],
+      ["exa", "2", "0", "3"],
+      ["Total", "5", "1", "3"],
+    ]);
+    expect(plainText(webRequestsNode(totals)!)).toContain("Searches2");
     expect(table).toContain(">9<");
+    const hostile = webRequestsNode({
+      ...totals,
+      bySource: {
+        "<img src=x>": { requests: -4, failed: 0, cached: 0 },
+        ...Object.fromEntries(
+          Array.from({ length: MAX_TRACED_WEB_SOURCES }, (_, i) => [
+            `s${i}`,
+            { requests: 1, failed: 0, cached: 0 },
+          ]),
+        ),
+      },
+    });
+    expect(rowTexts(hostile)).toHaveLength(MAX_TRACED_WEB_SOURCES + 2);
+    expect(rowTexts(hostile)[1]).toEqual(["<img src=x>", "0", "0", "0"]);
+    expect(markup(hostile)).toContain(
+      `${MAX_TRACED_WEB_SOURCES} of ${MAX_TRACED_WEB_SOURCES + 1} sources shown`,
+    );
+    expect(markup(hostile)).not.toContain("<img");
     expect(instant).toContain("Total");
     expect(thinking).toContain("Total");
     expect(rendered(minimalDiagnostics())).toBe("");
