@@ -13,6 +13,7 @@ import {
   searchCallCharsFor,
   WEB_QUERY_INTENTS,
   WEB_QUERY_RECENCIES,
+  excludeNegatedResults,
 } from "@core/web";
 import {
   EMPTY_RESULTS_CHARS,
@@ -20,7 +21,8 @@ import {
   interleaveByPosition,
   type BoundedHit,
 } from "./searchCallBound";
-import { defineTool, enumOf, int, str, strArray } from "@application/sources/tools";
+import { defineTool, enumOf, int, raw, str } from "@application/sources/tools";
+import { webQueriesSchema } from "./webQueriesSchema";
 
 export interface SearchWebOutput {
   query?: string;
@@ -86,11 +88,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
       query: str(MAX_WEB_QUERY_CHARS, {
         description: "Focused search query; be specific rather than vague.",
       }),
-      queries: strArray(MAX_WEB_QUERIES_PER_CALL, MAX_WEB_QUERY_CHARS, {
-        description:
-          "Up to four distinct queries answered in this one call; use instead of `query` " +
-          "when the question has several independent facets.",
-      }),
+      queries: raw(webQueriesSchema()),
       limit: int(1, MAX_WEB_RESULT_LIMIT, 5, {
         description: "Maximum results to return per query.",
       }),
@@ -111,6 +109,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
 
       for (const [queryIndex, query] of input.queries.entries()) {
         if (context.signal?.aborted) break;
+        const structured = input.structured?.[queryIndex];
         let providerResults;
         try {
           providerResults = await deps.provider.search(query, {
@@ -131,6 +130,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
                     deps.onSourceSelection?.({ ...selection, query }),
                 }
               : {}),
+            ...(structured ? { structured } : {}),
             ...(input.category ? { intent: input.category } : {}),
             ...(input.recency ? { recency: input.recency } : {}),
           });
@@ -178,7 +178,14 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
             providerText,
           });
         }
-        hitsByQuery.push(hits);
+        hitsByQuery.push(
+          structured && structured.not.length > 0
+            ? excludeNegatedResults(hits, structured.not).map((hit, position) => ({
+                ...hit,
+                position,
+              }))
+            : hits,
+        );
       }
 
       if (context.signal?.aborted) {
