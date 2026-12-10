@@ -350,6 +350,7 @@ describe("parseWebSearchInput structured queries", () => {
       [{ any: ["a b", "c"] }, { any: ["a", "b c"] }, 2],
       [{ any: ["a", "b"] }, { any: ["c", "d"] }, 2],
       [{ all: ["a"], any: ["b"] }, { all: ["a b"], any: ["b"] }, 2],
+      [{ all: ["q"], domains: ["a.com"] }, { all: ["q"], domains: ["b.com"] }, 2],
       [{ any: ["a", "b"] }, { any: ["b", "a"] }, 1],
       [{ all: ["q"], not: ["x", "y"] }, { all: ["q"], not: ["y", "x"] }, 1],
       [{ all: ["q"], domains: ["a.com", "b.com"] }, { all: ["q"], domains: ["b.com", "a.com"] }, 1],
