@@ -1,5 +1,5 @@
 import { AttestError } from "@core/errors";
-import { ToolCallDiagnostic } from "@core/diagnostics";
+import { ToolCallDiagnostic, withheldMcpPayload } from "@core/diagnostics";
 import { ChatToolCall, ChatToolDefinition } from "./tool";
 import { isWebFetchTool } from "./webFetchAttribution";
 import {
@@ -179,14 +179,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         const remainingChars = maxTotalResultChars - totalResultChars;
         if (remainingChars <= 0) {
           const result = JSON.stringify({ ok: false, reason: "tool-output-budget-exceeded" });
-          diagnostics.push({
-            id: toolCall.id,
-            name: toolCall.name,
-            status: "skipped",
-            arguments: toolCall.arguments,
-            round,
-            reason: "tool-output-budget-exceeded",
-          });
+          diagnostics.push(
+            withheldMcpPayload({
+              id: toolCall.id,
+              name: toolCall.name,
+              status: "skipped",
+              arguments: toolCall.arguments,
+              round,
+              reason: "tool-output-budget-exceeded",
+            }),
+          );
           appendToolResult(messages, toolOutputs, toolCall.id, result);
           continue;
         }
@@ -217,33 +219,37 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           resultJson: result,
         });
         totalResultChars += result.length;
-        diagnostics.push({
-          id: toolCall.id,
-          name: toolCall.name,
-          status: execution.ok ? "success" : "failed",
-          arguments: toolCall.arguments,
-          resultPreview: webFetch
-            ? (resultSummary ?? "[redacted tool content]")
-            : result.slice(0, RESULT_PREVIEW_CHARS),
-          resultBytes: result.length,
-          round,
-          reason: result.length < execution.result.length ? "tool-output-truncated" : undefined,
-          metadata: execution.diagnostic,
-        });
+        diagnostics.push(
+          withheldMcpPayload({
+            id: toolCall.id,
+            name: toolCall.name,
+            status: execution.ok ? "success" : "failed",
+            arguments: toolCall.arguments,
+            resultPreview: webFetch
+              ? (resultSummary ?? "[redacted tool content]")
+              : result.slice(0, RESULT_PREVIEW_CHARS),
+            resultBytes: result.length,
+            round,
+            reason: result.length < execution.result.length ? "tool-output-truncated" : undefined,
+            metadata: execution.diagnostic,
+          }),
+        );
         appendToolResult(messages, toolOutputs, toolCall.id, result);
       }
 
       if (roundResult.toolCalls.length > maxToolCallsPerRound) {
         for (const toolCall of roundResult.toolCalls.slice(maxToolCallsPerRound)) {
           const result = JSON.stringify({ ok: false, reason: "tool-call-limit-exceeded" });
-          diagnostics.push({
-            id: toolCall.id,
-            name: toolCall.name,
-            status: "skipped",
-            arguments: toolCall.arguments,
-            round,
-            reason: "tool-call-limit-exceeded",
-          });
+          diagnostics.push(
+            withheldMcpPayload({
+              id: toolCall.id,
+              name: toolCall.name,
+              status: "skipped",
+              arguments: toolCall.arguments,
+              round,
+              reason: "tool-call-limit-exceeded",
+            }),
+          );
           appendToolResult(messages, toolOutputs, toolCall.id, result);
         }
       }
