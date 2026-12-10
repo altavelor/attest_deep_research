@@ -89,5 +89,4 @@ export interface EvidenceRegistry {
   ): readonly { offset: number; text: string }[];
   snapshot(): ResearchEvidenceSnapshot;
   importRegisteredSnapshot(snapshot: ResearchEvidenceSnapshot): void;
-  remainingWebCapacity?(): number;
 }

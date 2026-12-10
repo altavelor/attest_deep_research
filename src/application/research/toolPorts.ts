@@ -49,7 +49,6 @@ export interface EvidenceSnapshotProvider {
   snapshot(): ResearchEvidenceSnapshot;
   resolveWebResult?(resultId: string): { canonicalUrl: string } | undefined;
   importRegisteredSnapshot?(snapshot: ResearchEvidenceSnapshot): void;
-  remainingWebCapacity?(): number;
 }
 
 export interface ResearchToolsetOptions {

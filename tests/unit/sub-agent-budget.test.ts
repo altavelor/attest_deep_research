@@ -248,7 +248,7 @@ describe("run_subagent provenance validation", () => {
     const items = Array.from({ length: 11 }, (_, index) => parsed(`w${index}`));
 
     const admission = admitSubAgentEvidence(items, [], sourcePolicy());
-    const raised = admitSubAgentEvidence(items, [], sourcePolicy(), Infinity, "", 50);
+    const raised = admitSubAgentEvidence(items, [], sourcePolicy(), "", 50);
 
     expect(admission.admitted).toHaveLength(10);
     expect(admission.droppedTokens).toEqual(["w10", "url:https://example.com/w10"]);
