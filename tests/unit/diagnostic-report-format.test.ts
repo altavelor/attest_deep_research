@@ -28,9 +28,11 @@ import {
 import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import {
+  webRequestsNode,
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
+import { webNodes } from "@apps/obsidian/ui/diagnostics/view/sections/input/request";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { RunFlow, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
@@ -884,6 +886,54 @@ describe("web source selection rendering", () => {
     expect(html.indexOf("Tavily")).toBeLessThan(html.indexOf("Hacker News"));
   });
 
+  it("renders the provider request line and table, and nothing for absent counts", () => {
+    const totals = {
+      searches: 2,
+      requests: 5,
+      failed: 1,
+      cached: 3,
+      uniqueUrls: 9,
+      bySource: {
+        brave: { requests: 3, failed: 1, cached: 0 },
+        exa: { requests: 2, failed: 0, cached: 3 },
+      },
+    };
+    const rendered = (diagnostics: ContextDiagnostics) =>
+      webNodes(buildRunFlow(diagnostics))
+        .map((node) => markup(node))
+        .join("");
+    const instant = rendered(
+      minimalDiagnostics({
+        web: {
+          originalQuestion: "q",
+          queryStrategy: "direct",
+          queries: [],
+          requests: [],
+          results: [],
+          finalPrompt: { includedChunkIds: [], usedTokens: 0 },
+          providerRequests: totals,
+        },
+      }),
+    );
+    const thinking = rendered(minimalDiagnostics({ webRequests: totals }));
+    const line = markup(
+      webSourceSelectionNode({ ...selection, requests: 4, cached: 1, newResults: 2 }),
+    );
+    const table = markup(webRequestsNode(totals));
+
+    expect(line).toContain("Provider requests");
+    expect(line).toContain("4 (from cache 1, new results 2)");
+    expect(markup(webSourceSelectionNode(selection))).not.toContain("Provider requests");
+    expect(table).toContain("From cache");
+    expect(table.match(/<tr>/g)).toHaveLength(4);
+    expect(table.indexOf("brave")).toBeLessThan(table.indexOf("Total"));
+    expect(table).toContain(">9<");
+    expect(instant).toContain("Total");
+    expect(thinking).toContain("Total");
+    expect(rendered(minimalDiagnostics())).toBe("");
+    expect(webRequestsNode(undefined)).toBeNull();
+  });
+
   it("renders nothing when the run carries no source selection", () => {
     expect(webSourceSelectionNode(undefined)).toBeNull();
     expect(webSourceSelectionNode(null)).toBeNull();
@@ -958,6 +1008,7 @@ describe("web source selection rendering", () => {
     } as unknown as ContextDiagnostics);
     expect(section.webSourceSelections).toHaveLength(1);
     expect(buildRequestSection({} as ContextDiagnostics).webSourceSelections).toBeNull();
+    expect(buildRequestSection({} as ContextDiagnostics).webRequests).toBeNull();
   });
 
   it("carries source selection into the request section and omits it when absent", () => {

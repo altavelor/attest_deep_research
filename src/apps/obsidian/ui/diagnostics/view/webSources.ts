@@ -1,11 +1,12 @@
 import {
+  WebRequestTotals,
   WebSourceDiagnostic,
   WebSourceOutcome,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
 import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import { formatDuration } from "../report/format";
-import { recordsOf } from "../report/rowReaders";
+import { countOf, recordOf, recordsOf } from "../report/rowReaders";
 import { BadgeVariant, badge, dataTable, dl, mono, panel } from "./primitives";
 import { ReportChild, ReportNode, el } from "./tree";
 
@@ -85,6 +86,13 @@ export function webSourceSelectionNode(
     ]);
   }
   if (selection.intentReason) rows.push(["Intent reason", selection.intentReason]);
+  const requests = countOf(selection.requests);
+  if (requests !== undefined) {
+    rows.push([
+      "Provider requests",
+      `${requests} (from cache ${countOf(selection.cached) ?? 0}, new results ${countOf(selection.newResults) ?? 0})`,
+    ]);
+  }
 
   return panel(
     title,
@@ -130,4 +138,40 @@ export function webSourceSelectionsNode(
     ),
     omittedTotal > 0 && el("p", "dr-note", `${shown.length} of ${total} searches traced`),
   );
+}
+
+/**
+ * Draws the provider request counts of a run: one row per source and a total
+ * row. Returns null when the run saved no request totals.
+ */
+export function webRequestsNode(totals: WebRequestTotals | null | undefined): ReportNode | null {
+  const saved = recordOf(totals);
+  if (!saved) return null;
+  const bySource = recordOf(saved.bySource) ?? {};
+  const rows: ReportChild[][] = Object.entries(bySource).flatMap(([sourceId, entry]) => {
+    const count = recordOf(entry);
+    return count
+      ? [
+          [
+            mono(sourceId),
+            countOf(count.requests) ?? 0,
+            countOf(count.failed) ?? 0,
+            countOf(count.cached) ?? 0,
+          ],
+        ]
+      : [];
+  });
+  rows.push([
+    "Total",
+    countOf(saved.requests) ?? 0,
+    countOf(saved.failed) ?? 0,
+    countOf(saved.cached) ?? 0,
+  ]);
+  return panel("Provider requests", [
+    dl([
+      ["Searches", String(countOf(saved.searches) ?? 0)],
+      ["Unique URLs", String(countOf(saved.uniqueUrls) ?? 0)],
+    ]),
+    dataTable(["Source", "Requests", "Failed", "From cache"], rows),
+  ]);
 }

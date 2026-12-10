@@ -9,6 +9,7 @@ import {
   SubAgentRunSummary,
   SubAgentSessionTrace,
   ToolCallDiagnostic,
+  WebRequestTotals,
   WebSourceSelectionDiagnostics,
 } from "@core/diagnostics";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
@@ -141,6 +142,8 @@ export interface RequestSection {
   webSourceSelections: WebSourceSelectionDiagnostics[] | null;
 
   omittedWebSourceSelections: number;
+
+  webRequests: WebRequestTotals | null;
   evidencePlanner: ContextDiagnostics["evidencePlanner"] | null;
 }
 

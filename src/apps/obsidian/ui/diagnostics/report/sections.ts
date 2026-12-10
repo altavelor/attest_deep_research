@@ -164,6 +164,7 @@ export function buildRequestSection(d: ContextDiagnostics): RequestSection {
     webSourceSelection: d.web?.sourceSelection ?? null,
     webSourceSelections: d.webSourceSelections ?? null,
     omittedWebSourceSelections: d.omittedWebSourceSelections ?? 0,
+    webRequests: d.webRequests ?? null,
     evidencePlanner: d.evidencePlanner ?? null,
   };
 }
