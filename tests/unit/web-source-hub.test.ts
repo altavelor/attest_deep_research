@@ -477,15 +477,20 @@ describe("structured query compilation", () => {
       body: { query: "tariffs OR quotas", include_domains: ["wto.org"] },
     });
     expect((await sentRequest("openalex", plain)).params.search).toBe("tariffs OR quotas");
-    const dated = webQuery({
-      all: ["tariffs 2026"],
-      any: ["2026-quotas"],
-      phrases: ["trade today"],
-    });
-    expect(
-      (await sentRequest("openalex", webQueryText(dated), { structured: dated, recency: "week" }))
-        .params.search,
-    ).toBe('tariffs AND quotas AND "trade"');
+    const fresh: Array<[WebQuery, string]> = [
+      [
+        webQuery({ all: ["tariffs 2026"], any: ["2026-quotas"], phrases: ["trade today"] }),
+        'tariffs AND quotas AND "trade"',
+      ],
+      [webQuery({ all: ["tariffs", "today"], phrases: ["March 5 2026"] }), "tariffs"],
+      [webQuery({ all: ["2025-2026"], not: ["opinion"] }), "2025-2026 NOT (opinion)"],
+    ];
+    for (const [structured, expected] of fresh) {
+      const options: WebSearchOptions = { structured, recency: "week" };
+      expect((await sentRequest("openalex", webQueryText(structured), options)).params.search).toBe(
+        expected,
+      );
+    }
   });
 });
 

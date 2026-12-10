@@ -78,6 +78,7 @@ export {
   recencyFloor,
   detectQueryLanguage,
   extractSiteFilters,
+  removeTemporalWords,
   stripTemporalNoise,
 } from "./queryContext";
 export type { WebQueryRecency, WebQueryLanguage, SiteFilterExtraction } from "./queryContext";

@@ -3,6 +3,8 @@ import {
   areCredentialsComplete,
   extractSiteFilters,
   recencyFloor,
+  removeTemporalWords,
+  sanitizeWebTerm,
   stripTemporalNoise,
   type WebQuery,
 } from "@core/web";
@@ -252,9 +254,17 @@ export class HttpWebSearchSource implements WebSearchSource {
   }
 }
 
+/**
+ * Removes dates from the positive terms and drops the terms that held nothing else. A query that
+ * would be left without any positive term is returned unchanged.
+ */
 function withoutTemporalNoise(query: WebQuery): WebQuery {
-  const strip = (terms: readonly string[]) => terms.map(stripTemporalNoise);
-  return { ...query, all: strip(query.all), any: strip(query.any), phrases: strip(query.phrases) };
+  const strip = (terms: readonly string[]) =>
+    terms.map((term) => sanitizeWebTerm(removeTemporalWords(term))).filter(Boolean);
+  const all = strip(query.all);
+  const any = strip(query.any);
+  const phrases = strip(query.phrases);
+  return all.length + any.length + phrases.length > 0 ? { ...query, all, any, phrases } : query;
 }
 
 function withQueryParams(
