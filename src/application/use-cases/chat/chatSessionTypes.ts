@@ -1,4 +1,5 @@
 import type { ChatPageCaches } from "@application/ports/pageCache";
+import type { McpTurnToolset } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
 import type {
@@ -89,4 +90,8 @@ export interface ChatSessionEnvironment {
   subAgentServices?: ChatSubAgentServices;
   scheduleTimeout?(callback: () => void, delayMs: number): { cancel(): void };
   createPageCaches?(): ChatPageCaches;
+  createMcpTurnToolset?(input: {
+    chatSessionId: string;
+    settings: SavedChatSettings;
+  }): McpTurnToolset | undefined;
 }

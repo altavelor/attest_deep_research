@@ -196,6 +196,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         : {}),
       vaultWriter: this.deps.vaultWriter,
       downloadFolder: this.deps.downloadFolder,
+      ...(request.mcp ? { mcp: request.mcp } : {}),
     });
     const clarification: ClarificationRecorder = {};
     if (clarificationAllowed(request.chatHistory)) {
@@ -289,7 +290,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
             type: "tool-call-start",
             id,
             name,
-            label,
+            label: request.mcp?.labelOf(name, args) ?? label,
             round,
             args,
             ...(name === "fetch_web_page"
@@ -471,6 +472,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       };
     }
     if (indexDescription) diagnostics.indexDescription = { ...indexDescription.diagnostics };
+    if (request.mcp) diagnostics.mcp = request.mcp.diagnostics();
     const unfinalizedAnswer: ResearchAnswer = {
       question,
       answer: answerText,

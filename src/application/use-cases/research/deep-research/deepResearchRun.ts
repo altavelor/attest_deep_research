@@ -9,6 +9,7 @@ import type {
 } from "../strategies/ResearchStrategy";
 import type { DeepResearchStrategyDeps } from "./DeepResearchStrategy";
 import { MainBranchRunner } from "./MainBranchRunner";
+import { serialMcpToolset } from "./serialMcpToolset";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
 import { ReportSynthesisService } from "./ReportSynthesisService";
 import { ResearchDiscoveryService } from "./ResearchDiscoveryService";
@@ -64,6 +65,7 @@ export async function* runApprovedTurn(
       ...(ctx.request.pageCaches ? { pageCaches: ctx.request.pageCaches } : {}),
       chatScope: scope,
       branches: approved.plan!.branches,
+      ...(ctx.request.mcp ? { mcp: serialMcpToolset(ctx.request.mcp) } : {}),
       ...(ctx.request.finalizeAnswer ? { registerAnswer: ctx.request.finalizeAnswer } : {}),
       onEvent: push,
       now: deps.now,

@@ -1,3 +1,4 @@
+import type { McpTurnToolset } from "@application/ports/mcp";
 import type { SearchProvider } from "@application/ports/web";
 import type { PageCache } from "@application/ports/pageCache";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports/images";
@@ -54,6 +55,7 @@ export interface EvidenceSnapshotProvider {
 
 export interface ResearchToolsetOptions {
   availability: ResearchToolAvailability;
+  mcp?: McpTurnToolset;
   noteTools?: NoteToolService;
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
