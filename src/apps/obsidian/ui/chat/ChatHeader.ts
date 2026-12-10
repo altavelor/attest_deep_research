@@ -17,6 +17,7 @@ export interface ChatHeaderOptions {
   onPanelChange: (panel: AttestPanel) => void;
   onOpenHistory: (anchorEl: HTMLElement) => void;
   onOpenSources: () => void;
+  onOpenDiagnostics: () => void;
   onNewChat: () => void;
 }
 
@@ -35,6 +36,14 @@ export function renderChatWindowActions(
   options: ChatHeaderOptions,
 ): void {
   const actions = containerEl.createDiv({ cls: "attest-chat__window-actions" });
+  if (options.isDebugMode && options.hasMessages) {
+    createHeaderIconButton(actions, {
+      icon: "bug",
+      label: options.t("chat.message.diagnostic"),
+      disabled: options.disabled === true,
+      onClick: options.onOpenDiagnostics,
+    });
+  }
   const historyButton = createHeaderIconButton(actions, {
     icon: "history",
     label: chatHistoryActivityLabel(

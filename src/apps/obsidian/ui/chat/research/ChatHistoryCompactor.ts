@@ -20,6 +20,7 @@ export interface ChatHistoryCompactorOptions {
   isSessionDisplayed(sessionId: string): boolean;
   setProgressStatus(message: string | null): void;
   renderMessages(): void;
+  onCompacted?(sessionId: string, compactedCount: number, automatic: boolean): void;
   t: Translate;
 }
 
@@ -91,6 +92,7 @@ export class ChatHistoryCompactor {
       }
 
       this.options.setMessages(sessionId, result.messages);
+      this.options.onCompacted?.(sessionId, result.compactedCount, options.automatic);
       await this.options.saveCurrentChat(sessionId);
       this.renderMessages(sessionId);
       this.report(sessionId, this.options.t("chat.compact.done", { count: result.compactedCount }));

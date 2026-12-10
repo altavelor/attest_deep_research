@@ -2,7 +2,7 @@ import type { Translate } from "@adapters/i18n";
 import { attentionItems } from "../report/attention";
 import { qualityScorecard } from "../report/quality";
 import { branchRows, stageRows, timelineRows } from "../report/rows";
-import { DiagnosticReportV3 } from "../report/types";
+import { RunFlow } from "../report/types";
 import { branchTableNode, stageTableNode, unmatchedTraces } from "./branches";
 import { SECTION_IDS } from "./sectionIds";
 import { attentionNode } from "./sections/attention";
@@ -20,11 +20,10 @@ export interface ReportSection {
   id: string;
   label: string;
   node: ReportNode | null;
-  inNav?: boolean;
 }
 
 /** Builds every body section once so the navigation and the page agree on which sections are drawn. */
-export function reportSections(report: DiagnosticReportV3, t?: Translate): ReportSection[] {
+export function reportSections(report: RunFlow, t?: Translate): ReportSection[] {
   const attention = attentionItems(report);
   const stages = stageRows(report);
   const branches = branchRows(report);
@@ -35,7 +34,6 @@ export function reportSections(report: DiagnosticReportV3, t?: Translate): Repor
       id: SECTION_IDS.attention,
       label: "Attention",
       node: attentionNode(attention),
-      inNav: attention.length > 0,
     },
     {
       id: SECTION_IDS.timeline,

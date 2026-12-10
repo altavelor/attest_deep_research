@@ -1,5 +1,6 @@
 import type { ApiFormat, ToolCallingCapabilities } from "@core/agent";
 import type { ResearchAnswer } from "@core/answer";
+import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type {
@@ -38,7 +39,8 @@ export function turnRecorderOf(ctx: ResearchExecutionContext): DeepResearchTurnR
 
 /**
  * Collects the diagnostics of one Deep Research turn through narrow observation points: committed
- * states, branch attempts and main-path tool events. It never stores finding or model text.
+ * states, branch attempts and main-path tool events. It never stores finding text; the one prompt it keeps is the initial
+ * plan request.
  */
 export class DeepResearchTurnRecorder {
   private readonly before: ResearchState | null;
@@ -47,6 +49,7 @@ export class DeepResearchTurnRecorder {
   private readonly tools = new Map<string, ToolCallDiagnostic>();
   private omittedTools = 0;
   private turnKind: DeepResearchTurnKind = "start";
+  private prompt: RunPromptSnapshot | null = null;
 
   constructor(
     readonly ctx: ResearchExecutionContext,
@@ -61,6 +64,10 @@ export class DeepResearchTurnRecorder {
 
   setTurnKind(kind: DeepResearchTurnKind): void {
     this.turnKind = kind;
+  }
+
+  recordPrompt(prompt: RunPromptSnapshot): void {
+    this.prompt = prompt;
   }
 
   /** Wraps the research state port so every committed state becomes the turn's latest state. */
@@ -166,6 +173,7 @@ export class DeepResearchTurnRecorder {
     diagnostics.toolCapabilities = this.model.toolCapabilities;
     diagnostics.searchMode = this.ctx.searchMode;
     diagnostics.tools = [...this.tools.values()];
+    if (this.prompt) diagnostics.prompt = this.prompt;
     if (this.omittedTools > 0) {
       diagnostics.warnings.push(`${this.omittedTools} main-path tool call(s) omitted.`);
     }

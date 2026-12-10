@@ -6,9 +6,7 @@ import {
   ChatDisplayMessage,
   messageMarkdownContent,
   shouldShowAnswerNoteActions,
-  shouldShowDiagnosticAction,
 } from "@core/conversation";
-import { ContextDiagnostics } from "@core/diagnostics";
 import type { DocumentImageResolver } from "@application/ports";
 import { RetrievedChunk } from "@core/model";
 import type { Translate } from "@adapters/i18n";
@@ -61,7 +59,6 @@ export interface ChatTranscriptOptions {
   onOpenChunk: (chunk: RetrievedChunk) => void;
   onOpenToolOutput: (item: Extract<ChainItem, { kind: "tool-call" }>) => void;
   onHighlightCitation: (key: string, highlighted: boolean) => void;
-  onOpenDiagnosticReport: (diagnostics: ContextDiagnostics) => void;
   onSaveAnswerToNewNote: (answer: ResearchAnswer) => void;
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
 
@@ -313,15 +310,6 @@ function renderMessageActions(
       options.t("chat.answer.appendToActiveNote"),
       "attest-chat__message-append-answer",
       () => options.onAppendAnswerToActiveNote(message.answer!),
-    );
-  }
-  if (shouldShowDiagnosticAction(message, options.isDebugMode)) {
-    createMessageIconButton(
-      ensureActions(),
-      "bug",
-      options.t("chat.message.diagnostic"),
-      "attest-chat__message-diagnostic",
-      () => options.onOpenDiagnosticReport(message.contextDiagnostics!),
     );
   }
 }

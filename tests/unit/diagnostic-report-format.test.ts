@@ -6,6 +6,13 @@ import {
   isNoteworthyRound,
   toolCallSummary,
 } from "@apps/obsidian/ui/diagnostics/report/format";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
+import {
+  MAX_PROMPT_INPUT_CHARS,
+  MAX_PROMPT_SECTION_ID_CHARS,
+  MAX_PROMPT_SECTIONS,
+  MAX_PROMPT_SYSTEM_CHARS,
+} from "@core/diagnosticsPromptTypes";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import { MAX_TRACED_WEB_SEARCHES, MAX_TRACED_WEB_SOURCES } from "@core/diagnosticsWeb";
 import {
@@ -18,15 +25,14 @@ import {
   buildReasoningSection,
   buildRequestSection,
 } from "@apps/obsidian/ui/diagnostics/report/sections";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
-import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import {
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
-import { DiagnosticReportV3, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
   MAX_TRACE_RUNS,
   MAX_TRACE_SESSIONS,
@@ -123,12 +129,11 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
 describe("report run data", () => {
   const usage = { inputTokens: 12, outputTokens: 3, requests: 2, limitedRequests: 1 };
 
-  it("builds a schema 5 report that prints its version and copies the run usage only when all four counts are valid", () => {
-    const report = buildDiagnosticReportV3(minimalDiagnostics({ usage }));
+  it("builds a flow without a schema version that copies the run usage only when all four counts are valid", () => {
+    const report = buildRunFlow(minimalDiagnostics({ usage }));
 
-    expect(report.schemaVersion).toBe(5);
+    expect(report).not.toHaveProperty("schemaVersion");
     expect(report.usage).toEqual(usage);
-    expect(emitHtml([headerNode(report)])).toContain("· v5");
     const metrics = headerMetrics(report);
     expect(metrics.find((metric) => metric.label === "Total tokens")?.value).toBe("12 / 3");
     expect(metrics.map((metric) => metric.label)).not.toContain("Cached input tokens");
@@ -140,8 +145,219 @@ describe("report run data", () => {
       "12",
     ]) {
       const diagnostics = minimalDiagnostics({ usage: broken as never });
-      expect(buildDiagnosticReportV3(diagnostics).usage).toBeNull();
+      expect(buildRunFlow(diagnostics).usage).toBeNull();
     }
+    const stored = {
+      runMode: "deep-research",
+      researchDepth: "thorough",
+      model: "x",
+      searchMode: 3,
+    };
+    const settings = buildRunFlow(
+      minimalDiagnostics({ settings: { ...stored, thinkingLevel: "y".repeat(300) } as never }),
+    ).settings;
+    expect(settings).toEqual({
+      runMode: "deep-research",
+      researchDepth: "thorough",
+      thinkingLevel: "y".repeat(120),
+    });
+    for (const broken of [undefined, { ...stored, runMode: "other" }, "thinking"]) {
+      const diagnostics = minimalDiagnostics({ settings: broken as never });
+      expect(buildRunFlow(diagnostics).settings).toBeNull();
+    }
+    const prompt = (value: unknown) =>
+      buildRunFlow(minimalDiagnostics({ prompt: value as never })).prompt;
+    const half = MAX_PROMPT_INPUT_CHARS / 2 + 1;
+    expect(
+      prompt({
+        extra: 1,
+        system: {
+          text: "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 5),
+          chars: 40_000.5,
+          truncatedChars: 99,
+        },
+        history: { messages: 2, chars: 30, extra: 1 },
+        input: [
+          { role: "user", text: "u".repeat(half), chars: half, truncatedChars: 99, extra: 1 },
+          { role: "assistant", text: "a".repeat(half), chars: half },
+          { role: "robot", text: "r", chars: 1 },
+          { role: "tool", text: 5, chars: 1 },
+          { role: "system", text: "tail", chars: 4 },
+        ],
+      }),
+    ).toEqual({
+      system: {
+        text: "s".repeat(MAX_PROMPT_SYSTEM_CHARS),
+        chars: MAX_PROMPT_SYSTEM_CHARS + 5,
+        truncatedChars: 5,
+      },
+      history: { messages: 2, chars: 30 },
+      input: [
+        { role: "user", text: "u".repeat(half), chars: half },
+        { role: "assistant", text: "a".repeat(half - 2), chars: half, truncatedChars: 2 },
+        { role: "system", text: "", chars: 4, truncatedChars: 4 },
+      ],
+    });
+    expect(
+      prompt({ system: { text: "x", chars: -1 }, history: { messages: -1, chars: 1 } }),
+    ).toEqual({
+      system: { text: "x", chars: 1 },
+      history: null,
+      input: [],
+    });
+    const marked = (sections: unknown) =>
+      prompt({
+        system: { text: "abcdef", chars: 6, sections },
+        input: [{ role: "user", text: "uvwxyz", chars: 6, sections }],
+      });
+    const withoutMarks = {
+      system: { text: "abcdef", chars: 6 },
+      history: null,
+      input: [{ role: "user", text: "uvwxyz", chars: 6 }],
+    };
+    const storedMarks = [
+      { id: "head", start: 0, extra: 1 },
+      { id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS), start: 3 },
+    ];
+    const read = marked(storedMarks);
+    expect(read?.system?.sections).toEqual([
+      { id: "head", start: 0 },
+      { id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS), start: 3 },
+    ]);
+    expect(read?.input[0].sections).toEqual(read?.system?.sections);
+    expect(read?.system?.sections?.[0]).not.toBe(storedMarks[0]);
+    const budgeted = prompt({
+      input: [
+        {
+          role: "user",
+          text: "u".repeat(MAX_PROMPT_INPUT_CHARS - 2),
+          chars: MAX_PROMPT_INPUT_CHARS - 2,
+          sections: [
+            { id: "a", start: 0 },
+            { id: "b", start: 3 },
+          ],
+        },
+        {
+          role: "tool",
+          text: "wxyz",
+          chars: 4,
+          sections: [
+            { id: "c", start: 0 },
+            { id: "d", start: 3 },
+          ],
+        },
+        { role: "tool", text: "q", chars: 1, sections: [{ id: "e", start: 0 }] },
+      ],
+    })?.input;
+    expect(budgeted?.map((message) => message.sections)).toEqual([
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 3 },
+      ],
+      undefined,
+      undefined,
+    ]);
+    expect(budgeted?.map((message) => message.text.length)).toEqual([
+      MAX_PROMPT_INPUT_CHARS - 2,
+      2,
+      0,
+    ]);
+    const full = Array.from({ length: MAX_PROMPT_SECTIONS }, (_, index) => ({
+      id: `s${index}`,
+      start: index,
+    }));
+    expect(
+      prompt({ system: { text: "a".repeat(100), chars: 100, sections: full } })?.system,
+    ).toMatchObject({
+      sections: full,
+    });
+    const badLists: unknown[] = [
+      [{ id: "Head", start: 0 }],
+      [{ id: "-head", start: 0 }],
+      [{ id: "x".repeat(MAX_PROMPT_SECTION_ID_CHARS + 1), start: 0 }],
+      [{ id: 5, start: 0 }],
+      [{ id: "a", start: 1 }],
+      [{ id: "a", start: "0" }],
+      [{ id: "a", start: 0.5 }],
+      [{ id: "a", start: Number.MAX_SAFE_INTEGER + 1 }],
+      [null],
+      [
+        { id: "a", start: 0 },
+        { id: "a", start: 3 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 3 },
+        { id: "c", start: 3 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "b", start: 6 },
+      ],
+      [
+        { id: "a", start: 0 },
+        { id: "B", start: 3 },
+      ],
+      [],
+      "a",
+      { 0: { id: "a", start: 0 }, length: 1 },
+    ];
+    for (const list of badLists) expect(marked(list)).toEqual(withoutMarks);
+    let entriesRead = 0;
+    const oversize = Array.from({ length: MAX_PROMPT_SECTIONS + 1 }, () => ({ id: "a", start: 0 }));
+    Object.defineProperty(oversize, 0, {
+      get() {
+        entriesRead += 1;
+        return { id: "a", start: 0 };
+      },
+    });
+    expect(marked(oversize)).toEqual(withoutMarks);
+    expect(entriesRead).toBe(0);
+    const cutSections = [
+      { id: "a", start: 0 },
+      { id: "b", start: MAX_PROMPT_SYSTEM_CHARS },
+    ];
+    const cutText = "s".repeat(MAX_PROMPT_SYSTEM_CHARS + 5);
+    expect(
+      prompt({ system: { text: cutText, chars: cutText.length, sections: cutSections } })?.system,
+    ).not.toHaveProperty("sections");
+    const swallowed = joinPromptParts(
+      [
+        { id: "notes", text: "Notes password:" },
+        { id: "next", text: "Next heading" },
+      ],
+      "\n\n",
+    );
+    const flowed = prompt({
+      system: { text: swallowed.text, chars: swallowed.text.length, sections: swallowed.sections },
+    })?.system;
+    expect(flowed?.text).toBe("Notes password=[redacted] heading");
+    expect(flowed).not.toHaveProperty("sections");
+    for (const chars of [-5, 1.5, "x"]) {
+      expect(prompt({ history: { messages: 2, chars }, input: [] })).toBeNull();
+    }
+    for (const empty of [undefined, {}, { system: { text: 1 }, input: "x" }, "prompt", [1]]) {
+      expect(prompt(empty)).toBeNull();
+    }
+    const thinking = {
+      policyReason: "thinking-selected",
+      promptDeltas: [
+        { round: 1, toolChoice: "null", messages: [{ role: "user", chars: 1, content: "q" }] },
+      ],
+    } as never;
+    const fromRounds = {
+      system: null,
+      history: null,
+      input: [{ role: "user", text: "q", chars: 1 }],
+    };
+    const flowPrompt = (overrides: Partial<ContextDiagnostics>) =>
+      buildRunFlow(minimalDiagnostics({ thinking, ...overrides })).prompt;
+    expect(flowPrompt({})).toEqual(fromRounds);
+    expect(flowPrompt({ prompt: { system: { text: "s", chars: 1 } } as never })).toEqual({
+      system: { text: "s", chars: 1 },
+      history: null,
+      input: [],
+    });
   });
 
   it("keeps stage, dependency and run fields of the right type, drops the others and reads every list as records only", () => {
@@ -211,7 +427,7 @@ describe("report run data", () => {
       ],
     };
 
-    const report = buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: research as never }));
+    const report = buildRunFlow(minimalDiagnostics({ deepResearch: research as never }));
 
     expect(report.deepResearch).toEqual({
       ...research,
@@ -244,7 +460,7 @@ describe("report run data bounds", () => {
       })),
       cycleDecisions: entries(MAX_DIAGNOSTIC_ENTRIES + extra, (index) => ({ ordinal: index })),
     };
-    const saved = buildDiagnosticReportV3(
+    const saved = buildRunFlow(
       minimalDiagnostics({ deepResearch: research as never }),
     ).deepResearch;
     return {
@@ -279,8 +495,8 @@ describe("report quality data", () => {
   const counts = { sourcesFound: 9, sourcesCited: 4, documentsOpened: 3, removedCitations: 1 };
   const verification = { supported: 5, conflicted: 0, unsupported: 1, unresolved: 2 };
   const quality = (value: unknown) =>
-    buildDiagnosticReportV3(minimalDiagnostics({ deepResearch: { quality: value } as never }))
-      .deepResearch?.quality;
+    buildRunFlow(minimalDiagnostics({ deepResearch: { quality: value } as never })).deepResearch
+      ?.quality;
 
   it("keeps each quality group only when it is an object of valid counts and bounds the uncited branch list", () => {
     const long = "x".repeat(500);
@@ -325,7 +541,7 @@ describe("report quality data", () => {
 describe("report sub-agent traces", () => {
   it("defaults to no traces and keeps only the well-typed saved entries and fields", () => {
     const build = (value: unknown) =>
-      buildDiagnosticReportV3(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
+      buildRunFlow(minimalDiagnostics({ subAgentSessions: value as never })).subAgents;
     const run = {
       runId: "r1",
       attempt: 1,
@@ -587,7 +803,7 @@ describe("diagnostic report format helpers", () => {
   });
 });
 
-function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
+function metricsReport(overrides: Record<string, unknown>): RunFlow {
   return {
     reasoning: {
       thinkingLoop: null,
@@ -596,7 +812,7 @@ function metricsReport(overrides: Record<string, unknown>): DiagnosticReportV3 {
     stats: { durationMs: 0 },
     preflight: { context: { budget: { usedTokens: 0 } } },
     ...overrides,
-  } as unknown as DiagnosticReportV3;
+  } as unknown as RunFlow;
 }
 
 function markup(node: ReportNode | null): string {
@@ -765,7 +981,7 @@ describe("header token metrics with child requests", () => {
         tokens: { inputTokens: 100, outputTokens: 10, reasoningTokens: 7, cachedInputTokens: 50 },
       },
       usage: { inputTokens: 400, outputTokens: 40 },
-    } as unknown as DiagnosticReportV3;
+    } as unknown as RunFlow;
 
     const metrics = headerMetrics(report);
 

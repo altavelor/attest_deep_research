@@ -12,6 +12,10 @@ import {
   parseSavedChatRunState,
 } from "@core/chat/chatSession";
 import type { ChatSessionStatus } from "@core/chat/chatSession";
+import { sessionStateFromSavedChat } from "@application/use-cases/chat/chatSessionSnapshots";
+import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
+import type { SavedChat } from "@core/chat/savedChat";
+import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 
 describe("chat session status", () => {
   it("classifies non-terminal and terminal statuses", () => {
@@ -129,5 +133,39 @@ describe("persisted run metadata parsing", () => {
     ];
 
     expect(malformed.map(parseSavedChatRunState)).toEqual(malformed.map(() => undefined));
+  });
+});
+
+describe("saved chat adoption", () => {
+  it("copies the saved diagnostic journal into the session and starts others empty", () => {
+    const settings = { chatModelProfileId: "profile", searchMode: "indexOnly" as const };
+    const chat: SavedChat = {
+      schemaVersion: 4,
+      id: "chat-1",
+      title: "Tides",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+      sourceRegistry: createConversationSourceRegistry(),
+      unreadCompletion: false,
+    };
+    const journal: ChatDiagnosticJournal = {
+      entries: [
+        { kind: "baseline", at: "2026-01-01T00:00:00.000Z", values: { searchMode: "indexOnly" } },
+      ],
+      omitted: 1,
+    };
+
+    expect(
+      sessionStateFromSavedChat("session-1", { ...chat, diagnosticJournal: journal }, settings)
+        .diagnosticJournal,
+    ).toBe(journal);
+    expect(sessionStateFromSavedChat("session-2", chat, settings).diagnosticJournal).toEqual({
+      entries: [],
+      omitted: 0,
+    });
   });
 });

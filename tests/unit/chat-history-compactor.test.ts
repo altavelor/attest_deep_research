@@ -17,6 +17,7 @@ function harness(messages: ChatDisplayMessage[]) {
   const saveCurrentChat = vi.fn().mockResolvedValue(undefined);
   const setProgressStatus = vi.fn();
   const renderMessages = vi.fn();
+  const onCompacted = vi.fn();
   const summarizeChatHistoryForCompaction = vi.fn().mockResolvedValue({
     userGoals: ["Keep the decision"],
     decisions: [],
@@ -33,6 +34,7 @@ function harness(messages: ChatDisplayMessage[]) {
     isSessionDisplayed: () => true,
     setProgressStatus,
     renderMessages,
+    onCompacted,
     t: ((key: string) => key) as never,
   });
   return {
@@ -44,6 +46,7 @@ function harness(messages: ChatDisplayMessage[]) {
     saveCurrentChat,
     setProgressStatus,
     renderMessages,
+    onCompacted,
     summarizeChatHistoryForCompaction,
   };
 }
@@ -65,21 +68,29 @@ describe("ChatHistoryCompactor", () => {
   });
 
   it("adds an automatic status message, persists it, then replaces old history with a summary", async () => {
-    const state = harness([
+    const original = [
       message("user", "Old goal"),
       message("assistant", "Old answer"),
       message("user", "Recent question"),
       message("assistant", "Recent answer"),
       message("user", "Current question"),
-    ]);
+    ];
+    const state = harness(original);
 
     await expect(state.compactor.compactHistory("session-1", { automatic: true })).resolves.toBe(
       true,
     );
 
     expect(state.saveCurrentChat).toHaveBeenCalledTimes(2);
+    expect(state.onCompacted).toHaveBeenCalledExactlyOnceWith("session-1", 2, true);
+    expect(state.onCompacted.mock.invocationCallOrder[0]).toBeLessThan(
+      state.saveCurrentChat.mock.invocationCallOrder[1]!,
+    );
     expect(state.renderMessages).toHaveBeenCalledTimes(2);
     expect(state.messages.some((item) => item.kind === "compact-summary")).toBe(true);
+    const manual = harness(original);
+    await manual.compactor.compactHistory("session-2", { automatic: false });
+    expect(manual.onCompacted).toHaveBeenCalledExactlyOnceWith("session-2", 1, false);
     expect(state.setProgressStatus).toHaveBeenLastCalledWith("chat.compact.done");
   });
 

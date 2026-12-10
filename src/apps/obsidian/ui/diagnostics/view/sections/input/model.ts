@@ -1,11 +1,11 @@
-import { DiagnosticReportV3 } from "../../../report/types";
+import { RunFlow } from "../../../report/types";
 import { badge, callout, code, dataTable, dl, sub, tag, yesNo } from "../../primitives";
 import { ReportNode, el } from "../../tree";
 
 const CAPABILITY_FLAGS = ["calls", "choiceRequired", "choiceSpecific", "parallelCalls"] as const;
 const PROBE_MODES = ["required", "specific", "auto"] as const;
 
-export function modelNodes(report: DiagnosticReportV3): ReportNode[] {
+export function modelNodes(report: RunFlow): ReportNode[] {
   const { model } = report;
   const capabilities = model.toolCapabilities;
   const rows: Array<[string, ReportNode | string]> = [
@@ -35,7 +35,7 @@ export function modelNodes(report: DiagnosticReportV3): ReportNode[] {
 }
 
 function probeNodes(
-  probe: NonNullable<DiagnosticReportV3["model"]["toolCapabilities"]["probe"]>,
+  probe: NonNullable<RunFlow["model"]["toolCapabilities"]["probe"]>,
   effectiveCalls: boolean,
 ): ReportNode[] {
   const nodes: ReportNode[] = [

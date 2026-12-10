@@ -4,6 +4,8 @@ import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
 import type { WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
+import type { PromptSectionMark, RunPromptSnapshot } from "./diagnosticsPromptTypes";
+import type { RunSettingsSnapshot } from "./diagnosticsSettingsTypes";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
 export type { DeepResearchQuality } from "./diagnosticsQuality";
@@ -121,6 +123,10 @@ export interface ContextDiagnostics {
   executionStrategy?: ResearchExecutionStrategy;
 
   question?: string;
+
+  settings?: RunSettingsSnapshot;
+
+  prompt?: RunPromptSnapshot;
 
   modelName?: string;
 
@@ -430,6 +436,7 @@ export interface ThinkingAttemptDiagnostics {
   unverifiedCitations?: string[];
   phases?: string[];
   promptDeltas?: RoundPromptDeltaDiagnostic[];
+  promptSections?: PromptSectionMark[];
   reasoningSegments?: ReasoningSegmentAttribution[];
   stopReasons?: string[];
   budgets?: {

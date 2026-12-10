@@ -1,12 +1,13 @@
 import { createTranslator } from "@adapters/i18n";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
-import { renderDiagnosticHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/render";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
+import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
 import { reportSections } from "@apps/obsidian/ui/diagnostics/view/sectionList";
 import { branchRows } from "@apps/obsidian/ui/diagnostics/report/rows";
 import { branchTableNode } from "@apps/obsidian/ui/diagnostics/view/branches";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import { deepResearchNode } from "@apps/obsidian/ui/diagnostics/view/sections/deepResearch";
 import { compact } from "@apps/obsidian/ui/diagnostics/view/tree";
+import { answeredAt, askedAt, chatReportOf } from "../support/chatReport";
 import { plainText, rowTexts } from "../support/reportTree";
 import {
   minimalDiagnostics,
@@ -141,12 +142,13 @@ it("totals parallel research runs and shows the failure from the latest completi
   ];
   late.runs.push(retried);
   const baseline = researchReport();
-  const report = buildDiagnosticReportV3(
-    minimalDiagnostics({
-      deepResearch: baseline.deepResearch!,
-      subAgentSessions: [late, early, running],
-    }),
-  );
+  const diagnostics = minimalDiagnostics({
+    deepResearch: baseline.deepResearch!,
+    subAgentSessions: [late, early, running],
+  });
+  const report = buildRunFlow(diagnostics);
+  const htmlOf = (saved: typeof diagnostics, t?: ReturnType<typeof createTranslator>["t"]) =>
+    renderChatHtmlDocument(chatReportOf([askedAt(0), answeredAt(1, saved)]), t);
 
   expect(
     rowTexts(reportSections(report).find(({ label }) => label === "Deep Research")?.node ?? null),
@@ -163,14 +165,14 @@ it("totals parallel research runs and shows the failure from the latest completi
     ["brave", "1", "0", "0", "0", "3", "—"],
     ["ddg", "3", "2", "3", "1", "1", "<challenge>"],
   ]);
-  const html = renderDiagnosticHtmlDocument(report);
+  const html = htmlOf(diagnostics);
   expect(html).toContain("Web search sources (research runs)");
   expect(html).toContain("&lt;challenge&gt;");
   expect(html).not.toContain("fake-source");
-  expect(renderDiagnosticHtmlDocument(baseline)).not.toContain(
+  expect(htmlOf(minimalDiagnostics({ deepResearch: baseline.deepResearch! }))).not.toContain(
     "Web search sources (research runs)",
   );
-  const french = renderDiagnosticHtmlDocument(report, createTranslator("fr").t);
+  const french = htmlOf(diagnostics, createTranslator("fr").t);
   expect(french).toContain("Sources de recherche web (exécutions de recherche)");
   expect(french).toContain("Échec de la dernière exécution terminée qui en a indiqué la raison");
 });

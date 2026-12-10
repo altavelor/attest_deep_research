@@ -1,6 +1,7 @@
 import { formatCitation } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
 import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
@@ -12,7 +13,7 @@ import {
   thinkingWorkLimits,
 } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
-import { buildThinkingResearchMessages } from "@core/research";
+import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
@@ -208,7 +209,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const subAgentSessions = created.tools.has(SUB_AGENT_TOOL)
       ? await request.subAgentParent?.listSessions?.().catch(() => undefined)
       : undefined;
-    const messages = buildThinkingResearchMessages({
+    const { messages, systemSections } = buildThinkingResearchPrompt({
       question,
       chatHistory: request.chatHistory,
       requiredTools: effectivePolicy.requiredTools,
@@ -228,6 +229,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         );
       },
     });
+    const storedSections = systemSections.filter((mark) => mark.start < MAX_PROMPT_SYSTEM_CHARS);
     const estimatedTokens =
       estimateTextTokens(messages.map((message) => message.content).join("\n")) +
       estimateTextTokens(JSON.stringify(created.tools.definitions())) +
@@ -451,6 +453,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(unverifiedCitations.length > 0 ? { unverifiedCitations } : {}),
       phases: result.phases,
       promptDeltas: result.promptRounds,
+      ...(storedSections.length > 0 ? { promptSections: storedSections } : {}),
       reasoningSegments: result.reasoningSegments,
       stopReasons: result.stopReasons,
       budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars, maxRounds),

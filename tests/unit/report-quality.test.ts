@@ -1,7 +1,7 @@
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { qualityScorecard } from "@apps/obsidian/ui/diagnostics/report/quality";
 import { reportSections } from "@apps/obsidian/ui/diagnostics/view/sectionList";
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import {
   answerStats,
   branchTrace,
@@ -241,7 +241,7 @@ describe("quality scorecard figures", () => {
       quality: { report: { ...counts, sourcesCited: 0, uncitedBranches: [] }, verification: null },
     });
     expect(qualityScorecard(noCited)!.efficiency.tokensPerCitedSource).toBeNull();
-    expect(qualityScorecard(buildDiagnosticReportV3(minimalDiagnostics()))).toBeNull();
+    expect(qualityScorecard(buildRunFlow(minimalDiagnostics()))).toBeNull();
   });
 });
 

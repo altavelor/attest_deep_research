@@ -50,6 +50,7 @@ export interface ResearchQuestionControllerOptions {
   setEditingMessageIndex(index: number | null): void;
   setProgressStatus(message: string | null): void;
   renderMessages(): void;
+  onCompacted?(sessionId: string, compactedCount: number, automatic: boolean): void;
   t: Translate;
 }
 
