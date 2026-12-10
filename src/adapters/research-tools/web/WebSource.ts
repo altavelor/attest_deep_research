@@ -18,6 +18,7 @@ export interface WebSourceOptions {
   artifacts?: AnswerArtifactRegistry;
   pageCache?: PageCache;
   available?: boolean;
+  maxCallChars?: number;
 
   web?: ResearchModeWebParameters;
 
@@ -30,6 +31,7 @@ export class WebSource implements DataSource {
   private readonly evidence: EvidenceRegistry;
   private readonly artifacts?: AnswerArtifactRegistry;
   private readonly pageCache?: PageCache;
+  private readonly maxCallChars?: number;
   private readonly web?: ResearchModeWebParameters;
   private readonly onSourceSelection?: (diagnostics: WebSourceSelectionDiagnostics) => void;
 
@@ -38,6 +40,7 @@ export class WebSource implements DataSource {
     this.evidence = options.evidence;
     this.artifacts = options.artifacts;
     this.pageCache = options.pageCache;
+    this.maxCallChars = options.maxCallChars;
     this.web = options.web;
     this.onSourceSelection = options.onSourceSelection;
     this.descriptor = {
@@ -54,6 +57,7 @@ export class WebSource implements DataSource {
       evidence: this.evidence,
       ...(this.artifacts ? { artifacts: this.artifacts } : {}),
       ...(this.pageCache ? { pageCache: this.pageCache } : {}),
+      ...(this.maxCallChars !== undefined ? { maxCallChars: this.maxCallChars } : {}),
       ...(this.web ? { web: this.web } : {}),
       ...(this.onSourceSelection ? { onSourceSelection: this.onSourceSelection } : {}),
     };

@@ -3,6 +3,7 @@ import { WebSearchResearchTool } from "@adapters/research-tools/web/WebSearchRes
 import { executeTool } from "@core/agent";
 import { parseWebSearchInput } from "@application/research";
 import { SearchProvider } from "@application/ports";
+import { searchCallCharsFor } from "@core/web";
 
 function webResult(url: string, rank: number) {
   return {
@@ -99,8 +100,8 @@ describe("search_web batched queries", () => {
   });
 });
 
-describe("search_web evidence budget diagnostics", () => {
-  it("still counts a malformed provider result as invalid, not as exhausted capacity", async () => {
+describe("search_web result diagnostics", () => {
+  it("counts a malformed provider result as invalid", async () => {
     const provider: SearchProvider = {
       search: vi.fn().mockResolvedValue([{ source: { kind: "web" }, rank: 1 }]),
     };
@@ -117,8 +118,53 @@ describe("search_web evidence budget diagnostics", () => {
 
     expect(execution).toMatchObject({
       ok: true,
-      value: { diagnostics: { invalidResultCount: 1, capacityExceededCount: 0 } },
+      value: { diagnostics: { invalidResultCount: 1 } },
     });
+  });
+});
+
+describe("search_web call size bound", () => {
+  const urlsOf = (query: string) =>
+    Array.from({ length: 15 }, (_, index) => `https://${query}.example.com/page-${index}`);
+  const searchOutput = async (queries: string[], maxCallChars?: number) => {
+    const provider = providerFor(
+      Object.fromEntries(queries.map((query) => [query, urlsOf(query)])),
+    );
+    const tool = new WebSearchResearchTool({
+      provider,
+      evidence: new ResearchEvidenceRegistry(),
+      ...(maxCallChars !== undefined ? { maxCallChars } : {}),
+    });
+    const execution = await executeTool(tool, {
+      id: "call",
+      name: "search_web",
+      arguments: { queries, limit: 15 },
+    });
+    if (!execution.ok) throw new Error("search failed");
+    return execution.value as {
+      results: Array<{ query: string; url: string }>;
+      diagnostics: { omittedCount: number; hint?: string };
+    };
+  };
+
+  it("lists every hit that fits and leaves out the lowest ranks of each query beyond the bound", async () => {
+    const roomy = await searchOutput(["alpha", "beta"]);
+    expect(roomy.results).toHaveLength(30);
+    expect(roomy.diagnostics).toMatchObject({ omittedCount: 0 });
+    expect(roomy.diagnostics.hint).toBeUndefined();
+
+    const queries = ["alpha", "beta", "gamma", "delta"];
+    const bound = searchCallCharsFor(30_000);
+    const tight = await searchOutput(queries, bound);
+    const perQuery = queries.map(
+      (query) => tight.results.filter((result) => result.query === query).length,
+    );
+    expect(JSON.stringify(tight.results).length).toBeLessThanOrEqual(bound);
+    expect(Math.min(...perQuery)).toBeGreaterThan(0);
+    expect(Math.max(...perQuery) - Math.min(...perQuery)).toBeLessThanOrEqual(1);
+    expect(tight.results.map(({ url }) => url)).toContain("https://delta.example.com/page-0");
+    expect(tight.results.length + tight.diagnostics.omittedCount).toBe(60);
+    expect(tight.diagnostics.hint).toContain(`${tight.diagnostics.omittedCount} more hits`);
   });
 });
 

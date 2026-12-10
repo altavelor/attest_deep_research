@@ -84,6 +84,7 @@ export class SubAgentRunner implements SubAgentPort {
       ...baseToolsetOptions,
       answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
+      maxResultChars,
       ...(baseToolsetOptions.searchProvider
         ? {
             searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),

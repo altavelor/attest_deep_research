@@ -13,6 +13,7 @@ import { createResearchToolRegistry } from "@adapters/research-tools/createResea
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { FakeChatModel, FakeSearchProvider } from "../support/researchFakes";
 import { webSource } from "../support/factories";
+import { searchCallCharsFor } from "@core/web";
 import type {
   ModelRoundProvider,
   ModelRoundRequest,
@@ -293,10 +294,9 @@ describe("SubAgentRunner", () => {
     });
   });
 
-  it("lists sixty hits with the research budget while the default child still lists twenty", async () => {
+  it("keeps one search call within its share of the result budget and does not stub the next", async () => {
     const queries = ["first", "second", "third", "fourth"];
-    const lateUrl = "https://example.com/fourth/15";
-    const answer = `Answer [url:${lateUrl}]`;
+    const keptUrl = "https://example.com/fourth/1";
     const searchProvider = new FakeSearchProvider([
       ...queries.flatMap((query) =>
         Array.from({ length: 15 }, (_, index) => ({
@@ -307,58 +307,49 @@ describe("SubAgentRunner", () => {
       ),
       { source: webSource("https://example.com/overflow"), rank: 1, query: "overflow" },
     ]);
-    const run = async (budget?: { maxResultChars: number }) => {
-      const chatModel = new FakeChatModel([
-        [
-          {
-            content: "",
-            isComplete: true,
-            toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
-          },
-        ],
-        [
-          {
-            content: "",
-            isComplete: true,
-            toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
-          },
-        ],
-        [{ content: "", isComplete: true }],
-        [{ content: answer, isComplete: true }],
-      ]);
-      const runner = new SubAgentRunner({
-        toolsetFactory: createResearchToolRegistry,
-        searchProvider,
-        modelRound: new ChatCompletionsRoundAdapter(chatModel),
-        model: "qwen",
-      });
-      const onToolResult = vi.fn();
-      const result = await runner.run({ task: "Find sources", budget, onToolResult });
-      const synthesis = chatModel.requests.at(-1)?.messages.at(-1)?.content;
-      const diagnostics = onToolResult.mock.calls.map(
-        ([event]) => JSON.parse(event.resultJson).diagnostics,
-      );
-      return { result, synthesis, diagnostics };
-    };
-
-    const research = await run({ maxResultChars: 120_000 });
-    expect(research.diagnostics).toMatchObject([
-      { resultCount: 60, capacityExceededCount: 0 },
-      { resultCount: 1, capacityExceededCount: 0 },
+    const chatModel = new FakeChatModel([
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
+        },
+      ],
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
+        },
+      ],
+      [{ content: "", isComplete: true }],
+      [{ content: `Answer [url:${keptUrl}]`, isComplete: true }],
     ]);
-    expect(research.synthesis).toContain(lateUrl);
-    expect(research.result.snapshot.evidence).toHaveLength(25);
-    expect(research.result.unreadWebEvidence).toEqual({
-      count: 61,
-      urls: Array.from({ length: 5 }, (_, index) => `https://example.com/first/${index + 1}`),
+    const runner = new SubAgentRunner({
+      toolsetFactory: createResearchToolRegistry,
+      searchProvider,
+      modelRound: new ChatCompletionsRoundAdapter(chatModel),
+      model: "qwen",
     });
-    expect(research.result.snapshot.evidence).toContainEqual(
-      expect.objectContaining({ source: expect.objectContaining({ url: lateUrl }) }),
-    );
+    const onToolResult = vi.fn();
 
-    const thinking = await run();
-    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 60, capacityExceededCount: 0 });
-    expect(thinking.result.snapshot.evidence).toHaveLength(25);
+    const result = await runner.run({
+      task: "Find sources",
+      budget: { maxResultChars: 30_000 },
+      onToolResult,
+    });
+
+    const [broad, next] = onToolResult.mock.calls.map(([event]) => JSON.parse(event.resultJson));
+    expect(JSON.stringify(broad.results).length).toBeLessThanOrEqual(searchCallCharsFor(30_000));
+    expect(new Set(broad.results.map(({ query }: { query: string }) => query))).toEqual(
+      new Set(queries),
+    );
+    expect(broad.results.length + broad.diagnostics.omittedCount).toBe(60);
+    expect(broad.diagnostics.omittedCount).toBeGreaterThan(0);
+    expect(next.results).toHaveLength(1);
+    expect(result.snapshot.evidence).toContainEqual(
+      expect.objectContaining({ source: expect.objectContaining({ url: keptUrl }) }),
+    );
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {

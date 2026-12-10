@@ -17,6 +17,18 @@ export const DEFAULT_FIND_LIMIT = 8;
 export const MIN_FIND_CONTEXT = 80;
 export const MAX_FIND_CONTEXT = 1_000;
 export const DEFAULT_FIND_CONTEXT = 250;
+export const MAX_SEARCH_CALL_CHARS = 20_000;
+export const MIN_SEARCH_CALL_CHARS = 4_000;
+
+/** Returns how many characters of hits one search call may return: a quarter of the run's result budget, within fixed limits. */
+export function searchCallCharsFor(maxResultChars?: number): number {
+  if (maxResultChars === undefined) return MAX_SEARCH_CALL_CHARS;
+  return Math.min(
+    MAX_SEARCH_CALL_CHARS,
+    Math.max(MIN_SEARCH_CALL_CHARS, Math.floor(maxResultChars / 4)),
+  );
+}
+
 export interface PageCacheLimits {
   maxPageChars: number;
   maxSessionChars: number;
