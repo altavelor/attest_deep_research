@@ -33,7 +33,8 @@ const SEARCH_HINT =
   "pages already read stay readable with find_in_pages / read_page_range.";
 
 const FETCH_HINT =
-  "Older page read: the full text stays readable with find_in_pages / read_page_range by resultId.";
+  "Older page read: the text of pages not marked failed stays readable with find_in_pages / " +
+  "read_page_range by resultId; pages marked failed were not read.";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -81,7 +82,7 @@ function agedContent(tool: string, content: string): string | undefined {
 }
 
 function agedSearch(payload: JsonRecord): string | undefined {
-  if (!Array.isArray(payload.results)) return undefined;
+  if (!Array.isArray(payload.results) || hasSearchWarning(payload.diagnostics)) return undefined;
   const results: JsonRecord[] = [];
   for (const item of payload.results) {
     if (!isRecord(item) || typeof item.resultId !== "string" || typeof item.url !== "string") {
@@ -96,17 +97,34 @@ function agedSearch(payload: JsonRecord): string | undefined {
   return JSON.stringify({ aged: true, results, hint: SEARCH_HINT });
 }
 
+function hasSearchWarning(diagnostics: unknown): boolean {
+  if (!isRecord(diagnostics)) return false;
+  const failedQueries = diagnostics.failedQueryCount;
+  return diagnostics.degraded === true || (typeof failedQueries === "number" && failedQueries > 0);
+}
+
 function agedFetch(items: unknown): string | undefined {
   if (!Array.isArray(items) || items.length === 0) return undefined;
   const pages: JsonRecord[] = [];
   for (const item of items) {
     if (!isRecord(item) || typeof item.resultId !== "string") return undefined;
     if (item.ok === false) {
-      pages.push({ resultId: item.resultId, failed: true });
+      const code = isRecord(item.error) ? item.error.code : undefined;
+      pages.push({
+        resultId: item.resultId,
+        failed: true,
+        ...(typeof code === "string" ? { code } : {}),
+      });
       continue;
     }
     if (typeof item.url !== "string") return undefined;
-    pages.push({ resultId: item.resultId, url: item.url, chars: pageChars(item) });
+    pages.push({
+      resultId: item.resultId,
+      url: item.url,
+      chars: pageChars(item),
+      ...(item.truncated === true ? { truncated: true } : {}),
+      ...(typeof item.origin === "string" ? { origin: item.origin } : {}),
+    });
   }
   return JSON.stringify({ aged: true, pages, hint: FETCH_HINT });
 }

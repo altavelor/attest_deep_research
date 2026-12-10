@@ -16,6 +16,10 @@ function searchPayload(count = 3): string {
   return JSON.stringify({ ok: true, queries: ["q"], results, diagnostics: { resultCount: count } });
 }
 
+function searchWith(diagnostics: Record<string, unknown>): string {
+  return JSON.stringify({ ...JSON.parse(searchPayload()), diagnostics });
+}
+
 function fetchPayload(): string {
   return JSON.stringify({
     ok: true,
@@ -26,6 +30,8 @@ function fetchPayload(): string {
         evidenceId: "ev0",
         url: "https://example.com/0",
         totalChars: 48_000,
+        truncated: true,
+        origin: "search-provider",
         head: SNIPPET.repeat(3),
         contentType: "text/html",
       },
@@ -86,14 +92,21 @@ describe("ageToolResults", () => {
     expect(JSON.parse(fetch.content)).toMatchObject({
       aged: true,
       pages: [
-        { resultId: "r0", url: "https://example.com/0", chars: 48_000 },
-        { resultId: "r1", failed: true },
+        {
+          resultId: "r0",
+          url: "https://example.com/0",
+          chars: 48_000,
+          truncated: true,
+          origin: "search-provider",
+        },
+        { resultId: "r1", failed: true, code: "batch-output-limit" },
       ],
     });
     expect(JSON.parse(fetchUrl.content)).toMatchObject({
       aged: true,
       pages: [{ resultId: "r9", url: "https://example.com/9", chars: SNIPPET.length * 5 }],
     });
+    expect(JSON.parse(fetch.content).hint).toContain("pages marked failed were not read");
     expect([search, fetch, fetchUrl].some((m) => m.content.includes("snippet-text"))).toBe(false);
     const saved = [1, 2, 3].reduce(
       (sum, i, k) =>
@@ -146,7 +159,31 @@ describe("ageToolResults", () => {
     expect(again).toEqual({ replacements: [], aged: 0, savedChars: 0 });
   });
 
-  it("leaves unparseable payloads and unknown shapes unchanged", () => {
+  it("does not count an already aged stub toward the trigger", () => {
+    const stub = JSON.stringify({
+      aged: true,
+      ok: true,
+      results: Array.from({ length: 5 }, (_, i) => ({
+        resultId: `r${i}`,
+        url: `https://e.com/${i}`,
+      })),
+    });
+    const fresh = searchPayload();
+    const { messages, calls } = history([
+      { id: "stub", tool: "search_web", round: 1, content: stub },
+      { id: "fresh", tool: "search_web", round: 1, content: fresh },
+    ]);
+
+    const outcome = ageToolResults(messages, calls, {
+      currentRound: 20,
+      minResultChars: 1,
+      triggerChars: fresh.length + 1,
+    });
+
+    expect(outcome.replacements).toEqual([]);
+  });
+
+  it("leaves unparseable payloads, unknown shapes and search warnings unchanged", () => {
     const pad = SNIPPET.repeat(2);
     const { messages, calls } = history([
       { id: "text", tool: "search_web", round: 1, content: `not json ${pad}` },
@@ -158,6 +195,13 @@ describe("ageToolResults", () => {
         content: `{"ok":true,"results":[{"title":"${pad}"}]}`,
       },
       { id: "pages", tool: "fetch_web_page", round: 1, content: `{"ok":true,"pages":"${pad}"}` },
+      {
+        id: "failedQuery",
+        tool: "search_web",
+        round: 1,
+        content: searchWith({ failedQueryCount: 1 }),
+      },
+      { id: "degraded", tool: "search_web", round: 1, content: searchWith({ degraded: true }) },
     ]);
 
     const outcome = ageToolResults(messages, calls, { currentRound: 20, triggerChars: 1 });

@@ -288,6 +288,7 @@ export class ThinkingResearchRunner {
           roundMessages.push({ role: "user", content: SYNTHESIS_NUDGE });
           if (continuation) continuationNudgeDelivered = true;
         }
+        if (toolChoice?.type === "none") contextAging.restoreAndFreeze(messages);
         if (!continuation) {
           messages.push(...roundMessages);
           contextAging.apply(messages, round);
