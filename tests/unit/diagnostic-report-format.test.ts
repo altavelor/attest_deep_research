@@ -834,6 +834,8 @@ describe("web source selection rendering", () => {
     intentOrigin: "model",
     intentReason: "question asks for recent events",
     language: "ru",
+    stage: "refine",
+    waves: 1,
     sources: [
       {
         sourceId: "tavily",
@@ -841,9 +843,19 @@ describe("web source selection rendering", () => {
         activation: "always",
         outcome: "queried",
         queryOrder: 2,
+        wave: 1,
         returnedResults: 7,
         promptResults: 3,
         durationMs: 1_500,
+      },
+      {
+        sourceId: "exa",
+        label: "Exa",
+        activation: "auto",
+        outcome: "not-needed",
+        queryOrder: 3,
+        wave: 2,
+        reason: "enough results from earlier sources",
       },
       {
         sourceId: "hn",
@@ -885,6 +897,22 @@ describe("web source selection rendering", () => {
     expect(html).toContain("1.5 s");
     expect(html.indexOf("arXiv")).toBeLessThan(html.indexOf("Tavily"));
     expect(html.indexOf("Tavily")).toBeLessThan(html.indexOf("Hacker News"));
+    expect(html).toContain("Stage");
+    expect(html).toContain("refine");
+    expect(html).toContain("Waves run");
+    expect(rowTexts(webSourceSelectionNode(selection)).map((row) => row.slice(0, 3))).toEqual([
+      ["#", "Wave", "Source"],
+      ["1", "—", "arXiv"],
+      ["2", "1", "Tavily"],
+      ["3", "2", "Exa"],
+      ["—", "—", "Hacker News"],
+    ]);
+    expect(rowTexts(webSourceSelectionNode(selection))[3]).toContain("not-needed");
+    const unreadable = markup(
+      webSourceSelectionNode({ ...selection, stage: "<img>" as never, waves: -1 }),
+    );
+    expect(unreadable).not.toContain("Stage");
+    expect(unreadable).not.toContain("Waves run");
   });
 
   it("renders the provider request line and table, and nothing for absent counts", () => {
