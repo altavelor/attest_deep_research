@@ -690,32 +690,49 @@ describe("DuckDuckGoSearchProvider download ceilings", () => {
 describe("DuckDuckGoSearchProvider data pages", () => {
   const csv = "date,value\n2026-01-01,1.5\n2026-01-02,1.7\n";
   const json = '{"data":  [\n  {"v": 1}\n]}';
-  const fetchPageOf = (body: string, contentType: string, maxContentChars?: number) => {
+  const fetchPageOf = (
+    body: string,
+    contentType: string,
+    maxContentChars?: number,
+    withPdfParser = false,
+  ) => {
     const fetch = vi
       .fn()
       .mockResolvedValue(new Response(body, { headers: { "content-type": contentType } }));
-    const provider = new DuckDuckGoSearchProvider({ minRequestIntervalMs: 0, fetch });
+    const provider = new DuckDuckGoSearchProvider({
+      minRequestIntervalMs: 0,
+      fetch,
+      ...(withPdfParser ? { pdfParser: { parsePages: vi.fn() } } : {}),
+    });
     return {
       fetch,
       result: provider.fetchPage("https://api.example.com/series?formato=csv", { maxContentChars }),
     };
   };
 
-  it("returns CSV and JSON as trimmed text with their line breaks, cut at the character limit", async () => {
-    const { fetch, result } = fetchPageOf(csv, "text/csv; charset=utf-8");
+  it("returns CSV and JSON as trimmed text with their line breaks, with and without a PDF parser", async () => {
+    for (const withPdfParser of [false, true]) {
+      const { fetch, result } = fetchPageOf(
+        csv,
+        "text/csv; charset=utf-8",
+        undefined,
+        withPdfParser,
+      );
 
-    await expect(result).resolves.toMatchObject({
-      ok: true,
-      content: "date,value\n2026-01-01,1.5\n2026-01-02,1.7",
-      contentType: "text/csv",
-      truncated: false,
-    });
-    expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).toContain("text/csv");
-    await expect(fetchPageOf(json, "application/json").result).resolves.toMatchObject({
-      ok: true,
-      content: json,
-      contentType: "application/json",
-    });
+      await expect(result).resolves.toMatchObject({
+        ok: true,
+        content: "date,value\n2026-01-01,1.5\n2026-01-02,1.7",
+        contentType: "text/csv",
+        truncated: false,
+      });
+      const accept = new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept");
+      expect(accept).toContain("text/html,");
+      expect(accept).toContain("application/json;q=0.8,text/csv;q=0.8");
+      expect(accept?.includes("application/pdf")).toBe(withPdfParser);
+      await expect(
+        fetchPageOf(json, "application/json", undefined, withPdfParser).result,
+      ).resolves.toMatchObject({ ok: true, content: json, contentType: "application/json" });
+    }
     await expect(fetchPageOf(csv, "text/csv", 15).result).resolves.toMatchObject({
       ok: true,
       content: "date,value\n2026",
