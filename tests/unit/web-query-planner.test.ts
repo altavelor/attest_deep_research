@@ -20,6 +20,7 @@ import {
   WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
+import { searchEachFacet } from "@application/web/BatchSearch";
 import { settle } from "../support/async";
 import { replyAfter, runPastDeadline } from "../support/timers";
 
@@ -1469,6 +1470,16 @@ describe("WebQueryPlanner batch", () => {
     const narrow = batchFixture({ openalex: each }, 2);
     await narrow.planner.searchBatch(FACETS, narrow.options);
     expect(narrow.sent.map(([, query]) => query)).toEqual(["exports tariffs", "ports", "customs"]);
+
+    const dated = batchFixture({ openalex: each });
+    await dated.planner.searchBatch([FACETS[0], FACETS[1], { text: "ports today" }], {
+      ...dated.options,
+      perSourceLimit: 7,
+    });
+    expect(dated.sent).toEqual([
+      ["openalex", "exports tariffs", 14],
+      ["openalex", "ports today", 7],
+    ]);
   });
 
   it("asks the next wave only about the facets still short of results that pass their filters", async () => {
@@ -1586,6 +1597,26 @@ describe("WebQueryPlanner batch", () => {
     );
 
     expect(joined.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 1 });
+
+    const stop = new AbortController();
+    const stopped = batchFixture({
+      tavily: (query) => {
+        stop.abort();
+        return [`${query} news`];
+      },
+    });
+
+    await stopped.planner.searchBatch(FACETS, { ...stopped.options, signal: stop.signal });
+
+    expect(stopped.sent).toHaveLength(1);
+    expect(stopped.traces[0]).toMatchObject({ cancelled: true, deadlineExceeded: false });
+    expect(stopped.planner.requestTotals()).toMatchObject({ requests: 1, failed: 0 });
+
+    const sourceless = batchFixture({});
+
+    await expect(sourceless.planner.searchBatch(FACETS, sourceless.options)).resolves.toEqual(
+      FACETS.map(({ text }) => ({ query: text, results: [], failed: false })),
+    );
   });
 
   it("searches facet by facet, all in one stage, when merging is off or there is one facet", async () => {
@@ -1622,6 +1653,29 @@ describe("WebQueryPlanner batch", () => {
     expect(outcomes.map(({ query, failed, results }) => [query, failed, results.length])).toEqual([
       ["tariffs", false, 2],
       ["exports", false, 2],
+    ]);
+
+    const stop = new AbortController();
+    const asked: string[] = [];
+    const separate = await searchEachFacet(
+      {
+        search: async (query) => {
+          asked.push(query);
+          if (query === "exports") throw new Error("boom");
+          if (query === "ports") stop.abort();
+          return [result(`https://${query}.dev/`, 1)];
+        },
+      },
+      FACETS,
+      { signal: stop.signal },
+    );
+
+    expect(asked).toEqual(["tariffs", "exports", "ports"]);
+    expect(separate.map((outcome) => [outcome.failed, outcome.results.length])).toEqual([
+      [false, 1],
+      [true, 0],
+      [false, 1],
+      [true, 0],
     ]);
   });
 });
