@@ -47,6 +47,13 @@ describe("planFacetUnion", () => {
       [plain("a ｓｉｔｅ：imf.org", "tariffs", "exports"), grouping, "direct", [1, 2]],
       [plain('"trade war"', "jaguar -car", "a OR b", "x site:gov"), grouping, "direct", []],
       [plain("e-commerce", "war - peace"), grouping, "direct", [0, 1]],
+      [
+        plain("tariffs", "关税", "かんぜい", "カンゼイ", "ภาษี", "exports"),
+        grouping,
+        "direct",
+        [0, 5],
+      ],
+      [[...pair, ...plain("тарифы"), structured({ all: ["порты"] })], grouping, "direct", [0, 1]],
     ];
 
     expect(

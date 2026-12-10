@@ -1,7 +1,13 @@
 import type { WebSearchStage } from "./cascade";
-import { extractSiteFilters } from "./queryContext";
+import { detectQueryLanguage, extractSiteFilters } from "./queryContext";
 import { webQueryTokenKey } from "./queryKey";
-import { validWebHosts, webQueryFromText, type WebBatchQuery, type WebQuery } from "./webQuery";
+import {
+  UNSPACED_SCRIPT,
+  validWebHosts,
+  webQueryFromText,
+  type WebBatchQuery,
+  type WebQuery,
+} from "./webQuery";
 import type { WebQueryCapabilities } from "./webSources";
 
 export interface WebFacetUnion {
@@ -19,9 +25,9 @@ const OWN_OPERATOR = /["“”|]|(?:^|\s)-(?=\S)|(?:^|\s)(?:OR|NOT)(?=\s|$)/u;
 
 /**
  * Picks the facets one source can answer with a single OR query: the largest group of `all`-only
- * facets with the same domains, in stage `direct` and for a source that has OR. A source without
- * grouping takes only single-word facets, and a plain facet that carries its own operators never
- * joins. Fewer than two such facets give no union.
+ * facets with the same domains, in stage `direct` and for a source that has OR, and at least two of
+ * them. A source without grouping takes only single-word facets. A plain facet with its own
+ * operators never joins, nor does one whose results could not be told apart by their words.
  */
 export function planFacetUnion(
   facets: readonly WebBatchQuery[],
@@ -76,7 +82,16 @@ function alternativeOf({
   if (!structured && hasOwnSyntax(text)) return undefined;
   const { all, any, phrases, not, domains } = structured ?? webQueryFromText(text);
   if (all.length === 0 || any.length + phrases.length + not.length > 0) return undefined;
-  return { words: all.join(" "), domains };
+  const words = all.join(" ");
+  return isAttributable(words) ? { words, domains } : undefined;
+}
+
+/**
+ * False for words that exact tokens cannot match back to a result: scripts written without spaces
+ * make one token of a whole run, and Russian words change their endings.
+ */
+function isAttributable(words: string): boolean {
+  return !UNSPACED_SCRIPT.test(words) && detectQueryLanguage(words) !== "ru";
 }
 
 /** True when plain text holds a quote, an exclusion, an OR or a `site:` value that a union would lose. */
