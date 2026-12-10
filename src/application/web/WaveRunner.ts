@@ -17,15 +17,30 @@ export interface PlannedSource {
   diagnostic: WebSourceDiagnostic;
 }
 
-export interface WaveSearch {
-  planned: readonly PlannedSource[];
+/** One request to one source: its diagnostic receives the fate of this request alone. */
+export interface SourceRequest extends PlannedSource {
   query: string;
   options: WebSearchOptions;
+}
+
+export interface CollectLimits {
   deadlineMs: number;
   signal?: AbortSignal;
   maxConcurrent: number;
   meter: WebRequestMeter;
+}
+
+export interface WaveSearch extends CollectLimits {
+  planned: readonly PlannedSource[];
+  query: string;
+  options: WebSearchOptions;
   cascade?: CascadeRule;
+}
+
+export interface WaveAnswer {
+  deadlineExceeded: boolean;
+  cancelled: boolean;
+  enough: boolean;
 }
 
 export interface WaveSearchOutcome {
@@ -48,20 +63,42 @@ export class WaveRunner {
   constructor(private readonly deps: WaveRunnerDeps) {}
 
   /**
-   * Asks the planned sources wave by wave inside one shared deadline, until the cascade has enough
-   * results; without a cascade all sources form one wave. While later waves remain, a wave gets only
-   * `CASCADE_WAVE_TIME_SHARE` of the time left, so a hung source cannot starve them. A source left
-   * unasked is marked as not needed, cancelled or out of time, and the result lists keep the planned
-   * order.
+   * Asks the planned sources wave by wave until the cascade has enough results; without a cascade
+   * all sources form one wave. The result lists keep the planned order.
    */
   async runWaves(search: WaveSearch): Promise<WaveSearchOutcome> {
-    const { planned, signal, cascade } = search;
+    const { planned, query, options, cascade } = search;
     const waves = cascade ? splitIntoWaves(planned, cascade.sizes) : [planned];
+    const lists: SearchProviderResult[][] = planned.map(() => []);
+
+    const run = await this.walkWaves(waves, search, async (wave, deadlineMs) => {
+      const collected = await this.collectWithDeadline(
+        wave.map((entry) => ({ ...entry, query, options })),
+        { ...search, deadlineMs },
+      );
+      wave.forEach((entry, index) => {
+        lists[planned.indexOf(entry)] = collected.lists[index];
+      });
+      return { ...collected, enough: cascade?.isEnough(lists) === true };
+    });
+
+    return { lists, ...run };
+  }
+
+  /**
+   * Walks the waves inside one shared deadline until an answer says it is enough. While later waves
+   * remain, a wave gets only `CASCADE_WAVE_TIME_SHARE` of the time left, so a hung source cannot
+   * starve them. A source left unasked is marked as not needed, cancelled or out of time.
+   */
+  async walkWaves(
+    waves: readonly (readonly PlannedSource[])[],
+    { deadlineMs, signal }: Pick<CollectLimits, "deadlineMs" | "signal">,
+    ask: (wave: readonly PlannedSource[], deadlineMs: number) => Promise<WaveAnswer>,
+  ): Promise<Omit<WaveSearchOutcome, "lists">> {
     waves.forEach((wave, index) => {
       for (const entry of wave) entry.diagnostic.wave = index + 1;
     });
 
-    const lists: SearchProviderResult[][] = planned.map(() => []);
     const startedAt = this.deps.now();
     const elapsed = (): number => this.deps.now() - startedAt;
     let deadlineExceeded = false;
@@ -70,26 +107,18 @@ export class WaveRunner {
     let reached = 0;
 
     for (const wave of waves) {
-      const remainingMs = Math.max(0, search.deadlineMs - elapsed());
+      const remainingMs = Math.max(0, deadlineMs - elapsed());
       if (reached > 0 && (enough || remainingMs === 0 || signal?.aborted)) {
         break;
       }
       const laterWavesRemain = reached < waves.length - 1;
-      const collected = await this.collectWithDeadline(
+      const answer = await ask(
         wave,
-        search.query,
-        search.options,
         laterWavesRemain ? remainingMs * CASCADE_WAVE_TIME_SHARE : remainingMs,
-        signal,
-        search.maxConcurrent,
-        search.meter,
       );
-      wave.forEach((entry, index) => {
-        lists[planned.indexOf(entry)] = collected.lists[index];
-      });
-      deadlineExceeded ||= collected.deadlineExceeded && !laterWavesRemain;
-      cancelled ||= collected.cancelled;
-      enough = cascade?.isEnough(lists) === true;
+      deadlineExceeded ||= answer.deadlineExceeded && !laterWavesRemain;
+      cancelled ||= answer.cancelled;
+      enough = answer.enough;
       reached += 1;
     }
 
@@ -111,28 +140,23 @@ export class WaveRunner {
     const wavesRun = waves.filter((wave) =>
       wave.some(({ diagnostic }) => diagnostic.started === true || diagnostic.outcome === "cached"),
     ).length;
-    return { lists, deadlineExceeded, cancelled, wavesRun };
+    return { deadlineExceeded, cancelled, wavesRun };
   }
 
   /**
-   * Queries the planned sources with bounded concurrency until the deadline
-   * passes; latecomers are abandoned rather than awaited. Result lists keep the
-   * planned order, so the merge does not depend on who answered first.
+   * Sends the requests with bounded concurrency until the deadline passes;
+   * latecomers are abandoned rather than awaited. Result lists keep the request
+   * order, so the merge does not depend on who answered first.
    */
   async collectWithDeadline(
-    planned: readonly PlannedSource[],
-    query: string,
-    searchOptions: WebSearchOptions,
-    deadlineMs: number,
-    signal: AbortSignal | undefined,
-    maxConcurrent: number,
-    meter: WebRequestMeter,
+    requests: readonly SourceRequest[],
+    { deadlineMs, signal, maxConcurrent, meter }: CollectLimits,
   ): Promise<{
     lists: SearchProviderResult[][];
     deadlineExceeded: boolean;
     cancelled: boolean;
   }> {
-    const lists: SearchProviderResult[][] = planned.map(() => []);
+    const lists: SearchProviderResult[][] = requests.map(() => []);
     const controller = new AbortController();
     let cancelledByCaller = signal?.aborted === true;
     const abortOuter = (): void => {
@@ -162,19 +186,20 @@ export class WaveRunner {
       Math.max(0, deadlineMs),
     );
 
-    const cache = searchOptions.mode === "instant" ? undefined : this.deps.cache;
     let next = 0;
     const startedAt = this.deps.now();
 
     const worker = async (): Promise<void> => {
       while (!expired && !controller.signal.aborted) {
         const index = next++;
-        if (index >= planned.length) {
+        if (index >= requests.length) {
           return;
         }
-        const entry = planned[index];
+        const entry = requests[index];
+        const { query, options } = entry;
         const sourceId = entry.source.descriptor.id;
-        const slot = cache && openCacheSlot(cache, entry.source, query, searchOptions);
+        const cache = options.mode === "instant" ? undefined : this.deps.cache;
+        const slot = cache && openCacheSlot(cache, entry.source, query, options);
         const cached = slot?.get();
         if (cached) {
           lists[index] = cached.map((result) => ({ ...result, query }));
@@ -189,7 +214,7 @@ export class WaveRunner {
         entry.diagnostic.started = true;
         try {
           const results = await entry.source.search(query, {
-            ...searchOptions,
+            ...options,
             signal: controller.signal,
           });
           if (expired) {
@@ -217,7 +242,7 @@ export class WaveRunner {
       }
     };
 
-    const workerCount = Math.max(1, Math.min(maxConcurrent, planned.length));
+    const workerCount = Math.max(1, Math.min(maxConcurrent, requests.length));
     const workers = Array.from({ length: workerCount }, () => worker());
 
     try {
@@ -232,7 +257,7 @@ export class WaveRunner {
     const cancelled = cancelledByCaller && !expired;
     const elapsed = this.deps.now() - startedAt;
     let deadlineExceeded = false;
-    for (const entry of planned) {
+    for (const entry of requests) {
       if (entry.diagnostic.outcome !== "deadline-exceeded") {
         continue;
       }
@@ -251,7 +276,8 @@ export class WaveRunner {
   }
 }
 
-function splitIntoWaves(
+/** Splits the planned sources into the cascade's waves, keeping their planned order inside each. */
+export function splitIntoWaves(
   planned: readonly PlannedSource[],
   sizes: CascadeRule["sizes"],
 ): PlannedSource[][] {

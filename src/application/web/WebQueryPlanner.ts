@@ -4,7 +4,6 @@ import {
   classifyWebQuery,
   detectQueryLanguage,
   inferQueryRecency,
-  mergeRankedResults,
   selectWebSources,
   webSearchStage,
   WebQueryIntent,
@@ -27,7 +26,7 @@ import { WebQueryIntentClassifier } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner, WaveSearchOutcome } from "./WaveRunner";
 import { cascadeRule } from "./cascadeRule";
-import { applyCallFilters } from "./callFilters";
+import { mergeSearchResults } from "./mergeSearchResults";
 import {
   buildSelectionDiagnostics,
   countPromptResults,
@@ -36,7 +35,6 @@ import {
 import { WebRequestLedger } from "./WebRequestLedger";
 import type { WebSearchCache } from "./WebSearchCache";
 import { scopeSearchProvider } from "./scopedSearchProvider";
-import { validatePublicWebUrl } from "@application/sources";
 
 export interface WebQueryPlannerOptions {
   registry: WebSourceRegistry;
@@ -150,10 +148,7 @@ export class WebQueryPlanner implements SearchProvider {
         : {}),
     });
 
-    const merged = mergeRankedResults(run.lists, (result) => result.source.url, keepLongestText);
-    const limited = applyCallFilters(merged, searchOptions)
-      .slice(0, mergedLimit)
-      .map((result, index) => ({ ...result, rank: index + 1 }));
+    const { merged, limited } = mergeSearchResults(run.lists, searchOptions, mergedLimit);
 
     countPromptResults(plan.planned, run.lists, limited);
     report(run, meter.noteUrls(merged.map((result) => result.source.url)));
@@ -359,19 +354,6 @@ export class WebQueryPlanner implements SearchProvider {
   private requireFetchDelegate(): SearchProvider | undefined {
     return this.options.fetchDelegate;
   }
-}
-
-function keepLongestText(
-  kept: SearchProviderResult,
-  duplicate: SearchProviderResult,
-): SearchProviderResult {
-  const { extractedText } = duplicate;
-  const keptLength = typeof kept.extractedText === "string" ? kept.extractedText.length : 0;
-  if (typeof extractedText !== "string" || extractedText.length <= keptLength) return kept;
-  const keptUrl = validatePublicWebUrl(kept.source.url);
-  const duplicateUrl = validatePublicWebUrl(duplicate.source.url);
-  if (!keptUrl.ok || !duplicateUrl.ok || keptUrl.url !== duplicateUrl.url) return kept;
-  return { ...kept, extractedText, source: { ...kept.source, wasContentFetched: true } };
 }
 
 function exclusionReason(
