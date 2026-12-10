@@ -1248,13 +1248,17 @@ describe("WebQueryPlanner cascade", () => {
 
   it("gives a later wave only the time that is left and skips it when there is none", async () => {
     const shared = cascadeFixture();
-    shared.sources[2].search = () => new Promise((resolve) => setTimeout(() => resolve([]), 20));
+    let sharedClock = 0;
+    shared.sources[0].search = async () => {
+      sharedClock = 20;
+      return [];
+    };
     shared.sources[1].search = shared.sources[3].search = () => new Promise(() => {});
-    await runPastDeadline(25, () =>
-      shared.search(new WebQueryPlanner({ registry: { enabledSources: () => shared.sources } }), {
-        deadlineMs: 25,
-      }),
-    );
+    const waiting = new WebQueryPlanner({
+      registry: { enabledSources: () => shared.sources },
+      now: () => sharedClock,
+    });
+    await runPastDeadline(5, () => shared.search(waiting, { deadlineMs: 25 }));
     expect(shared.traces[0]).toMatchObject({ waves: 2, deadlineExceeded: true });
     expect(shared.fates(shared.traces[0]).slice(1)).toEqual([
       ["b", 2, "deadline-exceeded", true],
