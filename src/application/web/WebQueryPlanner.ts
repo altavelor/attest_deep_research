@@ -27,6 +27,7 @@ import { WebQueryIntentClassifier } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner, WaveSearchOutcome } from "./WaveRunner";
 import { cascadeRule } from "./cascadeRule";
+import { applyCallFilters } from "./callFilters";
 import {
   buildSelectionDiagnostics,
   countPromptResults,
@@ -150,7 +151,7 @@ export class WebQueryPlanner implements SearchProvider {
     });
 
     const merged = mergeRankedResults(run.lists, (result) => result.source.url, keepLongestText);
-    const limited = merged
+    const limited = applyCallFilters(merged, searchOptions)
       .slice(0, mergedLimit)
       .map((result, index) => ({ ...result, rank: index + 1 }));
 

@@ -1311,21 +1311,30 @@ describe("WebQueryPlanner cascade", () => {
     ]);
   });
 
-  it("does not count results that the host allow-list or a not term will drop", async () => {
+  it("neither counts nor returns results that the host allow-list or a not term drops", async () => {
     const { asked, sources, search } = cascadeFixture({
       a: ["https://other.org/wiki", "https://other.org/tariffs"],
       b: ["https://example.com/one", "https://docs.example.com/two"],
     });
     const planner = new WebQueryPlanner({ registry: { enabledSources: () => sources } });
 
-    await search(planner, { limit: 2, allowedHosts: ["example.com"] });
+    const restricted = await search(planner, { limit: 2, allowedHosts: ["example.com"] });
     expect(asked).toEqual(["a", "c", "b", "d"]);
+    expect(restricted.map((item) => [item.source.url, item.rank])).toEqual([
+      ["https://example.com/one", 1],
+      ["https://docs.example.com/two", 2],
+    ]);
+    expect(planner.requestTotals().uniqueUrls).toBe(4);
     asked.length = 0;
-    await search(planner, {
+    const negated = await search(planner, {
       limit: 2,
       structured: { all: ["trade"], any: [], phrases: [], not: ["wiki"], domains: [] },
     });
     expect(asked).toEqual(["a", "c", "b", "d"]);
+    expect(negated.map((item) => item.source.url)).toEqual([
+      "https://example.com/one",
+      "https://other.org/tariffs",
+    ]);
   });
 });
 

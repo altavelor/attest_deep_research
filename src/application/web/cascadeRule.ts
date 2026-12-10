@@ -2,12 +2,11 @@ import {
   CASCADE_FIRST_WAVE_DIRECT,
   CASCADE_FIRST_WAVE_REFINE,
   CASCADE_NEXT_WAVE,
-  excludeNegatedResults,
-  hostAllowed,
   mergeRankedResults,
   type WebSearchStage,
 } from "@core/web";
 import type { SearchProviderResult, WebSearchOptions } from "@application/ports";
+import { applyCallFilters } from "./callFilters";
 
 export interface CascadeRule {
   sizes: { first: number; next: number };
@@ -28,22 +27,10 @@ export function cascadeRule(
       first: stage === "direct" ? CASCADE_FIRST_WAVE_DIRECT : CASCADE_FIRST_WAVE_REFINE,
       next: CASCADE_NEXT_WAVE,
     },
-    isEnough: (lists) => countUsableResults(lists, options) >= target,
+    isEnough: (lists) =>
+      applyCallFilters(
+        mergeRankedResults(lists, (result) => result.source.url),
+        options,
+      ).length >= target,
   };
-}
-
-function countUsableResults(
-  lists: readonly SearchProviderResult[][],
-  { allowedHosts = [], structured }: Pick<WebSearchOptions, "allowedHosts" | "structured">,
-): number {
-  const onAllowedHosts = mergeRankedResults(lists, (result) => result.source.url).filter((result) =>
-    hostAllowed(result.source.url, allowedHosts),
-  );
-  return excludeNegatedResults(
-    onAllowedHosts.map(({ source }) => ({
-      title: source.title ?? "",
-      snippet: source.snippet ?? "",
-    })),
-    structured?.not ?? [],
-  ).length;
 }
