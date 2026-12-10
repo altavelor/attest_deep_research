@@ -112,23 +112,6 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     capabilities: { search: true, fetchPage: false, images: true },
   },
   {
-    id: "searxng",
-    label: "SearXNG (self-hosted)",
-    category: "serp",
-    strengths: ["general", "privacy"],
-    credentials: [
-      {
-        key: "baseUrl",
-        label: "Instance URL",
-        secret: false,
-        placeholder: "https://searx.example.org",
-      },
-    ],
-    homepage: "https://docs.searxng.org/",
-    freeTierNote: "Free (own instance; JSON format must be enabled)",
-    capabilities: { search: true, fetchPage: false, images: true },
-  },
-  {
     id: "tavily",
     label: "Tavily",
     category: "neural",

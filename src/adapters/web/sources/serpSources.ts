@@ -2,10 +2,8 @@ import {
   asArray,
   asRecord,
   asString,
-  ParsedWebResult,
   requireDescriptor as descriptor,
   WebSourceDefinition,
-  WebSourceQueryInput,
 } from "./types";
 
 const BRAVE_FRESHNESS = { day: "pd", week: "pw", month: "pm" } as const;
@@ -84,29 +82,6 @@ export const serperDefinition: WebSourceDefinition = {
         title: asString(item.title),
         url: asString(item.link),
         snippet: asString(item.snippet),
-      };
-    }),
-};
-
-export const searxngDefinition: WebSourceDefinition = {
-  descriptor: descriptor("searxng"),
-  supportsSiteOperator: true,
-  buildRequest: ({ query, credentials, recency }: WebSourceQueryInput) => {
-    const base = (credentials.baseUrl ?? "").replace(/\/+$/, "");
-    return {
-      url:
-        `${base}/search?q=${encodeURIComponent(query)}&format=json` +
-        (recency ? `&time_range=${recency}` : ""),
-      headers: { accept: "application/json" },
-    };
-  },
-  parseResponse: (body): ParsedWebResult[] =>
-    asArray(asRecord(JSON.parse(body)).results).map((entry) => {
-      const item = asRecord(entry);
-      return {
-        title: asString(item.title),
-        url: asString(item.url),
-        snippet: asString(item.content),
       };
     }),
 };
