@@ -58,7 +58,8 @@ function locate(
   if (wanted.length < MIN_PASSAGE_CHARS) return null;
   const at = folded.text.indexOf(wanted);
   if (at < 0) return null;
-  const offset = folded.starts[at]!;
+  let offset = folded.starts[at]!;
+  if (isLowSurrogate(text.charCodeAt(offset))) offset -= 1;
   let end = folded.starts[at + wanted.length - 1]! + 1;
   if (end - offset > maxChars) end = offset + maxChars;
   if (isHighSurrogate(text.charCodeAt(end - 1))) end -= 1;
@@ -88,6 +89,10 @@ function foldWhitespace(text: string): FoldedText {
 
 function overlaps(a: PageExtract, b: PageExtract): boolean {
   return a.offset < b.offset + b.text.length && b.offset < a.offset + a.text.length;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
 }
 
 function isHighSurrogate(code: number): boolean {

@@ -39,6 +39,14 @@ describe("selectVerbatimPassages", () => {
     );
 
     expect(extracts).toEqual([{ offset: 14, text: "approved the budget of 12 million" }]);
+    const flooded = [
+      ...Array<string>(64).fill("a quote that is not on the page"),
+      "approved the budget",
+    ];
+    expect(selectVerbatimPassages(text, flooded, limits)).toEqual([]);
+    expect(selectVerbatimPassages("😀abcdefghijk", ["\ude00abcdefghijk"], limits)).toEqual([
+      { offset: 0, text: "😀abcdefghijk" },
+    ]);
   });
 
   it("bounds the extracts by count and length, and shares the count among pages with at least two each", () => {
@@ -50,6 +58,10 @@ describe("selectVerbatimPassages", () => {
 
     expect(bounded.map((entry) => entry.text)).toEqual(sentences.slice(0, 3));
     expect(cut).toEqual([{ offset: 0, text: text.slice(0, 40).trimEnd() }]);
+    const emoji = `ab${"😀".repeat(30)}`;
+    expect(selectVerbatimPassages(emoji, [emoji], { maxExtracts: 1, maxChars: 21 })).toEqual([
+      { offset: 0, text: `ab${"😀".repeat(9)}` },
+    ]);
     expect([1, 2, 4, 5, 10].map(extractsPerPage)).toEqual([8, 4, 2, 2, 2]);
   });
 });
