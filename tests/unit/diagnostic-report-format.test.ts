@@ -908,11 +908,15 @@ describe("web source selection rendering", () => {
       ["—", "—", "Hacker News"],
     ]);
     expect(rowTexts(webSourceSelectionNode(selection))[3]).toContain("not-needed");
-    const unreadable = markup(
-      webSourceSelectionNode({ ...selection, stage: "<img>" as never, waves: -1 }),
-    );
-    expect(unreadable).not.toContain("Stage");
-    expect(unreadable).not.toContain("Waves run");
+    const unreadable = webSourceSelectionNode({
+      ...selection,
+      stage: "<img>" as never,
+      waves: -1,
+      sources: [{ ...selection.sources[0], wave: "<img>" as never }],
+    });
+    expect(markup(unreadable)).not.toContain("Stage");
+    expect(markup(unreadable)).not.toContain("Waves run");
+    expect(rowTexts(unreadable)[1].slice(0, 3)).toEqual(["2", "—", "Tavily"]);
   });
 
   it("renders the provider request line and table, and nothing for absent counts", () => {

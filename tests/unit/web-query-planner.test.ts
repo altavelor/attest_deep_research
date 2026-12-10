@@ -630,13 +630,19 @@ describe("WebQueryPlanner", () => {
         return [result(`https://${id}.dev/`, 1)];
       },
     });
-    const planner = new WebQueryPlanner({
-      registry: { enabledSources: () => ["a", "b", "c", "d", "e", "f"].map(make) },
-      cascade: false,
-    });
+    const registry = { enabledSources: () => ["a", "b", "c", "d", "e", "f"].map(make) };
 
-    await planner.search("query", { maxConcurrentSources: 2, deadlineMs: 5_000 });
+    await new WebQueryPlanner({ registry, cascade: false }).search("query", {
+      maxConcurrentSources: 2,
+      deadlineMs: 5_000,
+    });
     expect(peak).toBeLessThanOrEqual(2);
+    peak = 0;
+    await new WebQueryPlanner({ registry }).search("query", {
+      maxConcurrentSources: 1,
+      deadlineMs: 5_000,
+    });
+    expect(peak).toBe(1);
   });
 
   it("reports the fate of every source in the selection trace", async () => {
@@ -702,7 +708,6 @@ describe("WebQueryPlanner", () => {
     const arxiv = fakeSource("arxiv", [result("https://arxiv.org/1", 1)]);
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv] },
-      cascade: false,
     });
 
     await planner.search("что такое нарзан", { intent: "encyclopedic" });
@@ -731,7 +736,6 @@ describe("WebQueryPlanner", () => {
     const newsapi = fakeSource("newsapi", []);
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv, newsapi] },
-      cascade: false,
     });
 
     await planner.search("что такое нарзан", { intent: "encyclopedic", language: "ru" });
@@ -758,7 +762,6 @@ describe("WebQueryPlanner", () => {
     const arxiv = fakeSource("arxiv", suspend("arxiv"));
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv] },
-      cascade: false,
     });
 
     await planner.search("recent papers on nitrogen", { intent: "academic" });
@@ -1197,8 +1200,8 @@ describe("WebQueryPlanner cascade", () => {
       health,
     });
 
-    await search(planner, { limit: 4 });
-    await search(planner, { limit: 4 });
+    await search(planner, { limit: 4, perSourceLimit: 6 });
+    await search(planner, { limit: 4, perSourceLimit: 6 });
 
     expect(asked).toEqual(["a", "c"]);
     expect(traces[0]).toMatchObject({ stage: "direct", waves: 1, requests: 2 });
@@ -1244,6 +1247,13 @@ describe("WebQueryPlanner cascade", () => {
     asked.length = 0;
     await search(new WebQueryPlanner({ registry }), { perSourceLimit: 3 });
     expect(asked).toEqual(["a", "c"]);
+
+    const later = cascadeFixture({ b: ["https://b.dev/"], c: ["https://c.dev/"] });
+    const ordered = await later.search(
+      new WebQueryPlanner({ registry: { enabledSources: () => later.sources } }),
+      { limit: 5 },
+    );
+    expect(ordered.map((item) => item.source.url)).toEqual(["https://b.dev/", "https://c.dev/"]);
   });
 
   it("halves the time left for every wave but the last and skips a wave when none is left", async () => {
