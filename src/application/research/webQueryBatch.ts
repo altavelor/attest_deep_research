@@ -6,7 +6,6 @@ import {
   MAX_WEB_QUERY_TERMS,
   normalizeWebQuery,
   readWebQuery,
-  webQueryFromText,
   webQueryText,
   webQueryTokenKey,
   type WebQuery,
@@ -15,7 +14,7 @@ import {
 
 export interface WebQueryBatch {
   queries: string[];
-  structured?: WebQuery[];
+  structured?: (WebQuery | undefined)[];
 }
 
 interface BatchItem {
@@ -25,8 +24,8 @@ interface BatchItem {
 
 /**
  * Reads the `queries` array of `search_web`, where each item is a keyword string or a structured
- * object. Two items are the same when their flattened token keys, sorted `not` terms and sorted
- * `domains` are equal, so queries that differ only in `not` both stay.
+ * object. Two items are the same when the token keys of `all` plus `phrases` and of `any`, the sorted
+ * `not` terms and the sorted `domains` are equal, so `all` and `any` of the same words both stay.
  */
 export function parseQueryBatch(value: unknown): ToolParseResult<WebQueryBatch> | undefined {
   if (value === undefined) return undefined;
@@ -60,19 +59,24 @@ export function parseQueryBatch(value: unknown): ToolParseResult<WebQueryBatch> 
     ok: true,
     value: {
       queries: kept.map((item) => item.text),
-      ...(hasObject
-        ? { structured: kept.map((item) => item.structured ?? webQueryFromText(item.text)) }
-        : {}),
+      ...(hasObject ? { structured: kept.map((item) => item.structured) } : {}),
     },
   };
 }
 
 function itemKey(item: BatchItem): string {
+  const { structured } = item;
+  const required = structured ? [...structured.all, ...structured.phrases].join(" ") : item.text;
   return JSON.stringify([
-    webQueryTokenKey(item.text) || normalizeWebQuery(item.text),
-    sortedLower(item.structured?.not),
-    sortedLower(item.structured?.domains),
+    tokenKeyOf(required),
+    tokenKeyOf((structured?.any ?? []).join(" ")),
+    sortedLower(structured?.not),
+    sortedLower(structured?.domains),
   ]);
+}
+
+function tokenKeyOf(text: string): string {
+  return webQueryTokenKey(text) || normalizeWebQuery(text);
 }
 
 function sortedLower(list: readonly string[] = []): string[] {

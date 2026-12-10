@@ -20,7 +20,7 @@ export interface WebSearchInput {
   query?: string;
 
   queries: string[];
-  structured?: readonly WebQuery[];
+  structured?: readonly (WebQuery | undefined)[];
   limit: number;
   category?: WebQueryIntent;
 

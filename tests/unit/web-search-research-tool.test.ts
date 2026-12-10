@@ -164,7 +164,7 @@ describe("WebSearchResearchTool structured queries", () => {
       "tariffs duties site:imf.org",
       expect.anything(),
     );
-    expect(captured[0]?.structured).toMatchObject({ all: ["plain words"], not: [] });
+    expect(captured[0]).not.toHaveProperty("structured");
     expect(captured[1]?.structured).toEqual({
       all: [],
       any: ["tariffs", "duties"],

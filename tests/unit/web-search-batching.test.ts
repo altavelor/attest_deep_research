@@ -292,7 +292,7 @@ describe("parseWebSearchInput structured queries", () => {
     });
   });
 
-  it("keeps string items as they are, aligns structured items and tells queries apart by not and domains", () => {
+  it("keeps string items plain, aligns structured items and tells queries apart by not, domains and all versus any", () => {
     expect(parseWebSearchInput({ queries: ["plain one", "plain two"] })).not.toHaveProperty(
       "value.structured",
     );
@@ -327,11 +327,19 @@ describe("parseWebSearchInput structured queries", () => {
           "tariff exports china hong kong re-export site:imf.org",
         ],
         structured: [
-          { all: ["C memory model"], not: [], domains: [] },
+          undefined,
           { any: ["tariff exports china", "hong kong re-export"], not: ["wiki"] },
           { not: ["blog"], domains: ["imf.org"] },
         ],
       },
+    });
+    expect(parsed.ok && parsed.value.structured).toHaveLength(3);
+
+    expect(
+      parseWebSearchInput({ queries: [{ all: ["a", "b"] }, { any: ["a", "b"] }, "a b"] }),
+    ).toMatchObject({
+      ok: true,
+      value: { queries: ["a b", "a b"], structured: [{ all: ["a", "b"] }, { any: ["a", "b"] }] },
     });
   });
 });
