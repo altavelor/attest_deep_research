@@ -1,3 +1,4 @@
+import { readToolFailureFields } from "@core/agent";
 import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { AddAttention } from "./attentionQuality";
 import { branchRows, stageRows } from "./rows";
@@ -42,7 +43,9 @@ function toolCallItems(report: RunFlow, add: AddAttention): void {
     if (matching.length === 0) continue;
     const listed = matching.slice(0, LISTED_CALLS).map(({ call, round }) => {
       const reason = textOf(call.reason);
-      return `${textOf(call.name) ?? "unknown"} (round ${round ?? "?"}${reason ? `: ${reason}` : ""})`;
+      const { errorCode } = readToolFailureFields(call);
+      const notes = [reason, errorCode === reason ? undefined : errorCode].filter(Boolean);
+      return `${textOf(call.name) ?? "unknown"} (round ${round ?? "?"}${notes.length > 0 ? `: ${notes.join(", ")}` : ""})`;
     });
     const more = matching.length - listed.length;
     add(
