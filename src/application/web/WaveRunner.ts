@@ -1,6 +1,11 @@
 import type { WebSourceDiagnostic } from "@core/diagnostics";
 import { scheduleTimeout } from "@shared";
-import type { SearchProviderResult, WebSearchOptions, WebSearchSource } from "@application/ports";
+import type {
+  SearchProviderResult,
+  WebRequestMeter,
+  WebSearchOptions,
+  WebSearchSource,
+} from "@application/ports";
 import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 
 export interface PlannedSource {
@@ -29,6 +34,7 @@ export class WaveRunner {
     deadlineMs: number,
     signal: AbortSignal | undefined,
     maxConcurrent: number,
+    meter: WebRequestMeter,
   ): Promise<{
     lists: SearchProviderResult[][];
     deadlineExceeded: boolean;
@@ -75,6 +81,7 @@ export class WaveRunner {
         }
         const entry = planned[index];
         const sourceStartedAt = this.deps.now();
+        entry.diagnostic.started = true;
         try {
           const results = await entry.source.search(query, {
             ...searchOptions,
@@ -88,6 +95,7 @@ export class WaveRunner {
           entry.diagnostic.returnedResults = results.length;
           entry.diagnostic.promptResults = 0;
           entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+          meter.recordRequest(entry.source.descriptor.id, "queried");
           this.deps.health.reportSuccess(entry.source.descriptor.id);
         } catch (error) {
           this.deps.health.reportFailure(entry.source.descriptor.id, error);
@@ -97,6 +105,7 @@ export class WaveRunner {
           entry.diagnostic.outcome = "failed";
           entry.diagnostic.reason = sourceErrorReason(error);
           entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+          meter.recordRequest(entry.source.descriptor.id, "failed");
           this.deps.onSourceError?.(entry.source.descriptor.id, error);
         }
       }
@@ -122,6 +131,9 @@ export class WaveRunner {
         continue;
       }
       entry.diagnostic.durationMs = elapsed;
+      if (entry.diagnostic.started === true) {
+        meter.recordRequest(entry.source.descriptor.id, "failed");
+      }
       if (cancelled) {
         entry.diagnostic.outcome = "cancelled";
       } else {

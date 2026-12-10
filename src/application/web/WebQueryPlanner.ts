@@ -1,4 +1,8 @@
-import type { WebSourceDiagnostic, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import type {
+  WebRequestTotals,
+  WebSourceDiagnostic,
+  WebSourceSelectionDiagnostics,
+} from "@core/diagnostics";
 import { ScheduledTimeout, scheduleTimeout } from "@shared";
 import {
   classifyWebQuery,
@@ -25,6 +29,8 @@ import {
 import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner } from "./WaveRunner";
+import { WebRequestLedger } from "./WebRequestLedger";
+import { scopeSearchProvider } from "./scopedSearchProvider";
 import { validatePublicWebUrl } from "@application/sources";
 
 export interface WebQueryPlannerOptions {
@@ -55,6 +61,7 @@ interface ResolvedIntent {
 export class WebQueryPlanner implements SearchProvider {
   private readonly health: WebSourceHealthTracker;
   private readonly waves: WaveRunner;
+  private readonly ledger = new WebRequestLedger();
 
   constructor(private readonly options: WebQueryPlannerOptions) {
     this.health =
@@ -71,6 +78,8 @@ export class WebQueryPlanner implements SearchProvider {
   }
 
   async search(query: string, options: WebSearchOptions = {}): Promise<SearchProviderResult[]> {
+    const meter = options.meter ?? this.ledger;
+    meter.recordSearch();
     const mode: WebSelectionMode = options.mode ?? "thinking";
     const language = options.language ?? detectQueryLanguage(query);
     const recency = options.recency ?? inferQueryRecency(query);
@@ -83,7 +92,7 @@ export class WebQueryPlanner implements SearchProvider {
     const plan = this.planSources({ mode, language }, intent.intent);
     const remainingMs = Math.max(0, deadlineMs - (this.nowMs() - startedAt));
 
-    const report = (deadlineExceeded: boolean, cancelled: boolean): void => {
+    const report = (deadlineExceeded: boolean, cancelled: boolean, newResults = 0): void => {
       options.onSourceSelection?.(
         buildSelectionDiagnostics({
           mode,
@@ -95,6 +104,7 @@ export class WebQueryPlanner implements SearchProvider {
           language,
           intent,
           diagnostics: plan.diagnostics,
+          newResults,
         }),
       );
     };
@@ -120,6 +130,7 @@ export class WebQueryPlanner implements SearchProvider {
       remainingMs,
       options.signal,
       options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
+      meter,
     );
 
     const merged = mergeRankedResults(lists, (result) => result.source.url, keepLongestText);
@@ -128,9 +139,17 @@ export class WebQueryPlanner implements SearchProvider {
       .map((result, index) => ({ ...result, rank: index + 1 }));
 
     countPromptResults(plan.planned, lists, limited);
-    report(deadlineExceeded, cancelled);
+    report(deadlineExceeded, cancelled, meter.noteUrls(limited.map((result) => result.source.url)));
 
     return limited;
+  }
+
+  scoped(): SearchProvider {
+    return scopeSearchProvider(this, this.ledger);
+  }
+
+  requestTotals(): WebRequestTotals {
+    return this.ledger.totals();
   }
 
   searchSourceLabels(query: string, options: WebSearchOptions = {}): readonly string[] {
@@ -257,6 +276,7 @@ export class WebQueryPlanner implements SearchProvider {
           label: candidate.descriptor.label,
           activation: candidate.activation,
           outcome: "deadline-exceeded",
+          started: false,
           queryOrder: planned.length + 1,
         };
         planned.push({ source, diagnostic });
@@ -363,6 +383,7 @@ function buildSelectionDiagnostics(input: {
   language: string;
   intent: ResolvedIntent;
   diagnostics: WebSourceDiagnostic[];
+  newResults: number;
 }): WebSourceSelectionDiagnostics {
   return {
     mode: input.mode,
@@ -375,6 +396,9 @@ function buildSelectionDiagnostics(input: {
     ...(input.intent.intent ? { intent: input.intent.intent } : {}),
     ...(input.intent.origin ? { intentOrigin: input.intent.origin } : {}),
     ...(input.intent.reason ? { intentReason: input.intent.reason } : {}),
+    requests: input.diagnostics.filter((entry) => entry.started === true).length,
+    cached: input.diagnostics.filter((entry) => entry.outcome === "cached").length,
+    newResults: input.newResults,
     sources: input.diagnostics,
   };
 }
