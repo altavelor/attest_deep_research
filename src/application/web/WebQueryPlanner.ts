@@ -139,7 +139,7 @@ export class WebQueryPlanner implements SearchProvider {
       .map((result, index) => ({ ...result, rank: index + 1 }));
 
     countPromptResults(plan.planned, lists, limited);
-    report(deadlineExceeded, cancelled, meter.noteUrls(limited.map((result) => result.source.url)));
+    report(deadlineExceeded, cancelled, meter.noteUrls(merged.map((result) => result.source.url)));
 
     return limited;
   }
