@@ -25,13 +25,9 @@ jobs:
       - name: Delete stale branches
         run: |
           set -euo pipefail
-          keep=$(
-            {
-              gh pr list --state open --limit 1000 --json headRefName --jq '.[].headRefName'
-              gh pr list --state open --limit 1000 --json baseRefName --jq '.[].baseRefName'
-              echo main
-            } | sort -u
-          )
+          open_refs=$(gh pr list --repo "$REPO" --state open --limit 1000 \
+            --json headRefName,baseRefName --jq '.[] | .headRefName, .baseRefName')
+          keep=$({ echo main; printf '%s\n' "$open_refs"; } | sort -u)
           now=$(date +%s)
           gh api --paginate "repos/$REPO/branches" --jq '.[].name' | while read -r branch; do
             if grep -qxF "$branch" <<<"$keep"; then
