@@ -426,6 +426,20 @@ describe("structured query compilation", () => {
     const hosts = webQuery({ all: ["x"], domains: ["wto.org", "a.com OR b.com"] });
     expect((await sentStructured("brave", hosts)).params.q).toBe("x site:wto.org");
     expect((await sentStructured("newsapi", hosts)).params.domains).toBe("wto.org");
+    const mixedCase: Array<[string, string, string, string]> = [
+      ["europe-pmc", "query", "salt and not Or And", '(salt "and" "not" "Or" "And")'],
+      [
+        "arxiv",
+        "search_query",
+        "Bank Of The West",
+        '(all:Bank AND all:"Of" AND all:"The" AND all:West)',
+      ],
+    ];
+    for (const [id, param, term, expected] of mixedCase) {
+      expect((await sentStructured(id, webQuery({ all: [term] }))).params[param], id).toBe(
+        expected,
+      );
+    }
   });
 
   it("shortens a long query by dropping alternatives, then exclusions, never required terms", async () => {
@@ -433,6 +447,7 @@ describe("structured query compilation", () => {
     const [required, first, second] = [word("a", 150), word("b", 60), word("c", 60)];
     const long = word("d", 220);
     const oversized = word("e", 250);
+    const [atLimit, pastLimit] = [word("g", 234), word("g", 235)];
     const table: Array<[string, string, WebQuery, string]> = [
       [
         "openalex",
@@ -453,6 +468,9 @@ describe("structured query compilation", () => {
         `${oversized} site:wto.org`,
       ],
       ["wikipedia", "srsearch", webQuery({ any: [oversized, "y"] }), oversized],
+      ["openalex", "search", webQuery({ phrases: [oversized], any: ["y"] }), `"${oversized}"`],
+      ["openalex", "search", webQuery({ all: [atLimit], any: ["y"] }), `${atLimit} AND y`],
+      ["openalex", "search", webQuery({ all: [pastLimit], any: ["y"] }), pastLimit],
       [
         "newsapi",
         "q",
@@ -480,6 +498,9 @@ describe("structured query compilation", () => {
       body: { query: "tariffs OR quotas", include_domains: ["wto.org"] },
     });
     expect((await sentRequest("openalex", plain)).params.search).toBe("tariffs OR quotas");
+    expect(
+      (await sentStructured("openalex", webQuery({ all: ["tariffs 2026"] }))).params.search,
+    ).toBe("(tariffs 2026)");
     const unusable = "cat site:https:// site:*.gov site:a.com,evil.com";
     const { body } = await sentRequest("tavily", unusable);
     expect(body).toMatchObject({ query: "cat" });
