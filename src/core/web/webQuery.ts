@@ -42,7 +42,8 @@ const MIN_NEGATED_TERM_CHARS = 3;
 /**
  * Normalises a term to NFKC, then keeps words of letters, digits, combining marks, `'`, `.` and an
  * inner `-`. Every other character, including quotes, brackets, `:`, `|`, `*`, `~`, `^`, `+` and a
- * leading `-`, becomes a space; `site:` tokens are dropped and standalone AND, OR and NOT turn lower case.
+ * leading `-`, becomes a space; `site:` tokens are dropped and standalone AND, OR, NOT, NEAR and
+ * ANDNOT turn lower case.
  */
 export function sanitizeWebTerm(term: string): string {
   const chars = [...extractSiteFilters(term.normalize("NFKC")).query.replace(/[‘’]/g, "'")];
