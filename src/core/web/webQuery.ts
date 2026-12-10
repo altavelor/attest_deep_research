@@ -117,7 +117,7 @@ export function readWebQuery(value: unknown): WebQueryReading {
       any,
       phrases,
       not: uniqueTerms(lists.not.map(sanitizeWebTerm)),
-      domains: validHosts([...lists.domains, ...movedDomains]),
+      domains: queryHosts([...lists.domains, ...movedDomains]),
     },
   };
 }
@@ -136,7 +136,7 @@ export function webQueryFromText(text: string): WebQuery {
     any: [],
     phrases: [],
     not: [],
-    domains: validHosts(extraction.domains),
+    domains: queryHosts(extraction.domains),
   };
 }
 
@@ -210,13 +210,21 @@ function uniqueTerms(terms: readonly string[]): string[] {
   });
 }
 
-function validHosts(candidates: readonly string[]): string[] {
+function queryHosts(candidates: readonly string[]): string[] {
+  return validWebHosts(candidates).slice(0, MAX_WEB_QUERY_DOMAINS);
+}
+
+/**
+ * Lower-cases the candidates and keeps the distinct dotted host names. Wildcards, lists, ports,
+ * single labels and numeric addresses are dropped.
+ */
+export function validWebHosts(candidates: readonly string[]): string[] {
   const hosts = candidates
     .map((candidate) => candidate.normalize("NFKC").trim().toLowerCase().replace(/\.$/, ""))
     .filter(
       (host) => host.length <= MAX_HOST_CHARS && HOST_NAME.test(host) && !isNumericHost(host),
     );
-  return uniqueTerms(hosts).slice(0, MAX_WEB_QUERY_DOMAINS);
+  return uniqueTerms(hosts);
 }
 
 function isNumericHost(host: string): boolean {

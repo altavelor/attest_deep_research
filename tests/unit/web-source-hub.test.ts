@@ -477,6 +477,10 @@ describe("structured query compilation", () => {
       body: { query: "tariffs OR quotas", include_domains: ["wto.org"] },
     });
     expect((await sentRequest("openalex", plain)).params.search).toBe("tariffs OR quotas");
+    const unusable = "cat site:https:// site:*.gov site:a.com,evil.com";
+    const { body } = await sentRequest("tavily", unusable);
+    expect(body).toMatchObject({ query: "cat" });
+    expect(body).not.toHaveProperty("include_domains");
     const fresh: Array<[WebQuery, string]> = [
       [
         webQuery({ all: ["tariffs 2026"], any: ["2026-quotas"], phrases: ["trade today"] }),

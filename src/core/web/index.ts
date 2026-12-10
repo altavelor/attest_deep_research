@@ -66,6 +66,7 @@ export {
   parseWebQuery,
   readWebQuery,
   sanitizeWebTerm,
+  validWebHosts,
   webQueryFromText,
   webQueryText,
 } from "./webQuery";

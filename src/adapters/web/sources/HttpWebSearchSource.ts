@@ -6,6 +6,7 @@ import {
   removeTemporalWords,
   sanitizeWebTerm,
   stripTemporalNoise,
+  validWebHosts,
   type WebQuery,
 } from "@core/web";
 import type { WebSourceActivation } from "@core/web";
@@ -138,7 +139,7 @@ export class HttpWebSearchSource implements WebSearchSource {
     if (this.definition.supportsSiteOperator !== true) {
       const extracted = extractSiteFilters(text);
       query = extracted.query.length > 0 ? extracted.query : text;
-      domains = extracted.domains;
+      domains = validWebHosts(extracted.domains);
     }
     return { query: recency ? stripTemporalNoise(query) : query, domains };
   }
