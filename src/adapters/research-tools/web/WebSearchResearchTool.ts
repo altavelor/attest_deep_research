@@ -46,6 +46,7 @@ export interface SearchWebOutput {
     failedQueryCount: number;
     snippetsTruncated: number;
     untrustedEvidence: true;
+    degraded?: true;
     hint?: string;
   };
 }
@@ -58,6 +59,10 @@ const EMPTY_RESULT_HINT =
 const PARTIAL_FAILURE_HINT =
   "Some queries in this batch failed and returned nothing. Treat their sub-questions as " +
   "unverified rather than answered; retry only the failed query, not the whole batch.";
+
+const DEGRADED_HINT =
+  "The search budget for this task is spent: this search used cached results and one source. " +
+  "Prefer the pages you already have and say what stays unverified. Index searches are still refused.";
 
 function omittedHint(omittedCount: number): string {
   return `${omittedCount} more hits were left out to fit the result budget; narrow the query or lower \`limit\`.`;
@@ -127,6 +132,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
           ? { onSourceSelection: (selection) => deps.onSourceSelection?.(selection) }
           : {}),
         ...(stage ? { stage } : {}),
+        ...(context.searchBudgetSpent ? { budgetSpent: true } : {}),
         ...(input.category ? { intent: input.category } : {}),
         ...(input.recency ? { recency: input.recency } : {}),
       });
@@ -258,6 +264,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
         .map(({ entry }) => entry);
 
       const hint = [
+        context.searchBudgetSpent ? DEGRADED_HINT : undefined,
         omittedCount > 0 ? omittedHint(omittedCount) : undefined,
         failedQueryCount > 0
           ? PARTIAL_FAILURE_HINT
@@ -281,6 +288,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
             failedQueryCount,
             snippetsTruncated,
             untrustedEvidence: true,
+            ...(context.searchBudgetSpent ? { degraded: true as const } : {}),
             ...(hint ? { hint } : {}),
           },
         },

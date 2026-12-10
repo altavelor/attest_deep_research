@@ -4,6 +4,7 @@ import { executeTool } from "@core/agent";
 import { parseWebSearchInput } from "@application/research";
 import { SearchProvider } from "@application/ports";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 
 function webResult(url: string, rank: number) {
   return {
@@ -106,6 +107,50 @@ describe("search_web batched queries", () => {
       arguments: { queries: ["broken"] },
     });
     expect(allBroken).toMatchObject({ ok: false, error: { code: "web-search-failed" } });
+  });
+});
+
+describe("search_web with a spent search budget", () => {
+  it("hands the flag to a batch through a scoped provider and to one-by-one searches, and marks the output", async () => {
+    const searchBatch = vi.fn<NonNullable<SearchProvider["searchBatch"]>>(async (queries) =>
+      queries.map(({ text }) => ({
+        query: text,
+        failed: false,
+        results: [webResult(`https://a.example.com/${text}`, 1)],
+      })),
+    );
+    const search = vi.fn<SearchProvider["search"]>(async () => [
+      webResult("https://b.example.com/one", 1),
+    ]);
+    const run = (provider: SearchProvider, queries: string[], searchBudgetSpent?: boolean) =>
+      executeTool(
+        new WebSearchResearchTool({ provider, evidence: new ResearchEvidenceRegistry() }),
+        { id: "c", name: "search_web", arguments: { queries } },
+        { searchBudgetSpent },
+      );
+    const scoped = scopeSearchProvider({ search, searchBatch }, new WebRequestLedger());
+
+    const batched = await run(scoped, ["one", "two"], true);
+    const looped = await run({ search }, ["one", "two"], true);
+    const full = await run(scoped, ["one", "two"]);
+
+    expect(searchBatch.mock.calls.map(([, options]) => options?.budgetSpent)).toEqual([
+      true,
+      undefined,
+    ]);
+    expect(search.mock.calls.map(([, options]) => options?.budgetSpent)).toEqual([true, true]);
+    for (const execution of [batched, looped]) {
+      expect(execution).toMatchObject({
+        ok: true,
+        value: {
+          diagnostics: { degraded: true, hint: expect.stringMatching(/search budget.*spent/i) },
+        },
+      });
+    }
+    expect(full).toMatchObject({ ok: true, value: { diagnostics: { resultCount: 2 } } });
+    expect((full as { value: { diagnostics: object } }).value.diagnostics).not.toHaveProperty(
+      "degraded",
+    );
   });
 });
 

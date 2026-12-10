@@ -29,8 +29,9 @@ export function buildSubAgentFraming(options: SubAgentFramingOptions = {}): stri
 
   if (options.maxSearches !== undefined && options.maxSearches > 0) {
     lines.push(
-      `Search budget: at most ${options.maxSearches} search calls for this whole task. ` +
-        "Further search calls are rejected, so plan the queries before spending them.",
+      `Search budget: plan for at most ${options.maxSearches} full search calls for this whole task. ` +
+        "Later web searches are served in reduced form from cache and one source; later index " +
+        "searches are rejected. Plan the queries before spending them.",
     );
   }
 
