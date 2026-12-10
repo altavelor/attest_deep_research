@@ -1363,6 +1363,33 @@ describe("WebQueryPlanner cascade", () => {
     expect(traces[3].sources[1].reason).toMatch(/web use of this task is high/);
     expect(await askedWith({ meter: used(3) })).toHaveLength(5);
 
+    const withAlways = {
+      enabledSources: () =>
+        sources.map((source, index) =>
+          index === 4 ? { ...source, activation: "always" as const } : source,
+        ),
+    };
+    for (const [options, expected] of [
+      [{ budgetSpent: true }, ["e"]],
+      [{ meter: used(30) }, ["e", "a"]],
+    ] as const) {
+      asked.length = 0;
+      await search(new WebQueryPlanner({ registry: withAlways }), { limit: 5, ...options });
+      expect(asked).toEqual(expected);
+    }
+
+    const slow = cascadeFixture();
+    slow.sources[0].search = () => replyAfter(70, [result("https://slow.dev/", 1)]);
+    const found = await runPastDeadline(100, () =>
+      slow.search(new WebQueryPlanner({ registry: { enabledSources: () => slow.sources } }), {
+        deadlineMs: 100,
+        budgetSpent: true,
+      }),
+    );
+    expect(found.map((item) => item.source.url)).toEqual(["https://slow.dev/"]);
+    expect(slow.fates(slow.traces[0])[0]).toEqual(["a", 1, "queried", true]);
+    expect(slow.traces[0]).toMatchObject({ waves: 1, deadlineExceeded: false });
+
     const cached = new WebQueryPlanner({ registry, cache: new WebSearchCache() });
     await search(cached, { limit: 5 });
     asked.length = 0;
@@ -1536,6 +1563,15 @@ describe("WebQueryPlanner batch", () => {
       "tavily not-needed",
       "brave not-needed",
     ]);
+
+    const hung = batchFixture({ openalex: () => new Promise<never>(() => {}), tavily: each });
+
+    const late = await runPastDeadline(100, () =>
+      hung.planner.searchBatch(FACETS, { ...hung.options, budgetSpent: true, deadlineMs: 100 }),
+    );
+
+    expect(late.map((outcome) => outcome.failed)).toEqual([true, true, true, true]);
+    expect(hung.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 1 });
   });
 
   it("asks the next wave only about the facets still short of results that pass their filters", async () => {

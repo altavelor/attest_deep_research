@@ -288,7 +288,42 @@ describe("search call budget", () => {
     ]);
     const stubbed = result.diagnostics.find((item) => item.id === "3");
     expect(stubbed?.resultBytes).toBeGreaterThan(0);
-    expect(result.totalResultChars).toBeGreaterThanOrEqual(stubbed?.resultBytes ?? 0);
+    expect(result.totalResultChars).toBe(
+      result.diagnostics.reduce((sum, item) => sum + (item.resultBytes ?? 0), 0),
+    );
+  });
+
+  it("flags a spent search retried in the repair phase on the unpooled path", async () => {
+    const search = tool(
+      "search_web",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          error: { code: "web-search-failed", message: "down", retryable: true },
+        })
+        .mockResolvedValue({ ok: true, value: { results: [] } }),
+    );
+    const provider = new ScriptedProvider([
+      searchRound("1", "a"),
+      searchRound("2", "a"),
+      [{ content: "final", isComplete: true }],
+    ]);
+
+    const result = await new ThinkingResearchRunner({
+      modelRound: new ChatCompletionsRoundAdapter(provider),
+      model: "m",
+      messages: [],
+      tools: new ToolManager([search.handler]),
+      policy: { ...OPEN_POLICY, requiredTools: ["search_web"] },
+      maxSearchCalls: 1,
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, repairedTools: ["search_web"] });
+    expect(search.execute.mock.calls.map(([, context]) => context.searchBudgetSpent)).toEqual([
+      undefined,
+      true,
+    ]);
   });
 
   it("leaves searching unbounded when no budget is configured", async () => {
