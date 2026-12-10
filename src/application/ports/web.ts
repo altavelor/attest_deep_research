@@ -5,6 +5,7 @@ import type {
   WebSelectionMode,
   WebQueryIntent,
   WebQueryLanguage,
+  WebQuery,
   WebQueryRecency,
   WebSourceActivation,
   WebSourceDescriptor,
@@ -37,6 +38,8 @@ export interface WebSearchOptions {
   recency?: WebQueryRecency;
 
   language?: WebQueryLanguage;
+
+  structured?: WebQuery;
 
   mode?: WebSelectionMode;
 

@@ -60,6 +60,18 @@ export { normalizeWebQuery, webQueryTokenKey, webSearchCacheKey } from "./queryK
 export type { WebSearchCacheKeyInput } from "./queryKey";
 
 export {
+  MAX_WEB_QUERY_DOMAINS,
+  MAX_WEB_QUERY_TERMS,
+  excludeNegatedResults,
+  parseWebQuery,
+  readWebQuery,
+  sanitizeWebTerm,
+  webQueryFromText,
+  webQueryText,
+} from "./webQuery";
+export type { WebQuery, WebQueryReading, WebQueryRejection } from "./webQuery";
+
+export {
   WEB_QUERY_RECENCIES,
   isWebQueryRecency,
   inferQueryRecency,

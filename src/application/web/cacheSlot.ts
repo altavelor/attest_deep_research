@@ -26,6 +26,7 @@ export function openCacheSlot(
       recency: options.recency,
       language: options.language,
       fingerprint: source.cacheFingerprint?.(),
+      structured: options.structured,
     });
   } catch {
     return undefined;

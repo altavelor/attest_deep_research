@@ -999,6 +999,18 @@ describe("WebQueryPlanner", () => {
         cached: 1,
         bySource: { brave: { requests: 0, failed: 0, cached: 1 } },
       });
+
+      const structured = {
+        all: ["trade policy"],
+        any: [],
+        phrases: [],
+        not: ["wiki"],
+        domains: [],
+      };
+      await second.search("Trade policy", { structured });
+      expect(search).toHaveBeenCalledTimes(2);
+      await second.search("Trade policy", { structured: { ...structured, not: ["Wiki"] } });
+      expect(search).toHaveBeenCalledTimes(2);
     });
 
     it("expires an entry after thirty minutes, or five when the request has a recency", async () => {

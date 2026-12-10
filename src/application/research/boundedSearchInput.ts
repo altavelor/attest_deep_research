@@ -5,11 +5,11 @@ import {
   MAX_WEB_QUERIES_PER_CALL,
   MAX_WEB_QUERY_CHARS,
   MAX_WEB_RESULT_LIMIT,
-  normalizeWebQuery,
-  webQueryTokenKey,
   WebQueryIntent,
   WebQueryRecency,
+  type WebQuery,
 } from "@core/web";
+import { parseQueryBatch } from "./webQueryBatch";
 
 export interface BoundedSearchInput {
   query: string;
@@ -20,6 +20,7 @@ export interface WebSearchInput {
   query?: string;
 
   queries: string[];
+  structured?: readonly (WebQuery | undefined)[];
   limit: number;
   category?: WebQueryIntent;
 
@@ -108,19 +109,13 @@ export function parseWebSearchInput(
     return toolFailure("invalid-query", "`query` must be a non-empty string.");
   }
   const batch = parseQueryBatch(input.queries);
-  if (batch === false) {
-    return toolFailure(
-      "invalid-queries",
-      `\`queries\` must be an array of 1-${MAX_WEB_QUERIES_PER_CALL} non-empty strings.`,
-    );
-  }
+  if (batch && !batch.ok) return batch;
 
-  const queries = batch ?? (single ? [single] : []);
+  const queries = batch?.value.queries ?? (single ? [single] : []);
   if (queries.length === 0) {
     return toolFailure("missing-query", "Query is required.");
   }
-  const tooLong = queries.find((query) => query.length > MAX_WEB_QUERY_CHARS);
-  if (tooLong !== undefined) {
+  if (batch === undefined && single.length > MAX_WEB_QUERY_CHARS) {
     return toolFailure(
       "query-too-long",
       `Query must not exceed ${MAX_WEB_QUERY_CHARS} characters.`,
@@ -154,6 +149,7 @@ export function parseWebSearchInput(
     value: {
       ...(batch === undefined ? { query: queries[0] } : {}),
       queries,
+      ...(batch?.value.structured ? { structured: batch.value.structured } : {}),
       limit: Math.max(
         1,
         Math.min(MAX_WEB_RESULT_LIMIT, input.limit ?? DEFAULT_RESEARCH_RESULT_LIMIT),
@@ -162,22 +158,6 @@ export function parseWebSearchInput(
       ...(recency !== undefined ? { recency } : {}),
     },
   };
-}
-
-function parseQueryBatch(value: unknown): string[] | false | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_WEB_QUERIES_PER_CALL) {
-    return false;
-  }
-  const normalized = value.map((entry) => (typeof entry === "string" ? normalizeQuery(entry) : ""));
-  if (normalized.some((entry) => entry.length === 0)) return false;
-  const seen = new Set<string>();
-  return normalized.filter((entry) => {
-    const key = webQueryTokenKey(entry) || normalizeWebQuery(entry);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 function normalizeQuery(value: string): string {

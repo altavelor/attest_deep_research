@@ -232,6 +232,16 @@ describe("parseWebSearchInput batching rules", () => {
     });
     expect(parseWebSearchInput({ queries: ["x".repeat(241)] })).toMatchObject({
       ok: false,
+      error: { code: "query-too-long", message: "Query must not exceed 240 characters." },
+    });
+    expect(
+      parseWebSearchInput({ queries: [{ all: ["x".repeat(200)], not: ["y".repeat(41)] }] }),
+    ).toMatchObject({ ok: false, error: { code: "query-too-long" } });
+    expect(
+      parseWebSearchInput({ queries: [{ all: ["x".repeat(200)], not: ["y".repeat(40)] }] }),
+    ).toMatchObject({ ok: true });
+    expect(parseWebSearchInput({ queries: [{ all: ["㎏".repeat(121)] }] })).toMatchObject({
+      ok: false,
       error: { code: "query-too-long" },
     });
     for (const query of [7, null, "   "]) {
@@ -244,6 +254,113 @@ describe("parseWebSearchInput batching rules", () => {
       ok: false,
       error: { code: "invalid-query" },
     });
+  });
+});
+
+describe("parseWebSearchInput structured queries", () => {
+  const failure = (queries: unknown[]) => {
+    const parsed = parseWebSearchInput({ queries });
+    return parsed.ok ? undefined : [parsed.error.code, parsed.error.message];
+  };
+
+  it("rejects a malformed query object with a code and message of its own", () => {
+    const nine = Array.from({ length: 9 }, (_, index) => `t${index}`);
+    const six = Array.from({ length: 6 }, (_, index) => `h${index}.com`);
+    const eight = nine.slice(0, 8);
+    expect(failure([{ any: nine }])).toEqual([
+      "query-too-many-terms",
+      "Each of all, any, phrases and not takes at most 8 terms.",
+    ]);
+    expect(failure([{ all: ["a"], domains: six }])).toEqual([
+      "query-too-many-domains",
+      "domains takes at most 5 hosts.",
+    ]);
+    expect(failure([{ all: eight, domains: six.slice(0, 5) }])).toBeUndefined();
+    expect(failure([{ all: ["a"], filter: ["b"] }])).toEqual([
+      "query-unknown-field",
+      "A query object accepts only all, any, phrases, not and domains.",
+    ]);
+    expect(failure([JSON.parse('{"all":["a"],"__proto__":{"all":["b"]}}')])?.[0]).toBe(
+      "query-unknown-field",
+    );
+    expect(failure([{ not: ["wiki"], domains: ["imf.org"] }, { all: ["***", "()"] }])).toEqual([
+      "missing-query",
+      "A query object needs at least one term in all, any or phrases.",
+    ]);
+    for (const bad of [{ all: "a" }, { all: [7] }, ["a"], null, 7]) {
+      expect(failure([bad])?.[0]).toBe("invalid-queries");
+    }
+    expect(parseWebSearchInput({ query: { all: ["a"] } })).toMatchObject({
+      ok: false,
+      error: { code: "invalid-query" },
+    });
+  });
+
+  it("keeps string items plain, aligns structured items and tells queries apart by not, domains and all versus any", () => {
+    expect(parseWebSearchInput({ queries: ["plain one", "plain two"] })).not.toHaveProperty(
+      "value.structured",
+    );
+
+    const parsed = parseWebSearchInput({
+      queries: [
+        "C++ memory model",
+        {
+          any: ["tariff exports china", "hong kong re-export"],
+          not: ["wiki"],
+          domains: ["imf.org"],
+        },
+        {
+          any: ["hong kong re-export", "tariff exports china"],
+          not: ["Wiki"],
+          domains: ["imf.org"],
+        },
+        {
+          any: ["tariff exports china", "hong kong re-export"],
+          not: ["blog"],
+          domains: ["imf.org"],
+        },
+      ],
+    });
+
+    expect(parsed).toMatchObject({
+      ok: true,
+      value: {
+        queries: [
+          "C++ memory model",
+          "tariff exports china hong kong re-export site:imf.org",
+          "tariff exports china hong kong re-export site:imf.org",
+        ],
+        structured: [
+          undefined,
+          { any: ["tariff exports china", "hong kong re-export"], not: ["wiki"] },
+          { not: ["blog"], domains: ["imf.org"] },
+        ],
+      },
+    });
+    expect(parsed.ok && parsed.value.structured).toHaveLength(3);
+
+    expect(
+      parseWebSearchInput({ queries: [{ all: ["a", "b"] }, { any: ["a", "b"] }, "a b"] }),
+    ).toMatchObject({
+      ok: true,
+      value: { queries: ["a b", "a b"], structured: [{ all: ["a", "b"] }, { any: ["a", "b"] }] },
+    });
+
+    const pairs: Array<[unknown, unknown, number]> = [
+      [{ any: ["a b", "c"] }, { any: ["a", "b c"] }, 2],
+      [{ any: ["a", "b"] }, { any: ["c", "d"] }, 2],
+      [{ all: ["a"], any: ["b"] }, { all: ["a b"], any: ["b"] }, 2],
+      [{ all: ["q"], domains: ["a.com"] }, { all: ["q"], domains: ["b.com"] }, 2],
+      [{ any: ["a", "b"] }, { any: ["b", "a"] }, 1],
+      [{ all: ["q"], not: ["x", "y"] }, { all: ["q"], not: ["y", "x"] }, 1],
+      [{ all: ["q"], domains: ["a.com", "b.com"] }, { all: ["q"], domains: ["b.com", "a.com"] }, 1],
+    ];
+    expect(
+      pairs.map(([first, second]) => {
+        const parsed = parseWebSearchInput({ queries: [first, second] });
+        return parsed.ok ? parsed.value.queries.length : 0;
+      }),
+    ).toEqual(pairs.map(([, , count]) => count));
   });
 });
 
