@@ -16,9 +16,11 @@ import type {
 import type { ResearchExecutionPolicy } from "@core/research";
 import { researchModeRetrievalParameters } from "@core/research";
 import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
-import { citation, fixedNow, markdownSource, retrieved } from "../support/factories";
+import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import type { SearchProvider } from "@application/ports";
+import { MAX_EXPORTED_WEB } from "@application/sources";
+import type { ResearchAnswer } from "@core/answer";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
@@ -647,6 +649,84 @@ describe("ThinkingResearchStrategy sub-agent telemetry", () => {
     const diagnostics = await runWithSubAgent(delegator);
 
     expect(diagnostics?.thinking?.subAgents).toBeUndefined();
+  });
+});
+
+describe("ThinkingResearchStrategy evidence export", () => {
+  const queries = ["first", "second", "third", "fourth"];
+  const hitUrl = (query: string, index: number) => `https://example.com/${query}/${index + 1}`;
+  const searchProvider: SearchProvider = {
+    search: async (query) =>
+      Array.from({ length: 15 }, (_, index) => ({
+        source: webSource(hitUrl(query, index)),
+        rank: index + 1,
+        query,
+      })),
+    fetchPage: async (url) => ({
+      ok: true as const,
+      url,
+      finalUrl: url,
+      content: `Page ${url}`,
+      contentType: "text/html",
+      bytes: 10,
+      truncated: false,
+      redirects: [],
+    }),
+  };
+
+  async function exportedUrls(finalRound: ModelRoundResult): Promise<string[]> {
+    const opened = [hitUrl("first", 0), hitUrl("first", 1)];
+    const modelRound = scriptedRounds((_request, index) => {
+      if (index === 1) {
+        return {
+          items: [
+            {
+              type: "toolCall" as const,
+              call: { id: "list", name: "search_web", arguments: { queries, limit: 15 } },
+            },
+          ],
+          stopReason: "tool_calls" as const,
+        };
+      }
+      if (index === 2) {
+        return {
+          items: opened.map((url, position) => ({
+            type: "toolCall" as const,
+            call: { id: `open-${position}`, name: "fetch_url", arguments: { url } },
+          })),
+          stopReason: "tool_calls" as const,
+        };
+      }
+      return finalRound;
+    });
+    const { events, outcome } = await drain(
+      strategy(modelRound, searchProvider).execute(context({ searchMode: "webOnly" })),
+    );
+    const answer =
+      outcome.kind === "failed"
+        ? outcome.answer
+        : (events.find((event) => event.type === "complete") as { answer: ResearchAnswer }).answer;
+    return (answer?.evidence ?? []).flatMap(({ source }) =>
+      source.kind === "web" ? [source.url] : [],
+    );
+  }
+
+  it("persists opened and cited hits plus unread hits up to the export limit, not every hit listed", async () => {
+    const cited = hitUrl("fourth", 14);
+    const completed = await exportedUrls({
+      items: [{ type: "text" as const, text: `Answer [url:${cited}]` }],
+      stopReason: "complete" as const,
+    });
+    expect(completed).toHaveLength(MAX_EXPORTED_WEB);
+    expect(completed).toEqual(
+      expect.arrayContaining([hitUrl("first", 0), hitUrl("first", 1), cited]),
+    );
+    expect(completed).not.toContain(hitUrl("fourth", 13));
+
+    const failed = await exportedUrls({ items: [], stopReason: "error" as const });
+    expect(failed).toHaveLength(MAX_EXPORTED_WEB);
+    expect(failed).toEqual(expect.arrayContaining([hitUrl("first", 0), hitUrl("first", 1)]));
+    expect(failed).not.toContain(cited);
   });
 });
 

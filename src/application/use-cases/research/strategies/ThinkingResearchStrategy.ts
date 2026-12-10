@@ -16,6 +16,7 @@ import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
+import { selectRunEvidence } from "@application/sources";
 import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
 import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
 import {
@@ -328,7 +329,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         onRoundClassified: classifyRound,
       });
     }
-    const snapshot = created.evidence.snapshot();
+    const snapshot = selectRunEvidence(
+      created.evidence.snapshot(),
+      result.ok ? result.answerText : "",
+    );
     const evidence = dedupeEvidence([
       ...explicitEvidence,
       ...snapshot.evidence,
