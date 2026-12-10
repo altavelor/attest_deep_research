@@ -13,7 +13,7 @@ function modelReplying(reply: string, requests: ChatRequest[] = []): ChatModelPr
 }
 
 describe("ModelPageExtractor", () => {
-  it("asks once with a low temperature and a small output cap and keeps the strings of a fenced array", async () => {
+  it("asks once with a low temperature and a small output cap and keeps the strings of a fenced array and nothing from a reply that is not one", async () => {
     const requests: ChatRequest[] = [];
     const controller = new AbortController();
     const extractor = new ModelPageExtractor({
@@ -39,16 +39,12 @@ describe("ModelPageExtractor", () => {
     expect(requests[0]!.messages[1]!.content).toBe(
       "Task: the rate\n\nPage text:\n<page>\npage text\n</page>",
     );
-  });
-
-  it("returns no passages for a reply that is not a JSON array", async () => {
-    const answer = async (reply: string) =>
+    const answer = (reply: string) =>
       new ModelPageExtractor({ chatModel: modelReplying(reply), model: "m" }).extract({
         task: "t",
         text: "x",
       });
-
-    expect(await answer('Sure! ["a quote"]')).toEqual({ passages: [] });
-    expect(await answer('{"quotes":["a quote"]}')).toEqual({ passages: [] });
+    await expect(answer('Sure! ["a quote"]')).resolves.toEqual({ passages: [] });
+    await expect(answer('{"quotes":["a quote"]}')).resolves.toEqual({ passages: [] });
   });
 });

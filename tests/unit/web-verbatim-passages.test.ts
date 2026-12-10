@@ -41,7 +41,7 @@ describe("selectVerbatimPassages", () => {
     expect(extracts).toEqual([{ offset: 14, text: "approved the budget of 12 million" }]);
   });
 
-  it("keeps at most the limit of extracts and cuts a longer quote to the character limit", () => {
+  it("bounds the extracts by count and length, and shares the count among pages with at least two each", () => {
     const sentences = Array.from({ length: 12 }, (_, index) => `Sentence number ${index} is here.`);
     const text = sentences.join(" ");
 
@@ -50,11 +50,6 @@ describe("selectVerbatimPassages", () => {
 
     expect(bounded.map((entry) => entry.text)).toEqual(sentences.slice(0, 3));
     expect(cut).toEqual([{ offset: 0, text: text.slice(0, 40).trimEnd() }]);
-  });
-});
-
-describe("extractsPerPage", () => {
-  it("shares the extract limit among pages but never gives a page fewer than two", () => {
     expect([1, 2, 4, 5, 10].map(extractsPerPage)).toEqual([8, 4, 2, 2, 2]);
   });
 });
