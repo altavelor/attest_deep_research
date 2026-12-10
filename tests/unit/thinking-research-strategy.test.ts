@@ -18,7 +18,7 @@ import { researchModeRetrievalParameters } from "@core/research";
 import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
-import type { SearchProvider } from "@application/ports";
+import type { SearchProvider, WebSearchOptions } from "@application/ports";
 import { MAX_EXPORTED_WEB } from "@application/sources";
 import type { ResearchAnswer } from "@core/answer";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
@@ -859,6 +859,44 @@ describe("ThinkingResearchStrategy web source tracing", () => {
     expect(diagnostics.webSourceSelections).toHaveLength(20);
     expect(diagnostics.omittedWebSourceSelections).toBe(3);
     expect(diagnostics.webSourceSelections?.at(-1)?.query).toBe("query 19");
+  });
+
+  it("stores the answer scope's request totals only when the scope has searched", async () => {
+    const totals = {
+      searches: 1,
+      requests: 3,
+      failed: 1,
+      cached: 0,
+      uniqueUrls: 4,
+      bySource: { arxiv: { requests: 3, failed: 1, cached: 0 } },
+    };
+    const scoped = vi.fn(() => {
+      const provider = tracingSearchProvider();
+      let searches = 0;
+      return {
+        search: (query: string, options?: WebSearchOptions) => {
+          searches += 1;
+          return provider.search(query, options);
+        },
+        requestTotals: () => ({ ...totals, searches }),
+      };
+    });
+    const run = async (rounds: ReturnType<typeof searchWebRounds>) => {
+      const { events } = await drain(
+        strategy(rounds, { ...tracingSearchProvider(), scoped }).execute(
+          context({ searchMode: "indexAndWeb" }),
+        ),
+      );
+      const contextEvent = events.find((event) => event.type === "context");
+      return (contextEvent as { diagnostics: ContextDiagnostics }).diagnostics;
+    };
+
+    const searched = await run(searchWebRounds(["rag papers"]));
+    const idle = await run(searchWebRounds([]));
+
+    expect(searched.webRequests).toEqual(totals);
+    expect(scoped).toHaveBeenCalledTimes(2);
+    expect(idle.webRequests).toBeUndefined();
   });
 
   it("omits the field entirely when the run performs no web search", async () => {

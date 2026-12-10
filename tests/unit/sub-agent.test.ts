@@ -5,6 +5,9 @@ import {
   subAgentSessionError,
   SubAgentSessionFailure,
 } from "@core/research";
+import { scopeSearchProvider, WebRequestLedger } from "@application/web";
+import type { ResearchToolsetOptions } from "@application/research";
+import type { SearchProvider } from "@application/ports";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import { SubAgentTool } from "@adapters/research-tools/sub-agent/SubAgentTool";
 import { SubAgentWaitTool } from "@adapters/research-tools/sub-agent/SubAgentResultTools";
@@ -349,6 +352,37 @@ describe("SubAgentRunner", () => {
     expect(result.snapshot.evidence).toContainEqual(
       expect.objectContaining({ source: expect.objectContaining({ url: keptUrl }) }),
     );
+  });
+
+  it("meters a child run in its own scope under the parent, also behind the host restriction", async () => {
+    const root = new WebRequestLedger();
+    const base: SearchProvider = {
+      search: async (_query, options) => {
+        options?.meter?.recordRequest("brave", "queried");
+        return [];
+      },
+    };
+    const parent = scopeSearchProvider(base, root);
+    let childProvider: SearchProvider | undefined;
+    const runner = new SubAgentRunner({
+      toolsetFactory: (options: ResearchToolsetOptions) => {
+        childProvider = options.searchProvider;
+        return createResearchToolRegistry(options);
+      },
+      searchProvider: parent,
+      modelRound: new ChatCompletionsRoundAdapter(
+        new FakeChatModel([[{ content: "Done", isComplete: true }]]),
+      ),
+      model: "qwen",
+    });
+
+    await runner.run({ task: "Find", resources: ["example.com"] });
+    await childProvider?.search("q");
+    await childProvider?.scoped?.().search("q");
+
+    expect(childProvider?.requestTotals?.().requests).toBe(2);
+    expect(parent.requestTotals?.().requests).toBe(2);
+    expect(root.totals().requests).toBe(2);
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {

@@ -6,7 +6,7 @@ it("counts each selected source outcome and bounds the sources and last failure"
   const selection = (
     rows: readonly Pick<
       WebSourceDiagnostic,
-      "sourceId" | "outcome" | "returnedResults" | "reason"
+      "sourceId" | "outcome" | "returnedResults" | "reason" | "started"
     >[],
   ): WebSourceSelectionDiagnostics => ({
     mode: "thinking",
@@ -20,7 +20,8 @@ it("counts each selected source outcome and bounds the sources and last failure"
     [],
     selection([
       { sourceId: "ddg", outcome: "queried", returnedResults: 3 },
-      { sourceId: "brave", outcome: "deadline-exceeded", reason: "deadline" },
+      { sourceId: "brave", outcome: "deadline-exceeded", reason: "deadline", started: true },
+      { sourceId: "late", outcome: "deadline-exceeded", started: false },
       { sourceId: `${"a".repeat(79)}{"apiKey":"fake-source"}`, outcome: "failed" },
       { sourceId: "excluded", outcome: "excluded" },
       { sourceId: "filtered", outcome: "intent-filtered" },

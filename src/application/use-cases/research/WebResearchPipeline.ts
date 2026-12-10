@@ -1,6 +1,10 @@
 import { formatCitation } from "@core/retrieval";
 import { SearchProvider, SearchProviderResult, WebSearchOptions } from "@application/ports/web";
-import { WebContextDiagnostics, WebResultExclusionReason } from "@core/diagnostics";
+import {
+  WebContextDiagnostics,
+  WebRequestTotals,
+  WebResultExclusionReason,
+} from "@core/diagnostics";
 import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
 import { tokenSetForSearch } from "@core/retrieval";
@@ -85,11 +89,13 @@ export class WebResearchPipeline {
       },
       ...(options.signal ? { signal: options.signal } : {}),
     };
+    const provider = this.searchProvider.scoped?.() ?? this.searchProvider;
     const search = {
-      results: await this.searchProvider.search(question, searchOptions),
+      results: await provider.search(question, searchOptions),
       requests: [{ query: question, limit: web.mergedLimit, maxFetches: MAX_FETCHES }],
     };
     const results = search.results;
+    const providerRequests = provider.requestTotals?.();
 
     if (results.length === 0) {
       return {
@@ -104,6 +110,7 @@ export class WebResearchPipeline {
           [],
           0,
           sourceSelection,
+          providerRequests,
         ),
       };
     }
@@ -129,6 +136,7 @@ export class WebResearchPipeline {
         rankedResults,
         evidenceLimit,
         sourceSelection,
+        providerRequests,
       ),
     };
   }
@@ -143,6 +151,7 @@ function createWebDiagnostics(
   rankedResults: SearchProviderResult[],
   evidenceLimit = 0,
   sourceSelection?: WebSourceSelectionDiagnostics,
+  providerRequests?: WebRequestTotals,
 ): WebContextDiagnostics {
   const processingRanks = new Map(
     rankedResults.map((result, index) => [result, index + 1] as const),
@@ -196,6 +205,7 @@ function createWebDiagnostics(
     }),
     finalPrompt: { includedChunkIds: [], usedTokens: 0 },
     ...(sourceSelection ? { sourceSelection } : {}),
+    ...(providerRequests && providerRequests.searches > 0 ? { providerRequests } : {}),
   };
 }
 

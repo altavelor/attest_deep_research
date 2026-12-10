@@ -87,7 +87,10 @@ export class SubAgentRunner implements SubAgentPort {
       maxResultChars,
       ...(baseToolsetOptions.searchProvider
         ? {
-            searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),
+            searchProvider: restrictSearchProvider(
+              baseToolsetOptions.searchProvider.scoped?.() ?? baseToolsetOptions.searchProvider,
+              allowedHosts,
+            ),
           }
         : {}),
     };
@@ -347,6 +350,10 @@ function restrictSearchProvider(
       (await provider.search(query, options)).filter((result) =>
         hostAllowed(result.source.url, allowedHosts),
       ),
+    ...(provider.scoped
+      ? { scoped: () => restrictSearchProvider(provider.scoped!(), allowedHosts) }
+      : {}),
+    ...(provider.requestTotals ? { requestTotals: () => provider.requestTotals!() } : {}),
     ...(provider.fetchPage
       ? {
           fetchPage: async (url, options) => {
