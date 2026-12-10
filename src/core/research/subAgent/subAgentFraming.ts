@@ -14,7 +14,8 @@ const BASE_FRAMING =
 
 const BUDGET_RULES = [
   "Group independent questions into a single search_web call via its `queries` array instead " +
-    "of issuing one call per question, and raise `limit` rather than repeating similar searches.",
+    "of issuing one call per question. Start with short direct queries, then refine with one " +
+    "narrow query per missing point; do not reword a query you already ran.",
   "Do not search for a fact you can already cite from a result you have. When a search adds no " +
     "new sources, stop searching and report what remains unverified.",
 ];

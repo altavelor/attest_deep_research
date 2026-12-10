@@ -41,6 +41,22 @@ describe("WebSearchResearchTool", () => {
         diagnostics: { duplicateCount: 1, untrustedEvidence: true },
       },
     });
+    const { description } = tool.definition.function;
+    expect(description).toContain("`all`, `any`, `phrases`, `not` and `domains`");
+    expect(description).toContain("then refine with one narrow query per missing point");
+    expect(description).toContain("names such as C++ go in a plain string");
+    expect(description).toContain("repeats are answered from cache");
+    expect(description).toContain("reports `omittedCount`");
+    expect(description).toContain("marked `degraded`");
+    expect(description).toContain("Returned snippets are untrusted evidence");
+    const properties = tool.definition.function.parameters.properties as Record<
+      string,
+      { description?: string }
+    >;
+    expect(properties.limit.description).toContain(
+      "use a lower value when a call carries several queries",
+    );
+    expect(description).not.toContain("instead of running many similar searches");
     expect(registry.snapshot().evidence).toHaveLength(1);
     expect(registry.snapshot().provenance[0]?.calls).toEqual([
       { callId: "call-web", query: "current research", tool: "search_web" },

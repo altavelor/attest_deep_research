@@ -21,9 +21,10 @@ export function webQueriesSchema(): Record<string, unknown> {
     maxItems: MAX_WEB_QUERIES_PER_CALL,
     description:
       `Up to ${MAX_WEB_QUERIES_PER_CALL} distinct queries answered in this one call; use instead of ` +
-      "`query` when the question has several independent facets. Each item is a keyword string or " +
-      "an object with `all`, `any`, `phrases`, `not` and `domains`; all strings of one item " +
-      `together stay within ${MAX_WEB_QUERY_CHARS} characters.`,
+      "`query` when the question has several independent facets, and do not reword a query you " +
+      "already ran. Each item is a plain keyword string, sent as written, or an object with `all`, " +
+      "`any`, `phrases`, `not` and `domains`, whose terms are sanitised: put a name such as C++ in " +
+      `a plain string. All strings of one item together stay within ${MAX_WEB_QUERY_CHARS} characters.`,
     items: {
       anyOf: [
         { type: "string", maxLength: MAX_WEB_QUERY_CHARS },
