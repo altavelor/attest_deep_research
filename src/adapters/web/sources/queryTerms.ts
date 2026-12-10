@@ -1,8 +1,8 @@
-import { sanitizeWebTerm, type WebQuery } from "@core/web";
+import { sanitizeWebTerm, validWebHosts, type WebQuery } from "@core/web";
 
 const OPERATOR_WORDS = new Set(["and", "or", "not"]);
 
-/** Sanitises every term again, so a compiler never receives text that could act as an operator. */
+/** Sanitises every term and domain again, so a compiler never receives text that could act as an operator. */
 export function cleanWebQuery(query: WebQuery): WebQuery {
   const clean = (terms: readonly string[]) => terms.map(sanitizeWebTerm).filter(Boolean);
   return {
@@ -10,7 +10,7 @@ export function cleanWebQuery(query: WebQuery): WebQuery {
     any: clean(query.any),
     phrases: clean(query.phrases),
     not: clean(query.not),
-    domains: query.domains,
+    domains: validWebHosts(query.domains),
   };
 }
 

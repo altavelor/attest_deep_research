@@ -1,4 +1,4 @@
-import { MAX_WEB_QUERY_CHARS, type WebQuery } from "@core/web";
+import { MAX_WEB_QUERY_CHARS, validWebHosts, type WebQuery } from "@core/web";
 import { cleanWebQuery, fitWebQuery, isSingleWord, quoted, quoteOperatorWord } from "./queryTerms";
 import type { CompiledWebQuery } from "./types";
 
@@ -53,7 +53,10 @@ export function compileArxivQuery(query: WebQuery): CompiledWebQuery {
 
 /** Compiles the boolean expression and leaves the domains to NewsAPI's own parameter. */
 export function compileNewsApiQuery(query: WebQuery, maxChars?: number): CompiledWebQuery {
-  return { query: compileBoolean(query, NEWSAPI_SYNTAX, maxChars), domains: query.domains };
+  return {
+    query: compileBoolean(query, NEWSAPI_SYNTAX, maxChars),
+    domains: validWebHosts(query.domains),
+  };
 }
 
 function compileBoolean(

@@ -423,6 +423,9 @@ describe("structured query compilation", () => {
       expect((await sentStructured(id, query)).params[param], id).toBe(expected);
     }
     expect((await sentStructured("google-cse", query)).params.excludeTerms).toBe(`"${plain}"`);
+    const hosts = webQuery({ all: ["x"], domains: ["wto.org", "a.com OR b.com"] });
+    expect((await sentStructured("brave", hosts)).params.q).toBe("x site:wto.org");
+    expect((await sentStructured("newsapi", hosts)).params.domains).toBe("wto.org");
   });
 
   it("shortens a long query by dropping alternatives, then exclusions, never required terms", async () => {
