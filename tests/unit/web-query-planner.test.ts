@@ -1054,6 +1054,22 @@ describe("WebQueryPlanner", () => {
       expect(results.map((item) => item.source.url)).toEqual(["https://a.dev/"]);
       expect(traces[0].sources[0]).toMatchObject({ outcome: "queried", returnedResults: 1 });
       expect(reportFailure).not.toHaveBeenCalled();
+
+      const unkeyed = cachedSource([result("https://b.dev/", 1)]);
+      unkeyed.source.cacheFingerprint = () => {
+        throw new Error("fingerprint failed");
+      };
+      traces.length = 0;
+
+      const unkeyedResults = await plannerFor(unkeyed.source, new WebSearchCache(), health).search(
+        "q",
+        { onSourceSelection: (trace) => traces.push(trace) },
+      );
+
+      expect(unkeyed.search).toHaveBeenCalledTimes(1);
+      expect(unkeyedResults.map((item) => item.source.url)).toEqual(["https://b.dev/"]);
+      expect(traces[0].sources[0]).toMatchObject({ outcome: "queried", returnedResults: 1 });
+      expect(reportFailure).not.toHaveBeenCalled();
     });
 
     it("misses when the source fingerprint or the limit changes and never serves Instant", async () => {
