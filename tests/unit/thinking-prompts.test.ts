@@ -321,6 +321,7 @@ describe("capability gating", () => {
     expect(system).toContain("Using web search");
     expect(system).toContain("Start direct: one or two short queries");
     expect(system).toContain("then one narrow query per missing point");
+    expect(system).toContain("Never reword a query already run");
     expect(system).toContain("`queries`: up to 4 items per call, each up to 240 characters");
     expect(system).toContain(
       "`all`, `any` (alternative names), `phrases`, `not` (a wrong sense), `domains`",
