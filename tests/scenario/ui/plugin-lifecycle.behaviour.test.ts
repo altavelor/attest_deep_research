@@ -15,6 +15,9 @@ import { cloneIndexProfile, DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@ada
 import { ATTEST_CHAT_VIEW_TYPE } from "@apps/obsidian/ui/chat/AttestChatView";
 import { createContainer, resetDom, restoreDomTimers } from "../../support/domHarness";
 import { eventually } from "../../support/async";
+import { createFakeNodeChild } from "../../support/mcpFakeProcess";
+import { confirmMcpLaunch } from "@adapters/mcp";
+import { mcpStdioProfile } from "../../support/mcpProfiles";
 
 const FOREIGN_VIEW_TYPE = "foreign-view";
 
@@ -381,6 +384,29 @@ describe("Attest vault warm-up caches", () => {
   afterEach(async () => {
     restoreDomTimers();
     resetDom();
+  });
+
+  it("stops a started MCP server process when the plugin unloads", async () => {
+    const node = createFakeNodeChild(7);
+    const host = window as unknown as { require?: unknown };
+    host.require = () => ({ spawn: () => node.child });
+    try {
+      const desktopPlugin = createPlugin(app);
+      await desktopPlugin.onload();
+      const files = mcpStdioProfile("files");
+      confirmMcpLaunch(desktopPlugin.mcp.launchTrust, files);
+      void desktopPlugin.mcp.client
+        .callTool(files, "read", {}, new AbortController().signal)
+        .catch(() => undefined);
+
+      desktopPlugin.unload();
+
+      expect(node.written).toHaveLength(1);
+      expect(node.child.kill).toHaveBeenCalledWith("SIGTERM");
+    } finally {
+      delete host.require;
+      plugin.unload();
+    }
   });
 
   it("releases its vault subscriptions when the plugin unloads", () => {
