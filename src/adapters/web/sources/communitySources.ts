@@ -1,3 +1,4 @@
+import { compileNewsApiQuery } from "./booleanCompilers";
 import {
   asArray,
   asRecord,
@@ -97,6 +98,8 @@ export const hackerNewsDefinition: WebSourceDefinition = {
 
 export const newsApiDefinition: WebSourceDefinition = {
   descriptor: descriptor("newsapi"),
+  compileQuery: (query) =>
+    compileNewsApiQuery(query, descriptor("newsapi").queryCapabilities?.maxChars),
   buildRequest: ({ query, limit, credentials, freshFrom, language, domains }) => {
     const url = new URL("https://newsapi.org/v2/everything");
     url.searchParams.set("q", query);

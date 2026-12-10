@@ -66,6 +66,7 @@ export {
   parseWebQuery,
   readWebQuery,
   sanitizeWebTerm,
+  validWebHosts,
   webQueryFromText,
   webQueryText,
 } from "./webQuery";
@@ -78,10 +79,12 @@ export {
   recencyFloor,
   detectQueryLanguage,
   extractSiteFilters,
+  removeTemporalWords,
   stripTemporalNoise,
 } from "./queryContext";
 export type { WebQueryRecency, WebQueryLanguage, SiteFilterExtraction } from "./queryContext";
 export type {
+  WebQueryCapabilities,
   WebSourceActivation,
   WebSourceCategory,
   WebSourceCapabilities,

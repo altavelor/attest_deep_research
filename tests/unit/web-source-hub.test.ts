@@ -1,6 +1,7 @@
-import { WEB_SOURCE_CATALOG, WebSourceProfile } from "@core/web";
+import { WEB_SOURCE_CATALOG, WebQuery, WebSourceProfile, webQueryText } from "@core/web";
 import { AttestError } from "@core/errors";
 import { createWebSearchSources, HttpWebSearchSource, WEB_SOURCE_DEFINITIONS } from "@adapters/web";
+import type { WebSearchOptions } from "@application/ports";
 import {
   DEFAULT_SETTINGS,
   getWebSourceProfile,
@@ -233,6 +234,30 @@ describe("web source definitions", () => {
     const definitionIds = WEB_SOURCE_DEFINITIONS.map((entry) => entry.descriptor.id).sort();
     expect(definitionIds).toEqual(searchCatalogIds);
     expect(Object.keys(FIXTURES).sort()).toEqual(searchCatalogIds);
+
+    const full = { and: true, or: true, not: true, phrases: true, grouping: true };
+    const none = { and: false, or: false, not: false, phrases: false, grouping: false };
+    const capabilities = {
+      arxiv: full,
+      brave: { ...full, grouping: false },
+      "europe-pmc": full,
+      "google-cse": { ...full, and: false, grouping: false },
+      newsapi: { ...full, maxChars: 500 },
+      openalex: full,
+      wikipedia: { ...none, not: true },
+    };
+    expect(
+      Object.fromEntries(
+        WEB_SOURCE_CATALOG.flatMap((descriptor) =>
+          descriptor.queryCapabilities ? [[descriptor.id, descriptor.queryCapabilities]] : [],
+        ),
+      ),
+    ).toEqual(capabilities);
+    expect(
+      WEB_SOURCE_DEFINITIONS.filter((entry) => entry.compileQuery)
+        .map((entry) => entry.descriptor.id)
+        .sort(),
+    ).toEqual(Object.keys(capabilities).sort());
   });
 
   for (const [id, fixture] of Object.entries(FIXTURES)) {
@@ -261,6 +286,240 @@ describe("web source definitions", () => {
       }
     });
   }
+});
+
+function webQuery(parts: Partial<WebQuery>): WebQuery {
+  return { all: [], any: [], phrases: [], not: [], domains: [], ...parts };
+}
+
+async function sentRequest(id: string, text: string, options: WebSearchOptions = {}) {
+  const fetchMock = vi.fn().mockResolvedValue(jsonResponse("{}"));
+  await sourceFor(id, fetchMock as typeof fetch).search(text, options);
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  return {
+    params: Object.fromEntries(new URL(url).searchParams),
+    body: typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
+  };
+}
+
+function sentStructured(id: string, structured: WebQuery) {
+  return sentRequest(id, webQueryText(structured), { structured });
+}
+
+describe("structured query compilation", () => {
+  it("translates one structured query into the syntax of each source", async () => {
+    const grouped = webQuery({
+      all: ["tariffs", "trade policy"],
+      any: ["hong kong", "re-export hub"],
+      phrases: ["rules of origin"],
+      not: ["opinion"],
+      domains: ["wto.org"],
+    });
+    const singleWords = { ...grouped, any: ["macau", "singapore"] };
+    const boolean =
+      '(tariffs trade policy) AND ((hong kong) OR (re-export hub)) AND "rules of origin" NOT (opinion)';
+    const flat = "tariffs trade policy hong kong re-export hub rules of origin";
+    const table: Array<[string, WebQuery, object]> = [
+      ["openalex", grouped, { params: { search: boolean } }],
+      ["europe-pmc", grouped, { params: { query: boolean } }],
+      [
+        "arxiv",
+        grouped,
+        {
+          params: {
+            search_query:
+              '(all:tariffs AND all:trade AND all:policy) AND ((all:hong AND all:kong) OR (all:re-export AND all:hub)) AND all:"rules of origin" ANDNOT all:opinion',
+          },
+        },
+      ],
+      [
+        "newsapi",
+        grouped,
+        {
+          params: {
+            q: '(tariffs AND trade AND policy) AND ((hong AND kong) OR (re-export AND hub)) AND "rules of origin" NOT opinion',
+            domains: "wto.org",
+          },
+        },
+      ],
+      [
+        "brave",
+        singleWords,
+        {
+          params: {
+            q: 'tariffs trade policy "rules of origin" macau OR singapore NOT opinion site:wto.org',
+          },
+        },
+      ],
+      [
+        "brave",
+        { ...grouped, not: ["op ed"], domains: [] },
+        {
+          params: {
+            q: 'tariffs trade policy "rules of origin" hong kong re-export hub NOT "op ed"',
+          },
+        },
+      ],
+      [
+        "brave",
+        webQuery({ phrases: ["hong kong"], any: ["Hong Kong", "macau"] }),
+        { params: { q: '"hong kong" "Hong Kong" OR macau' } },
+      ],
+      [
+        "google-cse",
+        singleWords,
+        {
+          params: {
+            q: 'tariffs trade policy "rules of origin" site:wto.org',
+            orTerms: "macau singapore",
+            excludeTerms: "opinion",
+            exactTerms: "rules of origin",
+          },
+        },
+      ],
+      [
+        "google-cse",
+        webQuery({ all: ["trade"], any: ["hong kong", "macau"], not: ["op ed"] }),
+        { params: { q: "trade hong kong macau", excludeTerms: '"op ed"' } },
+      ],
+      [
+        "google-cse",
+        webQuery({ any: ["macau", "singapore"], domains: ["wto.org"] }),
+        { params: { q: "macau OR singapore site:wto.org" } },
+      ],
+      ["wikipedia", grouped, { params: { srsearch: `${flat} -opinion` } }],
+      ["tavily", grouped, { body: { query: flat, include_domains: ["wto.org"] } }],
+      ["exa", grouped, { body: { query: flat } }],
+    ];
+
+    for (const [id, structured, expected] of table) {
+      await expect(sentStructured(id, structured), id).resolves.toMatchObject(expected);
+    }
+    expect(
+      (await sentStructured("google-cse", webQuery({ any: ["a1", "b2"] }))).params,
+    ).not.toHaveProperty("orTerms");
+  });
+
+  it("never lets a term act as an operator, whatever syntax the source has", async () => {
+    const hostile = "x OR y (z) -w intitle:a title:b";
+    const query = webQuery({ all: [hostile], not: [hostile] });
+    const plain = "x or y z w intitle a title b";
+    const arxivWords = 'x "or" y z w intitle "a" title b'.split(" ").map((word) => `all:${word}`);
+    const table: Array<[string, string, string]> = [
+      ["brave", "q", `${plain} NOT "${plain}"`],
+      ["wikipedia", "srsearch", `${plain} -"${plain}"`],
+      ["openalex", "search", `(${plain}) NOT ("${plain}")`],
+      ["europe-pmc", "query", `(x "or" y z w intitle a title b) NOT ("${plain}")`],
+      ["arxiv", "search_query", `(${arxivWords.join(" AND ")}) ANDNOT all:"${plain}"`],
+      [
+        "newsapi",
+        "q",
+        `(x AND "or" AND y AND z AND w AND intitle AND a AND title AND b) NOT "${plain}"`,
+      ],
+      ["google-cse", "q", plain],
+    ];
+
+    for (const [id, param, expected] of table) {
+      expect((await sentStructured(id, query)).params[param], id).toBe(expected);
+    }
+    expect((await sentStructured("google-cse", query)).params.excludeTerms).toBe(`"${plain}"`);
+    const hosts = webQuery({ all: ["x"], domains: ["wto.org", "a.com OR b.com"] });
+    expect((await sentStructured("brave", hosts)).params.q).toBe("x site:wto.org");
+    expect((await sentStructured("newsapi", hosts)).params.domains).toBe("wto.org");
+    const mixedCase: Array<[string, string, string, string]> = [
+      ["europe-pmc", "query", "salt and not Or And", '(salt "and" "not" "Or" "And")'],
+      [
+        "arxiv",
+        "search_query",
+        "Bank Of The West",
+        '(all:Bank AND all:"Of" AND all:"The" AND all:West)',
+      ],
+    ];
+    for (const [id, param, term, expected] of mixedCase) {
+      expect((await sentStructured(id, webQuery({ all: [term] }))).params[param], id).toBe(
+        expected,
+      );
+    }
+  });
+
+  it("shortens a long query by dropping alternatives, then exclusions, never required terms", async () => {
+    const word = (letter: string, length: number) => letter.repeat(length);
+    const [required, first, second] = [word("a", 150), word("b", 60), word("c", 60)];
+    const long = word("d", 220);
+    const oversized = word("e", 250);
+    const [atLimit, pastLimit] = [word("g", 234), word("g", 235)];
+    const table: Array<[string, string, WebQuery, string]> = [
+      [
+        "openalex",
+        "search",
+        webQuery({ all: [required], any: [first, second], not: ["x"] }),
+        `${required} AND ${first} NOT (x)`,
+      ],
+      [
+        "openalex",
+        "search",
+        webQuery({ all: [long], any: ["y"], not: ["x", word("f", 20)] }),
+        `${long} NOT (x)`,
+      ],
+      [
+        "brave",
+        "q",
+        webQuery({ all: [oversized], any: ["y"], not: ["x"], domains: ["wto.org"] }),
+        `${oversized} site:wto.org`,
+      ],
+      ["wikipedia", "srsearch", webQuery({ any: [oversized, "y"] }), oversized],
+      ["openalex", "search", webQuery({ phrases: [oversized], any: ["y"] }), `"${oversized}"`],
+      ["openalex", "search", webQuery({ all: [atLimit], any: ["y"] }), `${atLimit} AND y`],
+      ["openalex", "search", webQuery({ all: [pastLimit], any: ["y"] }), pastLimit],
+      [
+        "newsapi",
+        "q",
+        webQuery({ all: [required], any: [first, second] }),
+        `${required} AND (${first} OR ${second})`,
+      ],
+      ["google-cse", "orTerms", webQuery({ all: [oversized], any: ["y", "z"] }), "y z"],
+      [
+        "google-cse",
+        "q",
+        webQuery({ all: [required], any: [`${first} g`, second] }),
+        `${required} ${first} g`,
+      ],
+    ];
+
+    for (const [id, param, structured, expected] of table) {
+      expect((await sentStructured(id, structured)).params[param], id).toBe(expected);
+    }
+  });
+
+  it("compiles only structured queries and applies freshness and site filters first", async () => {
+    const plain = "tariffs OR quotas site:wto.org";
+
+    await expect(sentRequest("tavily", plain)).resolves.toMatchObject({
+      body: { query: "tariffs OR quotas", include_domains: ["wto.org"] },
+    });
+    expect((await sentRequest("openalex", plain)).params.search).toBe("tariffs OR quotas");
+    expect(
+      (await sentStructured("openalex", webQuery({ all: ["tariffs 2026"] }))).params.search,
+    ).toBe("(tariffs 2026)");
+    const unusable = "cat site:https:// site:*.gov site:a.com,evil.com";
+    const { body } = await sentRequest("tavily", unusable);
+    expect(body).toMatchObject({ query: "cat" });
+    expect(body).not.toHaveProperty("include_domains");
+    const fresh: Array<[WebQuery, string]> = [
+      [
+        webQuery({ all: ["tariffs 2026"], any: ["2026-quotas"], phrases: ["trade today"] }),
+        'tariffs AND quotas AND "trade"',
+      ],
+      [webQuery({ all: ["tariffs", "today"], phrases: ["March 5 2026"] }), "tariffs"],
+      [webQuery({ all: ["2025-2026"], not: ["opinion"] }), "2025-2026 NOT (opinion)"],
+    ];
+    for (const [structured, expected] of fresh) {
+      const options: WebSearchOptions = { structured, recency: "week" };
+      expect((await sentRequest("openalex", webQueryText(structured), options)).params.search).toBe(
+        expected,
+      );
+    }
+  });
 });
 
 describe("HttpWebSearchSource", () => {

@@ -3,12 +3,22 @@ import {
   areCredentialsComplete,
   extractSiteFilters,
   recencyFloor,
+  removeTemporalWords,
+  sanitizeWebTerm,
   stripTemporalNoise,
+  validWebHosts,
+  type WebQuery,
 } from "@core/web";
 import type { WebSourceActivation } from "@core/web";
 import { SearchProviderResult, WebSearchOptions, WebSearchSource } from "@application/ports";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
-import { sanitizeParsedResults, WebSourceDefinition, WebSourceQueryInput } from "./types";
+import {
+  CompiledWebQuery,
+  sanitizeParsedResults,
+  WebSourceDefinition,
+  WebSourceQueryInput,
+  WebSourceRequest,
+} from "./types";
 import { fetchTransportOrUnavailable, scheduleTimeout, sha256Hex } from "@shared";
 
 export interface HttpWebSearchSourceOptions {
@@ -67,19 +77,12 @@ export class HttpWebSearchSource implements WebSearchSource {
       throw this.failure("not-configured", "is not configured.");
     }
 
-    let effectiveQuery = trimmedQuery;
-    let domains: string[] = [];
-    if (this.definition.supportsSiteOperator !== true) {
-      const extracted = extractSiteFilters(effectiveQuery);
-      effectiveQuery = extracted.query.length > 0 ? extracted.query : trimmedQuery;
-      domains = extracted.domains;
-    }
-    if (options.recency) {
-      effectiveQuery = stripTemporalNoise(effectiveQuery);
-    }
+    const compiled = this.compile(options);
+    const prepared = compiled ?? this.prepareText(trimmedQuery, options);
+    const domains = [...(prepared.domains ?? [])];
 
     const input: WebSourceQueryInput = {
-      query: effectiveQuery,
+      query: prepared.query,
       limit: clampLimit(options.limit, this.defaultResultLimit),
       credentials: this.credentials,
       ...(options.recency
@@ -90,10 +93,11 @@ export class HttpWebSearchSource implements WebSearchSource {
         : {}),
       ...(options.language ? { language: options.language } : {}),
       ...(domains.length > 0 ? { domains } : {}),
+      ...(compiled ? { structured: options.structured } : {}),
     };
 
     const body = await this.execute(
-      this.definition.buildRequest(input),
+      withQueryParams(this.definition.buildRequest(input), compiled?.params),
       options.timeoutMs,
       options.signal,
     );
@@ -119,6 +123,25 @@ export class HttpWebSearchSource implements WebSearchSource {
       rank: index + 1,
       query: trimmedQuery,
     }));
+  }
+
+  /** Translates the structured query into the source's syntax, when there is one and the source can. */
+  private compile({ structured, recency }: WebSearchOptions): CompiledWebQuery | undefined {
+    if (!structured || !this.definition.compileQuery) {
+      return undefined;
+    }
+    return this.definition.compileQuery(recency ? withoutTemporalNoise(structured) : structured);
+  }
+
+  private prepareText(text: string, { recency }: WebSearchOptions): CompiledWebQuery {
+    let query = text;
+    let domains: string[] = [];
+    if (this.definition.supportsSiteOperator !== true) {
+      const extracted = extractSiteFilters(text);
+      query = extracted.query.length > 0 ? extracted.query : text;
+      domains = validWebHosts(extracted.domains);
+    }
+    return { query: recency ? stripTemporalNoise(query) : query, domains };
   }
 
   /**
@@ -230,6 +253,33 @@ export class HttpWebSearchSource implements WebSearchSource {
       details: { sourceId: this.descriptor.id, reason, ...details },
     });
   }
+}
+
+/**
+ * Removes dates from the positive terms and drops the terms that held nothing else. A query that
+ * would be left without any positive term is returned unchanged.
+ */
+function withoutTemporalNoise(query: WebQuery): WebQuery {
+  const strip = (terms: readonly string[]) =>
+    terms.map((term) => sanitizeWebTerm(removeTemporalWords(term))).filter(Boolean);
+  const all = strip(query.all);
+  const any = strip(query.any);
+  const phrases = strip(query.phrases);
+  return all.length + any.length + phrases.length > 0 ? { ...query, all, any, phrases } : query;
+}
+
+function withQueryParams(
+  request: WebSourceRequest,
+  params: CompiledWebQuery["params"],
+): WebSourceRequest {
+  if (!params) {
+    return request;
+  }
+  const url = new URL(request.url);
+  for (const [name, value] of Object.entries(params)) {
+    url.searchParams.set(name, value);
+  }
+  return { ...request, url: url.toString() };
 }
 
 function clampLimit(value: number | undefined, fallback: number): number {
