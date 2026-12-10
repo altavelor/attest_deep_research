@@ -75,6 +75,7 @@ export function launchParallelToolPool(
   onToolEvent: (id: string, event: ToolEvent) => void,
   subAgentLimit: number,
   toolLimit: number,
+  spentCallIds: ReadonlySet<string>,
   round?: number,
 ): Map<string, Promise<ResearchToolExecution<unknown>>> {
   const subAgentLimiter = new ConcurrencyLimiter(subAgentLimit);
@@ -93,6 +94,7 @@ export function launchParallelToolPool(
           ...(round !== undefined ? { round } : {}),
           signal,
           emit: (event) => onToolEvent(call.id, event),
+          ...(spentCallIds.has(call.id) ? { searchBudgetSpent: true } : {}),
         }),
       );
     launchedByKey.set(key, promise);

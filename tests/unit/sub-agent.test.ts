@@ -937,7 +937,7 @@ describe("SubAgentRunner telemetry", () => {
     expect(typeof result.telemetry?.usage.inputTokens).toBe("number");
   });
 
-  it("splits performed search calls from calls the search budget refused", async () => {
+  it("counts web searches beyond the budget as performed calls", async () => {
     const runner = runnerWith(
       scriptedRounds((request, index) =>
         request.toolChoice?.type === "none" || index > 2
@@ -951,9 +951,9 @@ describe("SubAgentRunner telemetry", () => {
 
     expect(result.answerText).toBe("Answer.");
     expect(result.telemetry).toMatchObject({
-      searchCalls: 1,
+      searchCalls: 2,
       maxSearches: 1,
-      searchBudgetRejections: 1,
+      searchBudgetRejections: 0,
       hitRoundLimit: false,
       toolCalls: 2,
       toolCounts: { search_web: 2 },

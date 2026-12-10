@@ -293,8 +293,8 @@ export class SubAgentRunner implements SubAgentPort {
 }
 
 /**
- * Splits the search tool calls of one loop into calls that ran and calls the
- * runtime refused because the search budget was already spent.
+ * Splits the search tool calls of one loop into calls that ran and index searches the
+ * runtime refused because the search budget was already spent; web searches beyond it still run.
  */
 function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
   performed: number;
