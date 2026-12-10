@@ -362,7 +362,9 @@ describe("SubAgentRunner", () => {
         return [];
       },
     };
-    const parent = scopeSearchProvider(base, root);
+    const answerScope = scopeSearchProvider(base, root);
+    const opened = vi.fn(() => answerScope.scoped!());
+    const parent: SearchProvider = { ...answerScope, scoped: opened };
     let childProvider: SearchProvider | undefined;
     const runner = new SubAgentRunner({
       toolsetFactory: (options: ResearchToolsetOptions) => {
@@ -377,12 +379,14 @@ describe("SubAgentRunner", () => {
     });
 
     await runner.run({ task: "Find", resources: ["example.com"] });
+    await answerScope.search("parent");
     await childProvider?.search("q");
     await childProvider?.scoped?.().search("q");
 
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(childProvider?.requestTotals?.().requests).toBe(2);
-    expect(parent.requestTotals?.().requests).toBe(2);
-    expect(root.totals().requests).toBe(2);
+    expect(answerScope.requestTotals?.().requests).toBe(3);
+    expect(root.totals().requests).toBe(3);
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {
