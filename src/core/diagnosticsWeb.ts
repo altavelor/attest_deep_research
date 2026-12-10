@@ -22,6 +22,8 @@ export interface WebSourceDiagnostic {
 
   started?: boolean;
 
+  requests?: number;
+
   queryOrder?: number;
 
   wave?: number;

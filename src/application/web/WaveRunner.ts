@@ -144,9 +144,9 @@ export class WaveRunner {
   }
 
   /**
-   * Sends the requests with bounded concurrency until the deadline passes;
-   * latecomers are abandoned rather than awaited. Result lists keep the request
-   * order, so the merge does not depend on who answered first.
+   * Sends the requests until the deadline passes, to at most `maxConcurrent` sources at once and one
+   * request at a time per source; latecomers are abandoned, and a source suspended by an earlier
+   * request is not asked again. Result lists keep the request order.
    */
   async collectWithDeadline(
     requests: readonly SourceRequest[],
@@ -186,63 +186,76 @@ export class WaveRunner {
       Math.max(0, deadlineMs),
     );
 
+    const lanes = groupBySource(requests);
     let next = 0;
     const startedAt = this.deps.now();
 
-    const worker = async (): Promise<void> => {
-      while (!expired && !controller.signal.aborted) {
-        const index = next++;
-        if (index >= requests.length) {
+    const ask = async (index: number): Promise<void> => {
+      const entry = requests[index];
+      const { query, options } = entry;
+      const sourceId = entry.source.descriptor.id;
+      const cache = options.mode === "instant" ? undefined : this.deps.cache;
+      const slot = cache && openCacheSlot(cache, entry.source, query, options);
+      const cached = slot?.get();
+      if (cached) {
+        lists[index] = cached.map((result) => ({ ...result, query }));
+        entry.diagnostic.outcome = "cached";
+        entry.diagnostic.returnedResults = cached.length;
+        entry.diagnostic.promptResults = 0;
+        entry.diagnostic.durationMs = 0;
+        meter.recordRequest(sourceId, "cached");
+        return;
+      }
+      const sourceStartedAt = this.deps.now();
+      entry.diagnostic.started = true;
+      try {
+        const results = await entry.source.search(query, {
+          ...options,
+          signal: controller.signal,
+        });
+        if (expired) {
           return;
         }
-        const entry = requests[index];
-        const { query, options } = entry;
-        const sourceId = entry.source.descriptor.id;
-        const cache = options.mode === "instant" ? undefined : this.deps.cache;
-        const slot = cache && openCacheSlot(cache, entry.source, query, options);
-        const cached = slot?.get();
-        if (cached) {
-          lists[index] = cached.map((result) => ({ ...result, query }));
-          entry.diagnostic.outcome = "cached";
-          entry.diagnostic.returnedResults = cached.length;
-          entry.diagnostic.promptResults = 0;
-          entry.diagnostic.durationMs = 0;
-          meter.recordRequest(sourceId, "cached");
-          continue;
+        lists[index] = results;
+        slot?.put(results);
+        entry.diagnostic.outcome = "queried";
+        entry.diagnostic.returnedResults = results.length;
+        entry.diagnostic.promptResults = 0;
+        entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+        meter.recordRequest(sourceId, "queried");
+        this.deps.health.reportSuccess(sourceId);
+      } catch (error) {
+        this.deps.health.reportFailure(sourceId, error);
+        if (expired || controller.signal.aborted) {
+          return;
         }
-        const sourceStartedAt = this.deps.now();
-        entry.diagnostic.started = true;
-        try {
-          const results = await entry.source.search(query, {
-            ...options,
-            signal: controller.signal,
-          });
-          if (expired) {
-            return;
-          }
-          lists[index] = results;
-          slot?.put(results);
-          entry.diagnostic.outcome = "queried";
-          entry.diagnostic.returnedResults = results.length;
-          entry.diagnostic.promptResults = 0;
-          entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
-          meter.recordRequest(entry.source.descriptor.id, "queried");
-          this.deps.health.reportSuccess(entry.source.descriptor.id);
-        } catch (error) {
-          this.deps.health.reportFailure(entry.source.descriptor.id, error);
+        entry.diagnostic.outcome = "failed";
+        entry.diagnostic.reason = sourceErrorReason(error);
+        entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+        meter.recordRequest(sourceId, "failed");
+        this.deps.onSourceError?.(sourceId, error);
+      }
+    };
+
+    const worker = async (): Promise<void> => {
+      for (let lane = lanes[next++]; lane; lane = lanes[next++]) {
+        for (const [position, index] of lane.entries()) {
           if (expired || controller.signal.aborted) {
             return;
           }
-          entry.diagnostic.outcome = "failed";
-          entry.diagnostic.reason = sourceErrorReason(error);
-          entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
-          meter.recordRequest(entry.source.descriptor.id, "failed");
-          this.deps.onSourceError?.(entry.source.descriptor.id, error);
+          const { source, diagnostic } = requests[index];
+          const issue = position > 0 ? this.deps.health.getIssue(source.descriptor.id) : undefined;
+          if (issue) {
+            diagnostic.outcome = "health-skipped";
+            diagnostic.reason = issue.reason;
+            continue;
+          }
+          await ask(index);
         }
       }
     };
 
-    const workerCount = Math.max(1, Math.min(maxConcurrent, requests.length));
+    const workerCount = Math.max(1, Math.min(maxConcurrent, lanes.length));
     const workers = Array.from({ length: workerCount }, () => worker());
 
     try {
@@ -290,6 +303,15 @@ export function splitIntoWaves(
   return planWebWaves([...entries.keys()], sizes).map((wave) =>
     wave.map((candidate) => entries.get(candidate)!),
   );
+}
+
+/** Lists the request indexes of each source, in the order the sources first appear. */
+function groupBySource(requests: readonly SourceRequest[]): number[][] {
+  const lanes = new Map<WebSearchSource, number[]>();
+  requests.forEach(({ source }, index) => {
+    lanes.set(source, [...(lanes.get(source) ?? []), index]);
+  });
+  return [...lanes.values()];
 }
 
 function sourceErrorReason(error: unknown): string {

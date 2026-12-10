@@ -43,4 +43,6 @@ export type {
 } from "./WaveRunner";
 export type { CascadeRule } from "./cascadeRule";
 
+export { MAX_UNION_RESULTS } from "./BatchSearch";
+
 export { scopeSearchProvider } from "./scopedSearchProvider";
