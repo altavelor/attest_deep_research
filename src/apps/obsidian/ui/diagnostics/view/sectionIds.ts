@@ -7,6 +7,7 @@ export const SECTION_IDS = {
   subAgents: "dr-sub-agents",
   runTrace: "dr-run-trace",
   deepResearch: "dr-deep-research",
+  mcp: "dr-mcp",
   input: "dr-input",
   internals: "dr-internals",
 } as const;

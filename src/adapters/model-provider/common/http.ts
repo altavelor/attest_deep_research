@@ -1,6 +1,7 @@
 import { AttestError, AttestErrorCode } from "@core/errors";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
 import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
+import { withoutMcpToolPayloads } from "./logBody";
 
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 30_000;
 
@@ -389,7 +390,7 @@ export function headersToRecord(
 
 function summarizeBody(body: BodyInit | null | undefined): unknown {
   if (typeof body === "string") {
-    return tryParseJson(body);
+    return withoutMcpToolPayloads(tryParseJson(body));
   }
 
   return body ? "[non-string body]" : undefined;

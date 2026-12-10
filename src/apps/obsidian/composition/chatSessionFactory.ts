@@ -1,5 +1,5 @@
 import { ChatDocumentSubAgentRepository } from "@adapters/filesystem/sub-agent/ChatDocumentSubAgentRepository";
-import { ChatSessionManager } from "@application/use-cases/chat";
+import { ChatSessionManager, type ChatSessionEnvironment } from "@application/use-cases/chat";
 import type { ChatPageCaches, ChatRepository } from "@application/ports";
 import { createSubAgentSessionManager } from "@application/use-cases/sub-agent";
 import { redactSensitiveText, scheduleTimeout } from "@shared";
@@ -18,6 +18,7 @@ export interface ChatSessionFactoryOptions {
   isDebugCapture: () => boolean;
   logError: (error: unknown) => void;
   createPageCaches?: () => ChatPageCaches;
+  createMcpTurnToolset?: ChatSessionEnvironment["createMcpTurnToolset"];
 }
 
 let runSequence = 0;
@@ -47,6 +48,9 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
       ...(options.createPageCaches ? { createPageCaches: options.createPageCaches } : {}),
       scheduleTimeout,
       createSubAgentSessionManager,
+      ...(options.createMcpTurnToolset
+        ? { createMcpTurnToolset: options.createMcpTurnToolset }
+        : {}),
       subAgentServices: {
         repository: new ChatDocumentSubAgentRepository(options.repository),
         redact: redactSensitiveText,

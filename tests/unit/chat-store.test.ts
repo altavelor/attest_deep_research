@@ -458,7 +458,7 @@ describe("FileChatStore", () => {
       messages: [{ role: "user", content: "Question?", createdAt: "2026-06-10T10:00:00.000Z" }],
       lastAnswer: null,
       attachedContextPaths: [],
-      chatSettings: CHAT_SETTINGS,
+      chatSettings: { ...CHAT_SETTINGS, mcpServerOverrides: { docs: true, tracker: false } },
       unreadCompletion: true,
       lastRun: {
         runId: "run-1",
@@ -477,6 +477,7 @@ describe("FileChatStore", () => {
 
     expect(await store.loadChat("v4")).toMatchObject({
       schemaVersion: 4,
+      chatSettings: { mcpServerOverrides: { docs: true, tracker: false } },
       unreadCompletion: true,
       lastRun: { runId: "run-1", status: "completed" },
       subAgents: { status: "ready", snapshot: subAgentSection(undefined, { chatId: "v4" }) },
@@ -518,7 +519,7 @@ describe("FileChatStore", () => {
     expect((await store.loadChat("v3"))?.lastRun).toBeUndefined();
   });
 
-  it("discards malformed v4 run metadata without dropping the chat", async () => {
+  it("discards malformed v4 run metadata and server overrides without dropping the chat", async () => {
     const store = new FileChatStore({ fileSystem, folder });
     await fileSystem.writeText(
       `${folder}/broken-run.json`,
@@ -531,7 +532,7 @@ describe("FileChatStore", () => {
         messages: [{ role: "user", content: "Kept", createdAt: "2026-06-10T10:00:00.000Z" }],
         lastAnswer: null,
         attachedContextPaths: [],
-        chatSettings: CHAT_SETTINGS,
+        chatSettings: { ...CHAT_SETTINGS, mcpServerOverrides: "broken" },
         sourceRegistry: { sources: [] },
         unreadCompletion: "yes",
         lastRun: { runId: 42, status: "running" },
@@ -544,6 +545,7 @@ describe("FileChatStore", () => {
       unreadCompletion: false,
     });
     expect((await store.loadChat("broken-run"))?.lastRun).toBeUndefined();
+    expect((await store.loadChat("broken-run"))?.chatSettings).toEqual(CHAT_SETTINGS);
   });
 
   it("rewrites completion visibility and run state without touching updatedAt", async () => {

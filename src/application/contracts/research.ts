@@ -1,3 +1,4 @@
+import type { McpTurnToolset } from "@application/ports/mcp";
 import { RetrievalResult } from "./retrieval";
 import { RetrievalOptions, RetrievalQueryVariant } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
@@ -153,6 +154,7 @@ export interface ResearchRequest {
     bind(researchId: string, preset: ResearchPreset): void;
   };
   researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
+  mcp?: McpTurnToolset;
 }
 
 export type ResearchStreamEvent =

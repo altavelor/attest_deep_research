@@ -78,6 +78,8 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     getActiveSubAgentCount: () => 0,
     hasSubAgentRuns: () => false,
     onOpenSubAgents: () => {},
+    getMcpButtonState: () => null,
+    onOpenMcp: () => {},
     ...overrides,
   });
 

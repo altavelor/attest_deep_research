@@ -44,6 +44,9 @@ import {
 } from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
+import { mcpServerProfile } from "../../support/mcpProfiles";
+import { MemoryFileSystem } from "../../support/memoryFileSystem";
+import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 
 const searchWeb: ChainItem = {
   kind: "tool-call",
@@ -140,6 +143,9 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
     getDefaultIndexProfileId: () => "index",
     getDefaultSearchMode: () => "indexOnly",
     getDefaultResearchMode: () => "instant",
+    getMcpServers: () => [],
+    checkMcpServer: async () => {},
+    openMcpSettings: () => {},
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
@@ -883,6 +889,76 @@ describe("saved chats from the chat view", () => {
     });
     expect(view.contentEl.querySelector(".attest-chat__empty-state")).not.toBeNull();
     expect(newChat()).toBeNull();
+    await leaf.detach();
+  });
+});
+
+describe("chat MCP server set", () => {
+  async function openSavedChat(fileSystem: MemoryFileSystem, mcpServers = profiles()) {
+    const repository = new FileChatRepository({ fileSystem, folder: "chats" });
+    const { manager } = createTestSessionManager({ repository });
+    const opened = await openView({
+      sessions: manager,
+      getMcpServers: () => mcpServers,
+      getChatModelProfiles: () => [
+        { id: "model", name: "Model" },
+        { id: "other", name: "Other" },
+      ],
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    opened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() =>
+      expect(opened.view.contentEl.querySelector(".attest-chat__message-text")?.textContent).toBe(
+        "Find sources",
+      ),
+    );
+    const stored = async () => (await repository.loadChat(savedChat.id))?.chatSettings;
+    return { ...opened, stored };
+  }
+
+  function profiles() {
+    return [mcpServerProfile("docs", false), mcpServerProfile("tracker", true)];
+  }
+
+  async function seed(): Promise<MemoryFileSystem> {
+    const fileSystem = new MemoryFileSystem();
+    await new FileChatRepository({ fileSystem, folder: "chats" }).saveChat(savedChat);
+    return fileSystem;
+  }
+
+  it("saves a per-chat override without touching settings and restores it on reopen", async () => {
+    const fileSystem = await seed();
+    const mcpServers = profiles();
+    const first = await openSavedChat(fileSystem, mcpServers);
+
+    await first.view.setMcpServerEnabled("docs", true);
+
+    expect((await first.stored())?.mcpServerOverrides).toEqual({ docs: true });
+    expect(mcpServers).toEqual(profiles());
+    await first.leaf.detach();
+
+    const second = await openSavedChat(fileSystem);
+    await second.view.setMcpServerEnabled("tracker", false);
+    expect((await second.stored())?.mcpServerOverrides).toEqual({ docs: true, tracker: false });
+    await second.leaf.detach();
+  });
+
+  it("keeps the override through a model change and removes the field on reset", async () => {
+    const fileSystem = await seed();
+    const { view, leaf, stored } = await openSavedChat(fileSystem);
+    await view.setMcpServerEnabled("docs", true);
+
+    view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__dropdown--model")?.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".menu-item"))
+      .find((item) => item.textContent === "Other")
+      ?.click();
+    await eventually(async () => expect((await stored())?.chatModelProfileId).toBe("other"));
+    expect((await stored())?.mcpServerOverrides).toEqual({ docs: true });
+
+    await view.resetMcpServers();
+    expect(await fileSystem.readText(`chats/${savedChat.id}.json`)).not.toContain(
+      "mcpServerOverrides",
+    );
     await leaf.detach();
   });
 });

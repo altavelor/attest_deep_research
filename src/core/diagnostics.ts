@@ -1,5 +1,6 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
+import { isMcpToolName, type McpDiagnostics } from "./mcp";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
@@ -178,6 +179,7 @@ export interface ContextDiagnostics {
   deepResearch?: DeepResearchDiagnostics;
   usage?: RunUsageDiagnostics;
   subAgentSessions?: SubAgentSessionTrace[];
+  mcp?: McpDiagnostics;
 }
 
 export type DeepResearchTurnKind = "start" | "decision" | "continue" | "cancel" | "report";
@@ -538,4 +540,16 @@ export interface ToolCallDiagnostic {
   round: number;
   reason?: string;
   metadata?: Record<string, unknown>;
+}
+
+export const MCP_WITHHELD_ARGUMENTS: Readonly<Record<string, unknown>> = { withheld: "mcp" };
+
+/**
+ * Drops the arguments and result preview of an MCP tool call from its diagnostic so neither is
+ * ever held in diagnostics or shared reports; the result size is kept. Other calls are unchanged.
+ */
+export function withheldMcpPayload(diagnostic: ToolCallDiagnostic): ToolCallDiagnostic {
+  if (!isMcpToolName(diagnostic.name)) return diagnostic;
+  const { resultPreview: _preview, ...rest } = diagnostic;
+  return { ...rest, arguments: { ...MCP_WITHHELD_ARGUMENTS } };
 }

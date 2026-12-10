@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS: AttestSettings = {
   includeFolders: [...DEFAULT_INDEX_PROFILE.includeFolders],
   excludeGlobs: [...DEFAULT_INDEX_PROFILE.excludeGlobs],
   webSources: DEFAULT_WEB_SOURCES.map(cloneWebSourceProfile),
+  mcpServers: [],
   newChatDefaults: { ...DEFAULT_NEW_CHAT_DEFAULTS },
   uiLanguage: DEFAULT_UI_LANGUAGE,
   useLinkedNotes: true,

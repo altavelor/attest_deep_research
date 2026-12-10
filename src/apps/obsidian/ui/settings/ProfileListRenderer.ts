@@ -1,13 +1,20 @@
+import { ToggleComponent } from "obsidian";
+
 import type { Translate } from "@adapters/i18n";
 import { createIconButton, ProfileStatus } from "./shared";
 
-export type ProfileListTag = "Agent" | "Tools" | "Instant";
+export type ProfileListTag = "Agent" | "Tools" | "Instant" | "HTTP" | "stdio";
 
 export interface ProfileListItemOptions {
   t: Translate;
   name: string;
   tags?: ProfileListTag[];
   status: ProfileStatus | null;
+  toggle?: {
+    value: boolean;
+    label: string;
+    onChange(value: boolean): void | Promise<void>;
+  };
   canDelete: boolean;
   deleteTooltip: string;
   extraActions?: Array<{
@@ -70,6 +77,13 @@ export function renderProfileListItem(
     });
   }
   const actions = row.createDiv({ cls: "attest-settings-profile-list__actions" });
+  const { toggle } = options;
+  if (toggle) {
+    new ToggleComponent(actions.createSpan({ cls: "attest-settings-profile-list__action-slot" }))
+      .setValue(toggle.value)
+      .setTooltip(toggle.label)
+      .onChange((value) => void toggle.onChange(value));
+  }
   const defaultAction = options.extraActions?.[0];
   const defaultSlot = actions.createSpan({ cls: "attest-settings-profile-list__action-slot" });
   if (defaultAction && !defaultAction.hidden) {
@@ -110,6 +124,10 @@ function profileListTagLabel(t: Translate, tag: ProfileListTag): string {
       return t("settings.profileList.tag.agent");
     case "Tools":
       return t("settings.profileList.tag.tools");
+    case "HTTP":
+      return t("mcp.settings.tag.http");
+    case "stdio":
+      return t("mcp.settings.tag.stdio");
     default:
       return t("settings.profileList.tag.instant");
   }

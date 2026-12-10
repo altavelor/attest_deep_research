@@ -160,6 +160,25 @@ describe("architecture: import boundaries", () => {
     ).toEqual([]);
   });
 
+  it("loads child_process through window.require only inside the guarded desktop launcher", () => {
+    const users = files.filter((file) => readFileSync(file, "utf8").includes("window.require("));
+    expect(users.map(rel)).toEqual(["apps/obsidian/desktopProcess.ts"]);
+    const source = readFileSync(users[0]!, "utf8");
+    const calls = source.split("\n").filter((line) => line.includes("window.require("));
+    expect(calls).toEqual([
+      '    api = window.require("child_process") as NodeChildProcessApi | undefined;',
+    ]);
+    expect(source).toContain("if (!Platform.isDesktopApp ");
+    expect(source).toContain('typeof window.require !== "function"');
+    const otherAccess = files.filter((file) =>
+      /window\[\s*["'`]require["'`]\s*\]|globalThis\.require|activeWindow\.require/.test(
+        readFileSync(file, "utf8"),
+      ),
+    );
+    expect(otherAccess.map(rel)).toEqual([]);
+    expect(source.match(/[\w$\])]+\s*\.\s*require\s*\(/g)).toEqual(["window.require("]);
+  });
+
   it("baseline allowlist entries still exist (remove stale entries as files migrate)", () => {
     const fileSet = new Set(files.map(rel));
     const stale = [...UI_IMPORT_ALLOWLIST].filter((p) => !fileSet.has(p));

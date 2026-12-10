@@ -50,6 +50,7 @@ describe("chat rendering helpers", () => {
       getDefaultIndexProfileId: () => "index",
       getDefaultSearchMode: () => "indexAndWeb",
       getDefaultResearchMode: () => "thinking",
+      getMcpServers: () => [],
     });
 
     expect(settings).toMatchObject({
@@ -69,6 +70,7 @@ describe("chat rendering helpers", () => {
         getDefaultIndexProfileId: () => "",
         getDefaultSearchMode: () => "none",
         getDefaultResearchMode: () => "thinking",
+        getMcpServers: () => [],
       }).researchMode,
     ).toBe("instant");
   });
@@ -81,6 +83,7 @@ describe("chat rendering helpers", () => {
       getDefaultIndexProfileId: () => "index",
       getDefaultSearchMode: () => "indexOnly" as const,
       getDefaultResearchMode: () => "instant" as const,
+      getMcpServers: () => [],
     };
 
     expect(

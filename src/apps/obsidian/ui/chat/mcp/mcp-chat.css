@@ -1,0 +1,312 @@
+.attest-chat__mcp-button.is-active .attest-chat__agents-button-content {
+  color: var(--text-accent);
+}
+
+.attest-chat__mcp-button.has-error .attest-chat__agents-button-content {
+  color: var(--text-error);
+}
+
+.attest-chat__mcp-button.is-warning {
+  border-style: dashed;
+  border-color: var(--text-warning);
+}
+
+.attest-chat__mcp-button-error {
+  font-size: var(--font-ui-small);
+  font-weight: 700;
+}
+
+.attest-chat__mcp-button-error.is-hidden {
+  display: none;
+}
+
+.modal.attest-mcp-modal {
+  width: min(36rem, 92vw);
+  max-width: 92vw;
+  max-height: 88vh;
+}
+
+.attest-mcp-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.attest-mcp-chat__desc {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.attest-mcp-chat__notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+.attest-mcp-chat__notice--warning {
+  border-color: var(--text-warning);
+}
+
+.attest-mcp-chat__list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.attest-mcp-chat__server {
+  padding: 0.625rem 0.75rem;
+  min-width: 0;
+}
+
+.attest-mcp-chat__server + .attest-mcp-chat__server {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.attest-mcp-chat__server-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.attest-mcp-chat__server-info {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.attest-mcp-chat__server-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.attest-mcp-chat__server-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.attest-mcp-chat__tag {
+  padding: 0 0.375rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-mcp-chat__tag--overridden {
+  border-color: var(--text-accent);
+  color: var(--text-accent);
+}
+
+.attest-mcp-chat__status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.attest-mcp-chat__status.is-error {
+  color: var(--text-error);
+}
+
+.attest-mcp-chat__refresh {
+  flex: 0 0 auto;
+}
+
+.attest-mcp-chat__switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.attest-mcp-chat__switch::after {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  inset-inline-start: 0.125rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--background-primary);
+  transition: inset-inline-start 0.15s ease;
+}
+
+.attest-mcp-chat__switch.is-enabled {
+  background: var(--interactive-accent);
+}
+
+.attest-mcp-chat__switch.is-enabled::after {
+  inset-inline-start: 1.125rem;
+}
+
+.attest-mcp-chat__switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.attest-mcp-chat__catalog {
+  margin-top: 0.5rem;
+  font-size: var(--font-ui-small);
+}
+
+.attest-mcp-chat__group {
+  margin-top: 0.5rem;
+}
+
+.attest-mcp-chat__group-title {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.attest-mcp-chat__items {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attest-mcp-chat__item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.attest-mcp-chat__item.is-denied .attest-mcp-chat__item-name {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.attest-mcp-chat__item-name {
+  flex: 0 0 auto;
+  font-family: var(--font-monospace);
+}
+
+.attest-mcp-chat__item-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attest-mcp-chat__item-denied {
+  flex: 0 0 auto;
+  color: var(--text-error);
+}
+
+.attest-mcp-chat__item--more {
+  color: var(--text-muted);
+}
+
+.attest-mcp-chat__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.attest-mcp-chat__reset {
+  flex: 0 0 auto;
+}
+
+.attest-mcp-chat__settings-link {
+  margin-inline-start: auto;
+}
+
+.attest-chat__mcp-approvals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  margin: var(--size-4-2) 0;
+}
+
+.attest-chat__mcp-approvals.is-hidden {
+  display: none;
+}
+
+.attest-mcp-approval {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-width: 0;
+  padding: var(--size-4-3);
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.attest-mcp-approval__head,
+.attest-mcp-approval__target,
+.attest-mcp-approval__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+
+.attest-mcp-approval__title {
+  font-weight: 600;
+}
+
+.attest-mcp-approval__tag {
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.attest-mcp-approval__tag.is-mutating {
+  color: var(--text-warning);
+}
+
+.attest-mcp-approval__tag.is-destructive {
+  color: var(--text-error);
+}
+
+.attest-mcp-approval__server,
+.attest-mcp-approval__sep,
+.attest-mcp-approval__item-title,
+.attest-mcp-approval__note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.attest-mcp-approval__item,
+.attest-mcp-approval__item-title {
+  overflow-wrap: anywhere;
+}
+
+.attest-mcp-approval__args {
+  max-height: 14rem;
+  margin: 0;
+  overflow: auto;
+  padding: var(--size-4-2);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attest-mcp-approval__spacer {
+  flex: 1;
+}
+
+.attest-mcp-approval__button {
+  white-space: normal;
+}

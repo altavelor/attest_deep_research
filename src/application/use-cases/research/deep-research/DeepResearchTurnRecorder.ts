@@ -1,6 +1,7 @@
 import type { ApiFormat, ToolCallingCapabilities } from "@core/agent";
 import type { ResearchAnswer } from "@core/answer";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
+import { isMcpToolName } from "@core/mcp";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type {
@@ -156,7 +157,9 @@ export class DeepResearchTurnRecorder {
       const call = this.tools.get(event.id);
       if (call) {
         call.status = event.ok ? "success" : "failed";
-        if (event.resultSummary) call.resultPreview = boundDiagnosticText(event.resultSummary);
+        if (event.resultSummary && !isMcpToolName(call.name)) {
+          call.resultPreview = boundDiagnosticText(event.resultSummary);
+        }
       }
     }
   }
@@ -187,6 +190,7 @@ export class DeepResearchTurnRecorder {
     if (answer && report) {
       diagnostics.answer = deepResearchAnswerDiagnostics(answer, report.verification !== null);
     }
+    if (this.ctx.request.mcp) diagnostics.mcp = this.ctx.request.mcp.diagnostics();
     return diagnostics;
   }
 }

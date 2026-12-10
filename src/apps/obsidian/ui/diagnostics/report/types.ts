@@ -13,6 +13,7 @@ import {
 } from "@core/diagnostics";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
+import type { McpDiagnostics } from "@core/mcp";
 
 export interface RunFlow {
   question: string;
@@ -25,6 +26,7 @@ export interface RunFlow {
   reasoning: ReasoningSection;
   answer: AnswerSection;
   stats: StatsSection;
+  mcp: McpDiagnostics | null;
   deepResearch: DeepResearchDiagnostics | null;
   usage: RunUsageDiagnostics | null;
   subAgents: SubAgentSessionTrace[];
@@ -40,7 +42,7 @@ export interface Finding {
   code: string;
   title: string;
   detail: string;
-  affectedSection: "model" | "preflight" | "request" | "reasoning" | "answer";
+  affectedSection: "model" | "preflight" | "request" | "reasoning" | "answer" | "mcp";
   evidence: Record<string, unknown>;
 }
 

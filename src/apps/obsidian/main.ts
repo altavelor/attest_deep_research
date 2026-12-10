@@ -16,6 +16,7 @@ import { readSettings } from "@adapters/settings";
 import {
   getActiveIndexProfile,
   resolveChatModelProfile,
+  resolveEffectiveTools,
   resolveEmbeddingModelProfile,
   resolveServerProfile,
 } from "@adapters/settings";
@@ -67,12 +68,19 @@ import type { AppliedOnboarding, OnboardingResult } from "@adapters/settings";
 import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/settings";
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
+import { createMcpRuntime, mcpTurnToolsetFactory } from "./composition/mcpFactory";
+import { chatMcpChecks, checkStoredMcpServer } from "./composition/mcpStoredCheck";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
   readonly defaultSettings = DEFAULT_SETTINGS;
   settings: AttestSettings = DEFAULT_SETTINGS;
   readonly logger = new PluginDebugLogger({ getSettings: () => this.settings });
+  readonly mcp = createMcpRuntime({
+    isMobile: Platform.isMobile,
+    logger: this.logger,
+    app: this.app,
+  });
   private readonly pdfTextCache = new PdfTextCache();
   private readonly pageCacheStore = new InMemoryPageCacheStore(pageCacheLimits(Platform.isMobile));
   private translator: UiTranslator = createTranslator(DEFAULT_LOCALE);
@@ -149,14 +157,23 @@ export default class AttestPlugin extends Plugin {
   private mobileIndexingLifecycle?: MobileIndexingLifecycle;
   private ribbonIcon?: HTMLElement;
   private chatActivation?: Promise<AttestChatView>;
+  private requestedSettingsSection?: "mcp";
 
-  /** Opens the plugin's settings tab; used by in-chat notices that link to it. */
-  openSettingsTab(): void {
+  /** Opens the plugin's settings tab, remembering the section the next display scrolls to. */
+  openSettingsTab(section?: "mcp"): void {
     const setting = (
       this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }
     ).setting;
+    this.requestedSettingsSection = setting ? section : undefined;
     setting?.open();
     setting?.openTabById(this.manifest.id);
+  }
+
+  /** Returns the section the last settings request asked for and forgets it. */
+  takeRequestedSettingsSection(): "mcp" | undefined {
+    const section = this.requestedSettingsSection;
+    this.requestedSettingsSection = undefined;
+    return section;
   }
 
   /** Collaborators the composition factories need from this plugin host. */
@@ -186,6 +203,11 @@ export default class AttestPlugin extends Plugin {
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
       createPageCaches: () => this.pageCacheStore.createChat(),
+      createMcpTurnToolset: mcpTurnToolsetFactory(
+        this.mcp,
+        () => this.settings.mcpServers,
+        !Platform.isMobile,
+      ),
     });
     return this.chatSessionManager;
   }
@@ -237,11 +259,25 @@ export default class AttestPlugin extends Plugin {
               isSuspended: profile.isSuspended === true,
               supportsAgentMode:
                 reasoningVerified(profile.reasoningCapabilities) && toolsVerified(profile),
+              toolsEnabled: resolveEffectiveTools(profile),
             })),
           getDefaultChatModelProfileId: () => this.settings.newChatDefaults.chatModelProfileId,
           getDefaultIndexProfileId: () => this.settings.newChatDefaults.indexProfileId,
           getDefaultSearchMode: () => this.settings.newChatDefaults.searchMode,
           getDefaultResearchMode: () => this.settings.newChatDefaults.researchMode,
+          getMcpServers: () => this.settings.mcpServers,
+          mcpChecks: chatMcpChecks(this.mcp.catalog, this.mcp.changes),
+          mcpApprovals: this.mcp.approvals,
+          checkMcpServer: (serverId) =>
+            checkStoredMcpServer(
+              { getSettings: () => this.settings, saveSettings: () => this.saveSettings() },
+              this.mcp.catalog,
+              this.mcp.changes,
+              serverId,
+              this.mcp.approvals,
+            ),
+          mcpLaunchAllowed: this.mcp.launchAllowed,
+          openMcpSettings: () => this.openSettingsTab("mcp"),
           exportResearchReport: (report, context, folder) =>
             createResearchExportService(this.composition, context).export(report, folder),
           getResearchExportFolder: () => this.settings.researchExportFolder,
@@ -371,6 +407,10 @@ export default class AttestPlugin extends Plugin {
     this.onboardingModal = undefined;
     void this.chatSessionManager?.dispose();
     this.chatSessionManager = undefined;
+    this.mcp.approvals.dispose();
+    this.mcp.catalog.dispose();
+    this.mcp.changes.clear();
+    void this.mcp.client.dispose();
     this.mobileIndexingLifecycle?.dispose();
     this.mobileIndexingLifecycle = undefined;
     this.warmCaches?.dispose();

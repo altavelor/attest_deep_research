@@ -1,4 +1,5 @@
 import { ContextDiagnostics } from "@core/diagnostics";
+import type { McpDiagnostics } from "@core/mcp";
 import { summarizeSubAgentTelemetry } from "@core/research";
 import { Rec, countOf, listOf, recordsOf, textOf } from "./rowReaders";
 import {
@@ -278,4 +279,9 @@ export function buildStatsSection(d: ContextDiagnostics): StatsSection {
     timeline: run.timeline,
     ...(run.omittedTimelineEvents ? { omittedTimelineEvents: run.omittedTimelineEvents } : {}),
   };
+}
+
+/** Returns the turn's MCP servers and calls, or null for a turn that had no MCP tools. */
+export function buildMcpSection(d: ContextDiagnostics): McpDiagnostics | null {
+  return d.mcp ?? null;
 }

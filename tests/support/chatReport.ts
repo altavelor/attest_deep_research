@@ -10,6 +10,7 @@ import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import type { SettingsField } from "@core/diagnosticsSettingsTypes";
 import { buildChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/build";
 import { ChatDiagnosticReport } from "@apps/obsidian/ui/diagnostics/report/chat/types";
+import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
 import { isoAt, minimalDiagnostics } from "./diagnosticReport";
 
 /** Builds the saved diagnostics of a finished instant run, free of problems unless the given run and diagnostics fields add some. */
@@ -101,4 +102,11 @@ export function sectionedPrompt(
     history: null,
     input: [],
   };
+}
+
+/** Renders the exported HTML document of a chat holding one question and its answer with the given diagnostics. */
+export function diagnosticsHtml(diagnostics: ContextDiagnostics): string {
+  return renderChatHtmlDocument(
+    chatReportOf([askedAt(0, diagnostics.question), answeredAt(1, diagnostics)]),
+  );
 }

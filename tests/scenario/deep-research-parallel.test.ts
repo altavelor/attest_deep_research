@@ -22,6 +22,7 @@ import {
   validateResearchSection,
   type ResearchState,
 } from "@core/research/deepResearch";
+import { harness as mcpHarness } from "../support/mcpThinkingHarness";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -185,6 +186,28 @@ describe("deep research branches as child sessions", () => {
     ]);
     expect(final.report!.markdown).toContain(`Fact [${upstream}].`);
     expect(final.report!.stats!.removedCitations).toBe(0);
+  });
+
+  it("keeps the chat's MCP tools away from branches routed to child sessions", async () => {
+    const tracker = mcpHarness();
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    const offered: string[] = [];
+    const runRound = rounds.runRound.bind(rounds);
+    rounds.runRound = (round) => {
+      offered.push(...(round.tools ?? []).map((tool) => tool.function.name));
+      return runRound(round);
+    };
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds);
+    await run.events;
+    const final = run.port.commits.at(-1)!;
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect(offered).toContain("search_index");
+    expect(offered.filter((name) => name.startsWith("mcp_"))).toEqual([]);
+    expect(tracker.server.requests).toEqual([]);
   });
 
   it("sends the follow-up of a continued research to the branch session of the earlier turn", async () => {
