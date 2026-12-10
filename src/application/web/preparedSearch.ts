@@ -3,6 +3,7 @@ import {
   detectQueryLanguage,
   inferQueryRecency,
   type WebQueryIntent,
+  type WebPressure,
   type WebQueryLanguage,
   type WebSearchStage,
   type WebSelectionMode,
@@ -20,6 +21,7 @@ export interface ResolvedIntent {
 export interface PreparedSearch {
   mode: WebSelectionMode;
   stage: WebSearchStage | undefined;
+  pressure: WebPressure;
   language: WebQueryLanguage;
   intent: ResolvedIntent;
   planned: PlannedSource[];

@@ -43,6 +43,11 @@ describe("web search cascade", () => {
       ["d", "e"],
     ]);
     expect(ids(ranked.slice(0, 2), 4)).toEqual([["a", "b"]]);
+    expect(
+      planWebWaves([always, ...ranked], { first: 1, next: 2, cap: 1 }).map((wave) =>
+        wave.map(({ descriptor }) => descriptor.id),
+      ),
+    ).toEqual([["g"], ["a"], ["b", "c"], ["d", "e"]]);
     expect(ids([], 2)).toEqual([]);
   });
 });
