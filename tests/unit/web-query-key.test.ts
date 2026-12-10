@@ -36,5 +36,21 @@ describe("web query keys", () => {
     ];
     const keys = variants.map((variant) => webSearchCacheKey({ ...base, ...variant }));
     expect(new Set([key, ...keys]).size).toBe(variants.length + 1);
+
+    const empty = { all: [], any: [], phrases: [], not: [], domains: [] };
+    const structured = { ...empty, any: ["B", "a"], not: ["x", "y"], domains: ["imf.org"] };
+    const withStructured = webSearchCacheKey({ ...base, structured });
+    expect(withStructured).toBe(
+      webSearchCacheKey({
+        ...base,
+        structured: { ...structured, any: ["a", "b", "A"], not: ["Y", "x"] },
+      }),
+    );
+    const differing = [
+      { ...structured, not: ["x"] },
+      { ...structured, any: [], all: ["a", "b"] },
+      { ...structured, domains: [] },
+    ].map((variant) => webSearchCacheKey({ ...base, structured: variant }));
+    expect(new Set([key, withStructured, ...differing]).size).toBe(differing.length + 2);
   });
 });

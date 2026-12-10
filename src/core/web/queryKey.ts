@@ -1,3 +1,5 @@
+import type { WebQuery } from "./webQuery";
+
 const EDGE_PUNCTUATION = /^[\s.,;:!?]+|[\s.,;:!?]+$/g;
 const QUERY_TOKEN = /[\p{L}\p{N}]+|[+#&@]/gu;
 
@@ -26,11 +28,13 @@ export interface WebSearchCacheKeyInput {
   recency?: string;
   language?: string;
   fingerprint?: string;
+  structured?: WebQuery;
 }
 
 /**
  * Builds the cache key of one source request from everything that changes what the source
- * returns. The intent is left out because a source's request does not depend on it.
+ * returns. The intent is left out because a source's request does not depend on it; a structured
+ * query adds its five lists, each normalised, repeat-free and sorted, so list order does not matter.
  */
 export function webSearchCacheKey(input: WebSearchCacheKeyInput): string {
   return JSON.stringify([
@@ -40,5 +44,12 @@ export function webSearchCacheKey(input: WebSearchCacheKeyInput): string {
     input.recency ?? "",
     input.language ?? "",
     input.fingerprint ?? "",
+    ...(input.structured ? [canonicalWebQuery(input.structured)] : []),
   ]);
+}
+
+function canonicalWebQuery(query: WebQuery): string[][] {
+  return [query.all, query.any, query.phrases, query.not, query.domains].map((list) =>
+    [...new Set(list.map(normalizeWebQuery))].sort(),
+  );
 }
