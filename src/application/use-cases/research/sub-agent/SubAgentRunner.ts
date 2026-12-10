@@ -1,6 +1,7 @@
 import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
+import { hostAllowed } from "@core/web";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
 import {
   expandShortWebCitations,
@@ -330,16 +331,6 @@ function domainResources(resources: readonly string[] | undefined): string[] {
     .filter((entry) => DOMAIN_RESOURCE.test(entry));
 }
 
-function hostAllowed(url: string, allowedHosts: readonly string[]): boolean {
-  if (allowedHosts.length === 0) return true;
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
-  } catch {
-    return false;
-  }
-}
-
 function restrictSearchProvider(
   provider: SearchProvider,
   allowedHosts: readonly string[],
@@ -347,7 +338,7 @@ function restrictSearchProvider(
   if (allowedHosts.length === 0) return provider;
   return {
     search: async (query, options) =>
-      (await provider.search(query, options)).filter((result) =>
+      (await provider.search(query, { ...options, allowedHosts })).filter((result) =>
         hostAllowed(result.source.url, allowedHosts),
       ),
     ...(provider.scoped

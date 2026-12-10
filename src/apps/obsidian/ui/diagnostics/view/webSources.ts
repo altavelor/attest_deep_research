@@ -19,6 +19,7 @@ const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
   cancelled: "neutral",
   cached: "neutral",
   failed: "danger",
+  "not-needed": "neutral",
 };
 
 function optional(value: string | number | undefined): string | number {
@@ -28,6 +29,7 @@ function optional(value: string | number | undefined): string | number {
 function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
   return [
     optional(source.queryOrder),
+    optional(countOf(source.wave)),
     source.label,
     mono(source.sourceId),
     badge(source.activation, "neutral"),
@@ -37,6 +39,17 @@ function sourceRow(source: WebSourceDiagnostic): ReportChild[] {
     source.durationMs === undefined ? "—" : formatDuration(source.durationMs),
     source.reason ?? "—",
   ];
+}
+
+/** Lists the cascade stage and the number of waves run, skipping values a saved report does not hold. */
+function stageRows(selection: WebSourceSelectionDiagnostics): Array<[string, ReportNode | string]> {
+  const rows: Array<[string, ReportNode | string]> = [];
+  if (selection.stage === "direct" || selection.stage === "refine") {
+    rows.push(["Stage", badge(selection.stage, "neutral")]);
+  }
+  const waves = countOf(selection.waves);
+  if (waves !== undefined) rows.push(["Waves run", String(waves)]);
+  return rows;
 }
 
 /**
@@ -59,6 +72,7 @@ export function webSourceSelectionNode(
   );
   const rows: Array<[string, ReportNode | string]> = [
     ["Mode", badge(selection.mode, "accent")],
+    ...stageRows(selection),
     [
       "Deadline",
       el(
@@ -102,6 +116,7 @@ export function webSourceSelectionNode(
         dataTable(
           [
             "#",
+            "Wave",
             "Source",
             "ID",
             "Activation",

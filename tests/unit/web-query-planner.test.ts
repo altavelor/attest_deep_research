@@ -16,6 +16,7 @@ import {
   WEB_CACHE_FRESH_TTL_MS,
   WEB_CACHE_TTL_MS,
   WebQueryPlanner,
+  WebRequestLedger,
   WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
@@ -349,6 +350,7 @@ describe("WebQueryPlanner", () => {
 
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [brave, arxiv, scholar] },
+      cascade: false,
     });
     const results = await planner.search("arxiv paper on RAG", { intent: "academic" });
 
@@ -628,12 +630,19 @@ describe("WebQueryPlanner", () => {
         return [result(`https://${id}.dev/`, 1)];
       },
     });
-    const planner = new WebQueryPlanner({
-      registry: { enabledSources: () => ["a", "b", "c", "d", "e", "f"].map(make) },
-    });
+    const registry = { enabledSources: () => ["a", "b", "c", "d", "e", "f"].map(make) };
 
-    await planner.search("query", { maxConcurrentSources: 2, deadlineMs: 5_000 });
+    await new WebQueryPlanner({ registry, cascade: false }).search("query", {
+      maxConcurrentSources: 2,
+      deadlineMs: 5_000,
+    });
     expect(peak).toBeLessThanOrEqual(2);
+    peak = 0;
+    await new WebQueryPlanner({ registry }).search("query", {
+      maxConcurrentSources: 1,
+      deadlineMs: 5_000,
+    });
+    expect(peak).toBe(1);
   });
 
   it("reports the fate of every source in the selection trace", async () => {
@@ -645,7 +654,10 @@ describe("WebQueryPlanner", () => {
     const brave = fakeSource("brave", unauthorized);
     const ddg = fakeSource("duckduckgo", [result("https://ok.dev/", 1)]);
     const off = fakeSource("serper", [result("https://off.dev/", 1)], "off");
-    const planner = new WebQueryPlanner({ registry: { enabledSources: () => [brave, ddg, off] } });
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [brave, ddg, off] },
+      cascade: false,
+    });
 
     await planner.search("first");
     const traces: WebSourceSelectionDiagnostics[] = [];
@@ -777,6 +789,7 @@ describe("WebQueryPlanner", () => {
         ],
       },
       onSourceError: (sourceId) => failures.push(sourceId),
+      cascade: false,
     });
 
     const results = await planner.search("anything at all");
@@ -1122,6 +1135,227 @@ describe("WebQueryPlanner", () => {
       ok: false,
       error: { code: "web-fetch-unavailable" },
     });
+  });
+});
+
+describe("WebQueryPlanner cascade", () => {
+  const CATEGORIES = {
+    a: "serp",
+    b: "serp",
+    c: "neural",
+    d: "neural",
+    e: "encyclopedia",
+  } as const;
+  type Id = keyof typeof CATEGORIES;
+
+  function urls(prefix: string, count: number): string[] {
+    return Array.from({ length: count }, (_, index) => `https://${prefix}.dev/${index}`);
+  }
+
+  function cascadeFixture(answers: Partial<Record<Id, string[]>> = {}) {
+    const asked: string[] = [];
+    const traces: WebSourceSelectionDiagnostics[] = [];
+    const sources = (Object.keys(CATEGORIES) as Id[]).map((id): WebSearchSource => ({
+      descriptor: {
+        ...DUCKDUCKGO_DESCRIPTOR,
+        id,
+        category: CATEGORIES[id],
+        strengths: ["general"],
+      },
+      activation: "auto",
+      search: async () => {
+        asked.push(id);
+        return (answers[id] ?? []).map((url, index) => result(url, index + 1));
+      },
+    }));
+    const search = (planner: WebQueryPlanner, options: Parameters<WebQueryPlanner["search"]>[1]) =>
+      planner.search("query", {
+        intent: "general",
+        onSourceSelection: (trace) => traces.push(trace),
+        ...options,
+      });
+    const fates = (trace: WebSourceSelectionDiagnostics) =>
+      trace.sources.map((entry) => [entry.sourceId, entry.wave, entry.outcome, entry.started]);
+    return { asked, traces, sources, search, fates };
+  }
+
+  it("stops after the first wave of its stage once that wave, or its cache, yields the limit", async () => {
+    const { asked, traces, sources, search, fates } = cascadeFixture({
+      a: urls("a", 2),
+      c: urls("c", 2),
+    });
+    const health = new WebSourceHealthTracker();
+    health.reportFailure(
+      "x",
+      new AttestError({
+        code: "WEB_SEARCH_FAILED",
+        message: "X rejected the credentials.",
+        details: { sourceId: "x", reason: "unauthorized" },
+      }),
+    );
+    const suspended = { ...sources[0], descriptor: { ...sources[0].descriptor, id: "x" } };
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [suspended, ...sources] },
+      cache: new WebSearchCache(),
+      health,
+    });
+
+    await search(planner, { limit: 4, perSourceLimit: 6 });
+    await search(planner, { limit: 4, perSourceLimit: 6 });
+
+    expect(asked).toEqual(["a", "c"]);
+    expect(traces[0]).toMatchObject({ stage: "direct", waves: 1, requests: 2 });
+    expect(fates(traces[0])).toEqual([
+      ["x", undefined, "health-skipped", undefined],
+      ["a", 1, "queried", true],
+      ["b", 2, "not-needed", false],
+      ["c", 1, "queried", true],
+      ["d", 2, "not-needed", false],
+      ["e", 3, "not-needed", false],
+    ]);
+    expect(traces[0].sources[2].reason).toBe("enough results from earlier sources");
+    expect(traces[1]).toMatchObject({ waves: 1, requests: 0, cached: 2 });
+    expect(planner.requestTotals()).toMatchObject({ requests: 2, cached: 2 });
+
+    const seen = new WebRequestLedger();
+    seen.noteUrls(urls("seen", 8));
+    asked.length = 0;
+    await search(planner, { limit: 2, meter: seen });
+    expect(asked).toEqual(["a"]);
+    expect(traces[2]).toMatchObject({ stage: "refine", waves: 1 });
+    await search(planner, { limit: 3, meter: seen, stage: "direct" });
+    expect(asked).toEqual(["a", "a", "c"]);
+    expect(traces[3].stage).toBe("direct");
+  });
+
+  it("asks the next waves while the distinct results stay below the limit", async () => {
+    const { asked, traces, sources, search } = cascadeFixture({
+      a: ["https://one.dev/", "https://two.dev/"],
+      b: ["https://four.dev/"],
+      c: ["https://two.dev/", "https://three.dev/"],
+      e: ["https://five.dev/"],
+    });
+    const registry = { enabledSources: () => sources };
+
+    const waved = await search(new WebQueryPlanner({ registry }), { limit: 5 });
+
+    expect(asked).toEqual(["a", "c", "b", "d", "e"]);
+    expect(traces[0]).toMatchObject({ waves: 3, requests: 5 });
+    expect(waved).toEqual(
+      await search(new WebQueryPlanner({ registry, cascade: false }), { limit: 5 }),
+    );
+    asked.length = 0;
+    await search(new WebQueryPlanner({ registry }), { perSourceLimit: 3 });
+    expect(asked).toEqual(["a", "c"]);
+
+    const later = cascadeFixture({ b: ["https://b.dev/"], c: ["https://c.dev/"] });
+    const ordered = await later.search(
+      new WebQueryPlanner({ registry: { enabledSources: () => later.sources } }),
+      { limit: 5 },
+    );
+    expect(ordered.map((item) => item.source.url)).toEqual(["https://b.dev/", "https://c.dev/"]);
+  });
+
+  it("halves the time left for every wave but the last and skips a wave when none is left", async () => {
+    const shared = cascadeFixture({ b: ["https://b.dev/"] });
+    const hang = (): Promise<SearchProviderResult[]> => new Promise(() => {});
+    let answerLate: (results: SearchProviderResult[]) => void = () => {};
+    const answerB = shared.sources[1].search;
+    shared.sources[0].search = () => new Promise((resolve) => (answerLate = resolve));
+    shared.sources[1].search = async (query, options) => {
+      answerLate([result("https://late.dev/", 1)]);
+      await Promise.resolve();
+      return answerB(query, options);
+    };
+    shared.sources[3].search = shared.sources[4].search = hang;
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => shared.sources } });
+
+    const found = await runPastDeadline(100, () => shared.search(planner, { deadlineMs: 100 }));
+
+    expect(found.map((item) => item.source.url)).toEqual(["https://b.dev/"]);
+    expect(shared.traces[0]).toMatchObject({ waves: 3, deadlineExceeded: true });
+    expect(shared.fates(shared.traces[0])).toEqual([
+      ["a", 1, "deadline-exceeded", true],
+      ["b", 2, "queried", true],
+      ["c", 1, "queried", true],
+      ["d", 2, "deadline-exceeded", true],
+      ["e", 3, "deadline-exceeded", true],
+    ]);
+    expect(shared.traces[0].sources.map((entry) => entry.durationMs)).toEqual([50, 0, 0, 25, 25]);
+    expect(shared.traces[0].sources[0].returnedResults).toBeUndefined();
+    expect(planner.requestTotals()).toMatchObject({ requests: 5, failed: 3, uniqueUrls: 1 });
+
+    await runPastDeadline(75, () => shared.search(planner, { deadlineMs: 100, limit: 1 }));
+    expect(shared.traces[1]).toMatchObject({ waves: 2, deadlineExceeded: false });
+
+    const spent = cascadeFixture();
+    let clock = 0;
+    spent.sources[0].search = async () => {
+      clock = 25;
+      return [];
+    };
+    const timed = new WebQueryPlanner({
+      registry: { enabledSources: () => spent.sources },
+      now: () => clock,
+    });
+    await spent.search(timed, { deadlineMs: 25 });
+    expect(spent.asked).toEqual(["c"]);
+    expect(spent.traces[0]).toMatchObject({ waves: 1, deadlineExceeded: true, cancelled: false });
+    expect(spent.fates(spent.traces[0])[1]).toEqual(["b", 2, "deadline-exceeded", false]);
+
+    const stopped = cascadeFixture();
+    const caller = new AbortController();
+    stopped.sources[0].search = async () => {
+      caller.abort();
+      return [];
+    };
+    await stopped.search(
+      new WebQueryPlanner({ registry: { enabledSources: () => stopped.sources } }),
+      { signal: caller.signal },
+    );
+    expect(stopped.traces[0]).toMatchObject({ cancelled: true, deadlineExceeded: false });
+    expect(stopped.fates(stopped.traces[0])[1]).toEqual(["b", 2, "cancelled", false]);
+  });
+
+  it("asks every source in one wave in Instant mode and with the cascade switched off", async () => {
+    const { asked, traces, sources, search } = cascadeFixture({ a: urls("a", 2) });
+    const registry = { enabledSources: () => sources };
+
+    await search(new WebQueryPlanner({ registry, cascade: false }), { limit: 2 });
+    expect(asked).toEqual(["a", "b", "c", "d", "e"]);
+    asked.length = 0;
+    await search(new WebQueryPlanner({ registry }), { limit: 2, mode: "instant" });
+    expect(asked).toEqual(["a", "b", "c", "d"]);
+    expect(traces.map((trace) => [trace.stage, trace.waves])).toEqual([
+      [undefined, 1],
+      [undefined, 1],
+    ]);
+  });
+
+  it("neither counts nor returns results that the host allow-list or a not term drops", async () => {
+    const { asked, sources, search } = cascadeFixture({
+      a: ["https://other.org/wiki", "https://other.org/tariffs"],
+      b: ["https://example.com/one", "https://docs.example.com/two"],
+    });
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => sources } });
+
+    const restricted = await search(planner, { limit: 2, allowedHosts: ["example.com"] });
+    expect(asked).toEqual(["a", "c", "b", "d"]);
+    expect(restricted.map((item) => [item.source.url, item.rank])).toEqual([
+      ["https://example.com/one", 1],
+      ["https://docs.example.com/two", 2],
+    ]);
+    expect(planner.requestTotals().uniqueUrls).toBe(4);
+    asked.length = 0;
+    const negated = await search(planner, {
+      limit: 2,
+      structured: { all: ["trade"], any: [], phrases: [], not: ["wiki"], domains: [] },
+    });
+    expect(asked).toEqual(["a", "c", "b", "d"]);
+    expect(negated.map((item) => item.source.url)).toEqual([
+      "https://example.com/one",
+      "https://other.org/tariffs",
+    ]);
   });
 });
 

@@ -1,6 +1,8 @@
 export const MAX_TRACED_WEB_SEARCHES = 20;
 export const MAX_TRACED_WEB_SOURCES = 40;
 
+export type WebSearchStage = "direct" | "refine";
+
 export type WebSourceOutcome =
   | "queried"
   | "excluded"
@@ -9,7 +11,8 @@ export type WebSourceOutcome =
   | "deadline-exceeded"
   | "cancelled"
   | "cached"
-  | "failed";
+  | "failed"
+  | "not-needed";
 
 export interface WebSourceDiagnostic {
   sourceId: string;
@@ -20,6 +23,8 @@ export interface WebSourceDiagnostic {
   started?: boolean;
 
   queryOrder?: number;
+
+  wave?: number;
 
   returnedResults?: number;
 
@@ -42,6 +47,10 @@ export interface WebSourceSelectionDiagnostics {
   deadlineExceeded: boolean;
 
   cancelled: boolean;
+
+  stage?: WebSearchStage;
+
+  waves?: number;
 
   query?: string;
 
