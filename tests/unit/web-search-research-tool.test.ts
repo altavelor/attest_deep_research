@@ -241,6 +241,36 @@ describe("WebSearchResearchTool source-selection tracing", () => {
     });
   });
 
+  it("reads the stage once before a call's first query and gives it to every query", async () => {
+    let uniqueUrls = 7;
+    const stages: Array<WebSearchOptions["stage"]> = [];
+    const provider: SearchProvider = {
+      requestTotals: () => ({
+        searches: 0,
+        requests: 0,
+        failed: 0,
+        cached: 0,
+        uniqueUrls,
+        bySource: {},
+      }),
+      search: async (_query, options) => {
+        stages.push(options?.stage);
+        uniqueUrls += 5;
+        return [];
+      },
+    };
+    const tool = new WebSearchResearchTool({ provider, evidence: new ResearchEvidenceRegistry() });
+
+    await executeTool(tool, {
+      id: "call-facets",
+      name: "search_web",
+      arguments: { queries: ["one", "two", "three", "four"] },
+    });
+    await executeTool(tool, { id: "call-next", name: "search_web", arguments: { query: "next" } });
+
+    expect(stages).toEqual(["direct", "direct", "direct", "direct", "refine"]);
+  });
+
   it("reports each search's source selection tagged with its query", async () => {
     const seen: WebSourceSelectionDiagnostics[] = [];
     const tool = new WebSearchResearchTool({

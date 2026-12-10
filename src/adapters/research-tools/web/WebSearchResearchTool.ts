@@ -14,6 +14,7 @@ import {
   WEB_QUERY_INTENTS,
   WEB_QUERY_RECENCIES,
   excludeNegatedResults,
+  webSearchStage,
 } from "@core/web";
 import {
   EMPTY_RESULTS_CHARS,
@@ -106,6 +107,8 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
       let failedQueryCount = 0;
       let snippetsTruncated = 0;
       let invalidResponse = false;
+      const totals = deps.provider.requestTotals?.();
+      const stage = totals ? webSearchStage(totals) : undefined;
 
       for (const [queryIndex, query] of input.queries.entries()) {
         if (context.signal?.aborted) break;
@@ -131,6 +134,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
                 }
               : {}),
             ...(structured ? { structured } : {}),
+            ...(stage ? { stage } : {}),
             ...(input.category ? { intent: input.category } : {}),
             ...(input.recency ? { recency: input.recency } : {}),
           });

@@ -338,7 +338,7 @@ function restrictSearchProvider(
   if (allowedHosts.length === 0) return provider;
   return {
     search: async (query, options) =>
-      (await provider.search(query, options)).filter((result) =>
+      (await provider.search(query, { ...options, allowedHosts })).filter((result) =>
         hostAllowed(result.source.url, allowedHosts),
       ),
     ...(provider.scoped

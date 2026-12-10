@@ -356,8 +356,10 @@ describe("SubAgentRunner", () => {
 
   it("meters a child run in its own scope under the parent, also behind the host restriction", async () => {
     const root = new WebRequestLedger();
+    const restrictions: Array<readonly string[] | undefined> = [];
     const base: SearchProvider = {
       search: async (_query, options) => {
+        restrictions.push(options?.allowedHosts);
         options?.meter?.recordRequest("brave", "queried");
         return [];
       },
@@ -383,6 +385,7 @@ describe("SubAgentRunner", () => {
     await childProvider?.search("q");
     await childProvider?.scoped?.().search("q");
 
+    expect(restrictions).toEqual([undefined, ["example.com"], ["example.com"]]);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(childProvider?.requestTotals?.().requests).toBe(2);
     expect(answerScope.requestTotals?.().requests).toBe(3);
