@@ -341,6 +341,45 @@ describe("WebFetchResearchTool", () => {
     });
   });
 
+  it("returns the direct fetch failure for a hit whose provider text was evicted", async () => {
+    const failure = {
+      ok: false as const,
+      error: { code: "web-fetch-http", message: "HTTP 403.", retryable: false },
+    };
+    const fetchPage = vi.fn().mockResolvedValue(failure);
+    const evidence = new ResearchEvidenceRegistry();
+    const hits = Array.from({ length: 51 }, (_, index) =>
+      evidence.registerWebResult(
+        {
+          url: `https://example.com/${index}`,
+          title: "Page",
+          snippet: "s",
+          rank: 1,
+          providerText: "a".repeat(12_000),
+        },
+        { callId: "search", query: "q" },
+      ),
+    );
+    const tool = new WebFetchResearchTool({ provider: { search: vi.fn(), fetchPage }, evidence });
+
+    const execution = await executeTool(tool, {
+      id: "fetch",
+      name: "fetch_web_page",
+      arguments: { resultIds: [hits[0]!.resultId, hits[1]!.resultId] },
+    });
+
+    expect(evidence.resolveWebResult(hits[0]!.resultId)).not.toHaveProperty("providerText");
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        pages: [
+          { ...failure, resultId: hits[0]!.resultId },
+          { ok: true, resultId: hits[1]!.resultId, origin: "search-provider" },
+        ],
+      },
+    });
+  });
+
   it("retains provider policy and cancellation failures even when search supplied page text", async () => {
     const policyFailures = [
       {

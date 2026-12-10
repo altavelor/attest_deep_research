@@ -19,6 +19,7 @@ import {
   MIN_READ_RANGE_CHARS,
   trimToBoundary,
 } from "@core/web";
+import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
 
 interface MutableEvidenceEntry {
@@ -59,6 +60,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly createHandle: () => string;
   private readonly now: () => Date;
   private readonly pageSlots: WebPageSlots;
+  private readonly providerTexts = new ProviderTextStore();
   private readonly entries = new Map<string, MutableEvidenceEntry>();
   private readonly handles = new Map<string, WebHandleEntry>();
   private readonly handlesByUrl = new Map<string, WebHandleEntry>();
@@ -135,7 +137,9 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     };
 
     if (existingHandle) {
-      if (providerText && !existingHandle.providerText) existingHandle.providerText = providerText;
+      if (providerText && this.providerTexts.get(existingHandle.resultId) === undefined) {
+        this.providerTexts.put(existingHandle.resultId, providerText);
+      }
       const entry = this.entries.get(existingHandle.evidenceId);
       if (entry) {
         appendCall(entry.calls, call);
@@ -168,10 +172,10 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       evidenceId,
       canonicalUrl,
       source,
-      ...(providerText ? { providerText } : {}),
     };
 
     if (provenance.fetch === true) this.pageSlots.commit(resultId);
+    if (providerText) this.providerTexts.put(resultId, providerText);
     this.entries.set(evidenceId, {
       chunk,
       citation: { ...formatCitation(source), id: evidenceId },
@@ -184,7 +188,9 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined {
     const entry = this.handles.get(resultId);
-    return entry ? deepFreeze(cloneValue(entry)) : undefined;
+    if (!entry) return undefined;
+    const providerText = this.providerTexts.get(resultId);
+    return deepFreeze({ ...cloneValue(entry), ...(providerText ? { providerText } : {}) });
   }
 
   canReadCachedPage(page: Parameters<EvidenceRegistry["canReadCachedPage"]>[0]): boolean {
