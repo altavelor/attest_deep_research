@@ -6,6 +6,9 @@ import type {
   WebSearchOptions,
   WebSearchSource,
 } from "@application/ports";
+import { webSearchCacheKey } from "@core/web";
+import type { WebSearchCache } from "./WebSearchCache";
+import { WEB_CACHE_FRESH_TTL_MS, WEB_CACHE_TTL_MS } from "./WebSearchCache";
 import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 
 export interface PlannedSource {
@@ -15,6 +18,7 @@ export interface PlannedSource {
 
 export interface WaveRunnerDeps {
   health: WebSourceHealthTracker;
+  cache?: WebSearchCache;
   now(): number;
   onSourceError?(sourceId: string, error: unknown): void;
 }
@@ -70,6 +74,7 @@ export class WaveRunner {
       Math.max(0, deadlineMs),
     );
 
+    const cache = searchOptions.mode === "instant" ? undefined : this.deps.cache;
     let next = 0;
     const startedAt = this.deps.now();
 
@@ -80,6 +85,28 @@ export class WaveRunner {
           return;
         }
         const entry = planned[index];
+        const sourceId = entry.source.descriptor.id;
+        const slot = cache && {
+          cache,
+          key: webSearchCacheKey({
+            sourceId,
+            query,
+            limit: searchOptions.limit ?? 0,
+            recency: searchOptions.recency,
+            language: searchOptions.language,
+            fingerprint: entry.source.cacheFingerprint?.(),
+          }),
+        };
+        const cached = slot?.cache.get(slot.key);
+        if (cached) {
+          lists[index] = cached.map((result) => ({ ...result, query }));
+          entry.diagnostic.outcome = "cached";
+          entry.diagnostic.returnedResults = cached.length;
+          entry.diagnostic.promptResults = 0;
+          entry.diagnostic.durationMs = 0;
+          meter.recordRequest(sourceId, "cached");
+          continue;
+        }
         const sourceStartedAt = this.deps.now();
         entry.diagnostic.started = true;
         try {
@@ -91,6 +118,13 @@ export class WaveRunner {
             return;
           }
           lists[index] = results;
+          if (slot && results.length > 0) {
+            slot.cache.put(
+              slot.key,
+              results,
+              searchOptions.recency ? WEB_CACHE_FRESH_TTL_MS : WEB_CACHE_TTL_MS,
+            );
+          }
           entry.diagnostic.outcome = "queried";
           entry.diagnostic.returnedResults = results.length;
           entry.diagnostic.promptResults = 0;

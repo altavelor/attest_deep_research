@@ -30,6 +30,7 @@ import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntent
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 import { PlannedSource, WaveRunner } from "./WaveRunner";
 import { WebRequestLedger } from "./WebRequestLedger";
+import type { WebSearchCache } from "./WebSearchCache";
 import { scopeSearchProvider } from "./scopedSearchProvider";
 import { validatePublicWebUrl } from "@application/sources";
 
@@ -43,6 +44,8 @@ export interface WebQueryPlannerOptions {
   onSourceError?(sourceId: string, error: unknown): void;
 
   health?: WebSourceHealthTracker;
+
+  cache?: WebSearchCache;
 
   rateLimitCooldownMs?: number;
   now?: () => number;
@@ -72,6 +75,7 @@ export class WebQueryPlanner implements SearchProvider {
       });
     this.waves = new WaveRunner({
       health: this.health,
+      cache: options.cache,
       now: () => this.nowMs(),
       onSourceError: (sourceId, error) => options.onSourceError?.(sourceId, error),
     });
@@ -364,7 +368,7 @@ function countPromptResults(
 ): void {
   const keptUrls = new Set(kept.map((result) => result.source.url));
   planned.forEach((entry, index) => {
-    if (entry.diagnostic.outcome !== "queried") {
+    if (entry.diagnostic.outcome !== "queried" && entry.diagnostic.outcome !== "cached") {
       return;
     }
     entry.diagnostic.promptResults = lists[index].filter((result) =>

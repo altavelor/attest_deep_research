@@ -135,6 +135,8 @@ export interface WebSearchSource extends SearchProvider {
   descriptor: WebSourceDescriptor;
 
   activation: WebSourceActivation;
+
+  cacheFingerprint?(): string;
 }
 
 export interface WebSourceRegistry {
