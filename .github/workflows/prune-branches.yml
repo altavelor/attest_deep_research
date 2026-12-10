@@ -1,0 +1,52 @@
+name: Prune branches without open pull requests
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the branches that would be deleted"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+    steps:
+      - name: Delete stale branches
+        run: |
+          set -euo pipefail
+          keep=$(
+            {
+              gh pr list --state open --limit 1000 --json headRefName --jq '.[].headRefName'
+              gh pr list --state open --limit 1000 --json baseRefName --jq '.[].baseRefName'
+              echo main
+            } | sort -u
+          )
+          now=$(date +%s)
+          gh api --paginate "repos/$REPO/branches" --jq '.[].name' | while read -r branch; do
+            if grep -qxF "$branch" <<<"$keep"; then
+              continue
+            fi
+            committed=$(gh api "repos/$REPO/commits/$branch" --jq '.commit.committer.date')
+            age=$(( now - $(date -d "$committed" +%s) ))
+            if [ "$age" -lt 86400 ]; then
+              echo "skip (younger than 24h): $branch"
+              continue
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "would delete: $branch"
+            else
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$branch"
+              echo "deleted: $branch"
+            fi
+          done
