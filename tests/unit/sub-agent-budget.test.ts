@@ -136,6 +136,8 @@ describe("buildSubAgentFraming", () => {
     expect(framing).not.toContain("Further search calls");
     expect(framing).toContain('["wikipedia.org","sec.gov"]');
     expect(framing).toMatch(/single search_web call via its `queries` array/);
+    expect(framing).toContain("then refine with one narrow query per missing point");
+    expect(framing).not.toContain("raise `limit`");
     expect(framing).toContain("autonomous sub-agent");
   });
 
