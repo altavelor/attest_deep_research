@@ -17,7 +17,6 @@ export interface ResolvedIntent {
   reason?: string;
 }
 
-/** What one search call settles before any source is asked. */
 export interface PreparedSearch {
   mode: WebSelectionMode;
   stage: WebSearchStage | undefined;

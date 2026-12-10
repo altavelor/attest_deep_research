@@ -17,7 +17,6 @@ export interface PlannedSource {
   diagnostic: WebSourceDiagnostic;
 }
 
-/** One request to one source: its diagnostic receives the fate of this request alone. */
 export interface SourceRequest extends PlannedSource {
   query: string;
   options: WebSearchOptions;

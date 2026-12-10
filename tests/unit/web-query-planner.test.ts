@@ -1362,7 +1362,7 @@ describe("WebQueryPlanner cascade", () => {
 describe("WebQueryPlanner batch", () => {
   const FACETS = ["tariffs", "exports", "ports", "customs"].map((text) => ({ text }));
   const UNION = "customs exports ports tariffs";
-  type Answer = (query: string) => string[] | Error;
+  type Answer = (query: string) => string[] | Error | Promise<never>;
 
   function batchFixture(answers: Record<string, Answer>) {
     const sent: Array<[string, string, number | undefined]> = [];
@@ -1379,6 +1379,7 @@ describe("WebQueryPlanner batch", () => {
         sent.push([id, query, options?.limit]);
         const titles = answer(query);
         if (titles instanceof Error) throw titles;
+        if (titles instanceof Promise) return titles;
         return titles.map((title, index) => {
           const found = result(`https://${id}.dev/${title.replace(/ /g, "-")}`, index + 1, query);
           return { ...found, source: { ...found.source, title } };
@@ -1524,6 +1525,19 @@ describe("WebQueryPlanner batch", () => {
     expect(none.map((outcome) => outcome.failed)).toEqual([true, true, true, true]);
     expect(refused.sent.map(([id]) => id)).toEqual(["openalex", "tavily"]);
     expect(refused.rows(refused.traces[0])[1]).toEqual(["tavily", "failed", 1, undefined]);
+
+    const hung = batchFixture({
+      tavily: (query) => (query === "tariffs" ? ["tariffs news"] : new Promise<never>(() => {})),
+    });
+
+    const late = await runPastDeadline(100, () =>
+      hung.planner.searchBatch(FACETS, { ...hung.options, deadlineMs: 100 }),
+    );
+
+    expect(late.map((outcome) => outcome.failed)).toEqual([false, true, true, true]);
+    expect(hung.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 2 });
+    expect(hung.traces[0].sources[0]).toMatchObject({ outcome: "queried", durationMs: 100 });
+    expect(hung.planner.requestTotals()).toMatchObject({ requests: 2, failed: 1 });
   });
 
   it("searches facet by facet, all in one stage, when merging is off or there is one facet", async () => {

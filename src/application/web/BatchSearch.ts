@@ -18,7 +18,7 @@ import {
   type WaveRunner,
 } from "./WaveRunner";
 
-export const MAX_UNION_RESULTS = 25;
+const MAX_UNION_RESULTS = 25;
 
 interface Facet {
   query: WebBatchQuery;
@@ -86,7 +86,7 @@ export async function runBatch(
     served: 0,
     answered: 0,
   }));
-  const target = options.limit ?? perSourceLimit;
+  const target = Math.max(1, options.limit ?? perSourceLimit);
   const short = (): Facet[] =>
     facets.filter((facet) => !cascadeRule(stage, facet.options, target).isEnough(facet.lists));
   const limits = {
@@ -247,7 +247,7 @@ function summarizeRequests(
   row.outcome = (first("queried") ?? first("cached") ?? first("failed") ?? requests[0]).outcome;
   row.started = requests.some((request) => request.started === true);
   row.requests = requests.filter((request) => request.started === true).length;
-  row.durationMs = total((request) => request.durationMs);
+  row.durationMs = total((request) => (request.started === true ? request.durationMs : 0));
   if (requests.some((request) => request.returnedResults !== undefined)) {
     row.returnedResults = total((request) => request.returnedResults);
     row.promptResults = 0;
