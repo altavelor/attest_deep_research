@@ -29,11 +29,6 @@ const SHAPES: Record<string, PayloadShape> = {
     complete: { title: "Hit", link: "https://a.dev/", snippet: "desc" },
     required: ["title", "link"],
   },
-  searxng: {
-    wrap: (results) => ({ results }),
-    complete: { title: "Hit", url: "https://a.dev/", content: "desc" },
-    required: ["title", "url"],
-  },
   tavily: {
     wrap: (results) => ({ results }),
     complete: { title: "Hit", url: "https://a.dev/", content: "full text" },

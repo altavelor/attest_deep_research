@@ -44,13 +44,6 @@ const FIXTURES: Record<string, DefinitionFixture> = {
     }),
     expected: { title: "Serper hit", url: "https://c.dev/", snippet: "desc" },
   },
-  searxng: {
-    urlIncludes: ["https://searx.example.org/search", "format=json"],
-    body: JSON.stringify({
-      results: [{ title: "SearXNG hit", url: "https://d.dev/", content: "desc" }],
-    }),
-    expected: { title: "SearXNG hit", url: "https://d.dev/", snippet: "desc" },
-  },
   tavily: {
     urlIncludes: ["api.tavily.com/search"],
     body: JSON.stringify({
@@ -500,7 +493,7 @@ describe("settings normalization for web sources", () => {
     const settings = readSettings({
       ...DEFAULT_SETTINGS,
       webSources: [
-        { sourceId: "gone-from-catalog", activation: "auto", credentials: {} },
+        { sourceId: "searxng", activation: "auto", credentials: {} },
         { sourceId: "brave", activation: "auto", credentials: {} },
         { sourceId: "brave", activation: "always", credentials: { apiKey: "k", junk: 5 } },
         { sourceId: "arxiv", activation: "auto", credentials: {} },

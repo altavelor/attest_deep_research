@@ -19,12 +19,7 @@ import {
   jinaDefinition,
   tavilyDefinition,
 } from "./neuralSources";
-import {
-  braveDefinition,
-  googleCseDefinition,
-  searxngDefinition,
-  serperDefinition,
-} from "./serpSources";
+import { braveDefinition, googleCseDefinition, serperDefinition } from "./serpSources";
 import { HttpWebSearchSource, HttpWebSearchSourceOptions } from "./HttpWebSearchSource";
 import { WebSourceDefinition } from "./types";
 
@@ -32,7 +27,6 @@ export const WEB_SOURCE_DEFINITIONS: readonly WebSourceDefinition[] = [
   braveDefinition,
   googleCseDefinition,
   serperDefinition,
-  searxngDefinition,
   tavilyDefinition,
   exaDefinition,
   jinaDefinition,
