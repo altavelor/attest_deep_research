@@ -1,7 +1,7 @@
 import { Tool } from "@core/agent";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import type { PageCache, SearchProvider } from "@application/ports";
+import type { PageCache, PageExtractor, SearchProvider } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
 import { WebSearchResearchTool } from "./WebSearchResearchTool";
@@ -17,6 +17,7 @@ export interface WebSourceOptions {
   evidence: EvidenceRegistry;
   artifacts?: AnswerArtifactRegistry;
   pageCache?: PageCache;
+  pageExtractor?: PageExtractor;
   available?: boolean;
   maxCallChars?: number;
 
@@ -31,6 +32,7 @@ export class WebSource implements DataSource {
   private readonly evidence: EvidenceRegistry;
   private readonly artifacts?: AnswerArtifactRegistry;
   private readonly pageCache?: PageCache;
+  private readonly pageExtractor?: PageExtractor;
   private readonly maxCallChars?: number;
   private readonly web?: ResearchModeWebParameters;
   private readonly onSourceSelection?: (diagnostics: WebSourceSelectionDiagnostics) => void;
@@ -40,6 +42,7 @@ export class WebSource implements DataSource {
     this.evidence = options.evidence;
     this.artifacts = options.artifacts;
     this.pageCache = options.pageCache;
+    this.pageExtractor = options.pageExtractor;
     this.maxCallChars = options.maxCallChars;
     this.web = options.web;
     this.onSourceSelection = options.onSourceSelection;
@@ -57,6 +60,7 @@ export class WebSource implements DataSource {
       evidence: this.evidence,
       ...(this.artifacts ? { artifacts: this.artifacts } : {}),
       ...(this.pageCache ? { pageCache: this.pageCache } : {}),
+      ...(this.pageExtractor ? { pageExtractor: this.pageExtractor } : {}),
       ...(this.maxCallChars !== undefined ? { maxCallChars: this.maxCallChars } : {}),
       ...(this.web ? { web: this.web } : {}),
       ...(this.onSourceSelection ? { onSourceSelection: this.onSourceSelection } : {}),
