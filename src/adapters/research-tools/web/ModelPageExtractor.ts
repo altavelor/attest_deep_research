@@ -5,7 +5,7 @@ import type { PageExtractRequest, PageExtractor } from "@application/ports";
 export const PAGE_EXTRACTOR_MAX_TOKENS = 1_500;
 const PAGE_EXTRACTOR_TEMPERATURE = 0.1;
 const MAX_REPLY_CHARS = 16_000;
-const CODE_FENCE = /^```[a-z]*\s*([\s\S]*?)\s*```$/iu;
+const FENCE = "```";
 
 export const PAGE_EXTRACTOR_SYSTEM_PROMPT =
   `You pick quotes from a web page that help with a task. Reply with only a JSON array of up to ` +
@@ -34,7 +34,7 @@ export class ModelPageExtractor implements PageExtractor {
         { role: "system", content: PAGE_EXTRACTOR_SYSTEM_PROMPT },
         {
           role: "user",
-          content: `Task: ${request.task}\n\nPage text:\n<page>\n${request.text}\n</page>`,
+          content: `Task: ${cleanTask(request.task)}\n\nPage text:\n<page>\n${request.text}\n</page>`,
         },
       ],
       temperature: PAGE_EXTRACTOR_TEMPERATURE,
@@ -49,9 +49,19 @@ export class ModelPageExtractor implements PageExtractor {
   }
 }
 
+function unfenced(reply: string): string {
+  if (!reply.startsWith(FENCE) || !reply.endsWith(FENCE) || reply.length < 2 * FENCE.length) {
+    return reply;
+  }
+  const inner = reply.slice(FENCE.length, reply.length - FENCE.length);
+  const lineEnd = inner.indexOf("\n");
+  const tagged = lineEnd >= 0 && /^[a-z]*$/iu.test(inner.slice(0, lineEnd).trim());
+  return (tagged ? inner.slice(lineEnd + 1) : inner).trim();
+}
+
 function parsePassages(reply: string): string[] {
   const trimmed = reply.trim();
-  const body = CODE_FENCE.exec(trimmed)?.[1] ?? trimmed;
+  const body = unfenced(trimmed);
   try {
     const parsed: unknown = JSON.parse(body);
     return Array.isArray(parsed)
@@ -60,4 +70,8 @@ function parsePassages(reply: string): string[] {
   } catch {
     return [];
   }
+}
+
+function cleanTask(task: string): string {
+  return task.replace(/[\p{Cc}\s]+/gu, " ").trim();
 }

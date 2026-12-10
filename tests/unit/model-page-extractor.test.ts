@@ -22,7 +22,7 @@ describe("ModelPageExtractor", () => {
     });
 
     const result = await extractor.extract({
-      task: "the rate",
+      task: "the\n rate\u0007",
       text: "page text",
       signal: controller.signal,
     });
@@ -46,5 +46,29 @@ describe("ModelPageExtractor", () => {
       });
     await expect(answer('Sure! ["a quote"]')).resolves.toEqual({ passages: [] });
     await expect(answer('{"quotes":["a quote"]}')).resolves.toEqual({ passages: [] });
+    let chunksRead = 0;
+    const endless: ChatModelProvider = {
+      listModels: async () => [],
+      streamChat: async function* () {
+        for (;;) {
+          chunksRead += 1;
+          yield { content: " ".repeat(5_000), isComplete: false };
+        }
+      },
+    };
+    await new ModelPageExtractor({ chatModel: endless, model: "m" }).extract({
+      task: "t",
+      text: "x",
+    });
+    expect(chunksRead).toBe(4);
+  });
+
+  it("parses a reply with a very long run of spaces after the fence in linear time", async () => {
+    const extractor = new ModelPageExtractor({
+      chatModel: modelReplying(`\`\`\`json${" ".repeat(20_000)}x`),
+      model: "m",
+    });
+
+    await expect(extractor.extract({ task: "t", text: "x" })).resolves.toEqual({ passages: [] });
   });
 });
