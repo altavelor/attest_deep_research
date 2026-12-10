@@ -63,10 +63,10 @@ export async function searchEachFacet(
 }
 
 /**
- * Answers the facets of one call together: each wave asks only the facets that still lack results,
- * with one OR request to a source that can union them and one request per facet otherwise. A facet
- * fails when none of the requests that served it answered, and the whole batch is traced as one
- * selection.
+ * Answers the facets of one call together, traced as one selection: each wave asks only the facets
+ * that still lack results, with one OR request to a source that can union them and one per facet
+ * otherwise. A source gets its requests one at a time, so the time budget of one search is multiplied
+ * by the most requests any source must send. A facet fails when none of its requests answered.
  */
 export async function runBatch(
   waves: WaveRunner,
@@ -89,8 +89,12 @@ export async function runBatch(
   const target = Math.max(1, options.limit ?? perSourceLimit);
   const short = (): Facet[] =>
     facets.filter((facet) => !cascadeRule(stage, facet.options, target).isEnough(facet.lists));
+  const requestsInTurn = Math.max(
+    1,
+    ...planned.map((entry) => requestsTo(entry, facets, stage, perSourceLimit).length),
+  );
   const limits = {
-    deadlineMs: prepared.remainingMs,
+    deadlineMs: prepared.remainingMs * requestsInTurn,
     signal: options.signal,
     maxConcurrent: prepared.maxConcurrent,
     meter,

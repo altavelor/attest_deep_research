@@ -21,7 +21,7 @@ import {
   WebSourceHealthTracker,
 } from "@application/web";
 import { settle } from "../support/async";
-import { runPastDeadline } from "../support/timers";
+import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -1362,7 +1362,7 @@ describe("WebQueryPlanner cascade", () => {
 describe("WebQueryPlanner batch", () => {
   const FACETS = ["tariffs", "exports", "ports", "customs"].map((text) => ({ text }));
   const UNION = "customs exports ports tariffs";
-  type Answer = (query: string) => string[] | Error | Promise<never>;
+  type Answer = (query: string) => string[] | Error | Promise<string[]>;
 
   function batchFixture(answers: Record<string, Answer>, mostAlternatives = FACETS.length) {
     const sent: Array<[string, string, number | undefined]> = [];
@@ -1377,9 +1377,8 @@ describe("WebQueryPlanner batch", () => {
       keepsEveryAlternative: (options) => options.structured!.any.length <= mostAlternatives,
       search: async (query, options) => {
         sent.push([id, query, options?.limit]);
-        const titles = answer(query);
+        const titles = await answer(query);
         if (titles instanceof Error) throw titles;
-        if (titles instanceof Promise) return titles;
         return titles.map((title, index) => {
           const found = result(`https://${id}.dev/${title.replace(/ /g, "-")}`, index + 1, query);
           return { ...found, source: { ...found.source, title } };
@@ -1534,14 +1533,32 @@ describe("WebQueryPlanner batch", () => {
       tavily: (query) => (query === "tariffs" ? ["tariffs news"] : new Promise<never>(() => {})),
     });
 
-    const late = await runPastDeadline(100, () =>
+    const late = await runPastDeadline(400, () =>
       hung.planner.searchBatch(FACETS, { ...hung.options, deadlineMs: 100 }),
     );
 
     expect(late.map((outcome) => outcome.failed)).toEqual([false, true, true, true]);
     expect(hung.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 2 });
-    expect(hung.traces[0].sources[0]).toMatchObject({ outcome: "queried", durationMs: 100 });
+    expect(hung.traces[0].sources[0]).toMatchObject({ outcome: "queried", durationMs: 400 });
     expect(hung.planner.requestTotals()).toMatchObject({ requests: 2, failed: 1 });
+
+    const slow = batchFixture({ tavily: (query) => replyAfter(60, [`${query} news`]) });
+
+    const inTurn = await runPastDeadline(240, () =>
+      slow.planner.searchBatch(FACETS, { ...slow.options, deadlineMs: 100 }),
+    );
+
+    expect(inTurn.map((outcome) => [outcome.failed, outcome.results.length])).toEqual(
+      FACETS.map(() => [false, 1]),
+    );
+
+    const joined = batchFixture({ openalex: () => new Promise<never>(() => {}) });
+
+    await runPastDeadline(100, () =>
+      joined.planner.searchBatch(FACETS, { ...joined.options, deadlineMs: 100 }),
+    );
+
+    expect(joined.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 1 });
   });
 
   it("searches facet by facet, all in one stage, when merging is off or there is one facet", async () => {
