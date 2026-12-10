@@ -1070,7 +1070,7 @@ describe("WebQueryPlanner", () => {
       expect(await calls("q", { limit: 4 })).toBe(1);
       expect(await calls("q", { limit: 3, recency: "day" })).toBe(1);
       expect(await calls("q", { limit: 3, recency: "day" })).toBe(0);
-      expect(await calls("q", { limit: 3, language: "de" })).toBe(1);
+      expect(await calls("q", { limit: 3, language: "ru" })).toBe(1);
       fingerprint.value = "rotated";
       expect(await calls("q", { limit: 3 })).toBe(1);
       expect(await calls("q", { limit: 3, mode: "instant" })).toBe(1);
