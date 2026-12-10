@@ -287,6 +287,13 @@ describe("HttpWebSearchSource", () => {
     expect(base).not.toBe(fingerprint("brave", "secret-key-2"));
     expect(base).not.toBe(fingerprint("serper", "secret-key-1"));
     expect(base).not.toContain("secret-key-1");
+
+    const cse = definitionOf("google-cse");
+    const pair = (first: [string, string], second: [string, string]) =>
+      new HttpWebSearchSource(cse, {
+        credentials: { [first[0]]: first[1], [second[0]]: second[1] },
+      }).cacheFingerprint();
+    expect(pair(["apiKey", "k"], ["engineId", "e"])).toBe(pair(["engineId", "e"], ["apiKey", "k"]));
   });
 
   it("searches without credentials when all fields are optional", async () => {

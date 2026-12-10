@@ -50,6 +50,12 @@ describe("WebSearchCache", () => {
       true,
     ]);
 
+    const rewritten = new WebSearchCache({ maxChars: 100 });
+    rewritten.put("a", [entry("https://a.dev/", "x".repeat(20))], 1_000);
+    rewritten.put("a", [entry("https://a.dev/", "x".repeat(20))], 1_000);
+    rewritten.put("b", [entry("https://b.dev/", "x".repeat(20))], 1_000);
+    expect([rewritten.get("a"), rewritten.get("b")].map(Boolean)).toEqual([true, true]);
+
     const byChars = new WebSearchCache({ maxChars: 100 });
     byChars.put("a", [entry("https://a.dev/", "x".repeat(20))], 1_000);
     byChars.put("b", [entry("https://b.dev/", "x".repeat(20))], 1_000);
