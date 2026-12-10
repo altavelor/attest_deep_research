@@ -117,7 +117,7 @@ function agedFetch(items: unknown): string | undefined {
       });
       continue;
     }
-    if (typeof item.url !== "string") return undefined;
+    if (typeof item.url !== "string" || Array.isArray(item.extracts)) return undefined;
     pages.push({
       resultId: item.resultId,
       url: item.url,
