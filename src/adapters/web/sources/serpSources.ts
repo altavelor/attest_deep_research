@@ -1,3 +1,4 @@
+import { compileBraveQuery, compileGoogleCseQuery } from "./keywordCompilers";
 import {
   asArray,
   asRecord,
@@ -12,6 +13,7 @@ const SERPER_TBS = { day: "qdr:d", week: "qdr:w", month: "qdr:m" } as const;
 export const braveDefinition: WebSourceDefinition = {
   descriptor: descriptor("brave"),
   supportsSiteOperator: true,
+  compileQuery: compileBraveQuery,
   buildRequest: ({ query, limit, credentials, recency }) => ({
     url:
       `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}` +
@@ -37,6 +39,7 @@ export const braveDefinition: WebSourceDefinition = {
 export const googleCseDefinition: WebSourceDefinition = {
   descriptor: descriptor("google-cse"),
   supportsSiteOperator: true,
+  compileQuery: compileGoogleCseQuery,
   buildRequest: ({ query, limit, credentials, recency }) => {
     const url = new URL("https://www.googleapis.com/customsearch/v1");
     url.searchParams.set("key", credentials.apiKey ?? "");

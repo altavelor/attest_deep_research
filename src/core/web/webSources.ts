@@ -71,6 +71,14 @@ export function isWebSourceActive(
   return profile !== undefined && profile.activation !== "off";
 }
 
+const FULL_BOOLEAN_QUERIES: WebQueryCapabilities = {
+  and: true,
+  or: true,
+  not: true,
+  phrases: true,
+  grouping: true,
+};
+
 const apiKey = (overrides: Partial<WebSourceCredentialField> = {}): WebSourceCredentialField => ({
   key: "apiKey",
   label: "API key",
@@ -102,6 +110,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     homepage: "https://brave.com/search/api/",
     freeTierNote: "2,000 queries/month free",
     capabilities: { search: true, fetchPage: false, images: true },
+    queryCapabilities: { ...FULL_BOOLEAN_QUERIES, grouping: false },
   },
   {
     id: "google-cse",
@@ -112,6 +121,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     homepage: "https://programmablesearchengine.google.com/",
     freeTierNote: "100 queries/day free",
     capabilities: { search: true, fetchPage: false, images: true },
+    queryCapabilities: { ...FULL_BOOLEAN_QUERIES, and: false, grouping: false },
   },
   {
     id: "serper",
@@ -189,6 +199,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     homepage: "https://docs.openalex.org/",
     freeTierNote: "Free, no key",
     languages: ["en"],
+    queryCapabilities: FULL_BOOLEAN_QUERIES,
   },
   {
     id: "europe-pmc",
@@ -208,6 +219,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     credentials: [],
     homepage: "https://www.mediawiki.org/wiki/API:Search",
     freeTierNote: "Free, no key",
+    queryCapabilities: { and: false, or: false, not: true, phrases: false, grouping: false },
   },
   {
     id: "github",
@@ -257,6 +269,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     credentials: [apiKey()],
     homepage: "https://newsapi.org/",
     freeTierNote: "100 req/day free (dev tier)",
+    queryCapabilities: { ...FULL_BOOLEAN_QUERIES, maxChars: 500 },
   },
   {
     id: WIKIMEDIA_COMMONS_SOURCE_ID,
