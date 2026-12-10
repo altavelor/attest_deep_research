@@ -109,9 +109,15 @@ describe("web query terms", () => {
     ]);
     expect(titles(["ｗｉｋｉ"], hit("Wiki page"))).toEqual([]);
     expect(
-      titles(["box"], hit("box\u0301 set"), hit("x\u0301box"), hit("a Box"), hit("Cafe\u0301")),
-    ).toEqual(["box\u0301 set", "x\u0301box", "Cafe\u0301"]);
-
+      titles(
+        ["cafe", "box"],
+        hit("cafe\u0301 society"),
+        hit("Cafe society"),
+        hit("box\u0301 set"),
+        hit("x\u0301box"),
+        hit("a Box"),
+      ),
+    ).toEqual(["cafe\u0301 society", "box\u0301 set", "x\u0301box"]);
     expect(titles(["new york"], hit("New  York news"), hit("Newark"))).toEqual(["Newark"]);
     expect(titles([], hit("kept"))).toEqual(["kept"]);
   });

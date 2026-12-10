@@ -26,7 +26,7 @@ export type WebQueryRejection =
 export type WebQueryReading =
   { ok: true; query: WebQuery } | { ok: false; code: WebQueryRejection };
 
-const WORD_OPERATORS = new Set(["AND", "OR", "NOT", "XOR", "NEAR", "ONEAR", "ANDNOT", "AROUND"]);
+const WORD_OPERATORS = new Set(["AND", "OR", "NOT", "NEAR", "ANDNOT"]);
 const KEPT_CHAR = /^[\p{L}\p{N}\p{M}'.]$/u;
 const WORD_CHAR_BEFORE = "(?:^|[^\\p{L}\\p{N}\\p{M}])";
 const WORD_CHAR_AFTER = "(?![\\p{L}\\p{N}\\p{M}])";
