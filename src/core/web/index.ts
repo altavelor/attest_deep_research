@@ -116,6 +116,7 @@ export type {
 export * from "./pageLimits";
 export {
   MAX_EXTRACT_CHARS,
+  MAX_FETCH_TASK_CHARS,
   MAX_PAGE_EXTRACTS,
   extractsPerPage,
   selectVerbatimPassages,
