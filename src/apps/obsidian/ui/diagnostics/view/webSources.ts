@@ -16,6 +16,7 @@ const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
   "health-skipped": "warning",
   "deadline-exceeded": "warning",
   cancelled: "neutral",
+  cached: "neutral",
   failed: "danger",
 };
 
