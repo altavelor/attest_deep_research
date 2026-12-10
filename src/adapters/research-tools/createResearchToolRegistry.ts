@@ -18,6 +18,7 @@ import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
+import { searchCallCharsFor } from "@core/web";
 import { fetchTransportOrUnavailable } from "@shared";
 
 export interface CreatedResearchToolRegistry extends ResearchToolset {
@@ -31,9 +32,7 @@ export function createResearchToolRegistry(
   options: ResearchToolsetOptions,
   runtime?: { fetch?: typeof fetch; scriptRunner?: ScriptRunner },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry({
-    maxListedWebResults: options.maxListedWebResults,
-  });
+  const evidence = new ResearchEvidenceRegistry();
   const artifacts = new AnswerArtifactRegistry();
   const answerMedia = options.answerMedia !== false;
   const availability: ResearchToolAvailability = {
@@ -77,6 +76,7 @@ export function createResearchToolRegistry(
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.pageCache ? { pageCache: options.pageCache } : {}),
+        maxCallChars: searchCallCharsFor(options.maxResultChars),
         ...(options.web ? { web: options.web } : {}),
         ...(options.onWebSourceSelection
           ? { onSourceSelection: (selection) => options.onWebSourceSelection?.(selection) }

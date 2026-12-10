@@ -520,7 +520,7 @@ describe("page search tools", () => {
     await owner.call(owner.fetchTool("Shared term, second source."), "fetch_web_page", {
       resultIds: [second.resultId],
     });
-    const later = session(store, "one", { maxWebResults: 1, maxListedWebResults: 60 });
+    const later = session(store, "one", { maxOpenedWebPages: 1 });
 
     const found = await later.find({ query: "Shared term", mode: "literal" });
 
@@ -540,7 +540,7 @@ describe("page search tools", () => {
   it("opens a listed page from the same session's cache when a later run first reads it", async () => {
     const store = new InMemoryPageCacheStore();
     await fetched(BIG, store, "one");
-    const later = session(store, "one", { maxListedWebResults: 60 });
+    const later = session(store, "one");
     const listed = later.register();
     const before = later.evidence.remainingWebCapacity();
 

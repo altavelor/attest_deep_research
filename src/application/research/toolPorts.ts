@@ -61,7 +61,7 @@ export interface ResearchToolsetOptions {
   searchProvider?: SearchProvider;
 
   pageCache?: PageCache;
-  maxListedWebResults?: number;
+  maxResultChars?: number;
 
   web?: ResearchModeWebParameters;
 

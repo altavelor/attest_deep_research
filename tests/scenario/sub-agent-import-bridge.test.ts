@@ -396,7 +396,6 @@ describe("chat evidence bridge over the chat repository", () => {
     expect(resolved.provenance[0].calls[0]).toMatchObject({ tool: "search_web", query: "q" });
     const runRegistry = new ResearchEvidenceRegistry({
       createHandle: () => "result_1",
-      maxWebResults: 1,
     });
     const handle = runRegistry.registerWebResult(
       { url: "https://example.com/e1", title: "Parent", snippet: "s", rank: 1 },

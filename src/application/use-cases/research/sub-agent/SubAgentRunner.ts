@@ -2,7 +2,6 @@ import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/age
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { listedWebResultsFor } from "@core/web";
 import {
   expandShortWebCitations,
   selectRunEvidence,
@@ -85,7 +84,7 @@ export class SubAgentRunner implements SubAgentPort {
       ...baseToolsetOptions,
       answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
-      maxListedWebResults: listedWebResultsFor(maxResultChars),
+      maxResultChars,
       ...(baseToolsetOptions.searchProvider
         ? {
             searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),

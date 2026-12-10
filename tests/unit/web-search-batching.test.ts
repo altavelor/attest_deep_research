@@ -99,36 +99,8 @@ describe("search_web batched queries", () => {
   });
 });
 
-describe("search_web evidence budget diagnostics", () => {
-  it("reports an exhausted evidence budget instead of an empty-result retry hint", async () => {
-    const registry = new ResearchEvidenceRegistry({ maxWebResults: 1 });
-    const provider = providerFor({
-      first: ["https://a.example.com/one"],
-      second: ["https://b.example.com/two"],
-    });
-    const tool = new WebSearchResearchTool({ provider, evidence: registry });
-
-    await executeTool(tool, { id: "c1", name: "search_web", arguments: { query: "first" } });
-    const execution = await executeTool(tool, {
-      id: "c2",
-      name: "search_web",
-      arguments: { query: "second" },
-    });
-
-    expect(execution).toMatchObject({
-      ok: true,
-      value: {
-        results: [],
-        diagnostics: { capacityExceededCount: 1, invalidResultCount: 0, resultCount: 0 },
-      },
-    });
-    if (!execution.ok) return;
-    const hint = (execution.value as { diagnostics: { hint?: string } }).diagnostics.hint ?? "";
-    expect(hint).toMatch(/evidence budget/i);
-    expect(hint).not.toMatch(/retry with 2-4 plain keywords/i);
-  });
-
-  it("still counts a malformed provider result as invalid, not as exhausted capacity", async () => {
+describe("search_web result diagnostics", () => {
+  it("counts a malformed provider result as invalid", async () => {
     const provider: SearchProvider = {
       search: vi.fn().mockResolvedValue([{ source: { kind: "web" }, rank: 1 }]),
     };
@@ -145,8 +117,73 @@ describe("search_web evidence budget diagnostics", () => {
 
     expect(execution).toMatchObject({
       ok: true,
-      value: { diagnostics: { invalidResultCount: 1, capacityExceededCount: 0 } },
+      value: { diagnostics: { invalidResultCount: 1 } },
     });
+  });
+});
+
+describe("search_web call size bound", () => {
+  const slug = "страница".repeat(5);
+  const page = encodeURIComponent(slug);
+  const urlsOf = (query: string, oversizedFirst: boolean) =>
+    Array.from({ length: 15 }, (_, index) =>
+      oversizedFirst && index === 0
+        ? `https://${query}.example.com/${"x".repeat(20_000)}`
+        : `https://${query}.example.com/${slug}-${index}`,
+    );
+  const searchOutput = async (queries: string[], maxCallChars?: number, oversized?: string) => {
+    const provider = providerFor(
+      Object.fromEntries(queries.map((query) => [query, urlsOf(query, query === oversized)])),
+    );
+    const tool = new WebSearchResearchTool({
+      provider,
+      evidence: new ResearchEvidenceRegistry(),
+      ...(maxCallChars !== undefined ? { maxCallChars } : {}),
+    });
+    const execution = await executeTool(tool, {
+      id: "call",
+      name: "search_web",
+      arguments: { queries, limit: 15 },
+    });
+    if (!execution.ok) throw new Error("search failed");
+    return execution.value as {
+      results: Array<{ query: string; url: string }>;
+      diagnostics: { omittedCount: number; hint?: string };
+    };
+  };
+  const pageIndex = (url: string) => Number(url.slice(url.lastIndexOf("-") + 1));
+
+  it("lists every hit that fits and leaves out the lowest ranks of each query beyond the bound", async () => {
+    const roomy = await searchOutput(["alpha", "beta"]);
+    expect(roomy.results).toHaveLength(30);
+    expect(roomy.diagnostics).toMatchObject({ omittedCount: 0 });
+    expect(roomy.diagnostics.hint).toBeUndefined();
+
+    const queries = ["alpha", "beta", "gamma", "delta"];
+    const tight = await searchOutput(queries, 7_500);
+    const perQuery = queries.map(
+      (query) => tight.results.filter((result) => result.query === query).length,
+    );
+    for (const bound of [7_000, 7_100, 7_200, 7_300, 7_400, 7_500]) {
+      const bounded = await searchOutput(queries, bound);
+      expect(JSON.stringify(bounded.results).length).toBeLessThanOrEqual(bound);
+    }
+    expect(Math.min(...perQuery)).toBeGreaterThan(0);
+    expect(Math.max(...perQuery) - Math.min(...perQuery)).toBeLessThanOrEqual(1);
+    expect(tight.results.map(({ url }) => url)).toContain(`https://delta.example.com/${page}-0`);
+    expect(tight.results.map(({ query, url }) => [queries.indexOf(query), pageIndex(url)])).toEqual(
+      tight.results
+        .map(({ query, url }) => [queries.indexOf(query), pageIndex(url)])
+        .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!),
+    );
+    expect(tight.results.length + tight.diagnostics.omittedCount).toBe(60);
+    expect(tight.diagnostics.hint).toContain(`${tight.diagnostics.omittedCount} more hits`);
+
+    const outlier = await searchOutput(["alpha", "beta"], 7_500, "alpha");
+    expect(outlier.results.map(({ url }) => url)).toContain(`https://beta.example.com/${page}-0`);
+    expect(outlier.results.map(({ url }) => url)).toContain(`https://alpha.example.com/${page}-1`);
+    expect(outlier.results.length + outlier.diagnostics.omittedCount).toBe(30);
+    expect(outlier.results.some(({ url }) => url.includes("xxxx"))).toBe(false);
   });
 });
 

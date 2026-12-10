@@ -1,7 +1,7 @@
 import { SearchProvider } from "@application/ports";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import { EvidenceRegistry, isWebResultCapacityError } from "@application/sources";
+import { EvidenceRegistry, validatePublicWebUrl } from "@application/sources";
 import { WebSearchInput, parseWebSearchInput } from "@application/research";
 import { toolFailure } from "@core/agent";
 import { WEB_SEARCH_TOOL } from "@core/agent";
@@ -10,9 +10,16 @@ import {
   MAX_WEB_QUERY_CHARS,
   MAX_WEB_RESULT_LIMIT,
   MIN_PROVIDER_PAGE_CHARS,
+  searchCallCharsFor,
   WEB_QUERY_INTENTS,
   WEB_QUERY_RECENCIES,
 } from "@core/web";
+import {
+  EMPTY_RESULTS_CHARS,
+  estimatedEntryChars,
+  interleaveByPosition,
+  type BoundedHit,
+} from "./searchCallBound";
 import { defineTool, enumOf, int, str, strArray } from "@application/sources/tools";
 
 export interface SearchWebOutput {
@@ -31,7 +38,7 @@ export interface SearchWebOutput {
     resultCount: number;
     duplicateCount: number;
     invalidResultCount: number;
-    capacityExceededCount: number;
+    omittedCount: number;
     failedQueryCount: number;
     snippetsTruncated: number;
     untrustedEvidence: true;
@@ -48,16 +55,25 @@ const PARTIAL_FAILURE_HINT =
   "Some queries in this batch failed and returned nothing. Treat their sub-questions as " +
   "unverified rather than answered; retry only the failed query, not the whole batch.";
 
-const CAPACITY_HINT =
-  "The web evidence budget for this run is exhausted: no further source can be registered. " +
-  "Do not retry with other queries — they will fail the same way. Continue from the sources " +
-  "already gathered, and say which sub-questions stayed unverified.";
+function omittedHint(omittedCount: number): string {
+  return `${omittedCount} more hits were left out to fit the result budget; narrow the query or lower \`limit\`.`;
+}
+
+interface CollectedHit extends BoundedHit {
+  query: string;
+  url: string;
+  title: string;
+  snippet: string;
+  rank: number;
+  providerText: string;
+}
 
 export interface WebSearchToolDeps {
   provider: SearchProvider;
   evidence: EvidenceRegistry;
 
   web?: ResearchModeWebParameters;
+  maxCallChars?: number;
 
   onSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
 }
@@ -87,16 +103,13 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
     },
     parse: parseWebSearchInput,
     execute: async (deps, input, context) => {
-      const results: SearchWebOutput["results"] = [];
-      const seenHandles = new Set<string>();
-      let duplicateCount = 0;
+      const hitsByQuery: CollectedHit[][] = [];
       let invalidResultCount = 0;
-      let capacityExceededCount = 0;
       let failedQueryCount = 0;
       let snippetsTruncated = 0;
       let invalidResponse = false;
 
-      for (const query of input.queries) {
+      for (const [queryIndex, query] of input.queries.entries()) {
         if (context.signal?.aborted) break;
         let providerResults;
         try {
@@ -131,6 +144,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
           continue;
         }
 
+        const hits: CollectedHit[] = [];
         for (const providerResult of providerResults.slice(0, input.limit)) {
           const source = providerResult?.source;
           const rank = providerResult?.rank;
@@ -153,40 +167,18 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
           if (snippet.length < rawSnippet.length) {
             snippetsTruncated += 1;
           }
-
-          try {
-            const registered = deps.evidence.registerWebResult(
-              {
-                url: source.url,
-                title,
-                snippet,
-                rank,
-                ...(providerText.length >= MIN_PROVIDER_PAGE_CHARS ? { providerText } : {}),
-              },
-              { callId: context.callId, query },
-            );
-            if (seenHandles.has(registered.resultId)) {
-              duplicateCount += 1;
-              continue;
-            }
-            seenHandles.add(registered.resultId);
-            results.push({
-              resultId: registered.resultId,
-              evidenceId: registered.evidenceId,
-              url: registered.canonicalUrl,
-              title,
-              snippet,
-              rank,
-              query,
-            });
-          } catch (error) {
-            if (isWebResultCapacityError(error)) {
-              capacityExceededCount += 1;
-            } else {
-              invalidResultCount += 1;
-            }
-          }
+          hits.push({
+            queryIndex,
+            position: hits.length,
+            query,
+            url: source.url,
+            title,
+            snippet,
+            rank,
+            providerText,
+          });
         }
+        hitsByQuery.push(hits);
       }
 
       if (context.signal?.aborted) {
@@ -198,14 +190,75 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
           : toolFailure("web-search-failed", "Web search failed.", true);
       }
 
-      const hint =
-        capacityExceededCount > 0
-          ? CAPACITY_HINT
-          : failedQueryCount > 0
-            ? PARTIAL_FAILURE_HINT
-            : results.length === 0
-              ? EMPTY_RESULT_HINT
-              : undefined;
+      const maxCallChars = deps.maxCallChars ?? searchCallCharsFor();
+      const ordered = interleaveByPosition(hitsByQuery);
+      const kept: Array<CollectedHit & { entry: SearchWebOutput["results"][number] }> = [];
+      const seenHandles = new Set<string>();
+      let duplicateCount = 0;
+      let omittedCount = 0;
+      let usedChars = EMPTY_RESULTS_CHARS;
+
+      for (const hit of ordered) {
+        const { url, title, snippet, rank, query, providerText } = hit;
+        const validated = validatePublicWebUrl(url);
+        const candidate = {
+          resultId: "",
+          evidenceId: "",
+          url: validated.ok ? validated.url : url,
+          title,
+          snippet,
+          rank,
+          query,
+        };
+        if (usedChars + estimatedEntryChars(candidate) > maxCallChars) {
+          omittedCount += 1;
+          continue;
+        }
+        try {
+          const registered = deps.evidence.registerWebResult(
+            {
+              url,
+              title,
+              snippet,
+              rank,
+              ...(providerText.length >= MIN_PROVIDER_PAGE_CHARS ? { providerText } : {}),
+            },
+            { callId: context.callId, query },
+          );
+          if (seenHandles.has(registered.resultId)) {
+            duplicateCount += 1;
+            continue;
+          }
+          seenHandles.add(registered.resultId);
+          const entry = {
+            resultId: registered.resultId,
+            evidenceId: registered.evidenceId,
+            url: registered.canonicalUrl,
+            title,
+            snippet,
+            rank,
+            query,
+          };
+          usedChars += JSON.stringify(entry).length + 1;
+          kept.push({ ...hit, entry });
+        } catch {
+          invalidResultCount += 1;
+        }
+      }
+      const results = kept
+        .sort((a, b) => a.queryIndex - b.queryIndex || a.position - b.position)
+        .map(({ entry }) => entry);
+
+      const hint = [
+        omittedCount > 0 ? omittedHint(omittedCount) : undefined,
+        failedQueryCount > 0
+          ? PARTIAL_FAILURE_HINT
+          : results.length === 0 && omittedCount === 0
+            ? EMPTY_RESULT_HINT
+            : undefined,
+      ]
+        .filter((text) => text !== undefined)
+        .join(" ");
 
       return {
         ok: true,
@@ -216,7 +269,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
             resultCount: results.length,
             duplicateCount,
             invalidResultCount,
-            capacityExceededCount,
+            omittedCount,
             failedQueryCount,
             snippetsTruncated,
             untrustedEvidence: true,

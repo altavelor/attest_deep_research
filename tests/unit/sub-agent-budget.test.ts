@@ -1,7 +1,6 @@
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { SubAgentTool } from "@adapters/research-tools/sub-agent/SubAgentTool";
 import { SubAgentResultTool } from "@adapters/research-tools/sub-agent/SubAgentResultTools";
-import { SubAgentSource } from "@adapters/research-tools/sub-agent/SubAgentSource";
 import {
   admitSubAgentEvidence,
   buildSubAgentFraming,
@@ -82,19 +81,6 @@ describe("run_subagent budget and resources", () => {
       ok: false,
       error: { code: "invalid-resources" },
     });
-  });
-
-  it("charges child imports against the remaining web capacity of the parent registry", () => {
-    const { parent, attached } = fakeParentRun();
-    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 2 });
-    new SubAgentSource({ delegator: recordingDelegator().delegator, parent, evidence });
-
-    evidence.registerWebResult(
-      { url: "https://example0.com/page", title: "T", snippet: "S", rank: 1 },
-      { callId: "c1", query: "q" },
-    );
-
-    expect(attached[0]?.remainingWebCapacity?.()).toBe(1);
   });
 
   it("reports an exhausted shared evidence budget and aliases imported evidence", async () => {
