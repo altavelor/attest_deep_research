@@ -20,6 +20,16 @@ export interface WebSourceCredentialField {
   placeholder?: string;
 }
 
+export interface WebQueryCapabilities {
+  and: boolean;
+  or: boolean;
+  not: boolean;
+  phrases: boolean;
+  grouping: boolean;
+
+  maxChars?: number;
+}
+
 export interface WebSourceDescriptor {
   id: string;
   label: string;
@@ -34,6 +44,8 @@ export interface WebSourceDescriptor {
   capabilities?: WebSourceCapabilities;
 
   languages?: readonly WebQueryLanguage[];
+
+  queryCapabilities?: WebQueryCapabilities;
 }
 
 export const WEB_SOURCE_ACTIVATIONS = ["off", "auto", "always"] as const;

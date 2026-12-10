@@ -263,6 +263,19 @@ describe("web source definitions", () => {
   }
 });
 
+describe("structured query compilation", () => {
+  it("compiles only structured queries and applies freshness and site filters first", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse("{}"));
+    await sourceFor("tavily", fetchMock as typeof fetch).search("tariffs OR quotas site:wto.org");
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      query: "tariffs OR quotas",
+      include_domains: ["wto.org"],
+    });
+  });
+});
+
 describe("HttpWebSearchSource", () => {
   it("refuses to search when required credentials are missing", async () => {
     const fetchMock = vi.fn();

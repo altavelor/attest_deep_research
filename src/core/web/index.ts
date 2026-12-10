@@ -82,6 +82,7 @@ export {
 } from "./queryContext";
 export type { WebQueryRecency, WebQueryLanguage, SiteFilterExtraction } from "./queryContext";
 export type {
+  WebQueryCapabilities,
   WebSourceActivation,
   WebSourceCategory,
   WebSourceCapabilities,
