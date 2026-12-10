@@ -121,6 +121,28 @@ describe("ResearchEvidenceRegistry", () => {
     expect(() => register(4, true)).toThrow(WebResultCapacityError);
   });
 
+  it("returns the same snapshot until the registry changes", () => {
+    const registry = new ResearchEvidenceRegistry();
+    const first = registry.snapshot();
+    expect(registry.snapshot()).toBe(first);
+
+    const registered = registry.registerWebResult(
+      { url: "https://example.com/page", title: "Page", snippet: "Snippet", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    const listed = registry.snapshot();
+    expect(listed).not.toBe(first);
+    expect(registry.snapshot()).toBe(listed);
+
+    registry.upgradeWebPage(registered.resultId, {
+      content: "Page text",
+      finalUrl: registered.canonicalUrl,
+      truncated: false,
+      callId: "fetch",
+    });
+    expect(registry.snapshot()).not.toBe(listed);
+  });
+
   it("keeps handles isolated and returns a detached frozen snapshot", () => {
     const first = new ResearchEvidenceRegistry({ createHandle: () => "first-handle" });
     const second = new ResearchEvidenceRegistry({ createHandle: () => "second-handle" });

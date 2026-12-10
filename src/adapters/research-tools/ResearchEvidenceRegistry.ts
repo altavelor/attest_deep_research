@@ -66,6 +66,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly handlesByUrl = new Map<string, WebHandleEntry>();
   private readonly pages = new Map<string, PageParts>();
   private readonly computationEntries: ComputationRecord[] = [];
+  private version = 0;
+  private memo?: { version: number; snapshot: ResearchEvidenceSnapshot };
 
   constructor(options: ResearchEvidenceRegistryOptions = {}) {
     this.createHandle = options.createHandle ?? (() => `result_${crypto.randomUUID()}`);
@@ -82,6 +84,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       tool: "search_index",
     };
 
+    this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
       return evidenceId;
@@ -102,6 +105,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   ): string {
     const existing = this.entries.get(input.evidenceId);
     const call: EvidenceCallProvenance = { callId: provenance.callId, tool: provenance.tool };
+    this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
       return input.evidenceId;
@@ -136,6 +140,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       tool: "search_web",
     };
 
+    this.version += 1;
     if (existingHandle) {
       if (providerText && this.providerTexts.get(existingHandle.resultId) === undefined) {
         this.providerTexts.put(existingHandle.resultId, providerText);
@@ -218,6 +223,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     }
 
     this.pageSlots.commit(resultId);
+    this.version += 1;
     handle.pageOrigin = page.origin ?? "direct";
     const source: WebSourceReference = {
       ...entry.chunk.source,
@@ -263,6 +269,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     if (!entry || !parts) {
       throw new Error("Registered web page is unavailable.");
     }
+    this.version += 1;
     parts.seq += 1;
     const accepted = fitPassages(parts, passages);
     for (const passage of accepted) {
@@ -286,6 +293,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   }
 
   snapshot(): ResearchEvidenceSnapshot {
+    if (this.memo?.version === this.version) return this.memo.snapshot;
     const snapshot: ResearchEvidenceSnapshot = {
       evidence: Array.from(this.entries.values(), (entry) => cloneChunk(entry.chunk)),
       citations: Array.from(this.entries.values(), (entry) => cloneValue(entry.citation)),
@@ -295,7 +303,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
         ...(entry.page ? { page: { ...entry.page } } : {}),
       })),
     };
-    return deepFreeze(snapshot);
+    this.memo = { version: this.version, snapshot: deepFreeze(snapshot) };
+    return this.memo.snapshot;
   }
 
   remainingWebCapacity(): number {
@@ -308,6 +317,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
    * not charged, because the import was admitted and stored before.
    */
   importRegisteredSnapshot(snapshot: ResearchEvidenceSnapshot): void {
+    this.version += 1;
     for (const chunk of snapshot.evidence) {
       if (this.entries.has(chunk.id)) continue;
       const citation = snapshot.citations.find((entry) => entry.id === chunk.id);
