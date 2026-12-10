@@ -31,6 +31,15 @@ export {
 } from "./webSources";
 
 export { selectWebSources } from "./sourceSelection";
+export {
+  CASCADE_FIRST_WAVE_DIRECT,
+  CASCADE_FIRST_WAVE_REFINE,
+  CASCADE_NEXT_WAVE,
+  DIRECT_STAGE_URLS,
+  planWebWaves,
+  webSearchStage,
+} from "./cascade";
+export type { WebSearchStage } from "./cascade";
 export { hostAllowed } from "./hostAllowed";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";

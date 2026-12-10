@@ -1,6 +1,8 @@
 export const MAX_TRACED_WEB_SEARCHES = 20;
 export const MAX_TRACED_WEB_SOURCES = 40;
 
+export type WebSearchStage = "direct" | "refine";
+
 export type WebSourceOutcome =
   | "queried"
   | "excluded"
