@@ -5,6 +5,8 @@ import {
   MAX_WEB_QUERIES_PER_CALL,
   MAX_WEB_QUERY_CHARS,
   MAX_WEB_RESULT_LIMIT,
+  normalizeWebQuery,
+  webQueryTokenKey,
   WebQueryIntent,
   WebQueryRecency,
 } from "@core/web";
@@ -169,7 +171,13 @@ function parseQueryBatch(value: unknown): string[] | false | undefined {
   }
   const normalized = value.map((entry) => (typeof entry === "string" ? normalizeQuery(entry) : ""));
   if (normalized.some((entry) => entry.length === 0)) return false;
-  return [...new Set(normalized)];
+  const seen = new Set<string>();
+  return normalized.filter((entry) => {
+    const key = webQueryTokenKey(entry) || normalizeWebQuery(entry);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function normalizeQuery(value: string): string {

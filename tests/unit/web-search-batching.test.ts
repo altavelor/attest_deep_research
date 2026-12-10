@@ -189,9 +189,18 @@ describe("search_web call size bound", () => {
 
 describe("parseWebSearchInput batching rules", () => {
   it("accepts a batch, deduplicates it, and rejects malformed batches", () => {
-    expect(parseWebSearchInput({ queries: ["  a  b ", "a b", "c"] })).toMatchObject({
+    expect(
+      parseWebSearchInput({
+        queries: [
+          "  Hong Kong re-export trade ",
+          "trade re-export, Hong Kong",
+          "!",
+          "hong kong re-exports",
+        ],
+      }),
+    ).toMatchObject({
       ok: true,
-      value: { queries: ["a b", "c"] },
+      value: { queries: ["Hong Kong re-export trade", "!", "hong kong re-exports"] },
     });
     expect(parseWebSearchInput({ queries: [] })).toMatchObject({
       ok: false,
