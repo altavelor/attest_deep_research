@@ -422,6 +422,12 @@ export interface SubAgentRunSummary extends SubAgentGroupSummary {
   droppedSources: number;
 }
 
+export interface ContextAgingDiagnostics {
+  passes: number;
+  results: number;
+  savedChars: number;
+}
+
 export interface ThinkingAttemptDiagnostics {
   policyReason: string;
   requiredTools: string[];
@@ -452,6 +458,8 @@ export interface ThinkingAttemptDiagnostics {
   subAgents?: SubAgentRunSummary;
 
   mapSources?: SubAgentGroupSummary;
+
+  contextAging?: ContextAgingDiagnostics;
 }
 
 export interface IndexDescriptionPromptDiagnostics {

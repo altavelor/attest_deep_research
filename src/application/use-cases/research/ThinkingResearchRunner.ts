@@ -9,6 +9,7 @@ import {
 import type { ModelRoundRequest } from "@core/agent";
 import { ToolEvent } from "@core/agent";
 import {
+  ContextAgingDiagnostics,
   ReasoningSegmentAttribution,
   RoundPromptDeltaDiagnostic,
   ToolCallDiagnostic,
@@ -23,6 +24,7 @@ import { ToolManager } from "@application/tools/ToolManager";
 import { buildRoundPromptDelta } from "./thinkingPromptLog";
 import { collectThinkingModelRound } from "./ThinkingModelRoundCollector";
 import { ThinkingToolRoundExecutor } from "./ThinkingToolRoundExecutor";
+import { ThinkingContextAging } from "./ThinkingContextAging";
 import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
 import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
@@ -104,6 +106,7 @@ export interface ThinkingResearchSuccess {
   reasoningSegments: ReasoningSegmentAttribution[];
   continuationRounds: number;
   deliveredResults: string[];
+  contextAging?: ContextAgingDiagnostics;
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -130,6 +133,7 @@ export interface ThinkingResearchFailure {
   reasoningSegments: ReasoningSegmentAttribution[];
   continuationRounds: number;
   deliveredResults: string[];
+  contextAging?: ContextAgingDiagnostics;
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -211,6 +215,7 @@ export class ThinkingResearchRunner {
     const reasoningSegments: ReasoningSegmentAttribution[] = [];
     let continuationRounds = 0;
     const deliveredResults: string[] = [];
+    const contextAging = new ThinkingContextAging();
     const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 };
 
     const failure = (reason: ThinkingFallbackReason): ThinkingResearchFailure => ({
@@ -231,6 +236,7 @@ export class ThinkingResearchRunner {
       reasoningSegments,
       continuationRounds,
       deliveredResults,
+      ...(contextAging.summary ? { contextAging: contextAging.summary } : {}),
       usage,
     });
 
@@ -282,7 +288,10 @@ export class ThinkingResearchRunner {
           roundMessages.push({ role: "user", content: SYNTHESIS_NUDGE });
           if (continuation) continuationNudgeDelivered = true;
         }
-        if (!continuation) messages.push(...roundMessages);
+        if (!continuation) {
+          messages.push(...roundMessages);
+          contextAging.apply(messages, round);
+        }
         promptRounds.push(
           buildRoundPromptDelta(
             round,
@@ -386,6 +395,7 @@ export class ThinkingResearchRunner {
           });
         }
 
+        contextAging.record(response.toolCalls, round);
         const roundOptions = {
           round,
           phase,
