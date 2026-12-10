@@ -3,6 +3,7 @@ import { WebSearchResearchTool } from "@adapters/research-tools/web/WebSearchRes
 import { executeTool } from "@core/agent";
 import { parseWebSearchInput } from "@application/research";
 import { SearchProvider } from "@application/ports";
+import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 
 function webResult(url: string, rank: number) {
   return {
@@ -19,6 +20,15 @@ function webResult(url: string, rank: number) {
     query: "q",
   };
 }
+
+const selection: WebSourceSelectionDiagnostics = {
+  mode: "thinking",
+  deadlineMs: 0,
+  perSourceLimit: 0,
+  deadlineExceeded: false,
+  cancelled: false,
+  sources: [],
+};
 
 function providerFor(byQuery: Record<string, string[]>): SearchProvider {
   return {
@@ -424,27 +434,74 @@ describe("search_web cancellation and partial failures", () => {
     });
   });
 
-  it("warns that a partially failed batch leaves sub-questions unverified", async () => {
-    const provider: SearchProvider = {
-      search: vi.fn(async (query: string) => {
-        if (query === "broken") throw new Error("network");
-        return [webResult("https://a.example.com/ok", 1)];
-      }),
-    };
+  it("prefers one batch call and warns that its failed queries leave sub-questions unverified", async () => {
+    const searchBatch = vi.fn<NonNullable<SearchProvider["searchBatch"]>>(
+      async (queries, options) => {
+        options?.onSourceSelection?.({ ...selection, query: "fine | broken" });
+        return queries.map(({ text }) => ({
+          query: text,
+          failed: text.startsWith("broken"),
+          results: text.startsWith("broken") ? [] : [webResult(`https://a.example.com/${text}`, 1)],
+        }));
+      },
+    );
+    const search = vi.fn();
+    const traced: Array<string | undefined> = [];
     const tool = new WebSearchResearchTool({
-      provider,
+      provider: {
+        search,
+        searchBatch,
+        requestTotals: () => ({
+          searches: 0,
+          requests: 0,
+          failed: 0,
+          cached: 0,
+          uniqueUrls: 0,
+          bySource: {},
+        }),
+      },
       evidence: new ResearchEvidenceRegistry(),
+      onSourceSelection: ({ query }) => traced.push(query),
     });
+    const run = (queries: unknown[]) =>
+      executeTool(tool, { id: "c", name: "search_web", arguments: { queries } });
 
-    const execution = await executeTool(tool, {
-      id: "c",
-      name: "search_web",
-      arguments: { queries: ["fine", "broken"] },
+    const execution = await run(["fine", { all: ["broken"] }]);
+
+    expect(search).not.toHaveBeenCalled();
+    expect(searchBatch).toHaveBeenCalledTimes(1);
+    expect(searchBatch.mock.calls[0][0]).toEqual([
+      { text: "fine" },
+      {
+        text: "broken",
+        structured: { all: ["broken"], any: [], phrases: [], not: [], domains: [] },
+      },
+    ]);
+    expect(searchBatch.mock.calls[0][1]).toMatchObject({ limit: 5, stage: "direct" });
+    expect(traced).toEqual(["fine | broken"]);
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        results: [{ url: "https://a.example.com/fine", query: "fine" }],
+        diagnostics: {
+          failedQueryCount: 1,
+          hint: expect.stringMatching(/unverified rather than answered/i),
+        },
+      },
     });
-
-    expect(execution.ok).toBe(true);
-    if (!execution.ok) return;
-    const hint = (execution.value as { diagnostics: { hint?: string } }).diagnostics.hint ?? "";
-    expect(hint).toMatch(/unverified rather than answered/i);
+    await expect(run(["broken"])).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-search-failed" },
+    });
+    searchBatch.mockRejectedValueOnce(new Error("network"));
+    await expect(run(["fine", "other"])).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-search-failed" },
+    });
+    searchBatch.mockResolvedValueOnce([]);
+    await expect(run(["fine"])).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-search-invalid-response" },
+    });
   });
 });

@@ -363,6 +363,19 @@ describe("SubAgentRunner", () => {
         options?.meter?.recordRequest("brave", "queried");
         return [];
       },
+      searchBatch: async (queries, options) => {
+        restrictions.push(options?.allowedHosts);
+        options?.meter?.recordRequest("brave", "queried");
+        return queries.map(({ text }) => ({
+          query: text,
+          failed: false,
+          results: ["https://example.com/in", "https://other.org/out"].map((url) => ({
+            source: webSource(url),
+            rank: 1,
+            query: text,
+          })),
+        }));
+      },
     };
     const answerScope = scopeSearchProvider(base, root);
     const opened = vi.fn(() => answerScope.scoped!());
@@ -384,12 +397,14 @@ describe("SubAgentRunner", () => {
     await answerScope.search("parent");
     await childProvider?.search("q");
     await childProvider?.scoped?.().search("q");
+    const [batched] = (await childProvider?.searchBatch?.([{ text: "q" }])) ?? [];
 
-    expect(restrictions).toEqual([undefined, ["example.com"], ["example.com"]]);
+    expect(batched?.results.map(({ source }) => source.url)).toEqual(["https://example.com/in"]);
+    expect(restrictions).toEqual([undefined, ["example.com"], ["example.com"], ["example.com"]]);
     expect(opened).toHaveBeenCalledTimes(1);
-    expect(childProvider?.requestTotals?.().requests).toBe(2);
-    expect(answerScope.requestTotals?.().requests).toBe(3);
-    expect(root.totals().requests).toBe(3);
+    expect(childProvider?.requestTotals?.().requests).toBe(3);
+    expect(answerScope.requestTotals?.().requests).toBe(4);
+    expect(root.totals().requests).toBe(4);
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {
