@@ -543,5 +543,8 @@ export interface ToolCallDiagnostic {
   resultBytes?: number;
   round: number;
   reason?: string;
+  errorCode?: string;
+  errorStatus?: number;
+  errorContentType?: string;
   metadata?: Record<string, unknown>;
 }

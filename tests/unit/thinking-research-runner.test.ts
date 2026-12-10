@@ -413,12 +413,17 @@ describe("ThinkingResearchRunner", () => {
   });
 
   it("retries direct reads after an evidence capacity refusal and still counts duplicate results", async () => {
+    const refusal = toolFailure("web-result-capacity", "Capacity occupied.", false, {
+      status: 503,
+      contentType: "application/json",
+      url: "https://example.com/secret",
+    });
     const fetch = tool(
       "fetch_url",
       vi
         .fn()
-        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
-        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
+        .mockResolvedValueOnce(refusal)
+        .mockResolvedValueOnce(refusal)
         .mockResolvedValue({ ok: true, value: { evidenceId: "web:example", content: "Page" } }),
     );
     const runner = new ThinkingToolRoundExecutor({
@@ -459,6 +464,15 @@ describe("ThinkingResearchRunner", () => {
     expect(fetch.execute).toHaveBeenCalledTimes(3);
     expect(runner.totalCalls).toBe(4);
     expect(runner.duplicateCalls).toBe(2);
+    const [refused, , fetched] = runner.diagnostics;
+    expect(refused).toMatchObject({
+      status: "failed",
+      errorCode: "web-result-capacity",
+      errorStatus: 503,
+      errorContentType: "application/json",
+    });
+    expect(JSON.stringify(refused)).not.toContain("secret");
+    expect(fetched).not.toHaveProperty("errorCode");
   });
 
   it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {

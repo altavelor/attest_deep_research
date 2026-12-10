@@ -298,6 +298,8 @@ export class ThinkingToolRoundExecutor {
       this.options.onToolResult?.(call.id, false, undefined, undefined, result);
     }
     this.totalResultCharsCount += result.length;
+    const stubReason =
+      result === SEARCH_BUDGET_STUB ? "search-budget-exhausted" : "synthesis-forced";
     this.callDiagnostics.push({
       id: call.id,
       name: call.name,
@@ -306,7 +308,8 @@ export class ThinkingToolRoundExecutor {
       resultPreview: result.slice(0, PREVIEW_CHARS),
       resultBytes: result.length,
       round,
-      reason: result === SEARCH_BUDGET_STUB ? "search-budget-exhausted" : "synthesis-forced",
+      reason: stubReason,
+      errorCode: stubReason,
     });
   }
 
@@ -352,6 +355,7 @@ export class ThinkingToolRoundExecutor {
       this.callDiagnostics.some((item) => normalizedDiagnosticKey(item) === key)
         ? { reason: "duplicate-result-reused" }
         : {}),
+      ...execution.failure,
       ...(execution.diagnostic ? { metadata: execution.diagnostic } : {}),
     });
   }

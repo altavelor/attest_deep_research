@@ -116,7 +116,12 @@ describe("forced synthesis with note mutations available", () => {
     ).toBe(true);
     if (!result.ok) return;
     expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ id: "3", status: "failed", reason: "synthesis-forced" }),
+      expect.objectContaining({
+        id: "3",
+        status: "failed",
+        reason: "synthesis-forced",
+        errorCode: "synthesis-forced",
+      }),
     );
     expect(onToolCall).not.toHaveBeenCalledWith(
       "3",
@@ -284,7 +289,12 @@ describe("search call budget", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.diagnostics.filter((item) => item.reason === "search-budget-exhausted")).toEqual([
-      expect.objectContaining({ id: "3", status: "failed", name: "search_index" }),
+      expect.objectContaining({
+        id: "3",
+        status: "failed",
+        name: "search_index",
+        errorCode: "search-budget-exhausted",
+      }),
     ]);
     const stubbed = result.diagnostics.find((item) => item.id === "3");
     expect(stubbed?.resultBytes).toBeGreaterThan(0);

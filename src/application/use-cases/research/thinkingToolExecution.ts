@@ -2,7 +2,9 @@ import {
   ChatToolCall,
   ToolEvent,
   ToolExecution as ResearchToolExecution,
+  ToolFailureFields,
   toolExecutionPayload,
+  toolFailureFields,
 } from "@core/agent";
 import {
   DOWNLOAD_DOCUMENT_TOOL,
@@ -21,6 +23,7 @@ export interface CachedExecution {
   retryable: boolean;
   result: string;
   diagnostic?: Record<string, unknown>;
+  failure?: ToolFailureFields;
 }
 
 export function serializeExecution(execution: ResearchToolExecution<unknown>): CachedExecution {
@@ -29,6 +32,9 @@ export function serializeExecution(execution: ResearchToolExecution<unknown>): C
     retryable: execution.ok ? false : execution.error.retryable,
     result: JSON.stringify(toolExecutionPayload(execution)),
     ...(execution.diagnostic ? { diagnostic: execution.diagnostic } : {}),
+    ...(execution.ok
+      ? {}
+      : { failure: toolFailureFields(execution.error.code, execution.error.details) }),
   };
 }
 
