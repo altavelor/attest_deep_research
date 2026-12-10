@@ -45,7 +45,6 @@ describe("session-backed run_subagent in a Thinking loop", () => {
       coordinator,
       resolver: harness.bridge,
       bindExecution: () => undefined,
-      attachEvidence: () => undefined,
     };
     const created = createResearchToolRegistry({
       availability: {

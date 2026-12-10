@@ -154,28 +154,22 @@ export function parseSubAgentChildEvidence(
  * Applies the import policy of the former run_subagent tool: web evidence needs search or
  * fetch provenance, an allowed host and a place under the web-source cap; index and note
  * evidence needs its own provenance and a path inside the session's granted scope. Evidence the
- * answer cites is admitted first, followed by opened documents and then other evidence. Web sources
- * beyond the parent's remaining capacity are dropped and reported as exhausted.
+ * answer cites is admitted first, followed by opened documents and then other evidence.
  */
 export function admitSubAgentEvidence(
   items: readonly SubAgentChildEvidence[],
   allowedHosts: readonly string[],
   policy: SubAgentSourcePolicy,
-  webCapacity = Number.POSITIVE_INFINITY,
   answerText = "",
   webSourceCap = MAX_IMPORTED_WEB_SOURCES,
 ): SubAgentEvidenceAdmission {
   const admitted: SubAgentChildEvidence[] = [];
   const droppedTokens: string[] = [];
   let webSources = 0;
-  let evidenceBudgetExhausted = false;
   for (const item of byAdmissionPriority(items, answerText)) {
-    const overCapacity = item.source.kind === "web" && webSources >= webCapacity;
-    evidenceBudgetExhausted ||= overCapacity;
     const allowed =
       item.source.kind === "web"
-        ? !overCapacity &&
-          (item.tool === "search_web" || item.tool === "fetch_web_page") &&
+        ? (item.tool === "search_web" || item.tool === "fetch_web_page") &&
           webSources < webSourceCap &&
           subAgentHostAllowed(item.source.url, allowedHosts)
         : item.tool !== "search_web" &&
@@ -191,7 +185,7 @@ export function admitSubAgentEvidence(
     if (item.source.kind === "web") webSources += 1;
     admitted.push(item);
   }
-  return { admitted, droppedTokens, evidenceBudgetExhausted };
+  return { admitted, droppedTokens, evidenceBudgetExhausted: false };
 }
 
 /** Returns the trimmed labels of brackets with up to 400 characters of content. */

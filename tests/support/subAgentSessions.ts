@@ -690,12 +690,11 @@ export function recordingDelegator(results: Record<string, SubAgentResultState> 
   return { delegator, calls };
 }
 
-/** A parent run whose resolver returns the given snapshot and which records attached capacity. */
+/** A parent run whose resolver returns the given snapshot. */
 export function fakeParentRun(
   snapshot: ResearchEvidenceSnapshot = { evidence: [], citations: [], provenance: [] },
   parentRunId = "parent-1",
 ) {
-  const attached: { remainingWebCapacity?(): number }[] = [];
   const parent: SubAgentParentRun = {
     parentRunId,
     coordinator: {
@@ -705,9 +704,8 @@ export function fakeParentRun(
     },
     resolver: { resolve: async () => snapshot },
     bindExecution: () => undefined,
-    attachEvidence: (capacity) => void attached.push(capacity),
   };
-  return { parent, attached };
+  return { parent };
 }
 
 /**

@@ -85,7 +85,6 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
       attempt: run.attempt,
       policy: run.effectiveSourcePolicy,
       resources: this.parts.sessionOptions.get(sessionId)?.resources ?? [],
-      webCapacity: this.webCapacity(sessionId),
       ...(record.session.budgetPolicy.type === "required-scope"
         ? { webSourceCap: MAX_IMPORTED_EVIDENCE_ITEMS }
         : {}),
@@ -404,16 +403,6 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
         epochs: new Set([deliveryEpoch]),
       });
     return true;
-  }
-
-  private webCapacity(sessionId: string): number {
-    try {
-      const remaining = this.parts.sessionOptions.get(sessionId)?.grant.remainingWebCapacity?.();
-      if (remaining === undefined) return Number.POSITIVE_INFINITY;
-      return Number.isFinite(remaining) ? Math.max(0, Math.floor(remaining)) : 0;
-    } catch {
-      return 0;
-    }
   }
 
   private findImport(
