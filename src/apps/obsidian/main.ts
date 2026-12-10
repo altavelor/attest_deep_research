@@ -27,7 +27,7 @@ import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
 import { isWebSourceActive, pageCacheLimits } from "@core/web";
 import { InMemoryPageCacheStore } from "@adapters/research-tools";
-import { WebSourceHealthTracker } from "@application/web";
+import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
 import { VaultFileSystem } from "@adapters/obsidian/VaultFileSystem";
@@ -142,6 +142,7 @@ export default class AttestPlugin extends Plugin {
   });
 
   readonly webSourceHealth = new WebSourceHealthTracker();
+  readonly webSearchCache = new WebSearchCache();
 
   private chatSessionManager?: ChatSessionManager;
   private warmCaches?: VaultWarmCaches;
@@ -167,6 +168,7 @@ export default class AttestPlugin extends Plugin {
       translator: this.translator,
       pdfTextCache: this.pdfTextCache,
       webSourceHealth: this.webSourceHealth,
+      webSearchCache: this.webSearchCache,
       warmCaches: this.requireWarmCaches(),
       fileSystem: this.fileSystem,
       isMobile: Platform.isMobile,

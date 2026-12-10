@@ -31,6 +31,7 @@ describe("composition factories", () => {
     const settings = { ...DEFAULT_SETTINGS };
     const logger = { logError: vi.fn() };
     const health = { getIssue: vi.fn() };
+    const cache = { get: vi.fn(), put: vi.fn() };
     const provider = { search: vi.fn() };
     const intentClassifier = { classify: vi.fn() };
     createWebSearchProvider.mockReturnValue(provider);
@@ -38,6 +39,7 @@ describe("composition factories", () => {
       getSettings: () => settings,
       logger,
       webSourceHealth: health,
+      webSearchCache: cache,
     } as unknown as CompositionContext;
 
     expect(createSearchProvider(ctx, intentClassifier)).toBe(provider);
@@ -45,6 +47,7 @@ describe("composition factories", () => {
       settings,
       logger,
       health,
+      cache,
       intentClassifier,
     });
   });
