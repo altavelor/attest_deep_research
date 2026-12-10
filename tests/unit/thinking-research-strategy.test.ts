@@ -19,6 +19,7 @@ import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/for
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import type { SearchProvider } from "@application/ports";
+import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 import { MAX_EXPORTED_WEB } from "@application/sources";
 import type { ResearchAnswer } from "@core/answer";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
@@ -859,6 +860,41 @@ describe("ThinkingResearchStrategy web source tracing", () => {
     expect(diagnostics.webSourceSelections).toHaveLength(20);
     expect(diagnostics.omittedWebSourceSelections).toBe(3);
     expect(diagnostics.webSourceSelections?.at(-1)?.query).toBe("query 19");
+  });
+
+  it("stores the answer scope's request totals only when the scope has searched", async () => {
+    const sourceOf = (query: string) => (query.includes("rag") ? "arxiv" : "brave");
+    const base: SearchProvider = {
+      search: async (query, options) => {
+        options?.meter?.recordSearch();
+        options?.meter?.recordRequest(sourceOf(query), "queried");
+        return [];
+      },
+    };
+    const root = new WebRequestLedger();
+    const scoped = vi.fn(() => scopeSearchProvider(base, root));
+    const run = async (rounds: ReturnType<typeof searchWebRounds>) => {
+      const { events } = await drain(
+        strategy(rounds, { ...base, scoped }).execute(context({ searchMode: "indexAndWeb" })),
+      );
+      const contextEvent = events.find((event) => event.type === "context");
+      return (contextEvent as { diagnostics: ContextDiagnostics }).diagnostics;
+    };
+
+    const searched = await run(searchWebRounds(["rag papers", "vector databases"]));
+    const idle = await run(searchWebRounds([]));
+
+    expect(searched.webRequests).toMatchObject({
+      searches: 2,
+      requests: 2,
+      bySource: {
+        arxiv: { requests: 1, failed: 0, cached: 0 },
+        brave: { requests: 1, failed: 0, cached: 0 },
+      },
+    });
+    expect(root.totals().searches).toBe(2);
+    expect(scoped).toHaveBeenCalledTimes(2);
+    expect(idle.webRequests).toBeUndefined();
   });
 
   it("omits the field entirely when the run performs no web search", async () => {

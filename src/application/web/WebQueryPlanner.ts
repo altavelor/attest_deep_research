@@ -1,4 +1,8 @@
-import type { WebSourceDiagnostic, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import type {
+  WebRequestTotals,
+  WebSourceDiagnostic,
+  WebSourceSelectionDiagnostics,
+} from "@core/diagnostics";
 import { ScheduledTimeout, scheduleTimeout } from "@shared";
 import {
   classifyWebQuery,
@@ -20,11 +24,13 @@ import {
   WebPageFetchResult,
   WebPageMetadataResult,
   WebSearchOptions,
-  WebSearchSource,
   WebSourceRegistry,
 } from "@application/ports";
 import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
+import { PlannedSource, WaveRunner } from "./WaveRunner";
+import { WebRequestLedger } from "./WebRequestLedger";
+import { scopeSearchProvider } from "./scopedSearchProvider";
 import { validatePublicWebUrl } from "@application/sources";
 
 export interface WebQueryPlannerOptions {
@@ -46,11 +52,6 @@ const DEFAULT_DEADLINE_MS = 20_000;
 const DEFAULT_PER_SOURCE_LIMIT = 6;
 const DEFAULT_MAX_CONCURRENT_SOURCES = 6;
 
-interface PlannedSource {
-  source: WebSearchSource;
-  diagnostic: WebSourceDiagnostic;
-}
-
 interface ResolvedIntent {
   intent?: WebQueryIntent;
   origin?: WebQueryIntentOrigin;
@@ -59,6 +60,8 @@ interface ResolvedIntent {
 
 export class WebQueryPlanner implements SearchProvider {
   private readonly health: WebSourceHealthTracker;
+  private readonly waves: WaveRunner;
+  private readonly ledger = new WebRequestLedger();
 
   constructor(private readonly options: WebQueryPlannerOptions) {
     this.health =
@@ -67,9 +70,16 @@ export class WebQueryPlanner implements SearchProvider {
         rateLimitCooldownMs: options.rateLimitCooldownMs,
         now: options.now,
       });
+    this.waves = new WaveRunner({
+      health: this.health,
+      now: () => this.nowMs(),
+      onSourceError: (sourceId, error) => options.onSourceError?.(sourceId, error),
+    });
   }
 
   async search(query: string, options: WebSearchOptions = {}): Promise<SearchProviderResult[]> {
+    const meter = options.meter ?? this.ledger;
+    meter.recordSearch();
     const mode: WebSelectionMode = options.mode ?? "thinking";
     const language = options.language ?? detectQueryLanguage(query);
     const recency = options.recency ?? inferQueryRecency(query);
@@ -82,7 +92,7 @@ export class WebQueryPlanner implements SearchProvider {
     const plan = this.planSources({ mode, language }, intent.intent);
     const remainingMs = Math.max(0, deadlineMs - (this.nowMs() - startedAt));
 
-    const report = (deadlineExceeded: boolean, cancelled: boolean): void => {
+    const report = (deadlineExceeded: boolean, cancelled: boolean, newResults = 0): void => {
       options.onSourceSelection?.(
         buildSelectionDiagnostics({
           mode,
@@ -94,6 +104,7 @@ export class WebQueryPlanner implements SearchProvider {
           language,
           intent,
           diagnostics: plan.diagnostics,
+          newResults,
         }),
       );
     };
@@ -112,13 +123,14 @@ export class WebQueryPlanner implements SearchProvider {
       ...(intent.intent ? { intent: intent.intent } : {}),
     };
 
-    const { lists, deadlineExceeded, cancelled } = await this.collectWithDeadline(
+    const { lists, deadlineExceeded, cancelled } = await this.waves.collectWithDeadline(
       plan.planned,
       query,
       searchOptions,
       remainingMs,
       options.signal,
       options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
+      meter,
     );
 
     const merged = mergeRankedResults(lists, (result) => result.source.url, keepLongestText);
@@ -127,9 +139,17 @@ export class WebQueryPlanner implements SearchProvider {
       .map((result, index) => ({ ...result, rank: index + 1 }));
 
     countPromptResults(plan.planned, lists, limited);
-    report(deadlineExceeded, cancelled);
+    report(deadlineExceeded, cancelled, meter.noteUrls(merged.map((result) => result.source.url)));
 
     return limited;
+  }
+
+  scoped(): SearchProvider {
+    return scopeSearchProvider(this, this.ledger);
+  }
+
+  requestTotals(): WebRequestTotals {
+    return this.ledger.totals();
   }
 
   searchSourceLabels(query: string, options: WebSearchOptions = {}): readonly string[] {
@@ -256,6 +276,7 @@ export class WebQueryPlanner implements SearchProvider {
           label: candidate.descriptor.label,
           activation: candidate.activation,
           outcome: "deadline-exceeded",
+          started: false,
           queryOrder: planned.length + 1,
         };
         planned.push({ source, diagnostic });
@@ -288,121 +309,6 @@ export class WebQueryPlanner implements SearchProvider {
     }
 
     return { planned, diagnostics };
-  }
-
-  /**
-   * Queries the planned sources with bounded concurrency until the deadline
-   * passes; latecomers are abandoned rather than awaited. Result lists keep the
-   * planned order, so the merge does not depend on who answered first.
-   */
-  private async collectWithDeadline(
-    planned: readonly PlannedSource[],
-    query: string,
-    searchOptions: WebSearchOptions,
-    deadlineMs: number,
-    signal: AbortSignal | undefined,
-    maxConcurrent: number,
-  ): Promise<{
-    lists: SearchProviderResult[][];
-    deadlineExceeded: boolean;
-    cancelled: boolean;
-  }> {
-    const lists: SearchProviderResult[][] = planned.map(() => []);
-    const controller = new AbortController();
-    let cancelledByCaller = signal?.aborted === true;
-    const abortOuter = (): void => {
-      cancelledByCaller = true;
-      controller.abort();
-    };
-    if (cancelledByCaller) {
-      controller.abort();
-    } else {
-      signal?.addEventListener("abort", abortOuter, { once: true });
-    }
-
-    let expired = deadlineMs <= 0;
-    if (expired) {
-      controller.abort();
-    }
-    let releaseDeadline: () => void = () => {};
-    const deadlineReached = new Promise<void>((resolve) => {
-      releaseDeadline = resolve;
-    });
-    const timer = scheduleTimeout(
-      () => {
-        expired = true;
-        controller.abort();
-        releaseDeadline();
-      },
-      Math.max(0, deadlineMs),
-    );
-
-    let next = 0;
-    const startedAt = this.nowMs();
-
-    const worker = async (): Promise<void> => {
-      while (!expired && !controller.signal.aborted) {
-        const index = next++;
-        if (index >= planned.length) {
-          return;
-        }
-        const entry = planned[index];
-        const sourceStartedAt = this.nowMs();
-        try {
-          const results = await entry.source.search(query, {
-            ...searchOptions,
-            signal: controller.signal,
-          });
-          if (expired) {
-            return;
-          }
-          lists[index] = results;
-          entry.diagnostic.outcome = "queried";
-          entry.diagnostic.returnedResults = results.length;
-          entry.diagnostic.promptResults = 0;
-          entry.diagnostic.durationMs = this.nowMs() - sourceStartedAt;
-          this.health.reportSuccess(entry.source.descriptor.id);
-        } catch (error) {
-          this.health.reportFailure(entry.source.descriptor.id, error);
-          if (expired || controller.signal.aborted) {
-            return;
-          }
-          entry.diagnostic.outcome = "failed";
-          entry.diagnostic.reason = sourceErrorReason(error);
-          entry.diagnostic.durationMs = this.nowMs() - sourceStartedAt;
-          this.options.onSourceError?.(entry.source.descriptor.id, error);
-        }
-      }
-    };
-
-    const workerCount = Math.max(1, Math.min(maxConcurrent, planned.length));
-    const workers = Array.from({ length: workerCount }, () => worker());
-
-    try {
-      await Promise.race([Promise.all(workers), deadlineReached]);
-    } finally {
-      timer.cancel();
-      releaseDeadline();
-      signal?.removeEventListener("abort", abortOuter);
-      controller.abort();
-    }
-
-    const cancelled = cancelledByCaller && !expired;
-    const elapsed = this.nowMs() - startedAt;
-    let deadlineExceeded = false;
-    for (const entry of planned) {
-      if (entry.diagnostic.outcome !== "deadline-exceeded") {
-        continue;
-      }
-      entry.diagnostic.durationMs = elapsed;
-      if (cancelled) {
-        entry.diagnostic.outcome = "cancelled";
-      } else {
-        deadlineExceeded = true;
-      }
-    }
-
-    return { lists, deadlineExceeded, cancelled };
   }
 
   private nowMs(): number {
@@ -477,6 +383,7 @@ function buildSelectionDiagnostics(input: {
   language: string;
   intent: ResolvedIntent;
   diagnostics: WebSourceDiagnostic[];
+  newResults: number;
 }): WebSourceSelectionDiagnostics {
   return {
     mode: input.mode,
@@ -489,6 +396,9 @@ function buildSelectionDiagnostics(input: {
     ...(input.intent.intent ? { intent: input.intent.intent } : {}),
     ...(input.intent.origin ? { intentOrigin: input.intent.origin } : {}),
     ...(input.intent.reason ? { intentReason: input.intent.reason } : {}),
+    requests: input.diagnostics.filter((entry) => entry.started === true).length,
+    cached: input.diagnostics.filter((entry) => entry.outcome === "cached").length,
+    newResults: input.newResults,
     sources: input.diagnostics,
   };
 }
@@ -508,13 +418,6 @@ function exclusionReason(
     return `no signal for intent: ${intent ?? "unknown"}`;
   }
   return intent ? `disabled (intent: ${intent})` : "disabled";
-}
-
-function sourceErrorReason(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-  return "search-failed";
 }
 
 function fetchUnavailable(): {

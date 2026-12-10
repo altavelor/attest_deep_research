@@ -1,5 +1,5 @@
 import { RunFlow } from "../../../report/types";
-import { webSourceSelectionNode, webSourceSelectionsNode } from "../../webSources";
+import { webRequestsNode, webSourceSelectionNode, webSourceSelectionsNode } from "../../webSources";
 import {
   BadgeVariant,
   badge,
@@ -84,7 +84,8 @@ export function webNodes(report: RunFlow): ReportNode[] {
     report.request.webSourceSelections,
     report.request.omittedWebSourceSelections,
   );
-  if (!web) return thinkingSelections ? [thinkingSelections] : [];
+  const requests = webRequestsNode(report.request.webRequests ?? web?.providerRequests);
+  if (!web) return [thinkingSelections, requests].filter((node) => node !== null);
   const included = web.results.filter((result) => result.status === "included").length;
   const dropped = web.results.filter((result) => result.status === "dropped").length;
   const nodes: (ReportNode | null)[] = [
@@ -97,6 +98,7 @@ export function webNodes(report: RunFlow): ReportNode[] {
     ]),
     webSourceSelectionNode(report.request.webSourceSelection),
     thinkingSelections,
+    requests,
   ];
   return nodes.filter((node): node is ReportNode => node !== null);
 }

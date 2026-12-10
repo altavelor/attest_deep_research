@@ -19,3 +19,10 @@ export type {
   WebSourceIssue,
   WebSourceIssueReason,
 } from "./WebSourceHealthTracker";
+
+export { MAX_TRACKED_WEB_URLS, WebRequestLedger } from "./WebRequestLedger";
+
+export { WaveRunner } from "./WaveRunner";
+export type { PlannedSource, WaveRunnerDeps } from "./WaveRunner";
+
+export { scopeSearchProvider } from "./scopedSearchProvider";

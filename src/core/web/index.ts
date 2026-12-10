@@ -46,6 +46,7 @@ export type {
 export {
   classifyWebQuery,
   mergeRankedResults,
+  normalizeUrlForDedupe,
   isWebQueryIntent,
   WEB_QUERY_INTENTS,
   MAX_WEB_RESULT_LIMIT,

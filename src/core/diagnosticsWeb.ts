@@ -8,6 +8,7 @@ export type WebSourceOutcome =
   | "health-skipped"
   | "deadline-exceeded"
   | "cancelled"
+  | "cached"
   | "failed";
 
 export interface WebSourceDiagnostic {
@@ -15,6 +16,8 @@ export interface WebSourceDiagnostic {
   label: string;
   activation: "off" | "auto" | "always";
   outcome: WebSourceOutcome;
+
+  started?: boolean;
 
   queryOrder?: number;
 
@@ -50,5 +53,26 @@ export interface WebSourceSelectionDiagnostics {
 
   language?: string;
 
+  requests?: number;
+
+  cached?: number;
+
+  newResults?: number;
+
   sources: WebSourceDiagnostic[];
+}
+
+export interface WebSourceRequestCount {
+  requests: number;
+  failed: number;
+  cached: number;
+}
+
+export interface WebRequestTotals {
+  searches: number;
+  requests: number;
+  failed: number;
+  cached: number;
+  uniqueUrls: number;
+  bySource: Readonly<Record<string, WebSourceRequestCount>>;
 }

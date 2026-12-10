@@ -205,8 +205,16 @@ describe("WebResearchPipeline", () => {
         query: "public research",
       },
     ]);
+    const providerRequests = {
+      searches: 1,
+      requests: 2,
+      failed: 0,
+      cached: 0,
+      uniqueUrls: 3,
+      bySource: { brave: { requests: 2, failed: 0, cached: 0 } },
+    };
     const pipeline = new WebResearchPipeline({
-      searchProvider,
+      searchProvider: Object.assign(searchProvider, { requestTotals: () => providerRequests }),
       evidenceLimit: 1,
     });
 
@@ -221,6 +229,7 @@ describe("WebResearchPipeline", () => {
       queryStrategy: "direct",
       queries: ["public research"],
       requests: [{ query: "public research", limit: 20, maxFetches: 3 }],
+      providerRequests,
       finalPrompt: { includedChunkIds: [], usedTokens: 0 },
       results: [
         {

@@ -9,13 +9,20 @@ import type {
   WebSourceActivation,
   WebSourceDescriptor,
 } from "@core/web";
-import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import type { WebRequestTotals, WebSourceSelectionDiagnostics } from "@core/diagnostics";
 
 export interface SearchProviderResult {
   source: WebSourceReference;
   extractedText?: string;
   rank: number;
   query: string;
+}
+
+export interface WebRequestMeter {
+  recordSearch(): void;
+  recordRequest(sourceId: string, outcome: "queried" | "failed" | "cached"): void;
+  noteUrls(urls: readonly string[]): number;
+  totals(): WebRequestTotals;
 }
 
 export interface WebSearchOptions {
@@ -38,6 +45,8 @@ export interface WebSearchOptions {
   deadlineMs?: number;
 
   maxConcurrentSources?: number;
+
+  meter?: WebRequestMeter;
 
   onSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
 }
@@ -116,6 +125,10 @@ export interface SearchProvider {
   fetchMetadata?(url: string, options?: WebPageFetchOptions): Promise<WebPageMetadataResult>;
 
   fetchDocument?(url: string, options?: WebPageFetchOptions): Promise<WebDocumentFetchResult>;
+
+  scoped?(): SearchProvider;
+
+  requestTotals?(): WebRequestTotals;
 }
 
 export interface WebSearchSource extends SearchProvider {

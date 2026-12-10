@@ -443,6 +443,80 @@ describe("WebQueryPlanner", () => {
     );
   });
 
+  it("counts every issued source call, failed and abandoned ones included", async () => {
+    const sources = [
+      fakeSource("brave", [result("https://a.dev/", 1), result("https://b.dev/", 2)]),
+      fakeSource("serper", [result("https://b.dev/", 1)]),
+      fakeSource("tavily", new Error("boom")),
+      fakeSource("exa", []),
+      slowSource("duckduckgo", [], "never"),
+    ];
+    const traces: WebSourceSelectionDiagnostics[] = [];
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => sources } });
+
+    await runPastDeadline(25, () =>
+      planner.search("query", { deadlineMs: 25, onSourceSelection: (d) => traces.push(d) }),
+    );
+
+    expect(traces[0]).toMatchObject({ requests: 5, cached: 0, newResults: 2 });
+    expect(traces[0].sources.map((entry) => entry.started)).toEqual([true, true, true, true, true]);
+    expect(planner.requestTotals()).toEqual({
+      searches: 1,
+      requests: 5,
+      failed: 2,
+      cached: 0,
+      uniqueUrls: 2,
+      bySource: {
+        brave: { requests: 1, failed: 0, cached: 0 },
+        serper: { requests: 1, failed: 0, cached: 0 },
+        tavily: { requests: 1, failed: 1, cached: 0 },
+        exa: { requests: 1, failed: 0, cached: 0 },
+        duckduckgo: { requests: 1, failed: 1, cached: 0 },
+      },
+    });
+  });
+
+  it("ignores a source that answers after the deadline race has ended", async () => {
+    let release: () => void = () => {};
+    const late: WebSearchSource = {
+      ...fakeSource("brave", []),
+      search: () =>
+        new Promise((resolve) => {
+          release = () => resolve([result("https://late.dev/", 1)]);
+        }),
+    };
+    const traces: WebSourceSelectionDiagnostics[] = [];
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => [late] } });
+
+    const results = await runPastDeadline(25, () =>
+      planner.search("query", { deadlineMs: 25, onSourceSelection: (d) => traces.push(d) }),
+    );
+    release();
+    await settle();
+
+    expect(results).toEqual([]);
+    expect(traces[0].sources[0]).toMatchObject({ outcome: "deadline-exceeded", started: true });
+    expect(traces[0].sources[0].returnedResults).toBeUndefined();
+    expect(planner.requestTotals()).toMatchObject({ requests: 1, failed: 1, uniqueUrls: 0 });
+  });
+
+  it("rolls a nested scope's requests up and reports only urls new to that scope", async () => {
+    const source = fakeSource("brave", [result("https://a.dev/", 1), result("https://b.dev/", 2)]);
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => [source] } });
+    const scope = planner.scoped();
+    const child = scope.scoped?.();
+    const traces: WebSourceSelectionDiagnostics[] = [];
+
+    await child?.search("one", { limit: 1, onSourceSelection: (d) => traces.push(d) });
+    await child?.search("two", { onSourceSelection: (d) => traces.push(d) });
+    await planner.search("three", { onSourceSelection: (d) => traces.push(d) });
+
+    expect(traces.map((trace) => trace.newResults)).toEqual([2, 0, 0]);
+    expect(child?.requestTotals?.()).toMatchObject({ searches: 2, requests: 2, uniqueUrls: 2 });
+    expect(scope.requestTotals?.()).toMatchObject({ searches: 2, requests: 2, uniqueUrls: 2 });
+    expect(planner.requestTotals()).toMatchObject({ searches: 3, requests: 3, uniqueUrls: 2 });
+  });
+
   it("aborts in-flight source searches when the caller cancels", async () => {
     const controller = new AbortController();
     let sawAbort = false;
@@ -832,7 +906,9 @@ describe("WebQueryPlanner", () => {
     expect(search).not.toHaveBeenCalled();
     expect(results).toEqual([]);
     expect(traces[0].deadlineExceeded).toBe(true);
-    expect(traces[0].sources[0].outcome).toBe("deadline-exceeded");
+    expect(traces[0].sources[0]).toMatchObject({ outcome: "deadline-exceeded", started: false });
+    expect(traces[0].requests).toBe(0);
+    expect(planner.requestTotals()).toMatchObject({ requests: 0, failed: 0 });
   });
 
   it("does not suspend a source that was only cut off by the deadline", async () => {
