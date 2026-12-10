@@ -242,10 +242,10 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     const sameVersion =
       page.version !== undefined &&
       previous?.version === page.version &&
-      previous.origin === page.origin &&
-      previous.head === page.content;
+      previous.origin === page.origin;
     const parts: PageParts = {
-      head: page.content,
+      head:
+        sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
       passages: sameVersion ? previous.passages : [],
       seq: sameVersion ? previous.seq : 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
