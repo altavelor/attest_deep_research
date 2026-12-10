@@ -68,7 +68,8 @@ const RATE_LIMIT_BACKOFF_MS = 1_500;
 
 const DEFAULT_PAGE_FETCH_INTERVAL_MS = 250;
 const DEFAULT_PAGE_FETCH_CONCURRENCY = 6;
-const PAGE_ACCEPT = "text/html,application/xhtml+xml,text/plain,application/json,text/csv";
+const PAGE_ACCEPT =
+  "text/html,application/xhtml+xml,text/plain,application/json;q=0.8,text/csv;q=0.8";
 const PAGE_OR_PDF_ACCEPT = `${PAGE_ACCEPT},application/pdf,application/x-pdf`;
 
 export class DuckDuckGoSearchProvider implements SearchProvider {
