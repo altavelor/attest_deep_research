@@ -234,6 +234,30 @@ describe("web source definitions", () => {
     const definitionIds = WEB_SOURCE_DEFINITIONS.map((entry) => entry.descriptor.id).sort();
     expect(definitionIds).toEqual(searchCatalogIds);
     expect(Object.keys(FIXTURES).sort()).toEqual(searchCatalogIds);
+
+    const full = { and: true, or: true, not: true, phrases: true, grouping: true };
+    const none = { and: false, or: false, not: false, phrases: false, grouping: false };
+    const capabilities = {
+      arxiv: full,
+      brave: { ...full, grouping: false },
+      "europe-pmc": full,
+      "google-cse": { ...full, and: false, grouping: false },
+      newsapi: { ...full, maxChars: 500 },
+      openalex: full,
+      wikipedia: { ...none, not: true },
+    };
+    expect(
+      Object.fromEntries(
+        WEB_SOURCE_CATALOG.flatMap((descriptor) =>
+          descriptor.queryCapabilities ? [[descriptor.id, descriptor.queryCapabilities]] : [],
+        ),
+      ),
+    ).toEqual(capabilities);
+    expect(
+      WEB_SOURCE_DEFINITIONS.filter((entry) => entry.compileQuery)
+        .map((entry) => entry.descriptor.id)
+        .sort(),
+    ).toEqual(Object.keys(capabilities).sort());
   });
 
   for (const [id, fixture] of Object.entries(FIXTURES)) {

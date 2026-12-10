@@ -179,6 +179,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     homepage: "https://info.arxiv.org/help/api/",
     freeTierNote: "Free, no key",
     languages: ["en"],
+    queryCapabilities: FULL_BOOLEAN_QUERIES,
   },
   {
     id: "semantic-scholar",
@@ -210,6 +211,7 @@ export const WEB_SOURCE_CATALOG: readonly WebSourceDescriptor[] = [
     homepage: "https://europepmc.org/RestfulWebService",
     freeTierNote: "Free, no key",
     languages: ["en"],
+    queryCapabilities: FULL_BOOLEAN_QUERIES,
   },
   {
     id: "wikipedia",
