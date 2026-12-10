@@ -16,6 +16,7 @@ import {
 } from "./ChatComposer";
 import { composerDepth } from "./chatResearchDepthDropdown";
 import { contextWindowStatus } from "./chatViewStatus";
+import { createMcpButton, type McpButton, type McpButtonState } from "./mcp/index";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 
 export interface ChatComposerControllerOptions {
@@ -49,16 +50,20 @@ export interface ChatComposerControllerOptions {
   getActiveSubAgentCount: () => number;
   hasSubAgentRuns: () => boolean;
   onOpenSubAgents: (sessionId?: string) => void;
+  getMcpButtonState: () => McpButtonState | null;
+  onOpenMcp: () => void;
 }
 
 /** Owns chat-composer DOM references, rendering, and submit availability. */
 export class ChatComposerController {
   private refs: ChatComposerRefs | null = null;
+  private mcpButton: McpButton | null = null;
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
 
   render(containerEl: HTMLElement, sessionId: string): void {
     const draft = this.options.getDraft();
+    this.mcpButton = null;
     this.refs = renderChatComposer(containerEl, {
       settings: this.options.getSettings(),
       availableModels: this.options.getAvailableModels(),
@@ -89,7 +94,11 @@ export class ChatComposerController {
     });
     this.refs.textareaEl.value = draft;
     this.renderAttachedContext();
+    this.mcpButton = createMcpButton(containerEl.ownerDocument, this.options.t, () =>
+      this.options.onOpenMcp(),
+    );
     this.setFormRunning(this.options.isRunning());
+    this.updateMcpButton();
     this.updateSubAgentsButton();
   }
 
@@ -103,9 +112,36 @@ export class ChatComposerController {
       return;
     }
     refs.updateSubAgentCount(this.options.getActiveSubAgentCount());
-    if (buttonEl.nextElementSibling !== refs.contextIndicatorEl) {
-      refs.contextIndicatorEl.before(buttonEl);
+    const mcpButtonEl = this.mcpButton?.buttonEl;
+    const anchor =
+      mcpButtonEl && mcpButtonEl.parentElement === refs.contextIndicatorEl.parentElement
+        ? mcpButtonEl
+        : refs.contextIndicatorEl;
+    if (buttonEl.nextElementSibling !== anchor) anchor.before(buttonEl);
+  }
+
+  /** Shows the MCP button right before the context indicator while the chat offers MCP servers, or removes it from the DOM. */
+  updateMcpButton(): void {
+    const refs = this.refs;
+    const button = this.mcpButton;
+    if (!refs || !button) return;
+    const state = this.options.getMcpButtonState();
+    if (!state) {
+      button.buttonEl.remove();
+      return;
     }
+    button.update(state);
+    if (button.buttonEl.nextElementSibling !== refs.contextIndicatorEl) {
+      refs.contextIndicatorEl.before(button.buttonEl);
+    }
+  }
+
+  /** Focuses the MCP button when it is shown and reports whether it did. */
+  focusMcpButton(): boolean {
+    const buttonEl = this.mcpButton?.buttonEl;
+    if (!buttonEl?.isConnected) return false;
+    buttonEl.focus();
+    return true;
   }
 
   /** Focuses the agents button when it is shown and reports whether it did. */

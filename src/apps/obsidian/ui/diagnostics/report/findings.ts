@@ -7,6 +7,7 @@ import {
   ReasoningSection,
   RequestSection,
 } from "./types";
+import type { McpDiagnostics, McpServerDiagnostics } from "@core/mcp";
 
 interface ReportSections {
   model: ModelSection;
@@ -14,6 +15,7 @@ interface ReportSections {
   request: RequestSection;
   reasoning: ReasoningSection;
   answer: AnswerSection;
+  mcp?: McpDiagnostics | null;
 }
 
 export function computeFindings(sections: ReportSections): FindingsSection {
@@ -206,11 +208,34 @@ export function computeFindings(sections: ReportSections): FindingsSection {
     });
   }
 
+  for (const server of sections.mcp?.servers ?? []) {
+    if (!server.enabledInChat || server.offeredTools > 0) continue;
+    findings.push({
+      severity: "warning",
+      code: "mcp-server-not-offered",
+      title: `Server ${server.name} is enabled, but its tools were not passed to the model`,
+      detail: mcpNotOfferedReason(server),
+      affectedSection: "mcp",
+      evidence: {
+        server: server.id,
+        ...(server.lastErrorCode ? { lastErrorCode: server.lastErrorCode } : {}),
+      },
+    });
+  }
+
   const order = { error: 0, warning: 1, info: 2 } as const;
   findings.sort((a, b) => order[a.severity] - order[b.severity]);
 
   const summary = buildSummary(findings);
   return { summary, findings };
+}
+
+function mcpNotOfferedReason(server: McpServerDiagnostics): string {
+  if (server.lastErrorCode)
+    return `The last check failed with ${server.lastErrorCode}. Check the server again in Settings.`;
+  if (!server.catalogCheckedAt)
+    return "The server has not been checked yet, so no tools are known. Check it in Settings.";
+  return "The catalog is outdated, the transport is unavailable on this device, the local command is not confirmed on this device, or every tool is denied to the model. Check the server in Settings.";
 }
 
 function buildSummary(findings: Finding[]): string {
