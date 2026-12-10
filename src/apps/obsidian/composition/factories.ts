@@ -270,6 +270,7 @@ export function createSearchProvider(
     settings: ctx.getSettings(),
     logger: ctx.logger,
     health: ctx.webSourceHealth,
+    cache: ctx.webSearchCache,
     ...(intentClassifier ? { intentClassifier } : {}),
   });
 }

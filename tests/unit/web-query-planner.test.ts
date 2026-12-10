@@ -11,7 +11,14 @@ import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import { AttestError } from "@core/errors";
 import { parseWebSearchInput } from "@application/research";
 import { SearchProviderResult, WebSearchSource } from "@application/ports";
-import { FetchFallbackChain, WebQueryPlanner, WebSourceHealthTracker } from "@application/web";
+import {
+  FetchFallbackChain,
+  WEB_CACHE_FRESH_TTL_MS,
+  WEB_CACHE_TTL_MS,
+  WebQueryPlanner,
+  WebSearchCache,
+  WebSourceHealthTracker,
+} from "@application/web";
 import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 
@@ -945,6 +952,148 @@ describe("WebQueryPlanner", () => {
     await pending;
 
     expect(health.getIssue("duckduckgo")).toBeUndefined();
+  });
+
+  describe("with a search cache", () => {
+    function cachedSource(results: SearchProviderResult[] | Error, fingerprint = { value: "" }) {
+      const source = Object.assign(fakeSource("brave", results), {
+        cacheFingerprint: () => fingerprint.value,
+      });
+      const search = vi.spyOn(source, "search");
+      return { source, search, fingerprint };
+    }
+    const plannerFor = (
+      source: WebSearchSource,
+      cache: WebSearchCache,
+      health?: WebSourceHealthTracker,
+    ) => new WebQueryPlanner({ registry: { enabledSources: () => [source] }, cache, health });
+
+    it("answers a repeated query of another planner from the cache without a request", async () => {
+      const { source, search } = cachedSource([result("https://a.dev/", 1, "stale")]);
+      const cache = new WebSearchCache();
+      const health = new WebSourceHealthTracker();
+      const reportSuccess = vi.spyOn(health, "reportSuccess");
+      await plannerFor(source, cache, health).search("Trade policy");
+
+      const traces: WebSourceSelectionDiagnostics[] = [];
+      const second = plannerFor(source, cache, health);
+      const results = await second.search(" trade  policy? ", {
+        onSourceSelection: (trace) => traces.push(trace),
+      });
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(reportSuccess).toHaveBeenCalledTimes(1);
+      expect(results.map((item) => [item.source.url, item.query])).toEqual([
+        ["https://a.dev/", " trade  policy? "],
+      ]);
+      expect(traces[0]).toMatchObject({ requests: 0, cached: 1 });
+      expect(traces[0].sources[0]).toMatchObject({
+        outcome: "cached",
+        started: false,
+        durationMs: 0,
+        returnedResults: 1,
+        promptResults: 1,
+      });
+      expect(second.requestTotals()).toMatchObject({
+        requests: 0,
+        cached: 1,
+        bySource: { brave: { requests: 0, failed: 0, cached: 1 } },
+      });
+    });
+
+    it("expires an entry after thirty minutes, or five when the request has a recency", async () => {
+      let now = 0;
+      const { source, search } = cachedSource([result("https://a.dev/", 1)]);
+      const cache = new WebSearchCache({ now: () => now });
+      const planner = plannerFor(source, cache);
+      const callsAfter = async (elapsedMs: number, options: { recency?: "day" }) => {
+        now = 0;
+        await planner.search(`probe ${elapsedMs} ${options.recency ?? "plain"}`, options);
+        now = elapsedMs;
+        search.mockClear();
+        await planner.search(`probe ${elapsedMs} ${options.recency ?? "plain"}`, options);
+        return search.mock.calls.length;
+      };
+
+      expect(await callsAfter(WEB_CACHE_FRESH_TTL_MS - 1, { recency: "day" })).toBe(0);
+      expect(await callsAfter(WEB_CACHE_FRESH_TTL_MS, { recency: "day" })).toBe(1);
+      expect(await callsAfter(WEB_CACHE_FRESH_TTL_MS, {})).toBe(0);
+      expect(await callsAfter(WEB_CACHE_TTL_MS, {})).toBe(1);
+    });
+
+    it("queries again after a failure or an empty answer", async () => {
+      const cache = new WebSearchCache();
+      const failing = cachedSource(new Error("boom"));
+      const empty = cachedSource([]);
+
+      for (const { source, search } of [failing, empty]) {
+        await plannerFor(source, cache).search("q");
+        await plannerFor(source, cache).search("q");
+        expect(search).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it("keeps the source's results and health when the cache itself fails", async () => {
+      const { source } = cachedSource([result("https://a.dev/", 1)]);
+      const broken = {
+        get: () => {
+          throw new Error("get failed");
+        },
+        put: () => {
+          throw new Error("put failed");
+        },
+      } as unknown as WebSearchCache;
+      const health = new WebSourceHealthTracker();
+      const reportFailure = vi.spyOn(health, "reportFailure");
+      const traces: WebSourceSelectionDiagnostics[] = [];
+
+      const results = await plannerFor(source, broken, health).search("q", {
+        onSourceSelection: (trace) => traces.push(trace),
+      });
+
+      expect(results.map((item) => item.source.url)).toEqual(["https://a.dev/"]);
+      expect(traces[0].sources[0]).toMatchObject({ outcome: "queried", returnedResults: 1 });
+      expect(reportFailure).not.toHaveBeenCalled();
+
+      const unkeyed = cachedSource([result("https://b.dev/", 1)]);
+      unkeyed.source.cacheFingerprint = () => {
+        throw new Error("fingerprint failed");
+      };
+      traces.length = 0;
+
+      const unkeyedResults = await plannerFor(unkeyed.source, new WebSearchCache(), health).search(
+        "q",
+        { onSourceSelection: (trace) => traces.push(trace) },
+      );
+
+      expect(unkeyed.search).toHaveBeenCalledTimes(1);
+      expect(unkeyedResults.map((item) => item.source.url)).toEqual(["https://b.dev/"]);
+      expect(traces[0].sources[0]).toMatchObject({ outcome: "queried", returnedResults: 1 });
+      expect(reportFailure).not.toHaveBeenCalled();
+    });
+
+    it("misses when the source fingerprint or the limit changes and never serves Instant", async () => {
+      const { source, search, fingerprint } = cachedSource([result("https://a.dev/", 1)]);
+      const planner = plannerFor(source, new WebSearchCache());
+      const calls = async (query: string, options: Parameters<typeof planner.search>[1] = {}) => {
+        search.mockClear();
+        await planner.search(query, options);
+        return search.mock.calls.length;
+      };
+
+      expect(await calls("q", { limit: 3 })).toBe(1);
+      expect(await calls("q", { limit: 3 })).toBe(0);
+      expect(await calls("q", { limit: 4 })).toBe(1);
+      expect(await calls("q", { limit: 3, recency: "day" })).toBe(1);
+      expect(await calls("q", { limit: 3, recency: "day" })).toBe(0);
+      expect(await calls("q", { limit: 3, language: "ru" })).toBe(1);
+      fingerprint.value = "rotated";
+      expect(await calls("q", { limit: 3 })).toBe(1);
+      expect(await calls("q", { limit: 3, mode: "instant" })).toBe(1);
+      expect(await calls("instant only", { mode: "instant" })).toBe(1);
+      expect(await calls("instant only", { mode: "instant" })).toBe(1);
+      expect(await calls("instant only")).toBe(1);
+    });
   });
 
   it("delegates page fetches and degrades gracefully without a delegate", async () => {

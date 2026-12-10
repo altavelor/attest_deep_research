@@ -9,7 +9,7 @@ import type { WebSourceActivation } from "@core/web";
 import { SearchProviderResult, WebSearchOptions, WebSearchSource } from "@application/ports";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
 import { sanitizeParsedResults, WebSourceDefinition, WebSourceQueryInput } from "./types";
-import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
+import { fetchTransportOrUnavailable, scheduleTimeout, sha256Hex } from "@shared";
 
 export interface HttpWebSearchSourceOptions {
   activation?: WebSourceActivation;
@@ -119,6 +119,30 @@ export class HttpWebSearchSource implements WebSearchSource {
       rank: index + 1,
       query: trimmedQuery,
     }));
+  }
+
+  /**
+   * Identifies the endpoint host and credentials this source queries with, so cached results are
+   * not served after either changes. Only a hash leaves the source; no credential value does.
+   */
+  cacheFingerprint(): string {
+    const credentials = Object.keys(this.credentials)
+      .sort()
+      .map((name) => [name, this.credentials[name]]);
+    return sha256Hex(JSON.stringify([this.endpointHost(), credentials]));
+  }
+
+  private endpointHost(): string {
+    try {
+      const probe = this.definition.buildRequest({
+        query: "probe",
+        limit: 1,
+        credentials: this.credentials,
+      });
+      return new URL(probe.url).host;
+    } catch {
+      return "";
+    }
   }
 
   private async execute(

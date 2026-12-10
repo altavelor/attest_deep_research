@@ -276,6 +276,26 @@ describe("HttpWebSearchSource", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("fingerprints its endpoint host and credentials without exposing a credential value", () => {
+    const definitionOf = (id: string) =>
+      WEB_SOURCE_DEFINITIONS.find((entry) => entry.descriptor.id === id)!;
+    const fingerprint = (id: string, apiKey: string) =>
+      new HttpWebSearchSource(definitionOf(id), { credentials: { apiKey } }).cacheFingerprint();
+
+    const base = fingerprint("brave", "secret-key-1");
+    expect(base).toBe(fingerprint("brave", "secret-key-1"));
+    expect(base).not.toBe(fingerprint("brave", "secret-key-2"));
+    expect(base).not.toBe(fingerprint("serper", "secret-key-1"));
+    expect(base).not.toContain("secret-key-1");
+
+    const cse = definitionOf("google-cse");
+    const pair = (first: [string, string], second: [string, string]) =>
+      new HttpWebSearchSource(cse, {
+        credentials: { [first[0]]: first[1], [second[0]]: second[1] },
+      }).cacheFingerprint();
+    expect(pair(["apiKey", "k"], ["engineId", "e"])).toBe(pair(["engineId", "e"], ["apiKey", "k"]));
+  });
+
   it("searches without credentials when all fields are optional", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(JSON.stringify({ hits: [] })));
     const definition = WEB_SOURCE_DEFINITIONS.find(

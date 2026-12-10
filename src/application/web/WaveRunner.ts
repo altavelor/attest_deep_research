@@ -6,6 +6,8 @@ import type {
   WebSearchOptions,
   WebSearchSource,
 } from "@application/ports";
+import type { WebSearchCache } from "./WebSearchCache";
+import { openCacheSlot } from "./cacheSlot";
 import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 
 export interface PlannedSource {
@@ -15,6 +17,7 @@ export interface PlannedSource {
 
 export interface WaveRunnerDeps {
   health: WebSourceHealthTracker;
+  cache?: WebSearchCache;
   now(): number;
   onSourceError?(sourceId: string, error: unknown): void;
 }
@@ -70,6 +73,7 @@ export class WaveRunner {
       Math.max(0, deadlineMs),
     );
 
+    const cache = searchOptions.mode === "instant" ? undefined : this.deps.cache;
     let next = 0;
     const startedAt = this.deps.now();
 
@@ -80,6 +84,18 @@ export class WaveRunner {
           return;
         }
         const entry = planned[index];
+        const sourceId = entry.source.descriptor.id;
+        const slot = cache && openCacheSlot(cache, entry.source, query, searchOptions);
+        const cached = slot?.get();
+        if (cached) {
+          lists[index] = cached.map((result) => ({ ...result, query }));
+          entry.diagnostic.outcome = "cached";
+          entry.diagnostic.returnedResults = cached.length;
+          entry.diagnostic.promptResults = 0;
+          entry.diagnostic.durationMs = 0;
+          meter.recordRequest(sourceId, "cached");
+          continue;
+        }
         const sourceStartedAt = this.deps.now();
         entry.diagnostic.started = true;
         try {
@@ -91,6 +107,7 @@ export class WaveRunner {
             return;
           }
           lists[index] = results;
+          slot?.put(results);
           entry.diagnostic.outcome = "queried";
           entry.diagnostic.returnedResults = results.length;
           entry.diagnostic.promptResults = 0;

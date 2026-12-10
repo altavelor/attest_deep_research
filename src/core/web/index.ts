@@ -56,6 +56,9 @@ export {
 } from "./queryPlanning";
 export type { WebQueryIntent } from "./queryPlanning";
 
+export { normalizeWebQuery, webQueryTokenKey, webSearchCacheKey } from "./queryKey";
+export type { WebSearchCacheKeyInput } from "./queryKey";
+
 export {
   WEB_QUERY_RECENCIES,
   isWebQueryRecency,
