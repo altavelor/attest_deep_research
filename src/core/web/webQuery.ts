@@ -9,6 +9,11 @@ export interface WebQuery {
   domains: readonly string[];
 }
 
+export interface WebBatchQuery {
+  text: string;
+  structured?: WebQuery;
+}
+
 export const MAX_WEB_QUERY_TERMS = 8;
 export const MAX_WEB_QUERY_DOMAINS = 5;
 
@@ -130,7 +135,7 @@ export function parseWebQuery(value: unknown): WebQuery | null {
 
 /** Wraps plain text as a query with one `all` term, moving `site:` filters into `domains`. */
 export function webQueryFromText(text: string): WebQuery {
-  const extraction = extractSiteFilters(text);
+  const extraction = extractSiteFilters(text.normalize("NFKC"));
   return {
     all: uniqueTerms([sanitizeWebTerm(extraction.query)]),
     any: [],

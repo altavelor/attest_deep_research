@@ -81,7 +81,10 @@ export {
   webQueryFromText,
   webQueryText,
 } from "./webQuery";
-export type { WebQuery, WebQueryReading, WebQueryRejection } from "./webQuery";
+export type { WebBatchQuery, WebQuery, WebQueryReading, WebQueryRejection } from "./webQuery";
+
+export { attributeResults, planFacetUnion } from "./facetUnion";
+export type { WebFacetUnion } from "./facetUnion";
 
 export {
   WEB_QUERY_RECENCIES,
