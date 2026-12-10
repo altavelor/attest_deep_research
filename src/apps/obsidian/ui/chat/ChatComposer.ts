@@ -20,6 +20,7 @@ export interface ChatModelSelectOption {
   maxTokens?: number;
   isSuspended?: boolean;
   supportsAgentMode?: boolean;
+  toolsEnabled?: boolean;
 }
 
 export interface IndexProfileSelectOption {

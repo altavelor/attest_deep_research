@@ -8,6 +8,7 @@ import { SECTION_IDS } from "./sectionIds";
 import { attentionNode } from "./sections/attention";
 import { deepResearchNode } from "./sections/deepResearch";
 import { inputNode } from "./sections/input";
+import { mcpNode } from "./sections/mcp";
 import { internalsNode } from "./sections/internals";
 import { runTraceNode } from "./sections/runTrace";
 import { qualityNode } from "./quality";
@@ -62,6 +63,7 @@ export function reportSections(report: RunFlow, t?: Translate): ReportSection[] 
       label: "Deep Research",
       node: deepResearchNode(report.deepResearch, report.subAgents, t),
     },
+    { id: SECTION_IDS.mcp, label: "MCP", node: mcpNode(report.mcp) },
     { id: SECTION_IDS.input, label: "Input", node: inputNode(report) },
     { id: SECTION_IDS.internals, label: "Internals", node: internalsNode(report) },
   ];

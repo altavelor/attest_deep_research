@@ -5,6 +5,7 @@ import {
   readThinkingLevel,
   type SavedChatSettings,
 } from "@core/chat/savedChat";
+import { pruneMcpServerOverrides, type McpServerProfile } from "@core/mcp";
 import { parsePositiveInteger } from "@shared";
 import { ChatModelSelectOption, IndexProfileSelectOption } from "./ChatComposer";
 
@@ -15,6 +16,7 @@ export interface ChatSettingsServices {
   getDefaultIndexProfileId(): string;
   getDefaultSearchMode(): ResearchSearchMode;
   getDefaultResearchMode(): ResearchMode;
+  getMcpServers(): McpServerProfile[];
 }
 
 export function stripContextDiagnostics(answer: ResearchAnswer | null): ResearchAnswer | null {
@@ -130,6 +132,10 @@ export function resolveChatSettings(
   settings: SavedChatSettings,
 ): SavedChatSettings {
   const defaults = createDefaultChatSettings(services);
+  const mcpServerOverrides = pruneMcpServerOverrides(
+    services.getMcpServers(),
+    settings.mcpServerOverrides,
+  );
 
   return {
     chatModelProfileId: resolveAvailableChatModelProfileId(
@@ -148,6 +154,7 @@ export function resolveChatSettings(
     ...readResearchDepthSettings(settings.researchDepth, settings.researchDepthBinding),
     ...(settings.researchPlanMode ? { researchPlanMode: settings.researchPlanMode } : {}),
     ...readThinkingLevel(settings.thinkingLevel),
+    ...(mcpServerOverrides ? { mcpServerOverrides } : {}),
   };
 }
 
