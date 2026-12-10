@@ -19,6 +19,7 @@ const SOURCE_OUTCOME_VARIANT: Record<WebSourceOutcome, BadgeVariant> = {
   cancelled: "neutral",
   cached: "neutral",
   failed: "danger",
+  "not-needed": "neutral",
 };
 
 function optional(value: string | number | undefined): string | number {

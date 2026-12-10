@@ -7,6 +7,7 @@ import type {
   WebQueryLanguage,
   WebQuery,
   WebQueryRecency,
+  WebSearchStage,
   WebSourceActivation,
   WebSourceDescriptor,
 } from "@core/web";
@@ -48,6 +49,10 @@ export interface WebSearchOptions {
   deadlineMs?: number;
 
   maxConcurrentSources?: number;
+
+  stage?: WebSearchStage;
+
+  allowedHosts?: readonly string[];
 
   meter?: WebRequestMeter;
 

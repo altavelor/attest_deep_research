@@ -16,6 +16,7 @@ import {
   WEB_CACHE_FRESH_TTL_MS,
   WEB_CACHE_TTL_MS,
   WebQueryPlanner,
+  WebRequestLedger,
   WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
@@ -349,6 +350,7 @@ describe("WebQueryPlanner", () => {
 
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [brave, arxiv, scholar] },
+      cascade: false,
     });
     const results = await planner.search("arxiv paper on RAG", { intent: "academic" });
 
@@ -630,6 +632,7 @@ describe("WebQueryPlanner", () => {
     });
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => ["a", "b", "c", "d", "e", "f"].map(make) },
+      cascade: false,
     });
 
     await planner.search("query", { maxConcurrentSources: 2, deadlineMs: 5_000 });
@@ -645,7 +648,10 @@ describe("WebQueryPlanner", () => {
     const brave = fakeSource("brave", unauthorized);
     const ddg = fakeSource("duckduckgo", [result("https://ok.dev/", 1)]);
     const off = fakeSource("serper", [result("https://off.dev/", 1)], "off");
-    const planner = new WebQueryPlanner({ registry: { enabledSources: () => [brave, ddg, off] } });
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [brave, ddg, off] },
+      cascade: false,
+    });
 
     await planner.search("first");
     const traces: WebSourceSelectionDiagnostics[] = [];
@@ -696,6 +702,7 @@ describe("WebQueryPlanner", () => {
     const arxiv = fakeSource("arxiv", [result("https://arxiv.org/1", 1)]);
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv] },
+      cascade: false,
     });
 
     await planner.search("что такое нарзан", { intent: "encyclopedic" });
@@ -724,6 +731,7 @@ describe("WebQueryPlanner", () => {
     const newsapi = fakeSource("newsapi", []);
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv, newsapi] },
+      cascade: false,
     });
 
     await planner.search("что такое нарзан", { intent: "encyclopedic", language: "ru" });
@@ -750,6 +758,7 @@ describe("WebQueryPlanner", () => {
     const arxiv = fakeSource("arxiv", suspend("arxiv"));
     const planner = new WebQueryPlanner({
       registry: { enabledSources: () => [wikipedia, arxiv] },
+      cascade: false,
     });
 
     await planner.search("recent papers on nitrogen", { intent: "academic" });
@@ -777,6 +786,7 @@ describe("WebQueryPlanner", () => {
         ],
       },
       onSourceError: (sourceId) => failures.push(sourceId),
+      cascade: false,
     });
 
     const results = await planner.search("anything at all");
@@ -1122,6 +1132,196 @@ describe("WebQueryPlanner", () => {
       ok: false,
       error: { code: "web-fetch-unavailable" },
     });
+  });
+});
+
+describe("WebQueryPlanner cascade", () => {
+  const CATEGORIES = {
+    a: "serp",
+    b: "serp",
+    c: "neural",
+    d: "neural",
+    e: "encyclopedia",
+  } as const;
+  type Id = keyof typeof CATEGORIES;
+
+  function urls(prefix: string, count: number): string[] {
+    return Array.from({ length: count }, (_, index) => `https://${prefix}.dev/${index}`);
+  }
+
+  function cascadeFixture(answers: Partial<Record<Id, string[]>> = {}) {
+    const asked: string[] = [];
+    const traces: WebSourceSelectionDiagnostics[] = [];
+    const sources = (Object.keys(CATEGORIES) as Id[]).map((id): WebSearchSource => ({
+      descriptor: {
+        ...DUCKDUCKGO_DESCRIPTOR,
+        id,
+        category: CATEGORIES[id],
+        strengths: ["general"],
+      },
+      activation: "auto",
+      search: async () => {
+        asked.push(id);
+        return (answers[id] ?? []).map((url, index) => result(url, index + 1));
+      },
+    }));
+    const search = (planner: WebQueryPlanner, options: Parameters<WebQueryPlanner["search"]>[1]) =>
+      planner.search("query", {
+        intent: "general",
+        onSourceSelection: (trace) => traces.push(trace),
+        ...options,
+      });
+    const fates = (trace: WebSourceSelectionDiagnostics) =>
+      trace.sources.map((entry) => [entry.sourceId, entry.wave, entry.outcome, entry.started]);
+    return { asked, traces, sources, search, fates };
+  }
+
+  it("stops after the first wave of its stage once that wave, or its cache, yields the limit", async () => {
+    const { asked, traces, sources, search, fates } = cascadeFixture({
+      a: urls("a", 2),
+      c: urls("c", 2),
+    });
+    const health = new WebSourceHealthTracker();
+    health.reportFailure(
+      "x",
+      new AttestError({
+        code: "WEB_SEARCH_FAILED",
+        message: "X rejected the credentials.",
+        details: { sourceId: "x", reason: "unauthorized" },
+      }),
+    );
+    const suspended = { ...sources[0], descriptor: { ...sources[0].descriptor, id: "x" } };
+    const planner = new WebQueryPlanner({
+      registry: { enabledSources: () => [suspended, ...sources] },
+      cache: new WebSearchCache(),
+      health,
+    });
+
+    await search(planner, { limit: 4 });
+    await search(planner, { limit: 4 });
+
+    expect(asked).toEqual(["a", "c"]);
+    expect(traces[0]).toMatchObject({ stage: "direct", waves: 1, requests: 2 });
+    expect(fates(traces[0])).toEqual([
+      ["x", undefined, "health-skipped", undefined],
+      ["a", 1, "queried", true],
+      ["b", 2, "not-needed", false],
+      ["c", 1, "queried", true],
+      ["d", 2, "not-needed", false],
+      ["e", 3, "not-needed", false],
+    ]);
+    expect(traces[0].sources[2].reason).toBe("enough results from earlier sources");
+    expect(traces[1]).toMatchObject({ waves: 1, requests: 0, cached: 2 });
+    expect(planner.requestTotals()).toMatchObject({ requests: 2, cached: 2 });
+
+    const seen = new WebRequestLedger();
+    seen.noteUrls(urls("seen", 8));
+    asked.length = 0;
+    await search(planner, { limit: 2, meter: seen });
+    expect(asked).toEqual(["a"]);
+    expect(traces[2]).toMatchObject({ stage: "refine", waves: 1 });
+    await search(planner, { limit: 3, meter: seen, stage: "direct" });
+    expect(asked).toEqual(["a", "a", "c"]);
+    expect(traces[3].stage).toBe("direct");
+  });
+
+  it("asks the next waves while the distinct results stay below the limit", async () => {
+    const { asked, traces, sources, search } = cascadeFixture({
+      a: ["https://one.dev/", "https://two.dev/"],
+      b: ["https://four.dev/"],
+      c: ["https://two.dev/", "https://three.dev/"],
+      e: ["https://five.dev/"],
+    });
+    const registry = { enabledSources: () => sources };
+
+    const waved = await search(new WebQueryPlanner({ registry }), { limit: 5 });
+
+    expect(asked).toEqual(["a", "c", "b", "d", "e"]);
+    expect(traces[0]).toMatchObject({ waves: 3, requests: 5 });
+    expect(waved).toEqual(
+      await search(new WebQueryPlanner({ registry, cascade: false }), { limit: 5 }),
+    );
+    asked.length = 0;
+    await search(new WebQueryPlanner({ registry }), { perSourceLimit: 3 });
+    expect(asked).toEqual(["a", "c"]);
+  });
+
+  it("gives a later wave only the time that is left and skips it when there is none", async () => {
+    const shared = cascadeFixture();
+    shared.sources[2].search = () => new Promise((resolve) => setTimeout(() => resolve([]), 20));
+    shared.sources[1].search = shared.sources[3].search = () => new Promise(() => {});
+    await runPastDeadline(25, () =>
+      shared.search(new WebQueryPlanner({ registry: { enabledSources: () => shared.sources } }), {
+        deadlineMs: 25,
+      }),
+    );
+    expect(shared.traces[0]).toMatchObject({ waves: 2, deadlineExceeded: true });
+    expect(shared.fates(shared.traces[0]).slice(1)).toEqual([
+      ["b", 2, "deadline-exceeded", true],
+      ["c", 1, "queried", true],
+      ["d", 2, "deadline-exceeded", true],
+      ["e", 3, "deadline-exceeded", false],
+    ]);
+
+    const spent = cascadeFixture();
+    let clock = 0;
+    spent.sources[0].search = async () => {
+      clock = 25;
+      return [];
+    };
+    const timed = new WebQueryPlanner({
+      registry: { enabledSources: () => spent.sources },
+      now: () => clock,
+    });
+    await spent.search(timed, { deadlineMs: 25 });
+    expect(spent.asked).toEqual(["c"]);
+    expect(spent.traces[0]).toMatchObject({ waves: 1, deadlineExceeded: true, cancelled: false });
+    expect(spent.fates(spent.traces[0])[1]).toEqual(["b", 2, "deadline-exceeded", false]);
+
+    const stopped = cascadeFixture();
+    const caller = new AbortController();
+    stopped.sources[0].search = async () => {
+      caller.abort();
+      return [];
+    };
+    await stopped.search(
+      new WebQueryPlanner({ registry: { enabledSources: () => stopped.sources } }),
+      { signal: caller.signal },
+    );
+    expect(stopped.traces[0]).toMatchObject({ cancelled: true, deadlineExceeded: false });
+    expect(stopped.fates(stopped.traces[0])[1]).toEqual(["b", 2, "cancelled", false]);
+  });
+
+  it("asks every source in one wave in Instant mode and with the cascade switched off", async () => {
+    const { asked, traces, sources, search } = cascadeFixture({ a: urls("a", 2) });
+    const registry = { enabledSources: () => sources };
+
+    await search(new WebQueryPlanner({ registry, cascade: false }), { limit: 2 });
+    expect(asked).toEqual(["a", "b", "c", "d", "e"]);
+    asked.length = 0;
+    await search(new WebQueryPlanner({ registry }), { limit: 2, mode: "instant" });
+    expect(asked).toEqual(["a", "b", "c", "d"]);
+    expect(traces.map((trace) => [trace.stage, trace.waves])).toEqual([
+      [undefined, 1],
+      [undefined, 1],
+    ]);
+  });
+
+  it("does not count results that the host allow-list or a not term will drop", async () => {
+    const { asked, sources, search } = cascadeFixture({
+      a: ["https://other.org/wiki", "https://other.org/tariffs"],
+      b: ["https://example.com/one", "https://docs.example.com/two"],
+    });
+    const planner = new WebQueryPlanner({ registry: { enabledSources: () => sources } });
+
+    await search(planner, { limit: 2, allowedHosts: ["example.com"] });
+    expect(asked).toEqual(["a", "c", "b", "d"]);
+    asked.length = 0;
+    await search(planner, {
+      limit: 2,
+      structured: { all: ["trade"], any: [], phrases: [], not: ["wiki"], domains: [] },
+    });
+    expect(asked).toEqual(["a", "c", "b", "d"]);
   });
 });
 

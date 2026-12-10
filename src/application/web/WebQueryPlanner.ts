@@ -10,7 +10,9 @@ import {
   inferQueryRecency,
   mergeRankedResults,
   selectWebSources,
+  webSearchStage,
   WebQueryIntent,
+  WebSearchStage,
   WebSelectionMode,
   WebSourceCandidate,
   WebSourceExclusion,
@@ -28,7 +30,8 @@ import {
 } from "@application/ports";
 import { WebQueryIntentClassifier, WebQueryIntentOrigin } from "./WebQueryIntentClassifier";
 import { WebSourceHealthTracker } from "./WebSourceHealthTracker";
-import { PlannedSource, WaveRunner } from "./WaveRunner";
+import { PlannedSource, WaveRunner, WaveSearchOutcome } from "./WaveRunner";
+import { cascadeRule } from "./cascadeRule";
 import { WebRequestLedger } from "./WebRequestLedger";
 import type { WebSearchCache } from "./WebSearchCache";
 import { scopeSearchProvider } from "./scopedSearchProvider";
@@ -46,6 +49,8 @@ export interface WebQueryPlannerOptions {
   health?: WebSourceHealthTracker;
 
   cache?: WebSearchCache;
+
+  cascade?: false;
 
   rateLimitCooldownMs?: number;
   now?: () => number;
@@ -83,8 +88,12 @@ export class WebQueryPlanner implements SearchProvider {
 
   async search(query: string, options: WebSearchOptions = {}): Promise<SearchProviderResult[]> {
     const meter = options.meter ?? this.ledger;
-    meter.recordSearch();
     const mode: WebSelectionMode = options.mode ?? "thinking";
+    const stage =
+      mode === "thinking" && this.options.cascade !== false
+        ? (options.stage ?? webSearchStage(meter.totals()))
+        : undefined;
+    meter.recordSearch();
     const language = options.language ?? detectQueryLanguage(query);
     const recency = options.recency ?? inferQueryRecency(query);
     const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
@@ -96,15 +105,17 @@ export class WebQueryPlanner implements SearchProvider {
     const plan = this.planSources({ mode, language }, intent.intent);
     const remainingMs = Math.max(0, deadlineMs - (this.nowMs() - startedAt));
 
-    const report = (deadlineExceeded: boolean, cancelled: boolean, newResults = 0): void => {
+    const report = (run: Omit<WaveSearchOutcome, "lists">, newResults = 0): void => {
       options.onSourceSelection?.(
         buildSelectionDiagnostics({
           mode,
           deadlineMs,
           perSourceLimit,
           mergedLimit,
-          deadlineExceeded,
-          cancelled,
+          deadlineExceeded: run.deadlineExceeded,
+          cancelled: run.cancelled,
+          stage,
+          waves: run.wavesRun,
           language,
           intent,
           diagnostics: plan.diagnostics,
@@ -114,7 +125,11 @@ export class WebQueryPlanner implements SearchProvider {
     };
 
     if (plan.planned.length === 0) {
-      report(false, options.signal?.aborted === true);
+      report({
+        deadlineExceeded: false,
+        cancelled: options.signal?.aborted === true,
+        wavesRun: 0,
+      });
       return [];
     }
 
@@ -127,23 +142,26 @@ export class WebQueryPlanner implements SearchProvider {
       ...(intent.intent ? { intent: intent.intent } : {}),
     };
 
-    const { lists, deadlineExceeded, cancelled } = await this.waves.collectWithDeadline(
-      plan.planned,
+    const run = await this.waves.runWaves({
+      planned: plan.planned,
       query,
-      searchOptions,
-      remainingMs,
-      options.signal,
-      options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
+      options: searchOptions,
+      deadlineMs: remainingMs,
+      signal: options.signal,
+      maxConcurrent: options.maxConcurrentSources ?? DEFAULT_MAX_CONCURRENT_SOURCES,
       meter,
-    );
+      ...(stage
+        ? { cascade: cascadeRule(stage, searchOptions, options.limit ?? perSourceLimit) }
+        : {}),
+    });
 
-    const merged = mergeRankedResults(lists, (result) => result.source.url, keepLongestText);
+    const merged = mergeRankedResults(run.lists, (result) => result.source.url, keepLongestText);
     const limited = merged
       .slice(0, mergedLimit)
       .map((result, index) => ({ ...result, rank: index + 1 }));
 
-    countPromptResults(plan.planned, lists, limited);
-    report(deadlineExceeded, cancelled, meter.noteUrls(merged.map((result) => result.source.url)));
+    countPromptResults(plan.planned, run.lists, limited);
+    report(run, meter.noteUrls(merged.map((result) => result.source.url)));
 
     return limited;
   }
@@ -384,6 +402,8 @@ function buildSelectionDiagnostics(input: {
   mergedLimit: number;
   deadlineExceeded: boolean;
   cancelled: boolean;
+  stage: WebSearchStage | undefined;
+  waves: number;
   language: string;
   intent: ResolvedIntent;
   diagnostics: WebSourceDiagnostic[];
@@ -396,6 +416,8 @@ function buildSelectionDiagnostics(input: {
     ...(Number.isFinite(input.mergedLimit) ? { mergedLimit: input.mergedLimit } : {}),
     deadlineExceeded: input.deadlineExceeded,
     cancelled: input.cancelled,
+    ...(input.stage ? { stage: input.stage } : {}),
+    waves: input.waves,
     language: input.language,
     ...(input.intent.intent ? { intent: input.intent.intent } : {}),
     ...(input.intent.origin ? { intentOrigin: input.intent.origin } : {}),

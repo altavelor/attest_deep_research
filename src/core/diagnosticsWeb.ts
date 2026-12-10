@@ -11,7 +11,8 @@ export type WebSourceOutcome =
   | "deadline-exceeded"
   | "cancelled"
   | "cached"
-  | "failed";
+  | "failed"
+  | "not-needed";
 
 export interface WebSourceDiagnostic {
   sourceId: string;
@@ -22,6 +23,8 @@ export interface WebSourceDiagnostic {
   started?: boolean;
 
   queryOrder?: number;
+
+  wave?: number;
 
   returnedResults?: number;
 
@@ -44,6 +47,10 @@ export interface WebSourceSelectionDiagnostics {
   deadlineExceeded: boolean;
 
   cancelled: boolean;
+
+  stage?: WebSearchStage;
+
+  waves?: number;
 
   query?: string;
 

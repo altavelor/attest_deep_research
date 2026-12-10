@@ -1,4 +1,5 @@
 import type { WebSourceDiagnostic } from "@core/diagnostics";
+import { planWebWaves, type WebSourceCandidate } from "@core/web";
 import { scheduleTimeout } from "@shared";
 import type {
   SearchProviderResult,
@@ -8,12 +9,33 @@ import type {
 } from "@application/ports";
 import type { WebSearchCache } from "./WebSearchCache";
 import { openCacheSlot } from "./cacheSlot";
+import type { CascadeRule } from "./cascadeRule";
 import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 
 export interface PlannedSource {
   source: WebSearchSource;
   diagnostic: WebSourceDiagnostic;
 }
+
+export interface WaveSearch {
+  planned: readonly PlannedSource[];
+  query: string;
+  options: WebSearchOptions;
+  deadlineMs: number;
+  signal?: AbortSignal;
+  maxConcurrent: number;
+  meter: WebRequestMeter;
+  cascade?: CascadeRule;
+}
+
+export interface WaveSearchOutcome {
+  lists: SearchProviderResult[][];
+  deadlineExceeded: boolean;
+  cancelled: boolean;
+  wavesRun: number;
+}
+
+const NOT_NEEDED_REASON = "enough results from earlier sources";
 
 export interface WaveRunnerDeps {
   health: WebSourceHealthTracker;
@@ -24,6 +46,70 @@ export interface WaveRunnerDeps {
 
 export class WaveRunner {
   constructor(private readonly deps: WaveRunnerDeps) {}
+
+  /**
+   * Asks the planned sources wave by wave inside one shared deadline, until the cascade has enough
+   * results; without a cascade all sources form one wave. A source left unasked is marked as not
+   * needed, cancelled or out of time, and the result lists keep the planned order.
+   */
+  async runWaves(search: WaveSearch): Promise<WaveSearchOutcome> {
+    const { planned, signal, cascade } = search;
+    const waves = cascade ? splitIntoWaves(planned, cascade.sizes) : [planned];
+    waves.forEach((wave, index) => {
+      for (const entry of wave) entry.diagnostic.wave = index + 1;
+    });
+
+    const lists: SearchProviderResult[][] = planned.map(() => []);
+    const startedAt = this.deps.now();
+    const elapsed = (): number => this.deps.now() - startedAt;
+    let deadlineExceeded = false;
+    let cancelled = false;
+    let enough = false;
+    let reached = 0;
+
+    for (const wave of waves) {
+      const remainingMs = Math.max(0, search.deadlineMs - elapsed());
+      if (reached > 0 && (enough || deadlineExceeded || remainingMs === 0 || signal?.aborted)) {
+        break;
+      }
+      const collected = await this.collectWithDeadline(
+        wave,
+        search.query,
+        search.options,
+        remainingMs,
+        signal,
+        search.maxConcurrent,
+        search.meter,
+      );
+      wave.forEach((entry, index) => {
+        lists[planned.indexOf(entry)] = collected.lists[index];
+      });
+      deadlineExceeded ||= collected.deadlineExceeded;
+      cancelled ||= collected.cancelled;
+      enough = cascade?.isEnough(lists) === true;
+      reached += 1;
+    }
+
+    for (const { diagnostic } of waves.slice(reached).flat()) {
+      if (enough) {
+        diagnostic.outcome = "not-needed";
+        diagnostic.reason = NOT_NEEDED_REASON;
+        continue;
+      }
+      diagnostic.durationMs = elapsed();
+      if (signal?.aborted && !deadlineExceeded) {
+        diagnostic.outcome = "cancelled";
+        cancelled = true;
+      } else {
+        deadlineExceeded = true;
+      }
+    }
+
+    const wavesRun = waves.filter((wave) =>
+      wave.some(({ diagnostic }) => diagnostic.started === true || diagnostic.outcome === "cached"),
+    ).length;
+    return { lists, deadlineExceeded, cancelled, wavesRun };
+  }
 
   /**
    * Queries the planned sources with bounded concurrency until the deadline
@@ -160,6 +246,21 @@ export class WaveRunner {
 
     return { lists, deadlineExceeded, cancelled };
   }
+}
+
+function splitIntoWaves(
+  planned: readonly PlannedSource[],
+  sizes: CascadeRule["sizes"],
+): PlannedSource[][] {
+  const entries = new Map<WebSourceCandidate, PlannedSource>(
+    planned.map((entry) => [
+      { descriptor: entry.source.descriptor, activation: entry.diagnostic.activation },
+      entry,
+    ]),
+  );
+  return planWebWaves([...entries.keys()], sizes).map((wave) =>
+    wave.map((candidate) => entries.get(candidate)!),
+  );
 }
 
 function sourceErrorReason(error: unknown): string {
