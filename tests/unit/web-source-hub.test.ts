@@ -380,7 +380,7 @@ describe("structured query compilation", () => {
     const hostile = "x OR y (z) -w intitle:a title:b";
     const query = webQuery({ all: [hostile], not: [hostile] });
     const plain = "x or y z w intitle a title b";
-    const arxivWords = plain.split(" ").map((word) => `all:${word}`);
+    const arxivWords = 'x "or" y z w intitle "a" title b'.split(" ").map((word) => `all:${word}`);
     const table: Array<[string, string, string]> = [
       ["brave", "q", `${plain} NOT "${plain}"`],
       ["wikipedia", "srsearch", `${plain} -"${plain}"`],

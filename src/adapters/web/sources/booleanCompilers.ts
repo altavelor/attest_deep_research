@@ -18,8 +18,15 @@ const OPENALEX_SYNTAX: BooleanSyntax = {
 
 const EUROPE_PMC_SYNTAX: BooleanSyntax = { ...OPENALEX_SYNTAX, word: quoteOperatorWord };
 
+const ARXIV_STOP_WORDS = new Set(
+  (
+    "a an and are as at be but by for if in into is it no not of on or such that the their then " +
+    "there these they this to was will with"
+  ).split(" "),
+);
+
 const ARXIV_SYNTAX: BooleanSyntax = {
-  word: (word) => `all:${word}`,
+  word: (word) => `all:${ARXIV_STOP_WORDS.has(word.toLowerCase()) ? quoted(word) : word}`,
   phrase: (text) => `all:${quoted(text)}`,
   conjunction: " AND ",
   exclusion: (operand) => `ANDNOT ${operand}`,
