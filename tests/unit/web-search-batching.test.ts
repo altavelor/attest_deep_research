@@ -3,7 +3,6 @@ import { WebSearchResearchTool } from "@adapters/research-tools/web/WebSearchRes
 import { executeTool } from "@core/agent";
 import { parseWebSearchInput } from "@application/research";
 import { SearchProvider } from "@application/ports";
-import { searchCallCharsFor } from "@core/web";
 
 function webResult(url: string, rank: number) {
   return {
@@ -124,11 +123,17 @@ describe("search_web result diagnostics", () => {
 });
 
 describe("search_web call size bound", () => {
-  const urlsOf = (query: string) =>
-    Array.from({ length: 15 }, (_, index) => `https://${query}.example.com/page-${index}`);
-  const searchOutput = async (queries: string[], maxCallChars?: number) => {
+  const slug = "страница".repeat(5);
+  const page = encodeURIComponent(slug);
+  const urlsOf = (query: string, oversizedFirst: boolean) =>
+    Array.from({ length: 15 }, (_, index) =>
+      oversizedFirst && index === 0
+        ? `https://${query}.example.com/${"x".repeat(20_000)}`
+        : `https://${query}.example.com/${slug}-${index}`,
+    );
+  const searchOutput = async (queries: string[], maxCallChars?: number, oversized?: string) => {
     const provider = providerFor(
-      Object.fromEntries(queries.map((query) => [query, urlsOf(query)])),
+      Object.fromEntries(queries.map((query) => [query, urlsOf(query, query === oversized)])),
     );
     const tool = new WebSearchResearchTool({
       provider,
@@ -146,6 +151,7 @@ describe("search_web call size bound", () => {
       diagnostics: { omittedCount: number; hint?: string };
     };
   };
+  const pageIndex = (url: string) => Number(url.slice(url.lastIndexOf("-") + 1));
 
   it("lists every hit that fits and leaves out the lowest ranks of each query beyond the bound", async () => {
     const roomy = await searchOutput(["alpha", "beta"]);
@@ -154,17 +160,30 @@ describe("search_web call size bound", () => {
     expect(roomy.diagnostics.hint).toBeUndefined();
 
     const queries = ["alpha", "beta", "gamma", "delta"];
-    const bound = searchCallCharsFor(30_000);
-    const tight = await searchOutput(queries, bound);
+    const tight = await searchOutput(queries, 7_500);
     const perQuery = queries.map(
       (query) => tight.results.filter((result) => result.query === query).length,
     );
-    expect(JSON.stringify(tight.results).length).toBeLessThanOrEqual(bound);
+    for (const bound of [7_000, 7_100, 7_200, 7_300, 7_400, 7_500]) {
+      const bounded = await searchOutput(queries, bound);
+      expect(JSON.stringify(bounded.results).length).toBeLessThanOrEqual(bound);
+    }
     expect(Math.min(...perQuery)).toBeGreaterThan(0);
     expect(Math.max(...perQuery) - Math.min(...perQuery)).toBeLessThanOrEqual(1);
-    expect(tight.results.map(({ url }) => url)).toContain("https://delta.example.com/page-0");
+    expect(tight.results.map(({ url }) => url)).toContain(`https://delta.example.com/${page}-0`);
+    expect(tight.results.map(({ query, url }) => [queries.indexOf(query), pageIndex(url)])).toEqual(
+      tight.results
+        .map(({ query, url }) => [queries.indexOf(query), pageIndex(url)])
+        .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!),
+    );
     expect(tight.results.length + tight.diagnostics.omittedCount).toBe(60);
     expect(tight.diagnostics.hint).toContain(`${tight.diagnostics.omittedCount} more hits`);
+
+    const outlier = await searchOutput(["alpha", "beta"], 7_500, "alpha");
+    expect(outlier.results.map(({ url }) => url)).toContain(`https://beta.example.com/${page}-0`);
+    expect(outlier.results.map(({ url }) => url)).toContain(`https://alpha.example.com/${page}-1`);
+    expect(outlier.results.length + outlier.diagnostics.omittedCount).toBe(30);
+    expect(outlier.results.some(({ url }) => url.includes("xxxx"))).toBe(false);
   });
 });
 

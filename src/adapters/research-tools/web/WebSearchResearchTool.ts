@@ -1,7 +1,7 @@
 import { SearchProvider } from "@application/ports";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import { EvidenceRegistry } from "@application/sources";
+import { EvidenceRegistry, validatePublicWebUrl } from "@application/sources";
 import { WebSearchInput, parseWebSearchInput } from "@application/research";
 import { toolFailure } from "@core/agent";
 import { WEB_SEARCH_TOOL } from "@core/agent";
@@ -198,12 +198,21 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
       let omittedCount = 0;
       let usedChars = EMPTY_RESULTS_CHARS;
 
-      for (const [index, hit] of ordered.entries()) {
+      for (const hit of ordered) {
         const { url, title, snippet, rank, query, providerText } = hit;
-        const candidate = { resultId: "", evidenceId: "", url, title, snippet, rank, query };
+        const validated = validatePublicWebUrl(url);
+        const candidate = {
+          resultId: "",
+          evidenceId: "",
+          url: validated.ok ? validated.url : url,
+          title,
+          snippet,
+          rank,
+          query,
+        };
         if (usedChars + estimatedEntryChars(candidate) > maxCallChars) {
-          omittedCount = ordered.length - index;
-          break;
+          omittedCount += 1;
+          continue;
         }
         try {
           const registered = deps.evidence.registerWebResult(
