@@ -22,6 +22,15 @@ export type {
 
 export { MAX_TRACKED_WEB_URLS, WebRequestLedger } from "./WebRequestLedger";
 
+export {
+  WEB_CACHE_FRESH_TTL_MS,
+  WEB_CACHE_MAX_CHARS,
+  WEB_CACHE_MAX_ENTRIES,
+  WEB_CACHE_TTL_MS,
+  WebSearchCache,
+} from "./WebSearchCache";
+export type { WebSearchCacheOptions } from "./WebSearchCache";
+
 export { WaveRunner } from "./WaveRunner";
 export type { PlannedSource, WaveRunnerDeps } from "./WaveRunner";
 
