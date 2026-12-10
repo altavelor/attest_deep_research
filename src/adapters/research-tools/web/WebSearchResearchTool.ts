@@ -180,10 +180,7 @@ export const WebSearchResearchTool = defineTool<WebSearchToolDeps, WebSearchInpu
         }
         hitsByQuery.push(
           structured && structured.not.length > 0
-            ? excludeNegatedResults(hits, structured.not).map((hit, position) => ({
-                ...hit,
-                position,
-              }))
+            ? excludeNegatedResults(hits, structured.not)
             : hits,
         );
       }

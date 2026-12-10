@@ -240,6 +240,10 @@ describe("parseWebSearchInput batching rules", () => {
     expect(
       parseWebSearchInput({ queries: [{ all: ["x".repeat(200)], not: ["y".repeat(40)] }] }),
     ).toMatchObject({ ok: true });
+    expect(parseWebSearchInput({ queries: [{ all: ["㎏".repeat(121)] }] })).toMatchObject({
+      ok: false,
+      error: { code: "query-too-long" },
+    });
     for (const query of [7, null, "   "]) {
       expect(parseWebSearchInput({ query, queries: ["valid"] })).toMatchObject({
         ok: false,
@@ -341,6 +345,21 @@ describe("parseWebSearchInput structured queries", () => {
       ok: true,
       value: { queries: ["a b", "a b"], structured: [{ all: ["a", "b"] }, { any: ["a", "b"] }] },
     });
+
+    const pairs: Array<[unknown, unknown, number]> = [
+      [{ any: ["a b", "c"] }, { any: ["a", "b c"] }, 2],
+      [{ any: ["a", "b"] }, { any: ["c", "d"] }, 2],
+      [{ all: ["a"], any: ["b"] }, { all: ["a b"], any: ["b"] }, 2],
+      [{ any: ["a", "b"] }, { any: ["b", "a"] }, 1],
+      [{ all: ["q"], not: ["x", "y"] }, { all: ["q"], not: ["y", "x"] }, 1],
+      [{ all: ["q"], domains: ["a.com", "b.com"] }, { all: ["q"], domains: ["b.com", "a.com"] }, 1],
+    ];
+    expect(
+      pairs.map(([first, second]) => {
+        const parsed = parseWebSearchInput({ queries: [first, second] });
+        return parsed.ok ? parsed.value.queries.length : 0;
+      }),
+    ).toEqual(pairs.map(([, , count]) => count));
   });
 });
 

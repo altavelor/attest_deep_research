@@ -69,7 +69,7 @@ function itemKey(item: BatchItem): string {
   const required = structured ? [...structured.all, ...structured.phrases].join(" ") : item.text;
   return JSON.stringify([
     tokenKeyOf(required),
-    tokenKeyOf((structured?.any ?? []).join(" ")),
+    (structured?.any ?? []).map(tokenKeyOf).sort(),
     sortedLower(structured?.not),
     sortedLower(structured?.domains),
   ]);
