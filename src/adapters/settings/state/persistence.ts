@@ -4,6 +4,7 @@ import {
   cloneIndexProfile,
   cloneWebSourceProfile,
 } from "./defaults";
+import { readMcpServerProfiles } from "@core/mcp";
 import { readNewChatDefaults } from "./newChatDefaults";
 import { normalizeSettingsState } from "./normalization";
 import { readUiLanguage } from "./uiLanguage";
@@ -105,6 +106,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     includeFolders: [...settings.includeFolders],
     excludeGlobs: [...settings.excludeGlobs],
     webSources: settings.webSources.map(cloneWebSourceProfile),
+    mcpServers: readMcpServerProfiles(settings.mcpServers),
     newChatDefaults: readNewChatDefaults(settings),
     uiLanguage: readUiLanguage(settings),
     useLinkedNotes: settings.useLinkedNotes,

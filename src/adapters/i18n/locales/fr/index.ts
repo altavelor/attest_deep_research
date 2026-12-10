@@ -1,5 +1,6 @@
 import { chat } from "./chat";
 import { common } from "./common";
+import { mcp } from "./mcp";
 import { onboarding } from "./onboarding";
 import { settings } from "./settings";
 import { settingsIndexing } from "./settingsIndexing";
@@ -18,4 +19,5 @@ export const fr = {
   ...deepResearch,
   ...researchAnswer,
   ...onboarding,
+  ...mcp,
 };

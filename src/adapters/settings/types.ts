@@ -1,5 +1,6 @@
 import { ApiFormat } from "@core/agent";
 import type { LocalePreference } from "@core/i18n";
+import type { McpServerProfile } from "@core/mcp";
 import type { WebSourceProfile } from "@core/web";
 import type { IndexProfile } from "@adapters/indexing";
 import { ModelCapabilitySnapshot, ToolCapabilitySettings } from "./capabilities/contracts";
@@ -120,6 +121,7 @@ export interface AttestSettings {
   includeFolders: string[];
   excludeGlobs: string[];
   webSources: WebSourceProfile[];
+  mcpServers: McpServerProfile[];
   newChatDefaults: NewChatDefaults;
   uiLanguage: LocalePreference;
   useLinkedNotes: boolean;
@@ -136,3 +138,14 @@ export interface AttestSettings {
   onboardingProfileIds: OnboardingProfileIds;
   modelCapabilityCache: Record<string, ModelCapabilitySnapshot>;
 }
+
+export type {
+  McpCheckError,
+  McpHttpTransport,
+  McpModelAccess,
+  McpNameValue,
+  McpServerProfile,
+  McpStdioTransport,
+  McpToolApproval,
+  McpTransport,
+} from "@core/mcp";

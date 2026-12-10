@@ -5,7 +5,7 @@ import {
   ResearchToolset,
   ResearchToolsetOptions,
 } from "@application/research";
-import { AttachmentSource } from "@application/sources";
+import { AttachmentSource, McpSource } from "@application/sources";
 import { NOTE_PERMISSIONS, createNoteTools } from "./note/createNoteTools";
 import { RagSource } from "./index/RagSource";
 import { SourceManager } from "@application/sources";
@@ -149,6 +149,7 @@ export function createResearchToolRegistry(
   if (runtime?.scriptRunner) {
     sources.register(new ScriptSource({ runner: runtime.scriptRunner, recorder: evidence }));
   }
+  if (options.mcp && options.mcp.tools.length > 0) sources.register(new McpSource(options.mcp));
 
   const tools = new ToolManager([], permissions);
   sources.contributeTools(tools);

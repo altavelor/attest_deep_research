@@ -4,6 +4,7 @@ import {
   isWebSourceActivation,
   WebSourceActivation,
 } from "@core/web";
+import { readMcpServerProfiles } from "@core/mcp";
 import { DEFAULT_RESEARCH_EXPORT_FOLDER, checkExportFolder } from "@core/research/deepResearch";
 import type { IndexProfile } from "@adapters/indexing";
 import {
@@ -34,6 +35,7 @@ export function normalizeSettingsState(settings: AttestSettings): void {
   migrateLegacyWebSettings(settings);
   migrateWebSourceActivation(settings);
   normalizeWebSources(settings);
+  settings.mcpServers = readMcpServerProfiles(settings.mcpServers);
 }
 
 /** Keeps a stored export folder that passes the export path rules and falls back to the default. */
