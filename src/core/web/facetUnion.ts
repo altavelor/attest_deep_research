@@ -3,6 +3,7 @@ import { detectQueryLanguage, extractSiteFilters } from "./queryContext";
 import { webQueryTokenKey } from "./queryKey";
 import {
   UNSPACED_SCRIPT,
+  sanitizeWebTerm,
   validWebHosts,
   webQueryFromText,
   type WebBatchQuery,
@@ -21,7 +22,7 @@ interface Alternative {
   domains: readonly string[];
 }
 
-const OWN_OPERATOR = /["“”|]|(?:^|\s)-(?=\S)|(?:^|\s)(?:OR|NOT)(?=\s|$)/u;
+const OWN_OPERATOR = /["“”|]|(?:^|\s)-(?=\S)|\(-|\p{L}+:\S|(?:^|\s)(?:OR|NOT)(?=\s|$)/u;
 
 /**
  * Picks the facets one source can answer with a single OR query: the largest group of `all`-only
@@ -94,10 +95,18 @@ function isAttributable(words: string): boolean {
   return !UNSPACED_SCRIPT.test(words) && detectQueryLanguage(words) !== "ru";
 }
 
-/** True when plain text holds a quote, an exclusion, an OR or a `site:` value that a union would lose. */
+/**
+ * True when a union would change what plain text asks: it holds a quote, an exclusion, an OR, a
+ * `field:` filter or an unusable `site:` value, or sanitising it would lose a symbol such as the
+ * `++` of `C++`.
+ */
 function hasOwnSyntax(text: string): boolean {
   const { query, domains } = extractSiteFilters(text.normalize("NFKC"));
-  return OWN_OPERATOR.test(query) || domains.some((domain) => validWebHosts([domain]).length === 0);
+  return (
+    OWN_OPERATOR.test(query) ||
+    webQueryTokenKey(sanitizeWebTerm(query)) !== webQueryTokenKey(query) ||
+    domains.some((domain) => validWebHosts([domain]).length === 0)
+  );
 }
 
 function tokensOf(text: string): Set<string> {
