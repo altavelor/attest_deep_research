@@ -6,9 +6,8 @@ import type {
   WebSearchOptions,
   WebSearchSource,
 } from "@application/ports";
-import { webSearchCacheKey } from "@core/web";
 import type { WebSearchCache } from "./WebSearchCache";
-import { WEB_CACHE_FRESH_TTL_MS, WEB_CACHE_TTL_MS } from "./WebSearchCache";
+import { openCacheSlot } from "./cacheSlot";
 import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
 
 export interface PlannedSource {
@@ -86,18 +85,8 @@ export class WaveRunner {
         }
         const entry = planned[index];
         const sourceId = entry.source.descriptor.id;
-        const slot = cache && {
-          cache,
-          key: webSearchCacheKey({
-            sourceId,
-            query,
-            limit: searchOptions.limit ?? 0,
-            recency: searchOptions.recency,
-            language: searchOptions.language,
-            fingerprint: entry.source.cacheFingerprint?.(),
-          }),
-        };
-        const cached = slot?.cache.get(slot.key);
+        const slot = cache && openCacheSlot(cache, entry.source, query, searchOptions);
+        const cached = slot?.get();
         if (cached) {
           lists[index] = cached.map((result) => ({ ...result, query }));
           entry.diagnostic.outcome = "cached";
@@ -118,13 +107,7 @@ export class WaveRunner {
             return;
           }
           lists[index] = results;
-          if (slot && results.length > 0) {
-            slot.cache.put(
-              slot.key,
-              results,
-              searchOptions.recency ? WEB_CACHE_FRESH_TTL_MS : WEB_CACHE_TTL_MS,
-            );
-          }
+          slot?.put(results);
           entry.diagnostic.outcome = "queried";
           entry.diagnostic.returnedResults = results.length;
           entry.diagnostic.promptResults = 0;

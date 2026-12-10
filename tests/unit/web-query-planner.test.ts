@@ -1033,6 +1033,29 @@ describe("WebQueryPlanner", () => {
       }
     });
 
+    it("keeps the source's results and health when the cache itself fails", async () => {
+      const { source } = cachedSource([result("https://a.dev/", 1)]);
+      const broken = {
+        get: () => {
+          throw new Error("get failed");
+        },
+        put: () => {
+          throw new Error("put failed");
+        },
+      } as unknown as WebSearchCache;
+      const health = new WebSourceHealthTracker();
+      const reportFailure = vi.spyOn(health, "reportFailure");
+      const traces: WebSourceSelectionDiagnostics[] = [];
+
+      const results = await plannerFor(source, broken, health).search("q", {
+        onSourceSelection: (trace) => traces.push(trace),
+      });
+
+      expect(results.map((item) => item.source.url)).toEqual(["https://a.dev/"]);
+      expect(traces[0].sources[0]).toMatchObject({ outcome: "queried", returnedResults: 1 });
+      expect(reportFailure).not.toHaveBeenCalled();
+    });
+
     it("misses when the source fingerprint or the limit changes and never serves Instant", async () => {
       const { source, search, fingerprint } = cachedSource([result("https://a.dev/", 1)]);
       const planner = plannerFor(source, new WebSearchCache());
@@ -1045,6 +1068,9 @@ describe("WebQueryPlanner", () => {
       expect(await calls("q", { limit: 3 })).toBe(1);
       expect(await calls("q", { limit: 3 })).toBe(0);
       expect(await calls("q", { limit: 4 })).toBe(1);
+      expect(await calls("q", { limit: 3, recency: "day" })).toBe(1);
+      expect(await calls("q", { limit: 3, recency: "day" })).toBe(0);
+      expect(await calls("q", { limit: 3, language: "de" })).toBe(1);
       fingerprint.value = "rotated";
       expect(await calls("q", { limit: 3 })).toBe(1);
       expect(await calls("q", { limit: 3, mode: "instant" })).toBe(1);
