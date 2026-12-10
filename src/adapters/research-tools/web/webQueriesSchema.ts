@@ -46,7 +46,7 @@ export function webQueriesSchema(): Record<string, unknown> {
               MAX_WEB_QUERY_TERMS,
             ),
             domains: termList(
-              "Host names to restrict the search to, for example imf.org.",
+              "Host names to prefer, for example imf.org; only some sources honour them, so check each result's host.",
               MAX_WEB_QUERY_DOMAINS,
             ),
           },

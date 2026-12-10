@@ -425,6 +425,8 @@ describe("structured query compilation", () => {
     expect((await sentStructured("google-cse", query)).params.excludeTerms).toBe(`"${plain}"`);
     const hosts = webQuery({ all: ["x"], domains: ["wto.org", "a.com OR b.com"] });
     expect((await sentStructured("brave", hosts)).params.q).toBe("x site:wto.org");
+    const twoHosts = webQuery({ all: ["x"], domains: ["wto.org", "imf.org"] });
+    expect((await sentStructured("brave", twoHosts)).params.q).toBe("x site:wto.org");
     expect((await sentStructured("newsapi", hosts)).params.domains).toBe("wto.org");
     const mixedCase: Array<[string, string, string, string]> = [
       ["europe-pmc", "query", "salt and not Or And", '(salt "and" "not" "Or" "And")'],

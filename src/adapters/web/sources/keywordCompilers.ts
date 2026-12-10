@@ -81,8 +81,9 @@ function asOperand(term: string): string {
   return isSingleWord(term) ? term : quoted(term);
 }
 
+/** Keeps the first host only: several `site:` operators are ANDed by these engines and match nothing. */
 function siteFilters(domains: readonly string[]): string[] {
-  return domains.map((domain) => `site:${domain}`);
+  return domains.slice(0, 1).map((domain) => `site:${domain}`);
 }
 
 function joinParts(parts: readonly string[]): string {
