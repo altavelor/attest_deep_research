@@ -26,9 +26,12 @@ export type WebQueryRejection =
 export type WebQueryReading =
   { ok: true; query: WebQuery } | { ok: false; code: WebQueryRejection };
 
-const WORD_OPERATORS = new Set(["AND", "OR", "NOT"]);
+const WORD_OPERATORS = new Set(["AND", "OR", "NOT", "XOR", "NEAR", "ONEAR", "ANDNOT", "AROUND"]);
 const KEPT_CHAR = /^[\p{L}\p{N}\p{M}'.]$/u;
+const WORD_CHAR_BEFORE = "(?:^|[^\\p{L}\\p{N}\\p{M}])";
+const WORD_CHAR_AFTER = "(?![\\p{L}\\p{N}\\p{M}])";
 const ALPHANUMERIC = /^[\p{L}\p{N}]$/u;
+const NUMERIC_TOP_LABEL = /^(?:\p{N}+|0x[\da-f]+)$/u;
 const HAS_ALPHANUMERIC = /[\p{L}\p{N}]/u;
 const HOST_LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?";
 const HOST_NAME = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})+$`, "u");
@@ -37,12 +40,12 @@ const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p
 const MIN_NEGATED_TERM_CHARS = 3;
 
 /**
- * Reduces a model-written term to words made of letters, digits, combining marks, `'`, `.` and an
+ * Normalises a term to NFKC, then keeps words of letters, digits, combining marks, `'`, `.` and an
  * inner `-`. Every other character, including quotes, brackets, `:`, `|`, `*`, `~`, `^`, `+` and a
- * leading `-`, becomes a space, `site:` tokens are dropped and standalone AND, OR and NOT turn lower case.
+ * leading `-`, becomes a space; `site:` tokens are dropped and standalone AND, OR and NOT turn lower case.
  */
 export function sanitizeWebTerm(term: string): string {
-  const chars = [...extractSiteFilters(term).query.replace(/[‘’]/g, "'")];
+  const chars = [...extractSiteFilters(term.normalize("NFKC")).query.replace(/[‘’]/g, "'")];
   const kept = chars.map((char, index) => {
     if (KEPT_CHAR.test(char)) return char;
     const inner =
@@ -84,7 +87,7 @@ export function readWebQuery(value: unknown): WebQueryReading {
     for (const entry of list as unknown[]) {
       if (typeof entry !== "string") return rejected("invalid-queries");
       if (entry.length > MAX_WEB_QUERY_CHARS) return rejected("query-too-long");
-      const text = entry.replace(/\s+/g, " ").trim();
+      const text = entry.normalize("NFKC").replace(/\s+/g, " ").trim();
       chars += text.length;
       if (chars > MAX_WEB_QUERY_CHARS) return rejected("query-too-long");
       entries.push(text);
@@ -159,23 +162,22 @@ export function excludeNegatedResults<T extends { title: string; snippet: string
   not: readonly string[],
 ): T[] {
   const matchers = not
-    .map((term) => term.trim())
+    .map((term) => term.normalize("NFKC").trim().toLowerCase())
     .filter((term) => [...term].length >= MIN_NEGATED_TERM_CHARS)
     .map(negatedMatcher);
   if (matchers.length === 0) return [...results];
   return results.filter((result) => {
-    const text = `${result.title}\n${result.snippet}`;
+    const text = `${result.title}\n${result.snippet}`.normalize("NFKC");
     return !matchers.some((matches) => matches(text));
   });
 }
 
 function negatedMatcher(term: string): (text: string) => boolean {
   if (UNSPACED_SCRIPT.test(term)) {
-    const needle = term.toLowerCase();
-    return (text) => text.toLowerCase().includes(needle);
+    return (text) => text.toLowerCase().includes(term);
   }
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  const pattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
+  const pattern = new RegExp(`${WORD_CHAR_BEFORE}${escaped}${WORD_CHAR_AFTER}`, "iu");
   return (text) => pattern.test(text);
 }
 
@@ -209,7 +211,13 @@ function uniqueTerms(terms: readonly string[]): string[] {
 
 function validHosts(candidates: readonly string[]): string[] {
   const hosts = candidates
-    .map((candidate) => candidate.trim().toLowerCase().replace(/\.$/, ""))
-    .filter((host) => host.length <= MAX_HOST_CHARS && HOST_NAME.test(host));
+    .map((candidate) => candidate.normalize("NFKC").trim().toLowerCase().replace(/\.$/, ""))
+    .filter(
+      (host) => host.length <= MAX_HOST_CHARS && HOST_NAME.test(host) && !isNumericHost(host),
+    );
   return uniqueTerms(hosts).slice(0, MAX_WEB_QUERY_DOMAINS);
+}
+
+function isNumericHost(host: string): boolean {
+  return NUMERIC_TOP_LABEL.test(host.slice(host.lastIndexOf(".") + 1));
 }

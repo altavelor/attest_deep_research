@@ -18,9 +18,19 @@ describe("web query terms", () => {
       ["well-known x-- -y z-", "well-known x y z"],
       ["'quoted' don’t U.S. ...", "quoted don't U.S."],
       ["привет-мир (тест)", "привет-мир тест"],
-      ["étude ★ ♥", "étude"],
+      ["e\u0301tude ★ ♥", "\u00e9tude"],
+      ["⑴ ½ Ŀ ＯＲ ＮＯＴ ＮＥＡＲ ＡＮＤＮＯＴ", "1 1 2 L or not near andnot"],
     ];
     expect(table.map(([term]) => sanitizeWebTerm(term))).toEqual(table.map(([, clean]) => clean));
+
+    for (const [term] of table) {
+      const clean = sanitizeWebTerm(term);
+      for (const form of ["NFKC", "NFKD"] as const) {
+        const folded = clean.normalize(form);
+        expect(folded).not.toMatch(/[(),⁄·]/);
+        expect(folded).not.toMatch(/\b(?:AND|OR|NOT|NEAR|ANDNOT)\b/);
+      }
+    }
   });
 
   it("sanitises every list, moves site filters and flattens without the excluded terms", () => {
@@ -42,6 +52,25 @@ describe("web query terms", () => {
     expect(webQueryText(query!)).toBe(
       "x or y z q tariffs a b c d hong kong site:imf.org site:a.com",
     );
+    expect(
+      parseWebQuery({
+        all: ["x"],
+        domains: ["a⑴.com", "ＯＲ.com", "169.254.169.254", "1.2", "0x7f.1"],
+      })?.domains,
+    ).toEqual(["or.com"]);
+    expect(
+      parseWebQuery({
+        all: ["x"],
+        domains: ["127.0.0.1", "x.co⑴", "163.com", "münchen.de", "ＩＭＦ.ORG"],
+      })?.domains,
+    ).toEqual(["163.com", "münchen.de", "imf.org"]);
+    expect(
+      parseWebQuery({
+        all: ["x site:f.com"],
+        domains: ["a.com", "b.com", "c.com", "d.com", "e.com"],
+      })?.domains,
+    ).toEqual(["a.com", "b.com", "c.com", "d.com", "e.com"]);
+    expect(webQueryFromText("x site:a⑴.com site:ＯＲ.com").domains).toEqual(["or.com"]);
     expect(webQueryFromText("foo site:imf.org -bar")).toEqual({
       all: ["foo bar"],
       any: [],
@@ -75,6 +104,14 @@ describe("web query terms", () => {
       "维基",
     ]);
     expect(titles(["ab", "ox"], hit("ab ox"))).toEqual(["ab ox"]);
+    expect(titles(["wiki", "ｗｉｋｉ"], hit("ＷＩＫＩ page"), hit("Wiki"), hit("Wikis"))).toEqual([
+      "Wikis",
+    ]);
+    expect(titles(["ｗｉｋｉ"], hit("Wiki page"))).toEqual([]);
+    expect(
+      titles(["box"], hit("box\u0301 set"), hit("x\u0301box"), hit("a Box"), hit("Cafe\u0301")),
+    ).toEqual(["box\u0301 set", "x\u0301box", "Cafe\u0301"]);
+
     expect(titles(["new york"], hit("New  York news"), hit("Newark"))).toEqual(["Newark"]);
     expect(titles([], hit("kept"))).toEqual(["kept"]);
   });
