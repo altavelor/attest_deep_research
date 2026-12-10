@@ -17,11 +17,12 @@ export function webSearchStage(totals: Pick<WebRequestTotals, "uniqueUrls">): We
 /**
  * Splits ranked sources into waves that keep the ranked order. The first wave holds every `always`
  * source plus `first` others, taking the best of each distinct category before the rest; each later
- * wave holds the next `next` sources.
+ * wave holds the next `next` sources. A `cap` shortens the first wave and moves what it cut into the
+ * wave after it.
  */
 export function planWebWaves(
   candidates: readonly WebSourceCandidate[],
-  sizes: { first: number; next: number },
+  sizes: { first: number; next: number; cap?: number },
 ): WebSourceCandidate[][] {
   const others = candidates.filter((candidate) => candidate.activation !== "always");
   const leaders = bestOfEachCategory(others);
@@ -35,7 +36,9 @@ export function planWebWaves(
     (candidate) => candidate.activation === "always" || chosen.has(candidate),
   );
   const later = others.filter((candidate) => !chosen.has(candidate));
-  const waves = opening.length > 0 ? [opening] : [];
+  const cap = Math.max(1, sizes.cap ?? opening.length);
+  const waves = opening.length > 0 ? [opening.slice(0, cap)] : [];
+  if (opening.length > cap) waves.push(opening.slice(cap));
   const step = Math.max(1, sizes.next);
   for (let start = 0; start < later.length; start += step) {
     waves.push(later.slice(start, start + step));

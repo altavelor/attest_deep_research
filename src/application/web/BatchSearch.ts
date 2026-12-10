@@ -89,9 +89,14 @@ export async function runBatch(
   const target = Math.max(1, options.limit ?? perSourceLimit);
   const short = (): Facet[] =>
     facets.filter((facet) => !cascadeRule(stage, facet.options, target).isEnough(facet.lists));
+  const rule = cascadeRule(stage, options, target, prepared.pressure);
+  const planWaves = splitIntoWaves(planned, rule.sizes);
   const requestsInTurn = Math.max(
     1,
-    ...planned.map((entry) => requestsTo(entry, facets, stage, perSourceLimit).length),
+    ...planWaves
+      .slice(0, rule.maxWaves)
+      .flat()
+      .map((entry) => requestsTo(entry, facets, stage, perSourceLimit).length),
   );
   const limits = {
     deadlineMs: prepared.remainingMs * requestsInTurn,
@@ -102,8 +107,8 @@ export async function runBatch(
   let cached = 0;
 
   const run = await waves.walkWaves(
-    splitIntoWaves(planned, cascadeRule(stage, options, target).sizes),
-    limits,
+    planWaves,
+    { ...limits, maxWaves: rule.maxWaves },
     async (wave, deadlineMs) => {
       const pending = short();
       const requests = wave.flatMap((entry) => requestsTo(entry, pending, stage, perSourceLimit));

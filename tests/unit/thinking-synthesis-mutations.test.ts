@@ -17,7 +17,10 @@ class ScriptedProvider implements ChatModelProvider {
   }
 }
 
-function tool(name: string, execute: Tool<Record<string, unknown>, unknown>["execute"]) {
+function tool<Execute extends Tool<Record<string, unknown>, unknown>["execute"]>(
+  name: string,
+  execute: Execute,
+) {
   const handler: Tool<Record<string, unknown>, unknown> = {
     definition: {
       type: "function",
@@ -45,12 +48,22 @@ function emptySearch() {
   );
 }
 
-function searchRound(id: string, query: string): ChatResponseChunk[] {
+function evidenceSearch(name: string) {
+  return tool(
+    name,
+    vi.fn(async (input: Record<string, unknown>) => ({
+      ok: true as const,
+      value: { results: [{ evidenceId: `e-${String(input.query)}` }] },
+    })),
+  );
+}
+
+function searchRound(id: string, query: string, name = "search_web"): ChatResponseChunk[] {
   return [
     {
       content: "",
       isComplete: true,
-      toolCalls: [{ id, name: "search_web", arguments: { query } }],
+      toolCalls: [{ id, name, arguments: { query } }],
     },
   ];
 }
@@ -176,7 +189,7 @@ describe("forced synthesis with note mutations available", () => {
 });
 
 describe("search call budget", () => {
-  it("reserves the budget while collecting parallel calls from one round", async () => {
+  it("flags the search calls of one round that pass the budget for the tool", async () => {
     const search = emptySearch();
     const provider = new ScriptedProvider([
       [
@@ -201,16 +214,19 @@ describe("search call budget", () => {
       maxSearchCalls: 1,
     }).run();
 
-    expect(search.execute).toHaveBeenCalledTimes(1);
+    expect(search.execute).toHaveBeenCalledTimes(2);
+    expect(search.execute.mock.calls.map(([, context]) => context.searchBudgetSpent)).toEqual([
+      undefined,
+      true,
+    ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ id: "2", reason: "search-budget-exhausted" }),
-    );
+    expect(result.diagnostics.map((item) => item.reason)).not.toContain("search-budget-exhausted");
   });
 
-  it("rejects search calls beyond the budget without executing them", async () => {
-    const search = emptySearch();
+  it("serves web searches beyond the budget in reduced form and refuses index searches", async () => {
+    const search = evidenceSearch("search_web");
+    const index = evidenceSearch("search_index");
     const onToolCall = vi.fn();
     const onToolResult = vi.fn();
     const provider = new ScriptedProvider([
@@ -221,7 +237,18 @@ describe("search call budget", () => {
           isComplete: true,
           toolCalls: [
             { id: "2", name: "search_web", arguments: { query: "b" } },
-            { id: "3", name: "search_web", arguments: { query: "c" } },
+            { id: "3", name: "search_index", arguments: { query: "c" } },
+            { id: "4", name: "search_web", arguments: { query: "d" } },
+          ],
+        },
+      ],
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [
+            { id: "5", name: "search_web", arguments: { query: "d" } },
+            { id: "6", name: "search_web", arguments: { query: "a" } },
           ],
         },
       ],
@@ -232,20 +259,20 @@ describe("search call budget", () => {
       modelRound: new ChatCompletionsRoundAdapter(provider),
       model: "m",
       messages: [],
-      tools: new ToolManager([search.handler]),
+      tools: new ToolManager([search.handler, index.handler]),
       policy: OPEN_POLICY,
       maxSearchCalls: 2,
       onToolCall,
       onToolResult,
     }).run();
 
-    expect(search.execute).toHaveBeenCalledTimes(2);
-    const rejected = provider.requests[2].messages.filter(
+    expect(search.execute.mock.calls.map(([input]) => input.query)).toEqual(["a", "b", "d", "d"]);
+    expect(index.execute).not.toHaveBeenCalled();
+    const stubs = provider.requests[2].messages.filter(
       (message) =>
         message.role === "tool" && /search-budget-exhausted/.test(String(message.content)),
     );
-    expect(rejected).toHaveLength(1);
-    expect(onToolCall).toHaveBeenCalledWith("3", "search_web", "c", 2, { query: "c" });
+    expect(stubs).toHaveLength(1);
     expect(onToolResult).toHaveBeenCalledWith(
       "3",
       false,
@@ -253,18 +280,50 @@ describe("search call budget", () => {
       undefined,
       expect.stringContaining("search-budget-exhausted"),
     );
+    expect(onToolCall).toHaveBeenCalledWith("3", "search_index", "c", 2, { query: "c" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        id: "3",
-        status: "failed",
-        reason: "search-budget-exhausted",
-      }),
+    expect(result.diagnostics.filter((item) => item.reason === "search-budget-exhausted")).toEqual([
+      expect.objectContaining({ id: "3", status: "failed", name: "search_index" }),
+    ]);
+    const stubbed = result.diagnostics.find((item) => item.id === "3");
+    expect(stubbed?.resultBytes).toBeGreaterThan(0);
+    expect(result.totalResultChars).toBe(
+      result.diagnostics.reduce((sum, item) => sum + (item.resultBytes ?? 0), 0),
     );
-    const rejectedDiagnostic = result.diagnostics.find((item) => item.id === "3");
-    expect(rejectedDiagnostic?.resultBytes).toBeGreaterThan(0);
-    expect(result.totalResultChars).toBeGreaterThanOrEqual(rejectedDiagnostic?.resultBytes ?? 0);
+  });
+
+  it("flags a spent search retried in the repair phase on the unpooled path", async () => {
+    const search = tool(
+      "search_web",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          error: { code: "web-search-failed", message: "down", retryable: true },
+        })
+        .mockResolvedValue({ ok: true, value: { results: [] } }),
+    );
+    const provider = new ScriptedProvider([
+      searchRound("1", "a"),
+      searchRound("2", "a"),
+      [{ content: "final", isComplete: true }],
+    ]);
+
+    const result = await new ThinkingResearchRunner({
+      modelRound: new ChatCompletionsRoundAdapter(provider),
+      model: "m",
+      messages: [],
+      tools: new ToolManager([search.handler]),
+      policy: { ...OPEN_POLICY, requiredTools: ["search_web"] },
+      maxSearchCalls: 1,
+    }).run();
+
+    expect(result).toMatchObject({ ok: true, repairedTools: ["search_web"] });
+    expect(search.execute.mock.calls.map(([, context]) => context.searchBudgetSpent)).toEqual([
+      undefined,
+      true,
+    ]);
   });
 
   it("leaves searching unbounded when no budget is configured", async () => {
@@ -288,16 +347,19 @@ describe("search call budget", () => {
 });
 
 describe("exhausted search budget still reaches synthesis", () => {
-  it("treats a round of only budget-rejected searches as no progress", async () => {
-    const search = emptySearch();
+  it("treats a round of only budget-rejected index searches as no progress", async () => {
+    const search = tool(
+      "search_index",
+      vi.fn().mockResolvedValue({ ok: true, value: { results: [] } }),
+    );
     const create = tool(
       "create_note",
       vi.fn().mockResolvedValue({ ok: true, value: { ok: true } }),
     );
     const provider = new ScriptedProvider([
-      searchRound("1", "a"),
-      searchRound("2", "b"),
-      searchRound("3", "c"),
+      searchRound("1", "a", "search_index"),
+      searchRound("2", "b", "search_index"),
+      searchRound("3", "c", "search_index"),
       [
         {
           content: "",
@@ -361,26 +423,15 @@ describe("exhausted search budget still reaches synthesis", () => {
     expect(create.execute).not.toHaveBeenCalled();
   });
 
-  it("charges index searches to the same budget as web searches", async () => {
+  it("charges web searches to the budget that refuses index searches", async () => {
+    const search = emptySearch();
     const indexSearch = tool(
       "search_index",
       vi.fn().mockResolvedValue({ ok: true, value: { results: [] } }),
     );
     const provider = new ScriptedProvider([
-      [
-        {
-          content: "",
-          isComplete: true,
-          toolCalls: [{ id: "1", name: "search_index", arguments: { query: "a" } }],
-        },
-      ],
-      [
-        {
-          content: "",
-          isComplete: true,
-          toolCalls: [{ id: "2", name: "search_index", arguments: { query: "b" } }],
-        },
-      ],
+      searchRound("1", "a"),
+      searchRound("2", "b", "search_index"),
       [{ content: "final", isComplete: true }],
     ]);
 
@@ -388,12 +439,13 @@ describe("exhausted search budget still reaches synthesis", () => {
       modelRound: new ChatCompletionsRoundAdapter(provider),
       model: "m",
       messages: [],
-      tools: new ToolManager([indexSearch.handler]),
+      tools: new ToolManager([search.handler, indexSearch.handler]),
       policy: OPEN_POLICY,
       maxSearchCalls: 1,
     }).run();
 
-    expect(indexSearch.execute).toHaveBeenCalledTimes(1);
+    expect(search.execute).toHaveBeenCalledTimes(1);
+    expect(indexSearch.execute).not.toHaveBeenCalled();
   });
 });
 

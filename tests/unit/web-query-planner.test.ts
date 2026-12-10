@@ -1333,6 +1333,71 @@ describe("WebQueryPlanner cascade", () => {
     ]);
   });
 
+  it("narrows the fan-out as the scope's requests rise or its budget is spent, and keeps siblings apart", async () => {
+    const { asked, traces, sources, search, fates } = cascadeFixture({ a: urls("a", 1) });
+    const registry = { enabledSources: () => sources };
+    const used = (requests: number): WebRequestLedger => {
+      const ledger = new WebRequestLedger();
+      for (let index = 0; index < requests; index += 1) ledger.recordRequest("x", "queried");
+      return ledger;
+    };
+    const askedWith = async (options: Parameters<typeof search>[1]) => {
+      asked.length = 0;
+      await search(new WebQueryPlanner({ registry }), { limit: 5, ...options });
+      return [...asked];
+    };
+
+    expect(await askedWith({ meter: used(29) })).toEqual(["a", "c", "b", "d", "e"]);
+    expect(await askedWith({ meter: used(30) })).toEqual(["a", "b", "c"]);
+    expect(traces[1]).toMatchObject({ waves: 2 });
+    expect(await askedWith({ meter: used(60) })).toEqual(["a"]);
+    expect(await askedWith({ budgetSpent: true })).toEqual(["a"]);
+    expect(traces[3]).toMatchObject({ waves: 1 });
+    expect(fates(traces[3])).toEqual([
+      ["a", 1, "queried", true],
+      ["b", 2, "not-needed", false],
+      ["c", 2, "not-needed", false],
+      ["d", 3, "not-needed", false],
+      ["e", 3, "not-needed", false],
+    ]);
+    expect(traces[3].sources[1].reason).toMatch(/web use of this task is high/);
+    expect(await askedWith({ meter: used(3) })).toHaveLength(5);
+
+    const withAlways = {
+      enabledSources: () =>
+        sources.map((source, index) =>
+          index === 4 ? { ...source, activation: "always" as const } : source,
+        ),
+    };
+    for (const [options, expected] of [
+      [{ budgetSpent: true }, ["e"]],
+      [{ meter: used(30) }, ["e", "a"]],
+    ] as const) {
+      asked.length = 0;
+      await search(new WebQueryPlanner({ registry: withAlways }), { limit: 5, ...options });
+      expect(asked).toEqual(expected);
+    }
+
+    const slow = cascadeFixture();
+    slow.sources[0].search = () => replyAfter(70, [result("https://slow.dev/", 1)]);
+    const found = await runPastDeadline(100, () =>
+      slow.search(new WebQueryPlanner({ registry: { enabledSources: () => slow.sources } }), {
+        deadlineMs: 100,
+        budgetSpent: true,
+      }),
+    );
+    expect(found.map((item) => item.source.url)).toEqual(["https://slow.dev/"]);
+    expect(slow.fates(slow.traces[0])[0]).toEqual(["a", 1, "queried", true]);
+    expect(slow.traces[0]).toMatchObject({ waves: 1, deadlineExceeded: false });
+
+    const cached = new WebQueryPlanner({ registry, cache: new WebSearchCache() });
+    await search(cached, { limit: 5 });
+    asked.length = 0;
+    await search(cached, { limit: 5, budgetSpent: true });
+    expect(asked).toEqual([]);
+    expect(traces.at(-1)).toMatchObject({ requests: 0, cached: 1 });
+  });
+
   it("neither counts nor returns results that the host allow-list or a not term drops", async () => {
     const { asked, sources, search } = cascadeFixture({
       a: ["https://other.org/wiki", "https://other.org/tariffs"],
@@ -1480,6 +1545,33 @@ describe("WebQueryPlanner batch", () => {
       ["openalex", "exports tariffs", 14],
       ["openalex", "ports today", 7],
     ]);
+  });
+
+  it("asks one source with a union when the budget is spent and skips the rest", async () => {
+    const { sent, traces, planner, options, rows } = batchFixture({
+      openalex: each,
+      tavily: each,
+      brave: each,
+    });
+
+    await planner.searchBatch(FACETS, { ...options, budgetSpent: true });
+
+    expect(sent).toEqual([["openalex", UNION, 24]]);
+    expect(traces[0]).toMatchObject({ waves: 1, requests: 1 });
+    expect(rows(traces[0]).map(([id, outcome]) => `${id} ${outcome}`)).toEqual([
+      "openalex queried",
+      "tavily not-needed",
+      "brave not-needed",
+    ]);
+
+    const hung = batchFixture({ openalex: () => new Promise<never>(() => {}), tavily: each });
+
+    const late = await runPastDeadline(100, () =>
+      hung.planner.searchBatch(FACETS, { ...hung.options, budgetSpent: true, deadlineMs: 100 }),
+    );
+
+    expect(late.map((outcome) => outcome.failed)).toEqual([true, true, true, true]);
+    expect(hung.traces[0]).toMatchObject({ deadlineExceeded: true, requests: 1 });
   });
 
   it("asks the next wave only about the facets still short of results that pass their filters", async () => {

@@ -50,6 +50,9 @@ export interface WaveSearchOutcome {
 }
 
 const NOT_NEEDED_REASON = "enough results from earlier sources";
+const NARROWED_REASON = "web use of this task is high, so later sources were skipped";
+
+type WaveWalkLimits = Pick<CollectLimits, "deadlineMs" | "signal"> & { maxWaves?: number };
 
 export interface WaveRunnerDeps {
   health: WebSourceHealthTracker;
@@ -70,28 +73,33 @@ export class WaveRunner {
     const waves = cascade ? splitIntoWaves(planned, cascade.sizes) : [planned];
     const lists: SearchProviderResult[][] = planned.map(() => []);
 
-    const run = await this.walkWaves(waves, search, async (wave, deadlineMs) => {
-      const collected = await this.collectWithDeadline(
-        wave.map((entry) => ({ ...entry, query, options })),
-        { ...search, deadlineMs },
-      );
-      wave.forEach((entry, index) => {
-        lists[planned.indexOf(entry)] = collected.lists[index];
-      });
-      return { ...collected, enough: cascade?.isEnough(lists) === true };
-    });
+    const run = await this.walkWaves(
+      waves,
+      { ...search, maxWaves: cascade?.maxWaves },
+      async (wave, deadlineMs) => {
+        const collected = await this.collectWithDeadline(
+          wave.map((entry) => ({ ...entry, query, options })),
+          { ...search, deadlineMs },
+        );
+        wave.forEach((entry, index) => {
+          lists[planned.indexOf(entry)] = collected.lists[index];
+        });
+        return { ...collected, enough: cascade?.isEnough(lists) === true };
+      },
+    );
 
     return { lists, ...run };
   }
 
   /**
-   * Walks the waves inside one shared deadline until an answer says it is enough. While later waves
-   * remain, a wave gets only `CASCADE_WAVE_TIME_SHARE` of the time left, so a hung source cannot
-   * starve them. A source left unasked is marked as not needed, cancelled or out of time.
+   * Walks the waves inside one shared deadline until an answer says it is enough or `maxWaves` waves
+   * were asked. While later allowed waves remain, a wave gets only `CASCADE_WAVE_TIME_SHARE` of the
+   * time left, so a hung source cannot starve them. A source left unasked is marked as not needed,
+   * cancelled or out of time.
    */
   async walkWaves(
     waves: readonly (readonly PlannedSource[])[],
-    { deadlineMs, signal }: Pick<CollectLimits, "deadlineMs" | "signal">,
+    { deadlineMs, signal, maxWaves }: WaveWalkLimits,
     ask: (wave: readonly PlannedSource[], deadlineMs: number) => Promise<WaveAnswer>,
   ): Promise<Omit<WaveSearchOutcome, "lists">> {
     waves.forEach((wave, index) => {
@@ -104,13 +112,14 @@ export class WaveRunner {
     let cancelled = false;
     let enough = false;
     let reached = 0;
+    const allowed = Math.min(waves.length, maxWaves ?? waves.length);
 
-    for (const wave of waves) {
+    for (const wave of waves.slice(0, allowed)) {
       const remainingMs = Math.max(0, deadlineMs - elapsed());
       if (reached > 0 && (enough || remainingMs === 0 || signal?.aborted)) {
         break;
       }
-      const laterWavesRemain = reached < waves.length - 1;
+      const laterWavesRemain = reached < allowed - 1;
       const answer = await ask(
         wave,
         laterWavesRemain ? remainingMs * CASCADE_WAVE_TIME_SHARE : remainingMs,
@@ -121,20 +130,23 @@ export class WaveRunner {
       reached += 1;
     }
 
-    for (const { diagnostic } of waves.slice(reached).flat()) {
-      if (enough) {
-        diagnostic.outcome = "not-needed";
-        diagnostic.reason = NOT_NEEDED_REASON;
-        continue;
+    waves.slice(reached).forEach((wave, offset) => {
+      const narrowed = reached + offset >= allowed;
+      for (const { diagnostic } of wave) {
+        if (enough || narrowed) {
+          diagnostic.outcome = "not-needed";
+          diagnostic.reason = enough ? NOT_NEEDED_REASON : NARROWED_REASON;
+          continue;
+        }
+        diagnostic.durationMs = elapsed();
+        if (signal?.aborted) {
+          diagnostic.outcome = "cancelled";
+          cancelled = true;
+        } else {
+          deadlineExceeded = true;
+        }
       }
-      diagnostic.durationMs = elapsed();
-      if (signal?.aborted) {
-        diagnostic.outcome = "cancelled";
-        cancelled = true;
-      } else {
-        deadlineExceeded = true;
-      }
-    }
+    });
 
     const wavesRun = waves.filter((wave) =>
       wave.some(({ diagnostic }) => diagnostic.started === true || diagnostic.outcome === "cached"),

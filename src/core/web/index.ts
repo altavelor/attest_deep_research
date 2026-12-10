@@ -41,6 +41,13 @@ export {
   webSearchStage,
 } from "./cascade";
 export type { WebSearchStage } from "./cascade";
+export {
+  PRESSURE_ELEVATED_REQUESTS,
+  PRESSURE_HIGH_REQUESTS,
+  pressureNarrowing,
+  webPressureOf,
+} from "./pressure";
+export type { PressureNarrowing, WebPressure } from "./pressure";
 export { hostAllowed } from "./hostAllowed";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";

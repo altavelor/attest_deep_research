@@ -4,6 +4,7 @@ import {
   classifyWebQuery,
   detectQueryLanguage,
   selectWebSources,
+  webPressureOf,
   webSearchStage,
   WebQueryIntent,
   WebSearchStage,
@@ -105,7 +106,14 @@ export class WebQueryPlanner implements SearchProvider {
       maxConcurrent: prepared.maxConcurrent,
       meter,
       ...(stage
-        ? { cascade: cascadeRule(stage, searchOptions, options.limit ?? perSourceLimit) }
+        ? {
+            cascade: cascadeRule(
+              stage,
+              searchOptions,
+              options.limit ?? perSourceLimit,
+              prepared.pressure,
+            ),
+          }
         : {}),
     });
 
@@ -160,6 +168,7 @@ export class WebQueryPlanner implements SearchProvider {
     return {
       mode,
       stage,
+      pressure: webPressureOf(meter.totals(), options.budgetSpent === true),
       language,
       intent,
       ...this.planSources({ mode, language }, intent.intent),

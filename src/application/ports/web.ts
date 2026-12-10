@@ -65,6 +65,8 @@ export interface WebSearchOptions {
 
   mergeFacets?: boolean;
 
+  budgetSpent?: boolean;
+
   meter?: WebRequestMeter;
 
   onSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
