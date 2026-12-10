@@ -194,13 +194,18 @@ describe("parseWebSearchInput batching rules", () => {
         queries: [
           "  Hong Kong re-export trade ",
           "trade re-export, Hong Kong",
-          "!",
           "hong kong re-exports",
         ],
       }),
     ).toMatchObject({
       ok: true,
-      value: { queries: ["Hong Kong re-export trade", "!", "hong kong re-exports"] },
+      value: { queries: ["Hong Kong re-export trade", "hong kong re-exports"] },
+    });
+    expect(
+      parseWebSearchInput({ queries: ["C++ memory model", "C# memory model", "★", "♥"] }),
+    ).toMatchObject({
+      ok: true,
+      value: { queries: ["C++ memory model", "C# memory model", "★", "♥"] },
     });
     expect(parseWebSearchInput({ queries: [] })).toMatchObject({
       ok: false,

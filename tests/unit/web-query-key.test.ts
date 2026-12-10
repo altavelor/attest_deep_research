@@ -11,6 +11,8 @@ describe("web query keys", () => {
       ],
       ["Ｔｒａｄｅ ２０２４", "trade 2024", "2024 trade"],
       ["site:Example.com  foo foo", "site:example.com foo foo", "com example foo site"],
+      ["C++ memory model", "c++ memory model", "+ c memory model"],
+      ["C# memory model", "c# memory model", "# c memory model"],
       ["?!", "", ""],
     ];
     expect(table.map(([query]) => [normalizeWebQuery(query), webQueryTokenKey(query)])).toEqual(
