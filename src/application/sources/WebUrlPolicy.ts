@@ -1,5 +1,14 @@
 export type WebUrlValidationResult = { ok: true; url: string } | { ok: false; reason: string };
 
+const READER_PROXY_HOSTS = ["r.jina.ai", "s.jina.ai"];
+
+/** Explains a refusal reason from `validatePublicWebUrl`, steering reader-proxy wrappers to the target address. */
+export function describeUnsafeWebUrl(reason: string): string {
+  return reason === "reader-proxy"
+    ? "The URL is not allowed (reader-proxy): fetch the target address directly, because this tool already reads JSON, CSV, HTML and PDF."
+    : `The URL is not allowed (${reason}).`;
+}
+
 export function validatePublicWebUrl(value: string): WebUrlValidationResult {
   let url: URL;
   try {
@@ -21,6 +30,9 @@ export function validatePublicWebUrl(value: string): WebUrlValidationResult {
   }
   if (isUnsafeIpLiteral(hostname)) {
     return { ok: false, reason: "non-public-address" };
+  }
+  if (READER_PROXY_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`))) {
+    return { ok: false, reason: "reader-proxy" };
   }
 
   url.hash = "";

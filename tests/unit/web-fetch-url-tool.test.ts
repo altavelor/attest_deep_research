@@ -146,4 +146,27 @@ describe("WebFetchUrlTool", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "unsafe-web-url" } });
     expect(fetchPage).not.toHaveBeenCalled();
   });
+
+  it("refuses a reader-proxy wrapper and tells the model to fetch the target directly", async () => {
+    const fetchPage = vi.fn();
+    const tool = new WebFetchUrlTool({
+      provider: { search: vi.fn(), fetchPage },
+      evidence: new ResearchEvidenceRegistry({ createHandle: () => "h" }),
+    });
+
+    const execution = await executeTool(tool, {
+      id: "call",
+      name: "fetch_url",
+      arguments: { url: "https://r.jina.ai/https://api.example.com/data.json" },
+    });
+
+    expect(execution).toMatchObject({
+      ok: false,
+      error: {
+        code: "unsafe-web-url",
+        message: expect.stringContaining("fetch the target address directly"),
+      },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
 });
