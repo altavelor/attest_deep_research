@@ -468,6 +468,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars, maxRounds),
       ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),
       ...(subAgentTelemetry.mapSources ? { mapSources: subAgentTelemetry.mapSources } : {}),
+      ...(result.contextAging ? { contextAging: result.contextAging } : {}),
     };
     if (this.deps.reasoningDiagnostics) {
       diagnostics.reasoning = {

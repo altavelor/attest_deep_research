@@ -1,6 +1,7 @@
 import { ApiFormat } from "@core/agent";
 import { ChatToolChoice } from "@core/agent";
 import {
+  ContextAgingDiagnostics,
   ContextDiagnostics,
   DeepResearchDiagnostics,
   RoundPromptDeltaDiagnostic,
@@ -176,6 +177,7 @@ export interface ThinkingLoopSection {
   subAgents?: SubAgentRunSummary;
 
   mapSources?: SubAgentGroupSummary;
+  contextAging?: ContextAgingDiagnostics;
   rounds: ThinkingLoopRound[];
 }
 

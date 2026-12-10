@@ -117,6 +117,7 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
         duplicateCalls: 0,
         duplicatedCost: false,
         finalAnswerSource: "clean-synthesis",
+        contextAging: { passes: 1, results: 3, savedChars: 24_000 },
       },
       tools: [call({ id: "a", round: 1 })],
     } as unknown as ContextDiagnostics;
@@ -126,6 +127,11 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
     expect(section.thinkingLoop?.totalCalls).toBe(5);
     expect(section.thinkingLoop?.totalRounds).toBe(3);
     expect(section.thinkingLoop?.finalAnswerSource).toBe("clean-synthesis");
+    expect(section.thinkingLoop?.contextAging).toEqual({
+      passes: 1,
+      results: 3,
+      savedChars: 24_000,
+    });
   });
 });
 
@@ -708,7 +714,13 @@ describe("diagnostic report format helpers", () => {
       headerMetrics(
         metricsReport({
           reasoning: {
-            thinkingLoop: { totalRounds: 1, totalCalls: 2, duplicateCalls: 0, budgets: null },
+            thinkingLoop: {
+              totalRounds: 1,
+              totalCalls: 2,
+              duplicateCalls: 0,
+              budgets: null,
+              contextAging: { passes: 1, results: 3, savedChars: 24_000 },
+            },
             tokens: { inputTokens, outputTokens: 10, reasoningTokens: 5, cachedInputTokens },
           },
           stats: { durationMs: 2_000 },
@@ -732,7 +744,11 @@ describe("diagnostic report format helpers", () => {
       "Cached input tokens",
       "Rounds",
       "Tool calls",
+      "Context aging",
     ]);
+    expect(metrics(200, 50).find((metric) => metric.label === "Context aging")?.value).toBe(
+      "3 results, 24.0k chars saved",
+    );
   });
 
   it("shows context tokens only when a retrieval context was used", () => {
