@@ -143,9 +143,9 @@ export class WaveRunner {
   }
 
   /**
-   * Sends the requests until the deadline passes, to at most `maxConcurrent` sources at once and one
-   * request at a time per source; latecomers are abandoned, and a source suspended by an earlier
-   * request is not asked again. Result lists keep the request order.
+   * Answers what the cache holds, then sends the other requests until the deadline passes, to at most
+   * `maxConcurrent` sources at once and one request at a time per source. Latecomers are abandoned, a
+   * source suspended by an earlier request is not asked again, and result lists keep the request order.
    */
   async collectWithDeadline(
     requests: readonly SourceRequest[],
@@ -185,7 +185,22 @@ export class WaveRunner {
       Math.max(0, deadlineMs),
     );
 
-    const lanes = groupBySource(requests);
+    const slots = requests.map(({ source, query, options }) => {
+      const cache = options.mode === "instant" ? undefined : this.deps.cache;
+      return cache && openCacheSlot(cache, source, query, options);
+    });
+    const misses = requests.flatMap(({ source, query, diagnostic }, index) => {
+      const cached = controller.signal.aborted ? undefined : slots[index]?.get();
+      if (!cached) return [index];
+      lists[index] = cached.map((result) => ({ ...result, query }));
+      diagnostic.outcome = "cached";
+      diagnostic.returnedResults = cached.length;
+      diagnostic.promptResults = 0;
+      diagnostic.durationMs = 0;
+      meter.recordRequest(source.descriptor.id, "cached");
+      return [];
+    });
+    const lanes = groupBySource(requests, misses);
     let next = 0;
     const startedAt = this.deps.now();
 
@@ -193,18 +208,6 @@ export class WaveRunner {
       const entry = requests[index];
       const { query, options } = entry;
       const sourceId = entry.source.descriptor.id;
-      const cache = options.mode === "instant" ? undefined : this.deps.cache;
-      const slot = cache && openCacheSlot(cache, entry.source, query, options);
-      const cached = slot?.get();
-      if (cached) {
-        lists[index] = cached.map((result) => ({ ...result, query }));
-        entry.diagnostic.outcome = "cached";
-        entry.diagnostic.returnedResults = cached.length;
-        entry.diagnostic.promptResults = 0;
-        entry.diagnostic.durationMs = 0;
-        meter.recordRequest(sourceId, "cached");
-        return;
-      }
       const sourceStartedAt = this.deps.now();
       entry.diagnostic.started = true;
       try {
@@ -216,7 +219,7 @@ export class WaveRunner {
           return;
         }
         lists[index] = results;
-        slot?.put(results);
+        slots[index]?.put(results);
         entry.diagnostic.outcome = "queried";
         entry.diagnostic.returnedResults = results.length;
         entry.diagnostic.promptResults = 0;
@@ -304,12 +307,13 @@ export function splitIntoWaves(
   );
 }
 
-/** Lists the request indexes of each source, in the order the sources first appear. */
-function groupBySource(requests: readonly SourceRequest[]): number[][] {
+/** Groups the given request indexes by their source, in the order the sources first appear. */
+function groupBySource(requests: readonly SourceRequest[], indexes: readonly number[]): number[][] {
   const lanes = new Map<WebSearchSource, number[]>();
-  requests.forEach(({ source }, index) => {
+  for (const index of indexes) {
+    const { source } = requests[index];
     lanes.set(source, [...(lanes.get(source) ?? []), index]);
-  });
+  }
   return [...lanes.values()];
 }
 

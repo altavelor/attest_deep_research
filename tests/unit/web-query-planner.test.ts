@@ -1451,9 +1451,15 @@ describe("WebQueryPlanner batch", () => {
     expect(traces[0].sources.map((row) => row.promptResults)).toEqual([4, 4]);
     expect(planner.requestTotals()).toMatchObject({ searches: 4, requests: 5, uniqueUrls: 9 });
 
-    await planner.searchBatch([...FACETS].reverse(), { ...call, stage: "direct" });
+    const repeated = await planner.searchBatch([...FACETS].reverse(), {
+      ...call,
+      stage: "direct",
+    });
 
     expect(sent).toHaveLength(5);
+    expect(repeated.map(({ query, failed, results }) => [query, failed, results.length])).toEqual(
+      [...FACETS].reverse().map(({ text }) => [text, false, 2]),
+    );
     expect(traces[1]).toMatchObject({ requests: 0, cached: 5, waves: 1 });
     expect(rows(traces[1])).toEqual([
       ["openalex", "cached", 0, 5],
@@ -1551,6 +1557,27 @@ describe("WebQueryPlanner batch", () => {
     expect(inTurn.map((outcome) => [outcome.failed, outcome.results.length])).toEqual(
       FACETS.map(() => [false, 1]),
     );
+
+    const warm = batchFixture({
+      tavily: (query) => (query === "tariffs" ? new Promise<never>(() => {}) : [`${query} news`]),
+    });
+    await warm.planner.searchBatch(FACETS.slice(2), warm.options);
+
+    const behind = await runPastDeadline(300, () =>
+      warm.planner.searchBatch([FACETS[0], ...FACETS.slice(2)], {
+        ...warm.options,
+        stage: "direct",
+        deadlineMs: 100,
+      }),
+    );
+
+    expect(behind.map((outcome) => [outcome.failed, outcome.results.length])).toEqual([
+      [true, 0],
+      [false, 1],
+      [false, 1],
+    ]);
+    expect(warm.traces[1]).toMatchObject({ requests: 1, cached: 2 });
+    expect(warm.planner.requestTotals()).toMatchObject({ requests: 3, cached: 2 });
 
     const joined = batchFixture({ openalex: () => new Promise<never>(() => {}) });
 
