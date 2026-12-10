@@ -219,6 +219,35 @@ describe("ResearchEvidenceRegistry", () => {
     expect(accepted[0]!.text.length).toBeGreaterThan(0);
   });
 
+  it("keeps the head and the passages of a page when it is registered again at the same version with another head", () => {
+    const open = (head: string, passages: [number, string][] = []) => {
+      registry.upgradeWebPage(resultId, {
+        content: head,
+        finalUrl: "https://example.com/long",
+        truncated: false,
+        callId: "fetch",
+        version: "v1",
+      });
+      for (const [offset, text] of passages)
+        registry.addWebPassages(resultId, [{ offset, text }], "read");
+      return registry.snapshot().evidence[0]!.text;
+    };
+    const registry = new ResearchEvidenceRegistry({ createHandle: () => "handle" });
+    const { resultId } = registry.registerWebResult(
+      { url: "https://example.com/long", title: "Long", snippet: "s", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+
+    open("", [[5000, "extract found by task"]]);
+    const afterPlain = open("HEAD");
+    const afterTask = open("", [[100, "range read before"]]);
+
+    expect(afterPlain).toBe("HEAD\n\n[… offset 5000 …]\nextract found by task");
+    expect(afterTask).toBe(
+      "HEAD\n\n[… offset 100 …]\nrange read before\n\n[… offset 5000 …]\nextract found by task",
+    );
+  });
+
   it("cuts a passage to the room left at a text boundary, never inside a surrogate pair", () => {
     const registry = new ResearchEvidenceRegistry({ createHandle: () => "handle" });
     const { resultId } = registry.registerWebResult(

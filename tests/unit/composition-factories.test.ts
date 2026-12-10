@@ -24,6 +24,8 @@ import {
   createSearchProvider,
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
+import type { ChatModelProvider, ChatRequest } from "@core/agent";
+import type { PageExtractor } from "@application/ports";
 import type { ResearchToolsetFactory } from "@application/research";
 
 describe("composition factories", () => {
@@ -215,6 +217,25 @@ describe("research service composition", () => {
     const options = composedOptions(createContext(), "none");
 
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({ available: false });
+  });
+
+  it("builds the page extractor on the model of the chat profile", async () => {
+    const requests: ChatRequest[] = [];
+    const chatModel: ChatModelProvider = {
+      listModels: async () => [],
+      streamChat: async function* (request) {
+        requests.push(request);
+        yield { content: "[]", isComplete: true };
+      },
+    };
+    const options = composedOptions(createContext(), "none");
+
+    const extractor = (options.pageExtractorFactory as (model: ChatModelProvider) => PageExtractor)(
+      chatModel,
+    );
+    await extractor.extract({ task: "task", text: "text" });
+
+    expect(requests.map((request) => request.model)).toEqual(["chat-model"]);
   });
 
   it.each([

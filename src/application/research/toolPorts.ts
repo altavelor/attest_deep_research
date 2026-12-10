@@ -1,5 +1,6 @@
 import type { SearchProvider } from "@application/ports/web";
 import type { PageCache } from "@application/ports/pageCache";
+import type { PageExtractor } from "@application/ports/pageExtractor";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports/images";
 import type { AnswerArtifact, ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
@@ -60,6 +61,7 @@ export interface ResearchToolsetOptions {
   searchProvider?: SearchProvider;
 
   pageCache?: PageCache;
+  pageExtractor?: PageExtractor;
   maxResultChars?: number;
 
   web?: ResearchModeWebParameters;

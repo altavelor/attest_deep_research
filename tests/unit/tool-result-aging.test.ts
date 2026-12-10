@@ -49,6 +49,16 @@ function fetchUrlPayload(): string {
   });
 }
 
+function extractsPayload(): string {
+  return JSON.stringify({
+    ok: true,
+    resultId: "r8",
+    url: "https://example.com/8",
+    totalChars: 48_000,
+    extracts: [{ offset: 10, text: SNIPPET.repeat(5) }],
+  });
+}
+
 function history(entries: Array<{ id: string; tool: string; round: number; content: string }>): {
   messages: ChatMessage[];
   calls: Map<string, AgingCall>;
@@ -183,7 +193,7 @@ describe("ageToolResults", () => {
     expect(outcome.replacements).toEqual([]);
   });
 
-  it("leaves unparseable payloads, unknown shapes and search warnings unchanged", () => {
+  it("leaves unparseable payloads, unknown shapes, search warnings and fetched extracts unchanged", () => {
     const pad = SNIPPET.repeat(2);
     const { messages, calls } = history([
       { id: "text", tool: "search_web", round: 1, content: `not json ${pad}` },
@@ -202,6 +212,7 @@ describe("ageToolResults", () => {
         content: searchWith({ failedQueryCount: 1 }),
       },
       { id: "degraded", tool: "search_web", round: 1, content: searchWith({ degraded: true }) },
+      { id: "extracts", tool: "fetch_url", round: 1, content: extractsPayload() },
     ]);
 
     const outcome = ageToolResults(messages, calls, { currentRound: 20, triggerChars: 1 });
