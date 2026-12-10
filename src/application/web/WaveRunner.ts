@@ -1,0 +1,141 @@
+import type { WebSourceDiagnostic } from "@core/diagnostics";
+import { scheduleTimeout } from "@shared";
+import type { SearchProviderResult, WebSearchOptions, WebSearchSource } from "@application/ports";
+import type { WebSourceHealthTracker } from "./WebSourceHealthTracker";
+
+export interface PlannedSource {
+  source: WebSearchSource;
+  diagnostic: WebSourceDiagnostic;
+}
+
+export interface WaveRunnerDeps {
+  health: WebSourceHealthTracker;
+  now(): number;
+  onSourceError?(sourceId: string, error: unknown): void;
+}
+
+export class WaveRunner {
+  constructor(private readonly deps: WaveRunnerDeps) {}
+
+  /**
+   * Queries the planned sources with bounded concurrency until the deadline
+   * passes; latecomers are abandoned rather than awaited. Result lists keep the
+   * planned order, so the merge does not depend on who answered first.
+   */
+  async collectWithDeadline(
+    planned: readonly PlannedSource[],
+    query: string,
+    searchOptions: WebSearchOptions,
+    deadlineMs: number,
+    signal: AbortSignal | undefined,
+    maxConcurrent: number,
+  ): Promise<{
+    lists: SearchProviderResult[][];
+    deadlineExceeded: boolean;
+    cancelled: boolean;
+  }> {
+    const lists: SearchProviderResult[][] = planned.map(() => []);
+    const controller = new AbortController();
+    let cancelledByCaller = signal?.aborted === true;
+    const abortOuter = (): void => {
+      cancelledByCaller = true;
+      controller.abort();
+    };
+    if (cancelledByCaller) {
+      controller.abort();
+    } else {
+      signal?.addEventListener("abort", abortOuter, { once: true });
+    }
+
+    let expired = deadlineMs <= 0;
+    if (expired) {
+      controller.abort();
+    }
+    let releaseDeadline: () => void = () => {};
+    const deadlineReached = new Promise<void>((resolve) => {
+      releaseDeadline = resolve;
+    });
+    const timer = scheduleTimeout(
+      () => {
+        expired = true;
+        controller.abort();
+        releaseDeadline();
+      },
+      Math.max(0, deadlineMs),
+    );
+
+    let next = 0;
+    const startedAt = this.deps.now();
+
+    const worker = async (): Promise<void> => {
+      while (!expired && !controller.signal.aborted) {
+        const index = next++;
+        if (index >= planned.length) {
+          return;
+        }
+        const entry = planned[index];
+        const sourceStartedAt = this.deps.now();
+        try {
+          const results = await entry.source.search(query, {
+            ...searchOptions,
+            signal: controller.signal,
+          });
+          if (expired) {
+            return;
+          }
+          lists[index] = results;
+          entry.diagnostic.outcome = "queried";
+          entry.diagnostic.returnedResults = results.length;
+          entry.diagnostic.promptResults = 0;
+          entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+          this.deps.health.reportSuccess(entry.source.descriptor.id);
+        } catch (error) {
+          this.deps.health.reportFailure(entry.source.descriptor.id, error);
+          if (expired || controller.signal.aborted) {
+            return;
+          }
+          entry.diagnostic.outcome = "failed";
+          entry.diagnostic.reason = sourceErrorReason(error);
+          entry.diagnostic.durationMs = this.deps.now() - sourceStartedAt;
+          this.deps.onSourceError?.(entry.source.descriptor.id, error);
+        }
+      }
+    };
+
+    const workerCount = Math.max(1, Math.min(maxConcurrent, planned.length));
+    const workers = Array.from({ length: workerCount }, () => worker());
+
+    try {
+      await Promise.race([Promise.all(workers), deadlineReached]);
+    } finally {
+      timer.cancel();
+      releaseDeadline();
+      signal?.removeEventListener("abort", abortOuter);
+      controller.abort();
+    }
+
+    const cancelled = cancelledByCaller && !expired;
+    const elapsed = this.deps.now() - startedAt;
+    let deadlineExceeded = false;
+    for (const entry of planned) {
+      if (entry.diagnostic.outcome !== "deadline-exceeded") {
+        continue;
+      }
+      entry.diagnostic.durationMs = elapsed;
+      if (cancelled) {
+        entry.diagnostic.outcome = "cancelled";
+      } else {
+        deadlineExceeded = true;
+      }
+    }
+
+    return { lists, deadlineExceeded, cancelled };
+  }
+}
+
+function sourceErrorReason(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return "search-failed";
+}
