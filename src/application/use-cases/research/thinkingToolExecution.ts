@@ -16,7 +16,7 @@ import {
   WEB_FETCH_TOOL,
 } from "@core/agent";
 import { ToolManager } from "@application/tools/ToolManager";
-import { ConcurrencyLimiter } from "./ToolConcurrencyPool";
+import { ConcurrencyLimiter } from "@shared";
 
 export interface CachedExecution {
   ok: boolean;

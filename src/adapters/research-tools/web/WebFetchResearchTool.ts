@@ -5,6 +5,7 @@ import {
   extractsPerPage,
 } from "@core/web";
 import type { PageCache, PageExtractor, SearchProvider } from "@application/ports";
+import { ConcurrencyLimiter } from "@shared";
 import { EvidenceRegistry } from "@application/sources";
 import { ToolError, ToolParseResult, toolFailure, webFetchAttribution } from "@core/agent";
 import { WEB_FETCH_TOOL } from "@core/agent";
@@ -17,6 +18,7 @@ import {
 
 const MAX_RESULT_IDS = MAX_WEB_FETCH_RESULT_IDS;
 const MAX_RESULT_ID_LENGTH = 200;
+const MAX_PARALLEL_EXTRACTIONS = 3;
 
 interface FetchWebPagesInput {
   resultIds: string[];
@@ -171,6 +173,7 @@ export const WebFetchResearchTool = defineTool<
       ? Math.floor(BATCH_OUTPUT_CHARS / Math.max(1, admitted.size))
       : undefined;
     const maxExtracts = extractsPerPage(admitted.size);
+    const extractionLimiter = new ConcurrencyLimiter(MAX_PARALLEL_EXTRACTIONS);
     const fetchedPages = await Promise.all(
       input.resultIds.map(async (resultId): Promise<FetchWebPageResult> => {
         if (!admitted.has(resultId)) {
@@ -188,7 +191,7 @@ export const WebFetchResearchTool = defineTool<
           maxResponseBytes,
           context.signal,
           outputBudget,
-          input.task ? { task: input.task, maxExtracts } : undefined,
+          input.task ? { task: input.task, maxExtracts, limiter: extractionLimiter } : undefined,
         );
         return fetched.ok
           ? { ok: true, ...fetched.value }

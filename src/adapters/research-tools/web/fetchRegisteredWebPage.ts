@@ -20,6 +20,7 @@ import {
   type PageExtract,
   type PageOutlineEntry,
 } from "@core/web";
+import type { ConcurrencyLimiter } from "@shared";
 import { extractForTask } from "./extractForTask";
 
 export interface FetchWebPageOutput {
@@ -96,6 +97,7 @@ export interface FetchRegisteredWebPageDeps {
 export interface PageTaskRead {
   task: string;
   maxExtracts: number;
+  limiter?: ConcurrencyLimiter;
 }
 
 /**
@@ -197,14 +199,16 @@ export async function fetchRegisteredWebPage(
       return toolFailure("web-fetch-invalid-response", "Page fetch returned unsafe metadata.");
     }
 
+    const extract = (read: PageTaskRead) => () =>
+      extractForTask({
+        extractor: deps.pageExtractor,
+        task: read.task,
+        text: result.content,
+        maxExtracts: read.maxExtracts,
+        ...(signal ? { signal } : {}),
+      });
     const extraction = taskRead
-      ? await extractForTask({
-          extractor: deps.pageExtractor,
-          task: taskRead.task,
-          text: result.content,
-          maxExtracts: taskRead.maxExtracts,
-          ...(signal ? { signal } : {}),
-        })
+      ? await (taskRead.limiter ? taskRead.limiter.run(extract(taskRead)) : extract(taskRead)())
       : undefined;
     if (extraction?.kind === "cancelled") return webPageCancelledFailure();
     const extracts = extraction?.kind === "extracts" ? extraction.extracts : undefined;

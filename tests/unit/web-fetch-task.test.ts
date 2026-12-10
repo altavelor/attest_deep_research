@@ -5,12 +5,13 @@ import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResea
 import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import {
   EXTRACTION_UNAVAILABLE_HINT,
-  TASK_EXTRACTION_TIMEOUT_MS,
   extractForTask,
 } from "@adapters/research-tools/web/extractForTask";
 import type { PageExtractor, SearchProvider } from "@application/ports";
 import { executeTool } from "@core/agent";
-import { runPastDeadline } from "../support/timers";
+import { settle } from "../support/async";
+import { deferred } from "../support/subAgentSessions";
+import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -120,6 +121,9 @@ describe("fetching by task", () => {
       ok: true,
       value: { content: smallPage, hint: EXTRACTION_UNAVAILABLE_HINT },
     });
+    const blank = await run("fetch_url", { url: "https://example.com/small", task: "   " });
+    expect(blank).toMatchObject({ ok: true, value: { content: smallPage } });
+    expect(blank.ok && blank.value).not.toHaveProperty("hint");
     expect(
       await run("fetch_url", { url: "https://example.com/small", task: "x".repeat(301) }),
     ).toMatchObject({
@@ -157,6 +161,44 @@ describe("fetching by task", () => {
     );
 
     expect(execution).toMatchObject({ ok: false, error: { code: "web-fetch-cancelled" } });
+  });
+});
+
+describe("fetching several pages by task", () => {
+  it("runs at most three extractions at a time and keeps the order of the pages", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const ids = ["/a", "/b", "/c", "/d", "/e"].map((path) => registered(evidence, path).resultId);
+    const gate = deferred<void>();
+    let running = 0;
+    let peak = 0;
+    const pageExtractor: PageExtractor = {
+      extract: async () => {
+        running += 1;
+        peak = Math.max(peak, running);
+        await gate.promise;
+        running -= 1;
+        return { passages: ["quoted\nfigure was 42 percent"] };
+      },
+    };
+    const provider = providerOf(
+      Object.fromEntries(["/a", "/b", "/c", "/d", "/e"].map((path) => [path, smallPage])),
+    );
+    const pending = executeTool(new WebFetchResearchTool({ provider, evidence, pageExtractor }), {
+      id: "fetch",
+      name: "fetch_web_page",
+      arguments: { resultIds: ids, task: "the figure" },
+    });
+
+    await settle();
+    const duringWait = running;
+    gate.resolve();
+    const execution = await pending;
+
+    expect(duringWait).toBe(3);
+    expect(peak).toBe(3);
+    if (!execution.ok) throw new Error("fetch failed");
+    expect(execution.value.pages.map((page) => page.resultId)).toEqual(ids);
+    expect(execution.value.pages.every((page) => "extracts" in page)).toBe(true);
   });
 });
 
@@ -206,11 +248,18 @@ describe("extractForTask", () => {
         }),
     };
 
-    const outcome = await runPastDeadline(TASK_EXTRACTION_TIMEOUT_MS, () =>
+    const outcome = await runPastDeadline(10_000, () =>
       extractForTask({ extractor: slow, ...request }),
+    );
+    const justInTime: PageExtractor = {
+      extract: () => replyAfter(9_999, { passages: ["quoted\nfigure was 42 percent"] }),
+    };
+    const early = await runPastDeadline(9_999, () =>
+      extractForTask({ extractor: justInTime, ...request }),
     );
 
     expect(outcome).toEqual({ kind: "fallback", hint: EXTRACTION_UNAVAILABLE_HINT });
     expect(stopped).toBe(true);
+    expect(early.kind).toBe("extracts");
   });
 });
