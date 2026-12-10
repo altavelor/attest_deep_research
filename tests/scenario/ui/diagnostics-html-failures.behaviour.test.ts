@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { buildDiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/build";
+import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitDom } from "@apps/obsidian/ui/diagnostics/view/emitDom";
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { attentionNode } from "@apps/obsidian/ui/diagnostics/view/sections/attention";
-import { headerNode } from "@apps/obsidian/ui/diagnostics/view/sections/header";
 import { inputNode } from "@apps/obsidian/ui/diagnostics/view/sections/input";
 import { internalsNode } from "@apps/obsidian/ui/diagnostics/view/sections/internals";
-import { navNode } from "@apps/obsidian/ui/diagnostics/view/sections/nav";
 import { runTraceNode } from "@apps/obsidian/ui/diagnostics/view/sections/runTrace";
 import type { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
-import { DiagnosticReportV3 } from "@apps/obsidian/ui/diagnostics/report/types";
+import { RunFlow } from "@apps/obsidian/ui/diagnostics/report/types";
 import { ContextDiagnostics } from "@core/diagnostics";
-import { createContainer, resetDom } from "../../support/domHarness";
-import { wrongTypedReport } from "../../support/diagnosticReport";
+import { answeredAt, askedAt, chatReportOf } from "../../support/chatReport";
+import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
+import { createContainer, installObsidianDomHelpers, resetDom } from "../../support/domHarness";
+import { drawFlow, flowCard } from "../../support/flowDraw";
 
 const HOSTILE = "<script>alert(\"x\")</script> & 'quoted'";
 
@@ -58,66 +58,73 @@ function diagnostics(overrides: Partial<ContextDiagnostics> = {}): ContextDiagno
   };
 }
 
-function failingReport(): DiagnosticReportV3 {
-  return buildDiagnosticReportV3(
-    diagnostics({
-      question: HOSTILE,
-      modelName: HOSTILE,
-      executionStrategy: "thinking",
-      toolCapabilities: {
-        calls: false,
-        choiceRequired: false,
-        choiceSpecific: false,
-        parallelCalls: false,
-      },
-      warnings: [HOSTILE],
-      thinking: {
-        policyReason: "tool-calls-unsupported",
-        requiredTools: [],
-        satisfiedTools: [],
-        repairedTools: [],
-        rounds: 0,
-        totalCalls: 0,
-        duplicateCalls: 0,
-        duplicatedCost: false,
-        fallbackReason: HOSTILE,
-        unknownCitationIds: [HOSTILE],
-      },
-      retrieval: {
-        queryVariants: [HOSTILE],
-        includedChunkIds: [],
-        droppedChunkIds: [],
-        filteredSourcePaths: [],
-        rankedChunks: [{ id: "chunk-1", path: HOSTILE, rank: 1, score: 0.5, status: "included" }],
-      },
-      index: { status: "error", available: false, errorMessage: HOSTILE },
-      run: {
-        runId: "run-1",
-        answerId: "answer-1",
-        status: "failed",
-        startedAt: "2026-06-21T10:00:00.000Z",
-        durationMs: 500,
-        lastPhase: "reasoning",
-        timeline: [],
-      },
-    }),
-  );
+function failingReport(): RunFlow {
+  return buildRunFlow(failingDiagnostics());
+}
+
+function failingDiagnostics(): ContextDiagnostics {
+  return diagnostics({
+    question: HOSTILE,
+    modelName: HOSTILE,
+    executionStrategy: "thinking",
+    toolCapabilities: {
+      calls: false,
+      choiceRequired: false,
+      choiceSpecific: false,
+      parallelCalls: false,
+    },
+    warnings: [HOSTILE],
+    thinking: {
+      policyReason: "tool-calls-unsupported",
+      requiredTools: [],
+      satisfiedTools: [],
+      repairedTools: [],
+      rounds: 0,
+      totalCalls: 0,
+      duplicateCalls: 0,
+      duplicatedCost: false,
+      fallbackReason: HOSTILE,
+      unknownCitationIds: [HOSTILE],
+    },
+    retrieval: {
+      queryVariants: [HOSTILE],
+      includedChunkIds: [],
+      droppedChunkIds: [],
+      filteredSourcePaths: [],
+      rankedChunks: [{ id: "chunk-1", path: HOSTILE, rank: 1, score: 0.5, status: "included" }],
+    },
+    index: { status: "error", available: false, errorMessage: HOSTILE },
+    run: {
+      runId: "run-1",
+      answerId: "answer-1",
+      status: "failed",
+      startedAt: "2026-06-21T10:00:00.000Z",
+      durationMs: 500,
+      lastPhase: "reasoning",
+      timeline: [],
+    },
+  });
 }
 
 describe("diagnostic html rendering of a failing report", () => {
+  beforeEach(installObsidianDomHelpers);
   afterEach(resetDom);
 
-  it("escapes untrusted question, model name and fallback text in the header", () => {
-    const report = failingReport();
-    const header = parse(headerNode(report));
+  it("escapes untrusted question and model name in the turn row and the drawn flow", () => {
+    const container = createContainer();
+    const flow = createContainer();
 
-    expect(header.querySelector("script")).toBeNull();
-    expect(header.querySelector(".dr-question")?.textContent).toBe(HOSTILE);
-    const badges = Array.from(header.querySelectorAll(".dr-badges .dr-badge")).map(
-      (badge) => badge.textContent,
+    container.innerHTML = renderChatHtmlDocument(
+      chatReportOf([askedAt(0, HOSTILE), answeredAt(1, failingDiagnostics())]),
     );
-    expect(badges).toContain(HOSTILE);
-    expect(badges).toContain(`fallback: ${HOSTILE}`);
+    drawFlow(flow, failingReport());
+
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector(".dr-turn-question")?.textContent).toBe(HOSTILE);
+    expect(flowCard(container, "Input")?.textContent).toContain(HOSTILE);
+    expect(flow.querySelector("script")).toBeNull();
+    expect(flow.querySelector(".dr-metrics")).not.toBeNull();
+    expect(flowCard(flow, "Input")?.textContent).toContain(HOSTILE);
   });
 
   it("renders each attention item with a severity class, its code badge and escaped detail", () => {
@@ -144,14 +151,19 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["#dr-input", "#dr-input"]);
   });
 
-  it("says nothing needs attention for a clean report and lists only the sections it renders", () => {
-    const report = buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }));
+  it("says nothing needs attention for a clean report and draws only the cards it has", () => {
+    const report = buildRunFlow(diagnostics({ executionStrategy: "instant" }));
+    const container = createContainer();
 
     expect(parse(attentionNode(attentionItems(report))).textContent).toBe("No issues detected.");
-    const anchors = Array.from(parse(navNode(report)).querySelectorAll(".dr-nav-anchor")).map(
-      (anchor) => anchor.textContent,
-    );
-    expect(anchors).toEqual(["Input"]);
+    drawFlow(container, report);
+
+    expect(container.querySelector(".dr-metrics")).toBeNull();
+    expect(
+      Array.from(container.querySelectorAll("summary.dr-card-title")).map(
+        (summary) => summary.textContent,
+      ),
+    ).toEqual(["Input"]);
   });
 
   it("escapes untrusted index errors, warnings and chunk paths in the input card", () => {
@@ -168,9 +180,7 @@ describe("diagnostic html rendering of a failing report", () => {
   });
 
   it("omits optional input sub-sections that the report does not carry", () => {
-    const container = parse(
-      inputNode(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
-    );
+    const container = parse(inputNode(buildRunFlow(diagnostics({ executionStrategy: "instant" }))));
     const headings = Array.from(container.querySelectorAll(".dr-sub")).map(
       (heading) => heading.textContent,
     );
@@ -182,6 +192,40 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(headings).not.toContain("Web search (preflight)");
   });
 
+  it("draws the settings of a run by its mode and says when an old report recorded none", () => {
+    const settings = {
+      chatModelProfileId: "model-1",
+      searchMode: "indexOnly",
+      contextMode: "include",
+      researchMode: "instant",
+      thinkingLevel: "thorough",
+      researchDepth: "conservative",
+      researchDepthBinding: "r1:thorough",
+      researchPlanMode: "r1:propose",
+    };
+    const labelsOf = (runMode: "instant" | "thinking" | "deep-research"): string[] =>
+      Array.from(
+        parse(
+          inputNode(buildRunFlow(diagnostics({ settings: { ...settings, runMode } }))),
+        ).querySelectorAll(".dr-facts dt"),
+      ).map((label) => label.textContent ?? "");
+    const common = ["Run mode", "Model", "Search mode", "Context mode", "Research mode"];
+
+    expect(labelsOf("instant")).toEqual(expect.arrayContaining(common));
+    expect(labelsOf("instant")).not.toContain("Thinking level");
+    expect(labelsOf("instant")).not.toContain("Research depth");
+    expect(labelsOf("thinking")).toContain("Thinking level");
+    expect(labelsOf("thinking")).not.toContain("Research depth");
+    expect(labelsOf("deep-research")).toEqual(
+      expect.arrayContaining(["Research depth", "Depth binding", "Plan mode"]),
+    );
+    expect(labelsOf("deep-research")).not.toContain("Thinking level");
+    expect(labelsOf("deep-research")).not.toContain("Index");
+    expect(parse(inputNode(buildRunFlow(diagnostics()))).textContent).toContain(
+      "Not recorded in this version: Settings of this run",
+    );
+  });
+
   it("renders unknown citation ids as escaped code chips in the internals card", () => {
     const container = parse(internalsNode(failingReport()));
 
@@ -190,13 +234,11 @@ describe("diagnostic html rendering of a failing report", () => {
   });
 
   it("renders no internals card when the report has no internals data", () => {
-    expect(
-      internalsNode(buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }))),
-    ).toBeNull();
+    expect(internalsNode(buildRunFlow(diagnostics({ executionStrategy: "instant" })))).toBeNull();
   });
 
   it("renders answer citation statistics and omits them for legacy diagnostics", () => {
-    const report = buildDiagnosticReportV3(
+    const report = buildRunFlow(
       diagnostics({
         answer: {
           characters: 20,
@@ -222,7 +264,7 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(text).toContain("Answer and citations");
     expect(text).toContain("source-1: 2");
     expect(text).toContain("source-2");
-    expect(internalsNode(buildDiagnosticReportV3(diagnostics()))).toBeNull();
+    expect(internalsNode(buildRunFlow(diagnostics()))).toBeNull();
   });
 
   it("renders a rich trace with stream, probe audit, web results, and answer delivery", () => {
@@ -398,19 +440,5 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(input.querySelectorAll(".dr-badge-danger")).not.toHaveLength(0);
     expect(input.querySelectorAll(".dr-badge-neutral")).not.toHaveLength(0);
     expect(input.textContent).toContain("…");
-  });
-
-  it("uses safe header fallbacks when a run has no question, model, or identifiers", () => {
-    const report = buildDiagnosticReportV3(diagnostics({ executionStrategy: "instant" }));
-    const header = parse(headerNode(report));
-
-    expect(header.querySelector(".dr-question")?.textContent).toBe("(no question recorded)");
-    expect(header.querySelector(".dr-badges")?.textContent).toContain("unknown");
-    expect(header.querySelector(".dr-meta")).toBeNull();
-    expect(header.querySelector(".dr-metrics")).toBeNull();
-    expect(parse(headerNode(wrongTypedReport())).querySelector(".dr-question")?.textContent).toBe(
-      "(no question recorded)",
-    );
-    expect(parse(headerNode(failingReport())).querySelector(".dr-metrics")).not.toBeNull();
   });
 });

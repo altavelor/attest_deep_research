@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 
 export interface TotalTokens {
   inputTokens: number;
@@ -14,7 +14,7 @@ export interface TotalTokens {
  * and Deep Research stage requests, else from the reasoning meter, else from the stage meter, else
  * null. Reasoning and cached tokens come from the reasoning meter and cover the main loop only.
  */
-export function totalTokens(report: DiagnosticReportV3): TotalTokens | null {
+export function totalTokens(report: RunFlow): TotalTokens | null {
   const tokens = report.reasoning?.tokens;
   const main = tokens && {
     inputTokens: tokenCount(tokens.inputTokens),

@@ -7,6 +7,8 @@ import {
   readClarificationReply,
 } from "@core/research/thinkingClarification";
 import { ContextMode } from "@core/diagnostics";
+import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
+import { parseDiagnosticJournal } from "./diagnosticJournal";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
 import { condenseTitleText } from "./titlePolicy";
 import {
@@ -76,6 +78,7 @@ export interface SavedChat {
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];
   timelineSequence?: number;
+  diagnosticJournal?: ChatDiagnosticJournal;
   recoveredFrom?: "previous";
 }
 
@@ -113,6 +116,7 @@ export interface SaveChatInput {
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];
   timelineSequence?: number;
+  diagnosticJournal?: ChatDiagnosticJournal;
   researchSection?: DeepResearchSection;
 }
 
@@ -167,6 +171,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     subAgentDispatches: _subAgentDispatches,
     subAgentNotices: _subAgentNotices,
     timelineSequence: _timelineSequence,
+    diagnosticJournal: _diagnosticJournal,
     ...rest
   } = chat;
   const subAgents = parseSavedChatSubAgents((value as { subAgents?: unknown }).subAgents, chat.id!);
@@ -174,6 +179,9 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     (value as { deepResearch?: unknown }).deepResearch,
   );
   const timeline = isCurrent ? parseSavedTimeline(value as Record<string, unknown>) : null;
+  const diagnosticJournal = isCurrent
+    ? parseDiagnosticJournal((value as { diagnosticJournal?: unknown }).diagnosticJournal)
+    : undefined;
 
   return {
     ...(rest as Omit<
@@ -192,6 +200,7 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     ...(subAgents ? { subAgents } : {}),
     ...(deepResearch ? { deepResearch } : {}),
     ...(timeline ?? {}),
+    ...(diagnosticJournal ? { diagnosticJournal } : {}),
   };
 }
 

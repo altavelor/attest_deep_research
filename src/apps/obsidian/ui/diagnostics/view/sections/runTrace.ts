@@ -1,4 +1,4 @@
-import { ThinkingLoopRound, DiagnosticReportV3 } from "../../report/types";
+import { ThinkingLoopRound, RunFlow } from "../../report/types";
 import {
   extractResultHint,
   formatCount,
@@ -14,7 +14,7 @@ import { ReportChild, ReportNode, el, withAttrs } from "../tree";
 const ARGS_PREVIEW_CHARS = 160;
 
 /** Draws the run trace card with one collapsible block per tool-loop round, or null when no round ran. */
-export function runTraceNode(report: DiagnosticReportV3): ReportNode | null {
+export function runTraceNode(report: RunFlow): ReportNode | null {
   const loop = report.reasoning.thinkingLoop;
   if (!loop || loop.rounds.length === 0) return null;
   return card(

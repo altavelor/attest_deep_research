@@ -67,3 +67,36 @@ it("keeps a known Thinking level through save and reopen and reads any other val
     cases.map(([, reopened]) => reopened),
   );
 });
+
+it("reads the diagnostic journal only from a current file and never keeps an unparsed one", () => {
+  const journal = {
+    entries: [
+      {
+        kind: "history.compacted",
+        at: "2026-12-07T10:00:00.000Z",
+        compactedCount: 2,
+        automatic: true,
+      },
+    ],
+    omitted: 0,
+  };
+  const journalOf = (schemaVersion: number, diagnosticJournal: unknown) => {
+    const chat = parseSavedChat({
+      schemaVersion,
+      id: "chat-1",
+      title: "Tides",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: { chatModelProfileId: "profile", searchMode: "indexOnly" },
+      diagnosticJournal,
+    });
+    return chat && "diagnosticJournal" in chat ? chat.diagnosticJournal : "absent";
+  };
+
+  expect(journalOf(CHAT_SCHEMA_VERSION, journal)).toEqual(journal);
+  expect(journalOf(3, journal)).toBe("absent");
+  expect(journalOf(CHAT_SCHEMA_VERSION, { entries: "damaged", omitted: 0 })).toBe("absent");
+});

@@ -1,4 +1,4 @@
-import { ElementNode, ReportChild, ReportNode, el, textLength, withAttrs } from "./tree";
+import { ElementNode, ReportChild, ReportNode, el, textLength, withAttrs, withLazy } from "./tree";
 
 const WIDE_FACT_CHARS = 40;
 
@@ -139,6 +139,27 @@ export function card(
       el("div", "dr-card-body", ...groupPanels(children)),
     ),
     attrs,
+  );
+}
+
+export interface LazyDetailsOptions {
+  open?: boolean;
+  id?: string;
+  cls?: string;
+}
+
+/** Draws a disclosure whose body is built by `build` when the emitter first needs it: at once when open, otherwise when the reader first opens it. */
+export function lazyDetails(
+  summary: ReportChild[],
+  build: () => readonly ReportNode[],
+  options: LazyDetailsOptions = {},
+): ElementNode {
+  const attrs: Record<string, string> = {};
+  if (options.id) attrs.id = options.id;
+  if (options.open) attrs.open = "";
+  return withLazy(
+    withAttrs(el("details", options.cls, el("summary", "dr-lazy-title", ...summary)), attrs),
+    build,
   );
 }
 

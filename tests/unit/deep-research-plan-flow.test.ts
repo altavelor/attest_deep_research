@@ -1,5 +1,6 @@
 import { ResearchPlanService } from "@application/use-cases/research/deep-research";
 import { currentDateLine } from "@core/research";
+import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { possibleCheckpoints, testsHypotheses } from "@core/research/deepResearch";
 import {
   pendingResearch,
@@ -54,6 +55,66 @@ describe("research plan generation", () => {
         content: expect.stringContaining(currentDateLine(date)),
       })),
     );
+  });
+
+  it("reports the initial plan request once before the model call and leaves revisions out", async () => {
+    const date = new Date("2026-12-04T12:00:00Z");
+    const chatModel = new FakeChatModel([{ content: planReply(), isComplete: true }]);
+    const prompts: { prompt: RunPromptSnapshot; requestsSoFar: number }[] = [];
+    const service = new ResearchPlanService({
+      chatModel,
+      model: "model",
+      chatOptions: {},
+      chatHistory: [
+        { role: "user", content: "Earlier" },
+        { role: "assistant", content: "Reply" },
+      ],
+      chatScope: "indexOnly",
+      preset: "balanced",
+      generationsUsed: 1,
+      brief: { questions: [], answers: {}, assumptions: ["Plain reading"] },
+      createId: () => "plan-1",
+      now: () => date,
+      onPrompt: (prompt) => prompts.push({ prompt, requestsSoFar: chatModel.requests.length }),
+    });
+
+    const plan = await service.generate("Question?", null);
+    await service.generate("Question?", "Focus on costs", plan);
+
+    expect(prompts).toHaveLength(1);
+    const { prompt, requestsSoFar } = prompts[0]!;
+    expect(requestsSoFar).toBe(0);
+    expect(prompt.system?.text).toContain(currentDateLine(date));
+    expect(prompt.system?.sections?.map((mark) => mark.id)).toEqual(["instructions", "date"]);
+    const sentSystem = chatModel.requests[0]!.messages[0]!.content;
+    expect(prompt.system?.text).toBe(sentSystem);
+    expect(sentSystem.endsWith(`\n${currentDateLine(date)}`)).toBe(true);
+    expect(chatModel.requests[0]!.messages.at(-1)!.content).toBe(prompt.input[0]!.text);
+    expect(prompt.system?.sections?.[1]?.start).toBe(sentSystem.indexOf(currentDateLine(date)));
+    expect(prompt.input[0]?.sections).toEqual([
+      { id: "question", start: 0 },
+      { id: "assumptions", start: "Question?\n\n".length },
+    ]);
+    expect(prompt.history).toEqual({ messages: 2, chars: "Earlier".length + "Reply".length });
+    expect(prompt.input).toHaveLength(1);
+    expect(prompt.input[0]).toMatchObject({
+      role: "user",
+      text: "Question?\n\nAssumptions:\n- Plain reading",
+    });
+
+    const unbriefed: RunPromptSnapshot[] = [];
+    await new ResearchPlanService({
+      chatModel: new FakeChatModel([{ content: planReply(), isComplete: true }]),
+      model: "model",
+      chatOptions: {},
+      chatScope: "indexOnly",
+      preset: "balanced",
+      generationsUsed: 1,
+      createId: () => "plan-2",
+      now: () => date,
+      onPrompt: (snapshot) => unbriefed.push(snapshot),
+    }).generate("Question?", null);
+    expect(unbriefed[0]?.input[0]?.sections).toEqual([{ id: "question", start: 0 }]);
   });
 });
 

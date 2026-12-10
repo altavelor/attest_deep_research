@@ -126,45 +126,6 @@
   margin-top: 8px;
 }
 
-.dr-root .dr-nav {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 48px;
-  padding: 0 16px;
-  background: var(--dr-surface);
-  border-bottom: 1px solid var(--dr-border);
-  flex-wrap: wrap;
-}
-.dr-root .dr-nav-brand {
-  font-weight: 700;
-  color: var(--dr-accent);
-}
-.dr-root .dr-nav-label {
-  color: var(--dr-muted);
-  font-size: 13px;
-}
-.dr-root .dr-nav-anchors {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.dr-root .dr-nav-anchor {
-  font-size: 12px;
-  text-decoration: none;
-  padding: 2px 8px;
-  border-radius: 99px;
-  background: var(--dr-surface-2);
-  color: var(--dr-muted);
-}
-.dr-root .dr-nav-anchor:hover {
-  color: var(--dr-text);
-}
-
 .dr-root .dr-header {
   margin-bottom: 16px;
   padding: 24px;
@@ -185,12 +146,6 @@
   font-weight: 500;
   margin-bottom: 12px;
   overflow-wrap: anywhere;
-}
-.dr-root .dr-badges {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
 }
 .dr-root .dr-meta {
   font-size: 13px;
@@ -733,9 +688,6 @@
 }
 
 @media print {
-  .dr-root .dr-nav {
-    display: none;
-  }
   .dr-root.dr-auto {
     background: #fff;
     color: #000;

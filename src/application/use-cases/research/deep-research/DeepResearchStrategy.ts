@@ -355,6 +355,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     brief: ResearchBrief | null,
     preset: ResearchPreset,
   ): ResearchPlanService {
+    const recorder = turnRecorderOf(ctx);
     return new ResearchPlanService({
       chatModel: this.deps.chatModel,
       model: this.deps.chatModelName,
@@ -367,6 +368,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       brief,
       createId: () => this.createId("plan"),
       now: () => this.deps.now(),
+      ...(recorder ? { onPrompt: (prompt) => recorder.recordPrompt(prompt) } : {}),
     });
   }
 

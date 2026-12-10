@@ -5,6 +5,8 @@ import {
 import { chatHistoryForPrompt } from "./ChatCompaction";
 import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
+import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
+import { runSettingsSnapshot } from "@core/chat/diagnosticsSettings";
 import { isAttestError, toUserMessage } from "@core/errors";
 import {
   DEFAULT_RESEARCH_PRESET,
@@ -79,6 +81,7 @@ export class ChatSessionRuntime {
   private controller: AbortController | null = null;
   private diagnostics: AgentRunDiagnosticCollector | null = null;
   private keptContext: ContextDiagnostics | null = null;
+  private runSettings: RunSettingsSnapshot | null = null;
   private fencedRunIds = new Set<string>();
   private readonly writes: ChatWriteBuffer;
   private readonly subAgents: ChatSubAgents;
@@ -212,15 +215,17 @@ export class ChatSessionRuntime {
     runId: string,
   ): Promise<{ outcome: "completed" | "failed" | "interrupted"; error?: unknown }> {
     this.controller = new AbortController();
-    const diagnostics = new AgentRunDiagnosticCollector({
-      runId,
-      answerId: answerMessageId(runId),
-    });
-    this.diagnostics = diagnostics;
     const { question, mode, forceSubAgent } = resolveRunInput(
       request,
       this.state.chatSettings.researchMode,
     );
+    this.runSettings = runSettingsSnapshot(this.state.chatSettings, mode);
+    const diagnostics = new AgentRunDiagnosticCollector({
+      runId,
+      answerId: answerMessageId(runId),
+      settings: this.runSettings,
+    });
+    this.diagnostics = diagnostics;
 
     const thinkingLevel = this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
     const subAgents = this.subAgents.beginParentRun(runId, request, mode, thinkingLevel);
@@ -304,6 +309,7 @@ export class ChatSessionRuntime {
       return { outcome: "failed", error };
     } finally {
       this.keptContext = null;
+      this.runSettings = null;
       this.controller = null;
       this.diagnostics = null;
     }
@@ -370,6 +376,7 @@ export class ChatSessionRuntime {
     if (event.type === "context") {
       if (!keepContext) return;
       this.keptContext = event.diagnostics;
+      if (this.runSettings) event.diagnostics.settings ??= this.runSettings;
       this.state.messages = attachContextDiagnostics(this.state.messages, event.diagnostics);
       return;
     }

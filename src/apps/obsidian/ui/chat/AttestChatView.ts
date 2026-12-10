@@ -4,6 +4,7 @@ import {
   SavedChat,
   SavedChatSettings,
   SavedChatSummary,
+  inferChatTitle,
   researchSectionView,
 } from "@core/chat/savedChat";
 import type { ResearchMode } from "@core/research";
@@ -357,6 +358,8 @@ export class AttestChatView extends ItemView {
       },
       setProgressStatus: (message) => this.composer.setProgressStatus(message),
       renderMessages: () => this.renderMessages(),
+      onCompacted: (sessionId, count, automatic) =>
+        this.sessions.recordCompaction(sessionId, count, automatic),
       t: this.t,
     });
     this.indexSearch = new IndexSearchController({
@@ -651,10 +654,20 @@ export class AttestChatView extends ItemView {
         void this.toggleHistoryPopover(anchorEl);
       },
       onOpenSources: () => this.openSourcesModal(),
+      onOpenDiagnostics: () => this.openChatDiagnostics(),
       onNewChat: () => {
         void this.startNewChat();
       },
     };
+  }
+
+  private openChatDiagnostics(): void {
+    this.diagnosticModal.openChat({
+      title: () => inferChatTitle(this.session.messages),
+      messages: () => this.session.messages,
+      journal: () => this.session.diagnosticJournal,
+      running: () => this.session.activeRunId !== null,
+    });
   }
 
   private async startNewChat(): Promise<void> {
@@ -867,7 +880,6 @@ export class AttestChatView extends ItemView {
       },
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
-      onOpenDiagnosticReport: (diagnostics) => this.diagnosticModal.open(diagnostics),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage

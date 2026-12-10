@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 import {
   Rec,
   countOf,
@@ -74,7 +74,7 @@ export interface TimelineModel {
 }
 
 /** Lists the recorded stages with their duration when both times are valid; unreadable entries are skipped. */
-export function stageRows(report: DiagnosticReportV3): StageRow[] {
+export function stageRows(report: RunFlow): StageRow[] {
   return listOf(report.deepResearch?.tokensByStage).flatMap((entry) => {
     const stage = recordOf(entry);
     const name = textOf(stage?.stage);
@@ -94,7 +94,7 @@ export function stageRows(report: DiagnosticReportV3): StageRow[] {
 }
 
 /** Joins every work with its planned branch and folds the work's runs into one row. */
-export function branchRows(report: DiagnosticReportV3): BranchRow[] {
+export function branchRows(report: RunFlow): BranchRow[] {
   const research = report.deepResearch;
   const planned = new Map<string, Rec>();
   for (const entry of listOf(recordOf(research?.plan)?.branches)) {
@@ -178,7 +178,7 @@ interface Placed {
 }
 
 /** Maps every stage and work that has both times onto a 50-column grid ordered by start. */
-export function timelineRows(report: DiagnosticReportV3): TimelineModel {
+export function timelineRows(report: RunFlow): TimelineModel {
   const placed: Placed[] = [
     ...stageRows(report).map((stage) => ({
       row: {

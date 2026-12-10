@@ -1,4 +1,6 @@
 import { ChatMessage } from "@core/agent/protocol";
+import { joinPromptParts } from "@core/diagnosticsPrompt";
+import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
 import {
   ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
@@ -324,9 +326,14 @@ function untrustedSections(
   ];
 }
 
-export function buildThinkingResearchMessages(
-  options: BuildThinkingResearchMessagesOptions,
-): ChatMessage[] {
+/**
+ * Assembles the Thinking prompt once and returns the messages together with the offset of each kept
+ * section inside the system message. The marks are cut from the same section contents that form the system text.
+ */
+export function buildThinkingResearchPrompt(options: BuildThinkingResearchMessagesOptions): {
+  messages: ChatMessage[];
+  systemSections: PromptSectionMark[];
+} {
   const assembled = assemblePromptSections(buildThinkingPromptSections(options), {
     availableTools: new Set(options.toolContext.availableTools),
   });
@@ -334,9 +341,21 @@ export function buildThinkingResearchMessages(
     options.onAssemblyIssue?.(issue);
   }
 
-  return [
-    { role: "system", content: assembled.text },
-    ...(options.chatHistory ?? []).map((message) => ({ ...message })),
-    { role: "user", content: options.question },
-  ];
+  return {
+    messages: [
+      { role: "system", content: assembled.text },
+      ...(options.chatHistory ?? []).map((message) => ({ ...message })),
+      { role: "user", content: options.question },
+    ],
+    systemSections: joinPromptParts(
+      assembled.sections.map((kept) => ({ id: kept.id, text: kept.content.trim() })),
+      "\n\n",
+    ).sections,
+  };
+}
+
+export function buildThinkingResearchMessages(
+  options: BuildThinkingResearchMessagesOptions,
+): ChatMessage[] {
+  return buildThinkingResearchPrompt(options).messages;
 }

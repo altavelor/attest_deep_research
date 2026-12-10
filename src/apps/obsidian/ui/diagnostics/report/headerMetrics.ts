@@ -3,13 +3,13 @@ import { attentionItems } from "./attention";
 import { SummaryMetric, formatCount, formatDuration } from "./format";
 import { recordsOf, textOf } from "./rowReaders";
 import { TotalTokens, totalTokens } from "./totals";
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 
 const SUB_AGENT_RUNNER = /^sub-agent (.+)$/;
 const UNKNOWN_SESSION = "unknown";
 
 /** Headline metrics for the header strip; each metric appears only when the report holds its data. */
-export function headerMetrics(report: DiagnosticReportV3): SummaryMetric[] {
+export function headerMetrics(report: RunFlow): SummaryMetric[] {
   const metrics: SummaryMetric[] = [];
   const durationMs = report.stats?.durationMs ?? 0;
   if (durationMs > 0) metrics.push({ label: "Duration", value: formatDuration(durationMs) });
@@ -49,7 +49,7 @@ function cachedInputMetrics(tokens: TotalTokens): SummaryMetric[] {
   return [{ label, value: `${formatCount(cached)} (${share}%)` }];
 }
 
-function thinkingMetrics(report: DiagnosticReportV3): SummaryMetric[] {
+function thinkingMetrics(report: RunFlow): SummaryMetric[] {
   const loop = report.reasoning?.thinkingLoop;
   if (!loop) return [];
   const metrics: SummaryMetric[] = [
@@ -102,7 +102,7 @@ function deepResearchMetrics(
   return metrics;
 }
 
-function severityMetrics(report: DiagnosticReportV3): SummaryMetric[] {
+function severityMetrics(report: RunFlow): SummaryMetric[] {
   const items = attentionItems(report);
   const metrics: SummaryMetric[] = [];
   for (const [severity, label] of [

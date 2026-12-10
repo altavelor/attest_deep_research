@@ -11,6 +11,10 @@ const SENSITIVE_JSON_FIELD = new RegExp(
   `("${CREDENTIAL_NAME}"\\s*:\\s*"${AUTH_SCHEME})(?:\\\\.|[^"\\\\])*"`,
   "gi",
 );
+const SENSITIVE_JSON_UNTERMINATED_FIELD = new RegExp(
+  `("${CREDENTIAL_NAME}"\\s*:\\s*"${AUTH_SCHEME})(?:\\\\.|[^"\\\\])*\\\\?$`,
+  "i",
+);
 const SENSITIVE_JSON_SCALAR = new RegExp(
   `("${CREDENTIAL_NAME}"\\s*:\\s*)(?!["{[])[^,}\\]\\s]+`,
   "gi",
@@ -54,6 +58,7 @@ function redactSensitiveString(value: string): string {
   return redactedUrl
     .replace(/\bBearer\s+[^\s,;"'<>`\\]+/gi, "Bearer [redacted]")
     .replace(SENSITIVE_JSON_FIELD, '$1[redacted]"')
+    .replace(SENSITIVE_JSON_UNTERMINATED_FIELD, '$1[redacted]"')
     .replace(SENSITIVE_JSON_SCALAR, '$1"[redacted]"')
     .replace(SENSITIVE_ASSIGNMENT, "$1=[redacted]");
 }

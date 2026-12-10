@@ -31,6 +31,7 @@ const CHAT_FIELDS = [
   "subAgentDispatches",
   "subAgentNotices",
   "timelineSequence",
+  "diagnosticJournal",
 ] as const;
 const snapshotTexts = new WeakMap<SubAgentStateSnapshot, string>();
 

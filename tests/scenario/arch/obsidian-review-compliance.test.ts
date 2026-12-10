@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 const read = (path: string): string => readFileSync(resolve(path), "utf8");
@@ -57,21 +57,34 @@ describe("Obsidian review compliance", () => {
   it("uses Obsidian CSS helpers and avoids innerHTML assignment in reviewed files", () => {
     const composer = read("src/apps/obsidian/ui/chat/ChatComposer.ts");
     const controller = read("src/apps/obsidian/ui/chat/ChatComposerController.ts");
-    const reportFiles = ["emitDom", "emitHtml", "render"].map((name) =>
-      read(`src/apps/obsidian/ui/diagnostics/view/${name}.ts`),
-    );
+    const reportFiles = [
+      ...sourceFilesUnder("src/apps/obsidian/ui/diagnostics/view"),
+      "src/apps/obsidian/ui/diagnostics/chatModal.ts",
+    ].map(read);
 
     expect(composer).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
     expect(controller).not.toMatch(/\.style\.(?:height|setProperty|removeProperty)/);
     for (const source of reportFiles) {
-      expect(source).not.toMatch(/\.(?:inner|outer)HTML\s*=/);
+      expect(source).not.toMatch(/\.(?:inner|outer)HTML\s*\+?=/);
       expect(source).not.toContain("attachShadow");
       expect(source).not.toContain('createElement("style")');
       expect(source).not.toContain("createContextualFragment");
       expect(source).not.toContain("insertAdjacentHTML");
+      expect(source).not.toContain("eval(");
+      expect(source).not.toContain("new Function(");
+      expect(source).not.toContain("document.write(");
     }
   });
 });
+
+/** Lists the TypeScript files under a directory, searching subdirectories. */
+function sourceFilesUnder(directory: string): string[] {
+  return readdirSync(resolve(directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return sourceFilesUnder(path);
+    return entry.name.endsWith(".ts") ? [path] : [];
+  });
+}
 
 /** Orders dotted numeric versions by their numeric parts. */
 function compareVersions(left: string, right: string): number {

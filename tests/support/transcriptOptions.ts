@@ -31,7 +31,6 @@ export function transcriptOptions(
     onOpenChunk: vi.fn(),
     onOpenToolOutput: vi.fn(),
     onHighlightCitation: vi.fn(),
-    onOpenDiagnosticReport: vi.fn(),
     onSaveAnswerToNewNote: vi.fn(),
     onAppendAnswerToActiveNote: vi.fn(),
   };

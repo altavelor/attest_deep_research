@@ -1,4 +1,5 @@
 import { ChatMessage, ChatRequest, ModelToolOutput } from "@core/agent";
+import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
 import { PromptDeltaMessageDiagnostic, RoundPromptDeltaDiagnostic } from "@core/diagnostics";
 
 const MESSAGE_CONTENT_CAP = 6_000;
@@ -41,9 +42,10 @@ function promptDeltaMessage(message: ChatMessage): PromptDeltaMessageDiagnostic 
   if (message.toolCalls && message.toolCalls.length > 0) {
     base.toolCallNames = message.toolCalls.map((call) => call.name);
   }
-  base.content = content.slice(0, MESSAGE_CONTENT_CAP);
-  if (content.length > MESSAGE_CONTENT_CAP) {
-    base.truncatedChars = content.length - MESSAGE_CONTENT_CAP;
+  const cap = message.role === "system" ? MAX_PROMPT_SYSTEM_CHARS : MESSAGE_CONTENT_CAP;
+  base.content = content.slice(0, cap);
+  if (content.length > cap) {
+    base.truncatedChars = content.length - cap;
   }
   return base;
 }

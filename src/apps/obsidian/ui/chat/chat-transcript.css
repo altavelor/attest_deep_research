@@ -120,8 +120,7 @@
 .attest-chat__message-copy,
 .attest-chat__message-edit,
 .attest-chat__message-save-answer,
-.attest-chat__message-append-answer,
-.attest-chat__message-diagnostic {
+.attest-chat__message-append-answer {
   flex: 0 0 auto;
   width: 2rem;
   height: 2rem;

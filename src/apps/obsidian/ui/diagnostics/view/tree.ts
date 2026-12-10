@@ -37,6 +37,7 @@ export interface ElementNode {
   cls?: string;
   attrs?: Record<string, string>;
   children: readonly ReportNode[];
+  lazy?: () => readonly ReportNode[];
 }
 
 export type ReportNode = ElementNode | TextNode;
@@ -79,6 +80,22 @@ export function text(value: string | number): TextNode {
 /** Returns a copy of the element carrying the given attributes in addition to its own. */
 export function withAttrs(node: ElementNode, attrs: Record<string, string>): ElementNode {
   return built({ ...node, attrs: { ...node.attrs, ...attrs } });
+}
+
+/** Returns a copy of the element whose body is built by the emitter only when it is first needed. */
+export function withLazy(node: ElementNode, lazy: () => readonly ReportNode[]): ElementNode {
+  return built({ ...node, lazy });
+}
+
+export const LAZY_FAILURE = "This part could not be drawn.";
+
+/** Builds the body of a lazy element, or one failure line when the builder throws. */
+export function lazyBody(node: ElementNode): readonly ReportNode[] {
+  try {
+    return node.lazy?.() ?? [];
+  } catch {
+    return [el("p", "dr-muted", LAZY_FAILURE)];
+  }
 }
 
 export function compact(nodes: readonly (ReportNode | null | false)[]): ReportNode[] {

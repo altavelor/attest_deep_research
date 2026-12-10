@@ -2,7 +2,7 @@ import { DeepResearchDiagnostics, DeepResearchWorkDiagnostic } from "@core/diagn
 import { qualityItems } from "./attentionQuality";
 import { runItems } from "./attentionRuns";
 import { recordsOf, textOf } from "./rowReaders";
-import { DiagnosticReportV3, Finding } from "./types";
+import { RunFlow, Finding } from "./types";
 
 export type AttentionSeverity = "error" | "warning" | "info";
 
@@ -14,7 +14,7 @@ export interface AttentionItem {
   anchor?: string;
 }
 
-const SEVERITY_RANK: Record<AttentionSeverity, number> = { error: 0, warning: 1, info: 2 };
+export const SEVERITY_RANK: Record<AttentionSeverity, number> = { error: 0, warning: 1, info: 2 };
 const RESEARCH_ANCHOR = "dr-deep-research";
 const BRANCHES_ANCHOR = "dr-branches";
 const FINDING_ANCHORS: Partial<Record<Finding["affectedSection"], string>> = {
@@ -23,7 +23,7 @@ const FINDING_ANCHORS: Partial<Record<Finding["affectedSection"], string>> = {
 };
 
 /** Lists every problem of the run, errors first, then warnings, then info, keeping the original order inside a severity. */
-export function attentionItems(report: DiagnosticReportV3): AttentionItem[] {
+export function attentionItems(report: RunFlow): AttentionItem[] {
   const items = [
     ...findingItems(report.findings?.findings),
     ...researchItems(report.deepResearch),
@@ -32,7 +32,7 @@ export function attentionItems(report: DiagnosticReportV3): AttentionItem[] {
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }
 
-function qualityAttention(report: DiagnosticReportV3): AttentionItem[] {
+function qualityAttention(report: RunFlow): AttentionItem[] {
   const items: AttentionItem[] = [];
   const add = (
     severity: AttentionSeverity,

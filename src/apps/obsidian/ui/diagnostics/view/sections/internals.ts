@@ -1,4 +1,4 @@
-import { DiagnosticReportV3 } from "../../report/types";
+import { RunFlow } from "../../report/types";
 import {
   BadgeVariant,
   badge,
@@ -17,11 +17,11 @@ import { SECTION_IDS } from "../sectionIds";
 import { ReportNode, el } from "../tree";
 import { subAgentNodes } from "./subAgents";
 
-type Reasoning = DiagnosticReportV3["reasoning"];
-type Answer = DiagnosticReportV3["answer"];
+type Reasoning = RunFlow["reasoning"];
+type Answer = RunFlow["answer"];
 
 /** Draws the internals card, or null when the run recorded no stream, attempt or answer internals. */
-export function internalsNode(report: DiagnosticReportV3): ReportNode | null {
+export function internalsNode(report: RunFlow): ReportNode | null {
   const { reasoning, answer } = report;
   return card(
     "Internals",

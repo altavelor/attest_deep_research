@@ -7,7 +7,7 @@ import {
   qualityScorecard,
   unavailableByBranch,
 } from "./quality";
-import { DiagnosticReportV3 } from "./types";
+import { RunFlow } from "./types";
 
 const QUALITY_ANCHOR = "dr-quality";
 const BRANCHES_ANCHOR = "dr-branches";
@@ -21,7 +21,7 @@ export type AddAttention = (
 ) => void;
 
 /** Adds the source, citation, verification and output-limit problems that the report's quality figures show. */
-export function qualityItems(report: DiagnosticReportV3, add: AddAttention): void {
+export function qualityItems(report: RunFlow, add: AddAttention): void {
   const scorecard = qualityScorecard(report);
   if (!scorecard) return;
   const { integrity, total, verification, efficiency } = scorecard;

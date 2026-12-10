@@ -1,4 +1,5 @@
 import { ContextDiagnostics } from "@core/diagnostics";
+import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 import { ResearchStreamEvent } from "@application/contracts/research";
 
 export interface AgentRunDiagnosticCollectorOptions {
@@ -6,6 +7,7 @@ export interface AgentRunDiagnosticCollectorOptions {
   answerId: string;
   now?: () => number;
   timelineLimit?: number;
+  settings?: RunSettingsSnapshot;
 }
 
 export class AgentRunDiagnosticCollector {
@@ -94,6 +96,7 @@ export class AgentRunDiagnosticCollector {
   ): void {
     const completedAt = this.now();
     diagnostics.reportSchemaVersion = 4;
+    if (this.options.settings) diagnostics.settings = this.options.settings;
     diagnostics.run = {
       runId: this.options.runId,
       answerId: this.options.answerId,
