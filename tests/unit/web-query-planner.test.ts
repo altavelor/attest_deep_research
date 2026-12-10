@@ -1364,7 +1364,7 @@ describe("WebQueryPlanner batch", () => {
   const UNION = "customs exports ports tariffs";
   type Answer = (query: string) => string[] | Error | Promise<never>;
 
-  function batchFixture(answers: Record<string, Answer>) {
+  function batchFixture(answers: Record<string, Answer>, mostAlternatives = FACETS.length) {
     const sent: Array<[string, string, number | undefined]> = [];
     const traces: WebSourceSelectionDiagnostics[] = [];
     const sources = Object.entries(answers).map(([id, answer]): WebSearchSource => ({
@@ -1374,7 +1374,7 @@ describe("WebQueryPlanner batch", () => {
         languages: undefined,
       },
       activation: "auto",
-      keepsEveryAlternative: () => true,
+      keepsEveryAlternative: (options) => options.structured!.any.length <= mostAlternatives,
       search: async (query, options) => {
         sent.push([id, query, options?.limit]);
         const titles = answer(query);
@@ -1460,6 +1460,10 @@ describe("WebQueryPlanner batch", () => {
       ["openalex", "cached", 0, 5],
       ["tavily", "cached", 0, 4],
     ]);
+
+    const narrow = batchFixture({ openalex: each }, 2);
+    await narrow.planner.searchBatch(FACETS, narrow.options);
+    expect(narrow.sent.map(([, query]) => query)).toEqual(["exports tariffs", "ports", "customs"]);
   });
 
   it("asks the next wave only about the facets still short of results that pass their filters", async () => {
