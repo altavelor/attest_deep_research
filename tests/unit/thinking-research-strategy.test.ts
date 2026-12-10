@@ -18,7 +18,8 @@ import { researchModeRetrievalParameters } from "@core/research";
 import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
-import type { SearchProvider, WebSearchOptions } from "@application/ports";
+import type { SearchProvider } from "@application/ports";
+import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 import { MAX_EXPORTED_WEB } from "@application/sources";
 import type { ResearchAnswer } from "@core/answer";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
@@ -862,39 +863,36 @@ describe("ThinkingResearchStrategy web source tracing", () => {
   });
 
   it("stores the answer scope's request totals only when the scope has searched", async () => {
-    const totals = {
-      searches: 1,
-      requests: 3,
-      failed: 1,
-      cached: 0,
-      uniqueUrls: 4,
-      bySource: { arxiv: { requests: 3, failed: 1, cached: 0 } },
+    const sourceOf = (query: string) => (query.includes("rag") ? "arxiv" : "brave");
+    const base: SearchProvider = {
+      search: async (query, options) => {
+        options?.meter?.recordSearch();
+        options?.meter?.recordRequest(sourceOf(query), "queried");
+        return [];
+      },
     };
-    const scoped = vi.fn(() => {
-      const provider = tracingSearchProvider();
-      let searches = 0;
-      return {
-        search: (query: string, options?: WebSearchOptions) => {
-          searches += 1;
-          return provider.search(query, options);
-        },
-        requestTotals: () => ({ ...totals, searches }),
-      };
-    });
+    const root = new WebRequestLedger();
+    const scoped = vi.fn(() => scopeSearchProvider(base, root));
     const run = async (rounds: ReturnType<typeof searchWebRounds>) => {
       const { events } = await drain(
-        strategy(rounds, { ...tracingSearchProvider(), scoped }).execute(
-          context({ searchMode: "indexAndWeb" }),
-        ),
+        strategy(rounds, { ...base, scoped }).execute(context({ searchMode: "indexAndWeb" })),
       );
       const contextEvent = events.find((event) => event.type === "context");
       return (contextEvent as { diagnostics: ContextDiagnostics }).diagnostics;
     };
 
-    const searched = await run(searchWebRounds(["rag papers"]));
+    const searched = await run(searchWebRounds(["rag papers", "vector databases"]));
     const idle = await run(searchWebRounds([]));
 
-    expect(searched.webRequests).toEqual(totals);
+    expect(searched.webRequests).toMatchObject({
+      searches: 2,
+      requests: 2,
+      bySource: {
+        arxiv: { requests: 1, failed: 0, cached: 0 },
+        brave: { requests: 1, failed: 0, cached: 0 },
+      },
+    });
+    expect(root.totals().searches).toBe(2);
     expect(scoped).toHaveBeenCalledTimes(2);
     expect(idle.webRequests).toBeUndefined();
   });
