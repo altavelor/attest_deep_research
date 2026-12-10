@@ -13,6 +13,7 @@ describe("web query keys", () => {
       ["site:Example.com  foo foo", "site:example.com foo foo", "com example foo site"],
       ["C++ memory model", "c++ memory model", "+ c memory model"],
       ["C# memory model", "c# memory model", "# c memory model"],
+      ["की का", "की का", "का की"],
       ["?!", "", ""],
     ];
     expect(table.map(([query]) => [normalizeWebQuery(query), webQueryTokenKey(query)])).toEqual(
