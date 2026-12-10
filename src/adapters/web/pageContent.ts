@@ -36,3 +36,32 @@ export function readTextPage(
       : { pageImages: extractPageImages({ html: raw.rawText, baseUrl: raw.finalUrl }) }),
   };
 }
+
+/** Reads a JSON or CSV response as bounded text, keeping its line breaks and doing no HTML extraction. */
+export function readDataPage(
+  raw: Extract<RawPageResult, { ok: true }>,
+  maxContentChars: number,
+): WebPageFetchResult {
+  const text = raw.rawText.trim();
+  if (!text) {
+    return {
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "Page contained no readable text.",
+        retryable: false,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    url: raw.url,
+    finalUrl: raw.finalUrl,
+    content: text.slice(0, maxContentChars),
+    contentType: raw.contentType,
+    bytes: raw.byteLength,
+    truncated: raw.truncated || text.length > maxContentChars,
+    redirects: raw.redirects,
+  };
+}

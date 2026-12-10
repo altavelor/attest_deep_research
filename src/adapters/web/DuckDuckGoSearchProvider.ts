@@ -17,11 +17,13 @@ import {
   parseDuckDuckGoResults,
 } from "./DuckDuckGoParser";
 import { HostRequestThrottle } from "./HostRequestThrottle";
-import { readTextPage } from "./pageContent";
+import { readDataPage, readTextPage } from "./pageContent";
 import { readFetchedPdfPage } from "./pdfPage";
 import {
+  isDataPageContentType,
   isDocumentContentType,
   isPdfPageContentType,
+  isReadablePageContentType,
   isSupportedPageContentType,
   WebPageFetcher,
 } from "./WebPageFetcher";
@@ -66,7 +68,7 @@ const RATE_LIMIT_BACKOFF_MS = 1_500;
 
 const DEFAULT_PAGE_FETCH_INTERVAL_MS = 250;
 const DEFAULT_PAGE_FETCH_CONCURRENCY = 6;
-const PAGE_ACCEPT = "text/html,application/xhtml+xml,text/plain";
+const PAGE_ACCEPT = "text/html,application/xhtml+xml,text/plain,application/json,text/csv";
 const PAGE_OR_PDF_ACCEPT = `${PAGE_ACCEPT},application/pdf,application/x-pdf`;
 
 export class DuckDuckGoSearchProvider implements SearchProvider {
@@ -123,7 +125,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
         fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT),
         parser: options.pdfParser,
         acceptContentType: (contentType) =>
-          isSupportedPageContentType(contentType) ||
+          isReadablePageContentType(contentType) ||
           (isPdfPageContentType(contentType) &&
             (contentType !== "application/octet-stream" || manualRedirects)),
       };
@@ -206,7 +208,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     const raw = await (pdfPage?.fetcher ?? this.pageFetcher).fetch(
       url,
       options,
-      pdfPage?.acceptContentType ?? isSupportedPageContentType,
+      pdfPage?.acceptContentType ?? isReadablePageContentType,
       true,
     );
     if (!raw.ok) {
@@ -216,7 +218,9 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     const maxContentChars = positiveInteger(options.maxContentChars, this.maxExtractedTextLength);
     return pdfPage && isPdfPageContentType(raw.contentType)
       ? readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal)
-      : readTextPage(raw, maxContentChars);
+      : isDataPageContentType(raw.contentType)
+        ? readDataPage(raw, maxContentChars)
+        : readTextPage(raw, maxContentChars);
   }
 
   async fetchMetadata(

@@ -686,3 +686,54 @@ describe("DuckDuckGoSearchProvider download ceilings", () => {
     expect(seen.every((bytes) => bytes !== undefined && bytes <= 1_048_576)).toBe(true);
   });
 });
+
+describe("DuckDuckGoSearchProvider data pages", () => {
+  const csv = "date,value\n2026-01-01,1.5\n2026-01-02,1.7\n";
+  const json = '{"data":  [\n  {"v": 1}\n]}';
+  const fetchPageOf = (body: string, contentType: string, maxContentChars?: number) => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(body, { headers: { "content-type": contentType } }));
+    const provider = new DuckDuckGoSearchProvider({ minRequestIntervalMs: 0, fetch });
+    return {
+      fetch,
+      result: provider.fetchPage("https://api.example.com/series?formato=csv", { maxContentChars }),
+    };
+  };
+
+  it("returns CSV and JSON as trimmed text with their line breaks, cut at the character limit", async () => {
+    const { fetch, result } = fetchPageOf(csv, "text/csv; charset=utf-8");
+
+    await expect(result).resolves.toMatchObject({
+      ok: true,
+      content: "date,value\n2026-01-01,1.5\n2026-01-02,1.7",
+      contentType: "text/csv",
+      truncated: false,
+    });
+    expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).toContain("text/csv");
+    await expect(fetchPageOf(json, "application/json").result).resolves.toMatchObject({
+      ok: true,
+      content: json,
+      contentType: "application/json",
+    });
+    await expect(fetchPageOf(csv, "text/csv", 15).result).resolves.toMatchObject({
+      ok: true,
+      content: "date,value\n2026",
+      truncated: true,
+    });
+  });
+
+  it("fails an empty data page with the empty-content code and still refuses other types", async () => {
+    await expect(fetchPageOf(" \n", "application/json").result).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "Page contained no readable text.",
+      },
+    });
+    await expect(fetchPageOf("PK", "application/zip").result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-content-type", details: { contentType: "application/zip" } },
+    });
+  });
+});
