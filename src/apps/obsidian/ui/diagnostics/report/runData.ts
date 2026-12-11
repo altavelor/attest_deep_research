@@ -40,6 +40,8 @@ const isTextList: Check = (value) => Array.isArray(value) && value.every(isText)
 const STAGE_FIELDS = {
   requests: isCount,
   limitedRequests: isCount,
+  extractionRequests: isCount,
+  limitedExtractionRequests: isCount,
   startedAt: isText,
   endedAt: isText,
 };

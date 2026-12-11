@@ -28,6 +28,8 @@ export interface StageRow {
   outputTokens: number;
   requests?: number;
   limitedRequests?: number;
+  extractionRequests?: number;
+  limitedExtractionRequests?: number;
 }
 
 export interface BranchRow {
@@ -87,8 +89,12 @@ export function stageRows(report: RunFlow): StageRow[] {
     };
     const requests = countOf(stage.requests);
     const limited = countOf(stage.limitedRequests);
+    const extraction = countOf(stage.extractionRequests);
+    const limitedExtraction = countOf(stage.limitedExtractionRequests);
     if (requests !== undefined) row.requests = requests;
     if (limited !== undefined) row.limitedRequests = limited;
+    if (extraction !== undefined) row.extractionRequests = extraction;
+    if (limitedExtraction !== undefined) row.limitedExtractionRequests = limitedExtraction;
     return [row];
   });
 }
