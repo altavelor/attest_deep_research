@@ -2,6 +2,7 @@ import {
   ENGLISH_RESEARCH_LABELS,
   admittedLevel,
   applyPlanProposal,
+  autoPlanChoice,
   branchLevels,
   initialPlanReview,
   parsePlanProposal,
@@ -11,6 +12,8 @@ import {
   validatePlan,
   validateResearchSection,
   type BranchExecution,
+  type PlanProposal,
+  type ProposedStep,
   type ResearchBranch,
   type ResearchPlan,
   type ResearchPreset,
@@ -112,19 +115,20 @@ const proposalOf = (state: ResearchState, reply: object) =>
   parsePlanProposal(`Here it is: ${JSON.stringify(reply)}`, state);
 
 describe("research plan mode", () => {
-  it("reads as strict unless the stored choice names this research and a known mode", () => {
-    const stored = { researchId: "research-1", mode: "propose" };
-    expect(planModeOf(stored, "research-1")).toBe("propose");
-    const strict: [string, unknown][] = [
+  it("reads as propose unless the stored choice names this research and a known mode", () => {
+    const stored = { researchId: "research-1", mode: "strict" };
+    expect(planModeOf(stored, "research-1")).toBe("strict");
+    expect(planModeOf({ ...stored, mode: "auto" }, "research-1")).toBe("auto");
+    const proposing: [string, unknown][] = [
       ["nothing stored", undefined],
       ["null", null],
-      ["not an object", "propose"],
-      ["no research id", { mode: "propose" }],
+      ["not an object", "strict"],
+      ["no research id", { mode: "strict" }],
       ["another research", { ...stored, researchId: "research-2" }],
       ["unknown mode", { ...stored, mode: "automatic" }],
     ];
-    for (const [name, value] of strict)
-      expect(planModeOf(value, "research-1"), name).toBe("strict");
+    for (const [name, value] of proposing)
+      expect(planModeOf(value, "research-1"), name).toBe("propose");
   });
 });
 
@@ -419,5 +423,42 @@ describe("research plan review decision", () => {
       { ...choice, cancel: Array.from({ length: 11 }, () => "branch-1") },
     ];
     for (const value of malformed) expect(parsePlanReviewChoice(value)).toBeNull();
+  });
+});
+
+describe("automatic plan choice", () => {
+  const web = researchBranch(8, {
+    sourceScope: "webOnly",
+    origin: "review",
+    dependsOn: ["branch-1"],
+    handoffFrom: ["branch-1"],
+  });
+  const withProposal = (proposal: PlanProposal | null): ResearchState => ({
+    ...found,
+    review: { ...reviewed(0, 1), proposal },
+  });
+  const offered = proposalOf(found, {
+    add: [step({ dependsOn: [] }), step({ title: "Second" })],
+    cancel: [{ branch: "branch-3", reason: "Answered" }],
+  });
+
+  it("adds every step of the proposal and cancels nothing", () => {
+    expect(offered.add).toHaveLength(2);
+    expect(autoPlanChoice(withProposal(offered))).toEqual({
+      add: offered.add.map(({ branch }) => branch.branchId),
+      cancel: [],
+    });
+  });
+
+  it("leaves a proposal to the user when it adds nothing, a step may carry notes or one sends them to the web", () => {
+    const [first, second] = offered.add as [ProposedStep, ProposedStep];
+    const cases: [string, PlanProposal][] = [
+      ["cancellation only", { add: [], cancel: offered.cancel }],
+      ["may carry notes", { ...offered, add: [first, { ...second, mayCarryNotes: true }] }],
+      ["handoff to the web", { ...offered, add: [first, { ...second, branch: web }] }],
+    ];
+    for (const [name, proposal] of cases)
+      expect(autoPlanChoice(withProposal(proposal)), name).toBeNull();
+    expect(autoPlanChoice(withProposal(null))).toBeNull();
   });
 });

@@ -100,7 +100,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "计划模式",
   "chat.deepResearch.mode.value.strict": "严格按计划",
   "chat.deepResearch.mode.value.propose": "建议步骤",
+  "chat.deepResearch.mode.value.auto": "自动添加步骤",
   "chat.deepResearch.mode.description.propose": "可在阶段之间提出修改建议",
+  "chat.deepResearch.mode.description.auto":
+    "新步骤会自动添加并运行，无需询问。会把你的笔记发送到网络的步骤仍会询问。",
   "chat.deepResearch.mode.hint.noReviewPoints": "已没有复审点",
   "chat.deepResearch.mode.hint.newResearches": "仅适用于新批准的研究",
   "chat.deepResearch.review.title": "建议的计划变更",

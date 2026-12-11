@@ -68,6 +68,7 @@ export {
   addedStepRoom,
   admittedLevel,
   applyPlanProposal,
+  autoPlanChoice,
   canReviewPlanDuringGathering,
   initialPlanReview,
   parsePlanProposal,

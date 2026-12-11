@@ -111,8 +111,11 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "Planmodus",
   "chat.deepResearch.mode.value.strict": "Streng nach Plan",
   "chat.deepResearch.mode.value.propose": "Schritte vorschlagen",
+  "chat.deepResearch.mode.value.auto": "Schritte automatisch hinzufügen",
   "chat.deepResearch.mode.description.propose":
     "Zwischen den Phasen können Änderungen vorgeschlagen werden",
+  "chat.deepResearch.mode.description.auto":
+    "Neue Schritte werden ohne Rückfrage hinzugefügt und ausgeführt. Ein Schritt, der Ihre Notizen ans Web senden würde, fragt weiterhin nach.",
   "chat.deepResearch.mode.hint.noReviewPoints": "Es folgen keine Prüfpunkte mehr",
   "chat.deepResearch.mode.hint.newResearches": "Verfügbar für neu freigegebene Recherchen",
   "chat.deepResearch.review.title": "Vorgeschlagene Planänderungen",

@@ -91,6 +91,7 @@ export interface ResearchRunPlanReview {
 export interface ResearchRunResult {
   state: ResearchState;
   report: ResearchReport | null;
+  restart?: ResearchState;
 }
 
 /**

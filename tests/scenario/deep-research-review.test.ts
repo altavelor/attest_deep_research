@@ -333,6 +333,94 @@ describe("deep research plan review", () => {
     expect(old.rounds.tasks).toEqual([]);
   });
 
+  it("adds the proposed steps itself in auto mode and writes the report in the same turn", async () => {
+    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(final).toMatchObject({ phase: "completed", pending: null, plan: { revision: 2 } });
+    expect(final.plan!.branches.map((branch) => branch.branchId)).toEqual([
+      "branch-1",
+      "branch-2",
+      "branch-3",
+    ]);
+    expect(final.executions.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
+    expect(run.port.commits.filter((state) => state.pending !== null).length).toBe(1);
+    expect(events.filter((event) => event.type === "complete")).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({
+      answer: { answer: expect.not.stringContaining("proposes") },
+    });
+    expect(eventTrace(events)).toContain(`research ${final.revision}`);
+
+    const at = run.port.commits.findIndex((state) => state.pending?.kind === "plan-review");
+    expect(run.port.commits[at + 1]!.plan!.revision).toBe(2);
+    expect(run.port.expectedRevisions[at]).toBe(run.port.commits[at]!.revision);
+  });
+
+  it("stops proposing in auto mode after the reviews of the preset", async () => {
+    const step = reviewReply(reviewStep("branch-1"));
+    const model = new ReviewModel([step, step, step]);
+    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(model.reviews).toHaveLength(2);
+    expect(final).toMatchObject({ phase: "completed", review: { rounds: 2, proposal: null } });
+    expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(2);
+  });
+
+  it("leaves a proposal pending in auto mode when it may send notes to the web, the mode changed or the turn was stopped", async () => {
+    const reply = () => new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const answerOf = (events: readonly ResearchStreamEvent[]) =>
+      events.at(-1) as { answer: { answer: string } };
+
+    const branches = [researchBranch(1, { sourceScope: "indexAndWeb" }), LEVELS[1]!];
+    const notes = chatTurn(approved(branches), reply(), new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await notes.events;
+    expect(notes.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+      review: { proposal: { add: [{ mayCarryNotes: true }] } },
+    });
+    expect(answerOf(events).answer.answer).toBe(
+      "The research proposes 1 plan change(s) for your decision.",
+    );
+
+    let mode: ResearchPlanMode = "auto";
+    const switched = chatTurn(
+      approved(),
+      new ReviewModel([reviewReply(reviewStep("branch-1"))], () => (mode = "propose")),
+      new ResearchRegistry(),
+      { researchPlanModeOf: () => mode },
+    );
+    await switched.events;
+    expect(switched.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+    });
+
+    const stop = new AbortController();
+    const stopped = chatTurn(approved(), reply(), new ResearchRegistry(), {
+      signal: stop.signal,
+      researchPlanModeOf: () => {
+        if (stopped.port.commits.at(-1)?.pending) stop.abort();
+        return "auto";
+      },
+    });
+    await expect(stopped.events).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopped.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+    });
+  });
+
   it("obeys a mode switched while a level runs or after it was held back", async () => {
     let mode: ResearchPlanMode = "strict";
     const gated = gather(approved(), { mode: () => mode, onRun: () => (mode = "propose") });

@@ -106,7 +106,10 @@ export const deepResearch = {
   "chat.deepResearch.mode.label": "Plan mode",
   "chat.deepResearch.mode.value.strict": "Strictly by plan",
   "chat.deepResearch.mode.value.propose": "Propose steps",
+  "chat.deepResearch.mode.value.auto": "Add steps automatically",
   "chat.deepResearch.mode.description.propose": "Changes may be proposed between stages",
+  "chat.deepResearch.mode.description.auto":
+    "New steps are added and run without asking. A step that would send your notes to the web still asks.",
   "chat.deepResearch.mode.hint.noReviewPoints": "No review points remain",
   "chat.deepResearch.mode.hint.newResearches": "Available for newly approved researches",
   "chat.deepResearch.review.title": "Proposed plan changes",
