@@ -13,6 +13,7 @@ import {
 } from "@core/research/deepResearch";
 import type { ReportReviewService } from "./ReportReviewService";
 import type { ReportSynthesisInput } from "./ReportSynthesisService";
+import { addReportFixes, runReportFixes } from "./researchReportFixes";
 import type { TurnScope } from "./researchTurnScope";
 
 export interface ReportReviewDeps {
@@ -33,7 +34,8 @@ export type ReportReviewOutcome = "done" | "paused" | { restart: ResearchState }
 /**
  * Reviews and revises the stored draft until the reviewer has no remark, a call yields nothing, no
  * finalization round remains or the preset's rounds are used up, committing after each model call.
- * A round stored without its revision is revised first, also when it is the last one allowed.
+ * A round stored without its revision, even the last one allowed, is revised after its branches ran.
+ * A new round that adds branches to the plan ends the run with the state to start again from.
  */
 export async function runReportReview(deps: ReportReviewDeps): Promise<ReportReviewOutcome> {
   const { preset } = deps.state().plan!;
@@ -41,24 +43,34 @@ export async function runReportReview(deps: ReportReviewDeps): Promise<ReportRev
     const review = deps.state().reportReview!;
     if (review.done) return "done";
     const last = review.rounds.at(-1);
-    if (last && !last.revised) await reviseDraft(deps, review, last);
-    else if (reportReviewDue(preset, review)) await reviewDraft(deps, review);
-    else return "done";
+    if (last && !last.revised) {
+      await runReportFixes(deps, last);
+      await reviseDraft(deps, deps.state().reportReview!, last);
+    } else if (!reportReviewDue(preset, review)) {
+      return "done";
+    } else if (await reviewDraft(deps, review)) {
+      const restart = await addReportFixes(deps);
+      if (restart) return { restart };
+    }
   }
 }
 
-/** Stores the reviewer's remarks as a new round, or ends the review when there is none to act on. */
-async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview): Promise<void> {
+/**
+ * Stores the reviewer's remarks as a new round and returns true, or ends the review and returns
+ * false when there is no remark to act on.
+ */
+async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview): Promise<boolean> {
   const remarks = deps.owner.spendFinalization(1) ? await askReviewer(deps, review) : null;
   if (!remarks?.length) {
     await deps.commit({ reportReview: { ...review, done: true } });
-    return;
+    return false;
   }
   const round = {
     remarks: remarks.map((remark) => ({ ...remark, remarkId: deps.createId("remark") })),
     revised: false,
   };
   await deps.commit({ reportReview: { ...review, rounds: [...review.rounds, round] } });
+  return true;
 }
 
 /** Stores the revised draft; without one the old draft stays and the review ends. */

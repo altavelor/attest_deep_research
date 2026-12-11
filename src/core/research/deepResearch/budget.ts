@@ -225,15 +225,25 @@ export class ResearchBudgetOwner {
   }
 
   private spendGathering(): boolean {
-    if (this.state.closed) return false;
-    const available =
-      this.limits.modelRoundsTotal -
-      this.limits.finalizationReserveRounds -
-      this.state.consumed.modelRounds -
-      sum(this.state.openAllocations, "modelRounds");
-    if (available < 1) return false;
+    if (this.state.closed || this.gatheringRoundsLeft() < 1) return false;
     this.state = { ...this.state, consumed: addUse(this.state.consumed, 1, 0) };
     return true;
+  }
+
+  /**
+   * Tells whether the open budget still holds, for each of `count` new works, an attempt, a round
+   * outside the finalization reserve and a planned search share. It spends and closes nothing.
+   */
+  canStartWork(count: number): boolean {
+    const { closed, consumed, openAllocations } = this.state;
+    const searches =
+      this.limits.searchesTotal - consumed.searches - sum(openAllocations, "searches");
+    return (
+      !closed &&
+      this.limits.attemptsTotal - consumed.branchAttempts >= count &&
+      this.gatheringRoundsLeft() >= count &&
+      searches >= count * this.searchShare(false)
+    );
   }
 
   /** Spends finalization rounds for verification or synthesis; false when none remain. */
@@ -273,6 +283,15 @@ export class ResearchBudgetOwner {
     if (paid) return Math.ceil(this.reserve!.searches / Math.max(1, this.reserve!.steps));
     const shared = this.limits.searchesTotal - (this.reserve?.searches ?? 0);
     return Math.ceil(shared / Math.max(1, this.enabledBranches));
+  }
+
+  private gatheringRoundsLeft(): number {
+    return (
+      this.limits.modelRoundsTotal -
+      this.limits.finalizationReserveRounds -
+      this.state.consumed.modelRounds -
+      sum(this.state.openAllocations, "modelRounds")
+    );
   }
 
   private activeMs(): number {

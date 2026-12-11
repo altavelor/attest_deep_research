@@ -48,6 +48,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBudget: "الميزانية",
   dependsOnFailed: "يعتمد على «{title}» الذي لم يكتمل.",
   cancelledByReview: "ألغتها مراجعة الخطة: {reason}",
+  reviewFixNotRun: "لم تُنفَّذ مهمة التصحيح قبل تنقيح التقرير.",
   attemptAbandoned: "لم تتوقف المحاولة في الوقت المناسب فتم التخلي عنها.",
   attemptFailed: "فشلت المحاولة: {reason}",
   attemptFailedPlain: "فشلت المحاولة.",

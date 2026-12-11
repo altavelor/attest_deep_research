@@ -48,6 +48,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   dimensionBudget: "budget",
   dependsOnFailed: 'Depends on "{title}", which did not complete.',
   cancelledByReview: "Cancelled by the plan review: {reason}",
+  reviewFixNotRun: "The fix did not run before the report was revised.",
   attemptAbandoned: "The attempt did not stop in time and was abandoned.",
   attemptFailed: "The attempt failed: {reason}",
   attemptFailedPlain: "The attempt failed.",

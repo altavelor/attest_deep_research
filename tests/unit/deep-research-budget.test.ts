@@ -4,6 +4,7 @@ import {
   emptyBudgetState,
   presetFitsBudget,
   presetLimits,
+  validatePlan,
   type ResearchBudgetState,
   type ResearchLimits,
 } from "@core/research/deepResearch";
@@ -168,6 +169,46 @@ describe("research budget owner", () => {
       expect(budget.spendFinalization(1), name).toBe(true);
       expect(presetFitsBudget(stored, "conservative"), name).toBe(open);
     }
+  });
+
+  it("can start works only while each still gets an attempt, a gathering round and a search share", () => {
+    const can = (count: number, consumed: Partial<ResearchBudgetState["consumed"]>) => {
+      const base = emptyBudgetState();
+      const budget = new ResearchBudgetOwner({ ...limits, searchesTotal: 12 }, () => 0, 12);
+      budget.open({ ...base, consumed: { ...base.consumed, ...consumed } });
+      return [budget.canStartWork(count), budget.snapshot().closed];
+    };
+    expect([can(3, { searches: 10 }), can(2, { searches: 10 })]).toEqual([
+      [false, null],
+      [true, null],
+    ]);
+    expect([can(3, { branchAttempts: 7 })[0], can(3, { branchAttempts: 8 })[0]]).toEqual([
+      true,
+      false,
+    ]);
+    expect([can(3, { modelRounds: 21 })[0], can(3, { modelRounds: 22 })[0]]).toEqual([true, false]);
+
+    const shared = new ResearchBudgetOwner({ ...limits, searchesTotal: 12 }, () => 0, 4);
+    shared.open(null);
+    expect([shared.canStartWork(4), shared.canStartWork(5)]).toEqual([true, false]);
+    shared.allocate("w-1", "branch-1");
+    expect([shared.canStartWork(3), shared.canStartWork(4)]).toEqual([true, false]);
+    shared.close("exhausted", "searches");
+    expect(shared.canStartWork(1)).toBe(false);
+  });
+
+  it("refuses a plan whose branch names a review round past the rounds of its preset", () => {
+    const named = (reviewRound: number) =>
+      validatePlan(
+        researchPlan(
+          [researchBranch(1), researchBranch(2, { origin: "review", reviewRound })],
+          "balanced",
+        ),
+      );
+    expect([named(2), named(3)]).toEqual([
+      null,
+      'Branch "Branch 2" names a review round its preset does not have.',
+    ]);
   });
 
   it("shares the searches over the enabled branches of the plan", () => {

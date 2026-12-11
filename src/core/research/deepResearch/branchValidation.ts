@@ -3,6 +3,7 @@ import { isResearchId } from "./planValidation";
 import type { ResearchBranch } from "./types";
 
 const SCOPES: readonly ResearchBranch["sourceScope"][] = ["indexOnly", "webOnly", "indexAndWeb"];
+const MAX_REVIEW_ROUND = 4;
 
 /** Reads one stored plan branch, or returns undefined when any field is malformed. */
 export function readBranch(value: unknown): ResearchBranch | undefined {
@@ -35,7 +36,14 @@ export function readBranch(value: unknown): ResearchBranch | undefined {
     dependsOn: [...value.dependsOn],
     ...(value.handoffFrom !== undefined ? { handoffFrom: [...value.handoffFrom] } : {}),
     ...(value.origin !== undefined ? { origin: value.origin } : {}),
+    ...(value.origin === "review" && isReviewRound(value.reviewRound)
+      ? { reviewRound: value.reviewRound }
+      : {}),
   };
+}
+
+function isReviewRound(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_REVIEW_ROUND;
 }
 
 function isIdList(value: unknown): value is string[] {
