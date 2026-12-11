@@ -106,7 +106,9 @@ export async function* runApprovedTurn(
             chatModel: deps.chatModel,
             model: deps.chatModelName,
             chatOptions: deps.chatOptions,
+            ...(recorder ? { observe: (call) => recorder.observeReview(call) } : {}),
           }),
+        ...(recorder ? { observeReview: (call) => recorder.observeReview(call) } : {}),
         planReview: {
           mode: () => ctx.request.researchPlanModeOf?.(approved.researchId) ?? "strict",
           createService: (options) =>
