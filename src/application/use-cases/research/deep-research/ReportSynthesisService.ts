@@ -67,6 +67,11 @@ export interface SynthesizedReport {
   cut?: boolean;
 }
 
+export interface ReportDraft {
+  raw: string;
+  cut: boolean;
+}
+
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
 
 export const CONTESTED_OUTCOME: Record<ContestedPoint["status"], string> = {
@@ -127,6 +132,11 @@ export class ReportSynthesisService {
   constructor(private readonly options: ReportSynthesisOptions) {}
 
   async synthesize(input: ReportSynthesisInput): Promise<SynthesizedReport> {
+    return this.finalize(await this.draft(input), input);
+  }
+
+  /** Calls the model and returns its reply untouched, marked when the output limit stopped it. */
+  async draft(input: ReportSynthesisInput): Promise<ReportDraft> {
     const { options } = this;
     let reply = "";
     let cut = false;
@@ -167,6 +177,16 @@ export class ReportSynthesisService {
         `The report could not be synthesized: ${boundedReason(error instanceof Error ? error.message : "model error")}`,
       );
     }
+    return { raw: reply, cut };
+  }
+
+  /**
+   * Turns a draft into the report: chart blocks become artifacts, image requests are taken out,
+   * citation tokens are normalized and unknown ones removed. A draft that is not cut and holds no
+   * text is rejected.
+   */
+  finalize(draft: ReportDraft, input: ReportSynthesisInput): SynthesizedReport {
+    const { raw: reply, cut } = draft;
     const known = new Set([
       ...input.findings.flatMap((finding) => finding.tokens),
       ...input.contested.flatMap((point) => point.citationTokens),

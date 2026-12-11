@@ -13,6 +13,7 @@ import {
 import {
   citedSourceCount,
   withMissingNote,
+  writeReportDraft,
   writeReportMarkdown,
 } from "@application/use-cases/research/deep-research/researchReportWriting";
 import { splitCitationText } from "@apps/obsidian/ui/chat/citations/citationTextParts";
@@ -26,6 +27,24 @@ const whole = (content: string): ChatResponseChunk[] => [{ content, isComplete: 
 const cut = (content: string): ChatResponseChunk[] => [
   { content, isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
 ];
+
+const CHART_ONLY = [
+  "```attest-chart",
+  JSON.stringify({
+    title: "Readings",
+    chartType: "bar",
+    series: [
+      {
+        name: "Readings",
+        points: [
+          { x: "A", y: 17 },
+          { x: "B", y: 18 },
+        ],
+      },
+    ],
+  }),
+  "```",
+].join("\n");
 
 function longFindingReport(chatModel: ChatModelProvider, rounds = 2) {
   const plan = researchPlan([researchBranch(1)], "balanced");
@@ -355,26 +374,9 @@ describe("deep research report writing", () => {
       expect(written).toMatchObject({ synthesized: true, markdown });
     }
 
-    const chartOnly = [
-      "```attest-chart",
-      JSON.stringify({
-        title: "Readings",
-        chartType: "bar",
-        series: [
-          {
-            name: "Readings",
-            points: [
-              { x: "A", y: 17 },
-              { x: "B", y: 18 },
-            ],
-          },
-        ],
-      }),
-      "```",
-    ].join("\n");
     for (const replies of [
       [cut(""), whole("")],
-      [whole(""), cut(chartOnly)],
+      [whole(""), cut(CHART_ONLY)],
     ]) {
       const written = await writeReportMarkdown(
         longFindingReport(new FakeChatModel(replies)).input,
@@ -387,6 +389,26 @@ describe("deep research report writing", () => {
         "The output limit was reached after 0 words of reasoning, before the report.",
       );
     }
+  });
+
+  it("returns the raw reply as the draft, its chart block still in it", async () => {
+    const reply = `Intro.\n\n${CHART_ONLY}`;
+
+    const drafted = await writeReportDraft(
+      longFindingReport(new FakeChatModel([whole(reply)])).input,
+    );
+
+    expect(drafted).toEqual({ draft: { raw: reply, cut: false }, concise: false });
+  });
+
+  it("retries a reply that is only a chart fence", async () => {
+    const retried = longFindingReport(
+      new FakeChatModel([whole(CHART_ONLY), whole("Whole report.")]),
+    );
+    const written = await writeReportMarkdown(retried.input);
+
+    expect(written).toMatchObject({ synthesized: true });
+    expect(retried.spent.rounds).toBe(2);
   });
 
   it("only instructs the model to request images when they are available", async () => {

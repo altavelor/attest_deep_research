@@ -10,6 +10,7 @@ export { MainBranchRunner, type MainBranchRunnerDeps } from "./MainBranchRunner"
 export { ResearchScheduler, type ResearchSchedulerDeps } from "./ResearchScheduler";
 export {
   ReportSynthesisService,
+  type ReportDraft,
   type ReportSynthesisInput,
   type ReportSynthesisOptions,
   type SynthesizedReport,

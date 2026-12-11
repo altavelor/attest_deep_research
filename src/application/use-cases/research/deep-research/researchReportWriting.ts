@@ -21,6 +21,7 @@ import {
 } from "@core/research/deepResearch";
 import {
   reportFindingShare,
+  type ReportDraft,
   type ReportFinding,
   type ReportSynthesisInput,
   type ReportSynthesisService,
@@ -55,20 +56,18 @@ export interface WrittenReport {
   summaryFailure?: string;
 }
 
-/**
- * Writes the report markdown. The model synthesizes it from the findings of every completed
- * branch and the contested points when a round remains, and a report cut by the output limit says
- * so; otherwise the findings are listed without a model, and a failed synthesis returns its cause.
- * It also counts the citations it removed and names the branches whose findings cite no source.
- */
-export async function writeReportMarkdown(input: ReportWritingInput): Promise<WrittenReport> {
-  const { plan, stopReason, stoppedEarly, labels } = input;
+interface PreparedReport {
+  cited: { executions: BranchExecution[]; removedTokens: number };
+  findings: ReportFinding[];
+  uncitedBranches: { branchId: string; title: string }[];
+}
+
+export type ReportDraftResult =
+  { draft: ReportDraft; concise: boolean } | { draft: null; failure?: string };
+
+function prepareReport(input: ReportWritingInput): PreparedReport {
+  const { plan } = input;
   const cited = registryCitedFindings(input.executions, input.resolveEvidence);
-  const fallback = withCitationNotes(
-    formatWithoutModel(plan, cited.executions, stopReason, labels),
-    cited.removedTokens,
-    labels,
-  );
   const titleOf = (branchId: string): string =>
     plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
   const findings = cited.executions.flatMap((execution) =>
@@ -87,18 +86,15 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
   const uncitedBranches = cited.executions
     .filter((execution) => execution.finding && execution.finding.citationTokens.length === 0)
     .map((execution) => ({ branchId: execution.branchId, title: titleOf(execution.branchId) }));
-  const unsynthesized = { markdown: fallback, synthesized: false, uncitedBranches };
-  if (findings.length === 0) {
-    return { ...unsynthesized, removedCitations: cited.removedTokens };
-  }
-  if (!input.spendRound()) {
-    return {
-      ...unsynthesized,
-      removedCitations: cited.removedTokens,
-      summaryFailure: "No finalization round remained.",
-    };
-  }
-  const outcome = await synthesizeWithRetry(input, {
+  return { cited, findings, uncitedBranches };
+}
+
+function synthesisRequest(
+  input: ReportWritingInput,
+  findings: readonly ReportFinding[],
+): ReportSynthesisInput {
+  const { plan } = input;
+  return {
     question: input.question,
     now: input.now,
     plan,
@@ -108,15 +104,57 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
     omissions: [...new Set([...plan.knownOmissions, ...(input.discovery?.omissions ?? [])])],
     ...(input.imagesAvailable ? { imagesAvailable: true } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
-  });
-  if (!outcome.report) {
+  };
+}
+
+/**
+ * Writes the report markdown. The model synthesizes it from the findings of every completed
+ * branch and the contested points when a round remains, and a report cut by the output limit says
+ * so; otherwise the findings are listed without a model, and a failed synthesis returns its cause.
+ * It also counts the citations it removed and names the branches whose findings cite no source.
+ */
+export async function writeReportMarkdown(input: ReportWritingInput): Promise<WrittenReport> {
+  return publishReportDraft(input, await writeReportDraft(input));
+}
+
+/**
+ * Asks the model for the report draft when findings exist and a round remains. A cut or failed
+ * reply is retried once concisely, a whole reply wins over a longer cut one, and without any text
+ * the result carries the cause. The draft is the model's reply, not yet processed.
+ */
+export async function writeReportDraft(input: ReportWritingInput): Promise<ReportDraftResult> {
+  const { findings } = prepareReport(input);
+  if (findings.length === 0) return { draft: null };
+  if (!input.spendRound()) return { draft: null, failure: "No finalization round remained." };
+  return synthesizeWithRetry(input, synthesisRequest(input, findings));
+}
+
+/**
+ * Turns a report draft into the written report with its notes: truncation, removed and uncited
+ * citations, shortened findings and the stop reason. Without a draft the findings are listed
+ * without a model, and the failure, when there is one, is returned as the summary failure.
+ */
+export function publishReportDraft(
+  input: ReportWritingInput,
+  result: ReportDraftResult,
+): WrittenReport {
+  const { plan, stopReason, stoppedEarly, labels } = input;
+  const { cited, findings, uncitedBranches } = prepareReport(input);
+  if (!result.draft) {
+    const fallback = withCitationNotes(
+      formatWithoutModel(plan, cited.executions, stopReason, labels),
+      cited.removedTokens,
+      labels,
+    );
     return {
-      ...unsynthesized,
+      markdown: fallback,
+      synthesized: false,
+      uncitedBranches,
       removedCitations: cited.removedTokens,
-      summaryFailure: outcome.failure,
+      ...(result.failure === undefined ? {} : { summaryFailure: result.failure }),
     };
   }
-  const { report, concise } = outcome;
+  const report = input.synthesis.finalize(result.draft, synthesisRequest(input, findings));
   const removedCitations = report.removedTokens + cited.removedTokens;
   const body = report.cut
     ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
@@ -129,7 +167,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
   const markdown = withShortenedNote(
     noted,
     findings,
-    reportFindingShare(findings.length, concise),
+    reportFindingShare(findings.length, result.concise),
     labels,
   );
   return {
@@ -145,57 +183,60 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
 }
 
 interface SynthesisAttempt {
+  draft?: ReportDraft;
   report?: SynthesizedReport;
   concise: boolean;
   retry: boolean;
   failure?: string;
 }
 
-type SynthesisOutcome =
-  { report: SynthesizedReport; concise: boolean } | { report?: undefined; failure: string };
-
 /**
- * Synthesizes the report and, after a cut or a failure that is not an abort, once more concisely
+ * Drafts the report and, after a cut or a failure that is not an abort, once more concisely
  * when a finalization round remains. A whole report wins over the longer cut text; without any
  * text it returns the cause, which is the output limit when an attempt reached it.
  */
 async function synthesizeWithRetry(
   input: ReportWritingInput,
   request: ReportSynthesisInput,
-): Promise<SynthesisOutcome> {
-  const first = await attemptSynthesis(input, request, false);
+): Promise<ReportDraftResult> {
+  const first = await attemptDraft(input, request, false);
   const attempts = [first];
   if (first.retry) {
     if (input.signal?.aborted) throw new DOMException("Research stopped", "AbortError");
-    if (input.spendRound()) attempts.push(await attemptSynthesis(input, request, true));
+    if (input.spendRound()) attempts.push(await attemptDraft(input, request, true));
   }
-  const written = attempts.flatMap(({ report, concise }) => (report ? [{ report, concise }] : []));
+  const written = attempts.flatMap(({ draft, report, concise }) =>
+    draft && report ? [{ draft, report, concise }] : [],
+  );
   const whole = written.find(({ report }) => !report.cut);
-  if (whole) return whole;
+  if (whole) return { draft: whole.draft, concise: whole.concise };
   const [longest] = written
     .filter(({ report }) => textLength(report) > 0)
     .sort((left, right) => textLength(right.report) - textLength(left.report));
-  return longest ?? { failure: (attempts.find((attempt) => attempt.report) ?? first).failure! };
+  if (longest) return { draft: longest.draft, concise: longest.concise };
+  return { draft: null, failure: (attempts.find((attempt) => attempt.report) ?? first).failure! };
 }
 
-async function attemptSynthesis(
+async function attemptDraft(
   input: ReportWritingInput,
   request: ReportSynthesisInput,
   concise: boolean,
 ): Promise<SynthesisAttempt> {
   let thinkingWords = 0;
   try {
-    const report = await input.synthesis.synthesize({
+    const draftRequest = {
       ...request,
       ...(concise ? { concise } : {}),
-      onText: (markdown, thinking) => {
+      onText: (markdown: string, thinking: number) => {
         thinkingWords = thinking;
         input.onText?.(markdown, thinking);
       },
-    });
-    if (!report.cut) return { report, concise, retry: false };
+    };
+    const draft = await input.synthesis.draft(draftRequest);
+    const report = input.synthesis.finalize(draft, draftRequest);
+    if (!report.cut) return { draft, report, concise, retry: false };
     const failure = `The output limit was reached after ${thinkingWords} words of reasoning, before the report.`;
-    return { report, concise, retry: true, failure };
+    return { draft, report, concise, retry: true, failure };
   } catch (error) {
     if (input.signal?.aborted) throw error;
     return {

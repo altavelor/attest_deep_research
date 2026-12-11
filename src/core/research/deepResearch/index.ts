@@ -189,6 +189,7 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
+export { replaceReportSections, splitReportSections } from "./reportSections";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
