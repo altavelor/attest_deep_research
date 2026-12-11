@@ -357,13 +357,13 @@ describe("extractForTask", () => {
         }),
     };
 
-    const outcome = await runPastDeadline(10_000, () =>
+    const outcome = await runPastDeadline(30_000, () =>
       extractForTask({ extractor: slow, ...request }),
     );
     const justInTime: PageExtractor = {
-      extract: () => replyAfter(9_999, { passages: ["quoted\nfigure was 42 percent"] }),
+      extract: () => replyAfter(29_999, { passages: ["quoted\nfigure was 42 percent"] }),
     };
-    const early = await runPastDeadline(9_999, () =>
+    const early = await runPastDeadline(29_999, () =>
       extractForTask({ extractor: justInTime, ...request }),
     );
 

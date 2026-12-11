@@ -1,6 +1,5 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
 import { ModelPageExtractor } from "@adapters/research-tools";
-import { extractorMaxTokens } from "@adapters/research-tools/web/ModelPageExtractor";
 
 function modelReplying(
   reply: string,
@@ -22,7 +21,7 @@ function modelReplying(
 }
 
 describe("ModelPageExtractor", () => {
-  it("asks once with a low temperature and an output cap and quote count that follow the request and keeps the strings of a fenced array and nothing from a reply that is not one", async () => {
+  it("asks once with a low temperature and a full output cap even for a few quotes and keeps the strings of a fenced array and nothing from a reply that is not one", async () => {
     const requests: ChatRequest[] = [];
     const controller = new AbortController();
     const extractor = new ModelPageExtractor({
@@ -42,12 +41,11 @@ describe("ModelPageExtractor", () => {
     expect(requests[0]).toMatchObject({
       model: "chat-model",
       temperature: 0.1,
-      maxTokens: extractorMaxTokens(3),
+      maxTokens: 4_000,
       reasoningEnabled: false,
       signal: controller.signal,
     });
     expect(requests[0]!.messages[0]!.content).toContain("up to 3 strings");
-    expect(extractorMaxTokens(20)).toBe(4_000);
     expect(requests[0]!.messages[1]!.content).toBe(
       "Task: the rate\n\nPage text:\n<page>\npage text\n</page>",
     );

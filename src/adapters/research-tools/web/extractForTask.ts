@@ -2,7 +2,7 @@ import type { PageExtractor } from "@application/ports";
 import { MAX_EXTRACT_CHARS, selectVerbatimPassages, type PageExtract } from "@core/web";
 import { scheduleTimeout } from "@shared";
 
-export const TASK_EXTRACTION_TIMEOUT_MS = 10_000;
+export const TASK_EXTRACTION_TIMEOUT_MS = 30_000;
 export const MAX_EXTRACTION_PAGE_CHARS = 60_000;
 export const EXTRACTION_UNAVAILABLE_HINT =
   "Task extraction was unavailable, so the page is returned as usual.";
