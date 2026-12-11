@@ -50,6 +50,7 @@ const ACTIVATION_MESSAGE_KEYS: Record<WebSourceActivation, MessageKey> = {
 const ISSUE_MESSAGE_KEYS: Record<WebSourceIssue["reason"], MessageKey> = {
   unauthorized: "settings.webSources.issue.unauthorized",
   "rate-limited": "settings.webSources.issue.rateLimited",
+  "payment-required": "settings.webSources.issue.paymentRequired",
 };
 
 /**

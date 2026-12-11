@@ -35,6 +35,7 @@ export type WebSourceFailureReason =
   | "not-configured"
   | "unauthorized"
   | "rate-limited"
+  | "payment-required"
   | "http"
   | "timeout"
   | "network"
@@ -249,6 +250,14 @@ export class HttpWebSearchSource implements WebSearchSource {
     }
     if (status === 429) {
       return this.failure("rate-limited", "rate limit exceeded (HTTP 429).", undefined, { status });
+    }
+    if (status === 402) {
+      return this.failure(
+        "payment-required",
+        "needs payment: the quota or balance is used up (HTTP 402).",
+        undefined,
+        { status },
+      );
     }
     return this.failure("http", `returned HTTP ${status}.`, undefined, { status });
   }

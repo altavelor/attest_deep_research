@@ -846,29 +846,41 @@ describe("WebQueryPlanner", () => {
     expect(braveSearch).toHaveBeenCalledTimes(1);
   });
 
-  it("suspends rate-limited sources only until the cooldown passes", async () => {
-    const rateLimited = new AttestError({
-      code: "WEB_SEARCH_FAILED",
-      message: "Brave rate limit exceeded.",
-      details: { sourceId: "brave", reason: "rate-limited" },
-    });
-    const brave = fakeSource("brave", rateLimited);
-    const braveSearch = vi.spyOn(brave, "search");
+  it("suspends cooldown-limited sources only until the cooldown passes", async () => {
+    for (const reason of ["rate-limited", "payment-required"] as const) {
+      const failing = new AttestError({
+        code: "WEB_SEARCH_FAILED",
+        message: "Brave failed.",
+        details: { sourceId: "brave", reason },
+      });
+      const brave = fakeSource("brave", failing);
+      const braveSearch = vi.spyOn(brave, "search");
+      const registry = { enabledSources: () => [brave] };
 
-    let clock = 0;
-    const planner = new WebQueryPlanner({
-      registry: { enabledSources: () => [brave] },
-      rateLimitCooldownMs: 1_000,
-      now: () => clock,
-    });
+      let clock = 0;
+      const planner =
+        reason === "rate-limited"
+          ? new WebQueryPlanner({ registry, rateLimitCooldownMs: 1_000, now: () => clock })
+          : new WebQueryPlanner({
+              registry,
+              health: new WebSourceHealthTracker({
+                paymentCooldownMs: 1_000,
+                now: () => clock,
+              }),
+            });
 
-    await planner.search("q1");
-    await planner.search("q2");
-    expect(braveSearch).toHaveBeenCalledTimes(1);
+      await planner.search("q1");
+      const traces: WebSourceSelectionDiagnostics[] = [];
+      await planner.search("q2", { onSourceSelection: (trace) => traces.push(trace) });
+      expect(braveSearch, reason).toHaveBeenCalledTimes(1);
+      expect(traces[0].sources, reason).toContainEqual(
+        expect.objectContaining({ sourceId: "brave", outcome: "health-skipped", reason }),
+      );
 
-    clock = 1_500;
-    await planner.search("q3");
-    expect(braveSearch).toHaveBeenCalledTimes(2);
+      clock = 1_500;
+      await planner.search("q3");
+      expect(braveSearch, reason).toHaveBeenCalledTimes(2);
+    }
   });
 
   it("shares suspensions across planner instances via an external health tracker", async () => {
