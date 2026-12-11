@@ -3,7 +3,8 @@ import { markdownTableRanges, splitTableRow } from "./citationTokens";
 
 /**
  * Removes every table column whose body cells are all empty, together with its header and separator
- * cells. A table left without columns disappears, while header-only tables and code stay unchanged.
+ * cells. A table left without columns disappears unless a body row holds text beyond the header
+ * width. Header-only tables and code stay unchanged.
  */
 export function dropEmptyTableColumns(markdown: string): string {
   const ranges = markdownTableRanges(markdown);
@@ -35,7 +36,12 @@ function rewriteTable(
     if (parsed.slice(2).every((cells) => (cells[column] ?? "").trim() === "")) dropped.add(column);
   }
   if (dropped.size === 0) return original;
-  if (dropped.size === columns) return "";
+  if (dropped.size === columns) {
+    const overflows = parsed
+      .slice(2)
+      .some((cells) => cells.slice(columns).some((cell) => cell.trim() !== ""));
+    return overflows ? original : "";
+  }
 
   return rows
     .map((row, index) => {
