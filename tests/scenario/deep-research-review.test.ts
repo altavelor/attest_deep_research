@@ -343,18 +343,26 @@ describe("deep research plan review", () => {
     expect(run.port.expectedRevisions[at]).toBe(run.port.commits[at]!.revision);
   });
 
-  it("stops proposing in auto mode after the reviews of the preset", async () => {
+  it("stops proposing in auto mode after the reviews of the preset and fills a plan of 24 branches", async () => {
+    const branches = Array.from({ length: 21 }, (_, index) =>
+      researchBranch(index + 1, {
+        enabled: index < 12,
+        ...(index > 0 && index < 3 ? { dependsOn: [`branch-${index}`] } : {}),
+      }),
+    );
     const step = reviewReply(reviewStep("branch-1"));
-    const model = new ReviewModel([step, step, step]);
-    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+    const model = new ReviewModel([step, step, step, step]);
+    const run = chatTurn(reviewableResearch(branches, "thorough"), model, new ResearchRegistry(), {
       researchPlanModeOf: () => "auto",
     });
     await run.events;
     const final = run.port.commits.at(-1)!;
 
-    expect(model.reviews).toHaveLength(2);
-    expect(final).toMatchObject({ phase: "completed", review: { rounds: 2, proposal: null } });
-    expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(2);
+    expect(model.reviews).toHaveLength(3);
+    expect(final).toMatchObject({ phase: "completed", review: { rounds: 3, proposal: null } });
+    expect(final.plan!.branches).toHaveLength(24);
+    expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(3);
+    expect(final.executions.filter((entry) => entry.state === "completed")).toHaveLength(15);
   });
 
   it("leaves a proposal pending in auto mode when it may send notes to the web, the mode changed or the turn was stopped", async () => {

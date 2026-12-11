@@ -39,11 +39,11 @@ describe("deep research plan validity", () => {
     expect(validatePlan(plan)).toBe("Branch dependencies form a cycle.");
   });
 
-  it("rejects an eleventh branch", () => {
-    const branches = Array.from({ length: 11 }, (_, index) =>
+  it("rejects a twenty-fifth branch", () => {
+    const branches = Array.from({ length: 25 }, (_, index) =>
       researchBranch(index + 1, { enabled: index < 8 }),
     );
-    expect(validatePlan(researchPlan(branches))).toBe("A plan needs between one and 10 branches.");
+    expect(validatePlan(researchPlan(branches))).toBe("A plan needs between one and 24 branches.");
   });
 
   it("lets the user enable four branches beyond the preset but not a fifth", () => {
@@ -379,9 +379,9 @@ describe("deep research untrusted plan input", () => {
       { action: "edit", edit: { order: [-1] } },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: "branch-2" }] } },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", dependsOn: ["no id"] }] } },
-      { action: "edit", edit: { added: [{ title: "A", task: "Do", dependsOn: ids(11) }] } },
+      { action: "edit", edit: { added: [{ title: "A", task: "Do", dependsOn: ids(25) }] } },
       { action: "edit", edit: { branches: [{ branchId: "branch-1", handoffFrom: "branch-2" }] } },
-      { action: "edit", edit: { added: [{ title: "A", task: "Do", handoffFrom: ids(11) }] } },
+      { action: "edit", edit: { added: [{ title: "A", task: "Do", handoffFrom: ids(25) }] } },
       { action: "regenerate", instruction: "x".repeat(4001) },
     ]) {
       expect(parsePlanDecisionPayload(payload), JSON.stringify(payload).slice(0, 40)).toBeNull();
@@ -395,8 +395,8 @@ describe("deep research untrusted plan input", () => {
             {
               branchId: "branch-1",
               enabled: false,
-              dependsOn: ids(10),
-              handoffFrom: ids(10),
+              dependsOn: ids(24),
+              handoffFrom: ids(24),
               limits: {},
             },
           ],
@@ -407,7 +407,7 @@ describe("deep research untrusted plan input", () => {
       action: "edit",
       edit: {
         branches: [
-          { branchId: "branch-1", enabled: false, dependsOn: ids(10), handoffFrom: ids(10) },
+          { branchId: "branch-1", enabled: false, dependsOn: ids(24), handoffFrom: ids(24) },
         ],
         added: [{ title: "A", task: "Do", dependsOn: ["branch-1"], handoffFrom: [] }],
       },

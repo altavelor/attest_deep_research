@@ -8,6 +8,8 @@ import {
   parsePlanProposal,
   parsePlanReviewChoice,
   planModeOf,
+  reportFixRoom,
+  addedStepRoom,
   reviewDue,
   validatePlan,
   validateResearchSection,
@@ -320,7 +322,27 @@ describe("research plan proposal", () => {
     };
     expect(added(2, "balanced", { origin: "review" })).toBe(1);
     expect(added(4, "balanced", { origin: "review" })).toBe(0);
-    expect(added(9, "thorough")).toBe(1);
+    expect(added(23, "thorough")).toBe(1);
+  });
+
+  it("gives a report review the least of the lifetime review cap, the plan total and the fix cap, and a plan review its own", () => {
+    const planOf = (preset: ResearchPreset, total: number, review: number) =>
+      researchPlan(
+        Array.from({ length: total }, (_, index) =>
+          researchBranch(index + 1, index < total - review ? {} : { origin: "review" }),
+        ),
+        preset,
+      );
+    expect(reportFixRoom(planOf("conservative", 2, 0))).toBe(0);
+    expect(reportFixRoom(planOf("balanced", 6, 0))).toBe(3);
+    expect(reportFixRoom(planOf("balanced", 13, 7))).toBe(1);
+    expect(reportFixRoom(planOf("thorough", 22, 9))).toBe(2);
+    expect(reportFixRoom(planOf("thorough", 24, 9))).toBe(0);
+    expect(
+      (["conservative", "balanced", "thorough"] as const).map((preset) =>
+        addedStepRoom(planOf(preset, 2, 0)),
+      ),
+    ).toEqual([1, 2, 3]);
   });
 
   it("keeps the user's enabled cap apart from the branches a review added", () => {
@@ -333,10 +355,10 @@ describe("research plan proposal", () => {
           "conservative",
         ),
       );
-    expect(check(7, 1)).toBeNull();
+    expect(check(7, 2)).toBeNull();
     expect(check(8, 0)).toBe("A plan runs at most 7 enabled branches; disable or remove one.");
-    expect(check(2, 2)).toBe(
-      "The plan holds more branches from reviews than its preset allows (1).",
+    expect(check(2, 3)).toBe(
+      "The plan holds more branches from reviews than its preset allows (2).",
     );
   });
 });
@@ -414,13 +436,13 @@ describe("research plan review decision", () => {
   it("reads a choice only as two bounded lists of identifiers", () => {
     const choice = { add: ["branch-8"], cancel: [] };
     expect(parsePlanReviewChoice({ ...choice, extra: 1 })).toEqual(choice);
-    const widest = { add: [], cancel: Array.from({ length: 10 }, () => "branch-1") };
+    const widest = { add: [], cancel: Array.from({ length: 24 }, () => "branch-1") };
     expect(parsePlanReviewChoice(widest)).toEqual(widest);
     const malformed = [
       null,
       { add: [] },
       { ...choice, add: ["no id!"] },
-      { ...choice, cancel: Array.from({ length: 11 }, () => "branch-1") },
+      { ...choice, cancel: Array.from({ length: 25 }, () => "branch-1") },
     ];
     for (const value of malformed) expect(parsePlanReviewChoice(value)).toBeNull();
   });

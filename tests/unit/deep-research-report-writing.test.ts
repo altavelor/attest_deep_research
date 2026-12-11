@@ -848,8 +848,8 @@ describe("deep research report writing", () => {
   });
 
   it("shares one request between findings and cuts one without leaving half a citation token", () => {
-    expect([1, 4, 5, 7, 9, 10, 18].map((count) => findingCharShare(count))).toEqual([
-      30_000, 30_000, 24_000, 17_142, 13_333, 12_000, 12_000,
+    expect([1, 4, 5, 7, 9, 10, 18, 24].map((count) => findingCharShare(count))).toEqual([
+      30_000, 30_000, 24_000, 17_142, 13_333, 12_000, 12_000, 12_000,
     ]);
     const cited = "Tides [source-1:revision-1] rise.";
     const table: [text: string, limit: number, kept: string][] = [
