@@ -66,6 +66,7 @@ export interface SubAgentRunResult {
 
   snapshot: ResearchEvidenceSnapshot;
   unreadWebEvidence?: UnreadWebEvidence;
+  usageSnapshot?: ResearchEvidenceSnapshot;
 
   telemetry?: SubAgentTelemetry;
 }

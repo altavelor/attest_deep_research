@@ -103,13 +103,14 @@ export class MainBranchRunner implements BranchRunner {
       .finally(() => pageCache?.close());
     const evidence = [...result.snapshot.evidence];
     const telemetry = result.telemetry;
-    const opened = openedDocuments(result.snapshot);
+    const used = result.usageSnapshot ?? result.snapshot;
+    const opened = openedDocuments(used);
     this.usages.set(work.workId, {
       modelRounds: telemetry?.rounds ?? allocation.modelRounds,
       searches: telemetry?.searchCalls ?? allocation.searches,
       evidenceItems: opened,
       fetches: opened,
-      sources: result.snapshot.evidence.length,
+      sources: used.evidence.length,
       ...(telemetry?.toolCounts ? { toolCounts: telemetry.toolCounts } : {}),
       ...(telemetry
         ? { inputTokens: telemetry.usage.inputTokens, outputTokens: telemetry.usage.outputTokens }
