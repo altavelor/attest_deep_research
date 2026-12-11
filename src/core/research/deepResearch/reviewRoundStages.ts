@@ -13,7 +13,8 @@ export function reviewRoundStatuses(state: ResearchState): ResearchStageStatus[]
   const review = state.reportReview;
   const held = review?.rounds.length ?? 0;
   if (state.phase === "completed" || (state.phase === "reviewing" && review?.done)) {
-    return rounds.map((round) => (round <= held ? "done" : "skipped"));
+    const asked = Math.max(held, review?.asked ?? 0);
+    return rounds.map((round) => (round <= asked ? "done" : "skipped"));
   }
   if (state.phase !== "reviewing" || !review) return rounds.map(() => "pending");
   const current = review.rounds.at(-1)?.revised === false ? held : held + 1;

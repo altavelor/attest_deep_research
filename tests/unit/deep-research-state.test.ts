@@ -1389,6 +1389,8 @@ describe("deep research section validation", () => {
       { ...reviewed, pending: stale },
       { ...reviewed, reportReview: waiting },
       boundaryReview(),
+      { ...reviewed, reportReview: { ...reviewed.reportReview, asked: 1 } },
+      { ...reviewed, reportReview: { ...reviewed.reportReview, rounds: [], asked: 1, done: true } },
       fixed,
       proposing,
       {
@@ -1416,6 +1418,22 @@ describe("deep research section validation", () => {
       expect(readReview.ok && readReview.value).toEqual(stored);
     }
     expect(readReportReview(reviewed.reportReview, approved.plan)).toEqual(reviewed.reportReview);
+    const readAsked = (asked: unknown) =>
+      readReportReview({ ...reviewed.reportReview, asked }, approved.plan);
+    expect(readAsked(undefined)).not.toHaveProperty("asked");
+    for (const [asked, kept] of [
+      [0, false],
+      [1, true],
+      [4, true],
+      [5, false],
+      [1.5, false],
+      ["1", false],
+    ] as const) {
+      const read = readAsked(asked);
+      expect(read).toMatchObject({ draft: reviewed.reportReview.draft, done: false });
+      if (kept) expect(read).toHaveProperty("asked", asked);
+      else expect(read).not.toHaveProperty("asked");
+    }
     expect(readReportReview(reviewed.reportReview, pending.plan)).toBeUndefined();
     expect(readReportReview(reviewed.reportReview, null)).toBeUndefined();
     expect([undefined, null].map((value) => readReportReview(value, null))).toEqual([null, null]);

@@ -62,22 +62,23 @@ export async function runReportReview(deps: ReportReviewDeps): Promise<ReportRev
 
 /**
  * Stores the reviewer's remarks as a new round and returns true, or ends the review and returns
- * false when there is no remark to act on.
+ * false when there is no remark to act on. A readable reply, empty or not, counts as an asked review.
  */
 async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview): Promise<boolean> {
   const number = review.rounds.length + 1;
   const remarks = deps.owner.spendFinalization(1)
     ? await askReviewer(deps, review, number)
     : skippedReviewCall(deps, "review", number);
+  const asked = remarks === null ? {} : { asked: (review.asked ?? 0) + 1 };
   if (!remarks?.length) {
-    await deps.commit({ reportReview: { ...review, done: true } });
+    await deps.commit({ reportReview: { ...review, ...asked, done: true } });
     return false;
   }
   const round = {
     remarks: remarks.map((remark) => ({ ...remark, remarkId: deps.createId("remark") })),
     revised: false,
   };
-  await deps.commit({ reportReview: { ...review, rounds: [...review.rounds, round] } });
+  await deps.commit({ reportReview: { ...review, ...asked, rounds: [...review.rounds, round] } });
   return true;
 }
 

@@ -178,6 +178,23 @@ describe("finished research plan snapshots", () => {
     expect(snapshot.branches.map((branch) => branch.round)).toEqual([undefined, 2]);
     const unreviewed = nextResearchSection(null, ended(plan)).history[0]!.plan!;
     expect(unreviewed).not.toHaveProperty("reviewRounds");
+    const counted = (rounds: (typeof round)[], asked?: number) =>
+      nextResearchSection(
+        null,
+        ended(plan, {
+          reportReview: {
+            draft: "",
+            concise: false,
+            cut: false,
+            rounds,
+            ...(asked === undefined ? {} : { asked }),
+            done: true,
+          },
+        }),
+      ).history[0]!.plan!;
+    expect(counted([], 1).reviewRounds).toBe(1);
+    expect(counted([round, round], 1).reviewRounds).toBe(2);
+    expect(counted([])).not.toHaveProperty("reviewRounds");
 
     const read = (patch: Record<string, unknown>, branch: Record<string, unknown> = {}) => {
       const changed = {

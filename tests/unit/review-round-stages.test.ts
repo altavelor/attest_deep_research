@@ -51,6 +51,13 @@ describe("review round statuses", () => {
       "skipped",
     ]);
     expect(reviewRoundStatuses(researchAt("reviewing", [], true))).toEqual(["skipped", "skipped"]);
+    const empty = researchAt("reviewing", [], true);
+    const asked = { ...empty.reportReview!, asked: 1 };
+    expect(reviewRoundStatuses({ ...empty, reportReview: asked })).toEqual(["done", "skipped"]);
+    expect(reviewRoundStatuses({ ...empty, phase: "completed", reportReview: asked })).toEqual([
+      "done",
+      "skipped",
+    ]);
     expect(reviewRoundStatuses(researchAt("completed", null))).toEqual(["skipped", "skipped"]);
     expect(reviewRoundStatuses(researchAt("completed", [unrevised]))).toEqual(["done", "skipped"]);
   });

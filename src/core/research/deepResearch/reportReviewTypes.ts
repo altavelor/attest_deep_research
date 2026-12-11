@@ -29,5 +29,6 @@ export interface ResearchReportReview {
   concise: boolean;
   cut: boolean;
   rounds: readonly ReportReviewRound[];
+  asked?: number;
   done: boolean;
 }
