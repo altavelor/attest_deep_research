@@ -102,6 +102,7 @@ describe("fetching by task", () => {
     expect(evidenceText[0]).toContain(sentences[0]);
     expect(evidenceText[0]).not.toContain("filler words");
     expect(evidenceText[0]).not.toContain("invented");
+    expect(evidenceText).toContain(smallPage);
     const read = await executeTool(new ReadPageRangeTool({ evidence, pageCache }), {
       id: "read",
       name: "read_page_range",
@@ -152,7 +153,7 @@ describe("fetching by task", () => {
     });
   });
 
-  it("skips the extractor for a short page with or without a cache but still asks it about a page cut by the provider", async () => {
+  it("skips the extractor for a short page with or without a cache but still asks it about a page cut by the provider or over the content cap", async () => {
     const evidence = new ResearchEvidenceRegistry();
     const extract = vi.fn(async () => ({ passages: [] as string[] }));
     const pageExtractor: PageExtractor = { extract };
@@ -160,7 +161,7 @@ describe("fetching by task", () => {
       ok: true as const,
       url,
       finalUrl: url,
-      content: smallPage,
+      content: url.endsWith("/long") ? "x".repeat(17_000) : smallPage,
       contentType: "text/html",
       bytes: 1,
       truncated: url.endsWith("/cut"),
@@ -187,6 +188,10 @@ describe("fetching by task", () => {
     const cut = await fetch("/cut");
     expect(extract).toHaveBeenCalledOnce();
     expect(cut).toMatchObject({ ok: true, value: { content: smallPage, taskRead: "fallback" } });
+
+    const long = await fetch("/long");
+    expect(extract).toHaveBeenCalledTimes(2);
+    expect(long).toMatchObject({ ok: true, value: { taskRead: "fallback" } });
   });
 
   it("reports a cancelled fetch when the run stops while the extractor is working", async () => {
@@ -254,6 +259,39 @@ describe("fetching several pages by task", () => {
     if (!execution.ok) throw new Error("fetch failed");
     expect(execution.value.pages.map((page) => page.resultId)).toEqual(ids);
     expect(execution.value.pages.every((page) => "extracts" in page)).toBe(true);
+  });
+});
+
+describe("fetching pages of 4.8k characters by task", () => {
+  const page = `${sentences.join("\n\n")}\n${"filler ".repeat(650)}`;
+
+  it("returns them whole in a batch of two and extracts from them in a batch of four", async () => {
+    const extract = vi.fn(async () => ({ passages: [sentences[0]!] }));
+    const outcomes: string[][] = [];
+    for (const count of [2, 4]) {
+      const evidence = new ResearchEvidenceRegistry();
+      const paths = Array.from({ length: count }, (_, index) => `/p${index}`);
+      const ids = paths.map((path) => registered(evidence, path).resultId);
+      const provider = providerOf(Object.fromEntries(paths.map((path) => [path, page])));
+      const execution = await executeTool(
+        new WebFetchResearchTool({
+          provider,
+          evidence,
+          pageCache: openPageCache(),
+          pageExtractor: { extract },
+        }),
+        { id: "fetch", name: "fetch_web_page", arguments: { resultIds: ids, task: "the facts" } },
+      );
+      if (!execution.ok) throw new Error("fetch failed");
+      outcomes.push(
+        execution.value.pages.map((entry) => (entry as { taskRead?: string }).taskRead!),
+      );
+    }
+
+    expect(page.length).toBeGreaterThan(4_700);
+    expect(page.length).toBeLessThan(5_000);
+    expect(outcomes).toEqual([Array(2).fill("whole"), Array(4).fill("extracts")]);
+    expect(extract).toHaveBeenCalledTimes(4);
   });
 });
 
