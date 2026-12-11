@@ -4,6 +4,7 @@ import {
   ENGLISH_RESEARCH_LABELS,
   MAX_REPORT_DRAFT_CHARS,
   applyReportFixes,
+  initialExecutions,
   planReportFixes,
   type ResearchBranch,
   type ResearchReportReview,
@@ -400,9 +401,19 @@ describe("deep research report review", () => {
     });
     expectReadable(askedNow.commits.slice(0, -1));
 
-    const { answer } = await run();
+    const stopped = final(port);
+    const other = { ...stopped.plan!, branches: [researchBranch(2)] };
+    const resumed = storedResearch({
+      ...stopped,
+      plan: { ...stopped.plan!, branches: [...stopped.plan!.branches, ...other.branches] },
+      executions: [...stopped.executions, ...initialExecutions(other)],
+    });
+    const { answer } = await run(undefined, resumed);
     expect(rounds.tasks).toHaveLength(2);
-    expect(final(port).executions[1]).toMatchObject({ state: "completed", attempts: 2 });
+    expect(final(resumed).executions.slice(1)).toMatchObject([
+      { state: "completed", attempts: 2 },
+      { state: "pending", attempts: 0 },
+    ]);
     expect(answer!.answer).toContain("Seen in 2024.");
   });
 
