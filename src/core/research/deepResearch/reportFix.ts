@@ -53,7 +53,6 @@ export function planReportFixes(
   createId: (prefix: string) => string,
 ): ProposedFix[] {
   const found = foundBranches(plan, executions);
-  const notesInReport = found.some(({ branch }) => holdsIndexResults(plan, branch));
   return remarks
     .filter((remark) => remark.needs === "research")
     .slice(0, reportFixRoom(plan))
@@ -74,9 +73,24 @@ export function planReportFixes(
         handoffFrom: [branchId],
         origin: "review",
       };
-      const needsApproval = sourceScope !== "indexOnly" && notesInReport;
+      const needsApproval = fixNeedsApproval(plan, executions, branch);
       return [{ remarkId: remark.remarkId, branch, needsApproval }];
     });
+}
+
+/**
+ * Tells whether a fix branch could send notes to the web: it searches the web and some completed
+ * branch holds index results, which the report text its task repeats may contain.
+ */
+export function fixNeedsApproval(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  { sourceScope }: ResearchBranch,
+): boolean {
+  return (
+    sourceScope !== "indexOnly" &&
+    foundBranches(plan, executions).some(({ branch }) => holdsIndexResults(plan, branch))
+  );
 }
 
 /**

@@ -29,6 +29,7 @@ import {
   researchBranch,
   researchPlan,
   reviewableResearch,
+  storedResearch,
 } from "../../support/deepResearch";
 import { settle } from "../../support/async";
 import { markdownSource, retrieved } from "../../support/factories";
@@ -2054,6 +2055,36 @@ describe("deep research plan card", () => {
     expect(texts(render(researchOnly), ".attest-research-review__heading")).toEqual([
       "Report draft",
     ]);
+    const warned = (anchorScope: "indexOnly" | "webOnly") => {
+      const web = { dependsOn: ["branch-2"], handoffFrom: ["branch-2"] };
+      const tampered: ResearchState = {
+        ...base,
+        plan: {
+          ...base.plan!,
+          branches: [
+            researchBranch(1, { sourceScope: anchorScope }),
+            researchBranch(2, { sourceScope: "webOnly" }),
+          ],
+        },
+        executions: [
+          ...base.executions,
+          { ...base.executions[0]!, workId: "w-2", branchId: "branch-2", attempts: 0 },
+        ],
+        reportReview: {
+          ...review,
+          rounds: [
+            {
+              ...round,
+              proposal: [{ ...sun!, branch: { ...sun!.branch, ...web, sourceScope: "webOnly" } }],
+            },
+          ],
+        },
+      };
+      const stored = storedResearch(tampered).commits[0]!;
+      expect(stored.reportReview!.rounds[0]!.proposal![0]!.needsApproval).toBe(false);
+      return texts(render(stored), ".attest-research-card__handoff-warning").length;
+    };
+    expect([warned("indexOnly"), warned("webOnly")]).toEqual([1, 0]);
     expect(render(state, true).querySelector(".attest-research-fixes")).toBeNull();
   });
 

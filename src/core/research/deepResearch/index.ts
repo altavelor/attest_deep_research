@@ -213,6 +213,7 @@ export { readReportReview } from "./reportReviewValidation";
 export {
   anchorBranch,
   applyReportFixes,
+  fixNeedsApproval,
   planReportFixes,
   skipUnrunFixes,
   type ProposedFix,

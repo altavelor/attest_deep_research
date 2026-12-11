@@ -1,10 +1,10 @@
 import type { Translate } from "@adapters/i18n";
 import {
   REPORT_REVIEW_LIMITS,
+  fixNeedsApproval,
   type ProposedFix,
   type ReportRemark,
   type ReportReviewChoice,
-  type ResearchPlan,
   type ResearchState,
   type ResearchTurnInput,
 } from "@core/research/deepResearch";
@@ -46,7 +46,7 @@ export function renderReportFixes(
   for (const fix of proposal!) {
     const itemEl = renderChoice(listEl, fix.branch.branchId, fix.branch.title, excluded);
     const remark = remarks.find((entry) => entry.remarkId === fix.remarkId)!;
-    renderFix(itemEl, plan, fix, remark, t);
+    renderFix(itemEl, state, fix, remark, t);
   }
   renderTextRemarks(
     reviewEl,
@@ -92,14 +92,18 @@ export function renderReportFixes(
   ]);
 }
 
+/** Adds the details of a fix, warning about notes by the stored flag or by what the research holds. */
 function renderFix(
   itemEl: HTMLElement,
-  plan: ResearchPlan,
+  state: ResearchState,
   { branch, needsApproval }: ProposedFix,
   remark: ReportRemark,
   t: Translate,
 ): void {
-  if (needsApproval) renderHandoffWarning(itemEl, t);
+  const plan = state.plan!;
+  if (needsApproval || fixNeedsApproval(plan, state.executions, branch)) {
+    renderHandoffWarning(itemEl, t);
+  }
   itemEl.createDiv({
     cls: "attest-research-card__branch-task attest-research-fixes__task",
     text: branch.task,
