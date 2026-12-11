@@ -53,6 +53,12 @@ const DRAFT = `${ANSWER}## Dates\n\nIt was seen in 2023 or 2024.\n`;
 
 const rewrite = (text: string) => `<section number="2">\n## Dates\n\n${text}\n</section>`;
 
+const PRICES = "## Prices\n\n| Material | Price |\n| --- | --- |\n| Block | 6 300 |\n\n";
+const PRICED = `${PRICES}## Conclusion\n\nA block costs 6 300 rub.\n`;
+const REPRICED = PRICES.replace("6 300", "5 350");
+const section = (number: number, body: string) =>
+  `<section number="${number}">\n${body}\n</section>`;
+
 function model(): PlanAndReportModel {
   const scripted = new PlanAndReportModel();
   scripted.reportBody = DRAFT;
@@ -642,6 +648,7 @@ describe("deep research report review", () => {
     expect(answer!.answer).toContain("## Dates\n\nIt was seen in 2024.");
     expect(answer!.answer).not.toMatch(/source-9|invented\.example/);
     expect(answer!.answer).not.toContain("2023 or 2024");
+    expect(chat.reconciles).toHaveLength(0);
     expect(answer!.artifacts).toMatchObject([{ type: "chart", title: "Readings" }]);
     expect(
       reviews(port).map((review) => [review.rounds.map((round) => round.revised), review.done]),
@@ -660,6 +667,78 @@ describe("deep research report review", () => {
     expect(answer!.contextDiagnostics?.deepResearch?.tokensByStage).toContainEqual(
       expect.objectContaining({ stage: "review", requests: 3 }),
     );
+  });
+
+  it("publishes a conclusion rewritten to agree with the revised table, in one extra call and one commit of the draft", async () => {
+    const chat = model();
+    chat.reportBody = PRICED;
+    chat.reviewReplies = [remarksReply([1, "Wrong price."])];
+    chat.revisionReplies = [section(1, REPRICED.trim())];
+    chat.reconcileReplies = [section(2, "## Conclusion\n\nA block costs 5 350 rub.")];
+    const port = storedResearch(collectedResearch());
+
+    const { answer } = await turn(chat, port);
+
+    expect(answer!.answer).toContain("| Block | 5 350 |");
+    expect(answer!.answer).toContain("A block costs 5 350 rub.");
+    expect(answer!.answer).not.toContain("6 300");
+    expect([chat.reviews.length, chat.revisions.length, chat.reconciles.length]).toEqual([2, 1, 1]);
+    const [request] = chat.reconciles;
+    expect(user(request!)).toContain("| Block | 5 350 |");
+    expect(user(request!)).toContain('<remark section="2">');
+    expect(user(request!)).toContain("<quote>A block costs 6 300 rub.</quote>");
+    for (const state of port.commits.slice(0, -1)) storedResearch(state);
+    const drafts = reviews(port).map((review) => review.draft);
+    expect(drafts.filter((draft) => draft !== PRICED)).toHaveLength(2);
+    expect(drafts.indexOf(drafts.find((draft) => draft !== PRICED)!)).toBe(
+      reviews(port).findIndex((review) => review.rounds[0]?.revised),
+    );
+    expect(drafts.at(-1)).toBe(`${REPRICED}## Conclusion\n\nA block costs 5 350 rub.\n`);
+  });
+
+  it("publishes the first revision when the pass fails, comes back cut or cannot be read", async () => {
+    const replies = [
+      () => {
+        throw new Error("Model down");
+      },
+      { cut: section(2, "## Conclusion\n\nA block costs 5 350 rub.") },
+      "Both sections agree.",
+    ];
+    for (const reply of replies) {
+      const chat = model();
+      chat.reportBody = PRICED;
+      chat.reviewReplies = [remarksReply([1, "Wrong price."])];
+      chat.revisionReplies = [section(1, REPRICED.trim())];
+      chat.reconcileReplies = [reply];
+      const port = storedResearch(collectedResearch());
+
+      const { answer } = await turn(chat, port);
+
+      expect(chat.reconciles).toHaveLength(1);
+      expect(answer!.answer).toContain("| Block | 5 350 |");
+      expect(answer!.answer).toContain("A block costs 6 300 rub.");
+      for (const state of port.commits.slice(0, -1)) storedResearch(state);
+      expect(reviews(port).at(-1)).toMatchObject({ rounds: [{ revised: true }], done: true });
+    }
+  });
+
+  it("makes the report agree after the revision that follows a fix branch in auto mode", async () => {
+    const chat = model();
+    chat.reportBody =
+      "## Answer\n\nThe tide was 6 300 mm.\n\n## Dates\n\nA tide of 6 300 mm was seen.\n";
+    chat.reviewReplies = [researchReply(CHECK)];
+    chat.revisionReplies = [rewrite("A tide of 5 350 mm was seen [source-1:revision-1].")];
+    chat.reconcileReplies = [section(1, "## Answer\n\nThe tide was 5 350 mm.")];
+    const port = storedResearch(anchored());
+    const { rounds, request, service } = agents();
+
+    const { answer } = await turn(chat, port, "continue", request, service);
+
+    expect(rounds.tasks).toHaveLength(1);
+    expect(chat.reconciles).toHaveLength(1);
+    expect(answer!.answer).toContain("The tide was 5 350 mm.");
+    expect(answer!.answer).not.toContain("6 300");
+    for (const state of port.commits.slice(0, -1)) storedResearch(state);
   });
 
   it("ends the review with the draft when the reviewer has no remark, cannot be read or fails", async () => {

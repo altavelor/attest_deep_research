@@ -13,6 +13,8 @@ import {
   type ResearchStep,
 } from "@core/research/deepResearch";
 import type { ReportReviewService } from "./ReportReviewService";
+import { keepConsistent } from "./researchReportConsistency";
+import { skippedReviewCall } from "./reviewCallSkipped";
 import type { ReportSynthesisInput } from "./ReportSynthesisService";
 import { addReportFixes, runReportFixes, type ReportFixOutcome } from "./researchReportFixes";
 import type { TurnScope } from "./researchTurnScope";
@@ -66,7 +68,7 @@ async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview)
   const number = review.rounds.length + 1;
   const remarks = deps.owner.spendFinalization(1)
     ? await askReviewer(deps, review, number)
-    : skipped(deps, "review", number);
+    : skippedReviewCall(deps, "review", number);
   if (!remarks?.length) {
     await deps.commit({ reportReview: { ...review, done: true } });
     return false;
@@ -80,8 +82,8 @@ async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview)
 }
 
 /**
- * Stores the revised draft; without one the old draft stays. The review ends then, and also after
- * the revision of a declined round.
+ * Stores the revised draft, made consistent with its own revision; without one the old draft stays.
+ * The review ends then, and also after the revision of a declined round.
  */
 async function reviseDraft(
   deps: ReportReviewDeps,
@@ -103,8 +105,9 @@ async function reviseDraft(
       round.remarks,
       number,
     );
+    if (draft !== null) draft = await keepConsistent(deps, review.draft, draft, number);
   } else {
-    skipped(deps, "revision", number);
+    skippedReviewCall(deps, "revision", number);
   }
   const rounds = [...review.rounds.slice(0, -1), { ...round, revised: true }];
   await deps.commit({
@@ -144,15 +147,6 @@ function askReviewer(
     now: deps.request.now,
     ...(deps.signal ? { signal: deps.signal } : {}),
   });
-}
-
-function skipped(deps: ReportReviewDeps, kind: ReviewCallDiagnostic["kind"], round: number): null {
-  try {
-    deps.observe?.({ kind, round, outcome: "no-round", inputChars: 0, outputChars: 0 });
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function allowedRounds(deps: ReportReviewDeps): number {

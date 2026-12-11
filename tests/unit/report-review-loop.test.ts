@@ -20,6 +20,7 @@ import {
   collectedResearch,
   remarksReply,
 } from "../support/deepResearch";
+import type { ChatRequest, ChatResponseChunk } from "@core/agent";
 import { FakeChatModel } from "../support/researchFakes";
 
 const DRAFT = [
@@ -28,7 +29,7 @@ const DRAFT = [
 ].join("");
 const NOW = new Date("2026-05-16T00:00:00.000Z");
 
-function reviewing(): ResearchState {
+function reviewing(draft = DRAFT): ResearchState {
   const state = collectedResearch("balanced", "UNSEEN FINDING TEXT");
   const [done] = state.executions;
   const unread = (token: string) => ({ ...done!.finding!, unreadCitedTokens: [token] });
@@ -39,17 +40,43 @@ function reviewing(): ResearchState {
       { ...done!, finding: unread("source-2:revision-1") },
       { ...done!, workId: "other", state: "failed", finding: unread("source-3:revision-1") },
     ],
-    reportReview: { draft: DRAFT, concise: false, cut: false, rounds: [], done: false },
+    reportReview: { draft, concise: false, cut: false, rounds: [], done: false },
   };
 }
 
-async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: number) {
-  const model = new FakeChatModel(replies.map((content) => [{ content, isComplete: true }]));
-  let state = reviewing();
+class StoppingModel extends FakeChatModel {
+  constructor(
+    chunks: ConstructorParameters<typeof FakeChatModel>[0],
+    private readonly stop: AbortController,
+    private readonly stopAt: number,
+  ) {
+    super(chunks);
+  }
+
+  override async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
+    if (this.requests.length + 1 === this.stopAt) {
+      this.stop.abort();
+      throw new DOMException("Stopped", "AbortError");
+    }
+    yield* super.streamChat(request);
+  }
+}
+
+async function reviewed(
+  replies: string[],
+  finalizationRounds = 8,
+  maxTokens?: number,
+  draft = DRAFT,
+  stopAt = 0,
+) {
+  const stop = new AbortController();
+  const chunks = replies.map((content) => [{ content, isComplete: true }]);
+  const model = stopAt > 0 ? new StoppingModel(chunks, stop, stopAt) : new FakeChatModel(chunks);
+  let state = reviewing(draft);
   let left = finalizationRounds;
   let ids = 0;
   const calls: ReviewCallDiagnostic[] = [];
-  await runReportReview({
+  const run = runReportReview({
     state: () => state,
     commit: async (patch) => (state = { ...state, ...patch }),
     owner: { spendFinalization: () => left-- > 0 } as unknown as ResearchBudgetOwner,
@@ -68,13 +95,21 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
       verified: [],
       omissions: [],
       now: NOW,
+      signal: stop.signal,
     },
     mode: () => "strict",
     onStep: () => undefined,
     observe: (call) => calls.push(call),
     createId: (prefix) => `${prefix}-${++ids}`,
   });
-  return { model, calls, review: state.reportReview! };
+  const stopped =
+    stopAt > 0
+      ? await run.then(
+          () => null,
+          (error: unknown) => error,
+        )
+      : await run;
+  return { model, calls, review: state.reportReview!, stopped };
 }
 
 describe("report review loop", () => {
@@ -84,6 +119,7 @@ describe("report review loop", () => {
     const [request] = model.requests;
     const [system, user] = request!.messages.map((message) => String(message.content));
     expect(system).toContain(currentDateLine(NOW));
+    expect(system).toContain("that several sections state is one defect per section");
     expect(user).toContain("<question>Question</question>\n<objective>Objective</objective>");
     expect(user).toContain('<section number="1">\n## Answer\n\nA &lt;b> claim');
     expect(user).toContain(
@@ -130,6 +166,48 @@ describe("report review loop", () => {
       rounds: [{ remarks: [{ remarkId: "remark-1", quote: "A <b> claim" }], revised: true }],
       done: true,
     });
+  });
+
+  it("rewrites the sections that repeat a replaced figure in the round of the revision, when a round is left for it", async () => {
+    const prices = "## Prices\n\n| Item | Price |\n| --- | --- |\n| Block | 6 300 |\n\n";
+    const conclusion = "## Conclusion\n\nA block costs 6 300.\n";
+    const section = (number: number, body: string) =>
+      `<section number="${number}">\n${body}\n</section>`;
+    const replies = [
+      remarksReply([1, "Wrong price."]),
+      section(1, prices.replace("6 300", "5 350")),
+      section(2, "## Conclusion\n\nA block costs 5 350."),
+    ];
+    const outcomes = (calls: ReviewCallDiagnostic[]) =>
+      calls.map(({ kind, round, outcome }) => [kind, round, outcome]);
+
+    const spent = await reviewed(replies, 3, undefined, prices + conclusion);
+    const unspent = await reviewed(replies.slice(0, 2), 2, undefined, prices + conclusion);
+    const stopped = await reviewed(replies, 8, undefined, prices + conclusion, 3);
+
+    expect(outcomes(spent.calls)).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "ok"],
+      ["consistency", 1, "ok"],
+      ["review", 2, "no-round"],
+    ]);
+    expect(spent.review.draft).toBe(
+      `${prices.replace("6 300", "5 350")}## Conclusion\n\nA block costs 5 350.\n`,
+    );
+    expect(spent.review.rounds).toMatchObject([{ revised: true }]);
+    expect(outcomes(unspent.calls)).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "ok"],
+      ["consistency", 1, "no-round"],
+      ["review", 2, "no-round"],
+    ]);
+    expect(unspent.calls[2]).toMatchObject({ inputChars: 0, outputChars: 0 });
+    expect(unspent.model.requests).toHaveLength(2);
+    expect(unspent.review.draft).toBe(`${prices.replace("6 300", "5 350")}${conclusion}`);
+    expect(stopped.stopped).toMatchObject({ name: "AbortError" });
+    expect(stopped.review).toMatchObject({ draft: prices + conclusion, done: false });
+    expect(stopped.review.rounds).toMatchObject([{ revised: false }]);
+    expect(stopped.calls.map(({ kind }) => kind)).toEqual(["review", "revision"]);
   });
 
   it("hands the observer of a run to the review loop, which reports the round it cannot spend", async () => {
