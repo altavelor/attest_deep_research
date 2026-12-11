@@ -163,14 +163,16 @@ export class StallingPlanModel implements ChatModelProvider {
 /** An in-memory research state port that applies every commit without revision checks. */
 export class MemoryResearchState implements ResearchStatePort {
   readonly commits: ResearchState[] = [];
+  readonly expectedRevisions: (number | null)[] = [];
 
   read(): ResearchSectionView {
     const active = this.commits.at(-1) ?? null;
     return { status: "ready", active, history: [] };
   }
 
-  async commit(next: ResearchState): Promise<void> {
+  async commit(next: ResearchState, expectedRevision?: number | null): Promise<void> {
     this.commits.push(next);
+    this.expectedRevisions.push(expectedRevision ?? null);
   }
 }
 

@@ -354,6 +354,10 @@ describe("deep research plan review", () => {
       answer: { answer: expect.not.stringContaining("proposes") },
     });
     expect(eventTrace(events)).toContain(`research ${final.revision}`);
+
+    const at = run.port.commits.findIndex((state) => state.pending?.kind === "plan-review");
+    expect(run.port.commits[at + 1]!.plan!.revision).toBe(2);
+    expect(run.port.expectedRevisions[at]).toBe(run.port.commits[at]!.revision);
   });
 
   it("stops proposing in auto mode after the reviews of the preset", async () => {
@@ -370,22 +374,50 @@ describe("deep research plan review", () => {
     expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(2);
   });
 
-  it("leaves a proposal that may send notes to the web pending in auto mode", async () => {
+  it("leaves a proposal pending in auto mode when it may send notes to the web, the mode changed or the turn was stopped", async () => {
+    const reply = () => new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const answerOf = (events: readonly ResearchStreamEvent[]) =>
+      events.at(-1) as { answer: { answer: string } };
+
     const branches = [researchBranch(1, { sourceScope: "indexAndWeb" }), LEVELS[1]!];
-    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
-    const run = chatTurn(approved(branches), model, new ResearchRegistry(), {
+    const notes = chatTurn(approved(branches), reply(), new ResearchRegistry(), {
       researchPlanModeOf: () => "auto",
     });
-    const events = await run.events;
-    const paused = run.port.commits.at(-1)!;
-
-    expect(paused).toMatchObject({
+    const events = await notes.events;
+    expect(notes.port.commits.at(-1)).toMatchObject({
       pending: { kind: "plan-review" },
       plan: { revision: 1 },
       review: { proposal: { add: [{ mayCarryNotes: true }] } },
     });
-    expect(events.at(-1)).toMatchObject({
-      answer: { answer: "The research proposes 1 plan change(s) for your decision." },
+    expect(answerOf(events).answer.answer).toBe(
+      "The research proposes 1 plan change(s) for your decision.",
+    );
+
+    let mode: ResearchPlanMode = "auto";
+    const switched = chatTurn(
+      approved(),
+      new ReviewModel([reviewReply(reviewStep("branch-1"))], () => (mode = "propose")),
+      new ResearchRegistry(),
+      { researchPlanModeOf: () => mode },
+    );
+    await switched.events;
+    expect(switched.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+    });
+
+    const stop = new AbortController();
+    const stopped = chatTurn(approved(), reply(), new ResearchRegistry(), {
+      signal: stop.signal,
+      researchPlanModeOf: () => {
+        if (stopped.port.commits.at(-1)?.pending) stop.abort();
+        return "auto";
+      },
+    });
+    await expect(stopped.events).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopped.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
     });
   });
 
