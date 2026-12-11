@@ -124,7 +124,7 @@ describe("report revision reply", () => {
     ]);
     const service = new ReportReviewService({ chatModel: model, model: "model", chatOptions: {} });
 
-    await expect(service.revise(input, ["A <b> claim."], [remark])).resolves.toBe(
+    await expect(service.revise(input, ["A <b> claim."], [remark], 1)).resolves.toBe(
       "The moon pulls the oceans.",
     );
 
@@ -145,6 +145,7 @@ describe("report revision reply", () => {
         input,
         ["A claim."],
         [remark],
+        1,
       ),
     ).resolves.toBeNull();
   });

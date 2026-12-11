@@ -1,10 +1,12 @@
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
 import { currentDateLine } from "@core/research";
 import {
   MAX_REPORT_REMARKS,
   RESEARCH_LANGUAGE_RULE,
   escapePromptText,
+  checkReportRevision,
   parseReportRemarks,
-  readReportRevision,
+  splitReportSections,
   unescapePromptText,
   type ReportRemark,
   type SectionSignal,
@@ -20,7 +22,12 @@ import {
 
 export const MAX_REVIEW_OUTPUT_TOKENS = 24_000;
 
+export interface ReportReviewOptions extends ReportSynthesisOptions {
+  observe?(call: ReviewCallDiagnostic): void;
+}
+
 export interface ReportReviewInput {
+  round: number;
   question: string;
   objectives: readonly string[];
   sections: readonly string[];
@@ -56,25 +63,41 @@ const REVISION_INSTRUCTION = [
 /**
  * Reviews a report draft and revises the sections its remarks name, each with one model call
  * without tools. A failed call or an unusable reply yields null; only an aborted signal throws.
+ * Each call is reported once to the observer with its outcome.
  */
 export class ReportReviewService {
-  constructor(private readonly options: ReportSynthesisOptions) {}
+  constructor(private readonly options: ReportReviewOptions) {}
 
   /** Returns the remarks of a reviewer that sees only the report and its source counts. */
   async review(input: ReportReviewInput): Promise<ReportRemark[] | null> {
-    const reply = await this.call(
-      `${REVIEWER_PROMPT}\n${currentDateLine(input.now)}`,
-      reviewRequest(input),
-      MAX_REVIEW_OUTPUT_TOKENS,
-      input.signal,
-    );
-    if (!reply) return null;
+    const system = `${REVIEWER_PROMPT}\n${currentDateLine(input.now)}`;
+    const user = reviewRequest(input);
+    const reply = await this.call(system, user, MAX_REVIEW_OUTPUT_TOKENS, input.signal);
+    const seen = {
+      kind: "review",
+      round: input.round,
+      inputChars: system.length + user.length,
+    } as const;
+    if (!reply) {
+      this.report({ ...seen, outcome: "failed", outputChars: 0 });
+      return null;
+    }
     let count = 0;
-    return parseReportRemarks(
+    const remarks = parseReportRemarks(
       unescapePromptText(reply.raw),
       input.sections,
       (prefix) => `${prefix}-${++count}`,
     );
+    const outcome =
+      remarks === null
+        ? reply.cut
+          ? "cut"
+          : "unreadable"
+        : remarks.length > 0
+          ? "ok"
+          : "no-remarks";
+    this.report({ ...seen, outcome, outputChars: reply.raw.length });
+    return remarks;
   }
 
   /**
@@ -85,23 +108,44 @@ export class ReportReviewService {
     input: ReportSynthesisInput,
     sections: readonly string[],
     remarks: readonly ReportRemark[],
+    round: number,
   ): Promise<string | null> {
     const writer = reportWriterPrompt(input);
-    const reply = await this.call(
-      `${writer.system}\n${REVISION_INSTRUCTION}`,
-      [writer.user, draftBlock(sections), remarksBlock(remarks)].join("\n\n"),
-      MAX_REPORT_OUTPUT_TOKENS,
-      input.signal,
-    );
-    const asked = new Set(remarks.map((remark) => remark.section));
-    const revised = reply && readReportRevision(reply, sections, asked);
-    if (!revised) return null;
-    try {
-      new ReportSynthesisService(this.options).finalize({ raw: revised, cut: false }, input);
-    } catch {
+    const system = `${writer.system}\n${REVISION_INSTRUCTION}`;
+    const user = [writer.user, draftBlock(sections), remarksBlock(remarks)].join("\n\n");
+    const reply = await this.call(system, user, MAX_REPORT_OUTPUT_TOKENS, input.signal);
+    const seen = { kind: "revision", round, inputChars: system.length + user.length } as const;
+    if (!reply) {
+      this.report({ ...seen, outcome: "failed", outputChars: 0 });
       return null;
     }
-    return revised;
+    const outputChars = reply.raw.length;
+    const checked = checkReportRevision(
+      reply,
+      sections,
+      new Set(remarks.map((remark) => remark.section)),
+    );
+    if ("failure" in checked) {
+      this.report({ ...seen, outcome: checked.failure, outputChars });
+      return null;
+    }
+    try {
+      new ReportSynthesisService(this.options).finalize({ raw: checked.draft, cut: false }, input);
+    } catch {
+      this.report({ ...seen, outcome: "empty-report", outputChars });
+      return null;
+    }
+    this.report({
+      ...seen,
+      outcome: "ok",
+      outputChars,
+      sections: changedSections(sections, checked.draft),
+    });
+    return checked.draft;
+  }
+
+  private report(call: ReviewCallDiagnostic): void {
+    this.options.observe?.(call);
   }
 
   private async call(
@@ -136,6 +180,13 @@ export class ReportReviewService {
     signal?.throwIfAborted();
     return { raw, cut };
   }
+}
+
+/** Lists the numbers of the sections the revised draft holds in another text than before. */
+function changedSections(before: readonly string[], draft: string): number[] {
+  return splitReportSections(draft).flatMap((text, index) =>
+    text === before[index] ? [] : [index + 1],
+  );
 }
 
 /** Writes what a reviewer reads, with all text of the research escaped inside tags. */

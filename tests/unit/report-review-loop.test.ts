@@ -7,6 +7,7 @@ import {
 import { runReportReview } from "@application/use-cases/research/deep-research/researchReportReview";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import type { TurnScope } from "@application/use-cases/research/deep-research/researchTurnScope";
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
 import { currentDateLine } from "@core/research";
 import {
   ENGLISH_RESEARCH_LABELS,
@@ -47,6 +48,7 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
   let state = reviewing();
   let left = finalizationRounds;
   let ids = 0;
+  const calls: ReviewCallDiagnostic[] = [];
   await runReportReview({
     state: () => state,
     commit: async (patch) => (state = { ...state, ...patch }),
@@ -56,6 +58,7 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
       chatModel: model,
       model: "model",
       chatOptions: maxTokens === undefined ? {} : { maxTokens },
+      observe: (call) => calls.push(call),
     }),
     request: {
       question: state.question,
@@ -68,9 +71,10 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
     },
     mode: () => "strict",
     onStep: () => undefined,
+    observe: (call) => calls.push(call),
     createId: (prefix) => `${prefix}-${++ids}`,
   });
-  return { model, review: state.reportReview! };
+  return { model, calls, review: state.reportReview! };
 }
 
 describe("report review loop", () => {
@@ -99,6 +103,13 @@ describe("report review loop", () => {
     const unrevised = await reviewed([remark], 1);
 
     expect(unreviewed.model.requests).toHaveLength(0);
+    expect(unreviewed.calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
+    expect(unrevised.calls.map(({ kind, round, outcome }) => [kind, round, outcome])).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "no-round"],
+    ]);
     expect(unreviewed.review).toMatchObject({ draft: DRAFT, rounds: [], done: true });
     expect(unrevised.model.requests).toHaveLength(1);
     expect(unrevised.review).toMatchObject({
