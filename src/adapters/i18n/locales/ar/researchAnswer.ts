@@ -38,6 +38,7 @@ export const researchAnswer = researchAnswerMessages({
   turnNeedsClarification: "يحتاج البحث إلى توضيح: {count} سؤال.",
   turnPlanReady: "خطة البحث جاهزة للمراجعة: {count} فروع.",
   turnPlanReview: "يقترح البحث تغييرات على الخطة لتقرر بشأنها: {count}.",
+  turnReportReview: "تقترح المراجعة إصلاحات: {count}. اختر ما تريد تنفيذه منها.",
   cancelledByUser: "ألغاه المستخدم.",
   interruptedPlanning: "توقف أثناء التخطيط.",
   stoppedDrafting: "توقف أثناء صياغة الخطة.",

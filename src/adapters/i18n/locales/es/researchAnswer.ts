@@ -40,6 +40,7 @@ export const researchAnswer = researchAnswerMessages({
   turnNeedsClarification: "La investigación necesita aclaración: {count} pregunta(s).",
   turnPlanReady: "Plan de investigación listo para revisión: {count} ramas.",
   turnPlanReview: "La investigación propone {count} cambio(s) del plan para que usted decida.",
+  turnReportReview: "La revisión propone {count} corrección(es). Elija cuáles ejecutar.",
   cancelledByUser: "Cancelada por el usuario.",
   interruptedPlanning: "Interrumpida durante la planificación.",
   stoppedDrafting: "Detenida mientras se redactaba el plan.",

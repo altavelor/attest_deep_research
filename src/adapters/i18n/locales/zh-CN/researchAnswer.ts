@@ -37,6 +37,7 @@ export const researchAnswer = researchAnswerMessages({
   turnNeedsClarification: "研究需要澄清：{count} 个问题。",
   turnPlanReady: "研究计划已可供审阅：{count} 个分支。",
   turnPlanReview: "研究提出了 {count} 项计划变更，等待您决定。",
+  turnReportReview: "审阅提出了 {count} 项修复。请选择要执行的项目。",
   cancelledByUser: "已被用户取消。",
   interruptedPlanning: "在规划期间中断。",
   stoppedDrafting: "在起草计划时停止。",

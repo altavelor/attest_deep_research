@@ -180,6 +180,10 @@ export async function* runApprovedTurn(
       label(labels, "turnPlanReview", { count: add.length + cancel.length }),
     );
   }
+  if (result.state.pending?.kind === "report-review") {
+    const count = result.state.reportReview!.rounds.at(-1)!.proposal!.length;
+    return yield* finish(ctx, result.state, label(labels, "turnReportReview", { count }));
+  }
   if (!result.report) {
     return yield* finish(
       ctx,

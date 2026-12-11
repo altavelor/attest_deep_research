@@ -38,6 +38,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   turnNeedsClarification: "The research needs clarification: {count} question(s).",
   turnPlanReady: "Research plan ready for review: {count} branches.",
   turnPlanReview: "The research proposes {count} plan change(s) for your decision.",
+  turnReportReview: "The review proposes {count} fixes. Choose which to run.",
   cancelledByUser: "Cancelled by the user.",
   interruptedPlanning: "Interrupted during planning.",
   stoppedDrafting: "Stopped while drafting the plan.",

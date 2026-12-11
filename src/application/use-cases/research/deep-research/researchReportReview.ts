@@ -13,7 +13,7 @@ import {
 } from "@core/research/deepResearch";
 import type { ReportReviewService } from "./ReportReviewService";
 import type { ReportSynthesisInput } from "./ReportSynthesisService";
-import { addReportFixes, runReportFixes } from "./researchReportFixes";
+import { addReportFixes, runReportFixes, type ReportFixOutcome } from "./researchReportFixes";
 import type { TurnScope } from "./researchTurnScope";
 
 export interface ReportReviewDeps {
@@ -29,13 +29,14 @@ export interface ReportReviewDeps {
   createId(prefix: string): string;
 }
 
-export type ReportReviewOutcome = "done" | "paused" | { restart: ResearchState };
+export type ReportReviewOutcome = "done" | ReportFixOutcome;
 
 /**
  * Reviews and revises the stored draft until the reviewer has no remark, a call yields nothing, no
- * finalization round remains or the preset's rounds are used up, committing after each model call.
+ * finalization round remains, the preset's rounds are used up or the user declined a round's fixes.
  * A round stored without its revision, even the last one allowed, is revised after its branches ran.
- * A new round that adds branches to the plan ends the run with the state to start again from.
+ * A new round that proposes fixes pauses the run, and one that adds branches to the plan ends it with
+ * the state to start again from.
  */
 export async function runReportReview(deps: ReportReviewDeps): Promise<ReportReviewOutcome> {
   const { preset } = deps.state().plan!;
@@ -49,8 +50,8 @@ export async function runReportReview(deps: ReportReviewDeps): Promise<ReportRev
     } else if (!reportReviewDue(preset, review)) {
       return "done";
     } else if (await reviewDraft(deps, review)) {
-      const restart = await addReportFixes(deps);
-      if (restart) return { restart };
+      const outcome = await addReportFixes(deps);
+      if (outcome) return outcome;
     }
   }
 }
@@ -73,7 +74,10 @@ async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview)
   return true;
 }
 
-/** Stores the revised draft; without one the old draft stays and the review ends. */
+/**
+ * Stores the revised draft; without one the old draft stays. The review ends then, and also after
+ * the revision of a declined round.
+ */
 async function reviseDraft(
   deps: ReportReviewDeps,
   review: ResearchReportReview,
@@ -95,7 +99,12 @@ async function reviseDraft(
   }
   const rounds = [...review.rounds.slice(0, -1), { ...round, revised: true }];
   await deps.commit({
-    reportReview: { ...review, rounds, ...(draft === null ? { done: true } : { draft }) },
+    reportReview: {
+      ...review,
+      rounds,
+      ...(draft === null ? {} : { draft }),
+      ...(draft === null || round.declined ? { done: true } : {}),
+    },
   });
 }
 
