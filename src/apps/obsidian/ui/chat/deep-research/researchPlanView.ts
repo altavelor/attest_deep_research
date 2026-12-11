@@ -3,6 +3,7 @@ import type { Translate } from "@adapters/i18n";
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
 import type { PlanFlow } from "./researchPlanFlow";
+import type { PlanLiveStatus } from "./researchLiveStatus";
 import { renderPlanMap } from "./researchPlanMap";
 import { renderPlanStages } from "./researchPlanStagesView";
 import { renderPlanTabs } from "./researchPlanTabs";
@@ -19,6 +20,7 @@ export function renderPlan(
   flow: PlanFlow,
   state: PlanViewState,
   t: Translate,
+  live?: PlanLiveStatus,
 ): void {
   const viewEl = parentEl.createDiv({ cls: "attest-research-plan-view" });
   markVerbatim(viewEl);
@@ -40,23 +42,31 @@ export function renderPlan(
     refresh();
   };
   const list = renderPlanStages(tabs.list, plan, stages, flow, state, t, selectBranch);
-  const refreshMap = renderPlanMap(tabs.schema, plan, flow, state, t, {
-    selectBranch,
-    selectMarker(marker) {
-      state.selected = null;
-      state.marker = state.marker === marker ? null : marker;
-      refresh();
+  const refreshMap = renderPlanMap(
+    tabs.schema,
+    plan,
+    flow,
+    state,
+    t,
+    {
+      selectBranch,
+      selectMarker(marker) {
+        state.selected = null;
+        state.marker = state.marker === marker ? null : marker;
+        refresh();
+      },
+      clear() {
+        state.selected = null;
+        state.marker = null;
+        refresh();
+      },
+      openInList(branchId) {
+        tabs.show("list");
+        list.focusBranch(branchId);
+      },
     },
-    clear() {
-      state.selected = null;
-      state.marker = null;
-      refresh();
-    },
-    openInList(branchId) {
-      tabs.show("list");
-      list.focusBranch(branchId);
-    },
-  });
+    live,
+  );
   const refresh = (): void => {
     refreshMap();
     list.refresh();

@@ -9,6 +9,7 @@ export interface PlanViewState {
   tab: "list" | "schema";
   marker: PlanFinalStage | number | null;
   sectionsOpen: boolean;
+  schemaScrollLeft: number;
 }
 
 /** Keeps the card preferences and clears branch controls when the plan revision changes. */
@@ -36,6 +37,7 @@ export function planViewState(
     tab: "list",
     marker: null,
     sectionsOpen: false,
+    schemaScrollLeft: 0,
   };
   views?.set(researchId, state);
   return state;
