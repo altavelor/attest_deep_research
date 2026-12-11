@@ -416,6 +416,10 @@ describe("cited unread web sources of a branch", () => {
     expect(
       unreadCitedWebPageTokens(read, resolveConversationEvidence(registry, shared), shared),
     ).toEqual([]);
+    const apart = new Map(forms.map((chunk) => [chunk.id, `r-${chunk.id}`]));
+    expect(
+      unreadCitedWebSourceTokens(read, new Set(["search-hit"]), apart, ["r-search-hit"]),
+    ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });

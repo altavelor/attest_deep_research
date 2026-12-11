@@ -150,6 +150,16 @@ function unreadCitedPageIds(
   ];
 }
 
+/** Returns the registry source keys of the web pages the branch opened, under any address form. */
+function openedPageKeys(snapshot: ResearchEvidenceSnapshot): Set<string> {
+  const opened = openedEvidenceIds(snapshot);
+  return new Set(
+    snapshot.evidence.flatMap(({ id, source }) =>
+      source.kind === "web" && opened.has(id) ? [canonicalSourceKey(source)] : [],
+    ),
+  );
+}
+
 /** Counts the distinct cited web chunks, given as registered evidence, whose address the branch never opened. */
 export function countCitedUnreadWebPages(
   snapshot: ResearchEvidenceSnapshot,
@@ -168,12 +178,7 @@ export function unreadCitedWebPageTokens(
   citationTokens: readonly string[],
 ): string[] {
   const own = new Set(citationTokens);
-  const opened = openedEvidenceIds(snapshot);
-  const openedPages = new Set(
-    snapshot.evidence.flatMap(({ id, source }) =>
-      source.kind === "web" && opened.has(id) ? [canonicalSourceKey(source)] : [],
-    ),
-  );
+  const openedPages = openedPageKeys(snapshot);
   const read = new Set(
     citedChunks
       .filter(({ source }) => openedPages.has(canonicalSourceKey(source)))
@@ -198,7 +203,7 @@ export function countCitedUnreadWebSources(
 
 /**
  * Returns the finding's own citation tokens, mapped through the revisions, whose cited web page the branch never opened.
- * A revision that also holds an opened page counts as opened.
+ * A revision that also holds an opened page, under any address form of its source, counts as opened.
  */
 export function unreadCitedWebSourceTokens(
   snapshot: ResearchEvidenceSnapshot,
@@ -207,10 +212,10 @@ export function unreadCitedWebSourceTokens(
   citationTokens: readonly string[],
 ): string[] {
   const own = new Set(citationTokens);
-  const opened = openedEvidenceIds(snapshot);
+  const openedPages = openedPageKeys(snapshot);
   const read = new Set(
     snapshot.evidence.flatMap(({ id, source }) =>
-      source.kind === "web" && opened.has(id) ? (revisionOf.get(id) ?? []) : [],
+      openedPages.has(canonicalSourceKey(source)) ? (revisionOf.get(id) ?? []) : [],
     ),
   );
   const tokens = unreadWebChunks(snapshot)
