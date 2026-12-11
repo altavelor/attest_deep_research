@@ -132,6 +132,49 @@ const researchReply = (...tasks: string[]) =>
     })),
   });
 
+interface Scripted {
+  draft: string;
+  review: string;
+}
+
+const twoSections: Scripted = {
+  draft: "## Answer\n\nTides [source-1:revision-1].\n\n## Dates\n\nSeen [source-2:revision-1].\n",
+  review: JSON.stringify({
+    remarks: [1, 2].map((section) => ({
+      section,
+      problem: "No source.",
+      needs: "research",
+      title: "Check",
+      task: CHECK,
+    })),
+  }),
+};
+
+/** A research of an index branch and a web branch, each cited by its own section of `twoSections`. */
+function indexAndWebAnchors(): ResearchState {
+  const state = anchored();
+  const [first] = state.executions;
+  const cited = (index: number) => ({
+    ...first!,
+    workId: `branch-${index}-gather-1`,
+    branchId: `branch-${index}`,
+    finding: { text: "Found.", citationTokens: [`source-${index}:revision-1`], partial: false },
+  });
+  return {
+    ...state,
+    plan: {
+      ...state.plan!,
+      branches: [researchBranch(1), researchBranch(2, { sourceScope: "webOnly" })],
+    },
+    executions: [cited(1), cited(2)],
+    budget: {
+      ...state.budget!,
+      consumed: { ...state.budget!.consumed, branchAttempts: 2 },
+      attemptsByBranch: { "branch-1": 1, "branch-2": 1 },
+    },
+  };
+}
+
 /** The agents of a chat that can search one note and cite what they found. */
 function agents(mode: "auto" | "propose" | "strict" = "auto") {
   const rounds = new BranchModelRounds();
@@ -181,6 +224,10 @@ describe("deep research report review", () => {
     const { plan, report } = final(port);
     expect(plan!.branches).toMatchObject([{}, { origin: "review", reviewRound: 1 }]);
     expect(report!.completedBranches).toEqual(plan!.branches.map((branch) => branch.branchId));
+    expect(final(port).reportReview!.rounds[0]).toMatchObject({
+      revised: true,
+      branches: [plan!.branches[1]!.branchId],
+    });
     expect(port.commits.filter((state) => state.phase === "completed")).toHaveLength(1);
     expectReadable(port.commits.slice(0, -1));
   });
@@ -223,7 +270,7 @@ describe("deep research report review", () => {
 
   it("rewrites a research remark outside auto mode, on a closed budget or when it needs approval", async () => {
     const closed = anchored();
-    const rows: [string, ResearchState, "auto" | "propose" | "strict"][] = [
+    const rows: [string, ResearchState, "auto" | "propose" | "strict", Scripted?][] = [
       ["strict", anchored(), "strict"],
       ["propose", anchored(), "propose"],
       [
@@ -235,17 +282,23 @@ describe("deep research report review", () => {
         "auto",
       ],
       ["notes could reach the web", anchored({ sourceScope: "indexAndWeb" }), "auto"],
+      ["only the second fix needs approval", indexAndWebAnchors(), "auto", twoSections],
     ];
-    for (const [name, state, mode] of rows) {
+    for (const [name, state, mode, scripted] of rows) {
       const chat = model();
-      chat.reviewReplies = [researchReply(CHECK)];
+      chat.reportBody = scripted?.draft ?? DRAFT;
+      chat.reviewReplies = [scripted?.review ?? researchReply(CHECK)];
       chat.revisionReplies = [rewrite("Seen in 2024.")];
       const port = storedResearch(state);
       const { rounds, request, service } = agents(mode);
 
       const { answer } = await turn(chat, port, "continue", request, service);
 
-      expect([name, rounds.tasks.length, final(port).plan!.branches.length]).toEqual([name, 0, 1]);
+      expect([name, rounds.tasks.length, final(port).plan!.branches.length]).toEqual([
+        name,
+        0,
+        state.plan!.branches.length,
+      ]);
       expect(answer!.answer).toContain("Seen in 2024.");
     }
   });
