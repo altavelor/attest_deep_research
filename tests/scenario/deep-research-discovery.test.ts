@@ -31,6 +31,10 @@ const hypothesis = {
   observationIds: [],
 };
 
+function aged(state: ResearchState): ResearchState["plan"] {
+  return { ...state.plan!, approvedAt: fixedNow().toISOString() };
+}
+
 function storedDiscovery(
   kind: "literature-check" | "supplied-observation",
   decision: "continue" | "await-observation",
@@ -126,6 +130,7 @@ describe("stored hypothesis research", () => {
       ...finished,
       phase: "discovering",
       report: null,
+      plan: aged(finished),
       discovery: storedDiscovery("literature-check", "continue"),
     });
     model.requests.length = 0;
@@ -141,6 +146,7 @@ describe("stored hypothesis research", () => {
       "synthesizing",
       "completed",
     ]);
+    expect(port.commits.some((state) => state.pending?.kind === "stale-plan")).toBe(false);
     const final = port.commits.at(-1)!;
     expect(final.discovery!.tests[0]!.status).toBe("proposed");
     expect(final.budget!.consumed.branchAttempts).toBe(finished.budget!.consumed.branchAttempts);
@@ -152,13 +158,14 @@ describe("stored hypothesis research", () => {
     ).toBe(false);
   });
 
-  it("answers a pending observation of a stored research with text and writes the report without a stale-plan question", async () => {
+  it("answers a pending observation of a stored research with a long text and writes the report without a stale-plan question", async () => {
     const model = new PlanAndReportModel();
     const { finished, answer } = await gathered(model, new ResearchRegistry());
     const waiting = {
       ...finished,
       phase: "awaiting-observation" as const,
       report: null,
+      plan: aged(finished),
       pending: {
         decisionId: "decision-observation",
         kind: "observation" as const,
@@ -170,7 +177,7 @@ describe("stored hypothesis research", () => {
     const port = stored(waiting);
     model.requests.length = 0;
 
-    await answer({ question: "Tides followed the moon every day.", researchState: port });
+    await answer({ question: "t".repeat(4_001), researchState: port });
 
     expect(port.commits.slice(1, 3)).toMatchObject([
       { phase: "synthesizing", pending: null, revision: waiting.revision + 1 },
@@ -178,6 +185,7 @@ describe("stored hypothesis research", () => {
     ]);
     const final = port.commits.at(-1)!;
     expect(final.phase).toBe("completed");
+    expect(port.commits.some((state) => state.pending?.kind === "stale-plan")).toBe(false);
     expect(final.discovery!.observations).toEqual([]);
     expect(
       model.requests.some((request) =>

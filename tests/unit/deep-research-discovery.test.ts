@@ -126,6 +126,9 @@ describe("deep research discovery rules", () => {
       ["https://e.test/search?q=token:", false],
       ["https://e.test/wiki/Token:", false],
       ["not a url", false],
+      ["https://e.test/a\u0001b", false],
+      [`https://e.test/${"a".repeat(485)}`, true],
+      [`https://e.test/${"a".repeat(486)}`, false],
     ];
     for (const [url, safe] of rows) expect(isFrameSafeUrl(url), url).toBe(safe);
   });

@@ -2433,6 +2433,12 @@ describe("deep research plan card", () => {
     );
     expect(host.querySelector("b")).toBeNull();
     expect(host.textContent).toContain("<b>Moon</b> drives tides");
+    expect(
+      [...host.querySelectorAll(".attest-research-stage__item")].map((item) => item.className),
+    ).toEqual(["attest-research-stage__item is-awaiting"]);
+    expect(host.querySelector(".attest-research-stage__item-status")?.textContent).toBe(
+      "Waiting for your observation",
+    );
     expect(host.querySelector(".attest-research-card__notice")?.textContent).toBe(
       "Hypothesis testing was removed. The report can be written from what was collected; an observation is no longer used.",
     );
