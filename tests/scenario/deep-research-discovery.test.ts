@@ -264,7 +264,7 @@ describe("deep research discovery", () => {
       },
     ]);
     const request = String(model.requests.at(-1)!.messages.at(-1)!.content);
-    expect(request).toContain('<contested outcome="the claim was not assessed against sources">');
+    expect(request).toContain('<contested outcome="not-assessed">');
     expect(request).toContain(`<user-report>${report}</user-report>`);
     expect(request).not.toContain("<verified>");
     expect(
@@ -322,7 +322,7 @@ describe("deep research discovery", () => {
       "Observation skipped by the user",
     );
     expect(String(model.requests.at(-1)!.messages.at(-1)!.content)).toContain(
-      '<contested outcome="the claim was not assessed against sources">',
+      '<contested outcome="not-assessed">',
     );
   });
 

@@ -6,7 +6,10 @@ import {
   type ContestedPoint,
 } from "@core/research/deepResearch";
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
-import { CONCISE_REPORT_INSTRUCTION } from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import {
+  CONCISE_REPORT_INSTRUCTION,
+  CONTESTED_OUTCOME,
+} from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import {
   citedSourceCount,
   withMissingNote,
@@ -755,11 +758,26 @@ describe("deep research report writing", () => {
     expect(
       Array.from(listed.matchAll(/<contested outcome="([^"]+)">/gu), (match) => match[1]),
     ).toEqual([
-      "the available evidence supports the first position",
-      "the available evidence supports the other position",
-      "the available evidence does not settle the disagreement",
-      "the claim was not assessed against sources",
+      "first-position-supported",
+      "other-position-supported",
+      "undecided",
+      "not-assessed",
     ]);
+  });
+
+  it("names every contested outcome code in the system message", async () => {
+    const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
+    await new ReportSynthesisService({ chatModel: model, model: "m", chatOptions: {} }).synthesize({
+      question: "Tides?",
+      plan: researchPlan([researchBranch(1)], "balanced"),
+      findings: [],
+      contested: [],
+      verified: [],
+      omissions: [],
+      now: new Date("2026-11-25T00:00:00.000Z"),
+    });
+    const system = String(model.requests[0]!.messages[0]!.content);
+    expect(Object.values(CONTESTED_OUTCOME).filter((code) => !system.includes(code))).toEqual([]);
   });
 
   it("shares one request between findings and cuts one without leaving half a citation token", () => {
