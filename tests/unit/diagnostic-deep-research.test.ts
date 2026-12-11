@@ -73,7 +73,7 @@ describe("deep research report review", () => {
       ],
       [
         reviewRound({
-          branches: ["b-1", 7, "b".repeat(300)],
+          branches: ["b-1", 7, "b".repeat(300), ...Array.from({ length: 40 }, () => "c")],
           remarks: [
             { ...remark, needs: "other" },
             { ...remark, section: "2" },
@@ -94,7 +94,11 @@ describe("deep research report review", () => {
     const review = read(stored)!.review!;
 
     expect(review.rounds.map((round) => round.round)).toEqual([1, 2]);
-    expect(review.rounds[0]!.branches).toEqual(["b-1", `${"b".repeat(199)}…`]);
+    expect(review.rounds[0]!.branches).toEqual([
+      "b-1",
+      `${"b".repeat(199)}…`,
+      ...Array.from({ length: 37 }, () => "c"),
+    ]);
     expect(review.rounds[0]!.remarks.map((entry) => entry.problem)).toEqual([
       `${"q".repeat(199)}…`,
       "Why?",
