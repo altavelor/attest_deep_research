@@ -142,17 +142,30 @@ describe("report review call outcomes", () => {
     expect(calls[0]!.inputChars).toBe(model.promptChars(0));
     expect(calls[0]!.outputChars).toBe(element(2, "## One\nBetter.").length);
     expect(calls[7]!.outputChars).toBe(0);
+
+    const failing = new ReportReviewService({
+      chatModel: new ScriptedModel([element(2, "## One\nBetter."), '{"remarks": []}']),
+      model: "model",
+      chatOptions: {},
+      observe: () => {
+        throw new Error("observer");
+      },
+    });
+    await expect(failing.revise(synthesis, SECTIONS, [remark], 1)).resolves.toContain("Better.");
+    await expect(failing.review(reviewInput)).resolves.toEqual([]);
   });
 
   it("does not report a call that is stopped, whether it throws or the stop arrives after the reply", async () => {
     const stop = new AbortController();
-    const { calls, service } = observed(["{}", new Error("aborted")]);
+    const { calls, service } = observed(["{}", new DOMException("Stopped", "AbortError")]);
     stop.abort();
 
-    await expect(service.review({ ...reviewInput, signal: stop.signal })).rejects.toBeDefined();
+    await expect(service.review({ ...reviewInput, signal: stop.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
     await expect(
       service.revise({ ...synthesis, signal: stop.signal }, SECTIONS, [remark], 1),
-    ).rejects.toBeDefined();
+    ).rejects.toMatchObject({ name: "AbortError" });
 
     expect(calls).toEqual([]);
   });

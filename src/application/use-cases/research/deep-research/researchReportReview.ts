@@ -147,7 +147,11 @@ function askReviewer(
 }
 
 function skipped(deps: ReportReviewDeps, kind: ReviewCallDiagnostic["kind"], round: number): null {
-  deps.observe?.({ kind, round, outcome: "no-round", inputChars: 0, outputChars: 0 });
+  try {
+    deps.observe?.({ kind, round, outcome: "no-round", inputChars: 0, outputChars: 0 });
+  } catch {
+    return null;
+  }
   return null;
 }
 

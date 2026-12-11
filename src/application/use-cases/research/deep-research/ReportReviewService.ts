@@ -138,7 +138,11 @@ export class ReportReviewService {
   }
 
   private report(call: ReviewCallDiagnostic): void {
-    this.options.observe?.(call);
+    try {
+      this.options.observe?.(call);
+    } catch {
+      return;
+    }
   }
 
   private async call(
