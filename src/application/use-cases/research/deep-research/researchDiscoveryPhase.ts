@@ -1,7 +1,6 @@
 import {
   MAX_NOTE_TEXT_CHARS,
-  MAX_RESEARCH_HYPOTHESES,
-  MAX_RESEARCH_TESTS,
+  discoveryRoom,
   MAX_UNREAD_SOURCES,
   noProposalReason,
   boundDiscovery,
@@ -34,6 +33,7 @@ export interface DiscoveryPhaseDeps {
   ): Promise<readonly BranchExecution[]>;
   commit(discovery: ResearchDiscovery): Promise<void>;
   budgetClosed(): boolean;
+  freeAttempts(): number;
   aborted(): boolean;
   onStep?(step: ResearchStep): void;
 }
@@ -77,12 +77,17 @@ export async function runDiscoveryPhase(deps: DiscoveryPhaseDeps): Promise<Disco
     let revised = false;
     if (!discovery.tests.some((test) => test.status === "proposed")) {
       const current = currentHypotheses(discovery.hypotheses);
-      const room = Math.min(
-        MAX_RESEARCH_HYPOTHESES - discovery.hypotheses.length,
-        MAX_RESEARCH_TESTS - discovery.tests.length,
-      );
+      const { room, limitedBy } = discoveryRoom({
+        hypotheses: discovery.hypotheses.length,
+        tests: discovery.tests.length,
+        freeAttempts: deps.freeAttempts(),
+      });
       if (room <= 0) {
-        await commit(decided(deps, discovery, ordinal, false, "No room for more hypotheses."));
+        const reason =
+          limitedBy === "attempts"
+            ? "Attempts are used up; no new tests were proposed."
+            : "No room for more hypotheses.";
+        await commit(decided(deps, discovery, ordinal, false, reason));
         continue;
       }
       deps.onStep?.({ kind: "proposing", cycle: ordinal });

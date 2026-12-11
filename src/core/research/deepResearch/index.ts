@@ -214,6 +214,7 @@ export {
   MAX_TEST_FINDING_TOKENS,
   boundDiscovery,
   boundTestExecution,
+  discoveryRoom,
   discoveryText,
 } from "./discoveryBounds";
 export {
