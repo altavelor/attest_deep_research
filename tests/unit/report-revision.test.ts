@@ -6,6 +6,7 @@ import {
 } from "@application/use-cases/research/deep-research";
 import {
   MAX_REPORT_DRAFT_CHARS,
+  checkReportRevision,
   readReportRevision,
   type ReportRemark,
 } from "@core/research/deepResearch";
@@ -19,6 +20,10 @@ const element = (number: number, body: string) =>
 
 function read(raw: string, asked: number[] = [1, 2, 3], cut = false) {
   return readReportRevision({ raw, cut }, SECTIONS, new Set(asked));
+}
+
+function check(raw: string, asked: number[] = [1, 2, 3], cut = false) {
+  return checkReportRevision({ raw, cut }, SECTIONS, new Set(asked));
 }
 
 describe("report revision reply", () => {
@@ -56,6 +61,19 @@ describe("report revision reply", () => {
 
   it("refuses a cut reply, one without a section element and a rewrite that moves the headings", () => {
     const good = element(2, "## One\nBetter.");
+    const stray = `Each goes in <section number="n">.\n${good}`;
+    const open = element(3, "## Two\n```\nswallows what follows");
+
+    expect(check(good, [2], true)).toEqual({ failure: "cut" });
+    expect(check("## One\nBetter.")).toEqual({ failure: "no-section" });
+    expect(check(good, [3])).toEqual({ failure: "no-section" });
+    expect(check(stray)).toEqual({ failure: "structure" });
+    expect(check(element(2, "Better, without its heading."))).toEqual({ failure: "structure" });
+    expect(check(element(2, "## One\nBetter.\n\n## Extra\nMore."))).toEqual({
+      failure: "structure",
+    });
+    expect(check(open)).toEqual({ failure: "open-fence" });
+    expect(check(good)).toEqual({ draft: read(good) });
 
     expect(read(good)).not.toBeNull();
     expect(read(good, [2], true)).toBeNull();
@@ -79,6 +97,7 @@ describe("report revision reply", () => {
 
     expect(filled(room)).toHaveLength(MAX_REPORT_DRAFT_CHARS);
     expect(filled(room + 1)).toBeNull();
+    expect(check(element(3, `## Two\n${"a".repeat(room + 1)}`))).toEqual({ failure: "too-long" });
   });
 
   it("rewrites from the writer's request and refuses a draft that would publish as an empty report", async () => {
