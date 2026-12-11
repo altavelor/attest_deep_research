@@ -146,6 +146,16 @@ describe("stage table", () => {
     ]);
     expect(rowTexts(node)[2].slice(-2)).toEqual(["2", "0"]);
     expect(plainText(node!)).not.toContain("Not recorded");
+    expect(headers(node)).not.toContain("Extraction");
+    rows[1].extractionRequests = 33;
+    rows[1].limitedExtractionRequests = 2;
+    const withExtraction = stageTableNode(rows);
+    expect(headers(withExtraction).slice(-1)).toEqual(["Extraction"]);
+    expect(
+      rowTexts(withExtraction)
+        .slice(1)
+        .map((row) => row.at(-1)),
+    ).toEqual(["—", "33 / 2"]);
     expect(stageTableNode([])).toBeNull();
   });
 });

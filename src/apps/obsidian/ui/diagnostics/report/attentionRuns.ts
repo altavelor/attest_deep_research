@@ -1,7 +1,7 @@
 import { readToolFailureFields } from "@core/agent";
 import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { AddAttention } from "./attentionQuality";
-import { branchRows, stageRows } from "./rows";
+import { branchRows, stageRows, type StageRow } from "./rows";
 import { countOf, recordsOf, textOf } from "./rowReaders";
 import { RunFlow } from "./types";
 
@@ -61,11 +61,16 @@ function toolCallItems(report: RunFlow, add: AddAttention): void {
 function outputLimitItem(report: RunFlow, add: AddAttention): void {
   const limited = stageRows(report).filter((stage) => (stage.limitedRequests ?? 0) > 0);
   if (limited.length > 0) {
+    const extractionOnly = limited.every(
+      (stage) => stage.limitedExtractionRequests === stage.limitedRequests,
+    );
     add(
       "warning",
-      "stage-output-limited",
-      "Model output was cut at its limit",
-      limited.map((stage) => `${stage.stage} (${stage.limitedRequests})`).join(", "),
+      extractionOnly ? "extraction-output-limited" : "stage-output-limited",
+      extractionOnly
+        ? "Page extraction was cut at its output limit"
+        : "Model output was cut at its limit",
+      limited.map((stage) => `${stage.stage} (${limitedCounts(stage, extractionOnly)})`).join(", "),
       STAGES_ANCHOR,
     );
     return;
@@ -80,6 +85,13 @@ function outputLimitItem(report: RunFlow, add: AddAttention): void {
       "",
     );
   }
+}
+
+function limitedCounts(stage: StageRow, extractionOnly: boolean): string {
+  const limited = stage.limitedRequests ?? 0;
+  if (extractionOnly || stage.extractionRequests === undefined) return String(limited);
+  const extraction = stage.limitedExtractionRequests ?? 0;
+  return `${limited - extraction} answer, ${extraction} extraction`;
 }
 
 function sessionFailureItems(report: RunFlow, add: AddAttention): void {

@@ -248,6 +248,8 @@ export interface DeepResearchDiagnostics {
     outputTokens: number;
     requests?: number;
     limitedRequests?: number;
+    extractionRequests?: number;
+    limitedExtractionRequests?: number;
     startedAt?: string;
     endedAt?: string;
   }>;
