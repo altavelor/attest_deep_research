@@ -93,6 +93,7 @@ export class MainBranchRunner implements BranchRunner {
           maxSearches: allocation.searches,
           ...(pageCache ? { maxResultChars: RESEARCH_BRANCH_MAX_RESULT_CHARS } : {}),
         },
+        reviewCitations: true,
         signal,
         onToolCall: (call) =>
           emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),

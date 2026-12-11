@@ -221,6 +221,7 @@ export {
 export {
   HYPOTHESIS_TEST_OPENING,
   UNREAD_SOURCES_OPENING,
+  isFrameSafeUrl,
   noProposalReason,
   parseHypothesisProposals,
   parseObservationVerdict,

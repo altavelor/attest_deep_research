@@ -28,6 +28,7 @@ import { ThinkingContextAging } from "./ThinkingContextAging";
 import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
 import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
+import { ThinkingAnswerReview, type AnswerReviewer } from "./thinkingAnswerReview";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -79,6 +80,8 @@ export interface ThinkingResearchRunnerOptions {
   onToolEvent?: (callId: string, event: ToolEvent) => void;
 
   roundHooks?: ThinkingRoundHooks;
+
+  reviewAnswer?: AnswerReviewer;
 
   endingTool?: string;
 }
@@ -216,6 +219,7 @@ export class ThinkingResearchRunner {
     let continuationRounds = 0;
     const deliveredResults: string[] = [];
     const contextAging = new ThinkingContextAging();
+    const answerReview = new ThinkingAnswerReview(this.options.reviewAnswer);
     const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 };
 
     const failure = (reason: ThinkingFallbackReason): ThinkingResearchFailure => ({
@@ -279,6 +283,10 @@ export class ThinkingResearchRunner {
           const notice: ChatMessage = { role: "user", content: wrapUpNotice(WRAP_UP_ROUNDS_LEFT) };
           serviceMessages.add(notice);
           roundMessages.push(notice);
+        }
+        for (const message of answerReview.takeMessages()) {
+          serviceMessages.add(message);
+          roundMessages.push(message);
         }
         if (
           continuation
@@ -360,7 +368,13 @@ export class ThinkingResearchRunner {
           if (
             missing.length === 0 &&
             phase !== "repair" &&
-            (await this.finalizeDecision()) === "resume-with-results"
+            ((await this.finalizeDecision()) === "resume-with-results" ||
+              answerReview.request({
+                answerText: response.content,
+                forceSynthesis,
+                roundsLeft: roundLimit - round,
+                historyKept: continuation !== undefined || continuationRounds === 0,
+              }))
           ) {
             this.options.onRoundClassified?.(round, "intermediate");
             if (!continuation) messages.push({ role: "assistant", content: response.content });

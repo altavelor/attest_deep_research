@@ -60,6 +60,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
       ...(toolContext ? { toolContext } : {}),
       budget: request.limits,
       resources: request.resources,
+      ...(request.reviewCitations ? { reviewCitations: true } : {}),
       signal: request.signal,
       onEvent: (event) => {
         if (event.type !== "sub-agent-phase" || typeof event.message !== "string") return;

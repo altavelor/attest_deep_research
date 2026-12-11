@@ -117,12 +117,16 @@ describe("claims of a branch finding", () => {
   it("records what storage cut from an answer on either path and reads the claims from its end", async () => {
     const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
     const registry = new ResearchRegistry();
+    let reviewCitations: boolean | undefined;
     const runner = new MainBranchRunner({
       engine: {
-        run: async () => ({
-          answerText: `${"x".repeat(30_000)}\n\nKEY CLAIMS\n- Moon [${note.id}] || "The moon causes the tides."`,
-          snapshot: { evidence: [note], citations: [], provenance: [] },
-        }),
+        run: async (input) => {
+          reviewCitations = input.reviewCitations;
+          return {
+            answerText: `${"x".repeat(30_000)}\n\nKEY CLAIMS\n- Moon [${note.id}] || "The moon causes the tides."`,
+            snapshot: { evidence: [note], citations: [], provenance: [] },
+          };
+        },
       },
       sources: {},
       web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
@@ -135,6 +139,7 @@ describe("claims of a branch finding", () => {
 
     const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
 
+    expect(reviewCitations).toBe(true);
     expect(finding.text).toHaveLength(30_000);
     expect(finding.omittedChars).toBeGreaterThan(50);
     const delegated = new SubAgentBranchRunner({
