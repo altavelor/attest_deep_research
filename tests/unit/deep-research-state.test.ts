@@ -1,4 +1,5 @@
 import {
+  MAX_REPORT_DRAFT_CHARS,
   MAX_RESEARCH_HISTORY,
   emptyBudgetState,
   initialPlanReview,
@@ -785,6 +786,60 @@ function reviewRows(): [string, unknown][] {
   ];
 }
 
+const remark = {
+  remarkId: "remark-1",
+  section: 2,
+  quote: "a line",
+  problem: "The claim has no support.",
+  needs: "research",
+  title: "Check the claim",
+  task: "Find a source for the claim.",
+};
+const reviewed = {
+  ...approved,
+  phase: "reviewing",
+  reportReview: {
+    draft: "## One\n\nText.\n",
+    concise: false,
+    cut: false,
+    rounds: [{ remarks: [remark], revised: true }],
+    done: false,
+  },
+};
+
+function reportReviewRows(): [string, unknown][] {
+  const withReview = (label: string, patch: object): [string, unknown] => [
+    label,
+    section({ ...reviewed, reportReview: { ...reviewed.reportReview, ...patch } }),
+  ];
+  const round = (revised: boolean, ...remarks: object[]) => ({ remarks, revised });
+  return [
+    ["reviewing without a report review", section({ ...reviewed, reportReview: undefined })],
+    ["report review in another phase", section({ ...reviewed, phase: "synthesizing" })],
+    withReview("more rounds than the preset allows", {
+      rounds: Array.from({ length: 5 }, () => round(true)),
+    }),
+    withReview("draft over the limit", { draft: "x".repeat(MAX_REPORT_DRAFT_CHARS + 1) }),
+    withReview("remark id shared by two rounds", {
+      rounds: [round(true, remark), round(false, remark)],
+    }),
+    withReview("unrevised round that is not the last", {
+      rounds: [round(false, remark), round(true, { ...remark, remarkId: "remark-2" })],
+    }),
+    withReview("seven remarks in a round", {
+      rounds: [
+        round(
+          true,
+          ...Array.from({ length: 7 }, (_, index) => ({ ...remark, remarkId: `remark-${index}` })),
+        ),
+      ],
+    }),
+    withReview("research remark without a task", {
+      rounds: [round(true, { ...remark, task: "" })],
+    }),
+  ];
+}
+
 function section(active: unknown, history: unknown[] = []) {
   return { schema: 1, active, history };
 }
@@ -1050,6 +1105,7 @@ describe("deep research section validation", () => {
       ...claimRows(),
       ...omissionRows(),
       ...reviewRows(),
+      ...reportReviewRows(),
       [
         "finding over the encoded size",
         section({
@@ -1138,6 +1194,9 @@ describe("deep research section validation", () => {
       const read = validateResearchSection(stored);
       expect(read.ok && read.value).toEqual(stored);
     }
+    const storedReview = section(reviewed);
+    const readReview = validateResearchSection(storedReview);
+    expect(readReview.ok && readReview.value).toEqual(storedReview);
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const overBound = Array<string>(201).fill("s1r1");
