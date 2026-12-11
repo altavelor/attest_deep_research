@@ -1,4 +1,6 @@
 import { createTranslator } from "@adapters/i18n";
+import type { ReviewDiagnostics } from "@core/diagnostics";
+import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { renderChatHtmlDocument } from "@apps/obsidian/ui/diagnostics/view/chat/render";
 import { reportSections } from "@apps/obsidian/ui/diagnostics/view/sectionList";
@@ -32,6 +34,120 @@ describe("deep research branch table", () => {
     expect(html).toContain(
       '<div class="dr-branch-tools"><span class="dr-tag">search_web 1</span><span class="dr-tag">find_in_pages 4</span><span class="dr-tag">&lt;b&gt; 2</span></div>',
     );
+  });
+});
+
+const reviewBlock = (calls: unknown[], rounds: unknown[] = []) =>
+  ({ draftChars: 900, done: true, rounds, calls }) as unknown as ReviewDiagnostics;
+const reviewCall = (overrides: object = {}) => ({
+  kind: "revision",
+  round: 1,
+  outcome: "ok",
+  inputChars: 70,
+  outputChars: 12,
+  ...overrides,
+});
+const reviewRound = (overrides: object = {}) => ({
+  round: 1,
+  revised: true,
+  declined: false,
+  branches: [],
+  remarks: [],
+  ...overrides,
+});
+
+describe("deep research report review", () => {
+  it("keeps the stored review block only as far as it is valid and bounded", () => {
+    const read = (review: unknown) => researchReport({ review: review as never }).deepResearch;
+    const remark = { section: 2, needs: "research", problem: "Why?", quoted: false };
+    const stored = reviewBlock(
+      [
+        reviewCall({ sections: [2, 1.5, "x", 3] }),
+        reviewCall({ outcome: "exploded" }),
+        reviewCall({ kind: "other" }),
+        reviewCall({ inputChars: 1.5 }),
+        reviewCall({ round: -1 }),
+        reviewCall({ outputChars: 1e12 }),
+        null,
+        ...Array.from({ length: 40 }, () => reviewCall()),
+      ],
+      [
+        reviewRound({
+          branches: ["b-1", 7],
+          remarks: [
+            { ...remark, needs: "other" },
+            { ...remark, section: "2" },
+            { ...remark, quoted: "no" },
+            { ...remark, problem: "q".repeat(300) },
+            ...Array.from({ length: 6 }, () => remark),
+          ],
+        }),
+        reviewRound({ revised: "yes" }),
+        reviewRound({ declined: undefined }),
+        reviewRound({ round: 2 }),
+        reviewRound({ round: 3 }),
+        reviewRound({ round: 4 }),
+        reviewRound({ round: 5 }),
+      ],
+    );
+
+    const review = read(stored)!.review!;
+
+    expect(review.rounds.map((round) => round.round)).toEqual([1, 2]);
+    expect(review.rounds[0]!.branches).toEqual(["b-1"]);
+    expect(review.rounds[0]!.remarks.map((entry) => entry.problem)).toEqual([
+      `${"q".repeat(199)}…`,
+      "Why?",
+      "Why?",
+    ]);
+    expect(review.calls[0]).toEqual(reviewCall({ sections: [2, 3] }));
+    expect(review.calls[1]).toMatchObject({ outputChars: 1_000_000_000 });
+    expect(review.calls).toHaveLength(36);
+    expect(read({ ...stored, draftChars: -1 })).not.toHaveProperty("review");
+    expect(read({ ...stored, done: "yes" })).not.toHaveProperty("review");
+    expect(read([stored])).not.toHaveProperty("review");
+  });
+
+  it("draws the rounds, remarks and calls as text and warns of each call that did not succeed", () => {
+    const problem = "<img src=x onerror=alert(1)> Two dates.";
+    const report = researchReport({
+      review: reviewBlock(
+        [
+          reviewCall({ kind: "review", outcome: "no-remarks", round: 2 }),
+          reviewCall({ outcome: "cut", outputChars: 31_000 }),
+          reviewCall({ kind: "review", outcome: "failed" }),
+        ],
+        [
+          reviewRound({
+            branches: ["branch-4"],
+            remarks: [{ section: 2, needs: "research", problem, quoted: true }],
+            declined: true,
+          }),
+        ],
+      ),
+    });
+    const node = deepResearchNode(report.deepResearch);
+
+    expect(rowTexts(node)).toEqual([
+      ["Round", "Remarks", "Branches added", "Revised", "Declined"],
+      ["1", "1", "branch-4", "yes", "yes"],
+      ["Round", "Section", "Needs", "Problem"],
+      ["1", "2", "research", problem],
+      ["Call", "Round", "Outcome", "Characters in", "Characters out", "Sections changed"],
+      ["review", "2", "no-remarks", "70", "12", "—"],
+      ["revision", "1", "cut", "70", "31000", "—"],
+      ["review", "1", "failed", "70", "12", "—"],
+    ]);
+    expect(emitHtml(compact([node!]))).toContain("&lt;img src=x onerror=alert(1)&gt; Two dates.");
+    const lost = attentionItems(report).filter((item) => item.code === "review-call-lost");
+    expect(lost).toMatchObject([
+      { severity: "warning", detail: "revision round 1: cut; review round 1: failed" },
+    ]);
+    const clean = researchReport({
+      review: reviewBlock([reviewCall(), reviewCall({ kind: "review", outcome: "no-remarks" })]),
+    });
+    expect(attentionItems(clean).map((item) => item.code)).not.toContain("review-call-lost");
+    expect(rowTexts(deepResearchNode(researchReport().deepResearch))).toEqual([]);
   });
 });
 
