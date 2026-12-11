@@ -43,6 +43,21 @@ describe("report sections", () => {
     const result = replaceReportSections(sections, new Map([[2, "## First\nRewritten."]]));
 
     expect(result).toBe("Intro line.\n\n## First\nRewritten.\n\n## Second\nBody.\n");
+
+    const last = replaceReportSections(
+      splitReportSections("## One\nA\n## Two\nB\n\n\n"),
+      new Map([
+        [1, "## One\nX"],
+        [2, "## Two\nY"],
+      ]),
+    );
+    expect(last).toBe("## One\nX\n\n## Two\nY\n\n\n");
+    expect(
+      replaceReportSections(
+        splitReportSections("## One\nA\n## Two\nB"),
+        new Map([[2, "## Two\nY"]]),
+      ),
+    ).toBe("## One\nA\n## Two\nY");
   });
 
   it("ignores numbers outside the list and blank replacements", () => {
