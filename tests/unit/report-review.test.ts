@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_REMARK_TEXT_CHARS,
   MAX_REPORT_REMARKS,
+  REPORT_REVIEW_LIMITS,
   parseReportRemarks,
   reportReviewDue,
   sectionSignals,
@@ -82,6 +83,24 @@ describe("parseReportRemarks", () => {
     expect(remarks?.[4]).toMatchObject({ title: "", task: "", quote: null });
   });
 
+  it("removes control and bidirectional characters from the texts and the quote", () => {
+    const hidden = "\u200b\u200f\u202a\u202e\u2066\u2069\u0007";
+    const [remark] = parse([
+      { ...research, section: 1, problem: `x${hidden}y`, quote: `Al${hidden}pha` },
+    ])!;
+
+    expect(remark).toMatchObject({ problem: "xy", quote: "Alpha" });
+  });
+
+  it("stores a quote over the bound cut to it when the section holds it whole", () => {
+    const long = `${"a".repeat(MAX_REMARK_TEXT_CHARS)}${"b".repeat(100)}`;
+    const reply = JSON.stringify({ remarks: [{ section: 1, problem: "P", quote: long }] });
+
+    const [remark] = parseReportRemarks(reply, [`## One\n${long}\n`], () => "id")!;
+
+    expect(remark!.quote).toBe("a".repeat(MAX_REMARK_TEXT_CHARS));
+  });
+
   it("bounds the texts of a remark and keeps six remarks", () => {
     const long = `${"a".repeat(MAX_REMARK_TEXT_CHARS)}tail`;
     const [bounded] = parse([{ ...research, problem: long, task: long, title: "t".repeat(300) }])!;
@@ -115,6 +134,9 @@ describe("reportReviewDue", () => {
     ]);
     expect([due("thorough", 3), due("thorough", 4)]).toEqual([true, false]);
     expect(due("conservative", 0)).toBe(false);
+    expect(Object.values(REPORT_REVIEW_LIMITS).map((limit) => limit.fixBranches)).toEqual([
+      0, 3, 3,
+    ]);
   });
 });
 
