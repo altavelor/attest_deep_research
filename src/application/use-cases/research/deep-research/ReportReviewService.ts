@@ -1,4 +1,4 @@
-import type { ReviewCallDiagnostic } from "@core/diagnostics";
+import type { ReviewCallDiagnostic, ReviewCallOutcome } from "@core/diagnostics";
 import { currentDateLine } from "@core/research";
 import {
   MAX_REPORT_REMARKS,
@@ -88,14 +88,7 @@ export class ReportReviewService {
       input.sections,
       (prefix) => `${prefix}-${++count}`,
     );
-    const outcome =
-      remarks === null
-        ? reply.cut
-          ? "cut"
-          : "unreadable"
-        : remarks.length > 0
-          ? "ok"
-          : "no-remarks";
+    const outcome = reviewOutcome(remarks, reply.cut);
     this.report({ ...seen, outcome, outputChars: reply.raw.length });
     return remarks;
   }
@@ -180,6 +173,11 @@ export class ReportReviewService {
     signal?.throwIfAborted();
     return { raw, cut };
   }
+}
+
+function reviewOutcome(remarks: ReportRemark[] | null, cut: boolean): ReviewCallOutcome {
+  if (remarks === null) return cut ? "cut" : "unreadable";
+  return remarks.length > 0 ? "ok" : "no-remarks";
 }
 
 /** Lists the numbers of the sections the revised draft holds in another text than before. */
