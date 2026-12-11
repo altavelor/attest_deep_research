@@ -30,7 +30,8 @@ export function readReportRevision(
 /**
  * Reads the revision reply as readReportRevision does and names the reason when it cannot be used:
  * a cut reply, no rewritten section, a section tag that bounds no element or a section that moves
- * a heading, a rewrite that leaves a code fence open, and a draft over its stored bound.
+ * a heading, a rewrite that leaves a code fence open, and a draft over its stored bound. An asked
+ * section the reply leaves out keeps its text, and a section that was not asked is ignored.
  */
 export function checkReportRevision(
   reply: { raw: string; cut: boolean },

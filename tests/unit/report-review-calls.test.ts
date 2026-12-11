@@ -155,6 +155,49 @@ describe("report review call outcomes", () => {
     await expect(failing.review(reviewInput)).resolves.toEqual([]);
   });
 
+  it("reconciles from the revised draft and the remarks, reads a reply that leaves a section out and reports it as a consistency call", async () => {
+    const sections = ["## One\nAlpha 6 300.\n\n", "## Two\nBeta 6 300.\n\n", "## Three\nGamma.\n"];
+    const asked = [
+      { ...remark, section: 1, problem: "Old <price>." },
+      { ...remark, section: 2 },
+    ];
+    const rows: [string, Reply, ReviewCallDiagnostic["outcome"], number[]][] = [
+      ["one section left out", element(2, "## Two\nBeta 5 350."), "ok", [1, 2]],
+      ["cut reply", { cut: element(2, "## Two\nBeta 5 350.") }, "cut", [1, 2]],
+      ["moved heading", element(2, "Beta 5 350."), "structure", [1, 2]],
+      ["every section left out", "Both are consistent.", "ok", [1, 2]],
+      ["failed call", new Error("network"), "failed", [1, 2]],
+      [
+        "section that was not asked",
+        element(1, "## One\nAlpha 5 350.") + element(2, "## Two\nBeta 5 350."),
+        "ok",
+        [2],
+      ],
+    ];
+    const { model, calls, service } = observed(rows.map(([, reply]) => reply));
+
+    const results = [];
+    for (const [, , , numbers] of rows) {
+      const remarks = asked.filter((remark) => numbers.includes(remark.section));
+      results.push(await service.reconcile(synthesis, sections, remarks, 3));
+    }
+
+    const reconciled = "## One\nAlpha 6 300.\n\n## Two\nBeta 5 350.\n\n## Three\nGamma.\n";
+    expect(results).toEqual([reconciled, null, null, null, null, reconciled]);
+    expect(calls.map((call) => call.outcome)).toEqual(rows.map(([, , outcome]) => outcome));
+    expect(calls[3]).toMatchObject({ sections: [] });
+    expect(calls[5]).toMatchObject({ sections: [2] });
+    expect(calls.every((call) => call.kind === "consistency" && call.round === 3)).toBe(true);
+    expect(calls[0]).toMatchObject({ sections: [2] });
+    expect(calls[0]!.inputChars).toBe(model.promptChars(0));
+    const [system, user] = model.requests[0]!.messages.map((message) => String(message.content));
+    expect(system).toContain("You write a research report");
+    expect(system).toContain("still states a figure the revised sections no longer state");
+    expect(system).not.toContain("Rewrite only the sections that have remarks");
+    expect(user).toContain('<section number="1">\n## One\nAlpha 6 300.\n</section>');
+    expect(user).toContain('<remark section="1">\n<problem>Old &lt;price>.</problem>');
+  });
+
   it("does not report a call that is stopped, whether it throws or the stop arrives after the reply", async () => {
     const stop = new AbortController();
     const { calls, service } = observed(["{}", new DOMException("Stopped", "AbortError")]);

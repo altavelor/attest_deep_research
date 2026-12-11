@@ -68,6 +68,7 @@ describe("deep research report review", () => {
         reviewCall({ inputChars: 1.5 }),
         reviewCall({ round: -1 }),
         reviewCall({ outputChars: 1e12 }),
+        reviewCall({ kind: "consistency", outcome: "no-round" }),
         null,
         ...Array.from({ length: 40 }, () => reviewCall()),
       ],
@@ -108,6 +109,7 @@ describe("deep research report review", () => {
       reviewCall({ sections: [2, 3, ...Array.from({ length: 36 }, () => 4)] }),
     );
     expect(review.calls[1]).toMatchObject({ outputChars: 1_000_000_000 });
+    expect(review.calls[2]).toMatchObject({ kind: "consistency", outcome: "no-round" });
     expect(review.calls).toHaveLength(36);
     expect(read({ ...stored, draftChars: -1 })).not.toHaveProperty("review");
     expect(read({ ...stored, done: "yes" })).not.toHaveProperty("review");
@@ -150,7 +152,11 @@ describe("deep research report review", () => {
       { severity: "warning", detail: "revision round 1: cut; review round 1: failed" },
     ]);
     const clean = researchReport({
-      review: reviewBlock([reviewCall(), reviewCall({ kind: "review", outcome: "no-remarks" })]),
+      review: reviewBlock([
+        reviewCall(),
+        reviewCall({ kind: "review", outcome: "no-remarks" }),
+        reviewCall({ kind: "consistency", sections: [] }),
+      ]),
     });
     expect(attentionItems(clean).map((item) => item.code)).not.toContain("review-call-lost");
     expect(rowTexts(deepResearchNode(clean.deepResearch))[0]![0]).toBe("Call");

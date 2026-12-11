@@ -1,5 +1,4 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
-import type { ResearchServiceOptions } from "@application/use-cases/research";
 import {
   ENGLISH_RESEARCH_LABELS,
   MAX_REPORT_DRAFT_CHARS,
@@ -16,10 +15,7 @@ import {
 import { CONCISE_REPORT_INSTRUCTION } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { collectAsync } from "../support/async";
 import {
-  BranchModelRounds,
   PlanAndReportModel,
-  REVIEW_QUOTE,
-  ResearchRegistry,
   ReviewModel,
   collectedResearch,
   deepResearchService,
@@ -32,8 +28,17 @@ import {
   storedResearch,
   type MemoryResearchState,
 } from "../support/deepResearch";
-import { markdownSource, retrieved } from "../support/factories";
-import { FakeRetriever } from "../support/researchFakes";
+import {
+  ANCHOR_CLAIM,
+  CHECK,
+  agents,
+  anchored,
+  final,
+  researchReply,
+  reviews,
+  turn,
+  user,
+} from "../support/reportReviewTurns";
 
 const CHART = JSON.stringify({
   title: "Readings",
@@ -59,30 +64,6 @@ function model(): PlanAndReportModel {
   return scripted;
 }
 
-async function turn(
-  chat: ConstructorParameters<typeof ReviewModel>[2] & object,
-  port: MemoryResearchState,
-  type: "continue" | "report" | "cancel" | ResearchTurnInput = "continue",
-  request: Partial<ResearchRequest> = {},
-  service: Partial<ResearchServiceOptions> = {},
-) {
-  const research: ResearchTurnInput =
-    typeof type === "string" ? { type, researchId: "research-1" } : type;
-  const events = await collectAsync(
-    deepResearchService(chat, service).answer({
-      question: research.type,
-      mode: "deep-research",
-      researchState: port,
-      research,
-      ...request,
-    }),
-  );
-  const last = events.at(-1);
-  return { events, answer: last?.type === "complete" ? last.answer : null };
-}
-
-const final = (port: MemoryResearchState): ResearchState => port.commits.at(-1)!;
-
 /** Builds the turn that answers the pending report review of the port with the given choice. */
 function choice(port: MemoryResearchState, payload: unknown): ResearchTurnInput {
   const { researchId, revision, pending } = final(port);
@@ -99,12 +80,6 @@ function choice(port: MemoryResearchState, payload: unknown): ResearchTurnInput 
 
 const proposed = (port: MemoryResearchState) => final(port).reportReview!.rounds[0]!.proposal!;
 
-const reviews = (port: MemoryResearchState): ResearchReportReview[] =>
-  port.commits.flatMap((state) => (state.phase === "reviewing" ? [state.reportReview!] : []));
-
-const user = (request: { messages: readonly { content: unknown }[] }): string =>
-  String(request.messages.at(-1)!.content);
-
 const steps = (events: readonly ResearchStreamEvent[]) =>
   events.flatMap((event) =>
     event.type === "research-activity" && event.activity.stage === "review"
@@ -119,38 +94,6 @@ function reviewing(review: Partial<ResearchReportReview> = {}, finding?: string)
     reportReview: { draft: DRAFT, concise: false, cut: false, rounds: [], done: false, ...review },
   };
 }
-
-const ANCHOR_CLAIM = "The anchor saw one tide.";
-const CHECK = "Find the date of the sighting.";
-
-function anchored(anchor: Partial<ResearchBranch> = {}): ResearchState {
-  const state = collectedResearch();
-  const claims = [{ text: ANCHOR_CLAIM, citationTokens: ["source-9:revision-1"], quote: null }];
-  return {
-    ...state,
-    plan: {
-      ...state.plan!,
-      branches: [researchBranch(1, anchor)],
-      approvedAt: "2026-05-15T23:00:00.000Z",
-    },
-    executions: state.executions.map((execution) => ({
-      ...execution,
-      finding: { ...execution.finding!, claims },
-    })),
-    budget: { ...state.budget!, consumed: { ...state.budget!.consumed, searches: 0 } },
-  };
-}
-
-const researchReply = (...tasks: string[]) =>
-  JSON.stringify({
-    remarks: tasks.map((task) => ({
-      section: 2,
-      problem: "Two dates.",
-      needs: "research",
-      title: "Check the date",
-      task,
-    })),
-  });
 
 const PLACE = "Find the place of the sighting.";
 
@@ -196,26 +139,6 @@ function twoAnchors(scope: ResearchBranch["sourceScope"] = "indexOnly"): Researc
       ...state.budget!,
       consumed: { ...state.budget!.consumed, branchAttempts: 2 },
       attemptsByBranch: { "branch-1": 1, "branch-2": 1 },
-    },
-  };
-}
-
-/** The agents of a chat that can search one note and cite what they found. */
-function agents(mode: "auto" | "propose" | "strict" = "auto") {
-  const rounds = new BranchModelRounds();
-  rounds.closing = (_task, id) => `\n\nKEY CLAIMS\n- The moon matters [${id}] || "${REVIEW_QUOTE}"`;
-  const registry = new ResearchRegistry();
-  const note = retrieved("chunk-tides-1", markdownSource("Notes/tides.md"), REVIEW_QUOTE);
-  return {
-    rounds,
-    request: {
-      researchPlanModeOf: () => mode,
-      finalizeAnswer: registry.finalizeAnswer,
-      resolveEvidence: registry.resolveEvidence,
-    },
-    service: {
-      modelRound: rounds,
-      retriever: new FakeRetriever({ chunks: [note], citations: [], usedFallback: false }),
     },
   };
 }
