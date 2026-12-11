@@ -44,7 +44,7 @@ export interface ResearchLimits {
 
 export interface PendingDecision {
   decisionId: string;
-  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review";
+  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review" | "report-review";
   artifactRevision: number;
   subjectId?: string;
 }

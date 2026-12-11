@@ -2,6 +2,7 @@ import {
   emptyBudgetState,
   initialExecutions,
   initialPlanReview,
+  planReportFixes,
   presetLimits,
   withPlanForReview,
   startResearchState,
@@ -326,6 +327,55 @@ export function collectedResearch(
       ...emptyBudgetState(),
       consumed: { branchAttempts: 1, modelRounds: 5, searches: 2, evidenceItems: 0 },
       attemptsByBranch: { "branch-1": 1 },
+    },
+  };
+}
+
+/**
+ * Builds a research paused on the fixes its first review proposes, `branch-fix-1` and
+ * `branch-fix-2`, in a round that also holds one remark for the text.
+ */
+export function proposingResearch(): ResearchState {
+  const collected = collectedResearch();
+  const remarks: ReportRemark[] = [
+    {
+      ...reportRemark(1, 1, "No source for the sun."),
+      quote: "The sun adds to it.",
+      needs: "research",
+      title: "Check the sun",
+      task: "Find the pull of the sun.",
+    },
+    {
+      ...reportRemark(2, 1, "No date."),
+      needs: "research",
+      title: "Check the date",
+      task: "Find the date.",
+    },
+    reportRemark(3, 1, "The ending is unclear."),
+  ];
+  const draft = "## Tides\n\nThe moon causes tides. The sun adds to it.\n";
+  let ids = 0;
+  const proposal = planReportFixes(
+    collected.plan!,
+    collected.executions,
+    remarks,
+    [draft],
+    (prefix) => `${prefix}-fix-${++ids}`,
+  );
+  return {
+    ...collected,
+    phase: "reviewing",
+    pending: {
+      decisionId: "decision-f",
+      kind: "report-review",
+      artifactRevision: collected.plan!.revision,
+    },
+    reportReview: {
+      draft,
+      concise: false,
+      cut: false,
+      rounds: [{ remarks, revised: false, proposal }],
+      done: false,
     },
   };
 }

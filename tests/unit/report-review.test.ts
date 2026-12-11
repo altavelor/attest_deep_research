@@ -4,12 +4,16 @@ import {
   MAX_REMARK_TEXT_CHARS,
   MAX_REPORT_REMARKS,
   REPORT_REVIEW_LIMITS,
+  applyReportReviewChoice,
   parseReportRemarks,
+  parseReportReviewChoice,
   reportReviewDue,
   sectionSignals,
   type ResearchPreset,
   type ResearchReportReview,
+  type ResearchState,
 } from "@core/research/deepResearch";
+import { proposingResearch, storedResearch } from "../support/deepResearch";
 
 const SECTIONS = ["## One\nAlpha  beta\ngamma.\n\n", "## Two\nDelta.\n"];
 const research = { section: 2, problem: "Weak.", needs: "research", title: "T", task: "Do it." };
@@ -157,5 +161,62 @@ describe("sectionSignals", () => {
     expect(signals[1]!.cited).toBe(10);
     expect(signals[1]!.unopened).toEqual(Array.from({ length: 8 }, (_, index) => token(index)));
     expect(sectionSignals(["## A\n[source-1:revision-1]\n"], new Set())[0]!.unopened).toEqual([]);
+  });
+});
+
+describe("report review choice", () => {
+  const now = "2026-05-16T00:00:00.000Z";
+  const choose = (state: ResearchState, ...items: string[]): ResearchState => {
+    const applied = applyReportReviewChoice(state, { items }, now);
+    if (!applied.ok) throw new Error(applied.message);
+    return storedResearch(applied.state).commits[0]!;
+  };
+
+  it("adds the chosen fixes as branches of the round and declines the round on an empty choice", () => {
+    const state = proposingResearch();
+    const { remarks } = state.reportReview!.rounds[0]!;
+
+    const chosen = choose(state, "branch-fix-2");
+
+    expect(chosen).toMatchObject({ revision: state.revision + 1, pending: null, updatedAt: now });
+    expect(chosen.plan!.revision).toBe(state.plan!.revision + 1);
+    expect(chosen.plan!.branches.map((branch) => [branch.branchId, branch.reviewRound])).toEqual([
+      ["branch-1", undefined],
+      ["branch-fix-2", 1],
+    ]);
+    expect(chosen.executions.at(-1)).toMatchObject({ branchId: "branch-fix-2", state: "pending" });
+    expect(chosen.reportReview!.rounds).toStrictEqual([
+      { remarks, revised: false, branches: ["branch-fix-2"] },
+    ]);
+
+    const declined = choose(state);
+
+    expect(declined).toMatchObject({ revision: state.revision + 1, pending: null });
+    expect(declined.plan).toEqual(state.plan);
+    expect(declined.executions).toEqual(state.executions);
+    expect(declined.reportReview!.rounds).toStrictEqual([
+      { remarks, revised: false, declined: true },
+    ]);
+  });
+
+  it("refuses a malformed choice, a fix that was not offered and a choice with nothing offered", () => {
+    const malformed = [null, "branch-fix-1", {}, { items: "branch-fix-1" }, { items: ["a b"] }];
+    expect(malformed.map(parseReportReviewChoice)).toEqual(malformed.map(() => null));
+    expect(parseReportReviewChoice({ items: ["branch-fix-1"], more: 1 })).toStrictEqual({
+      items: ["branch-fix-1"],
+    });
+    const state = proposingResearch();
+    const rows: [ResearchState, string[]][] = [
+      [state, ["branch-fix-1", "branch-1"]],
+      [choose(state), []],
+      [{ ...state, reportReview: null }, []],
+    ];
+    for (const [offered, items] of rows) {
+      expect(applyReportReviewChoice(offered, { items }, now)).toEqual({
+        ok: false,
+        code: "research-invalid-decision",
+        message: "The decision names a fix the review does not offer.",
+      });
+    }
   });
 });

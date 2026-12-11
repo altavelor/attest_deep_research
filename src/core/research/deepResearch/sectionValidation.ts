@@ -21,7 +21,7 @@ import { readDiscovery } from "./discoveryValidation";
 import { buildResearchPlanSnapshot, readResearchPlanSnapshot } from "./planSnapshot";
 import { readBranch } from "./branchValidation";
 import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
-import { readReportReview } from "./reportReviewValidation";
+import { readReportReview, reportDecisionConsistent } from "./reportReviewValidation";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -70,12 +70,14 @@ const DECISION_KINDS: readonly PendingDecision["kind"][] = [
   "observation",
   "stale-plan",
   "plan-review",
+  "report-review",
 ];
 const EXECUTION_DECISION_PHASES: Partial<
   Record<PendingDecision["kind"], readonly ResearchPhase[]>
 > = {
   "stale-plan": EXECUTING,
   "plan-review": ["gathering"],
+  "report-review": ["reviewing"],
 };
 const PRESETS: readonly ResearchPreset[] = ["conservative", "balanced", "thorough"];
 const MAX_QUESTION = MAX_RESEARCH_QUESTION_CHARS;
@@ -184,6 +186,7 @@ function readState(value: unknown): ResearchState | undefined {
     !reviewDecisionConsistent(pending, review) ||
     reportReview === undefined ||
     (phase === "reviewing") !== (reportReview !== null) ||
+    !reportDecisionConsistent(pending, reportReview) ||
     verification === undefined ||
     discovery === undefined ||
     !discoveryPhaseConsistent(phase, pending, discovery) ||
