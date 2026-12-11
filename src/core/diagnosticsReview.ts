@@ -19,7 +19,7 @@ export const REVIEW_CALL_OUTCOMES = [
 export type ReviewCallOutcome = (typeof REVIEW_CALL_OUTCOMES)[number];
 
 export interface ReviewCallDiagnostic {
-  kind: "review" | "revision";
+  kind: "review" | "revision" | "consistency";
   round: number;
   outcome: ReviewCallOutcome;
   inputChars: number;

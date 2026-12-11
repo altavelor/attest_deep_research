@@ -68,6 +68,7 @@ describe("deep research report review", () => {
         reviewCall({ inputChars: 1.5 }),
         reviewCall({ round: -1 }),
         reviewCall({ outputChars: 1e12 }),
+        reviewCall({ kind: "consistency", outcome: "no-round" }),
         null,
         ...Array.from({ length: 40 }, () => reviewCall()),
       ],
@@ -108,6 +109,7 @@ describe("deep research report review", () => {
       reviewCall({ sections: [2, 3, ...Array.from({ length: 36 }, () => 4)] }),
     );
     expect(review.calls[1]).toMatchObject({ outputChars: 1_000_000_000 });
+    expect(review.calls[2]).toMatchObject({ kind: "consistency", outcome: "no-round" });
     expect(review.calls).toHaveLength(36);
     expect(read({ ...stored, draftChars: -1 })).not.toHaveProperty("review");
     expect(read({ ...stored, done: "yes" })).not.toHaveProperty("review");

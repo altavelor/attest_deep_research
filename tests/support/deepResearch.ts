@@ -273,6 +273,12 @@ function isReportRevision(request: ChatRequest): boolean {
   );
 }
 
+function isReportReconcile(request: ChatRequest): boolean {
+  return String(request.messages[0]?.content).includes(
+    "still states a figure the revised sections no longer state",
+  );
+}
+
 /** Turns a scripted reply into the one chunk of a model call; a `cut` one stops at the output limit. */
 function scriptedChunk(reply: ScriptedReply): ChatResponseChunk {
   const cut = typeof reply === "object";
@@ -446,8 +452,10 @@ export class PlanAndReportModel implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
   readonly reviews: ChatRequest[] = [];
   readonly revisions: ChatRequest[] = [];
+  readonly reconciles: ChatRequest[] = [];
   reviewReplies: ScriptedReply[] = [];
   revisionReplies: ScriptedReply[] = [];
+  reconcileReplies: ScriptedReply[] = [];
   reportBody: string | null = null;
   onReport: () => void | Promise<void> = () => undefined;
   cutReport = false;
@@ -472,6 +480,11 @@ export class PlanAndReportModel implements ChatModelProvider {
     if (isReportRevision(request)) {
       this.revisions.push(request);
       yield scriptedChunk(this.revisionReplies.shift() ?? "");
+      return;
+    }
+    if (isReportReconcile(request)) {
+      this.reconciles.push(request);
+      yield scriptedChunk(this.reconcileReplies.shift() ?? "");
       return;
     }
     this.requests.push(request);

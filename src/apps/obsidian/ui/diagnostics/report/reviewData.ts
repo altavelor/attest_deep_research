@@ -17,6 +17,8 @@ function integerOf(value: unknown): number | undefined {
   return Number.isInteger(value) ? countOf(value) : undefined;
 }
 
+const REVIEW_CALL_KINDS = ["review", "revision", "consistency"] as const;
+
 type Remark = ReviewRoundDiagnostic["remarks"][number];
 
 /** Returns the stored review block as new objects with every list cut to what the writer keeps and every malformed entry dropped, or undefined when the block is not valid. */
@@ -70,7 +72,7 @@ function callOf(call: Rec): ReviewCallDiagnostic | undefined {
   if (round === undefined || inputChars === undefined || outputChars === undefined) {
     return undefined;
   }
-  if ((kind !== "review" && kind !== "revision") || !isOutcome(call.outcome)) return undefined;
+  if (!isKind(kind) || !isOutcome(call.outcome)) return undefined;
   const sections = Array.isArray(call.sections)
     ? call.sections.slice(0, MAX_DIAGNOSTIC_ENTRIES).flatMap((section) => integerOf(section) ?? [])
     : undefined;
@@ -82,6 +84,10 @@ function callOf(call: Rec): ReviewCallDiagnostic | undefined {
     outputChars,
     ...(sections ? { sections } : {}),
   };
+}
+
+function isKind(value: unknown): value is ReviewCallDiagnostic["kind"] {
+  return REVIEW_CALL_KINDS.some((kind) => kind === value);
 }
 
 function isOutcome(value: unknown): value is ReviewCallOutcome {
