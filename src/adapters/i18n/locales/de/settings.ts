@@ -102,6 +102,8 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.issue.unauthorized": "Zugangsdaten abgelehnt — API-Schlüssel überprüfen",
   "settings.webSources.issue.rateLimited":
     "Ratenlimit überschritten — automatischer erneuter Versuch später",
+  "settings.webSources.issue.paymentRequired":
+    "Zahlung erforderlich — Kontingent oder Guthaben aufgebraucht; erneuter Versuch später",
   "settings.webSources.setUp": "Einrichten…",
   "settings.webSources.setUpAria": "{source} einrichten",
   "settings.webSources.configure": "{source} konfigurieren",

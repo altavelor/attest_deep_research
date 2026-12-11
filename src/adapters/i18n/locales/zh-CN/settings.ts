@@ -91,6 +91,7 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.activation.always": "始终 — 每次网络搜索都查询",
   "settings.webSources.issue.unauthorized": "凭据被拒绝 — 请检查 API 密钥",
   "settings.webSources.issue.rateLimited": "已超出速率限制 — 稍后自动重试",
+  "settings.webSources.issue.paymentRequired": "需要付费 — 配额或余额已用尽；稍后重试",
   "settings.webSources.setUp": "配置…",
   "settings.webSources.setUpAria": "配置 {source}",
   "settings.webSources.configure": "配置 {source}",

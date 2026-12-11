@@ -586,9 +586,10 @@ describe("HttpWebSearchSource", () => {
     await expect(source.search("query")).resolves.toEqual([]);
   });
 
-  it("maps 401 and 429 to machine-readable failure reasons", async () => {
+  it("maps 401, 402 and 429 to machine-readable failure reasons", async () => {
     for (const [status, reason] of [
       [401, "unauthorized"],
+      [402, "payment-required"],
       [429, "rate-limited"],
     ] as const) {
       const fetchMock = vi.fn().mockResolvedValue(jsonResponse("{}", { status }));
