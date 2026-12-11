@@ -21,6 +21,9 @@ describe("figure tokens", () => {
       ["1 950 and 2 100 and 2024,5", ["1950", "2100", "2024.5"]],
       ["2024 535 units", ["535"]],
       ["H2500 and ID4000 and 4000₽", ["4000"]],
+      ["see [12345] and [source-1:revision-2]", ["12345"]],
+      ["```a`b 77777\n88888", ["77777", "88888"]],
+      ["```\n11111\n``` tail\n22222\n```\n33333", ["33333"]],
     ];
 
     for (const [text, expected] of rows) expect([text, tokens(text)]).toEqual([text, expected]);
@@ -34,11 +37,36 @@ describe("figure tokens", () => {
       "```json",
       '{"value": 22222}',
       "```",
+      "``a ` 11111 `` and ~~~",
+      "~~~",
+      "13579",
+      "```",
+      "24680",
+      "~~~",
+      "````",
+      "```",
+      "33333",
+      "````",
       "| --- | :---: |",
       "| Block | 4 100 |",
     ].join("\n");
 
     expect(tokens(text)).toEqual(["6300", "4100"]);
+  });
+
+  it("reads a text of 60 000 repeated link, citation and code openers to its one figure", () => {
+    const pieces = [
+      "[".repeat(60_000),
+      "![".repeat(30_000),
+      "[S1-".repeat(15_000),
+      "[](".repeat(20_000),
+      "[a](".repeat(15_000),
+      `x ${"`".repeat(60_000)}`,
+      "`5000`".repeat(10_000),
+      "```\n".repeat(15_000),
+    ];
+
+    for (const piece of pieces) expect(tokens(`${piece}\nPrice 6 300 rub.`)).toEqual(["6300"]);
   });
 });
 

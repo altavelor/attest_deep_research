@@ -1,4 +1,4 @@
-import { MARKDOWN_CITATION_TOKEN_SOURCE, markdownCodeRanges } from "../citationTokens";
+import { plainProse, proseLines } from "./reportProse";
 import type { ReportRemark } from "./reportReviewTypes";
 
 const MIN_FIGURE_DIGITS = 3;
@@ -8,9 +8,6 @@ export const MAX_STALE_FIGURES = 8;
 export const MAX_STALE_SECTIONS = 4;
 const MAX_CONSISTENCY_QUOTE_CHARS = 300;
 
-const LINK = /!?\[[^\]\n]*\]\([^)\n]*\)/gu;
-const BARE_URL = /https?:\/\/\S+/gu;
-const CITATION_TOKEN = new RegExp(MARKDOWN_CITATION_TOKEN_SOURCE, "gu");
 const FIGURE =
   /(?<![\p{L}\p{N}_])(\d{2}\.\d{2}\.\d{4})(?![\p{N}])|(?<![\p{L}\p{N}_])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+)(?:[.,](\d+))?/gu;
 const SENTENCE_BREAK = /(?<=[.!?])\s+/u;
@@ -99,26 +96,14 @@ function isBareYear(integer: string): boolean {
   return /^\d{4}$/u.test(integer) && year >= MIN_BARE_YEAR && year <= MAX_BARE_YEAR;
 }
 
-function plainProse(text: string): string {
-  let blanked = text;
-  for (const { start, end } of [...markdownCodeRanges(text)].reverse()) {
-    blanked = `${blanked.slice(0, start)} ${blanked.slice(end)}`;
-  }
-  return blanked.replace(LINK, " ").replace(CITATION_TOKEN, " ").replace(BARE_URL, " ");
-}
-
 function holdsAny(text: string, figures: ReadonlySet<string>): boolean {
   return [...figureTokens(text)].some((figure) => figures.has(figure));
 }
 
 function firstFigureText(section: string, figures: ReadonlySet<string>): string | null {
-  const code = markdownCodeRanges(section);
-  let offset = 0;
-  for (const line of section.split("\n")) {
-    const start = offset;
-    offset += line.length + 1;
-    if (code.some((range) => start >= range.start && start < range.end)) continue;
-    if (!holdsAny(line, figures)) continue;
+  const prose = proseLines(section);
+  for (const [index, line] of section.split("\n").entries()) {
+    if (!holdsAny(prose[index]!, figures)) continue;
     const text = line.trim().startsWith("|")
       ? line.trim()
       : (line.split(SENTENCE_BREAK).find((sentence) => holdsAny(sentence, figures)) ?? line);
