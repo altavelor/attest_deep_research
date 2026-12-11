@@ -149,13 +149,14 @@ describe("stage table", () => {
     expect(headers(node)).not.toContain("Extraction");
     rows[1].extractionRequests = 33;
     rows[1].limitedExtractionRequests = 2;
+    rows.push({ ...rows[1], limitedExtractionRequests: undefined });
     const withExtraction = stageTableNode(rows);
     expect(headers(withExtraction).slice(-1)).toEqual(["Extraction"]);
     expect(
       rowTexts(withExtraction)
         .slice(1)
         .map((row) => row.at(-1)),
-    ).toEqual(["—", "33 / 2"]);
+    ).toEqual(["—", "33 / 2", "33 / 0"]);
     expect(stageTableNode([])).toBeNull();
   });
 });

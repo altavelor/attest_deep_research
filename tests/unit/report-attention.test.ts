@@ -360,14 +360,15 @@ describe("attention items of tool calls, output limits and sub-agent sessions", 
     expect(
       items([
         stage("gathering", 40, 60, 33),
-        { stage: "writing", inputTokens: 1, outputTokens: 1, limitedRequests: 1 },
+        stage("writing", 2, 3, 2),
+        { stage: "verifying", inputTokens: 1, outputTokens: 1, limitedRequests: 1 },
       ]),
     ).toEqual([
       [
         "stage-output-limited",
         "warning",
         "Model output was cut at its limit",
-        "gathering (7 answer, 33 extraction), writing (1)",
+        "gathering (7 answer, 33 extraction), writing (0 answer, 2 extraction), verifying (1)",
       ],
     ]);
   });
