@@ -8,14 +8,15 @@ import type { ResearchCardContext } from "./researchCardContext";
 import { cancelAction, renderActions, type CardAction } from "./researchCardActions";
 import { renderBranchProgress } from "./researchBranchProgress";
 import { renderPlanReview } from "./researchPlanReviewCard";
+import { renderReportFixes } from "./researchReportFixCard";
 import { renderStageProgress } from "./researchStageProgress";
 
 /**
  * Renders the progress of an approved research: the branch progress block while the gather wave
- * runs, then the stages that follow it. While no turn runs, a pending plan review offers its
- * proposal, an old plan its three stale-plan choices, a retired observation request the choice to
- * write the report or cancel, and any other research Continue and Cancel, with writing the report
- * from collected results once a branch has completed.
+ * runs, then the stages that follow it. While no turn runs, a pending plan or report review offers
+ * its proposal, an old plan its three stale-plan choices, a retired observation request the choice
+ * to write the report or cancel, and any other research Continue and Cancel, with writing the
+ * report from collected results once a branch has completed.
  */
 export function renderProgress(
   cardEl: HTMLElement,
@@ -33,6 +34,10 @@ export function renderProgress(
   }
   if (state.pending?.kind === "plan-review") {
     renderPlanReview(cardEl, state, context);
+    return;
+  }
+  if (state.pending?.kind === "report-review") {
+    renderReportFixes(cardEl, state, context);
     return;
   }
   if (state.pending?.kind === "stale-plan") {

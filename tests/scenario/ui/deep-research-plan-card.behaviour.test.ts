@@ -24,6 +24,7 @@ import {
   collectedResearch,
   gatheringResearch,
   pendingResearch,
+  proposingResearch,
   reportRemark,
   researchBranch,
   researchPlan,
@@ -1937,6 +1938,123 @@ describe("deep research plan card", () => {
     ]);
     const fallback = [...untokened.querySelectorAll(".attest-chat__citation-anchor")];
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
+  });
+
+  it("lists the proposed report fixes as plain text with checkboxes and sends the checked ones", () => {
+    const base = proposingResearch();
+    const review = base.reportReview!;
+    const round = review.rounds[0]!;
+    const [sun, date] = round.proposal!;
+    const proposal = [
+      { ...sun!, branch: { ...sun!.branch, title: "<b>Sun</b>", task: "<i>Find</i> [[Note]]" } },
+      { ...date!, needsApproval: true },
+    ];
+    const state: ResearchState = {
+      ...base,
+      reportReview: {
+        ...review,
+        draft: `<img src=x> [[Note]] ${"Tides. ".repeat(200)}the end`,
+        rounds: [{ ...round, proposal }],
+      },
+    };
+    const onTurn = vi.fn();
+    const controls = planReviewControls();
+    const render = (current: ResearchState = state, running = false): HTMLElement => {
+      const host = document.body.appendChild(document.createElement("div"));
+      renderResearchCard(
+        host,
+        { researchId: current.researchId, artifact: "plan", revision: current.revision },
+        {
+          view: { status: "ready", active: current, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...controls,
+          running,
+          onTurn,
+        },
+      );
+      return host;
+    };
+    const all = (host: HTMLElement, selector: string) => [
+      ...host.querySelectorAll<HTMLElement>(`.attest-research-fixes ${selector}`),
+    ];
+    const texts = (host: HTMLElement, selector: string) =>
+      all(host, selector).map((element) => element.textContent);
+    const boxes = (host: HTMLElement) => all(host, "input") as HTMLInputElement[];
+    const checked = (host: HTMLElement) => boxes(host).map((box) => box.checked);
+    const decision = (payload: unknown) => ({
+      type: "decision",
+      decision: {
+        researchId: state.researchId,
+        decisionId: "decision-f",
+        expectedRevision: state.revision,
+        payload,
+      },
+    });
+    const agent = "An agent checks this, starting from “Branch 1”";
+
+    const first = render();
+    expect(first.querySelector(".attest-research-fixes[data-attest-verbatim]")).not.toBeNull();
+    expect(all(first, ":is(b, i, img)")).toEqual([]);
+    expect(texts(first, ".attest-research-card__title")).toEqual(["Review 1 of 2: proposed fixes"]);
+    expect(
+      all(first, ".attest-research-review__item").map((item) =>
+        [...item.children].map((child) => child.textContent),
+      ),
+    ).toEqual([
+      [
+        "<b>Sun</b>",
+        "<i>Find</i> [[Note]]",
+        "The sun adds to it.",
+        "No source for the sun.",
+        agent,
+      ],
+      [
+        "Check the date",
+        "Results from your notes will reach a branch that searches the web.",
+        date!.branch.task,
+        "No date.",
+        agent,
+      ],
+    ]);
+    expect(texts(first, "blockquote")).toEqual(["The sun adds to it."]);
+    expect(texts(first, ":is(.attest-research-review__heading, li:not([class]))")).toEqual([
+      "Will be fixed in the text",
+      "The ending is unclear.",
+      "Report draft",
+    ]);
+    const [draft] = texts(first, ".attest-chat__agent-markup");
+    expect(draft).toContain("<img src=x> [[Note]]");
+    expect(draft).not.toContain("the end");
+    expect(texts(first, ".attest-research-card__action")).toEqual([
+      "Run selected",
+      "Skip and finish",
+      "Cancel research",
+    ]);
+
+    expect(checked(first)).toEqual([true, true]);
+    boxes(first)[1]!.click();
+    const redrawn = render();
+    expect(checked(redrawn)).toEqual([true, false]);
+    all(redrawn, ".attest-research-card__action")[0]!.click();
+    all(render(), ".attest-research-card__action")[1]!.click();
+    expect(onTurn.mock.calls).toEqual([
+      [decision({ items: ["branch-fix-1"] }), "Run the selected fixes"],
+      [decision({ items: [] }), "Skip the fixes and finish the report"],
+    ]);
+    const next = { ...state, pending: { ...state.pending!, decisionId: "decision-g" } };
+    expect(checked(render(next))).toEqual([true, true]);
+    const researchOnly = {
+      ...state,
+      reportReview: {
+        ...state.reportReview!,
+        rounds: [{ ...round, proposal, remarks: round.remarks.slice(0, 2) }],
+      },
+    };
+    expect(texts(render(researchOnly), ".attest-research-review__heading")).toEqual([
+      "Report draft",
+    ]);
+    expect(render(state, true).querySelector(".attest-research-fixes")).toBeNull();
   });
 
   it("shows the revision and sends the regeneration instruction at the stored counter cap", () => {

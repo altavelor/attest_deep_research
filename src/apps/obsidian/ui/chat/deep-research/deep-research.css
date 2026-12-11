@@ -1499,6 +1499,20 @@ body.is-mobile .attest-chat__research-menu .menu-item {
   white-space: pre-wrap;
 }
 
+.attest-research-fixes {
+  overflow-wrap: anywhere;
+}
+
+.attest-research-fixes__task {
+  max-height: 12em;
+  overflow-y: auto;
+}
+
+.attest-research-fixes__remarks {
+  margin: 0;
+  padding-inline-start: var(--size-4-5);
+}
+
 body.is-mobile .attest-research-review__choice,
 body.is-mobile .attest-research-review .attest-research-card__action {
   min-height: 44px;
