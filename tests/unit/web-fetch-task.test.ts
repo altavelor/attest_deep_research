@@ -4,6 +4,7 @@ import { ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools"
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import {
+  EXTRACTION_CUT_HINT,
   EXTRACTION_UNAVAILABLE_HINT,
   extractForTask,
 } from "@adapters/research-tools/web/extractForTask";
@@ -327,6 +328,21 @@ describe("extractForTask", () => {
       expect.stringContaining("matched nothing"),
       EXTRACTION_UNAVAILABLE_HINT,
     ]);
+  });
+
+  it("passes the number of quotes asked for to the extractor and says when its reply was cut without any quote", async () => {
+    const asked: Array<number | undefined> = [];
+    const cutShort: PageExtractor = {
+      extract: async ({ maxExtracts }) => {
+        asked.push(maxExtracts);
+        return { passages: [], cut: true };
+      },
+    };
+
+    const outcome = await extractForTask({ extractor: cutShort, ...request, maxExtracts: 2 });
+
+    expect(outcome).toEqual({ kind: "fallback", hint: EXTRACTION_CUT_HINT });
+    expect(asked).toEqual([2]);
   });
 
   it("gives up on an extractor that does not answer within the deadline and stops it", async () => {
