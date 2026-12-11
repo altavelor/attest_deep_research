@@ -155,6 +155,55 @@ describe("ThinkingResearchRunner", () => {
     expect(requests[1].messages).toEqual([{ role: "user", content: "q" }]);
   });
 
+  it("carries a review in the continuation messages, and skips it once the continuation is gone", async () => {
+    const continuation: ProviderContinuationState = {
+      provider: "openai-compatible",
+      dispose: vi.fn(),
+    };
+    const text = (value: string): ModelRoundResult => ({
+      items: [{ type: "text", text: value }],
+      stopReason: "complete",
+    });
+    async function run(afterDraft: ProviderContinuationState | undefined) {
+      const requests: ModelRoundRequest[] = [];
+      const replies: ModelRoundResult[] = [
+        {
+          items: [{ type: "toolCall", call: { id: "1", name: "search_index", arguments: {} } }],
+          stopReason: "tool_calls",
+          continuation,
+        },
+        { ...text("draft"), continuation: afterDraft },
+        text("corrected"),
+      ];
+      const result = await new ThinkingResearchRunner({
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async (request) => {
+            requests.push(request);
+            return replies[requests.length - 1]!;
+          },
+        },
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([tool("search_index").handler]),
+        policy: policy(["search_index"]),
+        reviewAnswer: () => "open the cited page",
+      }).run();
+      return { result, requests };
+    }
+
+    const kept = await run(continuation);
+    expect(kept.result).toMatchObject({ ok: true, answerText: "corrected" });
+    expect(kept.requests[2]!.continuationMessages).toEqual([
+      { role: "user", content: "open the cited page" },
+    ]);
+    expect(kept.requests[2]!.messages).toEqual([{ role: "user", content: "q" }]);
+
+    const dropped = await run(undefined);
+    expect(dropped.result).toMatchObject({ ok: true, answerText: "draft" });
+    expect(dropped.requests).toHaveLength(2);
+  });
+
   it("never acknowledges delivered child results of a round the provider failed", async () => {
     const accepted = vi.fn();
     const result = await new ThinkingResearchRunner({
@@ -251,6 +300,85 @@ describe("ThinkingResearchRunner", () => {
       { type: "specific", name: "search_index" },
       { type: "auto" },
     ]);
+  });
+
+  it("sends a review of a usable draft back once and accepts the corrected reply", async () => {
+    async function run(draft: string) {
+      const provider = new ScriptedProvider([
+        [{ content: draft, isComplete: true }],
+        [{ content: "corrected", isComplete: true }],
+      ]);
+      const reviewAnswer = vi.fn().mockReturnValue("open the cited page");
+      const classified: [number, string][] = [];
+      const result = await new ThinkingResearchRunner({
+        modelRound: new ChatCompletionsRoundAdapter(provider),
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([tool("search_index").handler]),
+        policy: policy([]),
+        maxRounds: 5,
+        finalAnswerRound: true,
+        reviewAnswer,
+        onRoundClassified: (round, classification) => void classified.push([round, classification]),
+      }).run();
+      return { result, provider, reviewAnswer, classified };
+    }
+
+    const reviewed = await run("draft");
+    expect(reviewed.result).toMatchObject({ ok: true, answerText: "corrected", rounds: 2 });
+    expect(reviewed.provider.requests[1]!.messages.slice(1)).toEqual([
+      { role: "assistant", content: "draft" },
+      { role: "user", content: "open the cited page" },
+    ]);
+    expect(reviewed.reviewAnswer.mock.calls).toEqual([[{ answerText: "draft", roundsLeft: 4 }]]);
+    expect(reviewed.classified).toEqual([
+      [1, "intermediate"],
+      [2, "final"],
+    ]);
+
+    const blank = await run(" ");
+    expect(blank.reviewAnswer).not.toHaveBeenCalled();
+  });
+
+  it("returns the reviewed draft when the later rounds give no answer, unless cancelled", async () => {
+    const text = (value: string): ModelRoundResult => ({
+      items: [{ type: "text", text: value }],
+      stopReason: "complete",
+    });
+    const error: ModelRoundResult = { items: [], stopReason: "error" };
+    async function run(afterReview: (controller: AbortController) => ModelRoundResult) {
+      const controller = new AbortController();
+      let requests = 0;
+      return new ThinkingResearchRunner({
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async () => {
+            requests += 1;
+            return requests === 1 ? text("draft") : afterReview(controller);
+          },
+        },
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([]),
+        policy: policy([]),
+        signal: controller.signal,
+        reviewAnswer: () => "open the cited page",
+      }).run();
+    }
+
+    for (const reply of [error, text(" ")]) {
+      expect(await run(() => reply)).toMatchObject({ ok: true, answerText: "draft", rounds: 2 });
+    }
+
+    const stopped = await run((controller) => {
+      controller.abort();
+      return error;
+    });
+    const aborted = await run(() => {
+      throw new DOMException("Stopped", "AbortError");
+    });
+    expect(stopped).toMatchObject({ ok: false, reason: "provider-error" });
+    expect(aborted).toMatchObject({ ok: false, reason: "cancelled" });
   });
 
   it("records an incremental prompt delta per round", async () => {

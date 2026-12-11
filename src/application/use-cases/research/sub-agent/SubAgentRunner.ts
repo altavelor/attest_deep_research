@@ -1,4 +1,4 @@
-import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/agent";
+import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider, WEB_FETCH_TOOL } from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { hostAllowed } from "@core/web";
@@ -24,6 +24,7 @@ import {
 } from "@application/research/subAgentPort";
 import { ThinkingResearchRunner } from "../ThinkingResearchRunner";
 import { searchTool } from "../thinkingToolExecution";
+import { citationReviewMessage } from "./citationReview";
 import { forcedAnswerExcerpts } from "./forcedAnswerExcerpts";
 import { looksLikeLeakedToolCall } from "./leakedToolCallMarkup";
 import { synthesizeBoundedAnswer, type ForcedAnswer } from "../forcedAnswerSynthesis";
@@ -52,6 +53,7 @@ const DEFAULT_MAX_ROUNDS = 12;
 const DEFAULT_MAX_SEARCHES = 8;
 const DEFAULT_MAX_RESULT_CHARS = 30_000;
 const SEARCH_BUDGET_REJECTION = "search-budget-exhausted";
+export const CITATION_REVIEW_MIN_ROUNDS_LEFT = 3;
 
 const SUB_AGENT_POLICY: ResearchExecutionPolicy = Object.freeze({
   strategy: "thinking",
@@ -147,6 +149,14 @@ export class SubAgentRunner implements SubAgentPort {
       finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
+      ...(input.reviewCitations && created.tools.has(WEB_FETCH_TOOL)
+        ? {
+            reviewAnswer: ({ answerText, roundsLeft }) =>
+              roundsLeft >= CITATION_REVIEW_MIN_ROUNDS_LEFT
+                ? citationReviewMessage(answerText, created.evidence.snapshot())
+                : null,
+          }
+        : {}),
       onToolCall: (id, name, label, round, args) => {
         log({ type: "tool-call", round, name, label });
         emit?.({ type: SUB_AGENT_PHASE, message: phaseForTool(name) });
