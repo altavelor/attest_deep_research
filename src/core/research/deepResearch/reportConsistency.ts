@@ -56,16 +56,14 @@ export function staleFigures(
   for (const number of revised)
     for (const figure of figureTokens(after[number - 1] ?? "")) held.add(figure);
   const removedFrom = new Map<string, number[]>();
-  for (const number of [...revised].sort((left, right) => left - right)) {
-    const now = figureTokens(after[number - 1] ?? "");
+  for (const number of revised) {
     for (const figure of figureTokens(before[number - 1] ?? "")) {
-      if (now.has(figure) || held.has(figure)) continue;
+      if (held.has(figure)) continue;
       removedFrom.set(figure, [...(removedFrom.get(figure) ?? []), number]);
     }
   }
   const stale: StaleSection[] = [];
   for (let index = 0; index < after.length && stale.length < MAX_STALE_SECTIONS; index++) {
-    if (revised.has(index + 1)) continue;
     const figures = [...figureTokens(after[index]!)]
       .filter((figure) => removedFrom.has(figure))
       .slice(0, MAX_STALE_FIGURES);

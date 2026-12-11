@@ -204,6 +204,27 @@ describe("report review loop", () => {
     expect(unspent.calls[2]).toMatchObject({ inputChars: 0, outputChars: 0 });
     expect(unspent.model.requests).toHaveLength(2);
     expect(unspent.review.draft).toBe(`${prices.replace("6 300", "5 350")}${conclusion}`);
+    const notes = "## Notes\n\nA remark.\n";
+    const later = await reviewed(
+      [
+        remarksReply([3, "Unclear."]),
+        section(3, "## Notes\n\nA clear remark."),
+        remarksReply([1, "Wrong price."]),
+        replies[1]!,
+        replies[2]!,
+      ],
+      8,
+      undefined,
+      prices + conclusion + notes,
+    );
+    expect(outcomes(later.calls)).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "ok"],
+      ["review", 2, "ok"],
+      ["revision", 2, "ok"],
+      ["consistency", 2, "ok"],
+    ]);
+    expect(later.review.draft).toContain("A block costs 5 350.");
     expect(stopped.stopped).toMatchObject({ name: "AbortError" });
     expect(stopped.review).toMatchObject({ draft: prices + conclusion, done: false });
     expect(stopped.review.rounds).toMatchObject([{ revised: false }]);

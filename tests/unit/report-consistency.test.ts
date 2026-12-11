@@ -88,15 +88,17 @@ describe("stale figures", () => {
     const before = [
       old(figures.slice(0, 5)),
       old(figures.slice(5)),
-      ...[3, 4, 5, 6, 7].map((n) => repeat(n, figures)),
+      repeat(3, [...figures.slice(5), ...figures.slice(0, 5)]),
+      ...[4, 5, 6, 7].map((n) => repeat(n, figures)),
     ];
     const after = ["## Old\n\nNone.\n\n", "## Old\n\nNone.\n\n", ...before.slice(2)];
 
     const stale = staleFigures(before, after, new Set([1, 2]));
 
     expect(stale.map((section) => section.section)).toEqual([3, 4, 5, 6]);
-    expect(stale[0]!.figures).toEqual(figures.slice(0, 8));
+    expect(stale[0]!.figures).toEqual([...figures.slice(5), ...figures.slice(0, 3)]);
     expect(stale[0]!.replacedIn).toEqual([1, 2]);
+    expect(stale[1]!.figures).toEqual(figures.slice(0, 8));
     expect(staleFigures(before, after, new Set([1]))[0]).toMatchObject({
       figures: figures.slice(0, 5),
       replacedIn: [1],
