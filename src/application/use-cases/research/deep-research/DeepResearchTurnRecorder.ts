@@ -14,7 +14,6 @@ import {
   boundDiagnosticId,
   boundDiagnosticText,
   deepResearchTurnDiagnostics,
-  MAX_DIAGNOSTIC_ENTRIES,
   type BranchAllocation,
   type BranchFinding,
   type ResearchReportReview,
@@ -76,7 +75,7 @@ export class DeepResearchTurnRecorder {
   }
 
   observeReview(call: ReviewCallDiagnostic): void {
-    if (this.reviewCalls.length < MAX_DIAGNOSTIC_ENTRIES) this.reviewCalls.push(call);
+    this.reviewCalls.push(call);
   }
 
   /** Wraps the research state port so every committed state becomes the turn's latest state and its report review the last one seen. */
