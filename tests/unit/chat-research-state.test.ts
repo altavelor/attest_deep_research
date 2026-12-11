@@ -2,6 +2,7 @@ import { ChatResearchState } from "@application/use-cases/chat/ChatResearchState
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import {
   MAX_RESEARCH_SECTION_BYTES,
+  MAX_REPORT_DRAFT_CHARS,
   fitResearchSection,
   nextResearchSection,
   startResearchState,
@@ -241,5 +242,30 @@ describe("chat research state port", () => {
     expect(tested.text).toHaveLength(deeper.executions[0]!.finding!.text.length);
     expect(tested.omittedChars).toBe(6_000 - tested.text.length);
     expect(shortened(40_000)).toBeNull();
+  });
+
+  it("fits findings around a report draft at its bound and never shortens the draft", () => {
+    const draft = "\u6f6e".repeat(MAX_REPORT_DRAFT_CHARS);
+    const draftBytes = sectionBytes(draft);
+    const length = Math.ceil((MAX_RESEARCH_SECTION_BYTES * 1.5 - draftBytes) / 48);
+    const executions = Array.from({ length: 24 }, (_, index) =>
+      found(`w-${index}`, { text: "\u044f".repeat(length) }),
+    );
+    const active: ResearchState = {
+      ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
+      executions,
+      reportReview: { draft, concise: false, cut: false, rounds: [], done: false },
+    };
+
+    const fitted = fitResearchSection({ schema: 1, active, history: [] })!;
+
+    expect(fitted.active!.reportReview!.draft).toBe(draft);
+    const lengths = new Set(
+      fitted.active!.executions.map((execution) => execution.finding!.text.length),
+    );
+    expect([...lengths]).toHaveLength(1);
+    expect([...lengths][0]).toBeGreaterThanOrEqual(12_000);
+    expect([...lengths][0]).toBeLessThan(length);
+    expect(sectionBytes(fitted)).toBeLessThanOrEqual(MAX_RESEARCH_SECTION_BYTES);
   });
 });
