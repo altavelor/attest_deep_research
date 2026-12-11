@@ -117,7 +117,8 @@ export class ReportReviewService {
 
   /**
    * Returns the revised draft with the sections that state a replaced figure rewritten, or null
-   * when the reply leaves every section out, cannot be read or would publish as an empty report.
+   * when the reply cannot be read or would publish as an empty report. A reply that leaves every
+   * section out reports the draft as consistent and returns null.
    */
   async reconcile(
     input: ReportSynthesisInput,
@@ -152,7 +153,12 @@ export class ReportReviewService {
       new Set(remarks.map((remark) => remark.section)),
     );
     if ("failure" in checked) {
-      this.report({ ...seen, outcome: checked.failure, outputChars });
+      const consistent = kind === "consistency" && checked.failure === "no-section";
+      this.report(
+        consistent
+          ? { ...seen, outcome: "ok", outputChars, sections: [] }
+          : { ...seen, outcome: checked.failure, outputChars },
+      );
       return null;
     }
     try {

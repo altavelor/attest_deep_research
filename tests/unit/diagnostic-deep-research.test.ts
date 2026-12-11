@@ -152,7 +152,11 @@ describe("deep research report review", () => {
       { severity: "warning", detail: "revision round 1: cut; review round 1: failed" },
     ]);
     const clean = researchReport({
-      review: reviewBlock([reviewCall(), reviewCall({ kind: "review", outcome: "no-remarks" })]),
+      review: reviewBlock([
+        reviewCall(),
+        reviewCall({ kind: "review", outcome: "no-remarks" }),
+        reviewCall({ kind: "consistency", sections: [] }),
+      ]),
     });
     expect(attentionItems(clean).map((item) => item.code)).not.toContain("review-call-lost");
     expect(rowTexts(deepResearchNode(clean.deepResearch))[0]![0]).toBe("Call");

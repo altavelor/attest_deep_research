@@ -161,23 +161,32 @@ describe("report review call outcomes", () => {
       { ...remark, section: 1, problem: "Old <price>." },
       { ...remark, section: 2 },
     ];
-    const rows: [string, Reply, ReviewCallDiagnostic["outcome"]][] = [
-      ["one section left out", element(2, "## Two\nBeta 5 350."), "ok"],
-      ["cut reply", { cut: element(2, "## Two\nBeta 5 350.") }, "cut"],
-      ["moved heading", element(2, "Beta 5 350."), "structure"],
-      ["every section left out", "Both are consistent.", "no-section"],
-      ["failed call", new Error("network"), "failed"],
+    const rows: [string, Reply, ReviewCallDiagnostic["outcome"], number[]][] = [
+      ["one section left out", element(2, "## Two\nBeta 5 350."), "ok", [1, 2]],
+      ["cut reply", { cut: element(2, "## Two\nBeta 5 350.") }, "cut", [1, 2]],
+      ["moved heading", element(2, "Beta 5 350."), "structure", [1, 2]],
+      ["every section left out", "Both are consistent.", "ok", [1, 2]],
+      ["failed call", new Error("network"), "failed", [1, 2]],
+      [
+        "section that was not asked",
+        element(1, "## One\nAlpha 5 350.") + element(2, "## Two\nBeta 5 350."),
+        "ok",
+        [2],
+      ],
     ];
     const { model, calls, service } = observed(rows.map(([, reply]) => reply));
 
     const results = [];
-    for (let index = 0; index < rows.length; index++) {
-      results.push(await service.reconcile(synthesis, sections, asked, 3));
+    for (const [, , , numbers] of rows) {
+      const remarks = asked.filter((remark) => numbers.includes(remark.section));
+      results.push(await service.reconcile(synthesis, sections, remarks, 3));
     }
 
-    expect(results.map((result) => result !== null)).toEqual([true, false, false, false, false]);
-    expect(results[0]).toBe("## One\nAlpha 6 300.\n\n## Two\nBeta 5 350.\n\n## Three\nGamma.\n");
+    const reconciled = "## One\nAlpha 6 300.\n\n## Two\nBeta 5 350.\n\n## Three\nGamma.\n";
+    expect(results).toEqual([reconciled, null, null, null, null, reconciled]);
     expect(calls.map((call) => call.outcome)).toEqual(rows.map(([, , outcome]) => outcome));
+    expect(calls[3]).toMatchObject({ sections: [] });
+    expect(calls[5]).toMatchObject({ sections: [2] });
     expect(calls.every((call) => call.kind === "consistency" && call.round === 3)).toBe(true);
     expect(calls[0]).toMatchObject({ sections: [2] });
     expect(calls[0]!.inputChars).toBe(model.promptChars(0));
