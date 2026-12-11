@@ -16,3 +16,4 @@ export * from "./researchExport";
 export * from "./researchLabels";
 export * from "./pageCache";
 export * from "./scriptRunner";
+export * from "./pageExtractor";

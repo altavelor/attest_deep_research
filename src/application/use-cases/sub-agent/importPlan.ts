@@ -31,7 +31,6 @@ export interface SubAgentImportPlanInput {
   attempt: number;
   policy: SubAgentSourcePolicy;
   resources: readonly string[];
-  webCapacity: number;
   webSourceCap?: number;
   incomplete: boolean;
   result: SubAgentExecutionResult;
@@ -73,7 +72,6 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
     parsed,
     subAgentAllowedHosts(input.resources),
     input.policy,
-    input.webCapacity,
     input.result.answerText,
     input.webSourceCap,
   );

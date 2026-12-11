@@ -366,6 +366,30 @@ describe("diagnostic html rendering of a failing report", () => {
               resultBytes: 1250,
             },
             { name: "fetch_web_page", arguments: {}, status: "failed", reason: "timeout" },
+            {
+              name: "fetch_url",
+              arguments: {},
+              status: "failed",
+              resultBytes: 233,
+              errorCode: "web-fetch-content-type",
+              errorStatus: 415,
+              errorContentType: "application/json",
+            },
+            {
+              name: "fetch_url",
+              arguments: {},
+              status: "failed",
+              errorCode: "<script>alert(1)</script>",
+              errorStatus: 99,
+              errorContentType: "x".repeat(200),
+            },
+            {
+              name: "search_index",
+              arguments: {},
+              status: "failed",
+              reason: "search-budget-exhausted",
+              errorCode: "search-budget-exhausted",
+            },
           ],
           reasoningSegments: [{ text: "Need another source" }],
           hadTextOutput: true,
@@ -397,6 +421,16 @@ describe("diagnostic html rendering of a failing report", () => {
     expect(trace.querySelector(".dr-trace-call.dr-is-empty")).not.toBeNull();
     expect(trace.querySelector(".dr-trace-call.dr-is-failed")).not.toBeNull();
     expect(trace.querySelector(".dr-trace-args")?.textContent).toContain("…");
+    expect(
+      [...trace.querySelectorAll(".dr-trace-call.dr-is-failed")].map((row) =>
+        row.textContent?.replace(/\s+/g, " ").trim(),
+      ),
+    ).toEqual([
+      "✗fetch_web_pagetimeout",
+      "✗fetch_url233 Bweb-fetch-content-type 415 application/json",
+      "✗fetch_urlunknown",
+      "✗search_indexsearch-budget-exhausted",
+    ]);
   });
 
   it("renders context budget groups and source statuses for an operator to inspect", () => {

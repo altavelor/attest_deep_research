@@ -1,11 +1,10 @@
+import { compileBraveQuery, compileGoogleCseQuery } from "./keywordCompilers";
 import {
   asArray,
   asRecord,
   asString,
-  ParsedWebResult,
   requireDescriptor as descriptor,
   WebSourceDefinition,
-  WebSourceQueryInput,
 } from "./types";
 
 const BRAVE_FRESHNESS = { day: "pd", week: "pw", month: "pm" } as const;
@@ -14,6 +13,7 @@ const SERPER_TBS = { day: "qdr:d", week: "qdr:w", month: "qdr:m" } as const;
 export const braveDefinition: WebSourceDefinition = {
   descriptor: descriptor("brave"),
   supportsSiteOperator: true,
+  compileQuery: compileBraveQuery,
   buildRequest: ({ query, limit, credentials, recency }) => ({
     url:
       `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}` +
@@ -39,6 +39,7 @@ export const braveDefinition: WebSourceDefinition = {
 export const googleCseDefinition: WebSourceDefinition = {
   descriptor: descriptor("google-cse"),
   supportsSiteOperator: true,
+  compileQuery: compileGoogleCseQuery,
   buildRequest: ({ query, limit, credentials, recency }) => {
     const url = new URL("https://www.googleapis.com/customsearch/v1");
     url.searchParams.set("key", credentials.apiKey ?? "");
@@ -84,29 +85,6 @@ export const serperDefinition: WebSourceDefinition = {
         title: asString(item.title),
         url: asString(item.link),
         snippet: asString(item.snippet),
-      };
-    }),
-};
-
-export const searxngDefinition: WebSourceDefinition = {
-  descriptor: descriptor("searxng"),
-  supportsSiteOperator: true,
-  buildRequest: ({ query, credentials, recency }: WebSourceQueryInput) => {
-    const base = (credentials.baseUrl ?? "").replace(/\/+$/, "");
-    return {
-      url:
-        `${base}/search?q=${encodeURIComponent(query)}&format=json` +
-        (recency ? `&time_range=${recency}` : ""),
-      headers: { accept: "application/json" },
-    };
-  },
-  parseResponse: (body): ParsedWebResult[] =>
-    asArray(asRecord(JSON.parse(body)).results).map((entry) => {
-      const item = asRecord(entry);
-      return {
-        title: asString(item.title),
-        url: asString(item.url),
-        snippet: asString(item.content),
       };
     }),
 };

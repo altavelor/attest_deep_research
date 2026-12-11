@@ -46,7 +46,7 @@ export interface ComputationRecorder {
   registerComputation(computation: Omit<ComputationRecord, "computationId">): string;
 }
 
-/** Raised when a run has already registered as many web sources as its budget allows. */
+/** Raised when every opened-page slot of a run is taken. */
 export class WebResultCapacityError extends Error {
   constructor(readonly capacity: number) {
     super(`Web result registry capacity exceeded (${capacity}).`);
@@ -89,5 +89,4 @@ export interface EvidenceRegistry {
   ): readonly { offset: number; text: string }[];
   snapshot(): ResearchEvidenceSnapshot;
   importRegisteredSnapshot(snapshot: ResearchEvidenceSnapshot): void;
-  remainingWebCapacity?(): number;
 }

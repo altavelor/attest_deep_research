@@ -23,9 +23,6 @@ export class SubAgentSource implements DataSource {
       title: "Sub-agent",
       available: options.available ?? true,
     };
-    options.parent.attachEvidence({
-      remainingWebCapacity: () => options.evidence.remainingWebCapacity?.() ?? 0,
-    });
   }
 
   tools(): Tool[] {

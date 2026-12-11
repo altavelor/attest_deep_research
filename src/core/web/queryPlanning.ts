@@ -90,7 +90,8 @@ export function mergeRankedResults<T>(
   return [...scores.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item);
 }
 
-function normalizeUrlForDedupe(url: string): string {
+/** Reduces a URL to host, path without trailing slashes, and query, so equivalent result links share one key. */
+export function normalizeUrlForDedupe(url: string): string {
   try {
     const parsed = new URL(url);
     const path = parsed.pathname.replace(/\/+$/, "");

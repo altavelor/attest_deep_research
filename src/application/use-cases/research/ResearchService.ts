@@ -1,4 +1,5 @@
 import type { ChatPageCaches } from "@application/ports/pageCache";
+import type { PageExtractor } from "@application/ports/pageExtractor";
 import { TokenUsageMeter } from "./TokenUsageMeter";
 import { withRunDiagnostics } from "./runDiagnostics";
 import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCompaction";
@@ -81,6 +82,7 @@ export interface ResearchServiceOptions {
   downloadFolder?: string;
 
   toolsetFactory: ResearchToolsetFactory;
+  pageExtractorFactory?: (chatModel: ChatModelProvider) => PageExtractor;
 
   runToolLoop: ToolLoopRunner;
   translate?: AnswerTranslate;
@@ -144,6 +146,10 @@ export class ResearchService implements ConversationEngine {
         : {}),
     };
     const evidenceLimit = options.evidenceLimit ?? DEFAULT_EVIDENCE_LIMIT;
+    const pageExtractor = options.pageExtractorFactory?.(options.chatModel);
+    const toolsetFactory: ResearchToolsetFactory = pageExtractor
+      ? (toolset) => options.toolsetFactory({ pageExtractor, ...toolset })
+      : options.toolsetFactory;
     const now = options.now ?? (() => new Date());
     const chatOptions = {
       temperature: options.chatOptions?.temperature ?? options.temperature ?? DEFAULT_TEMPERATURE,
@@ -190,7 +196,7 @@ export class ResearchService implements ConversationEngine {
 
     this.now = now;
     this.subAgentRunnerDeps = {
-      toolsetFactory: options.toolsetFactory,
+      toolsetFactory,
       ...(options.searchProvider ? { searchProvider: options.searchProvider } : {}),
       modelRound: options.modelRound ?? options.modelRoundFactory(options.chatModel),
       model: options.chatModelName,
@@ -234,7 +240,7 @@ export class ResearchService implements ConversationEngine {
       noteTools: options.noteTools,
       vaultWriter: options.vaultWriter,
       downloadFolder: options.downloadFolder,
-      toolsetFactory: options.toolsetFactory,
+      toolsetFactory,
       toolsEnabled: options.toolsEnabled === true && options.noteTools !== undefined,
       toolCapabilities,
       toolCapabilityProvenance: options.toolCapabilityProvenance,

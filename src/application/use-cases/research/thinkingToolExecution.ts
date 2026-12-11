@@ -2,7 +2,9 @@ import {
   ChatToolCall,
   ToolEvent,
   ToolExecution as ResearchToolExecution,
+  ToolFailureFields,
   toolExecutionPayload,
+  toolFailureFields,
 } from "@core/agent";
 import {
   DOWNLOAD_DOCUMENT_TOOL,
@@ -14,13 +16,14 @@ import {
   WEB_FETCH_TOOL,
 } from "@core/agent";
 import { ToolManager } from "@application/tools/ToolManager";
-import { ConcurrencyLimiter } from "./ToolConcurrencyPool";
+import { ConcurrencyLimiter } from "@shared";
 
 export interface CachedExecution {
   ok: boolean;
   retryable: boolean;
   result: string;
   diagnostic?: Record<string, unknown>;
+  failure?: ToolFailureFields;
 }
 
 export function serializeExecution(execution: ResearchToolExecution<unknown>): CachedExecution {
@@ -29,6 +32,9 @@ export function serializeExecution(execution: ResearchToolExecution<unknown>): C
     retryable: execution.ok ? false : execution.error.retryable,
     result: JSON.stringify(toolExecutionPayload(execution)),
     ...(execution.diagnostic ? { diagnostic: execution.diagnostic } : {}),
+    ...(execution.ok
+      ? {}
+      : { failure: toolFailureFields(execution.error.code, execution.error.details) }),
   };
 }
 
@@ -75,6 +81,7 @@ export function launchParallelToolPool(
   onToolEvent: (id: string, event: ToolEvent) => void,
   subAgentLimit: number,
   toolLimit: number,
+  spentCallIds: ReadonlySet<string>,
   round?: number,
 ): Map<string, Promise<ResearchToolExecution<unknown>>> {
   const subAgentLimiter = new ConcurrencyLimiter(subAgentLimit);
@@ -93,6 +100,7 @@ export function launchParallelToolPool(
           ...(round !== undefined ? { round } : {}),
           signal,
           emit: (event) => onToolEvent(call.id, event),
+          ...(spentCallIds.has(call.id) ? { searchBudgetSpent: true } : {}),
         }),
       );
     launchedByKey.set(key, promise);

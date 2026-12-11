@@ -1,3 +1,4 @@
+import { parseWebQuery, webQueryText } from "@core/web";
 import {
   humanizeToolName,
   isWebFetchTool,
@@ -18,6 +19,12 @@ function basename(path: unknown): string {
   return last.endsWith(".md") ? last.slice(0, -3) : last;
 }
 
+function queryLabel(entry: unknown): string {
+  if (typeof entry === "string") return entry;
+  const query = parseWebQuery(entry);
+  return query ? webQueryText(query) : "";
+}
+
 export function toolCallChainLabel(name: string, args: Record<string, unknown>): string {
   switch (name) {
     case "search_index":
@@ -25,7 +32,7 @@ export function toolCallChainLabel(name: string, args: Record<string, unknown>):
     case "search_web": {
       if (typeof args.query === "string" && args.query) return truncate(args.query);
       const queries = Array.isArray(args.queries)
-        ? args.queries.filter((entry): entry is string => typeof entry === "string" && !!entry)
+        ? args.queries.map(queryLabel).filter((entry) => entry.length > 0)
         : [];
       return queries.length > 0 ? truncate(queries.join(" · ")) : humanizeToolName(name);
     }
@@ -182,11 +189,28 @@ function summarizeFetch(name: string, root: Record<string, unknown>): string | u
   const totalChars = fetched.reduce((total, page) => total + pageChars(page), 0);
   const failed = pages.length - fetched.length;
   const size = `~${(totalChars / 1024).toFixed(1)} kb`;
-  return appendAttribution(failed > 0 ? `${size} (${failed} failed)` : size, fetched);
+  const sized = failed > 0 ? `${size} (${failed} failed)` : size;
+  return appendAttribution(appendTaskRead(sized, fetched), fetched);
+}
+
+const TASK_READ_OUTCOMES = ["extracts", "fallback", "whole"] as const;
+
+function appendTaskRead(summary: string, pages: readonly Record<string, unknown>[]): string {
+  const seen = TASK_READ_OUTCOMES.filter((outcome) =>
+    pages.some((page) => page.taskRead === outcome),
+  );
+  return seen.length > 0 ? `${summary} · task: ${seen.join(", ")}` : summary;
 }
 
 function pageChars(page: Record<string, unknown>): number {
-  const { totalChars, content } = page;
+  const { totalChars, content, extracts } = page;
+  if (Array.isArray(extracts)) {
+    return extracts.reduce(
+      (total: number, extract: unknown) =>
+        total + (isRecord(extract) && typeof extract.text === "string" ? extract.text.length : 0),
+      0,
+    );
+  }
   if (typeof totalChars === "number" && Number.isSafeInteger(totalChars) && totalChars >= 0)
     return totalChars;
   return typeof content === "string" ? content.length : 0;

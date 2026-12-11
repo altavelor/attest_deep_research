@@ -1,15 +1,15 @@
 import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider } from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
+import { hostAllowed } from "@core/web";
 import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
-import { listedWebResultsFor } from "@core/web";
 import {
   expandShortWebCitations,
   selectRunEvidence,
   summarizeUnreadWebEvidence,
   type ResearchEvidenceSnapshot,
 } from "@application/sources";
-import { SearchProvider } from "@application/ports/web";
+import { SearchProvider, type SearchProviderResult } from "@application/ports/web";
 import { ResearchToolsetFactory, ResearchToolsetOptions } from "@application/research/toolPorts";
 import {
   SUB_AGENT_PHASE,
@@ -85,10 +85,13 @@ export class SubAgentRunner implements SubAgentPort {
       ...baseToolsetOptions,
       answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
-      maxListedWebResults: listedWebResultsFor(maxResultChars),
+      maxResultChars,
       ...(baseToolsetOptions.searchProvider
         ? {
-            searchProvider: restrictSearchProvider(baseToolsetOptions.searchProvider, allowedHosts),
+            searchProvider: restrictSearchProvider(
+              baseToolsetOptions.searchProvider.scoped?.() ?? baseToolsetOptions.searchProvider,
+              allowedHosts,
+            ),
           }
         : {}),
     };
@@ -290,8 +293,8 @@ export class SubAgentRunner implements SubAgentPort {
 }
 
 /**
- * Splits the search tool calls of one loop into calls that ran and calls the
- * runtime refused because the search budget was already spent.
+ * Splits the search tool calls of one loop into calls that ran and index searches the
+ * runtime refused because the search budget was already spent; web searches beyond it still run.
  */
 function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
   performed: number;
@@ -328,16 +331,6 @@ function domainResources(resources: readonly string[] | undefined): string[] {
     .filter((entry) => DOMAIN_RESOURCE.test(entry));
 }
 
-function hostAllowed(url: string, allowedHosts: readonly string[]): boolean {
-  if (allowedHosts.length === 0) return true;
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
-  } catch {
-    return false;
-  }
-}
-
 function restrictSearchProvider(
   provider: SearchProvider,
   allowedHosts: readonly string[],
@@ -345,9 +338,20 @@ function restrictSearchProvider(
   if (allowedHosts.length === 0) return provider;
   return {
     search: async (query, options) =>
-      (await provider.search(query, options)).filter((result) =>
-        hostAllowed(result.source.url, allowedHosts),
-      ),
+      onAllowedHosts(await provider.search(query, { ...options, allowedHosts }), allowedHosts),
+    ...(provider.searchBatch
+      ? {
+          searchBatch: async (queries, options) =>
+            (await provider.searchBatch!(queries, { ...options, allowedHosts })).map((outcome) => ({
+              ...outcome,
+              results: onAllowedHosts(outcome.results, allowedHosts),
+            })),
+        }
+      : {}),
+    ...(provider.scoped
+      ? { scoped: () => restrictSearchProvider(provider.scoped!(), allowedHosts) }
+      : {}),
+    ...(provider.requestTotals ? { requestTotals: () => provider.requestTotals!() } : {}),
     ...(provider.fetchPage
       ? {
           fetchPage: async (url, options) => {
@@ -385,6 +389,13 @@ function restrictSearchProvider(
       ? { searchSourceLabels: (query, options) => provider.searchSourceLabels!(query, options) }
       : {}),
   };
+}
+
+function onAllowedHosts(
+  results: readonly SearchProviderResult[],
+  allowedHosts: readonly string[],
+): SearchProviderResult[] {
+  return results.filter((result) => hostAllowed(result.source.url, allowedHosts));
 }
 
 function restrictedPageFailure() {

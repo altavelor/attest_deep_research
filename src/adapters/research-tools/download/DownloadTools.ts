@@ -2,7 +2,7 @@ import { ToolPermissions, toolFailure } from "@core/agent";
 import { DOWNLOAD_DOCUMENT_TOOL, PROBE_DOCUMENT_URL_TOOL } from "@core/agent";
 import { SearchProvider } from "@application/ports";
 import { VaultWriter } from "@application/ports";
-import { validatePublicWebUrl } from "@application/sources";
+import { describeUnsafeWebUrl, validatePublicWebUrl } from "@application/sources";
 import { bool, defineTool, str, strArray } from "@application/sources/tools";
 import {
   DOWNLOAD_PERMISSIONS,
@@ -110,7 +110,7 @@ export const DownloadDocumentTool = defineTool<DownloadDocumentDeps, DownloadInp
     execute: async (deps, input) => {
       const safeUrl = validatePublicWebUrl(input.url);
       if (!safeUrl.ok) {
-        return toolFailure("unsafe-web-url", `The URL is not allowed (${safeUrl.reason}).`);
+        return toolFailure("unsafe-web-url", describeUnsafeWebUrl(safeUrl.reason));
       }
       if (!deps.provider.fetchDocument) {
         return toolFailure("download-unsupported", "The web provider cannot download documents.");

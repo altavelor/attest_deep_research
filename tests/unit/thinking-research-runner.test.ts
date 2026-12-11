@@ -394,7 +394,10 @@ describe("ThinkingResearchRunner", () => {
   });
 
   it("reuses duplicate results while counting calls", async () => {
-    const search = tool("search_index");
+    const search = tool(
+      "search_index",
+      vi.fn().mockResolvedValue(toolFailure("web-fetch-http", "Bad.", false, { status: 503 })),
+    );
     const call = { id: "1", name: "search_index", arguments: { query: "x" } };
     const provider = new ScriptedProvider([
       [{ content: "", isComplete: true, toolCalls: [call] }],
@@ -406,19 +409,29 @@ describe("ThinkingResearchRunner", () => {
       model: "m",
       messages: [],
       tools: new ToolManager([search.handler]),
-      policy: policy(["search_index"]),
+      policy: policy([]),
     }).run();
     expect(result).toMatchObject({ ok: true, totalCalls: 2, duplicateCalls: 1 });
     expect(search.execute).toHaveBeenCalledTimes(1);
+    expect(result.ok && result.diagnostics[1]).toMatchObject({
+      reason: "duplicate-result-reused",
+      errorCode: "web-fetch-http",
+      errorStatus: 503,
+    });
   });
 
   it("retries direct reads after an evidence capacity refusal and still counts duplicate results", async () => {
+    const refusal = toolFailure("web-result-capacity", "Capacity occupied.", false, {
+      status: 503,
+      contentType: "application/json",
+      url: "https://example.com/secret",
+    });
     const fetch = tool(
       "fetch_url",
       vi
         .fn()
-        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
-        .mockResolvedValueOnce(toolFailure("web-result-capacity", "Capacity occupied."))
+        .mockResolvedValueOnce(refusal)
+        .mockResolvedValueOnce(refusal)
         .mockResolvedValue({ ok: true, value: { evidenceId: "web:example", content: "Page" } }),
     );
     const runner = new ThinkingToolRoundExecutor({
@@ -459,6 +472,15 @@ describe("ThinkingResearchRunner", () => {
     expect(fetch.execute).toHaveBeenCalledTimes(3);
     expect(runner.totalCalls).toBe(4);
     expect(runner.duplicateCalls).toBe(2);
+    const [refused, , fetched] = runner.diagnostics;
+    expect(refused).toMatchObject({
+      status: "failed",
+      errorCode: "web-result-capacity",
+      errorStatus: 503,
+      errorContentType: "application/json",
+    });
+    expect(JSON.stringify(refused)).not.toContain("secret");
+    expect(fetched).not.toHaveProperty("errorCode");
   });
 
   it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {

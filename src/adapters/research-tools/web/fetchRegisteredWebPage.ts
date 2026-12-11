@@ -1,5 +1,6 @@
 import type {
   PageCache,
+  PageExtractor,
   SearchProvider,
   WebPageFetchFailure,
   WebPageFetchSuccess,
@@ -16,8 +17,13 @@ import {
   PAGE_OUTLINE_ENTRIES,
   pageFingerprint,
   pageOutline,
+  type PageExtract,
   type PageOutlineEntry,
 } from "@core/web";
+import type { ConcurrencyLimiter } from "@shared";
+import { extractForTask } from "./extractForTask";
+
+export type TaskReadOutcome = "extracts" | "fallback" | "whole";
 
 export interface FetchWebPageOutput {
   resultId: string;
@@ -28,7 +34,9 @@ export interface FetchWebPageOutput {
   totalChars: number;
   head?: string;
   outline?: PageOutlineEntry[];
+  extracts?: PageExtract[];
   hint?: string;
+  taskRead?: TaskReadOutcome;
   contentType: string;
   truncated: boolean;
   origin?: "search-provider";
@@ -52,6 +60,11 @@ const CACHED_RESPONSE_BYTES = 16_777_216;
 const CACHED_BATCH_RESPONSE_BYTES = 33_554_432;
 const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
+const EXTRACTS_HINT =
+  "Verbatim passages that answer the task; fetch without `task` to read the page.";
+const EXTRACTS_CACHED_HINT =
+  "Verbatim passages that answer the task; read_page_range reads around one.";
+const WHOLE_PAGE_HINT = "The page is short enough to be returned whole, so `task` was not needed.";
 const PROVIDER_PAGE_HINT =
   "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
 type FetchedPage = Pick<
@@ -78,10 +91,17 @@ export interface FetchRegisteredWebPageDeps {
   provider: SearchProvider;
   evidence: EvidenceRegistry;
   pageCache?: PageCache;
+  pageExtractor?: PageExtractor;
 
   artifacts?: {
     register(candidates: readonly ImageCandidate[]): ReadonlyArray<{ handle: string }>;
   };
+}
+
+export interface PageTaskRead {
+  task: string;
+  maxExtracts: number;
+  limiter?: ConcurrencyLimiter;
 }
 
 /**
@@ -89,7 +109,9 @@ export interface FetchRegisteredWebPageDeps {
  * there and a page longer than the inline threshold returns only its size, outline and head; an
  * explicit `maxContentChars` (fetch_web_section) always returns that much of the text instead. An
  * `outputBudget` bounds the serialized result of this page: a page that does not fit it inline is
- * answered with a shortened head and outline.
+ * answered with a shortened head and outline. With a `taskRead` the page is registered the same
+ * way but the result holds only the verbatim extracts that answer the task, which count as read
+ * text of the page; when no extract can be had the usual result carries a hint saying so.
  */
 export async function fetchRegisteredWebPage(
   deps: FetchRegisteredWebPageDeps,
@@ -99,6 +121,7 @@ export async function fetchRegisteredWebPage(
   maxResponseBytes?: number,
   signal?: AbortSignal,
   outputBudget?: number,
+  taskRead?: PageTaskRead,
 ): Promise<ToolExecution<FetchWebPageOutput>> {
   if (signal?.aborted) {
     return webPageCancelledFailure();
@@ -180,11 +203,6 @@ export async function fetchRegisteredWebPage(
       return toolFailure("web-fetch-invalid-response", "Page fetch returned unsafe metadata.");
     }
 
-    const imageIds =
-      deps.artifacts && Array.isArray(result.pageImages)
-        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
-        : [];
-
     const totalChars = result.content.length;
     const version = pageFingerprint(result.content);
     const metadataChars =
@@ -196,12 +214,55 @@ export async function fetchRegisteredWebPage(
       outputBudget === undefined
         ? Number.POSITIVE_INFINITY
         : Math.max(0, outputBudget - metadataChars);
+    const isCompact = (notice: string): boolean =>
+      pageCache !== undefined && totalChars > Math.min(PAGE_INLINE_CHARS, room - notice.length);
+    const joinHints = (...hints: string[]): string => hints.filter(Boolean).join(" ");
     const providerHint = providerOrigin ? PROVIDER_PAGE_HINT : "";
-    const compact =
-      pageCache !== undefined &&
-      totalChars > Math.min(PAGE_INLINE_CHARS, room - providerHint.length);
-    const content = result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
-    const truncated = result.truncated || (!compact && content.length < totalChars);
+    const returnedWhole =
+      taskRead !== undefined &&
+      totalChars <= cap &&
+      !result.truncated &&
+      !isCompact(joinHints(WHOLE_PAGE_HINT, providerHint));
+
+    const extract = (read: PageTaskRead) => () =>
+      extractForTask({
+        extractor: deps.pageExtractor,
+        task: read.task,
+        text: result.content,
+        maxExtracts: read.maxExtracts,
+        ...(signal ? { signal } : {}),
+      });
+    const extraction =
+      taskRead && !returnedWhole
+        ? await (taskRead.limiter ? taskRead.limiter.run(extract(taskRead)) : extract(taskRead)())
+        : undefined;
+    if (extraction?.kind === "cancelled") return webPageCancelledFailure();
+    const extracts = extraction?.kind === "extracts" ? extraction.extracts : undefined;
+    const taskHint = returnedWhole
+      ? WHOLE_PAGE_HINT
+      : extraction?.kind === "fallback"
+        ? extraction.hint
+        : "";
+    const taskOutcome: TaskReadOutcome | undefined = returnedWhole
+      ? "whole"
+      : extraction?.kind === "fallback"
+        ? "fallback"
+        : extracts
+          ? "extracts"
+          : undefined;
+    const taskField = taskOutcome ? { taskRead: taskOutcome } : {};
+
+    const imageIds =
+      !extracts && deps.artifacts && Array.isArray(result.pageImages)
+        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
+        : [];
+
+    const noticeHint = joinHints(taskHint, providerHint);
+    const compact = isCompact(noticeHint);
+    const content = extracts
+      ? ""
+      : result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
+    const truncated = result.truncated || (!extracts && !compact && content.length < totalChars);
     if (signal?.aborted) return webPageCancelledFailure();
     deps.evidence.upgradeWebPage(resultId, {
       content,
@@ -236,6 +297,27 @@ export async function fetchRegisteredWebPage(
       });
     }
 
+    if (extracts) {
+      return {
+        ok: true,
+        ...(providerOrigin ? { diagnostic: providerOrigin } : {}),
+        value: {
+          resultId,
+          evidenceId: registered.evidenceId,
+          url: registered.canonicalUrl,
+          finalUrl: finalUrl.url,
+          totalChars,
+          extracts: deps.evidence.addWebPassages(resultId, extracts, callId).slice(),
+          hint: pageCache ? EXTRACTS_CACHED_HINT : EXTRACTS_HINT,
+          ...taskField,
+          ...providerOrigin,
+          contentType: result.contentType,
+          truncated,
+          untrustedEvidence: true,
+        },
+      };
+    }
+
     return {
       ok: true,
       ...(providerOrigin ? { diagnostic: providerOrigin } : {}),
@@ -249,9 +331,10 @@ export async function fetchRegisteredWebPage(
           ? compactView(
               result.content,
               room,
-              providerHint ? `${providerHint} ${LARGE_PAGE_HINT}` : LARGE_PAGE_HINT,
+              noticeHint ? `${noticeHint} ${LARGE_PAGE_HINT}` : LARGE_PAGE_HINT,
             )
-          : { content, ...(providerHint ? { hint: providerHint } : {}) }),
+          : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
+        ...taskField,
         ...providerOrigin,
         contentType: result.contentType,
         truncated,

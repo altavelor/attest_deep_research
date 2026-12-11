@@ -31,6 +31,24 @@ export {
 } from "./webSources";
 
 export { selectWebSources } from "./sourceSelection";
+export {
+  CASCADE_FIRST_WAVE_DIRECT,
+  CASCADE_FIRST_WAVE_REFINE,
+  CASCADE_NEXT_WAVE,
+  CASCADE_WAVE_TIME_SHARE,
+  DIRECT_STAGE_URLS,
+  planWebWaves,
+  webSearchStage,
+} from "./cascade";
+export type { WebSearchStage } from "./cascade";
+export {
+  PRESSURE_ELEVATED_REQUESTS,
+  PRESSURE_HIGH_REQUESTS,
+  pressureNarrowing,
+  webPressureOf,
+} from "./pressure";
+export type { PressureNarrowing, WebPressure } from "./pressure";
+export { hostAllowed } from "./hostAllowed";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";
 export type {
@@ -46,6 +64,7 @@ export type {
 export {
   classifyWebQuery,
   mergeRankedResults,
+  normalizeUrlForDedupe,
   isWebQueryIntent,
   WEB_QUERY_INTENTS,
   MAX_WEB_RESULT_LIMIT,
@@ -55,6 +74,25 @@ export {
 } from "./queryPlanning";
 export type { WebQueryIntent } from "./queryPlanning";
 
+export { normalizeWebQuery, webQueryTokenKey, webSearchCacheKey } from "./queryKey";
+export type { WebSearchCacheKeyInput } from "./queryKey";
+
+export {
+  MAX_WEB_QUERY_DOMAINS,
+  MAX_WEB_QUERY_TERMS,
+  excludeNegatedResults,
+  parseWebQuery,
+  readWebQuery,
+  sanitizeWebTerm,
+  validWebHosts,
+  webQueryFromText,
+  webQueryText,
+} from "./webQuery";
+export type { WebBatchQuery, WebQuery, WebQueryReading, WebQueryRejection } from "./webQuery";
+
+export { attributeResults, planFacetUnion } from "./facetUnion";
+export type { WebFacetUnion } from "./facetUnion";
+
 export {
   WEB_QUERY_RECENCIES,
   isWebQueryRecency,
@@ -62,10 +100,12 @@ export {
   recencyFloor,
   detectQueryLanguage,
   extractSiteFilters,
+  removeTemporalWords,
   stripTemporalNoise,
 } from "./queryContext";
 export type { WebQueryRecency, WebQueryLanguage, SiteFilterExtraction } from "./queryContext";
 export type {
+  WebQueryCapabilities,
   WebSourceActivation,
   WebSourceCategory,
   WebSourceCapabilities,
@@ -74,3 +114,12 @@ export type {
   WebSourceProfile,
 } from "./webSources";
 export * from "./pageLimits";
+export {
+  MAX_EXTRACT_CHARS,
+  MAX_FETCH_TASK_CHARS,
+  MAX_PAGE_EXTRACTS,
+  extractsPerPage,
+  selectVerbatimPassages,
+  type PageExtract,
+  type VerbatimPassageLimits,
+} from "./verbatimPassages";

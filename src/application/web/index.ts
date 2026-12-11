@@ -19,3 +19,28 @@ export type {
   WebSourceIssue,
   WebSourceIssueReason,
 } from "./WebSourceHealthTracker";
+
+export { MAX_TRACKED_WEB_URLS, WebRequestLedger } from "./WebRequestLedger";
+
+export {
+  WEB_CACHE_FRESH_TTL_MS,
+  WEB_CACHE_MAX_CHARS,
+  WEB_CACHE_MAX_ENTRIES,
+  WEB_CACHE_TTL_MS,
+  WebSearchCache,
+} from "./WebSearchCache";
+export type { WebSearchCacheOptions } from "./WebSearchCache";
+
+export { WaveRunner } from "./WaveRunner";
+export type {
+  CollectLimits,
+  PlannedSource,
+  SourceRequest,
+  WaveAnswer,
+  WaveRunnerDeps,
+  WaveSearch,
+  WaveSearchOutcome,
+} from "./WaveRunner";
+export type { CascadeRule } from "./cascadeRule";
+
+export { scopeSearchProvider } from "./scopedSearchProvider";

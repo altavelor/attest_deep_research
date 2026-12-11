@@ -3,7 +3,7 @@ import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
-import type { WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
+import type { WebRequestTotals, WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
 import type { PromptSectionMark, RunPromptSnapshot } from "./diagnosticsPromptTypes";
 import type { RunSettingsSnapshot } from "./diagnosticsSettingsTypes";
 
@@ -11,8 +11,10 @@ export type { RunUsageDiagnostics } from "./diagnosticsRun";
 export type { DeepResearchQuality } from "./diagnosticsQuality";
 export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
 export type {
+  WebRequestTotals,
   WebSourceDiagnostic,
   WebSourceOutcome,
+  WebSourceRequestCount,
   WebSourceSelectionDiagnostics,
 } from "./diagnosticsWeb";
 
@@ -163,6 +165,8 @@ export interface ContextDiagnostics {
   webSourceSelections?: WebSourceSelectionDiagnostics[];
 
   omittedWebSourceSelections?: number;
+
+  webRequests?: WebRequestTotals;
   index?: ContextIndexDiagnostics;
   indexDescription?: IndexDescriptionPromptDiagnostics;
   tools: ToolCallDiagnostic[];
@@ -418,6 +422,12 @@ export interface SubAgentRunSummary extends SubAgentGroupSummary {
   droppedSources: number;
 }
 
+export interface ContextAgingDiagnostics {
+  passes: number;
+  results: number;
+  savedChars: number;
+}
+
 export interface ThinkingAttemptDiagnostics {
   policyReason: string;
   requiredTools: string[];
@@ -448,6 +458,8 @@ export interface ThinkingAttemptDiagnostics {
   subAgents?: SubAgentRunSummary;
 
   mapSources?: SubAgentGroupSummary;
+
+  contextAging?: ContextAgingDiagnostics;
 }
 
 export interface IndexDescriptionPromptDiagnostics {
@@ -486,6 +498,8 @@ export interface WebContextDiagnostics {
   };
 
   sourceSelection?: WebSourceSelectionDiagnostics;
+
+  providerRequests?: WebRequestTotals;
 }
 
 export interface WebResultDiagnostic {
@@ -537,5 +551,8 @@ export interface ToolCallDiagnostic {
   resultBytes?: number;
   round: number;
   reason?: string;
+  errorCode?: string;
+  errorStatus?: number;
+  errorContentType?: string;
   metadata?: Record<string, unknown>;
 }

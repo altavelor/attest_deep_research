@@ -5,6 +5,9 @@ import {
   subAgentSessionError,
   SubAgentSessionFailure,
 } from "@core/research";
+import { scopeSearchProvider, WebRequestLedger } from "@application/web";
+import type { ResearchToolsetOptions } from "@application/research";
+import type { SearchProvider } from "@application/ports";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import { SubAgentTool } from "@adapters/research-tools/sub-agent/SubAgentTool";
 import { SubAgentWaitTool } from "@adapters/research-tools/sub-agent/SubAgentResultTools";
@@ -293,10 +296,9 @@ describe("SubAgentRunner", () => {
     });
   });
 
-  it("lists sixty hits with the research budget while the default child still lists twenty", async () => {
+  it("keeps one search call within its share of the result budget and does not stub the next", async () => {
     const queries = ["first", "second", "third", "fourth"];
-    const lateUrl = "https://example.com/fourth/15";
-    const answer = `Answer [url:${lateUrl}]`;
+    const keptUrl = "https://example.com/fourth/1";
     const searchProvider = new FakeSearchProvider([
       ...queries.flatMap((query) =>
         Array.from({ length: 15 }, (_, index) => ({
@@ -307,58 +309,102 @@ describe("SubAgentRunner", () => {
       ),
       { source: webSource("https://example.com/overflow"), rank: 1, query: "overflow" },
     ]);
-    const run = async (budget?: { maxResultChars: number }) => {
-      const chatModel = new FakeChatModel([
-        [
-          {
-            content: "",
-            isComplete: true,
-            toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
-          },
-        ],
-        [
-          {
-            content: "",
-            isComplete: true,
-            toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
-          },
-        ],
-        [{ content: "", isComplete: true }],
-        [{ content: answer, isComplete: true }],
-      ]);
-      const runner = new SubAgentRunner({
-        toolsetFactory: createResearchToolRegistry,
-        searchProvider,
-        modelRound: new ChatCompletionsRoundAdapter(chatModel),
-        model: "qwen",
-      });
-      const onToolResult = vi.fn();
-      const result = await runner.run({ task: "Find sources", budget, onToolResult });
-      const synthesis = chatModel.requests.at(-1)?.messages.at(-1)?.content;
-      const diagnostics = onToolResult.mock.calls.map(
-        ([event]) => JSON.parse(event.resultJson).diagnostics,
-      );
-      return { result, synthesis, diagnostics };
-    };
-
-    const research = await run({ maxResultChars: 120_000 });
-    expect(research.diagnostics).toMatchObject([
-      { resultCount: 60, capacityExceededCount: 0 },
-      { resultCount: 0, capacityExceededCount: 1 },
+    const chatModel = new FakeChatModel([
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "search", name: "search_web", arguments: { queries, limit: 15 } }],
+        },
+      ],
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "overflow", name: "search_web", arguments: { query: "overflow" } }],
+        },
+      ],
+      [{ content: "", isComplete: true }],
+      [{ content: `Answer [url:${keptUrl}]`, isComplete: true }],
     ]);
-    expect(research.synthesis).toContain(lateUrl);
-    expect(research.result.snapshot.evidence).toHaveLength(25);
-    expect(research.result.unreadWebEvidence).toEqual({
-      count: 60,
-      urls: Array.from({ length: 5 }, (_, index) => `https://example.com/first/${index + 1}`),
+    const runner = new SubAgentRunner({
+      toolsetFactory: createResearchToolRegistry,
+      searchProvider,
+      modelRound: new ChatCompletionsRoundAdapter(chatModel),
+      model: "qwen",
     });
-    expect(research.result.snapshot.evidence).toContainEqual(
-      expect.objectContaining({ source: expect.objectContaining({ url: lateUrl }) }),
-    );
+    const onToolResult = vi.fn();
 
-    const thinking = await run();
-    expect(thinking.diagnostics[0]).toMatchObject({ resultCount: 20, capacityExceededCount: 40 });
-    expect(thinking.result.snapshot.evidence).toHaveLength(20);
+    const result = await runner.run({
+      task: "Find sources",
+      budget: { maxResultChars: 30_000 },
+      onToolResult,
+    });
+
+    const [broad, next] = onToolResult.mock.calls.map(([event]) => JSON.parse(event.resultJson));
+    expect(JSON.stringify(broad.results).length).toBeLessThanOrEqual(7_500);
+    expect(new Set(broad.results.map(({ query }: { query: string }) => query))).toEqual(
+      new Set(queries),
+    );
+    expect(broad.results.length + broad.diagnostics.omittedCount).toBe(60);
+    expect(broad.diagnostics.omittedCount).toBeGreaterThan(0);
+    expect(next.results).toHaveLength(1);
+    expect(result.snapshot.evidence).toContainEqual(
+      expect.objectContaining({ source: expect.objectContaining({ url: keptUrl }) }),
+    );
+  });
+
+  it("meters a child run in its own scope under the parent, also behind the host restriction", async () => {
+    const root = new WebRequestLedger();
+    const restrictions: Array<readonly string[] | undefined> = [];
+    const base: SearchProvider = {
+      search: async (_query, options) => {
+        restrictions.push(options?.allowedHosts);
+        options?.meter?.recordRequest("brave", "queried");
+        return [];
+      },
+      searchBatch: async (queries, options) => {
+        restrictions.push(options?.allowedHosts);
+        options?.meter?.recordRequest("brave", "queried");
+        return queries.map(({ text }) => ({
+          query: text,
+          failed: false,
+          results: ["https://example.com/in", "https://other.org/out"].map((url) => ({
+            source: webSource(url),
+            rank: 1,
+            query: text,
+          })),
+        }));
+      },
+    };
+    const answerScope = scopeSearchProvider(base, root);
+    const opened = vi.fn(() => answerScope.scoped!());
+    const parent: SearchProvider = { ...answerScope, scoped: opened };
+    let childProvider: SearchProvider | undefined;
+    const runner = new SubAgentRunner({
+      toolsetFactory: (options: ResearchToolsetOptions) => {
+        childProvider = options.searchProvider;
+        return createResearchToolRegistry(options);
+      },
+      searchProvider: parent,
+      modelRound: new ChatCompletionsRoundAdapter(
+        new FakeChatModel([[{ content: "Done", isComplete: true }]]),
+      ),
+      model: "qwen",
+    });
+
+    await runner.run({ task: "Find", resources: ["example.com"] });
+    await answerScope.search("parent");
+    await childProvider?.search("q");
+    await childProvider?.scoped?.().search("q");
+    const [batched] = (await childProvider?.searchBatch?.([{ text: "q" }])) ?? [];
+
+    expect(batched?.results.map(({ source }) => source.url)).toEqual(["https://example.com/in"]);
+    expect(restrictions).toEqual([undefined, ["example.com"], ["example.com"], ["example.com"]]);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(childProvider?.requestTotals?.().requests).toBe(3);
+    expect(answerScope.requestTotals?.().requests).toBe(4);
+    expect(root.totals().requests).toBe(4);
   });
 
   it("returns the full evidence id for a web citation the child model shortened", async () => {
@@ -891,7 +937,7 @@ describe("SubAgentRunner telemetry", () => {
     expect(typeof result.telemetry?.usage.inputTokens).toBe("number");
   });
 
-  it("splits performed search calls from calls the search budget refused", async () => {
+  it("counts web searches beyond the budget as performed calls", async () => {
     const runner = runnerWith(
       scriptedRounds((request, index) =>
         request.toolChoice?.type === "none" || index > 2
@@ -905,9 +951,9 @@ describe("SubAgentRunner telemetry", () => {
 
     expect(result.answerText).toBe("Answer.");
     expect(result.telemetry).toMatchObject({
-      searchCalls: 1,
+      searchCalls: 2,
       maxSearches: 1,
-      searchBudgetRejections: 1,
+      searchBudgetRejections: 0,
       hitRoundLimit: false,
       toolCalls: 2,
       toolCounts: { search_web: 2 },

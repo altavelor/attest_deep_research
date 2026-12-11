@@ -160,10 +160,11 @@ it("totals parallel research runs and shows the failure from the latest completi
       "Failed",
       "Skipped",
       "Results",
+      "Requests",
       "Failure from the latest completed run with a recorded reason",
     ],
-    ["brave", "1", "0", "0", "0", "3", "—"],
-    ["ddg", "3", "2", "3", "1", "1", "<challenge>"],
+    ["brave", "1", "0", "0", "0", "3", "1", "—"],
+    ["ddg", "3", "2", "3", "1", "1", "6", "<challenge>"],
   ]);
   const html = htmlOf(diagnostics);
   expect(html).toContain("Web search sources (research runs)");
@@ -174,5 +175,6 @@ it("totals parallel research runs and shows the failure from the latest completi
   );
   const french = htmlOf(diagnostics, createTranslator("fr").t);
   expect(french).toContain("Sources de recherche web (exécutions de recherche)");
+  expect(french).toContain("Requêtes");
   expect(french).toContain("Échec de la dernière exécution terminée qui en a indiqué la raison");
 });

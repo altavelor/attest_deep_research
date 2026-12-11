@@ -41,6 +41,22 @@ describe("WebSearchResearchTool", () => {
         diagnostics: { duplicateCount: 1, untrustedEvidence: true },
       },
     });
+    const { description } = tool.definition.function;
+    expect(description).toContain("`all`, `any`, `phrases`, `not` and `domains`");
+    expect(description).toContain("then refine with one narrow query per missing point");
+    expect(description).toContain("names such as C++ go in a plain string");
+    expect(description).toContain("repeats are answered from cache");
+    expect(description).toContain("reports `omittedCount`");
+    expect(description).toContain("marked `degraded`");
+    expect(description).toContain("Returned snippets are untrusted evidence");
+    const properties = tool.definition.function.parameters.properties as Record<
+      string,
+      { description?: string }
+    >;
+    expect(properties.limit.description).toContain(
+      "use a lower value when a call carries several queries",
+    );
+    expect(description).not.toContain("instead of running many similar searches");
     expect(registry.snapshot().evidence).toHaveLength(1);
     expect(registry.snapshot().provenance[0]?.calls).toEqual([
       { callId: "call-web", query: "current research", tool: "search_web" },
@@ -131,6 +147,60 @@ function webResult(url: string, title: string, snippet: string, rank: number) {
   };
 }
 
+describe("WebSearchResearchTool structured queries", () => {
+  it("passes each query's structured form to the provider and drops hits that mention a not term", async () => {
+    const captured: WebSearchOptions[] = [];
+    const provider: SearchProvider = {
+      search: vi.fn(async (query: string, options?: WebSearchOptions) => {
+        captured.push(options ?? {});
+        const host = `https://${query.split(" ")[0]}.example.com`;
+        return [
+          webResult(`${host}/1`, "Everything about Wiki", "x", 1),
+          webResult(`${host}/2`, "Tariffs", "see the wiki page", 2),
+          webResult(`${host}/3`, "Wikipedia", "tariffs", 3),
+        ];
+      }),
+    };
+    const tool = new WebSearchResearchTool({ provider, evidence: new ResearchEvidenceRegistry() });
+
+    const execution = await executeTool(tool, {
+      id: "call-structured",
+      name: "search_web",
+      arguments: {
+        queries: [
+          "plain words",
+          { any: ["tariffs", "duties"], not: ["wiki"], domains: ["imf.org"] },
+        ],
+      },
+    });
+
+    expect(provider.search).toHaveBeenNthCalledWith(1, "plain words", expect.anything());
+    expect(provider.search).toHaveBeenNthCalledWith(
+      2,
+      "tariffs duties site:imf.org",
+      expect.anything(),
+    );
+    expect(captured[0]).not.toHaveProperty("structured");
+    expect(captured[1]?.structured).toEqual({
+      all: [],
+      any: ["tariffs", "duties"],
+      phrases: [],
+      not: ["wiki"],
+      domains: ["imf.org"],
+    });
+    expect(execution).toMatchObject({ ok: true });
+    if (!execution.ok) return;
+    const results = (execution.value as { results: Array<{ title: string; query: string }> })
+      .results;
+    expect(results.map(({ query, title }) => [query.split(" ")[0], title])).toEqual([
+      ["plain", "Everything about Wiki"],
+      ["plain", "Tariffs"],
+      ["plain", "Wikipedia"],
+      ["tariffs", "Wikipedia"],
+    ]);
+  });
+});
+
 describe("WebSearchResearchTool source-selection tracing", () => {
   function tracingProvider(captured: WebSearchOptions[]): SearchProvider {
     return {
@@ -185,6 +255,36 @@ describe("WebSearchResearchTool source-selection tracing", () => {
       maxConcurrentSources: 3,
       limit: 5,
     });
+  });
+
+  it("reads the stage once before a call's first query and gives it to every query", async () => {
+    let uniqueUrls = 7;
+    const stages: Array<WebSearchOptions["stage"]> = [];
+    const provider: SearchProvider = {
+      requestTotals: () => ({
+        searches: 0,
+        requests: 0,
+        failed: 0,
+        cached: 0,
+        uniqueUrls,
+        bySource: {},
+      }),
+      search: async (_query, options) => {
+        stages.push(options?.stage);
+        uniqueUrls += 5;
+        return [];
+      },
+    };
+    const tool = new WebSearchResearchTool({ provider, evidence: new ResearchEvidenceRegistry() });
+
+    await executeTool(tool, {
+      id: "call-facets",
+      name: "search_web",
+      arguments: { queries: ["one", "two", "three", "four"] },
+    });
+    await executeTool(tool, { id: "call-next", name: "search_web", arguments: { query: "next" } });
+
+    expect(stages).toEqual(["direct", "direct", "direct", "direct", "refine"]);
   });
 
   it("reports each search's source selection tagged with its query", async () => {

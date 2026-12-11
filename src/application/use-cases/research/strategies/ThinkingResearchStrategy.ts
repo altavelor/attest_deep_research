@@ -16,6 +16,7 @@ import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
+import { selectRunEvidence } from "@application/sources";
 import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
 import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
 import {
@@ -147,6 +148,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       }
     }
 
+    const searchProvider = this.deps.searchProvider?.scoped?.() ?? this.deps.searchProvider;
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
     const remoteImageSearchAllowed =
@@ -160,13 +162,13 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         activeFileAccess: this.deps.noteTools !== undefined && request.includeActiveFile === true,
         noteMutationAccess: this.deps.noteTools?.mutationEnabled() === true,
         retrieverAvailable: this.deps.retriever !== undefined,
-        webProviderAvailable: this.deps.searchProvider !== undefined,
+        webProviderAvailable: searchProvider !== undefined,
       },
       noteTools: this.deps.noteTools,
       retriever: this.deps.retriever,
       urlStatusChecker: this.deps.urlStatusChecker,
       indexSourcePaths: request.contextPaths,
-      searchProvider: this.deps.searchProvider,
+      searchProvider,
       ...(pageCache ? { pageCache } : {}),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
@@ -296,7 +298,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
               ? { fetchTargets: resolveFetchTargets(args, created.evidence) }
               : {}),
             ...(name === "search_web"
-              ? { searchSources: resolveSearchSources(args, this.deps.searchProvider) }
+              ? { searchSources: resolveSearchSources(args, searchProvider) }
               : {}),
           }),
         onToolResult: (id, ok, resolvedLabel, resultSummary, resultJson) =>
@@ -328,7 +330,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         onRoundClassified: classifyRound,
       });
     }
-    const snapshot = created.evidence.snapshot();
+    const snapshot = selectRunEvidence(
+      created.evidence.snapshot(),
+      result.ok ? result.answerText : "",
+    );
     const evidence = dedupeEvidence([
       ...explicitEvidence,
       ...snapshot.evidence,
@@ -411,6 +416,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     if (this.deps.toolCapabilityProvenance)
       diagnostics.capabilityProvenance = this.deps.toolCapabilityProvenance;
     diagnostics.tools = result.diagnostics;
+    const webRequests = searchProvider?.requestTotals?.();
+    if (webRequests && webRequests.searches > 0) {
+      diagnostics.webRequests = webRequests;
+    }
     if (webSourceSelections.length > 0) {
       diagnostics.webSourceSelections = webSourceSelections;
       if (omittedWebSourceSelections > 0) {
@@ -459,6 +468,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       budgets: thinkingBudgets(result.totalResultChars, result.maxResultChars, maxRounds),
       ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),
       ...(subAgentTelemetry.mapSources ? { mapSources: subAgentTelemetry.mapSources } : {}),
+      ...(result.contextAging ? { contextAging: result.contextAging } : {}),
     };
     if (this.deps.reasoningDiagnostics) {
       diagnostics.reasoning = {

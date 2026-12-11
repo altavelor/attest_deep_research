@@ -192,9 +192,9 @@ export function buildLoopEconomyPolicy(capabilities: PromptCapabilities): string
       "spreading them over rounds.",
     "- The run's source budget is finite and shared, including sources registered inside a " +
       "delegated task.",
-    "- Reach for the cheap lever where you decide: batch independent queries into one call, raise " +
-      "the result limit instead of repeating similar searches, route with `category`, bound time " +
-      "with `recency` instead of dates in the query, and pass several identifiers per fetch.",
+    "- Reach for the cheap lever where you decide: group independent facets in one call, never " +
+      "repeat a query, route with `category`, bound time with `recency` instead of dates in the " +
+      "query, and pass several identifiers per fetch.",
   ];
   if (capabilities.subAgent) {
     lines.push(

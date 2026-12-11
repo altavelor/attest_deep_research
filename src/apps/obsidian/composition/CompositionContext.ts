@@ -5,7 +5,7 @@ import { FileSystemPort } from "@application/ports";
 import { PdfTextCache } from "@adapters/extractors";
 import { AttestSettings, PluginDebugLogger } from "@adapters/settings";
 import type { UiTranslator } from "@adapters/i18n";
-import { WebSourceHealthTracker } from "@application/web";
+import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import { VaultWarmCaches } from "./VaultWarmCaches";
 
 export interface CompositionContext {
@@ -14,6 +14,7 @@ export interface CompositionContext {
   translator: UiTranslator;
   pdfTextCache: PdfTextCache;
   webSourceHealth: WebSourceHealthTracker;
+  webSearchCache: WebSearchCache;
   warmCaches: VaultWarmCaches;
   fileSystem: FileSystemPort;
   isMobile?: boolean;

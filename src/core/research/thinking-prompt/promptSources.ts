@@ -120,11 +120,18 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
   const lines = [
     heading,
     `Use ${WEB_SEARCH_TOOL} for current or external information absent from the local index.`,
-    `- Write focused queries (up to ${MAX_WEB_QUERY_CHARS} characters); vague ones waste a call.`,
-    `- Pass up to ${MAX_WEB_QUERIES_PER_CALL} distinct queries in one call via \`queries\`; they ` +
-      "run as one call and return merged, deduplicated results. Use `query` for a single search.",
-    `- \`limit\` returns up to ${MAX_WEB_RESULT_LIMIT} results. Raise it for a broad question ` +
-      "instead of running several similar searches.",
+    "- Start direct: one or two short queries, then one narrow query per missing point " +
+      "(a figure, a date, a source type). Never reword a query already run.",
+    `- \`queries\`: up to ${MAX_WEB_QUERIES_PER_CALL} items per call, each up to ` +
+      `${MAX_WEB_QUERY_CHARS} characters; group independent facets. An item is a plain string, ` +
+      "sent as written (put a name like `C++` here), or an object of `all`, `any` (alternative " +
+      "names), `phrases`, `not` (a wrong sense), `domains` (a named site); object terms lose " +
+      "quotes, operators and `+ # &`.",
+    `- \`limit\` returns up to ${MAX_WEB_RESULT_LIMIT} results; a call returns as many ` +
+      "hits as fit the result budget and reports `omittedCount`; lower `limit` before dropping " +
+      "a facet.",
+    "- With `diagnostics.degraded` (budget spent) results came from cache and one source: read " +
+      "pages already found and name what stays unverified.",
     "- Cite a result by its `url`; a snippet may be truncated.",
   ];
 

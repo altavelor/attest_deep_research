@@ -44,12 +44,15 @@ export interface ToolContext {
   signal: AbortSignal;
 
   emit(event: ToolEvent): void;
+
+  searchBudgetSpent?: boolean;
 }
 
 export interface ToolDispatchContext {
   round?: number;
   signal?: AbortSignal;
   emit?: (event: ToolEvent) => void;
+  searchBudgetSpent?: boolean;
 }
 
 const NEVER_ABORT_SIGNAL = {
@@ -65,6 +68,7 @@ function resolveToolContext(callId: string, context: ToolDispatchContext): ToolC
     ...(context.round !== undefined ? { round: context.round } : {}),
     signal: context.signal ?? NEVER_ABORT_SIGNAL,
     emit: context.emit ?? NOOP_EMIT,
+    ...(context.searchBudgetSpent ? { searchBudgetSpent: true } : {}),
   };
 }
 

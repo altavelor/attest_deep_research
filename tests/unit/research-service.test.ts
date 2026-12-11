@@ -836,6 +836,43 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
+  it("gives every toolset a page extractor built on the metered chat model", async () => {
+    const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
+    const extractor = { extract: async () => ({ passages: [] }) };
+    const extractorModels: ChatModelProvider[] = [];
+    const toolsets: unknown[] = [];
+    const service = new ResearchService({
+      toolsetFactory: (options) => {
+        toolsets.push(options.pageExtractor);
+        return createResearchToolRegistry(options);
+      },
+      pageExtractorFactory: (model) => {
+        extractorModels.push(model);
+        return extractor;
+      },
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      searchProvider: new FakeSearchProvider([]),
+      chatModel,
+      chatModelName: "qwen",
+      toolCapabilities: {
+        calls: true,
+        choiceRequired: true,
+        choiceSpecific: true,
+        parallelCalls: true,
+      },
+      now: fixedNow,
+    });
+
+    await collectAsync(
+      service.answer({ question: "What happened today?", mode: "thinking", searchMode: "webOnly" }),
+    );
+
+    expect(toolsets).toEqual([extractor]);
+    expect(extractorModels).toHaveLength(1);
+    expect(extractorModels[0]).not.toBe(chatModel);
+  });
+
   it("uses Thinking when a direct caller forces a sub-agent without selecting a mode", async () => {
     const chatModel = new FakeChatModel([
       [{ content: "First attempt", isComplete: true }],

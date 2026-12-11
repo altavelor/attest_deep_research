@@ -1,6 +1,8 @@
 export const MAX_TRACED_WEB_SEARCHES = 20;
 export const MAX_TRACED_WEB_SOURCES = 40;
 
+export type WebSearchStage = "direct" | "refine";
+
 export type WebSourceOutcome =
   | "queried"
   | "excluded"
@@ -8,7 +10,9 @@ export type WebSourceOutcome =
   | "health-skipped"
   | "deadline-exceeded"
   | "cancelled"
-  | "failed";
+  | "cached"
+  | "failed"
+  | "not-needed";
 
 export interface WebSourceDiagnostic {
   sourceId: string;
@@ -16,7 +20,13 @@ export interface WebSourceDiagnostic {
   activation: "off" | "auto" | "always";
   outcome: WebSourceOutcome;
 
+  started?: boolean;
+
+  requests?: number;
+
   queryOrder?: number;
+
+  wave?: number;
 
   returnedResults?: number;
 
@@ -40,6 +50,10 @@ export interface WebSourceSelectionDiagnostics {
 
   cancelled: boolean;
 
+  stage?: WebSearchStage;
+
+  waves?: number;
+
   query?: string;
 
   intent?: string;
@@ -50,5 +64,26 @@ export interface WebSourceSelectionDiagnostics {
 
   language?: string;
 
+  requests?: number;
+
+  cached?: number;
+
+  newResults?: number;
+
   sources: WebSourceDiagnostic[];
+}
+
+export interface WebSourceRequestCount {
+  requests: number;
+  failed: number;
+  cached: number;
+}
+
+export interface WebRequestTotals {
+  searches: number;
+  requests: number;
+  failed: number;
+  cached: number;
+  uniqueUrls: number;
+  bySource: Readonly<Record<string, WebSourceRequestCount>>;
 }
