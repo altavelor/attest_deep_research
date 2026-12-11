@@ -94,6 +94,7 @@ export interface ThinkingResearchSuccess {
   finalRoundForced?: boolean;
   finalAnswerSource?: "clean-synthesis";
   answerCut?: true;
+  restoredDraft?: true;
   diagnostics: ToolCallDiagnostic[];
   satisfiedTools: string[];
   repairedTools: string[];

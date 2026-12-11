@@ -367,7 +367,12 @@ describe("ThinkingResearchRunner", () => {
     }
 
     for (const reply of [error, text(" ")]) {
-      expect(await run(() => reply)).toMatchObject({ ok: true, answerText: "draft", rounds: 2 });
+      expect(await run(() => reply)).toMatchObject({
+        ok: true,
+        answerText: "draft",
+        rounds: 2,
+        restoredDraft: true,
+      });
     }
 
     const stopped = await run((controller) => {

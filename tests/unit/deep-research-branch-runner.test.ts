@@ -1,14 +1,17 @@
+import { createResearchToolRegistry } from "@adapters/research-tools";
 import {
   MainBranchRunner,
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
+import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
+import type { ModelRoundResult } from "@core/agent";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
 import {
   createConversationSourceRegistry,
   registerConversationEvidence,
   resolveConversationEvidence,
 } from "@core/chat/sourceRegistry";
-import type { SubAgentRunSummary } from "@core/research";
+import { researchModeRetrievalParameters, type SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
@@ -17,7 +20,7 @@ import {
   unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
 import { separateClaimLines } from "@core/research/deepResearch";
-import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
+import { ResearchRegistry, pendingResearch, researchBranch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
 
@@ -168,6 +171,59 @@ describe("claims of a branch finding", () => {
         quoteTokens: ["source-1:revision-1"],
       },
     ]);
+  });
+
+  it("reports a restored draft's cited page as unread and still counts the page fetched for it", async () => {
+    const url = "https://e.com/x";
+    const call = (name: string, args: Record<string, unknown>): ModelRoundResult => ({
+      items: [{ type: "toolCall", call: { id: name, name, arguments: args } }],
+      stopReason: "tool_calls",
+    });
+    const rounds: ModelRoundResult[] = [
+      call("search_web", { query: "q" }),
+      { items: [{ type: "text", text: `Fact [url:${url}].` }], stopReason: "complete" },
+      call("fetch_url", { url }),
+      { items: [], stopReason: "error" },
+    ];
+    const runner = new MainBranchRunner({
+      engine: new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        modelRound: { listModels: async () => ["m"], runRound: async () => rounds.shift()! },
+        model: "m",
+      }),
+      sources: {
+        searchProvider: {
+          search: async (query) => [{ source: webSource(url), rank: 1, query }],
+          fetchPage: async () => ({
+            ok: true,
+            url,
+            finalUrl: url,
+            content: "Page text",
+            contentType: "text/html",
+            bytes: 9,
+            truncated: false,
+            redirects: [],
+          }),
+        },
+      },
+      web: researchModeRetrievalParameters("thinking").web,
+      chatScope: "webOnly",
+      branches: [researchBranch(1, { sourceScope: "webOnly" })],
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: new ResearchRegistry().finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 8, searches: 2 };
+
+    const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
+
+    expect(rounds).toEqual([]);
+    expect(finding.citationTokens).toHaveLength(1);
+    expect(finding).toMatchObject({
+      unreadCitedTokens: finding.citationTokens,
+      citedUnreadSources: 1,
+      unreadSources: [url],
+    });
+    expect(runner.usage("w-1")).toMatchObject({ fetches: 1, evidenceItems: 1, sources: 1 });
   });
 
   it("keeps the sources of every claim line of a main run through the citation density rules", async () => {
@@ -359,6 +415,10 @@ describe("cited unread web sources of a branch", () => {
     ).toEqual([]);
     expect(
       unreadCitedWebPageTokens(read, resolveConversationEvidence(registry, shared), shared),
+    ).toEqual([]);
+    const apart = new Map(forms.map((chunk) => [chunk.id, `r-${chunk.id}`]));
+    expect(
+      unreadCitedWebSourceTokens(read, new Set(["search-hit"]), apart, ["r-search-hit"]),
     ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);

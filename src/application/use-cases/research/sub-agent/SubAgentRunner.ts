@@ -135,6 +135,7 @@ export class SubAgentRunner implements SubAgentPort {
       }),
     });
 
+    let draftSnapshot: ResearchEvidenceSnapshot | undefined;
     const result = await new ThinkingResearchRunner({
       modelRound: this.deps.modelRound,
       model: this.deps.model,
@@ -151,10 +152,11 @@ export class SubAgentRunner implements SubAgentPort {
       maxSearchCalls: maxSearches,
       ...(input.reviewCitations && created.tools.has(WEB_FETCH_TOOL)
         ? {
-            reviewAnswer: ({ answerText, roundsLeft }) =>
-              roundsLeft >= CITATION_REVIEW_MIN_ROUNDS_LEFT
-                ? citationReviewMessage(answerText, created.evidence.snapshot())
-                : null,
+            reviewAnswer: ({ answerText, roundsLeft }) => {
+              if (roundsLeft < CITATION_REVIEW_MIN_ROUNDS_LEFT) return null;
+              draftSnapshot = created.evidence.snapshot();
+              return citationReviewMessage(answerText, draftSnapshot);
+            },
           }
         : {}),
       onToolCall: (id, name, label, round, args) => {
@@ -190,7 +192,9 @@ export class SubAgentRunner implements SubAgentPort {
       durationMs: loopDurationMs,
     });
 
-    const snapshot = created.evidence.snapshot();
+    const collected = created.evidence.snapshot();
+    const restoredSnapshot = result.ok && result.restoredDraft ? draftSnapshot : undefined;
+    const snapshot = restoredSnapshot ?? collected;
     const usedSynthesisFallback =
       !input.signal?.aborted && (!answerText.trim() || looksLikeLeakedToolCall(answerText));
     if (usedSynthesisFallback) {
@@ -241,6 +245,7 @@ export class SubAgentRunner implements SubAgentPort {
       ...(selected.evidence.length < snapshot.evidence.length
         ? { unreadWebEvidence: summarizeUnreadWebEvidence(snapshot) }
         : {}),
+      ...(restoredSnapshot ? { usageSnapshot: selectRunEvidence(collected, answerText) } : {}),
     };
   }
 

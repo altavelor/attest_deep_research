@@ -10,6 +10,7 @@ type EndedRun = { ok: true; answerText: string } | { ok: false; reason: string }
 type RestoredRun<Run extends EndedRun> = Omit<Extract<Run, { ok: false }>, "ok" | "reason"> & {
   ok: true;
   answerText: string;
+  restoredDraft: true;
 };
 
 /** Tells whether a draft may be reviewed: once per run, with tools on and rounds left to act and answer again. */
@@ -53,16 +54,18 @@ export class ThinkingAnswerReview {
   }
 
   /**
-   * Ends a reviewed run with its draft when the later rounds failed or gave no usable answer. A
-   * cancelled run is returned unchanged.
+   * Ends a reviewed run with its draft, marked as restored, when the later rounds failed or gave no
+   * usable answer. A cancelled run is returned unchanged.
    */
   settle<Run extends EndedRun>(run: Run, aborted: boolean): Run | RestoredRun<Run> {
     const answerText = this.draft;
     if (answerText === undefined || aborted) return run;
-    if (run.ok) return unusableAnswerText(run.answerText) ? { ...run, answerText } : run;
+    if (run.ok) {
+      return unusableAnswerText(run.answerText) ? { ...run, answerText, restoredDraft: true } : run;
+    }
     const failed = run as Extract<Run, { ok: false }>;
     if (failed.reason === "cancelled") return run;
     const { ok: _ok, reason: _reason, ...stats } = failed;
-    return { ...stats, ok: true, answerText };
+    return { ...stats, ok: true, answerText, restoredDraft: true };
   }
 }
