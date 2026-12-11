@@ -118,6 +118,14 @@ const STAGE_COLUMNS: Column<StageRow>[] = [
         : orNone(row.limitedRequests),
     drawn: (rows) => rows.some((row) => row.limitedRequests !== undefined),
   },
+  {
+    header: "Extraction",
+    cell: (row) =>
+      row.extractionRequests === undefined
+        ? NONE
+        : `${row.extractionRequests} / ${row.limitedExtractionRequests ?? 0}`,
+    drawn: (rows) => rows.some((row) => row.extractionRequests !== undefined),
+  },
 ];
 
 /** Returns the traces that no branch row names as its session, in their original order. */

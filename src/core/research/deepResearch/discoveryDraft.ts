@@ -178,7 +178,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isFrameSafeUrl(url: string): boolean {
+/** Tells whether an untrusted address can be listed inside a data frame of a prompt without closing it. */
+export function isFrameSafeUrl(url: string): boolean {
   return (
     url.length <= MAX_UNREAD_SOURCE_CHARS &&
     /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url) &&

@@ -13,6 +13,7 @@ export interface SubAgentRunInput {
   budget?: { maxRounds?: number; maxResultChars?: number; maxSearches?: number };
 
   resources?: readonly string[];
+  reviewCitations?: boolean;
   signal?: AbortSignal;
 
   onEvent?: (event: ToolEvent) => void;
@@ -65,6 +66,7 @@ export interface SubAgentRunResult {
 
   snapshot: ResearchEvidenceSnapshot;
   unreadWebEvidence?: UnreadWebEvidence;
+  usageSnapshot?: ResearchEvidenceSnapshot;
 
   telemetry?: SubAgentTelemetry;
 }

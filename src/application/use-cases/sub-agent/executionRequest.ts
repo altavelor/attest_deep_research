@@ -54,6 +54,7 @@ export function buildExecutionRequest(
       maxResultChars: grant?.limits.maxResultChars ?? 0,
       maxSearches: options?.maxSearches ?? 0,
     },
+    ...(grant?.callerMode === "deep-research" ? { reviewCitations: true } : {}),
     priorContext: priorContextOf(parts, record, run),
     signal,
     observe,

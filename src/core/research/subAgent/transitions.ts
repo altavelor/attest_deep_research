@@ -46,6 +46,7 @@ export type SubAgentTransition =
       usage: NormalizedUsage;
       evidenceCount: number;
       resultSummary: string | null;
+      reason?: string;
     } & SubAgentRunEvent)
   | ({ type: "provider-failed"; reason: string; usage?: NormalizedUsage } & SubAgentRunEvent)
   | ({ type: "execution-denied"; reason: string } & SubAgentRunEvent)
@@ -296,6 +297,7 @@ function completeRun(
       usage: event.usage,
       evidenceCount: event.evidenceCount,
       resultSummary: event.resultSummary,
+      ...(event.reason ? { terminalReason: event.reason } : {}),
     }),
     {
       ...session,

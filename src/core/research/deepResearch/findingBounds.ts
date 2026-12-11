@@ -61,6 +61,21 @@ export function isFindingText(value: unknown): value is string {
   );
 }
 
+/** Returns a finding with a narrowed source list, keeping its cited-unread tokens within that list. */
+export function withCitationTokens(
+  finding: BranchFinding,
+  citationTokens: readonly string[],
+): BranchFinding {
+  const { unreadCitedTokens } = finding;
+  if (!unreadCitedTokens) return { ...finding, citationTokens };
+  const kept = new Set(citationTokens);
+  return {
+    ...finding,
+    citationTokens,
+    unreadCitedTokens: unreadCitedTokens.filter((token) => kept.has(token)),
+  };
+}
+
 /**
  * Cuts a finding to its character bound and then to the longest prefix whose stored encoding fits
  * the byte bound, without splitting a surrogate pair, and records how many characters it removed.

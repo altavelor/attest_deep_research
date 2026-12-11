@@ -146,7 +146,9 @@ export class ResearchService implements ConversationEngine {
         : {}),
     };
     const evidenceLimit = options.evidenceLimit ?? DEFAULT_EVIDENCE_LIMIT;
-    const pageExtractor = options.pageExtractorFactory?.(options.chatModel);
+    const pageExtractor = options.pageExtractorFactory?.(
+      this.usage.chatModel(unmetered.chatModel, "extraction"),
+    );
     const toolsetFactory: ResearchToolsetFactory = pageExtractor
       ? (toolset) => options.toolsetFactory({ pageExtractor, ...toolset })
       : options.toolsetFactory;

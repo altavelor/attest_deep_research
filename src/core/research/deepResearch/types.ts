@@ -291,6 +291,7 @@ export interface BranchFinding {
   unreadSources?: readonly string[];
   citedUnreadSources?: number;
   unreadSourceCount?: number;
+  unreadCitedTokens?: readonly string[];
 }
 
 export interface ResearchReportScale {

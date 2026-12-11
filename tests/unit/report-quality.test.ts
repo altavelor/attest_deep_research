@@ -55,6 +55,7 @@ describe("quality scorecard funnel", () => {
           citationTokens: 2,
           unreadSources: 3,
           citedUnreadSources: 1,
+          citedUnreadTokens: 2,
         }),
       ],
       traces: [
@@ -94,9 +95,9 @@ describe("quality scorecard funnel", () => {
         opened: 1,
         citedByFinding: 2,
         unread: 3,
-        citedUnread: 1,
+        citedUnread: 2,
         openedPercent: 33,
-        readPercent: 50,
+        readPercent: 0,
       }),
     ]);
     expect(total).toEqual(

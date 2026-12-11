@@ -332,6 +332,47 @@ describe("attention items of tool calls, output limits and sub-agent sessions", 
     expect(summary({ usage: { ...usage, limitedRequests: 0 } })).toEqual([]);
   });
 
+  it("names page extraction when every cut request was one and splits the counts of a stage that mixes both", () => {
+    const stage = (
+      name: string,
+      limited: number,
+      extraction: number,
+      limitedExtraction: number,
+    ) => ({
+      stage: name,
+      inputTokens: 1,
+      outputTokens: 1,
+      limitedRequests: limited,
+      extractionRequests: extraction,
+      limitedExtractionRequests: limitedExtraction,
+    });
+    const items = (tokensByStage: object[]) =>
+      summary({ deepResearch: research({ tokensByStage }) }).map((item) => item.slice(0, 4));
+
+    expect(items([stage("gathering", 40, 60, 40), stage("writing", 2, 3, 2)])).toEqual([
+      [
+        "extraction-output-limited",
+        "warning",
+        "Page extraction was cut at its output limit",
+        "gathering (40), writing (2)",
+      ],
+    ]);
+    expect(
+      items([
+        stage("gathering", 40, 60, 33),
+        stage("writing", 2, 3, 2),
+        { stage: "verifying", inputTokens: 1, outputTokens: 1, limitedRequests: 1 },
+      ]),
+    ).toEqual([
+      [
+        "stage-output-limited",
+        "warning",
+        "Model output was cut at its limit",
+        "gathering (7 answer, 33 extraction), writing (0 answer, 2 extraction), verifying (1)",
+      ],
+    ]);
+  });
+
   it("groups the failed steps of each run of a sub-agent session by failure code and points at the branch or the sub-agent card", () => {
     const failed = (failureCode: string) => traceStep({ status: "failed", failureCode });
     const steps = [

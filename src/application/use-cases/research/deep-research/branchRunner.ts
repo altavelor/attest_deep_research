@@ -12,6 +12,7 @@ import type {
   BranchUsage,
   ResearchWork,
 } from "@core/research/deepResearch";
+import { canonicalSourceKey } from "@core/chat/sourceRegistry";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundedUnreadUrls,
@@ -127,24 +128,65 @@ export function openedDocuments(
 }
 
 /**
- * Counts the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
+ * Lists the ids of the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
  * whose address the branch never opened.
  */
-export function countCitedUnreadWebPages(
+function unreadCitedPageIds(
   snapshot: ResearchEvidenceSnapshot,
   citedChunks: readonly RetrievedChunk[],
-): number {
+): string[] {
   const opened = openedEvidenceIds(snapshot);
   const openedUrls = new Set(
     snapshot.evidence.flatMap((chunk) =>
       chunk.source.kind === "web" && opened.has(chunk.id) ? [chunk.source.url] : [],
     ),
   );
+  return [
+    ...new Set(
+      citedChunks
+        .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
+        .map((chunk) => chunk.id),
+    ),
+  ];
+}
+
+/** Returns the registry source keys of the web pages the branch opened, under any address form. */
+function openedPageKeys(snapshot: ResearchEvidenceSnapshot): Set<string> {
+  const opened = openedEvidenceIds(snapshot);
   return new Set(
+    snapshot.evidence.flatMap(({ id, source }) =>
+      source.kind === "web" && opened.has(id) ? [canonicalSourceKey(source)] : [],
+    ),
+  );
+}
+
+/** Counts the distinct cited web chunks, given as registered evidence, whose address the branch never opened. */
+export function countCitedUnreadWebPages(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+): number {
+  return unreadCitedPageIds(snapshot, citedChunks).length;
+}
+
+/**
+ * Returns the finding's own citation tokens that rest on a cited web page the branch never opened.
+ * A page opened under another address form of the same registry source counts as opened.
+ */
+export function unreadCitedWebPageTokens(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+  citationTokens: readonly string[],
+): string[] {
+  const own = new Set(citationTokens);
+  const openedPages = openedPageKeys(snapshot);
+  const read = new Set(
     citedChunks
-      .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
-      .map((chunk) => chunk.id),
-  ).size;
+      .filter(({ source }) => openedPages.has(canonicalSourceKey(source)))
+      .map(({ id }) => id),
+  );
+  return unreadCitedPageIds(snapshot, citedChunks).filter(
+    (token) => own.has(token) && !read.has(token),
+  );
 }
 
 /** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */
@@ -157,6 +199,29 @@ export function countCitedUnreadWebSources(
       .filter((chunk) => citedEvidenceIds.has(chunk.id))
       .map((chunk) => chunk.id),
   ).size;
+}
+
+/**
+ * Returns the finding's own citation tokens, mapped through the revisions, whose cited web page the branch never opened.
+ * A revision that also holds an opened page, under any address form of its source, counts as opened.
+ */
+export function unreadCitedWebSourceTokens(
+  snapshot: ResearchEvidenceSnapshot,
+  citedEvidenceIds: ReadonlySet<string>,
+  revisionOf: ReadonlyMap<string, string>,
+  citationTokens: readonly string[],
+): string[] {
+  const own = new Set(citationTokens);
+  const openedPages = openedPageKeys(snapshot);
+  const read = new Set(
+    snapshot.evidence.flatMap(({ id, source }) =>
+      openedPages.has(canonicalSourceKey(source)) ? (revisionOf.get(id) ?? []) : [],
+    ),
+  );
+  const tokens = unreadWebChunks(snapshot)
+    .filter((chunk) => citedEvidenceIds.has(chunk.id))
+    .flatMap((chunk) => revisionOf.get(chunk.id) ?? []);
+  return [...new Set(tokens)].filter((token) => own.has(token) && !read.has(token));
 }
 
 /** Returns the bounded unread handoff, with cited search hits first. */

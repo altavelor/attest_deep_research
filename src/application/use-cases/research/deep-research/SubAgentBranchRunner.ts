@@ -33,6 +33,7 @@ import {
   openedDocuments,
   withPriorCitations,
   countCitedUnreadWebSources,
+  unreadCitedWebSourceTokens,
   unreadWebFinding,
   type BranchChildRun,
   type BranchRunner,
@@ -221,15 +222,22 @@ export class SubAgentBranchRunner implements BranchRunner {
     const citedEvidenceIds = new Set(
       [...revisionOf].filter(([, revision]) => cited.has(revision)).map(([id]) => id),
     );
+    const citationTokens = findingCitationTokens(
+      [...revisionOf.values()].filter((id) => cited.has(id)),
+      handedOver,
+      cited,
+    );
     return {
       ...bounded,
-      citationTokens: findingCitationTokens(
-        [...revisionOf.values()].filter((id) => cited.has(id)),
-        handedOver,
-        cited,
-      ),
+      citationTokens,
       partial: outcome.evidenceBudgetExhausted === true,
       citedUnreadSources: countCitedUnreadWebSources(snapshot, citedEvidenceIds),
+      unreadCitedTokens: unreadCitedWebSourceTokens(
+        snapshot,
+        citedEvidenceIds,
+        revisionOf,
+        citationTokens,
+      ),
       ...unreadWebFinding(snapshot, citedEvidenceIds, outcome.unreadWebEvidence),
       ...claimsField(
         work,

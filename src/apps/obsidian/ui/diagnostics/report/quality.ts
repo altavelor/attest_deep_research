@@ -127,7 +127,7 @@ function funnelRow({ row, runs, traces, work }: BranchData): FunnelRow {
   const dropped = imported.length > 0 ? sumAll(imported.map((run) => run.droppedEvidence)) : null;
   const opened = sumCounts(runs.map((run) => run.fetches));
   const unread = countOf(work.unreadSources) ?? null;
-  const citedUnread = countOf(work.citedUnreadSources) ?? null;
+  const citedUnread = countOf(work.citedUnreadTokens) ?? countOf(work.citedUnreadSources) ?? null;
   return {
     branchId: row.branchId,
     title: row.title,

@@ -98,6 +98,8 @@ export const settings = {
   "settings.webSources.activation.always": "Always — queried on every web search",
   "settings.webSources.issue.unauthorized": "Credentials rejected — check the API key",
   "settings.webSources.issue.rateLimited": "Rate limit exceeded — retries automatically later",
+  "settings.webSources.issue.paymentRequired":
+    "Payment required — the quota or balance is used up; retries later",
   "settings.webSources.setUp": "Set up…",
   "settings.webSources.setUpAria": "Set up {source}",
   "settings.webSources.configure": "Configure {source}",

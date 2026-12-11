@@ -74,6 +74,7 @@ export interface WebSearchOptions {
 
 export interface WebPageFetchOptions {
   timeoutMs?: number;
+  totalTimeoutMs?: number;
   signal?: AbortSignal;
   maxResponseBytes?: number;
   maxContentChars?: number;

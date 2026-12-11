@@ -31,6 +31,7 @@ import {
   withPriorCitations,
   type BranchRunner,
   countCitedUnreadWebPages,
+  unreadCitedWebPageTokens,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -92,6 +93,7 @@ export class MainBranchRunner implements BranchRunner {
           maxSearches: allocation.searches,
           ...(pageCache ? { maxResultChars: RESEARCH_BRANCH_MAX_RESULT_CHARS } : {}),
         },
+        reviewCitations: true,
         signal,
         onToolCall: (call) =>
           emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),
@@ -101,13 +103,14 @@ export class MainBranchRunner implements BranchRunner {
       .finally(() => pageCache?.close());
     const evidence = [...result.snapshot.evidence];
     const telemetry = result.telemetry;
-    const opened = openedDocuments(result.snapshot);
+    const used = result.usageSnapshot ?? result.snapshot;
+    const opened = openedDocuments(used);
     this.usages.set(work.workId, {
       modelRounds: telemetry?.rounds ?? allocation.modelRounds,
       searches: telemetry?.searchCalls ?? allocation.searches,
       evidenceItems: opened,
       fetches: opened,
-      sources: result.snapshot.evidence.length,
+      sources: used.evidence.length,
       ...(telemetry?.toolCounts ? { toolCounts: telemetry.toolCounts } : {}),
       ...(telemetry
         ? { inputTokens: telemetry.usage.inputTokens, outputTokens: telemetry.usage.outputTokens }
@@ -142,15 +145,17 @@ export class MainBranchRunner implements BranchRunner {
         source.kind === "web" && citedUrls.has(source.url) ? [id] : [],
       ),
     );
+    const citationTokens = findingCitationTokens(
+      citedChunks.map((chunk) => chunk.id),
+      mapped.tokens,
+      cited,
+    );
     return {
       ...bounded,
-      citationTokens: findingCitationTokens(
-        citedChunks.map((chunk) => chunk.id),
-        mapped.tokens,
-        cited,
-      ),
+      citationTokens,
       partial: telemetry?.failureReason !== undefined,
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
+      unreadCitedTokens: unreadCitedWebPageTokens(result.snapshot, citedChunks, citationTokens),
       ...unreadWebFinding(result.snapshot, citedSnapshotIds, result.unreadWebEvidence),
       ...claimsField(
         work,

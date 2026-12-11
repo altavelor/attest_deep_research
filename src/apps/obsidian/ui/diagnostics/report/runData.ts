@@ -40,6 +40,8 @@ const isTextList: Check = (value) => Array.isArray(value) && value.every(isText)
 const STAGE_FIELDS = {
   requests: isCount,
   limitedRequests: isCount,
+  extractionRequests: isCount,
+  limitedExtractionRequests: isCount,
   startedAt: isText,
   endedAt: isText,
 };
@@ -54,7 +56,11 @@ const RUN_FIELDS = {
   claims: isCount,
   quotedClaims: isCount,
 };
-const WORK_FIELDS = { unreadSources: isCount };
+const WORK_FIELDS = {
+  unreadSources: isCount,
+  citedUnreadSources: isCount,
+  citedUnreadTokens: isCount,
+};
 
 /** Returns the run's token and request totals when all four counts are valid, else null. */
 export function runUsageOf(value: unknown): RunUsageDiagnostics | null {

@@ -96,6 +96,8 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.activation.always": "دائمًا — يُستعلم في كل بحث ويب",
   "settings.webSources.issue.unauthorized": "رُفضت بيانات الاعتماد — تحقق من مفتاح API",
   "settings.webSources.issue.rateLimited": "تم تجاوز حد المعدل — ستُعاد المحاولة تلقائيًا لاحقًا",
+  "settings.webSources.issue.paymentRequired":
+    "الدفع مطلوب — نفدت الحصة أو الرصيد؛ ستُعاد المحاولة لاحقًا",
   "settings.webSources.setUp": "إعداد…",
   "settings.webSources.setUpAria": "إعداد {source}",
   "settings.webSources.configure": "تهيئة {source}",

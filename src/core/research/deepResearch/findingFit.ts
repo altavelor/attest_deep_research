@@ -1,5 +1,10 @@
 import type { BranchClaim } from "./branchClaims";
-import { MIN_FINDING_SHARE_CHARS, findingExcerpt, omittedCharsField } from "./findingBounds";
+import {
+  MIN_FINDING_SHARE_CHARS,
+  findingExcerpt,
+  omittedCharsField,
+  withCitationTokens,
+} from "./findingBounds";
 import type { BranchExecution, BranchFinding, ResearchState } from "./types";
 
 /**
@@ -77,9 +82,8 @@ export function shortenedFinding(
   const dropped = claims.length - kept.length;
   if (excerpt.omitted === 0 && dropped === 0) return finding;
   return {
-    ...rest,
+    ...withCitationTokens(rest, stillCited(finding.citationTokens, excerpt.text, kept)),
     text: excerpt.text,
-    citationTokens: stillCited(finding.citationTokens, excerpt.text, kept),
     ...(kept.length > 0 ? { claims: kept } : {}),
     ...omittedCharsField(finding.omittedChars, excerpt.omitted),
     ...(dropped > 0 ? { omittedClaims: (finding.omittedClaims ?? 0) + dropped } : {}),

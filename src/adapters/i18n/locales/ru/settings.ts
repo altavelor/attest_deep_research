@@ -101,6 +101,8 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.activation.always": "Всегда — опрашивается при каждом веб-поиске",
   "settings.webSources.issue.unauthorized": "Учётные данные отклонены — проверьте ключ API",
   "settings.webSources.issue.rateLimited": "Превышен лимит запросов — повтор произойдёт позже",
+  "settings.webSources.issue.paymentRequired":
+    "Требуется оплата — квота или баланс исчерпаны; повтор произойдёт позже",
   "settings.webSources.setUp": "Настроить…",
   "settings.webSources.setUpAria": "Настроить {source}",
   "settings.webSources.configure": "Настроить {source}",

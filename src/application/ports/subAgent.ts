@@ -231,6 +231,7 @@ export interface SubAgentExecutionRequest {
   activeFilePath?: string;
   resources: readonly string[];
   limits: { maxRounds: number; maxResultChars: number; maxSearches: number };
+  reviewCitations?: boolean;
   priorContext: SubAgentPriorContext;
   signal: AbortSignal;
   observe(event: SubAgentExecutionEvent): void;

@@ -255,6 +255,7 @@ export class SubAgentRunScheduler implements SubAgentImportCommitter {
         usage,
         evidenceCount: result.evidence.length,
         resultSummary: plan ? importedSummary(plan.prepared.answerText) : null,
+        ...(result.terminalReason ? { reason: result.terminalReason } : {}),
       });
       if (revision !== null) {
         if (result.incomplete) this.incompleteRuns.add(slot.runId);
