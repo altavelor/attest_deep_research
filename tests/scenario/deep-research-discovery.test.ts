@@ -130,6 +130,7 @@ describe("stored hypothesis research", () => {
       ...finished,
       phase: "discovering",
       report: null,
+      reportReview: null,
       plan: aged(finished),
       discovery: storedDiscovery("literature-check", "continue"),
     });
@@ -144,6 +145,8 @@ describe("stored hypothesis research", () => {
     expect(port.commits.map((state) => state.phase)).toEqual([
       "discovering",
       "synthesizing",
+      "reviewing",
+      "reviewing",
       "completed",
     ]);
     expect(port.commits.some((state) => state.pending?.kind === "stale-plan")).toBe(false);
@@ -165,6 +168,7 @@ describe("stored hypothesis research", () => {
       ...finished,
       phase: "awaiting-observation" as const,
       report: null,
+      reportReview: null,
       plan: aged(finished),
       pending: {
         decisionId: "decision-observation",

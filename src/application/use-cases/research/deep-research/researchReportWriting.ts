@@ -107,6 +107,11 @@ function synthesisRequest(
   };
 }
 
+/** Builds the request the report is written from, which a revision of its draft reads again. */
+export function reportSynthesisInput(input: ReportWritingInput): ReportSynthesisInput {
+  return synthesisRequest(input, prepareReport(input).findings);
+}
+
 /**
  * Writes the report markdown. The model synthesizes it from the findings of every completed
  * branch and the contested points when a round remains, and a report cut by the output limit says

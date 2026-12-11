@@ -19,6 +19,7 @@ import { renderStageBody } from "./researchStageDetails";
 const STAGE_TITLES: Record<ResearchStage, Parameters<Translate>[0]> = {
   hypotheses: "chat.deepResearch.progress.stage.hypotheses",
   writing: "chat.deepResearch.progress.stage.writing",
+  review: "chat.deepResearch.progress.stage.review",
 };
 const MARKER_ICONS = { done: "check", pending: "circle", skipped: "minus" } as const;
 const CLOCK_SELECTOR = ".attest-research-stage__time[data-started-at]";

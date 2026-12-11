@@ -1,16 +1,14 @@
-export type ResearchStage = "hypotheses" | "writing";
+export type ResearchStage = "hypotheses" | "writing" | "review";
 
 export interface ResearchStageTime {
   startedAt: number;
   endedAt?: number;
 }
 
-export type ResearchStep = {
-  kind: "writing";
-  words: number;
-  headings: readonly string[];
-  thinking?: number;
-};
+export type ResearchStep =
+  | { kind: "writing"; words: number; headings: readonly string[]; thinking?: number }
+  | { kind: "reviewing"; round: number; rounds: number }
+  | { kind: "revising"; round: number; rounds: number; remarks: number };
 
 export interface ResearchActivityBudget {
   activeMs: number;

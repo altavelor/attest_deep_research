@@ -4,6 +4,8 @@ import {
   boundDiscovery,
   boundedReason,
   hypothesesSection,
+  MAX_REPORT_DRAFT_CHARS,
+  REPORT_REVIEW_LIMITS,
   isPlanStale,
   openWorks,
   reportDecision,
@@ -14,8 +16,8 @@ import {
   stopReasonOf,
   type ResearchActivity,
   type ReportImageRequest,
-  type ResearchBudgetOwner,
   type ResearchPlanMode,
+  type ResearchPreset,
   type ResearchReport,
   type ResearchLabels,
   type ResearchState,
@@ -23,11 +25,21 @@ import {
 import type { ResearchStatePort } from "@application/ports/researchState";
 import { redactSensitiveText } from "@shared";
 import type { BranchRunner } from "./branchRunner";
-import type { ReportSynthesisService } from "./ReportSynthesisService";
+import type { ReportReviewService } from "./ReportReviewService";
+import type { ReportDraft, ReportSynthesisService } from "./ReportSynthesisService";
+import { runReportReview } from "./researchReportReview";
 import type { AttachedResearchBudget } from "./ResearchScopeRouter";
 import { runSchedulingPhase } from "./researchScheduling";
-import { openTurnScope } from "./researchTurnScope";
-import { citedSourceCount, withMissingNote, writeReportMarkdown } from "./researchReportWriting";
+import { openTurnScope, type TurnScope } from "./researchTurnScope";
+import {
+  citedSourceCount,
+  publishReportDraft,
+  reportSynthesisInput,
+  withMissingNote,
+  writeReportDraft,
+  type ReportDraftResult,
+  type ReportWritingInput,
+} from "./researchReportWriting";
 import { removeUnknownCitationTokens } from "../strategies/citations";
 import { isAbort } from "./strategyHelpers";
 import { researchResumeEntry } from "./researchResume";
@@ -47,6 +59,7 @@ export interface ResearchRunDeps {
   subAgents?: ResearchRunSubAgents;
   parallelRequests?: boolean;
   synthesis: ReportSynthesisService;
+  createReportReview?(options: ResearchModelCallOptions): ReportReviewService;
   labels: ResearchLabels;
   planReview?: ResearchRunPlanReview;
   planReviewAnswered?: true;
@@ -84,10 +97,9 @@ export interface ResearchRunResult {
 
 /**
  * Executes an approved research from its last barrier to its end within one turn: it gathers every
- * unsettled work, pausing on a plan change a review proposes, and writes the report while
- * finalization rounds remain. A user stop
- * before the report is written leaves the research at its last barrier; `reportNow` writes it from
- * what was collected, as stopped by the user, without scheduling any work.
+ * unsettled work, pausing on a plan change a review proposes, then writes the report and reviews its
+ * draft while finalization rounds remain. A user stop leaves the research at its last barrier;
+ * `reportNow` publishes the stored draft, or writes one from what was collected, without a review.
  */
 export async function runResearch(
   start: ResearchState,
@@ -131,19 +143,21 @@ export async function runResearch(
     signal: scope.phase.turnSignal,
   });
   const stopped = (): boolean => deps.signal?.aborted === true;
+  const report: ReportTurn = { deps, scope, activity, state: () => current, commit };
   try {
     if (deps.reportNow) {
+      const review = start.reportReview;
       await commit({
-        phase: "synthesizing",
+        ...(review
+          ? { phase: "reviewing", reportReview: { ...review, done: true } }
+          : { phase: "synthesizing" }),
         executions: resumeExecutions(start.executions),
         discovery: start.discovery && {
           ...start.discovery,
           executions: resumeExecutions(start.discovery.executions),
         },
       });
-      return await writeReport(start, current, owner, deps, commit, activity, {
-        reason: deps.labels.stopUser,
-      });
+      return await writeReport(report, { reason: deps.labels.stopUser });
     }
     if (entry.synthesizing) {
       await commit({
@@ -151,7 +165,7 @@ export async function runResearch(
         pending: null,
         executions: resumeExecutions(start.executions),
       });
-      return await writeReport(start, current, owner, deps, commit, activity);
+      return await writeReport(report);
     }
     try {
       if (stopped()) throw new DOMException("Research stopped", "AbortError");
@@ -193,23 +207,30 @@ export async function runResearch(
       if (stopped() || !isAbort(error)) throw error;
     }
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
-    return await writeReport(start, current, owner, deps, commit, activity);
+    return await writeReport(report);
   } finally {
     scope.close();
   }
 }
 
+interface ReportTurn {
+  deps: ResearchRunDeps;
+  scope: TurnScope;
+  activity: ResearchActivityReporter;
+  state(): ResearchState;
+  commit(patch: Partial<ResearchState>): Promise<ResearchState>;
+}
+
 async function writeReport(
-  start: ResearchState,
-  current: ResearchState,
-  owner: ResearchBudgetOwner,
-  deps: ResearchRunDeps,
-  commit: (patch: Partial<ResearchState>) => Promise<ResearchState>,
-  activity: ResearchActivityReporter,
+  turn: ReportTurn,
   stopped?: { reason: string },
 ): Promise<ResearchRunResult> {
-  const plan = start.plan!;
-  if (current.phase !== "synthesizing") await commit({ phase: "synthesizing" });
+  const { deps, activity, commit } = turn;
+  const { owner } = turn.scope.phase;
+  const { phase } = turn.state();
+  if (phase !== "synthesizing" && phase !== "reviewing") await commit({ phase: "synthesizing" });
+  const current = turn.state();
+  const plan = current.plan!;
   const budgetAtSynthesis = owner.snapshot();
   const stopReason = stopped?.reason ?? stopReasonOf(budgetAtSynthesis, deps.labels);
   const executions = current.executions;
@@ -218,10 +239,8 @@ async function writeReport(
     const state = await commit({ phase: "failed", terminalReason: boundedReason(decision.reason) });
     return { state, report: null };
   }
-  deps.onStatus("Writing the research report…");
-  activity.step("writing", { kind: "writing", words: 0, headings: [] });
-  const written = await writeReportMarkdown({
-    question: start.question,
+  const writing: ReportWritingInput = {
+    question: current.question,
     plan,
     executions,
     discovery: current.discovery ?? null,
@@ -235,7 +254,11 @@ async function writeReport(
     ...(deps.resolveEvidence ? { resolveEvidence: deps.resolveEvidence } : {}),
     ...(deps.signal ? { signal: deps.signal } : {}),
     onText: (text, thinking) => activity.writing(text, thinking),
-  });
+  };
+  const written = publishReportDraft(
+    writing,
+    await reviewedDraft(turn, writing, stopped !== undefined),
+  );
   const { markdown, synthesized, summaryFailure } = written;
   const resolve = deps.resolveEvidence ?? (() => []);
   const hypotheses = synthesized
@@ -282,4 +305,61 @@ async function writeReport(
   };
   const state = await commit({ phase: "completed", report });
   return { state, report };
+}
+
+/**
+ * Returns the draft to publish. A new draft is stored for review when it can be reviewed and the
+ * user did not ask for the report now, and a stored one is reviewed to its end first.
+ */
+async function reviewedDraft(
+  turn: ReportTurn,
+  writing: ReportWritingInput,
+  reportNow: boolean,
+): Promise<ReportDraftResult> {
+  const { deps, scope, activity, commit } = turn;
+  const { owner } = scope.phase;
+  const service = deps.createReportReview?.({
+    resolveEvidence: deps.resolveEvidence ?? (() => []),
+    spendRound: writing.spendRound,
+    signal: scope.phase.turnSignal,
+  });
+  if (!turn.state().reportReview) {
+    deps.onStatus("Writing the research report…");
+    activity.step("writing", { kind: "writing", words: 0, headings: [] });
+    const result = await writeReportDraft(writing);
+    if (reportNow || !service || !result.draft || !reviewable(writing.plan.preset, result.draft)) {
+      return result;
+    }
+    const { concise } = result;
+    await commit({
+      phase: "reviewing",
+      reportReview: { draft: result.draft.raw, concise, cut: false, rounds: [], done: false },
+    });
+  }
+  if (service) {
+    const { concise } = turn.state().reportReview!;
+    await runReportReview({
+      state: turn.state,
+      commit,
+      owner,
+      scope,
+      service,
+      request: { ...reportSynthesisInput(writing), ...(concise ? { concise } : {}) },
+      mode: () => deps.planReview?.mode() ?? "strict",
+      ...(deps.signal ? { signal: deps.signal } : {}),
+      onStep: (step) => activity.step("review", step),
+      createId: deps.createId,
+    });
+  }
+  const { draft, cut, concise } = turn.state().reportReview!;
+  return { draft: { raw: draft, cut }, concise };
+}
+
+/** Tells whether a draft can be reviewed: the preset allows a round and the draft is whole and storable. */
+function reviewable(preset: ResearchPreset, draft: ReportDraft): boolean {
+  return (
+    REPORT_REVIEW_LIMITS[preset].rounds > 0 &&
+    !draft.cut &&
+    draft.raw.length <= MAX_REPORT_DRAFT_CHARS
+  );
 }

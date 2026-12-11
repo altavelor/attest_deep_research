@@ -208,6 +208,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Скрыть",
   "chat.deepResearch.progress.stage.hypotheses": "Проверка гипотез",
   "chat.deepResearch.progress.stage.writing": "Написание отчёта",
+  "chat.deepResearch.progress.stage.review": "Проверка отчёта",
+  "chat.deepResearch.progress.step.reviewing": "Проверка {round} из {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Проверка {round} из {rounds} · исправляю замечания: {remarks}",
   "chat.deepResearch.progress.step.writing": "Пишу отчёт · слов: {words}",
   "chat.deepResearch.progress.step.thinking": "Обдумываю отчёт · слов рассуждения: {words}",
   "chat.deepResearch.progress.step.writingSection": "Пишу раздел «{section}» · слов: {words}",

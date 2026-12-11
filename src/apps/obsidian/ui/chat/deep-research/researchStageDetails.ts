@@ -1,20 +1,24 @@
 import { setIcon } from "obsidian";
 
+import type { Translate } from "@adapters/i18n";
 import {
+  REPORT_REVIEW_LIMITS,
   writingSections,
   type ResearchActivity,
   type ResearchPlan,
+  type ResearchReportReview,
   type ResearchStageRow,
   type ResearchState,
 } from "@core/research/deepResearch";
+import { markVerbatim } from "../verbatimRegion";
 import type { ResearchCardContext } from "./researchCardContext";
 import { researchStepText } from "./researchActivityText";
 import { renderHypotheses } from "./researchDiscoveryCard";
 
 /**
  * Renders the details of one stage after the gather wave: what the running turn does right now,
- * then the stage's own content: the hypotheses with their tests, or the report sections written
- * so far.
+ * then the stage's own content: the hypotheses with their tests, the report sections written so
+ * far, or the review round of the report.
  */
 export function renderStageBody(
   bodyEl: HTMLElement,
@@ -30,6 +34,42 @@ export function renderStageBody(
   }
   if (row.stage === "writing" && row.status === "running") {
     renderWriting(bodyEl, plan, activity);
+  }
+  if (row.stage === "review" && row.status === "running" && state.reportReview) {
+    renderReview(bodyEl, state.reportReview, plan, activity === null, context.t);
+  }
+}
+
+/**
+ * Lists the problems being fixed while the draft is revised. Without a live step it also names the
+ * review round the stored research stopped in.
+ */
+function renderReview(
+  bodyEl: HTMLElement,
+  review: ResearchReportReview,
+  plan: ResearchPlan,
+  stored: boolean,
+  t: Translate,
+): void {
+  const last = review.rounds.at(-1);
+  const revising = last && !last.revised ? last : null;
+  if (stored) {
+    const { rounds } = REPORT_REVIEW_LIMITS[plan.preset];
+    const round = Math.min(rounds, review.rounds.length + (revising ? 0 : 1));
+    bodyEl.createDiv({
+      cls: "attest-research-stage__sub",
+      text: t("chat.deepResearch.progress.step.reviewing", { round, rounds }),
+    });
+  }
+  if (!revising) return;
+  const listEl = bodyEl.createEl("ul", { cls: "attest-research-stage__items" });
+  markVerbatim(listEl);
+  for (const { problem } of revising.remarks) {
+    listEl.createEl("li", { cls: "attest-research-stage__item" }).createSpan({
+      cls: "attest-research-stage__item-text",
+      text: problem,
+      attr: { dir: "auto" },
+    });
   }
 }
 

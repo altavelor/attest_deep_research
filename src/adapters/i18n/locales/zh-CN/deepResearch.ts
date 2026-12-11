@@ -195,6 +195,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "隐藏",
   "chat.deepResearch.progress.stage.hypotheses": "检验假设",
   "chat.deepResearch.progress.stage.writing": "撰写报告",
+  "chat.deepResearch.progress.stage.review": "审阅报告",
+  "chat.deepResearch.progress.step.reviewing": "第 {round}/{rounds} 次审阅",
+  "chat.deepResearch.progress.step.revising":
+    "第 {round}/{rounds} 次审阅 · 正在修改意见：{remarks}",
   "chat.deepResearch.progress.step.writing": "正在撰写报告 · {words} 词",
   "chat.deepResearch.progress.step.thinking": "正在构思报告 · 已推理 {words} 词",
   "chat.deepResearch.progress.step.writingSection": "正在撰写“{section}” · {words} 词",

@@ -207,6 +207,10 @@ export const deepResearch = {
   "chat.deepResearch.progress.hide": "Hide",
   "chat.deepResearch.progress.stage.hypotheses": "Testing hypotheses",
   "chat.deepResearch.progress.stage.writing": "Writing the report",
+  "chat.deepResearch.progress.stage.review": "Reviewing the report",
+  "chat.deepResearch.progress.step.reviewing": "Review {round} of {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Review {round} of {rounds} · fixing remarks: {remarks}",
   "chat.deepResearch.progress.step.writing": "Writing the report · {words} words",
   "chat.deepResearch.progress.step.thinking":
     "Thinking over the report · {words} words of reasoning",

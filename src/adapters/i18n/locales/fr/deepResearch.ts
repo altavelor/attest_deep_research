@@ -216,6 +216,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Masquer",
   "chat.deepResearch.progress.stage.hypotheses": "Test des hypothèses",
   "chat.deepResearch.progress.stage.writing": "Rédaction du rapport",
+  "chat.deepResearch.progress.stage.review": "Relecture du rapport",
+  "chat.deepResearch.progress.step.reviewing": "Relecture {round} sur {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Relecture {round} sur {rounds} · correction des remarques : {remarks}",
   "chat.deepResearch.progress.step.writing": "Rédaction du rapport · {words} mots",
   "chat.deepResearch.progress.step.thinking":
     "Réflexion sur le rapport · {words} mots de raisonnement",

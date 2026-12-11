@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+
+import { ReportReviewService } from "@application/use-cases/research/deep-research";
+import { runReportReview } from "@application/use-cases/research/deep-research/researchReportReview";
+import type { TurnScope } from "@application/use-cases/research/deep-research/researchTurnScope";
+import { currentDateLine } from "@core/research";
+import type { ResearchBudgetOwner, ResearchState } from "@core/research/deepResearch";
+import { NO_REMARKS, collectedResearch, remarksReply } from "../support/deepResearch";
+import { FakeChatModel } from "../support/researchFakes";
+
+const DRAFT = [
+  "## Answer\n\nA <b> claim [source-1:revision-1].\n\n",
+  "## Dates\n\nSeen [source-2:revision-1] and [source-3:revision-1].\n",
+].join("");
+const NOW = new Date("2026-05-16T00:00:00.000Z");
+
+function reviewing(): ResearchState {
+  const state = collectedResearch("balanced", "UNSEEN FINDING TEXT");
+  const [done] = state.executions;
+  const unread = (token: string) => ({ ...done!.finding!, unreadCitedTokens: [token] });
+  return {
+    ...state,
+    phase: "reviewing",
+    executions: [
+      { ...done!, finding: unread("source-2:revision-1") },
+      { ...done!, workId: "other", state: "failed", finding: unread("source-3:revision-1") },
+    ],
+    reportReview: { draft: DRAFT, concise: false, cut: false, rounds: [], done: false },
+  };
+}
+
+async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: number) {
+  const model = new FakeChatModel(replies.map((content) => [{ content, isComplete: true }]));
+  let state = reviewing();
+  let left = finalizationRounds;
+  let ids = 0;
+  await runReportReview({
+    state: () => state,
+    commit: async (patch) => (state = { ...state, ...patch }),
+    owner: { spendFinalization: () => left-- > 0 } as unknown as ResearchBudgetOwner,
+    scope: {} as TurnScope,
+    service: new ReportReviewService({
+      chatModel: model,
+      model: "model",
+      chatOptions: maxTokens === undefined ? {} : { maxTokens },
+    }),
+    request: {
+      question: state.question,
+      plan: state.plan!,
+      findings: [],
+      contested: [],
+      verified: [],
+      omissions: [],
+      now: NOW,
+    },
+    mode: () => "strict",
+    onStep: () => undefined,
+    createId: (prefix) => `${prefix}-${++ids}`,
+  });
+  return { model, review: state.reportReview! };
+}
+
+describe("report review loop", () => {
+  it("shows the reviewer the question, the sections and their source counts, and no finding", async () => {
+    const { model } = await reviewed([NO_REMARKS]);
+
+    const [request] = model.requests;
+    const [system, user] = request!.messages.map((message) => String(message.content));
+    expect(system).toContain(currentDateLine(NOW));
+    expect(user).toContain("<question>Question</question>\n<objective>Objective</objective>");
+    expect(user).toContain('<section number="1">\n## Answer\n\nA &lt;b> claim');
+    expect(user).toContain(
+      '<signal section="1" cited="1" unopened=""/>\n<signal section="2" cited="2" unopened="source-2:revision-1"/>',
+    );
+    expect(user).not.toContain("UNSEEN FINDING TEXT");
+    expect(request!.maxTokens).toBe(24_000);
+    expect((await reviewed([NO_REMARKS], 8, 900)).model.requests[0]!.maxTokens).toBe(900);
+  });
+
+  it("ends with the draft it has when no finalization round is left for a review or its revision", async () => {
+    const remark = JSON.stringify({
+      remarks: [{ section: 1, problem: "Unsupported.", quote: "A &lt;b> claim" }],
+    });
+
+    const unreviewed = await reviewed([remarksReply([1, "Unsupported."])], 0);
+    const unrevised = await reviewed([remark], 1);
+
+    expect(unreviewed.model.requests).toHaveLength(0);
+    expect(unreviewed.review).toMatchObject({ draft: DRAFT, rounds: [], done: true });
+    expect(unrevised.model.requests).toHaveLength(1);
+    expect(unrevised.review).toMatchObject({
+      draft: DRAFT,
+      rounds: [{ remarks: [{ remarkId: "remark-1", quote: "A <b> claim" }], revised: true }],
+      done: true,
+    });
+  });
+});

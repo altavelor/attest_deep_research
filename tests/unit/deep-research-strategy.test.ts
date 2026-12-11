@@ -262,10 +262,12 @@ describe("deep research stale plan", () => {
     expect(port.commits.at(-1)!.phase).toBe("completed");
   });
 
-  it("replans at the stored counter cap with no executions and the same budget", async () => {
-    const paused = {
+  it("replans at the stored counter cap with no executions, no report review and the same budget", async () => {
+    const paused: ResearchState = {
       ...withAttempts(pausedResearch(true, { generationsUsed: 3 }), 11),
       review: initialPlanReview(),
+      phase: "reviewing",
+      reportReview: { draft: "Draft", concise: false, cut: false, rounds: [], done: false },
     };
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const { port, events } = staleTurn(paused, { action: "replan" }, model);
@@ -274,6 +276,7 @@ describe("deep research stale plan", () => {
       phase: "awaiting-approval",
       executions: [],
       review: null,
+      reportReview: null,
       budget: { consumed: paused.budget!.consumed },
       plan: { approvedAt: null, revision: paused.plan!.revision + 1, generationsUsed: 3 },
     });
