@@ -75,6 +75,7 @@ export {
   parsePlanReviewChoice,
   planReviewsLeft,
   possibleCheckpoints,
+  reportFixRoom,
   reviewDue,
 } from "./planReview";
 export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";

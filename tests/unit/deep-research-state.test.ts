@@ -735,7 +735,7 @@ function reviewRows(): [string, unknown][] {
       }),
     ],
     withReview("reviewed level below the start", { reviewedLevel: -2 }),
-    withReview("reviewed level no plan can reach", { reviewedLevel: 10 }),
+    withReview("reviewed level no plan can reach", { reviewedLevel: 24 }),
     withReview("more review rounds than the preset", { rounds: 4 }),
     withReview("proposal that is not an object", { proposal: 7 }),
     withProposal("added steps that are not a list", { add: {} }),

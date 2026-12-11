@@ -1,7 +1,7 @@
 import type { ResearchLimits, ResearchPhase, ResearchPreset } from "./types";
 
 export const DEEP_RESEARCH_SCHEMA = 1;
-export const MAX_RESEARCH_BRANCHES = 10;
+export const MAX_RESEARCH_BRANCHES = 24;
 export const USER_ADDED_BRANCHES = 4;
 export const STORED_GENERATIONS_CAP = 3;
 export const MAX_CLARIFICATION_ROUNDS = 1;
@@ -12,7 +12,7 @@ export const MAX_BRANCH_FINDING_BYTES = 48 * 1024;
 export const MAX_FINDING_CITATION_TOKENS = 200;
 export const MAX_UNREAD_SOURCES = 5;
 export const MAX_UNREAD_SOURCE_CHARS = 500;
-export const MAX_RESEARCH_SECTION_BYTES = 1024 * 1024;
+export const MAX_RESEARCH_SECTION_BYTES = 2 * 1024 * 1024;
 export const MAX_RESEARCH_HISTORY = 10;
 export const MAX_HISTORY_QUESTION_CHARS = 1000;
 export const MAX_PLAN_LIST_ITEMS = 12;
@@ -88,6 +88,12 @@ export const PLAN_REVIEW_LIMITS: Readonly<
   conservative: { reviews: 1, addedBranches: 1, reserveSearches: 5, reserveModelRounds: 12 },
   balanced: { reviews: 2, addedBranches: 2, reserveSearches: 12, reserveModelRounds: 24 },
   thorough: { reviews: 3, addedBranches: 3, reserveSearches: 20, reserveModelRounds: 36 },
+};
+
+export const MAX_REVIEW_BRANCHES: Readonly<Record<ResearchPreset, number>> = {
+  conservative: 2,
+  balanced: 8,
+  thorough: 12,
 };
 
 const TERMINAL_PHASES: readonly ResearchPhase[] = ["completed", "failed", "cancelled"];

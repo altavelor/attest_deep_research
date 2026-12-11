@@ -4,6 +4,7 @@ import {
   deepResearchRejected,
   fitResearchSection,
   isRevision,
+  MAX_RESEARCH_SECTION_BYTES,
   nextResearchSection,
   validateResearchSection,
   type PlanBranchAddition,
@@ -138,7 +139,7 @@ export class ChatResearchState implements ResearchStatePort {
     if (!section) {
       throw deepResearchRejected(
         "research-section-too-large",
-        "The research state is larger than 1 MB and was not saved.",
+        `The research state is larger than ${MAX_RESEARCH_SECTION_BYTES / (1024 * 1024)} MB and was not saved.`,
       );
     }
     const validation = validateResearchSection(section);

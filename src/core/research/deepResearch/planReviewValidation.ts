@@ -1,6 +1,7 @@
 import { readBranch } from "./branchValidation";
 import { MAX_BRANCH_CLAIM_CHARS } from "./branchClaims";
 import { MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS, PLAN_REVIEW_LIMITS } from "./limits";
+import { addedStepRoom } from "./planReview";
 import { isResearchId, isRevision, validatePlan } from "./planValidation";
 import { MAX_CLAIM_QUOTE_CHARS, MAX_CLAIM_TOKENS } from "./verification";
 import type {
@@ -19,7 +20,8 @@ const MAX_TOKEN_CHARS = 200;
 /**
  * Reads the stored plan review of an approved plan; a state without one reads as null. Returns
  * undefined when a field is over its bound, or when the stored proposal could not be applied to
- * the plan or would give an added step more than its evidence branch has.
+ * the plan, adds more steps than a plan review may, or would give an added step more than its
+ * evidence branch has.
  */
 export function readPlanReview(
   value: unknown,
@@ -57,6 +59,7 @@ function readProposal(value: unknown, plan: ResearchPlan): PlanProposal | undefi
   if (
     !add ||
     !cancel ||
+    add.length > addedStepRoom(plan) ||
     new Set(cancel.map((entry) => entry.branchId)).size !== cancel.length ||
     validatePlan({ ...plan, branches: [...plan.branches, ...add.map((step) => step.branch)] })
   ) {

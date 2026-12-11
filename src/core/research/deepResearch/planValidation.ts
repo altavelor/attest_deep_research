@@ -1,7 +1,7 @@
 import {
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
-  PLAN_REVIEW_LIMITS,
+  MAX_REVIEW_BRANCHES,
   STORED_GENERATIONS_CAP,
   USER_ADDED_BRANCHES,
   RESEARCH_PRESET_LIMITS,
@@ -57,7 +57,7 @@ export function validatePlan(plan: ResearchPlan): string | null {
   if (branches.filter((branch) => branch.enabled && !branch.origin).length > maxEnabled) {
     return `A plan runs at most ${maxEnabled} enabled branches; disable or remove one.`;
   }
-  const maxAdded = PLAN_REVIEW_LIMITS[plan.preset].addedBranches;
+  const maxAdded = MAX_REVIEW_BRANCHES[plan.preset];
   if (branches.filter((branch) => branch.origin === "review").length > maxAdded) {
     return `The plan holds more branches from reviews than its preset allows (${maxAdded}).`;
   }

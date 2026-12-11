@@ -1,6 +1,7 @@
 import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { discoveryText } from "./discoveryBounds";
-import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
+import { MAX_RESEARCH_BRANCHES, MAX_REVIEW_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
+import { REPORT_REVIEW_LIMITS } from "./reportReview";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { sendsIndexResultsToWeb } from "./handoff";
 import { addedBranches } from "./planEdit";
@@ -241,6 +242,19 @@ export function addedStepRoom(plan: ResearchPlan): number {
     Math.min(
       PLAN_REVIEW_LIMITS[plan.preset].addedBranches - added,
       MAX_RESEARCH_BRANCHES - plan.branches.length,
+    ),
+  );
+}
+
+/** Returns how many branches a report review may still add within the preset's caps and the plan's branch total. */
+export function reportFixRoom(plan: ResearchPlan): number {
+  const added = plan.branches.filter((branch) => branch.origin === "review").length;
+  return Math.max(
+    0,
+    Math.min(
+      MAX_REVIEW_BRANCHES[plan.preset] - added,
+      MAX_RESEARCH_BRANCHES - plan.branches.length,
+      REPORT_REVIEW_LIMITS[plan.preset].fixBranches,
     ),
   );
 }
