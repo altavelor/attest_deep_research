@@ -284,6 +284,25 @@ describe("deep research report review", () => {
       ["review", "ok"],
       ["revision", "cut"],
     ]);
+
+    const stored = reviewing();
+    const spent = {
+      ...stored,
+      budget: {
+        ...stored.budget!,
+        consumed: { ...stored.budget!.consumed, modelRounds: 160 },
+      },
+    };
+    const skipped = await turn(
+      model(),
+      storedResearch(spent),
+      "continue",
+      { ...request, includeContextDiagnostics: true },
+      service,
+    );
+    expect(skipped.answer!.contextDiagnostics!.deepResearch!.review!.calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
   });
 
   it("restarts the turn for every plan review and report review round the preset allows", async () => {

@@ -101,6 +101,13 @@ describe("report review loop", () => {
 
     const unreviewed = await reviewed([remarksReply([1, "Unsupported."])], 0);
     const unrevised = await reviewed([remark], 1);
+    const rewrite = (text: string) => `<section number="1">\n## Answer\n\n${text}\n</section>`;
+    const twoRounds = await reviewed([
+      remark,
+      rewrite("Fixed once."),
+      remark,
+      rewrite("Fixed twice."),
+    ]);
 
     expect(unreviewed.model.requests).toHaveLength(0);
     expect(unreviewed.calls).toEqual([
@@ -109,6 +116,12 @@ describe("report review loop", () => {
     expect(unrevised.calls.map(({ kind, round, outcome }) => [kind, round, outcome])).toEqual([
       ["review", 1, "ok"],
       ["revision", 1, "no-round"],
+    ]);
+    expect(twoRounds.calls.map(({ kind, round, outcome }) => [kind, round, outcome])).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "ok"],
+      ["review", 2, "ok"],
+      ["revision", 2, "ok"],
     ]);
     expect(unreviewed.review).toMatchObject({ draft: DRAFT, rounds: [], done: true });
     expect(unrevised.model.requests).toHaveLength(1);
@@ -135,7 +148,10 @@ describe("report review loop", () => {
       synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
       createReportReview: () =>
         new ReportReviewService({ chatModel, model: "model", chatOptions: {} }),
-      observeReview: (call) => calls.push(call),
+      observeReview: (call) => {
+        calls.push(call);
+        throw new Error("observer");
+      },
       labels: ENGLISH_RESEARCH_LABELS,
       now: () => NOW,
       setTimer: () => () => undefined,

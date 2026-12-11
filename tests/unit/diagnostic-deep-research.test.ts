@@ -62,7 +62,7 @@ describe("deep research report review", () => {
     const remark = { section: 2, needs: "research", problem: "Why?", quoted: false };
     const stored = reviewBlock(
       [
-        reviewCall({ sections: [2, 1.5, "x", 3] }),
+        reviewCall({ sections: [2, 1.5, "x", 3, ...Array.from({ length: 40 }, () => 4)] }),
         reviewCall({ outcome: "exploded" }),
         reviewCall({ kind: "other" }),
         reviewCall({ inputChars: 1.5 }),
@@ -73,7 +73,7 @@ describe("deep research report review", () => {
       ],
       [
         reviewRound({
-          branches: ["b-1", 7],
+          branches: ["b-1", 7, "b".repeat(300)],
           remarks: [
             { ...remark, needs: "other" },
             { ...remark, section: "2" },
@@ -94,13 +94,15 @@ describe("deep research report review", () => {
     const review = read(stored)!.review!;
 
     expect(review.rounds.map((round) => round.round)).toEqual([1, 2]);
-    expect(review.rounds[0]!.branches).toEqual(["b-1"]);
+    expect(review.rounds[0]!.branches).toEqual(["b-1", `${"b".repeat(199)}…`]);
     expect(review.rounds[0]!.remarks.map((entry) => entry.problem)).toEqual([
       `${"q".repeat(199)}…`,
       "Why?",
       "Why?",
     ]);
-    expect(review.calls[0]).toEqual(reviewCall({ sections: [2, 3] }));
+    expect(review.calls[0]).toEqual(
+      reviewCall({ sections: [2, 3, ...Array.from({ length: 36 }, () => 4)] }),
+    );
     expect(review.calls[1]).toMatchObject({ outputChars: 1_000_000_000 });
     expect(review.calls).toHaveLength(36);
     expect(read({ ...stored, draftChars: -1 })).not.toHaveProperty("review");
@@ -147,6 +149,7 @@ describe("deep research report review", () => {
       review: reviewBlock([reviewCall(), reviewCall({ kind: "review", outcome: "no-remarks" })]),
     });
     expect(attentionItems(clean).map((item) => item.code)).not.toContain("review-call-lost");
+    expect(rowTexts(deepResearchNode(clean.deepResearch))[0]![0]).toBe("Call");
     expect(rowTexts(deepResearchNode(researchReport().deepResearch))).toEqual([]);
   });
 });
