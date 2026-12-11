@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ReportReviewService,
-  type ReportSynthesisService,
+  ReportSynthesisService,
 } from "@application/use-cases/research/deep-research";
 import { runReportReview } from "@application/use-cases/research/deep-research/researchReportReview";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
@@ -117,6 +117,37 @@ describe("report review loop", () => {
       rounds: [{ remarks: [{ remarkId: "remark-1", quote: "A <b> claim" }], revised: true }],
       done: true,
     });
+  });
+
+  it("hands the observer of a run to the review loop, which reports the round it cannot spend", async () => {
+    const state = reviewing();
+    const exhausted = {
+      ...state,
+      budget: { ...state.budget!, consumed: { ...state.budget!.consumed, modelRounds: 1_000_000 } },
+    };
+    const unused = { path: "main" as const, run: () => Promise.reject(new Error("unused")) };
+    const chatModel = new FakeChatModel([]);
+    const calls: ReviewCallDiagnostic[] = [];
+
+    await runResearch(exhausted, {
+      port: new MemoryResearchState(),
+      runner: unused,
+      synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
+      createReportReview: () =>
+        new ReportReviewService({ chatModel, model: "model", chatOptions: {} }),
+      observeReview: (call) => calls.push(call),
+      labels: ENGLISH_RESEARCH_LABELS,
+      now: () => NOW,
+      setTimer: () => () => undefined,
+      createId: (prefix) => `${prefix}-1`,
+      onState: () => undefined,
+      onStatus: () => undefined,
+    });
+
+    expect(chatModel.requests).toHaveLength(0);
+    expect(calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
   });
 
   it("releases the sub-agent budget and the stop listener once when a turn is stopped in review", async () => {
