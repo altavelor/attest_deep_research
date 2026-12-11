@@ -53,16 +53,13 @@ const CONCLUSION =
 const SUMMARY = "## Summary\n\nBrick costs 7 450 rub/m3.\n";
 
 describe("stale figures", () => {
-  it("finds the untouched section that still holds a figure the revision replaced", () => {
-    const before = [TABLE, CONCLUSION, SUMMARY];
-    const after = [REVISED_TABLE, CONCLUSION, SUMMARY];
-
-    expect(staleFigures(before, after, new Set([1]))).toEqual([
+  it("finds the untouched section that still holds a replaced figure, and not one a revised section holds or the revision kept", () => {
+    const tableBefore = [TABLE, CONCLUSION, SUMMARY];
+    const tableAfter = [REVISED_TABLE, CONCLUSION, SUMMARY];
+    expect(staleFigures(tableBefore, tableAfter, new Set([1]))).toEqual([
       { section: 2, figures: ["6300"], replacedIn: [1] },
     ]);
-  });
 
-  it("does not report a figure that a revised section still holds, nor one the revision kept", () => {
     const before = ["## A\n\nPrice 6 300.\n\n", "## B\n\nNo figure.\n\n", "## C\n\nPrice 6 300.\n"];
     const dropped = "## A\n\nNo price.\n\n";
     const rows: [string, string[], number[], StaleSection[]][] = [
