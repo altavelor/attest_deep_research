@@ -4,6 +4,7 @@ import {
   USER_OBSERVATION_LIMITATION,
   acceptHypothesisDraft,
   boundDiscovery,
+  discoveryRoom,
   hypothesesSection,
   noProposalReason,
   parseHypothesisProposals,
@@ -647,6 +648,7 @@ describe("deep research discovery rules", () => {
         runTests: async (executions) => executions,
         commit: async () => undefined,
         budgetClosed: () => false,
+        freeAttempts: () => 100,
         aborted: () => false,
       });
 
@@ -664,6 +666,66 @@ describe("deep research discovery rules", () => {
     }));
     const noRoom = await phase(start, full);
     expect(noRoom.discovery.cycles.at(-1)!.reason).toBe("No room for more hypotheses.");
+  });
+
+  it("proposes no more hypotheses than the free attempts and stops when none are free", async () => {
+    const plan = researchPlan([researchBranch(1)], "thorough");
+    const asked: number[] = [];
+    const run = (freeAttempts: number) =>
+      runDiscoveryPhase({
+        question: "Q",
+        plan,
+        gathered: [],
+        discovery: {
+          hypotheses: [],
+          tests: [],
+          observations: [],
+          cycles: [{ ordinal: 1, workIds: [], decision: "continue", reason: "Gathered" }],
+          notes: [],
+          executions: [],
+          omissions: [],
+        },
+        service: {
+          propose: async (...args: unknown[]) => {
+            asked.push(args[4] as number);
+            return null;
+          },
+        } as unknown as ResearchDiscoveryService,
+        runTests: async (executions) => executions,
+        commit: async () => undefined,
+        budgetClosed: () => false,
+        freeAttempts: () => freeAttempts,
+        aborted: () => false,
+      });
+    const limited = await run(2);
+    expect(asked).toEqual([2]);
+    expect(limited.discovery.cycles.at(-1)!.reason).toBe("No discovery round remains.");
+    asked.length = 0;
+    const none = await run(0);
+    expect(asked).toEqual([]);
+    expect(none.discovery.cycles.at(-1)!.reason).toBe(
+      "Attempts are used up; no new tests were proposed.",
+    );
+  });
+
+  it("sizes the discovery room by the smallest bound and names it, clamped at zero", () => {
+    const rows: [
+      { hypotheses: number; tests: number; freeAttempts: number },
+      number,
+      string | null,
+    ][] = [
+      [{ hypotheses: 7, tests: 0, freeAttempts: 9 }, 3, "hypotheses"],
+      [{ hypotheses: 0, tests: 6, freeAttempts: 9 }, 2, "tests"],
+      [{ hypotheses: 0, tests: 0, freeAttempts: 5 }, 5, "attempts"],
+      [{ hypotheses: 8, tests: 6, freeAttempts: 2 }, 2, "hypotheses"],
+      [{ hypotheses: 0, tests: 6, freeAttempts: 2 }, 2, "tests"],
+      [{ hypotheses: 2, tests: 3, freeAttempts: 0 }, 0, "attempts"],
+      [{ hypotheses: 12, tests: 8, freeAttempts: 0 }, 0, "hypotheses"],
+      [{ hypotheses: 0, tests: 0, freeAttempts: 20 }, 8, null],
+    ];
+    for (const [input, room, limitedBy] of rows) {
+      expect(discoveryRoom(input), JSON.stringify(input)).toEqual({ room, limitedBy });
+    }
   });
 
   it("gives a check the unread sources its branch found and no other branch's", async () => {
@@ -714,6 +776,7 @@ describe("deep research discovery rules", () => {
       },
       commit: async () => undefined,
       budgetClosed: () => false,
+      freeAttempts: () => 100,
       aborted: () => false,
     });
     expect(tasks).toHaveLength(1);

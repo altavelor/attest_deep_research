@@ -260,6 +260,15 @@ export class ResearchBudgetOwner {
     this.state = { ...this.state, closed: { reason, dimension } };
   }
 
+  /**
+   * Returns the attempts that new tests may still take: the total less the consumed ones and the
+   * attempts kept for the verification follow-ups of a multi-cycle research, never below zero.
+   */
+  freeAttempts(): number {
+    const reserve = this.limits.researchCycles > 1 ? this.limits.verificationFollowUps : 0;
+    return Math.max(0, this.limits.attemptsTotal - this.state.consumed.branchAttempts - reserve);
+  }
+
   /** Returns the snapshot to store at a barrier, with active time counted up to now. */
   snapshot(): ResearchBudgetState {
     return { ...this.state, activeMs: this.activeMs() };

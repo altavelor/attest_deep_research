@@ -271,6 +271,7 @@ export async function runResearch(
           ).executions.map(boundTestExecution),
         commit: async (next) => void (await commit({ phase: "discovering", discovery: next })),
         budgetClosed: () => owner.snapshot().closed !== null,
+        freeAttempts: () => owner.freeAttempts(),
         aborted: () => turn.signal.aborted,
         onStep: (step) => activity.step("hypotheses", step),
       });

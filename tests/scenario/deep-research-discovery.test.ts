@@ -146,13 +146,13 @@ describe("deep research discovery", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
   });
 
-  it("judges a completed literature check after the attempt total closes the budget", async () => {
+  it("keeps the tests within the attempts left outside the follow-up reserve", async () => {
     const port = stored("thorough", [researchBranch(1), researchBranch(2)]);
     const start = port.commits[0]!;
     const plan = start.plan!;
     port.commits[0] = {
       ...start,
-      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 1 } },
+      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 3 } },
     };
     const model = new DiscoveryModel([], ["supports"]);
     const respond = model.streamChat.bind(model);
@@ -188,13 +188,9 @@ describe("deep research discovery", () => {
     });
 
     const final = port.commits.at(-1)!;
-    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
-    expect(final.report?.stopReason).toContain(ENGLISH_RESEARCH_LABELS.dimensionBranchAttempts);
-    expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual([
-      "supported",
-      "untested",
-    ]);
-    expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed", "unavailable"]);
+    expect(final.budget!.closed).toBeNull();
+    expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual(["supported"]);
+    expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed"]);
     expect(final.discovery?.observations).toMatchObject([
       { producer: "source", verdict: "supports" },
     ]);
