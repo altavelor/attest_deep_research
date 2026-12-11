@@ -159,12 +159,35 @@ describe("resolveResultSummary", () => {
             ok: true,
             totalChars: 500_000,
             extracts: [{ offset: 0, text: "y".repeat(1024) }],
+            taskRead: "extracts",
             finalUrl: "https://c.example",
           },
         ],
       },
     });
-    expect(resolveResultSummary("fetch_web_page", result)).toBe("~3.0 kb");
+    expect(resolveResultSummary("fetch_web_page", result)).toBe("~3.0 kb · task: extracts");
+  });
+
+  it("names each task read outcome once, ignores other values and keeps the attribution last", () => {
+    const page = (taskRead: unknown) => ({
+      ok: true,
+      totalChars: 1024,
+      taskRead,
+      origin: "search-provider",
+      directFetchError: "web-fetch-http",
+    });
+    const batch = JSON.stringify({
+      ok: true,
+      value: { pages: [page("whole"), page("fallback"), page("whole"), page("<b>x</b>")] },
+    });
+    const single = JSON.stringify({ ok: true, value: page("bogus") });
+
+    expect(resolveResultSummary("fetch_web_page", batch)).toBe(
+      "~4.0 kb · task: fallback, whole · search-provider (web-fetch-http)",
+    );
+    expect(resolveResultSummary("fetch_url", single)).toBe(
+      "~1.0 kb · search-provider (web-fetch-http)",
+    );
   });
 
   it("appends failed count for partially failed fetch_web_page batches", () => {

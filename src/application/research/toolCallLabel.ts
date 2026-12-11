@@ -189,7 +189,17 @@ function summarizeFetch(name: string, root: Record<string, unknown>): string | u
   const totalChars = fetched.reduce((total, page) => total + pageChars(page), 0);
   const failed = pages.length - fetched.length;
   const size = `~${(totalChars / 1024).toFixed(1)} kb`;
-  return appendAttribution(failed > 0 ? `${size} (${failed} failed)` : size, fetched);
+  const sized = failed > 0 ? `${size} (${failed} failed)` : size;
+  return appendAttribution(appendTaskRead(sized, fetched), fetched);
+}
+
+const TASK_READ_OUTCOMES = ["extracts", "fallback", "whole"] as const;
+
+function appendTaskRead(summary: string, pages: readonly Record<string, unknown>[]): string {
+  const seen = TASK_READ_OUTCOMES.filter((outcome) =>
+    pages.some((page) => page.taskRead === outcome),
+  );
+  return seen.length > 0 ? `${summary} · task: ${seen.join(", ")}` : summary;
 }
 
 function pageChars(page: Record<string, unknown>): number {
