@@ -31,6 +31,7 @@ import {
   withPriorCitations,
   type BranchRunner,
   countCitedUnreadWebPages,
+  unreadCitedWebPageTokens,
 } from "./branchRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
@@ -142,15 +143,17 @@ export class MainBranchRunner implements BranchRunner {
         source.kind === "web" && citedUrls.has(source.url) ? [id] : [],
       ),
     );
+    const citationTokens = findingCitationTokens(
+      citedChunks.map((chunk) => chunk.id),
+      mapped.tokens,
+      cited,
+    );
     return {
       ...bounded,
-      citationTokens: findingCitationTokens(
-        citedChunks.map((chunk) => chunk.id),
-        mapped.tokens,
-        cited,
-      ),
+      citationTokens,
       partial: telemetry?.failureReason !== undefined,
       citedUnreadSources: countCitedUnreadWebPages(result.snapshot, citedChunks),
+      unreadCitedTokens: unreadCitedWebPageTokens(result.snapshot, citedChunks, citationTokens),
       ...unreadWebFinding(result.snapshot, citedSnapshotIds, result.unreadWebEvidence),
       ...claimsField(
         work,

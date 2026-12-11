@@ -1,7 +1,7 @@
 import type { ResearchNote } from "./discoveryTypes";
 import type { BranchExecution, ResearchDiscovery } from "./types";
 import { boundNotes, currentHypotheses } from "./discovery";
-import { omittedCharsField } from "./findingBounds";
+import { omittedCharsField, withCitationTokens } from "./findingBounds";
 import { highestEnough, shortenedFinding } from "./findingFit";
 import { MAX_DISCOVERY_TEXT_CHARS } from "./limits";
 
@@ -107,5 +107,8 @@ export function boundTestExecution(execution: BranchExecution): BranchExecution 
     .filter((token) => text.includes(`[${token}]`))
     .slice(0, MAX_TEST_FINDING_TOKENS);
   const omitted = omittedCharsField(finding.omittedChars, finding.text.length - text.length);
-  return { ...execution, finding: { ...finding, text, citationTokens, ...omitted } };
+  return {
+    ...execution,
+    finding: { ...withCitationTokens(finding, citationTokens), text, ...omitted },
+  };
 }
