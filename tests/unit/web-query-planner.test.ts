@@ -1837,6 +1837,31 @@ describe("FetchFallbackChain", () => {
     expect(fallbackFetch).not.toHaveBeenCalled();
   });
 
+  it("gives each attempt what is left of the page's total budget and stops when none is left", async () => {
+    let clock = 0;
+    const timeouts: Array<number | undefined> = [];
+    const spending = (ms: number) => async (_url: string, options?: { timeoutMs?: number }) => {
+      timeouts.push(options?.timeoutMs);
+      clock += ms;
+      return failedPage;
+    };
+    const unreached = vi.fn();
+    const chain = new FetchFallbackChain({
+      primary: { search: async () => [], fetchPage: spending(8_000) },
+      fallbacks: [
+        { id: "jina", fetchPage: spending(4_000) },
+        { id: "wayback", fetchPage: unreached },
+      ],
+      fallbackTimeoutMs: 15_000,
+      now: () => clock,
+    });
+
+    await chain.fetchPage("https://a.dev/", { timeoutMs: 8_000, totalTimeoutMs: 12_000 });
+
+    expect(timeouts).toEqual([8_000, 4_000]);
+    expect(unreached).not.toHaveBeenCalled();
+  });
+
   it("walks the chain after a primary rejection and returns the first success", async () => {
     const order: string[] = [];
     const onFallback = vi.fn((id: string) => order.push(`fallback:${id}`));

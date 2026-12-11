@@ -3,6 +3,7 @@ import type {
   PageExtractor,
   SearchProvider,
   WebPageFetchFailure,
+  WebPageFetchOptions,
   WebPageFetchSuccess,
 } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
@@ -112,7 +113,7 @@ export interface PageTaskRead {
  * answered with a shortened head and outline. With a `taskRead` the page is registered the same
  * way but the result holds only the verbatim extracts that answer the task, which count as read
  * text of the page; when no extract can be had the usual result carries a hint saying so. A
- * `fetchTimeoutMs` replaces the default page timeout.
+ * `fetchTiming` replaces the default page timeout.
  */
 export async function fetchRegisteredWebPage(
   deps: FetchRegisteredWebPageDeps,
@@ -123,7 +124,7 @@ export async function fetchRegisteredWebPage(
   signal?: AbortSignal,
   outputBudget?: number,
   taskRead?: PageTaskRead,
-  fetchTimeoutMs?: number,
+  fetchTiming?: Pick<WebPageFetchOptions, "timeoutMs" | "totalTimeoutMs">,
 ): Promise<ToolExecution<FetchWebPageOutput>> {
   if (signal?.aborted) {
     return webPageCancelledFailure();
@@ -151,7 +152,7 @@ export async function fetchRegisteredWebPage(
     try {
       result = await deps.provider.fetchPage(safeUrl.url, {
         ...DEFAULT_FETCH_OPTIONS,
-        ...(fetchTimeoutMs ? { timeoutMs: fetchTimeoutMs } : {}),
+        ...fetchTiming,
         maxContentChars: fetchCap,
         maxResponseBytes: maxResponseBytes ?? responseBytesForBatch(1, pageCache !== undefined),
         ...(signal ? { signal } : {}),

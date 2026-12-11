@@ -18,6 +18,7 @@ export interface FetchFallbackChainOptions {
   primary: SearchProvider;
   fallbacks: PageFetchProvider[];
   fallbackTimeoutMs?: number;
+  now?: () => number;
 
   onFallback?(providerId: string, failure: WebPageFetchResult): void;
 }
@@ -36,11 +37,16 @@ export class FetchFallbackChain implements SearchProvider {
     let firstFailure: WebPageFetchFailure | undefined;
     let safety: WebPageFetchSafety | undefined;
     const fallbackFailures: { provider: string; code: string; status?: number }[] = [];
+    const now = this.options.now ?? Date.now;
+    const deadline = isPositiveFiniteNumber(options?.totalTimeoutMs)
+      ? now() + options.totalTimeoutMs
+      : Infinity;
 
     const primary = this.options.primary;
     const fetchPrimary = primary.fetchPage;
     if (fetchPrimary) {
-      const result = await fetchPageAttempt(() => fetchPrimary.call(primary, url, options));
+      const attempt = withinBudget(options, deadline - now());
+      const result = await fetchPageAttempt(() => fetchPrimary.call(primary, url, attempt));
       if (signal?.aborted) return pageFetchAbortFailure(true);
       if (result.ok) return result;
       this.options.onFallback?.("primary", result);
@@ -61,7 +67,10 @@ export class FetchFallbackChain implements SearchProvider {
 
     for (const provider of this.options.fallbacks) {
       if (signal?.aborted) return pageFetchAbortFailure(true);
-      const result = await fetchPageAttempt(() => provider.fetchPage(url, fallbackOptions));
+      const leftMs = deadline - now();
+      if (leftMs <= 0) break;
+      const attempt = withinBudget(fallbackOptions, leftMs);
+      const result = await fetchPageAttempt(() => provider.fetchPage(url, attempt));
       if (signal?.aborted) return pageFetchAbortFailure(true);
       if (result.ok) return result;
       this.options.onFallback?.(provider.id, result);
@@ -102,6 +111,17 @@ export class FetchFallbackChain implements SearchProvider {
     }
     return this.options.primary.fetchDocument(url, options);
   }
+}
+
+/** Returns the options of one attempt, its timeout cut to what is left of the page's total budget. */
+function withinBudget(
+  options: WebPageFetchOptions | undefined,
+  leftMs: number,
+): WebPageFetchOptions | undefined {
+  if (!Number.isFinite(leftMs)) return options;
+  const requestedMs = options?.timeoutMs;
+  const timeoutMs = isPositiveFiniteNumber(requestedMs) ? Math.min(requestedMs, leftMs) : leftMs;
+  return { ...options, timeoutMs };
 }
 
 async function fetchPageAttempt(

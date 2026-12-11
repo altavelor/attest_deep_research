@@ -1,10 +1,11 @@
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { executeTool } from "@core/agent";
 import {
+  BATCH_ATTEMPT_TIMEOUT_MS,
   BATCH_PAGE_TIMEOUT_MS,
   WebFetchResearchTool,
 } from "@adapters/research-tools/web/WebFetchResearchTool";
-import { SearchProvider } from "@application/ports";
+import { SearchProvider, type WebPageFetchOptions } from "@application/ports";
 import {
   DEFAULT_FETCH_OPTIONS,
   fetchRegisteredWebPage,
@@ -624,12 +625,11 @@ describe("WebFetchResearchTool", () => {
 
 describe("WebFetchResearchTool download budget", () => {
   it("passes a smaller per-page byte ceiling and a shorter timeout as the batch grows", async () => {
-    async function optionsFor(
-      pageCount: number,
-    ): Promise<{ maxResponseBytes?: number; timeoutMs?: number }> {
-      const seen: Array<{ maxResponseBytes?: number; timeoutMs?: number }> = [];
+    async function optionsFor(pageCount: number): Promise<WebPageFetchOptions> {
+      const seen: WebPageFetchOptions[] = [];
       const fetchPage: SearchProvider["fetchPage"] = async (url, options) => {
-        seen.push({ maxResponseBytes: options?.maxResponseBytes, timeoutMs: options?.timeoutMs });
+        const { maxResponseBytes, timeoutMs, totalTimeoutMs } = options ?? {};
+        seen.push({ maxResponseBytes, timeoutMs, totalTimeoutMs });
         return {
           ok: true as const,
           url,
@@ -665,11 +665,12 @@ describe("WebFetchResearchTool download budget", () => {
       maxResponseBytes: 4_194_304,
       timeoutMs: DEFAULT_FETCH_OPTIONS.timeoutMs,
     });
-    expect(await optionsFor(2)).toMatchObject({ timeoutMs: BATCH_PAGE_TIMEOUT_MS });
-    expect(await optionsFor(8)).toEqual({
-      maxResponseBytes: 1_310_720,
-      timeoutMs: BATCH_PAGE_TIMEOUT_MS,
-    });
+    const batch = {
+      timeoutMs: BATCH_ATTEMPT_TIMEOUT_MS,
+      totalTimeoutMs: BATCH_PAGE_TIMEOUT_MS,
+    };
+    expect(await optionsFor(2)).toMatchObject(batch);
+    expect(await optionsFor(8)).toEqual({ maxResponseBytes: 1_310_720, ...batch });
   });
 });
 

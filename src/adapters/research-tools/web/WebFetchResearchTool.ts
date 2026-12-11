@@ -20,6 +20,11 @@ const MAX_RESULT_IDS = MAX_WEB_FETCH_RESULT_IDS;
 const MAX_RESULT_ID_LENGTH = 200;
 const MAX_PARALLEL_EXTRACTIONS = 3;
 export const BATCH_PAGE_TIMEOUT_MS = 12_000;
+export const BATCH_ATTEMPT_TIMEOUT_MS = 8_000;
+const BATCH_FETCH_TIMING = {
+  timeoutMs: BATCH_ATTEMPT_TIMEOUT_MS,
+  totalTimeoutMs: BATCH_PAGE_TIMEOUT_MS,
+};
 
 interface FetchWebPagesInput {
   resultIds: string[];
@@ -193,7 +198,7 @@ export const WebFetchResearchTool = defineTool<
           context.signal,
           outputBudget,
           input.task ? { task: input.task, maxExtracts, limiter: extractionLimiter } : undefined,
-          input.resultIds.length > 1 ? BATCH_PAGE_TIMEOUT_MS : undefined,
+          input.resultIds.length > 1 ? BATCH_FETCH_TIMING : undefined,
         );
         return fetched.ok
           ? { ok: true, ...fetched.value }
