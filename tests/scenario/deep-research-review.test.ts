@@ -196,6 +196,8 @@ describe("deep research plan review", () => {
       "gathering: completed running [24]",
       "gathering: completed completed []",
       "synthesizing: completed completed []",
+      "reviewing: completed completed []",
+      "reviewing: completed completed []",
       "completed: completed completed []",
     ]);
     expect(eventTrace(events)).toEqual([
@@ -209,7 +211,9 @@ describe("deep research plan review", () => {
       "research 8",
       "Writing the research report…",
       "research 9",
-      "research 9",
+      "research 10",
+      "research 11",
+      "research 11",
       "delta",
       "complete",
     ]);

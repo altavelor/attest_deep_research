@@ -27,7 +27,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "均衡",
   "chat.deepResearch.depth.short.thorough": "深入",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "最多 {branches} 项 · 搜索 {searches} 次 · 无假设检验 · 计划审查：{reviews} 次",
+    "最多 {branches} 项 · 搜索 {searches} 次 · 无假设检验 · 计划审查：{reviews} 次 · 报告审阅：{reportReviews} 次",
   "chat.deepResearch.depth.locked": "当前研究会保持所选深度。可在“重新生成”时修改。",
   "chat.deepResearch.depth.unavailable": "“{name}”不可用：研究已消耗的预算超出此深度的上限。",
   "chat.deepResearch.depth.noneFits": "已消耗的预算超出所有深度的上限。请继续或取消研究。",
@@ -57,6 +57,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.final.hypothesesWhat": "根据已收集的信息提出假设，并寻找证据进行检验",
   "chat.deepResearch.final.hypothesesCycles": "最多 {cycles} 个周期",
   "chat.deepResearch.final.hypothesesMay": "可能增加搜索，并请你提供观察结果",
+  "chat.deepResearch.final.review": "报告审阅",
+  "chat.deepResearch.final.reviewRounds": "最多 {rounds} 次审阅",
   "chat.deepResearch.final.writing": "撰写报告",
   "chat.deepResearch.final.receivesItems": "接收所有项目的结果",
   "chat.deepResearch.final.receivesAll": "接收所有项目和假设检验的结果",
@@ -195,6 +197,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "隐藏",
   "chat.deepResearch.progress.stage.hypotheses": "检验假设",
   "chat.deepResearch.progress.stage.writing": "撰写报告",
+  "chat.deepResearch.progress.stage.review": "审阅报告",
+  "chat.deepResearch.progress.step.reviewing": "第 {round}/{rounds} 次审阅",
+  "chat.deepResearch.progress.step.revising":
+    "第 {round}/{rounds} 次审阅 · 正在修改意见：{remarks}",
   "chat.deepResearch.progress.step.writing": "正在撰写报告 · {words} 词",
   "chat.deepResearch.progress.step.thinking": "正在构思报告 · 已推理 {words} 词",
   "chat.deepResearch.progress.step.writingSection": "正在撰写“{section}” · {words} 词",

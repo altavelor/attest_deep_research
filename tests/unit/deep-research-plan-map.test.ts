@@ -1,8 +1,8 @@
 import { layoutPlanMap } from "@apps/obsidian/ui/chat/deep-research/researchPlanMapLayout";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 
-const writingOnly = { hypothesisCycles: null, checkpoints: [] };
-const twoFinals = { hypothesisCycles: 1, checkpoints: [0, 1] };
+const writingOnly = { hypothesisCycles: null, reviewRounds: null, checkpoints: [] };
+const twoFinals = { hypothesisCycles: 1, reviewRounds: null, checkpoints: [0, 1] };
 
 describe("research plan map layout", () => {
   it("places a report beside a single stage and omits disabled contributions", () => {
@@ -18,7 +18,7 @@ describe("research plan map layout", () => {
     ]);
   });
 
-  it("places each review gate between stages and routes through the hypothesis check before writing", () => {
+  it("places each review gate between stages and routes through the hypothesis check and report review before writing", () => {
     const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
     const { nodes, finals, gates, edges } = layoutPlanMap(plan, "ltr", twoFinals);
     const [hypotheses, writing] = finals;
@@ -50,6 +50,18 @@ describe("research plan map layout", () => {
     const final = edges.find(({ from }) => from === ":hypotheses")!;
     expect([final.to, final.end.x]).toEqual([":writing", writing!.x]);
     expect(final.path).toMatch(new RegExp(`^M ${hypotheses!.x + hypotheses!.width} `));
+
+    const reviewed = layoutPlanMap(plan, "ltr", { ...twoFinals, reviewRounds: 2 });
+    expect(reviewed.finals.map(({ stage }) => stage)).toEqual(["hypotheses", "review", "writing"]);
+    expect(
+      reviewed.edges.filter(({ kind }) => kind === "final").map(({ from, to }) => `${from}${to}`),
+    ).toEqual([":hypotheses:review", ":review:writing"]);
+    const reviewOnly = layoutPlanMap(plan, "ltr", { ...writingOnly, reviewRounds: 2 });
+    expect(reviewOnly.finals.map(({ stage }) => stage)).toEqual(["review", "writing"]);
+    expect(reviewOnly.edges.filter(({ kind }) => kind === "report").map(({ to }) => to)).toEqual([
+      ":review",
+      ":review",
+    ]);
   });
 
   it("keeps stored item numbers while placing branches in stage and within-stage order", () => {

@@ -21,7 +21,8 @@ export function isExecuting(state: ResearchState): boolean {
     state.phase === "gathering" ||
     state.phase === "discovering" ||
     state.phase === "verifying" ||
-    state.phase === "synthesizing"
+    state.phase === "synthesizing" ||
+    state.phase === "reviewing"
   );
 }
 

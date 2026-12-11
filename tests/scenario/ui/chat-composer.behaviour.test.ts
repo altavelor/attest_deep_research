@@ -430,6 +430,7 @@ describe("research depth in the composer", () => {
     depth()?.click();
     expect(menuItem("Balanced").getAttribute("aria-checked")).toBe("true");
     expect(menuItem("Economy").textContent).toContain("no hypothesis check");
+    expect(menuItem("Thorough").textContent).toContain("report reviews: 4");
     menuItem("Thorough").click();
     composer.redisplay();
     expect(depth()?.getAttribute("aria-label")).toBe("Depth: Thorough");

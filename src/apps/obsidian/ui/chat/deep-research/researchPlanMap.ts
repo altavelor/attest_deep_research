@@ -75,7 +75,7 @@ export function renderPlanMap(
 export function renderPlanMapWithDetails(
   parent: HTMLElement,
   plan: { branches: readonly PlanBranchNode[]; reportOutline: readonly string[] },
-  flow: Pick<PlanFlow, "checkpoints" | "hypothesisCycles">,
+  flow: Pick<PlanFlow, "checkpoints" | "hypothesisCycles" | "reviewRounds">,
   state: PlanViewState,
   t: Translate,
   actions: MapActions,
@@ -197,11 +197,14 @@ export function renderPlanMapWithDetails(
 function planFinalSubtitle(
   stage: PlanFinalStage,
   sections: number,
-  flow: Pick<PlanFlow, "hypothesisCycles">,
+  flow: Pick<PlanFlow, "hypothesisCycles" | "reviewRounds">,
   t: Translate,
 ): string {
   if (stage === "hypotheses") {
     return t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! });
+  }
+  if (stage === "review") {
+    return t("chat.deepResearch.final.reviewRounds", { rounds: flow.reviewRounds! });
   }
   return sections ? t("chat.deepResearch.final.sectionCount", { count: sections }) : "";
 }

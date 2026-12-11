@@ -28,7 +28,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Сбаланс.",
   "chat.deepResearch.depth.short.thorough": "Тщат.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Пунктов: до {branches} · поисков: {searches} · без проверки гипотез · проверок плана: до {reviews}",
+    "Пунктов: до {branches} · поисков: {searches} · без проверки гипотез · проверок плана: до {reviews} · проверок отчёта: до {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Это исследование сохраняет глубину. Изменить её можно через «Переделать».",
   "chat.deepResearch.depth.unavailable":
@@ -63,6 +63,8 @@ export const deepResearch: EnDeepResearchMessages = {
     "Предлагает гипотезы по собранному и ищет источники для их проверки",
   "chat.deepResearch.final.hypothesesCycles": "циклов: не больше {cycles}",
   "chat.deepResearch.final.hypothesesMay": "может добавить поиски и запросить ваше наблюдение",
+  "chat.deepResearch.final.review": "Проверка отчёта",
+  "chat.deepResearch.final.reviewRounds": "проверок: не больше {rounds}",
   "chat.deepResearch.final.writing": "Написание отчёта",
   "chat.deepResearch.final.receivesItems": "Получает результаты всех пунктов",
   "chat.deepResearch.final.receivesAll": "Получает результаты всех пунктов и проверки гипотез",
@@ -208,6 +210,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Скрыть",
   "chat.deepResearch.progress.stage.hypotheses": "Проверка гипотез",
   "chat.deepResearch.progress.stage.writing": "Написание отчёта",
+  "chat.deepResearch.progress.stage.review": "Проверка отчёта",
+  "chat.deepResearch.progress.step.reviewing": "Проверка {round} из {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Проверка {round} из {rounds} · исправляю замечания: {remarks}",
   "chat.deepResearch.progress.step.writing": "Пишу отчёт · слов: {words}",
   "chat.deepResearch.progress.step.thinking": "Обдумываю отчёт · слов рассуждения: {words}",
   "chat.deepResearch.progress.step.writingSection": "Пишу раздел «{section}» · слов: {words}",

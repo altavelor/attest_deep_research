@@ -1,6 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import {
   PLAN_REVIEW_LIMITS,
+  REPORT_REVIEW_LIMITS,
   RESEARCH_PRESET_LIMITS,
   type ResearchPreset,
 } from "@core/research/deepResearch";
@@ -12,6 +13,7 @@ export function researchDepthDescription(t: Translate, preset: ResearchPreset): 
     branches: limits.branches,
     searches: limits.searchesTotal,
     reviews: PLAN_REVIEW_LIMITS[preset].reviews,
+    reportReviews: REPORT_REVIEW_LIMITS[preset].rounds,
   });
 }
 

@@ -35,7 +35,8 @@ const STAGE_TONES: Record<ResearchStageStatus, BranchProgressStatus> = {
 /**
  * Reads the status of every plan branch and final stage of a running research for the plan graph.
  * A disabled branch has no progress row and is shown as disabled; a stage the research does not
- * have yet is shown as waiting.
+ * have yet is shown as waiting. The report stage keeps running through the review, as the report is
+ * not published before it ends.
  */
 export function livePlanStatus(
   state: ResearchState,
@@ -53,7 +54,8 @@ export function livePlanStatus(
       return { label: t("chat.deepResearch.stage.disabled"), icon: "minus", complete: false };
     },
     finalStatus(stage) {
-      const status = stages.get(stage);
+      const reviewing = stage === "writing" && state.phase === "reviewing";
+      const status = reviewing ? "running" : stages.get(stage);
       return toneStatus(status ? STAGE_TONES[status] : "waiting", t);
     },
   };

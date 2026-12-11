@@ -14,7 +14,11 @@ const LANE_CLEARANCE = 8;
 const LANE_GAP = 10;
 const WAIT_MARKER_OFFSET = 4;
 
-export const FINAL_NODE_IDS = { hypotheses: ":hypotheses", writing: ":writing" } as const;
+export const FINAL_NODE_IDS = {
+  hypotheses: ":hypotheses",
+  review: ":review",
+  writing: ":writing",
+} as const;
 
 export interface MapNodeBox {
   x: number;
@@ -74,7 +78,11 @@ interface Route {
 export function layoutPlanMap(
   plan: { branches: readonly PlanBranchNode[] },
   direction: "ltr" | "rtl",
-  { hypothesisCycles, checkpoints }: Pick<PlanFlow, "hypothesisCycles" | "checkpoints">,
+  {
+    hypothesisCycles,
+    reviewRounds,
+    checkpoints,
+  }: Pick<PlanFlow, "hypothesisCycles" | "reviewRounds" | "checkpoints">,
   completed?: ReadonlySet<string>,
 ): PlanMapLayout {
   const stages = planStages(plan.branches);
@@ -84,8 +92,11 @@ export function layoutPlanMap(
   const reporting = plan.branches.filter(
     (branch) => branch.enabled && (completed?.has(branch.branchId) ?? true),
   );
-  const finalStages: readonly PlanFinalStage[] =
-    hypothesisCycles === null ? ["writing"] : ["hypotheses", "writing"];
+  const finalStages: readonly PlanFinalStage[] = [
+    ...(hypothesisCycles === null ? [] : (["hypotheses"] as const)),
+    ...(reviewRounds === null ? [] : (["review"] as const)),
+    "writing",
+  ];
   const firstFinalId = FINAL_NODE_IDS[finalStages[0]!];
   const links = planLinks(
     plan.branches,
@@ -95,13 +106,13 @@ export function layoutPlanMap(
     firstFinalId,
     completed,
   );
-  if (hypothesisCycles !== null) {
+  for (const [index, next] of finalStages.slice(1).entries()) {
     links.push({
-      from: FINAL_NODE_IDS.hypotheses,
-      to: FINAL_NODE_IDS.writing,
+      from: FINAL_NODE_IDS[finalStages[index]!],
+      to: FINAL_NODE_IDS[next],
       kind: "final",
-      fromStage: stages.length,
-      toStage: stages.length + 1,
+      fromStage: stages.length + index,
+      toStage: stages.length + index + 1,
     });
   }
   const columns = stages.map(({ level, nodes }) => ({

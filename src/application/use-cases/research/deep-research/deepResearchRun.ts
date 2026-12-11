@@ -16,6 +16,7 @@ import type { DeepResearchStrategyDeps } from "./DeepResearchStrategy";
 import { answerPlanReviewAutomatically } from "./autoPlanReview";
 import { MainBranchRunner } from "./MainBranchRunner";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
+import { ReportReviewService } from "./ReportReviewService";
 import { ReportSynthesisService } from "./ReportSynthesisService";
 import { ResearchReviewService } from "./ResearchReviewService";
 import { pumpEvents } from "./eventPump";
@@ -99,6 +100,12 @@ export async function* runApprovedTurn(
           model: deps.chatModelName,
           chatOptions: deps.chatOptions,
         }),
+        createReportReview: () =>
+          new ReportReviewService({
+            chatModel: deps.chatModel,
+            model: deps.chatModelName,
+            chatOptions: deps.chatOptions,
+          }),
         planReview: {
           mode: () => ctx.request.researchPlanModeOf?.(approved.researchId) ?? "strict",
           createService: (options) =>

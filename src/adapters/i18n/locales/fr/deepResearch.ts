@@ -29,7 +29,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Équil.",
   "chat.deepResearch.depth.short.thorough": "Approf.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews}",
+    "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews} · relectures du rapport : {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Cette recherche conserve sa profondeur. Modifiez-la avec « Régénérer ».",
   "chat.deepResearch.depth.unavailable":
@@ -65,6 +65,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.final.hypothesesCycles": "jusqu’à {cycles} cycles",
   "chat.deepResearch.final.hypothesesMay":
     "peut ajouter des recherches et vous demander une observation",
+  "chat.deepResearch.final.review": "Relecture du rapport",
+  "chat.deepResearch.final.reviewRounds": "jusqu’à {rounds} relectures",
   "chat.deepResearch.final.writing": "Rédaction du rapport",
   "chat.deepResearch.final.receivesItems": "Reçoit les résultats de tous les points",
   "chat.deepResearch.final.receivesAll":
@@ -216,6 +218,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Masquer",
   "chat.deepResearch.progress.stage.hypotheses": "Test des hypothèses",
   "chat.deepResearch.progress.stage.writing": "Rédaction du rapport",
+  "chat.deepResearch.progress.stage.review": "Relecture du rapport",
+  "chat.deepResearch.progress.step.reviewing": "Relecture {round} sur {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Relecture {round} sur {rounds} · correction des remarques : {remarks}",
   "chat.deepResearch.progress.step.writing": "Rédaction du rapport · {words} mots",
   "chat.deepResearch.progress.step.thinking":
     "Réflexion sur le rapport · {words} mots de raisonnement",

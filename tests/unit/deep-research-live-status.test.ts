@@ -44,14 +44,20 @@ describe("live plan status", () => {
     });
   });
 
-  it("runs the writing stage while the report is synthesized and keeps it waiting before", () => {
-    const state = gatheringResearch(researchPlan([researchBranch(1)], "conservative"));
+  it("runs the writing stage from the draft until the report is published and the review stage only while reviewing", () => {
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    expect(
+      (["synthesizing", "reviewing", "completed"] as const).map(
+        (phase) => liveOf({ ...state, phase }).finalStatus("review").tone,
+      ),
+    ).toEqual(["waiting", "running", "done"]);
     expect(liveOf(state).finalStatus("writing")).toMatchObject({
       label: "Waiting",
       tone: "waiting",
     });
     const writing = liveOf({ ...state, phase: "synthesizing" }).finalStatus("writing");
     expect(writing).toEqual({ label: "Running", icon: "loader", complete: false, tone: "running" });
+    expect(liveOf({ ...state, phase: "reviewing" }).finalStatus("writing")).toEqual(writing);
     expect(liveOf({ ...state, phase: "completed" }).finalStatus("writing")).toMatchObject({
       label: "Done",
       complete: true,

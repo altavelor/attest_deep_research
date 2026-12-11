@@ -22,7 +22,7 @@ describe("deep research activity", () => {
     ]);
   });
 
-  it("derives the stages after the gather wave from the phase, with hypotheses only when stored", () => {
+  it("derives the stages after the gather wave from the phase, with hypotheses only when stored and a review only for a preset with rounds", () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const base = gatheringResearch(plan);
     const hypothesis = {
@@ -55,12 +55,22 @@ describe("deep research activity", () => {
       at("discovering", stored),
       at("verifying", stored),
       at("synthesizing", stored),
+      at("reviewing", stored),
+      at("completed", stored),
     ]).toEqual([
-      "1/writing:running",
-      "1/hypotheses:running writing:pending",
-      "2/hypotheses:done writing:pending",
-      "2/hypotheses:done writing:running",
+      "1/writing:running review:pending",
+      "1/hypotheses:running writing:pending review:pending",
+      "2/hypotheses:done writing:pending review:pending",
+      "2/hypotheses:done writing:running review:pending",
+      "3/hypotheses:done writing:done review:running",
+      "3/hypotheses:done writing:done review:done",
     ]);
+    expect(
+      researchStages({
+        ...gatheringResearch(researchPlan([researchBranch(1)], "conservative")),
+        phase: "synthesizing",
+      }).map((row) => row.stage),
+    ).toEqual(["writing"]);
   });
 
   it("times each stage of a turn and ends the open stage when writing starts", () => {

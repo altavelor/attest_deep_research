@@ -191,7 +191,7 @@ describe("deep research run", () => {
     expect(report.contextDiagnostics?.usage).toEqual({
       inputTokens: 40,
       outputTokens: 9,
-      requests: 8,
+      requests: 9,
       limitedRequests: 1,
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);

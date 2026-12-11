@@ -29,7 +29,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Equil.",
   "chat.deepResearch.depth.short.thorough": "Exh.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Hasta {branches} elementos · {searches} búsquedas · sin verificación de hipótesis · revisiones del plan: {reviews}",
+    "Hasta {branches} elementos · {searches} búsquedas · sin verificación de hipótesis · revisiones del plan: {reviews} · revisiones del informe: {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Esta investigación mantiene su profundidad. Cámbiala con «Regenerar».",
   "chat.deepResearch.depth.unavailable":
@@ -64,6 +64,8 @@ export const deepResearch: EnDeepResearchMessages = {
     "Propone hipótesis a partir de lo recopilado y busca pruebas para comprobarlas",
   "chat.deepResearch.final.hypothesesCycles": "hasta {cycles} ciclos",
   "chat.deepResearch.final.hypothesesMay": "puede añadir búsquedas y pedirte una observación",
+  "chat.deepResearch.final.review": "Revisión del informe",
+  "chat.deepResearch.final.reviewRounds": "hasta {rounds} revisiones",
   "chat.deepResearch.final.writing": "Redacción del informe",
   "chat.deepResearch.final.receivesItems": "Recibe los resultados de todos los puntos",
   "chat.deepResearch.final.receivesAll":
@@ -213,6 +215,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Ocultar",
   "chat.deepResearch.progress.stage.hypotheses": "Probando hipótesis",
   "chat.deepResearch.progress.stage.writing": "Redactando el informe",
+  "chat.deepResearch.progress.stage.review": "Revisando el informe",
+  "chat.deepResearch.progress.step.reviewing": "Revisión {round} de {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Revisión {round} de {rounds} · corrigiendo observaciones: {remarks}",
   "chat.deepResearch.progress.step.writing": "Redactando el informe · {words} palabras",
   "chat.deepResearch.progress.step.thinking":
     "Pensando el informe · {words} palabras de razonamiento",

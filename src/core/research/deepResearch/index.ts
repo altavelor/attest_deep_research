@@ -207,7 +207,8 @@ export type {
   SectionSignal,
 } from "./reportReview";
 export { readReportReview } from "./reportReviewValidation";
-export { escapePromptText } from "./promptText";
+export { readReportRevision } from "./reportRevision";
+export { escapePromptText, unescapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
   USER_OBSERVATION_LIMITATION,

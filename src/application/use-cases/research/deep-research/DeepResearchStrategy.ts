@@ -324,6 +324,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
         verification: null,
         discovery: null,
         review: null,
+        reportReview: null,
         budget: reopenedBudget(active, this.deps.now),
       },
       { ...regenerated, revision: plan.revision + 1 },

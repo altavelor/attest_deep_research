@@ -28,7 +28,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "متوازن",
   "chat.deepResearch.depth.short.thorough": "معمّق",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "حتى {branches} بندًا · عمليات البحث: {searches} · بلا فحص للفرضيات · مراجعات الخطة: {reviews}",
+    "حتى {branches} بندًا · عمليات البحث: {searches} · بلا فحص للفرضيات · مراجعات الخطة: {reviews} · مراجعات التقرير: {reportReviews}",
   "chat.deepResearch.depth.locked": "يحتفظ هذا البحث بعمقه. يمكنك تغييره باستخدام «إعادة إنشاء».",
   "chat.deepResearch.depth.unavailable":
     "مستوى «{name}» غير متاح: تجاوز البحث بالفعل ما يسمح به هذا المستوى.",
@@ -61,6 +61,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.final.hypothesesWhat": "يقترح فرضيات بناءً على ما جُمع ويبحث عن أدلة لاختبارها",
   "chat.deepResearch.final.hypothesesCycles": "حتى {cycles} دورات",
   "chat.deepResearch.final.hypothesesMay": "قد يضيف عمليات بحث ويطلب منك تقديم ملاحظة",
+  "chat.deepResearch.final.review": "مراجعة التقرير",
+  "chat.deepResearch.final.reviewRounds": "حتى {rounds} مراجعات",
   "chat.deepResearch.final.writing": "كتابة التقرير",
   "chat.deepResearch.final.receivesItems": "يتلقى نتائج جميع البنود",
   "chat.deepResearch.final.receivesAll": "يتلقى نتائج جميع البنود واختبار الفرضيات",
@@ -205,6 +207,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "إخفاء",
   "chat.deepResearch.progress.stage.hypotheses": "اختبار الفرضيات",
   "chat.deepResearch.progress.stage.writing": "كتابة التقرير",
+  "chat.deepResearch.progress.stage.review": "مراجعة التقرير",
+  "chat.deepResearch.progress.step.reviewing": "المراجعة {round} من {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "المراجعة {round} من {rounds} · إصلاح الملاحظات: {remarks}",
   "chat.deepResearch.progress.step.writing": "كتابة التقرير · {words} كلمة",
   "chat.deepResearch.progress.step.thinking": "التفكير في التقرير · {words} كلمة من الاستدلال",
   "chat.deepResearch.progress.step.writingSection": "كتابة «{section}» · {words} كلمة",

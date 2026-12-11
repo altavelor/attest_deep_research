@@ -21,8 +21,10 @@ import {
   resetDom,
 } from "../../support/domHarness";
 import {
+  collectedResearch,
   gatheringResearch,
   pendingResearch,
+  reportRemark,
   researchBranch,
   researchPlan,
   reviewableResearch,
@@ -34,6 +36,7 @@ import {
   applyPlanEdit,
   initialExecutions,
   startResearchState,
+  type ResearchActivity,
   type ResearchState,
 } from "@core/research/deepResearch";
 import { planReviewControls } from "../../support/researchCards";
@@ -563,7 +566,7 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
         related.getAttribute("aria-label"),
       ),
-    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report writing"]);
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report review"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
     const diamond = action("Plan review after stage 1");
@@ -578,15 +581,20 @@ describe("deep research plan card", () => {
     expect(panel().hidden).toBe(true);
     diamond.click();
     expect(action("Hypothesis check")).toBeUndefined();
+    const selectedEdge = (kind: "report" | "final") =>
+      host.querySelector(
+        `.attest-research-plan-map__edge--${kind}.attest-research-plan-map__edge--selected`,
+      );
+    const review = action("Report review");
+    expect(review.textContent).toBe("Report reviewup to 4 reviews");
+    review.click();
+    expect(panel().textContent).toBe("Report reviewup to 4 reviews");
+    expect(selectedEdge("report")).not.toBeNull();
     const writing = action("Report writing");
     writing.click();
     expect(panel().textContent).toContain("Receives the results of all items");
     expect(panel().querySelector("ol li")?.textContent).toBe("Summary");
-    expect(
-      host.querySelector(
-        ".attest-research-plan-map__edge--report.attest-research-plan-map__edge--selected",
-      ),
-    ).not.toBeNull();
+    expect(selectedEdge("final")).not.toBeNull();
     action("Close").click();
     expect(document.activeElement).toBe(writing);
     action("1 Branch 1").click();
@@ -775,7 +783,7 @@ describe("deep research plan card", () => {
     try {
       renderChatTranscript(host, options);
       action("Schema").click();
-      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(3);
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
       expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
       expect(host.querySelector("textarea")).toBeNull();
       const initial = body();
@@ -817,7 +825,7 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, stageTranscript(state));
     editorButton(host, "Schema").click();
     const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
-    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(11);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
       9,
     );
@@ -2303,11 +2311,11 @@ describe("deep research plan card", () => {
       texts(host, ".attest-research-progress__budget"),
       host.querySelector<HTMLElement>(".attest-research-stages__rows")!.hidden,
     ]).toEqual([
-      ["Research · stage 1 of 1"],
+      ["Research · stage 1 of 2"],
       ["5 min"],
       ["Gathered 1 of 2 plan items"],
-      ["attest-research-stage is-running is-live"],
-      ["1:41"],
+      ["attest-research-stage is-running is-live", "attest-research-stage is-pending"],
+      ["1:41", "—"],
       ["Writing the report · 40 words"],
       [],
       ["Rounds 7 of 280 · attempts 2 of 18 · 5 min"],
@@ -2326,6 +2334,83 @@ describe("deep research plan card", () => {
     expect(render().querySelector<HTMLElement>(".attest-research-stages__rows")!.hidden).toBe(
       false,
     );
+  });
+
+  it("names the review round and lists the problems being fixed as plain text, live or paused", () => {
+    const state: ResearchState = {
+      ...collectedResearch(),
+      phase: "reviewing",
+      reportReview: {
+        draft: "Draft",
+        concise: false,
+        cut: false,
+        rounds: [{ remarks: [reportRemark(1, 1, "Two <b>dates</b> [[Note]].")], revised: false }],
+        done: false,
+      },
+    };
+    const render = (current: ResearchState, step?: ResearchActivity["step"]): string[][] => {
+      const host = document.createElement("div");
+      renderResearchCard(
+        host,
+        { researchId: current.researchId, artifact: "plan", revision: current.revision },
+        {
+          view: { status: "ready", active: current, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...planReviewControls(),
+          running: step !== undefined,
+          ...(step
+            ? {
+                activity: {
+                  researchId: current.researchId,
+                  at: 0,
+                  stage: "review",
+                  stages: {},
+                  step,
+                  budget: { activeMs: 0, modelRounds: 0, branchAttempts: 0 },
+                },
+              }
+            : {}),
+          onTurn: vi.fn(),
+        },
+      );
+      return [
+        ".attest-research-stage__name",
+        ".attest-research-stage__now",
+        ".attest-research-stage__sub",
+        ".attest-research-stage__items[data-attest-verbatim] li",
+        "button.mod-cta",
+      ].map((selector) => [...host.querySelectorAll(selector)].map((el) => el.textContent ?? ""));
+    };
+    const stages = ["Writing the report", "Reviewing the report"];
+    const problems = ["Two <b>dates</b> [[Note]]."];
+
+    expect(render(state)).toEqual([stages, [], ["Review 1 of 2"], problems, ["Continue"]]);
+    expect(render(state, { kind: "revising", round: 1, rounds: 2, remarks: 1 })).toEqual([
+      stages,
+      ["Review 1 of 2 · fixing remarks: 1"],
+      [],
+      problems,
+      [],
+    ]);
+    const round = state.reportReview!.rounds[0]!;
+    const revised = (entry: typeof round) => ({ ...entry, revised: true });
+    const next = {
+      ...state,
+      reportReview: { ...state.reportReview!, rounds: [revised(round)] },
+    };
+    expect(render(next)).toEqual([stages, [], ["Review 2 of 2"], [], ["Continue"]]);
+    const spent = { ...next.reportReview, rounds: [next.reportReview.rounds[0]!, round] };
+    expect(
+      render({ ...next, reportReview: { ...spent, rounds: spent.rounds.map(revised) } })[2],
+    ).toEqual(["Review 2 of 2"]);
+    expect(render(next, { kind: "reviewing", round: 2, rounds: 2 })).toEqual([
+      stages,
+      ["Review 2 of 2"],
+      [],
+      [],
+      [],
+    ]);
   });
 
   it("lists the report sections of the running writing stage", () => {

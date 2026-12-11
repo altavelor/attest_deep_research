@@ -58,6 +58,10 @@ export function showPlanMapDetails(
       text: t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! }),
     });
     panel.createDiv({ text: t("chat.deepResearch.final.hypothesesMay") });
+  } else if (marker === "review") {
+    panel.createDiv({
+      text: t("chat.deepResearch.final.reviewRounds", { rounds: flow.reviewRounds! }),
+    });
   } else {
     panel.createDiv({ text: reportReceives(flow, t) });
     if (plan.reportOutline.length) {
