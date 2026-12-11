@@ -1,6 +1,7 @@
 import { ChatResearchState } from "@application/use-cases/chat/ChatResearchState";
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import {
+  MAX_BRANCH_FINDING_BYTES,
   MAX_RESEARCH_SECTION_BYTES,
   MAX_REPORT_DRAFT_CHARS,
   fitResearchSection,
@@ -138,19 +139,19 @@ describe("chat research state port", () => {
     });
   });
 
-  it("refuses a section over 1 MB and keeps the committed one", async () => {
+  it("refuses a section over 2 MB and keeps the committed one", async () => {
     const { state, research } = port();
     const planning = startResearchState("research-1", "Q", "2026-01-01T00:00:00.000Z");
     await research.commit(planning, null);
     const huge = { ...planning, revision: 2, question: "q".repeat(20_000) };
     const plan = pendingResearch().plan!;
-    const branches = Array.from({ length: 300 }, () => ({
+    const branches = Array.from({ length: 600 }, () => ({
       ...plan.branches[0]!,
       task: "t".repeat(4000),
     }));
     const oversized = { ...huge, plan: { ...plan, branches } };
     await expect(research.commit(oversized, 1)).rejects.toMatchObject({
-      message: "The research state is larger than 1 MB and was not saved.",
+      message: "The research state is larger than 2 MB and was not saved.",
       details: { reason: "research-section-too-large" },
     });
     expect(research.read()).toMatchObject({ status: "ready", active: planning });
@@ -267,5 +268,19 @@ describe("chat research state port", () => {
     expect([...lengths][0]).toBeGreaterThanOrEqual(12_000);
     expect([...lengths][0]).toBeLessThan(length);
     expect(sectionBytes(fitted)).toBeLessThanOrEqual(MAX_RESEARCH_SECTION_BYTES);
+  });
+
+  it("keeps 24 findings at their stored bound and a draft at its bound whole", () => {
+    const draft = "\u6f6e".repeat(MAX_REPORT_DRAFT_CHARS);
+    const text = "\u6f6e".repeat(Math.floor((MAX_BRANCH_FINDING_BYTES - 2) / 3));
+    const active: ResearchState = {
+      ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
+      executions: Array.from({ length: 24 }, (_, index) => found(`w-${index}`, { text })),
+      reportReview: { draft, concise: false, cut: false, rounds: [], done: false },
+    };
+    const section: DeepResearchSection = { schema: 1, active, history: [] };
+
+    expect(sectionBytes(section)).toBeGreaterThan(1024 * 1024);
+    expect(fitResearchSection(section)!.active).toBe(active);
   });
 });
