@@ -1,4 +1,5 @@
 import type { BranchClaim } from "./branchClaims";
+import type { ResearchReportReview } from "./reportReviewTypes";
 import type {
   ResearchCycle,
   ResearchHypothesis,
@@ -16,6 +17,7 @@ export type ResearchPhase =
   | "awaiting-clarification"
   | "discovering"
   | "awaiting-observation"
+  | "reviewing"
   | "completed"
   | "failed"
   | "cancelled";
@@ -116,6 +118,7 @@ export interface ResearchState {
   discovery: ResearchDiscovery | null;
   language?: string;
   review?: ResearchPlanReview | null;
+  reportReview?: ResearchReportReview | null;
 }
 
 export interface ResearchPlanReview {

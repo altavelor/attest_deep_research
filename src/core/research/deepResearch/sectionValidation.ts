@@ -21,6 +21,7 @@ import { readDiscovery } from "./discoveryValidation";
 import { buildResearchPlanSnapshot, readResearchPlanSnapshot } from "./planSnapshot";
 import { readBranch } from "./branchValidation";
 import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
+import { readReportReview } from "./reportReviewValidation";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -45,6 +46,7 @@ const PHASES: readonly ResearchPhase[] = [
   "awaiting-clarification",
   "discovering",
   "awaiting-observation",
+  "reviewing",
   "completed",
   "failed",
   "cancelled",
@@ -54,6 +56,7 @@ const EXECUTING: readonly ResearchPhase[] = [
   "verifying",
   "synthesizing",
   "discovering",
+  "reviewing",
 ];
 const REQUIRED_DECISION: Partial<Record<ResearchPhase, PendingDecision["kind"]>> = {
   "awaiting-approval": "plan",
@@ -146,6 +149,7 @@ function readState(value: unknown): ResearchState | undefined {
   const sessionByBranch = readSessionByBranch(value.sessionByBranch);
   const brief = readBrief(value.brief);
   const review = plan === undefined ? undefined : readPlanReview(value.review, plan);
+  const reportReview = plan === undefined ? undefined : readReportReview(value.reportReview, plan);
   const discovery =
     plan === undefined || executions === undefined
       ? undefined
@@ -178,6 +182,8 @@ function readState(value: unknown): ResearchState | undefined {
     brief === undefined ||
     review === undefined ||
     !reviewDecisionConsistent(pending, review) ||
+    reportReview === undefined ||
+    (phase === "reviewing") !== (reportReview !== null) ||
     verification === undefined ||
     discovery === undefined ||
     !discoveryPhaseConsistent(phase, pending, discovery) ||
@@ -218,6 +224,7 @@ function readState(value: unknown): ResearchState | undefined {
     discovery,
     ...(language ? { language } : {}),
     ...(review ? { review } : {}),
+    ...(reportReview ? { reportReview } : {}),
   };
 }
 

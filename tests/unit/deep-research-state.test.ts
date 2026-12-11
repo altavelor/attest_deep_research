@@ -1,8 +1,10 @@
 import {
+  MAX_REPORT_DRAFT_CHARS,
   MAX_RESEARCH_HISTORY,
   emptyBudgetState,
   initialPlanReview,
   presetLimits,
+  readReportReview,
   validateResearchSection,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
@@ -785,6 +787,112 @@ function reviewRows(): [string, unknown][] {
   ];
 }
 
+const remark = {
+  remarkId: "remark-1",
+  section: 2,
+  quote: "a line",
+  problem: "The claim has no support.",
+  needs: "research",
+  title: "Check the claim",
+  task: "Find a source for the claim.",
+};
+const reviewed = {
+  ...approved,
+  phase: "reviewing",
+  reportReview: {
+    draft: "## One\n\nText.\n",
+    concise: false,
+    cut: false,
+    rounds: [{ remarks: [remark], revised: true }],
+    done: false,
+  },
+};
+
+function reportReviewRows(): [string, unknown][] {
+  const withReview = (label: string, patch: object): [string, unknown] => [
+    label,
+    section({ ...reviewed, reportReview: { ...reviewed.reportReview, ...patch } }),
+  ];
+  const round = (revised: boolean, ...remarks: (object | null)[]) => ({ remarks, revised });
+  return [
+    ["reviewing without a report review", section({ ...reviewed, reportReview: undefined })],
+    ["report review in another phase", section({ ...reviewed, phase: "synthesizing" })],
+    ["reviewing without an approved plan", section({ ...reviewed, plan: pending.plan })],
+    withReview("more rounds than the preset allows", {
+      rounds: Array.from({ length: 5 }, () => round(true)),
+    }),
+    withReview("draft over the limit", { draft: "x".repeat(MAX_REPORT_DRAFT_CHARS + 1) }),
+    withReview("remark id shared by two rounds", {
+      rounds: [round(true, remark), round(false, remark)],
+    }),
+    withReview("unrevised round that is not the last", {
+      rounds: [round(false, remark), round(true, { ...remark, remarkId: "remark-2" })],
+    }),
+    withReview("seven remarks in a round", {
+      rounds: [
+        round(
+          true,
+          ...Array.from({ length: 7 }, (_, index) => ({ ...remark, remarkId: `remark-${index}` })),
+        ),
+      ],
+    }),
+    withReview("research remark without a task", {
+      rounds: [round(true, { ...remark, task: "" })],
+    }),
+    withReview("empty draft", { draft: "" }),
+    ...(["concise", "cut", "done"] as const).map((field) =>
+      withReview(`${field} that is not a boolean`, { [field]: "no" }),
+    ),
+    withReview("revised that is not a boolean", { rounds: [{ remarks: [], revised: 1 }] }),
+    withReview("rounds that are not a list", { rounds: {} }),
+    withReview("round that is an array", { rounds: [[]] }),
+    withReview("round that is null", { rounds: [null] }),
+    withReview("remarks that are not a list", { rounds: [{ remarks: {}, revised: true }] }),
+    ...(
+      [
+        ["remark that is not a record", null],
+        ["remark id with a foreign character", { ...remark, remarkId: "remark 1" }],
+        ["remark in section zero", { ...remark, section: 0 }],
+        ["remark in a fractional section", { ...remark, section: 1.5 }],
+        ["quote that is not text", { ...remark, quote: 7 }],
+        ["over-long quote", { ...remark, quote: "q".repeat(601) }],
+        ["empty problem", { ...remark, problem: "" }],
+        ["over-long problem", { ...remark, problem: "p".repeat(601) }],
+        ["need outside the enum", { ...remark, needs: "other" }],
+        ["over-long title", { ...remark, title: "t".repeat(201) }],
+        ["over-long task", { ...remark, task: "k".repeat(601) }],
+        ["research remark without a title", { ...remark, title: "" }],
+      ] as const
+    ).map(([label, entry]) => withReview(label, { rounds: [round(true, entry)] })),
+  ];
+}
+
+function boundaryReview() {
+  const at = (index: number) => ({
+    ...remark,
+    remarkId: `remark-${index}`,
+    quote: "q".repeat(600),
+    problem: "p".repeat(600),
+    title: "t".repeat(200),
+    task: "k".repeat(600),
+  });
+  return {
+    ...reviewed,
+    reportReview: {
+      draft: "x".repeat(MAX_REPORT_DRAFT_CHARS),
+      concise: true,
+      cut: true,
+      rounds: [
+        { remarks: Array.from({ length: 6 }, (_, index) => at(index)), revised: true },
+        { remarks: [], revised: true },
+        { remarks: [], revised: true },
+        { remarks: [{ ...at(9), needs: "rewrite", title: "", task: "" }], revised: false },
+      ],
+      done: true,
+    },
+  };
+}
+
 function section(active: unknown, history: unknown[] = []) {
   return { schema: 1, active, history };
 }
@@ -1050,6 +1158,7 @@ describe("deep research section validation", () => {
       ...claimRows(),
       ...omissionRows(),
       ...reviewRows(),
+      ...reportReviewRows(),
       [
         "finding over the encoded size",
         section({
@@ -1138,6 +1247,29 @@ describe("deep research section validation", () => {
       const read = validateResearchSection(stored);
       expect(read.ok && read.value).toEqual(stored);
     }
+    const waiting = {
+      ...reviewed.reportReview,
+      rounds: [...reviewed.reportReview.rounds, { remarks: [], revised: false }],
+    };
+    const stale = {
+      decisionId: "decision-stale",
+      kind: "stale-plan",
+      artifactRevision: approved.plan.revision,
+    };
+    for (const state of [
+      reviewed,
+      { ...reviewed, pending: stale },
+      { ...reviewed, reportReview: waiting },
+      boundaryReview(),
+    ]) {
+      const stored = section(state);
+      const readReview = validateResearchSection(stored);
+      expect(readReview.ok && readReview.value).toEqual(stored);
+    }
+    expect(readReportReview(reviewed.reportReview, approved.plan)).toEqual(reviewed.reportReview);
+    expect(readReportReview(reviewed.reportReview, pending.plan)).toBeUndefined();
+    expect(readReportReview(reviewed.reportReview, null)).toBeUndefined();
+    expect([undefined, null].map((value) => readReportReview(value, null))).toEqual([null, null]);
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const overBound = Array<string>(201).fill("s1r1");
