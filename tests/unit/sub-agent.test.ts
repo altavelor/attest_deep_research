@@ -5,6 +5,7 @@ import {
   subAgentSessionError,
   SubAgentSessionFailure,
 } from "@core/research";
+import { AttestError } from "@core/errors";
 import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 import type { ResearchToolsetOptions } from "@application/research";
 import type { SearchProvider } from "@application/ports";
@@ -658,6 +659,59 @@ describe("SubAgentRunner cancellation and budgets", () => {
     expect(modelRound.requests).toHaveLength(2);
     expect(modelRound.requests[1].messages.at(-1)?.content).toMatch(/stop calling tools/i);
     expect(result.snapshot.evidence.length).toBeGreaterThan(0);
+  });
+
+  it("names why a run ended without an answer of its own, with the status of a failed request", async () => {
+    async function endOf(second: () => ModelRoundResult) {
+      const modelRound = scriptedRounds((_request, index) => {
+        if (index === 1) return searchCallRound("1");
+        return index === 2 ? second() : textRound("Synthesized.");
+      });
+      const adapter = new SubAgentExecutionAdapter({
+        selectModel: () => ({
+          model: { profileId: "p", providerId: "x", modelId: "m", label: "M" },
+          modelRound,
+        }),
+        createRunner: (round) =>
+          new SubAgentRunner({
+            toolsetFactory: createResearchToolRegistry,
+            searchProvider: new FakeSearchProvider([webResult("q-1")]),
+            modelRound: round,
+            model: "m",
+          }),
+        now: () => new Date(0),
+      });
+      const { terminalReason, incomplete } = await adapter.run({
+        runId: "run-1",
+        task: "What is X?",
+        resources: [],
+        limits: { maxRounds: 8, maxResultChars: 20_000, maxSearches: 2 },
+        priorContext: { priorEvidenceItems: [] },
+        signal: new AbortController().signal,
+        onObservation: () => {},
+      } as unknown as SubAgentExecutionRequest);
+      return { terminalReason, incomplete };
+    }
+    const throwing = (details: Record<string, unknown>) => () => {
+      throw new AttestError({ code: "MODEL_PROVIDER_UNAVAILABLE", message: "No.", details });
+    };
+
+    expect(await endOf(throwing({ status: 429 }))).toEqual({
+      terminalReason: "provider-error-http-429",
+      incomplete: true,
+    });
+    expect(await endOf(throwing({}))).toEqual({
+      terminalReason: "provider-error",
+      incomplete: true,
+    });
+    expect(await endOf(() => textRound(" "))).toEqual({
+      terminalReason: "unusable-answer",
+      incomplete: false,
+    });
+    expect(await endOf(() => textRound("Answer."))).toEqual({
+      terminalReason: null,
+      incomplete: false,
+    });
   });
 
   it("sends a branch back to open the pages its answer cites but never read", async () => {
