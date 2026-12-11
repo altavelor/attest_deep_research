@@ -116,7 +116,8 @@ function readProposal(
 
 /**
  * Reads one proposed fix of a research remark. Its branch must be an optional, enabled review branch
- * that waits only for branches the plan already holds and searches the same sources as they do.
+ * that waits only for branches the plan already holds and searches the same sources as they do. It
+ * holds no expected output, which the user is not shown, and no title longer than a remark's.
  */
 function readFix(
   value: unknown,
@@ -133,6 +134,8 @@ function readFix(
     branch?.origin !== "review" ||
     branch.priority !== "optional" ||
     !branch.enabled ||
+    branch.expectedOutput !== "" ||
+    branch.title.length > MAX_REMARK_TITLE_CHARS ||
     branch.dependsOn.length === 0 ||
     !branch.dependsOn.every((id) =>
       plan.branches.some((held) => held.branchId === id && held.sourceScope === branch.sourceScope),

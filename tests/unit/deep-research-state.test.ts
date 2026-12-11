@@ -828,6 +828,7 @@ const proposedFix = {
   remarkId: "remark-1",
   needsApproval: false,
   branch: researchBranch(3, {
+    expectedOutput: "",
     priority: "optional",
     origin: "review",
     dependsOn: ["branch-1"],
@@ -898,6 +899,8 @@ function reportDecisionRows(): [string, unknown][] {
     withFix("approval flag that is not a boolean", { needsApproval: "no" }),
     withBranch("malformed fix branch", { title: 7 }),
     withBranch("fix branch without a task", { task: " " }),
+    withBranch("fix branch with an output the user is not shown", { expectedOutput: "Notes" }),
+    withBranch("fix title over a remark's bound", { title: "t".repeat(201) }),
     withBranch("fix branch no review added", { origin: undefined }),
     withBranch("required fix branch", { priority: "required" }),
     withBranch("disabled fix branch", { enabled: false }),
@@ -1392,7 +1395,12 @@ describe("deep research section validation", () => {
         ...proposing,
         reportReview: {
           ...reviewed.reportReview,
-          rounds: [{ ...proposingRound, proposal: [3, 4, 5].map((index) => fixNumbered(index)) }],
+          rounds: [
+            {
+              ...proposingRound,
+              proposal: [3, 4, 5].map((index) => fixNumbered(index, { title: "t".repeat(200) })),
+            },
+          ],
         },
       },
       {
