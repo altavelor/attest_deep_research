@@ -20,7 +20,6 @@ import {
   applyAll,
   AT,
   childEvidence,
-  delegationGrant,
   executionResult,
   FakeBudgetOwner,
   FakeChatRegistry,
@@ -192,52 +191,6 @@ describe("sub-agent evidence import", () => {
         (_, index) => `${String(index + 5).padStart(2, "0")}${"d".repeat(198)}`,
       ),
     ]);
-  });
-
-  it("U1: drops web sources beyond the parent's remaining capacity at prepare", async () => {
-    const harness = importHarness();
-    let reads = 0;
-    harness.grants.set(
-      "grant-1",
-      delegationGrant(harness.binding, { remainingWebCapacity: () => ((reads += 1), 1) }),
-    );
-    const { delegator, sessionId, runId } = await launchWith(harness);
-    harness.execution.finish(
-      0,
-      result("[e1] [e2] [e3]", [childEvidence("e1"), childEvidence("e2"), childEvidence("e3")]),
-    );
-    await settle();
-
-    const state = await delegator.getResult(sessionId, runId);
-
-    expect(state.state).toBe("completed");
-    if (state.state !== "completed") return;
-    expect(state.outcome.evidence).toHaveLength(1);
-    expect(state.outcome.evidenceBudgetExhausted).toBe(true);
-    expect(state.outcome.answerText.match(/source unavailable/g)).toHaveLength(2);
-    expect(importDeltas(harness)[0].evidenceBudgetExhausted).toBe(true);
-    expect(reads).toBe(1);
-    for (const capacity of [
-      () => {
-        throw new Error("registry gone");
-      },
-      () => Number.NaN,
-      () => Number.POSITIVE_INFINITY,
-    ]) {
-      const invalid = importHarness();
-      invalid.grants.set(
-        "grant-1",
-        delegationGrant(invalid.binding, { remainingWebCapacity: capacity }),
-      );
-      const launched = await launchWith(invalid);
-      invalid.execution.finish(0, result("[e1]"));
-      await settle();
-      const read = await launched.delegator.getResult(launched.sessionId, launched.runId);
-      expect(read.state === "completed" && read.outcome).toMatchObject({
-        evidence: [],
-        evidenceBudgetExhausted: true,
-      });
-    }
   });
 
   it("U1: resolves prior evidence into bounded redacted excerpts that a continue-partial run returns", async () => {
@@ -430,7 +383,7 @@ describe("sub-agent evidence import", () => {
       attempt: 1,
       policy: sourcePolicy(),
       resources: [],
-      webCapacity: 1,
+      webSourceCap: 1,
       incomplete: true,
       now: AT,
     };
@@ -548,7 +501,6 @@ describe("sub-agent evidence import", () => {
       attempt: 1,
       policy: sourcePolicy(),
       resources: [],
-      webCapacity: Number.POSITIVE_INFINITY,
       incomplete: false,
       now: AT,
     };

@@ -17,7 +17,7 @@ export type {
 export { WebResultCapacityError, isWebResultCapacityError } from "./evidence";
 export { MAX_EXPORTED_WEB, selectRunEvidence } from "./runEvidence";
 
-export { validatePublicWebUrl } from "./WebUrlPolicy";
+export { describeUnsafeWebUrl, validatePublicWebUrl } from "./WebUrlPolicy";
 export type { WebUrlValidationResult } from "./WebUrlPolicy";
 
 export {

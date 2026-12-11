@@ -1,5 +1,12 @@
 import { isSubAgentTool } from "@core/conversation";
-import { ChatMessage, ChatToolCall, isWebFetchTool, ModelToolOutput, ToolEvent } from "@core/agent";
+import {
+  ChatMessage,
+  ChatToolCall,
+  isWebFetchTool,
+  ModelToolOutput,
+  ToolEvent,
+  WEB_SEARCH_TOOL,
+} from "@core/agent";
 import { ToolCallDiagnostic } from "@core/diagnostics";
 import { ToolManager } from "@application/tools/ToolManager";
 import {
@@ -120,6 +127,7 @@ export class ThinkingToolRoundExecutor {
     const toolOutputs: ModelToolOutput[] = [];
     const runnable: ChatToolCall[] = [];
     let stubbedForSearchBudget = false;
+    const spentCallIds = new Set<string>();
     for (const call of options.calls) {
       if (options.forceSynthesis) {
         this.recordStubbedCall(call, SYNTHESIS_TOOL_STUB, options.round);
@@ -133,7 +141,8 @@ export class ThinkingToolRoundExecutor {
         );
         continue;
       }
-      if (searchTool(call.name) && this.searchBudgetSpent()) {
+      const budgetSpent = searchTool(call.name) && this.searchBudgetSpent();
+      if (budgetSpent && call.name !== WEB_SEARCH_TOOL) {
         stubbedForSearchBudget = true;
         this.recordStubbedCall(call, SEARCH_BUDGET_STUB, options.round);
         this.totalCallsCount += 1;
@@ -149,6 +158,7 @@ export class ThinkingToolRoundExecutor {
       if (searchTool(call.name)) {
         this.searchCallsCount += 1;
       }
+      if (budgetSpent) spentCallIds.add(call.id);
       runnable.push(call);
     }
     if (runnable.length === 0) {
@@ -167,6 +177,7 @@ export class ThinkingToolRoundExecutor {
       (id, event) => this.options.onToolEvent?.(id, event),
       this.options.maxParallelSubAgents,
       this.options.maxParallelToolCalls,
+      spentCallIds,
       options.round,
     );
 
@@ -200,10 +211,11 @@ export class ThinkingToolRoundExecutor {
               round: options.round,
               signal: this.options.signal,
               emit: (event) => this.options.onToolEvent?.(call.id, event),
+              ...(spentCallIds.has(call.id) ? { searchBudgetSpent: true } : {}),
             });
         execution = serializeExecution(raw);
         capacityRefused = !raw.ok && raw.error.code === "web-result-capacity";
-        if (!bypassCache && !capacityRefused) {
+        if (!bypassCache && !capacityRefused && !spentCallIds.has(call.id)) {
           this.cache.set(key, execution);
         }
       }
@@ -286,6 +298,8 @@ export class ThinkingToolRoundExecutor {
       this.options.onToolResult?.(call.id, false, undefined, undefined, result);
     }
     this.totalResultCharsCount += result.length;
+    const stubReason =
+      result === SEARCH_BUDGET_STUB ? "search-budget-exhausted" : "synthesis-forced";
     this.callDiagnostics.push({
       id: call.id,
       name: call.name,
@@ -294,7 +308,8 @@ export class ThinkingToolRoundExecutor {
       resultPreview: result.slice(0, PREVIEW_CHARS),
       resultBytes: result.length,
       round,
-      reason: result === SEARCH_BUDGET_STUB ? "search-budget-exhausted" : "synthesis-forced",
+      reason: stubReason,
+      errorCode: stubReason,
     });
   }
 
@@ -340,6 +355,7 @@ export class ThinkingToolRoundExecutor {
       this.callDiagnostics.some((item) => normalizedDiagnosticKey(item) === key)
         ? { reason: "duplicate-result-reused" }
         : {}),
+      ...execution.failure,
       ...(execution.diagnostic ? { metadata: execution.diagnostic } : {}),
     });
   }

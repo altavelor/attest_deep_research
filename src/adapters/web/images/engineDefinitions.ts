@@ -104,33 +104,10 @@ export const serperImageDefinition: ImageSourceDefinition = {
     }),
 };
 
-export const searxngImageDefinition: ImageSourceDefinition = {
-  sourceId: "searxng",
-  buildRequest: ({ query, credentials }) => ({
-    url: `${(credentials.baseUrl ?? "").replace(/\/+$/, "")}/search?q=${encodeURIComponent(query)}&format=json&categories=images`,
-  }),
-  parseResponse: (payload, sourceLabel) =>
-    list(record(payload).results).flatMap((entry) => {
-      const item = record(entry);
-      return toCandidate({
-        idPrefix: "searxng",
-        fullUrl: text(item.img_src),
-        thumbnailUrl: text(item.thumbnail_src),
-        pageUrl: text(item.url),
-        title: text(item.title),
-        siteLabel: text(item.engine),
-        sourceLabel,
-        width: positiveNumber(item.img_width),
-        height: positiveNumber(item.img_height),
-      });
-    }),
-};
-
 export const IMAGE_SOURCE_DEFINITIONS: readonly ImageSourceDefinition[] = [
   braveImageDefinition,
   googleCseImageDefinition,
   serperImageDefinition,
-  searxngImageDefinition,
 ];
 
 interface CandidateInput {

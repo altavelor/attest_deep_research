@@ -14,7 +14,7 @@ function boundedText(value: unknown): string | undefined {
 
 export const tavilyDefinition: WebSourceDefinition = {
   descriptor: descriptor("tavily"),
-  buildRequest: ({ query, limit, credentials, recency }) => ({
+  buildRequest: ({ query, limit, credentials, recency, domains }) => ({
     url: "https://api.tavily.com/search",
     method: "POST",
     headers: {
@@ -26,6 +26,7 @@ export const tavilyDefinition: WebSourceDefinition = {
       max_results: limit,
       include_answer: false,
       ...(recency ? { time_range: recency } : {}),
+      ...(domains && domains.length > 0 ? { include_domains: domains } : {}),
     }),
   }),
   parseResponse: (body) =>

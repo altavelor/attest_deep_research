@@ -51,7 +51,7 @@ export class WebPageFetcher {
   fetch(
     url: string,
     options: WebPageFetchOptions,
-    acceptContentType: (contentType: string) => boolean = isSupportedPageContentType,
+    acceptContentType: (contentType: string) => boolean = isReadablePageContentType,
     allowTruncation = false,
   ): Promise<RawPageResult> {
     return this.throttle.run(hostOf(url), () =>
@@ -319,6 +319,20 @@ export function isSupportedPageContentType(contentType: string): boolean {
     contentType === "application/xhtml+xml" ||
     contentType === "text/plain"
   );
+}
+
+export function isDataPageContentType(contentType: string): boolean {
+  return (
+    contentType === "application/json" ||
+    contentType === "text/json" ||
+    (contentType.startsWith("application/") && contentType.endsWith("+json")) ||
+    contentType === "text/csv" ||
+    contentType === "application/csv"
+  );
+}
+
+export function isReadablePageContentType(contentType: string): boolean {
+  return isSupportedPageContentType(contentType) || isDataPageContentType(contentType);
 }
 
 export function isPdfPageContentType(contentType: string): boolean {

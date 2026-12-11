@@ -5,6 +5,11 @@ describe("specialized research tool call labels", () => {
     expect(toolCallChainLabel("search_web", { queries: ["apple history", "microsoft"] })).toBe(
       "apple history · microsoft",
     );
+    expect(
+      toolCallChainLabel("search_web", {
+        queries: ["apple", { any: ["a b", "c d"], not: ["x"], domains: ["imf.org"] }, { all: [] }],
+      }),
+    ).toBe("apple · a b c d site:imf.org");
     expect(toolCallChainLabel("search_web", { query: "single" })).toBe("single");
     expect(toolCallChainLabel("search_web", { queries: [7, ""] })).toBe("Search web");
   });

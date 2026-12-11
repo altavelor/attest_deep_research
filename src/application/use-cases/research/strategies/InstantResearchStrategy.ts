@@ -297,6 +297,9 @@ export class InstantResearchStrategy implements ResearchStrategy {
           failedThinkingAttempt.maxResultChars,
           thinkingWorkLimits(thinkingLevel).rounds,
         ),
+        ...(failedThinkingAttempt.contextAging
+          ? { contextAging: failedThinkingAttempt.contextAging }
+          : {}),
       };
       if (this.deps.reasoningDiagnostics) {
         diagnostics.reasoning = {

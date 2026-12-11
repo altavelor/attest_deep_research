@@ -23,6 +23,7 @@ export function researchWebSourceTalliesNodes(
           t("chat.deepResearch.diagnostic.webSources.failed"),
           t("chat.deepResearch.diagnostic.webSources.skipped"),
           t("chat.deepResearch.diagnostic.webSources.results"),
+          t("chat.deepResearch.diagnostic.webSources.requests"),
           t("chat.deepResearch.diagnostic.webSources.lastFailure"),
         ],
         tallies.map(({ sourceId, queried, empty, failed, skipped, results, lastFailure }) => [
@@ -32,6 +33,7 @@ export function researchWebSourceTalliesNodes(
           failed,
           skipped,
           results,
+          queried + failed,
           lastFailure ?? "—",
         ]),
         "dr-research-web-sources",

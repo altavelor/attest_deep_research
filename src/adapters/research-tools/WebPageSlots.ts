@@ -1,41 +1,18 @@
 import { WebResultCapacityError } from "@application/sources";
 
-/** Counts listed handles separately from the evidence slots shared by reservations and opened pages. */
-export class ListedWebCapacity {
-  private readonly listed = new Set<string>();
+/** Counts the evidence slots shared by page reservations and opened pages, one per handle. */
+export class WebPageSlots {
   private readonly slots = new Map<string, { reservations: number } | "committed">();
 
-  constructor(
-    private readonly maxListed: number,
-    private readonly maxEvidence: number,
-  ) {}
-
-  assertCanRegister(fetch: boolean, resultId?: string): void {
-    if (fetch) {
-      this.assertSlotAvailable(resultId);
-    } else if (
-      this.listed.size >= this.maxListed &&
-      (resultId === undefined || !this.listed.has(resultId))
-    ) {
-      throw new WebResultCapacityError(this.maxListed);
-    }
-  }
-
-  register(resultId: string, fetch: boolean): void {
-    if (fetch) this.commit(resultId);
-    else {
-      this.assertCanRegister(false, resultId);
-      this.listed.add(resultId);
-    }
-  }
+  constructor(private readonly maxSlots: number) {}
 
   remaining(): number {
-    return Math.max(0, this.maxEvidence - this.slots.size);
+    return Math.max(0, this.maxSlots - this.slots.size);
   }
 
   assertSlotAvailable(resultId?: string): void {
     if ((resultId === undefined || !this.slots.has(resultId)) && this.remaining() === 0) {
-      throw new WebResultCapacityError(this.maxEvidence);
+      throw new WebResultCapacityError(this.maxSlots);
     }
   }
 

@@ -88,7 +88,7 @@ describe("universal policy contract", () => {
       expect(system).toContain("What each step costs");
       expect(system).toContain("A round is a separate model call, not a free step");
       expect(system).toContain("source budget is finite and shared");
-      expect(system).toContain("batch independent queries into one call");
+      expect(system).toContain("group independent facets in one call, never repeat a query");
       expect(system).toContain("route with `category`");
       expect(system).toContain("bound time " + "with `recency`");
       expect(system).toContain("pass several identifiers per fetch");
@@ -319,8 +319,19 @@ describe("capability gating", () => {
   it("injects the web module and states the schema limits", () => {
     const system = systemText({ availableTools: [WEB_SEARCH_TOOL, WEB_FETCH_TOOL] });
     expect(system).toContain("Using web search");
-    expect(system).toContain("up to 4 distinct queries in one call");
+    expect(system).toContain("Start direct: one or two short queries");
+    expect(system).toContain("then one narrow query per missing point");
+    expect(system).toContain("Never reword a query already run");
+    expect(system).toContain("`queries`: up to 4 items per call, each up to 240 characters");
+    expect(system).toContain(
+      "`all`, `any` (alternative names), `phrases`, `not` (a wrong sense), `domains`",
+    );
+    expect(system).toContain("put a name like `C++` here");
     expect(system).toContain("`limit` returns up to 15 results");
+    expect(system).toContain("reports `omittedCount`");
+    expect(system).toContain("`diagnostics.degraded`");
+    expect(system).not.toContain("raise the result limit");
+    expect(system).not.toContain("instead of running several similar searches");
     expect(system).toContain("up to 10 pages in one call");
     expect(system).not.toContain("(max 5)");
   });

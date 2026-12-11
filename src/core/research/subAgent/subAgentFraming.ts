@@ -14,7 +14,8 @@ const BASE_FRAMING =
 
 const BUDGET_RULES = [
   "Group independent questions into a single search_web call via its `queries` array instead " +
-    "of issuing one call per question, and raise `limit` rather than repeating similar searches.",
+    "of issuing one call per question. Start with short direct queries, then refine with one " +
+    "narrow query per missing point; do not reword a query you already ran.",
   "Do not search for a fact you can already cite from a result you have. When a search adds no " +
     "new sources, stop searching and report what remains unverified.",
 ];
@@ -29,8 +30,9 @@ export function buildSubAgentFraming(options: SubAgentFramingOptions = {}): stri
 
   if (options.maxSearches !== undefined && options.maxSearches > 0) {
     lines.push(
-      `Search budget: at most ${options.maxSearches} search calls for this whole task. ` +
-        "Further search calls are rejected, so plan the queries before spending them.",
+      `Search budget: plan for at most ${options.maxSearches} full search calls for this whole task. ` +
+        "Later web searches are served in reduced form from cache and one source; later index " +
+        "searches are rejected. Plan the queries before spending them.",
     );
   }
 

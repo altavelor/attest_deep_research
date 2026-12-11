@@ -28,9 +28,11 @@ import {
 import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { emitHtml } from "@apps/obsidian/ui/diagnostics/view/emitHtml";
 import {
+  webRequestsNode,
   webSourceSelectionNode,
   webSourceSelectionsNode,
 } from "@apps/obsidian/ui/diagnostics/view/webSources";
+import { webNodes } from "@apps/obsidian/ui/diagnostics/view/sections/input/request";
 import { ReportNode } from "@apps/obsidian/ui/diagnostics/view/tree";
 import { RunFlow, ThinkingLoopRound } from "@apps/obsidian/ui/diagnostics/report/types";
 import {
@@ -44,6 +46,7 @@ import {
   TRACE_LABEL_CHARS,
 } from "@core/diagnosticsTrace";
 import { minimalDiagnostics } from "../support/diagnosticReport";
+import { plainText, rowTexts } from "../support/reportTree";
 import {
   ContextDiagnostics,
   ToolCallDiagnostic,
@@ -114,6 +117,7 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
         duplicateCalls: 0,
         duplicatedCost: false,
         finalAnswerSource: "clean-synthesis",
+        contextAging: { passes: 1, results: 3, savedChars: 24_000 },
       },
       tools: [call({ id: "a", round: 1 })],
     } as unknown as ContextDiagnostics;
@@ -123,6 +127,11 @@ describe("buildReasoningSection tool-loop reconciliation", () => {
     expect(section.thinkingLoop?.totalCalls).toBe(5);
     expect(section.thinkingLoop?.totalRounds).toBe(3);
     expect(section.thinkingLoop?.finalAnswerSource).toBe("clean-synthesis");
+    expect(section.thinkingLoop?.contextAging).toEqual({
+      passes: 1,
+      results: 3,
+      savedChars: 24_000,
+    });
   });
 });
 
@@ -705,7 +714,13 @@ describe("diagnostic report format helpers", () => {
       headerMetrics(
         metricsReport({
           reasoning: {
-            thinkingLoop: { totalRounds: 1, totalCalls: 2, duplicateCalls: 0, budgets: null },
+            thinkingLoop: {
+              totalRounds: 1,
+              totalCalls: 2,
+              duplicateCalls: 0,
+              budgets: null,
+              contextAging: { passes: 1, results: 3, savedChars: 24_000 },
+            },
             tokens: { inputTokens, outputTokens: 10, reasoningTokens: 5, cachedInputTokens },
           },
           stats: { durationMs: 2_000 },
@@ -729,7 +744,11 @@ describe("diagnostic report format helpers", () => {
       "Cached input tokens",
       "Rounds",
       "Tool calls",
+      "Context aging",
     ]);
+    expect(metrics(200, 50).find((metric) => metric.label === "Context aging")?.value).toBe(
+      "3 results, 24.0k chars saved",
+    );
   });
 
   it("shows context tokens only when a retrieval context was used", () => {
@@ -831,6 +850,8 @@ describe("web source selection rendering", () => {
     intentOrigin: "model",
     intentReason: "question asks for recent events",
     language: "ru",
+    stage: "refine",
+    waves: 1,
     sources: [
       {
         sourceId: "tavily",
@@ -838,9 +859,20 @@ describe("web source selection rendering", () => {
         activation: "always",
         outcome: "queried",
         queryOrder: 2,
+        wave: 1,
+        requests: 4,
         returnedResults: 7,
         promptResults: 3,
         durationMs: 1_500,
+      },
+      {
+        sourceId: "exa",
+        label: "Exa",
+        activation: "auto",
+        outcome: "not-needed",
+        queryOrder: 3,
+        wave: 2,
+        reason: "enough results from earlier sources",
       },
       {
         sourceId: "hn",
@@ -882,6 +914,105 @@ describe("web source selection rendering", () => {
     expect(html).toContain("1.5 s");
     expect(html.indexOf("arXiv")).toBeLessThan(html.indexOf("Tavily"));
     expect(html.indexOf("Tavily")).toBeLessThan(html.indexOf("Hacker News"));
+    expect(html).toContain("Stage");
+    expect(html).toContain("refine");
+    expect(html).toContain("Waves run");
+    expect(rowTexts(webSourceSelectionNode(selection)).map((row) => row.slice(0, 3))).toEqual([
+      ["#", "Wave", "Source"],
+      ["1", "—", "arXiv"],
+      ["2", "1", "Tavily"],
+      ["3", "2", "Exa"],
+      ["—", "—", "Hacker News"],
+    ]);
+    expect(rowTexts(webSourceSelectionNode(selection))[3]).toContain("not-needed");
+    expect(rowTexts(webSourceSelectionNode(selection)).map((row) => row[6])).toEqual([
+      "Requests",
+      "—",
+      "4",
+      "—",
+      "—",
+    ]);
+    const unreadable = webSourceSelectionNode({
+      ...selection,
+      stage: "<img>" as never,
+      waves: -1,
+      sources: [{ ...selection.sources[0], wave: "<img>" as never, requests: -1 }],
+    });
+    expect(markup(unreadable)).not.toContain("Stage");
+    expect(markup(unreadable)).not.toContain("Waves run");
+    expect(rowTexts(unreadable)[1].slice(0, 3)).toEqual(["2", "—", "Tavily"]);
+    expect(rowTexts(unreadable)[1][6]).toBe("—");
+  });
+
+  it("renders the provider request line and table, and nothing for absent counts", () => {
+    const totals = {
+      searches: 2,
+      requests: 5,
+      failed: 1,
+      cached: 3,
+      uniqueUrls: 9,
+      bySource: {
+        brave: { requests: 3, failed: 1, cached: 0 },
+        exa: { requests: 2, failed: 0, cached: 3 },
+      },
+    };
+    const rendered = (diagnostics: ContextDiagnostics) =>
+      webNodes(buildRunFlow(diagnostics))
+        .map((node) => markup(node))
+        .join("");
+    const instant = rendered(
+      minimalDiagnostics({
+        web: {
+          originalQuestion: "q",
+          queryStrategy: "direct",
+          queries: [],
+          requests: [],
+          results: [],
+          finalPrompt: { includedChunkIds: [], usedTokens: 0 },
+          providerRequests: totals,
+        },
+      }),
+    );
+    const thinking = rendered(minimalDiagnostics({ webRequests: totals }));
+    const line = markup(
+      webSourceSelectionNode({ ...selection, requests: 4, cached: 1, newResults: 2 }),
+    );
+    const table = markup(webRequestsNode(totals));
+
+    expect(line).toContain("Provider requests");
+    expect(line).toContain("4 (from cache 1, new results 2)");
+    expect(markup(webSourceSelectionNode(selection))).not.toContain("Provider requests");
+    expect(table).toContain("From cache");
+    expect(rowTexts(webRequestsNode(totals))).toEqual([
+      ["Source", "Requests", "Failed", "From cache"],
+      ["brave", "3", "1", "0"],
+      ["exa", "2", "0", "3"],
+      ["Total", "5", "1", "3"],
+    ]);
+    expect(plainText(webRequestsNode(totals)!)).toContain("Searches2");
+    expect(table).toContain(">9<");
+    const hostile = webRequestsNode({
+      ...totals,
+      bySource: {
+        "<img src=x>": { requests: -4, failed: 0, cached: 0 },
+        ...Object.fromEntries(
+          Array.from({ length: MAX_TRACED_WEB_SOURCES }, (_, i) => [
+            `s${i}`,
+            { requests: 1, failed: 0, cached: 0 },
+          ]),
+        ),
+      },
+    });
+    expect(rowTexts(hostile)).toHaveLength(MAX_TRACED_WEB_SOURCES + 2);
+    expect(rowTexts(hostile)[1]).toEqual(["<img src=x>", "0", "0", "0"]);
+    expect(markup(hostile)).toContain(
+      `${MAX_TRACED_WEB_SOURCES} of ${MAX_TRACED_WEB_SOURCES + 1} sources shown`,
+    );
+    expect(markup(hostile)).not.toContain("<img");
+    expect(instant).toContain("Total");
+    expect(thinking).toContain("Total");
+    expect(rendered(minimalDiagnostics())).toBe("");
+    expect(webRequestsNode(undefined)).toBeNull();
   });
 
   it("renders nothing when the run carries no source selection", () => {
@@ -958,6 +1089,7 @@ describe("web source selection rendering", () => {
     } as unknown as ContextDiagnostics);
     expect(section.webSourceSelections).toHaveLength(1);
     expect(buildRequestSection({} as ContextDiagnostics).webSourceSelections).toBeNull();
+    expect(buildRequestSection({} as ContextDiagnostics).webRequests).toBeNull();
   });
 
   it("carries source selection into the request section and omits it when absent", () => {

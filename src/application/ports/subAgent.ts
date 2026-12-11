@@ -153,15 +153,14 @@ export interface SubAgentParentCoordinatorPort {
 
 /**
  * What one parent run hands to its research strategy for delegated work: the results
- * coordinator, the evidence resolver of committed imports, and hooks that bind the
- * run's child execution and its evidence registry capacity.
+ * coordinator, the evidence resolver of committed imports, and a hook that binds the
+ * run's child execution.
  */
 export interface SubAgentParentRun {
   parentRunId: string;
   coordinator: SubAgentParentCoordinatorPort;
   resolver: SubAgentImportedEvidenceResolver;
   bindExecution(execution: SubAgentExecutionPort): void;
-  attachEvidence(capacity: { remainingWebCapacity?(): number }): void;
   listSessions?(): Promise<readonly SubAgentPromptSession[]>;
   traceSessions?(): Promise<readonly SubAgentSessionTrace[]>;
   childRounds?: SubAgentRoundClaims;
@@ -197,7 +196,6 @@ export interface SubAgentDelegationGrant {
   capturedActiveFilePath?: string;
   origin: SubAgentTaskOrigin;
   limits: { maxRounds: number; maxResultChars: number; maxSearches: number };
-  remainingWebCapacity?(): number;
 }
 
 export interface SubAgentPriorEvidenceItem {

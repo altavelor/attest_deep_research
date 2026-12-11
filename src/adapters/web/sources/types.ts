@@ -1,5 +1,6 @@
 import {
   findWebSourceDescriptor,
+  type WebQuery,
   type WebQueryLanguage,
   type WebQueryRecency,
   type WebSourceDescriptor,
@@ -18,6 +19,14 @@ export interface WebSourceQueryInput {
   language?: WebQueryLanguage;
 
   domains?: string[];
+
+  structured?: WebQuery;
+}
+
+export interface CompiledWebQuery {
+  query: string;
+  params?: Readonly<Record<string, string>>;
+  domains?: readonly string[];
 }
 
 export interface WebSourceRequest {
@@ -42,6 +51,8 @@ export interface WebSourceDefinition {
   buildRequest(input: WebSourceQueryInput): WebSourceRequest;
 
   parseResponse(body: string, input: WebSourceQueryInput): ParsedWebResult[];
+
+  compileQuery?(query: WebQuery): CompiledWebQuery;
 }
 
 /** Trims and drops results without a usable title or absolute http(s) URL. */

@@ -62,6 +62,24 @@ interface JsonSchemaProperty {
   maximum?: number;
   maxItems?: number;
   items?: JsonSchemaProperty;
+  anyOf?: JsonSchemaProperty[];
+  properties?: Record<string, JsonSchemaProperty>;
+  additionalProperties?: boolean;
+}
+
+function boundsOf(schema: JsonSchemaProperty, where: string): void {
+  if (schema.type === "string") expect(schema.maxLength, where).toBeDefined();
+  if (schema.type === "object") {
+    expect(schema.additionalProperties, where).toBe(false);
+    for (const [name, child] of Object.entries(schema.properties ?? {})) {
+      boundsOf(child, `${where}.${name}`);
+    }
+  }
+  if (schema.type === "array") {
+    expect(schema.maxItems, where).toBeDefined();
+    if (schema.items) boundsOf(schema.items, `${where}[]`);
+  }
+  for (const branch of schema.anyOf ?? []) boundsOf(branch, `${where}|`);
 }
 
 function propertiesOf(definition: ChatToolDefinition): Record<string, JsonSchemaProperty> {
@@ -97,6 +115,7 @@ describe("model-facing tool schemas", () => {
       }
       if (schema.type === "array") {
         expect(schema.maxItems, where).toBeDefined();
+        if (schema.items?.anyOf) boundsOf(schema.items, where);
       }
     }
   });

@@ -10,6 +10,7 @@ import {
   FetchFallbackChain,
   WebQueryIntentClassifier,
   WebQueryPlanner,
+  WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
 import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
@@ -20,6 +21,7 @@ export interface WebSearchFactoryOptions {
   settings: AttestSettings;
   logger: PluginDebugLogger;
   health: WebSourceHealthTracker;
+  cache?: WebSearchCache;
 
   intentClassifier?: WebQueryIntentClassifier;
 }
@@ -68,6 +70,7 @@ export function createWebSearchProvider(
     registry: { enabledSources: () => pool },
     fetchDelegate,
     health: options.health,
+    cache: options.cache,
     ...(options.intentClassifier ? { intentClassifier: options.intentClassifier } : {}),
     onSourceError: (sourceId, error) =>
       options.logger.logError(error, { url: `source:${sourceId}` }),

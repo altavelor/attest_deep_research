@@ -1,3 +1,5 @@
+import { compileArxivQuery, compileEuropePmcQuery, compileOpenAlexQuery } from "./booleanCompilers";
+import { compileWikipediaQuery } from "./keywordCompilers";
 import {
   asArray,
   asRecord,
@@ -9,10 +11,11 @@ import {
 
 export const arxivDefinition: WebSourceDefinition = {
   descriptor: descriptor("arxiv"),
-  buildRequest: ({ query, limit }) => ({
+  compileQuery: compileArxivQuery,
+  buildRequest: ({ query, limit, structured }) => ({
     url:
       "https://export.arxiv.org/api/query?search_query=" +
-      encodeURIComponent(`all:${query}`) +
+      encodeURIComponent(structured ? query : `all:${query}`) +
       `&start=0&max_results=${limit}`,
     headers: { accept: "application/atom+xml" },
   }),
@@ -69,6 +72,7 @@ export const semanticScholarDefinition: WebSourceDefinition = {
 
 export const openAlexDefinition: WebSourceDefinition = {
   descriptor: descriptor("openalex"),
+  compileQuery: compileOpenAlexQuery,
   buildRequest: ({ query, limit }) => ({
     url:
       "https://api.openalex.org/works?search=" + encodeURIComponent(query) + `&per-page=${limit}`,
@@ -89,6 +93,7 @@ export const openAlexDefinition: WebSourceDefinition = {
 
 export const europePmcDefinition: WebSourceDefinition = {
   descriptor: descriptor("europe-pmc"),
+  compileQuery: compileEuropePmcQuery,
   buildRequest: ({ query, limit }) => ({
     url:
       "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=" +
@@ -115,6 +120,7 @@ export const europePmcDefinition: WebSourceDefinition = {
 
 export const wikipediaDefinition: WebSourceDefinition = {
   descriptor: descriptor("wikipedia"),
+  compileQuery: compileWikipediaQuery,
   buildRequest: ({ query, limit, language }) => {
     const url = new URL(`https://${language === "ru" ? "ru" : "en"}.wikipedia.org/w/api.php`);
     url.searchParams.set("action", "query");

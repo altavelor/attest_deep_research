@@ -17,13 +17,12 @@ whose credential fields are empty stays unavailable until you fill them in.
 
 ## General search
 
-| Source                     | Key                       | Free tier                                       |
-| -------------------------- | ------------------------- | ----------------------------------------------- |
-| DuckDuckGo                 | not required              | Free, no key                                    |
-| Brave Search               | API key                   | 2,000 queries/month free                        |
-| Google Programmable Search | API key + engine ID (cx)  | 100 queries/day free                            |
-| Serper.dev                 | API key                   | 2,500 queries free                              |
-| SearXNG (self-hosted)      | instance URL, key if used | Free; your own instance with the JSON format on |
+| Source                     | Key                      | Free tier                |
+| -------------------------- | ------------------------ | ------------------------ |
+| DuckDuckGo                 | not required             | Free, no key             |
+| Brave Search               | API key                  | 2,000 queries/month free |
+| Google Programmable Search | API key + engine ID (cx) | 100 queries/day free     |
+| Serper.dev                 | API key                  | 2,500 queries free       |
 
 ## Neural and answer-oriented search
 

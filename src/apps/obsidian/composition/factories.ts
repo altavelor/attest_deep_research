@@ -10,7 +10,12 @@ import { ContextAssembler } from "@application/use-cases/chat";
 import { stableId } from "@adapters/extractors";
 import { DEFAULT_GRAPH_CONTEXT_LIMITS } from "@core/research";
 import { ObsidianGraphContextProvider } from "@adapters/obsidian/ObsidianGraphContextProvider";
-import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
+import {
+  createResearchToolRegistry,
+  ModelPageExtractor,
+  NoteToolService,
+  runToolLoop,
+} from "@adapters/research-tools";
 import { ObsidianVaultWriter } from "@adapters/obsidian/ObsidianVaultWriter";
 import { QuickJsScriptRunner } from "@adapters/sandbox";
 import { ResearchService } from "@application/use-cases/research";
@@ -140,6 +145,8 @@ export function createResearchService(
         ...(scriptRunner ? { scriptRunner } : {}),
       }),
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+    pageExtractorFactory: (chatModel) =>
+      new ModelPageExtractor({ chatModel, model: chatProfile.modelName }),
     runToolLoop,
     translate: (key, params) => ctx.translator.t(key as MessageKey, params),
     researchLabels: createResearchLabelCatalogue(),
@@ -270,6 +277,7 @@ export function createSearchProvider(
     settings: ctx.getSettings(),
     logger: ctx.logger,
     health: ctx.webSourceHealth,
+    cache: ctx.webSearchCache,
     ...(intentClassifier ? { intentClassifier } : {}),
   });
 }

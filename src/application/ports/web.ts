@@ -2,20 +2,38 @@ import { WebSourceReference } from "@core/model";
 import type { ImageCandidate } from "@core/media";
 import { ToolError } from "@core/agent";
 import type {
+  WebBatchQuery,
   WebSelectionMode,
   WebQueryIntent,
   WebQueryLanguage,
+  WebQuery,
   WebQueryRecency,
+  WebSearchStage,
   WebSourceActivation,
   WebSourceDescriptor,
 } from "@core/web";
-import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
+import type { WebRequestTotals, WebSourceSelectionDiagnostics } from "@core/diagnostics";
+
+export type { WebBatchQuery };
 
 export interface SearchProviderResult {
   source: WebSourceReference;
   extractedText?: string;
   rank: number;
   query: string;
+}
+
+export interface WebBatchOutcome {
+  query: string;
+  results: SearchProviderResult[];
+  failed: boolean;
+}
+
+export interface WebRequestMeter {
+  recordSearch(): void;
+  recordRequest(sourceId: string, outcome: "queried" | "failed" | "cached"): void;
+  noteUrls(urls: readonly string[]): number;
+  totals(): WebRequestTotals;
 }
 
 export interface WebSearchOptions {
@@ -31,6 +49,8 @@ export interface WebSearchOptions {
 
   language?: WebQueryLanguage;
 
+  structured?: WebQuery;
+
   mode?: WebSelectionMode;
 
   perSourceLimit?: number;
@@ -38,6 +58,16 @@ export interface WebSearchOptions {
   deadlineMs?: number;
 
   maxConcurrentSources?: number;
+
+  stage?: WebSearchStage;
+
+  allowedHosts?: readonly string[];
+
+  mergeFacets?: boolean;
+
+  budgetSpent?: boolean;
+
+  meter?: WebRequestMeter;
 
   onSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
 }
@@ -110,18 +140,31 @@ export type WebDocumentFetchResult = WebDocumentFetchSuccess | WebPageFetchFailu
 export interface SearchProvider {
   search(query: string, options?: WebSearchOptions): Promise<SearchProviderResult[]>;
 
+  searchBatch?(
+    queries: readonly WebBatchQuery[],
+    options?: WebSearchOptions,
+  ): Promise<WebBatchOutcome[]>;
+
   searchSourceLabels?(query: string, options?: WebSearchOptions): readonly string[];
   fetchPage?(url: string, options?: WebPageFetchOptions): Promise<WebPageFetchResult>;
 
   fetchMetadata?(url: string, options?: WebPageFetchOptions): Promise<WebPageMetadataResult>;
 
   fetchDocument?(url: string, options?: WebPageFetchOptions): Promise<WebDocumentFetchResult>;
+
+  scoped?(): SearchProvider;
+
+  requestTotals?(): WebRequestTotals;
 }
 
 export interface WebSearchSource extends SearchProvider {
   descriptor: WebSourceDescriptor;
 
   activation: WebSourceActivation;
+
+  cacheFingerprint?(): string;
+
+  keepsEveryAlternative?(options: WebSearchOptions): boolean;
 }
 
 export interface WebSourceRegistry {

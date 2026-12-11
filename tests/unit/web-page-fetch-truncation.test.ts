@@ -1,4 +1,8 @@
-import { WebPageFetcher, isDocumentContentType } from "@adapters/web/WebPageFetcher";
+import {
+  WebPageFetcher,
+  isDataPageContentType,
+  isDocumentContentType,
+} from "@adapters/web/WebPageFetcher";
 import { HostRequestThrottle } from "@adapters/web/HostRequestThrottle";
 import { DuckDuckGoSearchProvider } from "@adapters/web";
 import type { PdfPageTextParser } from "@adapters/extractors";
@@ -411,5 +415,28 @@ describe("truncation boundary arithmetic", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.rawText).toBe("аб");
+  });
+});
+
+describe("data content types", () => {
+  it("accepts JSON and CSV media types and nothing else", () => {
+    const data = [
+      "application/json",
+      "text/json",
+      "application/vnd.api+json",
+      "text/csv",
+      "application/csv",
+    ];
+    const other = [
+      "text/html",
+      "text/plain",
+      "image/png",
+      "application/zip",
+      "application/x-ndjson",
+      "text/calendar+json",
+      "",
+    ];
+    expect(data.filter(isDataPageContentType)).toEqual(data);
+    expect(other.filter(isDataPageContentType)).toEqual([]);
   });
 });

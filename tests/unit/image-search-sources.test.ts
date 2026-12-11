@@ -271,26 +271,6 @@ describe("search-engine image endpoints", () => {
         sourceLabel: "astro.example.com · via Serper.dev",
       },
     },
-    searxng: {
-      body: {
-        results: [
-          {
-            title: "Solar system",
-            img_src: "https://astro.example.com/img/solar.jpg",
-            thumbnail_src: "https://searx.example.org/thumb.jpg",
-            url: "https://astro.example.com/solar",
-            engine: "bing images",
-            img_width: 1200,
-            img_height: 800,
-          },
-        ],
-      },
-      expected: {
-        fullUrl: "https://astro.example.com/img/solar.jpg",
-        sourceUrl: "https://astro.example.com/solar",
-        sourceLabel: "bing images · via SearXNG (self-hosted)",
-      },
-    },
   };
 
   for (const definition of IMAGE_SOURCE_DEFINITIONS) {

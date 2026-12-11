@@ -164,6 +164,7 @@ export function buildRequestSection(d: ContextDiagnostics): RequestSection {
     webSourceSelection: d.web?.sourceSelection ?? null,
     webSourceSelections: d.webSourceSelections ?? null,
     omittedWebSourceSelections: d.omittedWebSourceSelections ?? 0,
+    webRequests: d.webRequests ?? null,
     evidencePlanner: d.evidencePlanner ?? null,
   };
 }
@@ -226,6 +227,7 @@ export function buildReasoningSection(d: ContextDiagnostics): ReasoningSection {
           budgets: thinking.budgets ?? null,
           ...(subAgentTelemetry.subAgents ? { subAgents: subAgentTelemetry.subAgents } : {}),
           ...(subAgentTelemetry.mapSources ? { mapSources: subAgentTelemetry.mapSources } : {}),
+          ...(thinking.contextAging ? { contextAging: thinking.contextAging } : {}),
           rounds,
         }
       : null,

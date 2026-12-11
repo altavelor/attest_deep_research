@@ -1,8 +1,11 @@
-import { listedWebResultsFor } from "@core/web";
+import { searchCallCharsFor } from "@core/web";
 
-describe("listedWebResultsFor", () => {
-  it("enables listing above twenty hits and caps it at sixty", () => {
-    const budgets = [30_000, 41_999, 42_000, 119_999, 120_000, 122_000];
-    expect(budgets.map(listedWebResultsFor)).toEqual([undefined, undefined, 21, 59, 60, 60]);
+describe("searchCallCharsFor", () => {
+  it("takes a quarter of the result budget between 4 000 and 20 000 characters", () => {
+    const bounds = [undefined, 0, 15_999, 16_004, 30_000, 79_999, 80_004, 200_000].map(
+      searchCallCharsFor,
+    );
+
+    expect(bounds).toEqual([20_000, 4_000, 4_000, 4_001, 7_500, 19_999, 20_000, 20_000]);
   });
 });

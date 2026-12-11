@@ -31,6 +31,26 @@ describe("validatePublicWebUrl", () => {
     expect(validatePublicWebUrl(url)).toEqual({ ok: false, reason });
   });
 
+  it("refuses reader-proxy hosts and their subdomains but not lookalikes", () => {
+    const refused = [
+      "https://r.jina.ai/https://example.com/x",
+      "https://S.JINA.AI/q",
+      "https://eu.r.jina.ai/page",
+    ];
+    for (const url of refused) {
+      expect(validatePublicWebUrl(url)).toEqual({ ok: false, reason: "reader-proxy" });
+    }
+    const allowed = [
+      "https://notr.jina.ai.example.com/page",
+      "https://r-jina.ai/page",
+      "https://example.com/r.jina.ai/page",
+      "https://jina.ai/page",
+    ];
+    for (const url of allowed) {
+      expect(validatePublicWebUrl(url).ok).toBe(true);
+    }
+  });
+
   it("normalizes safe URLs before they enter the web tool pipeline", () => {
     expect(validatePublicWebUrl("HTTPS://Example.COM.:443/path#section")).toEqual({
       ok: true,

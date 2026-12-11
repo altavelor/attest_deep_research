@@ -1,3 +1,4 @@
+import { readToolFailureFields } from "@core/agent";
 import { ThinkingLoopRound, RunFlow } from "../../report/types";
 import {
   extractResultHint,
@@ -105,14 +106,26 @@ function toolCallNode(call: ThinkingLoopRound["toolCalls"][number]): ReportNode 
   const args = JSON.stringify(call.arguments) ?? "{}";
   const preview = args.length > ARGS_PREVIEW_CHARS ? `${args.slice(0, ARGS_PREVIEW_CHARS)}…` : args;
   const hint = empty ? extractResultHint(call) : null;
+  const failure = failureText(call);
   return el(
     "div",
     `dr-trace-call ${stateClass}`,
     el("span", "dr-trace-status", status),
     code(call.name),
     call.resultBytes !== undefined && muted(`${formatCount(call.resultBytes)} B`),
+    failure && code(failure),
     call.reason && badge(call.reason, "warning"),
     args !== "{}" && el("span", "dr-trace-args", preview),
     hint && el("div", "dr-trace-hint", `⤷ ${hint}`),
   );
+}
+
+function failureText(call: ThinkingLoopRound["toolCalls"][number]): string | undefined {
+  const { errorCode, errorStatus, errorContentType } = readToolFailureFields(call);
+  const parts = [
+    errorCode === call.reason ? undefined : errorCode,
+    errorStatus,
+    errorContentType,
+  ].filter((part) => part !== undefined);
+  return parts.length > 0 ? parts.join(" ") : undefined;
 }

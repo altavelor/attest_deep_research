@@ -89,14 +89,9 @@ const EN_MONTHS =
 const RU_MONTHS =
   "января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря";
 
-/**
- * Removes explicit dates and "today"-style words from a query. Applied only
- * when a structured recency filter is active: models compensate for missing
- * date filters by writing dates into the query text, which keyword APIs then
- * match literally (usually to zero results).
- */
-export function stripTemporalNoise(query: string): string {
-  const cleaned = query
+/** Removes explicit dates and "today"-style words, which can leave nothing or bare punctuation. */
+export function removeTemporalWords(query: string): string {
+  return query
     .replace(
       new RegExp(`\\b(${EN_MONTHS})\\s+\\d{1,2}(st|nd|rd|th)?(,)?(\\s+20\\d\\d)?\\b`, "gi"),
       " ",
@@ -114,5 +109,14 @@ export function stripTemporalNoise(query: string): string {
     .replace(/\b20\d\d\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Removes dates from a query but never empties it. Applied only when a structured recency filter
+ * is active: models compensate for missing date filters by writing dates into the query text,
+ * which keyword APIs then match literally (usually to zero results).
+ */
+export function stripTemporalNoise(query: string): string {
+  const cleaned = removeTemporalWords(query);
   return cleaned.length > 0 ? cleaned : query.trim();
 }

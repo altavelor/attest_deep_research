@@ -8,3 +8,4 @@ export * from "./modelNames";
 export * from "./serverPresets";
 export * from "./unavailableTool";
 export * from "./webFetchAttribution";
+export * from "./toolFailureFields";

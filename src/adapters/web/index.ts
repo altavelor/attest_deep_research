@@ -27,7 +27,6 @@ export {
   braveImageDefinition,
   googleCseImageDefinition,
   IMAGE_SOURCE_DEFINITIONS,
-  searxngImageDefinition,
   serperImageDefinition,
 } from "./images/engineDefinitions";
 export type { ImageSourceDefinition } from "./images/engineDefinitions";

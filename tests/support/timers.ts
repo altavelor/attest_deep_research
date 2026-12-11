@@ -13,6 +13,11 @@ export function withGlobalTimers(shared: typeof Shared): typeof Shared {
   };
 }
 
+/** Resolves with the value once the given time has passed on the clock, for replies under a fake clock. */
+export function replyAfter<T>(delayMs: number, value: T): Promise<T> {
+  return new Promise((resolve) => setTimeout(resolve, delayMs, value));
+}
+
 /** Runs an operation under a fake clock and advances it by exactly the given time, so a deadline elapses without waiting on the real clock. */
 export async function runPastDeadline<T>(
   elapsedMs: number,

@@ -286,9 +286,9 @@ describe("attention items of tool calls, output limits and sub-agent sessions", 
 
   it("lists failed tool calls as a warning and skipped ones as info with round and reason, skipping entries that are not records", () => {
     const calls = [
-      { name: "search_web", status: "failed", reason: "timeout" },
-      { name: "fetch_url", status: "skipped" },
-      { name: 7, status: "failed" },
+      { name: "search_web", status: "failed", reason: "timeout", errorCode: "web-fetch-timeout" },
+      { name: "fetch_url", status: "skipped", reason: "budget", errorCode: "budget" },
+      { name: 7, status: "failed", errorCode: "<script>" },
       null,
       "x",
     ];
@@ -298,14 +298,14 @@ describe("attention items of tool calls, output limits and sub-agent sessions", 
         "tool-calls-failed",
         "warning",
         "Tool calls failed: 2",
-        "search_web (round 2: timeout), unknown (round 2)",
+        "search_web (round 2: timeout, web-fetch-timeout), unknown (round 2: unknown)",
         "dr-run-trace",
       ],
       [
         "tool-calls-skipped",
         "info",
         "Tool calls skipped: 1",
-        "fetch_url (round 2)",
+        "fetch_url (round 2: budget)",
         "dr-run-trace",
       ],
     ]);

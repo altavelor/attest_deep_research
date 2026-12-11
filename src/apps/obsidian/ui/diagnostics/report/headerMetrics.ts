@@ -73,6 +73,13 @@ function thinkingMetrics(report: RunFlow): SummaryMetric[] {
       value: `${formatCount(loop.budgets.usedResultChars)} / ${formatCount(loop.budgets.maxResultChars)}`,
     });
   }
+  if (loop.contextAging) {
+    const { results, savedChars } = loop.contextAging;
+    metrics.push({
+      label: "Context aging",
+      value: `${results} results, ${formatCount(savedChars)} chars saved`,
+    });
+  }
   return metrics;
 }
 

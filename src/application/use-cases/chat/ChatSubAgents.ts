@@ -81,7 +81,6 @@ export class ChatSubAgents {
   private generation = 0;
   private epoch = 0;
   private execution: SubAgentExecutionPort | null = null;
-  private capacity: { remainingWebCapacity?(): number } | null = null;
   private serial: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: ChatSubAgentsOptions) {
@@ -194,9 +193,6 @@ export class ChatSubAgents {
         bindExecution: (execution) => {
           if (this.binding?.parentRunId === runId) this.execution = execution;
         },
-        attachEvidence: (capacity) => {
-          if (this.binding?.parentRunId === runId) this.capacity = capacity;
-        },
         ...(host.promptSessions ? { listSessions: () => host.promptSessions!() } : {}),
         traceSessions: () => host.inspection().traces(runId),
         ...(pool ? { childRounds: pool } : {}),
@@ -218,7 +214,6 @@ export class ChatSubAgents {
     if (this.binding?.parentRunId === runId) {
       this.binding = null;
       this.execution = null;
-      this.capacity = null;
     }
     const interrupted = this.host
       .batches?.()
@@ -345,7 +340,6 @@ export class ChatSubAgents {
         maxResultChars: CHILD_MAX_RESULT_CHARS,
         maxSearches: MAX_SUB_AGENT_SEARCHES,
       },
-      remainingWebCapacity: () => this.capacity?.remainingWebCapacity?.() ?? 0,
     };
   }
 

@@ -1,7 +1,6 @@
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { SubAgentTool } from "@adapters/research-tools/sub-agent/SubAgentTool";
 import { SubAgentResultTool } from "@adapters/research-tools/sub-agent/SubAgentResultTools";
-import { SubAgentSource } from "@adapters/research-tools/sub-agent/SubAgentSource";
 import {
   admitSubAgentEvidence,
   buildSubAgentFraming,
@@ -11,6 +10,7 @@ import {
   type ValidatedJsonValue,
 } from "@core/research";
 import { ResearchEvidenceSnapshot } from "@application/sources";
+import type { WebSearchOptions } from "@application/ports";
 import { RetrievedChunk } from "@core/model";
 import type { ToolContext } from "@core/agent";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
@@ -84,19 +84,6 @@ describe("run_subagent budget and resources", () => {
     });
   });
 
-  it("charges child imports against the remaining web capacity of the parent registry", () => {
-    const { parent, attached } = fakeParentRun();
-    const evidence = new ResearchEvidenceRegistry({ maxWebResults: 2 });
-    new SubAgentSource({ delegator: recordingDelegator().delegator, parent, evidence });
-
-    evidence.registerWebResult(
-      { url: "https://example0.com/page", title: "T", snippet: "S", rank: 1 },
-      { callId: "c1", query: "q" },
-    );
-
-    expect(attached[0]?.remainingWebCapacity?.()).toBe(1);
-  });
-
   it("reports an exhausted shared evidence budget and aliases imported evidence", async () => {
     const snapshot = snapshotOf(1);
     const { delegator } = recordingDelegator({
@@ -141,9 +128,16 @@ describe("buildSubAgentFraming", () => {
       resources: ["wikipedia.org", " sec.gov "],
     });
 
-    expect(framing).toContain("at most 4 search calls");
+    expect(framing).toContain("at most 4 full search calls");
+    expect(framing).toContain(
+      "Later web searches are served in reduced form from cache and one source",
+    );
+    expect(framing).toContain("later index searches are rejected");
+    expect(framing).not.toContain("Further search calls");
     expect(framing).toContain('["wikipedia.org","sec.gov"]');
     expect(framing).toMatch(/single search_web call via its `queries` array/);
+    expect(framing).toContain("then refine with one narrow query per missing point");
+    expect(framing).not.toContain("raise `limit`");
     expect(framing).toContain("autonomous sub-agent");
   });
 
@@ -172,44 +166,77 @@ describe("buildSubAgentFraming", () => {
 });
 
 describe("SubAgentRunner budget enforcement", () => {
-  it("puts the budget in the framing and rejects searches beyond it", async () => {
+  it("puts the budget in the framing, serves later web searches reduced and refuses index searches", async () => {
+    const searchRound = (id: string, name: string) => ({
+      id,
+      name,
+      arguments: { query: `q-${id}` },
+    });
     const chatModel = new FakeChatModel([
       [
         {
           content: "",
           isComplete: true,
           toolCalls: [
-            { id: "s1", name: "search_web", arguments: { query: "a" } },
-            { id: "s2", name: "search_web", arguments: { query: "b" } },
+            searchRound("s1", "search_web"),
+            searchRound("s2", "search_web"),
+            searchRound("s3", "search_web"),
+            searchRound("i1", "search_index"),
           ],
         },
       ],
       [{ content: "Answer.", isComplete: true }],
     ]);
     const searchProvider = new FakeSearchProvider([]);
-    const searchSpy = vi.spyOn(searchProvider, "search");
+    const retriever = {
+      search: vi.fn(async () => ({ chunks: [], citations: [], usedFallback: false })),
+    };
 
     const runner = new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
-      searchProvider,
       modelRound: new ChatCompletionsRoundAdapter(chatModel),
       model: "qwen",
     });
 
     const result = await runner.run({
       task: "Research X",
-      budget: { maxSearches: 1 },
+      budget: { maxSearches: 2 },
       resources: ["wikipedia.org"],
+      toolContext: {
+        availability: {
+          searchMode: "indexAndWeb",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: true,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        retriever,
+        searchProvider,
+      },
     });
 
     expect(result.answerText).toBe("Answer.");
-    expect(searchSpy).toHaveBeenCalledTimes(1);
+    expect(
+      searchProvider.requests.map(({ options }) => (options as WebSearchOptions).budgetSpent),
+    ).toEqual([undefined, undefined, true]);
+    expect(retriever.search).not.toHaveBeenCalled();
+    expect(result.telemetry).toMatchObject({ searchCalls: 3, searchBudgetRejections: 1 });
 
+    const toolMessages = chatModel.requests[1].messages.filter(
+      (message) => message.role === "tool",
+    );
+    expect(
+      toolMessages.filter((message) => /"degraded":true/.test(String(message.content))),
+    ).toHaveLength(1);
+    expect(
+      toolMessages.filter((message) => /search-budget-exhausted/.test(String(message.content))),
+    ).toHaveLength(1);
     const framing = chatModel.requests[0].messages.find(
       (message) =>
         message.role === "system" && /autonomous sub-agent/.test(String(message.content)),
     );
-    expect(String(framing?.content)).toContain("at most 1 search calls");
+    expect(String(framing?.content)).toContain("at most 2 full search calls");
     expect(String(framing?.content)).toContain("wikipedia.org");
   });
 });
@@ -262,7 +289,7 @@ describe("run_subagent provenance validation", () => {
     const items = Array.from({ length: 11 }, (_, index) => parsed(`w${index}`));
 
     const admission = admitSubAgentEvidence(items, [], sourcePolicy());
-    const raised = admitSubAgentEvidence(items, [], sourcePolicy(), Infinity, "", 50);
+    const raised = admitSubAgentEvidence(items, [], sourcePolicy(), "", 50);
 
     expect(admission.admitted).toHaveLength(10);
     expect(admission.droppedTokens).toEqual(["w10", "url:https://example.com/w10"]);
