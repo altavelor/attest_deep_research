@@ -13,6 +13,17 @@ describe("parseQuoteReply", () => {
       read('{"quotes":["a"]}', true),
       read('Sure! ["a","b', true),
       read('["a","b', false),
-    ]).toEqual([['say "hi" a\\b'], ["whole"], ["whole"], ["a", "b"], ["a", "b"], [], [], []]);
+      read('["a",["b"],"c', true),
+    ]).toEqual([
+      ['say "hi" a\\b'],
+      ["whole"],
+      ["whole"],
+      ["a", "b"],
+      ["a", "b"],
+      [],
+      [],
+      [],
+      ["a"],
+    ]);
   });
 });

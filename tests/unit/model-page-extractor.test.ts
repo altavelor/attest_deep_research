@@ -5,7 +5,7 @@ import { extractorMaxTokens } from "@adapters/research-tools/web/ModelPageExtrac
 function modelReplying(
   reply: string,
   requests: ChatRequest[] = [],
-  stopReason?: "length",
+  stopReason?: "length" | "complete",
 ): ChatModelProvider {
   return {
     listModels: async () => [],
@@ -47,6 +47,7 @@ describe("ModelPageExtractor", () => {
       signal: controller.signal,
     });
     expect(requests[0]!.messages[0]!.content).toContain("up to 3 strings");
+    expect(extractorMaxTokens(20)).toBe(4_000);
     expect(requests[0]!.messages[1]!.content).toBe(
       "Task: the rate\n\nPage text:\n<page>\npage text\n</page>",
     );
@@ -75,14 +76,23 @@ describe("ModelPageExtractor", () => {
   });
 
   it("keeps the quotes that closed before a reply was cut at the output limit and reports the cut", async () => {
+    const requests: ChatRequest[] = [];
     const extractor = new ModelPageExtractor({
-      chatModel: modelReplying('["first quote","second qu', [], "length"),
+      chatModel: modelReplying('["first quote","second qu', requests, "length"),
+      model: "m",
+    });
+    const finished = new ModelPageExtractor({
+      chatModel: modelReplying('["first quote"]', [], "complete"),
       model: "m",
     });
 
     await expect(extractor.extract({ task: "t", text: "x" })).resolves.toEqual({
       passages: ["first quote"],
       cut: true,
+    });
+    expect(requests[0]!.messages[0]!.content).toContain("up to 8 strings");
+    await expect(finished.extract({ task: "t", text: "x" })).resolves.toStrictEqual({
+      passages: ["first quote"],
     });
   });
 
