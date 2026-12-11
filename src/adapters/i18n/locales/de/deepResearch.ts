@@ -28,7 +28,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Ausgew.",
   "chat.deepResearch.depth.short.thorough": "Gründl.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Bis zu {branches} Punkte · {searches} Suchen · keine Hypothesenprüfung · Planprüfungen: {reviews}",
+    "Bis zu {branches} Punkte · {searches} Suchen · keine Hypothesenprüfung · Planprüfungen: {reviews} · Berichtsprüfungen: {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Diese Recherche behält ihre Tiefe. Ändere sie über „Neu erstellen“.",
   "chat.deepResearch.depth.unavailable":
@@ -64,6 +64,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.final.hypothesesCycles": "bis zu {cycles} Zyklen",
   "chat.deepResearch.final.hypothesesMay":
     "kann weitere Suchen starten und dich um eine Beobachtung bitten",
+  "chat.deepResearch.final.review": "Berichtsprüfung",
+  "chat.deepResearch.final.reviewRounds": "bis zu {rounds} Prüfungen",
   "chat.deepResearch.final.writing": "Berichtserstellung",
   "chat.deepResearch.final.receivesItems": "Übernimmt die Ergebnisse aller Punkte",
   "chat.deepResearch.final.receivesAll":

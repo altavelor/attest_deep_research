@@ -29,7 +29,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.balanced": "Equil.",
   "chat.deepResearch.depth.short.thorough": "Exh.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Hasta {branches} elementos · {searches} búsquedas · sin verificación de hipótesis · revisiones del plan: {reviews}",
+    "Hasta {branches} elementos · {searches} búsquedas · sin verificación de hipótesis · revisiones del plan: {reviews} · revisiones del informe: {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Esta investigación mantiene su profundidad. Cámbiala con «Regenerar».",
   "chat.deepResearch.depth.unavailable":
@@ -64,6 +64,8 @@ export const deepResearch: EnDeepResearchMessages = {
     "Propone hipótesis a partir de lo recopilado y busca pruebas para comprobarlas",
   "chat.deepResearch.final.hypothesesCycles": "hasta {cycles} ciclos",
   "chat.deepResearch.final.hypothesesMay": "puede añadir búsquedas y pedirte una observación",
+  "chat.deepResearch.final.review": "Revisión del informe",
+  "chat.deepResearch.final.reviewRounds": "hasta {rounds} revisiones",
   "chat.deepResearch.final.writing": "Redacción del informe",
   "chat.deepResearch.final.receivesItems": "Recibe los resultados de todos los puntos",
   "chat.deepResearch.final.receivesAll":

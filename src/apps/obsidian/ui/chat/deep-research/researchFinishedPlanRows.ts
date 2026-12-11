@@ -40,6 +40,7 @@ interface FinalRow {
 
 export interface FinishedFinalRows {
   hypotheses: FinalRow | null;
+  review: null;
   writing: FinalRow;
 }
 
@@ -122,6 +123,7 @@ export function finishedFinalRows(
       status: hypotheses.cycles > 0 ? "done" : "notRun",
       summary: [hypothesesSummary(hypotheses, t)],
     },
+    review: null,
     writing: { status: facts.report ? "done" : "notRun", summary: writing },
   };
 }

@@ -566,7 +566,7 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
         related.getAttribute("aria-label"),
       ),
-    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report writing"]);
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report review"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
     const diamond = action("Plan review after stage 1");
@@ -581,15 +581,20 @@ describe("deep research plan card", () => {
     expect(panel().hidden).toBe(true);
     diamond.click();
     expect(action("Hypothesis check")).toBeUndefined();
+    const selectedEdge = (kind: "report" | "final") =>
+      host.querySelector(
+        `.attest-research-plan-map__edge--${kind}.attest-research-plan-map__edge--selected`,
+      );
+    const review = action("Report review");
+    expect(review.textContent).toBe("Report reviewup to 4 reviews");
+    review.click();
+    expect(panel().textContent).toBe("Report reviewup to 4 reviews");
+    expect(selectedEdge("report")).not.toBeNull();
     const writing = action("Report writing");
     writing.click();
     expect(panel().textContent).toContain("Receives the results of all items");
     expect(panel().querySelector("ol li")?.textContent).toBe("Summary");
-    expect(
-      host.querySelector(
-        ".attest-research-plan-map__edge--report.attest-research-plan-map__edge--selected",
-      ),
-    ).not.toBeNull();
+    expect(selectedEdge("final")).not.toBeNull();
     action("Close").click();
     expect(document.activeElement).toBe(writing);
     action("1 Branch 1").click();
@@ -778,7 +783,7 @@ describe("deep research plan card", () => {
     try {
       renderChatTranscript(host, options);
       action("Schema").click();
-      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(3);
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
       expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
       expect(host.querySelector("textarea")).toBeNull();
       const initial = body();
@@ -820,7 +825,7 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, stageTranscript(state));
     editorButton(host, "Schema").click();
     const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
-    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(11);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
       9,
     );

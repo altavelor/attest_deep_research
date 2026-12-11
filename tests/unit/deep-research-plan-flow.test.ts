@@ -1,6 +1,7 @@
 import { ResearchPlanService } from "@application/use-cases/research/deep-research";
 import { currentDateLine } from "@core/research";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
+import { planFlow } from "@apps/obsidian/ui/chat/deep-research/researchPlanFlow";
 import { possibleCheckpoints, testsHypotheses } from "@core/research/deepResearch";
 import {
   pendingResearch,
@@ -165,8 +166,8 @@ describe("possible plan review checkpoints", () => {
   });
 });
 
-describe("hypothesis stage", () => {
-  it("shows the hypothesis stage only for a research that holds hypotheses", () => {
+describe("final stages", () => {
+  it("shows the hypothesis stage only for a research that holds hypotheses and the report review only for a preset with rounds", () => {
     const plan = researchPlan(undefined, "conservative");
     const state = pendingResearch(plan);
     const hypothesis = {
@@ -189,5 +190,10 @@ describe("hypothesis stage", () => {
         discovery: { ...emptyDiscovery, hypotheses: [hypothesis] },
       }),
     ).toBe(true);
+    expect(
+      [plan, researchPlan(undefined, "balanced")].map(
+        (entry) => planFlow(entry, "propose", null).reviewRounds,
+      ),
+    ).toEqual([null, 2]);
   });
 });

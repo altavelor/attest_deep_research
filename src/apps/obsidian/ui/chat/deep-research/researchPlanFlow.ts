@@ -1,5 +1,6 @@
 import type { Translate } from "@adapters/i18n";
 import {
+  REPORT_REVIEW_LIMITS,
   addedStepRoom,
   planReviewsLeft,
   possibleCheckpoints,
@@ -9,7 +10,11 @@ import {
   type ResearchState,
 } from "@core/research/deepResearch";
 
-export const PLAN_FINAL_ICONS = { hypotheses: "flask-conical", writing: "file-text" } as const;
+export const PLAN_FINAL_ICONS = {
+  hypotheses: "flask-conical",
+  review: "list-checks",
+  writing: "file-text",
+} as const;
 export type PlanFinalStage = keyof typeof PLAN_FINAL_ICONS;
 
 export interface PlanFlow {
@@ -17,6 +22,7 @@ export interface PlanFlow {
   reviewsLeft: number;
   itemsLeft: number;
   hypothesisCycles: number | null;
+  reviewRounds: number | null;
 }
 
 /** Derives the possible checkpoints and final stages for both plan tabs. */
@@ -31,6 +37,7 @@ export function planFlow(
     reviewsLeft: planReviewsLeft(plan, rounds),
     itemsLeft: addedStepRoom(plan),
     hypothesisCycles: testsHypotheses(research) ? plan.limits.researchCycles - 1 : null,
+    reviewRounds: REPORT_REVIEW_LIMITS[plan.preset].rounds || null,
   };
 }
 

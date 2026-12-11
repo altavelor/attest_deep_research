@@ -26,7 +26,7 @@ export const deepResearch = {
   "chat.deepResearch.depth.short.balanced": "Bal.",
   "chat.deepResearch.depth.short.thorough": "Thor.",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Up to {branches} items · {searches} searches · no hypothesis check · plan reviews: {reviews}",
+    "Up to {branches} items · {searches} searches · no hypothesis check · plan reviews: {reviews} · report reviews: {reportReviews}",
   "chat.deepResearch.depth.locked": "This research keeps its depth. Change it with Regenerate.",
   "chat.deepResearch.depth.unavailable":
     "{name} is unavailable: the research has already spent more than it allows.",
@@ -60,6 +60,8 @@ export const deepResearch = {
     "Proposes hypotheses from what was gathered and searches for evidence to test them",
   "chat.deepResearch.final.hypothesesCycles": "up to {cycles} cycles",
   "chat.deepResearch.final.hypothesesMay": "may add searches and ask for your observation",
+  "chat.deepResearch.final.review": "Report review",
+  "chat.deepResearch.final.reviewRounds": "up to {rounds} reviews",
   "chat.deepResearch.final.writing": "Report writing",
   "chat.deepResearch.final.receivesItems": "Receives the results of all items",
   "chat.deepResearch.final.receivesAll":
