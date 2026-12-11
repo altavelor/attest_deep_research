@@ -10,6 +10,7 @@ import {
   formatWithoutModel,
   label,
   literalMarkdown,
+  withCitationTokens,
   type BranchExecution,
   type ContestedPoint,
   type VerifiedClaim,
@@ -280,9 +281,11 @@ function registryCitedFindings(
     return {
       ...execution,
       finding: {
-        ...finding,
+        ...withCitationTokens(
+          finding,
+          finding.citationTokens.filter((token) => known.has(token)),
+        ),
         text: removeUnknownCitationTokens(finding.text, known),
-        citationTokens: finding.citationTokens.filter((token) => known.has(token)),
       },
     };
   });

@@ -105,6 +105,7 @@ export {
   findingCharShare,
   findingExcerpt,
   findingPromptText,
+  withCitationTokens,
 } from "./findingBounds";
 export {
   MAX_BRANCH_BRIEF_CHARS,

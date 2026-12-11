@@ -7,6 +7,7 @@ import type { SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
+  unreadCitedWebSourceTokens,
   unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
 import { separateClaimLines } from "@core/research/deepResearch";
@@ -63,9 +64,11 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
           ),
         ),
         citations: [],
-        provenance: evidence.map(({ conversationEvidenceId }) => ({
+        provenance: evidence.map(({ conversationEvidenceId }, index) => ({
           evidenceId: conversationEvidenceId,
-          calls: [{ callId: conversationEvidenceId, tool: "fetch_web_page" }],
+          calls: [
+            { callId: conversationEvidenceId, tool: index === 0 ? "fetch_web_page" : "search_web" },
+          ],
         })),
       }),
     },
@@ -77,6 +80,7 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
   const finding = await runner.run(work, allocation, new AbortController().signal);
 
   expect(finding.citationTokens).toEqual([carried.conversationRevisionId]);
+  expect(finding.unreadCitedTokens).toEqual([carried.conversationRevisionId]);
   expect(runner.usage(work.workId)).toMatchObject({ fetches: 1, sources: 1 });
 });
 
@@ -302,8 +306,15 @@ describe("cited unread web sources of a branch", () => {
       ],
     };
     const cited = new Set(["opened", "p-0", "p-6", "p-9"]);
+    const revisionOf = new Map(evidence.map((chunk) => [chunk.id, `r-${chunk.id}`]));
 
     expect(countCitedUnreadWebSources(snapshot, cited)).toBe(2);
+    expect(
+      unreadCitedWebSourceTokens(snapshot, cited, revisionOf, ["r-opened", "r-p-0", "r-p-6"]),
+    ).toEqual(["r-p-0", "r-p-6"]);
+    expect(unreadCitedWebSourceTokens(snapshot, cited, revisionOf, ["r-opened", "r-p-6"])).toEqual([
+      "r-p-6",
+    ]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });

@@ -118,7 +118,11 @@ describe("deep research discovery rules", () => {
       partial: false,
     });
     const findings = [
-      { ...found(`[e1] ${"a".repeat(5_980)} [e2]`, ["e1", "e2"]), omittedChars: 5 },
+      {
+        ...found(`[e1] ${"a".repeat(5_980)} [e2]`, ["e1", "e2"]),
+        omittedChars: 5,
+        unreadCitedTokens: ["e1", "e2"],
+      },
       found("b".repeat(5_000)),
       found("Short."),
     ];
@@ -132,6 +136,7 @@ describe("deep research discovery rules", () => {
     expect(second!.text).toHaveLength(length);
     expect(short).toBe(findings[2]);
     expect(first!.citationTokens).toEqual(["e1"]);
+    expect(first!.unreadCitedTokens).toEqual(["e1"]);
     expect([first!.omittedChars, second!.omittedChars]).toEqual([
       5 + findings[0]!.text.length - length,
       5_000 - length,

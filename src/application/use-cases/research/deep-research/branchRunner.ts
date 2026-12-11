@@ -127,24 +127,44 @@ export function openedDocuments(
 }
 
 /**
- * Counts the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
+ * Lists the ids of the cited web chunks, given as registered evidence whose ids are no longer the snapshot's,
  * whose address the branch never opened.
  */
-export function countCitedUnreadWebPages(
+function unreadCitedPageIds(
   snapshot: ResearchEvidenceSnapshot,
   citedChunks: readonly RetrievedChunk[],
-): number {
+): string[] {
   const opened = openedEvidenceIds(snapshot);
   const openedUrls = new Set(
     snapshot.evidence.flatMap((chunk) =>
       chunk.source.kind === "web" && opened.has(chunk.id) ? [chunk.source.url] : [],
     ),
   );
-  return new Set(
-    citedChunks
-      .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
-      .map((chunk) => chunk.id),
-  ).size;
+  return [
+    ...new Set(
+      citedChunks
+        .filter((chunk) => chunk.source.kind === "web" && !openedUrls.has(chunk.source.url))
+        .map((chunk) => chunk.id),
+    ),
+  ];
+}
+
+/** Counts the distinct cited web chunks, given as registered evidence, whose address the branch never opened. */
+export function countCitedUnreadWebPages(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+): number {
+  return unreadCitedPageIds(snapshot, citedChunks).length;
+}
+
+/** Returns the finding's own citation tokens that rest on a cited web page the branch never opened, matched by address. */
+export function unreadCitedWebPageTokens(
+  snapshot: ResearchEvidenceSnapshot,
+  citedChunks: readonly RetrievedChunk[],
+  citationTokens: readonly string[],
+): string[] {
+  const own = new Set(citationTokens);
+  return unreadCitedPageIds(snapshot, citedChunks).filter((token) => own.has(token));
 }
 
 /** Counts the distinct web pages a finding cites that the branch never opened, before any list is bounded. */
@@ -157,6 +177,20 @@ export function countCitedUnreadWebSources(
       .filter((chunk) => citedEvidenceIds.has(chunk.id))
       .map((chunk) => chunk.id),
   ).size;
+}
+
+/** Returns the finding's own citation tokens, mapped through the revisions, whose cited web page the branch never opened. */
+export function unreadCitedWebSourceTokens(
+  snapshot: ResearchEvidenceSnapshot,
+  citedEvidenceIds: ReadonlySet<string>,
+  revisionOf: ReadonlyMap<string, string>,
+  citationTokens: readonly string[],
+): string[] {
+  const own = new Set(citationTokens);
+  const tokens = unreadWebChunks(snapshot)
+    .filter((chunk) => citedEvidenceIds.has(chunk.id))
+    .flatMap((chunk) => revisionOf.get(chunk.id) ?? []);
+  return [...new Set(tokens)].filter((token) => own.has(token));
 }
 
 /** Returns the bounded unread handoff, with cited search hits first. */
