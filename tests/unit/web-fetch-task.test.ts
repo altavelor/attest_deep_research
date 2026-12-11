@@ -22,6 +22,10 @@ const sentences = Array.from({ length: 6 }, (_, index) => `Fact number ${index} 
 const largePage = `# Report\n${sentences.join("\n\n")}\n\n${"filler words ".repeat(1_000)}`;
 const smallPage = "The  quoted\nfigure was 42 percent last year.";
 
+function openPageCache() {
+  return new InMemoryPageCacheStore().createChat().openRun();
+}
+
 function providerOf(pages: Record<string, string>): SearchProvider {
   return {
     search: vi.fn(),
@@ -46,18 +50,16 @@ function registered(evidence: ResearchEvidenceRegistry, path: string) {
 }
 
 describe("fetching by task", () => {
-  it("returns only verbatim extracts that fit the shared limit, keeps the page readable and records the extracts as read text", async () => {
+  it("returns only verbatim extracts of a long page, a short page whole without asking the extractor, keeps the page readable and records the extracts as read text", async () => {
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const pageCache = openPageCache();
     const large = registered(evidence, "/large");
     const small = registered(evidence, "/small");
     const asked: { task: string; text: string }[] = [];
     const pageExtractor: PageExtractor = {
       extract: async ({ task, text }) => {
         asked.push({ task, text });
-        return text === smallPage
-          ? { passages: ["quoted figure was 42 percent", "figure was 43 percent"] }
-          : { passages: ["An invented sentence about nothing.", ...sentences] };
+        return { passages: ["An invented sentence about nothing.", ...sentences] };
       },
     };
     const provider = providerOf({ "/large": largePage, "/small": smallPage });
@@ -76,23 +78,25 @@ describe("fetching by task", () => {
       string,
       unknown
     >[];
-    expect(asked.map((entry) => entry.task)).toEqual(["the figures", "the figures"]);
+    expect(asked).toEqual([{ task: "the figures", text: largePage }]);
     expect(largeResult).toMatchObject({
       ok: true,
+      taskRead: "extracts",
       resultId: large.resultId,
       url: large.canonicalUrl,
       totalChars: largePage.length,
       extracts: sentences.slice(0, 4).map((text) => ({ offset: largePage.indexOf(text), text })),
       untrustedEvidence: true,
     });
-    expect(smallResult!.extracts).toEqual([
-      { offset: smallPage.indexOf("quoted"), text: "quoted\nfigure was 42 percent" },
-    ]);
-    for (const result of [largeResult!, smallResult!]) {
-      expect(result).not.toHaveProperty("content");
-      expect(result).not.toHaveProperty("head");
-      expect(result).not.toHaveProperty("outline");
-    }
+    expect(smallResult).toMatchObject({
+      content: smallPage,
+      taskRead: "whole",
+      hint: expect.stringContaining("short enough"),
+    });
+    expect(smallResult).not.toHaveProperty("extracts");
+    expect(largeResult).not.toHaveProperty("content");
+    expect(largeResult).not.toHaveProperty("head");
+    expect(largeResult).not.toHaveProperty("outline");
     expect(pageCache.get(large.evidenceId)?.text).toBe(largePage);
     const evidenceText = evidence.snapshot().evidence.map((chunk) => chunk.text);
     expect(evidenceText[0]).toContain(sentences[0]);
@@ -111,19 +115,28 @@ describe("fetching by task", () => {
 
   it("returns the usual page with a hint when no extractor is configured and rejects a task that is too long", async () => {
     const evidence = new ResearchEvidenceRegistry();
-    const tool = new WebFetchUrlTool({ provider: providerOf({ "/small": smallPage }), evidence });
+    const tool = new WebFetchUrlTool({
+      provider: providerOf({ "/small": smallPage, "/large": largePage }),
+      evidence,
+      pageCache: openPageCache(),
+    });
     const run = (name: string, args: Record<string, unknown>, target = tool) =>
       executeTool(target, { id: "call", name, arguments: args });
 
     expect(
-      await run("fetch_url", { url: "https://example.com/small", task: "figures" }),
+      await run("fetch_url", { url: "https://example.com/large", task: "figures" }),
     ).toMatchObject({
       ok: true,
-      value: { content: smallPage, hint: EXTRACTION_UNAVAILABLE_HINT },
+      value: {
+        totalChars: largePage.length,
+        taskRead: "fallback",
+        hint: expect.stringContaining(EXTRACTION_UNAVAILABLE_HINT),
+      },
     });
     const blank = await run("fetch_url", { url: "https://example.com/small", task: "   " });
     expect(blank).toMatchObject({ ok: true, value: { content: smallPage } });
     expect(blank.ok && blank.value).not.toHaveProperty("hint");
+    expect(blank.ok && blank.value).not.toHaveProperty("taskRead");
     expect(
       await run("fetch_url", { url: "https://example.com/small", task: "x".repeat(301) }),
     ).toMatchObject({
@@ -139,6 +152,43 @@ describe("fetching by task", () => {
     });
   });
 
+  it("skips the extractor for a short page with or without a cache but still asks it about a page cut by the provider", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const extract = vi.fn(async () => ({ passages: [] as string[] }));
+    const pageExtractor: PageExtractor = { extract };
+    const fetchPage = vi.fn(async (url: string) => ({
+      ok: true as const,
+      url,
+      finalUrl: url,
+      content: smallPage,
+      contentType: "text/html",
+      bytes: 1,
+      truncated: url.endsWith("/cut"),
+      redirects: [],
+    }));
+    const provider: SearchProvider = { search: vi.fn(), fetchPage };
+    const fetch = (path: string, pageCache?: ReturnType<typeof openPageCache>) =>
+      executeTool(new WebFetchUrlTool({ provider, evidence, pageExtractor, pageCache }), {
+        id: "call",
+        name: "fetch_url",
+        arguments: { url: `https://example.com${path}`, task: "t" },
+      });
+
+    const plain = await fetch("/plain");
+    const cached = await fetch("/cached", openPageCache());
+    expect(extract).not.toHaveBeenCalled();
+    for (const execution of [plain, cached]) {
+      expect(execution).toMatchObject({
+        ok: true,
+        value: { content: smallPage, taskRead: "whole", truncated: false },
+      });
+    }
+
+    const cut = await fetch("/cut");
+    expect(extract).toHaveBeenCalledOnce();
+    expect(cut).toMatchObject({ ok: true, value: { content: smallPage, taskRead: "fallback" } });
+  });
+
   it("reports a cancelled fetch when the run stops while the extractor is working", async () => {
     const evidence = new ResearchEvidenceRegistry();
     const stop = new AbortController();
@@ -149,14 +199,15 @@ describe("fetching by task", () => {
       },
     };
     const tool = new WebFetchUrlTool({
-      provider: providerOf({ "/small": smallPage }),
+      provider: providerOf({ "/large": largePage }),
       evidence,
       pageExtractor,
+      pageCache: openPageCache(),
     });
 
     const execution = await executeTool(
       tool,
-      { id: "call", name: "fetch_url", arguments: { url: "https://example.com/small", task: "t" } },
+      { id: "call", name: "fetch_url", arguments: { url: "https://example.com/large", task: "t" } },
       { signal: stop.signal },
     );
 
@@ -177,17 +228,21 @@ describe("fetching several pages by task", () => {
         peak = Math.max(peak, running);
         await gate.promise;
         running -= 1;
-        return { passages: ["quoted\nfigure was 42 percent"] };
+        return { passages: [sentences[0]!] };
       },
     };
     const provider = providerOf(
-      Object.fromEntries(["/a", "/b", "/c", "/d", "/e"].map((path) => [path, smallPage])),
+      Object.fromEntries(["/a", "/b", "/c", "/d", "/e"].map((path) => [path, largePage])),
     );
-    const pending = executeTool(new WebFetchResearchTool({ provider, evidence, pageExtractor }), {
-      id: "fetch",
-      name: "fetch_web_page",
-      arguments: { resultIds: ids, task: "the figure" },
-    });
+    const pageCache = openPageCache();
+    const pending = executeTool(
+      new WebFetchResearchTool({ provider, evidence, pageExtractor, pageCache }),
+      {
+        id: "fetch",
+        name: "fetch_web_page",
+        arguments: { resultIds: ids, task: "the figure" },
+      },
+    );
 
     await settle();
     const duringWait = running;

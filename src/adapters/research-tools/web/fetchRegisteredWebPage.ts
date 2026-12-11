@@ -23,6 +23,8 @@ import {
 import type { ConcurrencyLimiter } from "@shared";
 import { extractForTask } from "./extractForTask";
 
+export type TaskReadOutcome = "extracts" | "fallback" | "whole";
+
 export interface FetchWebPageOutput {
   resultId: string;
   evidenceId: string;
@@ -34,6 +36,7 @@ export interface FetchWebPageOutput {
   outline?: PageOutlineEntry[];
   extracts?: PageExtract[];
   hint?: string;
+  taskRead?: TaskReadOutcome;
   contentType: string;
   truncated: boolean;
   origin?: "search-provider";
@@ -61,6 +64,7 @@ const EXTRACTS_HINT =
   "Verbatim passages that answer the task; fetch without `task` to read the page.";
 const EXTRACTS_CACHED_HINT =
   "Verbatim passages that answer the task; read_page_range reads around one.";
+const WHOLE_PAGE_HINT = "The page is short enough to be returned whole, so `task` was not needed.";
 const PROVIDER_PAGE_HINT =
   "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
 type FetchedPage = Pick<
@@ -199,26 +203,6 @@ export async function fetchRegisteredWebPage(
       return toolFailure("web-fetch-invalid-response", "Page fetch returned unsafe metadata.");
     }
 
-    const extract = (read: PageTaskRead) => () =>
-      extractForTask({
-        extractor: deps.pageExtractor,
-        task: read.task,
-        text: result.content,
-        maxExtracts: read.maxExtracts,
-        ...(signal ? { signal } : {}),
-      });
-    const extraction = taskRead
-      ? await (taskRead.limiter ? taskRead.limiter.run(extract(taskRead)) : extract(taskRead)())
-      : undefined;
-    if (extraction?.kind === "cancelled") return webPageCancelledFailure();
-    const extracts = extraction?.kind === "extracts" ? extraction.extracts : undefined;
-    const taskHint = extraction?.kind === "fallback" ? extraction.hint : "";
-
-    const imageIds =
-      !extracts && deps.artifacts && Array.isArray(result.pageImages)
-        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
-        : [];
-
     const totalChars = result.content.length;
     const version = pageFingerprint(result.content);
     const metadataChars =
@@ -230,11 +214,51 @@ export async function fetchRegisteredWebPage(
       outputBudget === undefined
         ? Number.POSITIVE_INFINITY
         : Math.max(0, outputBudget - metadataChars);
-    const noticeHint = [taskHint, providerOrigin ? PROVIDER_PAGE_HINT : ""]
-      .filter(Boolean)
-      .join(" ");
-    const compact =
-      pageCache !== undefined && totalChars > Math.min(PAGE_INLINE_CHARS, room - noticeHint.length);
+    const isCompact = (notice: string): boolean =>
+      pageCache !== undefined && totalChars > Math.min(PAGE_INLINE_CHARS, room - notice.length);
+    const joinHints = (...hints: string[]): string => hints.filter(Boolean).join(" ");
+    const providerHint = providerOrigin ? PROVIDER_PAGE_HINT : "";
+    const returnedWhole =
+      taskRead !== undefined &&
+      totalChars <= cap &&
+      !result.truncated &&
+      !isCompact(joinHints(WHOLE_PAGE_HINT, providerHint));
+
+    const extract = (read: PageTaskRead) => () =>
+      extractForTask({
+        extractor: deps.pageExtractor,
+        task: read.task,
+        text: result.content,
+        maxExtracts: read.maxExtracts,
+        ...(signal ? { signal } : {}),
+      });
+    const extraction =
+      taskRead && !returnedWhole
+        ? await (taskRead.limiter ? taskRead.limiter.run(extract(taskRead)) : extract(taskRead)())
+        : undefined;
+    if (extraction?.kind === "cancelled") return webPageCancelledFailure();
+    const extracts = extraction?.kind === "extracts" ? extraction.extracts : undefined;
+    const taskHint = returnedWhole
+      ? WHOLE_PAGE_HINT
+      : extraction?.kind === "fallback"
+        ? extraction.hint
+        : "";
+    const taskOutcome: TaskReadOutcome | undefined = returnedWhole
+      ? "whole"
+      : extraction?.kind === "fallback"
+        ? "fallback"
+        : extracts
+          ? "extracts"
+          : undefined;
+    const taskField = taskOutcome ? { taskRead: taskOutcome } : {};
+
+    const imageIds =
+      !extracts && deps.artifacts && Array.isArray(result.pageImages)
+        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
+        : [];
+
+    const noticeHint = joinHints(taskHint, providerHint);
+    const compact = isCompact(noticeHint);
     const content = extracts
       ? ""
       : result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
@@ -285,6 +309,7 @@ export async function fetchRegisteredWebPage(
           totalChars,
           extracts: deps.evidence.addWebPassages(resultId, extracts, callId).slice(),
           hint: pageCache ? EXTRACTS_CACHED_HINT : EXTRACTS_HINT,
+          ...taskField,
           ...providerOrigin,
           contentType: result.contentType,
           truncated,
@@ -309,6 +334,7 @@ export async function fetchRegisteredWebPage(
               noticeHint ? `${noticeHint} ${LARGE_PAGE_HINT}` : LARGE_PAGE_HINT,
             )
           : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
+        ...taskField,
         ...providerOrigin,
         contentType: result.contentType,
         truncated,
