@@ -5,6 +5,7 @@ import {
   isPlanStale,
   openWorks,
   resumeExecutions,
+  skipUnrunFixes,
   withoutStaleRunRefs,
   type ResearchActivity,
   type ReportImageRequest,
@@ -132,7 +133,7 @@ export async function runResearch(
         ...(review
           ? { phase: "reviewing", reportReview: { ...review, done: true } }
           : { phase: "synthesizing" }),
-        executions: resumeExecutions(start.executions),
+        executions: resumeExecutions(skipUnrunFixes(start, deps.labels.reviewFixNotRun)),
         discovery: start.discovery && {
           ...start.discovery,
           executions: resumeExecutions(start.discovery.executions),

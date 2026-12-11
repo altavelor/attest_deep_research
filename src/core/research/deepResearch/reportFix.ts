@@ -106,6 +106,20 @@ export function applyReportFixes(
   };
 }
 
+/** Returns the executions with every unsettled branch of the last review round skipped as not run. */
+export function skipUnrunFixes(
+  { executions, reportReview }: ResearchState,
+  reason: string,
+): BranchExecution[] {
+  const fixes = new Set(reportReview?.rounds.at(-1)?.branches);
+  return executions.map((execution) =>
+    fixes.has(execution.branchId) &&
+    (execution.state === "pending" || execution.state === "running")
+      ? { ...execution, state: "skipped", terminalReason: reason }
+      : execution,
+  );
+}
+
 function foundBranches(plan: ResearchPlan, executions: readonly BranchExecution[]): FoundBranch[] {
   return plan.branches.flatMap((branch) => {
     const finding = executions.find(

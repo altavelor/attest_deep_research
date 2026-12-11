@@ -338,8 +338,14 @@ describe("deep research report review", () => {
     expect(final(port).reportReview!.rounds).toMatchObject([{ revised: false }]);
 
     rounds.hang.clear();
-    await run(undefined, storedResearch(final(port)), "report");
+    const askedNow = storedResearch(final(port));
+    await run(undefined, askedNow, "report");
     expect([rounds.tasks.length, chat.revisions.length]).toEqual([1, 0]);
+    expect(final(askedNow).executions[1]).toMatchObject({
+      state: "skipped",
+      terminalReason: ENGLISH_RESEARCH_LABELS.reviewFixNotRun,
+    });
+    expectReadable(askedNow.commits.slice(0, -1));
 
     const { answer } = await run();
     expect(rounds.tasks).toHaveLength(2);

@@ -2,6 +2,7 @@ import {
   applyReportFixes,
   openWorks,
   planReportFixes,
+  skipUnrunFixes,
   splitReportSections,
   type ReportReviewRound,
   type ResearchBudgetOwner,
@@ -65,15 +66,6 @@ export async function runReportFixes(
   const { phase } = deps.scope;
   await runSchedulingPhase({ ...phase, executions: deps.state().executions, works });
   phase.turnSignal.throwIfAborted();
-  const unsettled = new Set(open().map((work) => work.workId));
-  if (unsettled.size === 0) return;
-  await deps.commit({
-    executions: deps
-      .state()
-      .executions.map((execution) =>
-        unsettled.has(execution.workId)
-          ? { ...execution, state: "skipped", terminalReason: phase.labels!.reviewFixNotRun }
-          : execution,
-      ),
-  });
+  if (open().length === 0) return;
+  await deps.commit({ executions: skipUnrunFixes(deps.state(), phase.labels!.reviewFixNotRun) });
 }
