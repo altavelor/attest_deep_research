@@ -1,7 +1,6 @@
 import type { AnswerArtifact, ImageGalleryArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
-  budgetLimits,
   boundDiscovery,
   boundedReason,
   hypothesesSection,
@@ -12,9 +11,7 @@ import {
   sourcesFound,
   resumeExecutions,
   withoutStaleRunRefs,
-  researchLanguageOf,
   stopReasonOf,
-  waveSize,
   type ResearchActivity,
   type ReportImageRequest,
   type ResearchBudgetOwner,
@@ -27,10 +24,9 @@ import type { ResearchStatePort } from "@application/ports/researchState";
 import { redactSensitiveText } from "@shared";
 import type { BranchRunner } from "./branchRunner";
 import type { ReportSynthesisService } from "./ReportSynthesisService";
-import { ResearchBudgetPermits } from "./ResearchBudgetPermits";
 import type { AttachedResearchBudget } from "./ResearchScopeRouter";
-import type { ResearchSchedulerRunners } from "./ResearchScheduler";
 import { runSchedulingPhase } from "./researchScheduling";
+import { openTurnScope } from "./researchTurnScope";
 import { citedSourceCount, withMissingNote, writeReportMarkdown } from "./researchReportWriting";
 import { removeUnknownCitationTokens } from "../strategies/citations";
 import { isAbort } from "./strategyHelpers";
@@ -98,7 +94,6 @@ export async function runResearch(
   deps: ResearchRunDeps,
 ): Promise<ResearchRunResult> {
   const plan = start.plan!;
-  const limits = budgetLimits(plan);
   const entry = researchResumeEntry(start);
   const underReview = gathersUnderReview(start, entry);
   const owner = turnBudget(plan, () => deps.now().getTime(), underReview);
@@ -109,17 +104,9 @@ export async function runResearch(
     () => owner.snapshot(),
     (next) => deps.onActivity?.(next),
   );
-  const turn = new AbortController();
-  const permits = new ResearchBudgetPermits({
-    researchId: start.researchId,
-    owner,
-    sessionCeiling: limits.childSessions,
-    sessionByBranch: start.sessionByBranch,
-    now: deps.now,
-  });
   let current = start;
   const commit = async (patch: Partial<ResearchState>): Promise<ResearchState> => {
-    const sessionByBranch = permits.sessionByBranch();
+    const sessionByBranch = scope.permits.sessionByBranch();
     const next = withoutStaleRunRefs(
       {
         ...current,
@@ -137,105 +124,79 @@ export async function runResearch(
     deps.onState(next);
     return next;
   };
+  const scope = openTurnScope(start, { ...deps, commit }, owner);
   const modelCalls = (spendRound: () => boolean): ResearchModelCallOptions => ({
     resolveEvidence: deps.resolveEvidence ?? (() => []),
     spendRound,
-    signal: turn.signal,
+    signal: scope.phase.turnSignal,
   });
-  if (deps.reportNow) {
-    await commit({
-      phase: "synthesizing",
-      executions: resumeExecutions(start.executions),
-      discovery: start.discovery && {
-        ...start.discovery,
-        executions: resumeExecutions(start.discovery.executions),
-      },
-    });
-    return writeReport(start, current, owner, deps, commit, activity, {
-      reason: deps.labels.stopUser,
-    });
-  }
-  if (entry.synthesizing) {
-    await commit({
-      phase: entry.phase,
-      pending: null,
-      executions: resumeExecutions(start.executions),
-    });
-    return writeReport(start, current, owner, deps, commit, activity);
-  }
-
-  const stopTurn = (): void => turn.abort(deps.signal?.reason);
-  deps.signal?.addEventListener("abort", stopTurn);
-  const detach = deps.subAgents?.attach(permits);
-  const subAgent = deps.subAgents?.createRunner(
-    (branchId) => permits.sessionByBranch()[branchId] ?? null,
-  );
-  const runners: ResearchSchedulerRunners = {
-    main: deps.runner,
-    ...(subAgent ? { subAgent } : {}),
-    releaseSession: (branchId) => permits.releaseSession(branchId),
-  };
-  const phase = {
-    language: researchLanguageOf(start),
-    labels: deps.labels,
-    owner,
-    runners,
-    waveSize: waveSize(plan.limits, deps.parallelRequests === true),
-    turnSignal: turn.signal,
-    setTimer: deps.setTimer,
-    onStatus: deps.onStatus,
-  };
   const stopped = (): boolean => deps.signal?.aborted === true;
   try {
-    if (stopped()) throw new DOMException("Research stopped", "AbortError");
-    await commit({
-      phase: entry.phase,
-      pending: null,
-      executions: resumeExecutions(start.executions),
-    });
-    if (deps.planReviewAnswered === true && isPlanStale(plan, deps.now().toISOString())) {
-      const state = await commit({
-        pending: {
-          decisionId: deps.createId("decision"),
-          kind: "stale-plan",
-          artifactRevision: plan.revision,
+    if (deps.reportNow) {
+      await commit({
+        phase: "synthesizing",
+        executions: resumeExecutions(start.executions),
+        discovery: start.discovery && {
+          ...start.discovery,
+          executions: resumeExecutions(start.discovery.executions),
         },
       });
-      return { state, report: null };
+      return await writeReport(start, current, owner, deps, commit, activity, {
+        reason: deps.labels.stopUser,
+      });
     }
-    const gathering = {
-      ...phase,
-      plan,
-      barrier: async (next: ResearchState["executions"]) =>
-        void (await commit({ executions: next })),
-    };
-    if (underReview) {
-      const paused = await gatherUnderReview({
-        phase: gathering,
-        state: () => current,
-        commit,
-        mode: () => deps.planReview?.mode() ?? "strict",
-        propose: (state) =>
-          deps.planReview!.createService(modelCalls(() => owner.spendReview())).propose(state),
-        createId: deps.createId,
+    if (entry.synthesizing) {
+      await commit({
+        phase: entry.phase,
+        pending: null,
+        executions: resumeExecutions(start.executions),
       });
-      if (paused) return { state: paused, report: null };
-    } else {
-      await runSchedulingPhase({
-        ...gathering,
-        executions: current.executions,
-        works: openWorks(current, redactSensitiveText),
+      return await writeReport(start, current, owner, deps, commit, activity);
+    }
+    try {
+      if (stopped()) throw new DOMException("Research stopped", "AbortError");
+      await commit({
+        phase: entry.phase,
+        pending: null,
+        executions: resumeExecutions(start.executions),
       });
+      if (deps.planReviewAnswered === true && isPlanStale(plan, deps.now().toISOString())) {
+        const state = await commit({
+          pending: {
+            decisionId: deps.createId("decision"),
+            kind: "stale-plan",
+            artifactRevision: plan.revision,
+          },
+        });
+        return { state, report: null };
+      }
+      if (underReview) {
+        const paused = await gatherUnderReview({
+          phase: scope.phase,
+          state: () => current,
+          commit,
+          mode: () => deps.planReview?.mode() ?? "strict",
+          propose: (state) =>
+            deps.planReview!.createService(modelCalls(() => owner.spendReview())).propose(state),
+          createId: deps.createId,
+        });
+        if (paused) return { state: paused, report: null };
+      } else {
+        await runSchedulingPhase({
+          ...scope.phase,
+          executions: current.executions,
+          works: openWorks(current, redactSensitiveText),
+        });
+      }
+      if (stopped()) throw new DOMException("Research stopped", "AbortError");
+    } catch (error) {
+      if (stopped() || !isAbort(error)) throw error;
     }
     if (stopped()) throw new DOMException("Research stopped", "AbortError");
-  } catch (error) {
-    if (stopped() || !isAbort(error)) throw error;
+    return await writeReport(start, current, owner, deps, commit, activity);
   } finally {
-    detach?.();
-    deps.signal?.removeEventListener("abort", stopTurn);
+    scope.close();
   }
-  if (stopped()) throw new DOMException("Research stopped", "AbortError");
-  return writeReport(start, current, owner, deps, commit, activity);
 }
 
 async function writeReport(
