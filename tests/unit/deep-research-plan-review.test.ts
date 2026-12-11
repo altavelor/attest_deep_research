@@ -346,19 +346,23 @@ describe("research plan proposal", () => {
   });
 
   it("keeps the user's enabled cap apart from the branches a review added", () => {
-    const check = (planned: number, review: number) =>
+    const check = (planned: number, review: number, preset: ResearchPreset = "conservative") =>
       validatePlan(
         researchPlan(
           Array.from({ length: planned + review }, (_, index) =>
             researchBranch(index + 1, index < planned ? {} : { origin: "review" }),
           ),
-          "conservative",
+          preset,
         ),
       );
     expect(check(7, 2)).toBeNull();
     expect(check(8, 0)).toBe("A plan runs at most 7 enabled branches; disable or remove one.");
     expect(check(2, 3)).toBe(
       "The plan holds more branches from reviews than its preset allows (2).",
+    );
+    expect(check(8, 12, "thorough")).toBeNull();
+    expect(check(8, 13, "thorough")).toBe(
+      "The plan holds more branches from reviews than its preset allows (12).",
     );
   });
 });
