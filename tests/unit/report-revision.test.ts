@@ -12,7 +12,7 @@ import {
 import { researchPlan } from "../support/deepResearch";
 import { FakeChatModel } from "../support/researchFakes";
 
-const SECTIONS = ["# Title\n\n", "## One\nAlpha.\n\n", "## Two\nBeta.\n"];
+const SECTIONS = ["# Title\n\n", "## One\nAlpha.<br>\n\n", "## Two\nBeta.\n"];
 
 const element = (number: number, body: string) =>
   `<section number="${number}">\n${body}\n</section>`;
@@ -22,18 +22,35 @@ function read(raw: string, asked: number[] = [1, 2, 3], cut = false) {
 }
 
 describe("report revision reply", () => {
-  it("puts only the asked sections in place, reading the text as it was before prompt escaping", () => {
+  it("puts only the asked sections in place, reading copied prompt escapes but keeping HTML as text", () => {
     const reply = [
       "Here are the sections.",
       element(1, "# Changed title"),
       element(2, " "),
-      element(3, "## Two\nBeta &lt; gamma &amp;amp; delta."),
+      element(
+        3,
+        [
+          "## Two",
+          "Beta &lt; gamma &amp;amp; delta.",
+          "&lt;img src=x> </div> &lt;!-- &lt;https://example.com/a> `&lt;b>`",
+          "> ```html",
+          "> &lt;i>",
+          "> ```",
+        ].join("\n"),
+      ),
       element(3, "## Two\nA second answer."),
       element(9, "## Nine"),
     ].join("\n");
 
     expect(read(reply, [2, 3, 9])).toBe(
-      "# Title\n\n## One\nAlpha.\n\n## Two\nBeta < gamma &amp; delta.\n",
+      [
+        "# Title\n\n## One\nAlpha.<br>\n\n## Two",
+        "Beta < gamma &amp; delta.",
+        "&lt;img src=x> &lt;/div> &lt;!-- <https://example.com/a> `<b>`",
+        "> ```html",
+        "> <i>",
+        "> ```\n",
+      ].join("\n"),
     );
   });
 
@@ -47,6 +64,12 @@ describe("report revision reply", () => {
     expect(read(element(2, "## One\nBetter.\n\n## Extra\nMore."))).toBeNull();
     expect(read(element(1, "## A heading for the title block"))).toBeNull();
     expect(read(`${good}\n${element(3, "## Two\n```\nswallows what follows")}`)).toBeNull();
+    expect(read(element(2, "## One\nClose it with `</section>` here."))).toBeNull();
+    expect(read(`Each goes in <section number="n">.\n${good}`)).toBeNull();
+    expect(read(element(2, "## One\nWrite `</section>` after `<section number=`."))).toBeNull();
+    expect(
+      read(`${"</section>".repeat(15_000)}${'<section number="1">'.repeat(15_000)}`),
+    ).toBeNull();
   });
 
   it("refuses a revision that makes the draft longer than it can be stored", () => {

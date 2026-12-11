@@ -1,14 +1,19 @@
+import { escapeReportHtml } from "./exportMarkdown";
 import { unescapePromptText } from "./promptText";
 import { closeOpenFence } from "./reportFences";
 import { MAX_REPORT_DRAFT_CHARS } from "./reportReview";
 import { replaceReportSections, splitReportSections } from "./reportSections";
 
-const SECTION_ELEMENT = /<section\s+number="(\d+)"\s*>([\s\S]*?)<\/section>/gu;
+const SECTION_ELEMENT =
+  /<section\s+number="(\d+)"\s*>((?:(?!<section\s+number=)[\s\S])*?)<\/section>/gu;
+const SECTION_OPENER = /<section\s+number=/gu;
+const SECTION_CLOSER = /<\/section>/gu;
 
 /**
- * Reads the revision reply into the draft with the rewritten sections in place, taking only the
- * asked numbers. Returns null for a cut reply, one with no readable section element, a rewrite that
- * loses or adds a section heading or leaves a code fence open, and a draft over its stored bound.
+ * Reads the revision reply into the draft with the asked sections rewritten, their HTML outside
+ * code kept as text. Returns null for a cut reply, one with no readable section element or with a
+ * section tag that bounds no element, a rewrite that moves a section heading or leaves a code fence
+ * open, and a draft over its stored bound.
  */
 export function readReportRevision(
   reply: { raw: string; cut: boolean },
@@ -16,11 +21,16 @@ export function readReportRevision(
   asked: ReadonlySet<number>,
 ): string | null {
   if (reply.cut) return null;
+  const elements = [...reply.raw.matchAll(SECTION_ELEMENT)];
+  const count = (tag: RegExp): number => reply.raw.match(tag)?.length ?? 0;
+  if (count(SECTION_OPENER) !== elements.length || count(SECTION_CLOSER) !== elements.length) {
+    return null;
+  }
   const rewritten = new Map<number, string>();
-  for (const [, digits, body] of reply.raw.matchAll(SECTION_ELEMENT)) {
+  for (const [, digits, body] of elements) {
     const number = Number(digits);
     const original = sections[number - 1];
-    const text = unescapePromptText(body!).trim();
+    const text = escapeReportHtml(unescapePromptText(body!)).trim();
     if (original === undefined || !asked.has(number) || text === "" || rewritten.has(number)) {
       continue;
     }
