@@ -3,10 +3,16 @@ import {
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
+import {
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+  resolveConversationEvidence,
+} from "@core/chat/sourceRegistry";
 import type { SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
+  unreadCitedWebPageTokens,
   unreadCitedWebSourceTokens,
   unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
@@ -38,14 +44,14 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
     attempt: 1,
     incomplete: false,
   }));
-  const [, carried] = evidence;
+  const [own, carried] = evidence;
   const { delegator } = recordingDelegator({
     "run-of-w-1-a1": {
       state: "completed",
       resultRevision: 1,
       outcome: {
         run: { usage: { modelRounds: 1, toolCalls: 1 } } as SubAgentRunSummary,
-        answerText: `Follow-up [${carried.conversationEvidenceId}].`,
+        answerText: `Follow-up [${own.conversationEvidenceId}] [${carried.conversationEvidenceId}].`,
         evidence,
         importId,
       },
@@ -67,7 +73,7 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
         provenance: evidence.map(({ conversationEvidenceId }, index) => ({
           evidenceId: conversationEvidenceId,
           calls: [
-            { callId: conversationEvidenceId, tool: index === 0 ? "fetch_web_page" : "search_web" },
+            { callId: conversationEvidenceId, tool: index === 0 ? "search_web" : "fetch_web_page" },
           ],
         })),
       }),
@@ -79,9 +85,12 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
 
   const finding = await runner.run(work, allocation, new AbortController().signal);
 
-  expect(finding.citationTokens).toEqual([carried.conversationRevisionId]);
-  expect(finding.unreadCitedTokens).toEqual([carried.conversationRevisionId]);
-  expect(runner.usage(work.workId)).toMatchObject({ fetches: 1, sources: 1 });
+  expect(finding.citationTokens).toEqual([
+    own.conversationRevisionId,
+    carried.conversationRevisionId,
+  ]);
+  expect(finding.unreadCitedTokens).toEqual([own.conversationRevisionId]);
+  expect(runner.usage(work.workId)).toMatchObject({ fetches: 0, sources: 1 });
 });
 
 describe("claims of a branch finding", () => {
@@ -315,6 +324,37 @@ describe("cited unread web sources of a branch", () => {
     expect(unreadCitedWebSourceTokens(snapshot, cited, revisionOf, ["r-opened", "r-p-6"])).toEqual([
       "r-p-6",
     ]);
+    const chunks = [evidence[0]!, evidence[1]!, evidence[7]!];
+    expect(unreadCitedWebPageTokens(snapshot, chunks, ["opened", "p-6"])).toEqual(["p-6"]);
+    const forms = [
+      page("search-hit", "https://www.e.test/guide/"),
+      page("fetched", "https://e.test/guide"),
+    ];
+    const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      forms,
+      AT,
+    );
+    const shared = [...new Set(revisionIdByEvidenceId.values())];
+    const read = {
+      evidence: forms,
+      citations: [],
+      provenance: [
+        { evidenceId: "fetched", calls: [{ callId: "c", tool: "fetch_web_page" as const }] },
+      ],
+    };
+    expect(shared).toHaveLength(1);
+    expect(
+      unreadCitedWebSourceTokens(
+        read,
+        new Set(revisionIdByEvidenceId.keys()),
+        revisionIdByEvidenceId,
+        shared,
+      ),
+    ).toEqual([]);
+    expect(
+      unreadCitedWebPageTokens(read, resolveConversationEvidence(registry, shared), shared),
+    ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });
