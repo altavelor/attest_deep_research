@@ -555,10 +555,11 @@ describe("research report citations", () => {
     let task = "";
     const findings: unknown[] = [];
     const synthesis = {
-      synthesize: async (input: { findings: unknown[] }) => {
+      draft: async (input: { findings: unknown[] }) => {
         findings.push(...input.findings);
-        return { markdown: "Report", removedTokens: 0 };
+        return { raw: "Report", cut: false };
       },
+      finalize: () => ({ markdown: "Report", removedTokens: 0 }),
     } as unknown as ReportSynthesisService;
     const result = await runResearch(start, {
       port: new MemoryResearchState(),
