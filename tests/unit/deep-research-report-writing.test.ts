@@ -619,6 +619,51 @@ describe("deep research report writing", () => {
     );
   });
 
+  it("lists in the request the unopened sources a finding still cites, and no list when none is", async () => {
+    const plan = researchPlan(
+      [researchBranch(1), researchBranch(2), researchBranch(3)],
+      "balanced",
+    );
+    const [first, second, third] = gatheringResearch(plan).executions;
+    const completed = (
+      execution: typeof first,
+      citationTokens: string[],
+      unreadCitedTokens?: string[],
+    ) => ({
+      ...execution!,
+      state: "completed" as const,
+      finding: { text: "Tides rise.", citationTokens, unreadCitedTokens, partial: false },
+    });
+    const opened = "source-1:revision-1";
+    const unopened = ["source-2:revision-1", "source-3:revision-1"];
+    const unresolved = "source-9:revision-9";
+    const model = new FakeChatModel([[{ content: "Report.", isComplete: true }]]);
+
+    await writeReportMarkdown({
+      question: "Tides?",
+      plan,
+      executions: [
+        completed(first, [opened, ...unopened, unresolved], [...unopened, unresolved]),
+        completed(second, [opened], []),
+        completed(third, [opened]),
+      ],
+      discovery: null,
+      stopReason: "Stop.",
+      stoppedEarly: false,
+      labels: ENGLISH_RESEARCH_LABELS,
+      synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
+      spendRound: () => true,
+      now: new Date("2026-11-25T00:00:00.000Z"),
+      resolveEvidence: (tokens) => resolveAll(tokens.filter((token) => token !== unresolved)),
+    });
+
+    expect(String(model.requests[0]!.messages.at(-1)!.content).match(/<finding [^>]*>/gu)).toEqual([
+      `<finding topic="Branch 1" unopened="${unopened.join(" ")}">`,
+      '<finding topic="Branch 2">',
+      '<finding topic="Branch 3">',
+    ]);
+  });
+
   it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
     const plan = researchPlan(
       [researchBranch(1, { title: "1. Tides" }), researchBranch(2)],
