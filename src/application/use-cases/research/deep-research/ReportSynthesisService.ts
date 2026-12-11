@@ -41,6 +41,7 @@ export interface ReportFinding {
   title: string;
   text: string;
   tokens: readonly string[];
+  unopenedTokens?: readonly string[];
   omittedChars?: number;
 }
 
@@ -88,6 +89,7 @@ const SYSTEM_PROMPT = [
   "Copy chart values exactly from the findings or source quotes, represented as JSON numbers. Do not calculate, round, convert units, or add citation tokens to chart captions.",
   "Write for a reader who knows only the question. Speak of the subject. Never mention branches, findings, notes, runs, tools, source checks or how the report was produced. Never describe the state of the material — what was provided, read, searched or checked, except whether a claim is confirmed by a source. State a gap as a fact about the subject.",
   'A finding marked sources="none" cites no checkable source: never state its claims as established, mark each one as unverified in a few words or leave it out.',
+  "A finding may list unopened sources in its unopened attribute. A claim supported only by unopened sources is stated as not confirmed by a source, in the report language, once for a group of such claims; a figure from such a source is not used to rank or compare as if established, and is not shown in a chart.",
   "Cite only with the bracketed source tokens that appear in the findings, such as [source-1:revision-1].",
   "Where the sources settle a disagreement, use the settled position and never present the other as established. Where they leave it open, mark the claim as disputed in a few words where you use it, and explain the disagreement only in the contested section.",
   "Use the contested points listed and add any other disagreement you notice between findings.",
@@ -217,7 +219,7 @@ function synthesisRequest(input: ReportSynthesisInput): string {
   const share = reportFindingShare(input.findings.length, input.concise);
   const findings = input.findings.map(
     (finding) =>
-      `<finding topic="${escapeAttribute(finding.title)}"${finding.tokens.length === 0 ? ' sources="none"' : ""}>\n${findingPromptText(finding, share)}\n</finding>`,
+      `<finding topic="${escapeAttribute(finding.title)}"${sourceAttributes(finding)}>\n${findingPromptText(finding, share)}\n</finding>`,
   );
   const contested = input.contested.map((point) => {
     const tokens = point.citationTokens.map((token) => `[${token}]`).join(" ");
@@ -262,6 +264,13 @@ function synthesisRequest(input: ReportSynthesisInput): string {
         ]
       : []),
   ].join("\n\n");
+}
+
+/** Returns the attributes telling that a finding cites no source, or which of its sources were never opened. */
+function sourceAttributes({ tokens, unopenedTokens = [] }: ReportFinding): string {
+  if (tokens.length === 0) return ' sources="none"';
+  if (unopenedTokens.length === 0) return "";
+  return ` unopened="${escapeAttribute(unopenedTokens.join(" "))}"`;
 }
 
 /** Counts the words of a text that arrives in pieces, joining a word split between two pieces. */

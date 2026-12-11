@@ -78,6 +78,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
             title: titleOf(execution.branchId),
             text: execution.finding.text.trim(),
             tokens: execution.finding.citationTokens,
+            unopenedTokens: execution.finding.unreadCitedTokens,
             omittedChars: execution.finding.omittedChars,
           },
         ]
