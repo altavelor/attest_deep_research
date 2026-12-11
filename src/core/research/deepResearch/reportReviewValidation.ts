@@ -1,4 +1,5 @@
-import { isResearchId } from "./planValidation";
+import { readBranch } from "./branchValidation";
+import { isResearchId, validatePlan } from "./planValidation";
 import {
   MAX_REMARK_TEXT_CHARS,
   MAX_REMARK_TITLE_CHARS,
@@ -6,8 +7,13 @@ import {
   MAX_REPORT_REMARKS,
   REPORT_REVIEW_LIMITS,
 } from "./reportReview";
-import type { ReportRemark, ReportReviewRound, ResearchReportReview } from "./reportReviewTypes";
-import type { ResearchPlan } from "./types";
+import type {
+  ProposedFix,
+  ReportRemark,
+  ReportReviewRound,
+  ResearchReportReview,
+} from "./reportReviewTypes";
+import type { PendingDecision, ResearchPlan } from "./types";
 
 /**
  * Reads the stored report review of an approved plan; a state without one reads as null. Returns
@@ -55,15 +61,89 @@ function readRound(value: unknown, plan: ResearchPlan): ReportReviewRound | unde
     return undefined;
   }
   const remarks = value.remarks.map(readRemark);
-  const { branches } = value;
-  if (remarks.includes(undefined) || !(branches === undefined || areFixBranches(branches, plan))) {
+  const { revised, branches, declined } = value;
+  if (
+    remarks.includes(undefined) ||
+    !(branches === undefined || areFixBranches(branches, plan)) ||
+    !(declined === undefined || declined === true)
+  ) {
+    return undefined;
+  }
+  const read = remarks as ReportRemark[];
+  const proposal = value.proposal === undefined ? null : readProposal(value.proposal, plan, read);
+  if (proposal === undefined || (proposal && (revised || branches !== undefined))) {
     return undefined;
   }
   return {
-    remarks: remarks as ReportRemark[],
-    revised: value.revised,
+    remarks: read,
+    revised,
     ...(branches === undefined ? {} : { branches: [...branches] }),
+    ...(proposal ? { proposal } : {}),
+    ...(declined ? { declined } : {}),
   };
+}
+
+/** Tells whether the last round holds proposed fixes exactly when a report review decision waits. */
+export function reportDecisionConsistent(
+  pending: PendingDecision | null,
+  review: ResearchReportReview | null,
+): boolean {
+  return (pending?.kind === "report-review") === Boolean(review?.rounds.at(-1)?.proposal);
+}
+
+/**
+ * Reads the fixes a round waits to have approved. Returns undefined when there are none or more
+ * than a round may add, one of them is malformed, or the plan with all their branches is invalid.
+ */
+function readProposal(
+  value: unknown,
+  plan: ResearchPlan,
+  remarks: readonly ReportRemark[],
+): ProposedFix[] | undefined {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > REPORT_REVIEW_LIMITS[plan.preset].fixBranches
+  ) {
+    return undefined;
+  }
+  const fixes = value.map((entry) => readFix(entry, plan, remarks));
+  if (fixes.includes(undefined)) return undefined;
+  const proposal = fixes as ProposedFix[];
+  const branches = [...plan.branches, ...proposal.map((fix) => fix.branch)];
+  return validatePlan({ ...plan, branches }) === null ? proposal : undefined;
+}
+
+/**
+ * Reads one proposed fix of a research remark. Its branch must be an optional, enabled review branch
+ * that waits only for branches the plan already holds and searches the same sources as they do. It
+ * holds no expected output, which the user is not shown, and no title longer than a remark's.
+ */
+function readFix(
+  value: unknown,
+  plan: ResearchPlan,
+  remarks: readonly ReportRemark[],
+): ProposedFix | undefined {
+  if (!isRecord(value)) return undefined;
+  const { remarkId, needsApproval } = value;
+  const remark = remarks.find((entry) => entry.remarkId === remarkId);
+  const branch = readBranch(value.branch);
+  if (
+    typeof needsApproval !== "boolean" ||
+    remark?.needs !== "research" ||
+    branch?.origin !== "review" ||
+    branch.priority !== "optional" ||
+    !branch.enabled ||
+    branch.expectedOutput !== "" ||
+    branch.title.length > MAX_REMARK_TITLE_CHARS ||
+    branch.dependsOn.length === 0 ||
+    !branch.dependsOn.every((id) =>
+      plan.branches.some((held) => held.branchId === id && held.sourceScope === branch.sourceScope),
+    )
+  ) {
+    return undefined;
+  }
+  return { remarkId: remark.remarkId, branch, needsApproval };
 }
 
 /** Tells whether a value lists, within the preset's cap per round, branches a review added to the plan. */

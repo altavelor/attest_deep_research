@@ -39,6 +39,7 @@ export const researchAnswer = researchAnswerMessages({
   turnNeedsClarification: "Исследованию нужны уточнения, вопросов: {count}.",
   turnPlanReady: "План исследования готов к проверке, ветвей: {count}.",
   turnPlanReview: "Исследование предлагает изменить план, решение за вами. Изменений: {count}.",
+  turnReportReview: "Проверка отчёта предлагает исправления: {count}. Выберите, какие выполнить.",
   cancelledByUser: "Отменено пользователем.",
   interruptedPlanning: "Прервано во время планирования.",
   stoppedDrafting: "Остановлено во время составления плана.",

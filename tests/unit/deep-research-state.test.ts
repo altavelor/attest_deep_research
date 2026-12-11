@@ -824,6 +824,100 @@ const fixed = {
   },
 };
 
+const proposedFix = {
+  remarkId: "remark-1",
+  needsApproval: false,
+  branch: researchBranch(3, {
+    expectedOutput: "",
+    priority: "optional",
+    origin: "review",
+    dependsOn: ["branch-1"],
+    handoffFrom: ["branch-1"],
+  }),
+};
+const reportDecision = {
+  decisionId: "decision-fix",
+  kind: "report-review",
+  artifactRevision: approved.plan.revision,
+};
+const proposingRound = { remarks: [remark], revised: false, proposal: [proposedFix] };
+const proposing = {
+  ...reviewed,
+  pending: reportDecision,
+  reportReview: { ...reviewed.reportReview, rounds: [proposingRound] },
+};
+const fixNumbered = (index: number, patch: object = {}) => ({
+  ...proposedFix,
+  branch: { ...proposedFix.branch, branchId: `branch-${index}`, ...patch },
+});
+
+function reportDecisionRows(): [string, unknown][] {
+  const withRounds = (label: string, round: object, patch: object = {}): [string, unknown] => [
+    label,
+    section({
+      ...proposing,
+      ...patch,
+      reportReview: { ...reviewed.reportReview, rounds: [{ ...proposingRound, ...round }] },
+    }),
+  ];
+  const withFix = (label: string, patch: object) =>
+    withRounds(label, { proposal: [{ ...proposedFix, ...patch }] });
+  const withBranch = (label: string, patch: object) =>
+    withFix(label, { branch: { ...proposedFix.branch, ...patch } });
+  return [
+    ["proposal without its decision", section({ ...proposing, pending: null })],
+    ["report decision without a proposal", section({ ...reviewed, pending: reportDecision })],
+    ["report decision outside the review", section({ ...approved, pending: reportDecision })],
+    [
+      "report decision off the plan revision",
+      section({ ...proposing, pending: { ...reportDecision, artifactRevision: 7 } }),
+    ],
+    [
+      "declined that is not true",
+      section({
+        ...reviewed,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [{ remarks: [remark], revised: true, declined: false }],
+        },
+      }),
+    ],
+    withRounds("proposal on a revised round", { revised: true }),
+    withRounds(
+      "proposal beside branches the round already added",
+      { branches: ["branch-3"], proposal: [fixNumbered(4)] },
+      { plan: fixed.plan },
+    ),
+    withRounds("empty proposal", { proposal: [] }),
+    withRounds("proposal that is not a list", { proposal: "branch-3" }),
+    withRounds("more fixes than a round may add", {
+      proposal: [3, 4, 5, 6].map((index) => fixNumbered(index)),
+    }),
+    withRounds("fix that is not a record", { proposal: [null] }),
+    withRounds("fix of a remark for the text", { remarks: [{ ...remark, needs: "rewrite" }] }),
+    withFix("fix of no remark of its round", { remarkId: "remark-9" }),
+    withFix("approval flag that is not a boolean", { needsApproval: "no" }),
+    withBranch("malformed fix branch", { title: 7 }),
+    withBranch("fix branch without a task", { task: " " }),
+    withBranch("fix branch with an output the user is not shown", { expectedOutput: "Notes" }),
+    withBranch("fix title over a remark's bound", { title: "t".repeat(201) }),
+    withBranch("fix branch no review added", { origin: undefined }),
+    withBranch("required fix branch", { priority: "required" }),
+    withBranch("disabled fix branch", { enabled: false }),
+    withBranch("fix branch that waits for nothing", { dependsOn: [], handoffFrom: [] }),
+    withBranch("fix branch searching more than the one it waits for", {
+      sourceScope: "indexAndWeb",
+    }),
+    withBranch("fix branch reusing an id of the plan", { branchId: "branch-2" }),
+    withRounds("fix branch that waits for another proposed one", {
+      proposal: [
+        proposedFix,
+        fixNumbered(4, { dependsOn: ["branch-3"], handoffFrom: ["branch-3"] }),
+      ],
+    }),
+  ];
+}
+
 function reportReviewRows(): [string, unknown][] {
   const withReview = (label: string, patch: object): [string, unknown] => [
     label,
@@ -1192,6 +1286,7 @@ describe("deep research section validation", () => {
       ...omissionRows(),
       ...reviewRows(),
       ...reportReviewRows(),
+      ...reportDecisionRows(),
       [
         "finding over the encoded size",
         section({
@@ -1295,6 +1390,26 @@ describe("deep research section validation", () => {
       { ...reviewed, reportReview: waiting },
       boundaryReview(),
       fixed,
+      proposing,
+      {
+        ...proposing,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [
+            {
+              ...proposingRound,
+              proposal: [3, 4, 5].map((index) => fixNumbered(index, { title: "t".repeat(200) })),
+            },
+          ],
+        },
+      },
+      {
+        ...reviewed,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [{ remarks: [remark], revised: false, declined: true }],
+        },
+      },
     ]) {
       const stored = section(state);
       const readReview = validateResearchSection(stored);

@@ -196,11 +196,14 @@ export {
   MAX_REPORT_DRAFT_CHARS,
   MAX_REPORT_REMARKS,
   REPORT_REVIEW_LIMITS,
+  applyReportReviewChoice,
   parseReportRemarks,
+  parseReportReviewChoice,
   reportReviewDue,
   sectionSignals,
 } from "./reportReview";
 export type {
+  ReportReviewChoice,
   ReportRemark,
   ReportReviewRound,
   ResearchReportReview,
@@ -210,6 +213,7 @@ export { readReportReview } from "./reportReviewValidation";
 export {
   anchorBranch,
   applyReportFixes,
+  fixNeedsApproval,
   planReportFixes,
   skipUnrunFixes,
   type ProposedFix,

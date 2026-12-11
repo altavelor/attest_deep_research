@@ -79,8 +79,8 @@ export interface ResearchRunResult {
 
 /**
  * Executes an approved research from its last barrier to its end within one turn: it gathers every
- * unsettled work, pausing on a plan change a review proposes, then writes the report and reviews its
- * draft while finalization rounds remain. A user stop leaves the research at its last barrier;
+ * unsettled work, then writes the report and reviews its draft while finalization rounds remain,
+ * pausing on changes either review proposes. A user stop leaves the research at its last barrier;
  * `reportNow` publishes the stored draft, or writes one from what was collected, without a review.
  */
 export async function runResearch(

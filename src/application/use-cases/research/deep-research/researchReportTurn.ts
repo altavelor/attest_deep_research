@@ -15,7 +15,7 @@ import {
 } from "@core/research/deepResearch";
 import type { ReportDraft } from "./ReportSynthesisService";
 import type { ResearchActivityReporter } from "./researchActivityReporter";
-import { runReportReview } from "./researchReportReview";
+import { runReportReview, type ReportReviewOutcome } from "./researchReportReview";
 import type { ResearchRunDeps, ResearchRunResult } from "./researchRun";
 import type { TurnScope } from "./researchTurnScope";
 import {
@@ -40,7 +40,8 @@ export interface ReportTurn {
 /**
  * Writes, reviews and publishes the report from what the research collected and stores it as the
  * end of the research, or stores the failure of a research without a completed branch. A review
- * that added plan branches publishes nothing and returns the state to run again from.
+ * that waits for the user or added plan branches publishes nothing, the latter returning the state
+ * to run again from.
  */
 export async function writeReport(
   turn: ReportTurn,
@@ -56,6 +57,7 @@ export async function writeReport(
     return { state, report: null };
   }
   const reviewed = await reviewedDraft(turn, writingNow, stopped !== undefined);
+  if (reviewed === "paused") return { state: turn.state(), report: null };
   if ("restart" in reviewed) {
     return { state: reviewed.restart, report: null, restart: reviewed.restart };
   }
@@ -154,15 +156,15 @@ async function publishReport(
 }
 
 /**
- * Returns the draft to publish, or the state to run again from when the review added branches. A
- * new draft is stored for review when it can be reviewed and the user did not ask for the report
- * now, and a stored one is reviewed to its end first.
+ * Returns the draft to publish, "paused" when the review waits for the user, or the state to run
+ * again from when it added branches. A new draft is stored for review when it can be reviewed and
+ * the user did not ask for the report now, and a stored one is reviewed to its end first.
  */
 async function reviewedDraft(
   turn: ReportTurn,
   writingNow: () => ReportWritingInput,
   reportNow: boolean,
-): Promise<ReportDraftResult | { restart: ResearchState }> {
+): Promise<ReportDraftResult | Exclude<ReportReviewOutcome, "done">> {
   const { deps, scope, activity, commit } = turn;
   const { owner } = scope.phase;
   const writing = writingNow();
@@ -200,7 +202,7 @@ async function reviewedDraft(
       onStep: (step) => activity.step("review", step),
       createId: deps.createId,
     });
-    if (typeof outcome === "object") return outcome;
+    if (outcome !== "done") return outcome;
   }
   const { draft, cut, concise } = turn.state().reportReview!;
   return { draft: { raw: draft, cut }, concise };

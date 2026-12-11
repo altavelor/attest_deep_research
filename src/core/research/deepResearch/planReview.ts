@@ -1,7 +1,11 @@
 import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { discoveryText } from "./discoveryBounds";
-import { MAX_RESEARCH_BRANCHES, MAX_REVIEW_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
-import { REPORT_REVIEW_LIMITS } from "./reportReview";
+import {
+  MAX_RESEARCH_BRANCHES,
+  MAX_REVIEW_BRANCHES,
+  PLAN_REVIEW_LIMITS,
+  REPORT_REVIEW_LIMITS,
+} from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
 import { sendsIndexResultsToWeb } from "./handoff";
 import { addedBranches } from "./planEdit";

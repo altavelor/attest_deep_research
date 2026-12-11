@@ -1,4 +1,5 @@
 import type { BranchClaim } from "./branchClaims";
+import type { ResearchBranch, ResearchSourceScope } from "./branchTypes";
 import type { ResearchReportReview } from "./reportReviewTypes";
 import type {
   ResearchCycle,
@@ -7,6 +8,8 @@ import type {
   ResearchObservation,
   ResearchTest,
 } from "./discoveryTypes";
+
+export type { ResearchBranch, ResearchSourceScope };
 
 export type ResearchPhase =
   | "planning"
@@ -41,7 +44,7 @@ export interface ResearchLimits {
 
 export interface PendingDecision {
   decisionId: string;
-  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review";
+  kind: "plan" | "clarification" | "observation" | "stale-plan" | "plan-review" | "report-review";
   artifactRevision: number;
   subjectId?: string;
 }
@@ -68,23 +71,6 @@ export type ResearchTurnInput =
   | { type: "continue"; researchId: string }
   | { type: "cancel"; researchId: string }
   | { type: "report"; researchId: string };
-
-export type ResearchSourceScope = "indexOnly" | "webOnly" | "indexAndWeb";
-
-export interface ResearchBranch {
-  branchId: string;
-  title: string;
-  task: string;
-  expectedOutput: string;
-  priority: "required" | "optional";
-  enabled: boolean;
-  objectives: readonly string[];
-  sourceScope: ResearchSourceScope;
-  dependsOn: readonly string[];
-  handoffFrom?: readonly string[];
-  origin?: "review";
-  reviewRound?: number;
-}
 
 export interface ResearchPlan {
   planId: string;

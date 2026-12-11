@@ -1,8 +1,10 @@
 import { firstJsonObject } from "./planDraft";
 import { discoveryText } from "./discoveryBounds";
 import { REPORT_REVIEW_LIMITS } from "./limits";
+import { isResearchId } from "./planValidation";
+import { applyReportFixes } from "./reportFix";
 import type { ReportRemark, ResearchReportReview } from "./reportReviewTypes";
-import type { ResearchPreset } from "./types";
+import type { ResearchPreset, ResearchState, ResearchTransition } from "./types";
 
 export type { ReportRemark, ReportReviewRound, ResearchReportReview } from "./reportReviewTypes";
 
@@ -18,6 +20,10 @@ export interface SectionSignal {
   section: number;
   cited: number;
   unopened: readonly string[];
+}
+
+export interface ReportReviewChoice {
+  items: readonly string[];
 }
 
 const CONTROL_CHARACTERS =
@@ -93,6 +99,53 @@ export function sectionSignals(
 /** Tells whether the preset still allows a review round and the review is not finished. */
 export function reportReviewDue(preset: ResearchPreset, review: ResearchReportReview): boolean {
   return !review.done && review.rounds.length < REPORT_REVIEW_LIMITS[preset].rounds;
+}
+
+/** Reads the untrusted choice of a report review decision, or returns null when it is malformed. */
+export function parseReportReviewChoice(value: unknown): ReportReviewChoice | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { items } = value as Record<string, unknown>;
+  return Array.isArray(items) && items.every(isResearchId) ? { items: [...items] } : null;
+}
+
+/**
+ * Answers the fixes the last review round proposes as the next state revision: the chosen ones
+ * become plan branches, and a choice of none marks the round declined. A choice naming a branch
+ * that was not offered, or made when nothing is offered, is refused.
+ */
+export function applyReportReviewChoice(
+  state: ResearchState,
+  choice: ReportReviewChoice,
+  now: string,
+): ResearchTransition {
+  const review = state.reportReview;
+  const last = review?.rounds.at(-1);
+  if (!review || !last?.proposal) return unofferedFix();
+  const { proposal, ...round } = last;
+  const chosen = proposal.filter((fix) => choice.items.includes(fix.branch.branchId));
+  if (!choice.items.every((id) => chosen.some((fix) => fix.branch.branchId === id))) {
+    return unofferedFix();
+  }
+  const declined = chosen.length === 0;
+  const answered: ResearchState = {
+    ...state,
+    revision: state.revision + 1,
+    pending: null,
+    reportReview: {
+      ...review,
+      rounds: [...review.rounds.slice(0, -1), declined ? { ...round, declined: true } : round],
+    },
+    updatedAt: now,
+  };
+  return { ok: true, state: declined ? answered : applyReportFixes(answered, chosen, now) };
+}
+
+function unofferedFix(): ResearchTransition {
+  return {
+    ok: false,
+    code: "research-invalid-decision",
+    message: "The decision names a fix the review does not offer.",
+  };
 }
 
 function containedQuote(value: unknown, section: string): string | null {
