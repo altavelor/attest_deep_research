@@ -146,13 +146,13 @@ describe("deep research discovery", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
   });
 
-  it("keeps the tests within the attempts left outside the follow-up reserve", async () => {
+  it("proposes tests within the free attempts and settles them when searches close the budget", async () => {
     const port = stored("thorough", [researchBranch(1), researchBranch(2)]);
     const start = port.commits[0]!;
     const plan = start.plan!;
     port.commits[0] = {
       ...start,
-      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 3 } },
+      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 4, searchesTotal: 3 } },
     };
     const model = new DiscoveryModel([], ["supports"]);
     const respond = model.streamChat.bind(model);
@@ -165,17 +165,19 @@ describe("deep research discovery", () => {
       proposals += 1;
       yield {
         content: JSON.stringify({
-          hypotheses: ["The moon causes tides", "Sea levels follow the moon"].map(
-            (claim, index) => ({
-              branch: index + 1,
-              revises: null,
-              claim,
-              alternative: "Wind causes tides",
-              prediction: "Tides follow the moon",
-              disconfirmation: "Tides ignore the moon",
-              test: { kind: "literature", method: "Compare tide times with the moon" },
-            }),
-          ),
+          hypotheses: [
+            "The moon causes tides",
+            "Sea levels follow the moon",
+            "Tides repeat twice a day",
+          ].map((claim, index) => ({
+            branch: (index % 2) + 1,
+            revises: null,
+            claim,
+            alternative: "Wind causes tides",
+            prediction: "Tides follow the moon",
+            disconfirmation: "Tides ignore the moon",
+            test: { kind: "literature", method: "Compare tide times with the moon" },
+          })),
         }),
         isComplete: true,
       };
@@ -188,9 +190,16 @@ describe("deep research discovery", () => {
     });
 
     const final = port.commits.at(-1)!;
-    expect(final.budget!.closed).toBeNull();
-    expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual(["supported"]);
-    expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed"]);
+    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "searches" });
+    expect(final.report?.stopReason).toContain(ENGLISH_RESEARCH_LABELS.dimensionSearches);
+    expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual([
+      "supported",
+      "untested",
+    ]);
+    expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed", "unavailable"]);
+    expect(final.discovery?.notes.map((note) => note.outcome)).toContain(
+      "Budget closed before the test ran",
+    );
     expect(final.discovery?.observations).toMatchObject([
       { producer: "source", verdict: "supports" },
     ]);
