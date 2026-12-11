@@ -2,7 +2,9 @@ import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { sendsIndexResultsToWeb, type ResearchPlan } from "@core/research/deepResearch";
 import { PLAN_FINAL_ICONS, type PlanFinalStage, type PlanFlow } from "./researchPlanFlow";
+import type { PlanLiveStatus } from "./researchLiveStatus";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
+import type { PlanMapStatus } from "./researchPlanMapStatus";
 import { showPlanMapDetails } from "./researchPlanMapDetails";
 import { FINAL_NODE_IDS, layoutPlanMap, type MapNodeBox } from "./researchPlanMapLayout";
 import {
@@ -22,11 +24,7 @@ export interface MapActions {
   openInList(branchId: string): void;
 }
 
-export interface PlanMapStatus {
-  label: string;
-  icon: string;
-  complete: boolean;
-}
+export type { PlanMapStatus };
 
 interface MapPresentation {
   completed?: ReadonlySet<string>;
@@ -44,9 +42,16 @@ export function renderPlanMap(
   state: PlanViewState,
   t: Translate,
   actions: MapActions,
+  live?: PlanLiveStatus,
 ): () => void {
   const branches = numberedPlanBranches(plan);
   return renderPlanMapWithDetails(parent, plan, flow, state, t, actions, {
+    ...(live
+      ? {
+          branchStatus: (branchId: string) => live.branchStatus(branchId),
+          finalStatus: (stage: PlanFinalStage) => live.finalStatus(stage),
+        }
+      : {}),
     renderWarning(section) {
       const warned = [...branches.values()].filter(
         ({ branch }) => branch.enabled && sendsIndexResultsToWeb(plan, branch),
@@ -86,6 +91,9 @@ export function renderPlanMapWithDetails(
   }
 
   const scroll = section.createDiv({ cls: "attest-research-plan-map__scroll" });
+  scroll.addEventListener("scroll", () => {
+    state.schemaScrollLeft = scroll.scrollLeft;
+  });
   const canvas = scroll.createDiv({ cls: "attest-research-plan-map__canvas" });
   canvas.setCssProps({
     "--attest-plan-map-width": `${layout.width}px`,
@@ -149,6 +157,7 @@ export function renderPlanMapWithDetails(
     controls.set(FINAL_NODE_IDS[stage], button);
   }
 
+  scroll.scrollLeft = state.schemaScrollLeft;
   presentation.renderWarning?.(section);
   const details = section.createDiv({
     cls: "attest-research-plan-map__details",
@@ -199,6 +208,7 @@ function planFinalSubtitle(
 
 function renderMapNodeStatus(button: HTMLElement, status: PlanMapStatus): void {
   button.toggleClass("attest-research-plan-map__node--incomplete", !status.complete);
+  if (status.tone) button.addClass(`attest-research-plan-map__node--${status.tone}`);
   setIcon(
     button.createSpan({
       cls: "attest-research-plan-map__node-status",

@@ -2035,6 +2035,44 @@ body.is-mobile .attest-research-progress__toggle {
   color: var(--text-muted);
 }
 
+.attest-research-plan-map .attest-research-plan-map__node--running {
+  border-color: var(--interactive-accent);
+}
+
+.attest-research-plan-map__node--running .attest-research-plan-map__node-status {
+  color: var(--interactive-accent);
+}
+
+.attest-research-plan-map__node--running .attest-research-plan-map__node-status svg {
+  animation: attest-plan-map-spin 1.2s linear infinite;
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--waiting {
+  color: var(--text-muted);
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--failed,
+.attest-research-plan-map .attest-research-plan-map__node--blocked {
+  border-color: var(--text-error);
+}
+
+.attest-research-plan-map__node--failed .attest-research-plan-map__node-status,
+.attest-research-plan-map__node--blocked .attest-research-plan-map__node-status {
+  color: var(--text-error);
+}
+
+@keyframes attest-plan-map-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-research-plan-map__node--running .attest-research-plan-map__node-status svg {
+    animation: none;
+  }
+}
+
 .attest-research-report__label {
   font-weight: var(--font-semibold);
   letter-spacing: 0.04em;

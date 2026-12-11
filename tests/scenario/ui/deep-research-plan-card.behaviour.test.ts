@@ -20,6 +20,7 @@ import {
   resetDom,
 } from "../../support/domHarness";
 import {
+  gatheringResearch,
   pendingResearch,
   researchBranch,
   researchPlan,
@@ -2147,6 +2148,71 @@ describe("deep research plan card", () => {
       { type: "report", researchId: state.researchId },
       "Writing the report from collected results",
     );
+  });
+
+  it("marks each graph node with the status of its task while the research still gathers", () => {
+    const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
+    const gathered = {
+      ...state,
+      executions: state.executions.map((execution, index) =>
+        index === 0
+          ? {
+              ...execution,
+              state: "completed" as const,
+              finding: { text: "Found", citationTokens: [], partial: false },
+            }
+          : execution,
+      ),
+    };
+    const host = document.createElement("div");
+    renderResearchCard(
+      host,
+      { researchId: gathered.researchId, artifact: "plan", revision: gathered.revision },
+      {
+        view: { status: "ready", active: gathered, history: [] },
+        t,
+        sentTurns: new Set<string>(),
+        ...planReviewControls(),
+        onTurn: vi.fn(),
+      },
+    );
+    const nodes = [
+      ...host.querySelectorAll<HTMLElement>(
+        ".attest-research-plan-map__node:not(.attest-research-plan-map__node--final)",
+      ),
+    ];
+    expect(nodes.map((node) => node.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/ · Done$/),
+      expect.stringMatching(/ · Waiting$/),
+    ]);
+    expect(
+      nodes.map((node) => node.classList.contains("attest-research-plan-map__node--waiting")),
+    ).toEqual([false, true]);
+  });
+
+  it("keeps the horizontal position of the graph when the card is drawn again", () => {
+    const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
+    const planViews = new Map<string, PlanViewState>();
+    const draw = (): HTMLElement => {
+      const host = document.createElement("div");
+      renderResearchCard(
+        host,
+        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...planReviewControls(),
+          planViews,
+          onTurn: vi.fn(),
+        },
+      );
+      return host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
+    };
+    const first = draw();
+    first.scrollLeft = 120;
+    first.dispatchEvent(new Event("scroll"));
+    expect(draw().scrollLeft).toBe(120);
   });
 
   it("folds the gathered items under the stages that follow and shows the live step with its clock", () => {
