@@ -1314,7 +1314,8 @@ describe("deep research section validation", () => {
           plan: { ...approved.plan, branches: [...approved.plan.branches, branch] },
         }),
       );
-      expect(kept.ok && JSON.stringify(kept.value)).not.toContain("reviewRound");
+      expect(kept.ok).toBe(true);
+      expect(JSON.stringify(kept)).not.toContain("reviewRound");
     }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));

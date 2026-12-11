@@ -8,6 +8,7 @@ import {
   reportScale,
   sourcesFound,
   stopReasonOf,
+  type ReportDecision,
   type ResearchPreset,
   type ResearchReport,
   type ResearchState,
@@ -38,33 +39,45 @@ export interface ReportTurn {
 
 /**
  * Writes, reviews and publishes the report from what the research collected and stores it as the
- * end of the research, or stores the failure of a research without a completed branch.
+ * end of the research, or stores the failure of a research without a completed branch. A review
+ * that added plan branches publishes nothing and returns the state to run again from.
  */
 export async function writeReport(
   turn: ReportTurn,
   stopped?: { reason: string },
 ): Promise<ResearchRunResult> {
-  const { deps, activity, commit } = turn;
-  const { owner } = turn.scope.phase;
+  const { commit } = turn;
   const { phase } = turn.state();
   if (phase !== "synthesizing" && phase !== "reviewing") await commit({ phase: "synthesizing" });
-  const current = turn.state();
-  const plan = current.plan!;
-  const budgetAtSynthesis = owner.snapshot();
-  const stopReason = stopped?.reason ?? stopReasonOf(budgetAtSynthesis, deps.labels);
-  const executions = current.executions;
-  const decision = reportDecision(plan, executions, stopReason, deps.labels);
+  const writingNow = (): ReportWritingInput => reportWriting(turn, stopped);
+  const decision = decisionOf(writingNow());
   if (decision.kind === "failed") {
     const state = await commit({ phase: "failed", terminalReason: boundedReason(decision.reason) });
     return { state, report: null };
   }
-  const writing: ReportWritingInput = {
-    question: current.question,
-    plan,
+  const reviewed = await reviewedDraft(turn, writingNow, stopped !== undefined);
+  if ("restart" in reviewed) {
+    return { state: reviewed.restart, report: null, restart: reviewed.restart };
+  }
+  const writing = writingNow();
+  return publishReport(turn, writing, decisionOf(writing) as WrittenDecision, reviewed);
+}
+
+type WrittenDecision = Extract<ReportDecision, { kind: "report" }>;
+
+/** Reads what the report is written from out of the research as it stands now. */
+function reportWriting(turn: ReportTurn, stopped?: { reason: string }): ReportWritingInput {
+  const { deps, activity } = turn;
+  const { owner } = turn.scope.phase;
+  const { question, plan, executions, discovery } = turn.state();
+  const budget = owner.snapshot();
+  return {
+    question,
+    plan: plan!,
     executions,
-    discovery: current.discovery ?? null,
-    stopReason,
-    stoppedEarly: stopped !== undefined || budgetAtSynthesis.closed !== null,
+    discovery: discovery ?? null,
+    stopReason: stopped?.reason ?? stopReasonOf(budget, deps.labels),
+    stoppedEarly: stopped !== undefined || budget.closed !== null,
     labels: deps.labels,
     synthesis: deps.synthesis,
     spendRound: () => owner.spendFinalization(1),
@@ -74,10 +87,24 @@ export async function writeReport(
     ...(deps.signal ? { signal: deps.signal } : {}),
     onText: (text, thinking) => activity.writing(text, thinking),
   };
-  const written = publishReportDraft(
-    writing,
-    await reviewedDraft(turn, writing, stopped !== undefined),
-  );
+}
+
+function decisionOf({ plan, executions, stopReason, labels }: ReportWritingInput): ReportDecision {
+  return reportDecision(plan, executions, stopReason, labels);
+}
+
+/** Publishes a draft as the report of the research and stores the research as completed. */
+async function publishReport(
+  turn: ReportTurn,
+  writing: ReportWritingInput,
+  decision: WrittenDecision,
+  result: ReportDraftResult,
+): Promise<ResearchRunResult> {
+  const { deps, commit } = turn;
+  const { owner } = turn.scope.phase;
+  const { plan, stopReason } = writing;
+  const current = turn.state();
+  const written = publishReportDraft(writing, result);
   const { markdown, synthesized, summaryFailure } = written;
   const resolve = deps.resolveEvidence ?? (() => []);
   const hypotheses = synthesized
@@ -127,16 +154,18 @@ export async function writeReport(
 }
 
 /**
- * Returns the draft to publish. A new draft is stored for review when it can be reviewed and the
- * user did not ask for the report now, and a stored one is reviewed to its end first.
+ * Returns the draft to publish, or the state to run again from when the review added branches. A
+ * new draft is stored for review when it can be reviewed and the user did not ask for the report
+ * now, and a stored one is reviewed to its end first.
  */
 async function reviewedDraft(
   turn: ReportTurn,
-  writing: ReportWritingInput,
+  writingNow: () => ReportWritingInput,
   reportNow: boolean,
-): Promise<ReportDraftResult> {
+): Promise<ReportDraftResult | { restart: ResearchState }> {
   const { deps, scope, activity, commit } = turn;
   const { owner } = scope.phase;
+  const writing = writingNow();
   const service = deps.createReportReview?.({
     resolveEvidence: deps.resolveEvidence ?? (() => []),
     spendRound: writing.spendRound,
@@ -157,18 +186,21 @@ async function reviewedDraft(
   }
   if (service) {
     const { concise } = turn.state().reportReview!;
-    await runReportReview({
+    const outcome = await runReportReview({
       state: turn.state,
       commit,
       owner,
       scope,
       service,
-      request: { ...reportSynthesisInput(writing), ...(concise ? { concise } : {}) },
+      get request() {
+        return { ...reportSynthesisInput(writingNow()), ...(concise ? { concise } : {}) };
+      },
       mode: () => deps.planReview?.mode() ?? "strict",
       ...(deps.signal ? { signal: deps.signal } : {}),
       onStep: (step) => activity.step("review", step),
       createId: deps.createId,
     });
+    if (typeof outcome === "object") return outcome;
   }
   const { draft, cut, concise } = turn.state().reportReview!;
   return { draft: { raw: draft, cut }, concise };

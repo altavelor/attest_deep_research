@@ -1,7 +1,11 @@
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
+import type { ResearchServiceOptions } from "@application/use-cases/research";
 import {
   ENGLISH_RESEARCH_LABELS,
   MAX_REPORT_DRAFT_CHARS,
+  applyReportFixes,
+  planReportFixes,
+  type ResearchBranch,
   type ResearchReportReview,
   type ResearchState,
   type ResearchTurnInput,
@@ -9,14 +13,24 @@ import {
 import { CONCISE_REPORT_INSTRUCTION } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { collectAsync } from "../support/async";
 import {
+  BranchModelRounds,
   PlanAndReportModel,
+  REVIEW_QUOTE,
+  ResearchRegistry,
+  ReviewModel,
   collectedResearch,
   deepResearchService,
   remarksReply,
   reportRemark,
+  researchBranch,
+  reviewReply,
+  reviewStep,
+  reviewableResearch,
   storedResearch,
   type MemoryResearchState,
 } from "../support/deepResearch";
+import { markdownSource, retrieved } from "../support/factories";
+import { FakeRetriever } from "../support/researchFakes";
 
 const CHART = JSON.stringify({
   title: "Readings",
@@ -43,14 +57,15 @@ function model(): PlanAndReportModel {
 }
 
 async function turn(
-  chat: PlanAndReportModel,
+  chat: ConstructorParameters<typeof ReviewModel>[2] & object,
   port: MemoryResearchState,
   type: "continue" | "report" = "continue",
   request: Partial<ResearchRequest> = {},
+  service: Partial<ResearchServiceOptions> = {},
 ) {
   const research: ResearchTurnInput = { type, researchId: "research-1" };
   const events = await collectAsync(
-    deepResearchService(chat).answer({
+    deepResearchService(chat, service).answer({
       question: type,
       mode: "deep-research",
       researchState: port,
@@ -85,7 +100,253 @@ function reviewing(review: Partial<ResearchReportReview> = {}, finding?: string)
   };
 }
 
+const ANCHOR_CLAIM = "The anchor saw one tide.";
+const CHECK = "Find the date of the sighting.";
+
+function anchored(anchor: Partial<ResearchBranch> = {}): ResearchState {
+  const state = collectedResearch();
+  const claims = [{ text: ANCHOR_CLAIM, citationTokens: ["source-9:revision-1"], quote: null }];
+  return {
+    ...state,
+    plan: {
+      ...state.plan!,
+      branches: [researchBranch(1, anchor)],
+      approvedAt: "2026-05-15T23:00:00.000Z",
+    },
+    executions: state.executions.map((execution) => ({
+      ...execution,
+      finding: { ...execution.finding!, claims },
+    })),
+    budget: { ...state.budget!, consumed: { ...state.budget!.consumed, searches: 0 } },
+  };
+}
+
+const researchReply = (...tasks: string[]) =>
+  JSON.stringify({
+    remarks: tasks.map((task) => ({
+      section: 2,
+      problem: "Two dates.",
+      needs: "research",
+      title: "Check the date",
+      task,
+    })),
+  });
+
+/** The agents of a chat that can search one note and cite what they found. */
+function agents(mode: "auto" | "propose" | "strict" = "auto") {
+  const rounds = new BranchModelRounds();
+  rounds.closing = (_task, id) => `\n\nKEY CLAIMS\n- The moon matters [${id}] || "${REVIEW_QUOTE}"`;
+  const registry = new ResearchRegistry();
+  const note = retrieved("chunk-tides-1", markdownSource("Notes/tides.md"), REVIEW_QUOTE);
+  return {
+    rounds,
+    request: {
+      researchPlanModeOf: () => mode,
+      finalizeAnswer: registry.finalizeAnswer,
+      resolveEvidence: registry.resolveEvidence,
+    },
+    service: {
+      modelRound: rounds,
+      retriever: new FakeRetriever({ chunks: [note], citations: [], usedFallback: false }),
+    },
+  };
+}
+
+/** Fails unless every stored state of the run reads back with the same plan and review. */
+function expectReadable(states: readonly ResearchState[]): void {
+  for (const state of states) {
+    const [read] = storedResearch(state).commits;
+    expect(read!.plan).toEqual(state.plan);
+    expect(read!.reportReview).toEqual(state.reportReview);
+  }
+}
+
 describe("deep research report review", () => {
+  it("runs a branch for a research remark in auto mode and publishes what its agent found", async () => {
+    const chat = model();
+    chat.reviewReplies = [researchReply(CHECK, "Find the place of the sighting.")];
+    chat.revisionReplies = [rewrite("It was seen in 2024 [source-1:revision-1].")];
+    const port = storedResearch(anchored());
+    const { rounds, request, service } = agents();
+
+    const { answer } = await turn(chat, port, "continue", request, service);
+
+    expect(rounds.tasks).toHaveLength(1);
+    expect(rounds.tasks[0]).toContain(CHECK);
+    expect(rounds.tasks[0]).toContain(ANCHOR_CLAIM);
+    expect(chat.requests).toHaveLength(1);
+    expect(user(chat.revisions[0]!)).toContain("The moon pulls the oceans");
+    expect(answer!.answer).toContain("It was seen in 2024 [source-1:revision-1].");
+    expect(answer!.citations).toMatchObject([{ id: "source-1:revision-1" }]);
+    const { plan, report } = final(port);
+    expect(plan!.branches).toMatchObject([{}, { origin: "review", reviewRound: 1 }]);
+    expect(report!.completedBranches).toEqual(plan!.branches.map((branch) => branch.branchId));
+    expect(port.commits.filter((state) => state.phase === "completed")).toHaveLength(1);
+    expectReadable(port.commits.slice(0, -1));
+  });
+
+  it("restarts the turn for every plan review and report review round the preset allows", async () => {
+    const chat = model();
+    chat.reviewReplies = [researchReply(CHECK), researchReply("Find the place.")];
+    chat.revisionReplies = [rewrite("Seen in 2024."), rewrite("Seen in 2024 at sea.")];
+    const planReviews = new ReviewModel(
+      [reviewReply(reviewStep("branch-1")), reviewReply(reviewStep("branch-2"))],
+      undefined,
+      chat,
+    );
+    const port = storedResearch(
+      reviewableResearch([
+        researchBranch(1),
+        researchBranch(2, { dependsOn: ["branch-1"] }),
+        researchBranch(3, { dependsOn: ["branch-2"] }),
+      ]),
+    );
+    const { request, service } = agents();
+
+    const { answer } = await turn(planReviews, port, "continue", request, {
+      ...service,
+      now: () => new Date("2026-01-01T01:00:00.000Z"),
+    });
+
+    expect(final(port).plan!.branches.map((branch) => branch.reviewRound)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      1,
+      2,
+    ]);
+    expect(answer!.answer).toContain("Seen in 2024 at sea.");
+    expectReadable(port.commits.slice(0, -1));
+  });
+
+  it("rewrites a research remark outside auto mode, on a closed budget or when it needs approval", async () => {
+    const closed = anchored();
+    const rows: [string, ResearchState, "auto" | "propose" | "strict"][] = [
+      ["strict", anchored(), "strict"],
+      ["propose", anchored(), "propose"],
+      [
+        "closed budget",
+        {
+          ...closed,
+          budget: { ...closed.budget!, closed: { reason: "exhausted", dimension: null } },
+        },
+        "auto",
+      ],
+      ["notes could reach the web", anchored({ sourceScope: "indexAndWeb" }), "auto"],
+    ];
+    for (const [name, state, mode] of rows) {
+      const chat = model();
+      chat.reviewReplies = [researchReply(CHECK)];
+      chat.revisionReplies = [rewrite("Seen in 2024.")];
+      const port = storedResearch(state);
+      const { rounds, request, service } = agents(mode);
+
+      const { answer } = await turn(chat, port, "continue", request, service);
+
+      expect([name, rounds.tasks.length, final(port).plan!.branches.length]).toEqual([name, 0, 1]);
+      expect(answer!.answer).toContain("Seen in 2024.");
+    }
+  });
+
+  it("skips an added branch the budget cannot start before it revises the draft", async () => {
+    const remark = {
+      ...reportRemark(1, 2, "Two dates."),
+      needs: "research" as const,
+      title: "Check",
+      task: CHECK,
+    };
+    const state: ResearchState = {
+      ...anchored(),
+      phase: "reviewing",
+      reportReview: {
+        draft: DRAFT,
+        concise: false,
+        cut: false,
+        rounds: [{ remarks: [remark], revised: false }],
+        done: false,
+      },
+    };
+    const fixes = planReportFixes(
+      state.plan!,
+      state.executions,
+      [remark],
+      ["", ""],
+      () => "branch-9",
+    );
+    const grown = applyReportFixes(state, fixes, state.updatedAt);
+    const waiting = { ...grown.executions[1]!, workId: "branch-2-gather-1", branchId: "branch-2" };
+    const port = storedResearch({
+      ...grown,
+      plan: { ...grown.plan!, branches: [...grown.plan!.branches, researchBranch(2)] },
+      executions: [...grown.executions, waiting],
+      budget: { ...grown.budget!, closed: { reason: "exhausted", dimension: "searches" } },
+    });
+    const chat = model();
+    let atRevision: unknown;
+    chat.revisionReplies = [
+      () => {
+        atRevision = final(port).executions.slice(1);
+        return rewrite("Seen in 2024.");
+      },
+    ];
+    const { rounds, request, service } = agents();
+
+    await turn(chat, port, "continue", request, service);
+
+    expect(rounds.tasks).toHaveLength(0);
+    expect(atRevision).toMatchObject([
+      { state: "skipped", terminalReason: ENGLISH_RESEARCH_LABELS.reviewFixNotRun },
+      { state: "pending" },
+    ]);
+    expect(final(port).phase).toBe("completed");
+    expectReadable(port.commits.slice(0, -1));
+  });
+
+  it("runs an added branch on the next turn when the turn is stopped before or during it", async () => {
+    const chat = model();
+    chat.reviewReplies = [researchReply(CHECK)];
+    chat.revisionReplies = [rewrite("Seen in 2024.")];
+    const port = storedResearch(anchored());
+    const { rounds, request, service } = agents();
+    const run = (signal?: AbortSignal, target = port, type: "continue" | "report" = "continue") =>
+      turn(chat, target, type, { ...request, ...(signal ? { signal } : {}) }, service);
+    let stopOnCommit: AbortController | null = null;
+    const commit = port.commit.bind(port);
+    port.commit = async (next, revision) => {
+      await commit(next, revision);
+      if (next.plan!.branches.length > 1) stopOnCommit?.abort();
+    };
+
+    for (const moment of ["while the branch is added", "before its agent starts"]) {
+      stopOnCommit = new AbortController();
+      await expect(run(stopOnCommit.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect([moment, rounds.tasks.length, final(port).executions[1]!.state]).toEqual([
+        moment,
+        0,
+        "pending",
+      ]);
+    }
+    stopOnCommit = null;
+
+    const during = new AbortController();
+    rounds.hang.add(CHECK);
+    rounds.onHang = () => during.abort();
+    await expect(run(during.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(final(port).executions[1]).toMatchObject({ state: "running" });
+    expect(final(port).reportReview!.rounds).toMatchObject([{ revised: false }]);
+
+    rounds.hang.clear();
+    await run(undefined, storedResearch(final(port)), "report");
+    expect([rounds.tasks.length, chat.revisions.length]).toEqual([1, 0]);
+
+    const { answer } = await run();
+    expect(rounds.tasks).toHaveLength(2);
+    expect(final(port).executions[1]).toMatchObject({ state: "completed", attempts: 2 });
+    expect(answer!.answer).toContain("Seen in 2024.");
+  });
+
   it("publishes the section rewritten for a remark and keeps the others word for word", async () => {
     const chat = model();
     chat.reviewReplies = [remarksReply([2, "Two dates."])];

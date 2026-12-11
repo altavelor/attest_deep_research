@@ -4,6 +4,7 @@ import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
 import {
   PLAN_REVIEW_LIMITS,
+  REPORT_REVIEW_LIMITS,
   label,
   researchLanguageOf,
   type ResearchState,
@@ -150,13 +151,16 @@ export async function* runApprovedTurn(
       });
     });
   };
-  const maxRepeats = PLAN_REVIEW_LIMITS[approved.plan!.preset].reviews + 1;
+  const { preset } = approved.plan!;
+  const maxRepeats = PLAN_REVIEW_LIMITS[preset].reviews + REPORT_REVIEW_LIMITS[preset].rounds + 1;
   const restartOf = async (run: ResearchRunResult): Promise<ResearchState | null> => {
-    if (run.restart) return run.restart;
     const auto = ctx.request.researchPlanModeOf?.(approved.researchId) === "auto";
-    if (!auto || run.state.pending?.kind !== "plan-review") return null;
+    if (!run.restart && !(auto && run.state.pending?.kind === "plan-review")) return null;
     signal?.throwIfAborted();
-    return answerPlanReviewAutomatically(port, run.state, deps.now().toISOString(), labels);
+    return (
+      run.restart ??
+      answerPlanReviewAutomatically(port, run.state, deps.now().toISOString(), labels)
+    );
   };
   let result = yield* runFrom(approved, answered);
   for (let repeats = 0; repeats < maxRepeats; repeats++) {
