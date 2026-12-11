@@ -71,6 +71,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.finished.title": "خطة البحث",
   "chat.deepResearch.finished.items": "العناصر: {items}",
   "chat.deepResearch.finished.added": "أضافت المراجعة: {added}",
+  "chat.deepResearch.finished.review": "المراجعات: {rounds}، التصحيحات المضافة: {fixes}",
+  "chat.deepResearch.finished.addedByReview": "أضافتها المراجعة {round}",
   "chat.deepResearch.finished.viewOnly": "للعرض فقط",
   "chat.deepResearch.finished.status.done": "مكتمل",
   "chat.deepResearch.finished.status.partial": "مكتمل جزئيًا",

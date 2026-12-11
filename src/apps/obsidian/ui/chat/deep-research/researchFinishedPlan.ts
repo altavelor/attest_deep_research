@@ -68,7 +68,11 @@ function renderFinishedTabs(
 ): void {
   const branches = numberedPlanBranches(plan);
   if (state.selected !== null && !branches.has(state.selected)) state.selected = null;
-  if (typeof state.marker === "number" || (state.marker === "hypotheses" && !plan.hypotheses)) {
+  if (
+    typeof state.marker === "number" ||
+    (state.marker === "hypotheses" && !plan.hypotheses) ||
+    (state.marker === "review" && !plan.reviewRounds)
+  ) {
     state.marker = null;
   }
   const tabs = renderPlanTabs(view, state, t, t("chat.deepResearch.finished.viewOnly"));
@@ -112,7 +116,11 @@ function renderFinishedTabs(
   const refreshMap = renderPlanMapWithDetails(
     tabs.schema,
     plan,
-    { checkpoints: [], hypothesisCycles: plan.hypotheses?.cycles ?? null, reviewRounds: null },
+    {
+      checkpoints: [],
+      hypothesisCycles: plan.hypotheses?.cycles ?? null,
+      reviewRounds: plan.reviewRounds ?? null,
+    },
     state,
     t,
     actions,

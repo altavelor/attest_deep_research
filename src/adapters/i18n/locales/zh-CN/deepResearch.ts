@@ -67,6 +67,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.finished.title": "研究计划",
   "chat.deepResearch.finished.items": "{items} 个项目",
   "chat.deepResearch.finished.added": "审查新增 {added} 项",
+  "chat.deepResearch.finished.review": "审阅：{rounds} 次，新增修正：{fixes} 项",
+  "chat.deepResearch.finished.addedByReview": "由第 {round} 次审阅新增",
   "chat.deepResearch.finished.viewOnly": "仅查看",
   "chat.deepResearch.finished.status.done": "已完成",
   "chat.deepResearch.finished.status.partial": "部分完成",

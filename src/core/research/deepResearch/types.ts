@@ -328,6 +328,7 @@ export interface SnapshotBranch {
   priority: ResearchBranch["priority"];
   enabled: boolean;
   origin?: "review";
+  round?: number;
   dependsOn: readonly string[];
   handoffFrom: readonly string[];
   state: BranchExecutionState;
@@ -342,6 +343,7 @@ export interface ResearchPlanSnapshot {
   reportOutline: readonly string[];
   branches: readonly SnapshotBranch[];
   hypotheses: { cycles: number; total: number; supported: number; disconfirmed: number } | null;
+  reviewRounds?: number;
 }
 
 export interface ResearchHistoryEntry {
