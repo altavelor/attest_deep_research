@@ -568,7 +568,7 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
         related.getAttribute("aria-label"),
       ),
-    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report review"]);
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report writing"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
     const diamond = action("Plan review after stage 1");
@@ -587,11 +587,12 @@ describe("deep research plan card", () => {
       host.querySelector(
         `.attest-research-plan-map__edge--${kind}.attest-research-plan-map__edge--selected`,
       );
-    const review = action("Report review");
-    expect(review.textContent).toBe("Report reviewup to 4 reviews");
+    const review = action("Review 1");
+    expect(review.textContent).toBe("Review 1");
     review.click();
-    expect(panel().textContent).toBe("Report reviewup to 4 reviews");
-    expect(selectedEdge("report")).not.toBeNull();
+    expect(panel().textContent).toBe("Review 1up to 4 reviews");
+    expect(selectedEdge("report")).toBeNull();
+    expect(selectedEdge("final")).not.toBeNull();
     const writing = action("Report writing");
     writing.click();
     expect(panel().textContent).toContain("Receives the results of all items");
@@ -785,7 +786,7 @@ describe("deep research plan card", () => {
     try {
       renderChatTranscript(host, options);
       action("Schema").click();
-      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(7);
       expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
       expect(host.querySelector("textarea")).toBeNull();
       const initial = body();
@@ -827,7 +828,7 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, stageTranscript(state));
     editorButton(host, "Schema").click();
     const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
-    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(15);
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
       9,
     );
@@ -2384,6 +2385,100 @@ describe("deep research plan card", () => {
     expect(
       nodes.map((node) => node.classList.contains("attest-research-plan-map__node--waiting")),
     ).toEqual([false, true]);
+  });
+
+  it("draws the report first and each review round with its status, remarks and fix items while the report is reviewed", () => {
+    const plan = researchPlan(
+      [
+        researchBranch(1),
+        researchBranch(2, {
+          title: "Check <i>dates</i>",
+          origin: "review",
+          reviewRound: 1,
+          dependsOn: ["branch-1"],
+          handoffFrom: ["branch-1"],
+        }),
+      ],
+      "balanced",
+    );
+    const gathering = gatheringResearch(plan);
+    const state: ResearchState = {
+      ...gathering,
+      phase: "reviewing",
+      executions: gathering.executions.map((execution) =>
+        execution.branchId === "branch-1"
+          ? {
+              ...execution,
+              state: "completed",
+              finding: { text: "", citationTokens: [], partial: false },
+            }
+          : execution,
+      ),
+      reportReview: {
+        draft: "Draft",
+        concise: false,
+        cut: false,
+        rounds: [{ remarks: [reportRemark(1, 1, "Two <b>dates</b> [[Note]].")], revised: false }],
+        done: false,
+      },
+    };
+    const planViews = new Map<string, PlanViewState>();
+    const host = document.createElement("div");
+    renderResearchCard(
+      host,
+      { researchId: state.researchId, artifact: "plan", revision: state.revision },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set<string>(),
+        ...planReviewControls(),
+        planViews,
+        onTurn: vi.fn(),
+      },
+    );
+    const labels = [...host.querySelectorAll(".attest-research-plan-map__node")].map((node) =>
+      node.getAttribute("aria-label"),
+    );
+    expect(labels.slice(-4)).toEqual([
+      "Report writing · Done",
+      "Review 1 · Running",
+      "2 Check <i>dates</i> · Waiting",
+      "Review 2 · Waiting",
+    ]);
+    const review = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.getAttribute("aria-label") === "Review 1 · Running",
+    )!;
+    review.click();
+    const panel = host.querySelector<HTMLElement>(".attest-research-plan-map__details")!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.textContent).toContain("Running");
+    expect([...panel.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "Two <b>dates</b> [[Note]].",
+      "Check <i>dates</i>",
+    ]);
+    expect(panel.querySelector("b, i")).toBeNull();
+    [...host.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.getAttribute("aria-label") === "Review 2 · Waiting")!
+      .click();
+    expect(panel.textContent).toContain("Waiting");
+    expect(panel.querySelectorAll("li")).toHaveLength(0);
+
+    for (const marker of [":review-3", ":hypotheses"] as const) {
+      planViews.get(state.researchId)!.marker = marker;
+      renderResearchCard(
+        document.createElement("div"),
+        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...planReviewControls(),
+          planViews,
+          onTurn: vi.fn(),
+        },
+      );
+      expect(planViews.get(state.researchId)!.marker).toBeNull();
+    }
   });
 
   it("keeps the horizontal position of the graph when the card is drawn again", () => {

@@ -2,7 +2,9 @@ import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { ReportFacts, ResearchPlanSnapshot } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
+import { finalNodeOf } from "./researchPlanFinalNodes";
 import {
+  finalRowOf,
   finishedBranchStatus,
   finishedFinalRows,
   finishedStatus,
@@ -68,7 +70,14 @@ function renderFinishedTabs(
 ): void {
   const branches = numberedPlanBranches(plan);
   if (state.selected !== null && !branches.has(state.selected)) state.selected = null;
-  if (typeof state.marker === "number" || (state.marker === "hypotheses" && !plan.hypotheses)) {
+  const flow = {
+    hypothesisCycles: plan.hypotheses?.cycles ?? null,
+    reviewRounds: plan.reviewRounds ?? null,
+  };
+  if (
+    typeof state.marker === "number" ||
+    (state.marker !== null && !finalNodeOf(state.marker, flow))
+  ) {
     state.marker = null;
   }
   const tabs = renderPlanTabs(view, state, t, t("chat.deepResearch.finished.viewOnly"));
@@ -111,12 +120,13 @@ function renderFinishedTabs(
   );
   const refreshMap = renderPlanMapWithDetails(
     tabs.schema,
-    plan,
     {
-      checkpoints: [],
-      hypothesisCycles: plan.hypotheses?.cycles ?? null,
-      reviewRounds: plan.reviewRounds ?? null,
+      ...plan,
+      branches: plan.branches.map((branch) =>
+        branch.round === undefined ? branch : { ...branch, reviewRound: branch.round },
+      ),
     },
+    { checkpoints: [], ...flow },
     state,
     t,
     actions,
@@ -124,7 +134,8 @@ function renderFinishedTabs(
       completed,
       branchStatus: (branchId) =>
         finishedStatus(finishedBranchStatus(branches.get(branchId)!.branch), t),
-      finalStatus: (stage) => finishedStatus(finals[stage]!.status, t),
+      finalStatus: (stage, round) =>
+        finishedStatus(finalRowOf(finals, { stage, round: round! })!.status, t),
       renderDetails(panel, close) {
         renderFinishedPlanDetails(
           panel,

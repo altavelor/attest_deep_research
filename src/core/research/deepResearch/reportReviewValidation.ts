@@ -27,6 +27,7 @@ export function readReportReview(
   if (value === undefined || value === null) return null;
   if (!isRecord(value) || !plan?.approvedAt) return undefined;
   const { draft, concise, cut, done } = value;
+  const limit = REPORT_REVIEW_LIMITS[plan.preset].rounds;
   if (
     typeof draft !== "string" ||
     draft === "" ||
@@ -35,7 +36,7 @@ export function readReportReview(
     typeof cut !== "boolean" ||
     typeof done !== "boolean" ||
     !Array.isArray(value.rounds) ||
-    value.rounds.length > REPORT_REVIEW_LIMITS[plan.preset].rounds
+    value.rounds.length > limit
   ) {
     return undefined;
   }
@@ -48,7 +49,16 @@ export function readReportReview(
   ) {
     return undefined;
   }
-  return { draft, concise, cut, rounds: rounds as ReportReviewRound[], done };
+  const { asked } = value;
+  const readAsked = Number.isInteger(asked) && (asked as number) <= limit ? (asked as number) : 0;
+  return {
+    draft,
+    concise,
+    cut,
+    rounds: rounds as ReportReviewRound[],
+    ...(readAsked > 0 ? { asked: readAsked } : {}),
+    done,
+  };
 }
 
 function readRound(value: unknown, plan: ResearchPlan): ReportReviewRound | undefined {

@@ -2,6 +2,7 @@ import type { Translate } from "@adapters/i18n";
 import {
   branchProgressRows,
   researchStages,
+  reviewRoundStatuses,
   type BranchProgressStatus,
   type ResearchPlan,
   type ResearchStageStatus,
@@ -12,7 +13,8 @@ import type { PlanMapStatus } from "./researchPlanMapStatus";
 
 export interface PlanLiveStatus {
   branchStatus(branchId: string): PlanMapStatus;
-  finalStatus(stage: PlanFinalStage): PlanMapStatus;
+  finalStatus(stage: PlanFinalStage, round?: number): PlanMapStatus;
+  reviewRemarks(round: number): readonly string[];
 }
 
 const STATUS_ICONS: Record<BranchProgressStatus, string> = {
@@ -35,8 +37,8 @@ const STAGE_TONES: Record<ResearchStageStatus, BranchProgressStatus> = {
 /**
  * Reads the status of every plan branch and final stage of a running research for the plan graph.
  * A disabled branch has no progress row and is shown as disabled; a stage the research does not
- * have yet is shown as waiting. The report stage keeps running through the review, as the report is
- * not published before it ends.
+ * have yet is shown as waiting. The report stage is done once its draft is written, and each review
+ * round has its own status.
  */
 export function livePlanStatus(
   state: ResearchState,
@@ -47,16 +49,19 @@ export function livePlanStatus(
     branchProgressRows(plan, state.executions).map((row) => [row.branch.branchId, row.status]),
   );
   const stages = new Map(researchStages(state).map(({ stage, status }) => [stage, status]));
+  const reviews = reviewRoundStatuses(state);
   return {
     branchStatus(branchId) {
       const tone = rows.get(branchId);
       if (tone) return toneStatus(tone, t);
       return { label: t("chat.deepResearch.stage.disabled"), icon: "minus", complete: false };
     },
-    finalStatus(stage) {
-      const reviewing = stage === "writing" && state.phase === "reviewing";
-      const status = reviewing ? "running" : stages.get(stage);
+    finalStatus(stage, round) {
+      const status = stage === "review" ? reviews[round! - 1] : stages.get(stage);
       return toneStatus(status ? STAGE_TONES[status] : "waiting", t);
+    },
+    reviewRemarks(round) {
+      return state.reportReview?.rounds[round - 1]?.remarks.map(({ problem }) => problem) ?? [];
     },
   };
 }

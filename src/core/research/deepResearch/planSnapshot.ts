@@ -32,7 +32,10 @@ export function buildResearchPlanSnapshot(state: ResearchState): ResearchPlanSna
     .slice(0, MAX_RESEARCH_BRANCHES)
     .map((branch) => snapshotBranch(branch, executions.get(branch.branchId)));
   const hypotheses = reportedHypotheses(discovery?.hypotheses ?? []);
-  const reviewRounds = state.reportReview?.rounds.length ?? 0;
+  const reviewRounds = Math.max(
+    state.reportReview?.rounds.length ?? 0,
+    state.reportReview?.asked ?? 0,
+  );
   return {
     revision: plan.revision,
     preset: plan.preset,

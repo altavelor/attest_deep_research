@@ -130,6 +130,20 @@ describe("report review loop", () => {
     expect((await reviewed([NO_REMARKS], 8, 900)).model.requests[0]!.maxTokens).toBe(900);
   });
 
+  it("counts a review whose reply it could read, empty or not, once per round, and no other call", async () => {
+    const remark = JSON.stringify({
+      remarks: [{ section: 1, problem: "Unsupported.", quote: "A &lt;b> claim" }],
+    });
+    const rewrite = (text: string) => `<section number="1">\n## Answer\n\n${text}\n</section>`;
+    const asked = async (...args: Parameters<typeof reviewed>) =>
+      (await reviewed(...args)).review.asked;
+
+    expect(await asked([NO_REMARKS])).toBe(1);
+    expect(await asked(["not a reply"])).toBeUndefined();
+    expect(await asked([remark], 0)).toBeUndefined();
+    expect(await asked([remark, rewrite("Once."), remark, rewrite("Twice.")])).toBe(2);
+  });
+
   it("ends with the draft it has when no finalization round is left for a review or its revision", async () => {
     const remark = JSON.stringify({
       remarks: [{ section: 1, problem: "Unsupported.", quote: "A &lt;b> claim" }],

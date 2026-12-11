@@ -2,6 +2,7 @@ import { researchDepthMeta } from "./researchDepthText";
 import type { Translate } from "@adapters/i18n";
 import { planStages, type ResearchBranch, type ResearchPlan } from "@core/research/deepResearch";
 import { markVerbatim } from "../verbatimRegion";
+import { finalNodeOf } from "./researchPlanFinalNodes";
 import type { PlanFlow } from "./researchPlanFlow";
 import type { PlanLiveStatus } from "./researchLiveStatus";
 import { renderPlanMap } from "./researchPlanMap";
@@ -31,7 +32,7 @@ export function renderPlan(
   if (typeof state.marker === "number" && !flow.checkpoints.includes(state.marker)) {
     state.marker = null;
   }
-  if (state.marker === "hypotheses" && flow.hypothesisCycles === null) {
+  if (typeof state.marker === "string" && !finalNodeOf(state.marker, flow)) {
     state.marker = null;
   }
   renderPlanHeader(viewEl, plan, t, stages.length);
