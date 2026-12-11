@@ -92,7 +92,8 @@ function branchSummary(
     branch.round === undefined
       ? []
       : [t("chat.deepResearch.finished.addedByReview", { round: branch.round })];
-  if (finishedBranchStatus(branch) === "failed") return [...added, branch.reason ?? ""].join(" · ");
+  if (finishedBranchStatus(branch) === "failed")
+    return [...added, branch.reason ?? ""].filter(Boolean).join(" · ");
   const links = planBranchLinks(branch, branches);
   const received = links.receives.filter(
     ({ branch }) => branch.enabled && branch.state === "completed",
