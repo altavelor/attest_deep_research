@@ -190,7 +190,17 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
-export { replaceReportSections, splitReportSections } from "./reportSections";
+export {
+  changedReportSections,
+  replaceReportSections,
+  splitReportSections,
+} from "./reportSections";
+export {
+  consistencyRemarks,
+  figureTokens,
+  staleFigures,
+  type StaleSection,
+} from "./reportConsistency";
 export {
   MAX_REMARK_TEXT_CHARS,
   MAX_REPORT_DRAFT_CHARS,

@@ -37,3 +37,11 @@ export function replaceReportSections(
     })
     .join("");
 }
+
+/** Lists the numbers, counted from 1, of the sections that hold another text in the draft after than before. */
+export function changedReportSections(
+  before: readonly string[],
+  after: readonly string[],
+): number[] {
+  return after.flatMap((text, index) => (text === before[index] ? [] : [index + 1]));
+}

@@ -74,6 +74,7 @@ describe("report revision reply", () => {
     });
     expect(check(open)).toEqual({ failure: "open-fence" });
     expect(check(good)).toEqual({ draft: read(good) });
+    expect(check(good, [2, 3])).toEqual({ draft: read(good) });
 
     expect(read(good)).not.toBeNull();
     expect(read(good, [2], true)).toBeNull();
