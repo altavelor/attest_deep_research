@@ -2009,6 +2009,7 @@ describe("deep research plan card", () => {
         "The sun adds to it.",
         "No source for the sun.",
         agent,
+        "Searches your notes",
       ],
       [
         "Check the date",
@@ -2016,6 +2017,7 @@ describe("deep research plan card", () => {
         date!.branch.task,
         "No date.",
         agent,
+        "Searches your notes",
       ],
     ]);
     expect(texts(first, "blockquote")).toEqual(["The sun adds to it."]);
@@ -2082,7 +2084,11 @@ describe("deep research plan card", () => {
       };
       const stored = storedResearch(tampered).commits[0]!;
       expect(stored.reportReview!.rounds[0]!.proposal![0]!.needsApproval).toBe(false);
-      return texts(render(stored), ".attest-research-card__handoff-warning").length;
+      const host = render(stored);
+      expect(texts(host, ".attest-research-review__item > :last-child")).toEqual([
+        "Searches the web",
+      ]);
+      return texts(host, ".attest-research-card__handoff-warning").length;
     };
     expect([warned("indexOnly"), warned("webOnly")]).toEqual([1, 0]);
     expect(render(state, true).querySelector(".attest-research-fixes")).toBeNull();

@@ -116,6 +116,7 @@ function renderFix(
     itemEl,
     t("chat.deepResearch.fixes.agent", { branch: branchTitles(plan, branch.dependsOn) }),
   );
+  renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
 }
 
 function renderTextRemarks(
