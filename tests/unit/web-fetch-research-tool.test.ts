@@ -1,8 +1,14 @@
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { executeTool } from "@core/agent";
-import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
+import {
+  BATCH_PAGE_TIMEOUT_MS,
+  WebFetchResearchTool,
+} from "@adapters/research-tools/web/WebFetchResearchTool";
 import { SearchProvider } from "@application/ports";
-import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
+import {
+  DEFAULT_FETCH_OPTIONS,
+  fetchRegisteredWebPage,
+} from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import { FetchFallbackChain } from "@application/web";
@@ -617,11 +623,13 @@ describe("WebFetchResearchTool", () => {
 });
 
 describe("WebFetchResearchTool download budget", () => {
-  it("passes a smaller per-page byte ceiling as the batch grows", async () => {
-    async function ceilingFor(pageCount: number): Promise<number | undefined> {
-      const seen: Array<number | undefined> = [];
+  it("passes a smaller per-page byte ceiling and a shorter timeout as the batch grows", async () => {
+    async function optionsFor(
+      pageCount: number,
+    ): Promise<{ maxResponseBytes?: number; timeoutMs?: number }> {
+      const seen: Array<{ maxResponseBytes?: number; timeoutMs?: number }> = [];
       const fetchPage: SearchProvider["fetchPage"] = async (url, options) => {
-        seen.push(options?.maxResponseBytes);
+        seen.push({ maxResponseBytes: options?.maxResponseBytes, timeoutMs: options?.timeoutMs });
         return {
           ok: true as const,
           url,
@@ -653,8 +661,15 @@ describe("WebFetchResearchTool download budget", () => {
       return seen[0];
     }
 
-    expect(await ceilingFor(1)).toBe(4_194_304);
-    expect(await ceilingFor(8)).toBe(1_310_720);
+    expect(await optionsFor(1)).toEqual({
+      maxResponseBytes: 4_194_304,
+      timeoutMs: DEFAULT_FETCH_OPTIONS.timeoutMs,
+    });
+    expect(await optionsFor(2)).toMatchObject({ timeoutMs: BATCH_PAGE_TIMEOUT_MS });
+    expect(await optionsFor(8)).toEqual({
+      maxResponseBytes: 1_310_720,
+      timeoutMs: BATCH_PAGE_TIMEOUT_MS,
+    });
   });
 });
 
