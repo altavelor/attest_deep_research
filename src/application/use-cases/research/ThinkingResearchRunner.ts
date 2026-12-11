@@ -179,6 +179,12 @@ export class ThinkingResearchRunner {
   }
 
   async run(): Promise<ThinkingResearchResult> {
+    const answerReview = new ThinkingAnswerReview(this.options.reviewAnswer);
+    const result = await this.runRounds(answerReview);
+    return answerReview.settle(result, this.options.signal?.aborted === true);
+  }
+
+  private async runRounds(answerReview: ThinkingAnswerReview): Promise<ThinkingResearchResult> {
     const messages = this.options.messages.map((message) => ({ ...message }));
     const required = new Set(this.options.policy.requiredTools);
     const satisfied = new Set<string>();
@@ -219,7 +225,6 @@ export class ThinkingResearchRunner {
     let continuationRounds = 0;
     const deliveredResults: string[] = [];
     const contextAging = new ThinkingContextAging();
-    const answerReview = new ThinkingAnswerReview(this.options.reviewAnswer);
     const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 };
 
     const failure = (reason: ThinkingFallbackReason): ThinkingResearchFailure => ({

@@ -340,6 +340,47 @@ describe("ThinkingResearchRunner", () => {
     expect(blank.reviewAnswer).not.toHaveBeenCalled();
   });
 
+  it("returns the reviewed draft when the later rounds give no answer, unless cancelled", async () => {
+    const text = (value: string): ModelRoundResult => ({
+      items: [{ type: "text", text: value }],
+      stopReason: "complete",
+    });
+    const error: ModelRoundResult = { items: [], stopReason: "error" };
+    async function run(afterReview: (controller: AbortController) => ModelRoundResult) {
+      const controller = new AbortController();
+      let requests = 0;
+      return new ThinkingResearchRunner({
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async () => {
+            requests += 1;
+            return requests === 1 ? text("draft") : afterReview(controller);
+          },
+        },
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([]),
+        policy: policy([]),
+        signal: controller.signal,
+        reviewAnswer: () => "open the cited page",
+      }).run();
+    }
+
+    for (const reply of [error, text(" ")]) {
+      expect(await run(() => reply)).toMatchObject({ ok: true, answerText: "draft", rounds: 2 });
+    }
+
+    const stopped = await run((controller) => {
+      controller.abort();
+      return error;
+    });
+    const aborted = await run(() => {
+      throw new DOMException("Stopped", "AbortError");
+    });
+    expect(stopped).toMatchObject({ ok: false, reason: "provider-error" });
+    expect(aborted).toMatchObject({ ok: false, reason: "cancelled" });
+  });
+
   it("records an incremental prompt delta per round", async () => {
     const search = tool("search_index");
     const provider = new ScriptedProvider([
