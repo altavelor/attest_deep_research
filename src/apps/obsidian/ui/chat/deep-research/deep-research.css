@@ -1530,7 +1530,6 @@ body.is-mobile .attest-research-review .attest-research-card__action {
 }
 
 .attest-research-card__brief,
-.attest-research-card__observation,
 .attest-research-card__verification {
   display: flex;
   flex-direction: column;
@@ -2266,8 +2265,7 @@ body.is-mobile .attest-research-progress__toggle {
   min-width: 0;
 }
 
-.attest-research-stage__item.is-pending,
-.attest-research-stage__item.is-queued {
+.attest-research-stage__item.is-pending {
   color: var(--text-faint);
 }
 

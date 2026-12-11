@@ -28,8 +28,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.conservative": "Écon.",
   "chat.deepResearch.depth.short.balanced": "Équil.",
   "chat.deepResearch.depth.short.thorough": "Approf.",
-  "chat.deepResearch.depth.description":
-    "Jusqu’à {branches} éléments · {searches} recherches · cycles d’hypothèses : {cycles} · révisions du plan : {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
     "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews}",
   "chat.deepResearch.depth.locked":
@@ -218,12 +216,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Masquer",
   "chat.deepResearch.progress.stage.hypotheses": "Test des hypothèses",
   "chat.deepResearch.progress.stage.writing": "Rédaction du rapport",
-  "chat.deepResearch.progress.step.proposing":
-    "Proposition d’hypothèses à partir des résultats · cycle {cycle}",
-  "chat.deepResearch.progress.step.testing":
-    "Recherche de littérature pour les hypothèses · cycle {cycle}",
-  "chat.deepResearch.progress.step.judging":
-    "Évaluation du test {current} sur {total} · cycle {cycle}",
   "chat.deepResearch.progress.step.writing": "Rédaction du rapport · {words} mots",
   "chat.deepResearch.progress.step.thinking":
     "Réflexion sur le rapport · {words} mots de raisonnement",
@@ -277,6 +269,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",
+  "chat.deepResearch.observation.retired":
+    "La vérification des hypothèses a été supprimée. Le rapport peut être rédigé à partir de ce qui a été collecté ; une observation n'est plus utilisée.",
   "chat.deepResearch.action.reportNow": "Rédiger le rapport avec les résultats",
   "chat.deepResearch.turn.reportNow": "Rédaction du rapport à partir des résultats recueillis",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
@@ -295,17 +289,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.hypothesis.disconfirmed": "Réfutée",
   "chat.deepResearch.hypothesis.inconclusive": "Non concluante",
   "chat.deepResearch.hypothesis.awaiting": "En attente de votre observation",
-  "chat.deepResearch.hypothesis.searching": "Recherche de littérature",
-  "chat.deepResearch.hypothesis.queued": "En file d’attente",
-  "chat.deepResearch.hypothesis.judging": "Évaluation du résultat",
   "chat.deepResearch.discovery.alternative": "Alternative : {alternative}",
-  "chat.deepResearch.observation.request": "Observation requise : {method}",
-  "chat.deepResearch.observation.hint":
-    "Décrivez le résultat observé. Un rapport sans sources est enregistré comme non vérifié de façon indépendante.",
-  "chat.deepResearch.action.observe": "Envoyer l’observation",
-  "chat.deepResearch.action.skipObservations": "Passer les observations",
-  "chat.deepResearch.turn.observe": "Envoyer l’observation",
-  "chat.deepResearch.turn.skipObservations": "Passer les observations",
   "chat.history.requiresAction": "En attente de votre décision",
   "chat.deepResearch.action.export": "Exporter vers une note",
   "chat.deepResearch.export.running": "Exportation…",

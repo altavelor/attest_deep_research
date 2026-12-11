@@ -193,16 +193,10 @@ export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
   USER_OBSERVATION_LIMITATION,
-  acceptHypothesisDraft,
   boundNotes,
   currentHypotheses,
   reportedHypotheses,
-  cycleDecisionReason,
-  nextCycleDecision,
   reduceHypothesis,
-  userObservation,
-  type CycleDecisionInput,
-  type HypothesisDraft,
 } from "./discovery";
 export {
   MAX_DISCOVERY_BYTES,
@@ -215,22 +209,9 @@ export {
   MAX_TEST_FINDING_CHARS,
   MAX_TEST_FINDING_TOKENS,
   boundDiscovery,
-  boundTestExecution,
-  discoveryRoom,
   discoveryText,
 } from "./discoveryBounds";
-export {
-  HYPOTHESIS_TEST_OPENING,
-  UNREAD_SOURCES_OPENING,
-  isFrameSafeUrl,
-  noProposalReason,
-  parseHypothesisProposals,
-  parseObservationVerdict,
-  parseReportVerdict,
-  testWorkTask,
-  type HypothesisProposal,
-  type ParsedProposals,
-} from "./discoveryDraft";
+export { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING, isFrameSafeUrl } from "./discoveryDraft";
 export {
   contestedPoints,
   hypothesesSection,

@@ -35,13 +35,7 @@ import { ResearchClarificationService } from "./ResearchClarificationService";
 import { clarificationTurn, startTurn, type PlanningTurnContext } from "./researchPlanningTurn";
 import { finish, runApprovedTurn, type TurnEvents } from "./deepResearchRun";
 import { planReviewTurn } from "./planReviewTurn";
-import {
-  isAbort,
-  isExecuting,
-  reopenedBudget,
-  stale,
-  suppliedObservation,
-} from "./strategyHelpers";
+import { isAbort, isExecuting, reopenedBudget, stale } from "./strategyHelpers";
 import {
   abandonsPlanning,
   checkReplanBudget,
@@ -173,15 +167,15 @@ export class DeepResearchStrategy implements ResearchStrategy {
       );
     }
     if (active.pending?.kind === "observation") {
-      const supplied = suppliedObservation(active, decision);
-      return yield* runApprovedTurn(
-        this.deps,
-        ctx,
-        port,
-        active,
-        (prefix) => this.createId(prefix),
-        { observation: supplied },
-      );
+      const writing: ResearchState = {
+        ...active,
+        phase: "synthesizing",
+        pending: null,
+        revision: active.revision + 1,
+        updatedAt: this.now(),
+      };
+      await port.commit(writing, active.revision);
+      return yield* this.run(ctx, port, writing);
     }
     if (active.pending?.kind === "clarification") {
       const scope = preflightScope(ctx.searchMode, this.sources());
@@ -245,7 +239,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
         "This research is not paused; answer its pending decision or cancel it.",
       );
     }
-    if (isPlanStale(active.plan!, this.now())) {
+    if (active.phase !== "discovering" && isPlanStale(active.plan!, this.now())) {
       const asked: ResearchState = {
         ...active,
         revision: active.revision + 1,

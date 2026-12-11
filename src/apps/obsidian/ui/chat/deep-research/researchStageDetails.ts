@@ -26,7 +26,7 @@ export function renderStageBody(
 ): void {
   if (activity) renderNow(bodyEl, researchStepText(activity.step, context.t));
   if (row.stage === "hypotheses" && row.status !== "pending" && state.discovery) {
-    renderHypotheses(bodyEl, state, state.discovery, context, row.status === "done");
+    renderHypotheses(bodyEl, state.discovery, context, row.status === "done");
   }
   if (row.stage === "writing" && row.status === "running") {
     renderWriting(bodyEl, plan, activity);

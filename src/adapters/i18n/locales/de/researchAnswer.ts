@@ -37,10 +37,7 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanRegenerated: "Plan neu erstellt (Revision {revision}).",
   turnPlanStale:
     "Der genehmigte Plan ist veraltet; fortfahren, neu planen oder die Recherche abbrechen.",
-  turnObservationStale:
-    "Beobachtung erfasst. Der genehmigte Plan ist veraltet; fortfahren, neu planen oder die Recherche abbrechen.",
   turnNewPlan: "Ein neuer Plan ist zur Prüfung bereit.",
-  turnNeedsObservation: "Die Recherche benötigt eine Beobachtung von Ihnen: {method}",
   turnFailed: "Recherche fehlgeschlagen: {reason}",
   turnNeedsClarification: "Die Recherche braucht Klärung: {count} Frage(n).",
   turnPlanReady: "Rechercheplan zur Prüfung bereit: {count} Zweige.",

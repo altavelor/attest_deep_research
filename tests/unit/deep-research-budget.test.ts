@@ -50,35 +50,10 @@ describe("research budget owner", () => {
     });
   });
 
-  it("keeps the follow-up attempts of a multi-cycle research out of the attempts free for tests", () => {
-    const sized = (researchCycles: number) => {
-      const budget = new ResearchBudgetOwner(
-        {
-          ...limits,
-          attemptsTotal: 5,
-          attemptsPerBranch: 3,
-          verificationFollowUps: 1,
-          researchCycles,
-        },
-        () => 0,
-      );
-      budget.open(null);
-      budget.allocate("w-1", "branch-1");
-      budget.allocate("w-2", "branch-2");
-      return budget;
-    };
-    expect(sized(2).freeAttempts()).toBe(2);
-    expect(sized(1).freeAttempts()).toBe(3);
-    const restored = sized(2);
-    const base = emptyBudgetState();
-    restored.open({ ...base, consumed: { ...base.consumed, branchAttempts: 9 } });
-    expect(restored.freeAttempts()).toBe(0);
-  });
-
-  it("charges a discovery round from the gather pool, never from the finalization reserve", () => {
+  it("charges a review round from the gather pool, never from the finalization reserve", () => {
     const budget = owner(23);
-    expect(budget.spendDiscovery(1)).toBe(true);
-    expect(budget.spendDiscovery(1)).toBe(false);
+    expect(budget.spendReview()).toBe(true);
+    expect(budget.spendReview()).toBe(false);
     expect(budget.snapshot().consumed.modelRounds).toBe(24);
   });
 
@@ -150,17 +125,11 @@ describe("research budget owner", () => {
     expect(budget.snapshot().closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
   });
 
-  it("spends the last gathering round on an assessment after exhaustion, however long it ran", () => {
-    let now = 0;
-    const exhausted = new ResearchBudgetOwner(limits, () => now);
-    const base = emptyBudgetState();
-    exhausted.open({ ...base, consumed: { ...base.consumed, modelRounds: 23 } });
+  it("refuses a review round once the budget closed, however many rounds are left", () => {
+    const exhausted = owner(10);
     exhausted.close("exhausted", "branchAttempts");
-    now = 10 * limits.activeExecutionMs;
-    expect(exhausted.spendDiscovery(1)).toBe(false);
-    expect(exhausted.spendAssessment()).toBe(true);
-    expect(exhausted.spendAssessment()).toBe(false);
-    expect(exhausted.snapshot().consumed.modelRounds).toBe(24);
+    expect(exhausted.spendReview()).toBe(false);
+    expect(exhausted.snapshot().consumed.modelRounds).toBe(10);
   });
 
   it("consumes in full an allocation a dead turn left open", () => {

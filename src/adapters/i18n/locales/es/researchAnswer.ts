@@ -35,10 +35,7 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanRegenerated: "Plan regenerado (revisión {revision}).",
   turnPlanStale:
     "El plan aprobado es antiguo; continúe, vuelva a planificar o cancele la investigación.",
-  turnObservationStale:
-    "Observación registrada. El plan aprobado es antiguo; continúe, vuelva a planificar o cancele la investigación.",
   turnNewPlan: "Un nuevo plan está listo para revisión.",
-  turnNeedsObservation: "La investigación necesita una observación suya: {method}",
   turnFailed: "La investigación falló: {reason}",
   turnNeedsClarification: "La investigación necesita aclaración: {count} pregunta(s).",
   turnPlanReady: "Plan de investigación listo para revisión: {count} ramas.",

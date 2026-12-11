@@ -45,7 +45,7 @@ export function livePlanStatus(
   const rows = new Map(
     branchProgressRows(plan, state.executions).map((row) => [row.branch.branchId, row.status]),
   );
-  const stages = new Map(researchStages(state, plan).map(({ stage, status }) => [stage, status]));
+  const stages = new Map(researchStages(state).map(({ stage, status }) => [stage, status]));
   return {
     branchStatus(branchId) {
       const tone = rows.get(branchId);

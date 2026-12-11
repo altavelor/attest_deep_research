@@ -30,7 +30,7 @@ export function planFlow(
     checkpoints: possibleCheckpoints(plan, mode, research),
     reviewsLeft: planReviewsLeft(plan, rounds),
     itemsLeft: addedStepRoom(plan),
-    hypothesisCycles: testsHypotheses(plan, research) ? plan.limits.researchCycles - 1 : null,
+    hypothesisCycles: testsHypotheses(research) ? plan.limits.researchCycles - 1 : null,
   };
 }
 

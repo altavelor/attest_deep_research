@@ -17,7 +17,6 @@ import { answerPlanReviewAutomatically } from "./autoPlanReview";
 import { MainBranchRunner } from "./MainBranchRunner";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
 import { ReportSynthesisService } from "./ReportSynthesisService";
-import { ResearchDiscoveryService } from "./ResearchDiscoveryService";
 import { ResearchReviewService } from "./ResearchReviewService";
 import { pumpEvents } from "./eventPump";
 import { runResearch, type ResearchRunDeps, type ResearchRunResult } from "./researchRun";
@@ -28,10 +27,7 @@ import { findReportImages } from "./reportImages";
 
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
 
-export type AnsweredDecision = Pick<
-  ResearchRunDeps,
-  "observation" | "planReviewAnswered" | "reportNow"
->;
+export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "reportNow">;
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
@@ -103,15 +99,6 @@ export async function* runApprovedTurn(
           model: deps.chatModelName,
           chatOptions: deps.chatOptions,
         }),
-        createDiscovery: (options) =>
-          new ResearchDiscoveryService({
-            chatModel: deps.chatModel,
-            model: deps.chatModelName,
-            chatOptions: deps.chatOptions,
-            createId,
-            now: () => deps.now().toISOString(),
-            ...options,
-          }),
         planReview: {
           mode: () => ctx.request.researchPlanModeOf?.(approved.researchId) ?? "strict",
           createService: (options) =>
@@ -172,21 +159,7 @@ export async function* runApprovedTurn(
     result = yield* runFrom(next, {});
   }
   if (result.state.pending?.kind === "stale-plan") {
-    return yield* finish(
-      ctx,
-      result.state,
-      answered.observation ? labels.turnObservationStale : labels.turnPlanStale,
-    );
-  }
-  if (result.state.phase === "awaiting-observation") {
-    const test = result.state.discovery!.tests.find(
-      (entry) => entry.testId === result.state.pending?.subjectId,
-    )!;
-    return yield* finish(
-      ctx,
-      result.state,
-      label(labels, "turnNeedsObservation", { method: test.method }),
-    );
+    return yield* finish(ctx, result.state, labels.turnPlanStale);
   }
   if (result.state.pending?.kind === "plan-review") {
     const { add, cancel } = result.state.review!.proposal!;

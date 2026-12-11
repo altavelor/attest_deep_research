@@ -17,7 +17,6 @@ import {
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
-  DiscoveryModel,
   MemoryResearchState,
   REVIEW_QUOTE,
   ResearchRegistry,
@@ -196,8 +195,6 @@ describe("deep research plan review", () => {
       "gathering: completed pending []",
       "gathering: completed running [24]",
       "gathering: completed completed []",
-      "discovering: completed completed []",
-      "discovering: completed completed []",
       "synthesizing: completed completed []",
       "completed: completed completed []",
     ]);
@@ -209,28 +206,14 @@ describe("deep research plan review", () => {
       "research 6",
       "Researching: Branch 2",
       "research 7",
-      "Testing hypotheses…",
       "research 8",
-      "research 9",
-      "research 10",
       "Writing the research report…",
-      "research 11",
-      "research 11",
+      "research 9",
+      "research 9",
       "delta",
       "complete",
     ]);
     expect(model.reviews).toHaveLength(0);
-
-    const tested = chatTurn(
-      approved(),
-      new ReviewModel([], undefined, new DiscoveryModel(["literature"], ["supports"])),
-    );
-    await tested.events;
-    expect(grants(tested.port.commits)).toEqual([
-      "branch-1#1:24",
-      "branch-2#1:24",
-      "branch-1#1:30",
-    ]);
   });
 
   it("pauses after the first level with a proposal that survives a reload and only a decision answers", async () => {
@@ -562,12 +545,10 @@ describe("deep research plan review", () => {
       executions: [],
       omissions: [],
     };
-    for (const phase of ["gathering", "discovering"] as const) {
-      const run = gather({ ...approved(), phase, discovery });
-      await run.result;
-      expect(run.log, phase).toEqual(["branch-1", "branch-2"]);
-      expect(grants(run.port.commits), phase).toEqual(["branch-1#1:30", "branch-2#1:30"]);
-    }
+    const run = gather({ ...approved(), discovery });
+    await run.result;
+    expect(run.log).toEqual(["branch-1", "branch-2"]);
+    expect(grants(run.port.commits)).toEqual(["branch-1#1:30", "branch-2#1:30"]);
   });
 
   it("stores neither a round nor a level when the user stops a review or the budget closes first", async () => {

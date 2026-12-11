@@ -38,7 +38,7 @@ export function renderStageProgress(
   const { t } = context;
   const activity =
     context.running && context.activity?.researchId === state.researchId ? context.activity : null;
-  const stages = researchStages(state, plan);
+  const stages = researchStages(state);
   const budget = activity?.budget ?? committedBudget(state);
   const blockEl = cardEl.createDiv({ cls: "attest-research-progress attest-research-stages" });
   const headEl = blockEl.createDiv({ cls: "attest-research-progress__head" });

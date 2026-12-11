@@ -34,10 +34,7 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanUpdated: "План обновлён до редакции {revision}.",
   turnPlanRegenerated: "План создан заново (ревизия {revision}).",
   turnPlanStale: "Утверждённый план устарел; продолжите, перепланируйте или отмените исследование.",
-  turnObservationStale:
-    "Наблюдение записано. Утверждённый план устарел; продолжите, перепланируйте или отмените исследование.",
   turnNewPlan: "Новый план готов к проверке.",
-  turnNeedsObservation: "Исследованию нужно ваше наблюдение: {method}",
   turnFailed: "Исследование не удалось: {reason}",
   turnNeedsClarification: "Исследованию нужны уточнения, вопросов: {count}.",
   turnPlanReady: "План исследования готов к проверке, ветвей: {count}.",

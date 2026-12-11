@@ -27,8 +27,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.conservative": "Эконом.",
   "chat.deepResearch.depth.short.balanced": "Сбаланс.",
   "chat.deepResearch.depth.short.thorough": "Тщат.",
-  "chat.deepResearch.depth.description":
-    "Пунктов: до {branches} · поисков: {searches} · циклов гипотез: {cycles} · проверок плана: до {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
     "Пунктов: до {branches} · поисков: {searches} · без проверки гипотез · проверок плана: до {reviews}",
   "chat.deepResearch.depth.locked":
@@ -210,10 +208,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Скрыть",
   "chat.deepResearch.progress.stage.hypotheses": "Проверка гипотез",
   "chat.deepResearch.progress.stage.writing": "Написание отчёта",
-  "chat.deepResearch.progress.step.proposing": "Предлагаю гипотезы по собранному · цикл {cycle}",
-  "chat.deepResearch.progress.step.testing": "Ищу литературу по гипотезам · цикл {cycle}",
-  "chat.deepResearch.progress.step.judging":
-    "Оцениваю проверку {current} из {total} · цикл {cycle}",
   "chat.deepResearch.progress.step.writing": "Пишу отчёт · слов: {words}",
   "chat.deepResearch.progress.step.thinking": "Обдумываю отчёт · слов рассуждения: {words}",
   "chat.deepResearch.progress.step.writingSection": "Пишу раздел «{section}» · слов: {words}",
@@ -264,6 +258,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Всё равно продолжить",
   "chat.deepResearch.action.replan": "Перепланировать",
   "chat.deepResearch.turn.continue": "Продолжить исследование",
+  "chat.deepResearch.observation.retired":
+    "Проверка гипотез удалена. Отчёт можно написать по собранному; наблюдение больше не используется.",
   "chat.deepResearch.action.reportNow": "Написать отчёт по собранному",
   "chat.deepResearch.turn.reportNow": "Написание отчёта по собранным результатам",
   "chat.deepResearch.brief.summaryTitle": "Уточнения",
@@ -282,17 +278,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.hypothesis.disconfirmed": "Опровергнута",
   "chat.deepResearch.hypothesis.inconclusive": "Неопределённо",
   "chat.deepResearch.hypothesis.awaiting": "Ждёт вашего наблюдения",
-  "chat.deepResearch.hypothesis.searching": "Ищу литературу",
-  "chat.deepResearch.hypothesis.queued": "В очереди",
-  "chat.deepResearch.hypothesis.judging": "Оцениваю результат",
   "chat.deepResearch.discovery.alternative": "Альтернатива: {alternative}",
-  "chat.deepResearch.observation.request": "Нужно наблюдение: {method}",
-  "chat.deepResearch.observation.hint":
-    "Опишите наблюдённый результат. Сообщение без источников записывается как независимо не проверенное.",
-  "chat.deepResearch.action.observe": "Отправить наблюдение",
-  "chat.deepResearch.action.skipObservations": "Пропустить наблюдения",
-  "chat.deepResearch.turn.observe": "Отправить наблюдение",
-  "chat.deepResearch.turn.skipObservations": "Пропустить наблюдения",
   "chat.history.requiresAction": "Ожидает вашего решения",
   "chat.deepResearch.action.export": "Экспортировать в заметку",
   "chat.deepResearch.export.running": "Экспорт…",

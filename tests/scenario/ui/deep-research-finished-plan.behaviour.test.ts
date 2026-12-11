@@ -149,7 +149,20 @@ describe("finished research plan in the report card", () => {
             },
       ),
       discovery: {
-        hypotheses: [],
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "Moon drives tides",
+            alternative: "Wind",
+            prediction: "Lunar cycle",
+            disconfirmation: "No cycle",
+            status: "supported",
+            observationIds: [],
+          },
+        ],
         tests: [],
         observations: [],
         cycles: [1, 2].map((ordinal) => ({ ordinal, workIds: [], decision: "finish", reason: "" })),
@@ -198,7 +211,7 @@ describe("finished research plan in the report card", () => {
     expect(first.closest("li")?.textContent).toContain("<b>Compare observations</b>");
     expect(first.closest("li")?.textContent).toContain("Gives: <i>Series</i>");
     expect(list.textContent).toContain("Hypothesis check");
-    expect(list.textContent).toContain("cycles: 1 · hypotheses: 0, supported: 0");
+    expect(list.textContent).toContain("cycles: 1 · hypotheses: 1, supported: 1");
     expect(list.textContent).toContain("sections: 1 · sources cited: 2");
     button(list, "Report writing")!.click();
     expect(list.textContent).toContain("<u>Results</u>");

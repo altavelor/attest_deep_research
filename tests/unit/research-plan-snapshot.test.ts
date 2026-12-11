@@ -77,7 +77,7 @@ describe("finished research plan snapshots", () => {
           sources: 0,
         },
       ],
-      hypotheses: { cycles: 0, total: 0, supported: 0, disconfirmed: 0 },
+      hypotheses: null,
     });
   });
 
