@@ -25,22 +25,26 @@ export function researchReviewNodes(
         [t("chat.deepResearch.diagnostic.review.draft"), String(review.draftChars)],
         [t("chat.deepResearch.diagnostic.review.done"), yesNo(review.done === true)],
       ]),
-      dataTable(
-        [
-          t("chat.deepResearch.diagnostic.review.round"),
-          t("chat.deepResearch.diagnostic.review.remarks"),
-          t("chat.deepResearch.diagnostic.review.branches"),
-          t("chat.deepResearch.diagnostic.review.revised"),
-          t("chat.deepResearch.diagnostic.review.declined"),
-        ],
-        rounds.map((round) => [
-          String(round.round),
-          String(recordsOf(round.remarks).length),
-          listOf(round.branches).join(", ") || "—",
-          yesNo(round.revised === true),
-          yesNo(round.declined === true),
-        ]),
-      ),
+      ...(rounds.length > 0
+        ? [
+            dataTable(
+              [
+                t("chat.deepResearch.diagnostic.review.round"),
+                t("chat.deepResearch.diagnostic.review.remarks"),
+                t("chat.deepResearch.diagnostic.review.branches"),
+                t("chat.deepResearch.diagnostic.review.revised"),
+                t("chat.deepResearch.diagnostic.review.declined"),
+              ],
+              rounds.map((round) => [
+                String(round.round),
+                String(recordsOf(round.remarks).length),
+                listOf(round.branches).join(", ") || "—",
+                yesNo(round.revised === true),
+                yesNo(round.declined === true),
+              ]),
+            ),
+          ]
+        : []),
     ]),
     ...remarkNodes(rounds, t),
     panel(t("chat.deepResearch.diagnostic.review.calls"), [
