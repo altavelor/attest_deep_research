@@ -56,7 +56,11 @@ const RUN_FIELDS = {
   claims: isCount,
   quotedClaims: isCount,
 };
-const WORK_FIELDS = { unreadSources: isCount };
+const WORK_FIELDS = {
+  unreadSources: isCount,
+  citedUnreadSources: isCount,
+  citedUnreadTokens: isCount,
+};
 
 /** Returns the run's token and request totals when all four counts are valid, else null. */
 export function runUsageOf(value: unknown): RunUsageDiagnostics | null {
