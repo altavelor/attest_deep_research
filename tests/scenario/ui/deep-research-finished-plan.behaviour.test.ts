@@ -265,6 +265,7 @@ describe("finished research plan in the report card", () => {
         researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
         researchBranch(3),
         researchBranch(4, { enabled: false, priority: "optional" }),
+        researchBranch(5, { origin: "review", reviewRound: 1 }),
       ]),
     );
     active.executions = active.executions.map((execution, index) =>
@@ -276,7 +277,9 @@ describe("finished research plan in the report card", () => {
           }
         : index === 1
           ? { ...execution, state: "failed", terminalReason: "No attempts remain for this branch." }
-          : { ...execution, state: "running" },
+          : index === 3
+            ? { ...execution, state: "failed", terminalReason: null }
+            : { ...execution, state: "running" },
     );
     const preferences = new Map<string, PlanViewState>();
     const running = card(active, { status: "ready", active, history: [] }, preferences).host;
@@ -312,6 +315,11 @@ describe("finished research plan in the report card", () => {
     const list = listPanel(redrawn);
     expect(button(list, "Branch 1")?.textContent).not.toContain("result passed to 2");
     expect(button(list, "Branch 2")?.textContent).toContain("No attempts remain for this branch.");
+    expect(
+      button(list, "Branch 5")?.querySelector(".attest-research-finished__summary")?.textContent,
+    ).toBe("added by review 1");
+    expect(list.textContent).not.toContain("Report review");
+    expect(button(schema, "Report review")).toBeUndefined();
   });
 
   it("keeps the report or cancellation card readable without a valid stored plan", async () => {
