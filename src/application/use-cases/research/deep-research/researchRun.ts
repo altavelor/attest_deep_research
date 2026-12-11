@@ -1,4 +1,5 @@
 import type { AnswerArtifact, ImageGalleryArtifact } from "@core/media";
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundDiscovery,
@@ -42,6 +43,7 @@ export interface ResearchRunDeps {
   parallelRequests?: boolean;
   synthesis: ReportSynthesisService;
   createReportReview?(options: ResearchModelCallOptions): ReportReviewService;
+  observeReview?(call: ReviewCallDiagnostic): void;
   labels: ResearchLabels;
   planReview?: ResearchRunPlanReview;
   planReviewAnswered?: true;

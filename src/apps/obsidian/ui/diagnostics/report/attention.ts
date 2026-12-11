@@ -73,6 +73,7 @@ function researchItems(research: DeepResearchDiagnostics | null | undefined): At
     workItems(work as unknown as DeepResearchWorkDiagnostic, research.phaseAfter, addForBranches);
   }
   budgetItem(research, add);
+  reviewItem(research, add);
   const lastCycle = recordsOf(research.cycleDecisions).at(-1);
   if (lastCycle?.decision === "exhausted") {
     add(
@@ -132,4 +133,17 @@ function budgetItem(research: DeepResearchDiagnostics, add: Add): void {
   if (!closed) return;
   const detail = [closed, research.budget?.closedDimension].filter(Boolean).join(" ");
   add(closed === "user" ? "info" : "warning", "budget-closed", "Budget closed", detail);
+}
+
+function reviewItem(research: DeepResearchDiagnostics, add: Add): void {
+  const lost = recordsOf(research.review?.calls).filter(
+    (call) => call.outcome !== "ok" && call.outcome !== "no-remarks",
+  );
+  if (lost.length === 0) return;
+  add(
+    "warning",
+    "review-call-lost",
+    "Review call lost",
+    lost.map((call) => `${call.kind} round ${call.round}: ${call.outcome}`).join("; "),
+  );
 }

@@ -5,12 +5,27 @@ import {
 import type { BranchRunner } from "@application/use-cases/research/deep-research/branchRunner";
 import type { ResearchExecutionContext } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { deepResearchTurnDiagnostics } from "@core/research/deepResearch";
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
+import type { ReportReviewRound, ResearchReportReview } from "@core/research/deepResearch";
 import {
   finishedReport,
   gatheringResearch,
+  reportRemark,
   researchBranch,
   researchPlan,
 } from "../support/deepResearch";
+
+const call = (round: number): ReviewCallDiagnostic => ({
+  kind: "review",
+  round,
+  outcome: "ok",
+  inputChars: 10,
+  outputChars: 5,
+});
+
+function reviewOf(rounds: ReportReviewRound[], draft = "## A\n\ntext"): ResearchReportReview {
+  return { draft, concise: false, cut: false, rounds, done: true };
+}
 
 describe("deep research turn diagnostics", () => {
   it("names the session a running work uses and no session for a finished work without a reference", () => {
@@ -333,5 +348,78 @@ describe("deep research turn diagnostics", () => {
     expect(runs[1]).not.toHaveProperty("claims");
     expect(runs[1]).not.toHaveProperty("fetches");
     expect(runs[1]).not.toHaveProperty("sources");
+  });
+  it("summarizes the stored report review: bounded rounds and calls, the problem cut, and no quote text", () => {
+    const start = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const quoted = { ...reportRemark(1, 2, "p".repeat(201)), quote: "SECRET QUOTE" };
+    const rounds: ReportReviewRound[] = [
+      {
+        remarks: [quoted, { ...reportRemark(2, 1, "short"), needs: "research" }],
+        revised: true,
+        declined: true,
+        branches: ["branch-7"],
+      },
+      { remarks: [], revised: false },
+      ...Array.from({ length: 3 }, () => ({ remarks: [], revised: false })),
+    ];
+    const diagnose = (review: ResearchReportReview | null, calls: ReviewCallDiagnostic[] = []) =>
+      deepResearchTurnDiagnostics({
+        turnKind: "continue",
+        before: start,
+        after: { ...start, ...(review ? { reportReview: review } : {}) },
+        runs: new Map(),
+        reviewCalls: calls,
+      });
+
+    const { review } = diagnose(
+      reviewOf(rounds, "x".repeat(123)),
+      Array.from({ length: 41 }, (_, index) => call(index)),
+    );
+
+    expect(review).toMatchObject({ draftChars: 123, done: true });
+    expect(review!.rounds.map((round) => round.round)).toEqual([1, 2, 3, 4]);
+    expect(review!.rounds[0]).toEqual({
+      round: 1,
+      revised: true,
+      declined: true,
+      branches: ["branch-7"],
+      remarks: [
+        { section: 2, needs: "rewrite", problem: `${"p".repeat(199)}…`, quoted: true },
+        { section: 1, needs: "research", problem: "short", quoted: false },
+      ],
+    });
+    expect(review!.rounds[1]).toMatchObject({ declined: false, branches: [], remarks: [] });
+    expect(review!.calls).toHaveLength(40);
+    expect(JSON.stringify(review)).not.toContain("SECRET QUOTE");
+    expect(diagnose(null)).not.toHaveProperty("review");
+  });
+
+  it("keeps the last report review a commit of the turn carried and the review calls it was told of", async () => {
+    const start = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const reviewing = {
+      ...start,
+      reportReview: reviewOf([{ remarks: [reportRemark(1, 1, "Unsupported.")], revised: true }]),
+    };
+    const completed = { ...start, phase: "completed" as const, report: finishedReport("md") };
+    const recorder = new DeepResearchTurnRecorder(
+      { request: { question: "Q" }, question: "Q", searchMode: "none" } as ResearchExecutionContext,
+      { read: () => ({ status: "ready", active: null }), commit: async () => undefined } as never,
+      { name: "model", toolCapabilities: {} as never },
+      () => new Date(0),
+    );
+    const port = recorder.observePort({
+      read: () => ({ status: "ready", active: null }) as never,
+      commit: async () => undefined,
+    });
+    recorder.observeReview(call(1));
+    recorder.observeReview({ ...call(1), kind: "revision", outcome: "cut" });
+
+    await port.commit(reviewing, null);
+    await port.commit(completed, 1);
+    const { review, phaseAfter } = recorder.diagnostics().deepResearch!;
+
+    expect(phaseAfter).toBe("completed");
+    expect(review!.rounds).toMatchObject([{ round: 1, remarks: [{ problem: "Unsupported." }] }]);
+    expect(review!.calls.map((entry) => entry.outcome)).toEqual(["ok", "cut"]);
   });
 });

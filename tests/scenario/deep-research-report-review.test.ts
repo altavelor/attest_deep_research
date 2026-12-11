@@ -257,6 +257,54 @@ describe("deep research report review", () => {
     expectReadable(port.commits.slice(0, -1));
   });
 
+  it("publishes the draft when the revision is cut and records that call in the diagnostics of the turn", async () => {
+    const chat = model();
+    chat.reviewReplies = [researchReply(CHECK)];
+    chat.revisionReplies = [{ cut: rewrite("Seen in 20") }];
+    const port = storedResearch(anchored());
+    const { request, service } = agents("strict");
+
+    const { answer } = await turn(
+      chat,
+      port,
+      "continue",
+      { ...request, includeContextDiagnostics: true },
+      service,
+    );
+
+    expect(answer!.answer).toContain("It was seen in 2023 or 2024.");
+    expect(final(port).phase).toBe("completed");
+    const { review, phaseAfter } = answer!.contextDiagnostics!.deepResearch!;
+    expect(phaseAfter).toBe("completed");
+    expect(review).toMatchObject({
+      done: true,
+      rounds: [{ round: 1, revised: true, remarks: [{ section: 2, needs: "research" }] }],
+    });
+    expect(review!.calls.map(({ kind, outcome }) => [kind, outcome])).toEqual([
+      ["review", "ok"],
+      ["revision", "cut"],
+    ]);
+
+    const stored = reviewing();
+    const spent = {
+      ...stored,
+      budget: {
+        ...stored.budget!,
+        consumed: { ...stored.budget!.consumed, modelRounds: 160 },
+      },
+    };
+    const skipped = await turn(
+      model(),
+      storedResearch(spent),
+      "continue",
+      { ...request, includeContextDiagnostics: true },
+      service,
+    );
+    expect(skipped.answer!.contextDiagnostics!.deepResearch!.review!.calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
+  });
+
   it("restarts the turn for every plan review and report review round the preset allows", async () => {
     const chat = model();
     chat.reviewReplies = [researchReply(CHECK), researchReply("Find the place.")];

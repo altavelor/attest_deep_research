@@ -29,6 +29,7 @@ import {
   MAX_DIAGNOSTIC_WORKS,
 } from "@core/research/deepResearch";
 import { qualityOf } from "./qualityData";
+import { reviewOf } from "./reviewData";
 import { recordsOf } from "./rowReaders";
 
 type Check = (value: unknown) => boolean;
@@ -208,6 +209,9 @@ export function withValidRunData(
   const quality = qualityOf(research.quality);
   if (quality) valid.quality = quality;
   else delete valid.quality;
+  const review = reviewOf(research.review);
+  if (review) valid.review = review;
+  else delete valid.review;
   return valid;
 }
 

@@ -218,7 +218,7 @@ export {
   skipUnrunFixes,
   type ProposedFix,
 } from "./reportFix";
-export { readReportRevision } from "./reportRevision";
+export { checkReportRevision, readReportRevision, type ReviewFailure } from "./reportRevision";
 export { escapePromptText, unescapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {

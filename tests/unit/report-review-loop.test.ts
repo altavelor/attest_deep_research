@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ReportReviewService,
-  type ReportSynthesisService,
+  ReportSynthesisService,
 } from "@application/use-cases/research/deep-research";
 import { runReportReview } from "@application/use-cases/research/deep-research/researchReportReview";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import type { TurnScope } from "@application/use-cases/research/deep-research/researchTurnScope";
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
 import { currentDateLine } from "@core/research";
 import {
   ENGLISH_RESEARCH_LABELS,
@@ -47,6 +48,7 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
   let state = reviewing();
   let left = finalizationRounds;
   let ids = 0;
+  const calls: ReviewCallDiagnostic[] = [];
   await runReportReview({
     state: () => state,
     commit: async (patch) => (state = { ...state, ...patch }),
@@ -56,6 +58,7 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
       chatModel: model,
       model: "model",
       chatOptions: maxTokens === undefined ? {} : { maxTokens },
+      observe: (call) => calls.push(call),
     }),
     request: {
       question: state.question,
@@ -68,9 +71,10 @@ async function reviewed(replies: string[], finalizationRounds = 8, maxTokens?: n
     },
     mode: () => "strict",
     onStep: () => undefined,
+    observe: (call) => calls.push(call),
     createId: (prefix) => `${prefix}-${++ids}`,
   });
-  return { model, review: state.reportReview! };
+  return { model, calls, review: state.reportReview! };
 }
 
 describe("report review loop", () => {
@@ -97,8 +101,28 @@ describe("report review loop", () => {
 
     const unreviewed = await reviewed([remarksReply([1, "Unsupported."])], 0);
     const unrevised = await reviewed([remark], 1);
+    const rewrite = (text: string) => `<section number="1">\n## Answer\n\n${text}\n</section>`;
+    const twoRounds = await reviewed([
+      remark,
+      rewrite("Fixed once."),
+      remark,
+      rewrite("Fixed twice."),
+    ]);
 
     expect(unreviewed.model.requests).toHaveLength(0);
+    expect(unreviewed.calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
+    expect(unrevised.calls.map(({ kind, round, outcome }) => [kind, round, outcome])).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "no-round"],
+    ]);
+    expect(twoRounds.calls.map(({ kind, round, outcome }) => [kind, round, outcome])).toEqual([
+      ["review", 1, "ok"],
+      ["revision", 1, "ok"],
+      ["review", 2, "ok"],
+      ["revision", 2, "ok"],
+    ]);
     expect(unreviewed.review).toMatchObject({ draft: DRAFT, rounds: [], done: true });
     expect(unrevised.model.requests).toHaveLength(1);
     expect(unrevised.review).toMatchObject({
@@ -106,6 +130,40 @@ describe("report review loop", () => {
       rounds: [{ remarks: [{ remarkId: "remark-1", quote: "A <b> claim" }], revised: true }],
       done: true,
     });
+  });
+
+  it("hands the observer of a run to the review loop, which reports the round it cannot spend", async () => {
+    const state = reviewing();
+    const exhausted = {
+      ...state,
+      budget: { ...state.budget!, consumed: { ...state.budget!.consumed, modelRounds: 1_000_000 } },
+    };
+    const unused = { path: "main" as const, run: () => Promise.reject(new Error("unused")) };
+    const chatModel = new FakeChatModel([]);
+    const calls: ReviewCallDiagnostic[] = [];
+
+    await runResearch(exhausted, {
+      port: new MemoryResearchState(),
+      runner: unused,
+      synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
+      createReportReview: () =>
+        new ReportReviewService({ chatModel, model: "model", chatOptions: {} }),
+      observeReview: (call) => {
+        calls.push(call);
+        throw new Error("observer");
+      },
+      labels: ENGLISH_RESEARCH_LABELS,
+      now: () => NOW,
+      setTimer: () => () => undefined,
+      createId: (prefix) => `${prefix}-1`,
+      onState: () => undefined,
+      onStatus: () => undefined,
+    });
+
+    expect(chatModel.requests).toHaveLength(0);
+    expect(calls).toEqual([
+      { kind: "review", round: 1, outcome: "no-round", inputChars: 0, outputChars: 0 },
+    ]);
   });
 
   it("releases the sub-agent budget and the stop listener once when a turn is stopped in review", async () => {

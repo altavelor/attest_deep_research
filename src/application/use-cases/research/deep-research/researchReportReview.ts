@@ -1,3 +1,4 @@
+import type { ReviewCallDiagnostic } from "@core/diagnostics";
 import {
   REPORT_REVIEW_LIMITS,
   reportReviewDue,
@@ -26,6 +27,7 @@ export interface ReportReviewDeps {
   mode(): ResearchPlanMode;
   signal?: AbortSignal;
   onStep(step: ResearchStep): void;
+  observe?(call: ReviewCallDiagnostic): void;
   createId(prefix: string): string;
 }
 
@@ -61,7 +63,10 @@ export async function runReportReview(deps: ReportReviewDeps): Promise<ReportRev
  * false when there is no remark to act on.
  */
 async function reviewDraft(deps: ReportReviewDeps, review: ResearchReportReview): Promise<boolean> {
-  const remarks = deps.owner.spendFinalization(1) ? await askReviewer(deps, review) : null;
+  const number = review.rounds.length + 1;
+  const remarks = deps.owner.spendFinalization(1)
+    ? await askReviewer(deps, review, number)
+    : skipped(deps, "review", number);
   if (!remarks?.length) {
     await deps.commit({ reportReview: { ...review, done: true } });
     return false;
@@ -83,11 +88,12 @@ async function reviseDraft(
   review: ResearchReportReview,
   round: ReportReviewRound,
 ): Promise<void> {
+  const number = review.rounds.length;
   let draft: string | null = null;
   if (deps.owner.spendFinalization(1)) {
     deps.onStep({
       kind: "revising",
-      round: review.rounds.length,
+      round: number,
       rounds: allowedRounds(deps),
       remarks: round.remarks.length,
     });
@@ -95,7 +101,10 @@ async function reviseDraft(
       deps.request,
       splitReportSections(review.draft),
       round.remarks,
+      number,
     );
+  } else {
+    skipped(deps, "revision", number);
   }
   const rounds = [...review.rounds.slice(0, -1), { ...round, revised: true }];
   await deps.commit({
@@ -111,6 +120,7 @@ async function reviseDraft(
 function askReviewer(
   deps: ReportReviewDeps,
   review: ResearchReportReview,
+  round: number,
 ): Promise<ReportRemark[] | null> {
   const { question, plan, executions } = deps.state();
   const sections = splitReportSections(review.draft);
@@ -121,10 +131,11 @@ function askReviewer(
   );
   deps.onStep({
     kind: "reviewing",
-    round: review.rounds.length + 1,
+    round,
     rounds: allowedRounds(deps),
   });
   return deps.service.review({
+    round,
     question,
     objectives: plan!.objectives,
     sections,
@@ -133,6 +144,15 @@ function askReviewer(
     now: deps.request.now,
     ...(deps.signal ? { signal: deps.signal } : {}),
   });
+}
+
+function skipped(deps: ReportReviewDeps, kind: ReviewCallDiagnostic["kind"], round: number): null {
+  try {
+    deps.observe?.({ kind, round, outcome: "no-round", inputChars: 0, outputChars: 0 });
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function allowedRounds(deps: ReportReviewDeps): number {

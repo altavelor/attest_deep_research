@@ -200,6 +200,7 @@ async function reviewedDraft(
       mode: () => deps.planReview?.mode() ?? "strict",
       ...(deps.signal ? { signal: deps.signal } : {}),
       onStep: (step) => activity.step("review", step),
+      ...(deps.observeReview ? { observe: deps.observeReview } : {}),
       createId: deps.createId,
     });
     if (outcome !== "done") return outcome;
