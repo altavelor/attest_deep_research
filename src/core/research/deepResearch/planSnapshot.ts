@@ -5,6 +5,7 @@ import {
   MAX_FINDING_CITATION_TOKENS,
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
+  REPORT_REVIEW_LIMITS,
   RESEARCH_PRESET_LIMITS,
 } from "./limits";
 import { hasDependencyCycle, isResearchId, isRevision } from "./planValidation";
@@ -31,6 +32,7 @@ export function buildResearchPlanSnapshot(state: ResearchState): ResearchPlanSna
     .slice(0, MAX_RESEARCH_BRANCHES)
     .map((branch) => snapshotBranch(branch, executions.get(branch.branchId)));
   const hypotheses = reportedHypotheses(discovery?.hypotheses ?? []);
+  const reviewRounds = state.reportReview?.rounds.length ?? 0;
   return {
     revision: plan.revision,
     preset: plan.preset,
@@ -46,6 +48,7 @@ export function buildResearchPlanSnapshot(state: ResearchState): ResearchPlanSna
           disconfirmed: hypotheses.filter((item) => item.status === "disconfirmed").length,
         }
       : null,
+    ...(reviewRounds > 0 ? { reviewRounds } : {}),
   };
 }
 
@@ -61,6 +64,7 @@ function snapshotBranch(
     priority: branch.priority,
     enabled: branch.enabled,
     ...(branch.origin ? { origin: branch.origin } : {}),
+    ...(branch.origin && branch.reviewRound ? { round: branch.reviewRound } : {}),
     dependsOn: [...branch.dependsOn],
     handoffFrom: [...(branch.handoffFrom ?? [])],
     state: snapshotExecutionState(execution),
@@ -101,9 +105,10 @@ export function readResearchPlanSnapshot(value: unknown): ResearchPlanSnapshot |
   const outline = readList(value.reportOutline, MAX_PLAN_LIST_ITEMS, isShortText);
   const hypotheses = readHypotheses(value.hypotheses, value.preset);
   if (!outline || hypotheses === undefined) return undefined;
+  const maxRound = REPORT_REVIEW_LIMITS[value.preset].rounds;
   const byId = new Map<string, SnapshotBranch>();
   for (const item of value.branches) {
-    const branch = readSnapshotBranch(item, value.branches.length);
+    const branch = readSnapshotBranch(item, value.branches.length, maxRound);
     if (!branch || byId.has(branch.branchId)) return undefined;
     byId.set(branch.branchId, branch);
   }
@@ -124,10 +129,19 @@ export function readResearchPlanSnapshot(value: unknown): ResearchPlanSnapshot |
     reportOutline: outline,
     branches,
     hypotheses,
+    ...(isRound(value.reviewRounds, maxRound) ? { reviewRounds: value.reviewRounds } : {}),
   };
 }
 
-function readSnapshotBranch(value: unknown, branchCount: number): SnapshotBranch | undefined {
+function isRound(value: unknown, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
+}
+
+function readSnapshotBranch(
+  value: unknown,
+  branchCount: number,
+  maxRound: number,
+): SnapshotBranch | undefined {
   if (!isRecord(value)) return undefined;
   const dependsOn = readList(value.dependsOn, branchCount, isResearchId);
   const handoffFrom = readList(value.handoffFrom, branchCount, isResearchId);
@@ -157,6 +171,7 @@ function readSnapshotBranch(value: unknown, branchCount: number): SnapshotBranch
     priority: value.priority,
     enabled: value.enabled,
     ...(value.origin ? { origin: value.origin } : {}),
+    ...(value.origin && isRound(value.round, maxRound) ? { round: value.round } : {}),
     dependsOn,
     handoffFrom,
     state: value.state,

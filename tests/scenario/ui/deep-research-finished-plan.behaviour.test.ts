@@ -110,7 +110,7 @@ describe("finished research plan in the report card", () => {
             handoffFrom: ["branch-3"],
           }),
           researchBranch(3),
-          researchBranch(4, { dependsOn: ["branch-2"] }),
+          researchBranch(4, { dependsOn: ["branch-2"], origin: "review" }),
           researchBranch(5, {
             dependsOn: ["branch-1", "branch-3"],
             handoffFrom: ["branch-1", "branch-3"],
@@ -119,6 +119,7 @@ describe("finished research plan in the report card", () => {
             dependsOn: ["branch-1", "branch-2"],
             handoffFrom: ["branch-1", "branch-2"],
             origin: "review",
+            reviewRound: 1,
           }),
         ],
         "balanced",
@@ -148,6 +149,13 @@ describe("finished research plan in the report card", () => {
               },
             },
       ),
+      reportReview: {
+        draft: "Draft",
+        concise: false,
+        cut: false,
+        rounds: [{ remarks: [], revised: true }],
+        done: true,
+      },
       discovery: {
         hypotheses: [
           {
@@ -188,7 +196,7 @@ describe("finished research plan in the report card", () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(disclosure.textContent).toContain("6 items");
     expect(disclosure.textContent).toContain("depth: Balanced");
-    expect(disclosure.textContent).toContain("1 added by review");
+    expect(disclosure.textContent).toContain("2 added by review");
     disclosure.click();
     expect(host.textContent).toContain("view only");
     const list = listPanel(host);
@@ -197,6 +205,9 @@ describe("finished research plan in the report card", () => {
     expect(list.textContent).toContain("received results of items 1, 3");
     expect(button(list, "Branch 3")?.textContent).toContain("result passed to 2, 5");
     expect(button(list, "Branch 6")?.textContent).toContain("Added by review");
+    expect(button(list, "Branch 6")?.textContent).toContain("added by review 1 · received");
+    expect(button(list, "Branch 4")?.textContent).not.toContain("added by review");
+    expect(list.textContent).toContain("Report reviewreviews: 1, fixes added: 1");
     expect(list.textContent).toContain("Item tasks are kept shortened.");
     expect(list.textContent).toContain("done partially");
     const failed = button(list, "Branch 2")!;
@@ -223,6 +234,13 @@ describe("finished research plan in the report card", () => {
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(4);
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--wait")).toHaveLength(1);
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(5);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--final")).toHaveLength(2);
+    const stages = [...schema.querySelectorAll(".attest-research-plan-map__node--final")];
+    expect(stages.map((node) => node.getAttribute("aria-label"))).toEqual([
+      "Hypothesis check · done",
+      "Report review · done",
+      "Report writing · done",
+    ]);
     expect(schema.querySelector(".attest-research-plan-map__checkpoint")).toBeNull();
     const failedNode = button(schema, "2 Branch 2 · not completed")!;
     expect(failedNode.classList.contains("attest-research-plan-map__node--incomplete")).toBe(true);
@@ -247,6 +265,7 @@ describe("finished research plan in the report card", () => {
         researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
         researchBranch(3),
         researchBranch(4, { enabled: false, priority: "optional" }),
+        researchBranch(5, { origin: "review", reviewRound: 1 }),
       ]),
     );
     active.executions = active.executions.map((execution, index) =>
@@ -258,7 +277,9 @@ describe("finished research plan in the report card", () => {
           }
         : index === 1
           ? { ...execution, state: "failed", terminalReason: "No attempts remain for this branch." }
-          : { ...execution, state: "running" },
+          : index === 3
+            ? { ...execution, state: "failed", terminalReason: null }
+            : { ...execution, state: "running" },
     );
     const preferences = new Map<string, PlanViewState>();
     const running = card(active, { status: "ready", active, history: [] }, preferences).host;
@@ -294,6 +315,11 @@ describe("finished research plan in the report card", () => {
     const list = listPanel(redrawn);
     expect(button(list, "Branch 1")?.textContent).not.toContain("result passed to 2");
     expect(button(list, "Branch 2")?.textContent).toContain("No attempts remain for this branch.");
+    expect(
+      button(list, "Branch 5")?.querySelector(".attest-research-finished__summary")?.textContent,
+    ).toBe("added by review 1");
+    expect(list.textContent).not.toContain("Report review");
+    expect(button(schema, "Report review")).toBeUndefined();
   });
 
   it("keeps the report or cancellation card readable without a valid stored plan", async () => {

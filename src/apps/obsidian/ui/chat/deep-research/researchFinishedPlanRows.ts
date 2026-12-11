@@ -40,7 +40,7 @@ interface FinalRow {
 
 export interface FinishedFinalRows {
   hypotheses: FinalRow | null;
-  review: null;
+  review: FinalRow | null;
   writing: FinalRow;
 }
 
@@ -88,13 +88,18 @@ function branchSummary(
   branches: PlanBranches<SnapshotBranch>,
   t: Translate,
 ): string {
-  if (finishedBranchStatus(branch) === "failed") return branch.reason ?? "";
+  const added =
+    branch.round === undefined
+      ? []
+      : [t("chat.deepResearch.finished.addedByReview", { round: branch.round })];
+  if (finishedBranchStatus(branch) === "failed")
+    return [...added, branch.reason ?? ""].filter(Boolean).join(" · ");
   const links = planBranchLinks(branch, branches);
   const received = links.receives.filter(
     ({ branch }) => branch.enabled && branch.state === "completed",
   );
   const passed = links.passesTo.filter(({ branch }) => ran(branch));
-  const summary: string[] = [];
+  const summary: string[] = added;
   if (ran(branch) && received.length) {
     summary.push(
       t("chat.deepResearch.finished.received", { numbers: planBranchNumbers(received) }),
@@ -113,7 +118,7 @@ export function finishedFinalRows(
   facts: ReportFacts,
   t: Translate,
 ): FinishedFinalRows {
-  const { hypotheses, reportOutline } = plan;
+  const { hypotheses, reportOutline, reviewRounds } = plan;
   const writing = [t("chat.deepResearch.final.sectionCount", { count: reportOutline.length })];
   if (facts.sources) {
     writing.push(t("chat.deepResearch.finished.cited", { cited: facts.sources.done }));
@@ -123,7 +128,17 @@ export function finishedFinalRows(
       status: hypotheses.cycles > 0 ? "done" : "notRun",
       summary: [hypothesesSummary(hypotheses, t)],
     },
-    review: null,
+    review: reviewRounds
+      ? {
+          status: "done",
+          summary: [
+            t("chat.deepResearch.finished.review", {
+              rounds: reviewRounds,
+              fixes: plan.branches.filter(({ round }) => round !== undefined).length,
+            }),
+          ],
+        }
+      : null,
     writing: { status: facts.report ? "done" : "notRun", summary: writing },
   };
 }
@@ -182,6 +197,11 @@ export function renderFinishedPlanList(
     const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
     renderFinalSummary(row, "hypotheses", finals.hypotheses.summary, t);
     renderStatus(row, finals.hypotheses.status, t);
+  }
+  if (finals.review) {
+    const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
+    renderFinalSummary(row, "review", finals.review.summary, t);
+    renderStatus(row, finals.review.status, t);
   }
   renderPlanWritingRow(list, plan.reportOutline, finals.writing.summary, state, listId, t, (row) =>
     renderStatus(row, finals.writing.status, t),

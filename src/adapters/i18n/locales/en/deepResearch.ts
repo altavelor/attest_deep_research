@@ -71,6 +71,8 @@ export const deepResearch = {
   "chat.deepResearch.finished.title": "Research plan",
   "chat.deepResearch.finished.items": "{items} items",
   "chat.deepResearch.finished.added": "{added} added by review",
+  "chat.deepResearch.finished.review": "reviews: {rounds}, fixes added: {fixes}",
+  "chat.deepResearch.finished.addedByReview": "added by review {round}",
   "chat.deepResearch.finished.viewOnly": "view only",
   "chat.deepResearch.finished.status.done": "done",
   "chat.deepResearch.finished.status.partial": "done partially",

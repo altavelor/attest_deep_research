@@ -161,6 +161,50 @@ describe("finished research plan snapshots", () => {
     expect(JSON.stringify(snapshot)).not.toMatch(/This finding stays private|source-1|Claim/u);
   });
 
+  it("stores the held review rounds and the round of each added item, dropping a malformed value alone", () => {
+    const plan = researchPlan(
+      [researchBranch(1), researchBranch(2, { origin: "review", reviewRound: 2 })],
+      "balanced",
+    );
+    const round = { remarks: [], revised: true };
+    const state = ended(plan, {
+      reportReview: { draft: "", concise: false, cut: false, rounds: [round, round], done: true },
+    });
+    const stored = JSON.parse(JSON.stringify(nextResearchSection(null, state))) as {
+      history: { plan: Record<string, unknown> & { branches: Record<string, unknown>[] } }[];
+    };
+    const snapshot = stored.history[0]!.plan;
+    expect(snapshot.reviewRounds).toBe(2);
+    expect(snapshot.branches.map((branch) => branch.round)).toEqual([undefined, 2]);
+    const unreviewed = nextResearchSection(null, ended(plan)).history[0]!.plan!;
+    expect(unreviewed).not.toHaveProperty("reviewRounds");
+
+    const read = (patch: Record<string, unknown>, branch: Record<string, unknown> = {}) => {
+      const changed = {
+        ...snapshot,
+        ...patch,
+        branches: [snapshot.branches[0], { ...snapshot.branches[1], ...branch }],
+      };
+      const entry = { ...stored.history[0], plan: changed };
+      const result = validateResearchSection({ ...stored, history: [entry] });
+      return result.ok ? result.value.history[0]!.plan : undefined;
+    };
+    expect(read({})?.reviewRounds).toBe(2);
+    for (const reviewRounds of [0, 3, 1.5, "2"]) {
+      const kept = read({ reviewRounds });
+      expect(kept).toBeDefined();
+      expect(kept).not.toHaveProperty("reviewRounds");
+      expect(kept?.branches[1]?.round).toBe(2);
+    }
+    for (const round of [0, 3, 1.5, "2"]) {
+      const kept = read({}, { round });
+      expect(kept?.reviewRounds).toBe(2);
+      expect(kept?.branches).toHaveLength(2);
+      expect(kept?.branches[1]).not.toHaveProperty("round");
+    }
+    expect(read({}, { origin: undefined })?.branches[1]).not.toHaveProperty("round");
+  });
+
   it("only writes a snapshot for an approved plan and omits unsupported hypothesis testing", () => {
     const plan = researchPlan(undefined, "conservative");
     const pending = pendingResearch(plan);

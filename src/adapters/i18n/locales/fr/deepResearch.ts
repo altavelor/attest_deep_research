@@ -76,6 +76,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.finished.title": "Plan de recherche",
   "chat.deepResearch.finished.items": "{items} éléments",
   "chat.deepResearch.finished.added": "{added} ajoutés lors de la révision",
+  "chat.deepResearch.finished.review": "relectures : {rounds}, corrections ajoutées : {fixes}",
+  "chat.deepResearch.finished.addedByReview": "ajouté par la relecture {round}",
   "chat.deepResearch.finished.viewOnly": "lecture seule",
   "chat.deepResearch.finished.status.done": "terminé",
   "chat.deepResearch.finished.status.partial": "partiellement terminé",

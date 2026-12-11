@@ -112,7 +112,11 @@ function renderFinishedTabs(
   const refreshMap = renderPlanMapWithDetails(
     tabs.schema,
     plan,
-    { checkpoints: [], hypothesisCycles: plan.hypotheses?.cycles ?? null, reviewRounds: null },
+    {
+      checkpoints: [],
+      hypothesisCycles: plan.hypotheses?.cycles ?? null,
+      reviewRounds: plan.reviewRounds ?? null,
+    },
     state,
     t,
     actions,
