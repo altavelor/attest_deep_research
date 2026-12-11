@@ -1097,6 +1097,7 @@ describe("deep research section validation", () => {
             unreadSources: ["https://e.test/a"],
             citedUnreadSources: 1,
             unreadSourceCount: 31,
+            unreadCitedTokens: Array<string>(200).fill("s1r1"),
             omittedChars: 3_617,
             omittedClaims: 0,
             claims: [
@@ -1139,6 +1140,16 @@ describe("deep research section validation", () => {
     }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
+    const overBound = Array<string>(201).fill("s1r1");
+    for (const unreadCitedTokens of [["foreign"], ["s1r1", 7], overBound, "s1r1"]) {
+      const advisory = section({
+        ...approved,
+        executions: [{ ...done, finding: { ...done!.finding!, unreadCitedTokens } }, running],
+      });
+      const kept = validateResearchSection(advisory);
+      expect(kept.ok && JSON.stringify(kept.value)).not.toContain("unreadCitedTokens");
+      expect(kept.ok && kept.value.active?.executions[0]?.finding?.text).toBe("Found");
+    }
     const legacy = { ...approved } as Partial<typeof approved>;
     delete (legacy as { sessionByBranch?: unknown }).sessionByBranch;
     delete (legacy as { brief?: unknown }).brief;

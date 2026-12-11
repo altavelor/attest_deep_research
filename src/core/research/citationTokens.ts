@@ -84,7 +84,8 @@ export function markdownTableRanges(text: string): MarkdownCodeRange[] {
   return ranges;
 }
 
-function splitTableRow(content: string): { cells: string[]; hasPipe: boolean } {
+/** Splits a table row into its cells at unescaped pipes and reports whether the row holds any. */
+export function splitTableRow(content: string): { cells: string[]; hasPipe: boolean } {
   const row = content.trim();
   const cells: string[] = [];
   let start = 0;

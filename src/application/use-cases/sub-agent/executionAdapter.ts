@@ -9,12 +9,14 @@ import type {
   SubAgentPort,
   SubAgentToolCall,
   SubAgentToolResult,
+  SubAgentTelemetry,
 } from "@application/research/subAgentPort";
 import type {
   EvidenceCallProvenance,
   ResearchEvidenceSnapshot,
 } from "@application/sources/evidence";
 import type { ResearchToolsetOptions } from "@application/research/toolPorts";
+import { isAttestError } from "@core/errors";
 import type { RetrievedChunk } from "@core/model";
 import {
   EARLIER_RUN_HEADINGS,
@@ -52,7 +54,8 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
   async run(request: SubAgentExecutionRequest): Promise<SubAgentExecutionResult> {
     const { model, modelRound } = this.deps.selectModel();
     const usages: NormalizedUsage[] = [];
-    const observed = this.observedModelRound(request, model, modelRound, usages);
+    const requestErrors: unknown[] = [];
+    const observed = this.observedModelRound(request, model, modelRound, usages, requestErrors);
     const tools = new Map<string, SubAgentWorkflowItem>();
     const toolContext = this.deps.toolContext?.(request);
     const output = await this.deps.createRunner(observed).run({
@@ -60,6 +63,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
       ...(toolContext ? { toolContext } : {}),
       budget: request.limits,
       resources: request.resources,
+      ...(request.reviewCitations ? { reviewCitations: true } : {}),
       signal: request.signal,
       onEvent: (event) => {
         if (event.type !== "sub-agent-phase" || typeof event.message !== "string") return;
@@ -97,7 +101,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
           : {}),
       },
       incomplete: request.signal.aborted || failureReason !== null,
-      terminalReason: failureReason,
+      terminalReason: endReason(telemetry, requestErrors.at(-1)),
       telemetry: toValidatedJson(telemetry ?? null) ?? null,
     };
   }
@@ -107,6 +111,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
     model: SubAgentModelSnapshot,
     modelRound: ModelRoundProvider,
     usages: NormalizedUsage[],
+    requestErrors: unknown[],
   ): ModelRoundProvider {
     let requests = 0;
     return {
@@ -132,7 +137,10 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
             },
           });
         }
-        const result = await modelRound.runRound(round);
+        const result = await modelRound.runRound(round).catch((error: unknown) => {
+          requestErrors.push(error);
+          throw error;
+        });
         const usage = requestUsage(result);
         usages.push(usage);
         request.onObservation({
@@ -190,6 +198,19 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
       },
     });
   }
+}
+
+/**
+ * Names why a run ended without an answer of its own, or null when it wrote one. A failed model
+ * request adds its HTTP status when it has one.
+ */
+function endReason(telemetry: SubAgentTelemetry | undefined, requestError: unknown): string | null {
+  const failure = telemetry?.failureReason;
+  if (!failure) return telemetry?.usedSynthesisFallback ? "unusable-answer" : null;
+  const status = isAttestError(requestError) ? requestError.details?.status : undefined;
+  return failure === "provider-error" && typeof status === "number"
+    ? `${failure}-http-${status}`
+    : failure;
 }
 
 function requestUsage(result: ModelRoundResult): NormalizedUsage {

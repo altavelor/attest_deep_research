@@ -146,13 +146,13 @@ describe("deep research discovery", () => {
     expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(3 * 2 + 4);
   });
 
-  it("judges a completed literature check after the attempt total closes the budget", async () => {
+  it("proposes tests within the free attempts and settles them when searches close the budget", async () => {
     const port = stored("thorough", [researchBranch(1), researchBranch(2)]);
     const start = port.commits[0]!;
     const plan = start.plan!;
     port.commits[0] = {
       ...start,
-      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 1 } },
+      plan: { ...plan, limits: { ...plan.limits, attemptsTotal: 4, searchesTotal: 3 } },
     };
     const model = new DiscoveryModel([], ["supports"]);
     const respond = model.streamChat.bind(model);
@@ -165,17 +165,19 @@ describe("deep research discovery", () => {
       proposals += 1;
       yield {
         content: JSON.stringify({
-          hypotheses: ["The moon causes tides", "Sea levels follow the moon"].map(
-            (claim, index) => ({
-              branch: index + 1,
-              revises: null,
-              claim,
-              alternative: "Wind causes tides",
-              prediction: "Tides follow the moon",
-              disconfirmation: "Tides ignore the moon",
-              test: { kind: "literature", method: "Compare tide times with the moon" },
-            }),
-          ),
+          hypotheses: [
+            "The moon causes tides",
+            "Sea levels follow the moon",
+            "Tides repeat twice a day",
+          ].map((claim, index) => ({
+            branch: (index % 2) + 1,
+            revises: null,
+            claim,
+            alternative: "Wind causes tides",
+            prediction: "Tides follow the moon",
+            disconfirmation: "Tides ignore the moon",
+            test: { kind: "literature", method: "Compare tide times with the moon" },
+          })),
         }),
         isComplete: true,
       };
@@ -188,13 +190,16 @@ describe("deep research discovery", () => {
     });
 
     const final = port.commits.at(-1)!;
-    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "branchAttempts" });
-    expect(final.report?.stopReason).toContain(ENGLISH_RESEARCH_LABELS.dimensionBranchAttempts);
+    expect(final.budget!.closed).toEqual({ reason: "exhausted", dimension: "searches" });
+    expect(final.report?.stopReason).toContain(ENGLISH_RESEARCH_LABELS.dimensionSearches);
     expect(final.discovery?.hypotheses.map((entry) => entry.status)).toEqual([
       "supported",
       "untested",
     ]);
     expect(final.discovery?.tests.map((test) => test.status)).toEqual(["observed", "unavailable"]);
+    expect(final.discovery?.notes.map((note) => note.outcome)).toContain(
+      "Budget closed before the test ran",
+    );
     expect(final.discovery?.observations).toMatchObject([
       { producer: "source", verdict: "supports" },
     ]);
@@ -264,7 +269,7 @@ describe("deep research discovery", () => {
       },
     ]);
     const request = String(model.requests.at(-1)!.messages.at(-1)!.content);
-    expect(request).toContain('<contested outcome="the claim was not assessed against sources">');
+    expect(request).toContain('<contested outcome="not-assessed">');
     expect(request).toContain(`<user-report>${report}</user-report>`);
     expect(request).not.toContain("<verified>");
     expect(
@@ -322,7 +327,7 @@ describe("deep research discovery", () => {
       "Observation skipped by the user",
     );
     expect(String(model.requests.at(-1)!.messages.at(-1)!.content)).toContain(
-      '<contested outcome="the claim was not assessed against sources">',
+      '<contested outcome="not-assessed">',
     );
   });
 
@@ -427,7 +432,13 @@ describe("deep research discovery", () => {
     const long = `${tokens.map((token) => `The moon pulls the oceans [${token}].`).join(" ")} ${"x".repeat(MAX_TEST_FINDING_CHARS)}`;
     const child: BranchRunner = {
       path: "sub-agent",
-      run: async () => ({ text: long, citationTokens: tokens, partial: false, omittedChars: 5 }),
+      run: async () => ({
+        text: long,
+        citationTokens: tokens,
+        unreadCitedTokens: tokens,
+        partial: false,
+        omittedChars: 5,
+      }),
       runRef: () => ({ sessionId: "session-1", runId: "run-1", resultRevision: 1 }),
       usage: () => ({ modelRounds: 1, searches: 1, evidenceItems: 0 }),
     };
@@ -474,6 +485,7 @@ describe("deep research discovery", () => {
     expect(test.finding!.text.length).toBe(MAX_TEST_FINDING_CHARS);
     expect(test.finding!.omittedChars).toBe(long.length - MAX_TEST_FINDING_CHARS + 5);
     expect(test.finding!.citationTokens).toEqual(tokens.slice(0, MAX_TEST_FINDING_TOKENS));
+    expect(test.finding!.unreadCitedTokens).toEqual(test.finding!.citationTokens);
     for (const state of port.commits.slice(0, -1)) {
       expect(
         validateResearchSection(

@@ -296,6 +296,8 @@ function cooperativeResearchReply(request: ChatRequest): string | null {
   return null;
 }
 
+export const CUT_PROBE_MODEL = "cut-probe";
+
 /**
  * A chat model that answers clarification and verification cooperatively, drafts a three-branch
  * plan and writes a summary, after streamed reasoning, citing the first verified claim token and
@@ -303,7 +305,7 @@ function cooperativeResearchReply(request: ChatRequest): string | null {
  */
 export class PlanAndReportModel implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
-  onReport: () => void = () => undefined;
+  onReport: () => void | Promise<void> = () => undefined;
   cutReport = false;
   reportSuffix = "";
   plan = planReply(3);
@@ -313,6 +315,10 @@ export class PlanAndReportModel implements ChatModelProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
+    if (request.model === CUT_PROBE_MODEL) {
+      yield { content: "", isComplete: true, events: [{ type: "complete", stopReason: "length" }] };
+      return;
+    }
     this.requests.push(request);
     const routed = cooperativeResearchReply(request);
     if (routed !== null) {
@@ -323,7 +329,7 @@ export class PlanAndReportModel implements ChatModelProvider {
       yield { content: this.plan, isComplete: true };
       return;
     }
-    this.onReport();
+    await this.onReport();
     const claims = String(request.messages.at(-1)?.content);
     const token = /\[([^\]\s]+)\]/u.exec(claims.slice(claims.indexOf("Findings:")))?.[1];
     for (const text of ["Weigh the mo", "on pull"]) {

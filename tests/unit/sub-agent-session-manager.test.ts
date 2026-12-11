@@ -11,7 +11,9 @@ import {
   launchChild,
   managerHarness,
   delegationGrant,
+  FakeBudgetOwner,
   readySubAgentRecord,
+  scopedGrant,
 } from "../support/subAgentSessions";
 import { runPastDeadline } from "../support/timers";
 
@@ -309,12 +311,19 @@ describe("SubAgentSessionManager queue", () => {
   });
 
   it("U6: passes lineage-specific bounded context to follow-up, retry and partial runs", async () => {
-    const harness = managerHarness();
+    const harness = managerHarness({ budget: new FakeBudgetOwner() });
+    harness.grants.set("scope-1", scopedGrant(harness.binding));
     const delegator = harness.delegator();
-    const { session } = await launchChild(delegator, "a");
+    const { session, receipt } = await launchChild(delegator, "a");
     const id = session.subAgentSessionId;
-    harness.execution.finish(0, executionResult("First answer"));
+    harness.execution.finish(0, {
+      ...executionResult("First answer"),
+      terminalReason: "unusable-answer",
+    });
     await settle();
+    expect(await delegator.getResult(id, receipt.runId)).toMatchObject({
+      outcome: { run: { status: "completed", terminalReason: "unusable-answer" } },
+    });
     const followUp = await delegator.continue(id, { type: "follow-up", task: "Next" }, "s-2");
     harness.execution.fail(1);
     await settle();
@@ -351,6 +360,10 @@ describe("SubAgentSessionManager queue", () => {
       maxResultChars: 4000,
       maxSearches: 5,
     });
+    expect(harness.execution.requests[1]).not.toHaveProperty("reviewCitations");
+    await launchChild(harness.delegator("scope-1"), "b");
+    await settle();
+    expect(harness.execution.requests[4]).toMatchObject({ reviewCitations: true });
   });
 });
 

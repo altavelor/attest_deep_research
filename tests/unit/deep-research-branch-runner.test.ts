@@ -1,16 +1,26 @@
+import { createResearchToolRegistry } from "@adapters/research-tools";
 import {
   MainBranchRunner,
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
+import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
+import type { ModelRoundResult } from "@core/agent";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
-import type { SubAgentRunSummary } from "@core/research";
+import {
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+  resolveConversationEvidence,
+} from "@core/chat/sourceRegistry";
+import { researchModeRetrievalParameters, type SubAgentRunSummary } from "@core/research";
 import {
   claimsField,
   countCitedUnreadWebSources,
+  unreadCitedWebPageTokens,
+  unreadCitedWebSourceTokens,
   unreadWebFinding,
 } from "@application/use-cases/research/deep-research/branchRunner";
 import { separateClaimLines } from "@core/research/deepResearch";
-import { ResearchRegistry, pendingResearch } from "../support/deepResearch";
+import { ResearchRegistry, pendingResearch, researchBranch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
 
@@ -37,14 +47,14 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
     attempt: 1,
     incomplete: false,
   }));
-  const [, carried] = evidence;
+  const [own, carried] = evidence;
   const { delegator } = recordingDelegator({
     "run-of-w-1-a1": {
       state: "completed",
       resultRevision: 1,
       outcome: {
         run: { usage: { modelRounds: 1, toolCalls: 1 } } as SubAgentRunSummary,
-        answerText: `Follow-up [${carried.conversationEvidenceId}].`,
+        answerText: `Follow-up [${own.conversationEvidenceId}] [${carried.conversationEvidenceId}].`,
         evidence,
         importId,
       },
@@ -63,9 +73,11 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
           ),
         ),
         citations: [],
-        provenance: evidence.map(({ conversationEvidenceId }) => ({
+        provenance: evidence.map(({ conversationEvidenceId }, index) => ({
           evidenceId: conversationEvidenceId,
-          calls: [{ callId: conversationEvidenceId, tool: "fetch_web_page" }],
+          calls: [
+            { callId: conversationEvidenceId, tool: index === 0 ? "search_web" : "fetch_web_page" },
+          ],
         })),
       }),
     },
@@ -76,8 +88,12 @@ it("keeps carried citations in the branch finding and excludes them from fetch a
 
   const finding = await runner.run(work, allocation, new AbortController().signal);
 
-  expect(finding.citationTokens).toEqual([carried.conversationRevisionId]);
-  expect(runner.usage(work.workId)).toMatchObject({ fetches: 1, sources: 1 });
+  expect(finding.citationTokens).toEqual([
+    own.conversationRevisionId,
+    carried.conversationRevisionId,
+  ]);
+  expect(finding.unreadCitedTokens).toEqual([own.conversationRevisionId]);
+  expect(runner.usage(work.workId)).toMatchObject({ fetches: 0, sources: 1 });
 });
 
 describe("claims of a branch finding", () => {
@@ -104,12 +120,16 @@ describe("claims of a branch finding", () => {
   it("records what storage cut from an answer on either path and reads the claims from its end", async () => {
     const note = retrieved("chunk-note-1", markdownSource("a.md"), "The moon causes the tides.");
     const registry = new ResearchRegistry();
+    let reviewCitations: boolean | undefined;
     const runner = new MainBranchRunner({
       engine: {
-        run: async () => ({
-          answerText: `${"x".repeat(30_000)}\n\nKEY CLAIMS\n- Moon [${note.id}] || "The moon causes the tides."`,
-          snapshot: { evidence: [note], citations: [], provenance: [] },
-        }),
+        run: async (input) => {
+          reviewCitations = input.reviewCitations;
+          return {
+            answerText: `${"x".repeat(30_000)}\n\nKEY CLAIMS\n- Moon [${note.id}] || "The moon causes the tides."`,
+            snapshot: { evidence: [note], citations: [], provenance: [] },
+          };
+        },
       },
       sources: {},
       web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
@@ -122,6 +142,7 @@ describe("claims of a branch finding", () => {
 
     const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
 
+    expect(reviewCitations).toBe(true);
     expect(finding.text).toHaveLength(30_000);
     expect(finding.omittedChars).toBeGreaterThan(50);
     const delegated = new SubAgentBranchRunner({
@@ -150,6 +171,59 @@ describe("claims of a branch finding", () => {
         quoteTokens: ["source-1:revision-1"],
       },
     ]);
+  });
+
+  it("reports a restored draft's cited page as unread and still counts the page fetched for it", async () => {
+    const url = "https://e.com/x";
+    const call = (name: string, args: Record<string, unknown>): ModelRoundResult => ({
+      items: [{ type: "toolCall", call: { id: name, name, arguments: args } }],
+      stopReason: "tool_calls",
+    });
+    const rounds: ModelRoundResult[] = [
+      call("search_web", { query: "q" }),
+      { items: [{ type: "text", text: `Fact [url:${url}].` }], stopReason: "complete" },
+      call("fetch_url", { url }),
+      { items: [], stopReason: "error" },
+    ];
+    const runner = new MainBranchRunner({
+      engine: new SubAgentRunner({
+        toolsetFactory: createResearchToolRegistry,
+        modelRound: { listModels: async () => ["m"], runRound: async () => rounds.shift()! },
+        model: "m",
+      }),
+      sources: {
+        searchProvider: {
+          search: async (query) => [{ source: webSource(url), rank: 1, query }],
+          fetchPage: async () => ({
+            ok: true,
+            url,
+            finalUrl: url,
+            content: "Page text",
+            contentType: "text/html",
+            bytes: 9,
+            truncated: false,
+            redirects: [],
+          }),
+        },
+      },
+      web: researchModeRetrievalParameters("thinking").web,
+      chatScope: "webOnly",
+      branches: [researchBranch(1, { sourceScope: "webOnly" })],
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      registerAnswer: new ResearchRegistry().finalizeAnswer,
+    });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 8, searches: 2 };
+
+    const finding = await runner.run(gatherWork, allocation, new AbortController().signal);
+
+    expect(rounds).toEqual([]);
+    expect(finding.citationTokens).toHaveLength(1);
+    expect(finding).toMatchObject({
+      unreadCitedTokens: finding.citationTokens,
+      citedUnreadSources: 1,
+      unreadSources: [url],
+    });
+    expect(runner.usage("w-1")).toMatchObject({ fetches: 1, evidenceItems: 1, sources: 1 });
   });
 
   it("keeps the sources of every claim line of a main run through the citation density rules", async () => {
@@ -302,8 +376,50 @@ describe("cited unread web sources of a branch", () => {
       ],
     };
     const cited = new Set(["opened", "p-0", "p-6", "p-9"]);
+    const revisionOf = new Map(evidence.map((chunk) => [chunk.id, `r-${chunk.id}`]));
 
     expect(countCitedUnreadWebSources(snapshot, cited)).toBe(2);
+    expect(
+      unreadCitedWebSourceTokens(snapshot, cited, revisionOf, ["r-opened", "r-p-0", "r-p-6"]),
+    ).toEqual(["r-p-0", "r-p-6"]);
+    expect(unreadCitedWebSourceTokens(snapshot, cited, revisionOf, ["r-opened", "r-p-6"])).toEqual([
+      "r-p-6",
+    ]);
+    const chunks = [evidence[0]!, evidence[1]!, evidence[7]!];
+    expect(unreadCitedWebPageTokens(snapshot, chunks, ["opened", "p-6"])).toEqual(["p-6"]);
+    const forms = [
+      page("search-hit", "https://www.e.test/guide/"),
+      page("fetched", "https://e.test/guide"),
+    ];
+    const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      forms,
+      AT,
+    );
+    const shared = [...new Set(revisionIdByEvidenceId.values())];
+    const read = {
+      evidence: forms,
+      citations: [],
+      provenance: [
+        { evidenceId: "fetched", calls: [{ callId: "c", tool: "fetch_web_page" as const }] },
+      ],
+    };
+    expect(shared).toHaveLength(1);
+    expect(
+      unreadCitedWebSourceTokens(
+        read,
+        new Set(revisionIdByEvidenceId.keys()),
+        revisionIdByEvidenceId,
+        shared,
+      ),
+    ).toEqual([]);
+    expect(
+      unreadCitedWebPageTokens(read, resolveConversationEvidence(registry, shared), shared),
+    ).toEqual([]);
+    const apart = new Map(forms.map((chunk) => [chunk.id, `r-${chunk.id}`]));
+    expect(
+      unreadCitedWebSourceTokens(read, new Set(["search-hit"]), apart, ["r-search-hit"]),
+    ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
   });

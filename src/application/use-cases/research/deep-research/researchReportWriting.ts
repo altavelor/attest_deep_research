@@ -10,6 +10,7 @@ import {
   formatWithoutModel,
   label,
   literalMarkdown,
+  withCitationTokens,
   type BranchExecution,
   type ContestedPoint,
   type VerifiedClaim,
@@ -77,6 +78,7 @@ export async function writeReportMarkdown(input: ReportWritingInput): Promise<Wr
             title: titleOf(execution.branchId),
             text: execution.finding.text.trim(),
             tokens: execution.finding.citationTokens,
+            unopenedTokens: execution.finding.unreadCitedTokens,
             omittedChars: execution.finding.omittedChars,
           },
         ]
@@ -280,9 +282,11 @@ function registryCitedFindings(
     return {
       ...execution,
       finding: {
-        ...finding,
+        ...withCitationTokens(
+          finding,
+          finding.citationTokens.filter((token) => known.has(token)),
+        ),
         text: removeUnknownCitationTokens(finding.text, known),
-        citationTokens: finding.citationTokens.filter((token) => known.has(token)),
       },
     };
   });

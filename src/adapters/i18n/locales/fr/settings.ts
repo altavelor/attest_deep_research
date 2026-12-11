@@ -103,6 +103,8 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.issue.unauthorized": "Identifiants refusés — vérifier la clé API",
   "settings.webSources.issue.rateLimited":
     "Limite de débit dépassée — nouvelle tentative automatique plus tard",
+  "settings.webSources.issue.paymentRequired":
+    "Paiement requis — quota ou solde épuisé ; nouvelle tentative plus tard",
   "settings.webSources.setUp": "Configurer…",
   "settings.webSources.setUpAria": "Configurer {source}",
   "settings.webSources.configure": "Configurer {source}",

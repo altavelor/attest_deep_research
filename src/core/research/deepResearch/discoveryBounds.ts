@@ -1,7 +1,7 @@
 import type { ResearchNote } from "./discoveryTypes";
 import type { BranchExecution, ResearchDiscovery } from "./types";
 import { boundNotes, currentHypotheses } from "./discovery";
-import { omittedCharsField } from "./findingBounds";
+import { omittedCharsField, withCitationTokens } from "./findingBounds";
 import { highestEnough, shortenedFinding } from "./findingFit";
 import { MAX_DISCOVERY_TEXT_CHARS } from "./limits";
 
@@ -16,6 +16,29 @@ export const MAX_OBSERVATION_TOKENS = 2;
 export const MAX_NOTE_TOKENS = 1;
 export const MAX_DISCOVERY_OMISSIONS = 8;
 export const MAX_DISCOVERY_BYTES = 150 * 1024;
+
+export type DiscoveryRoomLimit = "hypotheses" | "tests" | "attempts";
+
+/**
+ * Returns how many hypotheses a cycle may still propose: the smallest of the room left under the
+ * hypothesis bound, the test bound and the free attempts, never below zero. It names the limiting
+ * term, preferring hypotheses, then tests, then attempts on a tie, and null when nothing limits it.
+ */
+export function discoveryRoom(input: { hypotheses: number; tests: number; freeAttempts: number }): {
+  room: number;
+  limitedBy: DiscoveryRoomLimit | null;
+} {
+  const terms: [DiscoveryRoomLimit, number][] = [
+    ["hypotheses", MAX_RESEARCH_HYPOTHESES - input.hypotheses],
+    ["tests", MAX_RESEARCH_TESTS - input.tests],
+    ["attempts", input.freeAttempts],
+  ];
+  let limiting = terms[0]!;
+  for (const term of terms) if (term[1] < limiting[1]) limiting = term;
+  const room = Math.max(0, limiting[1]);
+  const bound = Math.min(MAX_RESEARCH_HYPOTHESES, MAX_RESEARCH_TESTS);
+  return { room, limitedBy: limiting[1] >= bound ? null : limiting[0] };
+}
 
 /** Returns the UTF-8 size of the discovery state as it is stored. */
 export function discoveryBytes(discovery: ResearchDiscovery): number {
@@ -84,5 +107,8 @@ export function boundTestExecution(execution: BranchExecution): BranchExecution 
     .filter((token) => text.includes(`[${token}]`))
     .slice(0, MAX_TEST_FINDING_TOKENS);
   const omitted = omittedCharsField(finding.omittedChars, finding.text.length - text.length);
-  return { ...execution, finding: { ...finding, text, citationTokens, ...omitted } };
+  return {
+    ...execution,
+    finding: { ...withCitationTokens(finding, citationTokens), text, ...omitted },
+  };
 }

@@ -229,6 +229,7 @@ export interface DeepResearchWorkDiagnostic {
   citationTokens: number;
   unreadSources?: number;
   citedUnreadSources?: number;
+  citedUnreadTokens?: number;
   partial: boolean;
   runs: DeepResearchChildRunDiagnostic[];
 }
@@ -248,6 +249,8 @@ export interface DeepResearchDiagnostics {
     outputTokens: number;
     requests?: number;
     limitedRequests?: number;
+    extractionRequests?: number;
+    limitedExtractionRequests?: number;
     startedAt?: string;
     endedAt?: string;
   }>;

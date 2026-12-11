@@ -28,6 +28,7 @@ import { ThinkingContextAging } from "./ThinkingContextAging";
 import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
 import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
+import { ThinkingAnswerReview, type AnswerReviewer } from "./thinkingAnswerReview";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -80,6 +81,8 @@ export interface ThinkingResearchRunnerOptions {
 
   roundHooks?: ThinkingRoundHooks;
 
+  reviewAnswer?: AnswerReviewer;
+
   endingTool?: string;
 }
 
@@ -91,6 +94,7 @@ export interface ThinkingResearchSuccess {
   finalRoundForced?: boolean;
   finalAnswerSource?: "clean-synthesis";
   answerCut?: true;
+  restoredDraft?: true;
   diagnostics: ToolCallDiagnostic[];
   satisfiedTools: string[];
   repairedTools: string[];
@@ -176,6 +180,12 @@ export class ThinkingResearchRunner {
   }
 
   async run(): Promise<ThinkingResearchResult> {
+    const answerReview = new ThinkingAnswerReview(this.options.reviewAnswer);
+    const result = await this.runRounds(answerReview);
+    return answerReview.settle(result, this.options.signal?.aborted === true);
+  }
+
+  private async runRounds(answerReview: ThinkingAnswerReview): Promise<ThinkingResearchResult> {
     const messages = this.options.messages.map((message) => ({ ...message }));
     const required = new Set(this.options.policy.requiredTools);
     const satisfied = new Set<string>();
@@ -280,6 +290,10 @@ export class ThinkingResearchRunner {
           serviceMessages.add(notice);
           roundMessages.push(notice);
         }
+        for (const message of answerReview.takeMessages()) {
+          serviceMessages.add(message);
+          roundMessages.push(message);
+        }
         if (
           continuation
             ? forceSynthesis && !continuationNudgeDelivered
@@ -360,7 +374,13 @@ export class ThinkingResearchRunner {
           if (
             missing.length === 0 &&
             phase !== "repair" &&
-            (await this.finalizeDecision()) === "resume-with-results"
+            ((await this.finalizeDecision()) === "resume-with-results" ||
+              answerReview.request({
+                answerText: response.content,
+                forceSynthesis,
+                roundsLeft: roundLimit - round,
+                historyKept: continuation !== undefined || continuationRounds === 0,
+              }))
           ) {
             this.options.onRoundClassified?.(round, "intermediate");
             if (!continuation) messages.push({ role: "assistant", content: response.content });

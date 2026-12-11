@@ -410,6 +410,7 @@ function readFinding(value: unknown): BranchFinding | undefined {
   if (citedUnread !== undefined && !isCitedUnreadCount(citedUnread)) return undefined;
   const unreadCount = value.unreadSourceCount;
   if (unreadCount !== undefined && !isCitedUnreadCount(unreadCount)) return undefined;
+  const unreadCited = readUnreadCitedTokens(value.unreadCitedTokens, value.citationTokens);
   const claims = value.claims === undefined ? null : readBranchClaims(value.claims);
   const omissions = readOmissions(value);
   if (claims === undefined || omissions === undefined) return undefined;
@@ -420,9 +421,22 @@ function readFinding(value: unknown): BranchFinding | undefined {
     ...(unread ? { unreadSources: [...unread] } : {}),
     ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
     ...(unreadCount !== undefined ? { unreadSourceCount: unreadCount } : {}),
+    ...(unreadCited ? { unreadCitedTokens: unreadCited } : {}),
     ...(claims ? { claims } : {}),
     ...omissions,
   };
+}
+
+/** Returns the cited-unread tokens when they are a bounded list of the finding's own citation tokens, else undefined so only the advisory field is dropped. */
+function readUnreadCitedTokens(
+  value: unknown,
+  citationTokens: readonly string[],
+): string[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_FINDING_CITATION_TOKENS) return undefined;
+  const own = new Set(citationTokens);
+  return value.every((token) => typeof token === "string" && own.has(token))
+    ? [...value]
+    : undefined;
 }
 
 function isCitedUnreadCount(value: unknown): value is number {

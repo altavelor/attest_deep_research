@@ -1,6 +1,6 @@
 import { isAttestError } from "@core/errors";
 
-export type WebSourceIssueReason = "unauthorized" | "rate-limited";
+export type WebSourceIssueReason = "unauthorized" | "rate-limited" | "payment-required";
 
 export interface WebSourceIssue {
   reason: WebSourceIssueReason;
@@ -10,10 +10,12 @@ export interface WebSourceIssue {
 
 export interface WebSourceHealthTrackerOptions {
   rateLimitCooldownMs?: number;
+  paymentCooldownMs?: number;
   now?: () => number;
 }
 
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10 * 60_000;
+const DEFAULT_PAYMENT_COOLDOWN_MS = 30 * 60_000;
 
 export class WebSourceHealthTracker {
   private readonly issues = new Map<string, WebSourceIssue>();
@@ -32,6 +34,11 @@ export class WebSourceHealthTracker {
       this.issues.set(sourceId, {
         reason,
         until: this.now() + (this.options.rateLimitCooldownMs ?? DEFAULT_RATE_LIMIT_COOLDOWN_MS),
+      });
+    } else if (reason === "payment-required") {
+      this.issues.set(sourceId, {
+        reason,
+        until: this.now() + (this.options.paymentCooldownMs ?? DEFAULT_PAYMENT_COOLDOWN_MS),
       });
     }
   }

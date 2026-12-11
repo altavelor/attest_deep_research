@@ -105,6 +105,7 @@ export {
   findingCharShare,
   findingExcerpt,
   findingPromptText,
+  withCitationTokens,
 } from "./findingBounds";
 export {
   MAX_BRANCH_BRIEF_CHARS,
@@ -214,11 +215,13 @@ export {
   MAX_TEST_FINDING_TOKENS,
   boundDiscovery,
   boundTestExecution,
+  discoveryRoom,
   discoveryText,
 } from "./discoveryBounds";
 export {
   HYPOTHESIS_TEST_OPENING,
   UNREAD_SOURCES_OPENING,
+  isFrameSafeUrl,
   noProposalReason,
   parseHypothesisProposals,
   parseObservationVerdict,

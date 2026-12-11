@@ -2,6 +2,7 @@ export * from "./prompts";
 export * from "./citationLabels";
 export * from "./citationDensity";
 export * from "./citationTokens";
+export * from "./markdownTables";
 export * from "./answerAnalysis";
 export * from "./attachments";
 export * from "./thinkingPrompts";
