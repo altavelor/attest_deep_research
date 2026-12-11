@@ -142,8 +142,14 @@ describe("research plan map layout", () => {
     expect(laned).toEqual([]);
     expect(overlapping([...layout.nodes, ...layout.finals])).toBe(0);
 
+    const crowded = Array.from({ length: 6 }, (_, index) => fix(index + 2, 2, "branch-1"));
     const late = layoutPlanMap(
-      researchPlan([researchBranch(1), fix(2, 2, "branch-1")]),
+      researchPlan([
+        researchBranch(1),
+        ...crowded,
+        researchBranch(8, { dependsOn: ["branch-2"] }),
+        researchBranch(9, { dependsOn: ["branch-99"] }),
+      ]),
       "ltr",
       flow,
     );
@@ -151,8 +157,14 @@ describe("research plan map layout", () => {
     expect(pairs(late, "final")).toEqual([
       ":writing>:review-1",
       ":review-1>:review-2",
-      ":review-2>branch-2",
+      ...crowded.map(({ branchId }) => `:review-2>${branchId}`),
     ]);
+    expect(late.edges.filter(({ to }) => ["branch-8", "branch-9"].includes(to))).toEqual([]);
+    for (const { y, height } of [...late.nodes, ...late.finals]) {
+      expect(y).toBeGreaterThanOrEqual(40);
+      expect(y + height).toBeLessThanOrEqual(late.height - 12);
+    }
+    expect(overlapping([...late.nodes, ...late.finals])).toBe(0);
 
     const outside = researchPlan([
       researchBranch(1),
