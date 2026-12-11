@@ -190,6 +190,21 @@ export {
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
 export { replaceReportSections, splitReportSections } from "./reportSections";
+export {
+  MAX_REMARK_TEXT_CHARS,
+  MAX_REPORT_DRAFT_CHARS,
+  MAX_REPORT_REMARKS,
+  REPORT_REVIEW_LIMITS,
+  parseReportRemarks,
+  reportReviewDue,
+  sectionSignals,
+} from "./reportReview";
+export type {
+  ReportRemark,
+  ReportReviewRound,
+  ResearchReportReview,
+  SectionSignal,
+} from "./reportReview";
 export { escapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
