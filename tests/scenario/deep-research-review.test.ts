@@ -333,6 +333,62 @@ describe("deep research plan review", () => {
     expect(old.rounds.tasks).toEqual([]);
   });
 
+  it("adds the proposed steps itself in auto mode and writes the report in the same turn", async () => {
+    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(final).toMatchObject({ phase: "completed", pending: null, plan: { revision: 2 } });
+    expect(final.plan!.branches.map((branch) => branch.branchId)).toEqual([
+      "branch-1",
+      "branch-2",
+      "branch-3",
+    ]);
+    expect(final.executions.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
+    expect(run.port.commits.filter((state) => state.pending !== null).length).toBe(1);
+    expect(events.filter((event) => event.type === "complete")).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({
+      answer: { answer: expect.not.stringContaining("proposes") },
+    });
+    expect(eventTrace(events)).toContain(`research ${final.revision}`);
+  });
+
+  it("stops proposing in auto mode after the reviews of the preset", async () => {
+    const step = reviewReply(reviewStep("branch-1"));
+    const model = new ReviewModel([step, step, step]);
+    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(model.reviews).toHaveLength(2);
+    expect(final).toMatchObject({ phase: "completed", review: { rounds: 2, proposal: null } });
+    expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(2);
+  });
+
+  it("leaves a proposal that may send notes to the web pending in auto mode", async () => {
+    const branches = [researchBranch(1, { sourceScope: "indexAndWeb" }), LEVELS[1]!];
+    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const run = chatTurn(approved(branches), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await run.events;
+    const paused = run.port.commits.at(-1)!;
+
+    expect(paused).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+      review: { proposal: { add: [{ mayCarryNotes: true }] } },
+    });
+    expect(events.at(-1)).toMatchObject({
+      answer: { answer: "The research proposes 1 plan change(s) for your decision." },
+    });
+  });
+
   it("obeys a mode switched while a level runs or after it was held back", async () => {
     let mode: ResearchPlanMode = "strict";
     const gated = gather(approved(), { mode: () => mode, onRun: () => (mode = "propose") });

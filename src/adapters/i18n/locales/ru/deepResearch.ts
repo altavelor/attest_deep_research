@@ -108,7 +108,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "Режим плана",
   "chat.deepResearch.mode.value.strict": "Строго по плану",
   "chat.deepResearch.mode.value.propose": "Предлагать шаги",
+  "chat.deepResearch.mode.value.auto": "Добавлять шаги автоматически",
   "chat.deepResearch.mode.description.propose": "Между этапами могут предлагаться изменения",
+  "chat.deepResearch.mode.description.auto":
+    "Новые шаги добавляются и выполняются без вопросов. Шаг, который отправил бы ваши заметки в сеть, по-прежнему спрашивает.",
   "chat.deepResearch.mode.hint.noReviewPoints": "Точек пересмотра больше нет",
   "chat.deepResearch.mode.hint.newResearches": "Доступно для вновь утверждённых исследований",
   "chat.deepResearch.review.title": "Предлагаемые изменения плана",

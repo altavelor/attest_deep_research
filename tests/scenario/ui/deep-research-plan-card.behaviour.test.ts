@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
+import type { ResearchPlanMode } from "@core/research/deepResearch";
 import {
   disposeChatTranscript,
   patchActiveAssistantMessage,
@@ -649,7 +650,7 @@ describe("deep research plan card", () => {
     const state = pendingResearch(
       researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })], "balanced"),
     );
-    let mode: "strict" | "propose" = "strict";
+    let mode: ResearchPlanMode = "strict";
     renderChatTranscript(
       host,
       stageTranscript(state, {
@@ -1667,6 +1668,8 @@ describe("deep research plan card", () => {
     });
 
     const proposeDescription = "Changes may be proposed between stages";
+    const autoDescription =
+      "New steps are added and run without asking. A step that would send your notes to the web still asks.";
     const description = (host: HTMLElement) =>
       host.querySelector(".attest-research-mode__description");
     expect(description(render(pendingResearch()))).toBeNull();
@@ -1685,14 +1688,18 @@ describe("deep research plan card", () => {
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
       ["Strictly by plan", "false"],
       [`Propose steps${proposeDescription}`, "true"],
+      [`Add steps automatically${autoDescription}`, "false"],
     ]);
     items[0]!.click();
     expect(description(host)).toBeNull();
     openMenu()[1]!.click();
     expect(description(host)?.textContent).toBe(proposeDescription);
+    openMenu()[2]!.click();
+    expect(description(host)?.textContent).toBe(autoDescription);
     expect(controls.onPlanMode.mock.calls).toEqual([
       ["research-1", "strict"],
       ["research-1", "propose"],
+      ["research-1", "auto"],
     ]);
   });
 
