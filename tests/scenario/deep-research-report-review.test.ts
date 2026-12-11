@@ -77,9 +77,9 @@ const steps = (events: readonly ResearchStreamEvent[]) =>
       : [],
   );
 
-function reviewing(review: Partial<ResearchReportReview> = {}): ResearchState {
+function reviewing(review: Partial<ResearchReportReview> = {}, finding?: string): ResearchState {
   return {
-    ...collectedResearch(),
+    ...collectedResearch("balanced", finding),
     phase: "reviewing",
     reportReview: { draft: DRAFT, concise: false, cut: false, rounds: [], done: false, ...review },
   };
@@ -89,7 +89,9 @@ describe("deep research report review", () => {
   it("publishes the section rewritten for a remark and keeps the others word for word", async () => {
     const chat = model();
     chat.reviewReplies = [remarksReply([2, "Two dates."])];
-    chat.revisionReplies = [rewrite("It was seen in 2024.")];
+    chat.revisionReplies = [
+      rewrite("It was seen in 2024.[source-9:revision-1][url:https://invented.example/page]"),
+    ];
     const port = storedResearch(collectedResearch());
 
     const { events, answer } = await turn(chat, port, "continue", {
@@ -99,6 +101,7 @@ describe("deep research report review", () => {
     expect(final(port).phase).toBe("completed");
     expect(answer!.answer).toContain("## Answer\n\nThe moon causes tides.");
     expect(answer!.answer).toContain("## Dates\n\nIt was seen in 2024.");
+    expect(answer!.answer).not.toMatch(/source-9|invented\.example/);
     expect(answer!.answer).not.toContain("2023 or 2024");
     expect(answer!.artifacts).toMatchObject([{ type: "chart", title: "Readings" }]);
     expect(
@@ -191,15 +194,12 @@ describe("deep research report review", () => {
   it("continues a stored review with the revision of its last round, not with a new draft", async () => {
     const chat = model();
     chat.revisionReplies = [rewrite("Seen in 2024.")];
-    const port = storedResearch(
-      reviewing({
-        concise: true,
-        rounds: [
-          { remarks: [reportRemark(1, 1, "Unclear.")], revised: true },
-          { remarks: [reportRemark(2, 2, "Two dates.")], revised: false },
-        ],
-      }),
-    );
+    const rounds = [
+      { remarks: [reportRemark(1, 1, "Unclear.")], revised: true },
+      { remarks: [reportRemark(2, 2, "Two dates.")], revised: false },
+    ];
+    const longerThanConciseShare = "Tides. ".repeat(3_000);
+    const port = storedResearch(reviewing({ concise: true, rounds }, longerThanConciseShare));
 
     const { answer } = await turn(chat, port);
 
@@ -212,6 +212,7 @@ describe("deep research report review", () => {
       "completed",
     ]);
     expect(answer!.answer).toContain("Seen in 2024.");
+    expect(answer!.answer).toContain("Some collected material was shortened before the summary.");
   });
 
   it("publishes without a review when the report is asked for now, from the stored draft with no model call", async () => {

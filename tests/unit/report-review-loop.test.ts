@@ -1,11 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { ReportReviewService } from "@application/use-cases/research/deep-research";
+import {
+  ReportReviewService,
+  type ReportSynthesisService,
+} from "@application/use-cases/research/deep-research";
 import { runReportReview } from "@application/use-cases/research/deep-research/researchReportReview";
+import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import type { TurnScope } from "@application/use-cases/research/deep-research/researchTurnScope";
 import { currentDateLine } from "@core/research";
-import type { ResearchBudgetOwner, ResearchState } from "@core/research/deepResearch";
-import { NO_REMARKS, collectedResearch, remarksReply } from "../support/deepResearch";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  type ResearchBudgetOwner,
+  type ResearchState,
+} from "@core/research/deepResearch";
+import {
+  MemoryResearchState,
+  NO_REMARKS,
+  collectedResearch,
+  remarksReply,
+} from "../support/deepResearch";
 import { FakeChatModel } from "../support/researchFakes";
 
 const DRAFT = [
@@ -93,5 +106,42 @@ describe("report review loop", () => {
       rounds: [{ remarks: [{ remarkId: "remark-1", quote: "A <b> claim" }], revised: true }],
       done: true,
     });
+  });
+
+  it("releases the sub-agent budget and the stop listener once when a turn is stopped in review", async () => {
+    const stop = new AbortController();
+    const listen = vi.spyOn(stop.signal, "addEventListener");
+    const unlisten = vi.spyOn(stop.signal, "removeEventListener");
+    const detach = vi.fn();
+    const unused = { path: "main" as const, run: () => Promise.reject(new Error("unused")) };
+    const run = runResearch(reviewing(), {
+      port: new MemoryResearchState(),
+      runner: unused,
+      subAgents: { attach: () => detach, createRunner: () => unused },
+      synthesis: {} as ReportSynthesisService,
+      createReportReview: () =>
+        new ReportReviewService({
+          chatModel: {
+            listModels: async () => [],
+            async *streamChat(): AsyncIterable<never> {
+              stop.abort();
+              throw new DOMException("Stopped", "AbortError");
+            },
+          },
+          model: "model",
+          chatOptions: {},
+        }),
+      labels: ENGLISH_RESEARCH_LABELS,
+      signal: stop.signal,
+      now: () => NOW,
+      setTimer: () => () => undefined,
+      createId: (prefix) => `${prefix}-1`,
+      onState: () => undefined,
+      onStatus: () => undefined,
+    });
+
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
+    expect(detach).toHaveBeenCalledTimes(1);
+    expect(unlisten.mock.calls).toEqual([["abort", listen.mock.calls[0]![1]]]);
   });
 });
