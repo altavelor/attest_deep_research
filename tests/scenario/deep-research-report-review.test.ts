@@ -385,12 +385,14 @@ describe("deep research report review", () => {
     await turn(chat, port, "continue", request, service);
     const reloaded = storedResearch(final(port));
     const chosen = proposed(reloaded)[1]!.branch.branchId;
+    const asked = final(reloaded).revision;
 
     const { answer } = await turn(chat, reloaded, choice(reloaded, { items: [chosen] }), request, {
       ...service,
       now: () => new Date("2027-05-16T00:00:00.000Z"),
     });
 
+    expect(reloaded.expectedRevisions[0]).toBe(asked);
     expect(rounds.tasks).toHaveLength(1);
     expect(rounds.tasks[0]).toContain(PLACE);
     expect(rounds.tasks[0]).not.toContain(CHECK);
