@@ -5,7 +5,7 @@ const READER_PROXY_HOSTS = ["r.jina.ai", "s.jina.ai"];
 /** Explains a refusal reason from `validatePublicWebUrl`, steering reader-proxy wrappers to the target address. */
 export function describeUnsafeWebUrl(reason: string): string {
   return reason === "reader-proxy"
-    ? "The URL is not allowed (reader-proxy): fetch the target address directly, because this tool already reads JSON, CSV, HTML and PDF."
+    ? "The URL is not allowed (reader-proxy): do not wrap an address in a reader proxy; fetch the target address directly with fetch_url, which reads HTML, PDF, JSON and CSV."
     : `The URL is not allowed (${reason}).`;
 }
 

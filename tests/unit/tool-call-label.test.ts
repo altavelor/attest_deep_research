@@ -148,17 +148,23 @@ describe("resolveResultSummary", () => {
     expect(resolveResultSummary("search_index", result)).toBe("no results");
   });
 
-  it("returns total kb size across fetch_web_page pages", () => {
+  it("returns total kb size across fetch_web_page pages, counting only extract text for task reads", () => {
     const result = JSON.stringify({
       ok: true,
       value: {
         pages: [
           { ok: true, content: "x".repeat(1024), finalUrl: "https://a.example" },
           { ok: true, content: "x".repeat(1024), finalUrl: "https://b.example" },
+          {
+            ok: true,
+            totalChars: 500_000,
+            extracts: [{ offset: 0, text: "y".repeat(1024) }],
+            finalUrl: "https://c.example",
+          },
         ],
       },
     });
-    expect(resolveResultSummary("fetch_web_page", result)).toBe("~2.0 kb");
+    expect(resolveResultSummary("fetch_web_page", result)).toBe("~3.0 kb");
   });
 
   it("appends failed count for partially failed fetch_web_page batches", () => {

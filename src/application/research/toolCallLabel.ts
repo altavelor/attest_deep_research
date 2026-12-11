@@ -193,7 +193,14 @@ function summarizeFetch(name: string, root: Record<string, unknown>): string | u
 }
 
 function pageChars(page: Record<string, unknown>): number {
-  const { totalChars, content } = page;
+  const { totalChars, content, extracts } = page;
+  if (Array.isArray(extracts)) {
+    return extracts.reduce(
+      (total: number, extract: unknown) =>
+        total + (isRecord(extract) && typeof extract.text === "string" ? extract.text.length : 0),
+      0,
+    );
+  }
   if (typeof totalChars === "number" && Number.isSafeInteger(totalChars) && totalChars >= 0)
     return totalChars;
   return typeof content === "string" ? content.length : 0;
