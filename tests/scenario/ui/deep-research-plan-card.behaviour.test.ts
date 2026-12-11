@@ -2394,11 +2394,16 @@ describe("deep research plan card", () => {
       [],
     ]);
     const round = state.reportReview!.rounds[0]!;
+    const revised = (entry: typeof round) => ({ ...entry, revised: true });
     const next = {
       ...state,
-      reportReview: { ...state.reportReview!, rounds: [{ ...round, revised: true }] },
+      reportReview: { ...state.reportReview!, rounds: [revised(round)] },
     };
     expect(render(next)).toEqual([stages, [], ["Review 2 of 2"], [], ["Continue"]]);
+    const spent = { ...next.reportReview, rounds: [next.reportReview.rounds[0]!, round] };
+    expect(
+      render({ ...next, reportReview: { ...spent, rounds: spent.rounds.map(revised) } })[2],
+    ).toEqual(["Review 2 of 2"]);
     expect(render(next, { kind: "reviewing", round: 2, rounds: 2 })).toEqual([
       stages,
       ["Review 2 of 2"],

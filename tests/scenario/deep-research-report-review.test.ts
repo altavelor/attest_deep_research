@@ -205,7 +205,12 @@ describe("deep research report review", () => {
 
     expect([chat.requests.length, chat.reviews.length, chat.revisions.length]).toEqual([0, 0, 1]);
     expect(String(chat.revisions[0]!.messages[0]!.content)).toContain(CONCISE_REPORT_INSTRUCTION);
-    expect(final(port).phase).toBe("completed");
+    expect(port.commits.map((state) => state.phase)).toEqual([
+      "reviewing",
+      "reviewing",
+      "reviewing",
+      "completed",
+    ]);
     expect(answer!.answer).toContain("Seen in 2024.");
   });
 
@@ -265,7 +270,11 @@ describe("deep research report review", () => {
 
       const { answer } = await turn(chat, port);
 
-      expect([name, chat.reviews.length]).toEqual([name, reviewed]);
+      expect([name, chat.reviews.length, reviews(port).length > 0]).toEqual([
+        name,
+        reviewed,
+        reviewed > 0,
+      ]);
       expect(answer!.answer).toContain("It was seen in 2023 or 2024.");
     }
   });
