@@ -6,6 +6,7 @@ import {
   type ResearchPlanSnapshot,
   type SnapshotBranch,
 } from "@core/research/deepResearch";
+import { finalNodeOf, finalTitle, type FinalNode } from "./researchPlanFinalNodes";
 import { renderReportSections } from "./researchPlanFlow";
 import {
   createPlanFinalRows,
@@ -20,6 +21,7 @@ import {
 } from "./researchPlanListElements";
 import { renderOpenPlanTask, renderPlanMapDetailHeading } from "./researchPlanMapDetails";
 import { planBranchLinks, planBranchNumbers, type PlanBranches } from "./researchPlanRelationships";
+import { renderReviewRoundLists } from "./researchPlanReviewDetails";
 import type { PlanViewState } from "./researchPlanViewState";
 
 const STATUS_ICONS = {
@@ -40,8 +42,16 @@ interface FinalRow {
 
 export interface FinishedFinalRows {
   hypotheses: FinalRow | null;
-  review: FinalRow | null;
+  reviews: readonly FinalRow[];
   writing: FinalRow;
+}
+
+/** Picks the saved row of a final node, or undefined when the plan holds no such node. */
+export function finalRowOf(
+  finals: FinishedFinalRows,
+  { stage, round }: Pick<FinalNode, "stage" | "round">,
+): FinalRow | null | undefined {
+  return stage === "review" ? finals.reviews[round! - 1] : finals[stage];
 }
 
 /** Describes a finished item's status from its saved execution and enablement. */
@@ -128,19 +138,19 @@ export function finishedFinalRows(
       status: hypotheses.cycles > 0 ? "done" : "notRun",
       summary: [hypothesesSummary(hypotheses, t)],
     },
-    review: reviewRounds
-      ? {
-          status: "done",
-          summary: [
-            t("chat.deepResearch.finished.review", {
-              rounds: reviewRounds,
-              fixes: plan.branches.filter(({ round }) => round !== undefined).length,
-            }),
-          ],
-        }
-      : null,
+    reviews: Array.from({ length: reviewRounds ?? 0 }, (_, index) => ({
+      status: "done" as const,
+      summary: [reviewRoundSummary(plan, index + 1, t)],
+    })),
     writing: { status: facts.report ? "done" : "notRun", summary: writing },
   };
+}
+
+function reviewRoundSummary(plan: ResearchPlanSnapshot, round: number, t: Translate): string {
+  const fixes = plan.branches.filter((branch) => branch.round === round).length;
+  return fixes > 0
+    ? t("chat.deepResearch.finished.reviewFixes", { fixes })
+    : t("chat.deepResearch.finished.reviewNoFixes");
 }
 
 function hypothesesSummary(
@@ -195,17 +205,17 @@ export function renderFinishedPlanList(
   const list = createPlanFinalRows(root, t("chat.deepResearch.schema.final"));
   if (finals.hypotheses) {
     const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
-    renderFinalSummary(row, "hypotheses", finals.hypotheses.summary, t);
+    renderFinalSummary(row, { stage: "hypotheses" }, finals.hypotheses.summary, t);
     renderStatus(row, finals.hypotheses.status, t);
-  }
-  if (finals.review) {
-    const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
-    renderFinalSummary(row, "review", finals.review.summary, t);
-    renderStatus(row, finals.review.status, t);
   }
   renderPlanWritingRow(list, plan.reportOutline, finals.writing.summary, state, listId, t, (row) =>
     renderStatus(row, finals.writing.status, t),
   );
+  for (const [index, review] of finals.reviews.entries()) {
+    const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
+    renderFinalSummary(row, { stage: "review", round: index + 1 }, review.summary, t);
+    renderStatus(row, review.status, t);
+  }
   root.createDiv({
     cls: "attest-research-finished__note",
     text: t("chat.deepResearch.finished.shortened"),
@@ -237,8 +247,14 @@ export function renderFinishedPlanDetails(
   openInList: (branchId: string) => void,
 ): void {
   const chosen = state.selected === null ? undefined : branches.get(state.selected);
-  const stage = typeof state.marker === "string" ? state.marker : null;
-  const final = stage === null ? null : finals[stage];
+  const stage =
+    typeof state.marker === "string"
+      ? finalNodeOf(state.marker, {
+          hypothesisCycles: finals.hypotheses ? 0 : null,
+          reviewRounds: finals.reviews.length || null,
+        })
+      : null;
+  const final = stage && finalRowOf(finals, stage);
   panel.empty();
   panel.hidden = !chosen && !final;
   if (chosen) {
@@ -250,10 +266,18 @@ export function renderFinishedPlanDetails(
     renderExpectedOutput(panel, branch.expectedOutput, t);
     renderOpenPlanTask(panel, t, () => openInList(branch.branchId));
   } else if (stage && final) {
-    renderPlanMapDetailHeading(panel, t(`chat.deepResearch.final.${stage}`), t, close);
+    renderPlanMapDetailHeading(panel, finalTitle(stage, t), t, close);
     renderStatus(panel, final.status, t);
     panel.createDiv({ text: final.summary.join(" · ") });
-    if (stage === "writing" && outline.length) renderReportSections(panel.createDiv(), outline, t);
+    if (stage.stage === "writing" && outline.length) {
+      renderReportSections(panel.createDiv(), outline, t);
+    }
+    if (stage.stage === "review") {
+      const titles = [...branches.values()]
+        .filter(({ branch }) => branch.round === stage.round)
+        .map(({ branch }) => branch.title);
+      renderReviewRoundLists(panel, [], titles, t);
+    }
   }
 }
 

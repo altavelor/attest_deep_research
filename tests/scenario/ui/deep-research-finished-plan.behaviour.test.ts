@@ -153,7 +153,10 @@ describe("finished research plan in the report card", () => {
         draft: "Draft",
         concise: false,
         cut: false,
-        rounds: [{ remarks: [], revised: true }],
+        rounds: [
+          { remarks: [], revised: true },
+          { remarks: [], revised: true },
+        ],
         done: true,
       },
       discovery: {
@@ -207,7 +210,13 @@ describe("finished research plan in the report card", () => {
     expect(button(list, "Branch 6")?.textContent).toContain("Added by review");
     expect(button(list, "Branch 6")?.textContent).toContain("added by review 1 · received");
     expect(button(list, "Branch 4")?.textContent).not.toContain("added by review");
-    expect(list.textContent).toContain("Report reviewreviews: 1, fixes added: 1");
+    expect(list.textContent).toContain("Review 1fixes added: 1");
+    expect(list.textContent).toContain("Review 2no fixes added");
+    expect(
+      [...list.querySelectorAll(".attest-research-plan__final-icon + span")].map(
+        (row) => row.firstElementChild?.textContent,
+      ),
+    ).toEqual(["Hypothesis check", "Report writing", "Review 1", "Review 2"]);
     expect(list.textContent).toContain("Item tasks are kept shortened.");
     expect(list.textContent).toContain("done partially");
     const failed = button(list, "Branch 2")!;
@@ -231,17 +240,26 @@ describe("finished research plan in the report card", () => {
     button(host, "Schema")!.click();
     const schema = schemaPanel(host);
     expect(schema.hidden).toBe(false);
-    expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(4);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(3);
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--wait")).toHaveLength(1);
-    expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(5);
-    expect(schema.querySelectorAll(".attest-research-plan-map__edge--final")).toHaveLength(2);
-    const stages = [...schema.querySelectorAll(".attest-research-plan-map__node--final")];
-    expect(stages.map((node) => node.getAttribute("aria-label"))).toEqual([
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(4);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--final")).toHaveLength(4);
+    const nodes = [...schema.querySelectorAll(".attest-research-plan-map__node")];
+    expect(nodes.slice(-5).map((node) => node.getAttribute("aria-label"))).toEqual([
       "Hypothesis check · done",
-      "Report review · done",
       "Report writing · done",
+      "Review 1 · done",
+      "6 Branch 6 · done",
+      "Review 2 · done",
     ]);
     expect(schema.querySelector(".attest-research-plan-map__checkpoint")).toBeNull();
+    button(schema, "Review 1")!.click();
+    const reviewDetails = schema.querySelector('[role="region"]')!;
+    expect(reviewDetails.textContent).toContain("Review 1");
+    expect(reviewDetails.textContent).toContain("fixes added: 1");
+    expect([...reviewDetails.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "Branch 6",
+    ]);
     const failedNode = button(schema, "2 Branch 2 · not completed")!;
     expect(failedNode.classList.contains("attest-research-plan-map__node--incomplete")).toBe(true);
     failedNode.click();
@@ -284,10 +302,16 @@ describe("finished research plan in the report card", () => {
     const preferences = new Map<string, PlanViewState>();
     const running = card(active, { status: "ready", active, history: [] }, preferences).host;
     button(running, "Schema")!.click();
+    const stored = preferences.get(active.researchId)!;
+    stored.marker = ":review-2";
     const cancelled = endResearch(active, "cancelled", "Stopped", active.updatedAt);
     const view = await commitAndReload(active, cancelled);
     const host = card(cancelled, view, preferences).host;
     button(host, "Research plan")!.click();
+    expect(stored.marker).toBeNull();
+    stored.marker = ":hypotheses";
+    card(cancelled, view, preferences);
+    expect(stored.marker).toBeNull();
     const schema = schemaPanel(host);
     expect(schema.hidden).toBe(false);
     expect(button(schema, "1 Branch 1 · done")).toBeDefined();
@@ -318,8 +342,8 @@ describe("finished research plan in the report card", () => {
     expect(
       button(list, "Branch 5")?.querySelector(".attest-research-finished__summary")?.textContent,
     ).toBe("added by review 1");
-    expect(list.textContent).not.toContain("Report review");
-    expect(button(schema, "Report review")).toBeUndefined();
+    expect(list.textContent).not.toContain("Review 1");
+    expect(button(schema, "Review 1")).toBeUndefined();
   });
 
   it("keeps the report or cancellation card readable without a valid stored plan", async () => {

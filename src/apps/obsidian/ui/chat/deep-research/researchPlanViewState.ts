@@ -1,4 +1,4 @@
-import type { PlanFinalStage } from "./researchPlanFlow";
+import type { FinalNodeId } from "./researchPlanFinalNodes";
 
 export interface PlanViewState {
   revision: number;
@@ -7,7 +7,7 @@ export interface PlanViewState {
   briefOpen: boolean;
   omissionsOpen: boolean;
   tab: "list" | "schema";
-  marker: PlanFinalStage | number | null;
+  marker: FinalNodeId | number | null;
   sectionsOpen: boolean;
   schemaScrollLeft: number;
 }
