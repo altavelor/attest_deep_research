@@ -11,6 +11,7 @@ export interface ReportRemark {
 export interface ReportReviewRound {
   remarks: readonly ReportRemark[];
   revised: boolean;
+  branches?: readonly string[];
 }
 
 export interface ResearchReportReview {

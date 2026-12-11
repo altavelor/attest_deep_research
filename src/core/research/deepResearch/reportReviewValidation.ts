@@ -33,7 +33,7 @@ export function readReportReview(
   ) {
     return undefined;
   }
-  const rounds = value.rounds.map(readRound);
+  const rounds = value.rounds.map((round) => readRound(round, plan));
   const ids = rounds.flatMap((round) => round?.remarks.map((remark) => remark.remarkId) ?? []);
   if (
     rounds.some((round) => round === undefined) ||
@@ -45,7 +45,7 @@ export function readReportReview(
   return { draft, concise, cut, rounds: rounds as ReportReviewRound[], done };
 }
 
-function readRound(value: unknown): ReportReviewRound | undefined {
+function readRound(value: unknown, plan: ResearchPlan): ReportReviewRound | undefined {
   if (
     !isRecord(value) ||
     typeof value.revised !== "boolean" ||
@@ -55,8 +55,26 @@ function readRound(value: unknown): ReportReviewRound | undefined {
     return undefined;
   }
   const remarks = value.remarks.map(readRemark);
-  if (remarks.includes(undefined)) return undefined;
-  return { remarks: remarks as ReportRemark[], revised: value.revised };
+  const { branches } = value;
+  if (remarks.includes(undefined) || !(branches === undefined || areFixBranches(branches, plan))) {
+    return undefined;
+  }
+  return {
+    remarks: remarks as ReportRemark[],
+    revised: value.revised,
+    ...(branches === undefined ? {} : { branches: [...branches] }),
+  };
+}
+
+/** Tells whether a value lists, within the preset's cap per round, branches a review added to the plan. */
+function areFixBranches(value: unknown, plan: ResearchPlan): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= REPORT_REVIEW_LIMITS[plan.preset].fixBranches &&
+    value.every((id) =>
+      plan.branches.some((branch) => branch.branchId === id && branch.origin === "review"),
+    )
+  );
 }
 
 function readRemark(value: unknown): ReportRemark | undefined {

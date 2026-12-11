@@ -2,6 +2,7 @@ import {
   MAX_PLAN_LIST_ITEMS,
   MAX_RESEARCH_BRANCHES,
   MAX_REVIEW_BRANCHES,
+  REPORT_REVIEW_LIMITS,
   STORED_GENERATIONS_CAP,
   USER_ADDED_BRANCHES,
   RESEARCH_PRESET_LIMITS,
@@ -80,6 +81,9 @@ export function validatePlan(plan: ResearchPlan): string | null {
       handoffFrom.length > branches.length
     ) {
       return `Branch "${branch.title}" lists too many objectives or dependencies.`;
+    }
+    if ((branch.reviewRound ?? 0) > REPORT_REVIEW_LIMITS[plan.preset].rounds) {
+      return `Branch "${branch.title}" names a review round its preset does not have.`;
     }
     if (branch.objectives.some((objective) => !objectives.has(objective))) {
       return `Branch "${branch.title}" refers to an unknown objective.`;

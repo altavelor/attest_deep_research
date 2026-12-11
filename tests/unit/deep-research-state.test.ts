@@ -808,6 +808,22 @@ const reviewed = {
   },
 };
 
+const fixBranch = researchBranch(3, {
+  priority: "optional",
+  origin: "review",
+  reviewRound: 4,
+  dependsOn: ["branch-1"],
+  handoffFrom: ["branch-1"],
+});
+const fixed = {
+  ...reviewed,
+  plan: { ...approved.plan, branches: [...approved.plan.branches, fixBranch] },
+  reportReview: {
+    ...reviewed.reportReview,
+    rounds: [{ remarks: [remark], revised: false, branches: Array<string>(3).fill("branch-3") }],
+  },
+};
+
 function reportReviewRows(): [string, unknown][] {
   const withReview = (label: string, patch: object): [string, unknown] => [
     label,
@@ -844,6 +860,23 @@ function reportReviewRows(): [string, unknown][] {
       withReview(`${field} that is not a boolean`, { [field]: "no" }),
     ),
     withReview("revised that is not a boolean", { rounds: [{ remarks: [], revised: 1 }] }),
+    ...(
+      [
+        ["round branches that are not a list", "branch-3"],
+        ["round naming a branch outside the plan", ["branch-9"]],
+        ["round naming a branch no review added", ["branch-1"]],
+        ["round naming more branches than a round may add", Array(4).fill("branch-3")],
+      ] as const
+    ).map(([label, branches]): [string, unknown] => [
+      label,
+      section({
+        ...fixed,
+        reportReview: {
+          ...fixed.reportReview,
+          rounds: [{ remarks: [], revised: true, branches }],
+        },
+      }),
+    ]),
     withReview("rounds that are not a list", { rounds: {} }),
     withReview("round that is an array", { rounds: [[]] }),
     withReview("round that is null", { rounds: [null] }),
@@ -1261,6 +1294,7 @@ describe("deep research section validation", () => {
       { ...reviewed, pending: stale },
       { ...reviewed, reportReview: waiting },
       boundaryReview(),
+      fixed,
     ]) {
       const stored = section(state);
       const readReview = validateResearchSection(stored);
@@ -1270,6 +1304,18 @@ describe("deep research section validation", () => {
     expect(readReportReview(reviewed.reportReview, pending.plan)).toBeUndefined();
     expect(readReportReview(reviewed.reportReview, null)).toBeUndefined();
     expect([undefined, null].map((value) => readReportReview(value, null))).toEqual([null, null]);
+    for (const branch of [
+      ...[0, 5, 1.5, "1"].map((reviewRound) => ({ ...fixBranch, reviewRound })),
+      { ...fixBranch, origin: undefined },
+    ]) {
+      const kept = validateResearchSection(
+        section({
+          ...reviewed,
+          plan: { ...approved.plan, branches: [...approved.plan.branches, branch] },
+        }),
+      );
+      expect(kept.ok && JSON.stringify(kept.value)).not.toContain("reviewRound");
+    }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));
     const overBound = Array<string>(201).fill("s1r1");

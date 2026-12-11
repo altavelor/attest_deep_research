@@ -207,6 +207,7 @@ export type {
   SectionSignal,
 } from "./reportReview";
 export { readReportReview } from "./reportReviewValidation";
+export { anchorBranch, applyReportFixes, planReportFixes, type ProposedFix } from "./reportFix";
 export { readReportRevision } from "./reportRevision";
 export { escapePromptText, unescapePromptText } from "./promptText";
 export type * from "./discoveryTypes";

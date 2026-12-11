@@ -83,6 +83,7 @@ export interface ResearchBranch {
   dependsOn: readonly string[];
   handoffFrom?: readonly string[];
   origin?: "review";
+  reviewRound?: number;
 }
 
 export interface ResearchPlan {

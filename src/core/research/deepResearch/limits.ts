@@ -90,6 +90,14 @@ export const PLAN_REVIEW_LIMITS: Readonly<
   thorough: { reviews: 3, addedBranches: 3, reserveSearches: 20, reserveModelRounds: 36 },
 };
 
+export const REPORT_REVIEW_LIMITS: Readonly<
+  Record<ResearchPreset, { rounds: number; fixBranches: number }>
+> = {
+  conservative: { rounds: 0, fixBranches: 0 },
+  balanced: { rounds: 2, fixBranches: 3 },
+  thorough: { rounds: 4, fixBranches: 3 },
+};
+
 export const MAX_REVIEW_BRANCHES: Readonly<Record<ResearchPreset, number>> = {
   conservative: 2,
   balanced: 8,
