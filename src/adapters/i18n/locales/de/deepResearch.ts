@@ -27,8 +27,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.conservative": "Spars.",
   "chat.deepResearch.depth.short.balanced": "Ausgew.",
   "chat.deepResearch.depth.short.thorough": "Gründl.",
-  "chat.deepResearch.depth.description":
-    "Bis zu {branches} Punkte · {searches} Suchen · Hypothesenzyklen: {cycles} · Planprüfungen: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
     "Bis zu {branches} Punkte · {searches} Suchen · keine Hypothesenprüfung · Planprüfungen: {reviews}",
   "chat.deepResearch.depth.locked":
@@ -216,10 +214,6 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Ausblenden",
   "chat.deepResearch.progress.stage.hypotheses": "Hypothesen prüfen",
   "chat.deepResearch.progress.stage.writing": "Bericht schreiben",
-  "chat.deepResearch.progress.step.proposing":
-    "Hypothesen aus den Ergebnissen vorschlagen · Zyklus {cycle}",
-  "chat.deepResearch.progress.step.testing": "Literatur zu den Hypothesen suchen · Zyklus {cycle}",
-  "chat.deepResearch.progress.step.judging": "Test {current} von {total} bewerten · Zyklus {cycle}",
   "chat.deepResearch.progress.step.writing": "Bericht wird geschrieben · {words} Wörter",
   "chat.deepResearch.progress.step.thinking": "Bericht wird durchdacht · {words} Wörter Überlegung",
   "chat.deepResearch.progress.step.writingSection": "„{section}“ wird geschrieben · {words} Wörter",
@@ -273,6 +267,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Trotzdem fortsetzen",
   "chat.deepResearch.action.replan": "Neu planen",
   "chat.deepResearch.turn.continue": "Die Recherche fortsetzen",
+  "chat.deepResearch.observation.retired":
+    "Die Hypothesenprüfung wurde entfernt. Der Bericht kann aus dem Gesammelten geschrieben werden; eine Beobachtung wird nicht mehr verwendet.",
   "chat.deepResearch.action.reportNow": "Bericht aus Gesammeltem schreiben",
   "chat.deepResearch.turn.reportNow": "Bericht aus den gesammelten Ergebnissen schreiben",
   "chat.deepResearch.brief.summaryTitle": "Klärungen",
@@ -291,17 +287,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.hypothesis.disconfirmed": "Widerlegt",
   "chat.deepResearch.hypothesis.inconclusive": "Unklar",
   "chat.deepResearch.hypothesis.awaiting": "Wartet auf Ihre Beobachtung",
-  "chat.deepResearch.hypothesis.searching": "Literatursuche läuft",
-  "chat.deepResearch.hypothesis.queued": "In der Warteschlange",
-  "chat.deepResearch.hypothesis.judging": "Ergebnis wird bewertet",
   "chat.deepResearch.discovery.alternative": "Alternative: {alternative}",
-  "chat.deepResearch.observation.request": "Beobachtung nötig: {method}",
-  "chat.deepResearch.observation.hint":
-    "Beschreiben Sie das beobachtete Ergebnis. Ein Bericht ohne Quellen gilt als nicht unabhängig geprüft.",
-  "chat.deepResearch.action.observe": "Beobachtung senden",
-  "chat.deepResearch.action.skipObservations": "Beobachtungen überspringen",
-  "chat.deepResearch.turn.observe": "Die Beobachtung senden",
-  "chat.deepResearch.turn.skipObservations": "Die Beobachtungen überspringen",
   "chat.history.requiresAction": "Wartet auf Ihre Entscheidung",
   "chat.deepResearch.action.export": "Als Notiz exportieren",
   "chat.deepResearch.export.running": "Wird exportiert…",

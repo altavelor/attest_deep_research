@@ -35,10 +35,7 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
   turnPlanRegenerated: "Plan régénéré (révision {revision}).",
   turnPlanStale: "Le plan approuvé est ancien ; continuez, replanifiez ou annulez la recherche.",
-  turnObservationStale:
-    "Observation enregistrée. Le plan approuvé est ancien ; continuez, replanifiez ou annulez la recherche.",
   turnNewPlan: "Un nouveau plan est prêt à être examiné.",
-  turnNeedsObservation: "La recherche a besoin d'une observation de votre part : {method}",
   turnFailed: "La recherche a échoué : {reason}",
   turnNeedsClarification: "La recherche a besoin de précisions : {count} question(s).",
   turnPlanReady: "Plan de recherche prêt à être examiné : {count} branches.",

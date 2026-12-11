@@ -33,10 +33,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   turnPlanUpdated: "Plan updated to revision {revision}.",
   turnPlanRegenerated: "Plan regenerated (revision {revision}).",
   turnPlanStale: "The approved plan is old; continue anyway, replan or cancel the research.",
-  turnObservationStale:
-    "Observation recorded. The approved plan is old; continue anyway, replan or cancel the research.",
   turnNewPlan: "A new plan is ready for review.",
-  turnNeedsObservation: "The research needs an observation you supply: {method}",
   turnFailed: "Research failed: {reason}",
   turnNeedsClarification: "The research needs clarification: {count} question(s).",
   turnPlanReady: "Research plan ready for review: {count} branches.",

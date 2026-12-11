@@ -333,18 +333,15 @@ describe("deep research plan card", () => {
     ).toEqual(["Optional", "Disabled"]);
   });
 
-  it("shows one hypothesis cycle on balanced plans and opens the report outline independently", () => {
+  it("shows report writing as the only final stage of a new plan and opens its outline independently", () => {
     const host = document.createElement("div");
     const plan = researchPlan(undefined, "balanced", {
       reportOutline: ["Summary", "<b>Risks</b>"],
     });
     renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
     const finals = host.querySelector(".attest-research-plan__final")!;
-    expect(finals.textContent).toContain("Hypothesis check");
-    expect(finals.textContent).toContain("up to 1 cycles");
-    expect(finals.textContent).toContain(
-      "Receives the results of all items and of the hypothesis check",
-    );
+    expect(finals.textContent).not.toContain("Hypothesis check");
+    expect(finals.textContent).toContain("Receives the results of all items");
     expect(finals.textContent).toContain("sections: 2");
     const row = host.querySelector<HTMLButtonElement>(".attest-research-plan-branch__select")!;
     row.click();
@@ -366,7 +363,43 @@ describe("deep research plan card", () => {
     expect(sections.hidden).toBe(true);
   });
 
-  it("shows writing as the sole final stage for a one-cycle plan and skips an empty outline", () => {
+  it("shows the hypothesis stage of a stored research that holds hypotheses", () => {
+    const host = document.createElement("div");
+    const state = {
+      ...pendingResearch(researchPlan(undefined, "balanced")),
+      discovery: {
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "Moon drives tides",
+            alternative: "Wind",
+            prediction: "Lunar cycle",
+            disconfirmation: "No cycle",
+            status: "untested" as const,
+            observationIds: [],
+          },
+        ],
+        tests: [],
+        observations: [],
+        cycles: [],
+        notes: [],
+        executions: [],
+        omissions: [],
+      },
+    };
+    renderChatTranscript(host, stageTranscript(state));
+    const finals = host.querySelector(".attest-research-plan__final")!;
+    expect(finals.textContent).toContain("Hypothesis check");
+    expect(finals.textContent).toContain("up to 1 cycles");
+    expect(finals.textContent).toContain(
+      "Receives the results of all items and of the hypothesis check",
+    );
+  });
+
+  it("shows writing as the sole final stage and skips an empty outline", () => {
     const host = document.createElement("div");
     const plan = researchPlan(undefined, "conservative", { reportOutline: [] });
     renderChatTranscript(host, stageTranscript(pendingResearch(plan)));
@@ -530,7 +563,7 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-plan-map__node--related")].map((related) =>
         related.getAttribute("aria-label"),
       ),
-    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Hypothesis check"]);
+    ).toEqual(["1 Branch 1", "2 Branch 2", "5 Branch 5", "Report writing"]);
     action("1 Branch 1").click();
     expect(panel().textContent).toContain("Items waiting for this one: 6");
     const diamond = action("Plan review after stage 1");
@@ -544,21 +577,14 @@ describe("deep research plan card", () => {
     expect(document.activeElement).toBe(diamond);
     expect(panel().hidden).toBe(true);
     diamond.click();
-    const hypothesis = action("Hypothesis check");
-    hypothesis.click();
-    expect(panel().textContent).toContain("may add searches and ask for your observation");
-    expect(panel().textContent).toContain("up to 2 cycles");
-    expect(edgeCounts("selected")).toEqual([0, 0, 5]);
-    expect(action("Open task in list")).toBeUndefined();
+    expect(action("Hypothesis check")).toBeUndefined();
     const writing = action("Report writing");
     writing.click();
-    expect(panel().textContent).toContain(
-      "Receives the results of all items and of the hypothesis check",
-    );
+    expect(panel().textContent).toContain("Receives the results of all items");
     expect(panel().querySelector("ol li")?.textContent).toBe("Summary");
     expect(
       host.querySelector(
-        ".attest-research-plan-map__edge--final.attest-research-plan-map__edge--selected",
+        ".attest-research-plan-map__edge--report.attest-research-plan-map__edge--selected",
       ),
     ).not.toBeNull();
     action("Close").click();
@@ -749,7 +775,7 @@ describe("deep research plan card", () => {
     try {
       renderChatTranscript(host, options);
       action("Schema").click();
-      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(4);
+      expect(host.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(3);
       expect(host.querySelector(".attest-research-plan-map__toggle")).toBeNull();
       expect(host.querySelector("textarea")).toBeNull();
       const initial = body();
@@ -791,7 +817,7 @@ describe("deep research plan card", () => {
     renderChatTranscript(host, stageTranscript(state));
     editorButton(host, "Schema").click();
     const scroller = host.querySelector<HTMLElement>(".attest-research-plan-map__scroll")!;
-    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(12);
+    expect(scroller.querySelectorAll(".attest-research-plan-map__node")).toHaveLength(11);
     expect(scroller.querySelectorAll(".attest-research-plan-map__edge--wait circle")).toHaveLength(
       9,
     );
@@ -2225,43 +2251,22 @@ describe("deep research plan card", () => {
   it("folds the gathered items under the stages that follow and shows the live step with its clock", () => {
     const pending = pendingResearch();
     const plan = { ...pending.plan!, approvedAt: "2026-01-01T00:00:00.000Z" };
-    const hypothesis = {
-      hypothesisId: "h-1",
-      revision: 1,
-      previousRevision: null,
-      branchId: "branch-1",
-      claim: "Moon drives tides",
-      alternative: "Wind",
-      prediction: "Lunar cycle",
-      disconfirmation: "No cycle",
-      status: "supported" as const,
-      observationIds: [],
-    };
     const state = {
       ...pending,
-      phase: "discovering" as const,
+      phase: "synthesizing" as const,
       pending: null,
       plan,
       executions: initialExecutions(plan).map((execution, index) => ({
         ...execution,
         state: index === 0 ? ("completed" as const) : ("failed" as const),
       })),
-      discovery: {
-        hypotheses: [hypothesis],
-        tests: [],
-        observations: [],
-        cycles: [],
-        notes: [],
-        executions: [],
-        omissions: [],
-      },
     };
     const activity = {
       researchId: state.researchId,
       at: 100_000,
-      stage: "hypotheses" as const,
-      stages: { hypotheses: { startedAt: 60_000 } },
-      step: { kind: "proposing" as const, cycle: 2 },
+      stage: "writing" as const,
+      stages: { writing: { startedAt: 60_000 } },
+      step: { kind: "writing" as const, words: 40, headings: [] },
       budget: { activeMs: 5 * 60_000, modelRounds: 7, branchAttempts: 2 },
     };
     const context = {
@@ -2298,12 +2303,12 @@ describe("deep research plan card", () => {
       texts(host, ".attest-research-progress__budget"),
       host.querySelector<HTMLElement>(".attest-research-stages__rows")!.hidden,
     ]).toEqual([
-      ["Research · stage 1 of 2"],
+      ["Research · stage 1 of 1"],
       ["5 min"],
       ["Gathered 1 of 2 plan items"],
-      ["attest-research-stage is-running is-live", "attest-research-stage is-pending"],
-      ["1:41", "—"],
-      ["Proposing hypotheses from the findings · cycle 2"],
+      ["attest-research-stage is-running is-live"],
+      ["1:41"],
+      ["Writing the report · 40 words"],
       [],
       ["Rounds 7 of 280 · attempts 2 of 18 · 5 min"],
       true,
@@ -2323,75 +2328,29 @@ describe("deep research plan card", () => {
     );
   });
 
-  it("lists the tests and report sections of the running stages", () => {
+  it("lists the report sections of the running writing stage", () => {
     const pending = pendingResearch();
     const plan = {
       ...pending.plan!,
       approvedAt: "2026-01-01T00:00:00.000Z",
       reportOutline: ["Summary", "Risks"],
     };
-    const hypothesis = (id: string, claim: string) => ({
-      hypothesisId: id,
-      revision: 1,
-      previousRevision: null,
-      branchId: "branch-1",
-      claim,
-      alternative: "Wind",
-      prediction: "Lunar cycle",
-      disconfirmation: "No cycle",
-      status: "untested" as const,
-      observationIds: [],
-    });
-    const test = (id: string) => ({
-      testId: `t-${id}`,
-      hypothesisId: id,
-      hypothesisRevision: 1,
-      kind: "literature-check" as const,
-      method: "Search",
-      status: "proposed" as const,
-    });
-    const [first] = initialExecutions(plan);
-    const discovering = {
-      ...pending,
-      phase: "discovering" as const,
-      pending: null,
-      plan,
-      discovery: {
-        hypotheses: [
-          hypothesis("h-1", "Moon"),
-          hypothesis("h-2", "Sun"),
-          hypothesis("h-3", "Wind"),
-        ],
-        tests: [test("h-1"), test("h-2"), test("h-3")],
-        observations: [],
-        cycles: [{ ordinal: 1, workIds: [], decision: "continue" as const, reason: "Go" }],
-        notes: [],
-        executions: [
-          { ...first!, workId: "t-h-1", state: "running" as const },
-          { ...first!, workId: "t-h-2", state: "completed" as const },
-        ],
-        omissions: [],
-      },
-    };
-    const writing = {
-      ...discovering,
-      phase: "synthesizing" as const,
-    };
-    const render = (state: typeof discovering | typeof writing, step: unknown): HTMLElement => {
+    const writing = { ...pending, phase: "synthesizing" as const, pending: null, plan };
+    const render = (step: unknown): HTMLElement => {
       const host = document.createElement("div");
       renderResearchCard(
         host,
-        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        { researchId: writing.researchId, artifact: "plan", revision: writing.revision },
         {
-          view: { status: "ready", active: state, history: [] },
+          view: { status: "ready", active: writing, history: [] },
           t,
           sentTurns: new Set(),
           ...planReviewControls(),
           running: true,
           activity: {
-            researchId: state.researchId,
+            researchId: writing.researchId,
             at: 0,
-            stage: state === writing ? "writing" : "hypotheses",
+            stage: "writing",
             stages: {},
             step: step as never,
             budget: { activeMs: 0, modelRounds: 0, branchAttempts: 0 },
@@ -2405,23 +2364,18 @@ describe("deep research plan card", () => {
       [...host.querySelectorAll(".attest-research-stage__item")].map(
         (el) => `${el.className.replace("attest-research-stage__item ", "")} ${el.textContent}`,
       );
-    expect(items(render(discovering, { kind: "testing", cycle: 1 }))).toEqual([
-      "is-searching Searching the literatureMoon",
-      "is-judging Judging the resultSun",
-      "is-queued QueuedWind",
-    ]);
-    const host = render(writing, { kind: "writing", words: 40, headings: ["Summary"] });
+    const host = render({ kind: "writing", words: 40, headings: ["Summary"] });
     expect([
       items(host),
       [...host.querySelectorAll(".attest-research-stage__now")].map((el) => el.textContent),
     ]).toEqual([["is-current Summary", "is-pending Risks"], ["Writing “Summary” · 40 words"]]);
-    const thinking = render(writing, { kind: "writing", words: 0, headings: [], thinking: 120 });
+    const thinking = render({ kind: "writing", words: 0, headings: [], thinking: 120 });
     expect(thinking.querySelector(".attest-research-stage__now")?.textContent).toBe(
       "Thinking over the report · 120 words of reasoning",
     );
   });
 
-  it("asks for a supplied observation under the hypothesis list and sends it as the decision", () => {
+  it("tells that a pending observation is no longer used and offers to write the report or cancel", () => {
     const pending = pendingResearch();
     const hypothesis = {
       hypothesisId: "h-1",
@@ -2479,41 +2433,23 @@ describe("deep research plan card", () => {
     );
     expect(host.querySelector("b")).toBeNull();
     expect(host.textContent).toContain("<b>Moon</b> drives tides");
-    expect(host.textContent).toContain("Observation needed: Log tide times");
-    const buttons = [...host.querySelectorAll("button")].map((button) => button.textContent);
-    expect(buttons).not.toContain("Continue");
-    host.querySelector("textarea")!.value = " Tides followed the moon ";
-    [...host.querySelectorAll("button")]
-      .find((button) => button.textContent === "Send observation")!
-      .click();
+    expect(
+      [...host.querySelectorAll(".attest-research-stage__item")].map((item) => item.className),
+    ).toEqual(["attest-research-stage__item is-awaiting"]);
+    expect(host.querySelector(".attest-research-stage__item-status")?.textContent).toBe(
+      "Waiting for your observation",
+    );
+    expect(host.querySelector(".attest-research-card__notice")?.textContent).toBe(
+      "Hypothesis testing was removed. The report can be written from what was collected; an observation is no longer used.",
+    );
+    expect(host.querySelector("textarea")).toBeNull();
+    const buttons = [...host.querySelectorAll(".attest-research-card__actions button")];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Write report from collected",
+      "Cancel research",
+    ]);
+    (buttons[0] as HTMLElement).click();
     expect(onTurn).toHaveBeenCalledWith(
-      {
-        type: "decision",
-        decision: {
-          researchId: state.researchId,
-          decisionId: "decision-o",
-          expectedRevision: state.revision,
-          payload: { action: "observe", testId: "t-1", text: "Tides followed the moon" },
-        },
-      },
-      "Send the observation",
-    );
-    const skipHost = document.createElement("div");
-    renderResearchCard(
-      skipHost,
-      { researchId: state.researchId, artifact: "plan", revision: state.revision },
-      {
-        view: { status: "ready", active: state, history: [] },
-        t,
-        sentTurns: new Set(),
-        ...planReviewControls(),
-        onTurn,
-      },
-    );
-    [...skipHost.querySelectorAll("button")]
-      .find((button) => button.textContent === "Skip observations")!
-      .click();
-    expect(onTurn).toHaveBeenLastCalledWith(
       {
         type: "decision",
         decision: {
@@ -2523,8 +2459,24 @@ describe("deep research plan card", () => {
           payload: { action: "skip-observations", testId: "t-1" },
         },
       },
-      "Skip the observations",
+      "Writing the report from collected results",
     );
+    const cancelHost = document.createElement("div");
+    renderResearchCard(
+      cancelHost,
+      { researchId: state.researchId, artifact: "plan", revision: state.revision },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set(),
+        ...planReviewControls(),
+        onTurn,
+      },
+    );
+    [...cancelHost.querySelectorAll<HTMLElement>(".attest-research-card__actions button")]
+      .at(-1)!
+      .click();
+    expect(onTurn.mock.lastCall![0]).toEqual({ type: "cancel", researchId: state.researchId });
   });
 
   it("renders a finished partial report once and links earlier turns to it", () => {

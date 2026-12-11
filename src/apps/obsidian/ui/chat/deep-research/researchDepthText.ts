@@ -8,18 +8,11 @@ import {
 /** Describes a research depth using its live preset and review limits. */
 export function researchDepthDescription(t: Translate, preset: ResearchPreset): string {
   const limits = RESEARCH_PRESET_LIMITS[preset];
-  const cycles = limits.researchCycles - 1;
-  return t(
-    cycles === 0
-      ? "chat.deepResearch.depth.descriptionNoHypotheses"
-      : "chat.deepResearch.depth.description",
-    {
-      branches: limits.branches,
-      searches: limits.searchesTotal,
-      cycles,
-      reviews: PLAN_REVIEW_LIMITS[preset].reviews,
-    },
-  );
+  return t("chat.deepResearch.depth.descriptionNoHypotheses", {
+    branches: limits.branches,
+    searches: limits.searchesTotal,
+    reviews: PLAN_REVIEW_LIMITS[preset].reviews,
+  });
 }
 
 export function researchDepthMeta(t: Translate, preset: ResearchPreset): string {

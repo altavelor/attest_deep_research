@@ -38,7 +38,7 @@ export function buildResearchPlanSnapshot(state: ResearchState): ResearchPlanSna
       .slice(0, MAX_PLAN_LIST_ITEMS)
       .map((text) => shorten(text, SHORT_TEXT)),
     branches,
-    hypotheses: testsHypotheses(plan, state)
+    hypotheses: testsHypotheses(state)
       ? {
           cycles: Math.max(0, (discovery?.cycles.length ?? 0) - 1),
           total: hypotheses.length,

@@ -24,11 +24,7 @@ export {
   type ResearchClarificationOptions,
 } from "./ResearchClarificationService";
 export { ResearchReviewService, type ResearchReviewOptions } from "./ResearchReviewService";
-export {
-  ResearchDiscoveryService,
-  type PlannedTests,
-  type ResearchDiscoveryOptions,
-} from "./ResearchDiscoveryService";
+export type { ResearchModelCallOptions } from "./researchRun";
 export {
   ResearchExportService,
   type ResearchExportContext,

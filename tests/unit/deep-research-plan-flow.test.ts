@@ -166,7 +166,7 @@ describe("possible plan review checkpoints", () => {
 });
 
 describe("hypothesis stage", () => {
-  it("uses the cycle allowance and keeps hypotheses already recorded on a one-cycle plan", () => {
+  it("shows the hypothesis stage only for a research that holds hypotheses", () => {
     const plan = researchPlan(undefined, "conservative");
     const state = pendingResearch(plan);
     const hypothesis = {
@@ -181,10 +181,10 @@ describe("hypothesis stage", () => {
       status: "untested" as const,
       observationIds: [],
     };
-    expect(testsHypotheses(researchPlan(undefined, "balanced"), null)).toBe(true);
-    expect(testsHypotheses(plan, { ...state, discovery: emptyDiscovery })).toBe(false);
+    expect(testsHypotheses(null)).toBe(false);
+    expect(testsHypotheses({ ...state, discovery: emptyDiscovery })).toBe(false);
     expect(
-      testsHypotheses(plan, {
+      testsHypotheses({
         ...state,
         discovery: { ...emptyDiscovery, hypotheses: [hypothesis] },
       }),

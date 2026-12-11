@@ -13,8 +13,9 @@ import { renderStageProgress } from "./researchStageProgress";
 /**
  * Renders the progress of an approved research: the branch progress block while the gather wave
  * runs, then the stages that follow it. While no turn runs, a pending plan review offers its
- * proposal, an old plan its three stale-plan choices, and any other research Continue and Cancel,
- * with writing the report from collected results once a branch has completed.
+ * proposal, an old plan its three stale-plan choices, a retired observation request the choice to
+ * write the report or cancel, and any other research Continue and Cancel, with writing the report
+ * from collected results once a branch has completed.
  */
 export function renderProgress(
   cardEl: HTMLElement,
@@ -25,7 +26,11 @@ export function renderProgress(
   const { t } = context;
   if (state.phase === "gathering") renderBranchProgress(cardEl, state, plan, context);
   else renderStageProgress(cardEl, state, plan, context);
-  if (context.running || state.pending?.kind === "observation") return;
+  if (context.running) return;
+  if (state.pending?.kind === "observation") {
+    renderRetiredObservation(cardEl, state, context);
+    return;
+  }
   if (state.pending?.kind === "plan-review") {
     renderPlanReview(cardEl, state, context);
     return;
@@ -51,6 +56,35 @@ export function renderProgress(
           },
         ]
       : []),
+    cancelAction(state, t),
+  ]);
+}
+
+function renderRetiredObservation(
+  cardEl: HTMLElement,
+  state: ResearchState,
+  context: ResearchCardContext,
+): void {
+  const { t } = context;
+  cardEl.createDiv({
+    cls: "attest-research-card__notice",
+    text: t("chat.deepResearch.observation.retired"),
+  });
+  renderActions(cardEl, state, context, [
+    {
+      label: t("chat.deepResearch.action.reportNow"),
+      turnLabel: t("chat.deepResearch.turn.reportNow"),
+      input: {
+        type: "decision",
+        decision: {
+          researchId: state.researchId,
+          decisionId: state.pending!.decisionId,
+          expectedRevision: state.revision,
+          payload: { action: "skip-observations", testId: state.pending!.subjectId },
+        },
+      },
+      primary: true,
+    },
     cancelAction(state, t),
   ]);
 }

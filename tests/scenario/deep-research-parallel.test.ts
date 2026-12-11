@@ -331,7 +331,7 @@ describe("deep research branches as child sessions", () => {
     const run = researchRun(request, state, new BranchModelRounds());
     await run.events;
 
-    const final = run.port.commits.find((entry) => entry.phase === "discovering")!;
+    const final = run.port.commits.find((entry) => entry.phase === "synthesizing")!;
     expect(final.executions).toMatchObject([
       { state: "completed", path: "sub-agent", attempts: 1 },
     ]);

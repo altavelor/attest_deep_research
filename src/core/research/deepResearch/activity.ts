@@ -5,11 +5,12 @@ export interface ResearchStageTime {
   endedAt?: number;
 }
 
-export type ResearchStep =
-  | { kind: "proposing"; cycle: number }
-  | { kind: "testing"; cycle: number }
-  | { kind: "judging"; cycle: number; done: number; total: number }
-  | { kind: "writing"; words: number; headings: readonly string[]; thinking?: number };
+export type ResearchStep = {
+  kind: "writing";
+  words: number;
+  headings: readonly string[];
+  thinking?: number;
+};
 
 export interface ResearchActivityBudget {
   activeMs: number;

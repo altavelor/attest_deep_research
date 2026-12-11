@@ -25,8 +25,6 @@ export const deepResearch = {
   "chat.deepResearch.depth.short.conservative": "Econ.",
   "chat.deepResearch.depth.short.balanced": "Bal.",
   "chat.deepResearch.depth.short.thorough": "Thor.",
-  "chat.deepResearch.depth.description":
-    "Up to {branches} items · {searches} searches · hypothesis cycles: {cycles} · plan reviews: {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
     "Up to {branches} items · {searches} searches · no hypothesis check · plan reviews: {reviews}",
   "chat.deepResearch.depth.locked": "This research keeps its depth. Change it with Regenerate.",
@@ -209,11 +207,6 @@ export const deepResearch = {
   "chat.deepResearch.progress.hide": "Hide",
   "chat.deepResearch.progress.stage.hypotheses": "Testing hypotheses",
   "chat.deepResearch.progress.stage.writing": "Writing the report",
-  "chat.deepResearch.progress.step.proposing":
-    "Proposing hypotheses from the findings · cycle {cycle}",
-  "chat.deepResearch.progress.step.testing":
-    "Searching the literature for the hypotheses · cycle {cycle}",
-  "chat.deepResearch.progress.step.judging": "Judging test {current} of {total} · cycle {cycle}",
   "chat.deepResearch.progress.step.writing": "Writing the report · {words} words",
   "chat.deepResearch.progress.step.thinking":
     "Thinking over the report · {words} words of reasoning",
@@ -265,6 +258,8 @@ export const deepResearch = {
   "chat.deepResearch.action.continueAnyway": "Continue anyway",
   "chat.deepResearch.action.replan": "Replan",
   "chat.deepResearch.turn.continue": "Continue the research",
+  "chat.deepResearch.observation.retired":
+    "Hypothesis testing was removed. The report can be written from what was collected; an observation is no longer used.",
   "chat.deepResearch.action.reportNow": "Write report from collected",
   "chat.deepResearch.turn.reportNow": "Writing the report from collected results",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
@@ -283,17 +278,7 @@ export const deepResearch = {
   "chat.deepResearch.hypothesis.disconfirmed": "Disconfirmed",
   "chat.deepResearch.hypothesis.inconclusive": "Inconclusive",
   "chat.deepResearch.hypothesis.awaiting": "Waiting for your observation",
-  "chat.deepResearch.hypothesis.searching": "Searching the literature",
-  "chat.deepResearch.hypothesis.queued": "Queued",
-  "chat.deepResearch.hypothesis.judging": "Judging the result",
   "chat.deepResearch.discovery.alternative": "Alternative: {alternative}",
-  "chat.deepResearch.observation.request": "Observation needed: {method}",
-  "chat.deepResearch.observation.hint":
-    "Describe the result you observed. A report without sources is recorded as not independently checked.",
-  "chat.deepResearch.action.observe": "Send observation",
-  "chat.deepResearch.action.skipObservations": "Skip observations",
-  "chat.deepResearch.turn.observe": "Send the observation",
-  "chat.deepResearch.turn.skipObservations": "Skip the observations",
   "chat.history.requiresAction": "Waiting for your decision",
   "chat.deepResearch.action.export": "Export to note",
   "chat.deepResearch.export.running": "Exporting…",

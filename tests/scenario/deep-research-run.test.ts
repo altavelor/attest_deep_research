@@ -141,9 +141,10 @@ describe("deep research run", () => {
       "Researching: Background",
       "Researching: Context",
       "Researching: Details",
-      "Testing hypotheses…",
       "Writing the research report…",
     ]);
+    expect(port.commits.map((state) => state.phase)).not.toContain("discovering");
+    expect(port.commits.at(-1)!.discovery).toBeNull();
     expect(run.rounds.tasks[2]).toContain(
       '<earlier branch="Background ">\n(unverified excerpt of its findings)\n' +
         "> The moon pulls the oceans and causes tides {{prior 1}}.",
@@ -188,10 +189,10 @@ describe("deep research run", () => {
       endedAt: fixedNow().toISOString(),
     });
     expect(report.contextDiagnostics?.usage).toEqual({
-      inputTokens: 80,
-      outputTokens: 18,
-      requests: 10,
-      limitedRequests: 2,
+      inputTokens: 40,
+      outputTokens: 9,
+      requests: 8,
+      limitedRequests: 1,
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
     const diagnostics = report.contextDiagnostics!;
