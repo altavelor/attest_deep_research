@@ -15,14 +15,17 @@ type DataArtifact = Exclude<AnswerArtifact, ImageGalleryArtifact>;
  * Writes the data of a chart or block as escaped Markdown, with its calculation in a collapsed
  * callout. A gallery has no text form here and yields an empty string.
  */
-export function artifactMarkdown(artifact: AnswerArtifact): string {
+export function artifactMarkdown(
+  artifact: AnswerArtifact,
+  chartValue?: (value: number) => string,
+): string {
   if (artifact.type === "image-gallery") return "";
   const title = literalMarkdown(artifact.title);
   const lines = "calculation" in artifact ? (artifact.calculation?.lines ?? []) : [];
   return [
     title ? `**${title}**` : "",
     literalMarkdown(artifact.subtitle ?? ""),
-    dataMarkdown(artifact),
+    dataMarkdown(artifact, chartValue),
     artifact.type === "chart" ? literalMarkdown(artifact.caption ?? "") : "",
     lines.length > 0
       ? ["> [!note]-", ...lines.map((line) => `> - ${literalMarkdown(line)}`)].join("\n")
@@ -72,10 +75,10 @@ export function expandArtifactMarkers(
   return [...parts, text.trimEnd(), ...appended.map(written)].filter(Boolean).join("\n\n");
 }
 
-function dataMarkdown(artifact: DataArtifact): string {
+function dataMarkdown(artifact: DataArtifact, chartValue?: (value: number) => string): string {
   switch (artifact.type) {
     case "chart":
-      return chartDataTable(artifact, literalMarkdown);
+      return chartDataTable(artifact, literalMarkdown, chartValue);
     case "metrics":
       return artifact.items.map(metricLine).join("\n");
     case "timeline":

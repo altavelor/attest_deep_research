@@ -285,13 +285,13 @@ describe("present_chart", () => {
   it("asks for a written table instead of drawing a plot that would mislead", async () => {
     const artifacts = new AnswerArtifactRegistry();
     const tool = new PresentChartTool({ artifacts });
-    const series = ["2025", "2026"].map((name) => ({ name, points: [{ x: "Q1", y: 4 }] }));
+    const series = ["2025", "2026"].map((name) => ({ name, points: [{ x: "Q1", y: 0.00004 }] }));
     const parsed = tool.parseInput({ title: "Revenue", chartType: "line", series });
 
     const result = (await run(tool, (parsed as any).value)) as any;
 
     expect(result.error.code).toBe("chart-as-table");
-    expect(result.error.message).toContain("| Q1 | 4 | 4 |");
+    expect(result.error.message).toContain("| Q1 | 0.00004 | 0.00004 |");
     expect(artifacts.snapshot()).toBeUndefined();
   });
 
