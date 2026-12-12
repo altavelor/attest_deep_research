@@ -34,6 +34,10 @@ describe("replyWithoutToolCalls", () => {
       [`${PROSE}\n\n${CALL}\n\nDone.`, `${PROSE}\n\nDone.`],
       [`${PROSE}\n${call}\nDone.`, `${PROSE}\n\nDone.`],
       [`${PROSE}\n<tool_call|>\n\n${named}`, `${PROSE}\n<tool_call|>\n\n${named}`],
+      [
+        `${PROSE} 使用 <tool_search_index>标签。${PROSE}`,
+        `${PROSE} 使用 <tool_search_index>标签。${PROSE}`,
+      ],
       [`${PROSE}\n<invoke name="a">\nq\n\n${named}`, `${PROSE}\n\n${named}`],
       [`${PROSE}\n<invoke name="a">\nq\n\n</function_calls>\nDone.`, `${PROSE}\n\nDone.`],
       [`${PROSE}\n${CALL}\n${tail}`, `${PROSE}\n\n${tail}`],

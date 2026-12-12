@@ -9,7 +9,8 @@ const GENERIC_TAGS: ReadonlySet<string> = new Set([
   "function_calls",
   "invoke",
 ]);
-const SENTENCE_GOES_ON = /^(?:[ \t]+\p{L}+(?![\p{L}\p{N}_({=]|[.:]\p{L})|[ \t]*[.,;!?)\]'"»])/u;
+const SENTENCE_GOES_ON =
+  /^(?:[ \t]+\p{L}+(?![\p{L}\p{N}_({=]|[.:]\p{L})|[ \t]*[.,;!?)\]'"»(—–，。；：！？、（）]|\p{Script=Han})/u;
 const BARE_LINE_PREFIX = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)]|#{1,6})[ \t]*)?$/u;
 const BLANK_LINE = /\n[ \t\r]*\n/gu;
 const MAX_LINE_PREFIX = 64;
