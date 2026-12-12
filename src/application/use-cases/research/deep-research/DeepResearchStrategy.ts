@@ -22,7 +22,6 @@ import {
   isPlanStale,
   parsePlanDecisionPayload,
   withPlanForReview,
-  type ResearchBrief,
   type ResearchDecision,
   type ResearchLabels,
   type ResearchPreset,
@@ -140,7 +139,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       now: () => this.now(),
       createId: (prefix) => this.createId(prefix),
       labels: (state) => this.labels(state),
-      planService: (used, brief, preset) => this.planService(ctx, scope, used, brief, preset),
+      planService: (planning, used, preset) => this.planService(ctx, scope, planning, used, preset),
       clarification: () =>
         new ResearchClarificationService({
           chatModel: this.deps.chatModel,
@@ -206,13 +205,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     const generationsUsed = consumed.state.plan!.generationsUsed;
     let regenerated;
     try {
-      regenerated = await this.planService(
-        ctx,
-        scope,
-        generationsUsed,
-        active.brief,
-        preset,
-      ).generate(
+      regenerated = await this.planService(ctx, scope, active, generationsUsed, preset).generate(
         active.question,
         payload.instruction,
         payload.instruction ? active.plan! : undefined,
@@ -312,8 +305,8 @@ export class DeepResearchStrategy implements ResearchStrategy {
     const regenerated = await this.planService(
       ctx,
       scope,
+      active,
       generationsUsed,
-      active.brief,
       preset,
     ).generate(
       active.question,
@@ -350,8 +343,8 @@ export class DeepResearchStrategy implements ResearchStrategy {
   private planService(
     ctx: ResearchExecutionContext,
     scope: ReturnType<typeof preflightScope>,
+    research: ResearchState,
     generationsUsed: number,
-    brief: ResearchBrief | null,
     preset: ResearchPreset,
   ): ResearchPlanService {
     const recorder = turnRecorderOf(ctx);
@@ -364,7 +357,8 @@ export class DeepResearchStrategy implements ResearchStrategy {
       chatScope: scope,
       preset,
       generationsUsed,
-      brief,
+      brief: research.brief,
+      labels: this.labels(research),
       createId: () => this.createId("plan"),
       now: () => this.deps.now(),
       ...(recorder ? { onPrompt: (prompt) => recorder.recordPrompt(prompt) } : {}),

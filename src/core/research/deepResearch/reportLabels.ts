@@ -1,17 +1,12 @@
 import { applyParams, type MessageParams } from "@core/i18n";
 
 export const ENGLISH_RESEARCH_LABELS = {
-  stopReasonLine: "Stop reason: {reason}",
   stopSettled: "All scheduled branches settled.",
   stopUser: "Stopped by the user.",
   stopBudget: "The research budget is exhausted ({dimension}).",
   noBranchCompleted: "No branch completed. {reason}",
-  partialReport: "Partial report: required branches are missing ({branches}).",
-  removedCitations: "{count} citation(s) without a source in the findings were removed.",
+  partialReport: "Part of the question is unanswered: {branches}.",
   reportTruncated: "The report was cut by the output limit and may be incomplete.",
-  shortenedFindings: "Some collected material was shortened before the summary. Topics: {topics}.",
-  uncitedFindings:
-    "The findings on {topics} cite no checkable source, so their claims are not verified.",
   turnCancelled: "Research cancelled.",
   turnPlanUpdated: "Plan updated to revision {revision}.",
   turnPlanRegenerated: "Plan regenerated (revision {revision}).",
@@ -29,6 +24,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   interruptedPlanning: "Interrupted during planning.",
   stoppedDrafting: "Stopped while drafting the plan.",
   planFailed: "The plan could not be generated.",
+  planFailedReason: "The plan could not be generated: {reason}",
   dimensionBranchAttempts: "branch attempts",
   dimensionModelRounds: "model rounds",
   dimensionSearches: "searches",

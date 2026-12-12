@@ -1,19 +1,13 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "Abbruchgrund: {reason}",
   stopSettled: "Alle geplanten Zweige sind abgeschlossen.",
   stopUser: "Vom Benutzer gestoppt.",
   stopBudget: "Das Recherchebudget ist erschöpft ({dimension}).",
   noBranchCompleted: "Kein Zweig wurde abgeschlossen. {reason}",
-  partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
-  removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
+  partialReport: "Ein Teil der Frage ist unbeantwortet: {branches}.",
   reportTruncated:
     "Der Bericht wurde durch das Ausgabelimit abgeschnitten und ist möglicherweise unvollständig.",
-  shortenedFindings:
-    "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
-  uncitedFindings:
-    "Die Ergebnisse zu {topics} nennen keine prüfbare Quelle, ihre Aussagen sind daher nicht verifiziert.",
   turnCancelled: "Recherche abgebrochen.",
   turnPlanUpdated: "Plan auf Revision {revision} aktualisiert.",
   turnPlanRegenerated: "Plan neu erstellt (Revision {revision}).",
@@ -33,6 +27,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "Während der Planung unterbrochen.",
   stoppedDrafting: "Beim Entwerfen des Plans gestoppt.",
   planFailed: "Der Plan konnte nicht erstellt werden.",
+  planFailedReason: "Der Plan konnte nicht erstellt werden: {reason}",
   dimensionBranchAttempts: "Zweigversuche",
   dimensionModelRounds: "Modellrunden",
   dimensionSearches: "Suchen",

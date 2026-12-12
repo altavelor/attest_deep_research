@@ -2876,6 +2876,7 @@ describe("deep research plan card", () => {
           documentsOpened: 0,
           removedCitations: 2,
           uncitedBranches: [{ branchId: "branch-1", title: "Currents" }],
+          shortenedBranches: [{ branchId: "branch-2", title: "Tides" }],
         },
       },
     };
@@ -2914,6 +2915,8 @@ describe("deep research plan card", () => {
         "The summary was not written: Model error",
         "No page was opened: the findings rest on search snippets only.",
         "No source is cited for: Currents",
+        "2 citations without a matching source were removed.",
+        "Shortened before the summary: Tides",
       ],
       ["Not gathered: Tides — Time"],
       null,

@@ -1,17 +1,12 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "Motivo de parada: {reason}",
   stopSettled: "Todas las ramas programadas han terminado.",
   stopUser: "Detenida por el usuario.",
   stopBudget: "El presupuesto de la investigación se agotó ({dimension}).",
   noBranchCompleted: "Ninguna rama se completó. {reason}",
-  partialReport: "Informe parcial: faltan ramas obligatorias ({branches}).",
-  removedCitations: "Se eliminaron {count} cita(s) sin fuente de los hallazgos.",
+  partialReport: "Parte de la pregunta queda sin respuesta: {branches}.",
   reportTruncated: "El informe se cortó por el límite de salida y puede estar incompleto.",
-  shortenedFindings: "Parte del material recopilado se acortó antes del resumen. Temas: {topics}.",
-  uncitedFindings:
-    "Los hallazgos sobre {topics} no citan ninguna fuente verificable, por lo que sus afirmaciones no están verificadas.",
   turnCancelled: "Investigación cancelada.",
   turnPlanUpdated: "Plan actualizado a la revisión {revision}.",
   turnPlanRegenerated: "Plan regenerado (revisión {revision}).",
@@ -30,6 +25,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "Interrumpida durante la planificación.",
   stoppedDrafting: "Detenida mientras se redactaba el plan.",
   planFailed: "No se pudo generar el plan.",
+  planFailedReason: "No se pudo generar el plan: {reason}",
   dimensionBranchAttempts: "intentos de rama",
   dimensionModelRounds: "rondas del modelo",
   dimensionSearches: "búsquedas",

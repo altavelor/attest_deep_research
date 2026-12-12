@@ -4,7 +4,7 @@ import type { ResearchBudgetState, ResearchReportStats } from "./types";
 
 /**
  * Reads the optional stats of a report summary: undefined when absent, null when malformed. A
- * report written before the stats existed has none.
+ * report written before the stats existed has none, and malformed shortened branches are dropped.
  */
 export function readReportStats(value: unknown): ResearchReportStats | null | undefined {
   if (value === undefined) return undefined;
@@ -26,8 +26,17 @@ export function readReportStats(value: unknown): ResearchReportStats | null | un
     sourcesCited: stats.sourcesCited,
     documentsOpened: stats.documentsOpened,
     removedCitations: stats.removedCitations,
-    uncitedBranches: stats.uncitedBranches.map(({ branchId, title }) => ({ branchId, title })),
+    uncitedBranches: copyBranchTitles(stats.uncitedBranches),
+    ...(isBranchTitles(stats.shortenedBranches)
+      ? { shortenedBranches: copyBranchTitles(stats.shortenedBranches) }
+      : {}),
   };
+}
+
+function copyBranchTitles(
+  branches: ResearchReportStats["uncitedBranches"],
+): ResearchReportStats["uncitedBranches"] {
+  return branches.map(({ branchId, title }) => ({ branchId, title }));
 }
 
 function isBranchTitles(value: unknown): value is ResearchReportStats["uncitedBranches"] {

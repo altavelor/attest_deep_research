@@ -1,17 +1,12 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "سبب التوقف: {reason}",
   stopSettled: "اكتملت جميع الفروع المجدولة.",
   stopUser: "أوقفه المستخدم.",
   stopBudget: "استُنفدت ميزانية البحث ({dimension}).",
   noBranchCompleted: "لم يكتمل أي فرع. {reason}",
-  partialReport: "تقرير جزئي: فروع إلزامية مفقودة ({branches}).",
-  removedCitations: "أُزيلت {count} استشهادات بلا مصدر من النتائج.",
+  partialReport: "بقي جزء من السؤال بلا إجابة: {branches}.",
   reportTruncated: "اقتُطع التقرير بسبب حد الإخراج وقد يكون غير مكتمل.",
-  shortenedFindings: "اختُصر بعض المحتوى الذي جُمع قبل إعداد الملخص. الموضوعات: {topics}.",
-  uncitedFindings:
-    "لا تستشهد نتائج {topics} بأي مصدر يمكن التحقق منه، لذا فإن ادعاءاتها غير موثّقة.",
   turnCancelled: "أُلغي البحث.",
   turnPlanUpdated: "حُدّثت الخطة إلى المراجعة {revision}.",
   turnPlanRegenerated: "أُعيد إنشاء الخطة (المراجعة {revision}).",
@@ -29,6 +24,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "توقف أثناء التخطيط.",
   stoppedDrafting: "توقف أثناء صياغة الخطة.",
   planFailed: "تعذر إنشاء الخطة.",
+  planFailedReason: "تعذر إنشاء الخطة: {reason}",
   dimensionBranchAttempts: "محاولات الفروع",
   dimensionModelRounds: "جولات النموذج",
   dimensionSearches: "عمليات البحث",

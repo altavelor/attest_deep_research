@@ -171,7 +171,6 @@ describe("deep research run", () => {
     const report = completeAnswer(events)!;
     expect(report.answer).toBe(final.report!.markdown);
     expect(report.answer).not.toContain("source-9:revision-9");
-    expect(report.answer).toContain("1 citation(s) without a source in the findings were removed.");
     const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
     expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
     expect(report.citations.map((citation) => citation.id)).toEqual([cited]);
@@ -208,7 +207,7 @@ describe("deep research run", () => {
     });
     expect(diagnostics.answer?.citations).toMatchObject({
       occurrences: 1,
-      sentenceCoverage: 33.33,
+      sentenceCoverage: 50,
       verificationRan: false,
       uncitedPromptSourceIds: [],
       unknownCitationIds: [],
@@ -539,8 +538,8 @@ describe("deep research run", () => {
       ],
     });
     const report = completeAnswer(events)!;
-    expect(report.answer).toContain("Partial report: required branches are missing (Details");
-    expect(report.answer).toContain(`Stop reason: ${stopUser}`);
+    expect(report.answer).toContain("Part of the question is unanswered: Details");
+    expect(report.answer).not.toContain(stopUser);
     const cited = /causes tides \[(\S+)\]/u.exec(report.answer)?.[1];
     expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
     expect(report.contextDiagnostics?.deepResearch?.turnKind).toBe("report");

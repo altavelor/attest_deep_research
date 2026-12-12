@@ -68,7 +68,6 @@ function longFindingReport(chatModel: ChatModelProvider, rounds = 2) {
       ],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel, model: "model", chatOptions: {} }),
       spendRound: () => spent.rounds < rounds && ++spent.rounds > 0,
@@ -81,8 +80,7 @@ function longFindingReport(chatModel: ChatModelProvider, rounds = 2) {
 const resolveAll = (tokens: readonly string[]) =>
   tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x"));
 
-const SHORTENED_NOTE =
-  "\n\n> Some collected material was shortened before the summary. Topics: Branch 1.";
+const SHORTENED = [{ branchId: "branch-1", title: "Branch 1" }];
 
 describe("deep research report writing", () => {
   it("replaces an unwritten report with its reason and collapsed findings within 60,000 characters", () => {
@@ -168,7 +166,7 @@ describe("deep research report writing", () => {
       plan,
       ENGLISH_RESEARCH_LABELS,
     );
-    expect(noted).toBe(`> Partial report: required branches are missing (${title}).\n\nBody`);
+    expect(noted).toBe(`> Part of the question is unanswered: ${title}.\n\nBody`);
     const rendered = noted.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
     expect(splitCitationText(rendered, () => false)).toBeNull();
   });
@@ -236,7 +234,6 @@ describe("deep research report writing", () => {
         omissions: ["The wind test was skipped.", "Monthly totals were unavailable."],
       },
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -263,7 +260,6 @@ describe("deep research report writing", () => {
     ]);
     expect(written.synthesized).toBe(true);
     expect(written.markdown).toContain("wind lifts waves [t2].");
-    expect(written.markdown).not.toContain("Stop reason:");
   });
 
   it("moves a grounded chart from the report reply into the answer artifacts and marks only its fence", async () => {
@@ -316,7 +312,6 @@ describe("deep research report writing", () => {
       executions: [execution],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -352,7 +347,8 @@ describe("deep research report writing", () => {
       const written = await writeReportMarkdown(input);
 
       expect(written).toMatchObject({ synthesized: true, imageRequests: [] });
-      expect(written.markdown).toBe(`Whole report.${SHORTENED_NOTE}`);
+      expect(written.markdown).toBe("Whole report.");
+      expect(written.shortenedBranches).toEqual(SHORTENED);
       expect(written.summaryFailure).toBeUndefined();
       expect(spent.rounds).toBe(2);
       expect(
@@ -403,11 +399,7 @@ describe("deep research report writing", () => {
     const note = `\n\n> ${ENGLISH_RESEARCH_LABELS.reportTruncated}`;
     const kept: [ChatResponseChunk[][], number, string][] = [
       [[cut("A longer first report."), cut("Short.")], 2, `A longer first report.${note}`],
-      [
-        [cut("Short."), cut("A longer second one.")],
-        2,
-        `A longer second one.${note}${SHORTENED_NOTE}`,
-      ],
+      [[cut("Short."), cut("A longer second one.")], 2, `A longer second one.${note}`],
       [[cut("Only one."), whole("Never asked.")], 1, `Only one.${note}`],
       [
         [cut("Before\n\n```text\nx\n```\n\nthe failure."), whole("")],
@@ -480,7 +472,6 @@ describe("deep research report writing", () => {
       executions: [execution],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -500,7 +491,7 @@ describe("deep research report writing", () => {
     expect(prompts[1]).toContain("abstract, financial or legal");
   });
 
-  it("ends a synthesized report with the reason when research stopped early", async () => {
+  it("counts the removed citations of a stopped report without a note or a stop reason in its text", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
@@ -520,7 +511,6 @@ describe("deep research report writing", () => {
       executions: [execution],
       discovery: null,
       stopReason: "The research budget is exhausted (searches).",
-      stoppedEarly: true,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -528,9 +518,8 @@ describe("deep research report writing", () => {
       resolveEvidence: resolveAll,
     });
 
-    expect(written.markdown).toBe(
-      "Report.\n\n> 1 citation(s) without a source in the findings were removed.\n\nStop reason: The research budget is exhausted (searches).",
-    );
+    expect(written.markdown).toBe("Report.");
+    expect(written.removedCitations).toBe(1);
   });
 
   it("removes the citation tokens of contested points and verified claims that no registry lookup resolves", async () => {
@@ -609,7 +598,6 @@ describe("deep research report writing", () => {
         omissions: [],
       },
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -652,7 +640,6 @@ describe("deep research report writing", () => {
       executions: [execution],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -668,7 +655,7 @@ describe("deep research report writing", () => {
     expect(written.removedCitations).toBe(2);
   });
 
-  it("marks a finding without a checkable source in the request and names its topic in the report", async () => {
+  it("marks a finding without a checkable source in the request and names its topic apart from the report", async () => {
     const plan = researchPlan([researchBranch(1), researchBranch(2)], "balanced");
     const [first, second] = gatheringResearch(plan).executions;
     const completed = (execution: typeof first, tokens: string[]) => ({
@@ -683,7 +670,6 @@ describe("deep research report writing", () => {
       executions: [completed(first, ["source-1:revision-1"]), completed(second, [])],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -694,9 +680,8 @@ describe("deep research report writing", () => {
     const request = String(model.requests[0]!.messages.at(-1)!.content);
     expect(request.match(/sources="none"/gu)).toHaveLength(1);
     expect(request).toContain('<finding topic="Branch 2" sources="none">');
-    expect(written.markdown).toBe(
-      "Report.\n\n> The findings on Branch 2 cite no checkable source, so their claims are not verified.",
-    );
+    expect(written.markdown).toBe("Report.");
+    expect(written.uncitedBranches).toEqual([{ branchId: "branch-2", title: "Branch 2" }]);
   });
 
   it("lists in the request the unopened sources a finding still cites, and no list when none is", async () => {
@@ -729,7 +714,6 @@ describe("deep research report writing", () => {
       ],
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: new ReportSynthesisService({ chatModel: model, model: "model", chatOptions: {} }),
       spendRound: () => true,
@@ -780,7 +764,6 @@ describe("deep research report writing", () => {
       executions,
       discovery: null,
       stopReason: "Stop.",
-      stoppedEarly: false,
       labels: ENGLISH_RESEARCH_LABELS,
       synthesis: {} as ReportSynthesisService,
       spendRound: () => false,
@@ -926,7 +909,7 @@ describe("deep research report writing", () => {
     );
   });
 
-  it("sends material that fits whole and names every shortened topic in the report", async () => {
+  it("sends material that fits whole and names every shortened topic apart from the report", async () => {
     const write = async (lengths: number[], ending = "", stored: readonly number[] = []) => {
       const plan = researchPlan(
         lengths.map((_, index) =>
@@ -950,7 +933,6 @@ describe("deep research report writing", () => {
         })),
         discovery: null,
         stopReason: "Stop.",
-        stoppedEarly: false,
         labels: ENGLISH_RESEARCH_LABELS,
         synthesis: new ReportSynthesisService({
           chatModel: model,
@@ -976,19 +958,19 @@ describe("deep research report writing", () => {
     expect(cutAtStorage.request).toContain(
       `\n${"a".repeat(100)}\n[cut: 3 characters omitted]\n</finding>`,
     );
-    expect(cutAtStorage.markdown).toBe(
-      "Report.\n\n> Some collected material was shortened before the summary. Topics: Branch 1, Branch &#42;2&#42;.",
-    );
+    expect(cutAtStorage.markdown).toBe("Report.");
+    expect(cutAtStorage.shortenedBranches?.map((branch) => branch.title)).toEqual([
+      "Branch 1",
+      "Branch *2*",
+    ]);
 
     const ten = await write([...Array<number>(9).fill(25_000), 100]);
     expect(
       ten.request.split(`${"a".repeat(12_000)}\n[cut: 13000 characters omitted]\n</finding>`),
     ).toHaveLength(10);
-    const cut = Array.from({ length: 9 }, (_, index) =>
-      index === 1 ? "Branch &#42;2&#42;" : `Branch ${index + 1}`,
-    ).join(", ");
-    expect(ten.markdown).toBe(
-      `Report.\n\n> Some collected material was shortened before the summary. Topics: ${cut}.`,
+    expect(ten.markdown).toBe("Report.");
+    expect(ten.shortenedBranches?.map((branch) => branch.branchId)).toEqual(
+      Array.from({ length: 9 }, (_, index) => `branch-${index + 1}`),
     );
   });
 

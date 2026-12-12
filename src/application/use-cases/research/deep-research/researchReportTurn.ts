@@ -99,7 +99,6 @@ function reportWriting(turn: ReportTurn, stopped?: { reason: string }): ReportWr
     executions,
     discovery: discovery ?? null,
     stopReason: stopped?.reason ?? stopReasonOf(budget, deps.labels),
-    stoppedEarly: stopped !== undefined || budget.closed !== null,
     labels: deps.labels,
     synthesis: deps.synthesis,
     spendRound: () => owner.spendFinalization(1),
@@ -153,6 +152,7 @@ async function publishReport(
       documentsOpened: budget.diagnostics.fetches,
       removedCitations: written.removedCitations,
       uncitedBranches: written.uncitedBranches,
+      ...(written.shortenedBranches ? { shortenedBranches: written.shortenedBranches } : {}),
     },
     ...(summaryFailure !== undefined ? { summaryFailure } : {}),
   };

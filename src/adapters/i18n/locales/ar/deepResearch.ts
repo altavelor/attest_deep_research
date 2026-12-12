@@ -282,6 +282,7 @@ export const deepResearch: EnDeepResearchMessages = {
     "لم تُفتح أي صفحة: النتائج تستند إلى مقتطفات البحث فقط.",
   "chat.deepResearch.report.warning.uncitedBranches": "لا مصادر مقتبسة في: {titles}",
   "chat.deepResearch.report.warning.removedCitations": "أُزيل {count} اقتباسًا بلا مصدر مطابق.",
+  "chat.deepResearch.report.warning.shortenedFindings": "اختُصر قبل إعداد الملخص: {titles}",
   "chat.deepResearch.report.missingItem": "لم يُجمع: {title} — {reason}",
   "chat.deepResearch.report.earlier": "انتهى هذا البحث؛ تقريره في آخر خطوة منه.",
   "chat.deepResearch.report.jump": "الانتقال إلى التقرير",
