@@ -3,6 +3,7 @@ import {
   extractReportBlocks,
   MAX_REPORT_BLOCK_CHARS,
 } from "@core/research/deepResearch/reportBlocks";
+import { groundingOf } from "@core/research/deepResearch/reportGrounding";
 
 function chartInput(values: number[], chartType = "line") {
   return JSON.stringify({
@@ -385,7 +386,7 @@ describe("report charts", () => {
         ],
       }),
       table("Rate 2022", [["A", 16.18]]),
-      table("Rate 2023", [
+      table("Rate 2023 per 100,000", [
         ["5,000 MW", 16.18],
         ["31 December", 16.62],
       ]),
@@ -421,6 +422,39 @@ describe("report charts", () => {
         series: [{ name: "Rate", points: grounded.map((x) => ({ x, y: 16.62 })) }],
       }),
     ]);
+  });
+
+  it("holds the figures of texts and column labels to their separators and written digits", () => {
+    const claims: [material: string, claim: string, grounded: boolean][] = [
+      ["5", "5.000", false],
+      ["5", "5,000", false],
+      ["5", "5'000'000", false],
+      ["5000", "5,000", true],
+      ["5.000", "5.000", true],
+      ["4.375%", "4,375 %", true],
+      ["1.5", "1,500", false],
+      ["0.125", "0,125", true],
+      ["125", "0,125", false],
+      ["1234", "1\u00a0234 and 1’234", true],
+      ["01.234", "1 234", false],
+      ["0,125", "125", false],
+      ["1234567", "1,234,567", true],
+      ["1.234,5", "1 234.5", true],
+      ["-45", "45", false],
+      ["no figures", "km2, CO\u2082, H1, м²", true],
+      ["04,375", "4.375", true],
+      ["1234", "1,234.5", false],
+      ["no figures", "１２５", false],
+      ["no figures", "100", false],
+      ["no figures", "增长5%", false],
+    ];
+    expect(claims.map(([material, claim]) => groundingOf([material]).text(claim))).toEqual(
+      claims.map(([, , grounded]) => grounded),
+    );
+
+    const headers = ["Area, km2", "CO2, t", "Price per 1M tokens", "Deaths per 100,000", "Top 25"];
+    const { label } = groundingOf(["no figures"]);
+    expect(headers.map(label)).toEqual([true, true, true, true, false]);
   });
 
   it("keeps the fallback table of a nested fence after its list or quote, with its unit", () => {

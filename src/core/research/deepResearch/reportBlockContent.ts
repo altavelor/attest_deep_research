@@ -163,7 +163,7 @@ function groundedBlock(block: BlockInput, grounding: Grounding): BlockInput {
         ),
       };
     case "table": {
-      const headed = block.columns.every(({ label }) => grounding.text(label));
+      const headed = block.columns.every(({ label }) => grounding.label(label));
       return {
         ...block,
         rows: block.rows.filter(

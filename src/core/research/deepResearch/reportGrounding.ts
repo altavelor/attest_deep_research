@@ -1,11 +1,11 @@
 import type { DerivedFigure } from "@core/media";
 import { isCitationHandle } from "../citationTokens";
+import { dateParts, statesOnly, textFigures } from "./reportTextFigures";
 
 const NUMBER_IN_TEXT =
   /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
 const JSON_STRING_OR_NUMBER =
   /"(?:\\.|[^"\\])*"|(?<literal>(?<sign>-?)(?<integer>0|[1-9]\d*)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?)/gu;
-const DOTTED_DATE = /(?<![\p{Nd}.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\p{Nd})/gu;
 const SPACED_BRACKET_TOKEN = /(?<! ) *\[(?<label>[^\[\]\r\n]+)\]/gu;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
@@ -14,16 +14,19 @@ export interface Grounding {
   number(value: number): boolean;
   figure(figure: number | DerivedFigure): boolean;
   text(text: string): boolean;
+  label(text: string): boolean;
 }
 
 /**
  * Tells whether figures occur in the material a report was written from. A derived figure needs
- * every input there except a scale factor, and a text needs every number it holds, an ambiguous
- * comma read as a group separator.
+ * every input there except a scale factor, and a text or a column label every figure it states.
  */
 export function groundingOf(texts: readonly string[]): Grounding {
   let numbers: Set<string> | undefined;
-  const known = () => (numbers ??= numbersOf(texts));
+  let figures: Set<string> | undefined;
+  const material = () => texts.map((text) => withoutCitationTokens(text, "\n"));
+  const known = () => (numbers ??= numbersOf(material()));
+  const stated = () => (figures ??= textFigures(material()));
   const number = (value: number) => known().has(storedNumberKey(value));
   return {
     number,
@@ -33,10 +36,8 @@ export function groundingOf(texts: readonly string[]): Grounding {
         : figure.inputs.every(
             (input, index) => (figure.op === "scale" && index === 1) || number(input),
           ),
-    text: (text) =>
-      Array.from(text.matchAll(NUMBER_IN_TEXT)).every((match) =>
-        known().has(readingsOf(match)[0]!),
-      ),
+    text: (text) => statesOnly(text, stated()),
+    label: (text) => statesOnly(text, stated(), true),
   };
 }
 
@@ -69,17 +70,14 @@ export function hasExactJsonNumbers(body: string): boolean {
   return true;
 }
 
-/** Finds the exact decimal readings of every number and date part outside citation tokens. */
+/** Finds the exact decimal readings of every number and date part. */
 function numbersOf(texts: readonly string[]): Set<string> {
   const numbers = new Set<string>();
   for (const text of texts) {
-    const material = withoutCitationTokens(text, "\n");
-    for (const match of material.matchAll(NUMBER_IN_TEXT)) {
+    for (const match of text.matchAll(NUMBER_IN_TEXT)) {
       for (const reading of readingsOf(match)) numbers.add(reading);
     }
-    for (const [, ...parts] of material.matchAll(DOTTED_DATE)) {
-      for (const part of parts) numbers.add(decimalKey(part));
-    }
+    for (const part of dateParts(text)) numbers.add(decimalKey(part));
   }
   return numbers;
 }
