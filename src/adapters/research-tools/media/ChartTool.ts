@@ -1,24 +1,33 @@
 import { PRESENT_CHART_TOOL, ToolParseResult, toolFailure } from "@core/agent";
-import { ARTIFACT_LIMITS, CHART_TYPES, validateChartInput } from "@core/media";
-import { defineTool, enumOf, raw, str, text } from "@application/sources/tools";
+import {
+  ARTIFACT_LIMITS,
+  CHART_TYPES,
+  ChartArtifact,
+  MetricsArtifact,
+  shapeChart,
+  validateChartInput,
+} from "@core/media";
+import { bool, defineTool, enumOf, raw, str, text } from "@application/sources/tools";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 import { PRESENTATION_NOTE } from "./MediaTools";
 
-export interface PresentChartOutput {
-  artifactId: string;
-  chartType: string;
-  seriesCount: number;
-  note: string;
+interface PresentChartInput {
+  chart: Omit<ChartArtifact, "id">;
+  requested: boolean;
 }
+
+export type PresentChartOutput =
+  | { artifactId: string; chartType: string; seriesCount: number; note: string }
+  | { artifactId: string; type: MetricsArtifact["type"]; note: string };
 
 export const PresentChartTool = defineTool<
   { artifacts: AnswerArtifactRegistry },
-  Record<string, unknown>,
+  PresentChartInput,
   PresentChartOutput
 >({
   name: PRESENT_CHART_TOOL,
   description:
-    "Render a bar, line, scatter, or pie chart below the answer from data you already have. `series` is required: [{name, points:[{x,y}]}]. Supply data only — markup, SVG, styles, and URLs are rejected.",
+    "Render a bar, line, scatter, or pie chart below the answer from data you already have. `series` is required: [{name, points:[{x,y}]}]. Supply data only — markup, SVG, styles, and URLs are rejected. Values too few or too sparse to plot are drawn as metric cards or returned as a table to write, unless `requested` is true.",
   schema: {
     title: str(ARTIFACT_LIMITS.titleLength, { required: true, description: "Chart title." }),
     subtitle: str(ARTIFACT_LIMITS.subtitleLength, {
@@ -74,8 +83,12 @@ export const PresentChartTool = defineTool<
       },
       { required: true },
     ),
+    requested: bool({
+      description:
+        "True only when the user asked for this chart; it is then drawn exactly as supplied.",
+    }),
   },
-  parse: (input): ToolParseResult<Record<string, unknown>> => {
+  parse: (input): ToolParseResult<PresentChartInput> => {
     const allowed = new Set([
       "title",
       "subtitle",
@@ -86,6 +99,7 @@ export const PresentChartTool = defineTool<
       "yLabel",
       "caption",
       "series",
+      "requested",
     ]);
     const unknown = Object.keys(input).find((key) => !allowed.has(key));
     if (unknown) {
@@ -93,23 +107,30 @@ export const PresentChartTool = defineTool<
     }
     const validation = validateChartInput(input);
     if (!validation.ok) return toolFailure(validation.code, validation.message);
-    return { ok: true, value: validation.value as unknown as Record<string, unknown> };
+    return { ok: true, value: { chart: validation.value, requested: input.requested === true } };
   },
-  execute: async (deps, input) => {
+  execute: async (deps, { chart, requested }) => {
     const artifactId = deps.artifacts.nextArtifactId("chart");
-    const chart = { ...(input as object), id: artifactId } as Parameters<
-      AnswerArtifactRegistry["add"]
-    >[0];
-    if (!deps.artifacts.add(chart)) {
+    const supplied: ChartArtifact = { ...chart, id: artifactId };
+    const drawn = requested ? supplied : shapeChart(supplied);
+    if ("table" in drawn) {
+      return toolFailure(
+        "chart-as-table",
+        `Not drawn: a plot of these values would mislead. Write this table in the answer:\n\n${drawn.table}`,
+      );
+    }
+    if (!deps.artifacts.add(drawn)) {
       return toolFailure("chart-rejected", "The chart could not be added to this answer.");
     }
-    const series = Array.isArray(input.series) ? input.series.length : 0;
+    if (drawn.type === "metrics") {
+      return { ok: true, value: { artifactId, type: drawn.type, note: PRESENTATION_NOTE } };
+    }
     return {
       ok: true,
       value: {
         artifactId,
-        chartType: String(input.chartType),
-        seriesCount: series,
+        chartType: chart.chartType,
+        seriesCount: chart.series.length,
         note: PRESENTATION_NOTE,
       },
     };
