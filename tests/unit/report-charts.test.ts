@@ -209,13 +209,16 @@ describe("report charts", () => {
       "1 and 2.",
     ]);
     expect(withRejected.rejected).toBe(3);
-    expect(withRejected.blocks).toHaveLength(5);
+    expect(withRejected.blocks.map(({ id }) => id)).toEqual(
+      numbers.slice(0, 5).map((number) => `report-chart-${number}`),
+    );
   });
 
   it("removes what the material does not hold and computes the derived figures", () => {
     const material = ["In 2023 the rate was 16.18, in 2024 it was 16.62 at 3 banks, 1500 in all."];
     const metrics = (...items: object[]) => blockFence({ type: "metrics", title: "Rates", items });
     const change = (from: number) => ({ op: "percent-change", inputs: [from, 16.62] });
+    const thirteen = Array.from({ length: 13 }, (_, index) => `s${index + 1}`);
     const reply = [
       metrics({ label: "Ungrounded", value: 99 }),
       metrics(
@@ -223,6 +226,8 @@ describe("report charts", () => {
         { label: "Ungrounded input", value: change(17) },
         { label: "Ungrounded delta", value: 16.62, delta: { value: 0.44, tone: "good" } },
         { label: "Scaled", value: { op: "scale", inputs: [1500, 0.001] } },
+        { label: "Ungrounded second input", value: { op: "difference", inputs: [16.18, 99] } },
+        { label: "Ungrounded scaled", value: { op: "scale", inputs: [1700, 0.001] } },
       ),
       blockFence({
         type: "table",
@@ -232,12 +237,14 @@ describe("report charts", () => {
           ["In 2023 [s1]", 16.18],
           ["In 2022", 16.18],
           ["In 2024", 17],
+          ["In 2024", { op: "difference", inputs: [16.18, 16.62] }],
+          ["In 2024", { op: "difference", inputs: [17, 16.62] }],
         ],
       }),
       blockFence({
         type: "timeline",
         title: "Rates by year",
-        citationIds: ["s2"],
+        citationIds: thirteen,
         items: [
           { at: "2023-05", title: "Rate 16.18" },
           { at: "2024", title: "Rate 16.62", detail: "at 3 banks" },
@@ -273,8 +280,20 @@ describe("report charts", () => {
         calculation: { lines: ["(16.62 − 16.18) ÷ 16.18 × 100 = 2.72", "1500 × 0.001 = 1.5"] },
         citationIds: ["source-1:revision-1"],
       },
-      { type: "table", rows: [["In 2023", 16.18]], citationIds: ["s1"] },
-      { type: "timeline", items: [{ at: "2023-05" }, { at: "2024" }], citationIds: ["s2"] },
+      {
+        type: "table",
+        rows: [
+          ["In 2023", 16.18],
+          ["In 2024", 0.44],
+        ],
+        calculation: { lines: ["16.62 − 16.18 = 0.44"] },
+        citationIds: ["s1"],
+      },
+      {
+        type: "timeline",
+        items: [{ at: "2023-05" }, { at: "2024" }],
+        citationIds: thirteen.slice(0, 12),
+      },
       { type: "chart" },
     ]);
     expect(blocks[3]).not.toHaveProperty("variant");
@@ -342,6 +361,66 @@ describe("report charts", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("reads the numbers of texts, headers and scatter coordinates against the material", () => {
+    const material = ["5 GW due 31.12.2030 at 3 sites: 16.18 and 16.62 in 2023 and 2024, 1500."];
+    const table = (label: string, rows: unknown[][]) =>
+      blockFence({ type: "table", title: "Sites", columns: [{ label: "Site" }, { label }], rows });
+    const delta = (text: string) => ({ value: 16.18, text, tone: "good" });
+    const grounded = [2023, 2024, 3, 1500, 16.18, 16.62, 5, 12];
+    const reply = [
+      blockFence({
+        type: "metrics",
+        title: "Rates",
+        items: [
+          {
+            label: "Plan 88",
+            unit: "per 88",
+            value: 16.62,
+            note: "at 99 sites",
+            delta: delta("since 2022"),
+          },
+          { label: "Now", value: 16.62, note: "at 3 sites", delta: delta("since 2023") },
+        ],
+      }),
+      table("Rate 2022", [["A", 16.18]]),
+      table("Rate 2023", [
+        ["5,000 MW", 16.18],
+        ["31 December", 16.62],
+      ]),
+      chartFence(
+        JSON.stringify({
+          title: "Sites",
+          chartType: "scatter",
+          series: [
+            {
+              name: "Rate",
+              points: [...grounded, 77, "78 sites"].map((x) => ({ x, y: 16.62 })),
+            },
+          ],
+        }),
+      ),
+    ].join("\n\n");
+
+    const { blocks } = extractReportBlocks(reply, material);
+
+    expect(blocks).toEqual([
+      {
+        type: "metrics",
+        id: "report-chart-1",
+        title: "Rates",
+        items: [
+          { label: "Plan 88", unit: "per 88", value: 16.62, delta: { value: 16.18, tone: "good" } },
+          { label: "Now", value: 16.62, note: "at 3 sites", delta: delta("since 2023") },
+        ],
+      },
+      expect.objectContaining({ type: "table", rows: [["31 December", 16.62]] }),
+      expect.objectContaining({
+        type: "chart",
+        series: [{ name: "Rate", points: grounded.map((x) => ({ x, y: 16.62 })) }],
+      }),
+    ]);
   });
 
   it("turns a chart into cards or a text table on each side of its thresholds", () => {

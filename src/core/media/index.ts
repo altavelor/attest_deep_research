@@ -30,6 +30,7 @@ export type {
   DerivedFigure,
   DeriveOperation,
   MetricItem,
+  MetricItemInput,
   MetricsArtifact,
   TableArtifact,
   TimelineArtifact,

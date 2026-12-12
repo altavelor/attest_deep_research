@@ -5,6 +5,7 @@ const NUMBER_IN_TEXT =
   /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
 const JSON_STRING_OR_NUMBER =
   /"(?:\\.|[^"\\])*"|(?<literal>(?<sign>-?)(?<integer>0|[1-9]\d*)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?)/gu;
+const DOTTED_DATE = /(?<![\p{Nd}.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\p{Nd})/gu;
 const SPACED_BRACKET_TOKEN = /(?<! ) *\[(?<label>[^\[\]\r\n]+)\]/gu;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
@@ -17,7 +18,8 @@ export interface Grounding {
 
 /**
  * Tells whether figures occur in the material a report was written from. A derived figure needs
- * every input there except a scale factor, and a text needs every number it holds.
+ * every input there except a scale factor, and a text needs every number it holds, an ambiguous
+ * comma read as a group separator.
  */
 export function groundingOf(texts: readonly string[]): Grounding {
   let numbers: Set<string> | undefined;
@@ -33,7 +35,7 @@ export function groundingOf(texts: readonly string[]): Grounding {
           ),
     text: (text) =>
       Array.from(text.matchAll(NUMBER_IN_TEXT)).every((match) =>
-        readingsOf(match).some((reading) => known().has(reading)),
+        known().has(readingsOf(match)[0]!),
       ),
   };
 }
@@ -67,12 +69,16 @@ export function hasExactJsonNumbers(body: string): boolean {
   return true;
 }
 
-/** Finds the exact decimal readings of every number outside citation tokens. */
+/** Finds the exact decimal readings of every number and date part outside citation tokens. */
 function numbersOf(texts: readonly string[]): Set<string> {
   const numbers = new Set<string>();
   for (const text of texts) {
-    for (const match of withoutCitationTokens(text, "\n").matchAll(NUMBER_IN_TEXT)) {
+    const material = withoutCitationTokens(text, "\n");
+    for (const match of material.matchAll(NUMBER_IN_TEXT)) {
       for (const reading of readingsOf(match)) numbers.add(reading);
+    }
+    for (const [, ...parts] of material.matchAll(DOTTED_DATE)) {
+      for (const part of parts) numbers.add(decimalKey(part));
     }
   }
   return numbers;

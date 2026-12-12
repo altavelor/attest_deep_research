@@ -9,6 +9,9 @@ import {
   validateChartInput,
   type AnswerArtifact,
   type BlockInput,
+  type ChartPoint,
+  type ChartType,
+  type MetricItemInput,
 } from "@core/media";
 import { hasExactJsonNumbers, withoutCitationTokens, type Grounding } from "./reportGrounding";
 
@@ -80,7 +83,9 @@ function readChart(
   if (!validated.ok) return undefined;
   const { variant, series: written, ...rest } = validated.value;
   const series = written.flatMap((entry) => {
-    const points = entry.points.filter(({ y }) => grounding.number(y));
+    const points = entry.points.filter((point) =>
+      isGroundedPoint(point, rest.chartType, grounding),
+    );
     return points.length > 0 ? [{ ...entry, points }] : [];
   });
   if (series.length === 0) return undefined;
@@ -95,6 +100,13 @@ function readChart(
     return { table: artifactMarkdown(chart) };
   }
   return shapeChart(chart);
+}
+
+/** A scatter plots its category as a coordinate, so it needs grounding too. */
+function isGroundedPoint({ x, y }: ChartPoint, type: ChartType, grounding: Grounding): boolean {
+  if (!grounding.number(y)) return false;
+  if (type !== "scatter") return true;
+  return typeof x === "number" ? grounding.number(x) : grounding.text(x);
 }
 
 function readBlock(
@@ -123,16 +135,21 @@ function readBlock(
   };
 }
 
-/** Removes the items and rows that hold a figure the material does not. */
+/**
+ * Removes the items and rows that hold a figure the material does not, and every row of a table
+ * whose column labels hold one.
+ */
 function groundedBlock(block: BlockInput, grounding: Grounding): BlockInput {
   switch (block.type) {
     case "metrics":
       return {
         ...block,
-        items: block.items.filter(
-          ({ value, delta }) =>
-            grounding.figure(value) && (!delta || grounding.figure(delta.value)),
-        ),
+        items: block.items
+          .filter(
+            ({ value, delta }) =>
+              grounding.figure(value) && (!delta || grounding.figure(delta.value)),
+          )
+          .map((item) => withGroundedText(item, grounding)),
       };
     case "timeline":
       return {
@@ -144,14 +161,34 @@ function groundedBlock(block: BlockInput, grounding: Grounding): BlockInput {
             grounding.text(detail),
         ),
       };
-    case "table":
+    case "table": {
+      const headed = block.columns.every(({ label }) => grounding.text(label));
       return {
         ...block,
-        rows: block.rows.filter((row) =>
-          row.every((cell) =>
-            typeof cell === "string" ? grounding.text(cell) : grounding.figure(cell),
-          ),
+        rows: block.rows.filter(
+          (row) =>
+            headed &&
+            row.every((cell) =>
+              typeof cell === "string" ? grounding.text(cell) : grounding.figure(cell),
+            ),
         ),
       };
+    }
   }
+}
+
+/** Drops a note or a delta text that states a number the material does not hold. */
+function withGroundedText(
+  { note, delta, ...item }: MetricItemInput,
+  grounding: Grounding,
+): MetricItemInput {
+  const grounded: MetricItemInput = {
+    ...item,
+    ...(note && grounding.text(note) ? { note } : {}),
+  };
+  if (delta) {
+    const { text, ...change } = delta;
+    grounded.delta = { ...change, ...(text && grounding.text(text) ? { text } : {}) };
+  }
+  return grounded;
 }
