@@ -162,6 +162,14 @@ describe("sectionSignals", () => {
     expect(signals[1]!.cited).toBe(10);
     expect(signals[1]!.unopened).toEqual(Array.from({ length: 8 }, (_, index) => token(index)));
     expect(sectionSignals(["## A\n[source-1:revision-1]\n"], new Set())[0]!.unopened).toEqual([]);
+
+    const citationIds = [token(1), token(2), "web:other"];
+    const fenced = `## B\n[${token(1)}]\n\n\`\`\`attest-chart\n${JSON.stringify({ citationIds })}\n\`\`\`\n`;
+    expect(sectionSignals([fenced], new Set([token(2)]))[0]).toEqual({
+      section: 1,
+      cited: 2,
+      unopened: [token(2)],
+    });
   });
 });
 
