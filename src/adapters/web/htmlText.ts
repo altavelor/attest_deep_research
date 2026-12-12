@@ -1,3 +1,23 @@
+const TAG = String.raw`<[a-z!/?](?:[^>=]+|=\s*"[^"]*"(?=\s|>|/>)|=\s*'[^']*'(?=\s|>|/>)|=)*>?`;
+const COMMENT = String.raw`<!--(?:-?>|[\s\S]*?(?:-->|$))`;
+const CODE = String.raw`<script\b[\s\S]*?(?:</script\s*>|$)|<style\b[\s\S]*?(?:</style\s*>|$)`;
+const UNSEEN_OR_TAG = new RegExp(`(${COMMENT}|${CODE})|${TAG}`, "gi");
+
+export const MARKUP = new RegExp(TAG, "gi");
+
+/** Reads the name of a whole tag token, empty for a comment or a declaration. */
+export function tagOf(token: string): { closing: boolean; name: string } {
+  const [, slash, name = ""] = /^<(\/?)([a-z][\w-]*)/i.exec(token) ?? [];
+  return { closing: slash === "/", name: name.toLowerCase() };
+}
+
+/** Removes comments, scripts and styles, passing over whole tags so attribute values start none. */
+export function withoutCommentsAndCode(html: string): string {
+  return html.replace(UNSEEN_OR_TAG, (token, unseen?: string) =>
+    unseen === undefined ? token : " ",
+  );
+}
+
 /** Replaces every closed tag with a space and decodes entities, in time linear in the input. */
 export function stripHtml(html: string): string {
   const stripped = html.replace(/<[^>]*>?/g, (tag) =>

@@ -1,6 +1,6 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import { decodeHtmlEntities, stripHtml } from "./htmlText";
+import { decodeHtmlEntities, stripHtml, withoutCommentsAndCode } from "./htmlText";
 import { tableSpans, tableText } from "./tableText";
 
 export interface DuckDuckGoResult {
@@ -114,9 +114,7 @@ function parseCanonicalLink(html: string): string | undefined {
 }
 
 export function extractReadableText(html: string, maxLength: number): string {
-  const withoutIgnoredContent = html
-    .replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, " ")
-    .replace(/<style\b[\s\S]*?(?:<\/style\s*>|$)/gi, " ")
+  const withoutIgnoredContent = withoutCommentsAndCode(html)
     .replace(/<noscript\b[\s\S]*?(?:<\/noscript\s*>|$)/gi, " ")
     .replace(/<svg\b[\s\S]*?(?:<\/svg\s*>|$)/gi, " ")
     .replace(/<nav\b[\s\S]*?(?:<\/nav\s*>|$)/gi, " ")

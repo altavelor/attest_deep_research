@@ -1,13 +1,9 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import { decodeHtmlEntities } from "./htmlText";
+import { MARKUP, decodeHtmlEntities, tagOf } from "./htmlText";
 
 const MAX_TABLE_ROWS = 60;
 const MAX_TABLE_COLUMNS = 8;
-
-const TABLE_TAG = /<(\/?)table(?![\w-])[^>]*>?/gi;
-const MARKUP = /<[a-z!/?][^>]*>?/gi;
-const TAG_NAME = /^<(\/?)([a-z][\w-]*)/i;
 
 interface TableSpan {
   start: number;
@@ -18,8 +14,10 @@ interface TableSpan {
 export function tableSpans(html: string): TableSpan[] {
   const openings: number[] = [];
   const spans: TableSpan[] = [];
-  for (const match of html.matchAll(TABLE_TAG)) {
-    if (!match[1]) {
+  for (const match of html.matchAll(MARKUP)) {
+    const { closing, name } = tagOf(match[0]);
+    if (name !== "table") continue;
+    if (!closing) {
       openings.push(match.index);
       continue;
     }
@@ -57,8 +55,7 @@ export function tableText(tableHtml: string): string {
   for (const match of tableHtml.matchAll(MARKUP)) {
     pieces.push(tableHtml.slice(copiedUpTo, match.index), " ");
     copiedUpTo = match.index + match[0].length;
-    const [, closing, name = ""] = TAG_NAME.exec(match[0]) ?? [];
-    const tag = name.toLowerCase();
+    const { closing, name: tag } = tagOf(match[0]);
     if (tag === "table") {
       const outermost = closing ? --depth === 0 : ++depth === 1;
       if (outermost) closeRow();

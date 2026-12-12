@@ -30,6 +30,15 @@ describe("readable text of page tables", () => {
     expect(read(`${table(61, 9)}<p>after</p>`).split("\n")).toEqual([...lines(60, 8), "after"]);
   });
 
+  it("reads comments and quoted attribute values as markup, not as rows, cells or tables", () => {
+    const html =
+      "<p>a<!-- <b> --> b</p><!--> c" +
+      '<table><tr><td title="x > <table>">1</td><!-- <td>old</td> --><td data-end="</table>">2</td></tr>' +
+      '<tr><td title="never closed>3</td><td><a href="/x">4</a></td></tr></table><!-- open <p>gone';
+
+    expect(read(html)).toBe("a b c\n1|2\n3|4");
+  });
+
   it("loses no text to unclosed or stray table markup and still converts the closed tables", () => {
     const closed = `<table>${row(["x", "y"])}</table>`;
 
