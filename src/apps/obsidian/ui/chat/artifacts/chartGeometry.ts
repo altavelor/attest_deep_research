@@ -37,7 +37,7 @@ export function axisFraction(value: number, low: number, high: number): number {
   return span > 0 ? (value / 2 - low / 2) / span : 0;
 }
 
-function isScientific(value: number): boolean {
+export function isScientific(value: number): boolean {
   const magnitude = Math.abs(value);
   return magnitude !== 0 && (magnitude < PLAIN_NOTATION.from || magnitude >= PLAIN_NOTATION.below);
 }

@@ -6,6 +6,7 @@ import { App, Component, TFile } from "obsidian";
 import {
   disposeAnswerArtifacts,
   renderAnswerArtifacts,
+  type ArtifactRenderOptions,
 } from "@apps/obsidian/ui/chat/artifacts/artifactRenderer";
 import { renderAssistantMessageContent } from "@apps/obsidian/ui/chat/assistantMessageRenderer";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
@@ -18,7 +19,8 @@ import { createContainer, installResizeObserverMock, resetDom } from "../../supp
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
 import { settle } from "../../support/async";
-import { metricsArtifact } from "../../support/factories";
+import { metricsArtifact, retrieved, webSource } from "../../support/factories";
+import { transcriptOptions } from "../../support/transcriptOptions";
 import { takeNotices } from "../../support/obsidian/notice";
 
 const documentImages: DocumentImageResolver = {
@@ -51,6 +53,18 @@ const embeddedImage = {
   vaultSource: { documentPath: "notes/report.md", locator: "img-1" },
 };
 
+function renderOptions(extra: Partial<ArtifactRenderOptions> = {}): ArtifactRenderOptions {
+  return {
+    app: vaultApp({}),
+    t,
+    locale: "en",
+    answerDate: "2026-01-01T12:00:00.000Z",
+    citation: () => undefined,
+    openCitation: () => {},
+    ...extra,
+  };
+}
+
 let container: HTMLElement;
 let tracker: ObjectUrlTracker;
 
@@ -79,7 +93,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
+      renderOptions(),
     );
 
     expect(rendered).toBe(false);
@@ -99,28 +113,13 @@ describe("saved answer artifacts with untrusted content", () => {
         { ...gallery([escaping]), id: "bad" },
         { ...gallery([embeddedImage]), id: "good", title: "Valid" },
       ],
-      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
+      renderOptions(),
     );
 
     expect(rendered).toBe(true);
     expect(container.querySelectorAll(".attest-gallery")).toHaveLength(1);
     expect(container.querySelector(".attest-artifact__title")?.textContent).toBe("Valid");
     expect(container.innerHTML).not.toContain("passwd");
-  });
-
-  it("draws a block without a renderer of its own as its Markdown", async () => {
-    renderAnswerArtifacts(container, [metricsArtifact("metrics_1")], {
-      app: vaultApp({}),
-      t,
-      locale: "en",
-      markdownContext: new Component(),
-    });
-    await settle();
-
-    expect(container.querySelector(".attest-artifact")?.textContent).toBe(
-      "**Key rate**\n\n- Now: 16.62",
-    );
-    expect(container.querySelector(".attest-chart__plot")).toBeNull();
   });
 
   it("keeps an untrusted alt text as text rather than markup", async () => {
@@ -137,7 +136,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
+      renderOptions(),
     );
 
     await settle();
@@ -160,7 +159,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
+      renderOptions(),
     );
     await settle();
 
@@ -181,12 +180,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      {
-        app: vaultApp({ "notes/report.md": file }),
-        t,
-        locale: "en",
-        markdownContext: new Component(),
-      },
+      renderOptions({ app: vaultApp({ "notes/report.md": file }) }),
     );
     await settle();
 
@@ -208,7 +202,7 @@ describe("answer artifact disposal", () => {
     renderAnswerArtifacts(
       container,
       [gallery([embeddedImage, { ...embeddedImage, id: "second" }]), chart],
-      { app: vaultApp({}), t, locale: "en", markdownContext: new Component(), documentImages },
+      renderOptions({ documentImages }),
     );
     await settle();
 
@@ -223,13 +217,7 @@ describe("answer artifact disposal", () => {
   });
 
   it("revokes an object URL resolved after the gallery was detached", async () => {
-    renderAnswerArtifacts(container, [gallery([embeddedImage])], {
-      app: vaultApp({}),
-      t,
-      locale: "en",
-      markdownContext: new Component(),
-      documentImages,
-    });
+    renderAnswerArtifacts(container, [gallery([embeddedImage])], renderOptions({ documentImages }));
     container.innerHTML = "";
     await settle();
 
@@ -257,12 +245,7 @@ describe("copying a chart", () => {
       chartType: "bar",
       series: [{ name: "Rate", points: [{ x: "![x](https://e.org/p)", y: 1 }] }],
     };
-    renderAnswerArtifacts(container, [chart], {
-      app: vaultApp({}),
-      t,
-      locale: "en",
-      markdownContext: new Component(),
-    });
+    renderAnswerArtifacts(container, [chart], renderOptions());
     takeNotices();
 
     container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
@@ -290,6 +273,90 @@ describe("copying a chart", () => {
 
     expect(takeNotices().map((notice) => notice.message)).toEqual([
       t("chat.artifact.chart.copyFailed"),
+    ]);
+  });
+});
+
+describe("blocks of an answer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("opens the popover of a chip's source and dates the timeline from the answer", async () => {
+    const id = "source-1:revision-1";
+    const source = webSource("https://example.org/rates");
+    const message: ChatDisplayMessage = {
+      role: "assistant",
+      content: "Rates.",
+      createdAt: "2020-05-16T12:00:00.000Z",
+      evidence: [retrieved(id, source, "Rates rose.")],
+      answer: {
+        question: "Rates?",
+        answer: "Rates.",
+        citations: [{ id, label: "Rates", source }],
+        followUpQuestions: [],
+        createdAt: "2020-05-16T12:00:00.000Z",
+        artifacts: [
+          {
+            type: "timeline",
+            id: "timeline_1",
+            title: "Decisions",
+            citationIds: [id, "web:unknown"],
+            items: [
+              { at: "2020-02", title: "Cut" },
+              { at: "2020-07", title: "Meeting" },
+            ],
+          },
+        ],
+      },
+    };
+    const options: ChatTranscriptOptions = {
+      ...transcriptOptions({ messages: [message] }, () => {}),
+      app: new App(),
+      t,
+      onOpenRegistryRevision: vi.fn(),
+    };
+
+    renderAssistantMessageContent(container, message, options);
+    await settle();
+
+    const chips = container.querySelectorAll<HTMLButtonElement>(".attest-block__chip");
+    expect(Array.from(chips, (chip) => chip.textContent)).toEqual(["[1]"]);
+    const chip = chips[0]!;
+    const ref = expect.objectContaining({ number: 1, chunkIds: new Set([id]) });
+    chip.dispatchEvent(new Event("focus"));
+    chip.dispatchEvent(new Event("mouseenter"));
+    expect(vi.mocked(options.onOpenCitationPopover).mock.calls).toEqual([
+      [chip, ref],
+      [chip, ref],
+    ]);
+    chip.dispatchEvent(new Event("blur"));
+    chip.dispatchEvent(new Event("mouseleave"));
+    expect(options.onScheduleCitationPopoverClose).toHaveBeenCalledTimes(2);
+    chip.click();
+    expect(options.onOpenRegistryRevision).toHaveBeenCalledWith(id);
+    expect(container.querySelector(".is-next .attest-block__event-title")?.textContent).toBe(
+      "Meeting next",
+    );
+  });
+
+  it("copies a block as its Markdown and says when the clipboard refuses", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderAnswerArtifacts(container, [metricsArtifact("metrics_1")], renderOptions());
+    takeNotices();
+    const copy = container.querySelector<HTMLButtonElement>(".attest-block__copy")!;
+
+    copy.click();
+    await settle();
+
+    expect(writeText).toHaveBeenCalledWith("**Key rate**\n\n- Now: 16.62");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([t("common.copiedToClipboard")]);
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    copy.click();
+    await settle();
+
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.block.copyFailed"),
     ]);
   });
 });

@@ -29,10 +29,12 @@ export type {
   CalculationNote,
   DerivedFigure,
   DeriveOperation,
+  MetricDelta,
   MetricItem,
   MetricsArtifact,
   TableArtifact,
   TimelineArtifact,
+  TimelineItem,
 } from "./blockTypes";
 export { validateBlockInput } from "./blockInput";
 export type { BlockValidation } from "./blockInput";
