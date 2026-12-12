@@ -58,6 +58,8 @@ describe("readable text of page tables", () => {
     expect(withRow(`${widest}y`)).toBe(`a b c ${widest}y`);
     expect(withRow(`${head}${nested(tail)}`)).toBe(`a b c ${head} ${tail}`);
     expect(withRow(nested("<ul><li>d</li></ul>"))).toBe("a b c d");
+    expect(withRow(nested("<h2>d</h2>"))).toBe("a b c d");
+    expect(read(`<table>${row(["", "a"]).repeat(2)}</table>`)).toBe("a a");
     expect(withRow(nested(`<table>${full}${full}</table>`))).toBe("a b c\na|b\na|b");
   });
 
@@ -68,6 +70,7 @@ describe("readable text of page tables", () => {
       '<tr><td title="never closed>3</td><td><a href="/x">4</a></td></tr></table><!-- open <p>gone';
 
     expect(read(html)).toBe("a b c\n1|2\n3|4");
+    expect(read("<p>a</p><!-- x --!><p>b</p>")).toBe("a b");
   });
 
   it("loses no text to unclosed or stray table markup and still converts the closed tables", () => {

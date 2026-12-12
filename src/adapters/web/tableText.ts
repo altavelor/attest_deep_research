@@ -26,8 +26,8 @@ interface OpenTable {
 }
 
 /**
- * Locates, in one pass, the closed tables that hold data: two or more rows of two or more short
- * cells, with no page structure and no other data table inside. Any other table stays ordinary
+ * Locates, in one pass, the closed tables that hold data: two or more rows of two or more filled
+ * short cells, with no page structure and no other data table inside. Any other table stays ordinary
  * markup.
  */
 export function dataTableSpans(html: string): TableSpan[] {
@@ -72,17 +72,22 @@ function readTableTag(table: OpenTable, name: string, closing: boolean): void {
   if (name === "tr") {
     endRow(table);
   } else if (name === "td" || name === "th") {
-    table.cellLength = closing ? null : 0;
-    if (!closing) table.rowCells += 1;
+    endCell(table);
+    if (!closing) table.cellLength = 0;
   } else if (PAGE_STRUCTURE.test(name)) {
     table.structured = true;
   }
 }
 
+function endCell(table: OpenTable): void {
+  if (table.cellLength) table.rowCells += 1;
+  table.cellLength = null;
+}
+
 function endRow(table: OpenTable): void {
+  endCell(table);
   if (table.rowCells >= MIN_DATA_ROW_CELLS) table.fullRows += 1;
   table.rowCells = 0;
-  table.cellLength = null;
 }
 
 /** Counts a run of text toward a table and its open cell, as the collapsed text will read. */

@@ -1,5 +1,5 @@
 const TAG = String.raw`<[a-z!/?](?:[^>=]+|=\s*"[^"]*"(?=\s|>|/>)|=\s*'[^']*'(?=\s|>|/>)|=)*>?`;
-const COMMENT = String.raw`<!--(?:-?>|[\s\S]*?(?:-->|$))`;
+const COMMENT = String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))`;
 const CODE = String.raw`<script\b[\s\S]*?(?:</script\s*>|$)|<style\b[\s\S]*?(?:</style\s*>|$)`;
 const UNSEEN_OR_TAG = new RegExp(`(${COMMENT}|${CODE})|${TAG}`, "gi");
 
