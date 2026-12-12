@@ -1,6 +1,7 @@
 import {
   ANSWER_VOICE_RULES,
   ASKED_VISUAL_RULE,
+  BLOCK_CHOICE_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
@@ -29,6 +30,7 @@ import {
   LIST_INDEX_URLS_TOOL,
   LIST_NOTES_TOOL,
   MAP_SOURCES_TOOL,
+  PRESENT_BLOCK_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
@@ -67,6 +69,7 @@ const WORKFLOW_TOOLS = [
   FIND_CLAIMS_TOOL,
   IMAGE_SEARCH_TOOL,
   PRESENT_CHART_TOOL,
+  PRESENT_BLOCK_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   RUN_JS_TOOL,
 ];
@@ -323,7 +326,7 @@ describe("prompt section validation", () => {
 
 describe("rich media prompt guidance", () => {
   it("gives full guidance for usable visual tools and reserves the requested rule for visual words", () => {
-    const chart = [PRESENT_CHART_TOOL];
+    const chart = [PRESENT_CHART_TOOL, PRESENT_BLOCK_TOOL];
     const gallery = [PRESENT_IMAGE_GALLERY_TOOL];
     const search = [IMAGE_SEARCH_TOOL];
     const fetch = [WEB_FETCH_TOOL];
@@ -362,6 +365,7 @@ describe("rich media prompt guidance", () => {
       const content = richMedia?.content ?? "";
       const expected = {
         chart: testCase.chart === true,
+        block: testCase.chart === true,
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
@@ -371,6 +375,7 @@ describe("rich media prompt guidance", () => {
         .soft(
           {
             chart: content.includes(PROACTIVE_CHART_RULE),
+            block: content.includes(BLOCK_CHOICE_RULE),
             search: content.includes(PROACTIVE_IMAGE_RULE),
             fetched: content.includes("from fetched pages"),
             asked: content.includes(ASKED_VISUAL_RULE),
@@ -380,7 +385,12 @@ describe("rich media prompt guidance", () => {
         .toEqual(expected);
       expect.soft(Boolean(richMedia)).toBe(expected.chart || expected.search || expected.fetched);
       expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
-      for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
+      for (const name of [
+        PRESENT_CHART_TOOL,
+        PRESENT_BLOCK_TOOL,
+        IMAGE_SEARCH_TOOL,
+        PRESENT_IMAGE_GALLERY_TOOL,
+      ]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);
       }
       const finalCheck = sections.find((candidate) => candidate.id === "final-check")?.content;
