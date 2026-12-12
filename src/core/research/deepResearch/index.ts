@@ -41,7 +41,12 @@ export {
   withoutInactiveDependencies,
   type PlanEditResult,
 } from "./planEdit";
-export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
+export {
+  OUTLINE_RULE,
+  parsePlanDraft,
+  planGenerationPrompt,
+  type PlanDraftContext,
+} from "./planDraft";
 export { MAX_REVISION_PLAN_CHARS, planRevisionRequest } from "./planRevision";
 export {
   branchLevels,
