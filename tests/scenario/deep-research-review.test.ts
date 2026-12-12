@@ -136,7 +136,8 @@ function gather(state: ResearchState, options: Gathering = {}) {
     port,
     runner,
     synthesis: {
-      synthesize: async () => ({ markdown: "Report", removedTokens: 0 }),
+      draft: async () => ({ raw: "Report", cut: false }),
+      finalize: () => ({ markdown: "Report", removedTokens: 0 }),
     } as unknown as ReportSynthesisService,
     labels: ENGLISH_RESEARCH_LABELS,
     planReview: {

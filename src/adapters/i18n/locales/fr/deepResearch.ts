@@ -276,6 +276,7 @@ export const deepResearch: EnDeepResearchMessages = {
     "Tours {rounds} sur {maxRounds} · tentatives {attempts} sur {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "En pause. Reprenez depuis la dernière étape terminée ou annulez la recherche.",
+  "chat.deepResearch.unwritten": "Le rapport n’a pas été rédigé : {reason}",
   "chat.deepResearch.stale":
     "Le plan approuvé est ancien. Continuez quand même, replanifiez ou annulez.",
   "chat.deepResearch.report.heading.complete": "Rapport de recherche",
@@ -302,6 +303,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.jump": "Aller au rapport",
   "chat.deepResearch.export.into": "dans le dossier",
   "chat.deepResearch.action.continue": "Continuer",
+  "chat.deepResearch.action.rewrite": "Rédiger à nouveau le rapport",
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",

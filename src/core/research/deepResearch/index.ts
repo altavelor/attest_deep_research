@@ -260,7 +260,6 @@ export {
 export { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING, isFrameSafeUrl } from "./discoveryDraft";
 export {
   contestedPoints,
-  hypothesesSection,
   verifiedClaims,
   type ContestedPoint,
   type VerifiedClaim,

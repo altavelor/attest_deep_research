@@ -1,9 +1,11 @@
 import { isRetiredClosure } from "./budgetLimits";
+import { findingExcerpt } from "./findingBounds";
 import { MAX_RESEARCH_TEXT_CHARS, isResearchPreset } from "./limits";
 import { literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
 import type {
   BranchExecution,
+  BranchFinding,
   ResearchMissingBranch,
   ResearchReportScale,
   ResearchBudgetState,
@@ -17,6 +19,7 @@ const HOUR_MS = 3_600_000;
 const MAX_MISSING_TITLE_CHARS = 200;
 const WEB_STALE_MS = 24 * HOUR_MS;
 const INDEX_STALE_MS = 7 * 24 * HOUR_MS;
+const MAX_UNWRITTEN_CHARS = 60_000;
 
 export type ReportDecision =
   | { kind: "failed"; reason: string }
@@ -100,50 +103,46 @@ function dimensionName(dimension: string | null, labels: ResearchLabels): string
 }
 
 /**
- * Formats the report without any model or tool call: the stop reason, the findings of every
- * completed branch with their citations, then the missing branches and a note naming the branches
- * whose listed finding was shortened. Branch titles and the reasons of missing branches are written
- * literally.
+ * Builds the message that replaces a report no model wrote: the reason, then the findings of every
+ * completed branch in collapsed callouts that share at most 60,000 characters. A retryable message
+ * also tells that the report can be written again or the research cancelled.
  */
 export function formatWithoutModel(
   plan: ResearchPlan,
   executions: readonly BranchExecution[],
-  stopReason: string,
+  reason: string,
   labels: ResearchLabels,
+  retryable = false,
 ): string {
-  const titleOf = (branchId: string): string =>
-    literalMarkdown(
-      plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId,
-    );
+  const notice = label(labels, "turnReportUnwritten", { reason: literalMarkdown(reason) });
+  const head = retryable ? notice : notice.split("\n\n")[0]!;
   const listed = executions.filter(
     (execution) => execution.state === "completed" && execution.finding,
   );
-  const shortened = listed
-    .filter((execution) => (execution.finding!.omittedChars ?? 0) > 0)
-    .map((execution) => titleOf(execution.branchId));
-  const sections = listed.map((execution) => {
-    const finding = execution.finding!;
-    const citations =
-      finding.citationTokens.length > 0
-        ? `\n\n${label(labels, "sources", { tokens: finding.citationTokens.map((token) => `[${token}]`).join(" ") })}`
-        : "";
-    return `## ${titleOf(execution.branchId)}\n\n${finding.text.trim()}${citations}`;
+  const share = Math.floor((MAX_UNWRITTEN_CHARS - head.length) / listed.length) - 2;
+  const callouts = listed.map((execution) => {
+    const title = plan.branches.find((branch) => branch.branchId === execution.branchId)?.title;
+    return materialsCallout(title ?? execution.branchId, execution.finding!, labels, share);
   });
-  const missing = executions
-    .filter((execution) => execution.state !== "completed")
-    .map(
-      (execution) =>
-        `- ${titleOf(execution.branchId)}: ${literalMarkdown(execution.terminalReason ?? stopReason)}`,
-    );
-  return [
-    `# ${labels.findingsTitle}`,
-    `${labels.unverifiedIntro} ${stopReason}`,
-    ...sections,
-    ...(missing.length > 0 ? [`## ${labels.missingBranches}`, missing.join("\n")] : []),
-    ...(shortened.length > 0
-      ? [`> ${label(labels, "shortenedStoredFindings", { branches: shortened.join(", ") })}`]
-      : []),
-  ].join("\n\n");
+  return [head, ...callouts].join("\n\n");
+}
+
+/** Quotes one finding under a collapsed title, cut to the given length and marked when shortened. */
+function materialsCallout(
+  title: string,
+  finding: BranchFinding,
+  labels: ResearchLabels,
+  share: number,
+): string {
+  const heading = `> [!note]- ${label(labels, "materialsNote", { title: literalMarkdown(title) })}`;
+  const quoted = finding.text
+    .trim()
+    .split(/\r\n?|\n/u)
+    .map((line) => `> ${line}`)
+    .join("\n");
+  const { text, omitted } = findingExcerpt(quoted, Math.max(0, share - heading.length - 2));
+  const shortened = omitted + (finding.omittedChars ?? 0) > 0;
+  return `${heading}\n${text}${shortened ? "…" : ""}`;
 }
 
 /**

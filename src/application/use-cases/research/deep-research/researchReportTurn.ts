@@ -1,7 +1,6 @@
 import type { AnswerArtifact } from "@core/media";
 import {
   boundedReason,
-  hypothesesSection,
   MAX_REPORT_DRAFT_CHARS,
   REPORT_REVIEW_LIMITS,
   reportDecision,
@@ -27,7 +26,6 @@ import {
   type ReportDraftResult,
   type ReportWritingInput,
 } from "./researchReportWriting";
-import { removeUnknownCitationTokens } from "../strategies/citations";
 
 export interface ReportTurn {
   deps: ResearchRunDeps;
@@ -38,9 +36,9 @@ export interface ReportTurn {
 }
 
 /**
- * Writes, reviews and publishes the report from what the research collected and stores it as the
- * end of the research, or stores the failure of a research without a completed branch. A review
- * that waits for the user or added plan branches publishes nothing, the latter returning the state
+ * Writes, reviews and publishes the report from what the research collected, or stores the failure
+ * of a research without a completed branch. A failed synthesis with a round left, a review that
+ * waits for the user and one that added plan branches publish nothing, the last returning the state
  * to run again from.
  */
 export async function writeReport(
@@ -48,9 +46,13 @@ export async function writeReport(
   stopped?: { reason: string },
 ): Promise<ResearchRunResult> {
   const { commit } = turn;
-  const { phase } = turn.state();
+  const { phase, reportFailure } = turn.state();
+  const reasoningOff = reportFailure !== undefined;
   if (phase !== "synthesizing" && phase !== "reviewing") await commit({ phase: "synthesizing" });
-  const writingNow = (): ReportWritingInput => reportWriting(turn, stopped);
+  const writingNow = (): ReportWritingInput => ({
+    ...reportWriting(turn, stopped),
+    ...(reasoningOff ? { reasoningOff } : {}),
+  });
   const decision = decisionOf(writingNow());
   if (decision.kind === "failed") {
     const state = await commit({ phase: "failed", terminalReason: boundedReason(decision.reason) });
@@ -62,7 +64,25 @@ export async function writeReport(
     return { state: reviewed.restart, report: null, restart: reviewed.restart };
   }
   const writing = writingNow();
+  const failure = reviewed.draft ? undefined : reviewed.failure;
+  if (failure !== undefined && turn.scope.phase.owner.canSpendFinalization(1)) {
+    return leaveUnwritten(turn, writing, failure);
+  }
   return publishReport(turn, writing, decisionOf(writing) as WrittenDecision, reviewed);
+}
+
+/** Keeps the research open after a failed synthesis and returns the message offering a new one. */
+async function leaveUnwritten(
+  turn: ReportTurn,
+  writing: ReportWritingInput,
+  failure: string,
+): Promise<ResearchRunResult> {
+  const reportFailure = boundedReason(failure);
+  const unwritten = { draft: null, failure: reportFailure };
+  const { markdown } = publishReportDraft(writing, unwritten, true);
+  const state = await turn.commit({ reportFailure });
+  const message = turn.deps.finalizeReport?.(markdown, []) ?? markdown;
+  return { state, report: null, unwritten: { message } };
 }
 
 type WrittenDecision = Extract<ReportDecision, { kind: "report" }>;
@@ -105,24 +125,9 @@ async function publishReport(
   const { deps, commit } = turn;
   const { owner } = turn.scope.phase;
   const { plan, stopReason } = writing;
-  const current = turn.state();
   const written = publishReportDraft(writing, result);
   const { markdown, synthesized, summaryFailure } = written;
-  const resolve = deps.resolveEvidence ?? (() => []);
-  const hypotheses = synthesized
-    ? ""
-    : hypothesesSection(current.discovery, deps.labels, (text, allowed) =>
-        removeUnknownCitationTokens(
-          text,
-          new Set([...allowed].filter((token) => resolve([token]).length > 0)),
-        ),
-      );
-  const finalMarkdown = withMissingNote(
-    hypotheses === "" ? markdown : `${markdown}\n\n${hypotheses}`,
-    decision.missingBranches,
-    plan,
-    deps.labels,
-  );
+  const finalMarkdown = withMissingNote(markdown, decision.missingBranches, plan, deps.labels);
   const artifacts: AnswerArtifact[] = [...(written.charts ?? [])];
   if (deps.findReportImages && written.imageRequests?.length && !deps.signal?.aborted) {
     const gallery = await deps
@@ -134,7 +139,7 @@ async function publishReport(
   const sourcesCited = citedSourceCount(finalMarkdown, deps.resolveEvidence);
   const report: ResearchReport = {
     reportId: deps.createId("report"),
-    quality: decision.quality,
+    quality: synthesized ? decision.quality : "partial",
     markdown: deps.finalizeReport?.(finalMarkdown, artifacts) ?? finalMarkdown,
     completedBranches: decision.completedBranches,
     missingBranches: decision.missingBranches,
@@ -151,7 +156,7 @@ async function publishReport(
     },
     ...(summaryFailure !== undefined ? { summaryFailure } : {}),
   };
-  const state = await commit({ phase: "completed", report });
+  const state = await commit({ phase: "completed", report, reportFailure: undefined });
   return { state, report };
 }
 

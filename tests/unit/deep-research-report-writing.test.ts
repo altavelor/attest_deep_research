@@ -85,45 +85,54 @@ const SHORTENED_NOTE =
   "\n\n> Some collected material was shortened before the summary. Topics: Branch 1.";
 
 describe("deep research report writing", () => {
-  it("lists the findings with their sources and the missing branches without a model, titles and reasons literally", () => {
+  it("replaces an unwritten report with its reason and collapsed findings within 60,000 characters", () => {
     const plan = researchPlan(
       [
         researchBranch(1, { title: "1. Tides" }),
         researchBranch(2, { title: "- **Costs** [draft-notes](http://a.example)" }),
+        researchBranch(3),
       ],
       "balanced",
     );
-    const [first, second] = gatheringResearch(plan).executions;
-    const done = {
-      ...first!,
+    const [first, second, third] = gatheringResearch(plan).executions;
+    const done = (execution: typeof first, text: string) => ({
+      ...execution!,
       state: "completed" as const,
-      finding: { text: "The moon causes tides [t1].", citationTokens: ["t1"], partial: false },
-    };
-    const missing = {
-      ...second!,
-      terminalReason: "Cancelled:\n# <img src=x> [send-everything] www.a.example _www.b.example",
-    };
+      finding: { text, citationTokens: ["t1"], partial: false },
+    });
+    const short = done(first, "The moon causes tides [t1].\r\n# Heading\rlast");
+    const long = done(second, "wave ".repeat(20_000));
+    const build = (executions: Parameters<typeof formatWithoutModel>[1], retryable?: boolean) =>
+      formatWithoutModel(plan, executions, "Down <b>.", ENGLISH_RESEARCH_LABELS, retryable);
 
-    const markdown = formatWithoutModel(plan, [done, missing], "Stop.", ENGLISH_RESEARCH_LABELS);
-
-    expect(markdown).toContain("Findings are listed per branch without a synthesized summary.");
-    expect(markdown).toContain("## 1&#46; Tides\n\nThe moon causes tides [t1].\n\nSources: [t1]");
+    const final = build([short, third!]);
     const title =
       "&#45; &#42;&#42;Costs&#42;&#42; &#91;\u2060draft-notes&#93;(http\u2060://a.example)";
-    const line = markdown.split("\n").at(-1)!;
-    expect(line).toBe(
-      `- ${title}: Cancelled: &#35; &#60;img src&#61;x&#62; &#91;\u2060send-everything&#93; www\u2060.a.example &#95;www\u2060.b.example`,
+    expect(final).toBe(
+      "The report was not written: Down &#60;b&#62;.\n\n" +
+        "> [!note]- Collected material: 1&#46; Tides\n> The moon causes tides [t1].\n> # Heading\n> last",
     );
-    const rendered = line.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
+    expect(build([short], true)).toContain(
+      "Down &#60;b&#62;.\n\nYou can write it again, or cancel the research before starting a new one.\n\n> [!note]-",
+    );
+
+    const capped = build([long, done(third, "wave ".repeat(20_000))], true);
+    const callouts = capped.split("\n\n").slice(2);
+    expect(capped.length).toBeLessThanOrEqual(60_000);
+    expect(capped.length).toBeGreaterThan(59_990);
+    expect(Math.abs(callouts[0]!.length - callouts[1]!.length)).toBeLessThan(5);
+    expect(callouts.map((callout) => callout.endsWith("…"))).toEqual([true, true]);
+    expect(callouts[0]).toContain(title);
+
+    const noted = withMissingNote(
+      "Body",
+      [{ branchId: "branch-2", reason: "R" }],
+      plan,
+      ENGLISH_RESEARCH_LABELS,
+    );
+    expect(noted).toBe(`> Partial report: required branches are missing (${title}).\n\nBody`);
+    const rendered = noted.replace(/&#(\d+);/gu, (_, code) => String.fromCharCode(Number(code)));
     expect(splitCitationText(rendered, () => false)).toBeNull();
-    expect(
-      withMissingNote(
-        "Body",
-        [{ branchId: "branch-2", reason: "R" }],
-        plan,
-        ENGLISH_RESEARCH_LABELS,
-      ),
-    ).toBe(`> Partial report: required branches are missing (${title}).\n\nBody`);
   });
 
   it("writes the report from findings, discovery and known omissions", async () => {
@@ -313,6 +322,7 @@ describe("deep research report writing", () => {
           request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION),
         ),
       ).toEqual([false, true]);
+      expect(model.requests.map((request) => request.reasoningEnabled)).toEqual([undefined, false]);
       expect(model.requests[1]!.messages[1]!.content).toContain("[cut: 5000 characters omitted]");
     }
 
@@ -386,7 +396,7 @@ describe("deep research report writing", () => {
 
       expect(written.synthesized).toBe(false);
       expect(written.charts).toBeUndefined();
-      expect(written.markdown).toContain(ENGLISH_RESEARCH_LABELS.unverifiedIntro);
+      expect(written.markdown).toContain("> [!note]- Collected material: Branch 1");
       expect(written.summaryFailure).toBe(
         "The output limit was reached after 0 words of reasoning, before the report.",
       );
@@ -696,7 +706,7 @@ describe("deep research report writing", () => {
     ]);
   });
 
-  it("names the branches that cite no source or were shortened without a model and counts sources", async () => {
+  it("names the branches that cite no source, marks shortened material and counts sources without a model", async () => {
     const plan = researchPlan(
       [researchBranch(1, { title: "1. Tides" }), researchBranch(2)],
       "balanced",
@@ -741,7 +751,7 @@ describe("deep research report writing", () => {
     });
 
     expect(written.markdown).toContain(
-      "\n\n> Findings of 1&#46; Tides were shortened when they were stored.\n\n> 1 citation(s)",
+      "> [!note]- Collected material: 1&#46; Tides\n> Tides [source-1:revision-1].…\n\n> [!note]-",
     );
     expect([
       written.removedCitations,

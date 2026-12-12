@@ -41,6 +41,7 @@ export interface ReportWritingInput {
   spendRound(): boolean;
   now: Date;
   imagesAvailable?: boolean;
+  reasoningOff?: boolean;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
@@ -103,6 +104,7 @@ function synthesisRequest(
     verified: resolvedVerified(input),
     omissions: [...new Set([...plan.knownOmissions, ...(input.discovery?.omissions ?? [])])],
     ...(input.imagesAvailable ? { imagesAvailable: true } : {}),
+    ...(input.reasoningOff ? { reasoningOff: true } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   };
 }
@@ -115,7 +117,7 @@ export function reportSynthesisInput(input: ReportWritingInput): ReportSynthesis
 /**
  * Writes the report markdown. The model synthesizes it from the findings of every completed
  * branch and the contested points when a round remains, and a report cut by the output limit says
- * so; otherwise the findings are listed without a model, and a failed synthesis returns its cause.
+ * so; otherwise a message holds the findings without a model and names the cause of a failure.
  * It also counts the citations it removed and names the branches whose findings cite no source.
  */
 export async function writeReportMarkdown(input: ReportWritingInput): Promise<WrittenReport> {
@@ -136,23 +138,20 @@ export async function writeReportDraft(input: ReportWritingInput): Promise<Repor
 
 /**
  * Turns a report draft into the written report with its notes: truncation, removed and uncited
- * citations, shortened findings and the stop reason. Without a draft the findings are listed
- * without a model, and the failure, when there is one, is returned as the summary failure.
+ * citations, shortened findings and the stop reason. Without a draft it returns the message of an
+ * unwritten report, retryable while the research stays open, and the failure as summary failure.
  */
 export function publishReportDraft(
   input: ReportWritingInput,
   result: ReportDraftResult,
+  retryable = false,
 ): WrittenReport {
   const { plan, stopReason, stoppedEarly, labels } = input;
   const { cited, findings, uncitedBranches } = prepareReport(input);
   if (!result.draft) {
-    const fallback = withCitationNotes(
-      formatWithoutModel(plan, cited.executions, stopReason, labels),
-      cited.removedTokens,
-      labels,
-    );
+    const reason = result.failure ?? "";
     return {
-      markdown: fallback,
+      markdown: formatWithoutModel(plan, cited.executions, reason, labels, retryable),
       synthesized: false,
       uncitedBranches,
       removedCitations: cited.removedTokens,
@@ -196,9 +195,9 @@ interface SynthesisAttempt {
 }
 
 /**
- * Drafts the report and, after a cut or a failure that is not an abort, once more concisely
- * when a finalization round remains. A whole report wins over the longer cut text; without any
- * text it returns the cause, which is the output limit when an attempt reached it.
+ * Drafts the report and, after a cut or a failure that is not an abort, once more concisely and
+ * without reasoning when a finalization round remains. A whole report wins over the longer cut
+ * text; without any text it returns the cause, which is the output limit when an attempt reached it.
  */
 async function synthesizeWithRetry(
   input: ReportWritingInput,
@@ -208,7 +207,9 @@ async function synthesizeWithRetry(
   const attempts = [first];
   if (first.retry) {
     if (input.signal?.aborted) throw new DOMException("Research stopped", "AbortError");
-    if (input.spendRound()) attempts.push(await attemptDraft(input, request, true));
+    if (input.spendRound()) {
+      attempts.push(await attemptDraft(input, { ...request, reasoningOff: true }, true));
+    }
   }
   const written = attempts.flatMap(({ draft, report, concise }) =>
     draft && report ? [{ draft, report, concise }] : [],

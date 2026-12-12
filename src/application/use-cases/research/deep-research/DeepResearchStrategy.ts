@@ -242,7 +242,8 @@ export class DeepResearchStrategy implements ResearchStrategy {
         "This research is not paused; answer its pending decision or cancel it.",
       );
     }
-    if (active.phase !== "discovering" && isPlanStale(active.plan!, this.now())) {
+    const replannable = active.phase !== "discovering" && active.reportFailure === undefined;
+    if (replannable && isPlanStale(active.plan!, this.now())) {
       const asked: ResearchState = {
         ...active,
         revision: active.revision + 1,

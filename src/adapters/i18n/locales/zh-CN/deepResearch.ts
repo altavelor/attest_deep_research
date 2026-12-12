@@ -253,6 +253,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.budget":
     "轮次 {rounds}/{maxRounds} · 尝试 {attempts}/{maxAttempts} · {minutes} 分钟",
   "chat.deepResearch.paused": "已暂停。可从最后完成的步骤继续，或取消研究。",
+  "chat.deepResearch.unwritten": "报告未能写出：{reason}",
   "chat.deepResearch.stale": "已批准的计划已过时。可仍然继续、重新规划或取消。",
   "chat.deepResearch.report.heading.complete": "研究报告",
   "chat.deepResearch.report.heading.partial": "研究报告",
@@ -275,6 +276,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.jump": "前往报告",
   "chat.deepResearch.export.into": "到文件夹",
   "chat.deepResearch.action.continue": "继续",
+  "chat.deepResearch.action.rewrite": "重新撰写报告",
   "chat.deepResearch.action.continueAnyway": "仍然继续",
   "chat.deepResearch.action.replan": "重新规划",
   "chat.deepResearch.turn.continue": "继续研究",

@@ -55,6 +55,7 @@ export interface ReportSynthesisInput {
   now: Date;
   imagesAvailable?: boolean;
   concise?: boolean;
+  reasoningOff?: boolean;
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
 }
@@ -179,6 +180,7 @@ export class ReportSynthesisService {
           { role: "system", content: prompt.system },
           { role: "user", content: prompt.user },
         ],
+        ...(input.reasoningOff ? { reasoningEnabled: false } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
       })) {
         reply += chunk.content;

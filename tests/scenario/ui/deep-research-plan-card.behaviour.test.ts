@@ -2347,6 +2347,37 @@ describe("deep research plan card", () => {
     );
   });
 
+  it("shows why a report was not written and offers to write it again or cancel", () => {
+    const state = { ...collectedResearch(), reportFailure: "Model <b>down</b>." };
+    const onTurn = vi.fn();
+    const host = document.createElement("div");
+    renderResearchCard(
+      host,
+      { researchId: state.researchId, artifact: "plan", revision: state.revision },
+      {
+        view: { status: "ready", active: state, history: [] },
+        t,
+        sentTurns: new Set<string>(),
+        ...planReviewControls(),
+        onTurn,
+      },
+    );
+
+    expect(host.querySelector(".attest-research-card__notice")!.textContent).toBe(
+      "The report was not written: Model <b>down</b>.",
+    );
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>(".attest-research-card__action")];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Write the report again",
+      "Cancel research",
+    ]);
+    buttons[0]!.click();
+    expect(onTurn).toHaveBeenCalledWith(
+      { type: "continue", researchId: state.researchId },
+      "Write the report again",
+    );
+  });
+
   it("marks each graph node with the status of its task while the research still gathers", () => {
     const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
     const gathered = {
