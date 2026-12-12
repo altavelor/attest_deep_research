@@ -8,6 +8,11 @@ const read = (path: string): string => readFileSync(path, "utf8");
 describe("artifact rendering contracts", () => {
   const rendererSources = [
     "src/apps/obsidian/ui/chat/artifacts/chartRenderer.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartSvg.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartBars.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartDumbbell.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartLines.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartShares.ts",
     "src/apps/obsidian/ui/chat/artifacts/imageGalleryRenderer.ts",
     "src/apps/obsidian/ui/chat/artifacts/ImageLightboxModal.ts",
     "src/apps/obsidian/ui/chat/artifacts/artifactRenderer.ts",
@@ -62,6 +67,8 @@ describe("artifact styles", () => {
       ".attest-artifacts",
       ".attest-artifact",
       ".attest-gallery__grid",
+      ".attest-chart__plot",
+      ".attest-chart__actions",
     ]) {
       expect(cssRule(selector), selector).toContain("min-width: 0");
       expect(cssRule(selector), selector).toContain("max-width: 100%");

@@ -77,7 +77,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     expect(rendered).toBe(false);
@@ -97,7 +97,7 @@ describe("saved answer artifacts with untrusted content", () => {
         { ...gallery([escaping]), id: "bad" },
         { ...gallery([embeddedImage]), id: "good", title: "Valid" },
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     expect(rendered).toBe(true);
@@ -120,7 +120,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     await settle();
@@ -143,7 +143,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
     await settle();
 
@@ -164,7 +164,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({ "notes/report.md": file }), t },
+      { app: vaultApp({ "notes/report.md": file }), t, locale: "en" },
     );
     await settle();
 
@@ -178,7 +178,7 @@ describe("answer artifact disposal", () => {
     renderAnswerArtifacts(
       container,
       [gallery([embeddedImage, { ...embeddedImage, id: "second" }])],
-      { app: vaultApp({}), t, documentImages },
+      { app: vaultApp({}), t, locale: "en", documentImages },
     );
     await settle();
 
@@ -194,6 +194,7 @@ describe("answer artifact disposal", () => {
     renderAnswerArtifacts(container, [gallery([embeddedImage])], {
       app: vaultApp({}),
       t,
+      locale: "en",
       documentImages,
     });
     container.innerHTML = "";

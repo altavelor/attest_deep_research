@@ -252,6 +252,7 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "引用自 {source}",
   "chat.artifact.chart.data": "图表数据",
+  "chat.artifact.chart.nonZeroAxis": "坐标轴不从零开始。",
   "chat.artifact.chart.aria": "{type} 图表：{title}。系列：{series}。完整数据表位于图表下方。",
 
   "chat.indexing.statusUnavailable": "索引状态不可用",

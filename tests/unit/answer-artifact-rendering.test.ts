@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
-import {
-  buildChartScale,
-  chartCategories,
-  CHART_VIEWPORT,
-  pieSlices,
-  SERIES_SHAPES,
-  seriesPolyline,
-} from "@apps/obsidian/ui/chat/artifacts/chartGeometry";
+import { chartCategories, horizontalDomain } from "@apps/obsidian/ui/chat/artifacts/chartGeometry";
+import { SERIES_SHAPES } from "@apps/obsidian/ui/chat/artifacts/chartSvg";
 import {
   attributionText,
   isPageReference,
@@ -39,34 +33,8 @@ describe("chart geometry", () => {
     expect(chartCategories(barChart)).toEqual(["Q1", "Q2"]);
   });
 
-  it("maps values inside the plot area with the baseline at the bottom", () => {
-    const scale = buildChartScale(barChart);
-    expect(scale.yFor(0)).toBeCloseTo(scale.plot.y + scale.plot.height, 5);
-    expect(scale.yFor(30)).toBeLessThan(scale.yFor(10));
-    expect(scale.xFor(0)).toBeGreaterThanOrEqual(scale.plot.x);
-    expect(scale.xFor(1)).toBeLessThanOrEqual(scale.plot.x + scale.plot.width);
-  });
-
-  it("emits one polyline point per series point", () => {
-    const scale = buildChartScale(barChart);
-    expect(seriesPolyline(barChart.series[0]!, scale).split(" ")).toHaveLength(2);
-  });
-
-  it("builds pie slices that cover the whole circle", () => {
-    const slices = pieSlices({
-      name: "share",
-      points: [
-        { x: "A", y: 3 },
-        { x: "B", y: 1 },
-      ],
-    });
-    expect(slices.map((slice) => slice.fraction)).toEqual([0.75, 0.25]);
-    expect(slices.every((slice) => slice.path.startsWith("M "))).toBe(true);
-    expect(CHART_VIEWPORT.width).toBeGreaterThan(0);
-  });
-
   it("places numeric scatter points by magnitude, not by category order", () => {
-    const scatter: ChartArtifact = {
+    const domain = horizontalDomain({
       type: "chart",
       id: "c2",
       title: "Spread",
@@ -75,28 +43,33 @@ describe("chart geometry", () => {
         {
           name: "s",
           points: [
+            { x: 100, y: 3 },
             { x: 0, y: 1 },
             { x: 1, y: 2 },
-            { x: 100, y: 3 },
           ],
         },
       ],
-    };
-    const scale = buildChartScale(scatter);
-    expect(scale.numericX).toBe(true);
-    const [first, second, third] = scatter.series[0]!.points.map((point) =>
-      scale.xForPoint(point)!,
-    );
-    expect(third! - second!).toBeGreaterThan((second! - first!) * 10);
-    expect(first).toBeCloseTo(scale.plot.x, 5);
-    expect(third).toBeCloseTo(scale.plot.x + scale.plot.width, 5);
+    });
+    expect(domain.kind).toBe("number");
+    expect(domain.categories.map((category) => domain.positionOf(category))).toEqual([0, 0.01, 1]);
   });
 
-  it("keeps categorical spacing for non-scatter charts and string x values", () => {
-    const scale = buildChartScale(barChart);
-    expect(scale.numericX).toBe(false);
-    expect(scale.xForPoint({ x: "Q2", y: 1 })).toBeCloseTo(scale.xFor(1), 5);
-    expect(scale.xForPoint({ x: "Q9", y: 1 })).toBeUndefined();
+  it("keeps even bands for labels that are not all dates", () => {
+    const domain = horizontalDomain({
+      ...barChart,
+      chartType: "line",
+      series: [
+        {
+          name: "s",
+          points: [
+            { x: "2023", y: 1 },
+            { x: "2024-02-30", y: 2 },
+          ],
+        },
+      ],
+    });
+    expect(domain.kind).toBe("band");
+    expect(domain.categories.map((category) => domain.positionOf(category))).toEqual([0.25, 0.75]);
   });
 
   it("gives each series a distinct marker shape so colour is not the only cue", () => {

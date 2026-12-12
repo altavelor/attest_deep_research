@@ -255,6 +255,7 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "مشار إليه من {source}",
   "chat.artifact.chart.data": "بيانات المخطط",
+  "chat.artifact.chart.nonZeroAxis": "المحور لا يبدأ من الصفر.",
   "chat.artifact.chart.aria":
     "مخطط {type}: {title}. السلسلة: {series}. يتبع المخطط جدول البيانات الكامل.",
 

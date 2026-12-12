@@ -272,6 +272,7 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Verwiesen aus {source}",
   "chat.artifact.chart.data": "Diagrammdaten",
+  "chat.artifact.chart.nonZeroAxis": "Die Achse beginnt nicht bei null.",
   "chat.artifact.chart.aria":
     "{type}-Diagramm: {title}. Reihen: {series}. Die vollständige Datentabelle folgt auf das Diagramm.",
 

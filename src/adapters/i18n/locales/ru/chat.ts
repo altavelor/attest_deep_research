@@ -267,6 +267,7 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "По материалам {source}",
   "chat.artifact.chart.data": "Данные диаграммы",
+  "chat.artifact.chart.nonZeroAxis": "Ось не начинается с нуля.",
   "chat.artifact.chart.aria":
     "Диаграмма типа «{type}»: {title}. Ряды: {series}. Полная таблица данных приведена после диаграммы.",
 

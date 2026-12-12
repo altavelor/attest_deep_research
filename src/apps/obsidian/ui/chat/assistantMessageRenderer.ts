@@ -2,6 +2,7 @@ import { MarkdownRenderer, setIcon } from "obsidian";
 
 import type { ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { ChatDisplayMessage } from "@core/conversation";
+import { DEFAULT_LOCALE } from "@core/i18n";
 import { messageMarkdownContent } from "@core/conversation";
 import { sanitizeAnswerArtifacts, splitArtifactMarkers, type AnswerArtifact } from "@core/media";
 import { linkifyUrlCitations, shortUrlCitationLabel } from "@application/use-cases/research";
@@ -141,6 +142,7 @@ function renderAssistantAnswer(
     const artifactOptions = {
       app: options.app,
       t: options.t,
+      locale: options.locale ?? DEFAULT_LOCALE,
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
     };

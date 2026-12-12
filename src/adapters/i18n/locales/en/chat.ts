@@ -257,6 +257,7 @@ export const chat = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Referenced from {source}",
   "chat.artifact.chart.data": "Chart data",
+  "chat.artifact.chart.nonZeroAxis": "The axis does not start at zero.",
   "chat.artifact.chart.aria":
     "{type} chart: {title}. Series: {series}. The full data table follows the chart.",
 
