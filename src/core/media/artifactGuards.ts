@@ -40,7 +40,7 @@ export function isBoundedList(
     Array.isArray(value) &&
     value.length >= minimum &&
     value.length <= maximum &&
-    value.every(isEntry)
+    Array.from(value).every(isEntry)
   );
 }
 

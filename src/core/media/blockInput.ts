@@ -160,7 +160,7 @@ function readList(value: unknown, minimum: number, maximum: number, field: strin
     const range = minimum === maximum ? `${minimum}` : `${minimum} to ${maximum}`;
     reject("invalid-list", `${field} must be an array of ${range} entries.`);
   }
-  return value;
+  return Array.from(value);
 }
 
 function readCitationIds(value: unknown): { citationIds?: string[] } {

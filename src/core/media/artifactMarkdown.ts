@@ -65,8 +65,7 @@ export function expandArtifactMarkers(
   });
   const appended = blocks.filter((block) => !placed.has(block));
   if (placed.size === 0 && appended.length === 0) return text;
-  parts.push(text.trimEnd(), ...appended.map(artifactMarkdown));
-  return parts.filter(Boolean).join("\n\n");
+  return [...parts, text.trimEnd(), ...appended.map(artifactMarkdown)].filter(Boolean).join("\n\n");
 }
 
 function dataMarkdown(artifact: DataArtifact): string {

@@ -278,6 +278,7 @@ describe("block artifacts", () => {
         ["invalid-block-type", "type must be metrics, timeline or table."],
       ],
       [null, ["invalid-block", "A block must be an object."]],
+      [{ ...metricsBlock, items: new Array(2) }, ["invalid-item", "Each item must be an object."]],
     ];
     for (const [block, failure] of cases) {
       const label = JSON.stringify(block)?.slice(0, 120);
@@ -294,6 +295,7 @@ describe("block artifacts", () => {
       [item({ value: derived("sum", ...many(9, () => 1)) }), false],
       [item({ value: derived("sum", 1) }), false],
       [item({ value: derived("power", 1, 2) }), false],
+      [item({ value: { op: "sum", inputs: new Array(2) } }), false],
     ];
     for (const [block, ok] of inputs) {
       expect(validateBlockInput(block).ok, JSON.stringify(block)).toBe(ok);
