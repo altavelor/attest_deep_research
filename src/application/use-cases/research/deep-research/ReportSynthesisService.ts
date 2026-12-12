@@ -212,7 +212,10 @@ export class ReportSynthesisService {
       allowUnregisteredWebReferences: false,
     });
     const markdown = keepingPlacedMarkers(
-      dropEmptyTableColumns(removeUnknownCitationTokens(normalized.text, known)).trim(),
+      dropEmptyTableColumns(
+        removeUnknownCitationTokens(normalized.text, known),
+        images.markdown,
+      ).trim(),
       extracted.markdown,
     );
     if (!cut && removeArtifactMarkers(markdown).trim() === "") {

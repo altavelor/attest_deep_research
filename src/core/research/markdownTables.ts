@@ -1,39 +1,63 @@
 import { markdownBlockLines, type MarkdownBlockLine } from "./markdownBlockLines";
 import { markdownTableRanges, splitTableRow } from "./citationTokens";
 
+interface TableText {
+  range: { start: number; end: number };
+  rows: readonly MarkdownBlockLine[];
+  parsed: readonly string[][];
+}
+
 /**
  * Removes every table column whose body cells are all empty, together with its header and separator
- * cells. A table left without columns disappears unless a body row holds text beyond the header
- * width. Header-only tables and code stay unchanged.
+ * cells; with `before`, the text ahead of an edit, only columns that edit emptied go. A table left
+ * without columns disappears unless a body row holds text beyond the header width.
  */
-export function dropEmptyTableColumns(markdown: string): string {
-  const ranges = markdownTableRanges(markdown);
-  if (ranges.length === 0) return markdown;
+export function dropEmptyTableColumns(markdown: string, before?: string): string {
+  const tables = tablesOf(markdown);
+  if (tables.length === 0) return markdown;
 
-  const lines = [...markdownBlockLines(markdown)];
+  const earlier = before === undefined ? undefined : tablesOf(before);
+  if (earlier && earlier.length !== tables.length) return markdown;
+
   let result = "";
   let copied = 0;
-  for (const range of ranges) {
-    const rows = lines.filter((line) => line.start >= range.start && line.end <= range.end);
-    result += markdown.slice(copied, range.start) + rewriteTable(markdown, rows, range);
-    copied = range.end;
-  }
+  tables.forEach((table, index) => {
+    const rewritten = rewriteTable(markdown, table, earlier?.[index]);
+    result += markdown.slice(copied, table.range.start) + rewritten;
+    copied = table.range.end;
+  });
   return result + markdown.slice(copied);
 }
 
-function rewriteTable(
-  markdown: string,
-  rows: readonly MarkdownBlockLine[],
-  range: { start: number; end: number },
-): string {
+function tablesOf(markdown: string): TableText[] {
+  const ranges = markdownTableRanges(markdown);
+  if (ranges.length === 0) return [];
+
+  const lines = [...markdownBlockLines(markdown)];
+  return ranges.map((range) => {
+    const rows = lines.filter((line) => line.start >= range.start && line.end <= range.end);
+    return { range, rows, parsed: rows.map((row) => splitTableRow(row.content).cells) };
+  });
+}
+
+function emptyColumns({ parsed }: TableText): Set<number> {
+  const empty = new Set<number>();
+  for (let column = 0; column < parsed[0].length; column++) {
+    if (parsed.slice(2).every((cells) => (cells[column] ?? "").trim() === "")) empty.add(column);
+  }
+  return empty;
+}
+
+function rewriteTable(markdown: string, table: TableText, earlier: TableText | undefined): string {
+  const { range, rows, parsed } = table;
   const original = markdown.slice(range.start, range.end);
   if (rows.length < 3) return original;
 
-  const parsed = rows.map((row) => splitTableRow(row.content).cells);
   const columns = parsed[0].length;
-  const dropped = new Set<number>();
-  for (let column = 0; column < columns; column++) {
-    if (parsed.slice(2).every((cells) => (cells[column] ?? "").trim() === "")) dropped.add(column);
+  const dropped = emptyColumns(table);
+  if (earlier) {
+    if (earlier.parsed[0].length !== columns) return original;
+    for (const column of emptyColumns(earlier)) dropped.delete(column);
   }
   if (dropped.size === 0) return original;
   if (dropped.size === columns) {

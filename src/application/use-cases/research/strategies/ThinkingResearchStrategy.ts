@@ -377,7 +377,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       removeUnknownCitationTokens(normalized.text, knownIds),
       new Set([...knownIds, ...webReferenceIds]),
     );
-    const answerText = dropEmptyTableColumns(density.text);
+    const answerText = dropEmptyTableColumns(density.text, cited);
     const citedIds = citationIdsFromText(answerText, knownIds);
     const unknownCitationIds = [
       ...new Set([

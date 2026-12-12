@@ -323,7 +323,7 @@ export class AnswerSynthesisService {
       removeUnknownCitationTokens(normalized.text, knownCitationIds),
       new Set([...knownCitationIds, ...webReferenceIds]),
     );
-    answerText = dropEmptyTableColumns(density.text);
+    answerText = dropEmptyTableColumns(density.text, answerText);
     const citedIds = citationIdsFromText(answerText, knownCitationIds);
     const citations = mergeCitations(
       input.citations,

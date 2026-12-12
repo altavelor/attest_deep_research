@@ -23,4 +23,15 @@ describe("dropEmptyTableColumns", () => {
       "> | A |\r\n> | - |\r\n> | 1 |\r\n",
     );
   });
+
+  it("drops only the columns an edit emptied when the earlier text is given", () => {
+    const tracker = "| Date | Weight | Source |\n| - | - | - |\n| May | | [a] |\n";
+    const template = "| Date | Notes |\n| - | - |\n| | |\n";
+    const after = `${tracker.replace("[a]", "")}\n${template}`;
+
+    expect(dropEmptyTableColumns(after, `${tracker}\n${template}`)).toBe(
+      `| Date | Weight |\n| - | - |\n| May |  |\n\n${template}`,
+    );
+    expect(dropEmptyTableColumns(after, "No table.")).toBe(after);
+  });
 });
