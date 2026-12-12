@@ -65,7 +65,7 @@ describe("removeUnknownCitationTokens", () => {
       [`(x, ${a}) and (${a}; y)`, "(x) and (y)"],
       [`one, ${a}, two`, "one, two"],
       [`Done. ${a}.`, "Done."],
-      [`| 5 | ${a}, ${b} | c, ${a} |`, "| 5 |   | c  |"],
+      [`| 5 | ${a}, ${b} | c, ${a} |`, "| 5 |  | c  |"],
       [`- ${a}. Next`, "- . Next"],
       [`edit ${a} .env and ${a} ![map](m.png)`, "edit  .env and  ![map](m.png)"],
       [`f( ) , , and \`g( )\` ${a} end`, "f( ) , , and `g( )`  end"],
@@ -75,6 +75,28 @@ describe("removeUnknownCitationTokens", () => {
       expect(removeUnknownCitationTokens(text, new Set()), text).toBe(expected);
     }
     expect(tidyRemovedCitations("a [ ] b", [3])).toBe("a  b");
+  });
+
+  it("repairs full-width punctuation and keeps the pairs and runs a repair could turn into markup", () => {
+    const [a, b] = ["[invented-one]", "[invented-two]"];
+    const cases: [string, string][] = [
+      [`事实（${a}）。`, "事实。"],
+      [`事实 ${a}，${b}。`, "事实。"],
+      [`[1](${a}) Wow!(${a})[docs] <(${a})b>`, "[1]() Wow!()[docs] <()b>"],
+      [`1,,,${a}.`, "1,,,."],
+    ];
+
+    for (const [text, expected] of cases) {
+      expect(removeUnknownCitationTokens(text, new Set()), text).toBe(expected);
+    }
+  });
+
+  it("repairs up to a fixed number of removals and stays linear on hostile runs", () => {
+    const fact = `x ${"[invented-one]"}. `;
+    expect(removeUnknownCitationTokens(fact.repeat(500), new Set())).toBe("x. ".repeat(500));
+    expect(removeUnknownCitationTokens(fact.repeat(501), new Set())).toBe("x . ".repeat(501));
+    const commas = ",".repeat(500_000);
+    expect(removeUnknownCitationTokens(`${commas}[invented-one].`, new Set())).toBe(`${commas}.`);
   });
 
   it("never treats a callout marker that opens a blockquote line as a citation", () => {
