@@ -491,7 +491,7 @@ describe("deep research report writing", () => {
     expect(prompts[1]).toContain("abstract, financial or legal");
   });
 
-  it("ends a synthesized report with the reason when research stopped early", async () => {
+  it("counts the removed citations of a stopped report without a note or a stop reason in its text", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
