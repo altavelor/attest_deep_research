@@ -3,6 +3,7 @@ import { plainProse } from "./reportProse";
 
 const MIN_HOLDING_SECTIONS = 3;
 const MAX_REPEATED_FIGURES = 5;
+const CALENDAR_DATE = /(?<![\p{L}\p{N}_])\d{1,2}\.\d{1,2}\.\d{4}(?!\p{N})/gu;
 const PERCENT_SIGN = /[ \u00a0\u202f]?%/y;
 
 /**
@@ -27,11 +28,11 @@ export function repeatedFigures(
 }
 
 function statedFigures(section: string): ReadonlySet<string> {
-  const prose = plainProse(section);
+  const prose = plainProse(section).replace(CALENDAR_DATE, " ");
   const figures = new Set<string>();
   for (const { value, kind, end } of proseFigures(prose)) {
     PERCENT_SIGN.lastIndex = end;
-    if (kind !== "date" && PERCENT_SIGN.test(prose)) figures.add(`${value}%`);
+    if (PERCENT_SIGN.test(prose)) figures.add(`${value}%`);
     else if (kind === "long") figures.add(value);
   }
   return figures;

@@ -167,11 +167,12 @@ describe("sectionSignals", () => {
 
 describe("repeatedFigures", () => {
   it("lists up to five percentages and long numbers that three sections state, never dates or years", () => {
-    const shared = "12%, 7 %, 14 pallets, 2026, 01.02.2026, 45,5\u00a0%, 6 300, 150, 250";
+    const shared =
+      "12%, 7 %, 14 pallets, 2026, 01.02.2026, 1.12.2026, 45,5\u00a0%, 6 300, 150, 250";
     const sections = [
-      `## A\n${shared}, 80%.`,
+      `## A\n80%, ${shared}.`,
       "## B\nNothing.",
-      `## C\n${shared}, 80%.`,
+      `## C\n80%, ${shared}.`,
       `## D\n${shared}.`,
     ];
     const figures = ["12%", "7%", "45.5%", "6300", "150"];
