@@ -309,6 +309,14 @@ describe("block rendering", () => {
       "unknown",
     ]);
     expect(texts(drawn, ".is-numeric")).toEqual(["Tonnes", "30.000", "unknown"]);
+    const years = [1899, 1900, 2100, 2101, 2026.5].map((value) => ["a", "b", value]);
+    expect(texts(draw(table(years), { locale: "de" }), "td.is-numeric")).toEqual([
+      "1.899",
+      "1900",
+      "2100",
+      "2.101",
+      "2.026,5",
+    ]);
   });
 
   it("adds bars from zero only when the largest value is half again the smallest", () => {

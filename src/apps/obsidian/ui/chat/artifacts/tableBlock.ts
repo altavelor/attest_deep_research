@@ -3,6 +3,7 @@ import { formatBlockNumber, renderMagnitudeBar } from "./blockPrimitives";
 import type { ArtifactRenderOptions } from "./renderOptions";
 
 const BAR_SPREAD = 1.5;
+const PLAIN_YEARS = { from: 1900, to: 2100 } as const;
 
 /** Draws a table with right-aligned numeric columns and, for a spread-out column, bars from zero. */
 export function renderTable(
@@ -27,7 +28,7 @@ export function renderTable(
       cell.toggleClass("is-numeric", numeric);
       const text =
         typeof value === "number"
-          ? numeric
+          ? numeric && !isYear(value)
             ? formatBlockNumber(value, locale)
             : String(value)
           : value.trim() || t("chat.artifact.block.noData");
@@ -40,6 +41,10 @@ export function renderTable(
       measure.createSpan({ text });
     });
   }
+}
+
+function isYear(value: number): boolean {
+  return Number.isInteger(value) && value >= PLAIN_YEARS.from && value <= PLAIN_YEARS.to;
 }
 
 /** The value the bars are measured against, or null when the column is too even or goes negative. */
