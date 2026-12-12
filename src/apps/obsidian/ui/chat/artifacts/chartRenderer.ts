@@ -1,6 +1,7 @@
 import { chartDataTable, isDumbbellShaped, type ChartArtifact } from "@core/media";
 import type { Translate } from "@adapters/i18n";
 import { drawBarChart } from "./chartBars";
+import { copyChart } from "./chartCopy";
 import { drawDumbbell } from "./chartDumbbell";
 import { axisSkipsZero, CHART_WIDTH } from "./chartGeometry";
 import { drawLines } from "./chartLines";
@@ -52,6 +53,12 @@ export function renderChartArtifact(
   const details = actions.createEl("details", { cls: "attest-chart__data" });
   details.createEl("summary", { text: t("chat.artifact.chart.data") });
   renderDataTable(details, chart);
+  const copy = actions.createEl("button", {
+    cls: "attest-chart__copy",
+    text: t("chat.artifact.chart.copy"),
+    type: "button",
+  });
+  copy.addEventListener("click", () => void copyChart(svg, chart, t));
 }
 
 /** Disconnects the width observers of every chart inside a region that is being removed. */

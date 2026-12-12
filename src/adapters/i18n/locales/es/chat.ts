@@ -273,6 +273,10 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.referenced": "Referenciada desde {source}",
   "chat.artifact.chart.data": "Datos del gráfico",
   "chat.artifact.chart.nonZeroAxis": "El eje no empieza en cero.",
+  "chat.artifact.chart.copy": "Copiar",
+  "chat.artifact.chart.copied": "Gráfico copiado como imagen.",
+  "chat.artifact.chart.copiedTable": "No se pudo copiar la imagen. Se copió la tabla de datos.",
+  "chat.artifact.chart.copyFailed": "No se pudo copiar el gráfico.",
   "chat.artifact.chart.aria":
     "Gráfico de tipo {type}: {title}. Series: {series}. La tabla de datos completa aparece tras el gráfico.",
 

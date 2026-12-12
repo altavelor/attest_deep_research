@@ -258,6 +258,11 @@ export const chat = {
   "chat.artifact.attribution.referenced": "Referenced from {source}",
   "chat.artifact.chart.data": "Chart data",
   "chat.artifact.chart.nonZeroAxis": "The axis does not start at zero.",
+  "chat.artifact.chart.copy": "Copy",
+  "chat.artifact.chart.copied": "Chart copied as a picture.",
+  "chat.artifact.chart.copiedTable":
+    "The picture could not be copied. The data table was copied instead.",
+  "chat.artifact.chart.copyFailed": "The chart could not be copied.",
   "chat.artifact.chart.aria":
     "{type} chart: {title}. Series: {series}. The full data table follows the chart.",
 

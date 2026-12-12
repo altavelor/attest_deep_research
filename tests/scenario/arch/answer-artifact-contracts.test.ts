@@ -13,6 +13,8 @@ describe("artifact rendering contracts", () => {
     "src/apps/obsidian/ui/chat/artifacts/chartDumbbell.ts",
     "src/apps/obsidian/ui/chat/artifacts/chartLines.ts",
     "src/apps/obsidian/ui/chat/artifacts/chartShares.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartImage.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartCopy.ts",
     "src/apps/obsidian/ui/chat/artifacts/imageGalleryRenderer.ts",
     "src/apps/obsidian/ui/chat/artifacts/ImageLightboxModal.ts",
     "src/apps/obsidian/ui/chat/artifacts/artifactRenderer.ts",

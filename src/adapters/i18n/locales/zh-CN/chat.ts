@@ -253,6 +253,10 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.referenced": "引用自 {source}",
   "chat.artifact.chart.data": "图表数据",
   "chat.artifact.chart.nonZeroAxis": "坐标轴不从零开始。",
+  "chat.artifact.chart.copy": "复制",
+  "chat.artifact.chart.copied": "图表已复制为图片。",
+  "chat.artifact.chart.copiedTable": "无法复制图片，已改为复制数据表。",
+  "chat.artifact.chart.copyFailed": "无法复制图表。",
   "chat.artifact.chart.aria": "{type} 图表：{title}。系列：{series}。完整数据表位于图表下方。",
 
   "chat.indexing.statusUnavailable": "索引状态不可用",

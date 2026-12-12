@@ -268,6 +268,11 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.referenced": "По материалам {source}",
   "chat.artifact.chart.data": "Данные диаграммы",
   "chat.artifact.chart.nonZeroAxis": "Ось не начинается с нуля.",
+  "chat.artifact.chart.copy": "Копировать",
+  "chat.artifact.chart.copied": "Диаграмма скопирована как картинка.",
+  "chat.artifact.chart.copiedTable":
+    "Не удалось скопировать картинку. Вместо неё скопирована таблица данных.",
+  "chat.artifact.chart.copyFailed": "Не удалось скопировать диаграмму.",
   "chat.artifact.chart.aria":
     "Диаграмма типа «{type}»: {title}. Ряды: {series}. Полная таблица данных приведена после диаграммы.",
 

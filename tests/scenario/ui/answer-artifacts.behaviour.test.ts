@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component, TFile } from "obsidian";
 
 import {
@@ -18,6 +18,7 @@ import { createContainer, resetDom } from "../../support/domHarness";
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
 import { settle } from "../../support/async";
+import { takeNotices } from "../../support/obsidian/notice";
 
 const documentImages: DocumentImageResolver = {
   resolve: async () => ({
@@ -201,6 +202,46 @@ describe("answer artifact disposal", () => {
     await settle();
 
     expect(tracker.live()).toHaveLength(0);
+  });
+});
+
+describe("copying a chart", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("copies the data table and says so when the clipboard refuses the picture", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    const write = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    vi.stubGlobal("ClipboardItem", class {});
+    vi.stubGlobal("navigator", { clipboard: { write, writeText } });
+    const chart: ChartArtifact = {
+      type: "chart",
+      id: "c1",
+      title: "Rates",
+      chartType: "bar",
+      series: [{ name: "Rate", points: [{ x: "![x](https://e.org/p)", y: 1 }] }],
+    };
+    renderAnswerArtifacts(container, [chart], { app: vaultApp({}), t, locale: "en" });
+    takeNotices();
+
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain("| Category | Rate |");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("![x](");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copiedTable"),
+    ]);
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copyFailed"),
+    ]);
   });
 });
 
