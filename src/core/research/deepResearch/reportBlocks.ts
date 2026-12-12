@@ -18,8 +18,8 @@ const MARKER_CANDIDATE = /^[%[]/u;
 
 /**
  * Removes the writer's chart and block fences and admits only bounded artifacts with grounded
- * figures. An accepted top-level fence leaves a marker line or its fallback table where it stood;
- * marker lines the writer typed itself are removed first.
+ * figures. An accepted top-level fence leaves a marker line or its fallback table where it stood,
+ * and a nested fallback table follows its list or quote; typed marker lines are removed first.
  */
 export function extractReportBlocks(
   markdown: string,
@@ -43,7 +43,7 @@ export function extractReportBlocks(
         rejected += 1;
         return;
       }
-      if ("table" in block) return `\n${block.table}\n\n`;
+      if ("table" in block) return { lasting: `\n${block.table}\n\n` };
       blocks.push(block);
       return `\n${artifactMarker(block.id)}\n\n`;
     },

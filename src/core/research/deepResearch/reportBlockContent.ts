@@ -1,6 +1,7 @@
 import {
   ARTIFACT_LIMITS,
   artifactMarkdown,
+  chartFallbackTable,
   isAnswerArtifact,
   isDumbbellShaped,
   resolveBlock,
@@ -97,7 +98,7 @@ function readChart(
   };
   const total = (entries: typeof series) => entries.flatMap((entry) => entry.points).length;
   if (chart.chartType === "pie" && total(series) < total(written)) {
-    return { table: artifactMarkdown(chart) };
+    return { table: chartFallbackTable(chart) };
   }
   return shapeChart(chart);
 }

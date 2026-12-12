@@ -354,7 +354,7 @@ describe("report charts", () => {
         "",
         "**Shares**",
         "",
-        "| Category | Share |",
+        "|  | Share |",
         "| --- | --- |",
         "| A&#124;B | 9 |",
         "",
@@ -421,6 +421,81 @@ describe("report charts", () => {
         series: [{ name: "Rate", points: grounded.map((x) => ({ x, y: 16.62 })) }],
       }),
     ]);
+  });
+
+  it("keeps the fallback table of a nested fence after its list or quote, with its unit", () => {
+    const pie = JSON.stringify({
+      title: "Shares",
+      chartType: "pie",
+      yLabel: "%",
+      citationIds: ["s1"],
+      series: [
+        {
+          name: "Share",
+          points: [
+            { x: "A", y: 9 },
+            { x: "C", y: 70 },
+          ],
+        },
+      ],
+    });
+    const event = JSON.stringify({
+      type: "timeline",
+      title: "Dates",
+      items: [
+        { at: "2024", title: "Start" },
+        { at: "2030", title: "End" },
+      ],
+    });
+    const markdown = [
+      "- Item",
+      "  ```attest-chart",
+      `  ${pie}`,
+      "  ```",
+      "- Next",
+      "",
+      "Between.",
+      "",
+      "> Quoted.",
+      "> ```attest-block",
+      `> ${event}`,
+      "> ```",
+    ].join("\n");
+
+    const result = extractReportBlocks(markdown, ["In 2024 A held 9."], (ids) => [...ids]);
+
+    expect(result.markdown).toBe(
+      [
+        "- Item",
+        "",
+        "- Next",
+        "",
+        "",
+        "",
+        "**Shares**",
+        "",
+        "&#37;",
+        "",
+        "|  | Share |",
+        "| --- | --- |",
+        "| A | 9 |",
+        "",
+        "[s1]",
+        "",
+        "Between.",
+        "",
+        "> Quoted.",
+        "",
+        "",
+        "**Dates**",
+        "",
+        "|  |  |",
+        "| --- | --- |",
+        "| 2024 | Start |",
+        "",
+        "",
+      ].join("\n"),
+    );
   });
 
   it("turns a chart into cards or a text table on each side of its thresholds", () => {

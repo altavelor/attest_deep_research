@@ -24,12 +24,25 @@ export function shapeChart(chart: ChartArtifact): AnswerArtifact | { table: stri
     return few ? metricCards(chart) : chart;
   }
   if (chart.chartType === "line" && categories <= MAX_CARD_LINE_CATEGORIES) {
-    return single ? metricCards(chart) : { table: artifactMarkdown(chart) };
+    return single ? metricCards(chart) : { table: chartFallbackTable(chart) };
   }
   if (chart.chartType === "scatter" && points.length < MIN_SCATTER_POINTS) {
-    return { table: artifactMarkdown(chart) };
+    return { table: chartFallbackTable(chart) };
   }
   return chart;
+}
+
+/**
+ * Writes a chart that will not be drawn as Markdown, its value unit joined to the subtitle and the
+ * category column left unnamed when the chart does not name it.
+ */
+export function chartFallbackTable(chart: ChartArtifact): string {
+  const subtitle = [chart.subtitle, chart.yLabel].filter(Boolean).join(" · ");
+  return artifactMarkdown({
+    ...chart,
+    ...(subtitle ? { subtitle } : {}),
+    xLabel: chart.xLabel ?? "",
+  });
 }
 
 /** Returns the largest value over the smallest, or zero unless every value is positive. */
