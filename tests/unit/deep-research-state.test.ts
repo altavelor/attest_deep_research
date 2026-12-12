@@ -1,8 +1,10 @@
 import {
+  MAX_REPORT_DRAFT_CHARS,
   MAX_RESEARCH_HISTORY,
   emptyBudgetState,
   initialPlanReview,
   presetLimits,
+  readReportReview,
   validateResearchSection,
 } from "@core/research/deepResearch";
 import { pendingResearch, researchBranch, researchPlan } from "../support/deepResearch";
@@ -733,7 +735,7 @@ function reviewRows(): [string, unknown][] {
       }),
     ],
     withReview("reviewed level below the start", { reviewedLevel: -2 }),
-    withReview("reviewed level no plan can reach", { reviewedLevel: 10 }),
+    withReview("reviewed level no plan can reach", { reviewedLevel: 24 }),
     withReview("more review rounds than the preset", { rounds: 4 }),
     withReview("proposal that is not an object", { proposal: 7 }),
     withProposal("added steps that are not a list", { add: {} }),
@@ -783,6 +785,239 @@ function reviewRows(): [string, unknown][] {
       sites: Array.from({ length: 9 }, () => "example.test"),
     }),
   ];
+}
+
+const remark = {
+  remarkId: "remark-1",
+  section: 2,
+  quote: "a line",
+  problem: "The claim has no support.",
+  needs: "research",
+  title: "Check the claim",
+  task: "Find a source for the claim.",
+};
+const reviewed = {
+  ...approved,
+  phase: "reviewing",
+  reportReview: {
+    draft: "## One\n\nText.\n",
+    concise: false,
+    cut: false,
+    rounds: [{ remarks: [remark], revised: true }],
+    done: false,
+  },
+};
+
+const fixBranch = researchBranch(3, {
+  priority: "optional",
+  origin: "review",
+  reviewRound: 4,
+  dependsOn: ["branch-1"],
+  handoffFrom: ["branch-1"],
+});
+const fixed = {
+  ...reviewed,
+  plan: { ...approved.plan, branches: [...approved.plan.branches, fixBranch] },
+  reportReview: {
+    ...reviewed.reportReview,
+    rounds: [{ remarks: [remark], revised: false, branches: Array<string>(3).fill("branch-3") }],
+  },
+};
+
+const proposedFix = {
+  remarkId: "remark-1",
+  needsApproval: false,
+  branch: researchBranch(3, {
+    expectedOutput: "",
+    priority: "optional",
+    origin: "review",
+    dependsOn: ["branch-1"],
+    handoffFrom: ["branch-1"],
+  }),
+};
+const reportDecision = {
+  decisionId: "decision-fix",
+  kind: "report-review",
+  artifactRevision: approved.plan.revision,
+};
+const proposingRound = { remarks: [remark], revised: false, proposal: [proposedFix] };
+const proposing = {
+  ...reviewed,
+  pending: reportDecision,
+  reportReview: { ...reviewed.reportReview, rounds: [proposingRound] },
+};
+const fixNumbered = (index: number, patch: object = {}) => ({
+  ...proposedFix,
+  branch: { ...proposedFix.branch, branchId: `branch-${index}`, ...patch },
+});
+
+function reportDecisionRows(): [string, unknown][] {
+  const withRounds = (label: string, round: object, patch: object = {}): [string, unknown] => [
+    label,
+    section({
+      ...proposing,
+      ...patch,
+      reportReview: { ...reviewed.reportReview, rounds: [{ ...proposingRound, ...round }] },
+    }),
+  ];
+  const withFix = (label: string, patch: object) =>
+    withRounds(label, { proposal: [{ ...proposedFix, ...patch }] });
+  const withBranch = (label: string, patch: object) =>
+    withFix(label, { branch: { ...proposedFix.branch, ...patch } });
+  return [
+    ["proposal without its decision", section({ ...proposing, pending: null })],
+    ["report decision without a proposal", section({ ...reviewed, pending: reportDecision })],
+    ["report decision outside the review", section({ ...approved, pending: reportDecision })],
+    [
+      "report decision off the plan revision",
+      section({ ...proposing, pending: { ...reportDecision, artifactRevision: 7 } }),
+    ],
+    [
+      "declined that is not true",
+      section({
+        ...reviewed,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [{ remarks: [remark], revised: true, declined: false }],
+        },
+      }),
+    ],
+    withRounds("proposal on a revised round", { revised: true }),
+    withRounds(
+      "proposal beside branches the round already added",
+      { branches: ["branch-3"], proposal: [fixNumbered(4)] },
+      { plan: fixed.plan },
+    ),
+    withRounds("empty proposal", { proposal: [] }),
+    withRounds("proposal that is not a list", { proposal: "branch-3" }),
+    withRounds("more fixes than a round may add", {
+      proposal: [3, 4, 5, 6].map((index) => fixNumbered(index)),
+    }),
+    withRounds("fix that is not a record", { proposal: [null] }),
+    withRounds("fix of a remark for the text", { remarks: [{ ...remark, needs: "rewrite" }] }),
+    withFix("fix of no remark of its round", { remarkId: "remark-9" }),
+    withFix("approval flag that is not a boolean", { needsApproval: "no" }),
+    withBranch("malformed fix branch", { title: 7 }),
+    withBranch("fix branch without a task", { task: " " }),
+    withBranch("fix branch with an output the user is not shown", { expectedOutput: "Notes" }),
+    withBranch("fix title over a remark's bound", { title: "t".repeat(201) }),
+    withBranch("fix branch no review added", { origin: undefined }),
+    withBranch("required fix branch", { priority: "required" }),
+    withBranch("disabled fix branch", { enabled: false }),
+    withBranch("fix branch that waits for nothing", { dependsOn: [], handoffFrom: [] }),
+    withBranch("fix branch searching more than the one it waits for", {
+      sourceScope: "indexAndWeb",
+    }),
+    withBranch("fix branch reusing an id of the plan", { branchId: "branch-2" }),
+    withRounds("fix branch that waits for another proposed one", {
+      proposal: [
+        proposedFix,
+        fixNumbered(4, { dependsOn: ["branch-3"], handoffFrom: ["branch-3"] }),
+      ],
+    }),
+  ];
+}
+
+function reportReviewRows(): [string, unknown][] {
+  const withReview = (label: string, patch: object): [string, unknown] => [
+    label,
+    section({ ...reviewed, reportReview: { ...reviewed.reportReview, ...patch } }),
+  ];
+  const round = (revised: boolean, ...remarks: (object | null)[]) => ({ remarks, revised });
+  return [
+    ["reviewing without a report review", section({ ...reviewed, reportReview: undefined })],
+    ["report review in another phase", section({ ...reviewed, phase: "synthesizing" })],
+    ["reviewing without an approved plan", section({ ...reviewed, plan: pending.plan })],
+    withReview("more rounds than the preset allows", {
+      rounds: Array.from({ length: 5 }, () => round(true)),
+    }),
+    withReview("draft over the limit", { draft: "x".repeat(MAX_REPORT_DRAFT_CHARS + 1) }),
+    withReview("remark id shared by two rounds", {
+      rounds: [round(true, remark), round(false, remark)],
+    }),
+    withReview("unrevised round that is not the last", {
+      rounds: [round(false, remark), round(true, { ...remark, remarkId: "remark-2" })],
+    }),
+    withReview("seven remarks in a round", {
+      rounds: [
+        round(
+          true,
+          ...Array.from({ length: 7 }, (_, index) => ({ ...remark, remarkId: `remark-${index}` })),
+        ),
+      ],
+    }),
+    withReview("research remark without a task", {
+      rounds: [round(true, { ...remark, task: "" })],
+    }),
+    withReview("empty draft", { draft: "" }),
+    ...(["concise", "cut", "done"] as const).map((field) =>
+      withReview(`${field} that is not a boolean`, { [field]: "no" }),
+    ),
+    withReview("revised that is not a boolean", { rounds: [{ remarks: [], revised: 1 }] }),
+    ...(
+      [
+        ["round branches that are not a list", "branch-3"],
+        ["round naming a branch outside the plan", ["branch-9"]],
+        ["round naming a branch no review added", ["branch-1"]],
+        ["round naming more branches than a round may add", Array(4).fill("branch-3")],
+      ] as const
+    ).map(([label, branches]): [string, unknown] => [
+      label,
+      section({
+        ...fixed,
+        reportReview: {
+          ...fixed.reportReview,
+          rounds: [{ remarks: [], revised: true, branches }],
+        },
+      }),
+    ]),
+    withReview("rounds that are not a list", { rounds: {} }),
+    withReview("round that is an array", { rounds: [[]] }),
+    withReview("round that is null", { rounds: [null] }),
+    withReview("remarks that are not a list", { rounds: [{ remarks: {}, revised: true }] }),
+    ...(
+      [
+        ["remark that is not a record", null],
+        ["remark id with a foreign character", { ...remark, remarkId: "remark 1" }],
+        ["remark in section zero", { ...remark, section: 0 }],
+        ["remark in a fractional section", { ...remark, section: 1.5 }],
+        ["quote that is not text", { ...remark, quote: 7 }],
+        ["over-long quote", { ...remark, quote: "q".repeat(601) }],
+        ["empty problem", { ...remark, problem: "" }],
+        ["over-long problem", { ...remark, problem: "p".repeat(601) }],
+        ["need outside the enum", { ...remark, needs: "other" }],
+        ["over-long title", { ...remark, title: "t".repeat(201) }],
+        ["over-long task", { ...remark, task: "k".repeat(601) }],
+        ["research remark without a title", { ...remark, title: "" }],
+      ] as const
+    ).map(([label, entry]) => withReview(label, { rounds: [round(true, entry)] })),
+  ];
+}
+
+function boundaryReview() {
+  const at = (index: number) => ({
+    ...remark,
+    remarkId: `remark-${index}`,
+    quote: "q".repeat(600),
+    problem: "p".repeat(600),
+    title: "t".repeat(200),
+    task: "k".repeat(600),
+  });
+  return {
+    ...reviewed,
+    reportReview: {
+      draft: "x".repeat(MAX_REPORT_DRAFT_CHARS),
+      concise: true,
+      cut: true,
+      rounds: [
+        { remarks: Array.from({ length: 6 }, (_, index) => at(index)), revised: true },
+        { remarks: [], revised: true },
+        { remarks: [], revised: true },
+        { remarks: [{ ...at(9), needs: "rewrite", title: "", task: "" }], revised: false },
+      ],
+      done: true,
+    },
+  };
 }
 
 function section(active: unknown, history: unknown[] = []) {
@@ -1050,6 +1285,8 @@ describe("deep research section validation", () => {
       ...claimRows(),
       ...omissionRows(),
       ...reviewRows(),
+      ...reportReviewRows(),
+      ...reportDecisionRows(),
       [
         "finding over the encoded size",
         section({
@@ -1137,6 +1374,81 @@ describe("deep research section validation", () => {
       const stored = section({ ...reviewable, review });
       const read = validateResearchSection(stored);
       expect(read.ok && read.value).toEqual(stored);
+    }
+    const waiting = {
+      ...reviewed.reportReview,
+      rounds: [...reviewed.reportReview.rounds, { remarks: [], revised: false }],
+    };
+    const stale = {
+      decisionId: "decision-stale",
+      kind: "stale-plan",
+      artifactRevision: approved.plan.revision,
+    };
+    for (const state of [
+      reviewed,
+      { ...reviewed, pending: stale },
+      { ...reviewed, reportReview: waiting },
+      boundaryReview(),
+      { ...reviewed, reportReview: { ...reviewed.reportReview, asked: 1 } },
+      { ...reviewed, reportReview: { ...reviewed.reportReview, rounds: [], asked: 1, done: true } },
+      fixed,
+      proposing,
+      {
+        ...proposing,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [
+            {
+              ...proposingRound,
+              proposal: [3, 4, 5].map((index) => fixNumbered(index, { title: "t".repeat(200) })),
+            },
+          ],
+        },
+      },
+      {
+        ...reviewed,
+        reportReview: {
+          ...reviewed.reportReview,
+          rounds: [{ remarks: [remark], revised: false, declined: true }],
+        },
+      },
+    ]) {
+      const stored = section(state);
+      const readReview = validateResearchSection(stored);
+      expect(readReview.ok && readReview.value).toEqual(stored);
+    }
+    expect(readReportReview(reviewed.reportReview, approved.plan)).toEqual(reviewed.reportReview);
+    const readAsked = (asked: unknown) =>
+      readReportReview({ ...reviewed.reportReview, asked }, approved.plan);
+    expect(readAsked(undefined)).not.toHaveProperty("asked");
+    for (const [asked, kept] of [
+      [0, false],
+      [1, true],
+      [4, true],
+      [5, false],
+      [1.5, false],
+      ["1", false],
+    ] as const) {
+      const read = readAsked(asked);
+      expect(read).toMatchObject({ draft: reviewed.reportReview.draft, done: false });
+      if (kept) expect(read).toHaveProperty("asked", asked);
+      else expect(read).not.toHaveProperty("asked");
+    }
+    expect(readReportReview(reviewed.reportReview, pending.plan)).toBeUndefined();
+    expect(readReportReview(reviewed.reportReview, null)).toBeUndefined();
+    expect([undefined, null].map((value) => readReportReview(value, null))).toEqual([null, null]);
+    for (const branch of [
+      ...[0, 5, 1.5, "1"].map((reviewRound) => ({ ...fixBranch, reviewRound })),
+      { ...fixBranch, origin: undefined },
+    ]) {
+      const kept = validateResearchSection(
+        section({
+          ...reviewed,
+          plan: { ...approved.plan, branches: [...approved.plan.branches, branch] },
+        }),
+      );
+      expect(kept.ok).toBe(true);
+      expect(JSON.stringify(kept)).not.toContain("reviewRound");
     }
     const midWave = validateResearchSection(section(wave));
     expect(midWave.ok && midWave.value).toEqual(section(wave));

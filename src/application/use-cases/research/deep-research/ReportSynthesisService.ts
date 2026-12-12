@@ -67,6 +67,11 @@ export interface SynthesizedReport {
   cut?: boolean;
 }
 
+export interface ReportDraft {
+  raw: string;
+  cut: boolean;
+}
+
 export const MAX_REPORT_OUTPUT_TOKENS = 32_000;
 
 export const CONTESTED_OUTCOME: Record<ContestedPoint["status"], string> = {
@@ -111,6 +116,22 @@ export const CONCISE_REPORT_INSTRUCTION =
 
 const IMAGE_INSTRUCTION = `Without being asked, add up to ${MAX_REPORT_IMAGE_QUERIES} ${REPORT_IMAGE_FENCE} fenced blocks if the question concerns something a reader can see and a picture would help. Each block must be a JSON object with a query of two or three concrete English words and an optional title. Omit image requests for abstract, financial or legal subjects.`;
 
+/**
+ * Builds the system prompt and the request a report is written from, which a revision of the report
+ * extends.
+ */
+export function reportWriterPrompt(input: ReportSynthesisInput): { system: string; user: string } {
+  return {
+    system: [
+      SYSTEM_PROMPT,
+      ...(input.imagesAvailable ? [IMAGE_INSTRUCTION] : []),
+      ...(input.concise ? [CONCISE_REPORT_INSTRUCTION] : []),
+      currentDateLine(input.now),
+    ].join("\n"),
+    user: synthesisRequest(input),
+  };
+}
+
 /** Returns how many characters of each finding a report request carries; a concise one takes half. */
 export function reportFindingShare(count: number, concise = false): number {
   const share = findingCharShare(count);
@@ -127,10 +148,16 @@ export class ReportSynthesisService {
   constructor(private readonly options: ReportSynthesisOptions) {}
 
   async synthesize(input: ReportSynthesisInput): Promise<SynthesizedReport> {
+    return this.finalize(await this.draft(input), input);
+  }
+
+  /** Calls the model and returns its reply untouched, marked when the output limit stopped it. */
+  async draft(input: ReportSynthesisInput): Promise<ReportDraft> {
     const { options } = this;
     let reply = "";
     let cut = false;
     const thinking = new WordCounter();
+    const prompt = reportWriterPrompt(input);
     try {
       for await (const chunk of options.chatModel.streamChat({
         model: options.model,
@@ -140,16 +167,8 @@ export class ReportSynthesisService {
           MAX_REPORT_OUTPUT_TOKENS,
         ),
         messages: [
-          {
-            role: "system",
-            content: [
-              SYSTEM_PROMPT,
-              ...(input.imagesAvailable ? [IMAGE_INSTRUCTION] : []),
-              ...(input.concise ? [CONCISE_REPORT_INSTRUCTION] : []),
-              currentDateLine(input.now),
-            ].join("\n"),
-          },
-          { role: "user", content: synthesisRequest(input) },
+          { role: "system", content: prompt.system },
+          { role: "user", content: prompt.user },
         ],
         ...(input.signal ? { signal: input.signal } : {}),
       })) {
@@ -167,6 +186,16 @@ export class ReportSynthesisService {
         `The report could not be synthesized: ${boundedReason(error instanceof Error ? error.message : "model error")}`,
       );
     }
+    return { raw: reply, cut };
+  }
+
+  /**
+   * Turns a draft into the report: chart blocks become artifacts, image requests are taken out,
+   * citation tokens are normalized and unknown ones removed. A draft that is not cut and holds no
+   * text is rejected.
+   */
+  finalize(draft: ReportDraft, input: ReportSynthesisInput): SynthesizedReport {
+    const { raw: reply, cut } = draft;
     const known = new Set([
       ...input.findings.flatMap((finding) => finding.tokens),
       ...input.contested.flatMap((point) => point.citationTokens),

@@ -19,6 +19,7 @@ import { renderStageBody } from "./researchStageDetails";
 const STAGE_TITLES: Record<ResearchStage, Parameters<Translate>[0]> = {
   hypotheses: "chat.deepResearch.progress.stage.hypotheses",
   writing: "chat.deepResearch.progress.stage.writing",
+  review: "chat.deepResearch.progress.stage.review",
 };
 const MARKER_ICONS = { done: "check", pending: "circle", skipped: "minus" } as const;
 const CLOCK_SELECTOR = ".attest-research-stage__time[data-started-at]";
@@ -38,7 +39,7 @@ export function renderStageProgress(
   const { t } = context;
   const activity =
     context.running && context.activity?.researchId === state.researchId ? context.activity : null;
-  const stages = researchStages(state, plan);
+  const stages = researchStages(state);
   const budget = activity?.budget ?? committedBudget(state);
   const blockEl = cardEl.createDiv({ cls: "attest-research-progress attest-research-stages" });
   const headEl = blockEl.createDiv({ cls: "attest-research-progress__head" });

@@ -29,7 +29,7 @@ import {
   planReply,
 } from "../support/deepResearch";
 import type { ContextDiagnostics } from "@core/diagnostics";
-import type { ResearchState, ResearchTurnInput } from "@core/research/deepResearch";
+import type { ResearchState } from "@core/research/deepResearch";
 import { FakeChatModel } from "../support/researchFakes";
 
 describe("deep research strategy", () => {
@@ -155,39 +155,17 @@ describe("deep research strategy", () => {
         assumptions: [],
       },
     };
-    const observing = {
-      ...pendingResearch(),
-      phase: "awaiting-observation" as const,
-      pending: {
-        decisionId: "decision-o",
-        kind: "observation" as const,
-        artifactRevision: 1,
-        subjectId: "t-1",
-      },
-    };
-    const card: ResearchTurnInput = {
-      type: "decision",
-      decision: {
-        researchId: observing.researchId,
-        decisionId: "decision-o",
-        expectedRevision: observing.revision,
-        payload: { action: "observe", testId: "t-1", text: "i".repeat(4001) },
-      },
-    };
-    const rows: [ResearchState, string, ResearchTurnInput?][] = [
+    const rows: [ResearchState, string][] = [
       [pendingResearch(), "The research plan instruction is too long"],
       [asking, "The research clarification reply is too long"],
-      [observing, "The research observation is too long"],
-      [observing, "The research observation is too long", card],
     ];
-    for (const [state, message, research] of rows) {
+    for (const [state, message] of rows) {
       const port = new MemoryResearchState();
       port.commits.push(state);
       const answer = deepResearchService(new FakeChatModel()).answer({
-        question: research ? "Send" : "i".repeat(4001),
+        question: "i".repeat(4001),
         mode: "deep-research",
         researchState: port,
-        ...(research ? { research } : {}),
       });
       await expect(collectAsync(answer)).rejects.toThrow(message);
       expect(port.commits).toHaveLength(1);
@@ -284,10 +262,12 @@ describe("deep research stale plan", () => {
     expect(port.commits.at(-1)!.phase).toBe("completed");
   });
 
-  it("replans at the stored counter cap with no executions and the same budget", async () => {
-    const paused = {
+  it("replans at the stored counter cap with no executions, no report review and the same budget", async () => {
+    const paused: ResearchState = {
       ...withAttempts(pausedResearch(true, { generationsUsed: 3 }), 11),
       review: initialPlanReview(),
+      phase: "reviewing",
+      reportReview: { draft: "Draft", concise: false, cut: false, rounds: [], done: false },
     };
     const model = new FakeChatModel([{ content: planReply(), isComplete: true }]);
     const { port, events } = staleTurn(paused, { action: "replan" }, model);
@@ -296,6 +276,7 @@ describe("deep research stale plan", () => {
       phase: "awaiting-approval",
       executions: [],
       review: null,
+      reportReview: null,
       budget: { consumed: paused.budget!.consumed },
       plan: { approvedAt: null, revision: paused.plan!.revision + 1, generationsUsed: 3 },
     });
@@ -555,10 +536,11 @@ describe("research report citations", () => {
     let task = "";
     const findings: unknown[] = [];
     const synthesis = {
-      synthesize: async (input: { findings: unknown[] }) => {
+      draft: async (input: { findings: unknown[] }) => {
         findings.push(...input.findings);
-        return { markdown: "Report", removedTokens: 0 };
+        return { raw: "Report", cut: false };
       },
+      finalize: () => ({ markdown: "Report", removedTokens: 0 }),
     } as unknown as ReportSynthesisService;
     const result = await runResearch(start, {
       port: new MemoryResearchState(),

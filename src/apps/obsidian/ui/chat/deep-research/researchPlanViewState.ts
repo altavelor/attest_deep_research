@@ -1,4 +1,4 @@
-import type { PlanFinalStage } from "./researchPlanFlow";
+import type { FinalNodeId } from "./researchPlanFinalNodes";
 
 export interface PlanViewState {
   revision: number;
@@ -7,8 +7,9 @@ export interface PlanViewState {
   briefOpen: boolean;
   omissionsOpen: boolean;
   tab: "list" | "schema";
-  marker: PlanFinalStage | number | null;
+  marker: FinalNodeId | number | null;
   sectionsOpen: boolean;
+  schemaScrollLeft: number;
 }
 
 /** Keeps the card preferences and clears branch controls when the plan revision changes. */
@@ -36,6 +37,7 @@ export function planViewState(
     tab: "list",
     marker: null,
     sectionsOpen: false,
+    schemaScrollLeft: 0,
   };
   views?.set(researchId, state);
   return state;

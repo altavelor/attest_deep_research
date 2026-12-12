@@ -532,14 +532,14 @@ describe("background chat sessions", () => {
       activity: {
         researchId: "research-1",
         at: 0,
-        stage: "hypotheses",
+        stage: "writing",
         stages: {},
-        step: { kind: "proposing", cycle: 1 },
+        step: { kind: "writing", words: 12, headings: [] },
         budget: { activeMs: 0, modelRounds: 0, branchAttempts: 0 },
       },
     });
     await settle();
-    expect(progress.textContent).toBe("Proposing hypotheses from the findings · cycle 1");
+    expect(progress.textContent).toBe("Writing the report · 12 words");
     expect(setInterval).toHaveBeenCalledTimes(1);
 
     harness.gates[0].emit({ type: "complete", answer: answerFor("Done") });

@@ -37,14 +37,13 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanRegenerated: "Plan neu erstellt (Revision {revision}).",
   turnPlanStale:
     "Der genehmigte Plan ist veraltet; fortfahren, neu planen oder die Recherche abbrechen.",
-  turnObservationStale:
-    "Beobachtung erfasst. Der genehmigte Plan ist veraltet; fortfahren, neu planen oder die Recherche abbrechen.",
   turnNewPlan: "Ein neuer Plan ist zur Prüfung bereit.",
-  turnNeedsObservation: "Die Recherche benötigt eine Beobachtung von Ihnen: {method}",
   turnFailed: "Recherche fehlgeschlagen: {reason}",
   turnNeedsClarification: "Die Recherche braucht Klärung: {count} Frage(n).",
   turnPlanReady: "Rechercheplan zur Prüfung bereit: {count} Zweige.",
   turnPlanReview: "Die Recherche schlägt {count} Planänderung(en) zu Ihrer Entscheidung vor.",
+  turnReportReview:
+    "Die Überprüfung schlägt {count} Korrektur(en) vor. Wählen Sie aus, welche ausgeführt werden sollen.",
   cancelledByUser: "Vom Benutzer abgebrochen.",
   interruptedPlanning: "Während der Planung unterbrochen.",
   stoppedDrafting: "Beim Entwerfen des Plans gestoppt.",
@@ -55,6 +54,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBudget: "Budget",
   dependsOnFailed: "Hängt von „{title}“ ab, das nicht abgeschlossen wurde.",
   cancelledByReview: "Durch die Planprüfung abgebrochen: {reason}",
+  reviewFixNotRun: "Die Korrektur wurde vor der Überarbeitung des Berichts nicht ausgeführt.",
   attemptAbandoned: "Der Versuch stoppte nicht rechtzeitig und wurde aufgegeben.",
   attemptFailed: "Der Versuch ist fehlgeschlagen: {reason}",
   attemptFailedPlain: "Der Versuch ist fehlgeschlagen.",

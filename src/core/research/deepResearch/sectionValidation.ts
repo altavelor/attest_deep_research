@@ -21,6 +21,7 @@ import { readDiscovery } from "./discoveryValidation";
 import { buildResearchPlanSnapshot, readResearchPlanSnapshot } from "./planSnapshot";
 import { readBranch } from "./branchValidation";
 import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
+import { readReportReview, reportDecisionConsistent } from "./reportReviewValidation";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -45,6 +46,7 @@ const PHASES: readonly ResearchPhase[] = [
   "awaiting-clarification",
   "discovering",
   "awaiting-observation",
+  "reviewing",
   "completed",
   "failed",
   "cancelled",
@@ -54,6 +56,7 @@ const EXECUTING: readonly ResearchPhase[] = [
   "verifying",
   "synthesizing",
   "discovering",
+  "reviewing",
 ];
 const REQUIRED_DECISION: Partial<Record<ResearchPhase, PendingDecision["kind"]>> = {
   "awaiting-approval": "plan",
@@ -67,12 +70,14 @@ const DECISION_KINDS: readonly PendingDecision["kind"][] = [
   "observation",
   "stale-plan",
   "plan-review",
+  "report-review",
 ];
 const EXECUTION_DECISION_PHASES: Partial<
   Record<PendingDecision["kind"], readonly ResearchPhase[]>
 > = {
   "stale-plan": EXECUTING,
   "plan-review": ["gathering"],
+  "report-review": ["reviewing"],
 };
 const PRESETS: readonly ResearchPreset[] = ["conservative", "balanced", "thorough"];
 const MAX_QUESTION = MAX_RESEARCH_QUESTION_CHARS;
@@ -146,6 +151,7 @@ function readState(value: unknown): ResearchState | undefined {
   const sessionByBranch = readSessionByBranch(value.sessionByBranch);
   const brief = readBrief(value.brief);
   const review = plan === undefined ? undefined : readPlanReview(value.review, plan);
+  const reportReview = plan === undefined ? undefined : readReportReview(value.reportReview, plan);
   const discovery =
     plan === undefined || executions === undefined
       ? undefined
@@ -178,6 +184,9 @@ function readState(value: unknown): ResearchState | undefined {
     brief === undefined ||
     review === undefined ||
     !reviewDecisionConsistent(pending, review) ||
+    reportReview === undefined ||
+    (phase === "reviewing") !== (reportReview !== null) ||
+    !reportDecisionConsistent(pending, reportReview) ||
     verification === undefined ||
     discovery === undefined ||
     !discoveryPhaseConsistent(phase, pending, discovery) ||
@@ -218,6 +227,7 @@ function readState(value: unknown): ResearchState | undefined {
     discovery,
     ...(language ? { language } : {}),
     ...(review ? { review } : {}),
+    ...(reportReview ? { reportReview } : {}),
   };
 }
 

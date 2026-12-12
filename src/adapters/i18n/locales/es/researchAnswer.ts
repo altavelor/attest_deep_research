@@ -35,14 +35,12 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanRegenerated: "Plan regenerado (revisión {revision}).",
   turnPlanStale:
     "El plan aprobado es antiguo; continúe, vuelva a planificar o cancele la investigación.",
-  turnObservationStale:
-    "Observación registrada. El plan aprobado es antiguo; continúe, vuelva a planificar o cancele la investigación.",
   turnNewPlan: "Un nuevo plan está listo para revisión.",
-  turnNeedsObservation: "La investigación necesita una observación suya: {method}",
   turnFailed: "La investigación falló: {reason}",
   turnNeedsClarification: "La investigación necesita aclaración: {count} pregunta(s).",
   turnPlanReady: "Plan de investigación listo para revisión: {count} ramas.",
   turnPlanReview: "La investigación propone {count} cambio(s) del plan para que usted decida.",
+  turnReportReview: "La revisión propone {count} corrección(es). Elija cuáles ejecutar.",
   cancelledByUser: "Cancelada por el usuario.",
   interruptedPlanning: "Interrumpida durante la planificación.",
   stoppedDrafting: "Detenida mientras se redactaba el plan.",
@@ -53,6 +51,7 @@ export const researchAnswer = researchAnswerMessages({
   dimensionBudget: "presupuesto",
   dependsOnFailed: "Depende de «{title}», que no se completó.",
   cancelledByReview: "Cancelada por la revisión del plan: {reason}",
+  reviewFixNotRun: "La corrección no se ejecutó antes de revisar el informe.",
   attemptAbandoned: "El intento no se detuvo a tiempo y se abandonó.",
   attemptFailed: "El intento falló: {reason}",
   attemptFailedPlain: "El intento falló.",

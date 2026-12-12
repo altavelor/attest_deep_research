@@ -1,8 +1,26 @@
-import { layoutPlanMap } from "@apps/obsidian/ui/chat/deep-research/researchPlanMapLayout";
+import {
+  layoutPlanMap,
+  reviewNodeId,
+  type MapNodeBox,
+} from "@apps/obsidian/ui/chat/deep-research/researchPlanMapLayout";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 
-const writingOnly = { hypothesisCycles: null, checkpoints: [] };
-const twoFinals = { hypothesisCycles: 1, checkpoints: [0, 1] };
+const writingOnly = { hypothesisCycles: null, reviewRounds: null, checkpoints: [] };
+const twoFinals = { hypothesisCycles: 1, reviewRounds: null, checkpoints: [0, 1] };
+
+function overlapping(boxes: readonly MapNodeBox[]): number {
+  return boxes.flatMap((box, index) =>
+    boxes
+      .slice(index + 1)
+      .filter(
+        (other) =>
+          box.x < other.x + other.width &&
+          other.x < box.x + box.width &&
+          box.y < other.y + other.height &&
+          other.y < box.y + box.height,
+      ),
+  ).length;
+}
 
 describe("research plan map layout", () => {
   it("places a report beside a single stage and omits disabled contributions", () => {
@@ -18,7 +36,7 @@ describe("research plan map layout", () => {
     ]);
   });
 
-  it("places each review gate between stages and routes through the hypothesis check before writing", () => {
+  it("places each review gate between stages and routes through the hypothesis check and report review before writing", () => {
     const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
     const { nodes, finals, gates, edges } = layoutPlanMap(plan, "ltr", twoFinals);
     const [hypotheses, writing] = finals;
@@ -50,6 +68,120 @@ describe("research plan map layout", () => {
     const final = edges.find(({ from }) => from === ":hypotheses")!;
     expect([final.to, final.end.x]).toEqual([":writing", writing!.x]);
     expect(final.path).toMatch(new RegExp(`^M ${hypotheses!.x + hypotheses!.width} `));
+
+    const reviewed = layoutPlanMap(plan, "ltr", { ...twoFinals, reviewRounds: 2 });
+    expect(reviewed.finals.map(({ id }) => id)).toEqual([
+      ":hypotheses",
+      ":writing",
+      reviewNodeId(1),
+      reviewNodeId(2),
+    ]);
+    expect(
+      reviewed.edges.filter(({ kind }) => kind === "final").map(({ from, to }) => `${from}>${to}`),
+    ).toEqual([":hypotheses>:writing", ":writing>:review-1", ":review-1>:review-2"]);
+    const reviewOnly = layoutPlanMap(plan, "ltr", { ...writingOnly, reviewRounds: 2 });
+    expect(reviewOnly.finals.map(({ stage, round }) => [stage, round])).toEqual([
+      ["writing", undefined],
+      ["review", 1],
+      ["review", 2],
+    ]);
+    expect(reviewOnly.edges.filter(({ kind }) => kind === "report").map(({ to }) => to)).toEqual([
+      ":writing",
+      ":writing",
+    ]);
+  });
+
+  it("draws each review round after the report with its fix branches in a column of their own", () => {
+    const fix = (index: number, round: number, depends: string) =>
+      researchBranch(index, {
+        origin: "review",
+        reviewRound: round,
+        dependsOn: [depends],
+        handoffFrom: [depends],
+      });
+    const plan = researchPlan([
+      researchBranch(1),
+      researchBranch(2, { dependsOn: ["branch-1"] }),
+      fix(3, 1, "branch-2"),
+      fix(4, 1, "branch-1"),
+      researchBranch(5, { origin: "review", dependsOn: ["branch-2"] }),
+    ]);
+    const flow = { ...writingOnly, reviewRounds: 2 };
+    const layout = layoutPlanMap(plan, "ltr", flow);
+    const box = (id: string) => layout.nodes.find(({ branch }) => branch.branchId === id)!;
+    const pairs = (result: typeof layout, kind: string) =>
+      result.edges.filter((edge) => edge.kind === kind).map(({ from, to }) => `${from}>${to}`);
+    const [writing, review1, review2] = layout.finals;
+    const fixX = review1!.x + review1!.width + 64;
+
+    expect(layout.fixColumns).toEqual([{ round: 1, order: 2, x: fixX }]);
+    expect(layout.finals.map(({ order }) => order)).toEqual([0, 1, 3]);
+    expect([box("branch-3").x, box("branch-4").x]).toEqual([fixX, fixX]);
+    expect(box("branch-3").y).toBeLessThan(box("branch-4").y);
+    expect(box("branch-3").x + box("branch-3").width + 64).toBe(review2!.x);
+    expect(layout.columns.map(({ level }) => level)).toEqual([0, 1, 2]);
+    expect(box("branch-5").x).toBeLessThan(writing!.x);
+    expect(pairs(layout, "final")).toEqual([
+      ":writing>:review-1",
+      ":review-1>branch-3",
+      ":review-1>branch-4",
+      "branch-3>:review-2",
+      "branch-4>:review-2",
+    ]);
+    expect(pairs(layout, "report")).toEqual([
+      "branch-1>:writing",
+      "branch-2>:writing",
+      "branch-5>:writing",
+    ]);
+    expect(pairs(layout, "wait")).toEqual(["branch-1>branch-2", "branch-2>branch-5"]);
+    expect(pairs(layout, "handoff")).toEqual([]);
+    const entering = layout.edges.find(({ to }) => to === "branch-3")!;
+    expect(entering.end).toEqual({ x: fixX, y: expect.any(Number) });
+    expect(entering.path).toMatch(new RegExp(`^M ${review1!.x + review1!.width} `));
+    const laned = layout.edges.filter(({ kind, path }) => kind === "final" && path.includes("H"));
+    expect(laned).toEqual([]);
+    expect(overlapping([...layout.nodes, ...layout.finals])).toBe(0);
+
+    const crowded = Array.from({ length: 6 }, (_, index) => fix(index + 2, 2, "branch-1"));
+    const late = layoutPlanMap(
+      researchPlan([
+        researchBranch(1),
+        ...crowded,
+        researchBranch(8, { dependsOn: ["branch-2"] }),
+        researchBranch(9, { dependsOn: ["branch-99"] }),
+      ]),
+      "ltr",
+      flow,
+    );
+    expect(late.fixColumns.map(({ round }) => round)).toEqual([2]);
+    expect(pairs(late, "final")).toEqual([
+      ":writing>:review-1",
+      ":review-1>:review-2",
+      ...crowded.map(({ branchId }) => `:review-2>${branchId}`),
+    ]);
+    expect(late.edges.filter(({ to }) => ["branch-8", "branch-9"].includes(to))).toEqual([]);
+    for (const { y, height } of [...late.nodes, ...late.finals]) {
+      expect(y).toBeGreaterThanOrEqual(40);
+      expect(y + height).toBeLessThanOrEqual(late.height - 12);
+    }
+    expect(overlapping([...late.nodes, ...late.finals])).toBe(0);
+
+    const outside = researchPlan([
+      researchBranch(1),
+      fix(2, 2, "branch-1"),
+      fix(3, 3, "branch-1"),
+      fix(4, 0, "branch-1"),
+    ]);
+    const bounded = layoutPlanMap(outside, "ltr", flow);
+    expect(bounded.fixColumns.map(({ round }) => round)).toEqual([2]);
+    expect(pairs(bounded, "report")).toEqual([
+      "branch-1>:writing",
+      "branch-3>:writing",
+      "branch-4>:writing",
+    ]);
+    const unreviewed = layoutPlanMap(outside, "ltr", writingOnly);
+    expect(unreviewed.fixColumns).toEqual([]);
+    expect(pairs(unreviewed, "report")).toHaveLength(4);
   });
 
   it("keeps stored item numbers while placing branches in stage and within-stage order", () => {
@@ -131,17 +263,35 @@ describe("research plan map layout", () => {
     }
   });
 
-  it("mirrors node boxes and edge endpoints for a right-to-left plan map", () => {
-    const plan = researchPlan([researchBranch(1), researchBranch(2, { dependsOn: ["branch-1"] })]);
-    const left = layoutPlanMap(plan, "ltr", twoFinals);
-    const right = layoutPlanMap(plan, "rtl", twoFinals);
+  it("mirrors node boxes, review rounds and edge endpoints for a right-to-left plan map", () => {
+    const plan = researchPlan([
+      researchBranch(1),
+      researchBranch(2, { dependsOn: ["branch-1"] }),
+      researchBranch(3, {
+        origin: "review",
+        reviewRound: 1,
+        dependsOn: ["branch-1"],
+        handoffFrom: ["branch-1"],
+      }),
+    ]);
+    const flow = { ...twoFinals, reviewRounds: 2 };
+    const left = layoutPlanMap(plan, "ltr", flow);
+    const right = layoutPlanMap(plan, "rtl", flow);
+    const mirror = <Box extends MapNodeBox>(box: Box): Box => ({
+      ...box,
+      x: left.width - box.x - box.width,
+    });
     expect([right.width, right.height]).toEqual([left.width, left.height]);
-    expect(right.nodes).toEqual(
-      left.nodes.map((node) => ({ ...node, x: left.width - node.x - node.width })),
+    expect(right.nodes).toEqual(left.nodes.map(mirror));
+    expect(right.finals).toEqual(left.finals.map(mirror));
+    expect(right.fixColumns).toEqual(
+      left.fixColumns.map((column) => ({ ...column, x: left.width - column.x - 220 })),
     );
-    expect(right.finals).toEqual(
-      left.finals.map((node) => ({ ...node, x: left.width - node.x - node.width })),
-    );
+    expect(right.finals.map(({ id }) => id)).toEqual(left.finals.map(({ id }) => id));
+    const xs = (result: typeof left) => result.finals.map(({ x }) => x);
+    expect(xs(left)).toEqual([...xs(left)].sort((a, b) => a - b));
+    expect(xs(right)).toEqual([...xs(right)].sort((a, b) => b - a));
+    expect(overlapping([...right.nodes, ...right.finals])).toBe(0);
     expect(right.gates).toEqual(left.gates.map((gate) => ({ ...gate, x: left.width - gate.x })));
     expect(right.edges[0]!.end.x).toBe(left.width - left.edges[0]!.end.x);
     const [source, target] = right.nodes;

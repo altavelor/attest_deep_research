@@ -110,7 +110,7 @@ describe("finished research plan in the report card", () => {
             handoffFrom: ["branch-3"],
           }),
           researchBranch(3),
-          researchBranch(4, { dependsOn: ["branch-2"] }),
+          researchBranch(4, { dependsOn: ["branch-2"], origin: "review" }),
           researchBranch(5, {
             dependsOn: ["branch-1", "branch-3"],
             handoffFrom: ["branch-1", "branch-3"],
@@ -119,6 +119,7 @@ describe("finished research plan in the report card", () => {
             dependsOn: ["branch-1", "branch-2"],
             handoffFrom: ["branch-1", "branch-2"],
             origin: "review",
+            reviewRound: 1,
           }),
         ],
         "balanced",
@@ -148,8 +149,31 @@ describe("finished research plan in the report card", () => {
               },
             },
       ),
+      reportReview: {
+        draft: "Draft",
+        concise: false,
+        cut: false,
+        rounds: [
+          { remarks: [], revised: true },
+          { remarks: [], revised: true },
+        ],
+        done: true,
+      },
       discovery: {
-        hypotheses: [],
+        hypotheses: [
+          {
+            hypothesisId: "h-1",
+            revision: 1,
+            previousRevision: null,
+            branchId: "branch-1",
+            claim: "Moon drives tides",
+            alternative: "Wind",
+            prediction: "Lunar cycle",
+            disconfirmation: "No cycle",
+            status: "supported",
+            observationIds: [],
+          },
+        ],
         tests: [],
         observations: [],
         cycles: [1, 2].map((ordinal) => ({ ordinal, workIds: [], decision: "finish", reason: "" })),
@@ -175,7 +199,7 @@ describe("finished research plan in the report card", () => {
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(disclosure.textContent).toContain("6 items");
     expect(disclosure.textContent).toContain("depth: Balanced");
-    expect(disclosure.textContent).toContain("1 added by review");
+    expect(disclosure.textContent).toContain("2 added by review");
     disclosure.click();
     expect(host.textContent).toContain("view only");
     const list = listPanel(host);
@@ -184,6 +208,15 @@ describe("finished research plan in the report card", () => {
     expect(list.textContent).toContain("received results of items 1, 3");
     expect(button(list, "Branch 3")?.textContent).toContain("result passed to 2, 5");
     expect(button(list, "Branch 6")?.textContent).toContain("Added by review");
+    expect(button(list, "Branch 6")?.textContent).toContain("added by review 1 · received");
+    expect(button(list, "Branch 4")?.textContent).not.toContain("added by review");
+    expect(list.textContent).toContain("Review 1fixes added: 1");
+    expect(list.textContent).toContain("Review 2no fixes added");
+    expect(
+      [...list.querySelectorAll(".attest-research-plan__final-icon + span")].map(
+        (row) => row.firstElementChild?.textContent,
+      ),
+    ).toEqual(["Hypothesis check", "Report writing", "Review 1", "Review 2"]);
     expect(list.textContent).toContain("Item tasks are kept shortened.");
     expect(list.textContent).toContain("done partially");
     const failed = button(list, "Branch 2")!;
@@ -198,7 +231,7 @@ describe("finished research plan in the report card", () => {
     expect(first.closest("li")?.textContent).toContain("<b>Compare observations</b>");
     expect(first.closest("li")?.textContent).toContain("Gives: <i>Series</i>");
     expect(list.textContent).toContain("Hypothesis check");
-    expect(list.textContent).toContain("cycles: 1 · hypotheses: 0, supported: 0");
+    expect(list.textContent).toContain("cycles: 1 · hypotheses: 1, supported: 1");
     expect(list.textContent).toContain("sections: 1 · sources cited: 2");
     button(list, "Report writing")!.click();
     expect(list.textContent).toContain("<u>Results</u>");
@@ -207,10 +240,26 @@ describe("finished research plan in the report card", () => {
     button(host, "Schema")!.click();
     const schema = schemaPanel(host);
     expect(schema.hidden).toBe(false);
-    expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(4);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--handoff")).toHaveLength(3);
     expect(schema.querySelectorAll(".attest-research-plan-map__edge--wait")).toHaveLength(1);
-    expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(5);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--report")).toHaveLength(4);
+    expect(schema.querySelectorAll(".attest-research-plan-map__edge--final")).toHaveLength(4);
+    const nodes = [...schema.querySelectorAll(".attest-research-plan-map__node")];
+    expect(nodes.slice(-5).map((node) => node.getAttribute("aria-label"))).toEqual([
+      "Hypothesis check · done",
+      "Report writing · done",
+      "Review 1 · done",
+      "6 Branch 6 · done",
+      "Review 2 · done",
+    ]);
     expect(schema.querySelector(".attest-research-plan-map__checkpoint")).toBeNull();
+    button(schema, "Review 1")!.click();
+    const reviewDetails = schema.querySelector('[role="region"]')!;
+    expect(reviewDetails.textContent).toContain("Review 1");
+    expect(reviewDetails.textContent).toContain("fixes added: 1");
+    expect([...reviewDetails.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "Branch 6",
+    ]);
     const failedNode = button(schema, "2 Branch 2 · not completed")!;
     expect(failedNode.classList.contains("attest-research-plan-map__node--incomplete")).toBe(true);
     failedNode.click();
@@ -234,6 +283,7 @@ describe("finished research plan in the report card", () => {
         researchBranch(2, { dependsOn: ["branch-1"], handoffFrom: ["branch-1"] }),
         researchBranch(3),
         researchBranch(4, { enabled: false, priority: "optional" }),
+        researchBranch(5, { origin: "review", reviewRound: 1 }),
       ]),
     );
     active.executions = active.executions.map((execution, index) =>
@@ -245,15 +295,23 @@ describe("finished research plan in the report card", () => {
           }
         : index === 1
           ? { ...execution, state: "failed", terminalReason: "No attempts remain for this branch." }
-          : { ...execution, state: "running" },
+          : index === 3
+            ? { ...execution, state: "failed", terminalReason: null }
+            : { ...execution, state: "running" },
     );
     const preferences = new Map<string, PlanViewState>();
     const running = card(active, { status: "ready", active, history: [] }, preferences).host;
     button(running, "Schema")!.click();
+    const stored = preferences.get(active.researchId)!;
+    stored.marker = ":review-2";
     const cancelled = endResearch(active, "cancelled", "Stopped", active.updatedAt);
     const view = await commitAndReload(active, cancelled);
     const host = card(cancelled, view, preferences).host;
     button(host, "Research plan")!.click();
+    expect(stored.marker).toBeNull();
+    stored.marker = ":hypotheses";
+    card(cancelled, view, preferences);
+    expect(stored.marker).toBeNull();
     const schema = schemaPanel(host);
     expect(schema.hidden).toBe(false);
     expect(button(schema, "1 Branch 1 · done")).toBeDefined();
@@ -281,6 +339,11 @@ describe("finished research plan in the report card", () => {
     const list = listPanel(redrawn);
     expect(button(list, "Branch 1")?.textContent).not.toContain("result passed to 2");
     expect(button(list, "Branch 2")?.textContent).toContain("No attempts remain for this branch.");
+    expect(
+      button(list, "Branch 5")?.querySelector(".attest-research-finished__summary")?.textContent,
+    ).toBe("added by review 1");
+    expect(list.textContent).not.toContain("Review 1");
+    expect(button(schema, "Review 1")).toBeUndefined();
   });
 
   it("keeps the report or cancellation card readable without a valid stored plan", async () => {

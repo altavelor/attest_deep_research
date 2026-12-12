@@ -24,20 +24,18 @@ export function renderPlanModeSelector(
   const rowEl = parentEl.createDiv({ cls: "attest-research-mode" });
   rowEl.createSpan({ cls: "attest-research-mode__label", text: label });
   const mode = context.planMode(state.researchId);
-  const proposeDescription = withDescriptions
-    ? t("chat.deepResearch.mode.description.propose")
-    : undefined;
+  const descriptionOf = (selection: ResearchPlanMode): string | undefined => {
+    if (!withDescriptions || selection === "strict") return undefined;
+    return t(`chat.deepResearch.mode.description.${selection}`);
+  };
   let description: HTMLSpanElement | undefined;
   const updateDescription = (selection: ResearchPlanMode): void => {
-    if (selection === "propose" && proposeDescription) {
-      description ??= rowEl.createSpan({
-        cls: "attest-research-mode__description",
-        text: proposeDescription,
-      });
-      return;
-    }
+    const text = descriptionOf(selection);
     description?.remove();
     description = undefined;
+    if (text) {
+      description = rowEl.createSpan({ cls: "attest-research-mode__description", text });
+    }
   };
   const dropdown = createMenuDropdown(rowEl, {
     cls: "attest-research-mode__dropdown",
@@ -47,7 +45,7 @@ export function renderPlanModeSelector(
     items: RESEARCH_PLAN_MODES.map((mode) => ({
       id: mode,
       name: t(`chat.deepResearch.mode.value.${mode}`),
-      description: mode === "propose" ? proposeDescription : undefined,
+      description: descriptionOf(mode),
     })),
     initialId: mode,
     onSelect: (id) => {
