@@ -98,16 +98,24 @@ function blockData(body: string): ReportBlockData | undefined {
   }
   const texts: string[] = [];
   const citationIds: string[] = [];
+  const unitFactors: string[] = [];
   const pending: [unknown, string[]][] = [[content, texts]];
   for (let index = 0; index < pending.length; index += 1) {
     const [value, into] = pending[index]!;
     if (typeof value === "string") into.push(value);
     if (typeof value !== "object" || value === null) continue;
+    const { op, inputs } = value as { op?: unknown; inputs?: unknown };
+    if (op === "scale" && Array.isArray(inputs)) unitFactors.push(String(inputs[1]));
     for (const [key, entry] of Object.entries(value)) {
       pending.push([entry, key === "citationIds" ? citationIds : into]);
     }
   }
-  return { texts, numbers: body.replace(JSON_STRING, " ").match(JSON_NUMBER) ?? [], citationIds };
+  const numbers: string[] = body.replace(JSON_STRING, " ").match(JSON_NUMBER) ?? [];
+  for (const factor of unitFactors) {
+    const at = numbers.indexOf(factor);
+    if (at >= 0) numbers.splice(at, 1);
+  }
+  return { texts, numbers, citationIds };
 }
 
 /** Drops top-level lines outside code that would read as a marker once citation tokens are gone. */

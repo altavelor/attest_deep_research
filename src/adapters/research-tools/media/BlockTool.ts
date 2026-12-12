@@ -9,13 +9,14 @@ import {
   resolveBlock,
   validateBlockInput,
 } from "@core/media";
-import { withoutCitationTokens } from "@core/research/deepResearch";
 import { defineTool, enumOf, raw, str, strArray } from "@application/sources/tools";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 import { PRESENTATION_NOTE } from "./MediaTools";
 
 const BLOCK_TYPES: readonly BlockInput["type"][] = ["metrics", "timeline", "table"];
 const DATE_LENGTH = "YYYY-MM-DD".length;
+const SOURCE_TOKEN =
+  /[ \t]*\[(?:(?:url|web|index):|source-\d+:revision-\d+|s\d+(?:r\d+)?(?=\]))[^[\]\n]*\]/gu;
 
 function textSchema(maxLength: number, description?: string): Record<string, unknown> {
   return { type: "string", maxLength, ...(description ? { description } : {}) };
@@ -91,7 +92,7 @@ const CELL = { anyOf: [textSchema(ARTIFACT_LIMITS.titleLength), ...FIGURE.anyOf]
 /** Takes citation tokens out of the texts of a block; the ids it cites stay as written. */
 function withoutTextCitations({ citationIds, ...block }: BlockInput): unknown {
   const texts: object = JSON.parse(JSON.stringify(block), (_key, value: unknown) =>
-    typeof value === "string" ? withoutCitationTokens(value, "") : value,
+    typeof value === "string" ? value.replace(SOURCE_TOKEN, "").trim() : value,
   );
   return { ...texts, citationIds };
 }

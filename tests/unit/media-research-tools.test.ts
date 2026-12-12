@@ -357,13 +357,13 @@ describe("present_block", () => {
     await present(new PresentBlockTool({ artifacts }), {
       type: "timeline",
       title: "Plan [url:https://example.com/plan]",
-      items: [{ ...event, detail: "Set [source-1:revision-1] early" }, event],
+      items: [{ ...event, detail: "Set [source-1:revision-1] early in [Unreleased]" }, event],
       citationIds,
     });
 
     expect(artifacts.snapshot()![0]).toMatchObject({
       title: "Plan",
-      items: [{ detail: "Set early" }, event],
+      items: [{ detail: "Set early in [Unreleased]" }, event],
       citationIds,
     });
   });

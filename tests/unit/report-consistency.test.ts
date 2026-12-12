@@ -118,6 +118,11 @@ describe("stale figures", () => {
     const moved = block('{"rows": [["Aerated concrete",6300.50],["Brick","7 450"]]}');
     expect(staleFigures(before, [moved, priced], new Set([1]))).toEqual([]);
 
+    const scaled = block('{"value": {"op": "scale", "inputs": [7450, 1000]}}');
+    const lot = "## Lot\n\n1 000 units.\n";
+    const rewritten = block('{"value": "7 450"}');
+    expect(staleFigures([scaled, lot], [rewritten, lot], new Set([1]))).toEqual([]);
+
     const dropped = block('{"citationIds": ["web:6300a1"], "title": "None"}');
     const broken = block('{"value": 6300');
     for (const after of [dropped, broken]) {
