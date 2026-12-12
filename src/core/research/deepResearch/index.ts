@@ -182,11 +182,12 @@ export {
 } from "./verification";
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
 export {
-  extractReportCharts,
-  MAX_REPORT_CHART_CHARS,
-  MAX_REPORT_CHARTS,
+  extractReportBlocks,
+  MAX_REPORT_BLOCK_CHARS,
+  MAX_REPORT_BLOCKS,
+  REPORT_BLOCK_FENCE,
   REPORT_CHART_FENCE,
-} from "./reportCharts";
+} from "./reportBlocks";
 export {
   extractReportImageRequests,
   MAX_REPORT_IMAGE_QUERIES,

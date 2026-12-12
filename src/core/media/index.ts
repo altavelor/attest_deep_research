@@ -31,16 +31,19 @@ export type {
   DeriveOperation,
   MetricDelta,
   MetricItem,
+  MetricItemInput,
   MetricsArtifact,
   TableArtifact,
   TimelineArtifact,
   TimelineItem,
 } from "./blockTypes";
+export { DERIVE_OPERATIONS, METRIC_TONES } from "./blockTypes";
 export { validateBlockInput } from "./blockInput";
 export type { BlockValidation } from "./blockInput";
 export { deriveValue } from "./derivation";
 export { resolveBlock } from "./blockResolve";
 export { artifactMarkdown, expandArtifactMarkers } from "./artifactMarkdown";
+export { chartFallbackTable, shapeChart } from "./chartShape";
 
 export {
   ELIGIBLE_IMAGE_FORMATS,

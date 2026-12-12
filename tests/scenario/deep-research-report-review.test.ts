@@ -46,10 +46,7 @@ const CHART = JSON.stringify({
   series: [
     {
       name: "Readings",
-      points: [
-        { x: 2023, y: 12.5 },
-        { x: 2024, y: 15 },
-      ],
+      points: [12.5, 15, 12.5, 15, 12.5].map((y, index) => ({ x: 2019 + index, y })),
     },
   ],
 });

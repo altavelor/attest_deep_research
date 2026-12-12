@@ -1,5 +1,6 @@
 import type { ResearchNoteWriter } from "@application/ports/researchExport";
 import type { AnswerArtifact } from "@core/media";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
 import {
   resolveConversationEvidence,
   type ConversationSourceRegistry,
@@ -46,7 +47,11 @@ export class ResearchExportService {
       report,
       chatId: context.chatId,
       researchId: context.researchId,
-      sources: registrySources(context.registry, report.markdown),
+      sources: registrySources(
+        context.registry,
+        report.markdown,
+        artifactCitationIds(context.artifacts),
+      ),
       ...(context.artifacts ? { artifacts: context.artifacts } : {}),
     });
     await writer.ensureFolder(checked.folder);
@@ -66,10 +71,11 @@ export class ResearchExportService {
 function registrySources(
   registry: ConversationSourceRegistry,
   markdown: string,
+  blockCitationIds: readonly string[],
 ): Map<string, SourceReference> {
-  const tokens = [...markdown.matchAll(new RegExp(CITATION_TOKEN_SOURCE, "gu"))].map(
-    (match) => match[1]!,
-  );
+  const tokens = [...markdown.matchAll(new RegExp(CITATION_TOKEN_SOURCE, "gu"))]
+    .map((match) => match[1]!)
+    .concat(blockCitationIds);
   const sources = new Map<string, SourceReference>();
   for (const token of new Set(tokens)) {
     const source = resolveConversationEvidence(registry, [token])[0]?.source;

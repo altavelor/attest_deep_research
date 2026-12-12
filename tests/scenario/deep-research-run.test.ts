@@ -231,20 +231,15 @@ describe("deep research run", () => {
     ).toEqual([]);
   });
 
-  it("preserves report charts and galleries through chat persistence and commits the written report on a stop", async () => {
+  it("preserves report blocks, their sources and galleries through chat persistence and commits the written report on a stop", async () => {
     const run = harness();
     run.rounds.closing = () => " The readings were 12.5 and 15.";
-    const chart = {
+    const metrics = {
+      type: "metrics",
       title: "Annual readings",
-      chartType: "line",
-      series: [
-        {
-          name: "Readings",
-          points: [
-            { x: 2023, y: 12.5 },
-            { x: 2024, y: 15 },
-          ],
-        },
+      items: [
+        { label: "First", value: 12.5 },
+        { label: "Second", value: 15 },
       ],
     };
     const stop = new AbortController();
@@ -255,11 +250,13 @@ describe("deep research run", () => {
     });
     run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
     run.searchMode = "indexAndWeb";
-    run.model.reportSuffix = [
+    run.model.reportBody = [
+      "## Answer",
       "",
+      "The readings rose.",
       "",
-      "```attest-chart",
-      JSON.stringify(chart),
+      "```attest-block",
+      JSON.stringify({ ...metrics, citationIds: ["s1"] }),
       "```",
       "```attest-images",
       '{"query":"ocean tides","title":"A tidal coast"}',
@@ -275,7 +272,7 @@ describe("deep research run", () => {
       }),
     )!;
     expect(report.artifacts).toMatchObject([
-      { ...chart, type: "chart", id: "report-chart-1" },
+      { ...metrics, id: "report-chart-1", citationIds: ["source-1:revision-1"] },
       {
         type: "image-gallery",
         id: "report-gallery-1",
@@ -284,7 +281,10 @@ describe("deep research run", () => {
       },
     ]);
     expect(report.answer).toBe(port.commits.at(-1)!.report!.markdown);
-    expect(report.answer).not.toContain("```attest-chart");
+    expect(report.answer).not.toContain("```attest-block");
+    expect(report.citations.map((citation) => citation.id)).toEqual(["source-1:revision-1"]);
+    expect(report.evidence?.map((chunk) => chunk.id)).toEqual(["source-1:revision-1"]);
+    expect(port.commits.at(-1)!.report!.stats?.sourcesCited).toBe(1);
     expect(report.answer).not.toContain("```attest-images");
 
     const fileSystem = new MemoryFileSystem();

@@ -1,4 +1,5 @@
-import { removeArtifactMarkers, type ChartArtifact } from "@core/media";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { removeArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
@@ -49,7 +50,7 @@ export interface ReportWritingInput {
 export interface WrittenReport {
   markdown: string;
   synthesized: boolean;
-  charts?: ChartArtifact[];
+  blocks?: AnswerArtifact[];
   imageRequests?: ReportImageRequest[];
   removedCitations: number;
   uncitedBranches: { branchId: string; title: string }[];
@@ -168,7 +169,7 @@ export function publishReportDraft(
       ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
       : report.markdown,
     synthesized: true,
-    charts: report.charts,
+    blocks: report.blocks,
     imageRequests: report.imageRequests,
     removedCitations: report.removedTokens + cited.removedTokens,
     uncitedBranches,
@@ -260,13 +261,18 @@ function textLength(report: SynthesizedReport): number {
   return removeArtifactMarkers(report.markdown).trim().length;
 }
 
-/** Counts the distinct sources the report text cites that resolve in the source registry, a source once however many of its revisions are cited. */
+/**
+ * Counts the distinct sources the report text and its blocks cite that resolve in the source
+ * registry, a source once however many of its revisions are cited.
+ */
 export function citedSourceCount(
   markdown: string,
   resolve: ReportWritingInput["resolveEvidence"],
+  blocks: readonly AnswerArtifact[] = [],
 ): number {
   if (!resolve) return 0;
-  return distinctCitedSources(resolve([...citationIdsFromText(markdown)]).map((chunk) => chunk.id));
+  const cited = new Set([...citationIdsFromText(markdown), ...artifactCitationIds(blocks)]);
+  return distinctCitedSources(resolve([...cited]).map((chunk) => chunk.id));
 }
 
 function resolvedContested(input: ReportWritingInput): ContestedPoint[] {
