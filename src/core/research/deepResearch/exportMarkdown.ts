@@ -1,4 +1,5 @@
-import { markdownCodeRanges, type MarkdownCodeRange } from "../citationTokens";
+import type { MarkdownCodeRange } from "../citationTokens";
+import { certainCodeRanges } from "./certainCodeRanges";
 
 const CONTAINER = String.raw`(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])(?=[ \t]|$))*[ \t]*`;
 const ACTIVE_FENCE = new RegExp(
@@ -18,12 +19,12 @@ const REFERENCE_DEFINITION = new RegExp(
  */
 export function neutralizeExportMarkdown(text: string): string {
   const relabelled = text.replace(ACTIVE_FENCE, "$1text");
-  return outsideCode(relabelled, markdownCodeRanges(relabelled), neutralizeProse);
+  return outsideCode(relabelled, certainCodeRanges(relabelled), neutralizeProse);
 }
 
 /** Escapes the HTML tag openers of report Markdown outside its code blocks and spans. */
 export function escapeReportHtml(text: string): string {
-  return outsideCode(text, markdownCodeRanges(text, true), escapeHtmlOpeners);
+  return outsideCode(text, certainCodeRanges(text, true), escapeHtmlOpeners);
 }
 
 function outsideCode(
