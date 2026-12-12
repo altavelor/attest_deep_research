@@ -18,6 +18,7 @@ import { createContainer, installResizeObserverMock, resetDom } from "../../supp
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
 import { settle } from "../../support/async";
+import { metricsArtifact } from "../../support/factories";
 import { takeNotices } from "../../support/obsidian/notice";
 
 const documentImages: DocumentImageResolver = {
@@ -78,7 +79,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en" },
+      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
     );
 
     expect(rendered).toBe(false);
@@ -98,13 +99,28 @@ describe("saved answer artifacts with untrusted content", () => {
         { ...gallery([escaping]), id: "bad" },
         { ...gallery([embeddedImage]), id: "good", title: "Valid" },
       ],
-      { app: vaultApp({}), t, locale: "en" },
+      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
     );
 
     expect(rendered).toBe(true);
     expect(container.querySelectorAll(".attest-gallery")).toHaveLength(1);
     expect(container.querySelector(".attest-artifact__title")?.textContent).toBe("Valid");
     expect(container.innerHTML).not.toContain("passwd");
+  });
+
+  it("draws a block without a renderer of its own as its Markdown", async () => {
+    renderAnswerArtifacts(container, [metricsArtifact("metrics_1")], {
+      app: vaultApp({}),
+      t,
+      locale: "en",
+      markdownContext: new Component(),
+    });
+    await settle();
+
+    expect(container.querySelector(".attest-artifact")?.textContent).toBe(
+      "**Key rate**\n\n- Now: 16.62",
+    );
+    expect(container.querySelector(".attest-chart__plot")).toBeNull();
   });
 
   it("keeps an untrusted alt text as text rather than markup", async () => {
@@ -121,7 +137,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en" },
+      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
     );
 
     await settle();
@@ -144,7 +160,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({}), t, locale: "en" },
+      { app: vaultApp({}), t, locale: "en", markdownContext: new Component() },
     );
     await settle();
 
@@ -165,7 +181,12 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({ "notes/report.md": file }), t, locale: "en" },
+      {
+        app: vaultApp({ "notes/report.md": file }),
+        t,
+        locale: "en",
+        markdownContext: new Component(),
+      },
     );
     await settle();
 
@@ -187,7 +208,7 @@ describe("answer artifact disposal", () => {
     renderAnswerArtifacts(
       container,
       [gallery([embeddedImage, { ...embeddedImage, id: "second" }]), chart],
-      { app: vaultApp({}), t, locale: "en", documentImages },
+      { app: vaultApp({}), t, locale: "en", markdownContext: new Component(), documentImages },
     );
     await settle();
 
@@ -206,6 +227,7 @@ describe("answer artifact disposal", () => {
       app: vaultApp({}),
       t,
       locale: "en",
+      markdownContext: new Component(),
       documentImages,
     });
     container.innerHTML = "";
@@ -235,7 +257,12 @@ describe("copying a chart", () => {
       chartType: "bar",
       series: [{ name: "Rate", points: [{ x: "![x](https://e.org/p)", y: 1 }] }],
     };
-    renderAnswerArtifacts(container, [chart], { app: vaultApp({}), t, locale: "en" });
+    renderAnswerArtifacts(container, [chart], {
+      app: vaultApp({}),
+      t,
+      locale: "en",
+      markdownContext: new Component(),
+    });
     takeNotices();
 
     container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();

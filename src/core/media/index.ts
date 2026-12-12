@@ -24,6 +24,22 @@ export type {
   ImageGalleryArtifact,
 } from "./artifacts";
 
+export type {
+  BlockInput,
+  CalculationNote,
+  DerivedFigure,
+  DeriveOperation,
+  MetricItem,
+  MetricsArtifact,
+  TableArtifact,
+  TimelineArtifact,
+} from "./blockTypes";
+export { validateBlockInput } from "./blockInput";
+export type { BlockValidation } from "./blockInput";
+export { deriveValue } from "./derivation";
+export { resolveBlock } from "./blockResolve";
+export { artifactMarkdown, expandArtifactMarkers } from "./artifactMarkdown";
+
 export {
   ELIGIBLE_IMAGE_FORMATS,
   hasDisplayableDimensions,

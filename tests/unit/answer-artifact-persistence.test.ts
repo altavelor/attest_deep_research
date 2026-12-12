@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { formatResearchAnswerNote } from "@application/use-cases/research";
-import { sanitizeAnswerArtifacts } from "@core/media";
+import { sanitizeAnswerArtifacts, type AnswerArtifact } from "@core/media";
 import type { ResearchAnswer } from "@core/answer";
+import { metricsArtifact } from "../support/factories";
 
 const answer: ResearchAnswer = {
   question: "How is solar capacity growing?",
@@ -72,11 +73,42 @@ describe("saved note export", () => {
     );
   });
 
-  it("exports chart data as a Markdown table", () => {
-    expect(note).toContain("## Installed capacity");
-    expect(note).toContain("| Year | GW |");
-    expect(note).toContain("| 2024 | 100 |");
-    expect(note).toContain("Source: cited report.");
+  it("puts chart and block data where their markers stood and appends the rest", () => {
+    const chart = answer.artifacts![1]!;
+    const placed = formatResearchAnswerNote({
+      ...answer,
+      answer: [
+        "Before.",
+        "%%attest-artifact report-chart-1%%",
+        "%%attest-artifact report-chart-1%%",
+        "After.",
+      ].join("\n\n"),
+      artifacts: [metricsArtifact("metrics_1"), { ...chart, id: "report-chart-1" }],
+    });
+    expect(placed).toContain(
+      [
+        "## Answer",
+        "",
+        "Before.",
+        "",
+        "**Installed capacity**",
+        "",
+        "| Year | GW |",
+        "| --- | --- |",
+        "| 2024 | 100 |",
+        "| 2025 | 140 |",
+        "",
+        "Source: cited report.",
+        "",
+        "After.",
+        "",
+        "**Key rate**",
+        "",
+        "- Now: 16.62",
+        "",
+        "## Citations",
+      ].join("\n"),
+    );
 
     const embed = "![[private-note]]";
     const hostile = formatResearchAnswerNote({
@@ -139,8 +171,33 @@ describe("saved note export", () => {
 
 describe("saved chat round-trip", () => {
   it("restores artifacts through JSON persistence", () => {
-    const restored = JSON.parse(JSON.stringify(answer)) as ResearchAnswer;
-    expect(sanitizeAnswerArtifacts(restored.artifacts)).toEqual(answer.artifacts);
+    const blocks: AnswerArtifact[] = [
+      {
+        ...metricsArtifact("report-chart-1"),
+        citationIds: ["source-1:revision-1"],
+        calculation: { lines: ["16.62 − 16.18 = 0.44"] },
+      },
+      {
+        type: "timeline",
+        id: "report-chart-2",
+        title: "History",
+        items: [
+          { at: "2024", title: "Opened" },
+          { at: "2025-02-01", title: "Closed", detail: "For good" },
+        ],
+      },
+      {
+        type: "table",
+        id: "report-chart-3",
+        title: "Banks",
+        columns: [{ label: "Bank" }, { label: "Rate", numeric: true }],
+        rows: [["North", 16]],
+        barColumn: 1,
+      },
+    ];
+    const artifacts = [...answer.artifacts!, ...blocks];
+    const restored = JSON.parse(JSON.stringify({ ...answer, artifacts })) as ResearchAnswer;
+    expect(sanitizeAnswerArtifacts(restored.artifacts)).toEqual(artifacts);
   });
 
   it("loads a legacy answer without artifacts", () => {
