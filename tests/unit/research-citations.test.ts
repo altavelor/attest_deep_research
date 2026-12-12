@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expandShortWebCitations } from "@application/sources";
+import { tidyRemovedCitations } from "@application/sources/removedCitationTidy";
+import { stripRenderedCitationIds } from "@apps/obsidian/ui/chat/citations/citationText";
 import {
   citationOccurrencesFromText,
   citationIdsFromText,
@@ -42,13 +44,53 @@ describe("removeUnknownCitationTokens", () => {
     const text =
       "Unknown [invented-source]. [documentation](https://example.com) ![illustration](image.png) [reference][target].\n\n[target]: https://example.com";
     expect(removeUnknownCitationTokens(text, new Set())).toBe(
-      "Unknown . [documentation](https://example.com) ![illustration](image.png) [reference][target].\n\n[target]: https://example.com",
+      "Unknown. [documentation](https://example.com) ![illustration](image.png) [reference][target].\n\n[target]: https://example.com",
     );
     const joined = "fake0000\u2060id99";
-    expect(removeUnknownCitationTokens(`Unknown [${joined}].`, new Set())).toBe("Unknown .");
+    expect(removeUnknownCitationTokens(`Unknown [${joined}].`, new Set())).toBe("Unknown.");
     const counted = normalizeCitationTokens(`Unknown [${joined}] [${joined}].`, new Map());
     expect([...counted.ids]).toEqual([joined]);
     expect(counted.collapsedOccurrences).toBe(1);
+  });
+
+  it("repairs the punctuation a removed token leaves and nothing else", () => {
+    const [a, b] = ["[invented-one]", "[invented-two]"];
+    const cases: [string, string][] = [
+      [`Fact ${a}.`, "Fact."],
+      [`Rules ${a}, ${b}.`, "Rules."],
+      [`Claim (${a}).`, "Claim."],
+      [`Claim (${a}, ${b}) holds`, "Claim  holds"],
+      [`(see ${a})`, "(see)"],
+      [`(x, ${a}) and (${a}; y)`, "(x) and (y)"],
+      [`one, ${a}, two`, "one, two"],
+      [`Done. ${a}.`, "Done."],
+      [`| 5 | ${a}, ${b} | c, ${a} |`, "| 5 |   | c  |"],
+      [`- ${a}. Next`, "- . Next"],
+      [`edit ${a} .env and ${a} ![map](m.png)`, "edit  .env and  ![map](m.png)"],
+      [`f( ) , , and \`g( )\` ${a} end`, "f( ) , , and `g( )`  end"],
+    ];
+
+    for (const [text, expected] of cases) {
+      expect(removeUnknownCitationTokens(text, new Set()), text).toBe(expected);
+    }
+    expect(tidyRemovedCitations("a [ ] b", [3])).toBe("a  b");
+  });
+
+  it("never treats a callout marker that opens a blockquote line as a citation", () => {
+    const callouts = [
+      "> [!note]- Working",
+      "> [!summary] Short",
+      "> > [!warning]- A",
+      "- > [!example]",
+    ].join("\n");
+    const text = `${callouts}\n\nInline [!warning] stays a token.`;
+
+    expect(removeUnknownCitationTokens(text, new Set())).toBe(
+      `${callouts}\n\nInline  stays a token.`,
+    );
+    expect(stripRenderedCitationIds(text)).toBe(`${callouts}\n\nInline stays a token.`);
+    const normalized = normalizeCitationTokens(callouts, new Map());
+    expect([...normalized.ids]).toEqual([]);
   });
 
   it("preserves citation-shaped text inside inline and fenced code", () => {
@@ -221,7 +263,7 @@ describe("normalizeCitationTokens", () => {
       { allowUnregisteredWebReferences: false },
     );
 
-    expect(normalized.text).toBe("Unsupported .");
+    expect(normalized.text).toBe("Unsupported.");
     expect(normalized.rejectedTokens).toEqual(["url:https://example.com/unseen"]);
   });
 });

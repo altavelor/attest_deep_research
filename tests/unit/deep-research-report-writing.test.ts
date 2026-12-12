@@ -588,7 +588,13 @@ describe("deep research report writing", () => {
       },
     };
     const model = new FakeChatModel([
-      [{ content: "Tides rise [s1r1]. Waves fall [s9r1].", isComplete: true }],
+      [
+        {
+          content:
+            "Tides rise [s1r1]. Waves fall [s9r1].\n\n| Tide | Source |\n| - | - |\n| High | [s9r1] |",
+          isComplete: true,
+        },
+      ],
     ]);
     const written = await writeReportMarkdown({
       question: "Tides?",
@@ -605,9 +611,11 @@ describe("deep research report writing", () => {
         tokens.map((token) => retrieved(token, markdownSource("Notes/a.md"), "x")),
     });
 
-    expect(written.markdown).toContain("Tides rise [source-1:revision-1]. Waves fall");
+    expect(written.markdown).toContain(
+      "Tides rise [source-1:revision-1]. Waves fall.\n\n| Tide |\n| - |\n| High |",
+    );
     expect(written.markdown).not.toContain("[s9r1]");
-    expect(written.removedCitations).toBe(1);
+    expect(written.removedCitations).toBe(2);
   });
 
   it("marks a finding without a checkable source in the request and names its topic in the report", async () => {
@@ -803,7 +811,7 @@ describe("deep research report writing", () => {
 
     const none = await request([]);
     expect(none.text).toContain("Contested points: none; no claims were assessed against sources.");
-    expect(none.markdown).toBe("Report .");
+    expect(none.markdown).toBe("Report.");
     const verifiedOnly = await request([], [checked]);
     expect(verifiedOnly.text).toContain(
       "Verified claims:\n<verified>\n<claim>Checked claim</claim>\n<quote>Exact words about a reading of 18</quote>\n[source-1:revision-1]\n</verified>",

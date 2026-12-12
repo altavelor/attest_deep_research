@@ -20,6 +20,14 @@ export function isCitationHandle(token: string): boolean {
   return CITATION_HANDLE.test(token);
 }
 
+const QUOTE_LINE_PREFIX = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:>[ \t]*)+$/u;
+
+/** Tells whether the bracket at `index` opens a callout marker such as `> [!note]`, never a citation. */
+export function isCalloutMarker(text: string, index: number): boolean {
+  if (!text.startsWith("[!", index)) return false;
+  return QUOTE_LINE_PREFIX.test(text.slice(text.lastIndexOf("\n", index) + 1, index));
+}
+
 export const PRIOR_MARKER_SOURCE = "\\{\\{prior \\d+\\}\\}";
 
 const PRIOR_MARKER = new RegExp(`^${PRIOR_MARKER_SOURCE}$`, "u");

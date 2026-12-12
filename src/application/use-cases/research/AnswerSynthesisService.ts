@@ -26,6 +26,7 @@ import {
   AttachedFileManifestEntry,
   buildResearchPrompt,
   BuildResearchPromptOptions,
+  dropEmptyTableColumns,
   estimateResearchRequestTokens,
   extractFollowUpQuestions,
   labelResearchEvidence,
@@ -322,7 +323,7 @@ export class AnswerSynthesisService {
       removeUnknownCitationTokens(normalized.text, knownCitationIds),
       new Set([...knownCitationIds, ...webReferenceIds]),
     );
-    answerText = density.text;
+    answerText = dropEmptyTableColumns(density.text);
     const citedIds = citationIdsFromText(answerText, knownCitationIds);
     const citations = mergeCitations(
       input.citations,
