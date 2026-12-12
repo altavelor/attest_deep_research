@@ -14,12 +14,15 @@ import {
   toAnswerImage,
 } from "@core/media";
 import { validateChartInput } from "@core/media";
+import { PRESENTATION_RULE } from "@core/research";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports";
 import { defineTool, enumOf, int, raw, str, strArray, text } from "@application/sources/tools";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 
 const MAX_QUERY_LENGTH = 200;
 const FETCHED_PAGES_LABEL = "fetched pages";
+
+export const PRESENTATION_NOTE: string = PRESENTATION_RULE;
 
 export interface ImageSearchDeps {
   registry: ImageSearchRegistry;
@@ -191,6 +194,7 @@ interface PresentGalleryInput {
 export interface PresentGalleryOutput {
   artifactId: string;
   imageCount: number;
+  note: string;
 }
 
 export const PresentImageGalleryTool = defineTool<
@@ -265,7 +269,10 @@ export const PresentImageGalleryTool = defineTool<
     if (!added) {
       return toolFailure("gallery-rejected", "The gallery could not be added to this answer.");
     }
-    return { ok: true, value: { artifactId, imageCount: images.length } };
+    return {
+      ok: true,
+      value: { artifactId, imageCount: images.length, note: PRESENTATION_NOTE },
+    };
   },
 });
 
@@ -273,6 +280,7 @@ export interface PresentChartOutput {
   artifactId: string;
   chartType: string;
   seriesCount: number;
+  note: string;
 }
 
 export const PresentChartTool = defineTool<
@@ -350,7 +358,12 @@ export const PresentChartTool = defineTool<
     const series = Array.isArray(input.series) ? input.series.length : 0;
     return {
       ok: true,
-      value: { artifactId, chartType: String(input.chartType), seriesCount: series },
+      value: {
+        artifactId,
+        chartType: String(input.chartType),
+        seriesCount: series,
+        note: PRESENTATION_NOTE,
+      },
     };
   },
 });
