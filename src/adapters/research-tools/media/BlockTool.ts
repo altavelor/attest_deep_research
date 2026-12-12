@@ -15,6 +15,8 @@ import { PRESENTATION_NOTE } from "./MediaTools";
 
 const BLOCK_TYPES: readonly BlockInput["type"][] = ["metrics", "timeline", "table"];
 const DATE_LENGTH = "YYYY-MM-DD".length;
+const SOURCE_TOKEN =
+  /[ \t]*\[(?:(?:url|web|index):|source-\d+:revision-\d+|s\d+(?:r\d+)?(?=\]))[^[\]\n]*\]/gu;
 
 function textSchema(maxLength: number, description?: string): Record<string, unknown> {
   return { type: "string", maxLength, ...(description ? { description } : {}) };
@@ -87,6 +89,14 @@ const COLUMN = objectSchema(
 
 const CELL = { anyOf: [textSchema(ARTIFACT_LIMITS.titleLength), ...FIGURE.anyOf] };
 
+/** Takes citation tokens out of the texts of a block; the ids it cites stay as written. */
+function withoutTextCitations({ citationIds, ...block }: BlockInput): unknown {
+  const texts: object = JSON.parse(JSON.stringify(block), (_key, value: unknown) =>
+    typeof value === "string" ? value.replace(SOURCE_TOKEN, "").trim() : value,
+  );
+  return { ...texts, citationIds };
+}
+
 function entryCount(block: BlockInput): number {
   return block.type === "table" ? block.rows.length : block.items.length;
 }
@@ -146,7 +156,10 @@ export const PresentBlockTool = defineTool<
     }),
   },
   parse: (input): ToolParseResult<BlockInput> => {
-    const validation = validateBlockInput(input);
+    const written = validateBlockInput(input);
+    const validation = written.ok
+      ? validateBlockInput(withoutTextCitations(written.value))
+      : written;
     if (!validation.ok) return toolFailure(validation.code, validation.message);
     return { ok: true, value: validation.value };
   },

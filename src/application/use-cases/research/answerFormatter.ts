@@ -9,7 +9,7 @@ import {
   replaceCitationTokens,
   separateFollowUpSection,
 } from "@core/research";
-import { literalMarkdown } from "@core/research/deepResearch";
+import { blockSourceFooter, literalMarkdown } from "@core/research/deepResearch";
 
 export function formatResearchAnswerNote(answer: ResearchAnswer): string {
   const citations = dedupeCitations(answer.citations);
@@ -64,7 +64,10 @@ function renderAnswerBody(
     (label) => `[${numberById.get(label)}]`,
   );
 
-  return expandArtifactMarkers(linkifyUrlCitations(numbered), answer.artifacts ?? []);
+  const sources = new Map(answer.citations.map(({ id, source }) => [id, source]));
+  return expandArtifactMarkers(linkifyUrlCitations(numbered), answer.artifacts ?? [], (artifact) =>
+    blockSourceFooter(artifact, sources),
+  );
 }
 
 /**

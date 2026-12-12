@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { formatResearchAnswerNote } from "@application/use-cases/research";
 import { sanitizeAnswerArtifacts, type AnswerArtifact } from "@core/media";
 import type { ResearchAnswer } from "@core/answer";
-import { metricsArtifact } from "../support/factories";
+import { citation, markdownSource, metricsArtifact } from "../support/factories";
 
 const answer: ResearchAnswer = {
   question: "How is solar capacity growing?",
@@ -75,15 +75,20 @@ describe("saved note export", () => {
 
   it("puts chart and block data where their markers stood and appends the rest", () => {
     const chart = answer.artifacts![1]!;
+    const source = { ...markdownSource("Notes/rates.md"), title: "Rates <b>" };
     const placed = formatResearchAnswerNote({
       ...answer,
+      citations: [citation("source-1:revision-1", source)],
       answer: [
         "Before.",
         "%%attest-artifact report-chart-1%%",
         "%%attest-artifact report-chart-1%%",
         "After.",
       ].join("\n\n"),
-      artifacts: [metricsArtifact("metrics_1"), { ...chart, id: "report-chart-1" }],
+      artifacts: [
+        { ...metricsArtifact("metrics_1"), citationIds: ["source-1:revision-1", "unknown"] },
+        { ...chart, id: "report-chart-1" },
+      ],
     });
     expect(placed).toContain(
       [
@@ -105,6 +110,8 @@ describe("saved note export", () => {
         "**Key rate**",
         "",
         "- Now: 16.62",
+        "",
+        "[[Notes/rates.md|Rates &lt;b>]]",
         "",
         "## Citations",
       ].join("\n"),

@@ -197,6 +197,7 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
+export { withoutCitationTokens } from "./reportGrounding";
 export {
   changedReportSections,
   replaceReportSections,
@@ -267,6 +268,7 @@ export {
   type VerifiedClaim,
 } from "./discoveryReport";
 export {
+  blockSourceFooter,
   DEFAULT_RESEARCH_EXPORT_FOLDER,
   MAX_EXPORT_NAME_ATTEMPTS,
   checkExportFolder,

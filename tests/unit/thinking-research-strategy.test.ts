@@ -696,7 +696,10 @@ describe("ThinkingResearchStrategy evidence export", () => {
     }),
   };
 
-  async function exportedUrls(finalRound: ModelRoundResult): Promise<string[]> {
+  async function exportedAnswer(
+    finalRound: ModelRoundResult,
+    presented: ModelRoundResult[] = [],
+  ): Promise<ResearchAnswer> {
     const opened = [hitUrl("first", 0), hitUrl("first", 1)];
     const modelRound = scriptedRounds((_request, index) => {
       if (index === 1) {
@@ -719,7 +722,7 @@ describe("ThinkingResearchStrategy evidence export", () => {
           stopReason: "tool_calls" as const,
         };
       }
-      return finalRound;
+      return presented[index - 3] ?? finalRound;
     });
     const { events, outcome } = await drain(
       strategy(modelRound, searchProvider).execute(context({ searchMode: "webOnly" })),
@@ -728,27 +731,60 @@ describe("ThinkingResearchStrategy evidence export", () => {
       outcome.kind === "failed"
         ? outcome.answer
         : (events.find((event) => event.type === "complete") as { answer: ResearchAnswer }).answer;
-    return (answer?.evidence ?? []).flatMap(({ source }) =>
-      source.kind === "web" ? [source.url] : [],
-    );
+    return answer!;
   }
+
+  const webUrls = ({ evidence = [] }: ResearchAnswer) =>
+    evidence.flatMap(({ source }) => (source.kind === "web" ? [source.url] : []));
 
   it("persists opened and cited hits plus unread hits up to the export limit, not every hit listed", async () => {
     const cited = hitUrl("fourth", 14);
-    const completed = await exportedUrls({
-      items: [{ type: "text" as const, text: `Answer [url:${cited}]` }],
-      stopReason: "complete" as const,
-    });
+    const completed = webUrls(
+      await exportedAnswer({
+        items: [{ type: "text" as const, text: `Answer [url:${cited}]` }],
+        stopReason: "complete" as const,
+      }),
+    );
     expect(completed).toHaveLength(MAX_EXPORTED_WEB);
     expect(completed).toEqual(
       expect.arrayContaining([hitUrl("first", 0), hitUrl("first", 1), cited]),
     );
     expect(completed).not.toContain(hitUrl("fourth", 13));
 
-    const failed = await exportedUrls({ items: [], stopReason: "error" as const });
+    const failed = webUrls(await exportedAnswer({ items: [], stopReason: "error" as const }));
     expect(failed).toHaveLength(MAX_EXPORTED_WEB);
     expect(failed).toEqual(expect.arrayContaining([hitUrl("first", 0), hitUrl("first", 1)]));
     expect(failed).not.toContain(cited);
+  });
+
+  it("keeps the evidence only a block cites and names it by its id", async () => {
+    const cited = hitUrl("fourth", 14);
+    const block = {
+      type: "metrics",
+      title: "Rate",
+      items: [{ label: "Now", value: 1 }],
+      citationIds: [`url:${cited}`],
+    };
+    const answer = await exportedAnswer(
+      { items: [{ type: "text" as const, text: "Answer." }], stopReason: "complete" as const },
+      [
+        {
+          items: [
+            {
+              type: "toolCall" as const,
+              call: { id: "block", name: "present_block", arguments: block },
+            },
+          ],
+          stopReason: "tool_calls" as const,
+        },
+      ],
+    );
+
+    const source = answer.evidence!.find(
+      ({ source }) => source.kind === "web" && source.url === cited,
+    );
+    expect(source).toBeDefined();
+    expect(answer.artifacts).toMatchObject([{ citationIds: [source!.id] }]);
   });
 });
 

@@ -350,6 +350,24 @@ describe("present_block", () => {
     });
   });
 
+  it("takes citation tokens out of the texts of a block and keeps the ids it cites", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const citationIds = ["[web:a966f8a4]"];
+
+    await present(new PresentBlockTool({ artifacts }), {
+      type: "timeline",
+      title: "Plan [url:https://example.com/plan]",
+      items: [{ ...event, detail: "Set [source-1:revision-1] early in [Unreleased]" }, event],
+      citationIds,
+    });
+
+    expect(artifacts.snapshot()![0]).toMatchObject({
+      title: "Plan",
+      items: [{ detail: "Set early in [Unreleased]" }, event],
+      citationIds,
+    });
+  });
+
   it("says how many entries were left out of a drawn block", async () => {
     const tool = new PresentBlockTool({ artifacts: new AnswerArtifactRegistry() });
     const zeroDivisor = { label: "a", value: { op: "ratio", inputs: [1, 0] } };

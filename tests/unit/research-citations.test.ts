@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandShortWebCitations } from "@application/sources";
+import { expandShortWebCitations, resolveArtifactCitations } from "@application/sources";
 import { isCalloutMarker } from "@core/research";
 import { tidyRemovedCitations } from "@application/sources/removedCitationTidy";
 import { stripRenderedCitationIds } from "@apps/obsidian/ui/chat/citations/citationText";
@@ -9,6 +9,7 @@ import {
   normalizeCitationTokens,
   removeUnknownCitationTokens,
 } from "@application/use-cases/research/strategies/citations";
+import { metricsArtifact, retrieved, webSource } from "../support/factories";
 
 describe("citationIdsFromText", () => {
   it("extracts bracketed tokens verbatim", () => {
@@ -160,6 +161,33 @@ describe("expandShortWebCitations", () => {
     expect(normalizeCitationTokens("F [web:a966f8a4]", byUrl, { evidenceIds: [only] }).ids).toEqual(
       new Set([only]),
     );
+  });
+});
+
+describe("resolveArtifactCitations", () => {
+  it("reads the ids of a block by the rules of the answer text and keeps the unmatched ones", () => {
+    const id = `web:a966f8a4${"0".repeat(56)}`;
+    const page = "https://example.com/rate";
+    const resolved = resolveArtifactCitations(
+      [
+        {
+          ...metricsArtifact("metrics_1"),
+          citationIds: [
+            `url:${page}`,
+            `[${page}#part]`,
+            ` [ url:HTTPS://EXAMPLE.com:443/rate ] `,
+            "web:a966f8a4",
+            "[source-1:revision-2]",
+            "url:https://example.com/unseen",
+          ],
+        },
+      ],
+      [retrieved(id, webSource(page), "16.62")],
+    );
+
+    expect(resolved[0]).toMatchObject({
+      citationIds: [id, "source-1:revision-2", "url:https://example.com/unseen"],
+    });
   });
 });
 

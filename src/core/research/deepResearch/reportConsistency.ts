@@ -1,3 +1,4 @@
+import { readReportBlockData } from "./reportBlocks";
 import { plainProse, proseLines } from "./reportProse";
 import type { ReportRemark } from "./reportReviewTypes";
 
@@ -52,10 +53,23 @@ export function* proseFigures(prose: string): Generator<ProseFigure> {
  */
 export function figureTokens(text: string): ReadonlySet<string> {
   const figures = new Set<string>();
+  addFigures(figures, text);
+  return figures;
+}
+
+/** Reads the figures a section states in its prose and in its chart and block fences. */
+function sectionFigures(section: string): ReadonlySet<string> {
+  const figures = new Set(figureTokens(section));
+  for (const { texts, numbers } of readReportBlockData(section)) {
+    for (const text of [...texts, ...numbers]) addFigures(figures, text);
+  }
+  return figures;
+}
+
+function addFigures(figures: Set<string>, text: string): void {
   for (const { value, kind } of proseFigures(plainProse(text))) {
     if (kind === "date" || kind === "long") figures.add(value);
   }
-  return figures;
 }
 
 /**
@@ -70,17 +84,17 @@ export function staleFigures(
 ): StaleSection[] {
   const held = new Set<string>();
   for (const number of revised)
-    for (const figure of figureTokens(after[number - 1] ?? "")) held.add(figure);
+    for (const figure of sectionFigures(after[number - 1] ?? "")) held.add(figure);
   const removedFrom = new Map<string, number[]>();
   for (const number of revised) {
-    for (const figure of figureTokens(before[number - 1] ?? "")) {
+    for (const figure of sectionFigures(before[number - 1] ?? "")) {
       if (held.has(figure)) continue;
       removedFrom.set(figure, [...(removedFrom.get(figure) ?? []), number]);
     }
   }
   const stale: StaleSection[] = [];
   for (let index = 0; index < after.length && stale.length < MAX_STALE_SECTIONS; index++) {
-    const figures = [...figureTokens(after[index]!)]
+    const figures = [...sectionFigures(after[index]!)]
       .filter((figure) => removedFrom.has(figure))
       .slice(0, MAX_STALE_FIGURES);
     if (figures.length === 0) continue;
