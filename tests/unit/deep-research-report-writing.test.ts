@@ -100,17 +100,23 @@ describe("deep research report writing", () => {
       state: "completed" as const,
       finding: { text, citationTokens: ["t1"], partial: false },
     });
-    const short = done(first, "The moon causes tides [t1].\r\n# Heading\rlast");
+    const short = done(
+      first,
+      "The moon causes tides [t1].\r\n<img src=x> !![a](https://e.test/p.png) !![[Note]]\r" +
+        "```dataviewjs\n<b>\n```",
+    );
+    const unfinished = { ...third!, finding: short.finding };
     const long = done(second, "wave ".repeat(20_000));
     const build = (executions: Parameters<typeof formatWithoutModel>[1], retryable?: boolean) =>
       formatWithoutModel(plan, executions, "Down <b>.", ENGLISH_RESEARCH_LABELS, retryable);
 
-    const final = build([short, third!]);
+    const final = build([short, unfinished]);
     const title =
       "&#45; &#42;&#42;Costs&#42;&#42; &#91;\u2060draft-notes&#93;(http\u2060://a.example)";
     expect(final).toBe(
       "The report was not written: Down &#60;b&#62;.\n\n" +
-        "> [!note]- Collected material: 1&#46; Tides\n> The moon causes tides [t1].\n> # Heading\n> last",
+        "> [!note]- Collected material: 1&#46; Tides\n> The moon causes tides [t1].\n" +
+        "> &lt;img src=x> [a](https://e.test/p.png) [[Note]]\n> ```text\n> <b>\n> ```",
     );
     expect(build([short], true)).toContain(
       "Down &#60;b&#62;.\n\nYou can write it again, or cancel the research before starting a new one.\n\n> [!note]-",
@@ -123,6 +129,20 @@ describe("deep research report writing", () => {
     expect(Math.abs(callouts[0]!.length - callouts[1]!.length)).toBeLessThan(5);
     expect(callouts.map((callout) => callout.endsWith("…"))).toEqual([true, true]);
     expect(callouts[0]).toContain(title);
+
+    const cutSpan = build([done(first, `\`${"<b>".repeat(30_000)}\``)]);
+    expect(cutSpan).not.toContain("<b>");
+    expect(cutSpan.length).toBeLessThanOrEqual(60_000);
+    const longTitled = formatWithoutModel(
+      researchPlan(
+        [1, 2, 3].map((index) => researchBranch(index, { title: "[".repeat(4_000) })),
+        "balanced",
+      ),
+      [short, long, done(third, "x")],
+      "Down.",
+      ENGLISH_RESEARCH_LABELS,
+    );
+    expect(longTitled.length).toBeLessThanOrEqual(60_000);
 
     const noted = withMissingNote(
       "Body",
