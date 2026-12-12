@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expandShortWebCitations } from "@application/sources";
+import { isCalloutMarker } from "@core/research";
 import { tidyRemovedCitations } from "@application/sources/removedCitationTidy";
 import { stripRenderedCitationIds } from "@apps/obsidian/ui/chat/citations/citationText";
 import {
@@ -91,6 +92,17 @@ describe("removeUnknownCitationTokens", () => {
     expect(stripRenderedCitationIds(text)).toBe(`${callouts}\n\nInline stays a token.`);
     const normalized = normalizeCitationTokens(callouts, new Map());
     expect([...normalized.ids]).toEqual([]);
+  });
+
+  it("looks back only a bounded distance for the quote a callout marker opens", () => {
+    const deepest = `${">".repeat(64)}[!note]`;
+    expect(isCalloutMarker(deepest, 64)).toBe(true);
+    expect(isCalloutMarker(`>${deepest}`, 65)).toBe(false);
+    expect(isCalloutMarker(`Text\n${deepest}`, 69)).toBe(true);
+
+    const hostile = `${"> ".repeat(50_000)}${"[!a]".repeat(5_000)}`;
+    const starts = Array.from({ length: 5_000 }, (_, marker) => 100_000 + marker * 4);
+    expect(starts.some((index) => isCalloutMarker(hostile, index))).toBe(false);
   });
 
   it("preserves citation-shaped text inside inline and fenced code", () => {
