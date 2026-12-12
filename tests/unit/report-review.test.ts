@@ -8,6 +8,7 @@ import {
   parseReportRemarks,
   parseReportReviewChoice,
   reportReviewDue,
+  repeatedFigures,
   sectionSignals,
   type ResearchPreset,
   type ResearchReportReview,
@@ -161,6 +162,22 @@ describe("sectionSignals", () => {
     expect(signals[1]!.cited).toBe(10);
     expect(signals[1]!.unopened).toEqual(Array.from({ length: 8 }, (_, index) => token(index)));
     expect(sectionSignals(["## A\n[source-1:revision-1]\n"], new Set())[0]!.unopened).toEqual([]);
+  });
+});
+
+describe("repeatedFigures", () => {
+  it("lists up to five percentages and long numbers that three sections state, never dates or years", () => {
+    const shared =
+      "12%, 7 %, 14 pallets, 2026, 01.02.2026, 1.12.2026, 45,5\u00a0%, 6 300, 150, 250";
+    const sections = [
+      `## A\n80%, ${shared}.`,
+      "## B\nNothing.",
+      `## C\n80%, ${shared}.`,
+      `## D\n${shared}.`,
+    ];
+    const figures = ["12%", "7%", "45.5%", "6300", "150"];
+
+    expect(repeatedFigures(sections)).toEqual([1, 3, 4].map((section) => ({ section, figures })));
   });
 });
 

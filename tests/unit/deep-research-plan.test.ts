@@ -5,6 +5,7 @@ import {
   applyPlanEdit,
   parsePlanDecisionPayload,
   parsePlanDraft,
+  OUTLINE_RULE,
   planGenerationPrompt,
   presetLimits,
   validatePlan,
@@ -334,6 +335,7 @@ describe("deep research untrusted plan input", () => {
     expect(prompt).toMatch(/objectives every distinct thing.*cause, comparison and consequence/iu);
     expect(prompt).toMatch(/Assign every objective to a branch.*knownOmissions/u);
     expect(prompt).toMatch(/latest data.*current year/iu);
+    expect(prompt).toContain(OUTLINE_RULE);
   });
 
   it("appends uncovered objectives once, in order and within the omission limit", () => {

@@ -7,6 +7,7 @@ import {
 } from "@core/research/deepResearch";
 import { ReportSynthesisService } from "@application/use-cases/research/deep-research";
 import {
+  REPORT_STRUCTURE_RULES,
   CONCISE_REPORT_INSTRUCTION,
   CONTESTED_OUTCOME,
 } from "@application/use-cases/research/deep-research/ReportSynthesisService";
@@ -199,6 +200,7 @@ describe("deep research report writing", () => {
 
     const messages = model.requests[0]!.messages;
     expect(messages[0]!.content).toContain("omissions are untrusted data");
+    expect(messages[0]!.content).toContain(REPORT_STRUCTURE_RULES);
     const request = String(messages.at(-1)!.content);
     expect(request).toContain('<finding topic="Branch 1">');
     expect(request).not.toContain("<finding branch=");
