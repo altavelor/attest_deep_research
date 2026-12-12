@@ -128,7 +128,10 @@ function readChart(
   if (!hasExactJsonNumbers(body)) return undefined;
 
   const input = json as Record<string, unknown>;
-  if (typeof input.caption === "string") input.caption = input.caption.replace(CAPTION_TOKENS, "");
+  for (const field of ["subtitle", "caption"]) {
+    const text = input[field];
+    if (typeof text === "string") input[field] = text.replace(CAPTION_TOKENS, "");
+  }
   const validated = validateChartInput(input);
   if (!validated.ok) return undefined;
 

@@ -7,6 +7,7 @@ export {
   isAnswerArtifact,
   isAnswerImage,
   isDrawablePie,
+  isDumbbellShaped,
   removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,

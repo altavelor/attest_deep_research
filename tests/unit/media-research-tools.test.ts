@@ -251,13 +251,20 @@ describe("present_chart", () => {
     const tool = new PresentChartTool({ artifacts });
     const parsed = tool.parseInput({
       title: "Revenue",
+      subtitle: "Million",
       chartType: "bar",
+      highlight: "Q1",
       series: [{ name: "2026", points: [{ x: "Q1", y: 4 }] }],
     });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
     expect(result).toMatchObject({ ok: true, value: { note: PRESENTATION_NOTE } });
-    expect(artifacts.snapshot()![0]).toMatchObject({ type: "chart", id: "chart_1" });
+    expect(artifacts.snapshot()![0]).toMatchObject({
+      type: "chart",
+      id: "chart_1",
+      subtitle: "Million",
+      highlight: "Q1",
+    });
   });
 
   it("rejects model-supplied markup and unknown properties", () => {

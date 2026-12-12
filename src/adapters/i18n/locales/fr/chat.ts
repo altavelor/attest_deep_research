@@ -272,6 +272,12 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Référencé depuis {source}",
   "chat.artifact.chart.data": "Données du graphique",
+  "chat.artifact.chart.nonZeroAxis": "L’axe ne commence pas à zéro.",
+  "chat.artifact.chart.copy": "Copier",
+  "chat.artifact.chart.copied": "Graphique copié en tant qu’image.",
+  "chat.artifact.chart.copiedTable":
+    "Impossible de copier l’image. Le tableau de données a été copié à la place.",
+  "chat.artifact.chart.copyFailed": "Impossible de copier le graphique.",
   "chat.artifact.chart.aria":
     "Graphique {type} : {title}. Séries : {series}. Le tableau de données complet suit le graphique.",
 

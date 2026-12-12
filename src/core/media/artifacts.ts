@@ -53,7 +53,10 @@ export interface ChartArtifact {
   type: "chart";
   id: string;
   title: string;
+  subtitle?: string;
   chartType: ChartType;
+  variant?: "dumbbell";
+  highlight?: string;
   xLabel?: string;
   yLabel?: string;
   series: ChartSeries[];
@@ -67,6 +70,7 @@ export const ARTIFACT_LIMITS = {
   chartSeries: 4,
   chartPointsPerSeries: 50,
   titleLength: 200,
+  subtitleLength: 200,
   captionLength: 500,
   altLength: 300,
   labelLength: 80,
@@ -186,6 +190,9 @@ export function isAnswerArtifact(value: unknown): value is AnswerArtifact {
       isBoundedString(value.title, ARTIFACT_LIMITS.titleLength) &&
       typeof value.chartType === "string" &&
       (CHART_TYPES as readonly string[]).includes(value.chartType) &&
+      isOptionalBoundedString(value.subtitle, ARTIFACT_LIMITS.subtitleLength) &&
+      (value.variant === undefined || value.variant === "dumbbell") &&
+      isOptionalBoundedString(value.highlight, ARTIFACT_LIMITS.labelLength) &&
       isOptionalBoundedString(value.xLabel, ARTIFACT_LIMITS.labelLength) &&
       isOptionalBoundedString(value.yLabel, ARTIFACT_LIMITS.labelLength) &&
       isOptionalBoundedString(value.caption, ARTIFACT_LIMITS.captionLength) &&
@@ -208,6 +215,13 @@ export function isDrawablePie(series: readonly ChartSeries[]): boolean {
   const points = series[0].points;
   if (points.some((point) => point.y < 0)) return false;
   return points.reduce((total, point) => total + point.y, 0) > 0;
+}
+
+/** A dumbbell compares exactly two bar series that cover the same categories. */
+export function isDumbbellShaped(chartType: ChartType, series: readonly ChartSeries[]): boolean {
+  if (chartType !== "bar" || series.length !== 2) return false;
+  const [from, to] = series.map((entry) => new Set(entry.points.map((point) => String(point.x))));
+  return from.size === to.size && [...from].every((label) => to.has(label));
 }
 
 /**

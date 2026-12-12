@@ -293,7 +293,17 @@ export const PresentChartTool = defineTool<
     "Render a bar, line, scatter, or pie chart below the answer from data you already have. `series` is required: [{name, points:[{x,y}]}]. Supply data only — markup, SVG, styles, and URLs are rejected.",
   schema: {
     title: str(ARTIFACT_LIMITS.titleLength, { required: true, description: "Chart title." }),
+    subtitle: str(ARTIFACT_LIMITS.subtitleLength, {
+      description: "What is measured, its units and period.",
+    }),
     chartType: enumOf(CHART_TYPES, { required: true, description: "Chart form." }),
+    variant: enumOf(["dumbbell"], {
+      description:
+        "Before-and-after comparison: a bar chart of two series over the same categories.",
+    }),
+    highlight: str(ARTIFACT_LIMITS.labelLength, {
+      description: "Category label to emphasise in a one-series bar chart.",
+    }),
     xLabel: str(ARTIFACT_LIMITS.labelLength, { description: "Category axis label." }),
     yLabel: str(ARTIFACT_LIMITS.labelLength, { description: "Value axis label." }),
     caption: text({ maxLength: ARTIFACT_LIMITS.captionLength, description: "Short caption." }),
@@ -338,7 +348,17 @@ export const PresentChartTool = defineTool<
     ),
   },
   parse: (input): ToolParseResult<Record<string, unknown>> => {
-    const allowed = new Set(["title", "chartType", "xLabel", "yLabel", "caption", "series"]);
+    const allowed = new Set([
+      "title",
+      "subtitle",
+      "chartType",
+      "variant",
+      "highlight",
+      "xLabel",
+      "yLabel",
+      "caption",
+      "series",
+    ]);
     const unknown = Object.keys(input).find((key) => !allowed.has(key));
     if (unknown) {
       return toolFailure("unknown-property", `present_chart does not accept "${unknown}".`);

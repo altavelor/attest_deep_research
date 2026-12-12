@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component, TFile } from "obsidian";
 
 import {
@@ -13,11 +13,12 @@ import type { ChatDisplayMessage } from "@core/conversation";
 import type { AnswerArtifact, ChartArtifact } from "@core/media";
 import type { DocumentImageResolver } from "@application/ports";
 import { createTranslator } from "@adapters/i18n";
-import { createContainer, resetDom } from "../../support/domHarness";
+import { createContainer, installResizeObserverMock, resetDom } from "../../support/domHarness";
 
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
 import { settle } from "../../support/async";
+import { takeNotices } from "../../support/obsidian/notice";
 
 const documentImages: DocumentImageResolver = {
   resolve: async () => ({
@@ -77,7 +78,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     expect(rendered).toBe(false);
@@ -97,7 +98,7 @@ describe("saved answer artifacts with untrusted content", () => {
         { ...gallery([escaping]), id: "bad" },
         { ...gallery([embeddedImage]), id: "good", title: "Valid" },
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     expect(rendered).toBe(true);
@@ -120,7 +121,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
 
     await settle();
@@ -143,7 +144,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({}), t },
+      { app: vaultApp({}), t, locale: "en" },
     );
     await settle();
 
@@ -164,7 +165,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({ "notes/report.md": file }), t },
+      { app: vaultApp({ "notes/report.md": file }), t, locale: "en" },
     );
     await settle();
 
@@ -174,11 +175,19 @@ describe("saved answer artifacts with untrusted content", () => {
 });
 
 describe("answer artifact disposal", () => {
-  it("revokes every object URL an embedded gallery created", async () => {
+  it("revokes every object URL of a gallery and stops watching a chart's width", async () => {
+    const observer = installResizeObserverMock();
+    const chart: ChartArtifact = {
+      type: "chart",
+      id: "c1",
+      title: "Rates",
+      chartType: "bar",
+      series: [{ name: "Rate", points: [{ x: "A", y: 1 }] }],
+    };
     renderAnswerArtifacts(
       container,
-      [gallery([embeddedImage, { ...embeddedImage, id: "second" }])],
-      { app: vaultApp({}), t, documentImages },
+      [gallery([embeddedImage, { ...embeddedImage, id: "second" }]), chart],
+      { app: vaultApp({}), t, locale: "en", documentImages },
     );
     await settle();
 
@@ -188,18 +197,73 @@ describe("answer artifact disposal", () => {
     disposeAnswerArtifacts(container);
 
     expect(tracker.live()).toHaveLength(0);
+    expect(observer.disconnect).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 
   it("revokes an object URL resolved after the gallery was detached", async () => {
     renderAnswerArtifacts(container, [gallery([embeddedImage])], {
       app: vaultApp({}),
       t,
+      locale: "en",
       documentImages,
     });
     container.innerHTML = "";
     await settle();
 
     expect(tracker.live()).toHaveLength(0);
+  });
+});
+
+describe("copying a chart", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("copies a PNG, or the data table when the clipboard refuses the picture, and says which", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    const write = vi.fn(async (_items: Array<{ data: Record<string, unknown> }>) => {});
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(readonly data: Record<string, unknown>) {}
+      },
+    );
+    vi.stubGlobal("navigator", { clipboard: { write, writeText } });
+    const chart: ChartArtifact = {
+      type: "chart",
+      id: "c1",
+      title: "Rates",
+      chartType: "bar",
+      series: [{ name: "Rate", points: [{ x: "![x](https://e.org/p)", y: 1 }] }],
+    };
+    renderAnswerArtifacts(container, [chart], { app: vaultApp({}), t, locale: "en" });
+    takeNotices();
+
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(Object.keys(write.mock.calls[0]![0][0]!.data)).toEqual(["image/png"]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copied"),
+    ]);
+
+    write.mockRejectedValue(new Error("denied"));
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(writeText.mock.calls[0]?.[0]).toContain("| Category | Rate |");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("![x](");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copiedTable"),
+    ]);
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copyFailed"),
+    ]);
   });
 });
 
@@ -214,7 +278,7 @@ describe("answer artifact placement", () => {
         {
           name: "Rate",
           points: [
-            { x: "A", y: 1 },
+            { x: "A", y: 1.5 },
             { x: "B", y: 2 },
           ],
         },
@@ -278,6 +342,7 @@ describe("answer artifact placement", () => {
     const options = {
       app: new App(),
       t,
+      locale: "de",
       markdownContext: new Component(),
       isDebugMode: false,
       onOpenToolOutput: () => {},
@@ -306,5 +371,6 @@ describe("answer artifact placement", () => {
       "attest-artifact attest-chart + attest-artifact attest-gallery",
     ]);
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
+    expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
   });
 });
