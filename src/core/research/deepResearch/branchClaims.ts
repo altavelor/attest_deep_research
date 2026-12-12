@@ -10,7 +10,7 @@ export const MAX_BRANCH_CLAIMS = 8;
 export const MAX_BRANCH_CLAIM_CHARS = 300;
 export const MAX_CLAIMS_INSTRUCTION_CHARS = 600;
 
-const CLAIMS_HEADING = "KEY CLAIMS";
+export const CLAIMS_HEADING = "KEY CLAIMS";
 const CLAIM_BULLET = "- ";
 const QUOTE_SEPARATOR = "||";
 const NO_QUOTE = { quote: null } as const;

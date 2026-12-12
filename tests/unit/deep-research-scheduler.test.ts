@@ -20,6 +20,7 @@ import {
   reportDecision,
   SOURCE_READING_INSTRUCTION,
   BRANCH_CLAIMS_INSTRUCTION,
+  DATA_TABLE_INSTRUCTION,
   type ResearchWork,
   branchLanguageInstruction,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
@@ -275,7 +276,7 @@ describe("deep research child session scheduling", () => {
     expect(peak).toBe(3);
     expect(new Set(tasks)).toEqual(
       new Set([
-        `T\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`,
+        `T\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n${DATA_TABLE_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`,
       ]),
     );
     expect(executions.map((entry) => [entry.state, entry.path])).toEqual(
@@ -413,11 +414,15 @@ describe("deep research child session scheduling", () => {
     );
 
     expect(heavy.startsWith("token=[redacted];token=[redacted];")).toBe(true);
-    const claimsPart = `\n\n${BRANCH_CLAIMS_INSTRUCTION}`.length;
-    expect(heavy).toHaveLength(MAX_BRANCH_BRIEF_CHARS + claimsPart + BRANCH_TASK_WRAPPER_CHARS);
-    expect(redactSensitiveText(heavy)).toContain(`\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n`);
-    expect(heavyTest).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
-    expect(followUp).not.toContain(BRANCH_CLAIMS_INSTRUCTION);
+    const requests = `\n\n${BRANCH_CLAIMS_INSTRUCTION}\n\n${DATA_TABLE_INSTRUCTION}`;
+    expect(heavy).toHaveLength(
+      MAX_BRANCH_BRIEF_CHARS + requests.length + BRANCH_TASK_WRAPPER_CHARS,
+    );
+    expect(redactSensitiveText(heavy)).toContain(`${requests}\n\n`);
+    for (const instruction of [BRANCH_CLAIMS_INSTRUCTION, DATA_TABLE_INSTRUCTION]) {
+      expect(heavyTest).not.toContain(instruction);
+      expect(followUp).not.toContain(instruction);
+    }
     expect(heavyTest).toHaveLength(MAX_COMPOSED_BRANCH_TASK_CHARS);
     expect(
       validateSubAgentTaskInput(redactSensitiveText(heavy), "direct", "deep-research").ok,
@@ -426,7 +431,7 @@ describe("deep research child session scheduling", () => {
       `Check the token=[redacted]\n\n${BRANCH_CLAIMS_INSTRUCTION}`,
     );
     expect(cutOpen).toHaveLength(
-      MAX_BRANCH_BRIEF_CHARS + claimsPart + BRANCH_TASK_WRAPPER_CHARS - 1,
+      MAX_BRANCH_BRIEF_CHARS + requests.length + BRANCH_TASK_WRAPPER_CHARS - 1,
     );
     expect(straddling).toContain('"token": "[redacted]"');
     expect(straddling).not.toContain("zq");
@@ -481,7 +486,7 @@ describe("deep research child session scheduling", () => {
       barrier: async () => undefined,
     }).run([works[0]!, works[4]!]);
 
-    const tail = `${BRANCH_CLAIMS_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`;
+    const tail = `${BRANCH_CLAIMS_INSTRUCTION}\n\n${DATA_TABLE_INSTRUCTION}\n\n${SOURCE_READING_INSTRUCTION}\n\n${branchLanguageInstruction("en")}`;
     const missing =
       "These branches this one builds on did not complete, so their results are missing: ";
     const ask = "Say what stays unknown because of that.";

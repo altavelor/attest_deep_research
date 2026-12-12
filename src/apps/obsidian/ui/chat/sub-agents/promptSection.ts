@@ -18,6 +18,7 @@ const PART_NAMES: Record<Exclude<PromptPartKind, "section">, MessageKey> = {
   "handoff-rules": "chat.subAgents.prompt.part.handoffRules",
   handoff: "chat.subAgents.prompt.part.handoff",
   "claims-format": "chat.subAgents.prompt.part.claimsFormat",
+  "data-table-format": "chat.subAgents.prompt.part.dataTableFormat",
   "source-reading": "chat.subAgents.prompt.part.sourceReading",
   language: "chat.subAgents.prompt.part.language",
   hypothesis: "chat.subAgents.prompt.part.hypothesis",

@@ -63,6 +63,7 @@ export const subAgents = {
   "chat.subAgents.prompt.part.handoffRules": "Handoff rules",
   "chat.subAgents.prompt.part.handoff": "Received from “{title}”",
   "chat.subAgents.prompt.part.claimsFormat": "Claims format",
+  "chat.subAgents.prompt.part.dataTableFormat": "Data table format",
   "chat.subAgents.prompt.part.sourceReading": "Source reading",
   "chat.subAgents.prompt.part.language": "Language",
   "chat.subAgents.prompt.part.hypothesis": "Hypothesis",

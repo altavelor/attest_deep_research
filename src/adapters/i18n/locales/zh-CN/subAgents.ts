@@ -65,6 +65,7 @@ export const subAgents: EnSubAgentMessages = {
   "chat.subAgents.prompt.part.handoffRules": "交接规则",
   "chat.subAgents.prompt.part.handoff": "来自“{title}”",
   "chat.subAgents.prompt.part.claimsFormat": "论断格式",
+  "chat.subAgents.prompt.part.dataTableFormat": "数据表格式",
   "chat.subAgents.prompt.part.sourceReading": "来源阅读",
   "chat.subAgents.prompt.part.language": "语言",
   "chat.subAgents.prompt.part.hypothesis": "假设",

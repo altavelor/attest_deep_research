@@ -169,6 +169,7 @@ describe("deep research branches as child sessions", () => {
       "handoff-rules",
       "Branch 1",
       "claims-format",
+      "data-table-format",
       "source-reading",
       "language",
     ]);

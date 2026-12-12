@@ -65,6 +65,7 @@ export const subAgents: EnSubAgentMessages = {
   "chat.subAgents.prompt.part.handoffRules": "قواعد التسليم",
   "chat.subAgents.prompt.part.handoff": "مستلم من «{title}»",
   "chat.subAgents.prompt.part.claimsFormat": "صيغة الادعاءات",
+  "chat.subAgents.prompt.part.dataTableFormat": "صيغة جدول البيانات",
   "chat.subAgents.prompt.part.sourceReading": "قراءة المصادر",
   "chat.subAgents.prompt.part.language": "اللغة",
   "chat.subAgents.prompt.part.hypothesis": "الفرضية",
