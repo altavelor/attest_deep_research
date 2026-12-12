@@ -367,22 +367,51 @@ describe("image query shaping", () => {
 });
 
 describe("chart validation", () => {
-  it("accepts a bounded chart", () => {
+  it("accepts a bounded chart with the optional presentation fields", () => {
+    const points = [
+      { x: "Q1", y: 10 },
+      { x: "Q2", y: 12 },
+    ];
     const result = validateChartInput({
       title: "Revenue",
+      subtitle: "s".repeat(201),
       chartType: "bar",
+      variant: "dumbbell",
+      highlight: "Q2",
       xLabel: "Quarter",
       series: [
-        {
-          name: "2025",
-          points: [
-            { x: "Q1", y: 10 },
-            { x: "Q2", y: 12 },
-          ],
-        },
+        { name: "2025", points },
+        { name: "2026", points },
       ],
     });
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({
+      ok: true,
+      value: { subtitle: "s".repeat(200), variant: "dumbbell", highlight: "Q2" },
+    });
+    if (!result.ok) return;
+    const chart = { ...result.value, id: "chart" };
+    expect(isAnswerArtifact(chart)).toBe(true);
+    for (const broken of [
+      { subtitle: "s".repeat(201) },
+      { variant: "stacked" },
+      { highlight: 2 },
+    ]) {
+      expect(isAnswerArtifact({ ...chart, ...broken })).toBe(false);
+    }
+  });
+
+  it.each([
+    ["stacked", 2],
+    ["dumbbell", 1],
+  ])("refuses the variant %s over %i series", (variant, seriesCount) => {
+    const series = ["2025", "2026"]
+      .slice(0, seriesCount)
+      .map((name) => ({ name, points: [{ x: "Q1", y: 1 }] }));
+    expect(validateChartInput({ title: "t", chartType: "bar", variant, series })).toMatchObject({
+      ok: false,
+      code: "invalid-variant",
+      message: expect.stringContaining("same categories"),
+    });
   });
 
   it.each([

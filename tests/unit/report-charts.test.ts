@@ -9,6 +9,7 @@ function chartInput(values: number[], chartType = "line") {
     chartType,
     xLabel: "Year",
     yLabel: "Units",
+    subtitle: "Units [s2]",
     caption: "Recorded readings [source-7:revision-9][S3].",
     series: [{ name: "Readings", points: values.map((y, index) => ({ x: 2020 + index, y })) }],
   });
@@ -65,6 +66,7 @@ describe("report charts", () => {
         id: "report-chart-1",
         type: "chart",
         title,
+        subtitle: "Units",
         caption: "Recorded readings.",
         series: [
           {

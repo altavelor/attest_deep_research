@@ -6,6 +6,7 @@ import {
   CHART_TYPES,
   hasUniqueCategories,
   isDrawablePie,
+  isDumbbellShaped,
   REPORT_CHART_ID_PREFIX,
 } from "./artifacts";
 
@@ -57,12 +58,26 @@ export function validateChartInput(input: Record<string, unknown>): ChartValidat
   const pieCheck = validatePie(chartType as ChartType, series);
   if (pieCheck) return pieCheck;
 
+  const dumbbell = input.variant === "dumbbell";
+  if (
+    input.variant !== undefined &&
+    !(dumbbell && isDumbbellShaped(chartType as ChartType, series))
+  ) {
+    return fail(
+      "invalid-variant",
+      'variant may only be "dumbbell": a bar chart of two series over the same categories.',
+    );
+  }
+
   return {
     ok: true,
     value: {
       type: "chart",
       title,
+      ...optional("subtitle", boundedText(input.subtitle, ARTIFACT_LIMITS.subtitleLength)),
       chartType: chartType as ChartType,
+      ...(dumbbell ? { variant: "dumbbell" as const } : {}),
+      ...optional("highlight", boundedText(input.highlight, ARTIFACT_LIMITS.labelLength)),
       ...optional("xLabel", boundedText(input.xLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("yLabel", boundedText(input.yLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("caption", boundedText(input.caption, ARTIFACT_LIMITS.captionLength)),
