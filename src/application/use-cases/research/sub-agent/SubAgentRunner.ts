@@ -122,6 +122,7 @@ export class SubAgentRunner implements SubAgentPort {
     const messages: ChatMessage[] = buildThinkingResearchMessages({
       question: input.task,
       requiredTools: [],
+      answersParent: true,
       toolContext: {
         availableTools: created.tools.definitions().map((definition) => definition.function.name),
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,

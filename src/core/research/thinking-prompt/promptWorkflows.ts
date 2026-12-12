@@ -236,7 +236,9 @@ export function buildCalculationsSection(): string {
     "- Put source figures in `inputs` exactly as tool results state them and read " +
       "`inputs.<name>`; never retype them in the code.",
     "- Cite the evidence of the inputs next to the figure; a computationId is not a citation. " +
-      "After a failure, fix the code and retry once, else call the figure unverified.",
+      "After a failure, fix the code and retry once, else say that the figure is not known.",
+    "- Only results go in the running text; the steps of a computation go only into the " +
+      "collapsed note.",
   ].join("\n");
 }
 

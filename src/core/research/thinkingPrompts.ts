@@ -24,6 +24,7 @@ import {
 } from "@core/agent/toolNames";
 import { RetrievedChunk } from "@core/model/source";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
+import { ANSWER_VOICE_RULES } from "./answerVoice";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { currentDateLine, ResearchChatHistoryMessage } from "./prompts";
 import {
@@ -100,6 +101,8 @@ export interface BuildThinkingResearchMessagesOptions {
   attachedFiles?: AttachedFileManifestEntry[];
   toolContext: ThinkingToolContext;
 
+  answersParent?: boolean;
+
   now?: Date;
 
   onAssemblyIssue?: (issue: PromptAssemblyIssue) => void;
@@ -152,6 +155,12 @@ function policySections(
       buildDeliverableContractPolicy(capabilities.richMedia),
     ),
     section("proportionality", "policy", PROPORTIONALITY_POLICY),
+    optionalSection(
+      "answer-voice",
+      "policy",
+      !options.answersParent,
+      () => `## How the answer reads\n${ANSWER_VOICE_RULES}`,
+    ),
     section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities)),
     optionalSection(
       "source-selection",
