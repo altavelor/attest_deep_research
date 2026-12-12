@@ -197,6 +197,7 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
+export { withoutCitationTokens } from "./reportGrounding";
 export {
   changedReportSections,
   replaceReportSections,

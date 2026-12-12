@@ -9,6 +9,7 @@ import {
   resolveBlock,
   validateBlockInput,
 } from "@core/media";
+import { withoutCitationTokens } from "@core/research/deepResearch";
 import { defineTool, enumOf, raw, str, strArray } from "@application/sources/tools";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 import { PRESENTATION_NOTE } from "./MediaTools";
@@ -87,6 +88,14 @@ const COLUMN = objectSchema(
 
 const CELL = { anyOf: [textSchema(ARTIFACT_LIMITS.titleLength), ...FIGURE.anyOf] };
 
+/** Takes citation tokens out of the texts of a block; the ids it cites stay as written. */
+function withoutTextCitations({ citationIds, ...block }: BlockInput): unknown {
+  const texts: object = JSON.parse(JSON.stringify(block), (_key, value: unknown) =>
+    typeof value === "string" ? withoutCitationTokens(value, "") : value,
+  );
+  return { ...texts, citationIds };
+}
+
 function entryCount(block: BlockInput): number {
   return block.type === "table" ? block.rows.length : block.items.length;
 }
@@ -146,7 +155,10 @@ export const PresentBlockTool = defineTool<
     }),
   },
   parse: (input): ToolParseResult<BlockInput> => {
-    const validation = validateBlockInput(input);
+    const written = validateBlockInput(input);
+    const validation = written.ok
+      ? validateBlockInput(withoutTextCitations(written.value))
+      : written;
     if (!validation.ok) return toolFailure(validation.code, validation.message);
     return { ok: true, value: validation.value };
   },
