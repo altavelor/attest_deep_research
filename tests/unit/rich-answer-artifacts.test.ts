@@ -288,6 +288,8 @@ describe("block artifacts", () => {
       expect(isAnswerArtifact(stored), label).toBe(failure === null);
     }
 
+    expect(validateBlockInput(item({ decimals: null }))).toEqual(validateBlockInput(item({})));
+
     const inputs: [unknown, boolean][] = [
       [item({ value: derived("difference", 1, 2) }), true],
       [item({ value: derived("difference", 1, 2, 3) }), false],
