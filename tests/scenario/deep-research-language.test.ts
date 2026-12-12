@@ -88,8 +88,8 @@ describe("deep research language", () => {
 
     const reason = label(ru, "stopBudget", { dimension: ru.dimensionBranchAttempts });
     expect(run.port.commits.at(-1)?.report?.stopReason).toBe(reason);
-    expect(report).toContain(label(ru, "removedCitations", { count: 1 }));
-    expect(report.split("\n").at(-1)).toBe(label(ru, "stopReasonLine", { reason }));
+    expect(report).not.toContain(reason);
+    expect(run.port.commits.at(-1)!.report!.stats!.removedCitations).toBe(1);
     const systems = run.model.requests.map((request) => String(request.messages[0]?.content));
     expect(systems.length).toBeGreaterThan(3);
     expect(systems.filter((text) => !text.includes(RESEARCH_LANGUAGE_RULE))).toEqual([]);

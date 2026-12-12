@@ -295,6 +295,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.warning.uncitedBranches": "Keine Quelle zitiert für: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "{count} Zitate ohne passende Quelle wurden entfernt.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Vor der Zusammenfassung gekürzt: {titles}",
   "chat.deepResearch.report.missingItem": "Nicht gesammelt: {title} — {reason}",
   "chat.deepResearch.report.earlier":
     "Diese Recherche ist beendet; ihr Bericht steht im letzten Schritt.",

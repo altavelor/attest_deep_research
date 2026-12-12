@@ -1,18 +1,12 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "Причина остановки: {reason}",
   stopSettled: "Все запланированные ветви завершены.",
   stopUser: "Остановлено пользователем.",
   stopBudget: "Бюджет исследования исчерпан ({dimension}).",
   noBranchCompleted: "Ни одна ветвь не завершилась. {reason}",
-  partialReport: "Неполный отчёт: отсутствуют обязательные ветви ({branches}).",
-  removedCitations: "Удалено ссылок без источника в результатах: {count}.",
+  partialReport: "Часть вопроса осталась без ответа: {branches}.",
   reportTruncated: "Отчёт оборван из-за лимита вывода и может быть неполным.",
-  shortenedFindings:
-    "Часть собранных материалов сократили перед подготовкой сводного обзора. Темы: {topics}.",
-  uncitedFindings:
-    "Результаты по темам {topics} не ссылаются на проверяемые источники, поэтому их утверждения не проверены.",
   turnCancelled: "Исследование отменено.",
   turnPlanUpdated: "План обновлён до редакции {revision}.",
   turnPlanRegenerated: "План создан заново (ревизия {revision}).",

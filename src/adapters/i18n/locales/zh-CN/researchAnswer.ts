@@ -1,16 +1,12 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "停止原因：{reason}",
   stopSettled: "所有计划的分支均已结束。",
   stopUser: "已被用户停止。",
   stopBudget: "研究预算已用尽（{dimension}）。",
   noBranchCompleted: "没有分支完成。{reason}",
-  partialReport: "部分报告：缺少必需分支（{branches}）。",
-  removedCitations: "已从发现中移除 {count} 条无来源的引用。",
+  partialReport: "问题中有一部分尚未得到解答：{branches}。",
   reportTruncated: "报告因达到输出上限而被截断，内容可能不完整。",
-  shortenedFindings: "部分收集到的材料在撰写总结前经过删节。涉及的主题：{topics}。",
-  uncitedFindings: "关于{topics}的发现没有引用可核查的来源，因此其结论未经核实。",
   turnCancelled: "研究已取消。",
   turnPlanUpdated: "计划已更新到修订 {revision}。",
   turnPlanRegenerated: "计划已重新生成（修订 {revision}）。",

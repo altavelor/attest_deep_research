@@ -1324,6 +1324,23 @@ describe("deep research section validation", () => {
     };
     const rebuilt = validateResearchSection(section(approved, [scaled]));
     expect(rebuilt.ok && rebuilt.value).toEqual(section(approved, [scaled]));
+    const shortened = (shortenedBranches: unknown) =>
+      validateResearchSection(
+        section(approved, [
+          {
+            ...scaled,
+            report: { ...scaled.report, stats: { ...reportStats, shortenedBranches } },
+          },
+        ]),
+      );
+    const branches = [{ branchId: "branch-1", title: "Currents" }];
+    expect(shortened(branches)).toMatchObject({
+      value: { history: [{ report: { stats: { shortenedBranches: branches } } }] },
+    });
+    expect(shortened([{ branchId: "no id!", title: "T" }])).toEqual({
+      ok: true,
+      value: section(approved, [scaled]),
+    });
     const failed = { ...approved, reportFailure: "x".repeat(500) };
     expect(validateResearchSection(section(failed))).toEqual({ ok: true, value: section(failed) });
     const wave = {

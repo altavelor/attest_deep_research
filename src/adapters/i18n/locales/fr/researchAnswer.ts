@@ -1,18 +1,12 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  stopReasonLine: "Raison de l'arrêt : {reason}",
   stopSettled: "Toutes les branches prévues sont terminées.",
   stopUser: "Arrêtée par l'utilisateur.",
   stopBudget: "Le budget de la recherche est épuisé ({dimension}).",
   noBranchCompleted: "Aucune branche n'a abouti. {reason}",
-  partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
-  removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
+  partialReport: "Une partie de la question reste sans réponse : {branches}.",
   reportTruncated: "Le rapport a été coupé par la limite de sortie et peut être incomplet.",
-  shortenedFindings:
-    "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
-  uncitedFindings:
-    "Les résultats sur {topics} ne citent aucune source vérifiable ; leurs affirmations ne sont donc pas vérifiées.",
   turnCancelled: "Recherche annulée.",
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
   turnPlanRegenerated: "Plan régénéré (révision {revision}).",

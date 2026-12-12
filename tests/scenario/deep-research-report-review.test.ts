@@ -674,7 +674,7 @@ describe("deep research report review", () => {
       "completed",
     ]);
     expect(answer!.answer).toContain("Seen in 2024.");
-    expect(answer!.answer).toContain("Some collected material was shortened before the summary.");
+    expect(final(port).report!.stats!.shortenedBranches).toHaveLength(1);
   });
 
   it("publishes without a review when the report is asked for now, from the stored draft with no model call", async () => {
@@ -689,7 +689,7 @@ describe("deep research report review", () => {
     expect(reviews(port)).toMatchObject([{}, { done: true }]);
     expect(final(port).report!.stopReason).toBe(ENGLISH_RESEARCH_LABELS.stopUser);
     expect(answer!.answer).toContain("It was seen in 2023 or 2024.");
-    expect(answer!.answer).toContain(`Stop reason: ${ENGLISH_RESEARCH_LABELS.stopUser}`);
+    expect(answer!.answer).not.toContain(ENGLISH_RESEARCH_LABELS.stopUser);
 
     const gathering = storedResearch({ ...collectedResearch(), phase: "gathering" });
     await turn(chat, gathering, "report");

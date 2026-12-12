@@ -287,6 +287,7 @@ export const deepResearch = {
   "chat.deepResearch.report.warning.uncitedBranches": "No source is cited for: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "{count} citations without a matching source were removed.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Shortened before the summary: {titles}",
   "chat.deepResearch.report.missingItem": "Not gathered: {title} — {reason}",
   "chat.deepResearch.report.earlier": "This research has ended; its report is in its latest turn.",
   "chat.deepResearch.report.jump": "Go to report",

@@ -297,6 +297,7 @@ export interface ResearchReportStats {
   documentsOpened: number;
   removedCitations: number;
   uncitedBranches: readonly { branchId: string; title: string }[];
+  shortenedBranches?: readonly { branchId: string; title: string }[];
 }
 
 export interface ResearchMissingBranch {

@@ -35,7 +35,6 @@ export interface ReportWritingInput {
   executions: readonly BranchExecution[];
   discovery: ResearchDiscovery | null;
   stopReason: string;
-  stoppedEarly: boolean;
   labels: ResearchLabels;
   synthesis: ReportSynthesisService;
   spendRound(): boolean;
@@ -54,6 +53,7 @@ export interface WrittenReport {
   imageRequests?: ReportImageRequest[];
   removedCitations: number;
   uncitedBranches: { branchId: string; title: string }[];
+  shortenedBranches?: { branchId: string; title: string }[];
   summaryFailure?: string;
 }
 
@@ -69,13 +69,11 @@ export type ReportDraftResult =
 function prepareReport(input: ReportWritingInput): PreparedReport {
   const { plan } = input;
   const cited = registryCitedFindings(input.executions, input.resolveEvidence);
-  const titleOf = (branchId: string): string =>
-    plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
   const findings = cited.executions.flatMap((execution) =>
     execution.finding
       ? [
           {
-            title: titleOf(execution.branchId),
+            title: branchTitle(plan, execution.branchId),
             text: execution.finding.text.trim(),
             tokens: execution.finding.citationTokens,
             unopenedTokens: execution.finding.unreadCitedTokens,
@@ -86,8 +84,12 @@ function prepareReport(input: ReportWritingInput): PreparedReport {
   );
   const uncitedBranches = cited.executions
     .filter((execution) => execution.finding && execution.finding.citationTokens.length === 0)
-    .map((execution) => ({ branchId: execution.branchId, title: titleOf(execution.branchId) }));
+    .map(({ branchId }) => ({ branchId, title: branchTitle(plan, branchId) }));
   return { cited, findings, uncitedBranches };
+}
+
+function branchTitle(plan: ResearchPlan, branchId: string): string {
+  return plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
 }
 
 function synthesisRequest(
@@ -137,16 +139,16 @@ export async function writeReportDraft(input: ReportWritingInput): Promise<Repor
 }
 
 /**
- * Turns a report draft into the written report with its notes: truncation, removed and uncited
- * citations, shortened findings and the stop reason. Without a draft it returns the message of an
- * unwritten report, retryable while the research stays open, and the failure as summary failure.
+ * Turns a report draft into the written report, noting only its truncation, and names the branches
+ * whose material was shortened. Without a draft it returns the message of an unwritten report,
+ * retryable while the research stays open, and the failure as summary failure.
  */
 export function publishReportDraft(
   input: ReportWritingInput,
   result: ReportDraftResult,
   retryable = false,
 ): WrittenReport {
-  const { plan, stopReason, stoppedEarly, labels } = input;
+  const { plan, labels } = input;
   const { cited, findings, uncitedBranches } = prepareReport(input);
   if (!result.draft) {
     const reason = result.failure ?? "";
@@ -159,31 +161,32 @@ export function publishReportDraft(
     };
   }
   const report = input.synthesis.finalize(result.draft, synthesisRequest(input, findings));
-  const removedCitations = report.removedTokens + cited.removedTokens;
-  const body = report.cut
-    ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
-    : report.markdown;
-  const noted = withUncitedNote(
-    withCitationNotes(body, removedCitations, labels),
-    uncitedBranches,
-    labels,
-  );
-  const markdown = withShortenedNote(
-    noted,
-    findings,
-    reportFindingShare(findings.length, result.concise),
-    labels,
-  );
+  const share = reportFindingShare(findings.length, result.concise);
+  const shortened = shortenedBranches(plan, cited.executions, share);
   return {
-    markdown: stoppedEarly
-      ? `${markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`
-      : markdown,
+    markdown: report.cut
+      ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
+      : report.markdown,
     synthesized: true,
     charts: report.charts,
     imageRequests: report.imageRequests,
-    removedCitations,
+    removedCitations: report.removedTokens + cited.removedTokens,
     uncitedBranches,
+    ...(shortened.length > 0 ? { shortenedBranches: shortened } : {}),
   };
+}
+
+/** Names the branches whose findings were shortened in storage or in the synthesis request. */
+function shortenedBranches(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  share: number,
+): { branchId: string; title: string }[] {
+  return executions.flatMap(({ branchId, finding }) =>
+    finding && (finding.omittedChars ?? 0) + findingExcerpt(finding.text.trim(), share).omitted > 0
+      ? [{ branchId, title: branchTitle(plan, branchId) }]
+      : [],
+  );
 }
 
 interface SynthesisAttempt {
@@ -299,14 +302,12 @@ export function withMissingNote(
   plan: ResearchPlan,
   labels: ResearchLabels,
 ): string {
-  const titleOf = (branchId: string): string =>
-    plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
   const required = missing.filter(
     (entry) =>
       plan.branches.find((branch) => branch.branchId === entry.branchId)?.priority === "required",
   );
   if (required.length === 0) return markdown;
-  const names = required.map((entry) => literalMarkdown(titleOf(entry.branchId)));
+  const names = required.map((entry) => literalMarkdown(branchTitle(plan, entry.branchId)));
   return `> ${label(labels, "partialReport", { branches: names.join(", ") })}\n\n${markdown}`;
 }
 
@@ -338,45 +339,4 @@ function registryCitedFindings(
     };
   });
   return { executions: cited, removedTokens };
-}
-
-function withCitationNotes(
-  markdown: string,
-  removedTokens: number,
-  labels: ResearchLabels,
-): string {
-  return removedTokens > 0
-    ? `${markdown}\n\n> ${label(labels, "removedCitations", { count: removedTokens })}`
-    : markdown;
-}
-
-function withUncitedNote(
-  markdown: string,
-  uncited: readonly { title: string }[],
-  labels: ResearchLabels,
-): string {
-  return uncited.length > 0
-    ? `${markdown}\n\n> ${label(labels, "uncitedFindings", {
-        topics: uncited.map((branch) => literalMarkdown(branch.title)).join(", "),
-      })}`
-    : markdown;
-}
-
-/**
- * Appends the topics whose findings were shortened in storage or in the synthesis request.
- */
-function withShortenedNote(
-  markdown: string,
-  findings: readonly ReportFinding[],
-  share: number,
-  labels: ResearchLabels,
-): string {
-  const topics = findings
-    .filter(
-      (finding) => (finding.omittedChars ?? 0) + findingExcerpt(finding.text, share).omitted > 0,
-    )
-    .map((finding) => literalMarkdown(finding.title));
-  return topics.length > 0
-    ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { topics: topics.join(", ") })}`
-    : markdown;
 }

@@ -287,6 +287,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.warning.uncitedBranches": "Нет ссылок на источники: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "Удалено ссылок без подходящего источника: {count}.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Сокращено перед сводкой: {titles}",
   "chat.deepResearch.report.missingItem": "Не собран: {title} — {reason}",
   "chat.deepResearch.report.earlier": "Исследование завершено; его отчёт — в последнем ходе.",
   "chat.deepResearch.report.jump": "К отчёту",

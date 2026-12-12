@@ -271,6 +271,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.warning.noDocuments": "未打开任何页面：结论仅基于搜索摘要。",
   "chat.deepResearch.report.warning.uncitedBranches": "以下分支未引用来源：{titles}",
   "chat.deepResearch.report.warning.removedCitations": "已移除 {count} 条没有对应来源的引用。",
+  "chat.deepResearch.report.warning.shortenedFindings": "撰写总结前经过删节：{titles}",
   "chat.deepResearch.report.missingItem": "未收集：{title} — {reason}",
   "chat.deepResearch.report.earlier": "此研究已结束；报告位于其最后一步。",
   "chat.deepResearch.report.jump": "前往报告",

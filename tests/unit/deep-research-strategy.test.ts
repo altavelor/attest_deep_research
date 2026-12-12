@@ -596,8 +596,6 @@ describe("research report citations", () => {
     ]);
     expect(result.report).toMatchObject({ quality: "complete", verification: null });
     expect(result.report!.markdown).toContain("Report");
-    expect(result.report!.markdown).toContain(
-      "2 citation(s) without a source in the findings were removed.",
-    );
+    expect(result.report!.stats!.removedCitations).toBe(2);
   });
 });
