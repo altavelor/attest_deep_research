@@ -158,6 +158,9 @@ function optional<K extends string>(key: K, value: string | undefined) {
 export function chartDataTable(
   chart: ChartArtifact,
   formatLabel: (value: string) => string = escapeCell,
+  formatValue: (value: number) => string = chart.id.startsWith(REPORT_CHART_ID_PREFIX)
+    ? String
+    : formatNumber,
 ): string {
   const categories: Array<string | number> = [];
   for (const series of chart.series) {
@@ -166,7 +169,6 @@ export function chartDataTable(
     }
   }
   const header = [chart.xLabel ?? "Category", ...chart.series.map((series) => series.name)];
-  const formatValue = chart.id.startsWith(REPORT_CHART_ID_PREFIX) ? String : formatNumber;
   const rows = categories.map((category) => {
     const cells = chart.series.map((series) => {
       const point = series.points.find((item) => String(item.x) === String(category));

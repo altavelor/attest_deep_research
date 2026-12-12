@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { PresentBlockTool } from "@adapters/research-tools/media/BlockTool";
+import { PresentChartTool } from "@adapters/research-tools/media/ChartTool";
 import {
   ImageSearchTool,
-  PresentChartTool,
   PresentImageGalleryTool,
   PRESENTATION_NOTE,
 } from "@adapters/research-tools/media/MediaTools";
@@ -255,6 +256,7 @@ describe("present_chart", () => {
       chartType: "bar",
       highlight: "Q1",
       series: [{ name: "2026", points: [{ x: "Q1", y: 4 }] }],
+      requested: true,
     });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
@@ -265,6 +267,32 @@ describe("present_chart", () => {
       subtitle: "Million",
       highlight: "Q1",
     });
+  });
+
+  it("draws three bars as cards unless the chart was asked for", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentChartTool({ artifacts });
+    const points = ["Q1", "Q2", "Q3"].map((x, index) => ({ x, y: index + 4 }));
+    const args = { title: "Revenue", chartType: "bar", series: [{ name: "2026", points }] };
+
+    const shaped = (await run(tool, (tool.parseInput(args) as any).value)) as any;
+    await run(tool, (tool.parseInput({ ...args, requested: true }) as any).value);
+
+    expect(shaped.value).toMatchObject({ artifactId: "chart_1", type: "metrics" });
+    expect(artifacts.snapshot()!.map(({ type }) => type)).toEqual(["metrics", "chart"]);
+  });
+
+  it("asks for a written table instead of drawing a plot that would mislead", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentChartTool({ artifacts });
+    const series = ["2025", "2026"].map((name) => ({ name, points: [{ x: "Q1", y: 0.00004 }] }));
+    const parsed = tool.parseInput({ title: "Revenue", chartType: "line", series });
+
+    const result = (await run(tool, (parsed as any).value)) as any;
+
+    expect(result.error.code).toBe("chart-as-table");
+    expect(result.error.message).toContain("| Q1 | 0.00004 | 0.00004 |");
+    expect(artifacts.snapshot()).toBeUndefined();
   });
 
   it("rejects model-supplied markup and unknown properties", () => {
@@ -282,6 +310,88 @@ describe("present_chart", () => {
         }) as any
       ).error.code,
     ).toBe("invalid-point");
+  });
+});
+
+const event = { at: "2026", title: "Launch" };
+const metrics = { type: "metrics", title: "Rates", items: [{ label: "EUR", value: 1.1 }] };
+
+async function present(tool: InstanceType<typeof PresentBlockTool>, input: object) {
+  const parsed = tool.parseInput(input as Record<string, unknown>);
+  return (parsed.ok ? await run(tool, parsed.value) : parsed) as any;
+}
+
+describe("present_block", () => {
+  it("adds one artifact for each block type", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentBlockTool({ artifacts });
+    const derived = { label: "EUR", value: { op: "difference", inputs: [1.1, 1.3] } };
+    const blocks = [
+      { ...metrics, items: [derived] },
+      { type: "timeline", title: "Plan", items: [event, { at: "2027-03", title: "Review" }] },
+      {
+        type: "table",
+        title: "Plans",
+        columns: [{ label: "a" }, { label: "b" }],
+        rows: [["x", 1]],
+      },
+    ];
+
+    for (const block of blocks) {
+      const result = await present(tool, block);
+      const id = `${block.type}_${artifacts.snapshot()!.length}`;
+      expect(result.value).toEqual({ artifactId: id, type: block.type, note: PRESENTATION_NOTE });
+      expect(artifacts.snapshot()!.at(-1)).toMatchObject({ id, type: block.type });
+    }
+    expect(artifacts.snapshot()).toHaveLength(blocks.length);
+    expect(artifacts.snapshot()![0]).toMatchObject({
+      items: [{ label: "EUR", value: 0.2 }],
+      calculation: { lines: ["1.3 − 1.1 = 0.2"] },
+    });
+  });
+
+  it("says how many entries were left out of a drawn block", async () => {
+    const tool = new PresentBlockTool({ artifacts: new AnswerArtifactRegistry() });
+    const zeroDivisor = { label: "a", value: { op: "ratio", inputs: [1, 0] } };
+
+    const result = await present(tool, { ...metrics, items: [...metrics.items, zeroDivisor] });
+
+    expect(result.value.note).toMatch(/^1 of 2 entries were not drawn/u);
+    expect(result.value.note).toContain(PRESENTATION_NOTE);
+
+    const table = await present(tool, {
+      type: "table",
+      title: "Shares",
+      columns: [{ label: "Object" }, { label: "Share", numeric: true }],
+      rows: [
+        ["a", 1],
+        ["b", zeroDivisor.value],
+      ],
+    });
+    expect(table.value.note).toMatch(/^1 of 2 entries were not drawn/u);
+  });
+
+  it("names why a block was not added", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentBlockTool({ artifacts });
+    const zeroDivisor = { label: "a", value: { op: "ratio", inputs: [1, 0] } };
+
+    expect((await present(tool, { ...metrics, type: "chart" })).error.code).toBe(
+      "invalid-block-type",
+    );
+    expect((await present(tool, { ...metrics, items: [zeroDivisor] })).error).toMatchObject({
+      code: "block-empty",
+      message:
+        "Nothing is left to draw: a figure cannot be computed or the block has too few entries.",
+    });
+    expect(artifacts.snapshot()).toBeUndefined();
+
+    for (let added = 0; added < 6; added += 1) await present(tool, metrics);
+    expect((await present(tool, metrics)).error).toMatchObject({
+      code: "block-rejected",
+      message: "The block could not be added to this answer.",
+    });
+    expect(artifacts.snapshot()).toHaveLength(6);
   });
 });
 

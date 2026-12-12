@@ -69,7 +69,7 @@ function readBlock(input: unknown): BlockInput {
 
 function readMetric(raw: unknown): MetricItemInput {
   if (!isRecord(raw)) reject("invalid-item", "Each item must be an object.");
-  const { decimals } = raw;
+  const decimals = raw.decimals ?? undefined;
   if (
     decimals !== undefined &&
     !(

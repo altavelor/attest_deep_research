@@ -33,16 +33,13 @@ export function shapeChart(chart: ChartArtifact): AnswerArtifact | { table: stri
 }
 
 /**
- * Writes a chart that will not be drawn as Markdown, its value unit joined to the subtitle and the
- * category column left unnamed when the chart does not name it.
+ * Writes a chart that will not be drawn as Markdown with its values unrounded, its value unit joined
+ * to the subtitle and the category column left unnamed when the chart does not name it.
  */
 export function chartFallbackTable(chart: ChartArtifact): string {
   const subtitle = [chart.subtitle, chart.yLabel].filter(Boolean).join(" · ");
-  return artifactMarkdown({
-    ...chart,
-    ...(subtitle ? { subtitle } : {}),
-    xLabel: chart.xLabel ?? "",
-  });
+  const written = { ...chart, ...(subtitle ? { subtitle } : {}), xLabel: chart.xLabel ?? "" };
+  return artifactMarkdown(written, String);
 }
 
 /** Returns the largest value over the smallest, or zero unless every value is positive. */

@@ -10,6 +10,7 @@ import {
   LIST_NOTES_TOOL,
   MAP_SOURCES_RESULT_TOOL,
   MAP_SOURCES_TOOL,
+  PRESENT_BLOCK_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   READ_INDEX_CHUNK_TOOL,
@@ -181,8 +182,14 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
 }
 
 export const PROACTIVE_CHART_RULE =
-  `Use ${PRESENT_CHART_TOOL} for three or more values of one measure, trends over time, or shares ` +
-  "of a whole. Use only figures from tools or the user. Keep units and never estimate.";
+  `Use ${PRESENT_CHART_TOOL} for four or more comparable values, five or more points over time, or ` +
+  "shares of a whole. Use only figures from tools or the user. Keep units and never estimate.";
+
+export const BLOCK_CHOICE_RULE =
+  `Where figures carry the answer, use ${PRESENT_BLOCK_TOOL} for one to three figures or one ` +
+  "headline figure (metrics), dates or stages (timeline), or objects with several attributes and " +
+  "one comparable column (table). Show figures as a block, chart or written table, never two of " +
+  "these; keep incomparable values off one axis.";
 
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";
@@ -198,17 +205,18 @@ export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
 
 export const PRESENTATION_RULE =
-  "Text written before a chart or gallery call is not part of the answer: the final message must " +
-  "be complete.";
+  "Text written before a chart, block or gallery call is not part of the answer: the final " +
+  "message must be complete.";
 
-/** Level five: when a chart or gallery earns its place in the answer. */
+/** Level five: when a chart, block or gallery earns its place in the answer. */
 export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: boolean): string {
   const lines = [
     "## Showing visuals",
-    "- Skip visuals if the user declines. Skip unsolicited visuals for single values, yes/no answers, " +
-      "brief facts or decoration.",
+    "- Skip visuals if the user declines. Skip unsolicited visuals for yes/no answers, facts " +
+      "without figures or decoration.",
   ];
 
+  if (capabilities.tools.has(PRESENT_BLOCK_TOOL)) lines.push(`- ${BLOCK_CHOICE_RULE}`);
   if (capabilities.tools.has(PRESENT_CHART_TOOL)) {
     lines.push(
       `- ${PROACTIVE_CHART_RULE}`,
