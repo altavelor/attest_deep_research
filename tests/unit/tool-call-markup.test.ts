@@ -74,6 +74,50 @@ describe("replyWithoutToolCalls", () => {
     expect(replyWithoutToolCalls(data)).toBe(data);
   });
 
+  it("leaves a substantial answer that only names or explains tags byte for byte", () => {
+    const named = [
+      "Wrap each call between <tool_call> and </tool_call> tags, then send it.",
+      `Start with the <tool_call> marker.\n\n${PROSE}\n\n${PROSE}\n\nFinish with </tool_call>.`,
+      "The tag is <tool_call>: it wraps a JSON object. Keep it short.",
+      "Hermes models emit <tool_call>\nbefore the arguments.",
+      "<tool_call> is the tag Hermes models use for calls.",
+      "Use the <function_calls> **wrapper** element.",
+      "The Ant script runs invoke name=deploy to start the server.",
+      "- <tool_search_web> searches the web.\n1. <tool_fetch_web_page> reads a page.",
+      "| <tool_search_web> | <tool_fetch_web_page> |",
+    ];
+
+    for (const text of named) {
+      const reply = `${PROSE}\n\n${text}`;
+      expect(replyWithoutToolCalls(reply)).toBe(reply);
+    }
+  });
+
+  it("treats a short reply whose tag has a call body or continues no sentence as markup", () => {
+    const leaked = [
+      "Let me look that up. <tool_search_web> weather in Paris today",
+      "Sure, <tool_run_subagent> Find the current weather in Paris and report temperature and wind",
+      "Checking. <tool_call> get the weather in Paris",
+      "好的。<tool_run_subagent>查询巴黎今天的天气",
+      "Let me search. <tool_search_web> query tides",
+      '<｜DSML｜function_calls>\n<｜DSML｜invoke name="search_web">',
+      'Let me search. <||DSML||invoke name="search_web">',
+      'Let me search. <x:invoke name="search_web">',
+      "Let me search. <xai:function_call> tides",
+      'invoke name="search_web"\nquery: tides',
+    ];
+
+    for (const reply of leaked) expect(replyWithoutToolCalls(reply), reply).toBeNull();
+  });
+
+  it("splices the calls out of the reply itself, whatever characters it holds", () => {
+    const kept = `${PROSE}\n\n\`\`\`\ncode\n\`\`\`\n\n\uE0000\uE001 ¤`;
+    const repeated = 'Then <tool_call>call:list_notes(path="")<tool_call> done.';
+
+    expect(replyWithoutToolCalls(`${kept}\n${CALL}`)).toBe(kept);
+    expect(replyWithoutToolCalls(`${PROSE}\n${repeated}`)).toBe(`${PROSE}\nThen done.`);
+  });
+
   it("stays linear on replies built from repeated tags", () => {
     const closings = `<invoke></invoke> word${" </invoke>".repeat(20_000)}`;
     const named = "a <tool_call> b ".repeat(10_000);
