@@ -19,7 +19,7 @@ export function renderChartArtifact(
   containerEl: HTMLElement,
   chart: ChartArtifact,
   { t, locale }: ChartRenderOptions,
-): void {
+): HTMLElement {
   const figure = containerEl.createEl("figure", { cls: "attest-artifact attest-chart" });
   figure.createEl("figcaption", { cls: "attest-artifact__title", text: chart.title });
   if (chart.subtitle) {
@@ -59,6 +59,7 @@ export function renderChartArtifact(
     type: "button",
   });
   copy.addEventListener("click", () => void copyChart(svg, chart, t));
+  return figure;
 }
 
 /** Disconnects the width observers of every chart inside a region that is being removed. */

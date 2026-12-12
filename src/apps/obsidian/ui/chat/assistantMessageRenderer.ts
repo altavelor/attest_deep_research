@@ -7,9 +7,13 @@ import { messageMarkdownContent } from "@core/conversation";
 import { sanitizeAnswerArtifacts, splitArtifactMarkers, type AnswerArtifact } from "@core/media";
 import { linkifyUrlCitations, shortUrlCitationLabel } from "@application/use-cases/research";
 import type { Translate } from "@adapters/i18n";
-import { buildCitationRefs } from "./citations/CitationPopover";
+import { buildCitationRefs, type ChatCitationRef } from "./citations/CitationPopover";
 import { citationEvidence } from "./citations/citationEvidence";
-import { renderInlineCitationAnchors } from "./citationAnchorRenderer";
+import {
+  bindCitationChips,
+  openCitationRef,
+  renderInlineCitationAnchors,
+} from "./citationAnchorRenderer";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { RenderVersionTracker } from "./renderVersion";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
@@ -143,7 +147,9 @@ function renderAssistantAnswer(
       app: options.app,
       t: options.t,
       locale: options.locale ?? DEFAULT_LOCALE,
-      markdownContext: options.markdownContext,
+      answerDate: message.answer?.createdAt ?? message.createdAt,
+      citation: (id: string) => citationRefs.find((ref) => ref.chunkIds.has(id)),
+      openCitation: (ref: ChatCitationRef) => openCitationRef(ref, options),
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
     };
@@ -151,6 +157,7 @@ function renderAssistantAnswer(
       renderAnswerArtifacts(slots[index], [artifact], artifactOptions);
     });
     renderAnswerArtifacts(answerEl, placement.remaining, artifactOptions);
+    bindCitationChips(answerEl, citationRefs, options);
   });
 }
 

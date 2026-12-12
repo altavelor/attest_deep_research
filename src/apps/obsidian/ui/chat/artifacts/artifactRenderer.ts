@@ -1,20 +1,10 @@
-import { App, MarkdownRenderer, type Component } from "obsidian";
-
-import { artifactMarkdown, sanitizeAnswerArtifacts, type AnswerArtifact } from "@core/media";
-import type { DocumentImageResolver } from "@application/ports";
-import type { Translate } from "@adapters/i18n";
-import type { TextDirection } from "@core/i18n";
-import { disposeChartArtifacts, renderChartArtifact } from "./chartRenderer";
+import { sanitizeAnswerArtifacts, type AnswerArtifact } from "@core/media";
+import { renderBlockArtifact } from "./blockRenderer";
+import { disposeChartArtifacts } from "./chartRenderer";
 import { disposeGalleryArtifacts, renderImageGalleryArtifact } from "./imageGalleryRenderer";
+import type { ArtifactRenderOptions } from "./renderOptions";
 
-export interface ArtifactRenderOptions {
-  app: App;
-  t: Translate;
-  locale: string;
-  markdownContext: Component;
-  getDirection?(): TextDirection;
-  documentImages?: DocumentImageResolver;
-}
+export type { ArtifactRenderOptions } from "./renderOptions";
 
 export function renderAnswerArtifacts(
   containerEl: HTMLElement,
@@ -31,31 +21,14 @@ export function renderAnswerArtifacts(
         renderImageGalleryArtifact(listEl, artifact, options);
         break;
       case "chart":
-        renderChartArtifact(listEl, artifact, options);
-        break;
       case "metrics":
       case "timeline":
       case "table":
-        renderAsMarkdown(listEl, artifact, options);
+        renderBlockArtifact(listEl, artifact, options);
         break;
     }
   }
   return true;
-}
-
-function renderAsMarkdown(
-  listEl: HTMLElement,
-  artifact: AnswerArtifact,
-  options: ArtifactRenderOptions,
-): void {
-  const blockEl = listEl.createDiv({ cls: "attest-artifact markdown-rendered" });
-  void MarkdownRenderer.render(
-    options.app,
-    artifactMarkdown(artifact),
-    blockEl,
-    "",
-    options.markdownContext,
-  );
 }
 
 /** Releases resources the artifacts allocated: image object URLs and chart width observers. */
