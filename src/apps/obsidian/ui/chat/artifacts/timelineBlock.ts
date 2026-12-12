@@ -17,10 +17,11 @@ export function renderTimeline(
   list.toggleClass("is-strip", fitsStrip(items));
   const day = localDay(answerDate);
   const isPast = (item: TimelineItem) => item.at < day.slice(0, item.at.length);
-  const next = day ? items.findIndex((item) => !isPast(item)) : -1;
-  items.forEach((item, index) => {
-    const state = index === next ? "next" : isPast(item) ? "past" : "future";
-    const event = list.createEl("li", { cls: `attest-block__event is-${state}` });
+  const next = day ? earliest(items.filter((item) => !isPast(item))) : undefined;
+  for (const item of items) {
+    const state = item === next ? "next" : isPast(item) ? "past" : "future";
+    const event = list.createEl("li", { cls: "attest-block__event" });
+    if (day) event.addClass(`is-${state}`);
     event.createDiv({ cls: "attest-block__date", text: formatDate(item.at, locale) });
     const body = event.createDiv({ cls: "attest-block__event-body" });
     const title = body.createDiv({ cls: "attest-block__event-title", text: item.title });
@@ -29,7 +30,13 @@ export function renderTimeline(
       title.createSpan({ cls: "attest-block__badge", text: t("chat.artifact.block.next") });
     }
     if (item.detail) body.createDiv({ cls: "attest-block__note", text: item.detail });
-  });
+  }
+}
+
+/** The event whose period ends first; of two ending together, the one listed first. */
+function earliest(items: readonly TimelineItem[]): TimelineItem | undefined {
+  const periodEnd = ({ at }: TimelineItem) => `${at}-99-99`.slice(0, "YYYY-MM-DD".length);
+  return [...items].sort((a, b) => periodEnd(a).localeCompare(periodEnd(b)))[0];
 }
 
 function fitsStrip(items: readonly TimelineItem[]): boolean {

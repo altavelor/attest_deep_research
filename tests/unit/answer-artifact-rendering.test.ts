@@ -145,7 +145,7 @@ function draw(
     app: {} as App,
     t,
     locale: "en",
-    answerDate: "2020-05-16T12:00:00.000Z",
+    answerDate: "2020-05-16T12:00:00",
     citation: () => undefined,
     openCitation: () => {},
     ...extra,
@@ -245,9 +245,15 @@ describe("block rendering", () => {
       ),
     );
 
-    expect(
-      Array.from(list.querySelectorAll(".attest-block__event"), (event) => event.classList[1]),
-    ).toEqual(["is-past", "is-past", "is-next", "is-future", "is-future"]);
+    const states = (drawn: HTMLElement) =>
+      Array.from(drawn.querySelectorAll(".attest-block__event"), (event) => event.classList[1]);
+    expect(states(list)).toEqual(["is-past", "is-past", "is-next", "is-future", "is-future"]);
+    expect(states(draw(timeline("2021-01-01", "2020", "2020-06-01", "2019-01-01")))).toEqual([
+      "is-future",
+      "is-future",
+      "is-next",
+      "is-past",
+    ]);
     expect(texts(list, ".attest-block__date")).toEqual([
       "2019",
       "Apr 2020",
@@ -257,9 +263,10 @@ describe("block rendering", () => {
     ]);
     expect(texts(list, ".attest-block__badge")).toEqual(["next"]);
     expect(texts(list, ".attest-block__note")).toEqual(["today of the answer"]);
-    expect(
-      draw(timeline("2019", "2021"), { answerDate: "?" }).querySelector(".is-next"),
-    ).toBeNull();
+    expect(states(draw(timeline("2019", "2021"), { answerDate: "?" }))).toEqual([
+      undefined,
+      undefined,
+    ]);
 
     const isStrip = (...dates: string[]) =>
       draw(timeline(...dates)).querySelector(".attest-block__timeline.is-strip") !== null;
