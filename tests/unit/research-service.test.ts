@@ -523,7 +523,7 @@ describe("ResearchService", () => {
       {
         content:
           "Evidence [S1, S1], unknown [missing-source], web [url:https://example.com/unseen].\n\n" +
-          "| A | B |\n| - | - |\n| 1 | [missing-source] |",
+          "| A | B | Notes |\n| - | - | - |\n| 1 | [missing-source] | |",
         isComplete: true,
       },
     ]);
@@ -556,14 +556,14 @@ describe("ResearchService", () => {
     });
 
     expect(completion.answer).toMatchObject({
-      answer: "Evidence [local-source-1], unknown, web.\n\n| A |\n| - |\n| 1 |",
+      answer: "Evidence [local-source-1], unknown, web.\n\n| A | Notes |\n| - | - |\n| 1 |  |",
       citations: [{ id: "local-source-1" }],
       contextDiagnostics: {
         answer: {
           citations: {
             occurrences: 1,
             uniqueLabels: 1,
-            per100Words: 12.5,
+            per100Words: 11.11,
             sentenceCoverage: 25,
             maxLabelsPerSentence: 1,
             byLabel: { "local-source-1": 1 },

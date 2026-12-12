@@ -397,7 +397,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
       items: [
         {
           type: "text" as const,
-          text: "The source says this [missing-source].\n\n| A | B |\n| - | - |\n| 1 | [missing-source] |",
+          text: "The source says this [missing-source].\n\n| A | B | Notes |\n| - | - | - |\n| 1 | [missing-source] | |",
         },
       ],
       stopReason: "complete" as const,
@@ -408,7 +408,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
     expect(outcome).toEqual({ kind: "completed" });
     expect(events.find((event) => event.type === "complete")).toMatchObject({
       answer: {
-        answer: "The source says this.\n\n| A |\n| - |\n| 1 |",
+        answer: "The source says this.\n\n| A | Notes |\n| - | - |\n| 1 |  |",
         citations: [],
         contextDiagnostics: {
           thinking: { unknownCitationIds: ["missing-source"] },

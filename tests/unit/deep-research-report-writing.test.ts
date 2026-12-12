@@ -591,7 +591,7 @@ describe("deep research report writing", () => {
       [
         {
           content:
-            "Tides rise [s1r1]. Waves fall [s9r1].\n\n| Tide | Source |\n| - | - |\n| High | [s9r1] |",
+            "Tides rise [s1r1]. Waves fall [s9r1].\n\n| Tide | Source | Notes |\n| - | - | - |\n| High | [s9r1] | |",
           isComplete: true,
         },
       ],
@@ -612,7 +612,7 @@ describe("deep research report writing", () => {
     });
 
     expect(written.markdown).toContain(
-      "Tides rise [source-1:revision-1]. Waves fall.\n\n| Tide |\n| - |\n| High |",
+      "Tides rise [source-1:revision-1]. Waves fall.\n\n| Tide | Notes |\n| - | - |\n| High |  |",
     );
     expect(written.markdown).not.toContain("[s9r1]");
     expect(written.removedCitations).toBe(2);
