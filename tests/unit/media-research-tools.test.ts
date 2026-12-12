@@ -358,6 +358,17 @@ describe("present_block", () => {
 
     expect(result.value.note).toMatch(/^1 of 2 entries were not drawn/u);
     expect(result.value.note).toContain(PRESENTATION_NOTE);
+
+    const table = await present(tool, {
+      type: "table",
+      title: "Shares",
+      columns: [{ label: "Object" }, { label: "Share", numeric: true }],
+      rows: [
+        ["a", 1],
+        ["b", zeroDivisor.value],
+      ],
+    });
+    expect(table.value.note).toMatch(/^1 of 2 entries were not drawn/u);
   });
 
   it("names why a block was not added", async () => {
