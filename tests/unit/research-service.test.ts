@@ -739,6 +739,37 @@ describe("ResearchService", () => {
     });
   });
 
+  it("delivers a notice instead of leaked markup from the Instant tool loop", async () => {
+    const chatModel = new FakeChatModel([
+      { content: "<tool_run_subagent>Find the weather</tool_run_subagent>", isComplete: true },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      toolsEnabled: true,
+      noteTools: new NoteToolService({
+        files: new MemoryContextFiles({}),
+        extractors: [new MarkdownExtractor()],
+      }),
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "thinking", searchMode: "none" }),
+    );
+
+    expect(chatModel.requests[0].tools).toBeDefined();
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
+    });
+  });
+
   it("routes an eligible profile through the thinking loop", async () => {
     const chunk = retrieved("idx-1", markdownSource("Research/a.md"), "Evidence");
     const chatModel = new FakeChatModel([

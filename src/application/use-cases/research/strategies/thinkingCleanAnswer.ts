@@ -20,6 +20,7 @@ import {
   synthesizeBoundedAnswer,
   unusableAnswerText,
 } from "../forcedAnswerSynthesis";
+import { replaceLeakedToolCall, type AnswerTranslate } from "../pseudoToolCallCleanup";
 import {
   FORCED_ANSWER_EVIDENCE_CHARS,
   forcedAnswerExcerpts,
@@ -39,6 +40,7 @@ export interface CleanAnswerInput {
   maxTokens?: number;
   reasoning?: ModelRoundRequest["reasoning"];
   signal?: AbortSignal;
+  translate?: AnswerTranslate;
   onDelta(delta: ModelRoundDelta, round: number): void;
   onRoundClassified(round: number, classification: "intermediate" | "final"): void;
 }
@@ -56,7 +58,7 @@ const MIN_EVIDENCE_CHARS = 10_000;
 /**
  * Tells whether a finished Thinking run needs an answer from a clean context: it made a round,
  * satisfied every required tool, and either failed for lack of rounds, a provider error or a
- * context limit, or ended with an unusable forced final round.
+ * context limit, or ended with an unusable answer that no turn-ending tool explains.
  */
 export function needsCleanAnswer(
   result: ThinkingResearchResult,
@@ -65,21 +67,24 @@ export function needsCleanAnswer(
   if (result.rounds < 1) return false;
   if (!requiredTools.every((tool) => result.satisfiedTools.includes(tool))) return false;
   return result.ok
-    ? result.finalRoundForced === true && unusableAnswerText(result.answerText)
+    ? result.endedByTool !== true && unusableAnswerText(result.answerText)
     : RECOVERABLE_FAILURES.has(result.reason);
 }
 
 /**
  * Replaces a failed or unusable Thinking run by an answer written in a new tool-less request over
  * the initial messages, child results and evidence excerpts, retried once when cut. Running
- * children are awaited first; the original result stands when nothing was gathered, no text came
- * or the recovery fails, and a stop during it ends the run as cancelled.
+ * children are awaited first; the original result stands, with leaked markup replaced by a notice,
+ * when nothing was gathered, no text came or the recovery fails. A stop ends the run as cancelled.
  */
 export async function answerFromCleanContext(
   input: CleanAnswerInput,
 ): Promise<ThinkingResearchResult> {
   const { result } = input;
   if (!needsCleanAnswer(result, input.requiredTools)) return result;
+  const original = result.ok
+    ? { ...result, answerText: replaceLeakedToolCall(result.answerText, input.translate) }
+    : result;
   try {
     const childResults = selectChildResults(
       input.roundHooks
@@ -95,7 +100,7 @@ export async function answerFromCleanContext(
         ...input.registryEvidence,
       ]),
     };
-    if (snapshot.evidence.length === 0 && childResults.length === 0) return result;
+    if (snapshot.evidence.length === 0 && childResults.length === 0) return original;
     const childChars = childResults.reduce((total, text) => total + text.length, 0);
     const fullEvidenceChars = Math.min(
       FORCED_ANSWER_EVIDENCE_CHARS,
@@ -145,9 +150,11 @@ export async function answerFromCleanContext(
       input.onDelta({ type: "text", text: answer.text }, firstRound + 1);
       input.onRoundClassified(firstRound + 1, "final");
     }
-    return answered ? cleanSuccess(result, answer.text, answer.stopReason === "length") : result;
+    return answered ? cleanSuccess(result, answer.text, answer.stopReason === "length") : original;
   } catch {
-    return input.signal?.aborted ? { ...runStats(result), ok: false, reason: "cancelled" } : result;
+    return input.signal?.aborted
+      ? { ...runStats(result), ok: false, reason: "cancelled" }
+      : original;
   }
 }
 
@@ -204,6 +211,7 @@ function runStats(result: ThinkingResearchResult): RunStats {
       ok: _ok,
       answerText: _answerText,
       finalRoundForced: _forced,
+      endedByTool: _ended,
       finalAnswerSource: _source,
       answerCut: _cut,
       ...stats

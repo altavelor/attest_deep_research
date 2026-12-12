@@ -38,7 +38,11 @@ import { formatCitation } from "@core/retrieval";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { createAsyncEventChannel } from "@application/AsyncEventChannel";
 import { NoteToolService, ToolLoopEvent, ToolLoopRunner } from "@application/research/toolPorts";
-import { AnswerTranslate, cleanToollessAnswer } from "./pseudoToolCallCleanup";
+import {
+  AnswerTranslate,
+  cleanToollessAnswer,
+  replaceLeakedToolCall,
+} from "./pseudoToolCallCleanup";
 
 export interface AnswerSynthesisServiceOptions {
   chatModel: ChatModelProvider;
@@ -301,13 +305,9 @@ export class AnswerSynthesisService {
       }
     }
 
-    if (!toolLoopEnabled) {
-      answerText = cleanToollessAnswer(
-        answerText,
-        input.toollessReason ?? "no-tools",
-        this.translate,
-      );
-    }
+    answerText = toolLoopEnabled
+      ? replaceLeakedToolCall(answerText, this.translate)
+      : cleanToollessAnswer(answerText, input.toollessReason ?? "no-tools", this.translate);
     const { byLabel } = labelResearchEvidence(promptOptions);
     const rewrite = rewriteCitationLabels(answerText, byLabel);
     const registryEvidence = input.conversationRegistry?.relevantEvidence ?? [];

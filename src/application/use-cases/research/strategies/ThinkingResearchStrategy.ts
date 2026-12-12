@@ -327,6 +327,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         maxTokens: this.deps.chatOptions.maxTokens,
         reasoning: this.deps.reasoning,
         signal: request.signal,
+        ...(this.deps.translate ? { translate: this.deps.translate } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
