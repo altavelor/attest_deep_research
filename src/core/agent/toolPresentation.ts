@@ -19,6 +19,7 @@ import {
   LIST_SHARED_REFERENCES_TOOL,
   MAP_SOURCES_RESULT_TOOL,
   MAP_SOURCES_TOOL,
+  PRESENT_BLOCK_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
@@ -391,6 +392,15 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       const kind = str(args, "chartType");
       const shape = kind ? `${kind} chart` : "chart";
       return title ? `Drawing the ${shape} ${quoted(title)}` : `Drawing a ${shape}`;
+    },
+  },
+  [PRESENT_BLOCK_TOOL]: {
+    title: "Show block",
+    intent: ({ args }) => {
+      const title = str(args, "title");
+      return title
+        ? `Adding the block ${quoted(title)} to the answer`
+        : "Adding a block of figures";
     },
   },
   [ASK_CLARIFICATION_TOOL]: {

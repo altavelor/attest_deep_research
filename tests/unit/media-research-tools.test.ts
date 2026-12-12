@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { PresentBlockTool } from "@adapters/research-tools/media/BlockTool";
 import { PresentChartTool } from "@adapters/research-tools/media/ChartTool";
 import {
   ImageSearchTool,
@@ -309,6 +310,57 @@ describe("present_chart", () => {
         }) as any
       ).error.code,
     ).toBe("invalid-point");
+  });
+});
+
+const event = { at: "2026", title: "Launch" };
+const metrics = { type: "metrics", title: "Rates", items: [{ label: "EUR", value: 1.1 }] };
+
+async function present(tool: InstanceType<typeof PresentBlockTool>, input: object) {
+  const parsed = tool.parseInput(input as Record<string, unknown>);
+  return (parsed.ok ? await run(tool, parsed.value) : parsed) as any;
+}
+
+describe("present_block", () => {
+  it("adds one artifact for each block type", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentBlockTool({ artifacts });
+    const blocks = [
+      metrics,
+      { type: "timeline", title: "Plan", items: [event, { at: "2027-03", title: "Review" }] },
+      {
+        type: "table",
+        title: "Plans",
+        columns: [{ label: "a" }, { label: "b" }],
+        rows: [["x", 1]],
+      },
+    ];
+
+    for (const block of blocks) {
+      const result = await present(tool, block);
+      const id = `${block.type}_${artifacts.snapshot()!.length}`;
+      expect(result.value).toEqual({ artifactId: id, type: block.type, note: PRESENTATION_NOTE });
+      expect(artifacts.snapshot()!.at(-1)).toMatchObject({ id, type: block.type });
+    }
+    expect(artifacts.snapshot()).toHaveLength(blocks.length);
+  });
+
+  it("names why a block was not added", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentBlockTool({ artifacts });
+    const zeroDivisor = { label: "a", value: { op: "ratio", inputs: [1, 0] } };
+
+    expect((await present(tool, { ...metrics, type: "chart" })).error.code).toBe(
+      "invalid-block-type",
+    );
+    expect((await present(tool, { ...metrics, items: [zeroDivisor] })).error.code).toBe(
+      "block-empty",
+    );
+    expect(artifacts.snapshot()).toBeUndefined();
+
+    for (let added = 0; added < 6; added += 1) await present(tool, metrics);
+    expect((await present(tool, metrics)).error.code).toBe("block-rejected");
+    expect(artifacts.snapshot()).toHaveLength(6);
   });
 });
 

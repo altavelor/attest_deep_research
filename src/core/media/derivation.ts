@@ -8,8 +8,8 @@ const PAIR_OPERATIONS: ReadonlySet<string> = new Set([
   "scale",
 ]);
 const SCALE_FACTORS: ReadonlySet<number> = new Set([100, 1000, 1000000, 0.01, 0.001]);
+export const MAX_DERIVATION_INPUTS = 8;
 const MIN_INPUTS = 2;
-const MAX_INPUTS = 8;
 const DEFAULT_DECIMALS = 2;
 const FRACTIONLESS_MAGNITUDE = 1e15;
 
@@ -24,7 +24,7 @@ export function isDerivedFigure(value: unknown): value is DerivedFigure {
     return false;
   }
   const { inputs } = value;
-  const maximum = PAIR_OPERATIONS.has(value.op as string) ? MIN_INPUTS : MAX_INPUTS;
+  const maximum = PAIR_OPERATIONS.has(value.op as string) ? MIN_INPUTS : MAX_DERIVATION_INPUTS;
   return (
     Array.isArray(inputs) &&
     inputs.length >= MIN_INPUTS &&
