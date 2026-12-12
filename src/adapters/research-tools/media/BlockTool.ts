@@ -4,6 +4,7 @@ import {
   BlockInput,
   DERIVE_OPERATIONS,
   MAX_DERIVATION_INPUTS,
+  MAX_DERIVED_FIGURES,
   METRIC_TONES,
   resolveBlock,
   validateBlockInput,
@@ -86,6 +87,20 @@ const COLUMN = objectSchema(
 
 const CELL = { anyOf: [textSchema(ARTIFACT_LIMITS.titleLength), ...FIGURE.anyOf] };
 
+function entryCount(block: BlockInput): number {
+  return block.type === "table" ? block.rows.length : block.items.length;
+}
+
+/** Tells the model which share of the entries is missing from the block, so it can write them. */
+function blockNote(total: number, drawn: number): string {
+  if (drawn === total) return PRESENTATION_NOTE;
+  return (
+    `${total - drawn} of ${total} entries were not drawn, as a figure could not be computed or ` +
+    `the block passed ${MAX_DERIVED_FIGURES} derivations; write them in the answer. ` +
+    PRESENTATION_NOTE
+  );
+}
+
 export interface PresentBlockOutput {
   artifactId: string;
   type: BlockInput["type"];
@@ -99,7 +114,8 @@ export const PresentBlockTool = defineTool<
 >({
   name: PRESENT_BLOCK_TOOL,
   description:
-    'Render a block of figures below the answer. type "metrics" takes items with label and value, "timeline" items with at and title, "table" columns and rows. A value, delta value or cell may be {"op", "inputs"}: it is computed and its working shown. Use only figures from tools or the user, and put no citation tokens or markup in any text.',
+    'Render a block of figures below the answer. type "metrics" takes items with label and value, "timeline" items with at and title, "table" columns and rows. A value, delta value or cell may be {"op", "inputs"}: it is computed and its working shown. Use only figures from tools or the user, and put no citation tokens or markup in any text. ' +
+    `One block computes at most ${MAX_DERIVED_FIGURES} derivations; entries past that are not drawn.`,
   schema: {
     type: enumOf(BLOCK_TYPES, { required: true, description: "Block form." }),
     title: str(ARTIFACT_LIMITS.titleLength, {
@@ -146,6 +162,7 @@ export const PresentBlockTool = defineTool<
     if (!deps.artifacts.add({ ...block, id: artifactId })) {
       return toolFailure("block-rejected", "The block could not be added to this answer.");
     }
-    return { ok: true, value: { artifactId, type: block.type, note: PRESENTATION_NOTE } };
+    const note = blockNote(entryCount(input), entryCount(block));
+    return { ok: true, value: { artifactId, type: block.type, note } };
   },
 });

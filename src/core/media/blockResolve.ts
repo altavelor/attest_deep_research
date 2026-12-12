@@ -10,7 +10,7 @@ import {
 } from "./blockTypes";
 import { deriveValue } from "./derivation";
 
-const MAX_DERIVED_FIGURES = 6;
+export const MAX_DERIVED_FIGURES = 6;
 const MIN_DELTA_DECIMALS = 2;
 
 type ResolvedBlock =

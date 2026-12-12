@@ -41,7 +41,7 @@ export { DERIVE_OPERATIONS, METRIC_TONES } from "./blockTypes";
 export { validateBlockInput } from "./blockInput";
 export type { BlockValidation } from "./blockInput";
 export { deriveValue, MAX_DERIVATION_INPUTS } from "./derivation";
-export { resolveBlock } from "./blockResolve";
+export { MAX_DERIVED_FIGURES, resolveBlock } from "./blockResolve";
 export { artifactMarkdown, expandArtifactMarkers } from "./artifactMarkdown";
 export { chartFallbackTable, shapeChart } from "./chartShape";
 

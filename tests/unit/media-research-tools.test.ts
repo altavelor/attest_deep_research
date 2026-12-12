@@ -325,8 +325,9 @@ describe("present_block", () => {
   it("adds one artifact for each block type", async () => {
     const artifacts = new AnswerArtifactRegistry();
     const tool = new PresentBlockTool({ artifacts });
+    const derived = { label: "EUR", value: { op: "difference", inputs: [1.1, 1.3] } };
     const blocks = [
-      metrics,
+      { ...metrics, items: [derived] },
       { type: "timeline", title: "Plan", items: [event, { at: "2027-03", title: "Review" }] },
       {
         type: "table",
@@ -343,6 +344,20 @@ describe("present_block", () => {
       expect(artifacts.snapshot()!.at(-1)).toMatchObject({ id, type: block.type });
     }
     expect(artifacts.snapshot()).toHaveLength(blocks.length);
+    expect(artifacts.snapshot()![0]).toMatchObject({
+      items: [{ label: "EUR", value: 0.2 }],
+      calculation: { lines: ["1.3 − 1.1 = 0.2"] },
+    });
+  });
+
+  it("says how many entries were left out of a drawn block", async () => {
+    const tool = new PresentBlockTool({ artifacts: new AnswerArtifactRegistry() });
+    const zeroDivisor = { label: "a", value: { op: "ratio", inputs: [1, 0] } };
+
+    const result = await present(tool, { ...metrics, items: [...metrics.items, zeroDivisor] });
+
+    expect(result.value.note).toMatch(/^1 of 2 entries were not drawn/u);
+    expect(result.value.note).toContain(PRESENTATION_NOTE);
   });
 
   it("names why a block was not added", async () => {
@@ -353,13 +368,18 @@ describe("present_block", () => {
     expect((await present(tool, { ...metrics, type: "chart" })).error.code).toBe(
       "invalid-block-type",
     );
-    expect((await present(tool, { ...metrics, items: [zeroDivisor] })).error.code).toBe(
-      "block-empty",
-    );
+    expect((await present(tool, { ...metrics, items: [zeroDivisor] })).error).toMatchObject({
+      code: "block-empty",
+      message:
+        "Nothing is left to draw: a figure cannot be computed or the block has too few entries.",
+    });
     expect(artifacts.snapshot()).toBeUndefined();
 
     for (let added = 0; added < 6; added += 1) await present(tool, metrics);
-    expect((await present(tool, metrics)).error.code).toBe("block-rejected");
+    expect((await present(tool, metrics)).error).toMatchObject({
+      code: "block-rejected",
+      message: "The block could not be added to this answer.",
+    });
     expect(artifacts.snapshot()).toHaveLength(6);
   });
 });
