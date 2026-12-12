@@ -17,17 +17,48 @@ describe("readable text of page tables", () => {
       "<p>Rates\n by   year</p><TABLE class=a><caption>Percent</caption><thead>" +
       "<tr><th>Year</th><th>Rate</th><th>Note</th></tr></thead>" +
       "<tr>\n <td>2015</td> <td></td> <td><5 &amp;lt; <b>up</b></td>\n </tr>" +
-      "<tr><td>2016<td>7.5<td><table><tr><td>a</td><td>b</td></tr></table> c" +
+      "<tr><td>2016<td>7|5<td><table><tr><td>a</td><td>b</td></tr></table> c" +
       "<tr><td> </td></tr></TABLE><p>Source:\n bank</p>";
 
     expect(read(html)).toBe(
-      "Rates by year\nPercent\nYear|Rate|Note\n2015||<5 &lt; up\n2016|7.5|a b c\nSource: bank",
+      "Rates by year\nPercent\nYear|Rate|Note\n2015||<5 &lt; up\n2016|7¦5|a b c\nSource: bank",
     );
   });
 
   it("keeps a table of 60 rows and 8 columns whole and cuts a larger one to that size", () => {
     expect(read(table(60, 8)).split("\n")).toEqual(lines(60, 8));
-    expect(read(`${table(61, 9)}<p>after</p>`).split("\n")).toEqual([...lines(60, 8), "after"]);
+    const cut = read(`${table(61, 9)}<p>after</p>`).split("\n");
+    expect(cut.slice(0, 60)).toEqual(lines(60, 8));
+    expect(cut.slice(60)).toEqual([expect.stringMatching(/\b1\b/), "after"]);
+  });
+
+  it("keeps a layout table larger than the limits whole and converts the data table inside it", () => {
+    const long = "x".repeat(301);
+    const cells = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    const layout =
+      `<table>${row(["menu", long])}${row(cells).repeat(70)}` +
+      `<tr><td>${table(2, 2)}</td><td>END</td></tr></table>`;
+
+    expect(read(layout).split("\n")).toEqual([
+      `menu ${long}${` ${cells.join(" ")}`.repeat(70)}`,
+      ...lines(2, 2),
+      "END",
+    ]);
+  });
+
+  it("takes as data only a table of two full rows with short cells and no page structure", () => {
+    const full = row(["a", "b"]);
+    const withRow = (cell: string) => read(`<table>${full}${row(["c", cell])}</table>`);
+    const nested = (cell: string) => `<table>${row([cell])}</table>`;
+    const widest = "x".repeat(300);
+    const [head, tail] = ["x".repeat(200), "y".repeat(100)];
+
+    expect(read(`<table>${full}${row(["c"])}</table>`)).toBe("a b c");
+    expect(withRow(widest)).toBe(`a|b\nc|${widest}`);
+    expect(withRow(`${widest}y`)).toBe(`a b c ${widest}y`);
+    expect(withRow(`${head}${nested(tail)}`)).toBe(`a b c ${head} ${tail}`);
+    expect(withRow(nested("<ul><li>d</li></ul>"))).toBe("a b c d");
+    expect(withRow(nested(`<table>${full}${full}</table>`))).toBe("a b c\na|b\na|b");
   });
 
   it("reads comments and quoted attribute values as markup, not as rows, cells or tables", () => {
@@ -40,11 +71,12 @@ describe("readable text of page tables", () => {
   });
 
   it("loses no text to unclosed or stray table markup and still converts the closed tables", () => {
-    const closed = `<table>${row(["x", "y"])}</table>`;
+    const rows = row(["x", "y"]).repeat(2);
+    const closed = `<table>${rows}</table>`;
 
     expect(read(`</table><table><tr><td>lost?</td></tr><p>tail</p>`)).toBe("lost? tail");
-    expect(read(`<table><tr><td>layout${closed}<p>tail</p>`)).toBe("layout\nx|y\ntail");
-    expect(read(`<table>${row(["a"])}</table tail`)).toBe("a </table tail");
-    expect(read(`<table-row>${closed}</table-row>`)).toBe("x|y");
+    expect(read(`<table><tr><td>layout${closed}<p>tail</p>`)).toBe("layout\nx|y\nx|y\ntail");
+    expect(read(`<table>${rows}</table tail`)).toBe("x y x y </table tail");
+    expect(read(`<table-row>${closed}</table-row>`)).toBe("x|y\nx|y");
   });
 });

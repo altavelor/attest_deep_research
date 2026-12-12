@@ -1,7 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, stripHtml, withoutCommentsAndCode } from "./htmlText";
-import { tableSpans, tableText } from "./tableText";
+import { dataTableSpans, tableText } from "./tableText";
 
 export interface DuckDuckGoResult {
   title: string;
@@ -125,13 +125,13 @@ export function extractReadableText(html: string, maxLength: number): string {
   return textWithTables(withoutIgnoredContent).slice(0, maxLength);
 }
 
-/** Collapses the text around tables into one line each and keeps every table row on its own line. */
+/** Collapses the text around data tables and keeps every row of those tables on its own line. */
 function textWithTables(html: string): string {
   const prose = (from: number, to?: number) =>
     normalizeInlineWhitespace(stripHtml(html.slice(from, to)));
   const blocks: string[] = [];
   let copiedUpTo = 0;
-  for (const { start, end } of tableSpans(html)) {
+  for (const { start, end } of dataTableSpans(html)) {
     blocks.push(prose(copiedUpTo, start), tableText(html.slice(start, end)));
     copiedUpTo = end;
   }
