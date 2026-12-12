@@ -102,7 +102,7 @@ describe("research export", () => {
     expect(text).toContain("C Bad D [unknown-token-1]");
   });
 
-  it("writes block data where its marker stood and drops other marker lines", async () => {
+  it("writes block data and its sources where its marker stood and drops other marker lines", async () => {
     const kept = [
       "    %%attest-artifact report-chart-2%%",
       "```\n%%attest-artifact report-chart-3%%\n```",
@@ -111,6 +111,12 @@ describe("research export", () => {
     ].join("\n\n");
     const notes = new MemoryResearchNotes();
     const markers = [1, 9].map((n) => `%%attest-artifact report-chart-${n}%%`).join("\n\n");
+    const registered = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      [retrieved("chunk", { ...markdownSource("Notes/rates.md"), title: "Rates <b>" }, "16.62")],
+      "2026-03-04T00:00:00.000Z",
+    );
+    const citationIds = [registered.revisionIdByEvidenceId.get("chunk")!, "source-9:revision-9"];
 
     const { path } = await new ResearchExportService({
       writer: notes,
@@ -120,12 +126,12 @@ describe("research export", () => {
         chatId: "chat-1",
         researchId: "research-1",
         title: "Rates",
-        registry: createConversationSourceRegistry(),
-        artifacts: [metricsArtifact("report-chart-1")],
+        registry: registered.registry,
+        artifacts: [{ ...metricsArtifact("report-chart-1"), citationIds }],
       },
     }).export(finishedReport(`Before.\n\n${markers}\n\nAfter.\n\n${kept}`));
 
-    const block = "**Key rate**\n\n- Now: 16.62";
+    const block = "**Key rate**\n\n- Now: 16.62\n\n[[Notes/rates.md|Rates &lt;b>]]";
     expect(notes.files.get(path)).toContain(`---\n\nBefore.\n\n${block}\n\nAfter.\n\n${kept}\n`);
   });
 

@@ -33,12 +33,14 @@ export function artifactMarkdown(artifact: AnswerArtifact): string {
 }
 
 /**
- * Puts the data of each chart or block where its marker stood and appends those without a marker.
- * Every other marker line is removed, and artifacts that fail validation are ignored.
+ * Puts the data of each chart or block, followed by its footer, where its marker stood and appends
+ * those without a marker. Every other marker line is removed, and artifacts that fail validation
+ * are ignored.
  */
 export function expandArtifactMarkers(
   content: string,
   artifacts: readonly AnswerArtifact[],
+  footer: (artifact: AnswerArtifact) => string = () => "",
 ): string {
   const blocks = (sanitizeAnswerArtifacts(artifacts) ?? []).filter(
     (artifact): artifact is DataArtifact => artifact.type !== "image-gallery",
@@ -48,6 +50,8 @@ export function expandArtifactMarkers(
     if (!unplaced.has(block.id)) unplaced.set(block.id, block);
   }
   const placed = new Set<DataArtifact>();
+  const written = (block: DataArtifact) =>
+    [artifactMarkdown(block), footer(block)].filter(Boolean).join("\n\n");
   const { segments, ids } = splitArtifactMarkers(content);
   const parts: string[] = [];
   let text = segments[0]!;
@@ -60,12 +64,12 @@ export function expandArtifactMarkers(
     }
     unplaced.delete(id);
     placed.add(block);
-    parts.push(text.trimEnd(), artifactMarkdown(block));
+    parts.push(text.trimEnd(), written(block));
     text = rest;
   });
   const appended = blocks.filter((block) => !placed.has(block));
   if (placed.size === 0 && appended.length === 0) return text;
-  return [...parts, text.trimEnd(), ...appended.map(artifactMarkdown)].filter(Boolean).join("\n\n");
+  return [...parts, text.trimEnd(), ...appended.map(written)].filter(Boolean).join("\n\n");
 }
 
 function dataMarkdown(artifact: DataArtifact): string {

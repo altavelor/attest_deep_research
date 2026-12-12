@@ -1,3 +1,4 @@
+import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { expandArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { SourceReference } from "@core/model";
 import { CITATION_TOKEN_SOURCE, isMarkdownCodeIndex, markdownCodeRanges } from "../citationTokens";
@@ -70,9 +71,9 @@ export function exportFileName(title: string, date: Date, attempt: number): stri
 
 /**
  * Serialises a report as a Markdown note with YAML front matter, the data of its charts and blocks
- * standing where their markers were. A citation token of the conversation registry becomes a
- * wikilink to its vault note or, for an http(s) source, a Markdown link; every other bracket text
- * stays as written.
+ * standing where their markers were, each followed by the sources it cites. A citation of the
+ * conversation registry becomes a wikilink to its vault note or, for an http(s) source, a Markdown
+ * link; every other bracket text stays as written.
  */
 export function serializeResearchExport(input: ResearchExportInput): string {
   const { report } = input;
@@ -86,7 +87,22 @@ export function serializeResearchExport(input: ResearchExportInput): string {
     "---",
   ].join("\n");
   const body = neutralizeExportMarkdown(linkCitations(report.markdown, input.sources));
-  return `${frontMatter}\n\n${expandArtifactMarkers(body, input.artifacts ?? [])}\n`;
+  const expanded = expandArtifactMarkers(body, input.artifacts ?? [], (artifact) =>
+    neutralizeExportMarkdown(citedSources(artifact, input.sources)),
+  );
+  return `${frontMatter}\n\n${expanded}\n`;
+}
+
+function citedSources(
+  artifact: AnswerArtifact,
+  sources: ReadonlyMap<string, SourceReference>,
+): string {
+  return artifactCitationIds([artifact])
+    .flatMap((id) => {
+      const source = sources.get(id);
+      return source ? [citationMarkup(source)] : [];
+    })
+    .join(", ");
 }
 
 function linkCitations(text: string, sources: ReadonlyMap<string, SourceReference>): string {
