@@ -9,7 +9,11 @@ import {
 } from "@core/media";
 import { Citation, SourceReference } from "@core/model";
 import { formatCitation } from "@core/retrieval";
-import { normalizeCitationDensity, replaceCitationTokens } from "@core/research";
+import {
+  normalizeCitationDensity,
+  replaceCitationTokens,
+  withoutFollowUpSection,
+} from "@core/research";
 import { literalMarkdown } from "@core/research/deepResearch";
 
 export function formatResearchAnswerNote(answer: ResearchAnswer): string {
@@ -58,7 +62,7 @@ function renderAnswerBody(
   });
 
   const normalizedAnswer = normalizeCitationDensity(
-    removeArtifactMarkers(answer.answer),
+    removeArtifactMarkers(withoutFollowUpSection(answer.answer, answer.followUpQuestions)),
     new Set(numberById.keys()),
   );
   const numbered = replaceCitationTokens(

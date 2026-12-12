@@ -263,6 +263,28 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(text.length / APPROX_CHARS_PER_TOKEN);
 }
 
+const FOLLOW_UP_HEADING =
+  /^[ \t]*(?:#{1,6}[ \t]+)?[*_]*follow-up questions[ \t]*[*_]*[ \t]*:[ \t]*[*_]*[ \t\r]*$/i;
+
+function listedQuestion(line: string): string {
+  return line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim();
+}
+
+/** Removes the follow-up heading and the listed questions from an answer that shows them apart. */
+export function withoutFollowUpSection(answer: string, questions: readonly string[]): string {
+  const lines = answer.split("\n");
+  const heading = lines.findIndex((line) => FOLLOW_UP_HEADING.test(line));
+  if (heading === -1 || questions.length === 0) return answer;
+  let end = heading + 1;
+  while (
+    end < lines.length &&
+    (lines[end].trim() === "" || questions.includes(listedQuestion(lines[end])))
+  ) {
+    end += 1;
+  }
+  return [...lines.slice(0, heading), ...lines.slice(end)].join("\n").trimEnd();
+}
+
 export function extractFollowUpQuestions(answer: string): string[] {
   const sectionStart = answer.search(/follow-up questions\s*:/i);
 
@@ -274,7 +296,7 @@ export function extractFollowUpQuestions(answer: string): string[] {
     .slice(sectionStart)
     .split("\n")
     .slice(1)
-    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim())
+    .map(listedQuestion)
     .filter((line) => line.endsWith("?"))
     .slice(0, 3);
 }

@@ -185,7 +185,13 @@ it("keeps vault paths with spaces and parentheses clickable in the bibliography"
 function answer(): ResearchAnswer {
   return {
     question: "How should I use local models?",
-    answer: "Use local models with citations [local-1].",
+    answer: [
+      "Use local models with citations [local-1].",
+      "",
+      "## Follow-up questions:",
+      "",
+      "1. What should I index next?",
+    ].join("\n"),
     citations: [
       {
         id: "local-1",
