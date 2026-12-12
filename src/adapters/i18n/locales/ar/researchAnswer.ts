@@ -24,6 +24,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "توقف أثناء التخطيط.",
   stoppedDrafting: "توقف أثناء صياغة الخطة.",
   planFailed: "تعذر إنشاء الخطة.",
+  planFailedReason: "تعذر إنشاء الخطة: {reason}",
   dimensionBranchAttempts: "محاولات الفروع",
   dimensionModelRounds: "جولات النموذج",
   dimensionSearches: "عمليات البحث",

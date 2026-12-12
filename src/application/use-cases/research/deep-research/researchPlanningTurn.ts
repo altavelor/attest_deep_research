@@ -11,7 +11,6 @@ import {
   startResearchState,
   withClarificationQuestions,
   withPlanForReview,
-  type ResearchBrief,
   type ResearchDecision,
   type ResearchLabels,
   type ResearchPreset,
@@ -30,8 +29,8 @@ export interface PlanningTurnContext {
   createId(prefix: string): string;
   labels(state: Pick<ResearchState, "question" | "language">): ResearchLabels;
   planService(
+    planning: ResearchState,
     generationsUsed: number,
-    brief: ResearchBrief | null,
     preset: ResearchPreset,
   ): ResearchPlanService;
   clarification(): ResearchClarificationService;
@@ -120,7 +119,7 @@ async function* draftPlan(
   yield { type: "status", message: "Drafting a research plan…" };
   try {
     const plan = await turn
-      .planService(generationsUsed, planning.brief, preset)
+      .planService(planning, generationsUsed, preset)
       .generate(planning.question, null);
     const review = withPlanForReview(
       { ...planning, revision: committedRevision },

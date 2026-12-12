@@ -27,6 +27,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "Während der Planung unterbrochen.",
   stoppedDrafting: "Beim Entwerfen des Plans gestoppt.",
   planFailed: "Der Plan konnte nicht erstellt werden.",
+  planFailedReason: "Der Plan konnte nicht erstellt werden: {reason}",
   dimensionBranchAttempts: "Zweigversuche",
   dimensionModelRounds: "Modellrunden",
   dimensionSearches: "Suchen",

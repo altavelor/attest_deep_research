@@ -24,6 +24,7 @@ export const ENGLISH_RESEARCH_LABELS = {
   interruptedPlanning: "Interrupted during planning.",
   stoppedDrafting: "Stopped while drafting the plan.",
   planFailed: "The plan could not be generated.",
+  planFailedReason: "The plan could not be generated: {reason}",
   dimensionBranchAttempts: "branch attempts",
   dimensionModelRounds: "model rounds",
   dimensionSearches: "searches",

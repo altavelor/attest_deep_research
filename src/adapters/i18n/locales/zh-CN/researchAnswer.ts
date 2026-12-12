@@ -24,6 +24,7 @@ export const researchAnswer = researchAnswerMessages({
   interruptedPlanning: "在规划期间中断。",
   stoppedDrafting: "在起草计划时停止。",
   planFailed: "无法生成计划。",
+  planFailedReason: "无法生成计划：{reason}",
   dimensionBranchAttempts: "分支尝试次数",
   dimensionModelRounds: "模型轮次",
   dimensionSearches: "搜索次数",
