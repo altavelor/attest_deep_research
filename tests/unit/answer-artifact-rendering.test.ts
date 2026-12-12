@@ -193,7 +193,12 @@ describe("block rendering", () => {
           delta: { value: -1.28, unit: "%", text: "in May", tone: "good" },
           note: "at close",
         },
-        { label: "Long", value: 17.28, unit: "years" },
+        {
+          label: "Long",
+          value: 17.28,
+          unit: "years",
+          delta: { value: 0, tone: "neutral" },
+        },
       ]),
       { locale: "de" },
     );
@@ -208,10 +213,11 @@ describe("block rendering", () => {
       "unchanged",
       "▲ 0,44\u00a0pp",
       "▼ 1,28% in May",
+      "0",
     ]);
     expect(
       Array.from(cards.querySelectorAll(".attest-block__delta"), (delta) => delta.classList[1]),
-    ).toEqual(["is-neutral", "is-bad", "is-good"]);
+    ).toEqual(["is-neutral", "is-bad", "is-good", "is-neutral"]);
     expect(texts(cards, ".is-current .attest-block__label")).toEqual(["Yield"]);
     expect(texts(cards, ".attest-block__note")).toEqual(["at close"]);
     expect(barShares(cards)).toEqual([]);
@@ -226,6 +232,7 @@ describe("block rendering", () => {
     expect(spread([201, "t"], [10, "t"])).toHaveLength(2);
     expect(spread([200, "t"], [10, "t"])).toEqual([]);
     expect(spread([30000, "t"], [500, "kg"])).toEqual([]);
+    expect(spread([30000, "t"], [-500, "t"])).toEqual([]);
   });
 
   it("marks timeline events against the answer date and lays a close few out as a strip", () => {
@@ -271,6 +278,7 @@ describe("block rendering", () => {
     const isStrip = (...dates: string[]) =>
       draw(timeline(...dates)).querySelector(".attest-block__timeline.is-strip") !== null;
     expect(isStrip("2020-10", "2020-12-18")).toBe(true);
+    expect(isStrip("2020-10", "2020-11", "2020-12", "2020-12")).toBe(true);
     expect(isStrip("2020-09-30", "2020-10-01")).toBe(false);
     expect(isStrip("2020", "2020")).toBe(false);
     expect(isStrip("2020-10", "2020-10", "2020-11", "2020-11", "2020-12")).toBe(false);

@@ -286,7 +286,7 @@ describe("blocks of an answer", () => {
     const message: ChatDisplayMessage = {
       role: "assistant",
       content: "Rates.",
-      createdAt: "2020-05-16T12:00:00.000Z",
+      createdAt: "2026-01-01T12:00:00.000Z",
       evidence: [retrieved(id, source, "Rates rose.")],
       answer: {
         question: "Rates?",
@@ -341,8 +341,16 @@ describe("blocks of an answer", () => {
   it("copies a block as its Markdown and says when the clipboard refuses", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    renderAnswerArtifacts(container, [metricsArtifact("metrics_1")], renderOptions());
+    const table: AnswerArtifact = {
+      type: "table",
+      id: "table_1",
+      title: "Rates by bank",
+      columns: [{ label: "Bank" }, { label: "Rate", numeric: true }],
+      rows: [["A", 16]],
+    };
+    renderAnswerArtifacts(container, [metricsArtifact("metrics_1"), table], renderOptions());
     takeNotices();
+    expect(container.querySelectorAll(".attest-block__table td")).toHaveLength(2);
     const copy = container.querySelector<HTMLButtonElement>(".attest-block__copy")!;
 
     copy.click();
