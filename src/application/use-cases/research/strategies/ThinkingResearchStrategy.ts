@@ -1,4 +1,5 @@
 import { formatCitation } from "@core/retrieval";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
@@ -17,7 +18,7 @@ import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
-import { selectRunEvidence } from "@application/sources";
+import { resolveArtifactCitations, selectRunEvidence } from "@application/sources";
 import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
 import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
 import {
@@ -332,9 +333,18 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         onRoundClassified: classifyRound,
       });
     }
+    const collected = created.evidence.snapshot();
+    const presented = result.ok ? created.artifacts.snapshot() : undefined;
+    const artifacts =
+      presented &&
+      resolveArtifactCitations(
+        presented,
+        dedupeEvidence([...explicitEvidence, ...collected.evidence, ...registryEvidence]),
+      );
     const snapshot = selectRunEvidence(
-      created.evidence.snapshot(),
+      collected,
       result.ok ? result.answerText : "",
+      artifactCitationIds(artifacts),
     );
     const evidence = dedupeEvidence([
       ...explicitEvidence,
@@ -491,9 +501,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(webReferences.length > 0 ? { webReferences } : {}),
       ...(request.includeContextDiagnostics === true ? { contextDiagnostics: diagnostics } : {}),
       followUpQuestions: result.ok ? extractFollowUpQuestions(answerText) : [],
-      ...(result.ok && created.artifacts.snapshot()
-        ? { artifacts: created.artifacts.snapshot()! }
-        : {}),
+      ...(artifacts ? { artifacts } : {}),
       ...(result.ok && clarification.clarification
         ? { clarification: clarification.clarification }
         : {}),
