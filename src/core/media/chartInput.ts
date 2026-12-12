@@ -1,3 +1,4 @@
+import { isBoundedString, isRecord } from "./artifactGuards";
 import {
   ARTIFACT_LIMITS,
   ChartArtifact,
@@ -12,10 +13,6 @@ import {
 
 export type ChartValidation =
   { ok: true; value: Omit<ChartArtifact, "id"> } | { ok: false; code: string; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function boundedText(value: unknown, maxLength: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -81,9 +78,18 @@ export function validateChartInput(input: Record<string, unknown>): ChartValidat
       ...optional("xLabel", boundedText(input.xLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("yLabel", boundedText(input.yLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("caption", boundedText(input.caption, ARTIFACT_LIMITS.captionLength)),
+      ...citations(input.citationIds),
       series,
     },
   };
+}
+
+function citations(value: unknown): { citationIds?: string[] } {
+  if (!Array.isArray(value)) return {};
+  const ids = value
+    .filter((id): id is string => isBoundedString(id, ARTIFACT_LIMITS.urlLength))
+    .slice(0, ARTIFACT_LIMITS.citationIds);
+  return ids.length > 0 ? { citationIds: ids } : {};
 }
 
 function parseSeries(

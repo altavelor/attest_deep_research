@@ -26,7 +26,9 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
+import { metricsArtifact } from "../../support/factories";
 import {
+  finishedReport,
   pausedResearch,
   pendingResearch,
   researchBranch,
@@ -909,6 +911,46 @@ describe("chat view research composition", () => {
       expect(createResearchService).toHaveBeenCalledWith("model", "index", "webOnly");
     });
     await leaf.detach();
+  });
+});
+
+describe("chat view report export", () => {
+  it("hands the export the charts and blocks of the report message", async () => {
+    const artifacts = [metricsArtifact("report-chart-1")];
+    const report = finishedReport("%%attest-artifact report-chart-1%%");
+    const state: ResearchState = { ...pendingResearch(), phase: "completed", report };
+    const chat: SavedChat = {
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        {
+          role: "assistant",
+          content: report.markdown,
+          createdAt: summary.updatedAt,
+          research: { researchId: state.researchId, artifact: "plan", revision: state.revision },
+          answer: { ...completedAnswer, answer: report.markdown, artifacts },
+        },
+      ],
+      deepResearch: { status: "ready", section: nextResearchSection(null, state) },
+    };
+    const exportResearchReport = vi.fn(async () => ({ path: "Attest/Research/Report.md" }));
+    const { view } = await openView({ loadSavedChat: async () => chat, exportResearchReport });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    const button = () =>
+      [...view.contentEl.querySelectorAll("button")].find((item) =>
+        item.textContent?.includes("xport"),
+      );
+    await eventually(() => expect(button()).toBeDefined());
+
+    button()!.click();
+
+    await eventually(() =>
+      expect(exportResearchReport).toHaveBeenCalledWith(
+        expect.objectContaining({ markdown: report.markdown }),
+        expect.objectContaining({ researchId: state.researchId, artifacts }),
+        undefined,
+      ),
+    );
   });
 });
 

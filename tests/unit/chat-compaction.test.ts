@@ -10,6 +10,7 @@ import {
 } from "@application/use-cases/chat";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { ChatDisplayMessage } from "@core/conversation";
+import { metricsArtifact } from "../support/factories";
 
 describe("ChatCompaction", () => {
   it("compacts old messages while preserving the two most recent turns for prompt history", () => {
@@ -176,11 +177,19 @@ describe("ChatCompaction", () => {
     });
   });
 
-  it("includes assistant reasoning trace and tool results in prompt history", () => {
+  it("includes block data, reasoning trace and tool results in prompt history", async () => {
     const messages: ChatDisplayMessage[] = [
       user("Find relevant notes."),
       {
-        ...assistant("The note says to use Attest."),
+        ...assistant("%%attest-artifact report-chart-1%%\n\nThe note says to use Attest."),
+        answer: {
+          question: "Find relevant notes.",
+          answer: "",
+          citations: [],
+          followUpQuestions: [],
+          createdAt: "2026-06-10T10:00:00.000Z",
+          artifacts: [metricsArtifact("report-chart-1")],
+        },
         researchProgress: {
           phase: "complete",
           disclosure: "auto",
@@ -222,7 +231,24 @@ describe("ChatCompaction", () => {
 
     const [, assistantHistory] = chatHistoryForPrompt(messages);
 
-    expect(assistantHistory.content).toContain("The note says to use Attest.");
+    expect(assistantHistory.content).toContain(
+      "**Key rate**\n\n- Now: 16.62\n\nThe note says to use Attest.",
+    );
+    expect(fallbackCompactionSummary(messages).decisions).toEqual([
+      "**Key rate**\n\n- Now: 16.62\n\nThe note says to use Attest.",
+    ]);
+    const prompts: string[] = [];
+    await summarizeCompactionWithModel({
+      chatModel: {
+        async *streamChat(request: { messages: { content: string }[] }) {
+          prompts.push(request.messages.at(-1)!.content);
+          yield { content: "{}", isComplete: true };
+        },
+      } as never,
+      model: "test-model",
+      messages,
+    });
+    expect(prompts[0]).toContain("Assistant: **Key rate**\n\n- Now: 16.62\n\nThe note says");
     expect(assistantHistory.content).toContain("Research trace:");
     expect(assistantHistory.content).toContain("Reasoning summary: Need local evidence.");
     expect(assistantHistory.content).toContain("Reasoning: Search before answering.");

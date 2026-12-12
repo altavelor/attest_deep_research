@@ -143,6 +143,7 @@ function renderAssistantAnswer(
       app: options.app,
       t: options.t,
       locale: options.locale ?? DEFAULT_LOCALE,
+      markdownContext: options.markdownContext,
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
     };

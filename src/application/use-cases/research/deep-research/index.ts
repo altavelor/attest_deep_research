@@ -16,7 +16,7 @@ export {
   type SynthesizedReport,
 } from "./ReportSynthesisService";
 export { ReportReviewService } from "./ReportReviewService";
-export { finishedResearchReport } from "./researchReportLookup";
+export { finishedResearchReport, researchReportMessage } from "./researchReportLookup";
 export { SubAgentBranchRunner, type SubAgentBranchRunnerDeps } from "./SubAgentBranchRunner";
 export { ResearchBudgetPermits, type ResearchBudgetPermitsOptions } from "./ResearchBudgetPermits";
 export { ResearchScopeRouter, type AttachedResearchBudget } from "./ResearchScopeRouter";

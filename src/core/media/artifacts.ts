@@ -1,11 +1,28 @@
 import { markdownBlockLines } from "@core/research/markdownBlockLines";
+import {
+  ARTIFACT_LIMITS,
+  isBoundedString,
+  isOptionalBoundedString,
+  isOptionalCalculation,
+  isOptionalCitationIds,
+  isRecord,
+} from "./artifactGuards";
+import { isBlockArtifact } from "./blockArtifact";
+import type {
+  CalculationNote,
+  MetricsArtifact,
+  TableArtifact,
+  TimelineArtifact,
+} from "./blockTypes";
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
+
+export { ARTIFACT_LIMITS };
 
 export const CHART_TYPES = ["bar", "line", "scatter", "pie"] as const;
 export const REPORT_CHART_ID_PREFIX = "report-chart-";
 
 const ARTIFACT_MARKER_LINE = /^%%attest-artifact (report-chart-[1-9][0-9]?)%%\s*$/u;
-const LEADING_BLANK_LINES = /^(?:[ \t]*(?:\r\n|[\r\n]))+/u;
+export const LEADING_BLANK_LINES = /^(?:[ \t]*(?:\r\n|[\r\n]))+/u;
 
 export type ChartType = (typeof CHART_TYPES)[number];
 
@@ -61,33 +78,12 @@ export interface ChartArtifact {
   yLabel?: string;
   series: ChartSeries[];
   caption?: string;
+  citationIds?: string[];
+  calculation?: CalculationNote;
 }
 
-export type AnswerArtifact = ImageGalleryArtifact | ChartArtifact;
-
-export const ARTIFACT_LIMITS = {
-  galleryImages: 12,
-  chartSeries: 4,
-  chartPointsPerSeries: 50,
-  titleLength: 200,
-  subtitleLength: 200,
-  captionLength: 500,
-  altLength: 300,
-  labelLength: 80,
-  urlLength: 2048,
-} as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isBoundedString(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
-}
-
-function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
-  return value === undefined || isBoundedString(value, maxLength);
-}
+export type AnswerArtifact =
+  ImageGalleryArtifact | ChartArtifact | MetricsArtifact | TimelineArtifact | TableArtifact;
 
 /**
  * Every URL an artifact carries is re-validated here, because a saved chat is
@@ -196,6 +192,8 @@ export function isAnswerArtifact(value: unknown): value is AnswerArtifact {
       isOptionalBoundedString(value.xLabel, ARTIFACT_LIMITS.labelLength) &&
       isOptionalBoundedString(value.yLabel, ARTIFACT_LIMITS.labelLength) &&
       isOptionalBoundedString(value.caption, ARTIFACT_LIMITS.captionLength) &&
+      isOptionalCitationIds(value.citationIds) &&
+      isOptionalCalculation(value.calculation) &&
       Array.isArray(value.series) &&
       value.series.length > 0 &&
       value.series.length <= ARTIFACT_LIMITS.chartSeries &&
@@ -203,7 +201,7 @@ export function isAnswerArtifact(value: unknown): value is AnswerArtifact {
       (value.chartType !== "pie" || isDrawablePie(value.series))
     );
   }
-  return false;
+  return isBlockArtifact(value);
 }
 
 /**
