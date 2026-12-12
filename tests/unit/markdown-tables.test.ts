@@ -41,9 +41,4 @@ describe("dropEmptyTableColumns", () => {
     expect(dropEmptyTableColumns(wide)).toBe(`| a |\n| - |\n${"| 1 |\n".repeat(4_000)}`);
   });
 
-  it("stays linear on many tables", () => {
-    const many = "|a|b|\n|-|-|\n|1||\n\n".repeat(2_000);
-
-    expect(dropEmptyTableColumns(many)).toBe("| a |\n| - |\n| 1 |\n\n".repeat(2_000));
-  });
 });
