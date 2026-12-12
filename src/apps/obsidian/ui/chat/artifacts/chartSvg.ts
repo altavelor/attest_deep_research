@@ -148,10 +148,11 @@ export function drawAxisLabels(
   labels: ReadonlyArray<{ x: number; text: string }>,
   y: number,
   width: number,
+  maxWidth: number = width / 4,
 ): void {
   const placed: Array<{ text: string; title: string; start: number; end: number }> = [];
   labels.forEach((label, index) => {
-    const { lines, truncated } = wrapLabel(label.text, width / 4, FONT_SIZE.tick, 1);
+    const { lines, truncated } = wrapLabel(label.text, maxWidth, FONT_SIZE.tick, 1);
     const text = lines[0] ?? "";
     const length = textWidth(text, FONT_SIZE.tick);
     const start = Math.min(Math.max(0, label.x - length / 2), width - length);

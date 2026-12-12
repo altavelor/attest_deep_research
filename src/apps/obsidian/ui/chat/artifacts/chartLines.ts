@@ -1,6 +1,8 @@
 import type { ChartArtifact } from "@core/media";
 import {
+  axisFraction,
   formatChartNumber,
+  formatChartTicks,
   horizontalDomain,
   textWidth,
   valueTicks,
@@ -38,8 +40,9 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
   const ticks = valueTicks(chart);
   const low = ticks[0];
   const high = ticks[ticks.length - 1];
-  const tickWidth = Math.max(...ticks.map((tick) => textWidth(format(tick), FONT_SIZE.tick)));
-  const left = Math.min(Math.ceil(tickWidth) + 8, frame.width * 0.3);
+  const tickTexts = formatChartTicks(ticks, frame.locale);
+  const tickWidth = Math.max(...tickTexts.map((text) => textWidth(text, FONT_SIZE.tick)));
+  const left = Math.min(Math.ceil(tickWidth) + 8, frame.width * 0.65);
   const right = frame.width - EDGE_INSET;
   const height = Math.min(240, Math.max(150, Math.round(frame.width * 0.36)));
   const xFor = (category: string): number =>
@@ -63,10 +66,10 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
   }
   top += LINE_HEIGHT;
   const bottom = top + height;
-  const yFor = (value: number): number => bottom - ((value - low) / (high - low || 1)) * height;
+  const yFor = (value: number): number => bottom - axisFraction(value, low, high) * height;
 
   const axes = svgElement(svg, "g", { class: "attest-chart__axes" });
-  for (const tick of ticks) {
+  for (const [index, tick] of ticks.entries()) {
     const y = yFor(tick);
     const zero = tick === 0 && low < 0 && high > 0;
     svgElement(axes, "line", {
@@ -76,7 +79,7 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
       y1: y,
       y2: y,
     });
-    svgText(axes, format(tick), "attest-chart__tick", left - 6, y + 4, "end");
+    svgText(axes, tickTexts[index], "attest-chart__tick", left - 6, y + 4, "end");
   }
 
   series.forEach((entry, index) => {

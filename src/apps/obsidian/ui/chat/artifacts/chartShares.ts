@@ -18,7 +18,8 @@ const SEGMENT_GAP = 2;
 /** Draws a pie artifact as one segmented bar with a legend, or as ranked bars past five slices. */
 export function drawShares(svg: SVGElement, chart: ChartArtifact, frame: ChartFrame): number {
   const points = chart.series[0].points;
-  const total = points.reduce((sum, point) => sum + point.y, 0);
+  const largest = Math.max(...points.map((point) => point.y));
+  const total = points.reduce((sum, point) => sum + point.y / largest, 0);
   const percent = new Intl.NumberFormat(frame.locale, {
     style: "percent",
     maximumFractionDigits: 1,
@@ -26,8 +27,9 @@ export function drawShares(svg: SVGElement, chart: ChartArtifact, frame: ChartFr
   const slices = points.map((point) => {
     const label = String(point.x);
     const text = formatChartNumber(point.y, frame.locale);
-    const share = percent.format(point.y / total);
-    return { label, value: point.y, text, share, hint: `${label}: ${text} (${share})` };
+    const fraction = point.y / largest / total;
+    const share = percent.format(fraction);
+    return { label, value: point.y, fraction, text, share, hint: `${label}: ${text} (${share})` };
   });
   const top = drawAxisHeader(svg, chart.xLabel, chart.yLabel, frame.width);
 
@@ -51,7 +53,7 @@ export function drawShares(svg: SVGElement, chart: ChartArtifact, frame: ChartFr
   let x = 0;
   slices.forEach((slice, index) => {
     if (slice.value === 0) return;
-    const width = (slice.value / total) * available;
+    const width = slice.fraction * available;
     const group = svgElement(svg, "g", { class: `attest-chart__series is-series-${index}` });
     const segment = svgElement(group, "rect", {
       class: "attest-chart__segment",

@@ -1,5 +1,5 @@
 import type { ChartArtifact } from "@core/media";
-import { chartCategories, formatChartNumber, textWidth } from "./chartGeometry";
+import { axisFraction, chartCategories, formatChartNumber, textWidth } from "./chartGeometry";
 import {
   drawAxisHeader,
   drawLegend,
@@ -28,7 +28,7 @@ export interface BarRow {
 
 /**
  * Draws one horizontal bar per mark from a shared zero line, negative values to its left, and
- * returns the bottom edge.
+ * returns the bottom edge. Labels and values move above the bars when they cannot fit beside them.
  */
 export function drawBarRows(
   svg: SVGElement,
@@ -40,33 +40,47 @@ export function drawBarRows(
   const high = Math.max(0, ...marks.map((mark) => mark.value));
   const before = valueWidth(marks.filter((mark) => mark.value < 0));
   const after = valueWidth(marks.filter((mark) => mark.value >= 0));
-  const labelWidth = Math.min(
-    labelColumnWidth(
-      rows.map((row) => row.label),
-      options.width,
-    ),
-    Math.max(MIN_LABEL_WIDTH, options.width - before - after - LABEL_GAP - MIN_PLOT_WIDTH),
+  const column = labelColumnWidth(
+    rows.map((row) => row.label),
+    options.width,
   );
-  const left = labelWidth + LABEL_GAP + before;
-  const plotWidth = Math.max(MIN_PLOT_WIDTH, options.width - left - after);
-  const xFor = (value: number): number => left + ((value - low) / (high - low || 1)) * plotWidth;
+  const free = options.width - before - after - LABEL_GAP - MIN_PLOT_WIDTH;
+  const stacked = free < Math.min(column, MIN_LABEL_WIDTH);
+  const labelWidth = stacked ? options.width : Math.min(column, free);
+  const left = stacked ? 0 : labelWidth + LABEL_GAP + before;
+  const plotWidth = stacked ? options.width : options.width - left - after;
+  const xFor = (value: number): number => left + axisFraction(value, low, high) * plotWidth;
   const thickness = options.seriesCount === 1 ? 18 : 12;
-  const barsHeight = options.seriesCount * (thickness + BAR_GAP) - BAR_GAP;
+  const valueBand = stacked ? LINE_HEIGHT : 0;
+  const slot = valueBand + thickness + BAR_GAP;
+  const barsHeight = options.seriesCount * slot - BAR_GAP;
   const highlighted =
     options.seriesCount === 1 && rows.some((row) => row.label === options.highlight);
+
+  const drawZero = (from: number, to: number): void => {
+    if (low >= 0) return;
+    svgElement(svg, "line", {
+      class: "attest-chart__zero",
+      x1: xFor(0),
+      x2: xFor(0),
+      y1: from,
+      y2: to,
+    });
+  };
 
   let y = options.top;
   for (const row of rows) {
     const textHeight = labelLines(row.label, labelWidth) * LINE_HEIGHT;
-    const height = Math.max(barsHeight, textHeight);
-    svgLabel(svg, row.label, 0, y + (height - textHeight) / 2, labelWidth);
+    const height = stacked ? textHeight + barsHeight : Math.max(barsHeight, textHeight);
+    svgLabel(svg, row.label, 0, stacked ? y : y + (height - textHeight) / 2, labelWidth);
+    const barsTop = stacked ? y + textHeight : y + (height - barsHeight) / 2;
     const emphasis = !highlighted
       ? ""
       : row.label === options.highlight
         ? " is-highlighted"
         : " is-muted";
     for (const mark of row.marks) {
-      const barY = y + (height - barsHeight) / 2 + mark.series * (thickness + BAR_GAP);
+      const barY = barsTop + mark.series * slot + valueBand;
       const end = xFor(mark.value);
       const group = svgElement(svg, "g", {
         class: `attest-chart__series is-series-${mark.series}`,
@@ -81,27 +95,24 @@ export function drawBarRows(
       });
       svgTitle(bar, mark.hint);
       const negative = mark.value < 0;
-      svgText(
-        group,
-        mark.text,
-        "attest-chart__value",
-        end + (negative ? -5 : 5),
-        barY + thickness / 2 + 4.5,
-        negative ? "end" : "start",
-      );
+      if (stacked) {
+        drawZero(barY, barY + thickness);
+        svgText(group, mark.text, "attest-chart__value", 0, barY - 4);
+      } else {
+        svgText(
+          group,
+          mark.text,
+          "attest-chart__value",
+          end + (negative ? -5 : 5),
+          barY + thickness / 2 + 4.5,
+          negative ? "end" : "start",
+        );
+      }
     }
     y += height + ROW_GAP;
   }
   const bottom = y - ROW_GAP;
-  if (low < 0) {
-    svgElement(svg, "line", {
-      class: "attest-chart__zero",
-      x1: xFor(0),
-      x2: xFor(0),
-      y1: options.top,
-      y2: bottom,
-    });
-  }
+  if (!stacked) drawZero(options.top, bottom);
   return bottom;
 }
 

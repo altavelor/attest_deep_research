@@ -1,5 +1,12 @@
 import type { ChartArtifact } from "@core/media";
-import { chartCategories, formatChartNumber, textWidth, valueTicks } from "./chartGeometry";
+import {
+  axisFraction,
+  chartCategories,
+  formatChartNumber,
+  formatChartTicks,
+  textWidth,
+  valueTicks,
+} from "./chartGeometry";
 import {
   drawAxisHeader,
   drawAxisLabels,
@@ -22,7 +29,7 @@ const DOT_INSET = 6;
 
 /**
  * Draws each category as a hollow "before" dot, a filled "after" dot and their connector. The
- * "a → b" column moves under the track when the chart is too narrow for it.
+ * "a → b" column moves under the track, on two lines if need be, when the chart is too narrow.
  */
 export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: ChartFrame): number {
   const format = (value: number): string => formatChartNumber(value, frame.locale);
@@ -38,7 +45,8 @@ export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: Chart
     const [from, to] = chart.series.map(
       (series) => series.points.find((point) => String(point.x) === label)!.y,
     );
-    return { label, from, to, text: `${format(from)} → ${format(to)}` };
+    const parts = [format(from), format(to)];
+    return { label, from, to, parts, text: parts.join(" → ") };
   });
   const labelWidth = labelColumnWidth(
     rows.map((row) => row.label),
@@ -50,15 +58,19 @@ export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: Chart
   const left = labelWidth + LABEL_GAP + DOT_INSET;
   const right = frame.width - (inline ? textColumn : 0) - DOT_INSET;
   const ticks = valueTicks(chart);
-  const low = ticks[0];
-  const span = ticks[ticks.length - 1] - low || 1;
-  const xFor = (value: number): number => left + ((value - low) / span) * (right - left);
+  const xFor = (value: number): number =>
+    left + axisFraction(value, ticks[0], ticks[ticks.length - 1]) * (right - left);
 
   for (const row of rows) {
     const textHeight = labelLines(row.label, labelWidth) * LINE_HEIGHT;
-    const height = Math.max(textHeight, inline ? LINE_HEIGHT : LINE_HEIGHT * 2);
-    const y = top + (inline ? height / 2 : LINE_HEIGHT / 2);
-    svgLabel(svg, row.label, 0, top + (height - textHeight) / 2, labelWidth);
+    const textLines =
+      inline || textWidth(row.text, FONT_SIZE.label) <= frame.width
+        ? [row.text]
+        : [`${row.parts[0]} →`, row.parts[1]];
+    const upperHeight = Math.max(textHeight, LINE_HEIGHT);
+    const height = inline ? upperHeight : upperHeight + LINE_HEIGHT * textLines.length;
+    const y = top + (inline ? height : LINE_HEIGHT) / 2;
+    svgLabel(svg, row.label, 0, inline ? top + (height - textHeight) / 2 : top, labelWidth);
     const group = svgElement(svg, "g", { class: "attest-chart__series is-series-0" });
     svgTitle(group, `${row.label}: ${row.text}`);
     svgElement(group, "line", { class: "attest-chart__grid", x1: left, x2: right, y1: y, y2: y });
@@ -74,14 +86,21 @@ export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: Chart
     if (inline) {
       svgText(group, row.text, "attest-chart__value", frame.width, y + 4.5, "end");
     } else {
-      svgText(group, row.text, "attest-chart__value", left - DOT_INSET, y + LINE_HEIGHT + 4);
+      const widest = Math.max(...textLines.map((line) => textWidth(line, FONT_SIZE.label)));
+      const x = Math.max(0, Math.min(left - DOT_INSET, frame.width - widest));
+      textLines.forEach((line, index) => {
+        const baseline = top + upperHeight + LINE_HEIGHT * (index + 1) - 4;
+        svgText(group, line, "attest-chart__value", x, baseline);
+      });
     }
     top += height + ROW_GAP;
   }
+  const tickTexts = formatChartTicks(ticks, frame.locale);
   drawAxisLabels(
     svg,
-    ticks.map((tick) => ({ x: xFor(tick), text: format(tick) })),
+    ticks.map((tick, index) => ({ x: xFor(tick), text: tickTexts[index] })),
     top + FONT_SIZE.tick,
+    frame.width,
     frame.width,
   );
   return top + LINE_HEIGHT;

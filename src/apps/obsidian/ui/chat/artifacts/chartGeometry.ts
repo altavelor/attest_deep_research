@@ -6,31 +6,65 @@ const MAX_TICK_STEPS = 100;
 const VALUE_TICK_COUNT = 4;
 const WIDE_CHARACTER_START = 0x2e80;
 const NARROW_CHARACTER_WIDTH = 0.62;
+const PLAIN_NOTATION = { from: 1e-6, below: 1e15 } as const;
+const MAX_FRACTION_DIGITS = 15;
 const ISO_DATE = /^([12]\d{3})(?:-(\d{2})(?:-(\d{2}))?)?$/u;
 
 /** Returns ascending multiples of 1, 2 or 5 × 10ⁿ that enclose the range, about `count` steps apart. */
 export function niceTicks(min: number, max: number, count: number): number[] {
   const padding = min === max ? Math.abs(min) / 10 || 1 : 0;
-  const low = Math.min(min, max) - padding;
-  const high = Math.max(min, max) + padding;
+  const low = clampFinite(Math.min(min, max) - padding);
+  const high = clampFinite(Math.max(min, max) + padding);
   const rawStep = (high - low) / Math.max(1, count);
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const step = magnitude * ([1, 2, 5].find((factor) => factor * magnitude >= rawStep) ?? 10);
   const first = Math.floor(low / step + 1e-9);
   const steps = Math.ceil(high / step - 1e-9) - first;
   if (!(steps > 0 && steps <= MAX_TICK_STEPS)) return [low, high];
-  return Array.from({ length: steps + 1 }, (_, index) =>
+  const ticks = Array.from({ length: steps + 1 }, (_, index) =>
     Number(((first + index) * step).toPrecision(15)),
   );
+  return ticks.every(Number.isFinite) ? ticks : [low, high];
+}
+
+function clampFinite(value: number): number {
+  return Math.min(Number.MAX_VALUE, Math.max(-Number.MAX_VALUE, value));
+}
+
+/** Places a value on a 0–1 axis between two bounds without overflowing on extreme magnitudes. */
+export function axisFraction(value: number, low: number, high: number): number {
+  const span = high / 2 - low / 2;
+  return span > 0 ? (value / 2 - low / 2) / span : 0;
+}
+
+function isScientific(value: number): boolean {
+  const magnitude = Math.abs(value);
+  return magnitude !== 0 && (magnitude < PLAIN_NOTATION.from || magnitude >= PLAIN_NOTATION.below);
 }
 
 /** Writes a number for a chart label in the locale's digits, keeping small values readable. */
 export function formatChartNumber(value: number, locale: string): string {
-  const precision: Intl.NumberFormatOptions =
-    value !== 0 && Math.abs(value) < 1
+  const options: Intl.NumberFormatOptions = isScientific(value)
+    ? { notation: "scientific", maximumFractionDigits: 3 }
+    : value !== 0 && Math.abs(value) < 1
       ? { maximumSignificantDigits: 4 }
       : { maximumFractionDigits: 4 };
-  return new Intl.NumberFormat(locale, precision).format(value + 0);
+  return new Intl.NumberFormat(locale, options).format(value + 0);
+}
+
+/** Writes axis ticks with as many fraction digits as their step needs to keep them apart. */
+export function formatChartTicks(ticks: readonly number[], locale: string): string[] {
+  const exponent = (value: number): number => Math.floor(Math.log10(Math.abs(value)) + 1e-9);
+  const step = ticks[1] - ticks[0];
+  return ticks.map((tick) => {
+    if (tick === 0 || !(step > 0 && Number.isFinite(step))) return formatChartNumber(tick, locale);
+    const scientific = isScientific(tick);
+    const digits = (scientific ? exponent(tick) : 0) - exponent(step);
+    return new Intl.NumberFormat(locale, {
+      notation: scientific ? "scientific" : "standard",
+      maximumFractionDigits: Math.min(MAX_FRACTION_DIGITS, Math.max(0, digits)),
+    }).format(tick);
+  });
 }
 
 export function chartCategories(chart: ChartArtifact): string[] {
@@ -85,11 +119,11 @@ export function horizontalDomain(chart: ChartArtifact): HorizontalDomain {
   const valueOf = (category: string): number => (isTime ? timeValue(category)! : Number(category));
   const sorted = [...categories].sort((left, right) => valueOf(left) - valueOf(right));
   const low = valueOf(sorted[0]);
-  const span = valueOf(sorted[sorted.length - 1]) - low;
+  const high = valueOf(sorted[sorted.length - 1]);
   return {
     kind: isTime ? "time" : "number",
     categories: sorted,
-    positionOf: (category) => (span === 0 ? 0.5 : (valueOf(category) - low) / span),
+    positionOf: (category) => (high > low ? axisFraction(valueOf(category), low, high) : 0.5),
   };
 }
 
