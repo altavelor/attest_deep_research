@@ -1,4 +1,5 @@
 import type { ResearchNoteWriter } from "@application/ports/researchExport";
+import type { AnswerArtifact } from "@core/media";
 import {
   resolveConversationEvidence,
   type ConversationSourceRegistry,
@@ -19,6 +20,7 @@ export interface ResearchExportContext {
   researchId: string;
   title: string;
   registry: ConversationSourceRegistry;
+  artifacts?: readonly AnswerArtifact[];
 }
 
 export interface ResearchExportDeps {
@@ -45,6 +47,7 @@ export class ResearchExportService {
       chatId: context.chatId,
       researchId: context.researchId,
       sources: registrySources(context.registry, report.markdown),
+      ...(context.artifacts ? { artifacts: context.artifacts } : {}),
     });
     await writer.ensureFolder(checked.folder);
     const date = this.deps.now();

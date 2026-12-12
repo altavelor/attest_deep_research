@@ -2,7 +2,7 @@ import { IndexingState } from "@adapters/indexing";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import type { LocaleCode } from "@core/i18n";
 import { Citation } from "@core/model";
-import { removeArtifactMarkers } from "@core/media";
+import { expandArtifactMarkers } from "@core/media";
 import { dropEmptyTableColumns } from "@core/research";
 import { ChatDisplayMessage } from "@core/conversation";
 import { messageMarkdownContent } from "@core/conversation";
@@ -115,9 +115,8 @@ export function messageDisplayContent(message: ChatDisplayMessage): string {
     return message.content;
   }
 
-  return dropEmptyTableColumns(
-    stripRenderedCitationIds(removeArtifactMarkers(messageMarkdownContent(message))),
-  ).trim();
+  const text = dropEmptyTableColumns(stripRenderedCitationIds(messageMarkdownContent(message)));
+  return expandArtifactMarkers(text, message.answer?.artifacts ?? []).trim();
 }
 
 function formatDate(value: string, locale: LocaleCode): string {

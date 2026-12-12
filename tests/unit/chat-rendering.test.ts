@@ -38,6 +38,7 @@ import { formatIndexSearchCitation } from "@apps/obsidian/ui/index/IndexSearchPa
 import { ContextDiagnostics } from "@core/diagnostics";
 import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
+import { metricsArtifact } from "../support/factories";
 
 const t = createTranslator("en").t;
 
@@ -676,7 +677,7 @@ describe("chat rendering helpers", () => {
     ).toBe("The answer cites local notes.");
   });
 
-  it("copies an answer without artifact markers and without a column left empty by citation removal", () => {
+  it("copies block data for artifact markers and drops a column left empty by citation removal", () => {
     const table = "| Год | Источник |\n| --- | --- |\n| 2020 | [source-1:revision-1] |\n";
 
     expect(
@@ -684,8 +685,22 @@ describe("chat rendering helpers", () => {
         role: "assistant",
         content: `%%attest-artifact report-chart-1%%\n\n${table}\nEnd`,
         createdAt: "2026-05-16T00:00:00.000Z",
+        answer: {
+          question: "Q",
+          answer: "",
+          citations: [],
+          followUpQuestions: [],
+          createdAt: "2026-05-16T00:00:00.000Z",
+          artifacts: [metricsArtifact("report-chart-1"), metricsArtifact("metrics_2")],
+        },
       }),
-    ).toBe("| Год |\n| --- |\n| 2020 |\n\nEnd");
+    ).toBe(
+      [
+        "**Key rate**\n\n- Now: 16.62",
+        "| Год |\n| --- |\n| 2020 |\n\nEnd",
+        "**Key rate**\n\n- Now: 16.62",
+      ].join("\n\n"),
+    );
   });
 
   it("keeps citation ids in markdown content so the chat can replace them with anchors", () => {

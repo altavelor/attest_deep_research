@@ -7,7 +7,7 @@ import {
 } from "@core/chat/sourceRegistry";
 import { serializeResearchExport } from "@core/research/deepResearch";
 import { finishedReport, MemoryResearchNotes } from "../support/deepResearch";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
 
 function exporter(notes: MemoryResearchNotes, title: string) {
   return new ResearchExportService({
@@ -102,21 +102,31 @@ describe("research export", () => {
     expect(text).toContain("C Bad D [unknown-token-1]");
   });
 
-  it("writes the report without its top-level chart marker lines", () => {
+  it("writes block data where its marker stood and drops other marker lines", async () => {
     const kept = [
       "    %%attest-artifact report-chart-2%%",
       "```\n%%attest-artifact report-chart-3%%\n```",
       "- %%attest-artifact report-chart-4%%",
       "> %%attest-artifact report-chart-5%%",
     ].join("\n\n");
-    const text = serializeResearchExport({
-      report: finishedReport(`Before.\n\n%%attest-artifact report-chart-1%%\n\nAfter.\n\n${kept}`),
-      chatId: "chat-1",
-      researchId: "research-1",
-      sources: new Map(),
-    });
+    const notes = new MemoryResearchNotes();
+    const markers = [1, 9].map((n) => `%%attest-artifact report-chart-${n}%%`).join("\n\n");
 
-    expect(text.endsWith(`---\n\nBefore.\n\nAfter.\n\n${kept}\n`)).toBe(true);
+    const { path } = await new ResearchExportService({
+      writer: notes,
+      defaultFolder: () => "Attest",
+      now: () => new Date(2026, 2, 4),
+      context: {
+        chatId: "chat-1",
+        researchId: "research-1",
+        title: "Rates",
+        registry: createConversationSourceRegistry(),
+        artifacts: [metricsArtifact("report-chart-1")],
+      },
+    }).export(finishedReport(`Before.\n\n${markers}\n\nAfter.\n\n${kept}`));
+
+    const block = "**Key rate**\n\n- Now: 16.62";
+    expect(notes.files.get(path)).toContain(`---\n\nBefore.\n\n${block}\n\nAfter.\n\n${kept}\n`);
   });
 
   it("neutralises active markup outside code", () => {
