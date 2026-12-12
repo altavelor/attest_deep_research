@@ -76,6 +76,7 @@ const TABLE = [
   "| Aerated concrete | 6 300 |\n| Brick | 7 450 |\n\n",
 ].join("");
 const REVISED_TABLE = TABLE.replace("6 300", "5 350");
+const block = (json: string) => `## Prices\n\n\`\`\`attest-block\n${json}\n\`\`\`\n\n`;
 const CONCLUSION =
   "## Conclusion\n\nAerated concrete costs 6 300 rub/m3, below brick at 7 450 rub/m3.\n";
 const SUMMARY = "## Summary\n\nBrick costs 7 450 rub/m3.\n";
@@ -103,6 +104,26 @@ describe("stale figures", () => {
 
     for (const [name, after, revised, expected] of rows) {
       expect([name, staleFigures(before, after, new Set(revised))]).toEqual([name, expected]);
+    }
+  });
+
+  it("counts the figures of chart and block fences, as written and without their cited ids", () => {
+    const stated = block('{"rows": [["Aerated concrete", 6300], ["Brick", "7 450"]]}');
+    expect(staleFigures([TABLE, stated], [REVISED_TABLE, stated], new Set([1]))).toEqual([
+      { section: 2, figures: ["6300"], replacedIn: [1] },
+    ]);
+
+    const priced = "## Summary\n\nIt costs 6 300,50 rub, lot 7450.\n";
+    const before = [TABLE.replace("6 300", "6 300,50"), priced];
+    const moved = block('{"rows": [["Aerated concrete",6300.50],["Brick","7 450"]]}');
+    expect(staleFigures(before, [moved, priced], new Set([1]))).toEqual([]);
+
+    const dropped = block('{"citationIds": ["web:6300a1"], "title": "None"}');
+    const broken = block('{"value": 6300');
+    for (const after of [dropped, broken]) {
+      expect(staleFigures([TABLE, CONCLUSION], [after, CONCLUSION], new Set([1]))).toMatchObject([
+        { section: 2, figures: ["6300", "7450"] },
+      ]);
     }
   });
 

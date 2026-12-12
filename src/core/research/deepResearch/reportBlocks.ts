@@ -15,6 +15,14 @@ export const MAX_REPORT_BLOCKS = 6;
 export const MAX_REPORT_BLOCK_CHARS = 8_000;
 
 const MARKER_CANDIDATE = /^[%[]/u;
+const JSON_STRING = /"(?:\\.|[^"\\])*"/gu;
+const JSON_NUMBER = /\d+(?:\.\d+)?/gu;
+
+export interface ReportBlockData {
+  texts: string[];
+  numbers: string[];
+  citationIds: string[];
+}
 
 /**
  * Removes the writer's chart and block fences and admits only bounded artifacts with grounded
@@ -56,6 +64,50 @@ export function extractReportBlocks(
     ]),
   );
   return { markdown: stripped, blocks, rejected };
+}
+
+/**
+ * Reads what the chart and block fences of a report text state: their strings, their numbers as
+ * written and the ids they cite. A body that is unclosed, too long or not JSON is skipped.
+ */
+export function readReportBlockData(markdown: string): ReportBlockData[] {
+  const found: ReportBlockData[] = [];
+  const reader: ReportFenceReader = {
+    maxBodyChars: MAX_REPORT_BLOCK_CHARS,
+    read(body) {
+      const data = body === undefined ? undefined : blockData(body);
+      if (data) found.push(data);
+    },
+  };
+  stripReportFences(
+    markdown,
+    new Map([
+      [REPORT_CHART_FENCE, reader],
+      [REPORT_BLOCK_FENCE, reader],
+    ]),
+  );
+  return found;
+}
+
+function blockData(body: string): ReportBlockData | undefined {
+  let content: unknown;
+  try {
+    content = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  const texts: string[] = [];
+  const citationIds: string[] = [];
+  const pending: [unknown, string[]][] = [[content, texts]];
+  for (let index = 0; index < pending.length; index += 1) {
+    const [value, into] = pending[index]!;
+    if (typeof value === "string") into.push(value);
+    if (typeof value !== "object" || value === null) continue;
+    for (const [key, entry] of Object.entries(value)) {
+      pending.push([entry, key === "citationIds" ? citationIds : into]);
+    }
+  }
+  return { texts, numbers: body.replace(JSON_STRING, " ").match(JSON_NUMBER) ?? [], citationIds };
 }
 
 /** Drops top-level lines outside code that would read as a marker once citation tokens are gone. */
