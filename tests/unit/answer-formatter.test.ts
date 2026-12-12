@@ -43,6 +43,7 @@ Use local models with citations [1].
     const listed = ["1. Why A?", "2. Why B?", "3. Why C?", "4. Why D?", "- **Why E?**"];
 
     const moved = note([...listed, "", "---", "Closing remark."]);
+    const caveat = note([...listed, "", "- Caveat: data ends in 2024."]);
     const intact = note(["Some ideas:", "1. Why A?", "2. Why B?", "3. Why C?"]);
     const wrapped = note(["- Why A?", "- Why B?", "- Why C?", "  and D?"]);
 
@@ -50,6 +51,8 @@ Use local models with citations [1].
     expect(moved.split("## Follow-up Questions")[1]).toBe(
       "\n\n1. Why A?\n2. Why B?\n3. Why C?\n4. Why D?\n5. Why E?\n",
     );
+    expect(caveat).toContain("## Answer\n\nBody.\n\n- Caveat: data ends in 2024.\n\n## Citations");
+    expect(caveat.split("## Follow-up Questions")[1]).not.toContain("Caveat");
     for (const whole of [intact, wrapped]) {
       expect(whole).toContain("**Follow-up questions:**");
       expect(whole).not.toContain("## Follow-up Questions");

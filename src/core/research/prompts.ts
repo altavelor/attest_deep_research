@@ -291,8 +291,9 @@ export interface FollowUpSection {
 
 /**
  * Takes the follow-up section out of an answer that shows its questions apart, returning every item
- * listed under the heading. When a question stays outside that list, the body is kept whole and no
- * separate list is returned.
+ * listed under the heading; once all known questions are listed, a blank line and an item that asks
+ * nothing end the list. When a question stays outside it, the body is kept whole and no separate
+ * list is returned.
  */
 export function separateFollowUpSection(
   answer: string,
@@ -306,14 +307,22 @@ export function separateFollowUpSection(
   const listed: string[] = [];
   const consumed = new Set<string>();
   let end = heading + 1;
+  let afterBlank = false;
   for (; end < lines.length; end += 1) {
     const line = lines[end];
-    if (line.trim() === "") continue;
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
     const question = listedQuestion(line);
     const item = LIST_ITEM.test(line) && !isThematicBreak(line);
     if (!item && !questions.includes(question)) break;
+    const entry = unemphasised(item ? line.replace(LIST_ITEM, "").trim() : question);
+    const listOver = afterBlank && questions.every((known) => consumed.has(known));
+    if (listOver && !entry.endsWith("?")) break;
+    afterBlank = false;
     consumed.add(question);
-    listed.push(unemphasised(item ? line.replace(LIST_ITEM, "").trim() : question));
+    listed.push(entry);
   }
   const continued = /^[ \t]+\S/.test(lines[end] ?? "");
   if (continued || !questions.every((question) => consumed.has(question))) {
