@@ -186,10 +186,10 @@ export const PROACTIVE_CHART_RULE =
   "shares of a whole. Use only figures from tools or the user. Keep units and never estimate.";
 
 export const BLOCK_CHOICE_RULE =
-  `Use ${PRESENT_BLOCK_TOOL} for one to three figures or one headline figure (metrics), dates or ` +
-  "stages (timeline), or objects with several attributes and one comparable column (table). Show " +
-  "figures as a block, chart or written table, never two of these; keep incomparable values off " +
-  "one axis.";
+  `Where figures carry the answer, use ${PRESENT_BLOCK_TOOL} for one to three figures or one ` +
+  "headline figure (metrics), dates or stages (timeline), or objects with several attributes and " +
+  "one comparable column (table). Show figures as a block, chart or written table, never two of " +
+  "these; keep incomparable values off one axis.";
 
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";
