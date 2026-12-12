@@ -88,21 +88,21 @@ export function serializeResearchExport(input: ResearchExportInput): string {
   ].join("\n");
   const body = neutralizeExportMarkdown(linkCitations(report.markdown, input.sources));
   const expanded = expandArtifactMarkers(body, input.artifacts ?? [], (artifact) =>
-    neutralizeExportMarkdown(citedSources(artifact, input.sources)),
+    blockSourceFooter(artifact, input.sources),
   );
   return `${frontMatter}\n\n${expanded}\n`;
 }
 
-function citedSources(
+/** Lists the known sources a chart or block cites as links that are safe to write into a note. */
+export function blockSourceFooter(
   artifact: AnswerArtifact,
   sources: ReadonlyMap<string, SourceReference>,
 ): string {
-  return artifactCitationIds([artifact])
-    .flatMap((id) => {
-      const source = sources.get(id);
-      return source ? [citationMarkup(source)] : [];
-    })
-    .join(", ");
+  const links = artifactCitationIds([artifact]).flatMap((id) => {
+    const source = sources.get(id);
+    return source ? [citationMarkup(source)] : [];
+  });
+  return neutralizeExportMarkdown(links.join(", "));
 }
 
 function linkCitations(text: string, sources: ReadonlyMap<string, SourceReference>): string {
