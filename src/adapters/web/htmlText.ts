@@ -1,5 +1,9 @@
+/** Replaces every closed tag with a space and decodes entities, in time linear in the input. */
 export function stripHtml(html: string): string {
-  return decodeHtmlEntities(html.replace(/<[^>]+>/g, " "));
+  const stripped = html.replace(/<[^>]*>?/g, (tag) =>
+    tag.length > 2 && tag.endsWith(">") ? " " : tag,
+  );
+  return decodeHtmlEntities(stripped);
 }
 
 export function decodeHtmlEntities(value: string): string {
