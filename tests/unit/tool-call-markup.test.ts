@@ -85,6 +85,8 @@ describe("replyWithoutToolCalls", () => {
       "The Ant script runs invoke name=deploy to start the server.",
       "- <tool_search_web> searches the web.\n1. <tool_fetch_web_page> reads a page.",
       "| <tool_search_web> | <tool_fetch_web_page> |",
+      "The tools are: <tool_search_web>, <tool_fetch_web_page>. Both help.",
+      "Wrap it between <tool_search_web> and </tool_search_web> tags.",
     ];
 
     for (const text of named) {
@@ -105,6 +107,7 @@ describe("replyWithoutToolCalls", () => {
       'Let me search. <x:invoke name="search_web">',
       "Let me search. <xai:function_call> tides",
       'invoke name="search_web"\nquery: tides',
+      "Let me search <tool_search_web>tides</tool_search_web>",
     ];
 
     for (const reply of leaked) expect(replyWithoutToolCalls(reply), reply).toBeNull();

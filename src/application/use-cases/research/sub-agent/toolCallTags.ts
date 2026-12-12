@@ -11,6 +11,7 @@ const GENERIC_TAGS: ReadonlySet<string> = new Set([
 ]);
 const NAME_ATTRIBUTE = /(?:^|[ \t])name[ \t]*=/iu;
 const CALL_BODY = /\s*(?:[{<]|call:)/iuy;
+const LISTED = /\s*[,.;)、。，；）]/uy;
 const AFTER_PUNCTUATION = /[.!?,:;…。！？，：；、][ \t]*$/u;
 const BARE_LINE_PREFIX = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)]|#{1,6})[ \t]*)?$/u;
 const BLANK_LINE = /\n[ \t\r]*\n/gu;
@@ -43,6 +44,9 @@ export function callTags(text: string): CallTag[] {
     if (!tag) continue;
     tags.push(tag);
     const opener = unpaired.get(tag.name);
+    if (opener && tag.closing && !opener.generic && hugs(text, opener, tag)) {
+      opener.callShaped = true;
+    }
     if (opener?.callShaped && !tag.callShaped && ")}".includes(text[tag.start - 1])) {
       tag.closing = true;
     }
@@ -118,15 +122,23 @@ function callTag(text: string, match: RegExpMatchArray): CallTag | undefined {
   const startsLine = wholeLine && prefix.trim() === "";
 
   CALL_BODY.lastIndex = bracket ? end : end - attributes.length;
+  LISTED.lastIndex = end;
   const bareInvoke = rawName === undefined;
   const callShaped = bareInvoke
     ? startsLine
     : !closing &&
       (NAME_ATTRIBUTE.test(attributes) ||
         CALL_BODY.test(text) ||
-        (!generic && (startsLine || afterPunctuation)));
+        (!generic && (startsLine || (afterPunctuation && !LISTED.test(text)))));
   const continuesSentence = !bare && !afterPunctuation;
   return { start, end, name, generic, closing, callShaped, continuesSentence };
+}
+
+/** Tells whether a pair of tags encloses a value written against both, as a call does. */
+function hugs(text: string, opener: CallTag, closer: CallTag): boolean {
+  const first = text.charAt(opener.end);
+  const last = text.charAt(closer.start - 1);
+  return closer.start > opener.end && first.trim() !== "" && last.trim() !== "";
 }
 
 function blankLineAfter(text: string, index: number): number {
