@@ -683,7 +683,7 @@ describe("chat rendering helpers", () => {
     expect(
       messageDisplayContent({
         role: "assistant",
-        content: `%%attest-artifact report-chart-1%%\n\n${table}\nEnd`,
+        content: `%%attest-artifact report-chart-1%%\n\n[source-1:revision-1] Intro.\n\n${table}\nEnd`,
         createdAt: "2026-05-16T00:00:00.000Z",
         answer: {
           question: "Q",
@@ -697,7 +697,7 @@ describe("chat rendering helpers", () => {
     ).toBe(
       [
         "**Key rate**\n\n- Now: 16.62",
-        "| Год |\n| --- |\n| 2020 |\n\nEnd",
+        " Intro.\n\n| Год |\n| --- |\n| 2020 |\n\nEnd",
         "**Key rate**\n\n- Now: 16.62",
       ].join("\n\n"),
     );

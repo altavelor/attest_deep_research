@@ -234,6 +234,9 @@ describe("ChatCompaction", () => {
     expect(assistantHistory.content).toContain(
       "**Key rate**\n\n- Now: 16.62\n\nThe note says to use Attest.",
     );
+    expect(fallbackCompactionSummary(messages).decisions).toEqual([
+      "**Key rate**\n\n- Now: 16.62\n\nThe note says to use Attest.",
+    ]);
     const prompts: string[] = [];
     await summarizeCompactionWithModel({
       chatModel: {

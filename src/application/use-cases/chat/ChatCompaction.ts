@@ -436,7 +436,7 @@ function userMessages(messages: ChatDisplayMessage[]): string[] {
 function assistantMessages(messages: ChatDisplayMessage[]): string[] {
   return messages
     .filter((message) => message.role === "assistant" && message.kind !== "compact-summary")
-    .map((message) => message.content.trim())
+    .map((message) => contentWithArtifacts(message, message.content).trim())
     .filter(Boolean);
 }
 

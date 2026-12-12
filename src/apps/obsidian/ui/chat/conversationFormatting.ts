@@ -2,7 +2,7 @@ import { IndexingState } from "@adapters/indexing";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import type { LocaleCode } from "@core/i18n";
 import { Citation } from "@core/model";
-import { expandArtifactMarkers } from "@core/media";
+import { artifactMarker, expandArtifactMarkers, splitArtifactMarkers } from "@core/media";
 import { dropEmptyTableColumns } from "@core/research";
 import { ChatDisplayMessage } from "@core/conversation";
 import { messageMarkdownContent } from "@core/conversation";
@@ -115,8 +115,24 @@ export function messageDisplayContent(message: ChatDisplayMessage): string {
     return message.content;
   }
 
-  const text = dropEmptyTableColumns(stripRenderedCitationIds(messageMarkdownContent(message)));
+  const text = dropEmptyTableColumns(
+    stripCitationIdsKeepingMarkers(messageMarkdownContent(message)),
+  );
   return expandArtifactMarkers(text, message.answer?.artifacts ?? []).trim();
+}
+
+/**
+ * Strips citation ids between the marker lines, so that an id opening the paragraph after a marker
+ * does not pull that paragraph onto the marker line.
+ */
+function stripCitationIdsKeepingMarkers(markdown: string): string {
+  const { segments, ids } = splitArtifactMarkers(markdown);
+  return segments
+    .map((segment, index) => {
+      const marker = index === 0 ? "" : `${artifactMarker(ids[index - 1]!)}\n`;
+      return marker + stripRenderedCitationIds(segment);
+    })
+    .join("");
 }
 
 function formatDate(value: string, locale: LocaleCode): string {
