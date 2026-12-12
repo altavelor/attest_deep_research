@@ -1,4 +1,4 @@
-import { markdownCodeRanges } from "../citationTokens";
+import { markdownCodeRanges, type MarkdownCodeRange } from "../citationTokens";
 
 const CONTAINER = String.raw`(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])(?=[ \t]|$))*[ \t]*`;
 const ACTIVE_FENCE = new RegExp(
@@ -18,26 +18,43 @@ const REFERENCE_DEFINITION = new RegExp(
  */
 export function neutralizeExportMarkdown(text: string): string {
   const relabelled = text.replace(ACTIVE_FENCE, "$1text");
+  return outsideCode(relabelled, markdownCodeRanges(relabelled), neutralizeProse);
+}
+
+/** Escapes the HTML tag openers of report Markdown outside its code blocks and spans. */
+export function escapeReportHtml(text: string): string {
+  return outsideCode(text, markdownCodeRanges(text, true), escapeHtmlOpeners);
+}
+
+function outsideCode(
+  text: string,
+  codeRanges: readonly MarkdownCodeRange[],
+  rewrite: (prose: string) => string,
+): string {
   let result = "";
   let copiedUpTo = 0;
-  for (const range of markdownCodeRanges(relabelled)) {
-    result += neutralizeProse(relabelled.slice(copiedUpTo, range.start));
-    result += relabelled.slice(range.start, range.end);
+  for (const range of codeRanges) {
+    result += rewrite(text.slice(copiedUpTo, range.start));
+    result += text.slice(range.start, range.end);
     copiedUpTo = range.end;
   }
-  return result + neutralizeProse(relabelled.slice(copiedUpTo));
+  return result + rewrite(text.slice(copiedUpTo));
 }
 
 function neutralizeProse(text: string): string {
-  return text
+  const links = text
     .replace(REFERENCE_DEFINITION, (line, prefix: string, label: string, target: string) =>
       isHttpTarget(target) ? line : `${prefix}\\[${label}]:${line.slice(line.indexOf("]:") + 2)}`,
     )
     .replace(/!(?=\[)/gu, "")
     .replace(/\]\(([^)\n]*)\)?/gu, (link, target: string) =>
       isHttpTarget(target) ? link : `]\\(${link.slice(2)}`,
-    )
-    .replace(/<(?!https?:\/\/)(?=[a-z/!])/giu, "&lt;");
+    );
+  return escapeHtmlOpeners(links);
+}
+
+function escapeHtmlOpeners(prose: string): string {
+  return prose.replace(/<(?!https?:\/\/)(?=[a-z/!])/giu, "&lt;");
 }
 
 function isHttpTarget(target: string): boolean {

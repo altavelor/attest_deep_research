@@ -7,6 +7,7 @@ import type {
   ContextDiagnostics,
   DeepResearchChildRunDiagnostic,
   DeepResearchTurnKind,
+  ReviewCallDiagnostic,
   ToolCallDiagnostic,
 } from "@core/diagnostics";
 import {
@@ -15,6 +16,7 @@ import {
   deepResearchTurnDiagnostics,
   type BranchAllocation,
   type BranchFinding,
+  type ResearchReportReview,
   type ResearchState,
   type ResearchWork,
 } from "@core/research/deepResearch";
@@ -50,6 +52,8 @@ export class DeepResearchTurnRecorder {
   private omittedTools = 0;
   private turnKind: DeepResearchTurnKind = "start";
   private prompt: RunPromptSnapshot | null = null;
+  private review: ResearchReportReview | null = null;
+  private readonly reviewCalls: ReviewCallDiagnostic[] = [];
 
   constructor(
     readonly ctx: ResearchExecutionContext,
@@ -70,13 +74,18 @@ export class DeepResearchTurnRecorder {
     this.prompt = prompt;
   }
 
-  /** Wraps the research state port so every committed state becomes the turn's latest state. */
+  observeReview(call: ReviewCallDiagnostic): void {
+    this.reviewCalls.push(call);
+  }
+
+  /** Wraps the research state port so every committed state becomes the turn's latest state and its report review the last one seen. */
   observePort(port: ResearchStatePort): ResearchStatePort {
     return {
       read: () => port.read(),
       commit: async (state, expectedRevision) => {
         const result = await port.commit(state, expectedRevision);
         this.after = state;
+        if (state.reportReview) this.review = state.reportReview;
         return result;
       },
     };
@@ -182,6 +191,8 @@ export class DeepResearchTurnRecorder {
       before: this.before,
       after: this.after,
       runs: this.runs,
+      review: this.review,
+      reviewCalls: this.reviewCalls,
     });
     const report = (this.after ?? this.before)?.report;
     if (answer && report) {

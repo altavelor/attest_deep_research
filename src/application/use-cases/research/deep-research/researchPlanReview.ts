@@ -72,7 +72,7 @@ export async function gatherUnderReview(
   let reserveHeld = true;
   const reviewPossible = (): boolean =>
     reserveHeld &&
-    gathering.mode() === "propose" &&
+    gathering.mode() !== "strict" &&
     gathering.state().review!.rounds < PLAN_REVIEW_LIMITS[plan.preset].reviews &&
     owner.snapshot().consumed.searches < searchesTotal;
   const admits = (execution: BranchExecution): boolean => {
@@ -115,7 +115,7 @@ export async function gatherUnderReview(
 /**
  * Reviews the plan after a level and stores the round and the level, unless the turn was cancelled
  * meanwhile. A proposal with changes is committed with its pending decision and the paused state
- * returned, but only while the mode is still `propose`; otherwise null.
+ * returned, but only while the mode still allows proposals; otherwise null.
  */
 async function reviewLevel(
   gathering: ReviewedGathering,
@@ -126,7 +126,7 @@ async function reviewLevel(
   gathering.phase.turnSignal.throwIfAborted();
   const review = { reviewedLevel: level, rounds: state.review!.rounds + 1, proposal: null };
   const offered = proposal.add.length > 0 || proposal.cancel.length > 0;
-  if (!offered || gathering.mode() !== "propose") {
+  if (!offered || gathering.mode() === "strict") {
     await gathering.commit({ review });
     return null;
   }

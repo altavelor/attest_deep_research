@@ -2,9 +2,12 @@ import {
   emptyBudgetState,
   initialExecutions,
   initialPlanReview,
+  planReportFixes,
   presetLimits,
   withPlanForReview,
   startResearchState,
+  validateResearchSection,
+  type ReportRemark,
   type ResearchBranch,
   type ResearchPlan,
   type ResearchPreset,
@@ -163,14 +166,16 @@ export class StallingPlanModel implements ChatModelProvider {
 /** An in-memory research state port that applies every commit without revision checks. */
 export class MemoryResearchState implements ResearchStatePort {
   readonly commits: ResearchState[] = [];
+  readonly expectedRevisions: (number | null)[] = [];
 
   read(): ResearchSectionView {
     const active = this.commits.at(-1) ?? null;
     return { status: "ready", active, history: [] };
   }
 
-  async commit(next: ResearchState): Promise<void> {
+  async commit(next: ResearchState, expectedRevision?: number | null): Promise<void> {
     this.commits.push(next);
+    this.expectedRevisions.push(expectedRevision ?? null);
   }
 }
 
@@ -254,15 +259,154 @@ export class BranchModelRounds implements ModelRoundProvider {
   }
 }
 
+export const NO_REMARKS = JSON.stringify({ remarks: [] });
+
+export type ScriptedReply = string | { cut: string } | (() => string);
+
+function isReportReview(request: ChatRequest): boolean {
+  return String(request.messages[0]?.content).startsWith("You review a research report.");
+}
+
+function isReportRevision(request: ChatRequest): boolean {
+  return String(request.messages[0]?.content).includes(
+    "Rewrite only the sections that have remarks",
+  );
+}
+
+function isReportReconcile(request: ChatRequest): boolean {
+  return String(request.messages[0]?.content).includes(
+    "still states a figure the revised sections no longer state",
+  );
+}
+
+/** Turns a scripted reply into the one chunk of a model call; a `cut` one stops at the output limit. */
+function scriptedChunk(reply: ScriptedReply): ChatResponseChunk {
+  const cut = typeof reply === "object";
+  const content = typeof reply === "function" ? reply() : cut ? reply.cut : reply;
+  return {
+    content,
+    isComplete: true,
+    events: [
+      { type: "usage", inputTokens: 5, outputTokens: 1, reasoningTokens: 0, cachedInputTokens: 0 },
+      ...(cut ? [{ type: "complete" as const, stopReason: "length" as const }] : []),
+    ],
+  };
+}
+
+/** Builds the reviewer reply holding one rewrite remark per given section and problem. */
+export function remarksReply(...remarks: [section: number, problem: string][]): string {
+  return JSON.stringify({
+    remarks: remarks.map(([section, problem]) => ({ section, problem, needs: "rewrite" })),
+  });
+}
+
+/** Builds a stored rewrite remark. */
+export function reportRemark(id: number, section: number, problem: string): ReportRemark {
+  return {
+    remarkId: `remark-${id}`,
+    section,
+    quote: null,
+    problem,
+    needs: "rewrite",
+    title: "",
+    task: "",
+  };
+}
+
+/** Builds an approved research of one branch whose collected finding waits to be written up. */
+export function collectedResearch(
+  preset: ResearchPreset = "balanced",
+  finding = "The moon causes tides. The readings were 12.5 and 15.",
+): ResearchState {
+  const state = gatheringResearch(researchPlan([researchBranch(1)], preset));
+  return {
+    ...state,
+    phase: "synthesizing",
+    plan: { ...state.plan!, approvedAt: "2026-05-15T00:00:00.000Z" },
+    executions: state.executions.map((execution) => ({
+      ...execution,
+      state: "completed",
+      attempts: 1,
+      finding: { text: finding, citationTokens: [], partial: false },
+    })),
+    budget: {
+      ...emptyBudgetState(),
+      consumed: { branchAttempts: 1, modelRounds: 5, searches: 2, evidenceItems: 0 },
+      attemptsByBranch: { "branch-1": 1 },
+    },
+  };
+}
+
+/**
+ * Builds a research paused on the fixes its first review proposes, `branch-fix-1` and
+ * `branch-fix-2`, in a round that also holds one remark for the text.
+ */
+export function proposingResearch(): ResearchState {
+  const collected = collectedResearch();
+  const remarks: ReportRemark[] = [
+    {
+      ...reportRemark(1, 1, "No source for the sun."),
+      quote: "The sun adds to it.",
+      needs: "research",
+      title: "Check the sun",
+      task: "Find the pull of the sun.",
+    },
+    {
+      ...reportRemark(2, 1, "No date."),
+      needs: "research",
+      title: "Check the date",
+      task: "Find the date.",
+    },
+    reportRemark(3, 1, "The ending is unclear."),
+  ];
+  const draft = "## Tides\n\nThe moon causes tides. The sun adds to it.\n";
+  let ids = 0;
+  const proposal = planReportFixes(
+    collected.plan!,
+    collected.executions,
+    remarks,
+    [draft],
+    (prefix) => `${prefix}-fix-${++ids}`,
+  );
+  return {
+    ...collected,
+    phase: "reviewing",
+    pending: {
+      decisionId: "decision-f",
+      kind: "report-review",
+      artifactRevision: collected.plan!.revision,
+    },
+    reportReview: {
+      draft,
+      concise: false,
+      cut: false,
+      rounds: [{ remarks, revised: false, proposal }],
+      done: false,
+    },
+  };
+}
+
+/** Returns a port holding the research as it reads back from storage, failing when it does not. */
+export function storedResearch(state: ResearchState): MemoryResearchState {
+  const read = validateResearchSection(
+    JSON.parse(JSON.stringify({ schema: 1, active: state, history: [] })),
+  );
+  if (!read.ok) throw new Error(read.message);
+  const port = new MemoryResearchState();
+  port.commits.push(read.value.active!);
+  return port;
+}
+
 /**
  * Answers the clarification and verification calls of a research the way a cooperative model
  * would: the question is ready, every finding yields one claim with its first citation serving the
- * first objective, and each claim with a passage is supported by a quote copied from it. Returns
- * null for any other call.
+ * first objective, and each claim with a passage is supported by a quote copied from it. A report
+ * review finds nothing to fix. Returns null for any other call.
  */
 function cooperativeResearchReply(request: ChatRequest): string | null {
   const system = String(request.messages[0]?.content);
   const user = String(request.messages.at(-1)?.content);
+  if (isReportReview(request)) return NO_REMARKS;
   if (system.startsWith("You decide whether")) {
     return JSON.stringify({ status: "ready", assumptions: ["Plain reading"] });
   }
@@ -300,11 +444,19 @@ export const CUT_PROBE_MODEL = "cut-probe";
 
 /**
  * A chat model that answers clarification and verification cooperatively, drafts a three-branch
- * plan and writes a summary, after streamed reasoning, citing the first verified claim token and
- * one token no claim holds; with `cutReport` the reasoning reaches the output limit instead.
+ * plan and writes `reportBody` or a summary, after streamed reasoning, citing the first verified
+ * claim token and one token no claim holds; with `cutReport` the output limit stops it. Report
+ * reviews and revisions are kept apart and answered from their queues.
  */
 export class PlanAndReportModel implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
+  readonly reviews: ChatRequest[] = [];
+  readonly revisions: ChatRequest[] = [];
+  readonly reconciles: ChatRequest[] = [];
+  reviewReplies: ScriptedReply[] = [];
+  revisionReplies: ScriptedReply[] = [];
+  reconcileReplies: ScriptedReply[] = [];
+  reportBody: string | null = null;
   onReport: () => void | Promise<void> = () => undefined;
   cutReport = false;
   reportSuffix = "";
@@ -317,6 +469,22 @@ export class PlanAndReportModel implements ChatModelProvider {
   async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
     if (request.model === CUT_PROBE_MODEL) {
       yield { content: "", isComplete: true, events: [{ type: "complete", stopReason: "length" }] };
+      return;
+    }
+    if (isReportReview(request)) {
+      this.reviews.push(request);
+      const reply = this.reviewReplies.shift();
+      yield reply === undefined ? { content: NO_REMARKS, isComplete: true } : scriptedChunk(reply);
+      return;
+    }
+    if (isReportRevision(request)) {
+      this.revisions.push(request);
+      yield scriptedChunk(this.revisionReplies.shift() ?? "");
+      return;
+    }
+    if (isReportReconcile(request)) {
+      this.reconciles.push(request);
+      yield scriptedChunk(this.reconcileReplies.shift() ?? "");
       return;
     }
     this.requests.push(request);
@@ -341,14 +509,16 @@ export class PlanAndReportModel implements ChatModelProvider {
     }
     if (this.cutReport) {
       yield {
-        content: "",
+        content: this.reportBody ?? "",
         isComplete: true,
         events: [{ type: "complete", stopReason: "length" }],
       };
       return;
     }
     yield {
-      content: `# Report\n\nThe moon pulls the oceans and causes tides [${token}]. Waves exist [source-9:revision-9].${this.reportSuffix}`,
+      content:
+        this.reportBody ??
+        `# Report\n\nThe moon pulls the oceans and causes tides [${token}]. Waves exist [source-9:revision-9].${this.reportSuffix}`,
       isComplete: true,
       events: [
         {
@@ -444,65 +614,6 @@ export class CitingReportModel implements ChatModelProvider {
       content: `# Report\n\n${tokens.map((token) => `Fact [${token}].`).join(" ")}`,
       isComplete: true,
     };
-  }
-}
-
-/**
- * A research model that answers planning, verification and the report like `PlanAndReportModel`
- * and replies to hypothesis proposals and assessments from scripted queues. A proposal revises the
- * first open hypothesis it is shown; an assessment quotes the first passage.
- */
-export class DiscoveryModel implements ChatModelProvider {
-  readonly requests: ChatRequest[] = [];
-  private readonly report = new PlanAndReportModel();
-
-  constructor(
-    readonly proposals: ("literature" | "observation")[],
-    readonly verdicts: ("supports" | "contradicts" | "inconclusive")[],
-  ) {}
-
-  async listModels(): Promise<string[]> {
-    return ["model"];
-  }
-
-  async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
-    this.requests.push(request);
-    const system = String(request.messages[0]?.content);
-    const user = String(request.messages.at(-1)?.content);
-    if (system.startsWith("You find contradictions")) {
-      const kind = this.proposals.shift();
-      const revises = /<hypothesis id="([^"]+)"/u.exec(user)?.[1] ?? null;
-      const hypotheses = kind
-        ? [
-            {
-              branch: 1,
-              revises,
-              claim: "The moon causes tides",
-              alternative: "Wind causes tides [source-8:revision-8]",
-              prediction: "Tides follow the moon",
-              disconfirmation: "Tides ignore the moon",
-              test: { kind, method: "Compare tide times with the moon" },
-            },
-          ]
-        : [];
-      yield { content: JSON.stringify({ hypotheses }), isComplete: true };
-      return;
-    }
-    if (system.startsWith("You classify one result")) {
-      const verdict = this.verdicts.shift() ?? "inconclusive";
-      yield { content: JSON.stringify({ verdict }), isComplete: true };
-      return;
-    }
-    if (system.startsWith("You judge one hypothesis")) {
-      const passage = /<passage token="[^"]+">\n([\s\S]*?)\n<\/passage>/u.exec(user)?.[1] ?? "";
-      const verdict = this.verdicts.shift() ?? "inconclusive";
-      yield {
-        content: JSON.stringify({ verdict, quote: passage.slice(0, 40) }),
-        isComplete: true,
-      };
-      return;
-    }
-    yield* this.report.streamChat(request);
   }
 }
 

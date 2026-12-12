@@ -26,8 +26,7 @@ export function renderPlanReview(
   const plan = state.plan!;
   const { add, cancel } = state.review!.proposal!;
   const { decisionId } = state.pending!;
-  const excluded = context.reviewExclusions.get(decisionId) ?? new Set<string>();
-  context.reviewExclusions.set(decisionId, excluded);
+  const excluded = uncheckedItems(context, decisionId);
   const reviewEl = parentEl.createDiv({ cls: "attest-research-review" });
   markVerbatim(reviewEl);
   reviewEl.createDiv({
@@ -85,12 +84,20 @@ export function renderPlanReview(
   ]);
 }
 
+/** Returns the unchecked items of a pending decision, which the view keeps across redraws. */
+export function uncheckedItems(context: ResearchCardContext, decisionId: string): Set<string> {
+  const excluded = context.reviewExclusions.get(decisionId) ?? new Set<string>();
+  context.reviewExclusions.set(decisionId, excluded);
+  return excluded;
+}
+
 function renderGroup(parentEl: HTMLElement, heading: string): HTMLElement {
   parentEl.createDiv({ cls: "attest-research-review__heading", text: heading });
   return parentEl.createEl("ul", { cls: "attest-research-review__items" });
 }
 
-function renderChoice(
+/** Adds a list item headed by a checkbox that records in the excluded set whether it is unchecked. */
+export function renderChoice(
   listEl: HTMLElement,
   id: string,
   title: string,
@@ -138,6 +145,7 @@ function renderStep(
   renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
 }
 
-function renderNote(itemEl: HTMLElement, text: string): void {
+/** Adds a muted line of plain text to a proposal item. */
+export function renderNote(itemEl: HTMLElement, text: string): void {
   itemEl.createDiv({ cls: "attest-research-card__branch-notes", text });
 }

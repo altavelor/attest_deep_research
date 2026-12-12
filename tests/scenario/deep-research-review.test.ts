@@ -17,7 +17,6 @@ import {
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
-  DiscoveryModel,
   MemoryResearchState,
   REVIEW_QUOTE,
   ResearchRegistry,
@@ -196,9 +195,9 @@ describe("deep research plan review", () => {
       "gathering: completed pending []",
       "gathering: completed running [24]",
       "gathering: completed completed []",
-      "discovering: completed completed []",
-      "discovering: completed completed []",
       "synthesizing: completed completed []",
+      "reviewing: completed completed []",
+      "reviewing: completed completed []",
       "completed: completed completed []",
     ]);
     expect(eventTrace(events)).toEqual([
@@ -209,28 +208,16 @@ describe("deep research plan review", () => {
       "research 6",
       "Researching: Branch 2",
       "research 7",
-      "Testing hypotheses…",
       "research 8",
+      "Writing the research report…",
       "research 9",
       "research 10",
-      "Writing the research report…",
       "research 11",
       "research 11",
       "delta",
       "complete",
     ]);
     expect(model.reviews).toHaveLength(0);
-
-    const tested = chatTurn(
-      approved(),
-      new ReviewModel([], undefined, new DiscoveryModel(["literature"], ["supports"])),
-    );
-    await tested.events;
-    expect(grants(tested.port.commits)).toEqual([
-      "branch-1#1:24",
-      "branch-2#1:24",
-      "branch-1#1:30",
-    ]);
   });
 
   it("pauses after the first level with a proposal that survives a reload and only a decision answers", async () => {
@@ -331,6 +318,102 @@ describe("deep research plan review", () => {
       plan: { revision: 2 },
     });
     expect(old.rounds.tasks).toEqual([]);
+  });
+
+  it("adds the proposed steps itself in auto mode and writes the report in the same turn", async () => {
+    const model = new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const run = chatTurn(approved(), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(final).toMatchObject({ phase: "completed", pending: null, plan: { revision: 2 } });
+    expect(final.plan!.branches.map((branch) => branch.branchId)).toEqual([
+      "branch-1",
+      "branch-2",
+      "branch-3",
+    ]);
+    expect(final.executions.map((entry) => entry.state)).toEqual(Array(3).fill("completed"));
+    expect(run.port.commits.filter((state) => state.pending !== null).length).toBe(1);
+    expect(events.filter((event) => event.type === "complete")).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({
+      answer: { answer: expect.not.stringContaining("proposes") },
+    });
+    expect(eventTrace(events)).toContain(`research ${final.revision}`);
+
+    const at = run.port.commits.findIndex((state) => state.pending?.kind === "plan-review");
+    expect(run.port.commits[at + 1]!.plan!.revision).toBe(2);
+    expect(run.port.expectedRevisions[at]).toBe(run.port.commits[at]!.revision);
+  });
+
+  it("stops proposing in auto mode after the reviews of the preset and fills a plan of 24 branches", async () => {
+    const branches = Array.from({ length: 21 }, (_, index) =>
+      researchBranch(index + 1, {
+        enabled: index < 12,
+        ...(index > 0 && index < 3 ? { dependsOn: [`branch-${index}`] } : {}),
+      }),
+    );
+    const step = reviewReply(reviewStep("branch-1"));
+    const model = new ReviewModel([step, step, step, step]);
+    const run = chatTurn(reviewableResearch(branches, "thorough"), model, new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    await run.events;
+    const final = run.port.commits.at(-1)!;
+
+    expect(model.reviews).toHaveLength(3);
+    expect(final).toMatchObject({ phase: "completed", review: { rounds: 3, proposal: null } });
+    expect(final.plan!.branches).toHaveLength(24);
+    expect(final.plan!.branches.filter((branch) => branch.origin === "review")).toHaveLength(3);
+    expect(final.executions.filter((entry) => entry.state === "completed")).toHaveLength(15);
+  });
+
+  it("leaves a proposal pending in auto mode when it may send notes to the web, the mode changed or the turn was stopped", async () => {
+    const reply = () => new ReviewModel([reviewReply(reviewStep("branch-1"))]);
+    const answerOf = (events: readonly ResearchStreamEvent[]) =>
+      events.at(-1) as { answer: { answer: string } };
+
+    const branches = [researchBranch(1, { sourceScope: "indexAndWeb" }), LEVELS[1]!];
+    const notes = chatTurn(approved(branches), reply(), new ResearchRegistry(), {
+      researchPlanModeOf: () => "auto",
+    });
+    const events = await notes.events;
+    expect(notes.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+      review: { proposal: { add: [{ mayCarryNotes: true }] } },
+    });
+    expect(answerOf(events).answer.answer).toBe(
+      "The research proposes 1 plan change(s) for your decision.",
+    );
+
+    let mode: ResearchPlanMode = "auto";
+    const switched = chatTurn(
+      approved(),
+      new ReviewModel([reviewReply(reviewStep("branch-1"))], () => (mode = "propose")),
+      new ResearchRegistry(),
+      { researchPlanModeOf: () => mode },
+    );
+    await switched.events;
+    expect(switched.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+    });
+
+    const stop = new AbortController();
+    const stopped = chatTurn(approved(), reply(), new ResearchRegistry(), {
+      signal: stop.signal,
+      researchPlanModeOf: () => {
+        if (stopped.port.commits.at(-1)?.pending) stop.abort();
+        return "auto";
+      },
+    });
+    await expect(stopped.events).rejects.toMatchObject({ name: "AbortError" });
+    expect(stopped.port.commits.at(-1)).toMatchObject({
+      pending: { kind: "plan-review" },
+      plan: { revision: 1 },
+    });
   });
 
   it("obeys a mode switched while a level runs or after it was held back", async () => {
@@ -474,12 +557,10 @@ describe("deep research plan review", () => {
       executions: [],
       omissions: [],
     };
-    for (const phase of ["gathering", "discovering"] as const) {
-      const run = gather({ ...approved(), phase, discovery });
-      await run.result;
-      expect(run.log, phase).toEqual(["branch-1", "branch-2"]);
-      expect(grants(run.port.commits), phase).toEqual(["branch-1#1:30", "branch-2#1:30"]);
-    }
+    const run = gather({ ...approved(), discovery });
+    await run.result;
+    expect(run.log).toEqual(["branch-1", "branch-2"]);
+    expect(grants(run.port.commits)).toEqual(["branch-1#1:30", "branch-2#1:30"]);
   });
 
   it("stores neither a round nor a level when the user stops a review or the budget closes first", async () => {

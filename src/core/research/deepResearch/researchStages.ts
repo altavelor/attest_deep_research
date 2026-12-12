@@ -1,5 +1,6 @@
 import type { ResearchStage } from "./activity";
-import type { ResearchPhase, ResearchPlan, ResearchState } from "./types";
+import { REPORT_REVIEW_LIMITS } from "./reportReview";
+import type { ResearchPhase, ResearchState } from "./types";
 
 export type ResearchStageStatus = "done" | "running" | "pending" | "skipped";
 
@@ -14,29 +15,30 @@ const PHASE_ORDER: Partial<Record<ResearchPhase, number>> = {
   "awaiting-observation": 1,
   verifying: 2,
   synthesizing: 3,
-  completed: 4,
+  reviewing: 4,
+  completed: 5,
 };
 
-/** Tells whether the plan allows hypothesis testing or the research already holds hypotheses. */
-export function testsHypotheses(
-  plan: ResearchPlan,
-  research: Pick<ResearchState, "discovery"> | null,
-): boolean {
-  return plan.limits.researchCycles > 1 || (research?.discovery?.hypotheses.length ?? 0) > 0;
+/** Tells whether the research already holds hypotheses, which only an older run could propose. */
+export function testsHypotheses(research: Pick<ResearchState, "discovery"> | null): boolean {
+  return (research?.discovery?.hypotheses.length ?? 0) > 0;
 }
 
 /**
  * Lists the stages that follow the gather wave of an approved research with their status. The
- * hypothesis stage exists when the plan allows more than one research cycle or hypotheses were
- * proposed; the report is always written last.
+ * hypothesis stage exists only when hypotheses were proposed, and the report is always written,
+ * then reviewed when the preset allows a review round.
  */
-export function researchStages(state: ResearchState, plan: ResearchPlan): ResearchStageRow[] {
+export function researchStages(state: ResearchState): ResearchStageRow[] {
   const order = PHASE_ORDER[state.phase] ?? 0;
   const rows: ResearchStageRow[] = [];
-  if (testsHypotheses(plan, state)) {
+  if (testsHypotheses(state)) {
     rows.push({ stage: "hypotheses", status: byOrder(order, 1) });
   }
   rows.push({ stage: "writing", status: byOrder(order, 3) });
+  if (state.plan && REPORT_REVIEW_LIMITS[state.plan.preset].rounds > 0) {
+    rows.push({ stage: "review", status: byOrder(order, 4) });
+  }
   return rows;
 }
 

@@ -12,6 +12,23 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.diagnostic.webSources.requests": "Requêtes",
   "chat.deepResearch.diagnostic.webSources.lastFailure":
     "Échec de la dernière exécution terminée qui en a indiqué la raison",
+  "chat.deepResearch.diagnostic.review.title": "Relecture du rapport",
+  "chat.deepResearch.diagnostic.review.draft": "Caractères du brouillon",
+  "chat.deepResearch.diagnostic.review.done": "Terminée",
+  "chat.deepResearch.diagnostic.review.round": "Tour",
+  "chat.deepResearch.diagnostic.review.remarks": "Remarques",
+  "chat.deepResearch.diagnostic.review.branches": "Éléments ajoutés",
+  "chat.deepResearch.diagnostic.review.revised": "Révisé",
+  "chat.deepResearch.diagnostic.review.declined": "Refusé",
+  "chat.deepResearch.diagnostic.review.section": "Section",
+  "chat.deepResearch.diagnostic.review.needs": "Nécessite",
+  "chat.deepResearch.diagnostic.review.problem": "Problème",
+  "chat.deepResearch.diagnostic.review.calls": "Appels au modèle de la relecture",
+  "chat.deepResearch.diagnostic.review.kind": "Appel",
+  "chat.deepResearch.diagnostic.review.outcome": "Résultat",
+  "chat.deepResearch.diagnostic.review.charsIn": "Caractères en entrée",
+  "chat.deepResearch.diagnostic.review.charsOut": "Caractères en sortie",
+  "chat.deepResearch.diagnostic.review.sections": "Sections modifiées",
   "chat.composer.researchMode.deepResearch": "Recherche approfondie",
   "chat.deepResearch.card.title": "Plan de recherche",
   "chat.deepResearch.card.optional": "Facultatif",
@@ -28,10 +45,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.depth.short.conservative": "Écon.",
   "chat.deepResearch.depth.short.balanced": "Équil.",
   "chat.deepResearch.depth.short.thorough": "Approf.",
-  "chat.deepResearch.depth.description":
-    "Jusqu’à {branches} éléments · {searches} recherches · cycles d’hypothèses : {cycles} · révisions du plan : {reviews}",
   "chat.deepResearch.depth.descriptionNoHypotheses":
-    "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews}",
+    "Jusqu’à {branches} éléments · {searches} recherches · sans vérification des hypothèses · révisions du plan : {reviews} · relectures du rapport : {reportReviews}",
   "chat.deepResearch.depth.locked":
     "Cette recherche conserve sa profondeur. Modifiez-la avec « Régénérer ».",
   "chat.deepResearch.depth.unavailable":
@@ -67,6 +82,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.final.hypothesesCycles": "jusqu’à {cycles} cycles",
   "chat.deepResearch.final.hypothesesMay":
     "peut ajouter des recherches et vous demander une observation",
+  "chat.deepResearch.final.reviewRound": "Relecture {round}",
+  "chat.deepResearch.final.reviewRemarks": "Remarques",
+  "chat.deepResearch.final.reviewFixes": "Éléments ajoutés par cette relecture",
+  "chat.deepResearch.final.reviewRounds": "jusqu’à {rounds} relectures",
   "chat.deepResearch.final.writing": "Rédaction du rapport",
   "chat.deepResearch.final.receivesItems": "Reçoit les résultats de tous les points",
   "chat.deepResearch.final.receivesAll":
@@ -76,6 +95,9 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.finished.title": "Plan de recherche",
   "chat.deepResearch.finished.items": "{items} éléments",
   "chat.deepResearch.finished.added": "{added} ajoutés lors de la révision",
+  "chat.deepResearch.finished.reviewFixes": "corrections ajoutées : {fixes}",
+  "chat.deepResearch.finished.reviewNoFixes": "aucune correction ajoutée",
+  "chat.deepResearch.finished.addedByReview": "ajouté par la relecture {round}",
   "chat.deepResearch.finished.viewOnly": "lecture seule",
   "chat.deepResearch.finished.status.done": "terminé",
   "chat.deepResearch.finished.status.partial": "partiellement terminé",
@@ -112,8 +134,11 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.mode.label": "Mode du plan",
   "chat.deepResearch.mode.value.strict": "Strictement selon le plan",
   "chat.deepResearch.mode.value.propose": "Proposer des étapes",
+  "chat.deepResearch.mode.value.auto": "Ajouter les étapes automatiquement",
   "chat.deepResearch.mode.description.propose":
     "Des changements peuvent être proposés entre les étapes",
+  "chat.deepResearch.mode.description.auto":
+    "Les nouvelles étapes sont ajoutées et exécutées sans demander. Une étape qui enverrait vos notes sur le web demande toujours.",
   "chat.deepResearch.mode.hint.noReviewPoints": "Il ne reste aucun point de révision",
   "chat.deepResearch.mode.hint.newResearches":
     "Disponible pour les recherches nouvellement approuvées",
@@ -135,6 +160,14 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.review.turn.apply": "Appliquer les modifications sélectionnées du plan",
   "chat.deepResearch.review.turn.reject": "Rejeter les modifications proposées du plan",
   "chat.deepResearch.review.added": "Ajoutée par la révision",
+  "chat.deepResearch.fixes.title": "Relecture {round} sur {rounds} : corrections proposées",
+  "chat.deepResearch.fixes.textList": "Sera corrigé dans le texte",
+  "chat.deepResearch.fixes.draft": "Brouillon du rapport",
+  "chat.deepResearch.fixes.action.run": "Exécuter la sélection",
+  "chat.deepResearch.fixes.action.skip": "Ignorer et terminer",
+  "chat.deepResearch.fixes.turn.run": "Exécuter les corrections sélectionnées",
+  "chat.deepResearch.fixes.turn.skip": "Ignorer les corrections et terminer le rapport",
+  "chat.deepResearch.fixes.agent": "Un agent le vérifie à partir de « {branch} »",
   "chat.deepResearch.action.approve": "Démarrer la recherche",
   "chat.deepResearch.action.edit": "Modifier le plan",
   "chat.deepResearch.editFailed": "Le plan n'a pas été enregistré : {reason}",
@@ -215,12 +248,10 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.hide": "Masquer",
   "chat.deepResearch.progress.stage.hypotheses": "Test des hypothèses",
   "chat.deepResearch.progress.stage.writing": "Rédaction du rapport",
-  "chat.deepResearch.progress.step.proposing":
-    "Proposition d’hypothèses à partir des résultats · cycle {cycle}",
-  "chat.deepResearch.progress.step.testing":
-    "Recherche de littérature pour les hypothèses · cycle {cycle}",
-  "chat.deepResearch.progress.step.judging":
-    "Évaluation du test {current} sur {total} · cycle {cycle}",
+  "chat.deepResearch.progress.stage.review": "Relecture du rapport",
+  "chat.deepResearch.progress.step.reviewing": "Relecture {round} sur {rounds}",
+  "chat.deepResearch.progress.step.revising":
+    "Relecture {round} sur {rounds} · correction des remarques : {remarks}",
   "chat.deepResearch.progress.step.writing": "Rédaction du rapport · {words} mots",
   "chat.deepResearch.progress.step.thinking":
     "Réflexion sur le rapport · {words} mots de raisonnement",
@@ -274,6 +305,8 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",
+  "chat.deepResearch.observation.retired":
+    "La vérification des hypothèses a été supprimée. Le rapport peut être rédigé à partir de ce qui a été collecté ; une observation n'est plus utilisée.",
   "chat.deepResearch.action.reportNow": "Rédiger le rapport avec les résultats",
   "chat.deepResearch.turn.reportNow": "Rédaction du rapport à partir des résultats recueillis",
   "chat.deepResearch.brief.summaryTitle": "Clarifications",
@@ -292,17 +325,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.hypothesis.disconfirmed": "Réfutée",
   "chat.deepResearch.hypothesis.inconclusive": "Non concluante",
   "chat.deepResearch.hypothesis.awaiting": "En attente de votre observation",
-  "chat.deepResearch.hypothesis.searching": "Recherche de littérature",
-  "chat.deepResearch.hypothesis.queued": "En file d’attente",
-  "chat.deepResearch.hypothesis.judging": "Évaluation du résultat",
   "chat.deepResearch.discovery.alternative": "Alternative : {alternative}",
-  "chat.deepResearch.observation.request": "Observation requise : {method}",
-  "chat.deepResearch.observation.hint":
-    "Décrivez le résultat observé. Un rapport sans sources est enregistré comme non vérifié de façon indépendante.",
-  "chat.deepResearch.action.observe": "Envoyer l’observation",
-  "chat.deepResearch.action.skipObservations": "Passer les observations",
-  "chat.deepResearch.turn.observe": "Envoyer l’observation",
-  "chat.deepResearch.turn.skipObservations": "Passer les observations",
   "chat.history.requiresAction": "En attente de votre décision",
   "chat.deepResearch.action.export": "Exporter vers une note",
   "chat.deepResearch.export.running": "Exportation…",

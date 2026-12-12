@@ -5,6 +5,7 @@ import {
   writingSections,
   writingStep,
   type ResearchActivity,
+  type ResearchDiscovery,
   type ResearchPhase,
 } from "@core/research/deepResearch";
 import { ResearchActivityReporter } from "@application/use-cases/research/deep-research/researchActivityReporter";
@@ -21,27 +22,58 @@ describe("deep research activity", () => {
     ]);
   });
 
-  it("derives the stages after the gather wave from the phase", () => {
-    const base = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
-    const at = (phase: ResearchPhase, preset: "balanced" | "conservative" = "balanced"): string => {
-      const plan = researchPlan([researchBranch(1)], preset);
-      const rows = researchStages({ ...base, plan, phase }, plan);
+  it("derives the stages after the gather wave from the phase, with hypotheses only when stored and a review only for a preset with rounds", () => {
+    const plan = researchPlan([researchBranch(1)], "balanced");
+    const base = gatheringResearch(plan);
+    const hypothesis = {
+      hypothesisId: "h-1",
+      revision: 1,
+      previousRevision: null,
+      branchId: "branch-1",
+      claim: "The moon drives tides.",
+      alternative: "Wind drives tides.",
+      prediction: "Tides follow the lunar cycle.",
+      disconfirmation: "Tides ignore the lunar cycle.",
+      status: "untested" as const,
+      observationIds: [],
+    };
+    const stored = {
+      hypotheses: [hypothesis],
+      tests: [],
+      observations: [],
+      cycles: [],
+      notes: [],
+      executions: [],
+      omissions: [],
+    };
+    const at = (phase: ResearchPhase, discovery: ResearchDiscovery | null = null): string => {
+      const rows = researchStages({ ...base, phase, discovery });
       return `${currentStageNumber(rows)}/${rows.map((row) => `${row.stage}:${row.status}`).join(" ")}`;
     };
     expect([
-      at("discovering"),
-      at("verifying"),
       at("synthesizing"),
-      at("synthesizing", "conservative"),
+      at("discovering", stored),
+      at("verifying", stored),
+      at("synthesizing", stored),
+      at("reviewing", stored),
+      at("completed", stored),
     ]).toEqual([
-      "1/hypotheses:running writing:pending",
-      "2/hypotheses:done writing:pending",
-      "2/hypotheses:done writing:running",
-      "1/writing:running",
+      "1/writing:running review:pending",
+      "1/hypotheses:running writing:pending review:pending",
+      "2/hypotheses:done writing:pending review:pending",
+      "2/hypotheses:done writing:running review:pending",
+      "3/hypotheses:done writing:done review:running",
+      "3/hypotheses:done writing:done review:done",
     ]);
+    expect(
+      researchStages({
+        ...gatheringResearch(researchPlan([researchBranch(1)], "conservative")),
+        phase: "synthesizing",
+      }).map((row) => row.stage),
+    ).toEqual(["writing"]);
   });
 
-  it("times each stage of a turn and ends the hypothesis stage when writing starts", () => {
+  it("times each stage of a turn and ends the open stage when writing starts", () => {
     let now = 0;
     const emitted: ResearchActivity[] = [];
     const reporter = new ResearchActivityReporter(
@@ -50,7 +82,7 @@ describe("deep research activity", () => {
       () => emptyBudgetState(),
       (activity) => emitted.push(activity),
     );
-    reporter.step("hypotheses", { kind: "proposing", cycle: 1 });
+    reporter.step("hypotheses", writingStep(""));
     now = 10;
     reporter.writing("Summary");
     expect(emitted.map((activity) => activity.stages)).toEqual([

@@ -8,6 +8,7 @@ import { recordsOf } from "../../report/rowReaders";
 import { card, dataTable, dl, sub } from "../primitives";
 import { SECTION_IDS } from "../sectionIds";
 import { ReportNode } from "../tree";
+import { researchReviewNodes } from "./researchReview";
 import { researchWebSourceTalliesNodes } from "./researchWebSourceTallies";
 
 type Research = DeepResearchDiagnostics;
@@ -41,6 +42,7 @@ export function deepResearchNode(
         ["Summary failure", shown(research.summaryFailure)],
       ]),
       ...planNodes(research),
+      ...researchReviewNodes(research.review, t),
       ...budgetNodes(research),
       ...hypothesisNodes(research),
       ...cycleNodes(research),

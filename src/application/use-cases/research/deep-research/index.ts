@@ -10,10 +10,12 @@ export { MainBranchRunner, type MainBranchRunnerDeps } from "./MainBranchRunner"
 export { ResearchScheduler, type ResearchSchedulerDeps } from "./ResearchScheduler";
 export {
   ReportSynthesisService,
+  type ReportDraft,
   type ReportSynthesisInput,
   type ReportSynthesisOptions,
   type SynthesizedReport,
 } from "./ReportSynthesisService";
+export { ReportReviewService } from "./ReportReviewService";
 export { finishedResearchReport } from "./researchReportLookup";
 export { SubAgentBranchRunner, type SubAgentBranchRunnerDeps } from "./SubAgentBranchRunner";
 export { ResearchBudgetPermits, type ResearchBudgetPermitsOptions } from "./ResearchBudgetPermits";
@@ -23,11 +25,7 @@ export {
   type ResearchClarificationOptions,
 } from "./ResearchClarificationService";
 export { ResearchReviewService, type ResearchReviewOptions } from "./ResearchReviewService";
-export {
-  ResearchDiscoveryService,
-  type PlannedTests,
-  type ResearchDiscoveryOptions,
-} from "./ResearchDiscoveryService";
+export type { ResearchModelCallOptions } from "./researchRun";
 export {
   ResearchExportService,
   type ResearchExportContext,

@@ -373,16 +373,16 @@ describe("chat session runtime research plan mode", () => {
     await harness.start();
     await settle();
     const read = harness.requests[0]!.researchPlanModeOf!;
-    expect(read("research-1")).toBe("strict");
+    expect(read("research-1")).toBe("propose");
 
     harness.manager.update(harness.state.sessionId, {
       chatSettings: {
         ...harness.state.chatSettings,
-        researchPlanMode: { researchId: "research-1", mode: "propose" },
+        researchPlanMode: { researchId: "research-1", mode: "strict" },
       },
     });
 
-    expect([read("research-1"), read("research-2")]).toEqual(["propose", "strict"]);
+    expect([read("research-1"), read("research-2")]).toEqual(["strict", "propose"]);
   });
 });
 

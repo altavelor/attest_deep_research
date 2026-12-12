@@ -68,12 +68,14 @@ export {
   addedStepRoom,
   admittedLevel,
   applyPlanProposal,
+  autoPlanChoice,
   canReviewPlanDuringGathering,
   initialPlanReview,
   parsePlanProposal,
   parsePlanReviewChoice,
   planReviewsLeft,
   possibleCheckpoints,
+  reportFixRoom,
   reviewDue,
 } from "./planReview";
 export { MAX_PROPOSAL_SITES, readPlanReview } from "./planReviewValidation";
@@ -188,20 +190,53 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
-export { escapePromptText } from "./promptText";
+export {
+  changedReportSections,
+  replaceReportSections,
+  splitReportSections,
+} from "./reportSections";
+export {
+  consistencyRemarks,
+  figureTokens,
+  staleFigures,
+  type StaleSection,
+} from "./reportConsistency";
+export {
+  MAX_REMARK_TEXT_CHARS,
+  MAX_REPORT_DRAFT_CHARS,
+  MAX_REPORT_REMARKS,
+  REPORT_REVIEW_LIMITS,
+  applyReportReviewChoice,
+  parseReportRemarks,
+  parseReportReviewChoice,
+  reportReviewDue,
+  sectionSignals,
+} from "./reportReview";
+export type {
+  ReportReviewChoice,
+  ReportRemark,
+  ReportReviewRound,
+  ResearchReportReview,
+  SectionSignal,
+} from "./reportReview";
+export { readReportReview } from "./reportReviewValidation";
+export {
+  anchorBranch,
+  applyReportFixes,
+  fixNeedsApproval,
+  planReportFixes,
+  skipUnrunFixes,
+  type ProposedFix,
+} from "./reportFix";
+export { checkReportRevision, readReportRevision, type ReviewFailure } from "./reportRevision";
+export { escapePromptText, unescapePromptText } from "./promptText";
 export type * from "./discoveryTypes";
 export {
   USER_OBSERVATION_LIMITATION,
-  acceptHypothesisDraft,
   boundNotes,
   currentHypotheses,
   reportedHypotheses,
-  cycleDecisionReason,
-  nextCycleDecision,
   reduceHypothesis,
-  userObservation,
-  type CycleDecisionInput,
-  type HypothesisDraft,
 } from "./discovery";
 export {
   MAX_DISCOVERY_BYTES,
@@ -214,22 +249,9 @@ export {
   MAX_TEST_FINDING_CHARS,
   MAX_TEST_FINDING_TOKENS,
   boundDiscovery,
-  boundTestExecution,
-  discoveryRoom,
   discoveryText,
 } from "./discoveryBounds";
-export {
-  HYPOTHESIS_TEST_OPENING,
-  UNREAD_SOURCES_OPENING,
-  isFrameSafeUrl,
-  noProposalReason,
-  parseHypothesisProposals,
-  parseObservationVerdict,
-  parseReportVerdict,
-  testWorkTask,
-  type HypothesisProposal,
-  type ParsedProposals,
-} from "./discoveryDraft";
+export { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING, isFrameSafeUrl } from "./discoveryDraft";
 export {
   contestedPoints,
   hypothesesSection,
@@ -289,3 +311,4 @@ export {
   type ResearchStageRow,
   type ResearchStageStatus,
 } from "./researchStages";
+export { reviewRoundStatuses } from "./reviewRoundStages";

@@ -7,6 +7,8 @@ import {
   reportReceives,
   type PlanFlow,
 } from "./researchPlanFlow";
+import type { PlanLiveStatus } from "./researchLiveStatus";
+import { finalNodeOf, finalTitle } from "./researchPlanFinalNodes";
 import { renderHandoffWarning } from "./researchPlanHandoffWarning";
 import { renderPlanBranchTags } from "./researchPlanListElements";
 import {
@@ -16,6 +18,7 @@ import {
   type PlanBranchNode,
   type PlanBranches,
 } from "./researchPlanRelationships";
+import { renderReviewRoundLists } from "./researchPlanReviewDetails";
 import type { PlanViewState } from "./researchPlanViewState";
 
 interface DetailsActions {
@@ -32,18 +35,21 @@ export function showPlanMapDetails(
   state: PlanViewState,
   t: Translate,
   actions: DetailsActions,
+  live?: PlanLiveStatus,
 ): void {
   const chosen = state.selected === null ? undefined : branches.get(state.selected);
   const { marker } = state;
+  const final = typeof marker === "string" ? finalNodeOf(marker, flow) : null;
+  const shown = chosen || typeof marker === "number" || final;
   panel.empty();
-  panel.hidden = !chosen && marker === null;
-  if (!chosen && marker === null) return;
+  panel.hidden = !shown;
+  if (!shown) return;
 
   const title =
     chosen?.branch.title ??
-    (typeof marker === "number"
-      ? t("chat.deepResearch.checkpoint.label", { number: marker + 1 })
-      : t(`chat.deepResearch.final.${marker!}`));
+    (final
+      ? finalTitle(final, t)
+      : t("chat.deepResearch.checkpoint.label", { number: (marker as number) + 1 }));
   renderPlanMapDetailHeading(panel, title, t, actions.close, chosen, chosen?.branch.enabled);
 
   if (chosen) {
@@ -52,12 +58,25 @@ export function showPlanMapDetails(
   } else if (typeof marker === "number") {
     panel.createDiv({ text: t("chat.deepResearch.checkpoint.explain") });
     panel.createDiv({ text: checkpointLimits(flow, t) });
-  } else if (marker === "hypotheses") {
+  } else if (final?.stage === "hypotheses") {
     panel.createDiv({ text: t("chat.deepResearch.final.hypothesesWhat") });
     panel.createDiv({
       text: t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles! }),
     });
     panel.createDiv({ text: t("chat.deepResearch.final.hypothesesMay") });
+  } else if (final?.stage === "review") {
+    const round = final.round!;
+    panel.createDiv({
+      text: live
+        ? live.finalStatus("review", round).label
+        : t("chat.deepResearch.final.reviewRounds", { rounds: flow.reviewRounds! }),
+    });
+    renderReviewRoundLists(
+      panel,
+      live?.reviewRemarks(round) ?? [],
+      plan.branches.filter(({ reviewRound }) => reviewRound === round).map(({ title }) => title),
+      t,
+    );
   } else {
     panel.createDiv({ text: reportReceives(flow, t) });
     if (plan.reportOutline.length) {

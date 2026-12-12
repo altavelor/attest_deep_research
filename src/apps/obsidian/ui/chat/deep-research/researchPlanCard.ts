@@ -8,6 +8,7 @@ import {
 } from "@core/research/deepResearch";
 import type { ResearchCardContext } from "./researchCardContext";
 import { planFlow } from "./researchPlanFlow";
+import { livePlanStatus } from "./researchLiveStatus";
 import { renderPlan } from "./researchPlanView";
 import { planViewState } from "./researchPlanViewState";
 import { disposePlanObservers } from "./researchPlanObservers";
@@ -72,7 +73,8 @@ export function renderResearchCard(
   if (active.plan) {
     const flow = planFlow(active.plan, context.planMode(active.researchId), active);
     const view = planViewState(context.planViews, active.researchId, active.plan.revision);
-    renderPlan(cardEl, active.plan, flow, view, t);
+    const live = active.plan.approvedAt ? livePlanStatus(active, active.plan, t) : undefined;
+    renderPlan(cardEl, active.plan, flow, view, t, live);
   }
   if (active.plan?.approvedAt) {
     renderPlanModeSelector(cardEl, active, context);

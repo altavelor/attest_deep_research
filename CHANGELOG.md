@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Deep Research no longer tests hypotheses or asks for observations: gathering is followed by the
+  report. Researches saved by earlier versions keep their hypotheses and continue to a report.
+
 ## [0.6.0] - 2026-11-26
 
 ### Added

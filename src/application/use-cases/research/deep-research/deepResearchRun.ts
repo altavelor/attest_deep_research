@@ -2,16 +2,23 @@ import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
-import { label, researchLanguageOf, type ResearchState } from "@core/research/deepResearch";
+import {
+  PLAN_REVIEW_LIMITS,
+  REPORT_REVIEW_LIMITS,
+  label,
+  researchLanguageOf,
+  type ResearchState,
+} from "@core/research/deepResearch";
 import type {
   ResearchExecutionContext,
   ResearchStrategyOutcome,
 } from "../strategies/ResearchStrategy";
 import type { DeepResearchStrategyDeps } from "./DeepResearchStrategy";
+import { answerPlanReviewAutomatically } from "./autoPlanReview";
 import { MainBranchRunner } from "./MainBranchRunner";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
+import { ReportReviewService } from "./ReportReviewService";
 import { ReportSynthesisService } from "./ReportSynthesisService";
-import { ResearchDiscoveryService } from "./ResearchDiscoveryService";
 import { ResearchReviewService } from "./ResearchReviewService";
 import { pumpEvents } from "./eventPump";
 import { runResearch, type ResearchRunDeps, type ResearchRunResult } from "./researchRun";
@@ -22,10 +29,7 @@ import { findReportImages } from "./reportImages";
 
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
 
-export type AnsweredDecision = Pick<
-  ResearchRunDeps,
-  "observation" | "planReviewAnswered" | "reportNow"
->;
+export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "reportNow">;
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
@@ -44,127 +48,131 @@ export async function* runApprovedTurn(
     ? readableScope(ctx.searchMode, sourcesOf(deps))
     : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;
-  const imagesAvailable =
-    scope !== null &&
-    scope !== "indexOnly" &&
-    approved.plan!.branches.some(
-      (branch) => branch.enabled && branch.sourceScope !== "indexOnly",
-    ) &&
-    imageSearch &&
-    imageSearch.enabledImageSources().length > 0;
   const signal = ctx.request.signal;
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
-  const result = yield* pumpEvents<ResearchStreamEvent, ResearchRunResult>((push) => {
-    const recorder = turnRecorderOf(ctx);
-    const mainRunner = new MainBranchRunner({
-      engine: deps.createBranchEngine(),
-      sources: deps.branchSources,
-      web: ctx.retrieval.web,
-      ...(ctx.request.pageCaches ? { pageCaches: ctx.request.pageCaches } : {}),
-      chatScope: scope,
-      branches: approved.plan!.branches,
-      ...(ctx.request.finalizeAnswer ? { registerAnswer: ctx.request.finalizeAnswer } : {}),
-      onEvent: push,
-      now: deps.now,
-    });
-    const runner = recorder?.observeRunner(mainRunner) ?? mainRunner;
-    const delegated = ctx.request.subAgentResearch;
-    const parent = ctx.request.subAgentParent;
-    return runResearch(approved, {
-      port,
-      runner,
-      ...(delegated && parent
-        ? {
-            subAgents: {
-              attach: (permits) => delegated.attachBudget(permits),
-              createRunner: (sessionOf) => {
-                const subAgent = new SubAgentBranchRunner({
-                  branches: approved.plan!.branches,
-                  delegator: (branch, allocation) => delegated.delegator(branch, allocation),
-                  resolver: parent.resolver,
-                  sessionOf,
-                  ...(parent.listSessions ? { listSessions: parent.listSessions } : {}),
-                });
-                return recorder?.observeRunner(subAgent) ?? subAgent;
+  const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
+    const imagesAvailable =
+      scope !== null &&
+      scope !== "indexOnly" &&
+      start.plan!.branches.some((branch) => branch.enabled && branch.sourceScope !== "indexOnly") &&
+      imageSearch &&
+      imageSearch.enabledImageSources().length > 0;
+    return pumpEvents<ResearchStreamEvent, ResearchRunResult>((push) => {
+      const recorder = turnRecorderOf(ctx);
+      const mainRunner = new MainBranchRunner({
+        engine: deps.createBranchEngine(),
+        sources: deps.branchSources,
+        web: ctx.retrieval.web,
+        ...(ctx.request.pageCaches ? { pageCaches: ctx.request.pageCaches } : {}),
+        chatScope: scope,
+        branches: start.plan!.branches,
+        ...(ctx.request.finalizeAnswer ? { registerAnswer: ctx.request.finalizeAnswer } : {}),
+        onEvent: push,
+        now: deps.now,
+      });
+      const runner = recorder?.observeRunner(mainRunner) ?? mainRunner;
+      const delegated = ctx.request.subAgentResearch;
+      const parent = ctx.request.subAgentParent;
+      return runResearch(start, {
+        port,
+        runner,
+        ...(delegated && parent
+          ? {
+              subAgents: {
+                attach: (permits) => delegated.attachBudget(permits),
+                createRunner: (sessionOf) => {
+                  const subAgent = new SubAgentBranchRunner({
+                    branches: start.plan!.branches,
+                    delegator: (branch, allocation) => delegated.delegator(branch, allocation),
+                    resolver: parent.resolver,
+                    sessionOf,
+                    ...(parent.listSessions ? { listSessions: parent.listSessions } : {}),
+                  });
+                  return recorder?.observeRunner(subAgent) ?? subAgent;
+                },
               },
-            },
-          }
-        : {}),
-      parallelRequests: deps.toolCapabilities.parallelCalls,
-      labels,
-      synthesis: new ReportSynthesisService({
-        chatModel: deps.chatModel,
-        model: deps.chatModelName,
-        chatOptions: deps.chatOptions,
-      }),
-      createDiscovery: (options) =>
-        new ResearchDiscoveryService({
+            }
+          : {}),
+        parallelRequests: deps.toolCapabilities.parallelCalls,
+        labels,
+        synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,
           model: deps.chatModelName,
           chatOptions: deps.chatOptions,
-          createId,
-          now: () => deps.now().toISOString(),
-          ...options,
         }),
-      planReview: {
-        mode: () => ctx.request.researchPlanModeOf?.(approved.researchId) ?? "strict",
-        createService: (options) =>
-          new ResearchReviewService({
+        createReportReview: () =>
+          new ReportReviewService({
             chatModel: deps.chatModel,
             model: deps.chatModelName,
             chatOptions: deps.chatOptions,
-            ...options,
+            ...(recorder ? { observe: (call) => recorder.observeReview(call) } : {}),
           }),
-      },
-      ...answered,
-      ...(signal ? { signal } : {}),
-      ...(ctx.request.resolveEvidence ? { resolveEvidence: ctx.request.resolveEvidence } : {}),
-      ...(imagesAvailable
-        ? {
-            findReportImages: (requests, signal) => findReportImages(imageSearch, requests, signal),
-          }
-        : {}),
-      finalizeReport: (markdown, artifacts) => {
-        const answer: ResearchAnswer = {
-          question: approved.question,
-          answer: markdown,
-          citations: [],
-          evidence: [],
-          followUpQuestions: [],
-          ...(artifacts.length > 0 ? { artifacts: [...artifacts] } : {}),
-          createdAt: deps.now().toISOString(),
-        };
-        finalAnswer = withEvidenceCitations(ctx.request.finalizeAnswer?.(answer) ?? answer);
-        return finalAnswer.answer;
-      },
-      now: deps.now,
-      setTimer: deps.setTimer ?? defaultTimer,
-      createId: createId,
-      onState: (state) => push(referenceEvent(state)),
-      onStatus: (message) => push({ type: "status", message }),
-      onActivity: (activity) => {
-        deps.onStage?.(activity.stage);
-        push({ type: "research-activity", activity });
-      },
+        ...(recorder ? { observeReview: (call) => recorder.observeReview(call) } : {}),
+        planReview: {
+          mode: () => ctx.request.researchPlanModeOf?.(approved.researchId) ?? "strict",
+          createService: (options) =>
+            new ResearchReviewService({
+              chatModel: deps.chatModel,
+              model: deps.chatModelName,
+              chatOptions: deps.chatOptions,
+              ...options,
+            }),
+        },
+        ...answeredNow,
+        ...(signal ? { signal } : {}),
+        ...(ctx.request.resolveEvidence ? { resolveEvidence: ctx.request.resolveEvidence } : {}),
+        ...(imagesAvailable
+          ? {
+              findReportImages: (requests, signal) =>
+                findReportImages(imageSearch, requests, signal),
+            }
+          : {}),
+        finalizeReport: (markdown, artifacts) => {
+          const answer: ResearchAnswer = {
+            question: approved.question,
+            answer: markdown,
+            citations: [],
+            evidence: [],
+            followUpQuestions: [],
+            ...(artifacts.length > 0 ? { artifacts: [...artifacts] } : {}),
+            createdAt: deps.now().toISOString(),
+          };
+          finalAnswer = withEvidenceCitations(ctx.request.finalizeAnswer?.(answer) ?? answer);
+          return finalAnswer.answer;
+        },
+        now: deps.now,
+        setTimer: deps.setTimer ?? defaultTimer,
+        createId: createId,
+        onState: (state) => push(referenceEvent(state)),
+        onStatus: (message) => push({ type: "status", message }),
+        onActivity: (activity) => {
+          deps.onStage?.(activity.stage);
+          push({ type: "research-activity", activity });
+        },
+      });
     });
-  });
-  if (result.state.pending?.kind === "stale-plan") {
-    return yield* finish(
-      ctx,
-      result.state,
-      answered.observation ? labels.turnObservationStale : labels.turnPlanStale,
+  };
+  const { preset } = approved.plan!;
+  const maxRepeats = PLAN_REVIEW_LIMITS[preset].reviews + REPORT_REVIEW_LIMITS[preset].rounds + 1;
+  const restartOf = async (run: ResearchRunResult): Promise<ResearchState | null> => {
+    const auto = ctx.request.researchPlanModeOf?.(approved.researchId) === "auto";
+    if (!run.restart && !(auto && run.state.pending?.kind === "plan-review")) return null;
+    signal?.throwIfAborted();
+    return (
+      run.restart ??
+      answerPlanReviewAutomatically(port, run.state, deps.now().toISOString(), labels)
     );
+  };
+  let result = yield* runFrom(approved, answered);
+  for (let repeats = 0; repeats < maxRepeats; repeats++) {
+    const next = await restartOf(result);
+    if (!next) break;
+    yield referenceEvent(next);
+    result = yield* runFrom(next, {});
   }
-  if (result.state.phase === "awaiting-observation") {
-    const test = result.state.discovery!.tests.find(
-      (entry) => entry.testId === result.state.pending?.subjectId,
-    )!;
-    return yield* finish(
-      ctx,
-      result.state,
-      label(labels, "turnNeedsObservation", { method: test.method }),
-    );
+  if (result.state.pending?.kind === "stale-plan") {
+    return yield* finish(ctx, result.state, labels.turnPlanStale);
   }
   if (result.state.pending?.kind === "plan-review") {
     const { add, cancel } = result.state.review!.proposal!;
@@ -173,6 +181,10 @@ export async function* runApprovedTurn(
       result.state,
       label(labels, "turnPlanReview", { count: add.length + cancel.length }),
     );
+  }
+  if (result.state.pending?.kind === "report-review") {
+    const count = result.state.reportReview!.rounds.at(-1)!.proposal!.length;
+    return yield* finish(ctx, result.state, label(labels, "turnReportReview", { count }));
   }
   if (!result.report) {
     return yield* finish(

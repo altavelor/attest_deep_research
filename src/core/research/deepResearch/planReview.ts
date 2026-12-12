@@ -1,7 +1,13 @@
 import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { discoveryText } from "./discoveryBounds";
-import { MAX_RESEARCH_BRANCHES, PLAN_REVIEW_LIMITS } from "./limits";
+import {
+  MAX_RESEARCH_BRANCHES,
+  MAX_REVIEW_BRANCHES,
+  PLAN_REVIEW_LIMITS,
+  REPORT_REVIEW_LIMITS,
+} from "./limits";
 import { MAX_PLAN_TASK_CHARS, MAX_PLAN_TITLE_CHARS, firstJsonObject, positions } from "./planDraft";
+import { sendsIndexResultsToWeb } from "./handoff";
 import { addedBranches } from "./planEdit";
 import type { ResearchPlanMode } from "./planMode";
 import { branchLevels, planStages } from "./planStages";
@@ -209,6 +215,21 @@ export function applyPlanProposal(
   };
 }
 
+/**
+ * Returns the choice that adds every step of the pending proposal and cancels nothing, or null when
+ * there is no proposal, it adds nothing, or an added step may send notes to the web and so needs the user.
+ */
+export function autoPlanChoice(state: ResearchState): PlanReviewChoice | null {
+  const { plan, review } = state;
+  const added = review?.proposal?.add;
+  if (!plan || !added || added.length === 0) return null;
+  const extended = { ...plan, branches: [...plan.branches, ...added.map((step) => step.branch)] };
+  if (added.some((step) => step.mayCarryNotes || sendsIndexResultsToWeb(extended, step.branch))) {
+    return null;
+  }
+  return { add: added.map((step) => step.branch.branchId), cancel: [] };
+}
+
 function unofferedChoice(): ResearchTransition {
   return {
     ok: false,
@@ -225,6 +246,19 @@ export function addedStepRoom(plan: ResearchPlan): number {
     Math.min(
       PLAN_REVIEW_LIMITS[plan.preset].addedBranches - added,
       MAX_RESEARCH_BRANCHES - plan.branches.length,
+    ),
+  );
+}
+
+/** Returns how many branches a report review may still add within the preset's caps and the plan's branch total. */
+export function reportFixRoom(plan: ResearchPlan): number {
+  const added = plan.branches.filter((branch) => branch.origin === "review").length;
+  return Math.max(
+    0,
+    Math.min(
+      MAX_REVIEW_BRANCHES[plan.preset] - added,
+      MAX_RESEARCH_BRANCHES - plan.branches.length,
+      REPORT_REVIEW_LIMITS[plan.preset].fixBranches,
     ),
   );
 }

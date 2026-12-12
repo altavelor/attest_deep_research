@@ -2,6 +2,7 @@ import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
+import type { ReviewDiagnostics } from "./diagnosticsReview";
 import type { SubAgentSessionTrace } from "./diagnosticsTrace";
 import type { WebRequestTotals, WebSourceSelectionDiagnostics } from "./diagnosticsWeb";
 import type { PromptSectionMark, RunPromptSnapshot } from "./diagnosticsPromptTypes";
@@ -9,6 +10,12 @@ import type { RunSettingsSnapshot } from "./diagnosticsSettingsTypes";
 
 export type { RunUsageDiagnostics } from "./diagnosticsRun";
 export type { DeepResearchQuality } from "./diagnosticsQuality";
+export type {
+  ReviewCallDiagnostic,
+  ReviewCallOutcome,
+  ReviewDiagnostics,
+  ReviewRoundDiagnostic,
+} from "./diagnosticsReview";
 export type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "./diagnosticsTrace";
 export type {
   WebRequestTotals,
@@ -243,6 +250,7 @@ export interface DeepResearchDiagnostics {
   stopReason: string | null;
   summaryFailure?: string | null;
   quality?: DeepResearchQuality;
+  review?: ReviewDiagnostics;
   tokensByStage?: Array<{
     stage: string;
     inputTokens: number;

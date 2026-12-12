@@ -2,7 +2,14 @@ import type { ResearchBranch } from "@core/research/deepResearch";
 
 export type PlanBranchNode = Pick<
   ResearchBranch,
-  "branchId" | "title" | "priority" | "enabled" | "origin" | "dependsOn" | "handoffFrom"
+  | "branchId"
+  | "title"
+  | "priority"
+  | "enabled"
+  | "origin"
+  | "reviewRound"
+  | "dependsOn"
+  | "handoffFrom"
 >;
 
 export interface NumberedBranch<Branch extends PlanBranchNode = ResearchBranch> {

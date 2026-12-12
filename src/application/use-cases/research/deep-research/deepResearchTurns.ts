@@ -179,7 +179,8 @@ export function checkTurnText(turn: ResearchTurnInput, text: string): void {
     turn.type === "decision"
       ? (turn.decision.payload as { action?: unknown; instruction?: unknown; text?: unknown })
       : null;
-  const reply = typeof payload?.text === "string" ? payload.text : null;
+  const reply =
+    payload?.action !== "observe" && typeof payload?.text === "string" ? payload.text : null;
   const instruction = payload?.instruction;
   if (turn.type === "start" && text.length > MAX_RESEARCH_QUESTION_CHARS) {
     throw tooLong("question", MAX_RESEARCH_QUESTION_CHARS);
@@ -188,8 +189,7 @@ export function checkTurnText(turn: ResearchTurnInput, text: string): void {
     typeof instruction === "string" ? planInstructionLengthRefusal(instruction) : null;
   if (refusal) throw refusal;
   if (reply !== null && reply.length > MAX_RESEARCH_TEXT_CHARS) {
-    const subject = payload?.action === "observe" ? "observation" : "clarification reply";
-    throw tooLong(subject, MAX_RESEARCH_TEXT_CHARS);
+    throw tooLong("clarification reply", MAX_RESEARCH_TEXT_CHARS);
   }
 }
 

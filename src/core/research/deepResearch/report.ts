@@ -63,12 +63,13 @@ export function reportDecision(
 }
 
 /**
- * Tells whether a paused research can be written up from what it collected: it gathers or
- * discovers, waits on no decision and has a completed branch, which always carries its finding.
+ * Tells whether a paused research can be written up from what it collected: it gathers, discovers
+ * or reviews its draft, waits on no decision and has a completed branch, which always carries its
+ * finding.
  */
 export function canReportFromCollected(state: ResearchState): boolean {
   return (
-    (state.phase === "gathering" || state.phase === "discovering") &&
+    (state.phase === "gathering" || state.phase === "discovering" || state.phase === "reviewing") &&
     state.pending === null &&
     state.executions.some((execution) => execution.state === "completed")
   );

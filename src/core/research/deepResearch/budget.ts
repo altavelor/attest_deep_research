@@ -212,19 +212,9 @@ export class ResearchBudgetOwner {
     this.state = { ...this.state, consumed: { ...consumed, evidenceItems } };
   }
 
-  /** Spends hypothesis proposal rounds from the gather pool while the budget is open. */
-  spendDiscovery(rounds: number): boolean {
-    return this.spendGathering(rounds);
-  }
-
-  /** Spends one gathering round to assess a finished test, also after the budget closed. */
-  spendAssessment(): boolean {
-    return this.spendGathering(1, true);
-  }
-
   /** Spends the model round of a plan review, which may come out of the reserve and counts as its use. */
   spendReview(): boolean {
-    if (!this.spendGathering(1)) return false;
+    if (!this.spendGathering()) return false;
     this.state = { ...this.state, reserveUsed: addReserveUse(this.state.reserveUsed, 1, 0) };
     return true;
   }
@@ -234,16 +224,26 @@ export class ResearchBudgetOwner {
     this.reserve = null;
   }
 
-  private spendGathering(rounds: number, allowAfterClosure = false): boolean {
-    if (this.state.closed && !allowAfterClosure) return false;
-    const available =
-      this.limits.modelRoundsTotal -
-      this.limits.finalizationReserveRounds -
-      this.state.consumed.modelRounds -
-      sum(this.state.openAllocations, "modelRounds");
-    if (available < rounds) return false;
-    this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
+  private spendGathering(): boolean {
+    if (this.state.closed || this.gatheringRoundsLeft() < 1) return false;
+    this.state = { ...this.state, consumed: addUse(this.state.consumed, 1, 0) };
     return true;
+  }
+
+  /**
+   * Tells whether the open budget still holds, for each of `count` new works, an attempt, a round
+   * outside the finalization reserve and a planned search share. It spends and closes nothing.
+   */
+  canStartWork(count: number): boolean {
+    const { closed, consumed, openAllocations } = this.state;
+    const searches =
+      this.limits.searchesTotal - consumed.searches - sum(openAllocations, "searches");
+    return (
+      !closed &&
+      this.limits.attemptsTotal - consumed.branchAttempts >= count &&
+      this.gatheringRoundsLeft() >= count &&
+      searches >= count * this.searchShare(false)
+    );
   }
 
   /** Spends finalization rounds for verification or synthesis; false when none remain. */
@@ -258,15 +258,6 @@ export class ResearchBudgetOwner {
   close(reason: "exhausted" | "user", dimension: string | null = null): void {
     if (this.state.closed) return;
     this.state = { ...this.state, closed: { reason, dimension } };
-  }
-
-  /**
-   * Returns the attempts that new tests may still take: the total less the consumed ones and the
-   * attempts kept for the verification follow-ups of a multi-cycle research, never below zero.
-   */
-  freeAttempts(): number {
-    const reserve = this.limits.researchCycles > 1 ? this.limits.verificationFollowUps : 0;
-    return Math.max(0, this.limits.attemptsTotal - this.state.consumed.branchAttempts - reserve);
   }
 
   /** Returns the snapshot to store at a barrier, with active time counted up to now. */
@@ -292,6 +283,15 @@ export class ResearchBudgetOwner {
     if (paid) return Math.ceil(this.reserve!.searches / Math.max(1, this.reserve!.steps));
     const shared = this.limits.searchesTotal - (this.reserve?.searches ?? 0);
     return Math.ceil(shared / Math.max(1, this.enabledBranches));
+  }
+
+  private gatheringRoundsLeft(): number {
+    return (
+      this.limits.modelRoundsTotal -
+      this.limits.finalizationReserveRounds -
+      this.state.consumed.modelRounds -
+      sum(this.state.openAllocations, "modelRounds")
+    );
   }
 
   private activeMs(): number {

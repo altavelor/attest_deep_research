@@ -1499,6 +1499,20 @@ body.is-mobile .attest-chat__research-menu .menu-item {
   white-space: pre-wrap;
 }
 
+.attest-research-fixes {
+  overflow-wrap: anywhere;
+}
+
+.attest-research-fixes__task {
+  max-height: 12em;
+  overflow-y: auto;
+}
+
+.attest-research-fixes__remarks {
+  margin: 0;
+  padding-inline-start: var(--size-4-5);
+}
+
 body.is-mobile .attest-research-review__choice,
 body.is-mobile .attest-research-review .attest-research-card__action {
   min-height: 44px;
@@ -1530,7 +1544,6 @@ body.is-mobile .attest-research-review .attest-research-card__action {
 }
 
 .attest-research-card__brief,
-.attest-research-card__observation,
 .attest-research-card__verification {
   display: flex;
   flex-direction: column;
@@ -2035,6 +2048,44 @@ body.is-mobile .attest-research-progress__toggle {
   color: var(--text-muted);
 }
 
+.attest-research-plan-map .attest-research-plan-map__node--running {
+  border-color: var(--interactive-accent);
+}
+
+.attest-research-plan-map__node--running .attest-research-plan-map__node-status {
+  color: var(--interactive-accent);
+}
+
+.attest-research-plan-map__node--running .attest-research-plan-map__node-status svg {
+  animation: attest-plan-map-spin 1.2s linear infinite;
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--waiting {
+  color: var(--text-muted);
+}
+
+.attest-research-plan-map .attest-research-plan-map__node--failed,
+.attest-research-plan-map .attest-research-plan-map__node--blocked {
+  border-color: var(--text-error);
+}
+
+.attest-research-plan-map__node--failed .attest-research-plan-map__node-status,
+.attest-research-plan-map__node--blocked .attest-research-plan-map__node-status {
+  color: var(--text-error);
+}
+
+@keyframes attest-plan-map-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-research-plan-map__node--running .attest-research-plan-map__node-status svg {
+    animation: none;
+  }
+}
+
 .attest-research-report__label {
   font-weight: var(--font-semibold);
   letter-spacing: 0.04em;
@@ -2228,8 +2279,7 @@ body.is-mobile .attest-research-progress__toggle {
   min-width: 0;
 }
 
-.attest-research-stage__item.is-pending,
-.attest-research-stage__item.is-queued {
+.attest-research-stage__item.is-pending {
   color: var(--text-faint);
 }
 

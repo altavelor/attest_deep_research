@@ -5,9 +5,9 @@ import {
   PLAN_FINAL_ICONS,
   renderReportSections,
   reportReceives,
-  type PlanFinalStage,
   type PlanFlow,
 } from "./researchPlanFlow";
+import { finalTitle, type FinalNode } from "./researchPlanFinalNodes";
 import type { PlanViewState } from "./researchPlanViewState";
 
 /** Shows the possibility of reviewing the plan after this stage. */
@@ -54,7 +54,7 @@ export function renderFinalRows(
     const row = list.createEl("li").createDiv({ cls: "attest-research-plan__final-row" });
     renderFinalSummary(
       row,
-      "hypotheses",
+      { stage: "hypotheses" },
       [
         t("chat.deepResearch.final.hypothesesWhat"),
         t("chat.deepResearch.final.hypothesesCycles", { cycles: flow.hypothesisCycles }),
@@ -102,7 +102,7 @@ export function renderPlanWritingRow(
   const writing = list.createEl("li");
   if (outline.length === 0) {
     const row = writing.createDiv({ cls: "attest-research-plan__final-row" });
-    renderFinalSummary(row, "writing", description, t);
+    renderFinalSummary(row, { stage: "writing" }, description, t);
     renderStatus?.(row);
     return;
   }
@@ -111,7 +111,7 @@ export function renderPlanWritingRow(
     cls: "attest-research-plan__final-row attest-research-plan__sections-toggle",
     attr: { type: "button", "aria-controls": id },
   });
-  renderFinalSummary(toggle, "writing", description, t);
+  renderFinalSummary(toggle, { stage: "writing" }, description, t);
   renderStatus?.(toggle);
   toggle.createSpan({
     cls: "attest-research-plan-branch__chevron",
@@ -133,7 +133,7 @@ export function renderPlanWritingRow(
 /** Shows the name, icon and summary for a final stage. */
 export function renderFinalSummary(
   row: HTMLElement,
-  stage: PlanFinalStage,
+  node: Pick<FinalNode, "stage" | "round">,
   description: string[],
   t: Translate,
 ): void {
@@ -141,11 +141,11 @@ export function renderFinalSummary(
     cls: "attest-research-plan__final-icon",
     attr: { "aria-hidden": "true" },
   });
-  setIcon(icon, PLAN_FINAL_ICONS[stage]);
+  setIcon(icon, PLAN_FINAL_ICONS[node.stage]);
   const summary = row.createSpan({ cls: "attest-research-plan__final-summary" });
   summary.createSpan({
     cls: "attest-research-plan-branch__title",
-    text: t(`chat.deepResearch.final.${stage}`),
+    text: finalTitle(node, t),
   });
   summary.createSpan({
     cls: "attest-research-plan-branch__source-label",

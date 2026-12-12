@@ -2,15 +2,20 @@ import {
   ENGLISH_RESEARCH_LABELS,
   admittedLevel,
   applyPlanProposal,
+  autoPlanChoice,
   branchLevels,
   initialPlanReview,
   parsePlanProposal,
   parsePlanReviewChoice,
   planModeOf,
+  reportFixRoom,
+  addedStepRoom,
   reviewDue,
   validatePlan,
   validateResearchSection,
   type BranchExecution,
+  type PlanProposal,
+  type ProposedStep,
   type ResearchBranch,
   type ResearchPlan,
   type ResearchPreset,
@@ -112,19 +117,20 @@ const proposalOf = (state: ResearchState, reply: object) =>
   parsePlanProposal(`Here it is: ${JSON.stringify(reply)}`, state);
 
 describe("research plan mode", () => {
-  it("reads as strict unless the stored choice names this research and a known mode", () => {
-    const stored = { researchId: "research-1", mode: "propose" };
-    expect(planModeOf(stored, "research-1")).toBe("propose");
-    const strict: [string, unknown][] = [
+  it("reads as propose unless the stored choice names this research and a known mode", () => {
+    const stored = { researchId: "research-1", mode: "strict" };
+    expect(planModeOf(stored, "research-1")).toBe("strict");
+    expect(planModeOf({ ...stored, mode: "auto" }, "research-1")).toBe("auto");
+    const proposing: [string, unknown][] = [
       ["nothing stored", undefined],
       ["null", null],
-      ["not an object", "propose"],
-      ["no research id", { mode: "propose" }],
+      ["not an object", "strict"],
+      ["no research id", { mode: "strict" }],
       ["another research", { ...stored, researchId: "research-2" }],
       ["unknown mode", { ...stored, mode: "automatic" }],
     ];
-    for (const [name, value] of strict)
-      expect(planModeOf(value, "research-1"), name).toBe("strict");
+    for (const [name, value] of proposing)
+      expect(planModeOf(value, "research-1"), name).toBe("propose");
   });
 });
 
@@ -316,23 +322,47 @@ describe("research plan proposal", () => {
     };
     expect(added(2, "balanced", { origin: "review" })).toBe(1);
     expect(added(4, "balanced", { origin: "review" })).toBe(0);
-    expect(added(9, "thorough")).toBe(1);
+    expect(added(23, "thorough")).toBe(1);
+  });
+
+  it("gives a report review the least of the lifetime review cap, the plan total and the fix cap, and a plan review its own", () => {
+    const planOf = (preset: ResearchPreset, total: number, review: number) =>
+      researchPlan(
+        Array.from({ length: total }, (_, index) =>
+          researchBranch(index + 1, index < total - review ? {} : { origin: "review" }),
+        ),
+        preset,
+      );
+    expect(reportFixRoom(planOf("conservative", 2, 0))).toBe(0);
+    expect(reportFixRoom(planOf("balanced", 6, 0))).toBe(3);
+    expect(reportFixRoom(planOf("balanced", 13, 7))).toBe(1);
+    expect(reportFixRoom(planOf("thorough", 22, 9))).toBe(2);
+    expect(reportFixRoom(planOf("thorough", 24, 9))).toBe(0);
+    expect(
+      (["conservative", "balanced", "thorough"] as const).map((preset) =>
+        addedStepRoom(planOf(preset, 2, 0)),
+      ),
+    ).toEqual([1, 2, 3]);
   });
 
   it("keeps the user's enabled cap apart from the branches a review added", () => {
-    const check = (planned: number, review: number) =>
+    const check = (planned: number, review: number, preset: ResearchPreset = "conservative") =>
       validatePlan(
         researchPlan(
           Array.from({ length: planned + review }, (_, index) =>
             researchBranch(index + 1, index < planned ? {} : { origin: "review" }),
           ),
-          "conservative",
+          preset,
         ),
       );
-    expect(check(7, 1)).toBeNull();
+    expect(check(7, 2)).toBeNull();
     expect(check(8, 0)).toBe("A plan runs at most 7 enabled branches; disable or remove one.");
-    expect(check(2, 2)).toBe(
-      "The plan holds more branches from reviews than its preset allows (1).",
+    expect(check(2, 3)).toBe(
+      "The plan holds more branches from reviews than its preset allows (2).",
+    );
+    expect(check(8, 12, "thorough")).toBeNull();
+    expect(check(8, 13, "thorough")).toBe(
+      "The plan holds more branches from reviews than its preset allows (12).",
     );
   });
 });
@@ -410,14 +440,51 @@ describe("research plan review decision", () => {
   it("reads a choice only as two bounded lists of identifiers", () => {
     const choice = { add: ["branch-8"], cancel: [] };
     expect(parsePlanReviewChoice({ ...choice, extra: 1 })).toEqual(choice);
-    const widest = { add: [], cancel: Array.from({ length: 10 }, () => "branch-1") };
+    const widest = { add: [], cancel: Array.from({ length: 24 }, () => "branch-1") };
     expect(parsePlanReviewChoice(widest)).toEqual(widest);
     const malformed = [
       null,
       { add: [] },
       { ...choice, add: ["no id!"] },
-      { ...choice, cancel: Array.from({ length: 11 }, () => "branch-1") },
+      { ...choice, cancel: Array.from({ length: 25 }, () => "branch-1") },
     ];
     for (const value of malformed) expect(parsePlanReviewChoice(value)).toBeNull();
+  });
+});
+
+describe("automatic plan choice", () => {
+  const web = researchBranch(8, {
+    sourceScope: "webOnly",
+    origin: "review",
+    dependsOn: ["branch-1"],
+    handoffFrom: ["branch-1"],
+  });
+  const withProposal = (proposal: PlanProposal | null): ResearchState => ({
+    ...found,
+    review: { ...reviewed(0, 1), proposal },
+  });
+  const offered = proposalOf(found, {
+    add: [step({ dependsOn: [] }), step({ title: "Second" })],
+    cancel: [{ branch: "branch-3", reason: "Answered" }],
+  });
+
+  it("adds every step of the proposal and cancels nothing", () => {
+    expect(offered.add).toHaveLength(2);
+    expect(autoPlanChoice(withProposal(offered))).toEqual({
+      add: offered.add.map(({ branch }) => branch.branchId),
+      cancel: [],
+    });
+  });
+
+  it("leaves a proposal to the user when it adds nothing, a step may carry notes or one sends them to the web", () => {
+    const [first, second] = offered.add as [ProposedStep, ProposedStep];
+    const cases: [string, PlanProposal][] = [
+      ["cancellation only", { add: [], cancel: offered.cancel }],
+      ["may carry notes", { ...offered, add: [first, { ...second, mayCarryNotes: true }] }],
+      ["handoff to the web", { ...offered, add: [first, { ...second, branch: web }] }],
+    ];
+    for (const [name, proposal] of cases)
+      expect(autoPlanChoice(withProposal(proposal)), name).toBeNull();
+    expect(autoPlanChoice(withProposal(null))).toBeNull();
   });
 });

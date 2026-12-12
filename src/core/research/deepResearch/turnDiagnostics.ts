@@ -6,6 +6,11 @@ import type {
   DeepResearchWorkDiagnostic,
 } from "@core/diagnostics";
 import { MAX_QUALITY_UNCITED_BRANCHES } from "@core/diagnosticsQuality";
+import {
+  MAX_REVIEW_DIAGNOSTIC_ROUNDS,
+  type ReviewCallDiagnostic,
+  type ReviewDiagnostics,
+} from "@core/diagnosticsReview";
 import type {
   BranchExecution,
   BudgetDimension,
@@ -14,6 +19,7 @@ import type {
   ResearchReport,
   ResearchState,
 } from "./types";
+import type { ResearchReportReview } from "./reportReviewTypes";
 import { budgetLimits } from "./budgetLimits";
 import { stopReasonOf } from "./report";
 import { ENGLISH_RESEARCH_LABELS } from "./reportLabels";
@@ -38,6 +44,8 @@ export interface DeepResearchTurnRecord {
   before: ResearchState | null;
   after: ResearchState | null;
   runs: ReadonlyMap<string, readonly DeepResearchChildRunDiagnostic[]>;
+  review?: ResearchReportReview | null;
+  reviewCalls?: readonly ReviewCallDiagnostic[];
 }
 
 /** Cuts an untrusted or free-form text to the diagnostic bound. */
@@ -65,6 +73,7 @@ export function deepResearchTurnDiagnostics(
   const state = record.after ?? record.before;
   const plan = state?.plan ?? null;
   const works = state ? workDiagnostics(state, record.runs) : [];
+  const review = state?.reportReview ?? record.review ?? null;
   return {
     researchId: state?.researchId ?? null,
     turnKind: record.turnKind,
@@ -74,6 +83,7 @@ export function deepResearchTurnDiagnostics(
     stopReason: state?.budget ? stopReasonOf(state.budget, ENGLISH_RESEARCH_LABELS) : null,
     summaryFailure: optionalText(state?.report?.summaryFailure ?? null),
     ...(state?.report ? { quality: qualityDiagnostics(state.report) } : {}),
+    ...(review ? { review: reviewDiagnostics(review, record.reviewCalls ?? []) } : {}),
     plan: plan && {
       revision: plan.revision,
       preset: plan.preset,
@@ -122,6 +132,32 @@ export function deepResearchTurnDiagnostics(
         decision: cycle.decision,
         reason: boundDiagnosticText(cycle.reason),
       })),
+  };
+}
+
+/** Summarizes the stored report review with the model calls of the turn; a remark keeps whether it had a quote, never the quote. */
+function reviewDiagnostics(
+  review: ResearchReportReview,
+  calls: readonly ReviewCallDiagnostic[],
+): ReviewDiagnostics {
+  return {
+    draftChars: review.draft.length,
+    done: review.done,
+    rounds: review.rounds.slice(0, MAX_REVIEW_DIAGNOSTIC_ROUNDS).map((round, index) => ({
+      round: index + 1,
+      revised: round.revised,
+      declined: round.declined === true,
+      branches: (round.branches ?? [])
+        .slice(0, MAX_DIAGNOSTIC_ENTRIES)
+        .map((branchId) => boundDiagnosticText(branchId)),
+      remarks: round.remarks.map((remark) => ({
+        section: remark.section,
+        needs: remark.needs,
+        problem: boundDiagnosticText(remark.problem),
+        quoted: remark.quote !== null,
+      })),
+    })),
+    calls: calls.slice(0, MAX_DIAGNOSTIC_ENTRIES),
   };
 }
 
