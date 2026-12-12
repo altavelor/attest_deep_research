@@ -34,8 +34,8 @@ export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "rep
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
  * verifier and the report synthesis, forwarding progress events and ending with the report, the
- * failure of the research or the message of a report to write again. A report written from what
- * was collected needs no readable source.
+ * failure of the research or the message of a report to write again. Writing a report from what
+ * was collected, at once or again, needs no readable source.
  */
 export async function* runApprovedTurn(
   deps: DeepResearchStrategyDeps,
@@ -45,7 +45,8 @@ export async function* runApprovedTurn(
   createId: (prefix: string) => string,
   answered: AnsweredDecision = {},
 ): TurnEvents {
-  const scope = answered.reportNow
+  const writingOnly = answered.reportNow || approved.reportFailure !== undefined;
+  const scope = writingOnly
     ? readableScope(ctx.searchMode, sourcesOf(deps))
     : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;

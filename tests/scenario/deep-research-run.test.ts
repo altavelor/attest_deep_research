@@ -437,24 +437,29 @@ describe("deep research run", () => {
     const offered = completeAnswer(events)!;
     expect(offered.answer).toContain(`The report was not written: ${failure}`);
     const [notice, ...materials] = offered.answer.split("\n\n> [!note]- ");
+    expect(notice).toContain("You can write it again");
     expect(notice).not.toContain("causes tides");
     expect(materials).toHaveLength(3);
     const cited = /causes tides \[(\S+)\]/u.exec(offered.answer)?.[1];
     expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
     expect(offered.citations.map((citation) => citation.id)).toContain(cited);
 
-    const { limits } = unwritten.plan!;
-    const lastRound = reloaded({
-      ...unwritten,
-      budget: {
-        ...unwritten.budget!,
-        consumed: {
-          ...unwritten.budget!.consumed,
-          modelRounds: limits.modelRoundsTotal - 1,
+    const withRoundsLeft = (rounds: number) =>
+      reloaded({
+        ...unwritten,
+        budget: {
+          ...unwritten.budget!,
+          consumed: {
+            ...unwritten.budget!.consumed,
+            modelRounds: unwritten.plan!.limits.modelRoundsTotal - rounds,
+          },
         },
-      },
-    });
+      });
     const retry = { type: "continue" as const, researchId: paused.researchId };
+    const oneLeft = withRoundsLeft(3);
+    await answer(run, { question: "Again", researchState: oneLeft, research: retry });
+    expect(oneLeft.commits.at(-1)).toMatchObject({ phase: "synthesizing" });
+    const lastRound = withRoundsLeft(1);
     const short = completeAnswer(
       await answer(run, { question: "Again", researchState: lastRound, research: retry }),
     )!;
@@ -467,6 +472,7 @@ describe("deep research run", () => {
     expect(short.answer).not.toContain("write it again");
 
     run.model.cutReport = false;
+    run.searchMode = "webOnly";
     const rewritten = reloaded(unwritten);
     await answer(run, { question: "Again", researchState: rewritten, research: retry });
     expect(run.model.requests.at(-1)!.reasoningEnabled).toBe(false);
