@@ -25,8 +25,8 @@ function blockFence(input: object) {
   return ["```attest-block", JSON.stringify(input), "```"].join("\n");
 }
 
-function shaped(chartType: ChartArtifact["chartType"], ...series: number[][]) {
-  const result = shapeChart({
+function readings(chartType: ChartArtifact["chartType"], ...series: number[][]): ChartArtifact {
+  return {
     type: "chart",
     id: "report-chart-1",
     title: "Readings",
@@ -35,7 +35,11 @@ function shaped(chartType: ChartArtifact["chartType"], ...series: number[][]) {
       name: `Series ${index}`,
       points: values.map((y, x) => ({ x: `P${x}`, y })),
     })),
-  });
+  };
+}
+
+function shaped(chartType: ChartArtifact["chartType"], ...series: number[][]) {
+  const result = shapeChart(readings(chartType, ...series));
   return "table" in result ? "text table" : result.type;
 }
 
@@ -566,6 +570,20 @@ describe("report charts", () => {
       "text table",
       "chart",
       "chart",
+    ]);
+
+    const fallback = (...rows: string[]) => ({
+      table: ["**Readings**", "&#37;", rows.join("\n")].join("\n\n"),
+    });
+    const unlabelled = [readings("line", [1, 2], [3, 4]), readings("scatter", [1, 2])];
+    expect(unlabelled.map((chart) => shapeChart({ ...chart, yLabel: "%" }))).toEqual([
+      fallback(
+        "|  | Series 0 | Series 1 |",
+        "| --- | --- | --- |",
+        "| P0 | 1 | 3 |",
+        "| P1 | 2 | 4 |",
+      ),
+      fallback("|  | Series 0 |", "| --- | --- |", "| P0 | 1 |", "| P1 | 2 |"),
     ]);
 
     expect(
