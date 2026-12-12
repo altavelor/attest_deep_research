@@ -18,6 +18,33 @@ export interface StaleSection {
   replacedIn: readonly number[];
 }
 
+export interface ProseFigure {
+  value: string;
+  kind: "date" | "year" | "short" | "long";
+  end: number;
+}
+
+/**
+ * Yields every number and date of a text in order, with digit groups joined, the decimal separator
+ * unified and the index after it. A short figure holds under three digits and a year is a bare one
+ * from 1900 to 2100.
+ */
+export function* proseFigures(prose: string): Generator<ProseFigure> {
+  for (const match of prose.matchAll(FIGURE)) {
+    const [text, date, integer, decimal] = match;
+    const end = match.index + text.length;
+    if (date !== undefined) {
+      yield { value: date, kind: "date", end };
+      continue;
+    }
+    const whole = integer!.replace(/[ \u00a0\u202f]/gu, "");
+    const value = decimal === undefined ? whole : `${whole}.${decimal}`;
+    const short = whole.length + (decimal?.length ?? 0) < MIN_FIGURE_DIGITS;
+    const year = decimal === undefined && isBareYear(integer!);
+    yield { value, kind: short ? "short" : year ? "year" : "long", end };
+  }
+}
+
 /**
  * Reads the numeric figures of a section's own prose, without citation tokens, links, code spans
  * and fenced blocks. A date is one token and a number has its digit groups joined and its decimal
@@ -25,16 +52,8 @@ export interface StaleSection {
  */
 export function figureTokens(text: string): ReadonlySet<string> {
   const figures = new Set<string>();
-  for (const match of plainProse(text).matchAll(FIGURE)) {
-    const [, date, integer, decimal] = match;
-    if (date !== undefined) {
-      figures.add(date);
-      continue;
-    }
-    const whole = integer!.replace(/[ \u00a0\u202f]/gu, "");
-    const digits = whole.length + (decimal?.length ?? 0);
-    if (digits < MIN_FIGURE_DIGITS || (decimal === undefined && isBareYear(integer!))) continue;
-    figures.add(decimal === undefined ? whole : `${whole}.${decimal}`);
+  for (const { value, kind } of proseFigures(plainProse(text))) {
+    if (kind === "date" || kind === "long") figures.add(value);
   }
   return figures;
 }

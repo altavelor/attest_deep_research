@@ -206,6 +206,7 @@ export {
   staleFigures,
   type StaleSection,
 } from "./reportConsistency";
+export { repeatedFigures } from "./reportRepetition";
 export {
   MAX_REMARK_TEXT_CHARS,
   MAX_REPORT_DRAFT_CHARS,

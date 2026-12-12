@@ -2,6 +2,7 @@ import { firstJsonObject } from "./planDraft";
 import { discoveryText } from "./discoveryBounds";
 import { REPORT_REVIEW_LIMITS } from "./limits";
 import { isResearchId } from "./planValidation";
+import { repeatedFigures } from "./reportRepetition";
 import { applyReportFixes } from "./reportFix";
 import type { ReportRemark, ResearchReportReview } from "./reportReviewTypes";
 import type { ResearchPreset, ResearchState, ResearchTransition } from "./types";
@@ -20,6 +21,7 @@ export interface SectionSignal {
   section: number;
   cited: number;
   unopened: readonly string[];
+  repeated?: string[];
 }
 
 export interface ReportReviewChoice {
@@ -80,18 +82,24 @@ export function parseReportRemarks(
 
 /**
  * Counts the distinct citation tokens of every section and lists, at most eight per section, those
- * of them that the set of unopened tokens holds. Sections are numbered from 1.
+ * of them that the set of unopened tokens holds. A section also lists the figures it repeats from
+ * two or more other sections. Sections are numbered from 1.
  */
 export function sectionSignals(
   sections: readonly string[],
   unopenedTokens: ReadonlySet<string>,
 ): SectionSignal[] {
+  const repeated = new Map(
+    repeatedFigures(sections).map(({ section, figures }) => [section, figures]),
+  );
   return sections.map((text, index) => {
+    const figures = repeated.get(index + 1);
     const tokens = [...new Set([...text.matchAll(CITATION_TOKEN)].map((match) => match[1]!))];
     return {
       section: index + 1,
       cited: tokens.length,
       unopened: tokens.filter((token) => unopenedTokens.has(token)).slice(0, MAX_SIGNAL_TOKENS),
+      ...(figures ? { repeated: figures } : {}),
     };
   });
 }
