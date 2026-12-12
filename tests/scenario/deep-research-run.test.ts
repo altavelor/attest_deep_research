@@ -473,6 +473,10 @@ describe("deep research run", () => {
 
     run.model.cutReport = false;
     run.searchMode = "webOnly";
+    const gathering = reloaded({ ...unwritten, phase: "gathering" });
+    await expect(
+      answer(run, { question: "Again", researchState: gathering, research: retry }),
+    ).rejects.toMatchObject({ details: { reason: "research-preflight" } });
     const rewritten = reloaded(unwritten);
     await answer(run, { question: "Again", researchState: rewritten, research: retry });
     expect(run.model.requests.at(-1)!.reasoningEnabled).toBe(false);

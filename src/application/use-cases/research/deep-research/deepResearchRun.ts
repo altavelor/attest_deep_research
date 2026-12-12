@@ -45,10 +45,11 @@ export async function* runApprovedTurn(
   createId: (prefix: string) => string,
   answered: AnsweredDecision = {},
 ): TurnEvents {
-  const writingOnly = answered.reportNow || approved.reportFailure !== undefined;
-  const scope = writingOnly
-    ? readableScope(ctx.searchMode, sourcesOf(deps))
-    : preflightScope(ctx.searchMode, sourcesOf(deps));
+  const rewriting = approved.phase === "synthesizing" && approved.reportFailure !== undefined;
+  const scope =
+    answered.reportNow || rewriting
+      ? readableScope(ctx.searchMode, sourcesOf(deps))
+      : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
   let finalAnswer: ResearchAnswer | null = null;
