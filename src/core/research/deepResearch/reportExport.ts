@@ -126,9 +126,11 @@ function citationMarkup(source: SourceReference): string {
     return alias === "" ? `[[${target}]]` : `[[${target}|${alias}]]`;
   }
   const url = httpUrl(source.url);
-  const text = (title || source.url).replace(/[\\[\]]/gu, (char) => `\\${char}`);
+  const text = (title || source.url)
+    .replace(/[\\[\]]/gu, (char) => `\\${char}`)
+    .replace(/[`%]/gu, (char) => `&#${char.charCodeAt(0)};`);
   if (!url) return inlineText(text);
-  return `[${inlineText(text)}](${url.replace(/[()<> ]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)})`;
+  return `[${inlineText(text)}](${url.replace(/[()<> `]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)})`;
 }
 
 function httpUrl(value: string): string | null {
