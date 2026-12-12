@@ -67,8 +67,12 @@ export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: Chart
       inline || textWidth(row.text, FONT_SIZE.label) <= frame.width
         ? [row.text]
         : [`${row.parts[0]} →`, row.parts[1]];
-    const upperHeight = Math.max(textHeight, LINE_HEIGHT);
-    const height = inline ? upperHeight : upperHeight + LINE_HEIGHT * textLines.length;
+    const widest = Math.max(...textLines.map((line) => textWidth(line, FONT_SIZE.label)));
+    const textLeft = Math.max(0, Math.min(left - DOT_INSET, frame.width - widest));
+    const upperHeight = !inline && textLeft >= labelWidth ? LINE_HEIGHT : textHeight;
+    const height = inline
+      ? textHeight
+      : Math.max(textHeight, upperHeight + LINE_HEIGHT * textLines.length);
     const y = top + (inline ? height : LINE_HEIGHT) / 2;
     svgLabel(svg, row.label, 0, inline ? top + (height - textHeight) / 2 : top, labelWidth);
     const group = svgElement(svg, "g", { class: "attest-chart__series is-series-0" });
@@ -86,11 +90,9 @@ export function drawDumbbell(svg: SVGElement, chart: ChartArtifact, frame: Chart
     if (inline) {
       svgText(group, row.text, "attest-chart__value", frame.width, y + 4.5, "end");
     } else {
-      const widest = Math.max(...textLines.map((line) => textWidth(line, FONT_SIZE.label)));
-      const x = Math.max(0, Math.min(left - DOT_INSET, frame.width - widest));
       textLines.forEach((line, index) => {
         const baseline = top + upperHeight + LINE_HEIGHT * (index + 1) - 4;
-        svgText(group, line, "attest-chart__value", x, baseline);
+        svgText(group, line, "attest-chart__value", textLeft, baseline);
       });
     }
     top += height + ROW_GAP;

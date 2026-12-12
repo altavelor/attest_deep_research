@@ -233,6 +233,18 @@ describe("renderChartArtifact", () => {
       series: [series("a", { A: -2000000 }), series("b", { A: 3000000 })],
     });
     expect(texts(millions, ".attest-chart__tick")).toContain("-2,000,000");
+
+    const wrapped = renderAt(360, {
+      chartType: "bar",
+      variant: "dumbbell",
+      series: [
+        series("a", { "Operating cash flow": 12500000 }),
+        series("b", { "Operating cash flow": 15000000 }),
+      ],
+    });
+    const track = number(wrapped.querySelector(".attest-chart__connector")!, "y1");
+    const value = number(wrapped.querySelector(".attest-chart__value")!, "y");
+    expect(value - track).toBeLessThanOrEqual(20);
   });
 
   it.each([
