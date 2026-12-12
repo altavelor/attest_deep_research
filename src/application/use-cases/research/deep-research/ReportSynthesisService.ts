@@ -6,7 +6,7 @@ import {
   splitArtifactMarkers,
   type ChartArtifact,
 } from "@core/media";
-import { currentDateLine } from "@core/research";
+import { currentDateLine, dropEmptyTableColumns } from "@core/research";
 import {
   boundedReason,
   deepResearchRejected,
@@ -191,7 +191,7 @@ export class ReportSynthesisService {
 
   /**
    * Turns a draft into the report: chart blocks become artifacts, image requests are taken out,
-   * citation tokens are normalized and unknown ones removed. A draft that is not cut and holds no
+   * citation tokens are normalized, unknown ones removed and emptied table columns dropped. A draft that is not cut and holds no
    * text is rejected.
    */
   finalize(draft: ReportDraft, input: ReportSynthesisInput): SynthesizedReport {
@@ -212,7 +212,10 @@ export class ReportSynthesisService {
       allowUnregisteredWebReferences: false,
     });
     const markdown = keepingPlacedMarkers(
-      removeUnknownCitationTokens(normalized.text, known).trim(),
+      dropEmptyTableColumns(
+        removeUnknownCitationTokens(normalized.text, known),
+        images.markdown,
+      ).trim(),
       extracted.markdown,
     );
     if (!cut && removeArtifactMarkers(markdown).trim() === "") {

@@ -263,6 +263,75 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(text.length / APPROX_CHARS_PER_TOKEN);
 }
 
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+
+function listedQuestion(line: string): string {
+  return line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim();
+}
+
+function isFollowUpHeading(line: string): boolean {
+  return /^follow-up questions ?:$/i.test(line.replace(/[#*_ \t\r]+/g, " ").trim());
+}
+
+function isThematicBreak(line: string): boolean {
+  return /^([-*_])\1{2,}$/.test(line.replace(/\s/g, ""));
+}
+
+function unemphasised(text: string): string {
+  const mark = ["**", "__", "*", "_"].find(
+    (candidate) => text.startsWith(candidate) && text.endsWith(candidate),
+  );
+  return mark && text.length > 2 * mark.length ? text.slice(mark.length, -mark.length) : text;
+}
+
+export interface FollowUpSection {
+  body: string;
+  questions: readonly string[] | null;
+}
+
+/**
+ * Takes the follow-up section out of an answer that shows its questions apart, returning every item
+ * listed under the heading; once all known questions are listed, a blank line and an item that asks
+ * nothing end the list. When a question stays outside it, the body is kept whole and no separate
+ * list is returned.
+ */
+export function separateFollowUpSection(
+  answer: string,
+  questions: readonly string[],
+): FollowUpSection {
+  if (questions.length === 0) return { body: answer, questions };
+  const lines = answer.split("\n");
+  const heading = lines.findIndex(isFollowUpHeading);
+  if (heading === -1) return { body: answer, questions };
+
+  const listed: string[] = [];
+  const consumed = new Set<string>();
+  let end = heading + 1;
+  let afterBlank = false;
+  for (; end < lines.length; end += 1) {
+    const line = lines[end];
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
+    const question = listedQuestion(line);
+    const item = LIST_ITEM.test(line) && !isThematicBreak(line);
+    if (!item && !questions.includes(question)) break;
+    const entry = unemphasised(item ? line.replace(LIST_ITEM, "").trim() : question);
+    const listOver = afterBlank && questions.every((known) => consumed.has(known));
+    if (listOver && !entry.endsWith("?")) break;
+    afterBlank = false;
+    consumed.add(question);
+    listed.push(entry);
+  }
+  const continued = /^[ \t]+\S/.test(lines[end] ?? "");
+  if (continued || !questions.every((question) => consumed.has(question))) {
+    return { body: answer, questions: null };
+  }
+  const body = [...lines.slice(0, heading), ...lines.slice(end)].join("\n").trimEnd();
+  return { body, questions: listed };
+}
+
 export function extractFollowUpQuestions(answer: string): string[] {
   const sectionStart = answer.search(/follow-up questions\s*:/i);
 
@@ -274,7 +343,7 @@ export function extractFollowUpQuestions(answer: string): string[] {
     .slice(sectionStart)
     .split("\n")
     .slice(1)
-    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim())
+    .map(listedQuestion)
     .filter((line) => line.endsWith("?"))
     .slice(0, 3);
 }

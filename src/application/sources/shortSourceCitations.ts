@@ -1,4 +1,5 @@
 import { isMarkdownCodeIndex, markdownCodeRanges } from "@core/research";
+import { tidyRemovedCitations } from "./removedCitationTidy";
 
 const BRACKET_TOKEN = /\[([^\]\n]{1,200})\]/gu;
 const SHORT_SOURCE_LIST = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
@@ -21,6 +22,8 @@ export function expandShortSourceCitations(
   const known = new Set(knownIds);
   const codeRanges = markdownCodeRanges(text);
   let removed = 0;
+  const removals: number[] = [];
+  let shift = 0;
   const expanded = text.replace(BRACKET_TOKEN, (whole, inner: string, start: number) => {
     const label = inner.trim();
     const end = start + whole.length;
@@ -39,9 +42,12 @@ export function expandShortSourceCitations(
         if (id === undefined) removed += 1;
         return id !== undefined;
       });
-    return [...new Set(resolved)].map((id) => `[${id}]`).join("");
+    const replacement = [...new Set(resolved)].map((id) => `[${id}]`).join("");
+    if (replacement === "") removals.push(start + shift);
+    shift += replacement.length - whole.length;
+    return replacement;
   });
-  return { text: expanded, removed };
+  return { text: tidyRemovedCitations(expanded, removals), removed };
 }
 
 function resolveShortSource(token: string, known: ReadonlySet<string>): string | undefined {

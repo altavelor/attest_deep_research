@@ -25,6 +25,42 @@ const HTML_BLOCK =
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/u;
 const FENCE_CLOSE = /^ {0,3}(`+|~+) *$/u;
 
+export interface MarkdownCodeBlock {
+  start: number;
+  end: number;
+  openerEnd: number;
+  info: string | undefined;
+  closed: boolean;
+  body: string[];
+}
+
+/**
+ * Lists the fenced and indented code blocks, also inside quotes and list items. A fenced block is
+ * closed only by its own closing line; an indented one carries no info string.
+ */
+export function markdownCodeBlocks(text: string): MarkdownCodeBlock[] {
+  const blocks: MarkdownCodeBlock[] = [];
+  let fenced: MarkdownCodeBlock | undefined;
+  for (const { start, end, content, kind, fenceStart, fenceEnd } of markdownBlockLines(text)) {
+    const block = { start, end, openerEnd: end, closed: false };
+    if (kind === "indented") {
+      const previous = blocks.at(-1);
+      if (previous && previous.info === undefined && previous.end === start) {
+        previous.end = end;
+        previous.body.push(content);
+      } else blocks.push({ ...block, info: undefined, closed: true, body: [content] });
+    } else if (kind === "fenced" && fenceStart !== undefined) {
+      fenced = { ...block, info: fenceStart, body: [] };
+      blocks.push(fenced);
+    } else if (kind === "fenced" && fenced) {
+      fenced.end = end;
+      if (fenceEnd) fenced.closed = true;
+      else fenced.body.push(content);
+    }
+  }
+  return blocks;
+}
+
 /** Reads block containers and fences while retaining each line's original character range. */
 export function* markdownBlockLines(text: string): IterableIterator<MarkdownBlockLine> {
   const containers: Container[] = [];

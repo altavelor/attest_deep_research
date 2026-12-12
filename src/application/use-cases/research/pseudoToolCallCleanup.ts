@@ -1,8 +1,21 @@
-import { CATALOGUE_TOOL_NAMES, describeUnavailableTool } from "@core/agent";
+import { describeUnavailableTool } from "@core/agent";
 import type { MessageParams } from "@core/i18n";
-import { stripPseudoToolCalls } from "@core/research";
+import { cutToolCalls, replyWithoutToolCalls } from "./sub-agent/leakedToolCallMarkup";
 
 export type AnswerTranslate = (key: string, params?: MessageParams) => string;
+
+const EMPTY_ANSWER_MESSAGE =
+  "The model did not write an answer. Ask again or choose another model.";
+
+/**
+ * Cuts leaked tool-call markup from an answer; an answer that is little else becomes the notice
+ * that no answer was written.
+ */
+export function replaceLeakedToolCall(answerText: string, translate?: AnswerTranslate): string {
+  const reply = replyWithoutToolCalls(answerText);
+  if (reply !== null) return reply;
+  return translate ? translate("chat.answer.empty") : EMPTY_ANSWER_MESSAGE;
+}
 
 /**
  * Replaces pseudo tool-call markup in a tool-less answer with one notice line
@@ -14,9 +27,9 @@ export function cleanToollessAnswer(
   reason: "instant" | "no-tools",
   translate?: AnswerTranslate,
 ): string {
-  const stripped = stripPseudoToolCalls(answerText, CATALOGUE_TOOL_NAMES);
+  const stripped = cutToolCalls(answerText, answerText.length);
   const tool = stripped.toolNames[0];
-  if (tool === undefined) return answerText;
+  if (tool === undefined) return replaceLeakedToolCall(answerText, translate);
   const description = describeUnavailableTool(tool, { reason });
   const notice = translate
     ? translate(description.userMessageKey, description.params)

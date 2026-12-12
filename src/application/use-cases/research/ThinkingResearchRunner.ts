@@ -92,6 +92,7 @@ export interface ThinkingResearchSuccess {
   ok: true;
   answerText: string;
   finalRoundForced?: boolean;
+  endedByTool?: true;
   finalAnswerSource?: "clean-synthesis";
   answerCut?: true;
   restoredDraft?: true;
@@ -255,6 +256,8 @@ export class ThinkingResearchRunner {
       return { ...stats, ok: true, answerText, ...(finalRoundForced ? { finalRoundForced } : {}) };
     };
 
+    const endedRun = (): ThinkingResearchSuccess => ({ ...success(""), endedByTool: true });
+
     try {
       for (let round = 1; round <= roundLimit; round += 1) {
         rounds = round;
@@ -388,7 +391,7 @@ export class ThinkingResearchRunner {
           }
           if (missing.length === 0 && phase !== "repair") {
             const retried = cutRound === round - 1;
-            const unusable = (finalRoundForced || retried) && unusableAnswerText(response.content);
+            const unusable = unusableAnswerText(response.content);
             this.options.onRoundClassified?.(round, unusable ? "intermediate" : "final");
             if (unusable && retried) return failure("context-limit-exceeded");
             return success(response.content, finalRoundForced);
@@ -430,7 +433,7 @@ export class ThinkingResearchRunner {
         for (const call of response.toolCalls) {
           if (call.name !== this.options.endingTool) continue;
           endingRounds.push(await toolExecutor.execute({ ...roundOptions, calls: [call] }));
-          if (this.endedByTool(toolExecutor, round)) return success("");
+          if (this.endedByTool(toolExecutor, round)) return endedRun();
         }
         const otherCalls = response.toolCalls.filter(
           (call) => call.name !== this.options.endingTool,
@@ -449,7 +452,7 @@ export class ThinkingResearchRunner {
         } else {
           messages.push(...toolRound.toolMessages);
         }
-        if (this.endedByTool(toolExecutor, round)) return success("");
+        if (this.endedByTool(toolExecutor, round)) return endedRun();
 
         if (toolRound.noProgress) {
           consecutiveNoProgressRounds += 1;

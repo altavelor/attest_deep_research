@@ -106,6 +106,7 @@ export const chat = {
   "chat.message.copy": "Copy message",
   "chat.message.tokens": "Tokens: {input} in · {output} out",
   "chat.message.diagnostic": "Open diagnostic report",
+  "chat.answer.empty": "The model did not write an answer. Ask again or choose another model.",
   "chat.answer.saveToNewNote": "Save answer to new note",
   "chat.answer.appendToActiveNote": "Append answer to active note",
   "chat.followUps.title": "Follow-ups",

@@ -6,6 +6,7 @@ import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
   classifyPromptIntent,
+  dropEmptyTableColumns,
   estimateTextTokens,
   extractFollowUpQuestions,
   normalizeCitationDensityWithDiagnostics,
@@ -326,6 +327,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         maxTokens: this.deps.chatOptions.maxTokens,
         reasoning: this.deps.reasoning,
         signal: request.signal,
+        ...(this.deps.translate ? { translate: this.deps.translate } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
@@ -375,7 +377,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       removeUnknownCitationTokens(normalized.text, knownIds),
       new Set([...knownIds, ...webReferenceIds]),
     );
-    const answerText = density.text;
+    const answerText = dropEmptyTableColumns(density.text, cited);
     const citedIds = citationIdsFromText(answerText, knownIds);
     const unknownCitationIds = [
       ...new Set([

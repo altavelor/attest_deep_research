@@ -376,9 +376,30 @@ describe("ThinkingResearchStrategy failure paths", () => {
     expect(atCapMarks?.map((mark) => mark.id)).not.toContain("conversation-registry");
   });
 
+  it("words the notice for a leaked answer in the user's language", async () => {
+    const modelRound = scriptedRounds(() => ({
+      items: [{ type: "text" as const, text: "<tool_run_subagent>x</tool_run_subagent>" }],
+      stopReason: "complete" as const,
+    }));
+    const translate = (key: string) => `translated ${key}`;
+
+    const { events } = await drain(
+      strategy(modelRound, undefined, { translate }).execute(context()),
+    );
+
+    expect(events.find((event) => event.type === "complete")).toMatchObject({
+      answer: { answer: "translated chat.answer.empty" },
+    });
+  });
+
   it("records unknown citation ids in diagnostics without presenting them as verified evidence", async () => {
     const modelRound = scriptedRounds(() => ({
-      items: [{ type: "text" as const, text: "The source says this [missing-source]." }],
+      items: [
+        {
+          type: "text" as const,
+          text: "The source says this [missing-source].\n\n| A | B | Notes |\n| - | - | - |\n| 1 | [missing-source] | |",
+        },
+      ],
       stopReason: "complete" as const,
     }));
 
@@ -387,7 +408,7 @@ describe("ThinkingResearchStrategy failure paths", () => {
     expect(outcome).toEqual({ kind: "completed" });
     expect(events.find((event) => event.type === "complete")).toMatchObject({
       answer: {
-        answer: "The source says this .",
+        answer: "The source says this.\n\n| A | Notes |\n| - | - |\n| 1 |  |",
         citations: [],
         contextDiagnostics: {
           thinking: { unknownCitationIds: ["missing-source"] },
@@ -556,7 +577,7 @@ describe("ThinkingResearchStrategy citation normalization", () => {
     const complete = events.find((event) => event.type === "complete");
     expect(complete).toMatchObject({
       answer: {
-        answer: "Costs $2.50 [c1] but see .",
+        answer: "Costs $2.50 [c1] but see.",
         citations: [{ id: "c1" }],
       },
     });

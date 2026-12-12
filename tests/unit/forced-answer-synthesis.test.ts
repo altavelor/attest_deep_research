@@ -42,6 +42,11 @@ describe("synthesizeForcedAnswer", () => {
         { text: "Streamed." },
       ],
       [text('<|tool_calls|><|invoke name="search_web">', "complete"), { text: "" }],
+      [text("```xml\n<function_calls></function_calls>\n```", "complete"), { text: "" }],
+      [
+        text(`${"Long answer. ".repeat(20)}\n<function_calls></function_calls>`, "complete"),
+        { text: "Long answer. ".repeat(20).trimEnd() },
+      ],
       [text("Broken", "error"), { text: "", stopReason: "error" }],
       [
         () => {

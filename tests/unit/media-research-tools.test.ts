@@ -5,6 +5,7 @@ import {
   ImageSearchTool,
   PresentChartTool,
   PresentImageGalleryTool,
+  PRESENTATION_NOTE,
 } from "@adapters/research-tools/media/MediaTools";
 import { ARTIFACT_LIMITS, type ImageCandidate } from "@core/media";
 import type { ImageSearchSource } from "@application/ports";
@@ -209,7 +210,7 @@ describe("present_image_gallery", () => {
     const parsed = tool.parseInput({ imageIds: ["img_1", "img_2"], title: "Examples" });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, value: { note: PRESENTATION_NOTE } });
     const snapshot = artifacts.snapshot()!;
     expect(snapshot[0]).toMatchObject({ type: "image-gallery", title: "Examples" });
     expect((snapshot[0] as any).images).toHaveLength(2);
@@ -255,7 +256,7 @@ describe("present_chart", () => {
     });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, value: { note: PRESENTATION_NOTE } });
     expect(artifacts.snapshot()![0]).toMatchObject({ type: "chart", id: "chart_1" });
   });
 

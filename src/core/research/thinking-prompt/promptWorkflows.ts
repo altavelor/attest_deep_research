@@ -197,6 +197,10 @@ const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from fetched p
 export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
 
+export const PRESENTATION_RULE =
+  "Text written before a chart or gallery call is not part of the answer: the final message must " +
+  "be complete.";
+
 /** Level five: when a chart or gallery earns its place in the answer. */
 export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: boolean): string {
   const lines = [
@@ -218,6 +222,7 @@ export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: 
   }
   if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
   lines.push("- Make visuals before answering. Cite sources in captions or nearby prose.");
+  lines.push(`- ${PRESENTATION_RULE}`);
 
   return lines.join("\n");
 }

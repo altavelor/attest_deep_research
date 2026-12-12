@@ -112,6 +112,8 @@ export const chat: EnChatMessages = {
   "chat.message.copy": "Copiar el mensaje",
   "chat.message.tokens": "Tokens: {input} de entrada · {output} de salida",
   "chat.message.diagnostic": "Abrir el informe de diagnóstico",
+  "chat.answer.empty":
+    "El modelo no escribió una respuesta. Vuelve a preguntar o elige otro modelo.",
   "chat.answer.saveToNewNote": "Guardar la respuesta en una nota nueva",
   "chat.answer.appendToActiveNote": "Añadir la respuesta a la nota activa",
   "chat.followUps.title": "Preguntas de seguimiento",

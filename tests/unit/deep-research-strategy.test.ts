@@ -570,7 +570,7 @@ describe("research report citations", () => {
     expect(result.state.question).toBe(start.question);
     expect(result.state.plan?.branches[0]?.expectedOutput).toBe(expectedOutput);
     expect(findings).toEqual([
-      { title: expect.any(String), text: "Tides  and waves .", tokens: [] },
+      { title: expect.any(String), text: "Tides  and waves.", tokens: [] },
     ]);
     expect(result.report).toMatchObject({ quality: "complete", verification: null });
     expect(result.report!.markdown).toContain("Report");

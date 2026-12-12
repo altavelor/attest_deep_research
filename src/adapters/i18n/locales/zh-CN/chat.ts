@@ -105,6 +105,7 @@ export const chat: EnChatMessages = {
   "chat.message.copy": "复制消息",
   "chat.message.tokens": "令牌：输入 {input} · 输出 {output}",
   "chat.message.diagnostic": "打开诊断报告",
+  "chat.answer.empty": "模型未写出回答。请重新提问或选择其他模型。",
   "chat.answer.saveToNewNote": "将回答保存为新笔记",
   "chat.answer.appendToActiveNote": "将回答追加到当前笔记",
   "chat.followUps.title": "追问",

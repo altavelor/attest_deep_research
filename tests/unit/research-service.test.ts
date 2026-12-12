@@ -522,7 +522,8 @@ describe("ResearchService", () => {
     const chatModel = new FakeChatModel([
       {
         content:
-          "Evidence [S1, S1], unknown [missing-source], web [url:https://example.com/unseen].",
+          "Evidence [S1, S1], unknown [missing-source], web [url:https://example.com/unseen].\n\n" +
+          "| A | B | Notes |\n| - | - | - |\n| 1 | [missing-source] | |",
         isComplete: true,
       },
     ]);
@@ -555,15 +556,15 @@ describe("ResearchService", () => {
     });
 
     expect(completion.answer).toMatchObject({
-      answer: "Evidence [local-source-1], unknown , web .",
+      answer: "Evidence [local-source-1], unknown, web.\n\n| A | Notes |\n| - | - |\n| 1 |  |",
       citations: [{ id: "local-source-1" }],
       contextDiagnostics: {
         answer: {
           citations: {
             occurrences: 1,
             uniqueLabels: 1,
-            per100Words: 16.67,
-            sentenceCoverage: 100,
+            per100Words: 11.11,
+            sentenceCoverage: 25,
             maxLabelsPerSentence: 1,
             byLabel: { "local-source-1": 1 },
             uncitedPromptSourceIds: [],
@@ -735,6 +736,65 @@ describe("ResearchService", () => {
           },
         },
       },
+    });
+  });
+
+  it("delivers a notice instead of leaked markup from the Instant tool loop", async () => {
+    const chatModel = new FakeChatModel([
+      { content: "<tool_run_subagent>Find the weather</tool_run_subagent>", isComplete: true },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      toolsEnabled: true,
+      noteTools: new NoteToolService({
+        files: new MemoryContextFiles({}),
+        extractors: [new MarkdownExtractor()],
+      }),
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "thinking", searchMode: "none" }),
+    );
+
+    expect(chatModel.requests[0].tools).toBeDefined();
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
+    });
+  });
+
+  it("delivers the notice instead of generic call markup from Instant without tools", async () => {
+    const chatModel = new FakeChatModel([
+      {
+        content: '<function_calls><invoke name="search_web"></invoke></function_calls>',
+        isComplete: true,
+      },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "instant", searchMode: "none" }),
+    );
+
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
     });
   });
 

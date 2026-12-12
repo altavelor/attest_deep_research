@@ -6,6 +6,7 @@ import {
   buildThinkingResearchPrompt,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
+  PRESENTATION_RULE,
   PROACTIVE_CHART_RULE,
   PROACTIVE_IMAGE_RULE,
   PromptProfileId,
@@ -359,6 +360,7 @@ describe("rich media prompt guidance", () => {
         )
         .toEqual(expected);
       expect.soft(Boolean(richMedia)).toBe(expected.chart || expected.search || expected.fetched);
+      expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
       for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);
       }
