@@ -53,7 +53,7 @@ function resolveMetric(item: MetricItemInput, working: string[]): MetricItem | n
   const resolved = figure(value, working, item.decimals);
   if (resolved === null) return null;
   if (!delta) return { ...rest, value: resolved };
-  const change = figure(delta.value, working);
+  const change = figure(delta.value, working, item.decimals);
   return change === null ? null : { ...rest, value: resolved, delta: { ...delta, value: change } };
 }
 

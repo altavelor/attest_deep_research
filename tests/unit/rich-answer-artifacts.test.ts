@@ -330,6 +330,20 @@ describe("block artifacts", () => {
       [derived("percent-change", 200, 150), undefined, -25, "(150 − 200) ÷ 200 × 100 = −25"],
       [derived("ratio", -1, 8), undefined, -0.13, "(−1) ÷ 8 = −0.13"],
       [derived("sum", 1.005, 0), undefined, 1.01, "1.005 + 0 = 1.01"],
+      [derived("difference", 100, 100.005), undefined, 0.01, "100.005 − 100 = 0.01"],
+      [derived("sum", 1000.005, -1000), undefined, 0.01, "1000.005 + (−1000) = 0.01"],
+      [
+        derived("average", 1000.005, -999.995),
+        undefined,
+        0.01,
+        "(1000.005 + (−999.995)) ÷ 2 = 0.01",
+      ],
+      [
+        derived("percent-change", 200, 200.01),
+        undefined,
+        0.01,
+        "(200.01 − 200) ÷ 200 × 100 = 0.01",
+      ],
       [derived("average", 1, 2, 2), 4, 1.6667, "(1 + 2 + 2) ÷ 3 = 1.6667"],
       [derived("product", 1.234567, 1), 9, 1.2346, "1.234567 × 1 = 1.2346"],
       [derived("scale", 0.5, 100), 0, 50, "0.5 × 100 = 50"],
@@ -368,15 +382,33 @@ describe("block artifacts", () => {
       calculation: { lines: ["16.62 − 16.18 = 0.44", "16.62 − 16.18 = 0.44"] },
     });
 
+    const fine = resolveBlock({
+      type: "metrics",
+      title: "FX",
+      items: [
+        {
+          label: "EUR",
+          value: 1.0845,
+          decimals: 4,
+          delta: { value: derived("difference", 1.0812, 1.0845), tone: "good" },
+        },
+      ],
+    });
+    expect(fine?.type === "metrics" && fine.items[0]!.delta?.value).toBe(0.0033);
+
     const sums = resolveBlock({
       type: "table",
       title: "Sums",
       columns: [{ label: "n" }, { label: "v", numeric: true }],
-      rows: many(7, (index) => [String(index), derived("sum", index, 1)]),
+      rows: [
+        ...many(7, (index) => [String(index), derived("sum", index, 1)]),
+        ["plain", 1] as [string, number],
+      ],
     });
-    expect(sums?.type === "table" && sums.rows.map((row) => row[0])).toEqual(
-      many(6, (index) => String(index)),
-    );
+    expect(sums?.type === "table" && sums.rows.map((row) => row[0])).toEqual([
+      ...many(6, (index) => String(index)),
+      "plain",
+    ]);
     expect(sums && "calculation" in sums && sums.calculation?.lines).toHaveLength(6);
 
     expect(

@@ -29,7 +29,7 @@ export function isDerivedFigure(value: unknown): value is DerivedFigure {
     Array.isArray(inputs) &&
     inputs.length >= MIN_INPUTS &&
     inputs.length <= maximum &&
-    inputs.every((input) => Number.isFinite(input))
+    Array.from(inputs).every((input) => Number.isFinite(input))
   );
 }
 
@@ -55,13 +55,18 @@ function compute({ op, inputs }: DerivedFigure): Computation | null {
   const [a, b] = inputs as [number, number];
   const shown = inputs.map((input) => (input < 0 ? `(−${-input})` : String(input)));
   const [first, second] = shown;
-  const sum = () => inputs.reduce((total, input) => total + input, 0);
+  const { units, scale } = decimalUnits(inputs);
+  const [unitA, unitB] = units as [number, number];
+  const unitSum = () => units.reduce((total, unit) => total + unit, 0);
   switch (op) {
     case "difference":
-      return { result: b - a, expression: `${second} − ${first}` };
+      return { result: (unitB - unitA) / scale, expression: `${second} − ${first}` };
     case "percent-change":
       if (a === 0) return null;
-      return { result: ((b - a) / a) * 100, expression: `(${second} − ${first}) ÷ ${first} × 100` };
+      return {
+        result: ((unitB - unitA) * 100) / unitA,
+        expression: `(${second} − ${first}) ÷ ${first} × 100`,
+      };
     case "ratio":
       if (b === 0) return null;
       return { result: a / b, expression: `${first} ÷ ${second}` };
@@ -69,10 +74,10 @@ function compute({ op, inputs }: DerivedFigure): Computation | null {
       if (!SCALE_FACTORS.has(b)) return null;
       return { result: a * b, expression: `${first} × ${second}` };
     case "sum":
-      return { result: sum(), expression: shown.join(" + ") };
+      return { result: unitSum() / scale, expression: shown.join(" + ") };
     case "average":
       return {
-        result: sum() / inputs.length,
+        result: unitSum() / (scale * inputs.length),
         expression: `(${shown.join(" + ")}) ÷ ${inputs.length}`,
       };
     case "product":
@@ -81,6 +86,23 @@ function compute({ op, inputs }: DerivedFigure): Computation | null {
         expression: shown.join(" × "),
       };
   }
+}
+
+/**
+ * Scales the inputs to integers by their largest decimal-place count, so that adding and
+ * subtracting them leaves no binary noise before the single division. Inputs too large for exact
+ * integers keep a scale of one.
+ */
+function decimalUnits(inputs: readonly number[]): { units: readonly number[]; scale: number } {
+  const scale = 10 ** Math.max(...inputs.map(decimalPlaces));
+  const units = inputs.map((input) => Math.round(input * scale));
+  const reach = units.reduce((total, unit) => total + Math.abs(unit), 0);
+  return Number.isSafeInteger(reach) ? { units, scale } : { units: inputs, scale: 1 };
+}
+
+function decimalPlaces(value: number): number {
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  return Math.max(0, (mantissa!.split(".")[1]?.length ?? 0) - Number(exponent));
 }
 
 /** Rounds on the shortest decimal form, so binary noise does not turn a half downwards. */
