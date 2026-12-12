@@ -6,7 +6,9 @@ import {
   registerConversationEvidence,
   selectConversationRegistryPromptView,
 } from "@core/chat/sourceRegistry";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { RetrievedChunk } from "@core/model";
+import { metricsArtifact } from "../support/factories";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { buildResearchPrompt, buildThinkingResearchMessages } from "@core/research";
 import { buildAnswerDiagnostics } from "@application/use-cases/research/strategies/answerDiagnostics";
@@ -317,7 +319,10 @@ describe("conversation source registry", () => {
   it("binds the canonical answer, citations, evidence, and diagnostics to revision ids", () => {
     const registered = registerConversationEvidence(
       createConversationSourceRegistry(),
-      [webChunk("web:one", "Stored evidence")],
+      [
+        webChunk("web:one", "Stored evidence"),
+        webChunk("web:two", "Block evidence", "two", "https://example.com/two"),
+      ],
       "2026-08-21T00:00:00.000Z",
     );
     const answer = bindAnswerToConversationRegistry(
@@ -334,14 +339,35 @@ describe("conversation source registry", () => {
         evidence: [webChunk("web:one", "Stored evidence")],
         followUpQuestions: [],
         createdAt: "2026-08-21T00:00:00.000Z",
+        artifacts: [
+          { ...metricsArtifact("report-chart-1"), citationIds: ["web:two", "web:unknown"] },
+          { ...metricsArtifact("report-chart-2"), citationIds: ["web:unknown"] },
+        ],
       },
       registered.registry,
       registered.revisionIdByEvidenceId,
     );
 
+    const cited = ["source-1:revision-1", "source-2:revision-1"];
     expect(answer.answer).toBe("Claim [source-1:revision-1].");
-    expect(answer.citations.map((citation) => citation.id)).toEqual(["source-1:revision-1"]);
-    expect(answer.evidence?.map((chunk) => chunk.id)).toEqual(["source-1:revision-1"]);
+    expect(answer.citations.map((citation) => citation.id)).toEqual(cited);
+    expect(answer.evidence?.map((chunk) => chunk.id)).toEqual(cited);
+    expect(answer.artifacts).toEqual([
+      { ...metricsArtifact("report-chart-1"), citationIds: ["source-2:revision-1"] },
+      metricsArtifact("report-chart-2"),
+    ]);
+
+    const used = recordConversationCitationUsages(
+      registered.registry,
+      "message-1",
+      answer.answer,
+      undefined,
+      artifactCitationIds(answer.artifacts),
+    );
+    expect(used.sources.map((source) => source.revisions[0]!.usages)).toEqual([
+      [{ messageId: "message-1", citationOffsets: [6] }],
+      [{ messageId: "message-1", citationOffsets: [] }],
+    ]);
   });
 
   it("extends the active revision when a later turn retrieves a different chunk subset", () => {
