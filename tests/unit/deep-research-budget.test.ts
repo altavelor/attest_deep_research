@@ -72,6 +72,12 @@ describe("research budget owner", () => {
     expect(budget.spendFinalization(1)).toBe(true);
   });
 
+  it("tells whether finalization rounds are left without spending them", () => {
+    const budget = owner(39);
+    expect([budget.canSpendFinalization(1), budget.canSpendFinalization(2)]).toEqual([true, false]);
+    expect(budget.snapshot().consumed.modelRounds).toBe(39);
+  });
+
   it("waits for searches and rounds held by open allocations instead of closing the budget", () => {
     const budget = new ResearchBudgetOwner({ ...limits, searchesTotal: 20 }, () => 0, 1);
     budget.open(null);

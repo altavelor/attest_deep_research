@@ -263,6 +263,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.budget":
     "الجولات {rounds} من {maxRounds} · المحاولات {attempts} من {maxAttempts} · {minutes} دقيقة",
   "chat.deepResearch.paused": "متوقف مؤقتًا. تابع من آخر خطوة مكتملة أو ألغِ البحث.",
+  "chat.deepResearch.unwritten": "لم يُكتب التقرير: {reason}",
   "chat.deepResearch.stale": "الخطة المعتمدة قديمة. تابع على أي حال أو أعد التخطيط أو ألغِ.",
   "chat.deepResearch.report.heading.complete": "تقرير البحث",
   "chat.deepResearch.report.heading.partial": "تقرير البحث",
@@ -286,6 +287,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.jump": "الانتقال إلى التقرير",
   "chat.deepResearch.export.into": "إلى المجلد",
   "chat.deepResearch.action.continue": "متابعة",
+  "chat.deepResearch.action.rewrite": "كتابة التقرير من جديد",
   "chat.deepResearch.action.continueAnyway": "المتابعة على أي حال",
   "chat.deepResearch.action.replan": "إعادة التخطيط",
   "chat.deepResearch.turn.continue": "متابعة البحث",

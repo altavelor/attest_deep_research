@@ -1,7 +1,6 @@
 import type { ResearchHypothesis } from "./discoveryTypes";
 import type { ResearchDiscovery } from "./types";
-import { USER_OBSERVATION_LIMITATION, currentHypotheses, reduceHypothesis } from "./discovery";
-import { label, type ResearchLabels } from "./reportLabels";
+import { currentHypotheses, reduceHypothesis } from "./discovery";
 import { MAX_CLAIM_TOKENS } from "./verification";
 
 export interface ContestedPoint {
@@ -73,100 +72,6 @@ export function verifiedClaims(discovery: ResearchDiscovery | null): VerifiedCla
     }));
 }
 
-/**
- * Renders the hypotheses section of a report. Support only from sources is labelled "supported by
- * literature" and never as validated; user observations carry their limitations; disconfirmed
- * revisions and the alternatives of surviving hypotheses are always listed. Every model- or
- * user-written text passes `clean` with the citation tokens of that hypothesis's own observations.
- */
-export function hypothesesSection(
-  discovery: ResearchDiscovery | null,
-  labels: ResearchLabels,
-  clean: (text: string, allowed: ReadonlySet<string>) => string = (text) => text,
-): string {
-  if (!discovery || discovery.hypotheses.length === 0) return "";
-  const current = new Set(
-    currentHypotheses(discovery.hypotheses).map(
-      (entry) => `${entry.hypothesisId}#${entry.revision}`,
-    ),
-  );
-  const lines = discovery.hypotheses
-    .filter(
-      (entry) =>
-        entry.status === "disconfirmed" || current.has(`${entry.hypothesisId}#${entry.revision}`),
-    )
-    .map((entry) => {
-      const allowed = new Set(
-        discovery.observations
-          .filter((observation) => entry.observationIds.includes(observation.observationId))
-          .flatMap((observation) => observation.citationTokens),
-      );
-      const text = (value: string): string => inline(clean(value, allowed));
-      const alternative =
-        entry.status === "disconfirmed"
-          ? ""
-          : ` ${label(labels, "alternative", { text: text(entry.alternative) })}`;
-      const line = label(labels, "hypothesisLine", {
-        label: text(labelOf(discovery, entry, labels)),
-        claim: text(entry.claim),
-        revision: entry.revision,
-      });
-      return `- ${line}${alternative}`;
-    });
-  const omissions = discovery.omissions.map((entry) => `- ${inline(clean(entry, new Set()))}`);
-  return [
-    `## ${labels.hypotheses}`,
-    lines.join("\n"),
-    ...(omissions.length > 0 ? [labels.knownOmissions, omissions.join("\n")] : []),
-  ].join("\n\n");
-}
-
-function labelOf(
-  discovery: ResearchDiscovery,
-  hypothesis: ResearchHypothesis,
-  labels: ResearchLabels,
-): string {
-  const own = discovery.observations.filter((entry) =>
-    hypothesis.observationIds.includes(entry.observationId),
-  );
-  const user = own.filter((entry) => entry.producer === "user");
-  const status = statusLabel(hypothesis.status, labels);
-  if (user.length === 0) {
-    if (unsettled(hypothesis) && skippedTest(discovery, hypothesis)) {
-      return label(labels, "skippedObservation", { status });
-    }
-    return hypothesis.status === "supported" ? labels.supportedByLiterature : status;
-  }
-  const limitations = [...new Set(user.flatMap((entry) => entry.limitations))].map((entry) =>
-    entry === USER_OBSERVATION_LIMITATION ? labels.observationLimitation : entry,
-  );
-  return label(labels, "byUserObservation", { status, limitations: limitations.join("; ") });
-}
-
-function statusLabel(status: ResearchHypothesis["status"], labels: ResearchLabels): string {
-  if (status === "supported") return labels.statusSupported;
-  if (status === "disconfirmed") return labels.statusDisconfirmed;
-  if (status === "inconclusive") return labels.statusInconclusive;
-  return labels.statusUntested;
-}
-
-function unsettled(hypothesis: ResearchHypothesis): boolean {
-  return hypothesis.status === "untested" || hypothesis.status === "inconclusive";
-}
-
-function skippedTest(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): boolean {
-  return (
-    discovery.observationsSkipped === true &&
-    discovery.tests.some(
-      (test) =>
-        test.kind === "supplied-observation" &&
-        test.status === "unavailable" &&
-        test.hypothesisId === hypothesis.hypothesisId &&
-        test.hypothesisRevision === hypothesis.revision,
-    )
-  );
-}
-
 function userReportsOf(discovery: ResearchDiscovery, hypothesis: ResearchHypothesis): string[] {
   return discovery.observations
     .filter(
@@ -188,8 +93,4 @@ function sourceAssessments(discovery: ResearchDiscovery) {
     const { status } = reduceHypothesis({ ...hypothesis, status: "untested" }, sources);
     return { hypothesis, status, sources };
   });
-}
-
-function inline(text: string): string {
-  return text.replace(/\s+/gu, " ").trim();
 }

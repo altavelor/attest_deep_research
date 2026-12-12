@@ -1,27 +1,11 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  findingsTitle: "Résultats de la recherche",
-  unverifiedIntro: "Les résultats sont listés par branche sans synthèse.",
-  sources: "Sources : {tokens}",
-  missingBranches: "Branches manquantes",
   stopReasonLine: "Raison de l'arrêt : {reason}",
   stopSettled: "Toutes les branches prévues sont terminées.",
   stopUser: "Arrêtée par l'utilisateur.",
   stopBudget: "Le budget de la recherche est épuisé ({dimension}).",
   noBranchCompleted: "Aucune branche n'a abouti. {reason}",
-  hypotheses: "Hypothèses",
-  hypothesisLine: "({label}) {claim} (révision {revision}).",
-  alternative: "Alternative : {text}.",
-  knownOmissions: "Omissions connues :",
-  statusUntested: "non testée",
-  statusSupported: "étayée",
-  statusDisconfirmed: "réfutée",
-  statusInconclusive: "non concluante",
-  supportedByLiterature: "étayée par la littérature",
-  skippedObservation: "{status} — l'utilisateur a ignoré l'observation",
-  byUserObservation: "{status} par une observation de l'utilisateur — {limitations}",
-  observationLimitation: "rapportée, non vérifiée de façon indépendante",
   partialReport: "Rapport partiel : des branches obligatoires manquent ({branches}).",
   removedCitations: "{count} citation(s) sans source ont été retirées des résultats.",
   reportTruncated: "Le rapport a été coupé par la limite de sortie et peut être incomplet.",
@@ -29,8 +13,6 @@ export const researchAnswer = researchAnswerMessages({
     "Une partie du contenu recueilli a été abrégée avant la synthèse. Sujets concernés : {topics}.",
   uncitedFindings:
     "Les résultats sur {topics} ne citent aucune source vérifiable ; leurs affirmations ne sont donc pas vérifiées.",
-  shortenedStoredFindings:
-    "Les résultats des branches suivantes ont été raccourcis lors de l'enregistrement : {branches}.",
   turnCancelled: "Recherche annulée.",
   turnPlanUpdated: "Plan mis à jour à la révision {revision}.",
   turnPlanRegenerated: "Plan régénéré (révision {revision}).",
@@ -41,6 +23,9 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanReady: "Plan de recherche prêt à être examiné : {count} branches.",
   turnPlanReview: "La recherche propose {count} modification(s) du plan à votre décision.",
   turnReportReview: "La relecture propose {count} correction(s). Choisissez celles à exécuter.",
+  turnReportUnwritten:
+    "Le rapport n’a pas été rédigé : {reason}\n\nVous pouvez le rédiger à nouveau, ou annuler la recherche avant d’en lancer une nouvelle.",
+  materialsNote: "Éléments recueillis : {title}",
   cancelledByUser: "Annulée par l'utilisateur.",
   interruptedPlanning: "Interrompue pendant la planification.",
   stoppedDrafting: "Arrêtée pendant la rédaction du plan.",

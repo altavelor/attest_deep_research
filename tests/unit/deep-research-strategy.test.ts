@@ -20,6 +20,7 @@ import { markdownSource, retrieved, webSource } from "../support/factories";
 import type { ResearchExecutionContext } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { collectAsync } from "../support/async";
 import {
+  collectedResearch,
   MemoryResearchState,
   deepResearchService,
   researchBranch,
@@ -253,6 +254,27 @@ describe("deep research stale plan", () => {
     );
     expect(port.commits.at(-1)!.pending?.kind).toBe("stale-plan");
     expect(model.requests).toHaveLength(0);
+  });
+
+  it("writes an unwritten report of an old plan again without asking about its age", async () => {
+    const port = new MemoryResearchState();
+    const unwritten: ResearchState = {
+      ...collectedResearch(),
+      reportFailure: "The report came back empty.",
+    };
+    port.commits.push(unwritten);
+    await collectAsync(
+      deepResearchService(new FakeChatModel([{ content: "Report.", isComplete: true }])).answer({
+        question: "Continue",
+        mode: "deep-research",
+        researchState: port,
+        research: { type: "continue", researchId: unwritten.researchId },
+      }),
+    );
+    expect(port.commits.map((state) => state.pending)).not.toContainEqual(
+      expect.objectContaining({ kind: "stale-plan" }),
+    );
+    expect(port.commits.at(-1)).toMatchObject({ phase: "completed", reportFailure: undefined });
   });
 
   it("continues anyway by clearing the decision and running the research", async () => {

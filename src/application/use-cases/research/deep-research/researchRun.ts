@@ -77,6 +77,7 @@ export interface ResearchRunResult {
   state: ResearchState;
   report: ResearchReport | null;
   restart?: ResearchState;
+  unwritten?: { message: string };
 }
 
 /**

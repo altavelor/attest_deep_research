@@ -368,7 +368,7 @@ describe("deep research run", () => {
     }
   });
 
-  it("continues a stopped research without rerunning completed branches, keeps its budget and records a summary cut twice", async () => {
+  it("continues a stopped research without rerunning completed branches and keeps it open when the summary is cut twice", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
     run.rounds.hang.add("Collect details");
@@ -409,26 +409,83 @@ describe("deep research run", () => {
     });
 
     expect(run.rounds.tasks.map((task) => task.includes("Collect background"))).not.toContain(true);
-    const final = resumed.commits.at(-1)!;
-    expect(final.phase).toBe("completed");
-    expect(final.budget!.consumed.branchAttempts).toBe(4);
-    expect(final.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(
+    const unwritten = resumed.commits.at(-1)!;
+    const failure = "The output limit was reached after 4 words of reasoning, before the report.";
+    expect(unwritten).toMatchObject({ phase: "synthesizing", reportFailure: failure });
+    expect(unwritten.budget!.consumed.branchAttempts).toBe(4);
+    expect(unwritten.budget!.consumed.modelRounds).toBeGreaterThanOrEqual(
       paused.budget!.consumed.modelRounds + 12,
     );
     const synthesizing = resumed.commits.find((state) => state.phase === "synthesizing")!;
-    expect(final.budget!.consumed.modelRounds).toBe(synthesizing.budget!.consumed.modelRounds + 2);
+    expect(unwritten.budget!.consumed.modelRounds).toBe(
+      synthesizing.budget!.consumed.modelRounds + 2,
+    );
     expect(
       run.model.requests
         .slice(-2)
-        .map((request) => request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION)),
-    ).toEqual([false, true]);
+        .map((request) => [
+          request.messages[0]!.content.includes(CONCISE_REPORT_INSTRUCTION),
+          request.reasoningEnabled,
+        ]),
+    ).toEqual([
+      [false, undefined],
+      [true, false],
+    ]);
     const synthesis = String(run.model.requests.at(-1)?.messages.at(-1)?.content);
     expect(synthesis).toContain(first!.finding!.citationTokens[0]);
     expect(synthesis).not.toContain("source-7:revision-7");
-    expect(completeAnswer(events)?.answer).toContain("Findings are listed per branch");
-    expect(final.report!.summaryFailure).toBe(
-      "The output limit was reached after 4 words of reasoning, before the report.",
-    );
+    const offered = completeAnswer(events)!;
+    expect(offered.answer).toContain(`The report was not written: ${failure}`);
+    const [notice, ...materials] = offered.answer.split("\n\n> [!note]- ");
+    expect(notice).toContain("You can write it again");
+    expect(notice).not.toContain("causes tides");
+    expect(materials).toHaveLength(3);
+    const cited = /causes tides \[(\S+)\]/u.exec(offered.answer)?.[1];
+    expect(run.registry.resolveEvidence([cited!])).toHaveLength(1);
+    expect(offered.citations.map((citation) => citation.id)).toContain(cited);
+
+    const withRoundsLeft = (rounds: number) =>
+      reloaded({
+        ...unwritten,
+        budget: {
+          ...unwritten.budget!,
+          consumed: {
+            ...unwritten.budget!.consumed,
+            modelRounds: unwritten.plan!.limits.modelRoundsTotal - rounds,
+          },
+        },
+      });
+    const retry = { type: "continue" as const, researchId: paused.researchId };
+    const oneLeft = withRoundsLeft(3);
+    await answer(run, { question: "Again", researchState: oneLeft, research: retry });
+    expect(oneLeft.commits.at(-1)).toMatchObject({ phase: "synthesizing" });
+    const lastRound = withRoundsLeft(1);
+    const short = completeAnswer(
+      await answer(run, { question: "Again", researchState: lastRound, research: retry }),
+    )!;
+    expect(run.model.requests.at(-1)!.reasoningEnabled).toBe(false);
+    expect(lastRound.commits.at(-1)).toMatchObject({
+      phase: "completed",
+      report: { quality: "partial", markdown: short.answer, summaryFailure: failure },
+    });
+    expect(short.answer).toContain("> [!note]- ");
+    expect(short.answer).not.toContain("write it again");
+
+    run.model.cutReport = false;
+    run.searchMode = "webOnly";
+    const gathering = reloaded({ ...unwritten, phase: "gathering" });
+    await expect(
+      answer(run, { question: "Again", researchState: gathering, research: retry }),
+    ).rejects.toMatchObject({ details: { reason: "research-preflight" } });
+    const rewritten = reloaded(unwritten);
+    await answer(run, { question: "Again", researchState: rewritten, research: retry });
+    expect(run.model.requests.at(-1)!.reasoningEnabled).toBe(false);
+    expect(rewritten.commits.at(-1)).toMatchObject({
+      phase: "completed",
+      reportFailure: undefined,
+      report: { quality: "complete" },
+    });
+    expect(rewritten.commits.at(-1)!.report!.summaryFailure).toBeUndefined();
   });
 
   it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {

@@ -15,8 +15,8 @@ import { renderStageProgress } from "./researchStageProgress";
  * Renders the progress of an approved research: the branch progress block while the gather wave
  * runs, then the stages that follow it. While no turn runs, a pending plan or report review offers
  * its proposal, an old plan its three stale-plan choices, a retired observation request the choice
- * to write the report or cancel, and any other research Continue and Cancel, with writing the
- * report from collected results once a branch has completed.
+ * to write the report or cancel, a failed report its reason with writing it again, and any other
+ * research Continue and Cancel, with a report from collected results once a branch completed.
  */
 export function renderProgress(
   cardEl: HTMLElement,
@@ -44,11 +44,19 @@ export function renderProgress(
     renderStaleChoices(cardEl, state, plan, context);
     return;
   }
-  cardEl.createDiv({ cls: "attest-research-card__notice", text: t("chat.deepResearch.paused") });
+  const failure = state.phase === "synthesizing" ? state.reportFailure : undefined;
+  const rewrite = failure === undefined ? null : t("chat.deepResearch.action.rewrite");
+  cardEl.createDiv({
+    cls: "attest-research-card__notice",
+    text:
+      failure === undefined
+        ? t("chat.deepResearch.paused")
+        : t("chat.deepResearch.unwritten", { reason: failure }),
+  });
   renderActions(cardEl, state, context, [
     {
-      label: t("chat.deepResearch.action.continue"),
-      turnLabel: t("chat.deepResearch.turn.continue"),
+      label: rewrite ?? t("chat.deepResearch.action.continue"),
+      turnLabel: rewrite ?? t("chat.deepResearch.turn.continue"),
       input: { type: "continue", researchId: state.researchId },
       primary: true,
     },

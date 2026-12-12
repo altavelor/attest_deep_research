@@ -1,27 +1,11 @@
 import { researchAnswerMessages } from "../../researchAnswerMessages";
 
 export const researchAnswer = researchAnswerMessages({
-  findingsTitle: "Rechercheergebnisse",
-  unverifiedIntro: "Die Ergebnisse werden je Zweig ohne Synthese aufgeführt.",
-  sources: "Quellen: {tokens}",
-  missingBranches: "Fehlende Zweige",
   stopReasonLine: "Abbruchgrund: {reason}",
   stopSettled: "Alle geplanten Zweige sind abgeschlossen.",
   stopUser: "Vom Benutzer gestoppt.",
   stopBudget: "Das Recherchebudget ist erschöpft ({dimension}).",
   noBranchCompleted: "Kein Zweig wurde abgeschlossen. {reason}",
-  hypotheses: "Hypothesen",
-  hypothesisLine: "({label}) {claim} (Revision {revision}).",
-  alternative: "Alternative: {text}.",
-  knownOmissions: "Bekannte Lücken:",
-  statusUntested: "ungetestet",
-  statusSupported: "gestützt",
-  statusDisconfirmed: "widerlegt",
-  statusInconclusive: "unentschieden",
-  supportedByLiterature: "durch Literatur gestützt",
-  skippedObservation: "{status} — der Benutzer hat die Beobachtung übersprungen",
-  byUserObservation: "{status} durch eine Beobachtung des Benutzers — {limitations}",
-  observationLimitation: "berichtet, nicht unabhängig geprüft",
   partialReport: "Unvollständiger Bericht: Pflichtzweige fehlen ({branches}).",
   removedCitations: "{count} Zitat(e) ohne Quelle wurden aus den Ergebnissen entfernt.",
   reportTruncated:
@@ -30,8 +14,6 @@ export const researchAnswer = researchAnswerMessages({
     "Ein Teil des gesammelten Materials wurde vor der Zusammenfassung gekürzt. Themen: {topics}.",
   uncitedFindings:
     "Die Ergebnisse zu {topics} nennen keine prüfbare Quelle, ihre Aussagen sind daher nicht verifiziert.",
-  shortenedStoredFindings:
-    "Die Ergebnisse folgender Zweige wurden beim Speichern gekürzt: {branches}.",
   turnCancelled: "Recherche abgebrochen.",
   turnPlanUpdated: "Plan auf Revision {revision} aktualisiert.",
   turnPlanRegenerated: "Plan neu erstellt (Revision {revision}).",
@@ -44,6 +26,9 @@ export const researchAnswer = researchAnswerMessages({
   turnPlanReview: "Die Recherche schlägt {count} Planänderung(en) zu Ihrer Entscheidung vor.",
   turnReportReview:
     "Die Überprüfung schlägt {count} Korrektur(en) vor. Wählen Sie aus, welche ausgeführt werden sollen.",
+  turnReportUnwritten:
+    "Der Bericht wurde nicht geschrieben: {reason}\n\nSie können ihn erneut schreiben lassen oder die Recherche abbrechen, bevor Sie eine neue starten.",
+  materialsNote: "Gesammeltes Material: {title}",
   cancelledByUser: "Vom Benutzer abgebrochen.",
   interruptedPlanning: "Während der Planung unterbrochen.",
   stoppedDrafting: "Beim Entwerfen des Plans gestoppt.",

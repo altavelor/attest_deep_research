@@ -87,6 +87,7 @@ export interface ResearchPlan {
 
 export interface ResearchState {
   schema: number;
+  reportFailure?: string;
   researchId: string;
   revision: number;
   question: string;

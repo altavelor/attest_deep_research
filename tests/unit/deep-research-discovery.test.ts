@@ -1,9 +1,6 @@
 import {
-  ENGLISH_RESEARCH_LABELS,
   MAX_DISCOVERY_BYTES,
-  USER_OBSERVATION_LIMITATION,
   boundDiscovery,
-  hypothesesSection,
   isFrameSafeUrl,
   contestedPoints,
   verifiedClaims,
@@ -12,7 +9,6 @@ import {
   type ResearchDiscovery,
   type ResearchHypothesis,
   type ResearchObservation,
-  type ResearchTest,
 } from "@core/research/deepResearch";
 
 const hypothesis: ResearchHypothesis = {
@@ -41,15 +37,6 @@ function observation(id: string, verdict: ResearchObservation["verdict"]): Resea
     receivedAt: "2026-01-01T00:00:00.000Z",
   };
 }
-
-const proposed: ResearchTest = {
-  testId: "t-1",
-  hypothesisId: "h-1",
-  hypothesisRevision: 1,
-  kind: "literature-check",
-  method: "Check tide tables.",
-  status: "proposed",
-};
 
 /** Builds a discovery of one note and the given test findings, padded to `excess` bytes over its cap. */
 function discoveryOverCapBy(excess: number, findings: readonly BranchFinding[]): ResearchDiscovery {
@@ -146,50 +133,6 @@ describe("deep research discovery rules", () => {
       observation("o-9", "supports"),
     ]);
     expect(reduced.status).toBe("untested");
-  });
-
-  it("labels user support with its limitations and lists disconfirmed revisions without a skip label", () => {
-    const reported: ResearchObservation = {
-      observationId: "o-1",
-      testId: "t-1",
-      producer: "user",
-      citationTokens: [],
-      verdict: "supports",
-      quote: "Tides followed the moon",
-      limitations: [USER_OBSERVATION_LIMITATION],
-      observedAt: null,
-      receivedAt: "2026-01-01T00:00:00.000Z",
-    };
-    const section = hypothesesSection(
-      {
-        hypotheses: [
-          { ...hypothesis, hypothesisId: "h-0", status: "disconfirmed", observationIds: ["o-2"] },
-          { ...hypothesis, status: "disconfirmed", observationIds: [] },
-          {
-            ...hypothesis,
-            revision: 2,
-            previousRevision: 1,
-            status: "supported",
-            observationIds: ["o-1"],
-          },
-        ],
-        tests: [{ ...proposed, kind: "supplied-observation", status: "unavailable" }],
-        observationsSkipped: true,
-        observations: [reported, { ...reported, observationId: "o-2", verdict: "contradicts" }],
-        cycles: [],
-        notes: [],
-        executions: [],
-        omissions: [],
-      },
-      ENGLISH_RESEARCH_LABELS,
-    );
-    expect(section).toContain("- (disconfirmed) The moon drives tides. (revision 1)");
-    expect(section).toContain(
-      `(disconfirmed by a user observation — ${USER_OBSERVATION_LIMITATION}) The moon drives tides.`,
-    );
-    expect(section).toContain(
-      `(supported by a user observation — ${USER_OBSERVATION_LIMITATION}) The moon drives tides. (revision 2). Alternative: Wind drives tides.`,
-    );
   });
 
   it("lists every current hypothesis as a contested point with the quotes and tokens of its source observations", () => {
