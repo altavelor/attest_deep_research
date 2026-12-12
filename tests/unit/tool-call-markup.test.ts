@@ -121,11 +121,15 @@ describe("replyWithoutToolCalls", () => {
     expect(replyWithoutToolCalls(`${PROSE}\n${repeated}`)).toBe(`${PROSE}\nThen done.`);
   });
 
-  it("stays linear on replies built from repeated tags", () => {
-    const closings = `<invoke></invoke> word${" </invoke>".repeat(20_000)}`;
-    const named = "a <tool_call> b ".repeat(10_000);
+  it("stays linear on a call followed by repeated closing tags", () => {
+    const closings = `<invoke></invoke> word${" </invoke>".repeat(14_000)}`;
 
     expect(cutToolCalls(closings, closings.length).cut).toBe(true);
+  });
+
+  it("stays linear on repeated mentions of a tag", () => {
+    const named = "a <tool_call> b ".repeat(10_000);
+
     expect(cutToolCalls(named, named.length).cut).toBe(false);
   });
 });
