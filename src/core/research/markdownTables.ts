@@ -34,16 +34,22 @@ function tablesOf(markdown: string): TableText[] {
   if (ranges.length === 0) return [];
 
   const lines = [...markdownBlockLines(markdown)];
+  let next = 0;
   return ranges.map((range) => {
-    const rows = lines.filter((line) => line.start >= range.start && line.end <= range.end);
+    while (next < lines.length && lines[next].start < range.start) next += 1;
+    const first = next;
+    while (next < lines.length && lines[next].end <= range.end) next += 1;
+    const rows = lines.slice(first, next);
     return { range, rows, parsed: rows.map((row) => splitTableRow(row.content).cells) };
   });
 }
 
 function emptyColumns({ parsed }: TableText): Set<number> {
-  const empty = new Set<number>();
-  for (let column = 0; column < parsed[0].length; column++) {
-    if (parsed.slice(2).every((cells) => (cells[column] ?? "").trim() === "")) empty.add(column);
+  const empty = new Set(parsed[0].keys());
+  for (const cells of parsed.slice(2)) {
+    cells.forEach((cell, column) => {
+      if (cell.trim() !== "") empty.delete(column);
+    });
   }
   return empty;
 }

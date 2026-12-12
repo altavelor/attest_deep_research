@@ -34,4 +34,12 @@ describe("dropEmptyTableColumns", () => {
     );
     expect(dropEmptyTableColumns(after, "No table.")).toBe(after);
   });
+
+  it("stays linear on a wide table and on many tables", () => {
+    const wide = `|${"a|".repeat(4_000)}\n|${"-|".repeat(4_000)}\n${"|1|\n".repeat(6_000)}`;
+    const many = "|a|b|\n|-|-|\n|1||\n\n".repeat(3_000);
+
+    expect(dropEmptyTableColumns(wide)).toBe(`| a |\n| - |\n${"| 1 |\n".repeat(6_000)}`);
+    expect(dropEmptyTableColumns(many)).toBe("| a |\n| - |\n| 1 |\n\n".repeat(3_000));
+  });
 });
