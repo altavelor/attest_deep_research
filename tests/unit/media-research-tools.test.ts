@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { PresentChartTool } from "@adapters/research-tools/media/ChartTool";
 import {
   ImageSearchTool,
-  PresentChartTool,
   PresentImageGalleryTool,
   PRESENTATION_NOTE,
 } from "@adapters/research-tools/media/MediaTools";
