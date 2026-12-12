@@ -40,5 +40,4 @@ describe("dropEmptyTableColumns", () => {
 
     expect(dropEmptyTableColumns(wide)).toBe(`| a |\n| - |\n${"| 1 |\n".repeat(4_000)}`);
   });
-
 });
