@@ -18,6 +18,8 @@ import {
 const ROW_GAP = 10;
 const BAR_GAP = 3;
 const LABEL_GAP = 10;
+const MIN_PLOT_WIDTH = 40;
+const MIN_LABEL_WIDTH = 48;
 
 export interface BarRow {
   label: string;
@@ -36,14 +38,17 @@ export function drawBarRows(
   const marks = rows.flatMap((row) => row.marks);
   const low = Math.min(0, ...marks.map((mark) => mark.value));
   const high = Math.max(0, ...marks.map((mark) => mark.value));
-  const valueWidth =
-    Math.ceil(Math.max(...marks.map((mark) => textWidth(mark.text, FONT_SIZE.label)))) + 8;
-  const labelWidth = labelColumnWidth(
-    rows.map((row) => row.label),
-    options.width,
+  const before = valueWidth(marks.filter((mark) => mark.value < 0));
+  const after = valueWidth(marks.filter((mark) => mark.value >= 0));
+  const labelWidth = Math.min(
+    labelColumnWidth(
+      rows.map((row) => row.label),
+      options.width,
+    ),
+    Math.max(MIN_LABEL_WIDTH, options.width - before - after - LABEL_GAP - MIN_PLOT_WIDTH),
   );
-  const left = labelWidth + LABEL_GAP + (low < 0 ? valueWidth : 0);
-  const plotWidth = Math.max(24, options.width - left - valueWidth);
+  const left = labelWidth + LABEL_GAP + before;
+  const plotWidth = Math.max(MIN_PLOT_WIDTH, options.width - left - after);
   const xFor = (value: number): number => left + ((value - low) / (high - low || 1)) * plotWidth;
   const thickness = options.seriesCount === 1 ? 18 : 12;
   const barsHeight = options.seriesCount * (thickness + BAR_GAP) - BAR_GAP;
@@ -98,6 +103,11 @@ export function drawBarRows(
     });
   }
   return bottom;
+}
+
+function valueWidth(marks: BarRow["marks"]): number {
+  if (marks.length === 0) return 0;
+  return Math.ceil(Math.max(...marks.map((mark) => textWidth(mark.text, FONT_SIZE.label)))) + 8;
 }
 
 export function drawBarChart(svg: SVGElement, chart: ChartArtifact, frame: ChartFrame): number {

@@ -168,6 +168,20 @@ export function drawAxisLabels(
   }
 }
 
+/** Writes a one-line axis name, cut to the width with the full text as a tooltip. */
+export function svgAxisName(
+  parent: SVGElement,
+  name: string,
+  x: number,
+  y: number,
+  width: number,
+  anchor: "start" | "middle" | "end",
+): void {
+  const { lines, truncated } = wrapLabel(name, width, FONT_SIZE.tick, 1);
+  const node = svgText(parent, lines[0], "attest-chart__axis-label", x, y, anchor);
+  if (truncated) svgTitle(node, name);
+}
+
 /** Writes the unit line above a chart: the category axis on the left, the value axis on the right. */
 export function drawAxisHeader(
   svg: SVGElement,
@@ -176,14 +190,7 @@ export function drawAxisHeader(
   width: number,
 ): number {
   const half = width / 2 - 4;
-  for (const [label, x, anchor] of [
-    [xLabel, 0, "start"],
-    [yLabel, width, "end"],
-  ] as const) {
-    if (!label) continue;
-    const { lines, truncated } = wrapLabel(label, half, FONT_SIZE.tick, 1);
-    const node = svgText(svg, lines[0], "attest-chart__axis-label", x, 12, anchor);
-    if (truncated) svgTitle(node, label);
-  }
+  if (xLabel) svgAxisName(svg, xLabel, 0, 12, half, "start");
+  if (yLabel) svgAxisName(svg, yLabel, width, 12, half, "end");
   return xLabel || yLabel ? 22 : 0;
 }

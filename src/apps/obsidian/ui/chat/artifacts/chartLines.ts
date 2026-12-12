@@ -11,6 +11,7 @@ import {
   drawAxisLabels,
   drawLegend,
   drawMarker,
+  svgAxisName,
   FONT_SIZE,
   LINE_HEIGHT,
   SERIES_DASHES,
@@ -93,7 +94,9 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
       const name = series.length > 1 ? `${entry.name} · ${point.category}` : point.category;
       svgTitle(marker, `${name}: ${format(point.value)}`);
     }
-    if (series.length === 1) drawPointLabels(group, points, frame, bottom);
+    if (series.length === 1) {
+      drawPointLabels(group, points, frame, { left, right: frame.width, bottom });
+    }
   });
 
   drawAxisLabels(
@@ -106,12 +109,12 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
     frame.width,
   );
   if (!chart.xLabel) return bottom + LINE_HEIGHT + 4;
-  svgText(
+  svgAxisName(
     svg,
     chart.xLabel,
-    "attest-chart__axis-label",
     (left + right) / 2,
     bottom + LINE_HEIGHT * 2,
+    right - left,
     "middle",
   );
   return bottom + LINE_HEIGHT * 2 + 4;
@@ -126,7 +129,7 @@ function drawPointLabels(
   group: SVGElement,
   points: readonly PlottedPoint[],
   frame: ChartFrame,
-  bottom: number,
+  plot: { left: number; right: number; bottom: number },
 ): void {
   const highest = points.reduce((best, point) => (point.value > best.value ? point : best));
   const lowest = points.reduce((best, point) => (point.value < best.value ? point : best));
@@ -134,8 +137,8 @@ function drawPointLabels(
   for (const point of new Set([points[points.length - 1], points[0], highest, lowest])) {
     const text = formatChartNumber(point.value, frame.locale);
     const width = textWidth(text, FONT_SIZE.label);
-    const left = Math.min(Math.max(0, point.x - width / 2), frame.width - width);
-    const below = point === lowest && point !== highest && point.y + 18 < bottom;
+    const left = Math.min(Math.max(plot.left, point.x - width / 2), plot.right - width);
+    const below = point === lowest && point !== highest && point.y + 18 < plot.bottom;
     const y = below ? point.y + 18 : point.y - 9;
     const overlaps = placed.some(
       (box) => left < box.right && left + width > box.left && Math.abs(y - box.y) < FONT_SIZE.label,

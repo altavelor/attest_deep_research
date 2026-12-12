@@ -7,7 +7,11 @@ import {
   disposeChartArtifacts,
   renderChartArtifact,
 } from "@apps/obsidian/ui/chat/artifacts/chartRenderer";
-import { formatChartNumber, niceTicks } from "@apps/obsidian/ui/chat/artifacts/chartGeometry";
+import {
+  formatChartNumber,
+  niceTicks,
+  textWidth,
+} from "@apps/obsidian/ui/chat/artifacts/chartGeometry";
 import {
   installObsidianDomHelpers,
   installResizeObserverMock,
@@ -131,6 +135,15 @@ describe("renderChartArtifact", () => {
     expect(number(down, "x")).toBeLessThan(zero);
     expect(up.classList.contains("is-muted")).toBe(true);
     expect(down.classList.contains("is-highlighted")).toBe(true);
+
+    const long = "A category with a name long enough to fill the whole label column";
+    const huge = render({ chartType: "bar", series: [series("s", { [long]: 1e21, Down: -1e21 })] });
+    for (const label of all(huge, ".attest-chart__value")) {
+      const width = textWidth(label.textContent!, 13);
+      const start = number(label, "x") - (label.getAttribute("text-anchor") === "end" ? width : 0);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(start + width).toBeLessThanOrEqual(640);
+    }
   });
 
   it("draws a dumbbell only when both series cover the same categories", () => {
@@ -187,6 +200,10 @@ describe("renderChartArtifact", () => {
       (number(second, "cx") - number(first, "cx")) / (number(third, "cx") - number(second, "cx")),
     ).toBeCloseTo(4 / 3, 5);
     expect(texts(container, ".attest-chart__value").sort()).toEqual(["11.1", "5.99", "8"]);
+    const plotLeft = number(container.querySelector(".attest-chart__grid")!, "x1");
+    for (const label of all(container, ".attest-chart__value")) {
+      expect(number(label, "x")).toBeGreaterThanOrEqual(plotLeft);
+    }
     expect(texts(container, ".attest-chart__axes .attest-chart__tick")).toEqual([
       "4",
       "6",
