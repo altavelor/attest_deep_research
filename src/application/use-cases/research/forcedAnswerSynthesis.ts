@@ -6,7 +6,7 @@ import type {
   ModelRoundResult,
 } from "@core/agent";
 import { FORCED_ANSWER_EVIDENCE_CHARS } from "./sub-agent/forcedAnswerExcerpts";
-import { looksLikeLeakedToolCall } from "./sub-agent/leakedToolCallMarkup";
+import { looksLikeLeakedToolCall, replyWithoutToolCalls } from "./sub-agent/leakedToolCallMarkup";
 
 export interface ForcedAnswerRequest {
   modelRound: ModelRoundProvider;
@@ -71,10 +71,10 @@ export async function synthesizeForcedAnswer(request: ForcedAnswerRequest): Prom
       .filter((item) => item.type === "text")
       .map((item) => item.text)
       .join("");
-    const usable = round.stopReason !== "error" && !looksLikeLeakedToolCall(text);
-    if (usable && text && !streamedText) request.onDelta?.({ type: "text", text });
+    const reply = round.stopReason === "error" ? null : replyWithoutToolCalls(text);
+    if (reply && !streamedText) request.onDelta?.({ type: "text", text: reply });
     return {
-      text: usable ? text : "",
+      text: reply ?? "",
       stopReason: round.stopReason,
       ...(round.usage ? { usage: round.usage } : {}),
     };

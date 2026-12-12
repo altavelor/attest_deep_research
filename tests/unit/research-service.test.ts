@@ -770,6 +770,34 @@ describe("ResearchService", () => {
     });
   });
 
+  it("delivers the notice instead of generic call markup from Instant without tools", async () => {
+    const chatModel = new FakeChatModel([
+      {
+        content: '<function_calls><invoke name="search_web"></invoke></function_calls>',
+        isComplete: true,
+      },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "instant", searchMode: "none" }),
+    );
+
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
+    });
+  });
+
   it("routes an eligible profile through the thinking loop", async () => {
     const chunk = retrieved("idx-1", markdownSource("Research/a.md"), "Evidence");
     const chatModel = new FakeChatModel([

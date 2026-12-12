@@ -74,17 +74,17 @@ export function needsCleanAnswer(
 /**
  * Replaces a failed or unusable Thinking run by an answer written in a new tool-less request over
  * the initial messages, child results and evidence excerpts, retried once when cut. Running
- * children are awaited first; the original result stands, with leaked markup replaced by a notice,
- * when nothing was gathered, no text came or the recovery fails. A stop ends the run as cancelled.
+ * children are awaited first; the original result, cleared of leaked markup, stands when no recovery
+ * is due, nothing was gathered, no text came or the recovery fails. A stop ends the run as cancelled.
  */
 export async function answerFromCleanContext(
   input: CleanAnswerInput,
 ): Promise<ThinkingResearchResult> {
   const { result } = input;
-  if (!needsCleanAnswer(result, input.requiredTools)) return result;
   const original = result.ok
     ? { ...result, answerText: replaceLeakedToolCall(result.answerText, input.translate) }
     : result;
+  if (!needsCleanAnswer(result, input.requiredTools)) return original;
   try {
     const childResults = selectChildResults(
       input.roundHooks
