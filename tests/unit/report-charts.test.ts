@@ -1,7 +1,8 @@
+import { shapeChart, type ChartArtifact } from "@core/media";
 import {
-  extractReportCharts,
-  MAX_REPORT_CHART_CHARS,
-} from "@core/research/deepResearch/reportCharts";
+  extractReportBlocks,
+  MAX_REPORT_BLOCK_CHARS,
+} from "@core/research/deepResearch/reportBlocks";
 
 function chartInput(values: number[], chartType = "line") {
   return JSON.stringify({
@@ -19,6 +20,24 @@ function chartFence(body: string) {
   return ["```attest-chart", body, "```"].join("\n");
 }
 
+function blockFence(input: object) {
+  return ["```attest-block", JSON.stringify(input), "```"].join("\n");
+}
+
+function shaped(chartType: ChartArtifact["chartType"], ...series: number[][]) {
+  const result = shapeChart({
+    type: "chart",
+    id: "report-chart-1",
+    title: "Readings",
+    chartType,
+    series: series.map((values, index) => ({
+      name: `Series ${index}`,
+      points: values.map((y, x) => ({ x: `P${x}`, y })),
+    })),
+  });
+  return "table" in result ? "text table" : result.type;
+}
+
 describe("report charts", () => {
   it("keeps the report and grounds chart values in locale numbers", () => {
     const example = ["~~~~markdown", chartFence(chartInput([1, 2])), "~~~~"].join("\n");
@@ -29,10 +48,10 @@ describe("report charts", () => {
     const title = 'Readings for "9007199254740993" and 1e-400';
     const body = chartInput(values)
       .replace('"Annual readings"', JSON.stringify(title))
-      .padEnd(MAX_REPORT_CHART_CHARS);
+      .padEnd(MAX_REPORT_BLOCK_CHARS);
     const chart = chartFence(body);
     const markdown = `Answer\n\n${example}\n\n${chart}\n\n## Next section\n`;
-    const result = extractReportCharts(markdown, [
+    const result = extractReportBlocks(markdown, [
       "Readings: 17 280,7; −3\u202f210,3; -2.5; 6\u00a0000\u00a0123; 1,234; two numbers 2023 125; range 2024−91; intervals [12, 18]; estimate [1234.567]; intervals [12.34–56.78] and [1,234;5,678]; threshold 0.000000100; baseline 0.",
     ]);
 
@@ -48,7 +67,7 @@ describe("report charts", () => {
       "> ~~~",
       "> After.",
     ].join("\r\n");
-    expect(extractReportCharts(quoted, ["Interval [12, 18]."]).markdown).toBe(
+    expect(extractReportBlocks(quoted, ["Interval [12, 18]."]).markdown).toBe(
       "> Before.\r\n>\r\n> After.",
     );
     const siblingItems = [
@@ -58,10 +77,10 @@ describe("report charts", () => {
       "> >   ~~~",
       "> > - After.",
     ].join("\n");
-    const nested = extractReportCharts(siblingItems, ["Interval [12, 18]."]);
+    const nested = extractReportBlocks(siblingItems, ["Interval [12, 18]."]);
     expect.soft(nested.markdown).toBe("> > - Before.\n> >\n> > - After.");
-    expect(nested.charts).toHaveLength(1);
-    expect(result.charts).toMatchObject([
+    expect(nested.blocks).toHaveLength(1);
+    expect(result.blocks).toMatchObject([
       {
         id: "report-chart-1",
         type: "chart",
@@ -82,15 +101,15 @@ describe("report charts", () => {
       "Readings: 7; −125; A-45; 2023 125; 12 345\u202f678; [source-911:revision-22]; [s74r52]; [S31]; " +
       "whole number 9007199254740993; fraction 0.30000000000000001; correction −0.";
     const rejected = [
-      ["ungrounded", chartFence(chartInput([7, 999]))],
-      ["wrong sign", chartFence(chartInput([7, -45]))],
-      ["year then separate count", chartFence(chartInput([7, 2023125]))],
-      ["mixed grouping", chartFence(chartInput([7, 12345678]))],
-      ["citation digits", chartFence(chartInput([7, 911]))],
-      ["short citation alias digits", chartFence(chartInput([7, 74]))],
-      ["short evidence label digits", chartFence(chartInput([7, 31]))],
-      ["rounded whole number", chartFence(chartInput([7, 9007199254740992]))],
-      ["rounded fraction", chartFence(chartInput([7, 0.3]))],
+      ["ungrounded", chartFence(chartInput([999]))],
+      ["wrong sign", chartFence(chartInput([-45]))],
+      ["year then separate count", chartFence(chartInput([2023125]))],
+      ["mixed grouping", chartFence(chartInput([12345678]))],
+      ["citation digits", chartFence(chartInput([911]))],
+      ["short citation alias digits", chartFence(chartInput([74]))],
+      ["short evidence label digits", chartFence(chartInput([31]))],
+      ["rounded whole number", chartFence(chartInput([9007199254740992]))],
+      ["rounded fraction", chartFence(chartInput([0.3]))],
       [
         "lossy JSON integer",
         chartFence(chartInput([7, 1]).replace('"y":1', '"y":9007199254740993')),
@@ -106,28 +125,27 @@ describe("report charts", () => {
         chartFence(chartInput([7, 1]).replace('"y":1', '"y":1e-400')),
         "Readings: 7 and 0.",
       ],
-      ["negative zero does not ground zero", chartFence(chartInput([7, 0]))],
-      ["unpersistable negative zero", chartFence(chartInput([7, 0]).replace('"y":0', '"y":-0'))],
+      ["negative zero does not ground zero", chartFence(chartInput([0]))],
+      ["unpersistable negative zero", chartFence(chartInput([0]).replace('"y":0', '"y":-0'))],
       [
         "unpersistable negative-zero coordinate",
         chartFence(chartInput([7, 125]).replace('"x":2020', '"x":-0')),
       ],
       ["invalid pie", chartFence(chartInput([7, -125], "pie"))],
-      ["too few points", chartFence(chartInput([7]))],
       ["malformed JSON", chartFence("{invalid")],
       [
         "unescaped JSON tab",
         chartFence(chartInput([7, 125]).replace("Annual readings", "Annual\treadings")),
       ],
       ["non-object JSON", chartFence("[]")],
-      ["oversized", chartFence(chartInput([7, 125]).padEnd(MAX_REPORT_CHART_CHARS + 1))],
+      ["oversized", chartFence(chartInput([7, 125]).padEnd(MAX_REPORT_BLOCK_CHARS + 1))],
       ["unclosed", `~~~attest-chart\r\n${chartInput([7, 125])}`],
     ] as const;
 
     for (const [reason, fence, source = finding] of rejected) {
-      expect.soft(extractReportCharts(`Answer.\n${fence}`, [source]), reason).toEqual({
+      expect.soft(extractReportBlocks(`Answer.\n${fence}`, [source]), reason).toEqual({
         markdown: "Answer.\n",
-        charts: [],
+        blocks: [],
         rejected: 1,
       });
     }
@@ -151,7 +169,7 @@ describe("report charts", () => {
       "End.",
     ].join("\n");
 
-    const result = extractReportCharts(markdown, ["1 and 2."]);
+    const result = extractReportBlocks(markdown, ["1 and 2."]);
 
     expect(result.markdown).toBe(
       [
@@ -166,27 +184,234 @@ describe("report charts", () => {
         "End.",
       ].join("\n"),
     );
-    expect(result.charts.map(({ id }) => id)).toEqual(["report-chart-1"]);
+    expect(result.blocks.map(({ id }) => id)).toEqual(["report-chart-1"]);
   });
 
-  it("considers only the first three chart fences and numbers accepted artifacts in order", () => {
-    const fence = chartFence(chartInput([1, 2]));
-    const allValid = extractReportCharts(Array<string>(4).fill(fence).join("\n"), ["1 and 2."]);
+  it("reads both fences, considers only the first six and numbers what it accepts in order", () => {
+    const chart = chartFence(chartInput([1, 2]));
+    const block = blockFence({
+      type: "metrics",
+      title: "Now",
+      items: [{ label: "Reading", value: 1 }],
+    });
+    const seven = [chart, block, chart, block, chart, block, chart];
+    const allValid = extractReportBlocks(seven.join("\n"), ["1 and 2."]);
+    const numbers = [1, 2, 3, 4, 5, 6];
     expect(allValid.markdown).toBe(
-      [1, 2, 3].map((number) => `\n%%attest-artifact report-chart-${number}%%\n\n`).join(""),
+      numbers.map((number) => `\n%%attest-artifact report-chart-${number}%%\n\n`).join(""),
     );
     expect(allValid.rejected).toBe(1);
-    expect(allValid.charts.map(({ id }) => id)).toEqual([
-      "report-chart-1",
-      "report-chart-2",
-      "report-chart-3",
+    expect(allValid.blocks.map(({ id }) => id)).toEqual(
+      numbers.map((number) => `report-chart-${number}`),
+    );
+
+    const withRejected = extractReportBlocks([chartFence("{invalid"), ...seven].join("\n"), [
+      "1 and 2.",
+    ]);
+    expect(withRejected.rejected).toBe(3);
+    expect(withRejected.blocks).toHaveLength(5);
+  });
+
+  it("removes what the material does not hold and computes the derived figures", () => {
+    const material = ["In 2023 the rate was 16.18, in 2024 it was 16.62 at 3 banks, 1500 in all."];
+    const metrics = (...items: object[]) => blockFence({ type: "metrics", title: "Rates", items });
+    const change = (from: number) => ({ op: "percent-change", inputs: [from, 16.62] });
+    const reply = [
+      metrics({ label: "Ungrounded", value: 99 }),
+      metrics(
+        { label: "Change", value: change(16.18), unit: "% [source-1:revision-1]" },
+        { label: "Ungrounded input", value: change(17) },
+        { label: "Ungrounded delta", value: 16.62, delta: { value: 0.44, tone: "good" } },
+        { label: "Scaled", value: { op: "scale", inputs: [1500, 0.001] } },
+      ),
+      blockFence({
+        type: "table",
+        title: "Banks",
+        columns: [{ label: "Year" }, { label: "Rate", numeric: true }],
+        rows: [
+          ["In 2023 [s1]", 16.18],
+          ["In 2022", 16.18],
+          ["In 2024", 17],
+        ],
+      }),
+      blockFence({
+        type: "timeline",
+        title: "Rates by year",
+        citationIds: ["s2"],
+        items: [
+          { at: "2023-05", title: "Rate 16.18" },
+          { at: "2024", title: "Rate 16.62", detail: "at 3 banks" },
+          { at: "2025", title: "Rate 16.62" },
+          { at: "2024", title: "Rate 18" },
+          { at: "2024", title: "Rate 16.62", detail: "at 4 banks" },
+        ],
+      }),
+      chartFence(
+        JSON.stringify({
+          title: "Before and after",
+          chartType: "bar",
+          variant: "dumbbell",
+          series: ["Before", "After"].map((name, series) => ({
+            name,
+            points: ["A", "B", "C", "D"].map((x, index) => ({
+              x,
+              y: series === 1 && index === 3 ? 99 : 16.62,
+            })),
+          })),
+        }),
+      ),
+    ].join("\n\n");
+    const { blocks } = extractReportBlocks(reply, material, (ids) => [...ids]);
+
+    expect(blocks).toMatchObject([
+      {
+        type: "metrics",
+        items: [
+          { label: "Change", value: 2.72, unit: "%" },
+          { label: "Scaled", value: 1.5 },
+        ],
+        calculation: { lines: ["(16.62 − 16.18) ÷ 16.18 × 100 = 2.72", "1500 × 0.001 = 1.5"] },
+        citationIds: ["source-1:revision-1"],
+      },
+      { type: "table", rows: [["In 2023", 16.18]], citationIds: ["s1"] },
+      { type: "timeline", items: [{ at: "2023-05" }, { at: "2024" }], citationIds: ["s2"] },
+      { type: "chart" },
+    ]);
+    expect(blocks[3]).not.toHaveProperty("variant");
+  });
+
+  it("lists as an escaped table what can no longer stand as a block", () => {
+    const reply = [
+      blockFence({
+        type: "timeline",
+        title: "Dates",
+        citationIds: ["source-1:revision-1"],
+        items: [
+          { at: "2024", title: "<b>\n%%attest-artifact report-chart-9%%" },
+          { at: "2030", title: "Planned" },
+        ],
+      }),
+      blockFence({
+        type: "timeline",
+        title: "Later",
+        items: [
+          { at: "2030", title: "Planned" },
+          { at: "2031", title: "Planned" },
+        ],
+      }),
+      chartFence(
+        JSON.stringify({
+          title: "Shares",
+          chartType: "pie",
+          series: [
+            {
+              name: "Share",
+              points: [
+                { x: "A|B", y: 9 },
+                { x: "C", y: 70 },
+              ],
+            },
+          ],
+        }),
+      ),
+    ].join("\n\n");
+
+    const result = extractReportBlocks(reply, ["In 2024 A held 9."], (ids) => [...ids]);
+
+    expect(result.blocks).toEqual([]);
+    expect(result.markdown).toBe(
+      [
+        "",
+        "**Dates**",
+        "",
+        "|  |  |",
+        "| --- | --- |",
+        "| 2024 | &#60;b&#62; &#37;&#37;attest-artifact report-chart-9&#37;&#37; |",
+        "",
+        "[source-1:revision-1]",
+        "",
+        "",
+        "",
+        "",
+        "**Shares**",
+        "",
+        "| Category | Share |",
+        "| --- | --- |",
+        "| A&#124;B | 9 |",
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("turns a chart into cards or a text table on each side of its thresholds", () => {
+    const forms = [
+      shaped("bar", [1, 2, 3]),
+      shaped("bar", [1, 2, 3, 4]),
+      shaped("bar", [1, 2, 3, 21]),
+      shaped("bar", [1, 2, 3, 20]),
+      shaped("bar", [0, 2, 3, 100]),
+      shaped("bar", [1, 2, 3, 4, 5, 21]),
+      shaped("bar", [1, 2, 3, 4, 5, 6, 700]),
+      shaped("bar", [1, 2], [3, 4]),
+      shaped("line", [1, 2, 3, 4]),
+      shaped("line", [1, 2, 3, 4, 5]),
+      shaped("line", [1, 2, 3, 4], [1, 2, 3, 4]),
+      shaped("line", [1, 2, 3, 4, 5], [1, 2, 3, 4, 5]),
+      shaped("scatter", [1, 2, 3, 4], [1, 2, 3]),
+      shaped("scatter", [1, 2, 3, 4], [1, 2, 3, 4]),
+      shaped("pie", [1]),
+    ];
+    expect(forms).toEqual([
+      "metrics",
+      "chart",
+      "metrics",
+      "chart",
+      "chart",
+      "metrics",
+      "chart",
+      "chart",
+      "metrics",
+      "chart",
+      "text table",
+      "chart",
+      "text table",
+      "chart",
+      "chart",
     ]);
 
-    const withRejected = extractReportCharts(
-      [chartFence("{invalid"), fence, fence, fence].join("\n"),
-      ["1 and 2."],
-    );
-    expect(withRejected.rejected).toBe(2);
-    expect(withRejected.charts.map(({ id }) => id)).toEqual(["report-chart-1", "report-chart-2"]);
+    expect(
+      shapeChart({
+        type: "chart",
+        id: "report-chart-2",
+        title: "Rates",
+        chartType: "bar",
+        subtitle: "2025",
+        caption: "Averages",
+        highlight: "B",
+        yLabel: "%",
+        xLabel: "Bank",
+        citationIds: ["source-1:revision-1"],
+        series: [
+          {
+            name: "Rate",
+            points: [
+              { x: "A", y: 16 },
+              { x: "B", y: 17 },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({
+      type: "metrics",
+      id: "report-chart-2",
+      title: "Rates",
+      subtitle: "2025 · Averages",
+      items: [
+        { label: "A", value: 16, unit: "%" },
+        { label: "B", value: 17, unit: "%", current: true },
+      ],
+      citationIds: ["source-1:revision-1"],
+    });
   });
 });

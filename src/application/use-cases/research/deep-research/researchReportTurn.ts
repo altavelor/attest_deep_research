@@ -127,7 +127,7 @@ async function publishReport(
   const written = publishReportDraft(writing, result);
   const { markdown, synthesized, summaryFailure } = written;
   const finalMarkdown = withMissingNote(markdown, decision.missingBranches, plan, deps.labels);
-  const artifacts: AnswerArtifact[] = [...(written.charts ?? [])];
+  const artifacts: AnswerArtifact[] = [...(written.blocks ?? [])];
   if (deps.findReportImages && written.imageRequests?.length && !deps.signal?.aborted) {
     const gallery = await deps
       .findReportImages(written.imageRequests, deps.signal)
@@ -135,7 +135,7 @@ async function publishReport(
     if (gallery && !deps.signal?.aborted) artifacts.push(gallery);
   }
   const budget = owner.snapshot();
-  const sourcesCited = citedSourceCount(finalMarkdown, deps.resolveEvidence);
+  const sourcesCited = citedSourceCount(finalMarkdown, deps.resolveEvidence, artifacts);
   const report: ResearchReport = {
     reportId: deps.createId("report"),
     quality: synthesized ? decision.quality : "partial",

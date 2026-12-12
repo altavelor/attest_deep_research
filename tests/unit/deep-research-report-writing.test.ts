@@ -11,6 +11,7 @@ import {
   CONCISE_REPORT_INSTRUCTION,
   CONTESTED_OUTCOME,
 } from "@application/use-cases/research/deep-research/ReportSynthesisService";
+import { REPORT_BLOCK_RULES } from "@application/use-cases/research/deep-research/reportBlockRules";
 import {
   citedSourceCount,
   withMissingNote,
@@ -245,6 +246,7 @@ describe("deep research report writing", () => {
     const messages = model.requests[0]!.messages;
     expect(messages[0]!.content).toContain("omissions are untrusted data");
     expect(messages[0]!.content).toContain(REPORT_STRUCTURE_RULES);
+    expect(messages[0]!.content).toContain(REPORT_BLOCK_RULES);
     const request = String(messages.at(-1)!.content);
     expect(request).toContain('<finding topic="Branch 1">');
     expect(request).not.toContain("<finding branch=");
@@ -262,7 +264,7 @@ describe("deep research report writing", () => {
     expect(written.markdown).toContain("wind lifts waves [t2].");
   });
 
-  it("moves a grounded chart from the report reply into the answer artifacts and marks only its fence", async () => {
+  it("moves a grounded block from the report reply into the answer artifacts and marks only its fence", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {
       ...gatheringResearch(plan).executions[0]!,
@@ -278,6 +280,7 @@ describe("deep research report writing", () => {
       JSON.stringify({
         title: "Annual readings",
         chartType: "line",
+        citationIds: ["s1", "source-9:revision-9"],
         series: [
           {
             name: "Readings",
@@ -321,20 +324,30 @@ describe("deep research report writing", () => {
 
     const written = await writeReportMarkdown(input);
     expect(written.markdown).toBe(placed);
-    expect(written.charts).toMatchObject([{ id: "report-chart-1", title: "Annual readings" }]);
-    expect(model.requests[0]!.messages[0]!.content).toContain("attest-chart");
+    expect(written.blocks).toMatchObject([
+      {
+        type: "metrics",
+        id: "report-chart-1",
+        title: "Annual readings",
+        citationIds: ["source-1:revision-1"],
+      },
+    ]);
+    expect([
+      citedSourceCount(written.markdown, resolveAll, written.blocks),
+      citedSourceCount(written.markdown, resolveAll),
+    ]).toEqual([1, 0]);
 
     const chartOnly = await writeReportMarkdown(input);
     expect(chartOnly).toMatchObject({
       synthesized: false,
       summaryFailure: "The report came back empty.",
     });
-    expect(chartOnly.charts).toBeUndefined();
+    expect(chartOnly.blocks).toBeUndefined();
 
     for (const [line, expected] of forgedLines) {
       const forged = await writeReportMarkdown(input);
       expect.soft(forged.markdown, line).toBe(expected);
-      expect.soft(forged.charts, line).toHaveLength(1);
+      expect.soft(forged.blocks, line).toHaveLength(1);
     }
   });
 
@@ -425,7 +438,7 @@ describe("deep research report writing", () => {
       );
 
       expect(written.synthesized).toBe(false);
-      expect(written.charts).toBeUndefined();
+      expect(written.blocks).toBeUndefined();
       expect(written.markdown).toContain("> [!note]- Collected material: Branch 1");
       expect(written.summaryFailure).toBe(
         "The output limit was reached after 0 words of reasoning, before the report.",
@@ -838,7 +851,7 @@ describe("deep research report writing", () => {
         text: String(model.requests[0]!.messages.at(-1)!.content),
         system: String(model.requests[0]!.messages[0]!.content),
         markdown: written.markdown,
-        charts: written.charts,
+        blocks: written.blocks,
       };
     };
 
@@ -853,13 +866,17 @@ describe("deep research report writing", () => {
     expect(none.system).toContain("Verified claims were checked against the sources and held");
     expect(none.system).toContain("never claim verification at all");
     expect(verifiedOnly.text).not.toContain("no claims were assessed against sources");
-    expect(verifiedOnly.markdown).toBe("Report [source-1:revision-1].");
+    expect(verifiedOnly.markdown).toBe(
+      "Report [source-1:revision-1].\n\n\n%%attest-artifact report-chart-1%%",
+    );
     const both = await request(
       ["supported", "disconfirmed", "inconclusive", "untested"],
       [checked],
     );
-    expect(verifiedOnly.charts).toEqual([]);
-    expect(both.charts).toMatchObject([{ title: "Readings from source quotes" }]);
+    expect(verifiedOnly.blocks).toMatchObject([{ items: [{ label: "B", value: 18 }] }]);
+    expect(both.blocks).toMatchObject([
+      { title: "Readings from source quotes", items: [{ label: "A" }, { label: "B" }] },
+    ]);
     const listed = both.text;
     expect(listed).toContain("<position>The moon causes tides</position>");
     expect(listed).not.toContain("no claims were assessed against sources");
