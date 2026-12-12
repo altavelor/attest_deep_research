@@ -68,7 +68,7 @@ describe("research export", () => {
         retrieved("bad-chunk", { ...webSource("javascript:alert(1)"), title: "Bad" }, "c"),
         retrieved(
           "code-chunk",
-          { ...webSource("https://example.org/?q=`x"), title: "``<iframe></iframe>` %%" },
+          { ...webSource("https://example.org/?q=`x%%%20"), title: "``<iframe></iframe>` %%" },
           "d",
         ),
       ],
@@ -106,7 +106,7 @@ describe("research export", () => {
     expect(text).toContain("B [Site \\]\\(x)](https://example.org/a%20b%28c%29) C");
     expect(text).toContain("C Bad D [unknown-token-1]");
     expect(text).toContain(
-      "E [&#96;&#96;&lt;iframe>&lt;/iframe>&#96; &#37;&#37;](https://example.org/?q=%60x)",
+      "E [&#96;&#96;&lt;iframe>&lt;/iframe>&#96; &#37;&#37;](https://example.org/?q=%60x%25%25%20)",
     );
   });
 

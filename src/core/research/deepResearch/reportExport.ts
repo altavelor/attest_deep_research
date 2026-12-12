@@ -130,7 +130,10 @@ function citationMarkup(source: SourceReference): string {
     .replace(/[\\[\]]/gu, (char) => `\\${char}`)
     .replace(/[`%]/gu, (char) => `&#${char.charCodeAt(0)};`);
   if (!url) return inlineText(text);
-  return `[${inlineText(text)}](${url.replace(/[()<> `]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)})`;
+  const target = url
+    .replace(/%(?![0-9a-f]{2})/giu, "%25")
+    .replace(/[()<> `]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `[${inlineText(text)}](${target})`;
 }
 
 function httpUrl(value: string): string | null {
