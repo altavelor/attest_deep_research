@@ -263,26 +263,64 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(text.length / APPROX_CHARS_PER_TOKEN);
 }
 
-const FOLLOW_UP_HEADING =
-  /^[ \t]*(?:#{1,6}[ \t]+)?[*_]*follow-up questions[ \t]*[*_]*[ \t]*:[ \t]*[*_]*[ \t\r]*$/i;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 
 function listedQuestion(line: string): string {
   return line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim();
 }
 
-/** Removes the follow-up heading and the listed questions from an answer that shows them apart. */
-export function withoutFollowUpSection(answer: string, questions: readonly string[]): string {
+function isFollowUpHeading(line: string): boolean {
+  return /^follow-up questions ?:$/i.test(line.replace(/[#*_ \t\r]+/g, " ").trim());
+}
+
+function isThematicBreak(line: string): boolean {
+  return /^([-*_])\1{2,}$/.test(line.replace(/\s/g, ""));
+}
+
+function unemphasised(text: string): string {
+  const mark = ["**", "__", "*", "_"].find(
+    (candidate) => text.startsWith(candidate) && text.endsWith(candidate),
+  );
+  return mark && text.length > 2 * mark.length ? text.slice(mark.length, -mark.length) : text;
+}
+
+export interface FollowUpSection {
+  body: string;
+  questions: readonly string[] | null;
+}
+
+/**
+ * Takes the follow-up section out of an answer that shows its questions apart, returning every item
+ * listed under the heading. When a question stays outside that list, the body is kept whole and no
+ * separate list is returned.
+ */
+export function separateFollowUpSection(
+  answer: string,
+  questions: readonly string[],
+): FollowUpSection {
+  if (questions.length === 0) return { body: answer, questions };
   const lines = answer.split("\n");
-  const heading = lines.findIndex((line) => FOLLOW_UP_HEADING.test(line));
-  if (heading === -1 || questions.length === 0) return answer;
+  const heading = lines.findIndex(isFollowUpHeading);
+  if (heading === -1) return { body: answer, questions };
+
+  const listed: string[] = [];
+  const consumed = new Set<string>();
   let end = heading + 1;
-  while (
-    end < lines.length &&
-    (lines[end].trim() === "" || questions.includes(listedQuestion(lines[end])))
-  ) {
-    end += 1;
+  for (; end < lines.length; end += 1) {
+    const line = lines[end];
+    if (line.trim() === "") continue;
+    const question = listedQuestion(line);
+    const item = LIST_ITEM.test(line) && !isThematicBreak(line);
+    if (!item && !questions.includes(question)) break;
+    consumed.add(question);
+    listed.push(unemphasised(item ? line.replace(LIST_ITEM, "").trim() : question));
   }
-  return [...lines.slice(0, heading), ...lines.slice(end)].join("\n").trimEnd();
+  const continued = /^[ \t]+\S/.test(lines[end] ?? "");
+  if (continued || !questions.every((question) => consumed.has(question))) {
+    return { body: answer, questions: null };
+  }
+  const body = [...lines.slice(0, heading), ...lines.slice(end)].join("\n").trimEnd();
+  return { body, questions: listed };
 }
 
 export function extractFollowUpQuestions(answer: string): string[] {

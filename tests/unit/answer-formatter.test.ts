@@ -5,6 +5,7 @@ import {
 } from "@application/use-cases/research";
 import { ResearchAnswer } from "@core/answer";
 import { SourceReference } from "@core/model";
+import { separateFollowUpSection } from "@core/research";
 
 describe("answer formatter", () => {
   it("formats the final answer with timestamp, question, answer, citations, and follow-ups", () => {
@@ -29,6 +30,32 @@ Use local models with citations [1].
 
 1. What should I index next?
 `);
+  });
+
+  it("moves every listed follow-up into one list, and leaves a section it cannot read whole", () => {
+    const followUpQuestions = ["Why A?", "Why B?", "Why C?"];
+    const note = (section: string[]) =>
+      formatResearchAnswerNote({
+        ...answer(),
+        answer: ["Body.", "", "**Follow-up questions:**", ...section].join("\n"),
+        followUpQuestions,
+      });
+    const listed = ["1. Why A?", "2. Why B?", "3. Why C?", "4. Why D?", "- **Why E?**"];
+
+    const moved = note([...listed, "", "---", "Closing remark."]);
+    const intact = note(["Some ideas:", "1. Why A?", "2. Why B?", "3. Why C?"]);
+    const wrapped = note(["- Why A?", "- Why B?", "- Why C?", "  and D?"]);
+
+    expect(moved).toContain("## Answer\n\nBody.\n\n---\nClosing remark.\n\n## Citations");
+    expect(moved.split("## Follow-up Questions")[1]).toBe(
+      "\n\n1. Why A?\n2. Why B?\n3. Why C?\n4. Why D?\n5. Why E?\n",
+    );
+    for (const whole of [intact, wrapped]) {
+      expect(whole).toContain("**Follow-up questions:**");
+      expect(whole).not.toContain("## Follow-up Questions");
+    }
+    const hostile = `follow-up questions${" ".repeat(100_000)}x`;
+    expect(separateFollowUpSection(hostile, followUpQuestions).body).toBe(hostile);
   });
 
   it("turns inline `[url:…]` handles in the answer into clickable links", () => {

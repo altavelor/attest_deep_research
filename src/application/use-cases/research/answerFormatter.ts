@@ -12,13 +12,14 @@ import { formatCitation } from "@core/retrieval";
 import {
   normalizeCitationDensity,
   replaceCitationTokens,
-  withoutFollowUpSection,
+  separateFollowUpSection,
 } from "@core/research";
 import { literalMarkdown } from "@core/research/deepResearch";
 
 export function formatResearchAnswerNote(answer: ResearchAnswer): string {
   const citations = dedupeCitations(answer.citations);
   const webReferences = answer.webReferences ?? [];
+  const followUps = separateFollowUpSection(answer.answer, answer.followUpQuestions);
   return [
     "# Attest Research",
     "",
@@ -30,22 +31,22 @@ export function formatResearchAnswerNote(answer: ResearchAnswer): string {
     "",
     "## Answer",
     "",
-    renderAnswerBody(answer, citations, webReferences),
+    renderAnswerBody(answer, followUps.body, citations, webReferences),
     "",
     ...artifactSections(answer),
     "## Citations",
     "",
     citationsMarkdown(citations, webReferences),
     "",
-    "## Follow-up Questions",
-    "",
-    followUpsMarkdown(answer),
-    "",
+    ...(followUps.questions
+      ? ["## Follow-up Questions", "", followUpsMarkdown(followUps.questions), ""]
+      : []),
   ].join("\n");
 }
 
 function renderAnswerBody(
   answer: ResearchAnswer,
+  body: string,
   dedupedCitations: Citation[],
   webReferences: readonly AnswerWebReference[],
 ): string {
@@ -62,7 +63,7 @@ function renderAnswerBody(
   });
 
   const normalizedAnswer = normalizeCitationDensity(
-    removeArtifactMarkers(withoutFollowUpSection(answer.answer, answer.followUpQuestions)),
+    removeArtifactMarkers(body),
     new Set(numberById.keys()),
   );
   const numbered = replaceCitationTokens(
@@ -243,12 +244,12 @@ function citationKey(citation: Citation): string {
   }
 }
 
-function followUpsMarkdown(answer: ResearchAnswer): string {
-  if (answer.followUpQuestions.length === 0) {
+function followUpsMarkdown(questions: readonly string[]): string {
+  if (questions.length === 0) {
     return "No follow-up questions.";
   }
 
-  return answer.followUpQuestions.map((question, index) => `${index + 1}. ${question}`).join("\n");
+  return questions.map((question, index) => `${index + 1}. ${question}`).join("\n");
 }
 
 function slugify(value: string): string {
