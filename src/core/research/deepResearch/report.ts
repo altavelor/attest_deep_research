@@ -1,8 +1,7 @@
 import { isRetiredClosure } from "./budgetLimits";
-import { neutralizeExportMarkdown } from "./exportMarkdown";
 import { findingExcerpt } from "./findingBounds";
 import { MAX_RESEARCH_TEXT_CHARS, isResearchPreset } from "./limits";
-import { literalMarkdown } from "./literalMarkdown";
+import { inertMarkdown, literalMarkdown } from "./literalMarkdown";
 import { label, type ResearchLabels } from "./reportLabels";
 import type {
   BranchExecution,
@@ -137,20 +136,13 @@ function materialsCallout(
 ): string {
   const shownTitle = literalMarkdown(findingExcerpt(title, MAX_TITLE_CHARS).text);
   const heading = `> [!note]- ${label(labels, "materialsNote", { title: shownTitle })}`;
-  const { quoted, cut } = inertQuote(finding.text.trim(), Math.max(2, share - heading.length - 2));
-  const shortened = cut || (finding.omittedChars ?? 0) > 0;
-  return `${heading}\n${quoted}${shortened ? "…" : ""}`;
-}
-
-/** Quotes Markdown as inert text within a length, neutralising again what a cut made active. */
-function inertQuote(markdown: string, limit: number): { quoted: string; cut: boolean } {
-  const quoted = neutralizeExportMarkdown(markdown.replace(/\r\n?/gu, "\n"))
-    .split("\n")
+  const quoted = inertMarkdown(finding.text.trim())
+    .split(/\r\n?|\n/u)
     .map((line) => `> ${line}`)
     .join("\n");
-  if (quoted.length <= limit) return { quoted, cut: false };
-  const kept = findingExcerpt(quoted, limit).text.replace(/^> ?/gmu, "");
-  return { quoted: inertQuote(kept, limit).quoted, cut: true };
+  const { text, omitted } = findingExcerpt(quoted, Math.max(0, share - heading.length - 2));
+  const shortened = omitted + (finding.omittedChars ?? 0) > 0;
+  return `${heading}\n${text}${shortened ? "…" : ""}`;
 }
 
 /**

@@ -103,7 +103,7 @@ describe("deep research report writing", () => {
     const short = done(
       first,
       "The moon causes tides [t1].\r\n<img src=x> !![a](https://e.test/p.png) !![[Note]]\r" +
-        "```dataviewjs\n<b>\n```",
+        "~~~ %%x%% [r]: app:x [b](app://y)",
     );
     const unfinished = { ...third!, finding: short.finding };
     const long = done(second, "wave ".repeat(20_000));
@@ -116,7 +116,8 @@ describe("deep research report writing", () => {
     expect(final).toBe(
       "The report was not written: Down &#60;b&#62;.\n\n" +
         "> [!note]- Collected material: 1&#46; Tides\n> The moon causes tides [t1].\n" +
-        "> &lt;img src=x> [a](https://e.test/p.png) [[Note]]\n> ```text\n> <b>\n> ```",
+        "> &lt;img src=x> [a](https://e.test/p.png) [[Note]]\n" +
+        "> &#126;&#126;&#126; &#37;&#37;x&#37;&#37; [r]\\: app:x [b]\\(app://y)",
     );
     expect(build([short], true)).toContain(
       "Down &#60;b&#62;.\n\nYou can write it again, or cancel the research before starting a new one.\n\n> [!note]-",
@@ -130,9 +131,26 @@ describe("deep research report writing", () => {
     expect(callouts.map((callout) => callout.endsWith("…"))).toEqual([true, true]);
     expect(callouts[0]).toContain(title);
 
-    const cutSpan = build([done(first, `\`${"<b>".repeat(30_000)}\``)]);
-    expect(cutSpan).not.toContain("<b>");
-    expect(cutSpan.length).toBeLessThanOrEqual(60_000);
+    const image = "<img src=x> ![i](http://x/a.png) ![[Secret]]";
+    const hidingPlaces = [
+      `\`\`\` a\`b\n${image}`,
+      `\` ${image} \`\``,
+      `\\\` ${image} \\\``,
+      `- item\n\n  \`\`\`\n  code\n\n${image}`,
+      `a \`\nb\` ${image} \``,
+    ];
+    const exposed = build(hidingPlaces.map((text) => done(first, text)));
+    expect(
+      exposed.match(/&lt;img src=x> \[i\]\(http:\/\/x\/a\.png\) \[\[Secret\]\]/gu),
+    ).toHaveLength(5);
+    expect(exposed).not.toContain("`");
+    const links = "](a".repeat(10_000);
+    const growing = build([
+      done(first, links),
+      done(second, links),
+      done(third, "<".repeat(30_000)),
+    ]);
+    expect(growing.length).toBeLessThanOrEqual(60_000);
     const longTitled = formatWithoutModel(
       researchPlan(
         [1, 2, 3].map((index) => researchBranch(index, { title: "[".repeat(4_000) })),
