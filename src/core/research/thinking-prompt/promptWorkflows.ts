@@ -237,6 +237,7 @@ export function buildCalculationsSection(): string {
       "`inputs.<name>`; never retype them in the code.",
     "- Cite the evidence of the inputs next to the figure; a computationId is not a citation. " +
       "After a failure, fix the code and retry once, else call the figure unverified.",
+    "- Report only the result in the answer text, not the code or the steps of the computation.",
   ].join("\n");
 }
 

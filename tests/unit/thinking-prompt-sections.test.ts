@@ -1,4 +1,5 @@
 import {
+  ANSWER_VOICE_RULES,
   ASKED_VISUAL_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
@@ -147,6 +148,24 @@ describe("prompt section ordering", () => {
       const ids = sectionsFor(profile).map((section) => section.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
+  });
+});
+
+describe("answer voice section", () => {
+  it("follows proportionality in a user-facing prompt and is left out of a delegated one", () => {
+    const options = {
+      question: "Q",
+      requiredTools: [],
+      toolContext: { availableTools: [] },
+    };
+
+    const { messages, systemSections } = buildThinkingResearchPrompt(options);
+    const delegated = buildThinkingResearchPrompt({ ...options, answersParent: true });
+
+    const ids = systemSections.map((mark) => mark.id);
+    expect(ids.indexOf("answer-voice")).toBe(ids.indexOf("proportionality") + 1);
+    expect(messages[0].content).toContain(ANSWER_VOICE_RULES);
+    expect(delegated.systemSections.map((mark) => mark.id)).not.toContain("answer-voice");
   });
 });
 

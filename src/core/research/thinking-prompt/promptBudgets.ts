@@ -10,10 +10,10 @@ export type PromptProfileId =
  * measured separately and excluded. Raising a ceiling is a normative change.
  */
 export const PROMPT_TOKEN_CEILINGS: Readonly<Record<PromptProfileId, number>> = Object.freeze({
-  "index-only": 2_400,
-  "vault-mutations": 2_300,
-  "web-only": 2_350,
-  "index-web-mutations-workflows": 4_650,
+  "index-only": 2_620,
+  "vault-mutations": 2_520,
+  "web-only": 2_570,
+  "index-web-mutations-workflows": 4_890,
 });
 
 export interface PromptSizeMeasurement {

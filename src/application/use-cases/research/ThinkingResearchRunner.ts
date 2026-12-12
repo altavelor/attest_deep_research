@@ -157,8 +157,8 @@ const DEFAULT_MAX_PARALLEL_TOOL_CALLS = 5;
 
 const SYNTHESIS_NUDGE =
   "Stop calling tools and write the final answer now from the evidence already gathered, " +
-  "citing sources as instructed. If some sub-question is unverified, state that explicitly " +
-  "rather than omitting it.";
+  "citing sources as instructed. If part of the question stays open, say what is not known " +
+  "about the subject rather than omitting it.";
 
 export class ThinkingResearchRunner {
   constructor(private readonly options: ThinkingResearchRunnerOptions) {}

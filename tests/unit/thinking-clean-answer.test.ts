@@ -89,7 +89,7 @@ describe("answerFromCleanContext", () => {
   }
 
   function excerptLengths(request: ModelRoundRequest): number[] {
-    const runs = request.messages.at(-1)!.content.match(/p{2,}/g) ?? [];
+    const runs = request.messages.at(-1)!.content.match(/p{3,}/g) ?? [];
     return runs.map((run) => run.length);
   }
 

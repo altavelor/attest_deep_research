@@ -1,9 +1,11 @@
 import {
+  forcedAnswerEvidenceMessage,
   synthesizeBoundedAnswer,
   synthesizeForcedAnswer,
 } from "@application/use-cases/research/forcedAnswerSynthesis";
 import { FORCED_ANSWER_EVIDENCE_CHARS } from "@application/use-cases/research/sub-agent/forcedAnswerExcerpts";
 import type { ModelRoundRequest, ModelRoundResult } from "@core/agent";
+import { ANSWER_VOICE_RULES } from "@core/research";
 
 type Reply = (request: ModelRoundRequest) => ModelRoundResult;
 
@@ -95,6 +97,12 @@ describe("synthesizeForcedAnswer", () => {
         signal: controller.signal,
       }),
     ).rejects.toThrow("stopped");
+  });
+});
+
+describe("forcedAnswerEvidenceMessage", () => {
+  it("holds the answer written from evidence to the chat answer voice", () => {
+    expect(forcedAnswerEvidenceMessage(["[e1] Fact."]).content).toContain(ANSWER_VOICE_RULES);
   });
 });
 
