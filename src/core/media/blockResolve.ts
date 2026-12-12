@@ -11,6 +11,7 @@ import {
 import { deriveValue } from "./derivation";
 
 const MAX_DERIVED_FIGURES = 6;
+const MIN_DELTA_DECIMALS = 2;
 
 type ResolvedBlock =
   Omit<MetricsArtifact, "id"> | Omit<TimelineArtifact, "id"> | Omit<TableArtifact, "id">;
@@ -53,7 +54,7 @@ function resolveMetric(item: MetricItemInput, working: string[]): MetricItem | n
   const resolved = figure(value, working, item.decimals);
   if (resolved === null) return null;
   if (!delta) return { ...rest, value: resolved };
-  const change = figure(delta.value, working, item.decimals);
+  const change = figure(delta.value, working, Math.max(item.decimals ?? 0, MIN_DELTA_DECIMALS));
   return change === null ? null : { ...rest, value: resolved, delta: { ...delta, value: change } };
 }
 

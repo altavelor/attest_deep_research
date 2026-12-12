@@ -349,6 +349,7 @@ describe("block artifacts", () => {
       [derived("average", 1, 2, 2), 4, 1.6667, "(1 + 2 + 2) ÷ 3 = 1.6667"],
       [derived("product", 1.234567, 1), 9, 1.2346, "1.234567 × 1 = 1.2346"],
       [derived("scale", 0.5, 100), 0, 50, "0.5 × 100 = 50"],
+      [derived("percent-change", 2e-7, 3e-7), undefined, 50, "(3e-7 − 2e-7) ÷ 2e-7 × 100 = 50"],
     ];
     for (const [figure, decimals, value, line] of cases) {
       expect(deriveValue(figure, decimals)).toEqual({ value, line });
@@ -390,13 +391,28 @@ describe("block artifacts", () => {
       items: [
         {
           label: "EUR",
-          value: 1.0845,
+          value: derived("sum", 1.08, 0.0045),
           decimals: 4,
           delta: { value: derived("difference", 1.0812, 1.0845), tone: "good" },
         },
       ],
     });
-    expect(fine?.type === "metrics" && fine.items[0]!.delta?.value).toBe(0.0033);
+    expect(fine?.type === "metrics" && [fine.items[0]!.value, fine.items[0]!.delta?.value]).toEqual(
+      [1.0845, 0.0033],
+    );
+    const whole = resolveBlock({
+      type: "metrics",
+      title: "Price",
+      items: [
+        {
+          label: "Now",
+          value: 1506000,
+          decimals: 0,
+          delta: { value: derived("percent-change", 1500000, 1506000), tone: "good" },
+        },
+      ],
+    });
+    expect(whole?.type === "metrics" && whole.items[0]!.delta?.value).toBe(0.4);
 
     const sums = resolveBlock({
       type: "table",
