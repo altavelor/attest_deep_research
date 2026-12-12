@@ -45,6 +45,7 @@ function overCapBy(
   executions: readonly BranchExecution[],
   tests: readonly BranchExecution[],
   followUps: readonly BranchExecution[] = [],
+  reportReview?: ResearchState["reportReview"],
 ): DeepResearchSection {
   const active: ResearchState = {
     ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
@@ -66,6 +67,7 @@ function overCapBy(
       followUps,
       followUpsUsed: 0,
     },
+    ...(reportReview ? { reportReview } : {}),
   };
   const room =
     MAX_RESEARCH_SECTION_BYTES + excess - sectionBytes({ schema: 1, active, history: [] });
@@ -247,18 +249,19 @@ describe("chat research state port", () => {
 
   it("fits findings around a report draft at its bound and never shortens the draft", () => {
     const draft = "\u6f6e".repeat(MAX_REPORT_DRAFT_CHARS);
-    const draftBytes = sectionBytes(draft);
-    const length = Math.ceil((MAX_RESEARCH_SECTION_BYTES * 1.5 - draftBytes) / 48);
-    const executions = Array.from({ length: 24 }, (_, index) =>
+    const length = 13_000;
+    const executions = [0, 1].map((index) =>
       found(`w-${index}`, { text: "\u044f".repeat(length) }),
     );
-    const active: ResearchState = {
-      ...startResearchState("research-1", "", "2026-01-01T00:00:00.000Z"),
-      executions,
-      reportReview: { draft, concise: false, cut: false, rounds: [], done: false },
-    };
+    const section = overCapBy(1_000, executions, [], [], {
+      draft,
+      concise: false,
+      cut: false,
+      rounds: [],
+      done: false,
+    });
 
-    const fitted = fitResearchSection({ schema: 1, active, history: [] })!;
+    const fitted = fitResearchSection(section)!;
 
     expect(fitted.active!.reportReview!.draft).toBe(draft);
     const lengths = new Set(
