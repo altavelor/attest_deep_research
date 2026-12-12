@@ -67,6 +67,7 @@ export const subAgents: EnSubAgentMessages = {
   "chat.subAgents.prompt.part.handoffRules": "Übergaberegeln",
   "chat.subAgents.prompt.part.handoff": "Erhalten von „{title}“",
   "chat.subAgents.prompt.part.claimsFormat": "Format der Aussagen",
+  "chat.subAgents.prompt.part.dataTableFormat": "Format der Datentabelle",
   "chat.subAgents.prompt.part.sourceReading": "Lesen der Quellen",
   "chat.subAgents.prompt.part.language": "Sprache",
   "chat.subAgents.prompt.part.hypothesis": "Hypothese",

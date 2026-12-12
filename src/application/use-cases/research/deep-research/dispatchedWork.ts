@@ -1,6 +1,7 @@
 import {
   BRANCH_CLAIMS_INSTRUCTION,
   BRANCH_TASK_WRAPPER_CHARS,
+  DATA_TABLE_INSTRUCTION,
   DEFAULT_RESEARCH_LANGUAGE,
   MAX_BRANCH_BRIEF_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
@@ -53,7 +54,8 @@ function handoffOf(
 
 /**
  * Returns the bounded task of a work. A gather brief is followed by the note on the optional
- * branches it waits for that did not complete, the handed-over results and the request for claims.
+ * branches it waits for that did not complete, the handed-over results, and the requests for claims
+ * and for a table of figures.
  */
 function dispatchedTask(
   work: ResearchWork,
@@ -67,7 +69,9 @@ function dispatchedTask(
   const missing = dependencyGapTitles(plan, work.branchId, executions);
   const gap = dependencyGapText(missing.map((title) => redactSensitiveText(title)));
   const brief = dispatchedPart(work.task, MAX_BRANCH_BRIEF_CHARS);
-  return [brief, gap, handoff, BRANCH_CLAIMS_INSTRUCTION].filter(Boolean).join("\n\n");
+  return [brief, gap, handoff, BRANCH_CLAIMS_INSTRUCTION, DATA_TABLE_INSTRUCTION]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** Redacts a task part, cuts it to its bound and closes its ending without passing that bound. */
