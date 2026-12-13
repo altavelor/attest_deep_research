@@ -114,4 +114,9 @@ export type {
   WebSourceProfile,
 } from "./webSources";
 export * from "./pageLimits";
-export { fitTaskPassages, prefixWithinLimit, type PageExtract } from "./taskPassages";
+export {
+  fitTaskPassages,
+  prefixWithinLimit,
+  type PageExtract,
+  type PageExtractCandidate,
+} from "./taskPassages";

@@ -3,6 +3,7 @@ import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model
 import type { ScriptJsonValue } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { sha256Hex } from "@shared/sha256";
+import type { PageExtract, PageExtractCandidate } from "@core/web";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -96,9 +97,9 @@ export interface EvidenceRegistry {
   ): boolean;
   addWebPassages(
     resultId: string,
-    passages: readonly { offset: number; text: string }[],
+    passages: readonly PageExtractCandidate[],
     callId: string,
-  ): readonly { offset: number; text: string }[];
+  ): readonly PageExtract[];
   snapshot(): ResearchEvidenceSnapshot;
   importRegisteredSnapshot(snapshot: ResearchEvidenceSnapshot): void;
 }

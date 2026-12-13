@@ -444,6 +444,58 @@ describe("fetching by task", () => {
     );
   });
 
+  it("keeps the highest ranked hit when a touching prefix makes its merged passage too large for evidence", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const entry = registered(evidence, "/large");
+    const webPages = fakeChatWebPages();
+    const offset = 25_000;
+    const lower = "a".repeat(321);
+    const top = `quasar${"b".repeat(301)}`;
+    const suffix = "c".repeat(200);
+    const topOffset = offset + lower.length;
+    const page = `${"y".repeat(offset)}${lower}${top}${suffix}`;
+    evidence.upgradeWebPage(entry.resultId, {
+      content: page.slice(0, PAGE_EVIDENCE_HEAD_CHARS),
+      finalUrl: entry.canonicalUrl,
+      truncated: false,
+      callId: "earlier",
+      version: pageFingerprint(page),
+    });
+    evidence.addWebPassages(
+      entry.resultId,
+      [{ offset: 2_500, text: page.slice(2_500, 16_100) }],
+      "earlier",
+    );
+    const topHit = {
+      evidenceId: entry.evidenceId,
+      offset: topOffset,
+      text: top,
+      score: 3,
+      preferred: { offset: 50_000, text: "Unverified metadata." },
+    };
+    vi.spyOn(webPages, "search").mockResolvedValue({
+      matches: "meaning-and-words",
+      hits: [
+        topHit,
+        { evidenceId: entry.evidenceId, offset, text: lower, score: 2 },
+        { evidenceId: entry.evidenceId, offset: topOffset + top.length, text: suffix, score: 1 },
+      ],
+    });
+
+    const executed = await fetchUrl(
+      evidence,
+      providerOf({ "/large": page }),
+      "/large",
+      "quasar",
+      webPages,
+    );
+
+    if (!executed.ok) throw new Error("fetch failed");
+    expect(executed.value.taskRead).toBe("extracts");
+    expect(executed.value.extracts).toEqual([{ offset: topOffset, text: top }]);
+    expect(evidence.snapshot().evidence[0]!.text).toContain(`[… offset ${topOffset} …]\n${top}`);
+  });
+
   it("keeps five pages in order and fits ranked, merged passages into each page's serialized share", async () => {
     const evidence = new ResearchEvidenceRegistry();
     const webPages = fakeChatWebPages();
