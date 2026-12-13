@@ -13,8 +13,8 @@ export function readTextPage(
           .replace(/\r\n?/g, "\n")
           .replace(/[ \t]+/g, " ")
           .replace(/^ | $/gm, "")
-          .replace(/^\n+|\n+$/g, "")
           .replace(/\n{3,}/g, "\n\n")
+          .replace(/^\n+|\n+$/g, "")
       : extractReadableText(raw.rawText, maxContentChars + 1);
   if (!extracted) {
     return {

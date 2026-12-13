@@ -48,14 +48,18 @@ const FIXTURES: Record<string, DefinitionFixture> = {
   tavily: {
     urlIncludes: ["api.tavily.com/search"],
     body: JSON.stringify({
-      results: [{ title: "Tavily hit", url: "https://e.dev/", content: "full text" }],
+      results: [
+        { title: "Tavily hit", url: "https://e.dev/", content: "full text\n![logo](/logo.png)" },
+      ],
     }),
     expected: { title: "Tavily hit", url: "https://e.dev/", text: "full text" },
   },
   exa: {
     urlIncludes: ["api.exa.ai/search"],
     body: JSON.stringify({
-      results: [{ title: "Exa hit", url: "https://f.dev/", text: "full text" }],
+      results: [
+        { title: "Exa hit", url: "https://f.dev/", text: "full text\n[A](/a)\n[B](/b)\n[C](/c)" },
+      ],
     }),
     expected: { title: "Exa hit", url: "https://f.dev/", text: "full text" },
   },

@@ -1,20 +1,13 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import {
-  decodeHtmlEntities,
-  MARKUP,
-  tagAttributes,
-  tagOf,
-  withoutCommentsAndCode,
-} from "./htmlText";
-import { textWithTables } from "./pageText";
+import { decodeHtmlEntities, PageTagReader, tagAttributes, VOID_TAG } from "./htmlText";
+import { isPageTextBoundary, textWithTables, textWithoutTables } from "./pageText";
 
 const CHROME_TEXT_SHARE = 0.3;
 const MIN_LINK_COUNT = 5;
 const MIN_LINK_TEXT_SHARE = 2 / 3;
 const MAIN_TEXT_SHARE = 0.6;
 const MIN_CLEAN_TEXT_LENGTH = 200;
-const MIN_LINK_ONLY_LINES = 3;
 
 const HARD_JUNK = new Set(["noscript", "svg", "nav", "header", "footer", "aside"]);
 const CHROME_TAG = new Set(["form", "button", "select", "iframe", "dialog", "template", "menu"]);
@@ -54,23 +47,18 @@ const CHROME_NAMES = new Set([
   "navbar",
 ]);
 const LINK_CONTAINERS = new Set(["ul", "ol", "div"]);
-const VOID_TAG = new Set([
-  "area",
-  "base",
-  "br",
-  "col",
-  "embed",
-  "hr",
-  "img",
-  "input",
-  "link",
-  "meta",
-  "param",
-  "source",
-  "track",
-  "wbr",
-]);
+const CONTENT_SCAN = new RegExp(
+  `<!--|<(?:${[...HARD_JUNK, ...CHROME_TAG, "script", "style", "table", "main", "article", "a"].join("|")})(?![\\w-])` +
+    String.raw`|[\s/](?:class|id|role|hidden|aria-hidden|style)(?=[\s=/>])`,
+  "i",
+);
 const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!\s*important\s*)?(?:;|$)/i;
+
+interface SkippedMarkup {
+  start: number;
+  end: number;
+  replacement: string;
+}
 
 interface ElementSpan {
   name: string;
@@ -78,38 +66,47 @@ interface ElementSpan {
   end: number;
   parent?: ElementSpan;
   previousOpen?: ElementSpan;
-  hardJunk: boolean;
+  dropped?: "hard" | "chrome" | "links";
   chrome: boolean;
   main: boolean;
   link: boolean;
+  insideTable: boolean;
   hasTable: boolean;
   ownText: number;
   allText: number;
-  filteredText: number;
   remainingText: number;
+  tableText: number;
   linkText: number;
   links: number;
-  removed: boolean;
 }
 
-function element(name: string, start: number, end: number, parent?: ElementSpan): ElementSpan {
+type PageMarkup = ElementSpan | SkippedMarkup;
+
+function element(
+  name: string,
+  start: number,
+  end: number,
+  parent?: ElementSpan,
+  previousOpen?: ElementSpan,
+): ElementSpan {
   return {
     name,
     start,
     end,
     parent,
-    hardJunk: HARD_JUNK.has(name),
+    previousOpen,
+    dropped: HARD_JUNK.has(name) ? "hard" : undefined,
     chrome: CHROME_TAG.has(name),
     main: name === "main" || name === "article",
     link: false,
+    insideTable: parent?.insideTable ?? false,
     hasTable: name === "table",
     ownText: 0,
     allText: 0,
-    filteredText: 0,
     remainingText: 0,
+    tableText: 0,
     linkText: 0,
     links: 0,
-    removed: false,
   };
 }
 
@@ -141,96 +138,115 @@ function readAttributes(node: ElementSpan, token: string): void {
   }
 }
 
-/** Collects element ranges and text lengths with an iterative stack and indexed open tags. */
-function scanElements(html: string): { root: ElementSpan; nodes: ElementSpan[] } {
+/** Collects ranges and text lengths with an iterative stack and indexed open tags. */
+function scanElements(html: string) {
   const root = element("", 0, html.length);
-  const stack = [root];
-  const nodes: ElementSpan[] = [];
+  let current = root;
+  let hardJunk = false;
+  let landmarksOrChrome = false;
+  let links = 0;
+  const nodes: PageMarkup[] = [];
   const open = new Map<string, ElementSpan>();
   const close = (end: number) => {
-    const node = stack.pop()!;
-    node.end = end;
-    if (node.previousOpen) open.set(node.name, node.previousOpen);
-    else open.delete(node.name);
-    if (!node.hardJunk) node.parent!.allText += node.ownText + node.allText;
+    current.end = end;
+    const parent = current.parent!;
+    if (current.dropped !== "hard") parent.allText += current.ownText + current.allText;
+    current = parent;
+  };
+  const skip = (start: number, end: number, replacement: string) => {
+    hardJunk = true;
+    nodes.push({ start, end, replacement });
   };
   const addText = (from: number, to: number) => {
-    stack.at(-1)!.ownText += normalizeInlineWhitespace(
-      decodeHtmlEntities(html.slice(from, to)),
-    ).length;
+    if (from === to) return;
+    current.ownText += normalizeInlineWhitespace(decodeHtmlEntities(html.slice(from, to))).length;
   };
 
   let cursor = 0;
-  for (const match of html.matchAll(MARKUP)) {
-    const token = match[0];
-    if (!token.endsWith(">")) continue;
-    addText(cursor, match.index);
-    cursor = match.index + token.length;
-    const { closing, name } = tagOf(token);
+  const reader = new PageTagReader(html);
+  while (reader.next()) {
+    const { start, end, name, closing, unseen, selfClosing, hasAttributes } = reader;
+    addText(cursor, start);
+    cursor = end;
+    if (unseen) {
+      skip(start, end, " ");
+      continue;
+    }
     if (!name || VOID_TAG.has(name)) continue;
     if (closing) {
       const target = open.get(name);
       if (!target) {
-        const orphan = element("", match.index, cursor);
-        orphan.hardJunk = true;
-        nodes.push(orphan);
+        if (current.insideTable || isPageTextBoundary(name)) skip(start, end, "");
         continue;
       }
-      while (stack.at(-1) !== target) close(match.index);
-      close(cursor);
-    } else if (!token.endsWith("/>")) {
-      const node = element(name, match.index, cursor, stack.at(-1));
-      readAttributes(node, token);
+      while (true) {
+        const closed = current;
+        if (closed.previousOpen) open.set(closed.name, closed.previousOpen);
+        else open.delete(closed.name);
+        close(closed === target ? end : start);
+        if (closed === target) break;
+      }
+    } else if (name === "svg" && selfClosing) {
+      skip(start, end, " ");
+    } else {
+      const node = element(name, start, end, current, open.get(name));
+      node.insideTable ||= node.hasTable;
+      if (hasAttributes) readAttributes(node, html.slice(start, end));
+      hardJunk ||= node.dropped === "hard";
+      landmarksOrChrome ||= node.main || node.chrome;
+      if (node.link) links += 1;
       nodes.push(node);
-      node.previousOpen = open.get(name);
       open.set(name, node);
-      stack.push(node);
-    } else if (HARD_JUNK.has(name)) {
-      nodes.push(element(name, match.index, cursor));
+      current = node;
     }
   }
   addText(cursor, html.length);
-  while (stack.length > 1) close(html.length);
-  return { root, nodes };
+  while (current !== root) close(html.length);
+  return { root, nodes, hardJunk, useHeuristics: landmarksOrChrome || links >= MIN_LINK_COUNT };
 }
 
-/** Scores links after chrome removal and accumulates the text still available to main landmarks. */
-function markJunk(root: ElementSpan, nodes: ElementSpan[]): void {
+/** Scores only text and links still present after removing descendants. */
+function markJunk(root: ElementSpan, nodes: PageMarkup[]): void {
   const pageText = root.ownText + root.allText;
   root.remainingText = root.ownText;
   for (let index = nodes.length - 1; index >= 0; index -= 1) {
     const node = nodes[index]!;
-    if (node.hardJunk) continue;
-    node.removed = node.chrome && node.ownText + node.allText <= pageText * CHROME_TEXT_SHARE;
-    if (node.removed) continue;
+    if (!("name" in node) || node.dropped === "hard") continue;
+    if (node.chrome && node.ownText + node.allText <= pageText * CHROME_TEXT_SHARE) {
+      node.dropped = "chrome";
+      continue;
+    }
 
-    node.filteredText += node.ownText;
     node.remainingText += node.ownText;
     if (node.link) {
       node.links += 1;
-      node.linkText = node.filteredText;
+      node.linkText = node.remainingText - node.tableText;
     }
-    node.removed =
-      LINK_CONTAINERS.has(node.name) &&
-      !node.hasTable &&
-      node.links >= MIN_LINK_COUNT &&
-      node.linkText >= node.filteredText * MIN_LINK_TEXT_SHARE;
-
     const parent = node.parent!;
-    parent.filteredText += node.filteredText;
-    parent.linkText += node.linkText;
-    parent.links += node.links;
+    if (node.name === "table") node.tableText = node.remainingText;
+    const linkFarm =
+      !node.insideTable &&
+      LINK_CONTAINERS.has(node.name) &&
+      node.links >= MIN_LINK_COUNT &&
+      node.linkText >= (node.remainingText - node.tableText) * MIN_LINK_TEXT_SHARE;
+
+    if (linkFarm) node.dropped = "links";
+    if (!linkFarm && node.name !== "table") {
+      parent.links += node.links;
+      parent.linkText += node.linkText;
+    }
+    parent.remainingText += linkFarm ? node.tableText : node.remainingText;
+    parent.tableText += node.tableText;
     parent.hasTable ||= node.hasTable;
-    if (!node.removed) parent.remainingText += node.remainingText;
   }
 }
 
-function findMain(root: ElementSpan, nodes: ElementSpan[]): ElementSpan | undefined {
+function findMain(root: ElementSpan, nodes: PageMarkup[]): ElementSpan | undefined {
   let main: ElementSpan | undefined;
   let removedThrough = 0;
   for (const node of nodes) {
-    if (node.start < removedThrough) continue;
-    if (node.hardJunk || node.removed) {
+    if (!("name" in node) || node.start < removedThrough) continue;
+    if (node.dropped) {
       removedThrough = node.end;
     } else if (
       node.main &&
@@ -243,67 +259,67 @@ function findMain(root: ElementSpan, nodes: ElementSpan[]): ElementSpan | undefi
   return main;
 }
 
+/** Copies retained ranges, including tables nested inside a removed link directory. */
 function projectHtml(
   html: string,
-  nodes: ElementSpan[],
-  includeChrome: boolean,
+  nodes: PageMarkup[],
+  fallback: boolean,
   main?: ElementSpan,
 ): string {
   const end = main?.end ?? html.length;
   const pieces: string[] = [];
   let cursor = main?.start ?? 0;
+  let linksEnd = 0;
+  let tableEnd = 0;
+  let junkEnd = 0;
+  const finishTable = () => {
+    pieces.push(html.slice(cursor, tableEnd), " ");
+    cursor = linksEnd;
+    tableEnd = 0;
+  };
   for (const node of nodes) {
-    if (node.start < cursor || (!node.hardJunk && (includeChrome || !node.removed))) continue;
     if (node.start >= end) break;
-    pieces.push(html.slice(cursor, node.start), node.name ? " " : "");
+    if (tableEnd && node.start >= tableEnd) finishTable();
+    const drop = "name" in node ? node.dropped : "hard";
+    if (node.start < linksEnd && !tableEnd) {
+      if (node.start < junkEnd || !("name" in node)) continue;
+      if (drop === "hard" || drop === "chrome") {
+        junkEnd = node.end;
+      } else if (node.name === "table") {
+        cursor = node.start;
+        tableEnd = node.end;
+      }
+      continue;
+    }
+    if (node.start < cursor || !drop || (fallback && drop !== "hard")) continue;
+    const replacement = "name" in node ? " " : node.replacement;
+    pieces.push(html.slice(cursor, node.start), replacement);
     cursor = node.end;
+    if (drop === "links" && "name" in node && node.hasTable) linksEnd = node.end;
   }
+  if (tableEnd) finishTable();
   pieces.push(html.slice(cursor, end));
   return pieces.join("");
 }
 
 export function readableMainContent(html: string): string {
-  const source = withoutCommentsAndCode(html);
-  const { root, nodes } = scanElements(source);
+  if (!CONTENT_SCAN.test(html)) return textWithoutTables(html);
+  const { root, nodes, hardJunk, useHeuristics } = scanElements(html);
+  if (!useHeuristics) return textWithTables(hardJunk ? projectHtml(html, nodes, true) : html);
   markJunk(root, nodes);
   const main = findMain(root, nodes);
-  const filtered = projectHtml(source, nodes, false, main);
-  const text = textWithTables(filtered);
-  if (text.length >= MIN_CLEAN_TEXT_LENGTH || (!main && !nodes.some((node) => node.removed))) {
+  const text = textWithTables(projectHtml(html, nodes, false, main));
+  if (
+    text.length >= MIN_CLEAN_TEXT_LENGTH ||
+    (!main &&
+      !nodes.some(
+        (node) => "name" in node && (node.dropped === "chrome" || node.dropped === "links"),
+      ))
+  ) {
     return text;
   }
-  const fallback = textWithTables(projectHtml(source, nodes, true));
+  const fallback = textWithTables(projectHtml(html, nodes, true));
   return fallback.length > text.length ? fallback : text;
 }
 
-const LABEL = String.raw`\[(?:\\[^\r\n]|[^[\]\\\r\n])*\]`;
-const DESTINATION = String.raw`\((?:\\[^\r\n]|[^()\\\r\n]|\((?:\\[^\r\n]|[^()\\\r\n])*\))*\)`;
-const MARKDOWN_LINK = `${LABEL}(?:${DESTINATION}|${LABEL})`;
-const MARKDOWN_IMAGE = new RegExp(`!${MARKDOWN_LINK}`, "g");
-const LINK_ONLY_ITEM = new RegExp(`(?:${MARKDOWN_LINK}|<https?://[^<>\\s]+>)\\s*`, "iy");
-const LIST_PREFIX = /^(?:[-+*]|\d+[.)])\s+/u;
-
-function onlyLinks(text: string): boolean {
-  const items = text.trim().replace(LIST_PREFIX, "");
-  LINK_ONLY_ITEM.lastIndex = 0;
-  for (let match = LINK_ONLY_ITEM.exec(items); match; match = LINK_ONLY_ITEM.exec(items)) {
-    if (LINK_ONLY_ITEM.lastIndex === items.length) return true;
-  }
-  return false;
-}
-
-export function cleanMarkdown(text: string): string {
-  const lines = text.replace(MARKDOWN_IMAGE, "").split(/\r\n?|\n/);
-  const kept: string[] = [];
-  let runStart = 0;
-  for (let index = 0; index <= lines.length; index += 1) {
-    const line = lines[index];
-    if (line !== undefined && onlyLinks(line)) continue;
-    if (index - runStart < MIN_LINK_ONLY_LINES) {
-      for (let link = runStart; link < index; link += 1) kept.push(lines[link]!);
-    }
-    if (line !== undefined) kept.push(line);
-    runStart = index + 1;
-  }
-  return kept.join("\n").trim();
-}
+export { cleanMarkdown } from "./markdownContent";

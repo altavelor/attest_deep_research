@@ -85,17 +85,35 @@ describe("WebPageFetcher size handling for text pages", () => {
   });
 
   it("does not cut a multi-byte character in half", async () => {
-    const text = "first  line\r\nsecond\tline\r\n \r\n\r\nаналитика";
+    const text = "аналитика";
     const raw = bytes(text);
-    const { requestPage: fetch } = fetcherFor([raw], "text/plain");
+    const { fetcher } = fetcherFor([raw], "text/plain");
+
+    const result = await fetcher.fetch(
+      "https://example.com/a",
+      { maxResponseBytes: raw.byteLength - 1 },
+      undefined,
+      true,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.truncated).toBe(true);
+    expect(result.rawText).not.toContain("�");
+    expect(text.startsWith(result.rawText)).toBe(true);
+  });
+
+  it("preserves text lines and collapses a large run of blank lines before the content limit", async () => {
+    const text = `first  line\r\nsecond\tline\r\n \r\n${"\n".repeat(100_000)}third line`;
+    const { requestPage: fetch } = fetcherFor([bytes(text)], "text/plain");
     const provider = new DuckDuckGoSearchProvider({ fetch });
 
     await expect(
-      provider.fetchPage("https://example.com/a", { maxResponseBytes: raw.byteLength - 1 }),
+      provider.fetchPage("https://example.com/a", { maxContentChars: 27 }),
     ).resolves.toMatchObject({
       ok: true,
       truncated: true,
-      content: "first line\nsecond line\n\nаналитик",
+      content: "first line\nsecond line\n\nthi",
     });
   });
 

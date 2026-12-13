@@ -1,7 +1,8 @@
 const TAG = String.raw`<[a-z!/?](?:[^>=]+|=\s*"[^"]*"(?=\s|>|/>)|=\s*'[^']*'(?=\s|>|/>)|=)*>?`;
 const COMMENT = String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))`;
 const CODE = String.raw`<script\b[\s\S]*?(?:</script\s*>|$)|<style\b[\s\S]*?(?:</style\s*>|$)`;
-const UNSEEN_OR_TAG = new RegExp(`(${COMMENT}|${CODE})|${TAG}`, "gi");
+const TOKEN = `(${COMMENT}|${CODE})|${TAG}`;
+const UNSEEN_OR_TAG = new RegExp(TOKEN, "gi");
 
 export const MARKUP = new RegExp(TAG, "gi");
 
@@ -15,10 +16,101 @@ export function* tagAttributes(token: string): Iterable<[string, string]> {
   }
 }
 
+const TAG_NAME = /^<\/?[a-z][\w-]*/i;
+
 /** Reads the name of a whole tag token, empty for a comment or a declaration. */
+export function tagName(token: string): string {
+  const prefix = token.match(TAG_NAME)?.[0];
+  return prefix?.slice(token[1] === "/" ? 2 : 1).toLowerCase() ?? "";
+}
+
 export function tagOf(token: string): { closing: boolean; name: string } {
-  const [, slash, name = ""] = /^<(\/?)([a-z][\w-]*)/i.exec(token) ?? [];
-  return { closing: slash === "/", name: name.toLowerCase() };
+  return { closing: token[1] === "/", name: tagName(token) };
+}
+
+export const VOID_TAG = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+function nameLetter(code: number): boolean {
+  const lower = code | 32;
+  return lower >= 97 && lower <= 122;
+}
+
+function nameCharacter(code: number): boolean {
+  return nameLetter(code) || (code >= 48 && code <= 57) || code === 45 || code === 95;
+}
+
+/** Reads simple tags without allocating match arrays and uses the shared grammar for other markup. */
+export class PageTagReader {
+  start = 0;
+  end = 0;
+  name = "";
+  closing = false;
+  unseen = false;
+  hasAttributes = false;
+  selfClosing = false;
+  private readonly complex = new RegExp(TOKEN, "iy");
+
+  constructor(private readonly html: string) {}
+
+  next(): boolean {
+    const html = this.html;
+    for (
+      let start = html.indexOf("<", this.end);
+      start >= 0;
+      start = html.indexOf("<", start + 1)
+    ) {
+      const closing = html.charCodeAt(start + 1) === 47;
+      const first = start + (closing ? 2 : 1);
+      if (nameLetter(html.charCodeAt(first))) {
+        let end = first + 1;
+        while (nameCharacter(html.charCodeAt(end))) end += 1;
+        if (html.charCodeAt(end) === 62) {
+          const name = html.slice(first, end).toLowerCase();
+          if (closing || (name !== "script" && name !== "style")) {
+            this.start = start;
+            this.end = end + 1;
+            this.name = name;
+            this.closing = closing;
+            this.unseen = false;
+            this.hasAttributes = false;
+            this.selfClosing = false;
+            return true;
+          }
+        }
+      }
+
+      this.complex.lastIndex = start;
+      const match = this.complex.exec(html);
+      if (!match) continue;
+      const token = match[0];
+      const unseen = match[1] !== undefined;
+      if (!unseen && !token.endsWith(">")) return false;
+      this.start = start;
+      this.end = start + token.length;
+      this.name = unseen ? "" : tagName(token);
+      this.closing = closing;
+      this.unseen = unseen;
+      this.hasAttributes = token.length > this.name.length + 2;
+      this.selfClosing = token.endsWith("/>");
+      return true;
+    }
+    return false;
+  }
 }
 
 /** Removes comments, scripts and styles, passing over whole tags so attribute values start none. */

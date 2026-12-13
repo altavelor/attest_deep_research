@@ -31,6 +31,7 @@ interface OpenTable {
  * markup.
  */
 export function dataTableSpans(html: string): TableSpan[] {
+  if (!/<table(?![\w-])/i.test(html)) return [];
   const openTables: OpenTable[] = [];
   const spans: TableSpan[] = [];
   let copiedUpTo = 0;

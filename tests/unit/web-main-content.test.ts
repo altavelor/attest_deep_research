@@ -45,6 +45,13 @@ describe("readable main content", () => {
     ).toBe(`${prose}\n\nConclusion.`);
   });
 
+  it("keeps non-void HTML elements open across a trailing slash", () => {
+    const prose = "p".repeat(220);
+    const links = "<a href=/catalog/>entry</a>".repeat(5);
+    expect(read(`<nav/>omit</nav><p>${prose}</p><div>${links}</div>`)).toBe(prose);
+    expect(read(`<svg/><p>${prose}</p>`)).toBe(prose);
+  });
+
   it("drops a chrome wrapper at 30 percent and keeps one just over it", () => {
     const outside = "p".repeat(210);
     const html = (inside: string) => `<p>${outside}</p><div class=has-sidebar>${inside}</div>`;
@@ -69,6 +76,23 @@ describe("readable main content", () => {
     const expectedRow = Array.from({ length: 3 }, () => "a".repeat(20)).join("|");
     expect(read(`<p>${prose}</p><div>${table}</div>`)).toBe(
       `${prose}\n\n${expectedRow}\n${expectedRow}`,
+    );
+  });
+
+  it("excludes a removed link list from its parent’s link density", () => {
+    const prose = "p".repeat(220);
+    const catalog = `<ul>${'<li><a href="/catalog">Directory entry</a></li>'.repeat(8)}</ul>`;
+    expect(read(`<p>${prose}</p><div><p>Keep this fact.</p>${catalog}</div>`)).toBe(
+      `${prose}\n\nKeep this fact.`,
+    );
+  });
+
+  it("cleans a link directory that shares a wrapper with a data table", () => {
+    const prose = "p".repeat(220);
+    const catalog = '<a href="/catalog">Directory entry</a>'.repeat(8);
+    const row = '<tr><td><a href="/topic">A</a></td><td>1</td></tr>';
+    expect(read(`<p>${prose}</p><div>${catalog}<table>${row}${row}</table></div>`)).toBe(
+      `${prose}\n\nA|1\nA|1`,
     );
   });
 
@@ -111,12 +135,36 @@ describe("readable main content", () => {
   });
 
   it("ignores unmatched end tags and finishes unclosed nested markup iteratively", () => {
-    const nested = "<div></absent>".repeat(10_000);
+    expect(read("<div><div>First</div>middle</div>last</p>tail")).toBe(
+      "First\n\nmiddle\n\nlasttail",
+    );
+    const nested = "<div></absent>".repeat(100_000);
     expect(read(`<h2>Heading</h2>${nested}<p>Still here`)).toBe("## Heading\n\nStill here");
   });
 });
 
 describe("provider markdown", () => {
+  it("preserves link and image examples in code spans and fenced blocks", () => {
+    const inline = "``example ` ![Diagram](/inside)``";
+    const code = [
+      "~~~markdown",
+      "![Image](/keep)",
+      "[One](/one)",
+      "[Two](/two)",
+      "[Three](/three)",
+      "~~~",
+      "````markdown",
+      "```",
+      "![Nested](/keep)",
+      "````",
+      "`multi",
+      "![On the next line](/keep)`",
+    ].join("\n");
+    expect(cleanMarkdown(`Before ${inline} ![remove](/outside) after.\n${code}`)).toBe(
+      `Before ${inline}  after.\n${code}`,
+    );
+  });
+
   it("drops images and runs of at least three link-only lines, preserving prose and shorter runs", () => {
     const markdown = [
       "# Heading",
