@@ -1,0 +1,59 @@
+export class ChatWebPageJobs {
+  private readonly expected = new Set<Promise<void>>();
+  readonly embeddings = new Map<string, Promise<void>>();
+  readonly downloads = new Map<string, Promise<void>>();
+
+  expect(job: Promise<void>): void {
+    if (this.expected.has(job)) return;
+    this.expected.add(job);
+    const forget = () => {
+      this.expected.delete(job);
+    };
+    void job.then(forget, forget);
+  }
+
+  watch(map: Map<string, Promise<void>>, evidenceId: string, job: Promise<void>): void {
+    map.set(evidenceId, job);
+    const forget = () => {
+      if (map.get(evidenceId) === job) map.delete(evidenceId);
+    };
+    void job.then(forget, forget);
+  }
+
+  async settle({
+    timeoutMs,
+    signal,
+  }: {
+    timeoutMs: number;
+    signal?: AbortSignal;
+  }): Promise<{ pending: number }> {
+    if (!this.expected.size || timeoutMs <= 0 || signal?.aborted) {
+      return { pending: this.expected.size };
+    }
+    let stopped = false;
+    let stop!: () => void;
+    const deadline = new Promise<void>((resolve) => {
+      stop = () => {
+        stopped = true;
+        resolve();
+      };
+    });
+    const timer = setTimeout(stop, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      while (this.expected.size && !stopped) {
+        await Promise.race([Promise.allSettled(this.expected), deadline]);
+      }
+      return { pending: this.expected.size };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+    }
+  }
+
+  clear(): void {
+    this.expected.clear();
+    this.downloads.clear();
+    this.embeddings.clear();
+  }
+}

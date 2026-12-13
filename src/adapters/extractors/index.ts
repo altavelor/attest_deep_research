@@ -25,7 +25,7 @@ export type { PdfHeading, PdfTextLine, PositionedPdfHeading } from "./pdfHeading
 export { PdfTextCache } from "./PdfTextCache";
 export type { PdfTextCacheEntry, PdfTextCacheKey } from "./PdfTextCache";
 
-export { stableId } from "./common";
+export { splitText, stableId } from "./common";
 
 export {
   documentImageCandidates,

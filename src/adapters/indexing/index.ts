@@ -20,6 +20,7 @@ export * from "./metadata/LlmDocumentMetadataExtractor";
 export * from "./metadata/LlmDocumentSummarizer";
 
 export * from "./pipeline/changeDetection";
+export { textForEmbedding } from "./pipeline/EmbeddingBatcher";
 export * from "./pipeline/chunker";
 export * from "./pipeline/languageDetection";
 
