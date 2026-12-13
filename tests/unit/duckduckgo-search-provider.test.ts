@@ -80,7 +80,7 @@ describe("DuckDuckGoSearchProvider", () => {
           wasContentFetched: true,
         },
         extractedText:
-          "Example research Local model research First useful paragraph. Second useful paragraph.",
+          "Example research\n\n# Local model research\n\nFirst useful paragraph.\n\nSecond useful paragraph.",
         rank: 1,
         query: "local models",
       },
@@ -94,7 +94,7 @@ describe("DuckDuckGoSearchProvider", () => {
           retrievedAt: "2026-05-16T00:00:00.000Z",
           wasContentFetched: true,
         },
-        extractedText: "Second result Second useful paragraph.",
+        extractedText: "# Second result\n\nSecond useful paragraph.",
         rank: 2,
         query: "local models",
       },

@@ -1,4 +1,5 @@
 import { MAX_PROVIDER_PAGE_CHARS } from "@core/web";
+import { cleanMarkdown } from "../mainContent";
 import {
   asArray,
   asRecord,
@@ -8,7 +9,7 @@ import {
 } from "./types";
 
 function boundedText(value: unknown): string | undefined {
-  const text = asString(value).trim();
+  const text = cleanMarkdown(asString(value));
   return text ? text.slice(0, MAX_PROVIDER_PAGE_CHARS) : undefined;
 }
 

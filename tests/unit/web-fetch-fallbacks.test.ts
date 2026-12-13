@@ -24,11 +24,14 @@ function jsonResponse(body: unknown, init?: ResponseInit): Response {
 
 describe("JinaReaderFetchProvider", () => {
   it("fetches r.jina.ai with the key and returns markdown content", async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        jsonResponse({ data: { content: "# Page\ntext", url: "https://a.dev/final" } }),
-      );
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        data: {
+          content: "# Page\n![diagram](/diagram.png)\ntext\n[A](/a)\n[B](/b)\n[C](/c)",
+          url: "https://a.dev/final",
+        },
+      }),
+    );
     const provider = new JinaReaderFetchProvider("key-1", { fetch: fetchMock });
 
     const caller = new AbortController();
@@ -42,7 +45,7 @@ describe("JinaReaderFetchProvider", () => {
     expect(page).toMatchObject({
       ok: true,
       finalUrl: "https://a.dev/final",
-      content: "# Page\ntext",
+      content: "# Page\n\ntext",
       contentType: "text/markdown",
     });
   });

@@ -11,6 +11,7 @@ export {
   parseDuckDuckGoResults,
 } from "./DuckDuckGoParser";
 export type { DuckDuckGoResult, PageMetadata } from "./DuckDuckGoParser";
+export { cleanMarkdown } from "./mainContent";
 
 export {
   createWebSearchSources,
