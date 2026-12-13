@@ -1,8 +1,6 @@
 export { createResearchToolRegistry } from "./createResearchToolRegistry";
 export type { CreatedResearchToolRegistry } from "./createResearchToolRegistry";
 
-export { ModelPageExtractor } from "./web/ModelPageExtractor";
-
 export { runToolLoop } from "./ToolLoopRunner";
 export type { ToolLoopEvent, ToolLoopResult, ToolLoopRunnerOptions } from "./ToolLoopRunner";
 

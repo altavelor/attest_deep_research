@@ -125,33 +125,12 @@ describe("token usage meter", () => {
     }
     meter.add({ inputTokens: 1 });
     expect(meter.requestTotals()).toEqual({ requests: 5, limitedRequests: 3 });
-    expect(meter.byStage()[0]).toMatchObject({ requests: 5, limitedRequests: 3 });
+    const stage = meter.byStage()[0];
+    expect(stage).toMatchObject({ requests: 5, limitedRequests: 3 });
+    expect(stage).not.toHaveProperty("extractionRequests");
+    expect(stage).not.toHaveProperty("limitedExtractionRequests");
     meter.reset();
     expect(meter.requestTotals()).toEqual({ requests: 0, limitedRequests: 0 });
-  });
-
-  it("counts the requests of the extraction role apart, inside the totals, and adds no fields to a stage without them", async () => {
-    const meter = new TokenUsageMeter(() => FIXED);
-    const answers = meter.chatModel(chatModelOf(stream("length")));
-    await collectAsync(answers.streamChat({ model: "m", messages: [] }));
-    meter.add({ inputTokens: 1 });
-    expect(Object.keys(meter.byStage()[0])).not.toContain("extractionRequests");
-
-    const extraction = meter.chatModel(
-      chatModelOf(stream("length"), stream("complete")),
-      "extraction",
-    );
-    for (let call = 0; call < 2; call += 1) {
-      await collectAsync(extraction.streamChat({ model: "m", messages: [] }));
-    }
-
-    expect(meter.requestTotals()).toEqual({ requests: 3, limitedRequests: 2 });
-    expect(meter.byStage()[0]).toMatchObject({
-      requests: 3,
-      limitedRequests: 2,
-      extractionRequests: 2,
-      limitedExtractionRequests: 1,
-    });
   });
 
   it("counts a round as limited when it stopped at the length limit, with or without usage", async () => {

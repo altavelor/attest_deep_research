@@ -971,25 +971,49 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
-  it("gives every toolset a page extractor built on the metered chat model", async () => {
-    const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
-    const extractor = { extract: async () => ({ passages: [] }) };
-    const extractorModels: ChatModelProvider[] = [];
-    const toolsets: unknown[] = [];
+  it("answers a page task through the chat store without a separate chat model request", async () => {
+    const url = "https://example.com/report";
+    const fact = "Quasar measurements reached 42 percent.";
+    const content = `# Report\n\n${"background ".repeat(6_000)}\n\n${fact}`;
+    const chatModel = new FakeChatModel([
+      [
+        {
+          content: "",
+          isComplete: true,
+          toolCalls: [{ id: "fetch", name: "fetch_url", arguments: { url, task: "quasar" } }],
+        },
+      ],
+      [
+        {
+          content: "Answer.",
+          isComplete: true,
+          events: [usageEvent(10, 0)],
+        },
+      ],
+      [{ content: "The quasar measurement was 42 percent.", isComplete: true }],
+    ]);
     const service = new ResearchService({
-      toolsetFactory: (options) => {
-        toolsets.push(options.pageExtractor);
-        return createResearchToolRegistry(options);
-      },
-      pageExtractorFactory: (model) => {
-        extractorModels.push(model);
-        return extractor;
-      },
+      toolsetFactory: createResearchToolRegistry,
       runToolLoop,
-      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
-      searchProvider: new FakeSearchProvider([]),
+      modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+      searchProvider: {
+        search: async () => [],
+        fetchPage: async () => ({
+          ok: true,
+          url,
+          finalUrl: url,
+          content,
+          contentType: "text/plain",
+          bytes: content.length,
+          truncated: false,
+          redirects: [],
+        }),
+      },
+      webPages: fakeChatWebPages(),
       chatModel,
       chatModelName: "qwen",
+      apiFormat: "openai-compatible",
+      toolsEnabled: true,
       toolCapabilities: {
         calls: true,
         choiceRequired: true,
@@ -999,13 +1023,28 @@ describe("ResearchService", () => {
       now: fixedNow,
     });
 
-    await collectAsync(
-      service.answer({ question: "What happened today?", mode: "thinking", searchMode: "webOnly" }),
+    const events = await collectAsync(
+      service.answer({
+        question: "What is the quasar measurement in the report?",
+        mode: "thinking",
+        searchMode: "webOnly",
+        includeContextDiagnostics: true,
+      }),
     );
 
-    expect(toolsets).toEqual([extractor]);
-    expect(extractorModels).toHaveLength(1);
-    expect(extractorModels[0]).not.toBe(chatModel);
+    expect(chatModel.requests.map((request) => request.toolChoice?.type)).toEqual([
+      "auto",
+      "auto",
+      "none",
+    ]);
+    const toolResult = chatModel.requests[1]!.messages.at(-1);
+    expect(toolResult).toMatchObject({ role: "tool", toolCallId: "fetch" });
+    expect(toolResult?.content).toContain(fact);
+    const result = events.at(-1);
+    expect(result).toMatchObject({
+      type: "complete",
+      answer: { contextDiagnostics: { usage: { requests: 3 } } },
+    });
   });
 
   it("uses Thinking when a direct caller forces a sub-agent without selecting a mode", async () => {

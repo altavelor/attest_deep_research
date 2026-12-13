@@ -1,18 +1,17 @@
-import { MIN_BATCH_OUTPUT_CHARS } from "@core/web";
+import {
+  MIN_BATCH_OUTPUT_CHARS,
+  PAGE_EVIDENCE_HEAD_CHARS,
+  PAGE_HEAD_CHARS,
+  TASK_PASSAGE_CHARS,
+  pageFingerprint,
+} from "@core/web";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
-import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
-import {
-  EXTRACTION_CUT_HINT,
-  EXTRACTION_UNAVAILABLE_HINT,
-  extractForTask,
-} from "@adapters/research-tools/web/extractForTask";
-import type { PageExtractor, SearchProvider } from "@application/ports";
+import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool } from "@core/agent";
-import { settle } from "../support/async";
-import { deferred } from "../support/subAgentSessions";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
@@ -20,9 +19,9 @@ vi.mock("@shared", async (importOriginal) => {
   return withGlobalTimers(await importOriginal<typeof import("@shared")>());
 });
 
-const sentences = Array.from({ length: 6 }, (_, index) => `Fact number ${index} is stated here.`);
-const largePage = `# Report\n${sentences.join("\n\n")}\n\n${"filler words ".repeat(2_000)}`;
-const smallPage = "The  quoted\nfigure was 42 percent last year.";
+const figure = "The quoted quasar figure was 42 percent last year.";
+const largePage = `# Report\n\n${"filler words ".repeat(5_500)}\n\n${figure}`;
+const smallPage = "The short report.";
 
 function providerOf(pages: Record<string, string>): SearchProvider {
   return {
@@ -34,7 +33,7 @@ function providerOf(pages: Record<string, string>): SearchProvider {
       content: pages[new URL(url).pathname]!,
       contentType: "text/html",
       bytes: 1,
-      truncated: false,
+      truncated: url.endsWith("/cut"),
       redirects: [],
     })),
   };
@@ -47,326 +46,344 @@ function registered(evidence: ResearchEvidenceRegistry, path: string) {
   );
 }
 
+function fetchUrl(
+  evidence: ResearchEvidenceRegistry,
+  provider: SearchProvider,
+  path: string,
+  task: string,
+  webPages?: ChatWebPages,
+  signal?: AbortSignal,
+) {
+  return executeTool(
+    new WebFetchUrlTool({ provider, evidence, webPages }),
+    { id: "fetch", name: "fetch_url", arguments: { url: `https://example.com${path}`, task } },
+    { signal },
+  );
+}
+
 describe("fetching by task", () => {
-  it("returns only verbatim extracts of a long page, a short page whole without asking the extractor, keeps the page readable and records the extracts as read text", async () => {
+  it("returns a distant word match after embedding fails and registers its offset alongside the evidence head", async () => {
     const evidence = new ResearchEvidenceRegistry();
     const webPages = fakeChatWebPages();
-    const large = registered(evidence, "/large");
-    const small = registered(evidence, "/small");
-    const asked: { task: string; text: string }[] = [];
-    const pageExtractor: PageExtractor = {
-      extract: async ({ task, text }) => {
-        asked.push({ task, text });
-        return { passages: ["An invented sentence about nothing.", ...sentences] };
-      },
-    };
-    const provider = providerOf({ "/large": largePage, "/small": smallPage });
+    const storeSearch = vi.spyOn(webPages, "search");
+    const other = registered(evidence, "/foreign");
+    await webPages.save({
+      evidenceId: other.evidenceId,
+      url: other.canonicalUrl,
+      finalUrl: other.canonicalUrl,
+      title: "Foreign",
+      snippet: "",
+      contentType: "text/plain",
+      text: "The quasar reading belongs to another page.",
+      truncated: false,
+      version: "version",
+      status: "found",
+    });
+    vi.spyOn(webPages, "embed").mockRejectedValue(new Error("embedding unavailable"));
 
-    const execution = await executeTool(
-      new WebFetchResearchTool({ provider, evidence, webPages, pageExtractor }),
-      {
-        id: "fetch",
-        name: "fetch_web_page",
-        arguments: { resultIds: [large.resultId, small.resultId], task: "the figures" },
-      },
+    const execution = await fetchUrl(
+      evidence,
+      providerOf({ "/large": largePage }),
+      "/large",
+      "quasar",
+      webPages,
     );
 
     if (!execution.ok) throw new Error("fetch failed");
-    const [largeResult, smallResult] = execution.value.pages as unknown as Record<
-      string,
-      unknown
-    >[];
-    expect(asked).toEqual([{ task: "the figures", text: largePage }]);
-    expect(largeResult).toMatchObject({
-      ok: true,
+    const page = execution.value;
+    expect(page).toMatchObject({
       taskRead: "extracts",
-      resultId: large.resultId,
-      url: large.canonicalUrl,
-      totalChars: largePage.length,
-      extracts: sentences.slice(0, 5).map((text) => ({ offset: largePage.indexOf(text), text })),
+      head: largePage.slice(0, PAGE_HEAD_CHARS),
+      outline: [expect.objectContaining({ title: "# Report", offset: 0 })],
+      hint: expect.stringContaining("read_page_range"),
       untrustedEvidence: true,
     });
-    expect(smallResult).toMatchObject({
-      content: smallPage,
-      taskRead: "whole",
-      hint: expect.stringContaining("short enough"),
-    });
-    expect(smallResult).not.toHaveProperty("extracts");
-    expect(largeResult).not.toHaveProperty("content");
-    expect(largeResult).not.toHaveProperty("head");
-    expect(largeResult).not.toHaveProperty("outline");
-    expect(await webPages.text(large.evidenceId)).toBe(largePage);
-    const evidenceText = evidence.snapshot().evidence.map((chunk) => chunk.text);
-    expect(evidenceText[0]).toContain(sentences[0]);
-    expect(evidenceText[0]).not.toContain("filler words");
-    expect(evidenceText[0]).not.toContain("invented");
-    expect(evidenceText).toContain(smallPage);
+    expect(storeSearch).toHaveBeenCalledWith(
+      "quasar",
+      expect.objectContaining({ evidenceIds: [page.evidenceId] }),
+    );
+    expect(page).not.toHaveProperty("content");
+    expect(page.extracts).toHaveLength(1);
+    const passage = page.extracts![0]!;
+    expect(passage.offset).toBeGreaterThan(60_000);
+    expect(passage.text).toContain(figure);
+    expect(largePage.slice(passage.offset, passage.offset + passage.text.length)).toBe(
+      passage.text,
+    );
+    const chunk = evidence.snapshot().evidence.find((item) => item.id === page.evidenceId)!;
+    expect(chunk.text).toBe(
+      `${largePage.slice(0, PAGE_EVIDENCE_HEAD_CHARS)}\n\n[… offset ${passage.offset} …]\n${passage.text}`,
+    );
     const read = await executeTool(new ReadPageRangeTool({ evidence, webPages }), {
       id: "read",
       name: "read_page_range",
-      arguments: { resultId: large.resultId, offset: 9, length: 200 },
+      arguments: { resultId: page.resultId, offset: passage.offset, length: 500 },
     });
-    expect(read).toMatchObject({
-      ok: true,
-      value: { text: expect.stringContaining(sentences[0]!) },
-    });
+    expect(read).toMatchObject({ ok: true, value: { text: passage.text } });
   });
 
-  it("returns the usual page with a hint when no extractor is configured and rejects a task that is too long", async () => {
+  it("returns whole pages unchanged within the inline share and skips their task lookup", async () => {
     const evidence = new ResearchEvidenceRegistry();
-    const tool = new WebFetchUrlTool({
-      provider: providerOf({ "/small": smallPage, "/large": largePage }),
-      evidence,
-      webPages: fakeChatWebPages(),
-    });
-    const run = (name: string, args: Record<string, unknown>, target = tool) =>
-      executeTool(target, { id: "call", name, arguments: args });
+    const webPages = fakeChatWebPages();
+    const search = vi.spyOn(webPages, "search");
+    const provider = providerOf({ "/small": smallPage, "/blank": smallPage });
+    for (const store of [webPages, undefined]) {
+      expect(await fetchUrl(evidence, provider, "/small", "figures", store)).toMatchObject({
+        ok: true,
+        value: { content: smallPage, taskRead: "whole", truncated: false },
+      });
+    }
+    const blank = await fetchUrl(evidence, provider, "/blank", "   ", webPages);
+    expect(blank).toMatchObject({ ok: true, value: { content: smallPage } });
+    expect(blank.ok && blank.value).not.toHaveProperty("taskRead");
+    expect(search).not.toHaveBeenCalled();
+  });
 
-    expect(
-      await run("fetch_url", { url: "https://example.com/large", task: "figures" }),
-    ).toMatchObject({
+  it("returns compact fallback hints without matching words, and the usual view without a store", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const webPages = fakeChatWebPages();
+    const provider = providerOf({ "/large": largePage, "/cut": smallPage });
+    const cached = await fetchUrl(evidence, provider, "/large", "unmatched", webPages);
+    expect(cached).toMatchObject({
       ok: true,
       value: {
         totalChars: largePage.length,
         taskRead: "fallback",
-        hint: expect.stringContaining(EXTRACTION_UNAVAILABLE_HINT),
+        head: expect.any(String),
+        outline: expect.any(Array),
+        hint: expect.stringMatching(/No passage matched.*find_in_pages/u),
       },
     });
-    const blank = await run("fetch_url", { url: "https://example.com/small", task: "   " });
-    expect(blank).toMatchObject({ ok: true, value: { content: smallPage } });
-    expect(blank.ok && blank.value).not.toHaveProperty("hint");
-    expect(blank.ok && blank.value).not.toHaveProperty("taskRead");
-    expect(
-      await run("fetch_url", { url: "https://example.com/small", task: "x".repeat(301) }),
-    ).toMatchObject({
+    expect(cached.ok && cached.value).not.toHaveProperty("extracts");
+    expect(await fetchUrl(evidence, provider, "/cut", "figures")).toMatchObject({
+      ok: true,
+      value: {
+        taskRead: "fallback",
+        content: smallPage,
+        hint: expect.stringContaining("unavailable"),
+      },
+    });
+    expect(await fetchUrl(evidence, provider, "/large", "x".repeat(301), webPages)).toMatchObject({
       ok: false,
       error: { code: "invalid-input" },
     });
-    const fetchTool = new WebFetchResearchTool({ provider: providerOf({}), evidence });
     expect(
-      await run("fetch_web_page", { resultIds: ["r"], task: "x".repeat(301) }, fetchTool as never),
+      await executeTool(new WebFetchResearchTool({ provider, evidence }), {
+        id: "fetch",
+        name: "fetch_web_page",
+        arguments: { resultIds: ["r"], task: "x".repeat(301) },
+      }),
     ).toMatchObject({
       ok: false,
       error: { code: "invalid-task", message: "task must be text of at most 300 characters." },
     });
   });
 
-  it("skips the extractor for a short page with or without a cache but still asks it about a page cut by the provider or over the content cap", async () => {
+  it("ends a fetch cancelled during embedding without searching or registering page text", async () => {
     const evidence = new ResearchEvidenceRegistry();
-    const extract = vi.fn(async () => ({ passages: [] as string[] }));
-    const pageExtractor: PageExtractor = { extract };
-    const fetchPage = vi.fn(async (url: string) => ({
-      ok: true as const,
-      url,
-      finalUrl: url,
-      content: url.endsWith("/long") ? "x".repeat(25_000) : smallPage,
-      contentType: "text/html",
-      bytes: 1,
-      truncated: url.endsWith("/cut"),
-      redirects: [],
-    }));
-    const provider: SearchProvider = { search: vi.fn(), fetchPage };
-    const fetch = (path: string, webPages?: ReturnType<typeof fakeChatWebPages>) =>
-      executeTool(new WebFetchUrlTool({ provider, evidence, pageExtractor, webPages }), {
-        id: "call",
-        name: "fetch_url",
-        arguments: { url: `https://example.com${path}`, task: "t" },
-      });
-
-    const plain = await fetch("/plain");
-    const cached = await fetch("/cached", fakeChatWebPages());
-    expect(extract).not.toHaveBeenCalled();
-    for (const execution of [plain, cached]) {
-      expect(execution).toMatchObject({
-        ok: true,
-        value: { content: smallPage, taskRead: "whole", truncated: false },
-      });
-    }
-
-    const cut = await fetch("/cut");
-    expect(extract).toHaveBeenCalledOnce();
-    expect(cut).toMatchObject({ ok: true, value: { content: smallPage, taskRead: "fallback" } });
-
-    const long = await fetch("/long");
-    expect(extract).toHaveBeenCalledTimes(2);
-    expect(long).toMatchObject({ ok: true, value: { taskRead: "fallback" } });
-  });
-
-  it("reports a cancelled fetch when the run stops while the extractor is working", async () => {
-    const evidence = new ResearchEvidenceRegistry();
-    const stop = new AbortController();
-    const pageExtractor: PageExtractor = {
-      extract: () => {
-        stop.abort();
-        return new Promise(() => undefined);
-      },
-    };
-    const tool = new WebFetchUrlTool({
-      provider: providerOf({ "/large": largePage }),
-      evidence,
-      pageExtractor,
-      webPages: fakeChatWebPages(),
-    });
-
-    const execution = await executeTool(
-      tool,
-      { id: "call", name: "fetch_url", arguments: { url: "https://example.com/large", task: "t" } },
-      { signal: stop.signal },
-    );
-
-    expect(execution).toMatchObject({ ok: false, error: { code: "web-fetch-cancelled" } });
-  });
-});
-
-describe("fetching several pages by task", () => {
-  it("runs at most three extractions at a time and keeps the order of the pages", async () => {
-    const evidence = new ResearchEvidenceRegistry();
-    const ids = ["/a", "/b", "/c", "/d", "/e"].map((path) => registered(evidence, path).resultId);
-    const gate = deferred<void>();
-    let running = 0;
-    let peak = 0;
-    const pageExtractor: PageExtractor = {
-      extract: async () => {
-        running += 1;
-        peak = Math.max(peak, running);
-        await gate.promise;
-        running -= 1;
-        return { passages: [sentences[0]!] };
-      },
-    };
-    const provider = providerOf(
-      Object.fromEntries(["/a", "/b", "/c", "/d", "/e"].map((path) => [path, largePage])),
-    );
     const webPages = fakeChatWebPages();
-    const pending = executeTool(
-      new WebFetchResearchTool({ provider, evidence, pageExtractor, webPages }),
-      {
-        id: "fetch",
-        name: "fetch_web_page",
-        arguments: { resultIds: ids, task: "the figure" },
-      },
+    const search = vi.spyOn(webPages, "search");
+    const stop = new AbortController();
+    vi.spyOn(webPages, "embed").mockImplementation((_id, signal) => {
+      if (!signal) return Promise.resolve();
+      stop.abort();
+      return new Promise(() => undefined);
+    });
+
+    const execution = await fetchUrl(
+      evidence,
+      providerOf({ "/large": largePage }),
+      "/large",
+      "quasar",
+      webPages,
+      stop.signal,
     );
 
-    await settle();
-    const duringWait = running;
-    gate.resolve();
-    const execution = await pending;
-
-    expect(duringWait).toBe(3);
-    expect(peak).toBe(3);
-    if (!execution.ok) throw new Error("fetch failed");
-    expect(execution.value.pages.map((page) => page.resultId)).toEqual(ids);
-    expect(execution.value.pages.every((page) => "extracts" in page)).toBe(true);
-  });
-});
-
-describe("fetching pages of 4.8k characters by task", () => {
-  const page = `${sentences.join("\n\n")}\n${"filler ".repeat(650)}`;
-
-  it("returns them whole in a batch of two and extracts from them in a batch of four", async () => {
-    const extract = vi.fn(async () => ({ passages: [sentences[0]!] }));
-    const outcomes: string[][] = [];
-    for (const count of [2, 4]) {
-      const evidence = new ResearchEvidenceRegistry();
-      const paths = Array.from({ length: count }, (_, index) => `/p${index}`);
-      const ids = paths.map((path) => registered(evidence, path).resultId);
-      const provider = providerOf(Object.fromEntries(paths.map((path) => [path, page])));
-      const execution = await executeTool(
-        new WebFetchResearchTool({
-          provider,
-          evidence,
-          webPages: fakeChatWebPages(),
-          pageExtractor: { extract },
-          maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
-        }),
-        { id: "fetch", name: "fetch_web_page", arguments: { resultIds: ids, task: "the facts" } },
-      );
-      if (!execution.ok) throw new Error("fetch failed");
-      outcomes.push(
-        execution.value.pages.map((entry) => (entry as { taskRead?: string }).taskRead!),
-      );
-    }
-
-    expect(page.length).toBeGreaterThan(4_700);
-    expect(page.length).toBeLessThan(5_000);
-    expect(outcomes).toEqual([Array(2).fill("whole"), Array(4).fill("extracts")]);
-    expect(extract).toHaveBeenCalledTimes(4);
-  });
-});
-
-describe("extractForTask", () => {
-  const request = { task: "t", text: smallPage, maxExtracts: 8 };
-
-  it("falls back with the matching hint without an extractor, on an error, on a long page and on no valid quote", async () => {
-    const answering = (passages: unknown): PageExtractor => ({
-      extract: async () => ({ passages }) as { passages: string[] },
+    expect(execution).toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
     });
-    const failing: PageExtractor = {
-      extract: async () => {
-        throw new Error("model down");
-      },
-    };
-    const hintOf = async (overrides: object) => {
-      const outcome = await extractForTask({ extractor: failing, ...request, ...overrides });
-      return outcome.kind === "fallback" ? outcome.hint : outcome.kind;
-    };
+    expect(search).not.toHaveBeenCalled();
+    expect(evidence.snapshot().evidence[0]?.text).not.toContain(figure);
+  });
 
-    const hints = [
-      await hintOf({ extractor: undefined }),
-      await hintOf({}),
-      await hintOf({ text: "x".repeat(60_001) }),
-      await hintOf({ extractor: answering(["not on the page at all"]) }),
-      await hintOf({ extractor: answering("not a list") }),
-    ];
+  it("falls back to word lookup at the embedding deadline and lets an earlier embedding finish", async () => {
+    const outcomes: { matches: unknown; abortedAtLookup: boolean | undefined }[] = [];
+    for (const deadline of [29_999, 30_000]) {
+      const evidence = new ResearchEvidenceRegistry();
+      const webPages = fakeChatWebPages();
+      let waitSignal: AbortSignal | undefined;
+      let abortedAtLookup: boolean | undefined;
+      vi.spyOn(webPages, "embed").mockImplementation((_id, signal) => {
+        if (!signal) return Promise.resolve();
+        waitSignal = signal;
+        return replyAfter(29_999 + (deadline === 30_000 ? 2 : 0), undefined);
+      });
+      const wordSearch = webPages.search;
+      vi.spyOn(webPages, "search").mockImplementation((query, options) => {
+        abortedAtLookup = waitSignal?.aborted;
+        return wordSearch(query, options);
+      });
 
-    expect(hints).toEqual([
-      EXTRACTION_UNAVAILABLE_HINT,
-      EXTRACTION_UNAVAILABLE_HINT,
-      expect.stringContaining("too long"),
-      expect.stringContaining("matched nothing"),
-      EXTRACTION_UNAVAILABLE_HINT,
+      const execution = await runPastDeadline(deadline, () =>
+        fetchUrl(evidence, providerOf({ "/large": largePage }), "/large", "quasar", webPages),
+      );
+
+      outcomes.push({
+        matches: execution.ok && execution.value.taskRead,
+        abortedAtLookup,
+      });
+    }
+    expect(outcomes).toEqual([
+      { matches: "extracts", abortedAtLookup: false },
+      { matches: "extracts", abortedAtLookup: true },
     ]);
   });
 
-  it("passes the number of quotes asked for to the extractor and says when its reply was cut without any quote", async () => {
-    const asked: Array<number | undefined> = [];
-    const cutShort: PageExtractor = {
-      extract: async ({ maxExtracts }) => {
-        asked.push(maxExtracts);
-        return { passages: [], cut: true };
+  it("clips the highest ranked passage at the task limit without splitting a character", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const webPages = fakeChatWebPages();
+    const offset = 25_000;
+    const hit = `quasar${"x".repeat(TASK_PASSAGE_CHARS - 7)}😀tail`;
+    const page = `${"y".repeat(offset)}${hit}`;
+    vi.spyOn(webPages, "search").mockImplementation(async (_task, { evidenceIds }) => ({
+      matches: "meaning-and-words",
+      hits: [
+        { evidenceId: evidenceIds![0]!, offset: 0, text: "stale hit", score: 3 },
+        { evidenceId: evidenceIds![0]!, offset, text: hit, score: 2 },
+        { evidenceId: evidenceIds![0]!, offset: 2_100, text: "y".repeat(10), score: 1 },
+      ],
+    }));
+
+    const executed = await fetchUrl(
+      evidence,
+      providerOf({ "/large": page }),
+      "/large",
+      "quasar",
+      webPages,
+    );
+
+    expect(executed).toMatchObject({
+      ok: true,
+      value: {
+        taskRead: "extracts",
+        extracts: [{ offset, text: hit.slice(0, TASK_PASSAGE_CHARS - 1) }],
       },
-    };
-
-    const outcome = await extractForTask({ extractor: cutShort, ...request, maxExtracts: 2 });
-
-    expect(outcome).toEqual({ kind: "fallback", hint: EXTRACTION_CUT_HINT });
-    expect(asked).toEqual([2]);
+    });
   });
 
-  it("gives up on an extractor that does not answer within the deadline and stops it", async () => {
-    let stopped = false;
-    const slow: PageExtractor = {
-      extract: ({ signal }) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener("abort", () => {
-            stopped = true;
-            reject(new Error("aborted"));
-          });
-        }),
-    };
-
-    const outcome = await runPastDeadline(30_000, () =>
-      extractForTask({ extractor: slow, ...request }),
+  it("returns the passage text this call could add to an almost full evidence entry", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const entry = registered(evidence, "/large");
+    const webPages = fakeChatWebPages();
+    const offset = 25_000;
+    const hit = `quasar${"x".repeat(2_000)}`;
+    const page = `${"y".repeat(offset)}${hit}`;
+    evidence.upgradeWebPage(entry.resultId, {
+      content: page.slice(0, PAGE_EVIDENCE_HEAD_CHARS),
+      finalUrl: entry.canonicalUrl,
+      truncated: false,
+      callId: "earlier",
+      version: pageFingerprint(page),
+    });
+    evidence.addWebPassages(
+      entry.resultId,
+      [{ offset: 2_500, text: page.slice(2_500, 15_500) }],
+      "earlier",
     );
-    const justInTime: PageExtractor = {
-      extract: () => replyAfter(29_999, { passages: ["quoted\nfigure was 42 percent"] }),
-    };
-    const early = await runPastDeadline(29_999, () =>
-      extractForTask({ extractor: justInTime, ...request }),
+    vi.spyOn(webPages, "search").mockResolvedValue({
+      matches: "meaning-and-words",
+      hits: [{ evidenceId: entry.evidenceId, offset, text: hit, score: 1 }],
+    });
+
+    const executed = await fetchUrl(
+      evidence,
+      providerOf({ "/large": page }),
+      "/large",
+      "quasar",
+      webPages,
     );
 
-    expect(outcome).toEqual({ kind: "fallback", hint: EXTRACTION_UNAVAILABLE_HINT });
-    expect(stopped).toBe(true);
-    expect(early.kind).toBe("extracts");
+    if (!executed.ok) throw new Error("fetch failed");
+    expect(executed.value.extracts).toHaveLength(1);
+    const passage = executed.value.extracts![0]!;
+    expect(passage.offset).toBe(offset);
+    expect(passage.text).toContain("quasar");
+    expect(passage.text.length).toBeLessThan(hit.length);
+    expect(evidence.snapshot().evidence[0]!.text).toContain(
+      `[… offset ${offset} …]\n${passage.text}`,
+    );
+  });
+
+  it("keeps five pages in order and fits ranked, merged passages into each page's serialized share", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const webPages = fakeChatWebPages();
+    const paths = ["/a", "/b", "/c", "/d", "/e"];
+    const entries = paths.map((path) => registered(evidence, path));
+    const escaped = '\\"'.repeat(6_000);
+    const page = `# Report\n\n${"other lines\n".repeat(3_000)}${escaped}`;
+    vi.spyOn(webPages, "search").mockImplementation(async (_query, options) => {
+      const id = options.evidenceIds![0]!;
+      const ranges =
+        id === entries[0]!.evidenceId
+          ? [
+              [1_600, 2_100],
+              [2_000, 2_400],
+              [1_300, 1_600],
+            ]
+          : [
+              [page.length - escaped.length, page.length],
+              [1_000, 1_050],
+            ];
+      return {
+        matches: "meaning-and-words",
+        hits: ranges.map(([start, end], rank) => ({
+          evidenceId: id,
+          offset: start!,
+          text: page.slice(start!, end),
+          score: 1 / (rank + 1),
+        })),
+      };
+    });
+    const executed = await executeTool(
+      new WebFetchResearchTool({
+        provider: providerOf(Object.fromEntries(paths.map((path) => [path, page]))),
+        evidence,
+        webPages,
+        maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
+      }),
+      {
+        id: "fetch",
+        name: "fetch_web_page",
+        arguments: { resultIds: entries.map(({ resultId }) => resultId), task: "the figure" },
+      },
+    );
+
+    if (!executed.ok) throw new Error("fetch failed");
+    expect(JSON.stringify(executed).length).toBeLessThanOrEqual(MIN_BATCH_OUTPUT_CHARS);
+    expect(executed.value.pages.map((entry) => entry.resultId)).toEqual(
+      entries.map(({ resultId }) => resultId),
+    );
+    const extracts = executed.value.pages.map((entry) => {
+      if (!entry.ok) throw new Error(entry.error.message);
+      expect(entry).toMatchObject({
+        taskRead: "extracts",
+        head: expect.any(String),
+        outline: expect.any(Array),
+      });
+      expect(JSON.stringify(entry).length).toBeLessThanOrEqual(
+        MIN_BATCH_OUTPUT_CHARS / paths.length,
+      );
+      return entry.extracts!;
+    });
+    expect(extracts[0]).toEqual([{ offset: 1_300, text: page.slice(1_300, 2_400) }]);
+    for (const passages of extracts.slice(1)) {
+      const offset = page.length - escaped.length;
+      expect(passages).toHaveLength(1);
+      expect(passages[0]!.offset).toBe(offset);
+      expect(passages[0]!.text.length).toBeGreaterThan(0);
+      expect(passages[0]!.text.length).toBeLessThan(escaped.length);
+      expect(passages[0]!.text).toBe(page.slice(offset, offset + passages[0]!.text.length));
+    }
   });
 });
