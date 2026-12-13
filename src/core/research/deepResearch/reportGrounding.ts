@@ -1,6 +1,6 @@
 import type { DerivedFigure } from "@core/media";
 import { isCitationHandle } from "../citationTokens";
-import { dateParts, statesOnly, textFigures } from "./reportTextFigures";
+import { dateParts, statedDates, statesOnly, textFigures } from "./reportTextFigures";
 
 const NUMBER_IN_TEXT =
   /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
@@ -15,6 +15,7 @@ export interface Grounding {
   figure(figure: number | DerivedFigure): boolean;
   text(text: string): boolean;
   label(text: string): boolean;
+  date(at: string): string;
 }
 
 /**
@@ -24,6 +25,7 @@ export interface Grounding {
 export function groundingOf(texts: readonly string[]): Grounding {
   let numbers: Set<string> | undefined;
   let figures: Set<string> | undefined;
+  let dates: Set<string> | undefined;
   const material = () => texts.map((text) => withoutCitationTokens(text, "\n"));
   const known = () => (numbers ??= numbersOf(material()));
   const stated = () => (figures ??= textFigures(material()));
@@ -38,6 +40,14 @@ export function groundingOf(texts: readonly string[]): Grounding {
           ),
     text: (text) => statesOnly(text, stated()),
     label: (text) => statesOnly(text, stated(), true),
+    date: (at) => {
+      const held = (dates ??= statedDates(material()));
+      let written = at;
+      while (written.length > 4 && !held.has(written) && !held.has(`-${written.slice(4)}`)) {
+        written = written.slice(0, -3);
+      }
+      return written;
+    },
   };
 }
 
@@ -46,6 +56,7 @@ export const UNCHECKED_FIGURES: Grounding = {
   figure: () => true,
   text: () => true,
   label: () => true,
+  date: (at) => at,
 };
 
 /** Replaces bracketed citation tokens and the spaces before them, collecting their labels. */

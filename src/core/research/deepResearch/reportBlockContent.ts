@@ -156,12 +156,14 @@ function groundedBlock(block: BlockInput, grounding: Grounding): BlockInput {
     case "timeline":
       return {
         ...block,
-        items: block.items.filter(
-          ({ at, title, detail = "" }) =>
-            grounding.number(Number(at.slice(0, 4))) &&
-            grounding.text(title) &&
-            grounding.text(detail),
-        ),
+        items: block.items
+          .filter(
+            ({ at, title, detail = "" }) =>
+              grounding.number(Number(at.slice(0, 4))) &&
+              grounding.text(title) &&
+              grounding.text(detail),
+          )
+          .map((item) => ({ ...item, at: grounding.date(item.at) })),
       };
     case "table": {
       const headed = block.columns.every(({ label }) => grounding.label(label));

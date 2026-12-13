@@ -296,7 +296,7 @@ describe("report charts", () => {
       },
       {
         type: "timeline",
-        items: [{ at: "2023-05" }, { at: "2024" }],
+        items: [{ at: "2023" }, { at: "2024" }],
         citationIds: thirteen.slice(0, 12),
       },
       { type: "chart" },
