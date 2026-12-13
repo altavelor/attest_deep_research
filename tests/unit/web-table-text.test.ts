@@ -31,6 +31,7 @@ describe("readable text of page tables", () => {
       '<tr><td rowspan="2">France</td><td>2024</td><td>7</td></tr>' +
       "<tr><td>2025</td><td>9</td></tr>" +
       "<tr><td colspan=2>Total</td><td>16</td></tr>" +
+      '<tr><td title="see rowspan=2 colspan=3">Peru</td><td>2023</td><td>1</td></tr>' +
       "<tr><td>Spain</td><td>2024</td><td rowspan=2>5</td></tr><tr><td>Italy</td><td>2025</td></tr></table>";
 
     expect(read(html).split("\n")).toEqual([
@@ -38,6 +39,7 @@ describe("readable text of page tables", () => {
       "France|2024|7",
       "France|2025|9",
       "Total||16",
+      "Peru|2023|1",
       "Spain|2024|5",
       "Italy|2025|5",
     ]);

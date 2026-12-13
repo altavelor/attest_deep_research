@@ -115,20 +115,27 @@ function absorb(parent: OpenTable, child: OpenTable, childHoldsFigures: boolean)
   addText(parent, child.textLength);
 }
 
-const CELL_SPAN = /\s(colspan|rowspan)\s*=\s*["']?(\d{1,3})/giu;
+const TAG_OPENING = /^<[^\s/>]+/u;
+const ATTRIBUTE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
 
 interface CarriedCell {
   value: string;
   rows: number;
 }
 
-/** Reads how many columns and rows the opening tag of a cell covers, within the table bounds. */
+/**
+ * Reads how many columns and rows the opening tag of a cell covers, within the table bounds. The
+ * attributes are read one by one, so text quoted in another attribute is never taken for a span.
+ */
 function cellSpan(tag: string): { columns: number; rows: number } {
   const span = { columns: 1, rows: 1 };
-  for (const [, name, count] of tag.matchAll(CELL_SPAN)) {
-    const column = name.toLowerCase() === "colspan";
-    const bounded = Math.min(Number(count) || 1, column ? MAX_TABLE_COLUMNS : MAX_TABLE_ROWS);
-    span[column ? "columns" : "rows"] = bounded;
+  for (const [, name, double, single, bare] of tag.replace(TAG_OPENING, "").matchAll(ATTRIBUTE)) {
+    const attribute = name.toLowerCase();
+    if (attribute !== "colspan" && attribute !== "rowspan") continue;
+    const count = Number.parseInt(double ?? single ?? bare ?? "", 10) || 1;
+    const column = attribute === "colspan";
+    const bound = column ? MAX_TABLE_COLUMNS : MAX_TABLE_ROWS;
+    span[column ? "columns" : "rows"] = Math.min(Math.max(1, count), bound);
   }
   return span;
 }
