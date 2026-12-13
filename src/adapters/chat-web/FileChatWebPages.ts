@@ -5,7 +5,7 @@ import type {
   FileSystemPort,
 } from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
-import { DEFAULT_PAGE_CACHE_LIMITS } from "@core/web";
+import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
@@ -49,7 +49,7 @@ export class FileChatWebPages implements ChatWebPages {
     this.files = new ChatWebPageFiles(
       this.transaction.files,
       folder,
-      DEFAULT_PAGE_CACHE_LIMITS.maxPageChars,
+      MAX_STORED_PAGE_CHARS,
       options.onWarning,
     );
     this.vectors = new ChatWebPageVectors(
@@ -109,6 +109,9 @@ export class FileChatWebPages implements ChatWebPages {
       await this.files.save(page, bytes);
       if (!(await this.evict(id, write.removed)) && !page.cited) {
         write.declined = true;
+        this.options.onWarning(
+          new Error("The chat web index quota does not allow saving this page."),
+        );
         return undefined;
       }
       return structuredClone(page);
@@ -133,7 +136,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   track(evidenceId: string, download: Promise<void>): void {
-    if (!this.closed && !this.removed.has(evidenceId)) {
+    if (!this.closed) {
       this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
@@ -211,7 +214,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async markRead(evidenceId: string): Promise<void> {
-    await this.mark([evidenceId], { status: "read" });
+    await this.mark([evidenceId], { status: "read" }).catch(this.options.onWarning);
   }
 
   async markCited(evidenceIds: readonly string[]): Promise<void> {

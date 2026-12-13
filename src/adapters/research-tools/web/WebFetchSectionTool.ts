@@ -58,7 +58,7 @@ function parseFetchWebSectionInput(
 }
 
 export const WebFetchSectionTool = defineTool<
-  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "pageCache">,
+  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "webPages" | "pageHosts">,
   FetchWebSectionInput,
   FetchWebSectionOutput
 >({
@@ -76,7 +76,7 @@ export const WebFetchSectionTool = defineTool<
   parse: parseFetchWebSectionInput,
   execute: async (deps, input, context) => {
     const fetched = await fetchRegisteredWebPage(
-      { provider: deps.provider, evidence: deps.evidence, pageCache: deps.pageCache },
+      deps,
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
@@ -91,6 +91,7 @@ export const WebFetchSectionTool = defineTool<
       limit: input.limit,
     });
     const { origin, directFetchError, hint } = fetched.value;
+    let charsLeft = SECTION_FETCH_MAX_CHARS;
 
     return {
       ok: true,
@@ -102,11 +103,12 @@ export const WebFetchSectionTool = defineTool<
         finalUrl: fetched.value.finalUrl,
         query: input.query,
         ...(origin ? { origin, directFetchError, hint } : {}),
-        sections: ranked.map((section, index) => ({
-          text: section.text,
-          score: section.score,
-          rank: index + 1,
-        })),
+        sections: ranked.flatMap((section, index) => {
+          if (charsLeft <= 0) return [];
+          const text = section.text.slice(0, charsLeft);
+          charsLeft -= text.length;
+          return [{ text, score: section.score, rank: index + 1 }];
+        }),
         diagnostics: {
           sectionCount: ranked.length,
           pageTruncated: fetched.value.truncated,

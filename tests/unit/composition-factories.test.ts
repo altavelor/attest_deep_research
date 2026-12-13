@@ -26,6 +26,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
 import type { PageExtractor } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import type { ResearchToolsetFactory } from "@application/research";
 
 describe("composition factories", () => {
@@ -126,19 +127,22 @@ describe("research service composition", () => {
   function composedOptions(
     ctx: CompositionContext,
     searchMode?: Parameters<typeof createResearchService>[3],
+    chatId?: string | null,
   ): Record<string, unknown> {
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
-    createResearchService(ctx, "chat", undefined, searchMode);
+    createResearchService(ctx, "chat", undefined, searchMode, chatId);
     return researchServiceOptions.at(-1)!;
   }
 
-  it("composes a web-only turn without a built index", () => {
-    createWebSearchProvider.mockReturnValue({ search: vi.fn() });
+  it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {
+    const webPages = fakeChatWebPages();
+    const open = vi.fn(() => webPages);
+    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
 
-    expect(() =>
-      createResearchService(createContext(), "chat", undefined, "webOnly"),
-    ).not.toThrow();
+    expect(composedOptions(context, "webOnly", "chat-1").webPages).toBe(webPages);
+    expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
+    expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
   });
 

@@ -1,6 +1,8 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
-import type { CachedPage, ScriptJsonValue } from "@application/ports";
+import type { ScriptJsonValue } from "@application/ports";
+import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { sha256Hex } from "@shared/sha256";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -18,6 +20,11 @@ export interface ResearchEvidenceSnapshot {
   evidence: readonly RetrievedChunk[];
   citations: readonly Citation[];
   provenance: readonly EvidenceProvenance[];
+}
+
+/** Returns the shared identifier for a validated canonical page URL. */
+export function webEvidenceId(canonicalUrl: string): string {
+  return `web:${sha256Hex(canonicalUrl)}`;
 }
 
 export interface RegisteredWebResult {
@@ -69,7 +76,7 @@ export interface EvidenceRegistry {
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
-  canReadCachedPage(page: Pick<CachedPage, "evidenceId" | "origin" | "version">): boolean;
+  canReadStoredPage(page: Pick<ChatWebPageRecord, "evidenceId" | "origin" | "version">): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,

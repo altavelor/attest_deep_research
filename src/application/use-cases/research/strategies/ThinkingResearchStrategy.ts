@@ -20,7 +20,7 @@ import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { resolveArtifactCitations, selectRunEvidence } from "@application/sources";
-import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
+import type { WebSearchOptions } from "@application/ports";
 import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
 import {
   AskClarificationTool,
@@ -77,12 +77,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   ): AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome> {
     yield { type: "status", message: "Synthesizing answer..." };
     const liveEvents = createAsyncEventChannel<ResearchStreamEvent>();
-    const pageCache = ctx.request.pageCaches?.openRun();
-    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event), pageCache).finally(
-      () => {
-        pageCache?.close();
-        liveEvents.close();
-      },
+    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() =>
+      liveEvents.close(),
     );
     for await (const event of liveEvents) yield event;
     const thinking = await thinkingPromise;
@@ -103,7 +99,6 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   private async run(
     ctx: ResearchExecutionContext,
     onEvent: (event: ResearchStreamEvent) => void,
-    pageCache: OwnedPageCache | undefined,
   ): Promise<ThinkingRunResult> {
     const { request, question, searchMode, policy, indexDescription } = ctx;
     const maxRounds = thinkingWorkLimits(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET).rounds;
@@ -172,7 +167,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       urlStatusChecker: this.deps.urlStatusChecker,
       indexSourcePaths: request.contextPaths,
       searchProvider,
-      ...(pageCache ? { pageCache } : {}),
+      ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
         if (webSourceSelections.length < MAX_TRACED_WEB_SEARCHES) {

@@ -92,6 +92,7 @@ export function createResearchService(
   chatModelProfileId?: string,
   indexProfileId?: string,
   searchMode?: ResearchSearchMode,
+  chatId?: string | null,
 ): ResearchService {
   const settings = ctx.getSettings();
   const indexProfile = usesIndex(searchMode)
@@ -137,8 +138,10 @@ export function createResearchService(
       })
     ];
 
+  const webPages = chatId ? ctx.webPages?.open(chatId) : undefined;
   return new ResearchService({
     retriever,
+    ...(webPages ? { webPages } : {}),
     toolsetFactory: (options) =>
       createResearchToolRegistry(options, {
         fetch: nativeWindowFetch,

@@ -26,8 +26,7 @@ import { DEFAULT_LOCALE, resolveLocale } from "@core/i18n";
 import { createTranslator } from "@adapters/i18n";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
-import { isWebSourceActive, pageCacheLimits } from "@core/web";
-import { InMemoryPageCacheStore } from "@adapters/research-tools";
+import { isWebSourceActive, MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
@@ -76,7 +75,6 @@ export default class AttestPlugin extends Plugin {
   settings: AttestSettings = DEFAULT_SETTINGS;
   readonly logger = new PluginDebugLogger({ getSettings: () => this.settings });
   private readonly pdfTextCache = new PdfTextCache();
-  private readonly pageCacheStore = new InMemoryPageCacheStore(pageCacheLimits(Platform.isMobile));
   private translator: UiTranslator = createTranslator(DEFAULT_LOCALE);
   private onboardingModal?: OnboardingModal;
   private unloaded = false;
@@ -186,12 +184,17 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: (chatModelProfileId, indexProfileId, searchMode) =>
-        createResearchService(this.composition, chatModelProfileId, indexProfileId, searchMode),
+      createResearchService: (chatModelProfileId, indexProfileId, searchMode, chatId) =>
+        createResearchService(
+          this.composition,
+          chatModelProfileId,
+          indexProfileId,
+          searchMode,
+          chatId,
+        ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
-      createPageCaches: () => this.pageCacheStore.createChat(),
       webPages: this.webPages,
     });
     return this.chatSessionManager;
@@ -205,7 +208,7 @@ export default class AttestPlugin extends Plugin {
       root: ".attest/chat-index",
       embedding: () => resolveChatWebEmbedding(this.composition),
       limits: {
-        maxPageChars: pageCacheLimits(Platform.isMobile).maxPageChars,
+        maxPageChars: Platform.isMobile ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
         maxBytes: 50_000_000,
       },
       now: () => new Date(),

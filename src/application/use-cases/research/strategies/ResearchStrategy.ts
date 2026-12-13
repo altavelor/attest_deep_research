@@ -1,7 +1,7 @@
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
 import { ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
-import type { DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
+import type { ChatWebPages, DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
 import {
   ContextDiagnostics,
   ContextIndexDiagnostics,
@@ -52,6 +52,7 @@ export interface ResearchStrategyDeps {
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
   searchProvider?: SearchProvider;
+  webPages?: ChatWebPages;
 
   imageSearch?: ImageSearchRegistry;
 

@@ -1,28 +1,15 @@
-import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
+import { setupChatWebPages } from "../support/chatWebPages";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
-import type { ChatPageCaches, SearchProvider } from "@application/ports";
+import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundProvider, ModelRoundRequest, ModelRoundResult } from "@core/agent";
 import { webSource } from "../support/factories";
 
 const URL = "https://example.com/regulation";
+const REDIRECT = "https://allowed.example.com/redirect";
 const DEEP = "Open-source models are exempt from Article 53(2) documentation duties.";
 const FILLER = "lorem ipsum dolor sit amet consectetur. ";
-const BIG = `# Regulation\n${FILLER.repeat(9_000)}${DEEP} ${FILLER.repeat(1_000)}`;
-
-const provider: SearchProvider = {
-  search: async (query) => [{ source: webSource(URL), extractedText: "snippet", rank: 1, query }],
-  fetchPage: async (url) => ({
-    ok: true as const,
-    url,
-    finalUrl: url,
-    content: BIG,
-    contentType: "text/html",
-    bytes: BIG.length,
-    truncated: false,
-    redirects: [url],
-  }),
-};
+const BIG = `# Regulation\n${FILLER.repeat(1_100)}${DEEP} ${FILLER.repeat(300)}`;
 
 function call(id: string, name: string, args: Record<string, unknown>): ModelRoundResult {
   return {
@@ -60,7 +47,12 @@ function scripted(
   };
 }
 
-function runner(modelRound: ModelRoundProvider, caches: ChatPageCaches, sessionId: string) {
+function runner(
+  modelRound: ModelRoundProvider,
+  webPages: ChatWebPages,
+  provider: SearchProvider,
+  resources?: string[],
+) {
   return new SubAgentRunner({
     toolsetFactory: createResearchToolRegistry,
     searchProvider: provider,
@@ -68,6 +60,7 @@ function runner(modelRound: ModelRoundProvider, caches: ChatPageCaches, sessionI
     model: "m",
   }).run({
     task: "What does Article 53(2) say?",
+    resources,
     toolContext: {
       availability: {
         searchMode: "webOnly",
@@ -78,53 +71,88 @@ function runner(modelRound: ModelRoundProvider, caches: ChatPageCaches, sessionI
         noteMutationAccess: false,
       },
       searchProvider: provider,
-      pageCache: caches.openSession(sessionId),
+      webPages,
     },
   });
 }
 
-describe("page search in a sub-agent session", () => {
-  it("lets the agent read a deep passage of a page larger than its whole tool output budget and keeps pages apart per session", async () => {
-    const caches = new InMemoryPageCacheStore().createChat();
-    const first = scripted((request) => {
+describe("page search in a shared chat", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("finds and cites an earlier turn's page without downloading it and hides hosts outside a child policy", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 0, 1, 1));
+    const { pages, settings, client } = setupChatWebPages();
+    settings.embedding!.chunkSize = 2_000;
+    vi.mocked(client.embed).mockRejectedValue(new Error("Unavailable"));
+    const fetchPage = vi.fn(async (url: string) => ({
+      ok: true as const,
+      url,
+      finalUrl: url === REDIRECT ? URL : url,
+      content: BIG,
+      contentType: "text/plain",
+      bytes: BIG.length,
+      truncated: false,
+      redirects: [url],
+    }));
+    const provider: SearchProvider = {
+      search: async (query) =>
+        [URL, REDIRECT].map((url, i) => ({ source: webSource(url), rank: i + 1, query })),
+      fetchPage,
+    };
+    const first = scripted(() => [
+      call("1", "fetch_url", { url: URL }),
+      call("2", "fetch_url", { url: REDIRECT }),
+    ]);
+    await runner(first, pages, provider);
+
+    const afterFetch = lastToolMessage(first.requests[1]!);
+    expect(afterFetch).toContain("find_in_pages");
+    expect(afterFetch.length).toBeLessThan(6_000);
+    const later = scripted((request) => {
       const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
       const offset = Number(/"offset":(\d+)/u.exec(lastToolMessage(request))?.[1] ?? 0);
       return [
-        call("1", "search_web", { query: "eu", limit: 3 }),
-        call("2", "fetch_web_page", { resultIds: [resultId] }),
-        call("3", "find_in_pages", { query: "article 53(2) documentation" }),
-        call("4", "read_page_range", { resultId, offset: Math.max(0, offset - 200) }),
+        call("1", "find_in_pages", { query: "article documentation", limit: 1 }),
+        call("2", "read_page_range", {
+          resultId,
+          offset: Math.max(0, offset - 200),
+          length: 4_000,
+        }),
         {
           items: [{ type: "text", text: `${DEEP} [${evidenceIdOf(lastToolMessage(request))}]` }],
           stopReason: "complete",
         },
       ];
     });
+    const laterRun = await runner(later, pages, provider);
 
-    const firstRun = await runner(first, caches, "session-one");
-    const handle = /"resultId":"([^"]+)"/u.exec(lastToolMessage(first.requests[3]!))?.[1] ?? "";
-
-    const afterFetch = lastToolMessage(first.requests[2]!);
-    const afterFind = lastToolMessage(first.requests[3]!);
-    expect(afterFetch).toContain("find_in_pages");
-    expect(afterFetch.length).toBeLessThan(6_000);
+    const afterFind = lastToolMessage(later.requests[1]!);
+    expect(afterFind).toContain("Only exact words were matched.");
     expect(afterFind).toContain(DEEP);
-
-    const afterRead = lastToolMessage(first.requests[4]!);
+    const afterRead = lastToolMessage(later.requests[2]!);
     expect(afterRead).toContain(DEEP);
     const cited = evidenceIdOf(afterRead);
-    expect(firstRun.answerText).toContain(`[${cited}]`);
-    expect(firstRun.snapshot.evidence.find((chunk) => chunk.id === cited)?.text ?? "").toContain(
-      DEEP,
-    );
+    expect(laterRun.answerText).toContain(`[${cited}]`);
+    expect(laterRun.snapshot.evidence.find((chunk) => chunk.id === cited)?.text).toContain(DEEP);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
 
-    const second = scripted(() => [
-      call("1", "find_in_pages", { query: "article 53(2)" }),
-      call("2", "read_page_range", { resultId: handle, offset: 0 }),
-    ]);
-    await runner(second, caches, "session-two");
+    const restricted = scripted((request) => {
+      const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
+      return [
+        call("1", "find_in_pages", { query: "documentation" }),
+        call("2", "fetch_url", { url: URL }),
+        call("3", "search_web", { query: "eu", limit: 3 }),
+        call("4", "read_page_range", { resultId, offset: 0 }),
+        call("5", "fetch_url", { url: REDIRECT }),
+      ];
+    });
+    await runner(restricted, pages, provider, ["allowed.example.com"]);
 
-    expect(lastToolMessage(second.requests[1]!)).toContain("no-pages-fetched");
-    expect(lastToolMessage(second.requests[2]!)).toContain("page-not-in-session");
+    expect(lastToolMessage(restricted.requests[1]!)).toContain("no-pages-fetched");
+    expect(lastToolMessage(restricted.requests[2]!)).toContain("web-fetch-resource-restricted");
+    expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
+    expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, REDIRECT]);
   });
 });

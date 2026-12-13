@@ -2,6 +2,8 @@ import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvide
 import { executeTool } from "@core/agent";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import { SearchProvider } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { pageFingerprint } from "@core/web";
 
 const PAGE =
   "Intro about nothing in particular. The treaty was signed in 1815. " +
@@ -41,28 +43,42 @@ describe("WebFetchSectionTool", () => {
     };
   }
 
-  it("keeps its own download limit and leaves the page cache of the session untouched", async () => {
-    const { evidence, registered, fetchPage } = setup();
-    const cached: unknown[] = [];
-    const deps = {
+  it("ranks passages from the full stored page and keeps its download limit without a store", async () => {
+    const { tool, evidence, registered, fetchPage } = setup();
+    const query = { resultId: registered.resultId, query: "treaty" };
+    const call = { id: "call", name: "fetch_web_section", arguments: query };
+    await executeTool(tool, call);
+    expect(fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
+
+    const webPages = fakeChatWebPages();
+    const text = `${"Filler. ".repeat(7_000)} Treaty negotiations resumed in the archived chamber.`;
+    await webPages.save({
+      evidenceId: registered.evidenceId,
+      url: registered.canonicalUrl,
+      finalUrl: registered.canonicalUrl,
+      title: "A",
+      snippet: "s",
+      text,
+      version: pageFingerprint(text),
+      truncated: false,
+      contentType: "text/plain",
+      status: "found",
+    });
+    const stored = new WebFetchSectionTool({
       provider: { search: vi.fn(), fetchPage },
       evidence,
-      pageCache: {
-        maxPageChars: 10,
-        put: (page: unknown) => cached.push(page),
-        get: vi.fn(),
-        list: vi.fn(),
-      },
-    };
-
-    await executeTool(new WebFetchSectionTool(deps), {
-      id: "call",
-      name: "fetch_web_section",
-      arguments: { resultId: registered.resultId, query: "treaty" },
+      webPages,
     });
+    const result = await executeTool(stored, call);
 
-    expect(cached).toEqual([]);
-    expect(fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        sections: [expect.objectContaining({ text: expect.stringContaining("archived chamber") })],
+      },
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect((await webPages.get(registered.evidenceId))?.status).toBe("read");
   });
 
   it("returns only passages relevant to the focused query", async () => {

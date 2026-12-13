@@ -1,3 +1,7 @@
+export const MAX_STORED_PAGE_CHARS = 4_000_000;
+export const MOBILE_STORED_PAGE_CHARS = 1_000_000;
+export const STORED_PAGE_TTL_MS = 86_400_000;
+
 export const PAGE_INLINE_CHARS = 24_000;
 export const PAGE_HEAD_CHARS = 1_500;
 export const PAGE_EVIDENCE_HEAD_CHARS = 2_000;
@@ -37,28 +41,4 @@ export function batchOutputCharsFor(maxResultChars?: number): number {
     MAX_BATCH_OUTPUT_CHARS,
     Math.max(MIN_BATCH_OUTPUT_CHARS, Math.floor(maxResultChars / 4)),
   );
-}
-
-export interface PageCacheLimits {
-  maxPageChars: number;
-  maxSessionChars: number;
-  maxTotalChars: number;
-}
-
-export const DEFAULT_PAGE_CACHE_LIMITS: Readonly<PageCacheLimits> = Object.freeze({
-  maxPageChars: 4_000_000,
-  maxSessionChars: 16_000_000,
-  maxTotalChars: 48_000_000,
-});
-
-const MOBILE_FACTOR = 0.25;
-
-/** Returns the page cache limits for the platform: a quarter of the desktop caps on mobile. */
-export function pageCacheLimits(mobile: boolean): PageCacheLimits {
-  if (!mobile) return { ...DEFAULT_PAGE_CACHE_LIMITS };
-  return {
-    maxPageChars: DEFAULT_PAGE_CACHE_LIMITS.maxPageChars * MOBILE_FACTOR,
-    maxSessionChars: DEFAULT_PAGE_CACHE_LIMITS.maxSessionChars * MOBILE_FACTOR,
-    maxTotalChars: DEFAULT_PAGE_CACHE_LIMITS.maxTotalChars * MOBILE_FACTOR,
-  };
 }

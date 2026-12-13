@@ -28,7 +28,6 @@ export interface TestSessionManagerOptions {
   persistDiagnostics?: boolean;
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
-  createPageCaches?: ChatSessionEnvironment["createPageCaches"];
   webPages?: ChatSessionEnvironment["webPages"];
 }
 
@@ -59,7 +58,6 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
         selectConversationRegistryPromptView(registry, question),
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
-      ...(options.createPageCaches ? { createPageCaches: options.createPageCaches } : {}),
       ...(options.createSubAgentSessionManager
         ? {
             createSubAgentSessionManager: options.createSubAgentSessionManager,

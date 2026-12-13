@@ -48,7 +48,7 @@ describe("chat web pages", () => {
   });
 
   it("declines an uncited page that cannot fit beside cited data", async () => {
-    const { pages, fileSystem } = setup({ maxBytes: 1_000 });
+    const { pages, fileSystem, onWarning } = setup({ maxBytes: 1_000 });
     await pages.save(page("cited", { status: "read", text: "short" }));
     await pages.markCited(["cited"]);
     const expanded = page("cited", { status: "read", version: "updated", text: "x".repeat(1_200) });
@@ -57,6 +57,9 @@ describe("chat web pages", () => {
     const before = fileSystem.filePaths();
 
     expect(await pages.save(page("new"))).toBeUndefined();
+    expect(onWarning).toHaveBeenCalledWith(
+      new Error("The chat web index quota does not allow saving this page."),
+    );
     expect(await pages.text("cited")).toBe(expanded.text);
     expect(fileSystem.filePaths()).toEqual(before);
   });
@@ -349,7 +352,12 @@ describe("chat web pages", () => {
     expect(await fileSystem.exists(`${folder}/vectors`)).toBe(false);
     expect(await pages.save(page("removed"))).toBeUndefined();
     expect(await pages.get("removed")).toBeUndefined();
+    const reread = deferred<void>();
+    pages.track("removed", reread.promise);
+    expect(pages.pending("removed")).toBe(reread.promise);
     expect(await pages.save(page("removed", { status: "read" }))).toMatchObject({ status: "read" });
+    expect(pages.pending("removed")).toBeUndefined();
+    reread.resolve();
   });
 
   it("keeps empty reads file-free, rotates the clear signal, and aborts on disposal", async () => {
