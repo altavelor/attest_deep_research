@@ -10,7 +10,7 @@ export interface VerbatimPassageLimits {
 
 export const MAX_PAGE_EXTRACTS = 8;
 export const MAX_EXTRACT_CHARS = 600;
-export const MIN_EXTRACTS_PER_PAGE = 2;
+export const MIN_EXTRACTS_PER_PAGE = 5;
 export const MAX_FETCH_TASK_CHARS = 300;
 const MIN_PASSAGE_CHARS = 10;
 const MAX_CANDIDATES = 64;
@@ -20,7 +20,7 @@ interface FoldedText {
   starts: number[];
 }
 
-/** Returns how many extracts each of several pages may hold when they share the extract limit, at least two. */
+/** Returns how many extracts each of several pages may hold when they share the extract limit, at least five. */
 export function extractsPerPage(pageCount: number): number {
   return Math.max(MIN_EXTRACTS_PER_PAGE, Math.floor(MAX_PAGE_EXTRACTS / Math.max(1, pageCount)));
 }

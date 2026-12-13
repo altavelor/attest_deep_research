@@ -20,6 +20,7 @@ export interface WebSourceOptions {
   pageExtractor?: PageExtractor;
   available?: boolean;
   maxCallChars?: number;
+  maxBatchChars?: number;
 
   web?: ResearchModeWebParameters;
 
@@ -34,6 +35,7 @@ export class WebSource implements DataSource {
   private readonly pageCache?: PageCache;
   private readonly pageExtractor?: PageExtractor;
   private readonly maxCallChars?: number;
+  private readonly maxBatchChars?: number;
   private readonly web?: ResearchModeWebParameters;
   private readonly onSourceSelection?: (diagnostics: WebSourceSelectionDiagnostics) => void;
 
@@ -44,6 +46,7 @@ export class WebSource implements DataSource {
     this.pageCache = options.pageCache;
     this.pageExtractor = options.pageExtractor;
     this.maxCallChars = options.maxCallChars;
+    this.maxBatchChars = options.maxBatchChars;
     this.web = options.web;
     this.onSourceSelection = options.onSourceSelection;
     this.descriptor = {
@@ -62,6 +65,7 @@ export class WebSource implements DataSource {
       ...(this.pageCache ? { pageCache: this.pageCache } : {}),
       ...(this.pageExtractor ? { pageExtractor: this.pageExtractor } : {}),
       ...(this.maxCallChars !== undefined ? { maxCallChars: this.maxCallChars } : {}),
+      ...(this.maxBatchChars !== undefined ? { maxBatchChars: this.maxBatchChars } : {}),
       ...(this.web ? { web: this.web } : {}),
       ...(this.onSourceSelection ? { onSourceSelection: this.onSourceSelection } : {}),
     };

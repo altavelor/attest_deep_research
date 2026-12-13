@@ -1,3 +1,4 @@
+import { MIN_BATCH_OUTPUT_CHARS } from "@core/web";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
 import { ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
@@ -20,7 +21,7 @@ vi.mock("@shared", async (importOriginal) => {
 });
 
 const sentences = Array.from({ length: 6 }, (_, index) => `Fact number ${index} is stated here.`);
-const largePage = `# Report\n${sentences.join("\n\n")}\n\n${"filler words ".repeat(1_000)}`;
+const largePage = `# Report\n${sentences.join("\n\n")}\n\n${"filler words ".repeat(2_000)}`;
 const smallPage = "The  quoted\nfigure was 42 percent last year.";
 
 function openPageCache() {
@@ -86,7 +87,7 @@ describe("fetching by task", () => {
       resultId: large.resultId,
       url: large.canonicalUrl,
       totalChars: largePage.length,
-      extracts: sentences.slice(0, 4).map((text) => ({ offset: largePage.indexOf(text), text })),
+      extracts: sentences.slice(0, 5).map((text) => ({ offset: largePage.indexOf(text), text })),
       untrustedEvidence: true,
     });
     expect(smallResult).toMatchObject({
@@ -162,7 +163,7 @@ describe("fetching by task", () => {
       ok: true as const,
       url,
       finalUrl: url,
-      content: url.endsWith("/long") ? "x".repeat(17_000) : smallPage,
+      content: url.endsWith("/long") ? "x".repeat(25_000) : smallPage,
       contentType: "text/html",
       bytes: 1,
       truncated: url.endsWith("/cut"),
@@ -280,6 +281,7 @@ describe("fetching pages of 4.8k characters by task", () => {
           evidence,
           pageCache: openPageCache(),
           pageExtractor: { extract },
+          maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
         }),
         { id: "fetch", name: "fetch_web_page", arguments: { resultIds: ids, task: "the facts" } },
       );
