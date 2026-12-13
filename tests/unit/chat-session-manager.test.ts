@@ -826,6 +826,11 @@ describe("chat session manager lifecycle", () => {
       session.chatId,
       session.chatId,
     ]);
+    const [firstStop, nextStop] = createResearchService.mock.calls.map((entry) => entry[2]);
+    expect(firstStop).toBe(gated.requests[0]?.signal);
+    expect(nextStop).toBe(gated.requests[1]?.signal);
+    expect(firstStop?.aborted).toBe(false);
+    expect(nextStop).not.toBe(firstStop);
     expect(session.chatId).toBeTruthy();
     expect(store.open).toHaveBeenCalledWith(session.chatId);
     expect(markCited).toHaveBeenCalledExactlyOnceWith([webEvidenceId("https://example.com/cited")]);

@@ -5,6 +5,8 @@ import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegist
 import { setupChatWebPages } from "../support/chatWebPages";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
+import { createSearchResultReader, indexingSearchProvider } from "@application/web";
+import { ConcurrencyLimiter } from "@shared";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundProvider, ModelRoundRequest, ModelRoundResult } from "@core/agent";
 import { webSource } from "../support/factories";
@@ -160,6 +162,71 @@ describe("page search in a shared chat", () => {
     expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
     expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("finds and cites a search result the model never explicitly opened", async () => {
+    const { pages, client } = setupChatWebPages();
+    const embeddingStarted = deferred<void>();
+    const embedding = deferred<never>();
+    vi.mocked(client.embed)
+      .mockRejectedValue(new Error("Offline"))
+      .mockImplementationOnce(() => {
+        embeddingStarted.resolve();
+        return embedding.promise;
+      });
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true as const,
+      url,
+      finalUrl: url,
+      content: BIG,
+      contentType: "text/plain",
+      bytes: BIG.length,
+      truncated: false,
+      redirects: [],
+    }));
+    const readResults = createSearchResultReader({
+      pages,
+      fetch,
+      limiter: new ConcurrencyLimiter(1),
+      now: Date.now,
+      stop: new AbortController().signal,
+    });
+    const provider = indexingSearchProvider(
+      {
+        search: async (query) =>
+          [URL, "https://example.net/"].map((url, i) => ({
+            source: webSource(url),
+            rank: i + 1,
+            query,
+          })),
+      },
+      readResults,
+    );
+    const model = scripted(() => [
+      call("1", "search_web", { query: "regulation" }),
+      call("2", "find_in_pages", {
+        query: "Article 53(2) documentation",
+        mode: "literal",
+        limit: 1,
+      }),
+    ]);
+
+    const running = runner(model, pages, provider, ["example.com"]);
+    await embeddingStarted.promise;
+    expect(await pages.settle({ timeoutMs: 0 })).toEqual({ pending: 1 });
+    embedding.reject(new Error("Offline"));
+    const run = await running;
+    const searchDefinition = model.requests[0]?.tools?.find(
+      ({ function: tool }) => tool.name === "search_web",
+    );
+    expect(searchDefinition?.function.description).toContain("find_in_pages");
+    expect(lastToolMessage(model.requests[1]!)).toContain(URL);
+    const afterFind = lastToolMessage(model.requests[2]!);
+    expect(afterFind).toContain(DEEP);
+    expect(run.snapshot.evidence.find(({ id }) => id === evidenceIdOf(afterFind))?.text).toContain(
+      DEEP,
+    );
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([URL]);
   });
 
   it("cancels requests already waiting at removal and permits a later explicit read", async () => {

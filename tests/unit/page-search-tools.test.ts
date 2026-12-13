@@ -3,6 +3,7 @@ import {
   type ResearchEvidenceRegistryOptions,
 } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { replyAfter, runPastDeadline } from "../support/timers";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
@@ -520,6 +521,21 @@ describe("page search tools", () => {
     expect(await owner.read({ resultId: "x", offset: -1 })).toMatchObject({
       error: { code: "invalid-offset" },
     });
+  });
+
+  it("reports pending pages when the settle deadline leaves an empty index", async () => {
+    const pages = fakeChatWebPages();
+    const wait = vi
+      .spyOn(pages, "settle")
+      .mockImplementation(({ timeoutMs }) => replyAfter(timeoutMs, { pending: 2 }));
+
+    await expect(
+      runPastDeadline(20_000, () => session(pages, "pending").find({ query: "lorem" })),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { pendingPages: 2, pages: [], matches: [], untrustedEvidence: true },
+    });
+    expect(wait).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ timeoutMs: 20_000 }));
   });
 
   it("lets a later run discover a stored page without any current handles", async () => {

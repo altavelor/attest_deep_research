@@ -77,7 +77,11 @@ export interface ChatSubAgentServices {
 }
 
 export interface ChatSessionEnvironment {
-  createResearchService(settings: SavedChatSettings, chatId: string | null): ResearchService;
+  createResearchService(
+    settings: SavedChatSettings,
+    chatId: string | null,
+    stop: AbortSignal,
+  ): ResearchService;
   now(): Date;
   createRunId(): string;
   buildRegistryPromptView?(

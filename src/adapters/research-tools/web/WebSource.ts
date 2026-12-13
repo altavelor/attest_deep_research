@@ -73,7 +73,20 @@ export class WebSource implements DataSource {
       ...(this.web ? { web: this.web } : {}),
       ...(this.onSourceSelection ? { onSourceSelection: this.onSourceSelection } : {}),
     };
-    const tools: Tool[] = [new WebSearchResearchTool(deps)];
+    const search = new WebSearchResearchTool(deps);
+    if (this.webPages) {
+      const { definition } = search;
+      search.definition = {
+        ...definition,
+        function: {
+          ...definition.function,
+          description:
+            definition.function.description +
+            " Search results are downloaded in the background. Use find_in_pages to search their full text, including pages you have not opened.",
+        },
+      };
+    }
+    const tools: Tool[] = [search];
     if (this.provider.fetchPage) {
       tools.push(
         new WebFetchResearchTool(deps),

@@ -1,4 +1,7 @@
 import type { ChatWebPages } from "@application/ports";
+import { linkAbortSignals as linkChatWebAbort } from "@shared";
+
+export { linkChatWebAbort };
 
 export interface ChatWebEmbeddingJob {
   model: string;
@@ -95,26 +98,6 @@ export function linkChatWebPageRead(pages: ChatWebPages, evidenceId: string, cal
       linked.dispose();
       generation.delete(linked.abort);
       if (generation.size === 0 && reads.get(evidenceId) === generation) reads.delete(evidenceId);
-    },
-  };
-}
-
-/** Ties a caller's work to the lifetime of the current chat index. */
-export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (background.aborted || caller?.aborted) {
-    abort();
-  } else {
-    background.addEventListener("abort", abort, { once: true });
-    caller?.addEventListener("abort", abort, { once: true });
-  }
-  return {
-    signal: controller.signal,
-    abort,
-    dispose: () => {
-      caller?.removeEventListener("abort", abort);
-      background.removeEventListener("abort", abort);
     },
   };
 }

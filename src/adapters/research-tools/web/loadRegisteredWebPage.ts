@@ -10,9 +10,12 @@ import {
   type EvidenceRegistry,
   type WebHandleEntry,
 } from "@application/sources";
-import { pageFetchSafety } from "@application/web";
+import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { safeWebFetchError } from "@core/agent";
 import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS } from "@core/web";
+import { scheduleTimeout } from "@shared";
+
+const PENDING_DOWNLOAD_TIMEOUT_MS = 15_000;
 
 type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 
@@ -38,9 +41,12 @@ export async function loadRegisteredWebPage(
   if (!webPages) return downloadPage(deps, page, options);
 
   const { evidenceId } = page;
+  const waitUntil = performance.now() + PENDING_DOWNLOAD_TIMEOUT_MS;
   let pending: Promise<void> | undefined;
   while (!options.signal?.aborted && (pending = webPages.pending(evidenceId))) {
-    await waitForDownload(pending, options.signal);
+    if (!(await waitForDownload(pending, waitUntil - performance.now(), options.signal))) {
+      return pageFetchAbortFailure(options.signal?.aborted === true);
+    }
   }
   if (options.signal?.aborted) return webPageCancelledFailure();
 
@@ -199,20 +205,28 @@ async function savePage(
       ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
       status: "read",
     });
-    if (saved) webPages.expect(webPages.embed(evidenceId));
+    if (saved) void webPages.embed(evidenceId).catch(() => {});
   } catch {
     return;
   }
 }
 
-function waitForDownload(pending: Promise<void>, signal?: AbortSignal): Promise<void> {
-  if (!signal) return pending.catch(() => {});
-  return new Promise<void>((resolve) => {
-    const ready = () => {
-      signal.removeEventListener("abort", ready);
-      resolve();
+function waitForDownload(
+  pending: Promise<void>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted || timeoutMs <= 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const finish = (downloaded: boolean) => {
+      timer.cancel();
+      signal?.removeEventListener("abort", stop);
+      resolve(downloaded);
     };
-    signal.addEventListener("abort", ready, { once: true });
+    const ready = () => finish(true);
+    const stop = () => finish(false);
+    const timer = scheduleTimeout(stop, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
     void pending.then(ready, ready);
   });
 }

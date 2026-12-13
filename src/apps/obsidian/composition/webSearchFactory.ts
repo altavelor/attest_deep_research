@@ -5,9 +5,11 @@ import {
   createWebSearchSources,
   DuckDuckGoSearchProvider,
 } from "@adapters/web";
-import type { SearchProvider, WebSearchSource } from "@application/ports";
+import type { ChatWebPages, SearchProvider, WebSearchSource } from "@application/ports";
 import {
+  createSearchResultReader,
   FetchFallbackChain,
+  indexingSearchProvider,
   WebQueryIntentClassifier,
   WebQueryPlanner,
   WebSearchCache,
@@ -16,12 +18,18 @@ import {
 import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import { DUCKDUCKGO_DESCRIPTOR, isWebSourceActive } from "@core/web";
 import { AttestSettings } from "@adapters/settings";
+import { ConcurrencyLimiter } from "@shared";
+
+const defaultPageReadLimiter = new ConcurrencyLimiter(3);
 
 export interface WebSearchFactoryOptions {
   settings: AttestSettings;
   logger: PluginDebugLogger;
   health: WebSourceHealthTracker;
   cache?: WebSearchCache;
+  pages?: ChatWebPages;
+  stop?: AbortSignal;
+  limiter?: ConcurrencyLimiter;
 
   intentClassifier?: WebQueryIntentClassifier;
 }
@@ -66,7 +74,7 @@ export function createWebSearchProvider(
       }),
   });
 
-  return new WebQueryPlanner({
+  const planner = new WebQueryPlanner({
     registry: { enabledSources: () => pool },
     fetchDelegate,
     health: options.health,
@@ -75,4 +83,15 @@ export function createWebSearchProvider(
     onSourceError: (sourceId, error) =>
       options.logger.logError(error, { url: `source:${sourceId}` }),
   });
+  if (!options.pages) return planner;
+  return indexingSearchProvider(
+    planner,
+    createSearchResultReader({
+      pages: options.pages,
+      fetch: duckDuckGo.fetchPage.bind(duckDuckGo),
+      limiter: options.limiter ?? defaultPageReadLimiter,
+      now: Date.now,
+      stop: options.stop ?? new AbortController().signal,
+    }),
+  );
 }
