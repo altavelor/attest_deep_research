@@ -41,7 +41,12 @@ export {
   withoutInactiveDependencies,
   type PlanEditResult,
 } from "./planEdit";
-export { parsePlanDraft, planGenerationPrompt, type PlanDraftContext } from "./planDraft";
+export {
+  OUTLINE_RULE,
+  parsePlanDraft,
+  planGenerationPrompt,
+  type PlanDraftContext,
+} from "./planDraft";
 export { MAX_REVISION_PLAN_CHARS, planRevisionRequest } from "./planRevision";
 export {
   branchLevels,
@@ -123,6 +128,7 @@ export {
 } from "./branchBrief";
 export { literalMarkdown } from "./literalMarkdown";
 export { splitBranchTask } from "./taskParts";
+export { DATA_TABLE_INSTRUCTION } from "./dataTable";
 export {
   BRANCH_TASK_WRAPPER_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
@@ -177,11 +183,15 @@ export {
 } from "./verification";
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
 export {
-  extractReportCharts,
-  MAX_REPORT_CHART_CHARS,
-  MAX_REPORT_CHARTS,
+  extractReportBlocks,
+  extractAnswerBlocks,
+  hideBlockFences,
+  keepingPlacedMarkers,
+  MAX_REPORT_BLOCK_CHARS,
+  MAX_REPORT_BLOCKS,
+  REPORT_BLOCK_FENCE,
   REPORT_CHART_FENCE,
-} from "./reportCharts";
+} from "./reportBlocks";
 export {
   extractReportImageRequests,
   MAX_REPORT_IMAGE_QUERIES,
@@ -190,6 +200,7 @@ export {
   type ReportImageRequest,
 } from "./reportImages";
 export { closeOpenFence } from "./reportFences";
+export { withoutCitationTokens } from "./reportGrounding";
 export {
   changedReportSections,
   replaceReportSections,
@@ -201,6 +212,7 @@ export {
   staleFigures,
   type StaleSection,
 } from "./reportConsistency";
+export { repeatedFigures } from "./reportRepetition";
 export {
   MAX_REMARK_TEXT_CHARS,
   MAX_REPORT_DRAFT_CHARS,
@@ -254,12 +266,12 @@ export {
 export { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING, isFrameSafeUrl } from "./discoveryDraft";
 export {
   contestedPoints,
-  hypothesesSection,
   verifiedClaims,
   type ContestedPoint,
   type VerifiedClaim,
 } from "./discoveryReport";
 export {
+  blockSourceFooter,
   DEFAULT_RESEARCH_EXPORT_FOLDER,
   MAX_EXPORT_NAME_ATTEMPTS,
   checkExportFolder,

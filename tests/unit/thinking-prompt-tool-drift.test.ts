@@ -159,6 +159,10 @@ describe("numeric limit drift guard", () => {
       MAX_WEB_FETCH_RESULT_IDS,
       ARTIFACT_LIMITS.chartSeries,
       ARTIFACT_LIMITS.chartPointsPerSeries,
+      ARTIFACT_LIMITS.metricItems,
+      ARTIFACT_LIMITS.timelineItems,
+      ARTIFACT_LIMITS.tableColumns,
+      ARTIFACT_LIMITS.tableRows,
     ].map(String),
   );
 

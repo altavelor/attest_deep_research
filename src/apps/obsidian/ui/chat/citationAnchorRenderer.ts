@@ -22,21 +22,44 @@ export function renderInlineCitationAnchors(
     parent.appendChild(button);
     button.setAttr("aria-label", options.t("chat.citation.openSource", { number: ref.number }));
     button.dataset.citationKey = ref.key;
-    button.addEventListener("mouseenter", () => options.onOpenCitationPopover(button, ref));
-    button.addEventListener("mouseleave", () => options.onScheduleCitationPopoverClose(ref.key));
-    button.addEventListener("focus", () => options.onOpenCitationPopover(button, ref));
-    button.addEventListener("blur", () => options.onScheduleCitationPopoverClose(ref.key));
-    button.addEventListener("click", () => {
-      if (/^source-\d+:revision-\d+$/u.test(ref.chunk.id) && options.onOpenRegistryRevision) {
-        options.onOpenRegistryRevision(ref.chunk.id);
-      } else {
-        options.onScrollCitationBlockIntoView(ref.key);
-      }
-    });
+    bindCitationPopover(button, ref, options);
+    button.addEventListener("click", () => openCitationRef(ref, options));
     return button;
   };
   const replacementCount = replaceCitationTextNodes(containerEl, refByChunkId, createAnchor);
   if (replacementCount === 0) appendFallbackCitationAnchors(containerEl, refs, createAnchor);
+}
+
+/** Does what a click on a citation does: opens the source revision, or scrolls to its card. */
+export function openCitationRef(ref: ChatCitationRef, options: ChatTranscriptOptions): void {
+  if (/^source-\d+:revision-\d+$/u.test(ref.chunk.id) && options.onOpenRegistryRevision) {
+    options.onOpenRegistryRevision(ref.chunk.id);
+  } else {
+    options.onScrollCitationBlockIntoView(ref.key);
+  }
+}
+
+/** Gives the citation chips of charts and blocks the source popover of the inline anchors. */
+export function bindCitationChips(
+  containerEl: HTMLElement,
+  refs: readonly ChatCitationRef[],
+  options: ChatTranscriptOptions,
+): void {
+  for (const chip of containerEl.querySelectorAll<HTMLElement>(".attest-block__chip")) {
+    const ref = refs.find((candidate) => candidate.key === chip.dataset.citationKey);
+    if (ref) bindCitationPopover(chip, ref, options);
+  }
+}
+
+function bindCitationPopover(
+  anchor: HTMLElement,
+  ref: ChatCitationRef,
+  options: ChatTranscriptOptions,
+): void {
+  anchor.addEventListener("mouseenter", () => options.onOpenCitationPopover(anchor, ref));
+  anchor.addEventListener("mouseleave", () => options.onScheduleCitationPopoverClose(ref.key));
+  anchor.addEventListener("focus", () => options.onOpenCitationPopover(anchor, ref));
+  anchor.addEventListener("blur", () => options.onScheduleCitationPopoverClose(ref.key));
 }
 
 function replaceCitationTextNodes(

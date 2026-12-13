@@ -112,6 +112,8 @@ export const chat: EnChatMessages = {
   "chat.message.copy": "Copiar el mensaje",
   "chat.message.tokens": "Tokens: {input} de entrada · {output} de salida",
   "chat.message.diagnostic": "Abrir el informe de diagnóstico",
+  "chat.answer.empty":
+    "El modelo no escribió una respuesta. Vuelve a preguntar o elige otro modelo.",
   "chat.answer.saveToNewNote": "Guardar la respuesta en una nota nueva",
   "chat.answer.appendToActiveNote": "Añadir la respuesta a la nota activa",
   "chat.followUps.title": "Preguntas de seguimiento",
@@ -269,7 +271,17 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.vault": "De {source}",
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Referenciada desde {source}",
+  "chat.artifact.block.copy": "Copiar",
+  "chat.artifact.block.copyFailed": "No se pudo copiar el bloque.",
+  "chat.artifact.block.calculation": "Cómo se calculó",
+  "chat.artifact.block.next": "próximo",
+  "chat.artifact.block.noData": "sin datos",
   "chat.artifact.chart.data": "Datos del gráfico",
+  "chat.artifact.chart.nonZeroAxis": "El eje no empieza en cero.",
+  "chat.artifact.chart.copy": "Copiar",
+  "chat.artifact.chart.copied": "Gráfico copiado como imagen.",
+  "chat.artifact.chart.copiedTable": "No se pudo copiar la imagen. Se copió la tabla de datos.",
+  "chat.artifact.chart.copyFailed": "No se pudo copiar el gráfico.",
   "chat.artifact.chart.aria":
     "Gráfico de tipo {type}: {title}. Series: {series}. La tabla de datos completa aparece tras el gráfico.",
 

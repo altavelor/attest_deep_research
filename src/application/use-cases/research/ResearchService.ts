@@ -251,6 +251,7 @@ export class ResearchService implements ConversationEngine {
       indexDescription: options.indexDescription,
       now,
       persistFinalAnswer: options.persistFinalAnswer,
+      ...(options.translate ? { translate: options.translate } : {}),
     };
     this.thinking = new ThinkingResearchStrategy(deps);
     this.instant = new InstantResearchStrategy(deps);

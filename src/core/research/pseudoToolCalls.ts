@@ -12,6 +12,11 @@ export interface PseudoToolCallStrip {
   toolNames: string[];
 }
 
+export interface PseudoToolCallSpan {
+  start: number;
+  end: number;
+}
+
 interface Span {
   end: number;
   toolName?: string;
@@ -34,7 +39,20 @@ export function stripPseudoToolCalls(
   return scanner.run();
 }
 
+/** Locates the markup that `stripPseudoToolCalls` removes, as spans of the given text. */
+export function findPseudoToolCalls(
+  text: string,
+  known: ReadonlySet<string>,
+  scanLimit = PSEUDO_TOOL_SCAN_LIMIT,
+): { spans: readonly PseudoToolCallSpan[]; toolNames: string[] } {
+  if (known.size === 0 || text.length > scanLimit) return { spans: [], toolNames: [] };
+  const scanner = new PseudoToolScanner(text, known);
+  const { toolNames } = scanner.run();
+  return { spans: scanner.spans, toolNames };
+}
+
 class PseudoToolScanner {
+  readonly spans: PseudoToolCallSpan[] = [];
   private readonly nextIndex = new Map<string, number>();
   private readonly parts: string[] = [];
   private readonly toolNames: string[] = [];
@@ -221,6 +239,7 @@ class PseudoToolScanner {
     this.pendingBreaks += trailing.breaks;
     this.pendingSpace ||= trailing.length > 0;
     this.copyFrom = end;
+    this.spans.push({ start, end });
     this.toolNames.push(toolName);
   }
 

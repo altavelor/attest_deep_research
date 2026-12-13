@@ -1,3 +1,4 @@
+import { openTableCallouts } from "@core/research/tableCallouts";
 import { ChainItem, ChatDisplayMessage } from "./model";
 
 export function shouldShowAnswerNoteActions(message: ChatDisplayMessage): boolean {
@@ -17,7 +18,9 @@ export function stripMessageDiagnostics(messages: ChatDisplayMessage[]): ChatDis
 export function messageMarkdownContent(message: ChatDisplayMessage): string {
   if (message.role === "user") return message.content;
 
-  return cleanupDanglingMarkdown(stripFollowUpSection(stripCitationsSection(message.content)));
+  return openTableCallouts(
+    cleanupDanglingMarkdown(stripFollowUpSection(stripCitationsSection(message.content))),
+  );
 }
 
 export function stripFollowUpSection(value: string): string {

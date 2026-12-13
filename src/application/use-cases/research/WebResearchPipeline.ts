@@ -1,3 +1,4 @@
+import { sha256Hex } from "@shared";
 import { formatCitation } from "@core/retrieval";
 import { SearchProvider, SearchProviderResult, WebSearchOptions } from "@application/ports/web";
 import {
@@ -175,7 +176,7 @@ function createWebDiagnostics(
       const reason = prepared.exclusionReason ?? (exceedsLimit ? "web-evidence-limit" : undefined);
 
       return {
-        chunkId: result.source.id,
+        chunkId: webChunkId(result.source.url),
         query: result.query,
         url: result.source.url,
         title: result.source.title,
@@ -301,11 +302,16 @@ function webResultScore(result: SearchProviderResult, queryTokens: Set<string>):
   return overlap * 10 + Math.max(0, 10 - result.rank);
 }
 
+/** Names web evidence by a digest of its address, so that a citation of it stays short. */
+function webChunkId(url: string): string {
+  return `web:${sha256Hex(url)}`;
+}
+
 function webResultToChunk(result: SearchProviderResult): RetrievedChunk {
   const text = result.extractedText ?? result.source.snippet;
 
   return {
-    id: result.source.id,
+    id: webChunkId(result.source.url),
     source: result.source,
     text,
     score: webResultScore(result, tokenSetForSearch(result.query, { minLength: 3 })),

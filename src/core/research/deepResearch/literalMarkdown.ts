@@ -4,6 +4,9 @@ const LINE_RUNS = /[\s\p{Cc}]+/gu;
 const ADDRESS_SEAMS = /(?=:\/\/)|(?<=www)(?=\.)|(?=@)/giu;
 const MARKUP_CHARACTERS = /[\\`*_[\]<>&#~=|!$%^]/gu;
 const LEADING_MARKER = /^[-+]|(?<=^\d{1,9})[.)]/u;
+const IMAGE_MARKERS = /(?<!!)!+(?=\[)/gu;
+const CODE_OPENERS = /[`~]/gu;
+const UNSAFE_LINK_SEAMS = /\](?=:|\((?!https?:\/\/))/giu;
 
 /**
  * Returns untrusted text as one line of Markdown that renders as written: no construct starts in
@@ -20,6 +23,20 @@ export function literalMarkdown(text: string): string {
       (character) => `${reference(character)}${character === "[" ? LITERAL_TEXT_BREAK : ""}`,
     )
     .replace(LEADING_MARKER, reference);
+}
+
+/**
+ * Returns untrusted Markdown that keeps its lines but can run, embed, load or hide nothing. It reads
+ * no context, so nothing is exempt as code: every code opener, HTML tag, comment marker, image
+ * marker, link definition and link other than a web one is broken.
+ */
+export function inertMarkdown(text: string): string {
+  return text
+    .replace(IMAGE_MARKERS, "")
+    .replaceAll("<", "&lt;")
+    .replace(CODE_OPENERS, reference)
+    .replaceAll("%%", "&#37;&#37;")
+    .replace(UNSAFE_LINK_SEAMS, "]\\");
 }
 
 function reference(character: string): string {

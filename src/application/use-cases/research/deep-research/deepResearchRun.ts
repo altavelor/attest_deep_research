@@ -33,8 +33,9 @@ export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "rep
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
- * verifier and the report synthesis, forwarding progress events and ending with the report or the
- * failure of the research. A report written from what was collected needs no readable source.
+ * verifier and the report synthesis, forwarding progress events and ending with the report, the
+ * failure of the research or the message of a report to write again. Writing a report from what
+ * was collected, at once or again, needs no readable source.
  */
 export async function* runApprovedTurn(
   deps: DeepResearchStrategyDeps,
@@ -44,9 +45,11 @@ export async function* runApprovedTurn(
   createId: (prefix: string) => string,
   answered: AnsweredDecision = {},
 ): TurnEvents {
-  const scope = answered.reportNow
-    ? readableScope(ctx.searchMode, sourcesOf(deps))
-    : preflightScope(ctx.searchMode, sourcesOf(deps));
+  const rewriting = approved.phase === "synthesizing" && approved.reportFailure !== undefined;
+  const scope =
+    answered.reportNow || rewriting
+      ? readableScope(ctx.searchMode, sourcesOf(deps))
+      : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
   let finalAnswer: ResearchAnswer | null = null;
@@ -185,6 +188,9 @@ export async function* runApprovedTurn(
   if (result.state.pending?.kind === "report-review") {
     const count = result.state.reportReview!.rounds.at(-1)!.proposal!.length;
     return yield* finish(ctx, result.state, label(labels, "turnReportReview", { count }));
+  }
+  if (result.unwritten) {
+    return yield* finish(ctx, result.state, result.unwritten.message, finalAnswer ?? undefined);
   }
   if (!result.report) {
     return yield* finish(

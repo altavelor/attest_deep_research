@@ -1,4 +1,5 @@
 import {
+  ANSWER_VOICE_RULES,
   isSubAgentStateId,
   parseSubAgentDirective,
   researchModeRetrievalParameters,
@@ -244,7 +245,7 @@ describe("SubAgentRunner", () => {
     expect(toolsetOptionsSeen[0]).toMatchObject({ availability: toolContext.availability });
   });
 
-  it("turns answer media off for the child even when provided by the caller", async () => {
+  it("gives the child no answer media and no user-facing answer rules", async () => {
     const chatModel = new FakeChatModel();
     const toolsetFactory = vi.fn(createResearchToolRegistry);
     const runner = new SubAgentRunner({
@@ -272,6 +273,7 @@ describe("SubAgentRunner", () => {
 
     expect.soft(toolsetFactory.mock.calls[0]?.[0].answerMedia).toBe(false);
     expect(chatModel.requests[0]?.messages[0]?.content).not.toContain("## Showing visuals");
+    expect.soft(chatModel.requests[0]?.messages[0]?.content).not.toContain(ANSWER_VOICE_RULES);
   });
 
   it("falls back to a web-only toolset when no toolContext is supplied", async () => {

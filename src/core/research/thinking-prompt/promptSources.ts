@@ -131,7 +131,8 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
       "hits as fit the result budget and reports `omittedCount`; lower `limit` before dropping " +
       "a facet.",
     "- With `diagnostics.degraded` (budget spent) results came from cache and one source: read " +
-      "pages already found and name what stays unverified.",
+      "pages already found and, where a point stays open, state what is not known about the " +
+      "subject.",
     "- Cite a result by its `url`; a snippet may be truncated.",
   ];
 

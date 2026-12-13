@@ -1,18 +1,10 @@
-import { App } from "obsidian";
-
 import { sanitizeAnswerArtifacts, type AnswerArtifact } from "@core/media";
-import type { DocumentImageResolver } from "@application/ports";
-import type { Translate } from "@adapters/i18n";
-import type { TextDirection } from "@core/i18n";
-import { renderChartArtifact } from "./chartRenderer";
+import { renderBlockArtifact } from "./blockRenderer";
+import { disposeChartArtifacts } from "./chartRenderer";
 import { disposeGalleryArtifacts, renderImageGalleryArtifact } from "./imageGalleryRenderer";
+import type { ArtifactRenderOptions } from "./renderOptions";
 
-export interface ArtifactRenderOptions {
-  app: App;
-  t: Translate;
-  getDirection?(): TextDirection;
-  documentImages?: DocumentImageResolver;
-}
+export type { ArtifactRenderOptions } from "./renderOptions";
 
 export function renderAnswerArtifacts(
   containerEl: HTMLElement,
@@ -24,16 +16,23 @@ export function renderAnswerArtifacts(
 
   const listEl = containerEl.createDiv({ cls: "attest-artifacts" });
   for (const artifact of safe) {
-    if (artifact.type === "image-gallery") {
-      renderImageGalleryArtifact(listEl, artifact, options);
-    } else {
-      renderChartArtifact(listEl, artifact, options.t);
+    switch (artifact.type) {
+      case "image-gallery":
+        renderImageGalleryArtifact(listEl, artifact, options);
+        break;
+      case "chart":
+      case "metrics":
+      case "timeline":
+      case "table":
+        renderBlockArtifact(listEl, artifact, options);
+        break;
     }
   }
   return true;
 }
 
-/** Releases resources the artifacts allocated (object URLs for embedded images). */
+/** Releases resources the artifacts allocated: image object URLs and chart width observers. */
 export function disposeAnswerArtifacts(containerEl: HTMLElement): void {
   disposeGalleryArtifacts(containerEl);
+  disposeChartArtifacts(containerEl);
 }

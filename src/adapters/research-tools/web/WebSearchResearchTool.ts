@@ -62,7 +62,7 @@ const PARTIAL_FAILURE_HINT =
 
 const DEGRADED_HINT =
   "The search budget for this task is spent: this search used cached results and one source. " +
-  "Prefer the pages you already have and say what stays unverified. Index searches are still refused.";
+  "Prefer the pages you already have; where they leave a point open, state what is not known about the subject. Index searches are still refused.";
 
 function omittedHint(omittedCount: number): string {
   return `${omittedCount} more hits were left out to fit the result budget; narrow the query or lower \`limit\`.`;

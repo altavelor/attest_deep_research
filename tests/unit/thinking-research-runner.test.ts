@@ -949,6 +949,36 @@ describe("ThinkingResearchRunner", () => {
     expect(classified).toEqual([[2, "intermediate"]]);
   });
 
+  it("marks a run its ending tool closed and does not promote leaked markup of an ordinary round", async () => {
+    const run = async (answer: ChatResponseChunk) => {
+      const classified: string[] = [];
+      const result = await new ThinkingResearchRunner({
+        modelRound: new ChatCompletionsRoundAdapter(new ScriptedProvider([[answer]])),
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([tool("ask").handler]),
+        policy: policy([]),
+        endingTool: "ask",
+        onRoundClassified: (_round, classification) => void classified.push(classification),
+      }).run();
+      return { result, classified };
+    };
+
+    const ended = await run({
+      content: "",
+      isComplete: true,
+      toolCalls: [{ id: "1", name: "ask", arguments: {} }],
+    });
+    const leaked = await run({
+      content: "<tool_run_subagent>x</tool_run_subagent>",
+      isComplete: true,
+    });
+
+    expect(ended.result).toMatchObject({ ok: true, answerText: "", endedByTool: true });
+    expect(leaked.classified).toEqual(["intermediate"]);
+    expect(leaked.result).not.toHaveProperty("endedByTool");
+  });
+
   it("retries one cut round without tools beyond the round limit, but never a cut continuation", async () => {
     const text = (value: string, stopReason: "complete" | "length" = "complete") => ({
       items: [{ type: "text" as const, text: value }],

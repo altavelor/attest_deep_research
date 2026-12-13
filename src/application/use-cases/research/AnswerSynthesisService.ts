@@ -1,3 +1,6 @@
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { keepingPlacedMarkers } from "@core/research/deepResearch";
+import { readInstantBlocks } from "./instantBlocks";
 import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
@@ -26,6 +29,7 @@ import {
   AttachedFileManifestEntry,
   buildResearchPrompt,
   BuildResearchPromptOptions,
+  dropEmptyTableColumns,
   estimateResearchRequestTokens,
   extractFollowUpQuestions,
   labelResearchEvidence,
@@ -37,7 +41,11 @@ import { formatCitation } from "@core/retrieval";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { createAsyncEventChannel } from "@application/AsyncEventChannel";
 import { NoteToolService, ToolLoopEvent, ToolLoopRunner } from "@application/research/toolPorts";
-import { AnswerTranslate, cleanToollessAnswer } from "./pseudoToolCallCleanup";
+import {
+  AnswerTranslate,
+  cleanToollessAnswer,
+  replaceLeakedToolCall,
+} from "./pseudoToolCallCleanup";
 
 export interface AnswerSynthesisServiceOptions {
   chatModel: ChatModelProvider;
@@ -300,17 +308,14 @@ export class AnswerSynthesisService {
       }
     }
 
-    if (!toolLoopEnabled) {
-      answerText = cleanToollessAnswer(
-        answerText,
-        input.toollessReason ?? "no-tools",
-        this.translate,
-      );
-    }
+    answerText = toolLoopEnabled
+      ? replaceLeakedToolCall(answerText, this.translate)
+      : cleanToollessAnswer(answerText, input.toollessReason ?? "no-tools", this.translate);
     const { byLabel } = labelResearchEvidence(promptOptions);
-    const rewrite = rewriteCitationLabels(answerText, byLabel);
     const registryEvidence = input.conversationRegistry?.relevantEvidence ?? [];
     const citationEvidence = [...input.evidence, ...registryEvidence];
+    const written = readInstantBlocks(answerText, byLabel, citationEvidence);
+    const rewrite = rewriteCitationLabels(written.markdown, byLabel);
     const urlToEvidenceId = webUrlEvidenceIndex(citationEvidence);
     const normalized = normalizeCitationTokens(rewrite.text, urlToEvidenceId, {
       allowUnregisteredWebReferences: false,
@@ -322,8 +327,14 @@ export class AnswerSynthesisService {
       removeUnknownCitationTokens(normalized.text, knownCitationIds),
       new Set([...knownCitationIds, ...webReferenceIds]),
     );
-    answerText = density.text;
-    const citedIds = citationIdsFromText(answerText, knownCitationIds);
+    answerText = keepingPlacedMarkers(
+      dropEmptyTableColumns(density.text, written.markdown),
+      written.markdown,
+    );
+    const citedIds = new Set([
+      ...citationIdsFromText(answerText, knownCitationIds),
+      ...artifactCitationIds(written.artifacts),
+    ]);
     const citations = mergeCitations(
       input.citations,
       citationEvidence.map((chunk) => ({ ...formatCitation(chunk.source), id: chunk.id })),
@@ -379,6 +390,7 @@ export class AnswerSynthesisService {
       answer: answerText,
       citations,
       evidence: input.evidence,
+      ...(written.artifacts ? { artifacts: written.artifacts } : {}),
       ...(normalized.webReferences.length > 0 ? { webReferences: normalized.webReferences } : {}),
       ...(contextDiagnostics ? { contextDiagnostics } : {}),
       followUpQuestions: extractFollowUpQuestions(answerText),

@@ -1,4 +1,5 @@
 import { RetrievalResult } from "@adapters/retrieval";
+import type { MetricsArtifact } from "@core/media";
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
 
@@ -74,5 +75,14 @@ export function emptyRetrieval(): RetrievalResult {
     chunks: [],
     citations: [],
     usedFallback: false,
+  };
+}
+
+export function metricsArtifact(id: string): MetricsArtifact {
+  return {
+    type: "metrics",
+    id,
+    title: "Key rate",
+    items: [{ label: "Now", value: 16.62 }],
   };
 }

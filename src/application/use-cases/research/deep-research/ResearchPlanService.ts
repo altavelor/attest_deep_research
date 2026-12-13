@@ -8,10 +8,13 @@ import {
   escapePromptText,
   maxGeneratedBranches,
   deepResearchRejected,
+  label,
+  literalMarkdown,
   parsePlanDraft,
   planGenerationPrompt,
   planRevisionRequest,
   type ResearchBrief,
+  type ResearchLabels,
   type ResearchPlan,
   type ResearchPreset,
   type ResearchSourceScope,
@@ -27,6 +30,7 @@ export interface ResearchPlanServiceOptions {
   preset: ResearchPreset;
   generationsUsed: number;
   brief?: ResearchBrief | null;
+  labels: ResearchLabels;
   createId(): string;
   now(): Date;
   onPrompt?(prompt: RunPromptSnapshot): void;
@@ -34,7 +38,8 @@ export interface ResearchPlanServiceOptions {
 
 /**
  * Generates a reviewable research plan with one model call. The reply is untrusted: it is parsed
- * into a validated plan with host identifiers and preset limits, and any failure is readable.
+ * into a validated plan with host identifiers and preset limits, and any failure reads in the
+ * research language.
  */
 export class ResearchPlanService {
   constructor(private readonly options: ResearchPlanServiceOptions) {}
@@ -110,10 +115,7 @@ export class ResearchPlanService {
       }
     } catch (error) {
       if ((error as { name?: unknown }).name === "AbortError") throw error;
-      throw deepResearchRejected(
-        "research-generation-failed",
-        `The plan could not be generated: ${boundedReason(error instanceof Error ? error.message : "model error")}`,
-      );
+      throw this.failure(error instanceof Error ? error.message : "model error");
     }
     const parsed = parsePlanDraft(reply, {
       planId: options.createId(),
@@ -121,12 +123,16 @@ export class ResearchPlanService {
       chatScope: options.chatScope,
       generationsUsed: options.generationsUsed,
     });
-    if (!parsed.ok) {
-      throw deepResearchRejected(
-        "research-generation-failed",
-        `The plan could not be generated: ${parsed.message}`,
-      );
-    }
+    if (!parsed.ok) throw this.failure(parsed.message);
     return parsed.value;
+  }
+
+  private failure(reason: string): Error {
+    return deepResearchRejected(
+      "research-generation-failed",
+      label(this.options.labels, "planFailedReason", {
+        reason: literalMarkdown(boundedReason(reason)),
+      }),
+    );
   }
 }

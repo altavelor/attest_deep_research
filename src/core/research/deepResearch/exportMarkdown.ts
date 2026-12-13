@@ -1,4 +1,5 @@
-import { markdownCodeRanges, type MarkdownCodeRange } from "../citationTokens";
+import type { MarkdownCodeRange } from "../citationTokens";
+import { certainCodeRanges } from "./certainCodeRanges";
 
 const CONTAINER = String.raw`(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])(?=[ \t]|$))*[ \t]*`;
 const ACTIVE_FENCE = new RegExp(
@@ -6,7 +7,7 @@ const ACTIVE_FENCE = new RegExp(
   "gimu",
 );
 const REFERENCE_DEFINITION = new RegExp(
-  String.raw`^(${CONTAINER})\[((?:\\.|[^\]\n])+)\]:[ \t]*(<[^>\n]*>|\S*)`,
+  String.raw`^(${CONTAINER})\[((?:\\.|[^\]\n\\])+)\]:[ \t]*(<[^>\n]*>|\S*)`,
   "gmu",
 );
 
@@ -18,12 +19,12 @@ const REFERENCE_DEFINITION = new RegExp(
  */
 export function neutralizeExportMarkdown(text: string): string {
   const relabelled = text.replace(ACTIVE_FENCE, "$1text");
-  return outsideCode(relabelled, markdownCodeRanges(relabelled), neutralizeProse);
+  return outsideCode(relabelled, certainCodeRanges(relabelled), neutralizeProse);
 }
 
 /** Escapes the HTML tag openers of report Markdown outside its code blocks and spans. */
 export function escapeReportHtml(text: string): string {
-  return outsideCode(text, markdownCodeRanges(text, true), escapeHtmlOpeners);
+  return outsideCode(text, certainCodeRanges(text, true), escapeHtmlOpeners);
 }
 
 function outsideCode(
@@ -46,7 +47,7 @@ function neutralizeProse(text: string): string {
     .replace(REFERENCE_DEFINITION, (line, prefix: string, label: string, target: string) =>
       isHttpTarget(target) ? line : `${prefix}\\[${label}]:${line.slice(line.indexOf("]:") + 2)}`,
     )
-    .replace(/!(?=\[)/gu, "")
+    .replace(/(?<!!)!+(?=\[)/gu, "")
     .replace(/\]\(([^)\n]*)\)?/gu, (link, target: string) =>
       isHttpTarget(target) ? link : `]\\(${link.slice(2)}`,
     );

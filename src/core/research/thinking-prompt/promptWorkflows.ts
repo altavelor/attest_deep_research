@@ -23,7 +23,7 @@ import {
   WEB_FETCH_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent";
-import { ARTIFACT_LIMITS } from "@core/media/artifacts";
+import { ANSWER_BLOCK_RULE, BLOCK_FORMAT_RULE } from "../answerBlockRules";
 import { PromptCapabilities, registered } from "./promptCapabilities";
 
 function humanJoin(names: readonly string[]): string {
@@ -180,10 +180,6 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
   ].join("\n");
 }
 
-export const PROACTIVE_CHART_RULE =
-  `Use ${PRESENT_CHART_TOOL} for three or more values of one measure, trends over time, or shares ` +
-  "of a whole. Use only figures from tools or the user. Keep units and never estimate.";
-
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";
 const GALLERY_RULE = `show relevant \`imageIds\` in one ${PRESENT_IMAGE_GALLERY_TOOL} of up to four images. Skip if none fit.`;
@@ -197,27 +193,28 @@ const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from fetched p
 export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
 
-/** Level five: when a chart or gallery earns its place in the answer. */
+export const PRESENTATION_RULE =
+  "Text written before a gallery call is not part of the answer: the final message must be " +
+  "complete.";
+
+/** Level five: when a chart, block or gallery earns its place in the answer. */
 export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: boolean): string {
   const lines = [
     "## Showing visuals",
-    "- Skip visuals if the user declines. Skip unsolicited visuals for single values, yes/no answers, " +
-      "brief facts or decoration.",
+    "- Skip visuals if the user declines. Skip unsolicited visuals for yes/no answers, facts " +
+      "without figures or decoration.",
   ];
 
   if (capabilities.tools.has(PRESENT_CHART_TOOL)) {
-    lines.push(
-      `- ${PROACTIVE_CHART_RULE}`,
-      `- Chart limits: ${ARTIFACT_LIMITS.chartSeries} series, ${ARTIFACT_LIMITS.chartPointsPerSeries} ` +
-        "points each. Supply data only.",
-    );
+    lines.push(`- ${ANSWER_BLOCK_RULE}`, `- ${BLOCK_FORMAT_RULE}`);
   }
   if (capabilities.tools.has(PRESENT_IMAGE_GALLERY_TOOL)) {
     if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
     else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
   }
   if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
-  lines.push("- Make visuals before answering. Cite sources in captions or nearby prose.");
+  lines.push("- Cite sources in captions or nearby prose.");
+  lines.push(`- ${PRESENTATION_RULE}`);
 
   return lines.join("\n");
 }
@@ -231,7 +228,9 @@ export function buildCalculationsSection(): string {
     "- Put source figures in `inputs` exactly as tool results state them and read " +
       "`inputs.<name>`; never retype them in the code.",
     "- Cite the evidence of the inputs next to the figure; a computationId is not a citation. " +
-      "After a failure, fix the code and retry once, else call the figure unverified.",
+      "After a failure, fix the code and retry once, else say that the figure is not known.",
+    "- Only results go in the running text; the steps of a computation go only into the " +
+      "collapsed note.",
   ].join("\n");
 }
 

@@ -1,48 +1,105 @@
-import { chartDataTable, formatNumber, type ChartArtifact, type ChartSeries } from "@core/media";
+import { chartDataTable, isDumbbellShaped, type ChartArtifact } from "@core/media";
 import type { Translate } from "@adapters/i18n";
-import {
-  buildChartScale,
-  CHART_VIEWPORT,
-  pieSlices,
-  SERIES_DASHES,
-  SERIES_SHAPES,
-  seriesPolyline,
-  type ChartScale,
-} from "./chartGeometry";
+import { drawBarChart } from "./chartBars";
+import { copyChart } from "./chartCopy";
+import { drawDumbbell } from "./chartDumbbell";
+import { axisSkipsZero, CHART_WIDTH } from "./chartGeometry";
+import { drawLines } from "./chartLines";
+import { drawShares } from "./chartShares";
+import { SVG_NS, type ChartFrame } from "./chartSvg";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-const MAX_AXIS_LABELS = 12;
+export interface ChartRenderOptions {
+  t: Translate;
+  locale: string;
+}
+
+const resizeObservers = new WeakMap<Element, ResizeObserver>();
 
 export function renderChartArtifact(
   containerEl: HTMLElement,
   chart: ChartArtifact,
-  t: Translate,
-): void {
+  { t, locale }: ChartRenderOptions,
+): HTMLElement {
   const figure = containerEl.createEl("figure", { cls: "attest-artifact attest-chart" });
   figure.createEl("figcaption", { cls: "attest-artifact__title", text: chart.title });
+  if (chart.subtitle) {
+    figure.createDiv({ cls: "attest-artifact__subtitle", text: chart.subtitle });
+  }
 
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${CHART_VIEWPORT.width} ${CHART_VIEWPORT.height}`);
+  const plot = figure.createDiv({ cls: "attest-chart__plot" });
+  const probe = plot.createDiv({ cls: "attest-chart__probe" });
+  const svg = plot.ownerDocument.createElementNS(SVG_NS, "svg");
   svg.setAttribute("role", "img");
   svg.setAttribute("class", "attest-chart__svg");
-  svg.setAttribute("aria-label", chartAriaLabel(chart, t));
-  figure.appendChild(svg);
+  svg.setAttribute("direction", "ltr");
+  plot.appendChild(svg);
 
-  if (chart.chartType === "pie") {
-    renderPie(svg, chart);
-  } else {
-    renderCartesian(svg, chart);
+  const axisNote = skipsZero(chart) ? t("chat.artifact.chart.nonZeroAxis") : "";
+  svg.setAttribute("aria-label", [chartAriaLabel(chart, t), axisNote].filter(Boolean).join(" "));
+
+  const draw = (width: number): void => {
+    svg.replaceChildren();
+    const height = drawChart(svg, chart, { width, locale });
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  };
+  draw(CHART_WIDTH.unmeasured);
+  redrawOnResize(probe, draw);
+
+  for (const note of [chart.caption, axisNote]) {
+    if (note) figure.createDiv({ cls: "attest-artifact__caption", text: note });
   }
 
-  renderLegend(figure, chart);
-
-  if (chart.caption) {
-    figure.createDiv({ cls: "attest-artifact__caption", text: chart.caption });
-  }
-
-  const details = figure.createEl("details", { cls: "attest-chart__data" });
+  const actions = figure.createDiv({ cls: "attest-chart__actions" });
+  const details = actions.createEl("details", { cls: "attest-chart__data" });
   details.createEl("summary", { text: t("chat.artifact.chart.data") });
   renderDataTable(details, chart);
+  const copy = actions.createEl("button", {
+    cls: "attest-chart__copy",
+    text: t("chat.artifact.chart.copy"),
+    type: "button",
+  });
+  copy.addEventListener("click", () => void copyChart(svg, chart, t));
+  return figure;
+}
+
+/** Disconnects the width observers of every chart inside a region that is being removed. */
+export function disposeChartArtifacts(containerEl: HTMLElement): void {
+  for (const probe of containerEl.querySelectorAll(".attest-chart__probe")) {
+    resizeObservers.get(probe)?.disconnect();
+    resizeObservers.delete(probe);
+  }
+}
+
+/** Watches a zero-height probe, so redrawing never changes the size that is being observed. */
+function redrawOnResize(probe: HTMLElement, draw: (width: number) => void): void {
+  const Observer = probe.ownerDocument.defaultView?.ResizeObserver;
+  if (!Observer) return;
+  let drawn: number = CHART_WIDTH.unmeasured;
+  const observer = new Observer((entries) => {
+    const measured = Math.round(entries[entries.length - 1]?.contentRect.width ?? 0);
+    if (measured <= 0) return;
+    const width = Math.min(CHART_WIDTH.max, Math.max(CHART_WIDTH.min, measured));
+    if (width === drawn) return;
+    drawn = width;
+    draw(width);
+  });
+  observer.observe(probe);
+  resizeObservers.set(probe, observer);
+}
+
+function isDumbbell(chart: ChartArtifact): boolean {
+  return chart.variant === "dumbbell" && isDumbbellShaped(chart.chartType, chart.series);
+}
+
+function skipsZero(chart: ChartArtifact): boolean {
+  const positional = chart.chartType === "line" || chart.chartType === "scatter";
+  return (positional || isDumbbell(chart)) && axisSkipsZero(chart);
+}
+
+function drawChart(svg: SVGSVGElement, chart: ChartArtifact, frame: ChartFrame): number {
+  if (chart.chartType === "pie") return drawShares(svg, chart, frame);
+  if (chart.chartType !== "bar") return drawLines(svg, chart, frame);
+  return isDumbbell(chart) ? drawDumbbell(svg, chart, frame) : drawBarChart(svg, chart, frame);
 }
 
 function chartAriaLabel(chart: ChartArtifact, t: Translate): string {
@@ -50,181 +107,6 @@ function chartAriaLabel(chart: ChartArtifact, t: Translate): string {
     type: chart.chartType,
     title: chart.title,
     series: chart.series.map((series) => series.name).join(", "),
-  });
-}
-
-function renderCartesian(svg: SVGSVGElement, chart: ChartArtifact): void {
-  const scale = buildChartScale(chart);
-  renderAxes(svg, chart, scale);
-
-  chart.series.forEach((series, seriesIndex) => {
-    const group = element(svg, "g", {
-      class: `attest-chart__series is-series-${seriesIndex % 4}`,
-    });
-    if (chart.chartType === "bar") {
-      renderBars(group, series, seriesIndex, chart.series.length, scale);
-      return;
-    }
-    if (chart.chartType === "line") {
-      const line = element(group, "polyline", {
-        class: "attest-chart__line",
-        points: seriesPolyline(series, scale),
-        fill: "none",
-        "stroke-dasharray": SERIES_DASHES[seriesIndex % SERIES_DASHES.length],
-      });
-      line.setAttribute("stroke-width", "2");
-    }
-    renderMarkers(group, series, seriesIndex, scale);
-  });
-}
-
-function renderAxes(svg: SVGSVGElement, chart: ChartArtifact, scale: ChartScale): void {
-  const axes = element(svg, "g", { class: "attest-chart__axes", "aria-hidden": "true" });
-  element(axes, "line", {
-    x1: String(scale.plot.x),
-    y1: String(scale.plot.y + scale.plot.height),
-    x2: String(scale.plot.x + scale.plot.width),
-    y2: String(scale.plot.y + scale.plot.height),
-  });
-  element(axes, "line", {
-    x1: String(scale.plot.x),
-    y1: String(scale.plot.y),
-    x2: String(scale.plot.x),
-    y2: String(scale.plot.y + scale.plot.height),
-  });
-
-  for (const value of [scale.minY, (scale.minY + scale.maxY) / 2, scale.maxY]) {
-    const label = element(axes, "text", {
-      class: "attest-chart__tick",
-      x: String(scale.plot.x - 8),
-      y: String(scale.yFor(value) + 4),
-      "text-anchor": "end",
-    });
-    label.textContent = formatNumber(Number(value.toFixed(2)));
-  }
-
-  const step = Math.ceil(scale.categories.length / MAX_AXIS_LABELS);
-  scale.categories.forEach((category, index) => {
-    if (index % step !== 0) return;
-    const label = element(axes, "text", {
-      class: "attest-chart__tick",
-      x: String(scale.xFor(index)),
-      y: String(scale.plot.y + scale.plot.height + 18),
-      "text-anchor": "middle",
-    });
-    label.textContent = category.length > 12 ? `${category.slice(0, 11)}…` : category;
-  });
-
-  if (chart.xLabel) {
-    const label = element(axes, "text", {
-      class: "attest-chart__axis-label",
-      x: String(scale.plot.x + scale.plot.width / 2),
-      y: String(CHART_VIEWPORT.height - 6),
-      "text-anchor": "middle",
-    });
-    label.textContent = chart.xLabel;
-  }
-  if (chart.yLabel) {
-    const label = element(axes, "text", {
-      class: "attest-chart__axis-label",
-      x: String(-(scale.plot.y + scale.plot.height / 2)),
-      y: "14",
-      transform: "rotate(-90)",
-      "text-anchor": "middle",
-    });
-    label.textContent = chart.yLabel;
-  }
-}
-
-function renderBars(
-  group: SVGElement,
-  series: ChartSeries,
-  seriesIndex: number,
-  seriesCount: number,
-  scale: ChartScale,
-): void {
-  const slot = (scale.bandWidth * 0.8) / seriesCount;
-  const baseline = scale.yFor(Math.max(0, scale.minY));
-
-  for (const point of series.points) {
-    const centre = scale.xForPoint(point);
-    if (centre === undefined) continue;
-    const y = scale.yFor(point.y);
-    element(group, "rect", {
-      class: "attest-chart__bar",
-      x: String(centre - scale.bandWidth * 0.4 + slot * seriesIndex),
-      y: String(Math.min(y, baseline)),
-      width: String(Math.max(1, slot - 2)),
-      height: String(Math.max(1, Math.abs(baseline - y))),
-    });
-  }
-}
-
-/** Markers carry a per-series shape so series stay distinguishable without colour. */
-function renderMarkers(
-  group: SVGElement,
-  series: ChartSeries,
-  seriesIndex: number,
-  scale: ChartScale,
-): void {
-  const shape = SERIES_SHAPES[seriesIndex % SERIES_SHAPES.length];
-  for (const point of series.points) {
-    const x = scale.xForPoint(point);
-    if (x === undefined) continue;
-    const y = scale.yFor(point.y);
-    if (shape === "circle") {
-      element(group, "circle", {
-        class: "attest-chart__marker",
-        cx: String(x),
-        cy: String(y),
-        r: "4",
-      });
-    } else if (shape === "square") {
-      element(group, "rect", {
-        class: "attest-chart__marker",
-        x: String(x - 4),
-        y: String(y - 4),
-        width: "8",
-        height: "8",
-      });
-    } else {
-      const points =
-        shape === "triangle"
-          ? `${x},${y - 5} ${x + 5},${y + 4} ${x - 5},${y + 4}`
-          : `${x},${y - 5} ${x + 5},${y} ${x},${y + 5} ${x - 5},${y}`;
-      element(group, "polygon", { class: "attest-chart__marker", points });
-    }
-  }
-}
-
-function renderPie(svg: SVGSVGElement, chart: ChartArtifact): void {
-  const slices = pieSlices(chart.series[0]);
-  slices.forEach((slice, index) => {
-    const path = element(svg, "path", {
-      class: `attest-chart__slice is-series-${index % 4}`,
-      d: slice.path,
-    });
-    const title = element(path, "title", {});
-    title.textContent = `${slice.label}: ${formatNumber(slice.value)} (${Math.round(slice.fraction * 100)}%)`;
-  });
-}
-
-function renderLegend(figure: HTMLElement, chart: ChartArtifact): void {
-  const legend = figure.createEl("ul", { cls: "attest-chart__legend" });
-  const items =
-    chart.chartType === "pie"
-      ? chart.series[0].points.map((point) => String(point.x))
-      : chart.series.map((series) => series.name);
-
-  items.forEach((label, index) => {
-    const item = legend.createEl("li", {
-      cls: `attest-chart__legend-item is-series-${index % 4}`,
-    });
-    item.createSpan({
-      cls: `attest-chart__legend-swatch is-${chart.chartType === "pie" ? "circle" : SERIES_SHAPES[index % SERIES_SHAPES.length]}`,
-      attr: { "aria-hidden": "true" },
-    });
-    item.createSpan({ text: label });
   });
 }
 
@@ -247,17 +129,4 @@ function renderDataTable(containerEl: HTMLElement, chart: ChartArtifact): void {
     const tr = body.createEl("tr");
     for (const cell of row) tr.createEl("td", { text: cell });
   }
-}
-
-function element<T extends SVGElement>(
-  parent: SVGElement,
-  tag: string,
-  attributes: Record<string, string>,
-): T {
-  const node = document.createElementNS(SVG_NS, tag) as T;
-  for (const [name, value] of Object.entries(attributes)) {
-    node.setAttribute(name, value);
-  }
-  parent.appendChild(node);
-  return node;
 }

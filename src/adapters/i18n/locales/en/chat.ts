@@ -106,6 +106,7 @@ export const chat = {
   "chat.message.copy": "Copy message",
   "chat.message.tokens": "Tokens: {input} in · {output} out",
   "chat.message.diagnostic": "Open diagnostic report",
+  "chat.answer.empty": "The model did not write an answer. Ask again or choose another model.",
   "chat.answer.saveToNewNote": "Save answer to new note",
   "chat.answer.appendToActiveNote": "Append answer to active note",
   "chat.followUps.title": "Follow-ups",
@@ -255,7 +256,18 @@ export const chat = {
   "chat.artifact.attribution.vault": "From {source}",
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Referenced from {source}",
+  "chat.artifact.block.copy": "Copy",
+  "chat.artifact.block.copyFailed": "The block could not be copied.",
+  "chat.artifact.block.calculation": "How it was calculated",
+  "chat.artifact.block.next": "next",
+  "chat.artifact.block.noData": "no data",
   "chat.artifact.chart.data": "Chart data",
+  "chat.artifact.chart.nonZeroAxis": "The axis does not start at zero.",
+  "chat.artifact.chart.copy": "Copy",
+  "chat.artifact.chart.copied": "Chart copied as a picture.",
+  "chat.artifact.chart.copiedTable":
+    "The picture could not be copied. The data table was copied instead.",
+  "chat.artifact.chart.copyFailed": "The chart could not be copied.",
   "chat.artifact.chart.aria":
     "{type} chart: {title}. Series: {series}. The full data table follows the chart.",
 

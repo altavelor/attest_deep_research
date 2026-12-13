@@ -1,4 +1,5 @@
-import { removeArtifactMarkers } from "@core/media";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { expandArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { SourceReference } from "@core/model";
 import { CITATION_TOKEN_SOURCE, isMarkdownCodeIndex, markdownCodeRanges } from "../citationTokens";
 import { neutralizeExportMarkdown } from "./exportMarkdown";
@@ -20,6 +21,7 @@ export interface ResearchExportInput {
   chatId: string;
   researchId: string;
   sources: ReadonlyMap<string, SourceReference>;
+  artifacts?: readonly AnswerArtifact[];
 }
 
 /**
@@ -68,9 +70,10 @@ export function exportFileName(title: string, date: Date, attempt: number): stri
 }
 
 /**
- * Serialises a report as a Markdown note with YAML front matter and without artifact markers. A
- * citation token of the conversation registry becomes a wikilink to its vault note or, for an
- * http(s) source, a Markdown link; every other bracket text stays as written.
+ * Serialises a report as a Markdown note with YAML front matter, the data of its charts and blocks
+ * standing where their markers were, each followed by the sources it cites. A citation of the
+ * conversation registry becomes a wikilink to its vault note or, for an http(s) source, a Markdown
+ * link; every other bracket text stays as written.
  */
 export function serializeResearchExport(input: ResearchExportInput): string {
   const { report } = input;
@@ -83,7 +86,23 @@ export function serializeResearchExport(input: ResearchExportInput): string {
     `quality: ${yamlString(report.quality)}`,
     "---",
   ].join("\n");
-  return `${frontMatter}\n\n${neutralizeExportMarkdown(linkCitations(removeArtifactMarkers(report.markdown), input.sources))}\n`;
+  const body = neutralizeExportMarkdown(linkCitations(report.markdown, input.sources));
+  const expanded = expandArtifactMarkers(body, input.artifacts ?? [], (artifact) =>
+    blockSourceFooter(artifact, input.sources),
+  );
+  return `${frontMatter}\n\n${expanded}\n`;
+}
+
+/** Lists the known sources a chart or block cites as links that are safe to write into a note. */
+export function blockSourceFooter(
+  artifact: AnswerArtifact,
+  sources: ReadonlyMap<string, SourceReference>,
+): string {
+  const links = artifactCitationIds([artifact]).flatMap((id) => {
+    const source = sources.get(id);
+    return source ? [citationMarkup(source)] : [];
+  });
+  return neutralizeExportMarkdown(links.join(", "));
 }
 
 function linkCitations(text: string, sources: ReadonlyMap<string, SourceReference>): string {
@@ -107,9 +126,14 @@ function citationMarkup(source: SourceReference): string {
     return alias === "" ? `[[${target}]]` : `[[${target}|${alias}]]`;
   }
   const url = httpUrl(source.url);
-  const text = (title || source.url).replace(/[\\[\]]/gu, (char) => `\\${char}`);
+  const text = (title || source.url)
+    .replace(/[\\[\]]/gu, (char) => `\\${char}`)
+    .replace(/[`%]/gu, (char) => `&#${char.charCodeAt(0)};`);
   if (!url) return inlineText(text);
-  return `[${inlineText(text)}](${url.replace(/[()<> ]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)})`;
+  const target = url
+    .replace(/%(?![0-9a-f]{2})/giu, "%25")
+    .replace(/[()<> `]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `[${inlineText(text)}](${target})`;
 }
 
 function httpUrl(value: string): string | null {

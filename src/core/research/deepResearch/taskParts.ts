@@ -10,6 +10,7 @@ import {
   DEPENDENCY_GAP_OPENING,
 } from "./branchBrief";
 import { BRANCH_CLAIMS_INSTRUCTION } from "./branchClaims";
+import { DATA_TABLE_INSTRUCTION } from "./dataTable";
 import { SOURCE_READING_INSTRUCTION } from "./branchTask";
 import { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING } from "./discoveryDraft";
 import { HANDOFF_BLOCK_OPENING, HANDOFF_RULES } from "./handoff";
@@ -18,6 +19,7 @@ import { LANGUAGE_INSTRUCTION_OPENING } from "./researchLanguage";
 type Anchors = readonly (readonly [PromptPartKind, string])[];
 
 const GATHER_ANCHORS: Anchors = [
+  ["data-table-format", DATA_TABLE_INSTRUCTION],
   ["claims-format", BRANCH_CLAIMS_INSTRUCTION],
   ["handoff-rules", `${HANDOFF_RULES}\n\n${HANDOFF_BLOCK_OPENING}`],
   ["gaps", DEPENDENCY_GAP_OPENING],

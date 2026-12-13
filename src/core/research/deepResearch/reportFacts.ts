@@ -11,7 +11,8 @@ export type ReportWarning =
   | { kind: "summaryFailure"; reason: string }
   | { kind: "noDocuments" }
   | { kind: "uncitedBranches"; titles: readonly string[] }
-  | { kind: "removedCitations"; count: number };
+  | { kind: "removedCitations"; count: number }
+  | { kind: "shortenedFindings"; titles: readonly string[] };
 
 export interface ReportTime {
   minutes: number;
@@ -27,12 +28,12 @@ export interface ReportFacts {
 }
 
 const MINUTE_MS = 60_000;
-const MAX_WARNINGS = 3;
+const MAX_WARNINGS = 5;
 
 /**
  * Reads what the final card of a research shows. A report is complete only when its quality is
  * complete and no branch is missing; a research without a report was cancelled or failed. Its
- * warnings name at most three weaknesses of the findings, the most serious first.
+ * warnings name at most five weaknesses of the findings, the most serious first.
  */
 export function reportFacts(entry: ResearchHistoryEntry): ReportFacts {
   const report = entry.report;
@@ -78,6 +79,12 @@ function reportWarnings(report: ResearchReportSummary): ReportWarning[] {
   }
   if (stats && stats.removedCitations > 0) {
     warnings.push({ kind: "removedCitations", count: stats.removedCitations });
+  }
+  if (stats?.shortenedBranches?.length) {
+    warnings.push({
+      kind: "shortenedFindings",
+      titles: stats.shortenedBranches.map((branch) => branch.title),
+    });
   }
   return warnings.slice(0, MAX_WARNINGS);
 }

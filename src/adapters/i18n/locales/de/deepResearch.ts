@@ -273,6 +273,7 @@ export const deepResearch: EnDeepResearchMessages = {
     "Runden {rounds} von {maxRounds} · Versuche {attempts} von {maxAttempts} · {minutes} Min.",
   "chat.deepResearch.paused":
     "Pausiert. Ab dem letzten abgeschlossenen Schritt fortsetzen oder die Recherche abbrechen.",
+  "chat.deepResearch.unwritten": "Der Bericht wurde nicht geschrieben: {reason}",
   "chat.deepResearch.stale":
     "Der genehmigte Plan ist alt. Trotzdem fortsetzen, neu planen oder abbrechen.",
   "chat.deepResearch.report.heading.complete": "Forschungsbericht",
@@ -294,12 +295,14 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.warning.uncitedBranches": "Keine Quelle zitiert für: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "{count} Zitate ohne passende Quelle wurden entfernt.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Vor der Zusammenfassung gekürzt: {titles}",
   "chat.deepResearch.report.missingItem": "Nicht gesammelt: {title} — {reason}",
   "chat.deepResearch.report.earlier":
     "Diese Recherche ist beendet; ihr Bericht steht im letzten Schritt.",
   "chat.deepResearch.report.jump": "Zum Bericht",
   "chat.deepResearch.export.into": "in den Ordner",
   "chat.deepResearch.action.continue": "Fortsetzen",
+  "chat.deepResearch.action.rewrite": "Bericht erneut schreiben",
   "chat.deepResearch.action.continueAnyway": "Trotzdem fortsetzen",
   "chat.deepResearch.action.replan": "Neu planen",
   "chat.deepResearch.turn.continue": "Die Recherche fortsetzen",

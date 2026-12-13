@@ -3,11 +3,13 @@ import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
 import {
   MARKDOWN_CITATION_TOKEN_SOURCE,
+  isCalloutMarker,
   isCitationHandle,
   isMarkdownCodeIndex,
   isPriorMarker,
   markdownCodeRanges,
 } from "@core/research";
+import { tidyRemovedCitations } from "./removedCitationTidy";
 import { validatePublicWebUrl } from "./WebUrlPolicy";
 
 export function mergeCitations(primary: Citation[], secondary: Citation[]): Citation[] {
@@ -92,7 +94,7 @@ export interface NormalizeCitationTokenOptions {
   evidenceIds?: readonly string[];
 }
 
-const CITATION_TOKEN = /\[([^\]\n]{1,200})\]/g;
+const CITATION_TOKEN = /\[(url:[^\]\n]{1,2048}|[^\]\n]{1,200})\]/g;
 
 const SHORT_WEB_CITATION = /^web:[0-9a-f]{8,63}$/u;
 
@@ -144,6 +146,7 @@ export function normalizeCitationTokens(
 
   let rewritten = "";
   let copiedUpTo = 0;
+  const removals: number[] = [];
   for (const match of text.matchAll(CITATION_TOKEN)) {
     const start = match.index;
     if (start === undefined || start < copiedUpTo) continue;
@@ -170,15 +173,18 @@ export function normalizeCitationTokens(
       ids.add(token);
       replacement = `[${token}]`;
     }
-    rewritten += text.slice(copiedUpTo, start) + replacement;
+    rewritten += text.slice(copiedUpTo, start);
+    if (replacement === "") removals.push(rewritten.length);
+    rewritten += replacement;
     copiedUpTo = start + match[0].length + destinationLength;
   }
   rewritten += text.slice(copiedUpTo);
 
+  const tidied = tidyRemovedCitations(rewritten, removals);
   const collapsed = collapseAdjacentTokens(
-    rewritten,
-    markdownCodeRanges(rewritten),
-    protectedMarkdownBracketStarts(rewritten),
+    tidied,
+    markdownCodeRanges(tidied),
+    protectedMarkdownBracketStarts(tidied),
   );
   return {
     text: collapsed.text,
@@ -196,22 +202,30 @@ export function removeUnknownCitationTokens(
   knownCitationIds: ReadonlySet<string>,
 ): string {
   const codeRanges = markdownCodeRanges(text);
-  return text.replace(CITATION_TOKEN, (whole, inner: string, start: number) => {
+  const removals: number[] = [];
+  let removedChars = 0;
+  const cleaned = text.replace(CITATION_TOKEN, (whole, inner: string, start: number) => {
     const token = inner.trim();
     const end = start + whole.length;
     const markdownProtected =
+      isCalloutMarker(text, start) ||
       text[start - 1] === "!" ||
       markdownDestinationLength(text, end) > 0 ||
       text[end] === "[" ||
       text[start - 1] === "]" ||
       text.slice(end).match(/^[ \t]*:/u) !== null;
     if (markdownProtected || isMarkdownCodeIndex(start, codeRanges)) return whole;
-    return isCitationHandle(token) && !knownCitationIds.has(token) ? "" : whole;
+    if (!isCitationHandle(token) || knownCitationIds.has(token)) return whole;
+    removals.push(start - removedChars);
+    removedChars += whole.length;
+    return "";
   });
+  return tidyRemovedCitations(cleaned, removals);
 }
 
 /**
- * Marks bracket runs that belong to Markdown syntax rather than prose citations.
+ * Marks bracket runs that belong to Markdown syntax, callout markers included, rather than prose
+ * citations.
  * A reference-style link is protected unless its reference part is itself a
  * citation the caller recognizes, so `[handle][ref]` keeps both brackets intact.
  */
@@ -220,6 +234,9 @@ function protectedMarkdownBracketStarts(
   citationLabels?: ReadonlySet<string>,
 ): Set<number> {
   const protectedStarts = new Set<number>();
+  for (const match of text.matchAll(/\[!/g)) {
+    if (isCalloutMarker(text, match.index)) protectedStarts.add(match.index);
+  }
   const definitions = new Set<string>();
   for (const match of text.matchAll(/^ {0,3}\[([^\]\n]+)\]:[ \t]*\S+/gm)) {
     definitions.add(normalizeReferenceId(match[1]));

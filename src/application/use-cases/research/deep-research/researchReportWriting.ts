@@ -1,4 +1,5 @@
-import { removeArtifactMarkers, type ChartArtifact } from "@core/media";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { removeArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { RetrievedChunk } from "@core/model";
 import {
   boundedReason,
@@ -35,12 +36,12 @@ export interface ReportWritingInput {
   executions: readonly BranchExecution[];
   discovery: ResearchDiscovery | null;
   stopReason: string;
-  stoppedEarly: boolean;
   labels: ResearchLabels;
   synthesis: ReportSynthesisService;
   spendRound(): boolean;
   now: Date;
   imagesAvailable?: boolean;
+  reasoningOff?: boolean;
   resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
@@ -49,10 +50,11 @@ export interface ReportWritingInput {
 export interface WrittenReport {
   markdown: string;
   synthesized: boolean;
-  charts?: ChartArtifact[];
+  blocks?: AnswerArtifact[];
   imageRequests?: ReportImageRequest[];
   removedCitations: number;
   uncitedBranches: { branchId: string; title: string }[];
+  shortenedBranches?: { branchId: string; title: string }[];
   summaryFailure?: string;
 }
 
@@ -68,13 +70,11 @@ export type ReportDraftResult =
 function prepareReport(input: ReportWritingInput): PreparedReport {
   const { plan } = input;
   const cited = registryCitedFindings(input.executions, input.resolveEvidence);
-  const titleOf = (branchId: string): string =>
-    plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
   const findings = cited.executions.flatMap((execution) =>
     execution.finding
       ? [
           {
-            title: titleOf(execution.branchId),
+            title: branchTitle(plan, execution.branchId),
             text: execution.finding.text.trim(),
             tokens: execution.finding.citationTokens,
             unopenedTokens: execution.finding.unreadCitedTokens,
@@ -85,8 +85,12 @@ function prepareReport(input: ReportWritingInput): PreparedReport {
   );
   const uncitedBranches = cited.executions
     .filter((execution) => execution.finding && execution.finding.citationTokens.length === 0)
-    .map((execution) => ({ branchId: execution.branchId, title: titleOf(execution.branchId) }));
+    .map(({ branchId }) => ({ branchId, title: branchTitle(plan, branchId) }));
   return { cited, findings, uncitedBranches };
+}
+
+function branchTitle(plan: ResearchPlan, branchId: string): string {
+  return plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
 }
 
 function synthesisRequest(
@@ -103,6 +107,7 @@ function synthesisRequest(
     verified: resolvedVerified(input),
     omissions: [...new Set([...plan.knownOmissions, ...(input.discovery?.omissions ?? [])])],
     ...(input.imagesAvailable ? { imagesAvailable: true } : {}),
+    ...(input.reasoningOff ? { reasoningOff: true } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   };
 }
@@ -115,7 +120,7 @@ export function reportSynthesisInput(input: ReportWritingInput): ReportSynthesis
 /**
  * Writes the report markdown. The model synthesizes it from the findings of every completed
  * branch and the contested points when a round remains, and a report cut by the output limit says
- * so; otherwise the findings are listed without a model, and a failed synthesis returns its cause.
+ * so; otherwise a message holds the findings without a model and names the cause of a failure.
  * It also counts the citations it removed and names the branches whose findings cite no source.
  */
 export async function writeReportMarkdown(input: ReportWritingInput): Promise<WrittenReport> {
@@ -135,24 +140,21 @@ export async function writeReportDraft(input: ReportWritingInput): Promise<Repor
 }
 
 /**
- * Turns a report draft into the written report with its notes: truncation, removed and uncited
- * citations, shortened findings and the stop reason. Without a draft the findings are listed
- * without a model, and the failure, when there is one, is returned as the summary failure.
+ * Turns a report draft into the written report, noting only its truncation, and names the branches
+ * whose material was shortened. Without a draft it returns the message of an unwritten report,
+ * retryable while the research stays open, and the failure as summary failure.
  */
 export function publishReportDraft(
   input: ReportWritingInput,
   result: ReportDraftResult,
+  retryable = false,
 ): WrittenReport {
-  const { plan, stopReason, stoppedEarly, labels } = input;
+  const { plan, labels } = input;
   const { cited, findings, uncitedBranches } = prepareReport(input);
   if (!result.draft) {
-    const fallback = withCitationNotes(
-      formatWithoutModel(plan, cited.executions, stopReason, labels),
-      cited.removedTokens,
-      labels,
-    );
+    const reason = result.failure ?? "";
     return {
-      markdown: fallback,
+      markdown: formatWithoutModel(plan, cited.executions, reason, labels, retryable),
       synthesized: false,
       uncitedBranches,
       removedCitations: cited.removedTokens,
@@ -160,31 +162,32 @@ export function publishReportDraft(
     };
   }
   const report = input.synthesis.finalize(result.draft, synthesisRequest(input, findings));
-  const removedCitations = report.removedTokens + cited.removedTokens;
-  const body = report.cut
-    ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
-    : report.markdown;
-  const noted = withUncitedNote(
-    withCitationNotes(body, removedCitations, labels),
-    uncitedBranches,
-    labels,
-  );
-  const markdown = withShortenedNote(
-    noted,
-    findings,
-    reportFindingShare(findings.length, result.concise),
-    labels,
-  );
+  const share = reportFindingShare(findings.length, result.concise);
+  const shortened = shortenedBranches(plan, cited.executions, share);
   return {
-    markdown: stoppedEarly
-      ? `${markdown}\n\n${label(labels, "stopReasonLine", { reason: stopReason })}`
-      : markdown,
+    markdown: report.cut
+      ? `${closeOpenFence(report.markdown)}\n\n> ${label(labels, "reportTruncated")}`
+      : report.markdown,
     synthesized: true,
-    charts: report.charts,
+    blocks: report.blocks,
     imageRequests: report.imageRequests,
-    removedCitations,
+    removedCitations: report.removedTokens + cited.removedTokens,
     uncitedBranches,
+    ...(shortened.length > 0 ? { shortenedBranches: shortened } : {}),
   };
+}
+
+/** Names the branches whose findings were shortened in storage or in the synthesis request. */
+function shortenedBranches(
+  plan: ResearchPlan,
+  executions: readonly BranchExecution[],
+  share: number,
+): { branchId: string; title: string }[] {
+  return executions.flatMap(({ branchId, finding }) =>
+    finding && (finding.omittedChars ?? 0) + findingExcerpt(finding.text.trim(), share).omitted > 0
+      ? [{ branchId, title: branchTitle(plan, branchId) }]
+      : [],
+  );
 }
 
 interface SynthesisAttempt {
@@ -196,9 +199,9 @@ interface SynthesisAttempt {
 }
 
 /**
- * Drafts the report and, after a cut or a failure that is not an abort, once more concisely
- * when a finalization round remains. A whole report wins over the longer cut text; without any
- * text it returns the cause, which is the output limit when an attempt reached it.
+ * Drafts the report and, after a cut or a failure that is not an abort, once more concisely and
+ * without reasoning when a finalization round remains. A whole report wins over the longer cut
+ * text; without any text it returns the cause, which is the output limit when an attempt reached it.
  */
 async function synthesizeWithRetry(
   input: ReportWritingInput,
@@ -208,7 +211,9 @@ async function synthesizeWithRetry(
   const attempts = [first];
   if (first.retry) {
     if (input.signal?.aborted) throw new DOMException("Research stopped", "AbortError");
-    if (input.spendRound()) attempts.push(await attemptDraft(input, request, true));
+    if (input.spendRound()) {
+      attempts.push(await attemptDraft(input, { ...request, reasoningOff: true }, true));
+    }
   }
   const written = attempts.flatMap(({ draft, report, concise }) =>
     draft && report ? [{ draft, report, concise }] : [],
@@ -256,13 +261,18 @@ function textLength(report: SynthesizedReport): number {
   return removeArtifactMarkers(report.markdown).trim().length;
 }
 
-/** Counts the distinct sources the report text cites that resolve in the source registry, a source once however many of its revisions are cited. */
+/**
+ * Counts the distinct sources the report text and its blocks cite that resolve in the source
+ * registry, a source once however many of its revisions are cited.
+ */
 export function citedSourceCount(
   markdown: string,
   resolve: ReportWritingInput["resolveEvidence"],
+  blocks: readonly AnswerArtifact[] = [],
 ): number {
   if (!resolve) return 0;
-  return distinctCitedSources(resolve([...citationIdsFromText(markdown)]).map((chunk) => chunk.id));
+  const cited = new Set([...citationIdsFromText(markdown), ...artifactCitationIds(blocks)]);
+  return distinctCitedSources(resolve([...cited]).map((chunk) => chunk.id));
 }
 
 function resolvedContested(input: ReportWritingInput): ContestedPoint[] {
@@ -298,14 +308,12 @@ export function withMissingNote(
   plan: ResearchPlan,
   labels: ResearchLabels,
 ): string {
-  const titleOf = (branchId: string): string =>
-    plan.branches.find((branch) => branch.branchId === branchId)?.title ?? branchId;
   const required = missing.filter(
     (entry) =>
       plan.branches.find((branch) => branch.branchId === entry.branchId)?.priority === "required",
   );
   if (required.length === 0) return markdown;
-  const names = required.map((entry) => literalMarkdown(titleOf(entry.branchId)));
+  const names = required.map((entry) => literalMarkdown(branchTitle(plan, entry.branchId)));
   return `> ${label(labels, "partialReport", { branches: names.join(", ") })}\n\n${markdown}`;
 }
 
@@ -337,45 +345,4 @@ function registryCitedFindings(
     };
   });
   return { executions: cited, removedTokens };
-}
-
-function withCitationNotes(
-  markdown: string,
-  removedTokens: number,
-  labels: ResearchLabels,
-): string {
-  return removedTokens > 0
-    ? `${markdown}\n\n> ${label(labels, "removedCitations", { count: removedTokens })}`
-    : markdown;
-}
-
-function withUncitedNote(
-  markdown: string,
-  uncited: readonly { title: string }[],
-  labels: ResearchLabels,
-): string {
-  return uncited.length > 0
-    ? `${markdown}\n\n> ${label(labels, "uncitedFindings", {
-        topics: uncited.map((branch) => literalMarkdown(branch.title)).join(", "),
-      })}`
-    : markdown;
-}
-
-/**
- * Appends the topics whose findings were shortened in storage or in the synthesis request.
- */
-function withShortenedNote(
-  markdown: string,
-  findings: readonly ReportFinding[],
-  share: number,
-  labels: ResearchLabels,
-): string {
-  const topics = findings
-    .filter(
-      (finding) => (finding.omittedChars ?? 0) + findingExcerpt(finding.text, share).omitted > 0,
-    )
-    .map((finding) => literalMarkdown(finding.title));
-  return topics.length > 0
-    ? `${markdown}\n\n> ${label(labels, "shortenedFindings", { topics: topics.join(", ") })}`
-    : markdown;
 }

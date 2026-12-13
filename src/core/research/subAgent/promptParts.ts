@@ -11,6 +11,7 @@ export type PromptPartKind =
   | "handoff-rules"
   | "handoff"
   | "claims-format"
+  | "data-table-format"
   | "source-reading"
   | "language"
   | "hypothesis"

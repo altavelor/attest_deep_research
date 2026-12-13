@@ -6,8 +6,9 @@ import {
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
 import { serializeResearchExport } from "@core/research/deepResearch";
+import { escapeReportHtml } from "@core/research/deepResearch/exportMarkdown";
 import { finishedReport, MemoryResearchNotes } from "../support/deepResearch";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
 
 function exporter(notes: MemoryResearchNotes, title: string) {
   return new ResearchExportService({
@@ -21,6 +22,16 @@ function exporter(notes: MemoryResearchNotes, title: string) {
       registry: createConversationSourceRegistry(),
     },
   });
+}
+
+function exportedBody(markdown: string): string {
+  const text = serializeResearchExport({
+    report: finishedReport(markdown),
+    chatId: "chat-1",
+    researchId: "research-1",
+    sources: new Map([["source-1", { ...markdownSource("Notes/a.md"), title: "A" }]]),
+  });
+  return text.slice(text.indexOf("---\n\n") + 5, -1);
 }
 
 describe("research export", () => {
@@ -66,12 +77,17 @@ describe("research export", () => {
           "b",
         ),
         retrieved("bad-chunk", { ...webSource("javascript:alert(1)"), title: "Bad" }, "c"),
+        retrieved(
+          "code-chunk",
+          { ...webSource("https://example.org/?q=`x%%%20"), title: "``<iframe></iframe>` %%" },
+          "d",
+        ),
       ],
       "2026-03-04T00:00:00.000Z",
     );
     const id = (chunk: string) => registered.revisionIdByEvidenceId.get(chunk)!;
     const sources = new Map(
-      ["note-chunk", "web-chunk", "bad-chunk"].map((chunk) => [
+      ["note-chunk", "web-chunk", "bad-chunk", "code-chunk"].map((chunk) => [
         id(chunk),
         registered.registry.sources
           .flatMap((source) => source.revisions)
@@ -80,7 +96,7 @@ describe("research export", () => {
     );
     const text = serializeResearchExport({
       report: finishedReport(
-        `A [${id("note-chunk")}] B [${id("web-chunk")}] C [${id("bad-chunk")}] D [unknown-token-1]`,
+        `A [${id("note-chunk")}] B [${id("web-chunk")}] C [${id("bad-chunk")}] D [unknown-token-1] E [${id("code-chunk")}]`,
       ),
       chatId: 'chat"\n---\nevil: 1',
       researchId: "research-1",
@@ -100,23 +116,42 @@ describe("research export", () => {
     expect(text).toContain("A [[Notes/tides.md|Tides x]] B");
     expect(text).toContain("B [Site \\]\\(x)](https://example.org/a%20b%28c%29) C");
     expect(text).toContain("C Bad D [unknown-token-1]");
+    expect(text).toContain(
+      "E [&#96;&#96;&lt;iframe>&lt;/iframe>&#96; &#37;&#37;](https://example.org/?q=%60x%25%25%20)",
+    );
   });
 
-  it("writes the report without its top-level chart marker lines", () => {
+  it("writes block data and its sources where its marker stood and drops other marker lines", async () => {
     const kept = [
       "    %%attest-artifact report-chart-2%%",
       "```\n%%attest-artifact report-chart-3%%\n```",
       "- %%attest-artifact report-chart-4%%",
       "> %%attest-artifact report-chart-5%%",
     ].join("\n\n");
-    const text = serializeResearchExport({
-      report: finishedReport(`Before.\n\n%%attest-artifact report-chart-1%%\n\nAfter.\n\n${kept}`),
-      chatId: "chat-1",
-      researchId: "research-1",
-      sources: new Map(),
-    });
+    const notes = new MemoryResearchNotes();
+    const markers = [1, 9].map((n) => `%%attest-artifact report-chart-${n}%%`).join("\n\n");
+    const registered = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      [retrieved("chunk", { ...markdownSource("Notes/rates.md"), title: "Rates <b>" }, "16.62")],
+      "2026-03-04T00:00:00.000Z",
+    );
+    const citationIds = [registered.revisionIdByEvidenceId.get("chunk")!, "source-9:revision-9"];
 
-    expect(text.endsWith(`---\n\nBefore.\n\nAfter.\n\n${kept}\n`)).toBe(true);
+    const { path } = await new ResearchExportService({
+      writer: notes,
+      defaultFolder: () => "Attest",
+      now: () => new Date(2026, 2, 4),
+      context: {
+        chatId: "chat-1",
+        researchId: "research-1",
+        title: "Rates",
+        registry: registered.registry,
+        artifacts: [{ ...metricsArtifact("report-chart-1"), citationIds }],
+      },
+    }).export(finishedReport(`Before.\n\n${markers}\n\nAfter.\n\n${kept}`));
+
+    const block = "**Key rate**\n\n- Now: 16.62\n\n[[Notes/rates.md|Rates &lt;b>]]";
+    expect(notes.files.get(path)).toContain(`---\n\nBefore.\n\n${block}\n\nAfter.\n\n${kept}\n`);
   });
 
   it("neutralises active markup outside code", () => {
@@ -131,13 +166,17 @@ describe("research export", () => {
       ["[x][r]\n\n[r]: file:///etc/passwd", "[x][r]\n\n\\[r]: file:///etc/passwd"],
       ["> [r]: obsidian://x", "> \\[r]: obsidian://x"],
       ["[w]: https://example.org", "[w]: https://example.org"],
+      ["[a\\]b]: file:///x", "\\[a\\]b]: file:///x"],
+      ["!![[a]] !![b](https://e.test)", "[[a]] [b](https://e.test)"],
+      [`[${"\\".repeat(40)}`, `[${"\\".repeat(40)}`],
+      ["!".repeat(20_000), "!".repeat(20_000)],
       ["[m]:\n  obsidian://next-line", "\\[m]:\n  obsidian://next-line"],
       ["[e\\\\](obsidian://x)", "[e\\\\]\\(obsidian://x)"],
       ["Claim [source-1](2019)", "Claim [[Notes/a.md|A]]\\(2019)"],
       ["<https://example.org> <obsidian://x>", "<https://example.org> &lt;obsidian://x>"],
       ["> ```dataviewjs\n> app\n> ```", "> ```text\n> app\n> ```"],
       ["- > 1. ~~~dataview\n  x\n  ~~~", "- > 1. ~~~text\n  x\n  ~~~"],
-      ["- ```ts\n  ![[a]]\n  ```", "- ```ts\n  [[a]]\n  ```"],
+      ["- ```ts\n  ![[a]]\n  ```", "- ```ts\n  ![[a]]\n  ```"],
       ["[ok](https://example.org)", "[ok](https://example.org)"],
       [
         "<img src=x onerror=y> </div> <!-- c -->",
@@ -148,16 +187,61 @@ describe("research export", () => {
       ["```ts\n![[a]] <b>\n```", "```ts\n![[a]] <b>\n```"],
       ["`![[a]] <b>` and <i>", "`![[a]] <b>` and &lt;i>"],
     ];
-    const body = (markdown: string) => {
-      const text = serializeResearchExport({
-        report: finishedReport(markdown),
-        chatId: "chat-1",
-        researchId: "research-1",
-        sources: new Map([["source-1", { ...markdownSource("Notes/a.md"), title: "A" }]]),
-      });
-      return text.slice(text.indexOf("---\n\n") + 5, -1);
-    };
 
-    expect(rows.map(([markdown]) => body(markdown!))).toEqual(rows.map(([, expected]) => expected));
+    expect(rows.map(([markdown]) => exportedBody(markdown!))).toEqual(
+      rows.map(([, expected]) => expected),
+    );
+  });
+
+  it("leaves a tag live only where the Markdown is code for certain", () => {
+    const exempt = [
+      "``a ` <b>``",
+      "```ls``` then `<b>`",
+      "a `\n\n`<b>`",
+      "<https://e.test/`> `<b>`",
+      "[x](https://e.test) `<b>`",
+      "`a | <b>`",
+      "- a\n\n  ```\n  <b>\n  ```\n`<b>`",
+      "```\n<b>",
+    ];
+    const escaped = [
+      "``<b>`",
+      "```ls``` then\n<b>",
+      "\\`<b>`",
+      "a `\n`<b>`",
+      "a `\n    >\n`<b>`",
+      "<https://e.test/`> <b> `",
+      "[x](https://e.test/`) <b> `",
+      "[x][`] <b> `",
+      "|a|\n|-|\n| ` | x` <b> `y |",
+      "- a\n  ```\n<b>",
+      "* a\nb\n  ```\n<b>",
+      "a\n2. ```\n   <b>\n   ```",
+      "```|x\n---\n<b>\n```",
+      "a `\n    ```\n    <b>\n    ```",
+      "[x][`] a` <b> `c",
+      "|a|b|\n|-|-|\n| ` | ` y` <b> ` |",
+      "- a\n\n  ```\n```\n```\n<b>\n```",
+      "a\n    ```\n    <b>",
+      "  ```\nx\n```\n<b>",
+    ];
+
+    expect(exempt.map(exportedBody)).toEqual(exempt);
+    expect(escaped.map(exportedBody)).toEqual(
+      escaped.map((markdown) => markdown.replaceAll("<b>", "&lt;b>")),
+    );
+  });
+
+  it("keeps report indented code and escapes what only looks like it", () => {
+    const rows = [
+      ["    <b>", "    <b>"],
+      ["a\n    <b>", "a\n    &lt;b>"],
+      ["- a\nb\n\n    <b>", "- a\nb\n\n    &lt;b>"],
+      ["``<b>`", "``&lt;b>`"],
+    ];
+
+    expect(rows.map(([markdown]) => escapeReportHtml(markdown!))).toEqual(
+      rows.map(([, expected]) => expected),
+    );
   });
 });

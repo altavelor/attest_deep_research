@@ -8,13 +8,14 @@ export const MAX_EXPORTED_WEB = 25;
 export function selectRunEvidence(
   snapshot: ResearchEvidenceSnapshot,
   answerText: string,
+  citedIds: readonly string[] = [],
 ): ResearchEvidenceSnapshot {
   const web = snapshot.evidence.flatMap(({ id, source }) =>
     source.kind === "web" ? [{ id, source }] : [],
   );
   if (web.length <= MAX_EXPORTED_WEB) return snapshot;
 
-  const cited = citedSubAgentLabels(answerText, web);
+  const cited = new Set([...citedSubAgentLabels(answerText, web), ...citedIds]);
   const normalized = normalizeCitationTokens(answerText, webUrlEvidenceIndex(snapshot.evidence), {
     allowUnregisteredWebReferences: false,
   });

@@ -29,7 +29,7 @@ export function wrapUpNotice(toolRoundsLeft: number): string {
   return (
     `Tool rounds remaining before the final answer, this one included: ${toolRoundsLeft}. ` +
     "Use them to finish the most important checks and prepare the answer; " +
-    "in the answer, name the gaps that remain open."
+    "where something stays open, say in the answer what is not known about the subject."
   );
 }
 

@@ -87,6 +87,7 @@ export interface ResearchPlan {
 
 export interface ResearchState {
   schema: number;
+  reportFailure?: string;
   researchId: string;
   revision: number;
   question: string;
@@ -296,6 +297,7 @@ export interface ResearchReportStats {
   documentsOpened: number;
   removedCitations: number;
   uncitedBranches: readonly { branchId: string; title: string }[];
+  shortenedBranches?: readonly { branchId: string; title: string }[];
 }
 
 export interface ResearchMissingBranch {

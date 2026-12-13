@@ -37,8 +37,8 @@ export const RESULT_BUDGET_STUB =
 
 export const SEARCH_BUDGET_STUB =
   '{"ok":false,"error":{"code":"search-budget-exhausted","message":"The search budget for ' +
-  "this task is spent. Answer from the evidence already gathered and name what stayed " +
-  'unverified.","retryable":false}}';
+  "this task is spent. Answer from the evidence already gathered; where it leaves a point " +
+  'open, state what is not known about the subject.","retryable":false}}';
 
 export interface ThinkingToolRoundExecutorOptions {
   tools: ToolManager;

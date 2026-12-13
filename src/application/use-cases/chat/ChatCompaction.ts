@@ -1,4 +1,5 @@
 import { CATALOGUE_TOOL_NAMES, ChatModelProvider } from "@core/agent";
+import { expandArtifactMarkers } from "@core/media";
 import { sourceLabel } from "@core/retrieval";
 import {
   clarificationHistoryText,
@@ -263,7 +264,11 @@ function buildSummaryPrompt(
     "",
     "Chat history:",
     messages
-      .map((message) => `${message.role === "user" ? "User" : "Assistant"}: ${message.content}`)
+      .map((message) =>
+        message.role === "user"
+          ? `User: ${message.content}`
+          : `Assistant: ${contentWithArtifacts(message, message.content)}`,
+      )
       .join("\n\n"),
   ].join("\n");
 }
@@ -327,7 +332,10 @@ function existingCompactionSummary(
 
 function formatMessageContentForPrompt(message: ChatDisplayMessage): string {
   if (message.role !== "assistant") return message.content;
-  const stripped = stripPseudoToolCalls(message.content, CATALOGUE_TOOL_NAMES).text;
+  const stripped = contentWithArtifacts(
+    message,
+    stripPseudoToolCalls(message.content, CATALOGUE_TOOL_NAMES).text,
+  );
   const content = message.answer?.clarification
     ? [stripped, clarificationHistoryText(message.answer.clarification)]
         .filter(Boolean)
@@ -340,6 +348,10 @@ function formatMessageContentForPrompt(message: ChatDisplayMessage): string {
   }
 
   return [content, "", "Research trace:", ...trace].join("\n");
+}
+
+function contentWithArtifacts(message: ChatDisplayMessage, content: string): string {
+  return expandArtifactMarkers(content, message.answer?.artifacts ?? []);
 }
 
 function researchTraceForPrompt(
@@ -424,7 +436,7 @@ function userMessages(messages: ChatDisplayMessage[]): string[] {
 function assistantMessages(messages: ChatDisplayMessage[]): string[] {
   return messages
     .filter((message) => message.role === "assistant" && message.kind !== "compact-summary")
-    .map((message) => message.content.trim())
+    .map((message) => contentWithArtifacts(message, message.content).trim())
     .filter(Boolean);
 }
 

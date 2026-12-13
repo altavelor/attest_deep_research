@@ -111,6 +111,7 @@ export const chat: EnChatMessages = {
   "chat.message.copy": "Копировать сообщение",
   "chat.message.tokens": "Токены: {input} вход · {output} выход",
   "chat.message.diagnostic": "Открыть диагностический отчёт",
+  "chat.answer.empty": "Модель не написала ответ. Спросите ещё раз или выберите другую модель.",
   "chat.answer.saveToNewNote": "Сохранить ответ в новую заметку",
   "chat.answer.appendToActiveNote": "Добавить ответ в активную заметку",
   "chat.followUps.title": "Уточняющие вопросы",
@@ -265,7 +266,18 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.vault": "Из {source}",
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "По материалам {source}",
+  "chat.artifact.block.copy": "Копировать",
+  "chat.artifact.block.copyFailed": "Не удалось скопировать блок.",
+  "chat.artifact.block.calculation": "Как посчитано",
+  "chat.artifact.block.next": "ближайшее",
+  "chat.artifact.block.noData": "нет данных",
   "chat.artifact.chart.data": "Данные диаграммы",
+  "chat.artifact.chart.nonZeroAxis": "Ось не начинается с нуля.",
+  "chat.artifact.chart.copy": "Копировать",
+  "chat.artifact.chart.copied": "Диаграмма скопирована как картинка.",
+  "chat.artifact.chart.copiedTable":
+    "Не удалось скопировать картинку. Вместо неё скопирована таблица данных.",
+  "chat.artifact.chart.copyFailed": "Не удалось скопировать диаграмму.",
   "chat.artifact.chart.aria":
     "Диаграмма типа «{type}»: {title}. Ряды: {series}. Полная таблица данных приведена после диаграммы.",
 

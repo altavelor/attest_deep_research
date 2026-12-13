@@ -113,6 +113,8 @@ export const chat: EnChatMessages = {
   "chat.message.copy": "Nachricht kopieren",
   "chat.message.tokens": "Tokens: {input} Eingabe · {output} Ausgabe",
   "chat.message.diagnostic": "Diagnosebericht öffnen",
+  "chat.answer.empty":
+    "Das Modell hat keine Antwort geschrieben. Erneut fragen oder ein anderes Modell wählen.",
   "chat.answer.saveToNewNote": "Antwort in neuer Notiz speichern",
   "chat.answer.appendToActiveNote": "Antwort an aktive Notiz anhängen",
   "chat.followUps.title": "Anschlussfragen",
@@ -269,7 +271,18 @@ export const chat: EnChatMessages = {
   "chat.artifact.attribution.vault": "Aus {source}",
   "chat.artifact.attribution.licensed": "{source} · {licence}",
   "chat.artifact.attribution.referenced": "Verwiesen aus {source}",
+  "chat.artifact.block.copy": "Kopieren",
+  "chat.artifact.block.copyFailed": "Der Block konnte nicht kopiert werden.",
+  "chat.artifact.block.calculation": "So wurde gerechnet",
+  "chat.artifact.block.next": "als Nächstes",
+  "chat.artifact.block.noData": "keine Daten",
   "chat.artifact.chart.data": "Diagrammdaten",
+  "chat.artifact.chart.nonZeroAxis": "Die Achse beginnt nicht bei null.",
+  "chat.artifact.chart.copy": "Kopieren",
+  "chat.artifact.chart.copied": "Diagramm als Bild kopiert.",
+  "chat.artifact.chart.copiedTable":
+    "Das Bild konnte nicht kopiert werden. Stattdessen wurde die Datentabelle kopiert.",
+  "chat.artifact.chart.copyFailed": "Das Diagramm konnte nicht kopiert werden.",
   "chat.artifact.chart.aria":
     "{type}-Diagramm: {title}. Reihen: {series}. Die vollständige Datentabelle folgt auf das Diagramm.",
 

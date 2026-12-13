@@ -1,3 +1,4 @@
+import { isBoundedString, isRecord } from "./artifactGuards";
 import {
   ARTIFACT_LIMITS,
   ChartArtifact,
@@ -6,15 +7,12 @@ import {
   CHART_TYPES,
   hasUniqueCategories,
   isDrawablePie,
+  isDumbbellShaped,
   REPORT_CHART_ID_PREFIX,
 } from "./artifacts";
 
 export type ChartValidation =
   { ok: true; value: Omit<ChartArtifact, "id"> } | { ok: false; code: string; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function boundedText(value: unknown, maxLength: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -57,18 +55,41 @@ export function validateChartInput(input: Record<string, unknown>): ChartValidat
   const pieCheck = validatePie(chartType as ChartType, series);
   if (pieCheck) return pieCheck;
 
+  const dumbbell = input.variant === "dumbbell";
+  if (
+    input.variant !== undefined &&
+    !(dumbbell && isDumbbellShaped(chartType as ChartType, series))
+  ) {
+    return fail(
+      "invalid-variant",
+      'variant may only be "dumbbell": a bar chart of two series over the same categories.',
+    );
+  }
+
   return {
     ok: true,
     value: {
       type: "chart",
       title,
+      ...optional("subtitle", boundedText(input.subtitle, ARTIFACT_LIMITS.subtitleLength)),
       chartType: chartType as ChartType,
+      ...(dumbbell ? { variant: "dumbbell" as const } : {}),
+      ...optional("highlight", boundedText(input.highlight, ARTIFACT_LIMITS.labelLength)),
       ...optional("xLabel", boundedText(input.xLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("yLabel", boundedText(input.yLabel, ARTIFACT_LIMITS.labelLength)),
       ...optional("caption", boundedText(input.caption, ARTIFACT_LIMITS.captionLength)),
+      ...citations(input.citationIds),
       series,
     },
   };
+}
+
+function citations(value: unknown): { citationIds?: string[] } {
+  if (!Array.isArray(value)) return {};
+  const ids = value
+    .filter((id): id is string => isBoundedString(id, ARTIFACT_LIMITS.urlLength))
+    .slice(0, ARTIFACT_LIMITS.citationIds);
+  return ids.length > 0 ? { citationIds: ids } : {};
 }
 
 function parseSeries(
@@ -137,6 +158,9 @@ function optional<K extends string>(key: K, value: string | undefined) {
 export function chartDataTable(
   chart: ChartArtifact,
   formatLabel: (value: string) => string = escapeCell,
+  formatValue: (value: number) => string = chart.id.startsWith(REPORT_CHART_ID_PREFIX)
+    ? String
+    : formatNumber,
 ): string {
   const categories: Array<string | number> = [];
   for (const series of chart.series) {
@@ -145,7 +169,6 @@ export function chartDataTable(
     }
   }
   const header = [chart.xLabel ?? "Category", ...chart.series.map((series) => series.name)];
-  const formatValue = chart.id.startsWith(REPORT_CHART_ID_PREFIX) ? String : formatNumber;
   const rows = categories.map((category) => {
     const cells = chart.series.map((series) => {
       const point = series.points.find((item) => String(item.x) === String(category));

@@ -38,6 +38,7 @@ import {
   registerConversationEvidence,
   resolveConversationEvidence,
 } from "@core/chat/sourceRegistry";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { ChatRepository } from "@application/ports/chat";
 import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
@@ -354,6 +355,8 @@ export class ChatSessionRuntime {
       registered.registry,
       messageId,
       boundAnswer.answer,
+      undefined,
+      artifactCitationIds(boundAnswer.artifacts),
     );
     return boundAnswer;
   }
