@@ -1,3 +1,4 @@
+import { MIN_BATCH_OUTPUT_CHARS } from "@core/web";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { executeTool } from "@core/agent";
 import {
@@ -295,7 +296,12 @@ describe("WebFetchResearchTool", () => {
     const short = register("short", "b".repeat(999));
     const large = register("large", largeText);
     const execution = await executeTool(
-      new WebFetchResearchTool({ provider, evidence, pageCache }),
+      new WebFetchResearchTool({
+        provider,
+        evidence,
+        pageCache,
+        maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
+      }),
       {
         id: "fetch",
         name: "fetch_web_page",

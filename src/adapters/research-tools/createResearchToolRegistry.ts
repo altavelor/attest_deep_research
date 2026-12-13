@@ -18,7 +18,7 @@ import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
-import { searchCallCharsFor } from "@core/web";
+import { batchOutputCharsFor, searchCallCharsFor } from "@core/web";
 import { fetchTransportOrUnavailable } from "@shared";
 
 export interface CreatedResearchToolRegistry extends ResearchToolset {
@@ -78,6 +78,7 @@ export function createResearchToolRegistry(
         ...(options.pageCache ? { pageCache: options.pageCache } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
         maxCallChars: searchCallCharsFor(options.maxResultChars),
+        maxBatchChars: batchOutputCharsFor(options.maxResultChars),
         ...(options.web ? { web: options.web } : {}),
         ...(options.onWebSourceSelection
           ? { onSourceSelection: (selection) => options.onWebSourceSelection?.(selection) }

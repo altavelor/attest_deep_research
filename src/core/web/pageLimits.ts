@@ -1,4 +1,4 @@
-export const PAGE_INLINE_CHARS = 8_000;
+export const PAGE_INLINE_CHARS = 24_000;
 export const PAGE_HEAD_CHARS = 1_500;
 export const PAGE_EVIDENCE_HEAD_CHARS = 2_000;
 export const MAX_PAGE_EVIDENCE_CHARS = 16_000;
@@ -6,7 +6,8 @@ export const MIN_PROVIDER_PAGE_CHARS = 1_000;
 export const MAX_PROVIDER_PAGE_CHARS = 12_000;
 export const MAX_PROVIDER_TEXT_CHARS = 600_000;
 export const PAGE_OUTLINE_ENTRIES = 40;
-export const BATCH_OUTPUT_CHARS = 16_000;
+export const MAX_BATCH_OUTPUT_CHARS = 96_000;
+export const MIN_BATCH_OUTPUT_CHARS = 16_000;
 export const MAX_FIND_RESULT_CHARS = 6_000;
 export const MAX_READ_RANGE_CHARS = 8_000;
 export const MIN_READ_RANGE_CHARS = 200;
@@ -26,6 +27,15 @@ export function searchCallCharsFor(maxResultChars?: number): number {
   return Math.min(
     MAX_SEARCH_CALL_CHARS,
     Math.max(MIN_SEARCH_CALL_CHARS, Math.floor(maxResultChars / 4)),
+  );
+}
+
+/** Returns how many characters of pages one batch fetch may return: a quarter of the run's result budget, within fixed limits. */
+export function batchOutputCharsFor(maxResultChars?: number): number {
+  if (maxResultChars === undefined) return MAX_BATCH_OUTPUT_CHARS;
+  return Math.min(
+    MAX_BATCH_OUTPUT_CHARS,
+    Math.max(MIN_BATCH_OUTPUT_CHARS, Math.floor(maxResultChars / 4)),
   );
 }
 

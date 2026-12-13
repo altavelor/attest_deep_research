@@ -9,7 +9,9 @@ import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectio
 import type { CachedPage, ChatPageCaches, PageCache, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
 import {
-  BATCH_OUTPUT_CHARS,
+  MAX_BATCH_OUTPUT_CHARS,
+  MIN_BATCH_OUTPUT_CHARS,
+  batchOutputCharsFor,
   MAX_FIND_RESULT_CHARS,
   PAGE_EVIDENCE_HEAD_CHARS,
   PAGE_HEAD_CHARS,
@@ -86,6 +88,13 @@ async function fetched(content: string, store = new InMemoryPageCacheStore(), se
 }
 
 describe("page search tools", () => {
+  it("scales the output of a batch with the run's result budget, within both limits", () => {
+    expect(batchOutputCharsFor()).toBe(MAX_BATCH_OUTPUT_CHARS);
+    expect(batchOutputCharsFor(1_000_000)).toBe(MAX_BATCH_OUTPUT_CHARS);
+    expect(batchOutputCharsFor(200_000)).toBe(50_000);
+    expect(batchOutputCharsFor(20_000)).toBe(MIN_BATCH_OUTPUT_CHARS);
+  });
+
   it("keeps direct evidence isolated from stale provider content in a cache without removal", async () => {
     const content = "Direct regulation text.";
     const providerText = "Stale provider passage. ".repeat(50);
@@ -211,10 +220,10 @@ describe("page search tools", () => {
       s.register(`https://example.com/${index}/${longPath}`),
     );
     const resultIds = ids.map((entry) => entry.resultId);
-    const fetchedBatch = await s.call(s.fetchTool("w".repeat(8_000)), "fetch_web_page", {
+    const fetchedBatch = await s.call(s.fetchTool("w".repeat(25_000)), "fetch_web_page", {
       resultIds: resultIds.slice(0, 10),
     });
-    await s.call(s.fetchTool("w".repeat(8_000)), "fetch_web_page", {
+    await s.call(s.fetchTool("w".repeat(25_000)), "fetch_web_page", {
       resultIds: resultIds.slice(10),
     });
     const none = await s.find({ query: "zzzz absent" });
@@ -223,10 +232,10 @@ describe("page search tools", () => {
     expect((none as { value: { omittedPages?: number } }).value.omittedPages).toBeGreaterThan(0);
     const pages = (fetchedBatch as { value: { pages: Record<string, unknown>[] } }).value.pages;
     expect(pages.every((page) => !("content" in page))).toBe(true);
-    const compact = await fetched("w".repeat(8_000));
+    const compact = await fetched("w".repeat(24_000));
     const single = (compact.execution as { value: { pages: { content?: string }[] } }).value
       .pages[0];
-    expect(single?.content).toHaveLength(8_000);
+    expect(single?.content).toHaveLength(24_000);
   });
 
   it("keeps a find inside the result bound for a very long url and a wide hit by narrowing the context around the hit", async () => {
@@ -253,18 +262,18 @@ describe("page search tools", () => {
 
   it("fetches only the pages of a batch whose links fit its output budget and defers the rest", async () => {
     const s = session(new InMemoryPageCacheStore(), "s1");
-    const longPath = "p".repeat(1_500);
+    const longPath = "p".repeat(6_000);
     const ids = Array.from({ length: 10 }, (_, index) =>
       s.register(`https://example.com/${index}/${longPath}`),
     );
 
-    const batch = await s.call(s.fetchTool("w".repeat(8_000)), "fetch_web_page", {
+    const batch = await s.call(s.fetchTool("w".repeat(25_000)), "fetch_web_page", {
       resultIds: ids.map((entry) => entry.resultId),
     });
 
     const pages = (batch as { value: { pages: { ok: boolean; error?: { code: string } }[] } }).value
       .pages;
-    expect(JSON.stringify(batch).length).toBeLessThanOrEqual(BATCH_OUTPUT_CHARS + 1_500);
+    expect(JSON.stringify(batch).length).toBeLessThanOrEqual(MAX_BATCH_OUTPUT_CHARS + 1_500);
     expect(pages.filter((page) => page.ok).length).toBeGreaterThan(0);
     expect(
       pages.filter((page) => page.error?.code === "batch-output-limit").length,
@@ -279,10 +288,10 @@ describe("page search tools", () => {
       fetchPage: async (url) => ({
         ok: true as const,
         url,
-        finalUrl: `${url}/${"r".repeat(3_200)}`,
-        content: "w".repeat(8_000),
+        finalUrl: `${url}/${"r".repeat(19_000)}`,
+        content: "w".repeat(25_000),
         contentType: "text/html",
-        bytes: 8_000,
+        bytes: 25_000,
         truncated: false,
         redirects: [url],
       }),
@@ -302,7 +311,7 @@ describe("page search tools", () => {
 
     const pages = (batch as { value: { pages: { ok: boolean; error?: { code: string } }[] } }).value
       .pages;
-    expect(JSON.stringify(batch).length).toBeLessThanOrEqual(BATCH_OUTPUT_CHARS);
+    expect(JSON.stringify(batch).length).toBeLessThanOrEqual(MAX_BATCH_OUTPUT_CHARS);
     expect(pages[0]!.ok).toBe(true);
     expect(pages.some((page) => page.error?.code === "batch-output-limit")).toBe(true);
   });

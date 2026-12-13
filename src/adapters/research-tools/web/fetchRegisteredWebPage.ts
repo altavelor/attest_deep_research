@@ -50,7 +50,7 @@ export interface FetchWebPageOutput {
 export const DEFAULT_FETCH_OPTIONS = {
   timeoutMs: 30_000,
   maxResponseBytes: 4_194_304,
-  maxContentChars: 16_000,
+  maxContentChars: PAGE_INLINE_CHARS,
   maxRedirects: 5,
 } as const;
 
