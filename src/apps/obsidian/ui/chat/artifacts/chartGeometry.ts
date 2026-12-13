@@ -89,7 +89,8 @@ function timeValue(label: string): number | undefined {
   const [year, month, day] = [match[1], match[2] ?? "1", match[3] ?? "1"].map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
-  return year + (month - 1) / 12 + (day - 1) / 372;
+  const start = Date.UTC(year, 0, 1);
+  return year + (date.getTime() - start) / (Date.UTC(year + 1, 0, 1) - start);
 }
 
 export interface HorizontalDomain {
