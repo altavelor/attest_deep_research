@@ -1,5 +1,6 @@
 import type { ChatPageCaches } from "@application/ports";
 import { ResearchService } from "@application/use-cases/research";
+import { answerBlockRule, BLOCK_FORMAT_RULE } from "@core/research/answerBlockRules";
 import { MarkdownExtractor } from "@adapters/extractors";
 import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
@@ -226,6 +227,11 @@ describe("research prompt builders, exact text", () => {
         "Do not repeat the same label in adjacent sentences of a paragraph for the same claim.",
         "Use only the short bracketed labels shown with the evidence, for example [S1], or source handles returned by a tool you actually called. Never invent labels, citation IDs, URLs, or sources.",
         "Do not add a separate citations, sources, or bibliography section.",
+        "",
+        "## Showing figures",
+        "- Skip blocks when the user declines them and for facts without figures.",
+        `- ${answerBlockRule("the evidence or the user")}`,
+        `- ${BLOCK_FORMAT_RULE}`,
         "",
         'Current date: Saturday, 2026-05-16. Rely on this date — not your training data — when interpreting "latest", "current", or "today", when choosing years for search queries, and when judging source freshness.',
         "",
@@ -623,6 +629,44 @@ describe("ResearchService", () => {
     );
     expect(completion.answer.citations.map(({ id }) => id)).toEqual(["local-source-1"]);
     expect(completion.answer.contextDiagnostics?.answer?.citations.unknownCitationIds).toEqual([]);
+  });
+
+  it("draws a block an Instant answer wrote and names the source behind its label", async () => {
+    const block = {
+      type: "metrics",
+      title: "Rate",
+      items: [{ label: "Now", value: 1 }],
+      citationIds: ["S1"],
+    };
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+      retriever: new FakeRetriever({
+        chunks: [retrieved("rate-1", markdownSource("Research/rate.md"), "Rate is 1")],
+        citations: [citation("rate-1", markdownSource("Research/rate.md"), "Research/rate.md")],
+        usedFallback: false,
+      }),
+      chatModel: new FakeChatModel([
+        {
+          content: `It is 1.\n\n\`\`\`attest-block\n${JSON.stringify(block)}\n\`\`\``,
+          isComplete: true,
+        },
+      ]),
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Rate?", mode: "instant", searchMode: "indexOnly" }),
+    );
+    const completion = events.at(-1);
+    if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+
+    expect(completion.answer.answer).toContain("%%attest-artifact report-chart-1%%");
+    expect(completion.answer.answer).not.toContain("attest-block");
+    expect(completion.answer.artifacts).toMatchObject([{ citationIds: ["rate-1"] }]);
+    expect(completion.answer.citations.map(({ id }) => id)).toEqual(["rate-1"]);
   });
 
   it("suppresses the optional tool loop when Instant is selected", async () => {

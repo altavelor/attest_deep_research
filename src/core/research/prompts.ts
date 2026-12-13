@@ -1,6 +1,7 @@
 import { ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
+import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { labelResearchEvidence, LabeledChunk } from "./citationLabels";
@@ -23,6 +24,13 @@ const CITATION_POLICY = [
   "Do not repeat the same label in adjacent sentences of a paragraph for the same claim.",
   "Use only the short bracketed labels shown with the evidence, for example [S1], or source handles returned by a tool you actually called. Never invent labels, citation IDs, URLs, or sources.",
   "Do not add a separate citations, sources, or bibliography section.",
+].join("\n");
+
+const INSTANT_BLOCK_POLICY = [
+  "## Showing figures",
+  "- Skip blocks when the user declines them and for facts without figures.",
+  `- ${answerBlockRule("the evidence or the user")}`,
+  `- ${BLOCK_FORMAT_RULE}`,
 ].join("\n");
 
 export interface ResearchSystemPromptOptions {
@@ -83,6 +91,7 @@ export function buildResearchSystemPromptParts(
   const parts: PromptPart[] = [
     { id: "instructions", text: RESEARCH_SYSTEM_PROMPT },
     { id: "citation-policy", text: CITATION_POLICY },
+    { id: "answer-blocks", text: INSTANT_BLOCK_POLICY },
     { id: "date", text: currentDateLine(options.now) },
   ];
 

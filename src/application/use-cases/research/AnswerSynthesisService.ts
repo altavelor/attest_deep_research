@@ -1,3 +1,6 @@
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { keepingPlacedMarkers } from "@core/research/deepResearch";
+import { readInstantBlocks } from "./instantBlocks";
 import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
@@ -309,9 +312,10 @@ export class AnswerSynthesisService {
       ? replaceLeakedToolCall(answerText, this.translate)
       : cleanToollessAnswer(answerText, input.toollessReason ?? "no-tools", this.translate);
     const { byLabel } = labelResearchEvidence(promptOptions);
-    const rewrite = rewriteCitationLabels(answerText, byLabel);
     const registryEvidence = input.conversationRegistry?.relevantEvidence ?? [];
     const citationEvidence = [...input.evidence, ...registryEvidence];
+    const written = readInstantBlocks(answerText, byLabel, citationEvidence);
+    const rewrite = rewriteCitationLabels(written.markdown, byLabel);
     const urlToEvidenceId = webUrlEvidenceIndex(citationEvidence);
     const normalized = normalizeCitationTokens(rewrite.text, urlToEvidenceId, {
       allowUnregisteredWebReferences: false,
@@ -323,8 +327,14 @@ export class AnswerSynthesisService {
       removeUnknownCitationTokens(normalized.text, knownCitationIds),
       new Set([...knownCitationIds, ...webReferenceIds]),
     );
-    answerText = dropEmptyTableColumns(density.text, answerText);
-    const citedIds = citationIdsFromText(answerText, knownCitationIds);
+    answerText = keepingPlacedMarkers(
+      dropEmptyTableColumns(density.text, written.markdown),
+      written.markdown,
+    );
+    const citedIds = new Set([
+      ...citationIdsFromText(answerText, knownCitationIds),
+      ...artifactCitationIds(written.artifacts),
+    ]);
     const citations = mergeCitations(
       input.citations,
       citationEvidence.map((chunk) => ({ ...formatCitation(chunk.source), id: chunk.id })),
@@ -380,6 +390,7 @@ export class AnswerSynthesisService {
       answer: answerText,
       citations,
       evidence: input.evidence,
+      ...(written.artifacts ? { artifacts: written.artifacts } : {}),
       ...(normalized.webReferences.length > 0 ? { webReferences: normalized.webReferences } : {}),
       ...(contextDiagnostics ? { contextDiagnostics } : {}),
       followUpQuestions: extractFollowUpQuestions(answerText),
