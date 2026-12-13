@@ -2,6 +2,7 @@ import type {
   ChatWebDownload,
   ChatWebEmbedOptions,
   ChatWebJobPage,
+  ChatWebPageSaveOptions,
   ChatWebPages,
   ChatWebSearchOptions,
   ChatWebSearchResult,
@@ -83,7 +84,11 @@ export class FileChatWebPages implements ChatWebPages {
     return this.controller.signal;
   }
 
-  save(input: ChatWebPageInput, signal?: AbortSignal): Promise<ChatWebPageRecord | undefined> {
+  save(
+    input: ChatWebPageInput,
+    signal?: AbortSignal,
+    options?: ChatWebPageSaveOptions,
+  ): Promise<ChatWebPageRecord | undefined> {
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
@@ -96,7 +101,10 @@ export class FileChatWebPages implements ChatWebPages {
         (input.origin ||
           (input.status === "found" && (existing.status === "read" || existing.cited)))
       ) {
-        return structuredClone(existing);
+        if (!options?.cited || existing.cited) return structuredClone(existing);
+        const cited = { ...existing, cited: true };
+        await this.files.update([cited]);
+        return structuredClone(cited);
       }
       const { text: fullText, ...fields } = input;
       const bytes = encoder.encode(fullText.slice(0, this.maxPageChars));
@@ -113,7 +121,7 @@ export class FileChatWebPages implements ChatWebPages {
         bytes: bytes.byteLength,
         fetchedAt: now,
         usedAt: now,
-        cited: existing?.cited ?? false,
+        cited: existing?.cited === true || options?.cited === true,
       };
       if (!sameVersion && existing?.state === "indexed") await this.vectors.remove(existing);
       await this.files.save(page, bytes);

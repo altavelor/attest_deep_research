@@ -9,13 +9,13 @@ export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
   return {
     maxPageChars,
     background: new AbortController().signal,
-    save: async (input) => {
+    save: async (input, _signal, options) => {
       const date = new Date().toISOString();
       const entry = {
         ...input,
         fetchedAt: date,
         usedAt: date,
-        cited: entries.get(input.evidenceId)?.cited ?? false,
+        cited: entries.get(input.evidenceId)?.cited === true || options?.cited === true,
         state: "words-only" as const,
         chars: input.text.length,
         bytes: input.text.length,
