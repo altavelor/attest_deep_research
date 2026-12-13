@@ -183,14 +183,16 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
 
 export const ANSWER_BLOCK_RULE =
   "Where figures carry the answer, however short it is, write them as a block in the answer " +
-  "itself, where the reader needs it, without calling a tool: one to three figures or one headline " +
-  `figure as an ${REPORT_BLOCK_FENCE} fenced block of type metrics; dates or stages as one of type ` +
-  "timeline; objects with several attributes and one comparable column as one of type table; four " +
-  "or more comparable values or shares of a whole as a bar or pie chart and five or more points " +
-  `over time as a line chart, each in an ${REPORT_CHART_FENCE} fenced block. A set of key figures is ` +
-  "such a block, never a Markdown table. The opening sentence still answers in words and may state " +
-  "the same figures; otherwise a block replaces any list or table of its figures. Keep " +
-  "incomparable values off one axis and use only figures from tools or the user.";
+  "itself, where the reader needs it, without calling a tool. The figures decide the form: the " +
+  `same objects at two moments or in two states are an ${REPORT_CHART_FENCE} bar chart with ` +
+  "variant dumbbell; five or more points over time are a line chart; four or more values of one " +
+  "measure are a bar chart, or a pie for shares of a whole, never metrics; dates or stages are an " +
+  `${REPORT_BLOCK_FENCE} block of type timeline; objects with several attributes and one ` +
+  "comparable column are one of type table; only one to three separate figures, or one headline " +
+  "figure, are one of type metrics. Never write figures as a Markdown table. The opening sentence " +
+  "still answers in words and may state the same figures; otherwise a block replaces any list or " +
+  "table of its figures. Keep incomparable values off one axis and use only figures from tools " +
+  "or the user.";
 
 const BLOCK_FORMAT_RULE =
   `The body of a fence is one JSON object with exactly these keys. ${REPORT_BLOCK_FENCE}: ` +
@@ -198,8 +200,10 @@ const BLOCK_FORMAT_RULE =
   `"note", "delta": {"value", "text", "tone": ${METRIC_TONES.join("|")}}, "current"}]}, ` +
   `{"type": "timeline", "title", "items": [{"at": YYYY, YYYY-MM or YYYY-MM-DD, "title", "detail"}]} ` +
   `or {"type": "table", "title", "columns": [{"label", "numeric"}], "rows": [[...]], "barColumn"}. ` +
-  `${REPORT_CHART_FENCE}: {"title", "chartType": bar|line|pie|scatter, "citationIds", "series": ` +
-  `[{"name", "points": [{"x", "y"}]}]}. At most ${ARTIFACT_LIMITS.metricItems} metrics, ` +
+  `${REPORT_CHART_FENCE}: {"title", "subtitle", "chartType": bar|line|pie|scatter, "variant": ` +
+  `"dumbbell", "highlight", "citationIds", "series": [{"name", "points": [{"x", "y"}]}]}. A ` +
+  "dumbbell has two series over the same x, the earlier first; highlight names the x the question " +
+  `is about; leave out what does not apply. At most ${ARTIFACT_LIMITS.metricItems} metrics, ` +
   `${ARTIFACT_LIMITS.timelineItems} events, ${ARTIFACT_LIMITS.tableColumns} columns, ` +
   `${ARTIFACT_LIMITS.tableRows} rows, ${ARTIFACT_LIMITS.chartSeries} series and ` +
   `${ARTIFACT_LIMITS.chartPointsPerSeries} points. "value" and "y" are JSON numbers, never a ` +

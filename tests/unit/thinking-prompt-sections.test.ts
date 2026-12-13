@@ -378,6 +378,7 @@ describe("rich media prompt guidance", () => {
           `${tools.join(", ")} | ${question}`,
         )
         .toEqual(expected);
+      expect.soft(content.includes(`"variant": "dumbbell"`)).toBe(expected.block);
       expect.soft(Boolean(richMedia)).toBe(expected.block || expected.search || expected.fetched);
       expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
       for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
