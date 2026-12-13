@@ -36,6 +36,20 @@ describe("answer blocks", () => {
     expect(written.markdown).toContain("[web:abc]");
   });
 
+  it("keeps each value of such a table under its own column", () => {
+    const body = JSON.stringify({
+      type: "table",
+      title: "Rates",
+      columns: [{ label: "Country" }, { label: "2024" }, { label: "2025" }],
+      rows: [["France", "", 9]],
+      barColumn: 0,
+    });
+
+    const written = extractAnswerBlocks(`\`\`\`attest-block\n${body}\n\`\`\``);
+
+    expect(written.markdown).toContain("| France |  | 9 |");
+  });
+
   it("hides a block that is still being written", () => {
     const shown = hideBlockFences('Before.\n\n```attest-chart\n{"title": "Ra');
 

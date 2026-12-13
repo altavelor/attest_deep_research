@@ -18,9 +18,8 @@ export function answerBlockFallback(body: string): string | undefined {
   const entries = Object.entries(content).flatMap(([key, value]) =>
     key !== "citationIds" && key !== "columns" && Array.isArray(value) ? value : [],
   );
-  const rows = entries
-    .flatMap(entryRows)
-    .filter((row) => row.length > 0)
+  const rows = entryRows(entries)
+    .filter((row) => row.some(Boolean))
     .slice(0, ARTIFACT_LIMITS.tableRows);
   if (rows.length === 0) return undefined;
   const width = Math.min(ARTIFACT_LIMITS.tableColumns, Math.max(...rows.map((row) => row.length)));
@@ -36,18 +35,31 @@ export function answerBlockFallback(body: string): string | undefined {
   return [table, sourceTokens(content.citationIds)].filter(Boolean).join("\n\n");
 }
 
-/** Reads one entry as rows of cells; a chart series yields one row for each of its points. */
-function entryRows(entry: unknown): string[][] {
-  if (isRecord(entry) && Array.isArray(entry.points)) {
-    const name = cellText(entry.name);
-    return entry.points.map((point) => [...(name ? [name] : []), ...cells(point)]);
-  }
-  return [cells(entry)];
-}
-
-function cells(entry: unknown): string[] {
-  const values = Array.isArray(entry) ? entry : isRecord(entry) ? Object.values(entry) : [entry];
-  return values.map(cellText).filter((text) => text !== undefined);
+/**
+ * Reads the entries as rows of equally placed cells: a table row keeps its positions, a record its
+ * value under each key any record has, and a chart series yields one row for each of its points.
+ */
+function entryRows(entries: readonly unknown[]): string[][] {
+  const flat = entries.flatMap((entry) =>
+    isRecord(entry) && Array.isArray(entry.points)
+      ? entry.points.map((point) => ({ name: entry.name, ...(isRecord(point) ? point : {}) }))
+      : [entry],
+  );
+  const keys = [
+    ...new Set(
+      flat.flatMap((entry) =>
+        isRecord(entry) ? Object.keys(entry).filter((key) => cellText(entry[key])) : [],
+      ),
+    ),
+  ];
+  return flat.map((entry) => {
+    const values = Array.isArray(entry)
+      ? entry
+      : isRecord(entry)
+        ? keys.map((key) => entry[key])
+        : [entry];
+    return values.map((value) => cellText(value) ?? "");
+  });
 }
 
 function cellText(value: unknown): string | undefined {
