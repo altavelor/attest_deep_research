@@ -1,11 +1,12 @@
 import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import { removeArtifactMarkers, splitArtifactMarkers, type AnswerArtifact } from "@core/media";
+import { removeArtifactMarkers, type AnswerArtifact } from "@core/media";
 import { currentDateLine, dropEmptyTableColumns } from "@core/research";
 import {
   boundedReason,
   deepResearchRejected,
   escapePromptText,
   extractReportBlocks,
+  keepingPlacedMarkers,
   extractReportImageRequests,
   findingCharShare,
   findingPromptText,
@@ -239,18 +240,6 @@ export class ReportSynthesisService {
       ...(cut ? { cut } : {}),
     };
   }
-}
-
-/**
- * Keeps the block markers only when the cleaned report holds exactly the markers block extraction
- * placed, in the same order. When a later pass turned other text into a marker, every marker is
- * removed and the blocks are drawn after the text.
- */
-function keepingPlacedMarkers(markdown: string, extracted: string): string {
-  const placed = splitArtifactMarkers(extracted).ids;
-  const found = splitArtifactMarkers(markdown).ids;
-  const same = found.length === placed.length && found.every((id, index) => id === placed[index]);
-  return same ? markdown : removeArtifactMarkers(markdown);
 }
 
 /** Resolves the citation ids of a block, short forms included, to the tokens the report may cite. */

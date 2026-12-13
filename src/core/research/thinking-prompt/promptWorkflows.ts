@@ -10,7 +10,6 @@ import {
   LIST_NOTES_TOOL,
   MAP_SOURCES_RESULT_TOOL,
   MAP_SOURCES_TOOL,
-  PRESENT_BLOCK_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   READ_INDEX_CHUNK_TOOL,
@@ -24,7 +23,8 @@ import {
   WEB_FETCH_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent";
-import { ARTIFACT_LIMITS } from "@core/media/artifacts";
+import { ARTIFACT_LIMITS, DERIVE_OPERATIONS, METRIC_TONES } from "@core/media";
+import { REPORT_BLOCK_FENCE, REPORT_CHART_FENCE } from "../deepResearch/reportBlocks";
 import { PromptCapabilities, registered } from "./promptCapabilities";
 
 function humanJoin(names: readonly string[]): string {
@@ -181,15 +181,26 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
   ].join("\n");
 }
 
-export const PROACTIVE_CHART_RULE =
-  `Use ${PRESENT_CHART_TOOL} for four or more comparable values, five or more points over time, or ` +
-  "shares of a whole. Use only figures from tools or the user. Keep units and never estimate.";
+export const ANSWER_BLOCK_RULE =
+  "Where figures carry the answer, write them as a block in the answer itself, where the reader " +
+  `needs it, without calling a tool: one to three figures or one headline figure as an ${REPORT_BLOCK_FENCE} ` +
+  "fenced block of type metrics; dates or stages as one of type timeline; objects with several " +
+  "attributes and one comparable column as one of type table; four or more comparable values or " +
+  `shares of a whole as a bar or pie chart and five or more points over time as a line chart, each ` +
+  `in an ${REPORT_CHART_FENCE} fenced block. A set of key figures is such a block, never a Markdown ` +
+  "table. Show figures as a block or in the text, never both; keep incomparable values off one " +
+  "axis and use only figures from tools or the user.";
 
-export const BLOCK_CHOICE_RULE =
-  `Where figures carry the answer, use ${PRESENT_BLOCK_TOOL} for one to three figures or one ` +
-  "headline figure (metrics), dates or stages (timeline), or objects with several attributes and " +
-  "one comparable column (table). Show figures as a block, chart or written table, never two of " +
-  "these; keep incomparable values off one axis.";
+const BLOCK_FORMAT_RULE =
+  `The body of a block is JSON with type, title (the conclusion), subtitle (unit and date) and ` +
+  `citationIds (evidence ids without brackets; no citation tokens elsewhere). metrics: up to ` +
+  `${ARTIFACT_LIMITS.metricItems} items {label, value, unit, note, delta: {value, text, tone: ${METRIC_TONES.join("|")}}, ` +
+  `current}. timeline: up to ${ARTIFACT_LIMITS.timelineItems} items {at: YYYY, YYYY-MM or YYYY-MM-DD, title, detail}. ` +
+  `table: up to ${ARTIFACT_LIMITS.tableColumns} columns {label, numeric}, up to ${ARTIFACT_LIMITS.tableRows} rows, barColumn. ` +
+  "The body of a chart is JSON with title, chartType (bar|line|pie|scatter), citationIds and up to " +
+  `${ARTIFACT_LIMITS.chartSeries} series {name, points: [{x, y}]} of up to ${ARTIFACT_LIMITS.chartPointsPerSeries} points. ` +
+  `Numbers stay as the source states them; a derived one is {op: ${DERIVE_OPERATIONS.join("|")}, inputs: [...]}, ` +
+  "difference and percent-change going from the first input to the second.";
 
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";
@@ -205,8 +216,8 @@ export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
 
 export const PRESENTATION_RULE =
-  "Text written before a chart, block or gallery call is not part of the answer: the final " +
-  "message must be complete.";
+  "Text written before a gallery call is not part of the answer: the final message must be " +
+  "complete.";
 
 /** Level five: when a chart, block or gallery earns its place in the answer. */
 export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: boolean): string {
@@ -216,20 +227,15 @@ export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: 
       "without figures or decoration.",
   ];
 
-  if (capabilities.tools.has(PRESENT_BLOCK_TOOL)) lines.push(`- ${BLOCK_CHOICE_RULE}`);
   if (capabilities.tools.has(PRESENT_CHART_TOOL)) {
-    lines.push(
-      `- ${PROACTIVE_CHART_RULE}`,
-      `- Chart limits: ${ARTIFACT_LIMITS.chartSeries} series, ${ARTIFACT_LIMITS.chartPointsPerSeries} ` +
-        "points each. Supply data only.",
-    );
+    lines.push(`- ${ANSWER_BLOCK_RULE}`, `- ${BLOCK_FORMAT_RULE}`);
   }
   if (capabilities.tools.has(PRESENT_IMAGE_GALLERY_TOOL)) {
     if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
     else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
   }
   if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
-  lines.push("- Make visuals before answering. Cite sources in captions or nearby prose.");
+  lines.push("- Cite sources in captions or nearby prose.");
   lines.push(`- ${PRESENTATION_RULE}`);
 
   return lines.join("\n");

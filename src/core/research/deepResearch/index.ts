@@ -184,6 +184,9 @@ export {
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
 export {
   extractReportBlocks,
+  extractAnswerBlocks,
+  hideBlockFences,
+  keepingPlacedMarkers,
   MAX_REPORT_BLOCK_CHARS,
   MAX_REPORT_BLOCKS,
   REPORT_BLOCK_FENCE,

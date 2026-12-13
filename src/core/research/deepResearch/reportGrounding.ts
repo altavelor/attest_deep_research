@@ -41,6 +41,13 @@ export function groundingOf(texts: readonly string[]): Grounding {
   };
 }
 
+export const UNCHECKED_FIGURES: Grounding = {
+  number: () => true,
+  figure: () => true,
+  text: () => true,
+  label: () => true,
+};
+
 /** Replaces bracketed citation tokens and the spaces before them, collecting their labels. */
 export function withoutCitationTokens(text: string, replacement: string, cited?: string[]): string {
   return text.replace(SPACED_BRACKET_TOKEN, (brackets, label: string) => {

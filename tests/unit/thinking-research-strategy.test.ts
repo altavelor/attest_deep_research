@@ -766,25 +766,27 @@ describe("ThinkingResearchStrategy evidence export", () => {
       citationIds: [`url:${cited}`],
     };
     const answer = await exportedAnswer(
-      { items: [{ type: "text" as const, text: "Answer." }], stopReason: "complete" as const },
-      [
-        {
-          items: [
-            {
-              type: "toolCall" as const,
-              call: { id: "block", name: "present_block", arguments: block },
-            },
-          ],
-          stopReason: "tool_calls" as const,
-        },
-      ],
+      {
+        items: [
+          {
+            type: "text" as const,
+            text: `Answer.\n\n\`\`\`attest-block\n${JSON.stringify(block)}\n\`\`\``,
+          },
+        ],
+        stopReason: "complete" as const,
+      },
+      [],
     );
 
     const source = answer.evidence!.find(
       ({ source }) => source.kind === "web" && source.url === cited,
     );
     expect(source).toBeDefined();
-    expect(answer.artifacts).toMatchObject([{ citationIds: [source!.id] }]);
+    expect(answer.artifacts).toMatchObject([
+      { id: "report-chart-1", type: "metrics", citationIds: [source!.id] },
+    ]);
+    expect(answer.answer).toContain("%%attest-artifact report-chart-1%%");
+    expect(answer.answer).not.toContain("attest-block");
   });
 });
 

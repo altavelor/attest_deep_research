@@ -13,7 +13,6 @@ import {
   LIST_INDEX_URLS_TOOL,
   MAP_SOURCES_TOOL,
   NOTE_EDIT_TOOLS,
-  PRESENT_BLOCK_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
@@ -280,7 +279,6 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
         IMAGE_SEARCH_TOOL,
         PRESENT_IMAGE_GALLERY_TOOL,
         PRESENT_CHART_TOOL,
-        PRESENT_BLOCK_TOOL,
       ]),
     ),
     optionalSection(

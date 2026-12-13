@@ -1,5 +1,6 @@
 import { formatCitation } from "@core/retrieval";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { extractAnswerBlocks, keepingPlacedMarkers } from "@core/research/deepResearch";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
@@ -334,18 +335,16 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       });
     }
     const collected = created.evidence.snapshot();
-    const presented = result.ok ? created.artifacts.snapshot() : undefined;
+    const written = extractAnswerBlocks(result.ok ? result.answerText : "");
+    const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];
     const artifacts =
-      presented &&
-      resolveArtifactCitations(
-        presented,
-        dedupeEvidence([...explicitEvidence, ...collected.evidence, ...registryEvidence]),
-      );
-    const snapshot = selectRunEvidence(
-      collected,
-      result.ok ? result.answerText : "",
-      artifactCitationIds(artifacts),
-    );
+      presented.length > 0
+        ? resolveArtifactCitations(
+            presented,
+            dedupeEvidence([...explicitEvidence, ...collected.evidence, ...registryEvidence]),
+          )
+        : undefined;
+    const snapshot = selectRunEvidence(collected, written.markdown, artifactCitationIds(artifacts));
     const evidence = dedupeEvidence([
       ...explicitEvidence,
       ...snapshot.evidence,
@@ -359,12 +358,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ),
     );
     const urlToEvidenceId = webUrlEvidenceIndex(evidence);
-    const cited = result.ok
-      ? expandShortWebCitations(
-          result.answerText,
-          evidence.map(({ id }) => id),
-        )
-      : "";
+    const cited = expandShortWebCitations(
+      written.markdown,
+      evidence.map(({ id }) => id),
+    );
     const unverifiedCitations = result.ok
       ? verifyCitations(cited, evidence, { urlToEvidenceId })
       : [];
@@ -387,7 +384,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       removeUnknownCitationTokens(normalized.text, knownIds),
       new Set([...knownIds, ...webReferenceIds]),
     );
-    const answerText = dropEmptyTableColumns(density.text, cited);
+    const answerText = keepingPlacedMarkers(
+      dropEmptyTableColumns(density.text, cited),
+      written.markdown,
+    );
     const citedIds = citationIdsFromText(answerText, knownIds);
     const unknownCitationIds = [
       ...new Set([

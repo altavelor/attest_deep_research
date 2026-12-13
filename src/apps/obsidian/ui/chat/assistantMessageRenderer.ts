@@ -4,6 +4,7 @@ import type { ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { ChatDisplayMessage } from "@core/conversation";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { messageMarkdownContent } from "@core/conversation";
+import { hideBlockFences } from "@core/research/deepResearch";
 import { sanitizeAnswerArtifacts, splitArtifactMarkers, type AnswerArtifact } from "@core/media";
 import { linkifyUrlCitations, shortUrlCitationLabel } from "@application/use-cases/research";
 import type { Translate } from "@adapters/i18n";
@@ -212,7 +213,7 @@ function placeAnswerArtifacts(
 function answerMarkdown(message: ChatDisplayMessage): string {
   const content = messageMarkdownContent(message);
   if (!message.answer) {
-    return linkifyUrlCitations(content, { label: shortUrlCitationLabel });
+    return linkifyUrlCitations(hideBlockFences(content), { label: shortUrlCitationLabel });
   }
   return content;
 }

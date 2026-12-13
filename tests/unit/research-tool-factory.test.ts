@@ -47,7 +47,6 @@ describe("createResearchToolRegistry", () => {
       "search_web",
       "present_image_gallery",
       "present_chart",
-      "present_block",
     ]);
     expect(first.evidence).not.toBe(second.evidence);
   });
@@ -95,14 +94,7 @@ describe("createResearchToolRegistry", () => {
     });
 
     expect
-      .soft(
-        created.tools.definitions([
-          "search_images",
-          "present_image_gallery",
-          "present_chart",
-          "present_block",
-        ]),
-      )
+      .soft(created.tools.definitions(["search_images", "present_image_gallery", "present_chart"]))
       .toEqual([]);
     expect(result).toMatchObject({ ok: true, value: { content } });
     if (result.ok) expect(result.value).not.toHaveProperty("imageIds");
@@ -272,7 +264,6 @@ describe("createResearchToolRegistry", () => {
       "check_urls",
       "present_image_gallery",
       "present_chart",
-      "present_block",
     ]);
   });
 

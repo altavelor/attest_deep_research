@@ -1,13 +1,15 @@
 import {
   artifactMarker,
   artifactMarkerId,
+  removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
+  splitArtifactMarkers,
   type AnswerArtifact,
 } from "@core/media";
 import { markdownBlockLines } from "../markdownBlockLines";
 import { readReportBlock, type ReportBlockChecks } from "./reportBlockContent";
 import { stripReportFences, type ReportFenceReader } from "./reportFences";
-import { groundingOf } from "./reportGrounding";
+import { groundingOf, UNCHECKED_FIGURES } from "./reportGrounding";
 
 export const REPORT_CHART_FENCE = "attest-chart";
 export const REPORT_BLOCK_FENCE = "attest-block";
@@ -24,6 +26,12 @@ export interface ReportBlockData {
   citationIds: string[];
 }
 
+export interface ExtractedBlocks {
+  markdown: string;
+  blocks: AnswerArtifact[];
+  rejected: number;
+}
+
 /**
  * Removes the writer's chart and block fences and admits only bounded artifacts with grounded
  * figures. An accepted top-level fence leaves a marker line or its fallback table where it stood,
@@ -33,11 +41,52 @@ export function extractReportBlocks(
   markdown: string,
   groundingTexts: readonly string[],
   resolveCitations: ReportBlockChecks["resolveCitations"] = () => [],
-): { markdown: string; blocks: AnswerArtifact[]; rejected: number } {
+): ExtractedBlocks {
+  return extractFences(markdown, {
+    grounding: groundingOf(groundingTexts),
+    resolveCitations,
+  });
+}
+
+/**
+ * Turns the chart and block fences of a chat answer into artifacts. Figures are not checked against
+ * sources, as for chat charts, and cited ids stay as written for the source registry to resolve.
+ */
+export function extractAnswerBlocks(markdown: string): ExtractedBlocks {
+  return extractFences(markdown, {
+    grounding: UNCHECKED_FIGURES,
+    resolveCitations: (ids) => [...ids],
+  });
+}
+
+/** Removes chart and block fences, an unclosed one too, from an answer that is still streaming. */
+export function hideBlockFences(markdown: string): string {
+  const hidden: ReportFenceReader = { read: () => "" };
+  return stripReportFences(
+    markdown,
+    new Map([
+      [REPORT_CHART_FENCE, hidden],
+      [REPORT_BLOCK_FENCE, hidden],
+    ]),
+  );
+}
+
+/**
+ * Keeps the block markers only when the cleaned text holds exactly the markers block extraction
+ * placed, in the same order. When a later pass turned other text into a marker, every marker is
+ * removed and the blocks are drawn after the text.
+ */
+export function keepingPlacedMarkers(markdown: string, extracted: string): string {
+  const placed = splitArtifactMarkers(extracted).ids;
+  const found = splitArtifactMarkers(markdown).ids;
+  const same = found.length === placed.length && found.every((id, index) => id === placed[index]);
+  return same ? markdown : removeArtifactMarkers(markdown);
+}
+
+function extractFences(markdown: string, checks: ReportBlockChecks): ExtractedBlocks {
   const blocks: AnswerArtifact[] = [];
   let considered = 0;
   let rejected = 0;
-  const checks = { grounding: groundingOf(groundingTexts), resolveCitations };
   const reader = (kind: "chart" | "block"): ReportFenceReader => ({
     maxBodyChars: MAX_REPORT_BLOCK_CHARS,
     read(body) {

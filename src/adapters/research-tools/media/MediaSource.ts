@@ -3,7 +3,6 @@ import type { ImageCandidate } from "@core/media";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
-import { PresentBlockTool } from "./BlockTool";
 import { PresentChartTool } from "./ChartTool";
 import { ImageSearchTool, PresentImageGalleryTool } from "./MediaTools";
 
@@ -34,7 +33,6 @@ export class MediaSource implements DataSource {
     const tools: Tool[] = [
       new PresentImageGalleryTool({ artifacts }),
       new PresentChartTool({ artifacts }),
-      new PresentBlockTool({ artifacts }),
     ];
     const imageSearchAvailable =
       (this.options.imageSearch?.enabledImageSources().length ?? 0) > 0 ||
