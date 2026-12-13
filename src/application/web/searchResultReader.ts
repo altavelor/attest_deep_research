@@ -1,4 +1,5 @@
 import type {
+  ChatWebDownload,
   ChatWebJobPage,
   ChatWebPages,
   SearchProviderResult,
@@ -6,7 +7,7 @@ import type {
   WebPageFetchResult,
 } from "@application/ports";
 import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
-import type { ChatWebPageInput } from "@core/chat/chatWebPage";
+import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import {
   hostAllowed,
   isBotCheckPage,
@@ -79,7 +80,8 @@ export function createSearchResultReader(
         .run(async () => {
           const saved = await downloadIfNeeded(deps, page, providerText, allowedHosts, signal);
           if (saved && !signal.aborted) {
-            embedding = pages.embed(page.evidenceId, signal, { ...saved, background: true });
+            const { url, finalUrl } = saved;
+            embedding = pages.embed(page.evidenceId, signal, { url, finalUrl, background: true });
           }
         }, signal)
         .catch(() => {});
@@ -104,7 +106,7 @@ async function downloadIfNeeded(
   providerText: string | undefined,
   hosts: readonly string[],
   signal: AbortSignal,
-): Promise<ChatWebJobPage | undefined> {
+): Promise<ChatWebPageRecord | undefined> {
   const { pages } = deps;
   const { evidenceId } = page;
   if (pages.pending(evidenceId)) return;
@@ -136,20 +138,30 @@ async function downloadIfNeeded(
       return;
     }
     page.finalUrl = entry.finalUrl ?? page.url;
+    const version = pageFingerprint(entry.text);
     const saved = await pages.save(
       {
         ...page,
         ...entry,
         finalUrl: page.finalUrl,
-        version: pageFingerprint(entry.text),
+        version,
         status: "found",
       },
       signal,
     );
-    return saved && ownsDownload() ? { url: saved.url, finalUrl: saved.finalUrl } : undefined;
+    return ownsDownload() &&
+      saved?.version === version &&
+      saved.finalUrl === page.finalUrl &&
+      saved.origin === entry.origin
+      ? saved
+      : undefined;
   });
-  const tracked = download.then(
-    () => {},
+  const tracked: ChatWebDownload = download.then(
+    (saved) => {
+      if (!saved || saved.origin) return undefined;
+      const { version, fetchedAt, finalUrl } = saved;
+      return { version, fetchedAt, finalUrl };
+    },
     () => {},
   );
   pages.track(evidenceId, tracked);

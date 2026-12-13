@@ -1,16 +1,32 @@
 import { requestUrl } from "obsidian";
-import type { ConcurrencyLimiter } from "@shared";
+import {
+  linkAbortSignals,
+  scheduleTimeout,
+  type ConcurrencyLimiter,
+  type ScheduledTimeout,
+} from "@shared";
 
 /** Optionally holds a transport slot until the native request settles, including after caller abort. */
-export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter): typeof fetch {
-  return async (input, init) => {
+export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter) {
+  return async (
+    input: Parameters<typeof fetch>[0],
+    init?: RequestInit,
+    timeoutMs?: number,
+  ): Promise<Response> => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const signal = init?.signal ?? undefined;
-    if (signal?.aborted) throw abortReason(signal);
+    const caller = init?.signal ?? undefined;
+    if (caller?.aborted) throw abortReason(caller);
+    const deadline = timeoutMs === undefined ? undefined : new AbortController();
+    const linked = deadline && linkAbortSignals(deadline.signal, caller);
+    const signal = linked?.signal ?? caller;
+    let timer: ScheduledTimeout | undefined;
 
-    const send = () =>
-      requestUrl({
+    const send = () => {
+      if (deadline && timeoutMs !== undefined) {
+        timer = scheduleTimeout(() => deadline.abort(), timeoutMs);
+      }
+      return requestUrl({
         url,
         method: init?.method ?? "GET",
         headers: normalizeFetchHeaders(init?.headers),
@@ -19,12 +35,18 @@ export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter): typeof
       }).catch((reason: unknown) => {
         throw errorFrom(reason);
       });
-    const request = limiter ? limiter.run(send, signal) : send();
-    const response = signal ? await raceAbort(request, signal) : await request;
-    return new Response(response.arrayBuffer, {
-      status: response.status,
-      headers: response.headers,
-    });
+    };
+    try {
+      const request = limiter ? limiter.run(send, signal) : send();
+      const response = signal ? await raceAbort(request, signal) : await request;
+      return new Response(response.arrayBuffer, {
+        status: response.status,
+        headers: response.headers,
+      });
+    } finally {
+      timer?.cancel();
+      linked?.dispose();
+    }
   };
 }
 

@@ -1,6 +1,8 @@
 import type {
+  ChatWebDownload,
   ChatWebJobPage,
   ChatWebPages,
+  ChatWebSavedDownload,
   SearchProvider,
   WebPageFetchFailure,
   WebPageFetchOptions,
@@ -43,20 +45,19 @@ export async function loadRegisteredWebPage(
 
   const { evidenceId } = page;
   const waitUntil = performance.now() + PENDING_DOWNLOAD_TIMEOUT_MS;
-  let pending: Promise<void> | undefined;
-  let waitedForDownload = false;
+  let pending: ChatWebDownload | undefined;
+  let savedDownload: ChatWebSavedDownload | undefined;
   while (!options.signal?.aborted && (pending = webPages.pending(evidenceId))) {
-    waitedForDownload = true;
-    if (!(await waitForDownload(pending, waitUntil - performance.now(), options.signal))) {
-      return pageFetchAbortFailure(options.signal?.aborted === true);
-    }
+    const finished = await waitForDownload(pending, waitUntil - performance.now(), options.signal);
+    if (!finished) return pageFetchAbortFailure(options.signal?.aborted === true);
+    savedDownload = finished.saved;
   }
   if (options.signal?.aborted) return webPageCancelledFailure();
 
   const scope: ChatWebJobPage = { url: page.canonicalUrl };
   const ownsDownload = (): boolean => webPages.pending(evidenceId) === job;
   const load = Promise.resolve().then(async () => {
-    const stored = await readStoredPage(webPages, page, deps.pageHosts ?? [], waitedForDownload);
+    const stored = await readStoredPage(webPages, page, deps.pageHosts ?? [], savedDownload);
     if (options.signal?.aborted || !ownsDownload()) return webPageCancelledFailure();
     if (stored) return stored;
     const downloaded = await downloadPage(deps, page, options);
@@ -80,7 +81,7 @@ async function readStoredPage(
   webPages: ChatWebPages,
   page: Readonly<WebHandleEntry>,
   hosts: readonly string[],
-  waitedForDownload: boolean,
+  savedDownload?: ChatWebSavedDownload,
 ): Promise<LoadedPage | undefined> {
   const { evidenceId, canonicalUrl } = page;
   try {
@@ -93,8 +94,15 @@ async function readStoredPage(
       content === undefined ||
       stored.url !== canonicalUrl ||
       stored.origin ||
-      stored.state === "failed" ||
-      (stored.status === "found" && stored.truncated && !waitedForDownload)
+      stored.state === "failed"
+    )
+      return;
+    if (
+      stored.status === "found" &&
+      stored.truncated &&
+      (savedDownload?.version !== stored.version ||
+        savedDownload.fetchedAt !== stored.fetchedAt ||
+        savedDownload.finalUrl !== stored.finalUrl)
     )
       return;
     const age = Date.now() - Date.parse(stored.fetchedAt);
@@ -225,22 +233,24 @@ async function savePage(
 }
 
 function waitForDownload(
-  pending: Promise<void>,
+  pending: ChatWebDownload,
   timeoutMs: number,
   signal?: AbortSignal,
-): Promise<boolean> {
-  if (signal?.aborted || timeoutMs <= 0) return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => {
-    const finish = (downloaded: boolean) => {
+): Promise<{ saved?: ChatWebSavedDownload } | undefined> {
+  if (signal?.aborted || timeoutMs <= 0) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const finish = (result?: { saved?: ChatWebSavedDownload }) => {
       timer.cancel();
       signal?.removeEventListener("abort", stop);
-      resolve(downloaded);
+      resolve(result);
     };
-    const ready = () => finish(true);
-    const stop = () => finish(false);
+    const stop = () => finish();
     const timer = scheduleTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
-    void pending.then(ready, ready);
+    void pending.then(
+      (saved) => finish({ saved: saved ?? undefined }),
+      () => finish({}),
+    );
   });
 }
 

@@ -92,7 +92,8 @@ describe("background search result reading", () => {
     search.abort();
     expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
     expect(await find()).toBeUndefined();
-    expect(pages.pending(webEvidenceId(URL))).toBeDefined();
+    const pending = pages.pending(webEvidenceId(URL));
+    expect(pending).toBeDefined();
 
     network.resolve(response(URL));
     await embeddingStarted.promise;
@@ -108,7 +109,13 @@ describe("background search result reading", () => {
       maxContentChars: pages.maxPageChars,
     });
     expect(save.mock.calls[0]?.[1]).toBe(fetch.mock.calls[0]?.[1]?.signal);
-    expect(await find()).toMatchObject({ status: "found", text: "An article." });
+    const saved = await find();
+    expect(saved).toMatchObject({ status: "found", text: "An article." });
+    expect(await pending).toEqual({
+      version: saved?.version,
+      fetchedAt: saved?.fetchedAt,
+      finalUrl: URL,
+    });
   });
 
   it("preserves search output when a result is malformed or the callback throws", async () => {

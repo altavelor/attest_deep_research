@@ -1,4 +1,5 @@
 import type {
+  ChatWebDownload,
   ChatWebEmbedOptions,
   ChatWebJobPage,
   ChatWebPages,
@@ -69,7 +70,7 @@ export class FileChatWebPages implements ChatWebPages {
     this.searchIndex = new ChatWebPageSearch(
       this.files,
       ({ evidenceId, url, finalUrl }, config) =>
-        this.startEmbedding(evidenceId, config, undefined, { url, finalUrl }),
+        this.startEmbedding(evidenceId, config, undefined, { url, finalUrl, background: true }),
       options.onWarning,
     );
   }
@@ -148,13 +149,13 @@ export class FileChatWebPages implements ChatWebPages {
     if (!this.closed) this.jobs.expect(job, page);
   }
 
-  track(evidenceId: string, download: Promise<void>): void {
+  track(evidenceId: string, download: ChatWebDownload): void {
     if (!this.closed && !this.jobs.downloads.has(evidenceId)) {
       this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
 
-  pending(evidenceId: string): Promise<void> | undefined {
+  pending(evidenceId: string): ChatWebDownload | undefined {
     return this.jobs.downloads.get(evidenceId);
   }
 

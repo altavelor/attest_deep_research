@@ -1,4 +1,4 @@
-import type { ChatWebJobPage, ChatWebPages } from "@application/ports";
+import type { ChatWebDownload, ChatWebJobPage, ChatWebPages } from "@application/ports";
 import { hostAllowed } from "@core/web";
 import { linkAbortSignals as linkChatWebAbort } from "@shared";
 
@@ -12,7 +12,7 @@ export interface ChatWebEmbeddingJob {
 export class ChatWebPageJobs {
   private readonly expected = new Map<Promise<void>, ChatWebJobPage | undefined>();
   readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
-  readonly downloads = new Map<string, Promise<void>>();
+  readonly downloads = new Map<string, ChatWebDownload>();
 
   expect(job: Promise<void>, page?: ChatWebJobPage): void {
     if (this.expected.has(job)) return;
@@ -23,7 +23,7 @@ export class ChatWebPageJobs {
     void job.then(forget, forget);
   }
 
-  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<void>): void {
+  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<unknown>): void {
     map.set(evidenceId, entry);
     const forget = () => {
       if (map.get(evidenceId) === entry) map.delete(evidenceId);

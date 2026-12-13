@@ -29,6 +29,8 @@ import {
 } from "./WebPageFetcher";
 import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
 
+type PageTransport = (url: string, init: RequestInit, timeoutMs: number) => Promise<Response>;
+
 export interface DuckDuckGoSearchProviderOptions {
   fetch?: typeof fetch;
   fetchSupportsManualRedirects?: boolean;
@@ -114,11 +116,11 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
       perHostIntervalMs: options.pageFetchIntervalMs ?? DEFAULT_PAGE_FETCH_INTERVAL_MS,
       maxConcurrent: options.pageFetchConcurrency ?? DEFAULT_PAGE_FETCH_CONCURRENCY,
     });
-    this.pageFetcher = this.createPageFetcher(PAGE_ACCEPT, this.fetchImpl);
+    this.pageFetcher = this.createPageFetcher(PAGE_ACCEPT, this.fetchPageWithTimeout);
     if (options.pdfParser) {
       const manualRedirects = options.fetchSupportsManualRedirects ?? options.fetch === undefined;
       this.pdfPage = {
-        fetcher: this.createPageFetcher(PAGE_OR_PDF_ACCEPT, this.fetchImpl),
+        fetcher: this.createPageFetcher(PAGE_OR_PDF_ACCEPT, this.fetchPageWithTimeout),
         parser: options.pdfParser,
         acceptContentType: (contentType) =>
           isReadablePageContentType(contentType) ||
@@ -204,7 +206,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   }
 
   /** Uses the same host throttle and parser with a different page transport. */
-  createPageReader(transport: typeof fetch): NonNullable<SearchProvider["fetchPage"]> {
+  createPageReader(transport: PageTransport): NonNullable<SearchProvider["fetchPage"]> {
     const fetcher = this.createPageFetcher(
       this.pdfPage ? PAGE_OR_PDF_ACCEPT : PAGE_ACCEPT,
       transport,
@@ -212,7 +214,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     return (url, options = {}) => this.readPage(url, options, fetcher);
   }
 
-  private createPageFetcher(accept: string, transport: typeof fetch): WebPageFetcher {
+  private createPageFetcher(accept: string, transport: PageTransport): WebPageFetcher {
     return new WebPageFetcher({
       requestPage: (url, timeoutMs, signal) =>
         this.requestPage(url, timeoutMs, signal, accept, transport),
@@ -384,33 +386,41 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     timeoutMs: number,
     signal: AbortSignal | undefined,
     accept: string,
-    fetchImpl: typeof fetch,
+    transport: PageTransport,
   ): Promise<Response> {
-    const abort = linkAbortSignal(timeoutMs, signal);
     const context = {
       url,
       method: "GET",
       headers: { accept },
     };
 
-    try {
-      this.logger?.logRequest(context);
-      const response = await fetchImpl(url, {
+    this.logger?.logRequest(context);
+    const response = await transport(
+      url,
+      {
         method: "GET",
         headers: context.headers,
         redirect: "manual",
-        signal: abort.signal,
-      });
-      this.logger?.logResponse({
-        ...context,
-        status: response.status,
-        statusText: response.statusText,
-      });
-      return response;
+        signal,
+      },
+      timeoutMs,
+    );
+    this.logger?.logResponse({
+      ...context,
+      status: response.status,
+      statusText: response.statusText,
+    });
+    return response;
+  }
+
+  private readonly fetchPageWithTimeout: PageTransport = async (url, init, timeoutMs) => {
+    const abort = linkAbortSignal(timeoutMs, init.signal ?? undefined);
+    try {
+      return await this.fetchImpl(url, { ...init, signal: abort.signal });
     } finally {
       abort.release();
     }
-  }
+  };
 }
 
 /**
