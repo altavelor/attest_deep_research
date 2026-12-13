@@ -5,17 +5,26 @@ export function indexingSearchProvider(
   base: SearchProvider,
   onResults: (results: readonly SearchProviderResult[], allowedHosts?: readonly string[]) => void,
 ): SearchProvider {
+  const queueResults = (results: readonly SearchProviderResult[], hosts?: readonly string[]) => {
+    try {
+      void Promise.resolve(onResults(results, hosts)).catch(() => {});
+    } catch {
+      return;
+    }
+  };
   return {
     search: async (query, options) => {
       const results = await base.search(query, options);
-      onResults(results, options?.allowedHosts);
+      queueResults(results, options?.allowedHosts);
       return results;
     },
     ...(base.searchBatch
       ? {
           searchBatch: async (queries, options) => {
             const outcomes = await base.searchBatch!(queries, options);
-            for (const { results } of outcomes) onResults(results, options?.allowedHosts);
+            if (Array.isArray(outcomes)) {
+              for (const outcome of outcomes) queueResults(outcome?.results, options?.allowedHosts);
+            }
             return outcomes;
           },
         }

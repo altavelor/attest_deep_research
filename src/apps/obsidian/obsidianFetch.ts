@@ -1,33 +1,50 @@
 import { requestUrl } from "obsidian";
+import type { ConcurrencyLimiter } from "@shared";
 
-export const obsidianRequestFetch: typeof fetch = async (input, init) => {
-  const url =
-    typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-  const signal = init?.signal ?? undefined;
-  if (signal?.aborted) throw abortReason(signal);
+/** Optionally holds a transport slot until the native request settles, including after caller abort. */
+export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter): typeof fetch {
+  return async (input, init) => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const signal = init?.signal ?? undefined;
+    if (signal?.aborted) throw abortReason(signal);
 
-  const request = requestUrl({
-    url,
-    method: init?.method ?? "GET",
-    headers: normalizeFetchHeaders(init?.headers),
-    body: normalizeFetchBody(init?.body),
-    throw: false,
-  }).catch((reason: unknown) => {
-    throw errorFrom(reason);
-  });
+    const send = () =>
+      requestUrl({
+        url,
+        method: init?.method ?? "GET",
+        headers: normalizeFetchHeaders(init?.headers),
+        body: normalizeFetchBody(init?.body),
+        throw: false,
+      }).catch((reason: unknown) => {
+        throw errorFrom(reason);
+      });
+    const request = limiter ? limiter.run(send, signal) : send();
+    const response = signal ? await raceAbort(request, signal) : await request;
+    return new Response(response.arrayBuffer, {
+      status: response.status,
+      headers: response.headers,
+    });
+  };
+}
 
-  const response = signal ? await raceAbort(request, signal) : await request;
-  return new Response(response.arrayBuffer, {
-    status: response.status,
-    headers: response.headers,
-  });
-};
+export const obsidianRequestFetch = createObsidianRequestFetch();
 
 function raceAbort<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(abortReason(signal));
     signal.addEventListener("abort", onAbort, { once: true });
-    request.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    if (signal.aborted) onAbort();
+    void request.then(
+      (result) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
   });
 }
 

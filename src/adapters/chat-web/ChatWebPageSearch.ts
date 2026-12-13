@@ -43,7 +43,7 @@ export class ChatWebPageSearch {
 
   constructor(
     private readonly files: ChatWebPageFiles,
-    private readonly embed: (id: string, config: ChatWebEmbedding) => Promise<void>,
+    private readonly embed: (page: ChatWebPageRecord, config: ChatWebEmbedding) => Promise<void>,
     private readonly warn: (error: unknown) => void,
   ) {}
 
@@ -194,7 +194,7 @@ export class ChatWebPageSearch {
     for (const page of pages.values()) {
       if (page.state !== "words-only" || this.attempted.has(page.evidenceId)) continue;
       this.attempted.add(page.evidenceId);
-      void this.embed(page.evidenceId, config);
+      void this.embed(page, config);
     }
   }
 

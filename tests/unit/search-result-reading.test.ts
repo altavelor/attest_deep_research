@@ -62,14 +62,21 @@ describe("background search result reading", () => {
     const network = deferred<WebPageFetchResult>();
     const embedding = deferred<void>();
     const embeddingStarted = deferred<void>();
+    const nextStarted = deferred<void>();
+    const save = vi.spyOn(pages, "save");
     vi.spyOn(pages, "embed").mockImplementationOnce(() => {
       embeddingStarted.resolve();
       return embedding.promise;
     });
-    fetch.mockImplementationOnce(() => {
-      started.resolve();
-      return network.promise;
-    });
+    fetch
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return network.promise;
+      })
+      .mockImplementationOnce(async () => {
+        nextStarted.resolve();
+        return response(NEXT);
+      });
     const hits = [hit()];
     const batch = [{ query: "q", results: [hit(NEXT)], failed: false }];
     const scoped = { search: vi.fn(), searchBatch: async () => batch };
@@ -90,7 +97,8 @@ describe("background search result reading", () => {
     network.resolve(response(URL));
     await embeddingStarted.promise;
     expect(pages.pending(webEvidenceId(URL))).toBeUndefined();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await nextStarted.promise;
+    expect(fetch).toHaveBeenCalledTimes(2);
     embedding.resolve();
     await finish();
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([URL, NEXT]);
@@ -99,7 +107,32 @@ describe("background search result reading", () => {
       maxResponseBytes: 2_097_152,
       maxContentChars: pages.maxPageChars,
     });
+    expect(save.mock.calls[0]?.[1]).toBe(fetch.mock.calls[0]?.[1]?.signal);
     expect(await find()).toMatchObject({ status: "found", text: "An article." });
+  });
+
+  it("preserves search output when a result is malformed or the callback throws", async () => {
+    const { read, fetch, finish } = setup();
+    const hits = [null, { rank: 1, query: "q" }, hit()] as SearchProviderResult[];
+    const onResults = vi.fn(read).mockImplementationOnce(() => {
+      throw new Error("Background callback failed.");
+    });
+    const outcomes = [
+      { query: "failed-callback", results: [hit(NEXT)], failed: false },
+      { query: "valid", results: hits, failed: false },
+    ];
+    const provider = indexingSearchProvider(
+      {
+        search: async () => hits,
+        searchBatch: async () => outcomes,
+      },
+      onResults,
+    );
+
+    expect(await provider.searchBatch!([])).toBe(outcomes);
+    expect(await provider.search("q")).toBe(hits);
+    await finish();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([URL]);
   });
 
   it("deduplicates canonical URLs for the run and skips a copy until the TTL expires", async () => {
@@ -141,6 +174,7 @@ describe("background search result reading", () => {
     expect(await find(NEXT)).toMatchObject({ origin: "search-provider", text: enough });
     expect(failed).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ url: short, error: "Page fetch failed." }),
+      expect.any(AbortSignal),
     );
     expect(embed.mock.calls.map(([id]) => id)).toEqual([webEvidenceId(URL), webEvidenceId(NEXT)]);
   });
@@ -163,6 +197,7 @@ describe("background search result reading", () => {
     expect(await find()).toBeUndefined();
     expect(failed).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ url: URL, error: "Redirect target is not allowed." }),
+      expect.any(AbortSignal),
     );
   });
 

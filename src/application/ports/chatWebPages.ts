@@ -19,17 +19,31 @@ export interface ChatWebSearchResult {
   matches: "meaning-and-words" | "words";
 }
 
+export interface ChatWebJobPage {
+  url: string;
+  finalUrl?: string;
+}
+
+export interface ChatWebEmbedOptions extends ChatWebJobPage {
+  background?: boolean;
+}
+
 export interface ChatWebPages {
   readonly maxPageChars: number;
   readonly background: AbortSignal;
-  save(page: ChatWebPageInput): Promise<ChatWebPageRecord | undefined>;
-  embed(evidenceId: string, signal?: AbortSignal): Promise<void>;
-  expect(job: Promise<void>): void;
+  save(page: ChatWebPageInput, signal?: AbortSignal): Promise<ChatWebPageRecord | undefined>;
+  embed(evidenceId: string, signal?: AbortSignal, options?: ChatWebEmbedOptions): Promise<void>;
+  expect(job: Promise<void>, page?: ChatWebJobPage): void;
   track(evidenceId: string, download: Promise<void>): void;
   pending(evidenceId: string): Promise<void> | undefined;
-  settle(options: { timeoutMs: number; signal?: AbortSignal }): Promise<{ pending: number }>;
+  settle(options: {
+    timeoutMs: number;
+    signal?: AbortSignal;
+    hosts?: readonly string[];
+  }): Promise<{ pending: number }>;
   recordFailure(
     page: Pick<ChatWebPageRecord, "evidenceId" | "url" | "title" | "snippet"> & { error: string },
+    signal?: AbortSignal,
   ): Promise<void>;
   get(evidenceId: string): Promise<ChatWebPageRecord | undefined>;
   text(evidenceId: string): Promise<string | undefined>;

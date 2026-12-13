@@ -718,6 +718,23 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses a truncated direct copy saved by the download it waited for", async () => {
+    const { deps, fetchPage, registered, storeFoundPage, webPages } = setup();
+    const pending = deferred<void>();
+    webPages.track(registered.evidenceId, pending.promise);
+
+    const reading = fetchRegisteredWebPage(deps, registered.resultId, "read");
+    expect(fetchPage).not.toHaveBeenCalled();
+    await storeFoundPage(true);
+    pending.resolve();
+
+    await expect(reading).resolves.toMatchObject({
+      ok: true,
+      value: { content: "Stored text", truncated: true },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
   it("shares a download through its save and returns before embedding completes", async () => {
     const { deps, fetchPage, registered, webPages } = setup();
     const saveStarted = deferred<void>();
@@ -744,7 +761,11 @@ describe("fetching a chat's stored web pages", () => {
       expect.objectContaining({ ok: true }),
     ]);
     expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(embed).toHaveBeenCalledExactlyOnceWith(registered.evidenceId);
+    expect(embed).toHaveBeenCalledExactlyOnceWith(
+      registered.evidenceId,
+      undefined,
+      expect.objectContaining({ url }),
+    );
     embedding.resolve();
   });
 

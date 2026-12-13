@@ -1,3 +1,4 @@
+import { Platform } from "obsidian";
 import { PluginDebugLogger } from "@adapters/settings";
 import { PdfJsTextParser } from "@adapters/extractors";
 import {
@@ -15,12 +16,16 @@ import {
   WebSearchCache,
   WebSourceHealthTracker,
 } from "@application/web";
-import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
+import { createObsidianRequestFetch, obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import { DUCKDUCKGO_DESCRIPTOR, isWebSourceActive } from "@core/web";
 import { AttestSettings } from "@adapters/settings";
 import { ConcurrencyLimiter } from "@shared";
 
-const defaultPageReadLimiter = new ConcurrencyLimiter(3);
+const backgroundConcurrency = Platform.isMobile ? 1 : 3;
+const defaultPageReadLimiter = new ConcurrencyLimiter(backgroundConcurrency);
+const backgroundPageFetch = createObsidianRequestFetch(
+  new ConcurrencyLimiter(backgroundConcurrency),
+);
 
 export interface WebSearchFactoryOptions {
   settings: AttestSettings;
@@ -88,7 +93,7 @@ export function createWebSearchProvider(
     planner,
     createSearchResultReader({
       pages: options.pages,
-      fetch: duckDuckGo.fetchPage.bind(duckDuckGo),
+      fetch: duckDuckGo.createPageReader(backgroundPageFetch),
       limiter: options.limiter ?? defaultPageReadLimiter,
       now: Date.now,
       stop: options.stop ?? new AbortController().signal,

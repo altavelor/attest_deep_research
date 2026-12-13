@@ -1,4 +1,5 @@
 import type {
+  ChatWebJobPage,
   ChatWebPages,
   SearchProviderResult,
   WebPageFetchOptions,
@@ -28,7 +29,7 @@ interface ReaderDeps {
   stop: AbortSignal;
 }
 
-type ResultPage = Pick<ChatWebPageInput, "evidenceId" | "url" | "title" | "snippet">;
+type ResultPage = Pick<ChatWebPageInput, "evidenceId" | "title" | "snippet"> & ChatWebJobPage;
 
 interface ReadBatch {
   background: AbortSignal;
@@ -47,8 +48,10 @@ export function createSearchResultReader(
   return (results, allowedHosts = []) => {
     const background = pages.background;
     if (stop.aborted || background.aborted) return;
-    for (const { source, extractedText } of results) {
+    for (const result of results) {
       if (queued.size >= MAX_JOBS_PER_RUN) break;
+      const source = result?.source;
+      if (typeof source?.url !== "string") continue;
       const safe = validatePublicWebUrl(source.url);
       if (!safe.ok || !hostAllowed(safe.url, allowedHosts) || queued.has(safe.url)) continue;
       queued.add(safe.url);
@@ -58,37 +61,39 @@ export function createSearchResultReader(
           : { background, cancellation: linkAbortSignals(background, stop), pending: 0 };
       const current = batch;
       const { signal } = current.cancellation;
-      const page = {
+      const page: ResultPage = {
         evidenceId: webEvidenceId(safe.url),
         url: safe.url,
-        title: source.title,
-        snippet: source.snippet,
+        title: typeof source.title === "string" ? source.title : "",
+        snippet: typeof source.snippet === "string" ? source.snippet : "",
       };
+      const { extractedText } = result;
       const providerText =
         typeof extractedText === "string" && extractedText.length >= MIN_PROVIDER_PAGE_CHARS
           ? extractedText.slice(0, Math.min(pages.maxPageChars, MAX_PROVIDER_PAGE_CHARS))
           : undefined;
 
       current.pending += 1;
-      const download = new Promise<void>((finish) => {
-        void limiter
-          .run(async () => {
-            const saved = await downloadIfNeeded(deps, page, providerText, allowedHosts, signal);
-            const embedding =
-              saved && !signal.aborted ? pages.embed(page.evidenceId, signal) : undefined;
-            finish();
-            await embedding;
-          }, signal)
-          .catch(() => finish())
-          .finally(() => {
-            current.pending -= 1;
-            if (current.pending === 0) {
-              current.cancellation.dispose();
-              if (batch === current) batch = undefined;
-            }
-          });
-      });
-      pages.expect(download);
+      let embedding: Promise<void> | undefined;
+      const download = limiter
+        .run(async () => {
+          const saved = await downloadIfNeeded(deps, page, providerText, allowedHosts, signal);
+          if (saved && !signal.aborted) {
+            embedding = pages.embed(page.evidenceId, signal, { ...saved, background: true });
+          }
+        }, signal)
+        .catch(() => {});
+      pages.expect(download, page);
+      void download
+        .then(() => embedding)
+        .catch(() => {})
+        .finally(() => {
+          current.pending -= 1;
+          if (current.pending === 0) {
+            current.cancellation.dispose();
+            if (batch === current) batch = undefined;
+          }
+        });
     }
   };
 }
@@ -99,7 +104,7 @@ async function downloadIfNeeded(
   providerText: string | undefined,
   hosts: readonly string[],
   signal: AbortSignal,
-): Promise<boolean | undefined> {
+): Promise<ChatWebJobPage | undefined> {
   const { pages } = deps;
   const { evidenceId } = page;
   if (pages.pending(evidenceId)) return;
@@ -113,7 +118,7 @@ async function downloadIfNeeded(
 
   const ownsDownload = (): boolean => !signal.aborted && pages.pending(evidenceId) === tracked;
   const download = Promise.resolve().then(async () => {
-    if (!ownsDownload()) return false;
+    if (!ownsDownload()) return;
     let result: WebPageFetchResult;
     try {
       result = await deps.fetch(page.url, {
@@ -124,20 +129,24 @@ async function downloadIfNeeded(
     } catch (error) {
       result = pageFetchRejection(error);
     }
-    if (!ownsDownload()) return false;
+    if (!ownsDownload()) return;
     const entry = downloadedPage(result, hosts, pages.maxPageChars, providerText);
     if (typeof entry === "string") {
-      await pages.recordFailure({ ...page, error: entry });
-      return false;
+      await pages.recordFailure({ ...page, error: entry }, signal);
+      return;
     }
-    const saved = await pages.save({
-      ...page,
-      ...entry,
-      finalUrl: entry.finalUrl ?? page.url,
-      version: pageFingerprint(entry.text),
-      status: "found",
-    });
-    return saved !== undefined && ownsDownload();
+    page.finalUrl = entry.finalUrl ?? page.url;
+    const saved = await pages.save(
+      {
+        ...page,
+        ...entry,
+        finalUrl: page.finalUrl,
+        version: pageFingerprint(entry.text),
+        status: "found",
+      },
+      signal,
+    );
+    return saved && ownsDownload() ? { url: saved.url, finalUrl: saved.finalUrl } : undefined;
   });
   const tracked = download.then(
     () => {},

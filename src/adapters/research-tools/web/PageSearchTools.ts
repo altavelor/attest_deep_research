@@ -227,11 +227,12 @@ export const FindInPagesTool = defineTool<
     };
   },
   execute: async (deps, input, context) => {
+    const hosts = deps.hosts ?? [];
     const { pending } = await deps.webPages.settle({
       timeoutMs: FIND_SETTLE_TIMEOUT_MS,
+      hosts,
       ...(context.signal ? { signal: context.signal } : {}),
     });
-    const hosts = deps.hosts ?? [];
     const visible = (await deps.webPages.list()).filter((page) => isVisible(page, hosts));
     if (visible.length === 0 && pending === 0) {
       return toolFailure(

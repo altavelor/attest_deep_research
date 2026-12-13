@@ -1,6 +1,6 @@
 import type { ChatWebPages, ChatWebPagesStore } from "@application/ports";
 import { isSafeChatId } from "@core/chat/savedChat";
-import { resolveInsideVaultFolder } from "@shared";
+import { ConcurrencyLimiter, resolveInsideVaultFolder } from "@shared";
 import { FileChatWebPages, type FileChatWebPageOptions } from "./FileChatWebPages";
 
 export interface FileChatWebPagesStoreOptions extends FileChatWebPageOptions {
@@ -9,6 +9,7 @@ export interface FileChatWebPagesStoreOptions extends FileChatWebPageOptions {
 
 export class FileChatWebPagesStore implements ChatWebPagesStore {
   private readonly chats = new Map<string, FileChatWebPages>();
+  private readonly backgroundEmbeddings = new ConcurrencyLimiter(1);
   private disposed = false;
 
   constructor(private readonly options: FileChatWebPagesStoreOptions) {}
@@ -32,7 +33,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     let chat = this.chats.get(chatId);
     if (!chat) {
       const folder = resolveInsideVaultFolder(this.options.root, chatId);
-      chat = new FileChatWebPages(this.options, folder);
+      chat = new FileChatWebPages(this.options, folder, this.backgroundEmbeddings);
       if (this.disposed) chat.close();
       this.chats.set(chatId, chat);
     }

@@ -85,6 +85,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   private readonly logger?: PluginRequestLogger;
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
+  private readonly pageThrottle: HostRequestThrottle;
   private readonly pageFetcher: WebPageFetcher;
   private readonly pdfPage?: {
     fetcher: WebPageFetcher;
@@ -109,21 +110,15 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     );
     this.maxSearchRetries = Math.max(0, options.maxSearchRetries ?? DEFAULT_MAX_SEARCH_RETRIES);
     this.rateLimitBackoffMs = Math.max(0, options.rateLimitBackoffMs ?? RATE_LIMIT_BACKOFF_MS);
-    const pageThrottle = new HostRequestThrottle({
+    this.pageThrottle = new HostRequestThrottle({
       perHostIntervalMs: options.pageFetchIntervalMs ?? DEFAULT_PAGE_FETCH_INTERVAL_MS,
       maxConcurrent: options.pageFetchConcurrency ?? DEFAULT_PAGE_FETCH_CONCURRENCY,
     });
-    const createPageFetcher = (accept: string) =>
-      new WebPageFetcher({
-        requestPage: (url, timeoutMs, signal) => this.requestPage(url, timeoutMs, signal, accept),
-        throttle: pageThrottle,
-        defaultTimeoutMs: this.timeoutMs,
-      });
-    this.pageFetcher = createPageFetcher(PAGE_ACCEPT);
+    this.pageFetcher = this.createPageFetcher(PAGE_ACCEPT, this.fetchImpl);
     if (options.pdfParser) {
       const manualRedirects = options.fetchSupportsManualRedirects ?? options.fetch === undefined;
       this.pdfPage = {
-        fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT),
+        fetcher: this.createPageFetcher(PAGE_OR_PDF_ACCEPT, this.fetchImpl),
         parser: options.pdfParser,
         acceptContentType: (contentType) =>
           isReadablePageContentType(contentType) ||
@@ -204,9 +199,35 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     }
   }
 
-  async fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
+  fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
+    return this.readPage(url, options, this.pdfPage?.fetcher ?? this.pageFetcher);
+  }
+
+  /** Uses the same host throttle and parser with a different page transport. */
+  createPageReader(transport: typeof fetch): NonNullable<SearchProvider["fetchPage"]> {
+    const fetcher = this.createPageFetcher(
+      this.pdfPage ? PAGE_OR_PDF_ACCEPT : PAGE_ACCEPT,
+      transport,
+    );
+    return (url, options = {}) => this.readPage(url, options, fetcher);
+  }
+
+  private createPageFetcher(accept: string, transport: typeof fetch): WebPageFetcher {
+    return new WebPageFetcher({
+      requestPage: (url, timeoutMs, signal) =>
+        this.requestPage(url, timeoutMs, signal, accept, transport),
+      throttle: this.pageThrottle,
+      defaultTimeoutMs: this.timeoutMs,
+    });
+  }
+
+  private async readPage(
+    url: string,
+    options: WebPageFetchOptions,
+    fetcher: WebPageFetcher,
+  ): Promise<WebPageFetchResult> {
     const pdfPage = this.pdfPage;
-    const raw = await (pdfPage?.fetcher ?? this.pageFetcher).fetch(
+    const raw = await fetcher.fetch(
       url,
       options,
       pdfPage?.acceptContentType ?? isReadablePageContentType,
@@ -363,6 +384,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     timeoutMs: number,
     signal: AbortSignal | undefined,
     accept: string,
+    fetchImpl: typeof fetch,
   ): Promise<Response> {
     const abort = linkAbortSignal(timeoutMs, signal);
     const context = {
@@ -373,7 +395,6 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
 
     try {
       this.logger?.logRequest(context);
-      const fetchImpl = this.fetchImpl;
       const response = await fetchImpl(url, {
         method: "GET",
         headers: context.headers,

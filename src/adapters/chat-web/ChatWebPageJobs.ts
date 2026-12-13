@@ -1,4 +1,5 @@
-import type { ChatWebPages } from "@application/ports";
+import type { ChatWebJobPage, ChatWebPages } from "@application/ports";
+import { hostAllowed } from "@core/web";
 import { linkAbortSignals as linkChatWebAbort } from "@shared";
 
 export { linkChatWebAbort };
@@ -9,13 +10,13 @@ export interface ChatWebEmbeddingJob {
 }
 
 export class ChatWebPageJobs {
-  private readonly expected = new Set<Promise<void>>();
+  private readonly expected = new Map<Promise<void>, ChatWebJobPage | undefined>();
   readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
   readonly downloads = new Map<string, Promise<void>>();
 
-  expect(job: Promise<void>): void {
+  expect(job: Promise<void>, page?: ChatWebJobPage): void {
     if (this.expected.has(job)) return;
-    this.expected.add(job);
+    this.expected.set(job, page);
     const forget = () => {
       this.expected.delete(job);
     };
@@ -33,12 +34,24 @@ export class ChatWebPageJobs {
   async settle({
     timeoutMs,
     signal,
+    hosts = [],
   }: {
     timeoutMs: number;
     signal?: AbortSignal;
+    hosts?: readonly string[];
   }): Promise<{ pending: number }> {
-    if (!this.expected.size || timeoutMs <= 0 || signal?.aborted) {
-      return { pending: this.expected.size };
+    const matching = () =>
+      Array.from(this.expected).flatMap(([job, page]) =>
+        hosts.length === 0 ||
+        (page &&
+          hostAllowed(page.url, hosts) &&
+          (page.finalUrl === undefined || hostAllowed(page.finalUrl, hosts)))
+          ? [job]
+          : [],
+      );
+    let jobs = matching();
+    if (!jobs.length || timeoutMs <= 0 || signal?.aborted) {
+      return { pending: jobs.length };
     }
     let stopped = false;
     let stop!: () => void;
@@ -51,10 +64,11 @@ export class ChatWebPageJobs {
     const timer = setTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
     try {
-      while (this.expected.size && !stopped) {
-        await Promise.race([Promise.allSettled(this.expected), deadline]);
+      while (jobs.length && !stopped) {
+        await Promise.race([Promise.allSettled(jobs), deadline]);
+        jobs = matching();
       }
-      return { pending: this.expected.size };
+      return { pending: jobs.length };
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
