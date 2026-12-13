@@ -9,7 +9,12 @@ import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
-import { ChatWebPageJobs, linkChatWebAbort, type ChatWebEmbeddingJob } from "./ChatWebPageJobs";
+import {
+  abortChatWebPageReads,
+  ChatWebPageJobs,
+  linkChatWebAbort,
+  type ChatWebEmbeddingJob,
+} from "./ChatWebPageJobs";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, embedWebPage, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
@@ -222,14 +227,16 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async remove(evidenceId: string): Promise<void> {
-    this.jobs.downloads.delete(evidenceId);
-    await this.write(async (pages, write) => {
+    const removal = this.write(async (pages, write) => {
       this.removed.add(evidenceId);
       const page = pages.get(evidenceId);
       if (page?.state === "indexed") await this.vectors.remove(page);
       await this.files.remove(evidenceId);
       write.removed.add(evidenceId);
     });
+    this.jobs.downloads.delete(evidenceId);
+    abortChatWebPageReads(this, evidenceId);
+    await removal;
   }
 
   clear(): Promise<void> {

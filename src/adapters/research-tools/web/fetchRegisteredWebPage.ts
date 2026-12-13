@@ -1,4 +1,4 @@
-import { linkChatWebAbort } from "@adapters/chat-web";
+import { linkChatWebPageRead } from "@adapters/chat-web";
 import type { PageExtractor, WebPageFetchOptions } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
 import { ToolExecution, toolFailure } from "@core/agent";
@@ -107,7 +107,7 @@ export interface PageTaskRead {
  * `fetchTiming` replaces the default page timeout.
  */
 export async function fetchRegisteredWebPage(
-  deps: FetchRegisteredWebPageDeps,
+  deps: FetchRegisteredWebPageDeps & { onEvidenceVersion?(version: string): void },
   resultId: string,
   callId: string,
   maxContentChars?: number,
@@ -134,7 +134,7 @@ export async function fetchRegisteredWebPage(
   if (release === null) return webPageCapacityFailure();
   const { webPages } = deps;
   const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
-  const linked = webPages && linkChatWebAbort(webPages.background, signal);
+  const linked = webPages && linkChatWebPageRead(webPages, registered.evidenceId, signal);
   const fetchSignal = linked?.signal ?? signal;
 
   try {
@@ -224,6 +224,7 @@ export async function fetchRegisteredWebPage(
       version,
       ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
     });
+    deps.onEvidenceVersion?.(version);
     if (extracts) {
       return {
         ok: true,

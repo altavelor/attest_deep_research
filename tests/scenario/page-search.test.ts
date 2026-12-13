@@ -1,4 +1,5 @@
 import { deferred } from "../support/subAgentSessions";
+import { settle } from "../support/async";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { setupChatWebPages } from "../support/chatWebPages";
@@ -159,6 +160,57 @@ describe("page search in a shared chat", () => {
     expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
     expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("cancels requests already waiting at removal and permits a later explicit read", async () => {
+    const { pages, settings } = setupChatWebPages();
+    settings.embedding = null;
+    const evidence = new ResearchEvidenceRegistry();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      { url: URL, title: "Regulation", snippet: "", rank: 1 },
+      { callId: "search", query: "regulation" },
+    );
+    const response = {
+      ok: true as const,
+      url: URL,
+      finalUrl: URL,
+      content: "New explicit read.",
+      contentType: "text/plain",
+      bytes: 18,
+      truncated: false,
+      redirects: [],
+    };
+    const started = deferred<void>();
+    const finishOld = deferred<typeof response>();
+    const provider = {
+      search: vi.fn(),
+      fetchPage: vi
+        .fn()
+        .mockImplementationOnce(() => {
+          started.resolve();
+          return finishOld.promise;
+        })
+        .mockResolvedValue(response),
+    };
+    const deps = { provider, evidence, webPages: pages };
+
+    const active = fetchRegisteredWebPage(deps, resultId, "active");
+    await started.promise;
+    const waiting = fetchRegisteredWebPage(deps, resultId, "waiting");
+    await settle();
+    expect(provider.fetchPage).toHaveBeenCalledTimes(1);
+
+    await pages.remove(evidenceId);
+    const cancelled = { ok: false, error: { code: "web-fetch-cancelled" } };
+    expect(await waiting).toMatchObject(cancelled);
+    finishOld.resolve({ ...response, content: "Removed older download." });
+    expect(await active).toMatchObject(cancelled);
+    expect(await pages.get(evidenceId)).toBeUndefined();
+    expect(provider.fetchPage).toHaveBeenCalledTimes(1);
+
+    expect(await fetchRegisteredWebPage(deps, resultId, "new")).toMatchObject({ ok: true });
+    expect(await pages.text(evidenceId)).toBe(response.content);
+    expect(provider.fetchPage).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a download started before removal from replacing a new explicit read", async () => {

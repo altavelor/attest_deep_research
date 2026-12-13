@@ -3,6 +3,7 @@ import { executeTool } from "@core/agent";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import { SearchProvider } from "@application/ports";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { deferred } from "../support/subAgentSessions";
 import { pageFingerprint } from "@core/web";
 
 const PAGE =
@@ -107,6 +108,33 @@ describe("WebFetchSectionTool", () => {
     expect(execution.value.diagnostics.untrustedEvidence).toBe(true);
     expect(execution.value).not.toHaveProperty("origin");
     expect(evidence.snapshot().evidence[0]?.text).toBe(PAGE);
+  });
+
+  it("withholds sections when a parallel fetch replaces their evidence version", async () => {
+    const { tool, evidence, registered, fetchPage, response } = setup();
+    const older = deferred<typeof response>();
+    const newer = deferred<typeof response>();
+    fetchPage.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const fetchSection = (id: string) =>
+      executeTool(tool, {
+        id,
+        name: "fetch_web_section",
+        arguments: { resultId: registered.resultId, query: "treaty" },
+      });
+
+    const oldRead = fetchSection("older");
+    const newRead = fetchSection("newer");
+    const newText = "The new treaty replaced the old accord.";
+    older.resolve(response);
+    newer.resolve({ ...response, content: newText, bytes: newText.length });
+
+    const [oldResult, newResult] = await Promise.all([oldRead, newRead]);
+    expect(oldResult).toMatchObject({
+      ok: true,
+      value: { sections: [], diagnostics: { sectionCount: 0 } },
+    });
+    expect(newResult).toMatchObject({ ok: true, value: { sections: [{ text: newText }] } });
+    expect(evidence.snapshot().evidence[0]?.text).toBe(newText);
   });
 
   it("upgrades evidence and identifies the provider text used for a section", async () => {

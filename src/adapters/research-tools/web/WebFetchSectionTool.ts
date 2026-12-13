@@ -75,8 +75,14 @@ export const WebFetchSectionTool = defineTool<
   },
   parse: parseFetchWebSectionInput,
   execute: async (deps, input, context) => {
+    let version: string | undefined;
     const fetched = await fetchRegisteredWebPage(
-      deps,
+      {
+        ...deps,
+        onEvidenceVersion: (registeredVersion) => {
+          version = registeredVersion;
+        },
+      },
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
@@ -87,24 +93,27 @@ export const WebFetchSectionTool = defineTool<
       return fetched;
     }
 
-    const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
-      limit: input.limit,
-    });
-    const { origin, directFetchError, hint } = fetched.value;
-    const accepted = deps.evidence.addWebPassages(input.resultId, ranked, context.callId);
-    const scores = new Map(ranked.map((section) => [section.offset, section.score]));
-    const sections = accepted.map(({ offset, text }, index) => ({
-      text,
-      score: scores.get(offset)!,
-      rank: index + 1,
-    }));
+    const { evidenceId, origin, directFetchError, hint } = fetched.value;
+    let sections: FetchWebSectionOutput["sections"] = [];
+    if (version !== undefined && deps.evidence.canReadStoredPage({ evidenceId, version, origin })) {
+      const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
+        limit: input.limit,
+      });
+      const accepted = deps.evidence.addWebPassages(input.resultId, ranked, context.callId);
+      const scores = new Map(ranked.map((section) => [section.offset, section.score]));
+      sections = accepted.map(({ offset, text }, index) => ({
+        text,
+        score: scores.get(offset)!,
+        rank: index + 1,
+      }));
+    }
 
     return {
       ok: true,
       ...(fetched.diagnostic ? { diagnostic: fetched.diagnostic } : {}),
       value: {
         resultId: fetched.value.resultId,
-        evidenceId: fetched.value.evidenceId,
+        evidenceId,
         url: fetched.value.url,
         finalUrl: fetched.value.finalUrl,
         query: input.query,
