@@ -1,5 +1,5 @@
 import {
-  BATCH_OUTPUT_CHARS,
+  MAX_BATCH_OUTPUT_CHARS,
   MAX_FETCH_TASK_CHARS,
   MAX_WEB_FETCH_RESULT_IDS,
   extractsPerPage,
@@ -107,13 +107,14 @@ const BATCH_ENVELOPE_CHARS = 600;
 function admitWithinOutputBudget(
   evidence: EvidenceRegistry,
   resultIds: readonly string[],
+  batchChars: number,
 ): Set<string> {
   const admitted = new Set<string>();
   let used = 0;
   for (const resultId of resultIds) {
     const url = evidence.resolveWebResult(resultId)?.canonicalUrl ?? "";
     const cost = PAGE_METADATA_CHARS + url.length * 2;
-    if (admitted.size > 0 && used + cost > BATCH_OUTPUT_CHARS) continue;
+    if (admitted.size > 0 && used + cost > batchChars) continue;
     admitted.add(resultId);
     used += cost;
   }
@@ -124,8 +125,11 @@ function admitWithinOutputBudget(
  * Measures the results as they will be serialized, redirects included, and answers the pages after
  * the budget is spent with a retryable error; the first page is always answered.
  */
-function deferPagesOverBudget(pages: readonly FetchWebPageResult[]): FetchWebPageResult[] {
-  const budget = BATCH_OUTPUT_CHARS - BATCH_ENVELOPE_CHARS;
+function deferPagesOverBudget(
+  pages: readonly FetchWebPageResult[],
+  batchChars: number,
+): FetchWebPageResult[] {
+  const budget = batchChars - BATCH_ENVELOPE_CHARS;
   let used = 0;
   let answered = 0;
   return pages.map((page) => {
@@ -153,6 +157,7 @@ export const WebFetchResearchTool = defineTool<
     evidence: EvidenceRegistry;
     pageCache?: PageCache;
     pageExtractor?: PageExtractor;
+    maxBatchChars?: number;
   },
   FetchWebPagesInput,
   FetchWebPagesOutput
@@ -172,11 +177,12 @@ export const WebFetchResearchTool = defineTool<
       input.resultIds.length,
       deps.pageCache !== undefined,
     );
+    const batchChars = deps.maxBatchChars ?? MAX_BATCH_OUTPUT_CHARS;
     const admitted = deps.pageCache
-      ? admitWithinOutputBudget(deps.evidence, input.resultIds)
+      ? admitWithinOutputBudget(deps.evidence, input.resultIds, batchChars)
       : new Set(input.resultIds);
     const outputBudget = deps.pageCache
-      ? Math.floor(BATCH_OUTPUT_CHARS / Math.max(1, admitted.size))
+      ? Math.floor(batchChars / Math.max(1, admitted.size))
       : undefined;
     const maxExtracts = extractsPerPage(admitted.size);
     const extractionLimiter = new ConcurrencyLimiter(MAX_PARALLEL_EXTRACTIONS);
@@ -205,7 +211,7 @@ export const WebFetchResearchTool = defineTool<
           : { ok: false, resultId, error: fetched.error };
       }),
     );
-    const pages = deps.pageCache ? deferPagesOverBudget(fetchedPages) : fetchedPages;
+    const pages = deps.pageCache ? deferPagesOverBudget(fetchedPages, batchChars) : fetchedPages;
     const failed = pages.reduce((count, page) => count + (page.ok ? 0 : 1), 0);
     const attribution = webFetchAttribution(pages);
 
