@@ -723,7 +723,7 @@ describe("fetching a chat's stored web pages", () => {
       await allowSave.promise;
       return save(page);
     });
-    vi.spyOn(webPages, "embed").mockReturnValue(embedding.promise);
+    const embed = vi.spyOn(webPages, "embed").mockReturnValue(embedding.promise);
 
     const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
     await saveStarted.promise;
@@ -738,6 +738,7 @@ describe("fetching a chat's stored web pages", () => {
       expect.objectContaining({ ok: true }),
     ]);
     expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(embed).toHaveBeenCalledExactlyOnceWith(registered.evidenceId);
     embedding.resolve();
   });
 

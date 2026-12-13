@@ -76,7 +76,10 @@ export interface EvidenceRegistry {
     provenance: { callId: string; query: string; fetch?: boolean },
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
-  canReadStoredPage(page: Pick<ChatWebPageRecord, "evidenceId" | "origin" | "version">): boolean;
+  canReadStoredPage(
+    page: Pick<ChatWebPageRecord, "evidenceId" | "origin" | "version">,
+    options?: { allowRefresh?: boolean },
+  ): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
   upgradeWebPage(
     resultId: string,

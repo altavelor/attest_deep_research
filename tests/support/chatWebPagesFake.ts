@@ -31,6 +31,7 @@ export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
       void job.then(done, done);
     },
     track: (id, job) => {
+      if (downloads.has(id)) return;
       downloads.set(id, job);
       const done = () => {
         if (downloads.get(id) === job) downloads.delete(id);
@@ -78,6 +79,7 @@ export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
     },
     remove: async (id) => {
       entries.delete(id);
+      downloads.delete(id);
     },
     clear: async () => {
       entries.clear();

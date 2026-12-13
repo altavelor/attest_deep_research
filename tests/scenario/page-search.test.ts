@@ -1,3 +1,6 @@
+import { deferred } from "../support/subAgentSessions";
+import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
+import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { setupChatWebPages } from "../support/chatWebPages";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
@@ -7,6 +10,7 @@ import { webSource } from "../support/factories";
 
 const URL = "https://example.com/regulation";
 const REDIRECT = "https://allowed.example.com/redirect";
+const INBOUND = "https://foreign.example.com/inbound";
 const DEEP = "Open-source models are exempt from Article 53(2) documentation duties.";
 const FILLER = "lorem ipsum dolor sit amet consectetur. ";
 const BIG = `# Regulation\n${FILLER.repeat(1_100)}${DEEP} ${FILLER.repeat(300)}`;
@@ -88,7 +92,7 @@ describe("page search in a shared chat", () => {
     const fetchPage = vi.fn(async (url: string) => ({
       ok: true as const,
       url,
-      finalUrl: url === REDIRECT ? URL : url,
+      finalUrl: url === REDIRECT ? URL : url === INBOUND ? REDIRECT : url,
       content: BIG,
       contentType: "text/plain",
       bytes: BIG.length,
@@ -97,12 +101,13 @@ describe("page search in a shared chat", () => {
     }));
     const provider: SearchProvider = {
       search: async (query) =>
-        [URL, REDIRECT].map((url, i) => ({ source: webSource(url), rank: i + 1, query })),
+        [URL, REDIRECT, INBOUND].map((url, i) => ({ source: webSource(url), rank: i + 1, query })),
       fetchPage,
     };
     const first = scripted(() => [
       call("1", "fetch_url", { url: URL }),
       call("2", "fetch_url", { url: REDIRECT }),
+      call("3", "fetch_url", { url: INBOUND }),
     ]);
     await runner(first, pages, provider);
 
@@ -135,7 +140,7 @@ describe("page search in a shared chat", () => {
     const cited = evidenceIdOf(afterRead);
     expect(laterRun.answerText).toContain(`[${cited}]`);
     expect(laterRun.snapshot.evidence.find((chunk) => chunk.id === cited)?.text).toContain(DEEP);
-    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(fetchPage).toHaveBeenCalledTimes(3);
 
     const restricted = scripted((request) => {
       const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
@@ -153,6 +158,49 @@ describe("page search in a shared chat", () => {
     expect(lastToolMessage(restricted.requests[2]!)).toContain("web-fetch-resource-restricted");
     expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
     expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
-    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, REDIRECT]);
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("keeps a download started before removal from replacing a new explicit read", async () => {
+    const { pages, settings } = setupChatWebPages();
+    settings.embedding = null;
+    const evidence = new ResearchEvidenceRegistry();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      { url: URL, title: "Regulation", snippet: "", rank: 1 },
+      { callId: "search", query: "regulation" },
+    );
+    const response = (content: string) => ({
+      ok: true as const,
+      url: URL,
+      finalUrl: URL,
+      content,
+      contentType: "text/plain",
+      bytes: content.length,
+      truncated: false,
+      redirects: [],
+    });
+    const started = deferred<void>();
+    const finishOld = deferred<ReturnType<typeof response>>();
+    const provider = {
+      search: vi.fn(),
+      fetchPage: vi
+        .fn()
+        .mockImplementationOnce(() => {
+          started.resolve();
+          return finishOld.promise;
+        })
+        .mockResolvedValue(response("New explicit read.")),
+    };
+    const deps = { provider, evidence, webPages: pages };
+
+    const old = fetchRegisteredWebPage(deps, resultId, "old");
+    await started.promise;
+    await pages.remove(evidenceId);
+    await fetchRegisteredWebPage(deps, resultId, "new");
+    finishOld.resolve(response("Removed older download."));
+    await expect(old).resolves.toMatchObject({ ok: false, error: { code: "web-fetch-cancelled" } });
+
+    expect(await pages.text(evidenceId)).toBe("New explicit read.");
+    expect(provider.fetchPage).toHaveBeenCalledTimes(2);
   });
 });

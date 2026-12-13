@@ -19,7 +19,7 @@ const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 interface WriteOptions {
   declined?: boolean;
   removed: Set<string>;
-  downloaded?: { id: string; read: boolean };
+  reread?: string;
 }
 
 export interface FileChatWebPageOptions {
@@ -78,7 +78,7 @@ export class FileChatWebPages implements ChatWebPages {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
       const existing = pages.get(id);
-      write.downloaded = { id, read: input.status === "read" };
+      if (input.status === "read") write.reread = id;
       if (
         existing &&
         existing.state !== "failed" &&
@@ -136,7 +136,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   track(evidenceId: string, download: Promise<void>): void {
-    if (!this.closed) {
+    if (!this.closed && !this.jobs.downloads.has(evidenceId)) {
       this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
@@ -222,6 +222,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async remove(evidenceId: string): Promise<void> {
+    this.jobs.downloads.delete(evidenceId);
     await this.write(async (pages, write) => {
       this.removed.add(evidenceId);
       const page = pages.get(evidenceId);
@@ -408,13 +409,9 @@ export class FileChatWebPages implements ChatWebPages {
       if (!committed) return;
       for (const evidenceId of write.removed) {
         this.searchIndex.forgetPage(evidenceId);
-        this.jobs.downloads.delete(evidenceId);
         this.jobs.embeddings.delete(evidenceId);
       }
-      if (write.downloaded) {
-        this.jobs.downloads.delete(write.downloaded.id);
-        if (write.downloaded.read) this.removed.delete(write.downloaded.id);
-      }
+      if (write.reread) this.removed.delete(write.reread);
       return result;
     }, "write");
   }

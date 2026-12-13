@@ -51,7 +51,8 @@ describe("WebFetchSectionTool", () => {
     expect(fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
 
     const webPages = fakeChatWebPages();
-    const text = `${"Filler. ".repeat(7_000)} Treaty negotiations resumed in the archived chamber.`;
+    const lastSentence = `${"Details ".repeat(2_500)}were discussed.`;
+    const text = `${"Filler. ".repeat(7_002)} Treaty negotiations resumed.\n\nThe meeting was in the archived chamber. ${lastSentence}`;
     await webPages.save({
       evidenceId: registered.evidenceId,
       url: registered.canonicalUrl,
@@ -77,6 +78,13 @@ describe("WebFetchSectionTool", () => {
         sections: [expect.objectContaining({ text: expect.stringContaining("archived chamber") })],
       },
     });
+    if (!result.ok) throw new Error("Expected a section.");
+    const passage = result.value.sections[0]!.text;
+    const offset = text.indexOf(passage);
+    expect(offset).toBeGreaterThan(48_000);
+    expect(passage).toContain("resumed.\n\nThe meeting");
+    expect(passage.length).toBeLessThan(lastSentence.length);
+    expect(evidence.snapshot().evidence[0]!.text).toContain(`[… offset ${offset} …]\n${passage}`);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect((await webPages.get(registered.evidenceId))?.status).toBe("read");
   });

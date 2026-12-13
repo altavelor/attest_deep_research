@@ -91,7 +91,13 @@ export const WebFetchSectionTool = defineTool<
       limit: input.limit,
     });
     const { origin, directFetchError, hint } = fetched.value;
-    let charsLeft = SECTION_FETCH_MAX_CHARS;
+    const accepted = deps.evidence.addWebPassages(input.resultId, ranked, context.callId);
+    const scores = new Map(ranked.map((section) => [section.offset, section.score]));
+    const sections = accepted.map(({ offset, text }, index) => ({
+      text,
+      score: scores.get(offset)!,
+      rank: index + 1,
+    }));
 
     return {
       ok: true,
@@ -103,14 +109,9 @@ export const WebFetchSectionTool = defineTool<
         finalUrl: fetched.value.finalUrl,
         query: input.query,
         ...(origin ? { origin, directFetchError, hint } : {}),
-        sections: ranked.flatMap((section, index) => {
-          if (charsLeft <= 0) return [];
-          const text = section.text.slice(0, charsLeft);
-          charsLeft -= text.length;
-          return [{ text, score: section.score, rank: index + 1 }];
-        }),
+        sections,
         diagnostics: {
-          sectionCount: ranked.length,
+          sectionCount: sections.length,
           pageTruncated: fetched.value.truncated,
           untrustedEvidence: true,
         },

@@ -1,5 +1,6 @@
 export interface RankedSection {
   text: string;
+  offset: number;
   score: number;
 
   index: number;
@@ -31,16 +32,16 @@ export function rankSectionsByQuery(
   );
   const limit = Math.max(1, options.limit ?? DEFAULT_LIMIT);
 
-  const sections = splitIntoSections(text, sentencesPerSection);
+  const sections = sectionSpans(text, sentencesPerSection);
   if (sections.length === 0) {
     return [];
   }
 
   const terms = queryTerms(query);
   const scored = sections.map((section, index) => ({
-    text: section,
+    ...section,
     index,
-    score: terms.length === 0 ? 0 : scoreSection(section, terms),
+    score: terms.length === 0 ? 0 : scoreSection(section.text, terms),
   }));
 
   const selected =
@@ -53,6 +54,25 @@ export function rankSectionsByQuery(
           .sort((a, b) => a.index - b.index);
 
   return selected;
+}
+
+function sectionSpans(
+  text: string,
+  sentencesPerSection: number,
+): Array<Pick<RankedSection, "text" | "offset">> {
+  const sections = [];
+  const sentences = splitSentences(text);
+  let cursor = 0;
+
+  for (let index = 0; index < sentences.length; index += sentencesPerSection) {
+    const window = sentences.slice(index, index + sentencesPerSection);
+    const offset = text.indexOf(window[0]!, cursor);
+    for (const sentence of window) {
+      cursor = text.indexOf(sentence, cursor) + sentence.length;
+    }
+    sections.push({ offset, text: text.slice(offset, cursor) });
+  }
+  return sections;
 }
 
 /** Split collapsed text into windows of `sentencesPerSection` sentences. */

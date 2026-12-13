@@ -44,17 +44,19 @@ export async function loadRegisteredWebPage(
   }
   if (options.signal?.aborted) return webPageCancelledFailure();
 
+  const ownsDownload = (): boolean => webPages.pending(evidenceId) === job;
   const load = Promise.resolve().then(async () => {
     const stored = await readStoredPage(webPages, page, deps.pageHosts ?? []);
-    if (options.signal?.aborted) return webPageCancelledFailure();
+    if (options.signal?.aborted || !ownsDownload()) return webPageCancelledFailure();
     if (stored) return stored;
     const downloaded = await downloadPage(deps, page, options);
+    if (!ownsDownload()) return webPageCancelledFailure();
     if (downloaded.ok && !options.signal?.aborted) {
       await savePage(webPages, page, downloaded);
     }
-    return downloaded;
+    return ownsDownload() ? downloaded : webPageCancelledFailure();
   });
-  const job = load.then(
+  const job: Promise<void> = load.then(
     () => {},
     () => {},
   );

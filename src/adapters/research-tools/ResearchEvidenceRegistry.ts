@@ -199,12 +199,15 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return deepFreeze({ ...cloneValue(entry), ...(providerText ? { providerText } : {}) });
   }
 
-  canReadStoredPage(page: Parameters<EvidenceRegistry["canReadStoredPage"]>[0]): boolean {
+  canReadStoredPage(
+    page: Parameters<EvidenceRegistry["canReadStoredPage"]>[0],
+    { allowRefresh = false } = {},
+  ): boolean {
     const current = this.pages.get(page.evidenceId);
+    if (!current) return allowRefresh;
     return (
-      !current ||
-      (!current.origin && !page.origin) ||
-      (current.origin === page.origin && current.version === page.version)
+      current.origin === page.origin &&
+      (current.version === page.version || (allowRefresh && current.origin === undefined))
     );
   }
 

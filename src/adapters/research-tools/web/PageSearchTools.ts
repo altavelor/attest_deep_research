@@ -67,16 +67,13 @@ function recordPassages(
   passages: readonly { offset: number; text: string }[],
   callId: string,
   query: string,
-): RecordedPage {
+): RecordedPage | undefined {
+  if (!deps.evidence.canReadStoredPage(page, { allowRefresh: true })) return;
   const registered = deps.evidence.registerWebResult(
     { url: page.url, title: page.title, snippet: page.snippet, rank: 1 },
     { callId, query, fetch: true },
   );
-  let accepted: RecordedPage["accepted"];
-  try {
-    accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
-  } catch (error) {
-    if (isWebResultCapacityError(error)) throw error;
+  if (!deps.evidence.canReadStoredPage(page)) {
     deps.evidence.upgradeWebPage(registered.resultId, {
       content: page.text.slice(
         0,
@@ -88,13 +85,12 @@ function recordPassages(
       version: page.version,
       ...(page.origin ? { origin: page.origin } : {}),
     });
-    accepted = deps.evidence.addWebPassages(registered.resultId, passages, callId);
   }
   return {
     resultId: registered.resultId,
     evidenceId: registered.evidenceId,
     url: registered.canonicalUrl,
-    accepted,
+    accepted: deps.evidence.addWebPassages(registered.resultId, passages, callId),
   };
 }
 
@@ -161,7 +157,7 @@ async function storedTextOf(
   return page &&
     text !== undefined &&
     isVisible(page, deps.hosts ?? []) &&
-    deps.evidence.canReadStoredPage(page)
+    deps.evidence.canReadStoredPage(page, { allowRefresh: true })
     ? { ...page, text }
     : undefined;
 }
@@ -243,7 +239,9 @@ export const FindInPagesTool = defineTool<
         "This chat holds no web page yet. Call fetch_web_page first.",
       );
     }
-    let pages = visible.filter((page) => deps.evidence.canReadStoredPage(page));
+    let pages = visible.filter((page) =>
+      deps.evidence.canReadStoredPage(page, { allowRefresh: true }),
+    );
     if (input.resultIds) {
       const byId = new Map(pages.map((page) => [page.evidenceId, page]));
       const selected = [];
@@ -294,10 +292,8 @@ export const FindInPagesTool = defineTool<
           text: match.text,
         }));
       try {
-        recorded.set(
-          page.evidenceId,
-          recordPassages(deps, page, passages, context.callId, input.query),
-        );
+        const entry = recordPassages(deps, page, passages, context.callId, input.query);
+        if (entry) recorded.set(page.evidenceId, entry);
       } catch (error) {
         if (!isWebResultCapacityError(error)) throw error;
         capacityOmittedPages += 1;
@@ -412,7 +408,7 @@ export const ReadPageRangeTool = defineTool<
         },
       };
     }
-    let recorded: RecordedPage;
+    let recorded: RecordedPage | undefined;
     try {
       recorded = recordPassages(
         deps,
@@ -425,6 +421,7 @@ export const ReadPageRangeTool = defineTool<
       if (!isWebResultCapacityError(error)) throw error;
       return toolFailure("web-result-capacity", "Too many web results registered for this answer.");
     }
+    if (!recorded) return toolFailure("page-not-in-session", PAGE_UNAVAILABLE);
     const shown = recorded.accepted[0];
     if (!shown) {
       return toolFailure(

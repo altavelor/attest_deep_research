@@ -438,6 +438,34 @@ describe("page search tools", () => {
     expect(changed).not.toContain(DEEP);
   });
 
+  it("replaces the old direct evidence when another reader saves a new version", async () => {
+    const owner = await fetched(BIG);
+    const { resultId, evidenceId } = owner.registered;
+    const offset = BIG.indexOf(DEEP);
+    await owner.read({ resultId, offset, length: 500 });
+    expect(owner.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+
+    const fresh = "The new law requires documentation.";
+    const text = BIG.replace("# Regulation", "# Amended law").replace(DEEP, fresh);
+    const previous = (await owner.webPages.get(evidenceId))!;
+    await owner.webPages.save({ ...previous, text, version: pageFingerprint(text) });
+
+    expect(await owner.read({ resultId, offset: text.indexOf(fresh), length: 500 })).toMatchObject({
+      ok: true,
+      value: { text: expect.stringContaining(fresh) },
+    });
+    expect(
+      await owner.find({ query: fresh, mode: "literal", resultIds: [resultId] }),
+    ).toMatchObject({
+      ok: true,
+      value: { matches: [expect.objectContaining({ text: expect.stringContaining(fresh) })] },
+    });
+    const evidence = owner.evidence.snapshot().evidence[0]!.text;
+    expect(evidence).toContain("# Amended law");
+    expect(evidence).toContain(fresh);
+    expect(evidence).not.toContain(DEEP);
+  });
+
   it("answers a read at the end of a page with an empty range and leaves the evidence alone", async () => {
     const page = await fetched(BIG);
     const before = page.evidence.snapshot().evidence[0]!.text;
