@@ -258,9 +258,7 @@ export function splitText(
   for (const paragraph of paragraphs) {
     if (paragraph.text.length > maxChunkLength) {
       flushCurrent();
-      parts.push(
-        ...splitLongText(paragraph, maxChunkLength, normalizedOverlap, keepLongWordOffsets),
-      );
+      appendLongText(parts, paragraph, maxChunkLength, normalizedOverlap, keepLongWordOffsets);
       continue;
     }
 
@@ -323,13 +321,13 @@ function splitParagraphs(text: string, baseOffset: number): TextPart[] {
   return paragraphs;
 }
 
-function splitLongText(
+function appendLongText(
+  chunks: TextPart[],
   part: TextPart,
   maxChunkLength: number,
   chunkOverlap: number,
   keepLongWordOffsets: boolean,
-): TextPart[] {
-  const chunks: TextPart[] = [];
+): void {
   const step = Math.max(
     1,
     maxChunkLength - Math.max(0, Math.min(chunkOverlap, maxChunkLength - 1)),
@@ -356,8 +354,6 @@ function splitLongText(
       });
     }
   }
-
-  return chunks;
 }
 
 function alignToWordStart(text: string, start: number): number {

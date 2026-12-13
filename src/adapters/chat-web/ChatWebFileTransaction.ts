@@ -7,28 +7,33 @@ interface JournalEntry {
 }
 
 const JOURNAL_BYTES = 8_000_000;
+const VECTOR_FILE_BYTES = 50_000_000;
+const VECTOR_MANIFEST_BYTES = 64_000;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const decoder = new TextDecoder("utf-8", { fatal: true });
 
 /** Stages page and index writes and restores their previous files after an interrupted commit. */
 export class ChatWebFileTransaction {
   readonly files: FileSystemPort;
   private readonly pending: string;
   private readonly journal: string;
+  private readonly vectorPrefix: string;
   private readonly changes = new Map<string, Uint8Array | null>();
   private staging = false;
   private recovered = false;
+  private vectorReadBudget = 2 * VECTOR_FILE_BYTES;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
     private readonly folder: string,
     private readonly onWarning: (error: unknown) => void,
   ) {
-    this.pending = resolveInsideVaultFolder(folder, ".pending");
-    this.journal = resolveInsideVaultFolder(this.pending, "journal.json");
+    this.pending = `${folder}/.pending`;
+    this.journal = `${this.pending}/journal.json`;
+    this.vectorPrefix = `${folder}/vectors/`;
     this.files = new Proxy(fileSystem, {
       get: (fs, key: keyof FileSystemPort) => {
-        if (!this.staging) return fs[key].bind(fs);
+        if (!this.staging && !key.startsWith("read")) return fs[key].bind(fs);
         const method = (this as Partial<FileSystemPort>)[key];
         if (!method) throw new Error("Unstaged file operation.");
         return method.bind(this);
@@ -36,36 +41,20 @@ export class ChatWebFileTransaction {
     });
   }
 
-  async recover(): Promise<void> {
-    if (this.recovered) return;
-    if (await this.fileSystem.exists(this.pending)) {
-      const stat = await this.fileSystem.stat(this.journal);
-      if (stat) {
-        if (stat.kind !== "file" || stat.size > JOURNAL_BYTES) {
-          invalidJournal();
-        }
-        await this.restore(this.parseJournal(await this.fileSystem.readText(this.journal)));
-      }
-      await this.clearJournal();
-    }
-    this.recovered = true;
+  async recover(write: boolean): Promise<void> {
+    if (!this.recovered) await this.finish(write, false);
   }
 
-  async run<T>(
-    run: () => Promise<T>,
-    signal?: AbortSignal,
-    cancelled?: () => boolean,
-  ): Promise<T | undefined> {
+  async run(stage: () => Promise<boolean>, signal: AbortSignal): Promise<boolean> {
     this.staging = true;
     try {
-      const result = await run();
-      if (cancelled?.()) return undefined;
-      checkSignal(signal);
+      if (!(await stage()) || signal.aborted) return false;
       await this.commit(signal);
-      return result;
+      return true;
     } finally {
       this.staging = false;
       this.changes.clear();
+      this.vectorReadBudget = 2 * VECTOR_FILE_BYTES;
     }
   }
 
@@ -101,18 +90,26 @@ export class ChatWebFileTransaction {
   }
 
   async readText(path: string): Promise<string> {
-    if (this.changes.has(path)) return decoder.decode(await this.readBinary(path));
-    return this.fileSystem.readText(path);
+    return decoder.decode(await this.readBinary(path));
   }
 
   async *readTextLines(path: string): AsyncIterable<string> {
-    yield* (await this.readText(path)).trimEnd().split(/\r?\n/u);
+    yield* (await this.readText(path)).split(/\r?\n/u);
   }
 
   async readBinary(path: string): Promise<Uint8Array> {
     const change = this.changes.get(path);
     if (change === null) throw new Error("Staged file removed.");
-    return change ?? this.fileSystem.readBinary(path);
+    if (change) return change;
+    const limit = this.vectorLimit(path);
+    if (limit === Infinity) return this.fileSystem.readBinary(path);
+    const allowed = Math.min(limit, this.vectorReadBudget);
+    const stat = await this.fileSystem.stat(path);
+    if (stat?.kind !== "file" || stat.size > allowed) invalidVectorSize();
+    const bytes = await this.fileSystem.readBinary(path);
+    if (bytes.byteLength > allowed) invalidVectorSize();
+    this.vectorReadBudget -= Math.max(stat.size, bytes.byteLength);
+    return bytes;
   }
 
   async writeText(path: string, content: string): Promise<void> {
@@ -139,7 +136,7 @@ export class ChatWebFileTransaction {
     }
   }
 
-  private async commit(signal?: AbortSignal): Promise<void> {
+  private async commit(signal: AbortSignal): Promise<void> {
     const entries: JournalEntry[] = [];
     try {
       for (const [absolute, data] of this.changes) {
@@ -150,14 +147,18 @@ export class ChatWebFileTransaction {
         if (this.target(path) !== absolute || (stat && stat.kind !== "file")) {
           invalidJournal();
         }
+        if (data && data.byteLength > this.vectorLimit(absolute)) invalidVectorSize();
         entries.push({ path, restore: Boolean(stat) });
       }
       if (!entries.length) return;
-      const staging = resolveInsideVaultFolder(this.pending, "staged");
-      const journal = JSON.stringify(entries);
+      const staging = `${this.pending}/staged`;
+      const journal = encoder.encode(JSON.stringify(entries));
       if (journal.length > JOURNAL_BYTES) invalidJournal();
-      await this.fileSystem.writeText(staging, journal);
-      await this.fileSystem.rename(staging, this.journal);
+      const publishJournal = async () => {
+        await this.fileSystem.writeBinary(staging, journal);
+        await this.fileSystem.rename(staging, this.journal);
+      };
+      await publishJournal();
       for (const [index, entry] of entries.entries()) {
         checkSignal(signal);
         const target = this.target(entry.path);
@@ -172,21 +173,17 @@ export class ChatWebFileTransaction {
         }
       }
       checkSignal(signal);
-      try {
-        await this.fileSystem.removeReplaceable(this.journal);
-      } catch (error) {
-        if (await this.fileSystem.exists(this.journal)) throw error;
-        this.onWarning(error);
+      await this.unlinkJournal();
+      if (signal.aborted) {
+        await publishJournal();
+        checkSignal(signal);
       }
     } catch (error) {
       this.recovered = false;
-      await this.recover().catch(this.onWarning);
+      await this.recover(false).catch(() => undefined);
       throw error;
     }
-    await this.clearJournal().catch((error: unknown) => {
-      this.recovered = false;
-      this.onWarning(error);
-    });
+    await this.finish(false, true);
   }
 
   private async restore(entries: readonly JournalEntry[]): Promise<void> {
@@ -195,9 +192,7 @@ export class ChatWebFileTransaction {
       if (entry.restore) {
         const backup = this.backup(index);
         if (await this.fileSystem.exists(backup)) await this.fileSystem.rename(backup, target);
-        else if (!(await this.fileSystem.exists(target))) {
-          throw new Error("Missing chat file backup.");
-        }
+        else if (!(await this.fileSystem.exists(target))) invalidJournal();
       } else {
         await this.fileSystem.removeReplaceable(target);
       }
@@ -206,9 +201,9 @@ export class ChatWebFileTransaction {
 
   private parseJournal(text: string): JournalEntry[] {
     const value: unknown = JSON.parse(text);
-    if (!Array.isArray(value)) invalidJournal();
+    if (!Array.isArray(value) || !value.length) invalidJournal();
     const targets = new Set<string>();
-    return value.map((entry: Partial<JournalEntry> | null) => {
+    for (const entry of value as Array<Partial<JournalEntry> | null>) {
       if (
         typeof entry?.path !== "string" ||
         typeof entry.restore !== "boolean" ||
@@ -218,8 +213,8 @@ export class ChatWebFileTransaction {
       }
       this.target(entry.path);
       targets.add(entry.path);
-      return { path: entry.path, restore: entry.restore };
-    });
+    }
+    return value;
   }
 
   private target(path: string): string {
@@ -236,20 +231,53 @@ export class ChatWebFileTransaction {
   }
 
   private backup(index: number): string {
-    return resolveInsideVaultFolder(this.pending, `${index}.bak`);
+    return `${this.pending}/${index}.bak`;
   }
 
-  private async clearJournal(): Promise<void> {
-    await this.fileSystem.removeReplaceable(this.journal);
-    if (await this.fileSystem.exists(this.pending))
-      await this.fileSystem.removeFolder(this.pending, { recursive: true });
+  private vectorLimit(path: string): number {
+    if (!path.startsWith(this.vectorPrefix)) return Infinity;
+    return path === this.vectorPrefix + "manifest.json" ? VECTOR_MANIFEST_BYTES : VECTOR_FILE_BYTES;
+  }
+
+  private async unlinkJournal(): Promise<void> {
+    try {
+      await this.fileSystem.removeReplaceable(this.journal);
+    } catch (error) {
+      if (await this.fileSystem.exists(this.journal)) throw error;
+      this.onWarning(error);
+    }
+  }
+
+  private async finish(write: boolean, consistent: boolean): Promise<void> {
+    this.recovered = false;
+    try {
+      const stat = !consistent && (await this.fileSystem.stat(this.journal));
+      if (stat) {
+        if (stat.kind !== "file" || stat.size > JOURNAL_BYTES) invalidJournal();
+        await this.restore(this.parseJournal(await this.fileSystem.readText(this.journal)));
+        consistent = true;
+        await this.unlinkJournal();
+      }
+      consistent = true;
+      if (await this.fileSystem.exists(this.pending))
+        await this.fileSystem.removeFolder(this.pending, { recursive: true });
+      this.recovered = true;
+    } catch (cause) {
+      const error = consistent ? cause : new Error("Chat web page recovery failed.");
+      this.onWarning(error);
+      if (!consistent || write) throw error;
+    }
   }
 }
 
-function checkSignal(signal: AbortSignal | undefined): void {
-  if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+function checkSignal(signal: AbortSignal): void {
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 }
 
 function invalidJournal(): never {
   throw new Error("Invalid chat journal.");
+}
+
+function invalidVectorSize(): never {
+  throw new Error("Invalid chat vector file size.");
 }

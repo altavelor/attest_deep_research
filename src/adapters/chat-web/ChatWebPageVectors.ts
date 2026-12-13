@@ -2,7 +2,6 @@ import { splitText } from "@adapters/extractors";
 import {
   FileVectorIndexStore,
   isFileVectorManifest,
-  measureFolderSize,
   readJsonIndexFile,
   textForEmbedding,
   type FileVectorManifest,
@@ -12,6 +11,7 @@ import type { EmbeddingProviderClient } from "@core/agent/protocol";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { isAttestError } from "@core/errors";
 import type { EmbeddedChunk, ExtractedChunk, WebSourceReference } from "@core/model";
+import { chatFolderSize } from "./ChatWebPageFiles";
 
 const EMBEDDING_CHAR_LIMIT = 200_000;
 const PROFILE_ID = "chat-web";
@@ -28,7 +28,6 @@ export interface ChatWebEmbedding {
 export class ChatWebPageVectors {
   private store: FileVectorIndexStore | undefined;
   private metadata: IndexStoreMetadata | undefined;
-  private needsReset = false;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
@@ -38,14 +37,13 @@ export class ChatWebPageVectors {
   ) {}
 
   async existing(model: string): Promise<FileVectorIndexStore | undefined> {
-    if (this.needsReset) await this.reset();
     if (this.metadata?.embeddingModel === model) return this.getStore();
     try {
       const store = this.getStore();
       const manifest = await readJsonIndexFile<FileVectorManifest | null>(
         this.fileSystem,
         store.pathFor("manifest.json"),
-        (value): value is FileVectorManifest | null => isFileVectorManifest(value),
+        isFileVectorManifest,
         null,
       );
       if (!manifest) {
@@ -58,8 +56,7 @@ export class ChatWebPageVectors {
       });
       return store;
     } catch (error) {
-      if (!isAttestError(error) || error.code !== "INDEX_REBUILD_REQUIRED") throw error;
-      await this.reset();
+      await this.resetAfterReadError(error);
       return undefined;
     }
   }
@@ -72,32 +69,16 @@ export class ChatWebPageVectors {
     try {
       await this.initialize(metadata);
     } catch (error) {
-      if (!isAttestError(error) || error.code !== "INDEX_REBUILD_REQUIRED") {
-        this.discard();
-        throw error;
-      }
-      await this.reset();
-      try {
-        await this.initialize(metadata);
-      } catch (error) {
-        this.discard();
-        throw error;
-      }
+      await this.resetAfterReadError(error);
+      await this.initialize(metadata);
     }
     const writer = await this.getStore().beginWrite();
-    try {
-      await writer.deleteBySourcePath(page.url, page.evidenceId);
-      await writer.upsert(chunks);
-      await writer.commit();
-    } catch (error) {
-      writer.rollback();
-      this.discard();
-      throw error;
-    }
+    await writer.deleteBySourcePath(page.url, page.evidenceId);
+    await writer.upsert(chunks);
+    await writer.commit();
   }
 
   async remove(page: ChatWebPageRecord): Promise<void> {
-    if (this.needsReset) await this.reset();
     try {
       const store = this.getStore();
       await store.deleteBySourcePath(page.url, page.evidenceId);
@@ -106,23 +87,17 @@ export class ChatWebPageVectors {
         this.forget();
       }
     } catch (error) {
-      this.discard();
-      if (!isAttestError(error) || error.code !== "INDEX_REBUILD_REQUIRED") throw error;
-      await this.reset();
+      await this.resetAfterReadError(error);
     }
   }
 
-  async size(): Promise<number> {
-    if (!(await this.fileSystem.exists(this.folder))) return 0;
-    const size = await measureFolderSize(this.fileSystem, this.folder);
-    if (size === null) throw new Error("The chat web vector folder could not be measured.");
-    return size;
+  size(): Promise<number> {
+    return chatFolderSize(this.fileSystem, this.folder);
   }
 
   forget(): void {
     this.store = undefined;
     this.metadata = undefined;
-    this.needsReset = false;
   }
 
   private async initialize(metadata: IndexStoreMetadata): Promise<void> {
@@ -145,14 +120,8 @@ export class ChatWebPageVectors {
     }));
   }
 
-  private discard(): void {
-    this.store = undefined;
-    this.metadata = undefined;
-    this.needsReset = true;
-  }
-
-  private async reset(): Promise<void> {
-    this.discard();
+  private async resetAfterReadError(error: unknown): Promise<void> {
+    if (!isAttestError(error) || error.code !== "INDEX_REBUILD_REQUIRED") throw error;
     await this.getStore().clear();
     await this.resetRecords();
     this.forget();
@@ -175,18 +144,18 @@ export async function embedWebPage(
     wasContentFetched: true,
   };
   const head = text.slice(0, EMBEDDING_CHAR_LIMIT);
-  const chunks = splitText(head, config.chunkSize, 0, config.chunkOverlap, true).map(
-    ({ startOffset, endOffset }): ExtractedChunk => ({
-      id: `${page.evidenceId}#${startOffset}`,
-      source,
-      text: head.slice(startOffset, endOffset),
-      contentHash: page.version,
-    }),
-  );
+  const parts = splitText(head, config.chunkSize, 0, config.chunkOverlap, true);
   const result: EmbeddedChunk[] = [];
-  for (let start = 0; start < chunks.length; start += config.batchSize) {
+  for (let start = 0; start < parts.length; start += config.batchSize) {
     if (signal.aborted) return [];
-    const batch = chunks.slice(start, start + config.batchSize);
+    const batch = parts
+      .slice(start, start + config.batchSize)
+      .map(({ startOffset, endOffset }): ExtractedChunk => ({
+        id: `${page.evidenceId}#${startOffset}`,
+        source,
+        text: head.slice(startOffset, endOffset),
+        contentHash: page.version,
+      }));
     const { embeddings } = await config.client.embed({
       model: config.model,
       input: batch.map(textForEmbedding),

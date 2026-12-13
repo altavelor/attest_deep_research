@@ -141,6 +141,86 @@ describe("chat web page vector storage", () => {
     );
   });
 
+  it("rolls back when embedding is aborted during the commit journal unlink", async () => {
+    const { pages, fileSystem, reopen } = setup();
+    const original = page("aborted", { text: "still readable" });
+    await pages.save(original);
+    const abort = new AbortController();
+    const unlink = fileSystem.removeReplaceable.bind(fileSystem);
+    vi.spyOn(fileSystem, "removeReplaceable").mockImplementation(async (path) => {
+      if (path.endsWith("/.pending/journal.json")) abort.abort();
+      await unlink(path);
+    });
+
+    await pages.embed("aborted", abort.signal);
+    const restored = reopen().open(chatId);
+    expect(await restored.get("aborted")).toMatchObject({ state: "words-only", chunks: 0 });
+    expect(await restored.text("aborted")).toBe(original.text);
+    expect(fileSystem.filePaths().some((path) => path.startsWith(`${folder}/vectors/`))).toBe(
+      false,
+    );
+  });
+
+  it.each(["manifest.json", "binary shard"])(
+    "leaves the page words-only if the vector file %s exceeds its read limit",
+    async (file) => {
+      const { pages, reopen, fileSystem, client } = setup();
+      const original = page("oversized", { text: "still readable" });
+      await pages.save(original);
+      await pages.embed("oversized");
+      const prefix = `${folder}/vectors/`;
+      const target =
+        file === "manifest.json"
+          ? prefix + file
+          : fileSystem
+              .filePaths()
+              .find((path) => path.startsWith(prefix) && path.endsWith(".bin"))!;
+      expect(target).toBeDefined();
+      const stat = fileSystem.stat.bind(fileSystem);
+      const readText = vi.spyOn(fileSystem, "readText");
+      const readBinary = vi.spyOn(fileSystem, "readBinary");
+      vi.spyOn(fileSystem, "stat").mockImplementation(async (path) => {
+        const previous = await stat(path);
+        return path === target && previous
+          ? { ...previous, size: file === "manifest.json" ? 64_001 : 50_000_001 }
+          : previous;
+      });
+      vi.mocked(client.embed).mockRejectedValueOnce(new Error("Embedding unavailable"));
+
+      const restored = reopen().open(chatId);
+      await restored.embed("oversized");
+      expect(readText).not.toHaveBeenCalledWith(target);
+      expect(readBinary).not.toHaveBeenCalledWith(target);
+      expect(await restored.get("oversized")).toMatchObject({ state: "words-only", chunks: 0 });
+      expect(await restored.text("oversized")).toBe(original.text);
+    },
+  );
+
+  it("limits total vector reads when several files fit their individual limits", async () => {
+    const { pages, reopen, fileSystem, client } = setup();
+    const original = page("large-index", { text: "still readable" });
+    await pages.save(original);
+    await pages.embed("large-index");
+    const prefix = `${folder}/vectors/`;
+    const vectorPath = fileSystem.filePaths().find((path) => path.endsWith(".vectors.bin"));
+    const stat = fileSystem.stat.bind(fileSystem);
+    vi.spyOn(fileSystem, "stat").mockImplementation(async (path) => {
+      const previous = await stat(path);
+      return previous && path.startsWith(prefix) && !path.endsWith("/manifest.json")
+        ? { ...previous, size: 50_000_000 }
+        : previous;
+    });
+    const read = vi.spyOn(fileSystem, "readBinary");
+    vi.mocked(client.embed).mockRejectedValueOnce(new Error("Embedding unavailable"));
+
+    const restored = reopen().open(chatId);
+    await restored.embed("large-index");
+    expect(vectorPath).toBeDefined();
+    expect(read).not.toHaveBeenCalledWith(vectorPath);
+    expect(await restored.get("large-index")).toMatchObject({ state: "words-only" });
+    expect(await restored.text("large-index")).toBe(original.text);
+  });
+
   it("keeps independent vectors for different evidence ids with the same URL", async () => {
     const { pages, chunks } = setup();
     const url = "https://example.org/shared";

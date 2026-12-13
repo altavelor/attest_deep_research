@@ -182,17 +182,11 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   get(evidenceId: string): Promise<ChatWebPageRecord | undefined> {
-    return this.enqueue(async () => {
-      const page = (await this.files.load()).get(evidenceId);
-      return page && structuredClone(page);
-    });
+    return this.enqueue(async () => structuredClone((await this.files.load()).get(evidenceId)));
   }
 
   text(evidenceId: string): Promise<string | undefined> {
-    return this.enqueue(async () => {
-      const page = (await this.files.load()).get(evidenceId);
-      return page && page.state !== "failed" ? this.files.text(evidenceId) : undefined;
-    });
+    return this.enqueue(() => this.files.text(evidenceId));
   }
 
   list(): Promise<ChatWebPageRecord[]> {
@@ -222,12 +216,12 @@ export class FileChatWebPages implements ChatWebPages {
     this.controller.abort();
     this.controller = new AbortController();
     this.jobs.clear();
-    return this.enqueue(() => this.clearFiles(), false);
+    return this.enqueue(() => this.clearFiles(), "clear");
   }
 
   delete(): Promise<void> {
     this.close();
-    return this.enqueue(() => this.clearFiles(), false);
+    return this.enqueue(() => this.clearFiles(), "clear");
   }
 
   close(): void {
@@ -328,11 +322,6 @@ export class FileChatWebPages implements ChatWebPages {
     return (await this.files.size()) + (await this.vectors.size());
   }
 
-  private forgetWork(evidenceId: string): void {
-    this.jobs.downloads.delete(evidenceId);
-    this.jobs.embeddings.delete(evidenceId);
-  }
-
   private async clearFiles(): Promise<void> {
     await this.files.clear();
     this.vectors.forget();
@@ -347,38 +336,35 @@ export class FileChatWebPages implements ChatWebPages {
       if (signal.aborted) return;
       await this.files.prepareWrite();
       const write: WriteOptions = { removed: new Set() };
-      const cancel = () => write.declined === true || signal.aborted;
+      let result: T | undefined;
+      let committed = false;
       try {
-        const result = await this.transaction.run(
-          async () => run(await this.files.load(), write),
-          signal,
-          cancel,
-        );
-        if (cancel()) {
-          this.forgetStagedState();
-        } else {
-          for (const evidenceId of write.removed) this.forgetWork(evidenceId);
-          if (write.downloaded) {
-            this.jobs.downloads.delete(write.downloaded.id);
-            if (write.downloaded.read) this.removed.delete(write.downloaded.id);
-          }
+        committed = await this.transaction.run(async () => {
+          result = await run(await this.files.load(), write);
+          return !write.declined;
+        }, signal);
+      } finally {
+        if (!committed) {
+          this.files.forget();
+          this.vectors.forget();
         }
-        return result;
-      } catch (error) {
-        this.forgetStagedState();
-        throw error;
       }
-    });
+      if (!committed) return;
+      for (const evidenceId of write.removed) {
+        this.jobs.downloads.delete(evidenceId);
+        this.jobs.embeddings.delete(evidenceId);
+      }
+      if (write.downloaded) {
+        this.jobs.downloads.delete(write.downloaded.id);
+        if (write.downloaded.read) this.removed.delete(write.downloaded.id);
+      }
+      return result;
+    }, "write");
   }
 
-  private forgetStagedState(): void {
-    this.files.forget();
-    this.vectors.forget();
-  }
-
-  private enqueue<T>(run: () => Promise<T>, recover = true): Promise<T> {
+  private enqueue<T>(run: () => Promise<T>, mode: "read" | "write" | "clear" = "read"): Promise<T> {
     const result = this.queue.then(async () => {
-      if (recover) await this.transaction.recover();
+      if (mode !== "clear") await this.transaction.recover(mode === "write");
       return run();
     });
     this.queue = result.catch(() => undefined);

@@ -68,7 +68,7 @@ describe("chat web pages", () => {
     await fileSystem.writeText(manifest, "invalid");
     await fileSystem.writeText(text, "café");
     const stat = fileSystem.stat.bind(fileSystem);
-    const read = vi.spyOn(fileSystem, "readText");
+    const read = vi.spyOn(fileSystem, "readBinary");
     vi.spyOn(fileSystem, "stat").mockImplementation((path) =>
       path === manifest
         ? Promise.resolve({ kind: "file", size: 50_000_001, modifiedTime: 0 })
@@ -155,6 +155,100 @@ describe("chat web pages", () => {
     const restored = reopen().open(chatId);
     expect((await restored.list()).map((entry) => entry.evidenceId)).toEqual(["existing"]);
     expect(await restored.text("existing")).toBe("a".repeat(350));
+  });
+
+  it("reads committed files when staging cleanup fails and retries cleanup before writing", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    const original = page("committed");
+    const error = new Error("Staging directory unavailable");
+    const removeFolder = vi.spyOn(fileSystem, "removeFolder").mockRejectedValue(error);
+
+    expect(await pages.save(original)).toBeDefined();
+    expect(await pages.text(original.evidenceId)).toBe(original.text);
+    const restored = reopen().open(chatId);
+    expect(await restored.text(original.evidenceId)).toBe(original.text);
+    expect(await restored.save(page("next"))).toBeUndefined();
+    expect(await restored.get("next")).toBeUndefined();
+    expect(onWarning).toHaveBeenCalledWith(error);
+
+    removeFolder.mockRestore();
+    expect(await restored.save(page("next"))).toBeDefined();
+    expect(await fileSystem.exists(`${folder}/.pending`)).toBe(false);
+  });
+
+  it("reports a truncated journal and preserves all files when consistency cannot be established", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    await pages.save(page("existing"));
+    const journal = `${folder}/.pending/journal.json`;
+    const backup = `${folder}/.pending/0.bak`;
+    await fileSystem.writeText(journal, '[{"path":"pages.json"');
+    await fileSystem.writeText(backup, "previous bytes");
+    const paths = fileSystem.filePaths();
+    const restored = reopen().open(chatId);
+
+    await expect(restored.text("existing")).rejects.toThrow("Chat web page recovery failed.");
+    expect(onWarning).toHaveBeenCalledWith(new Error("Chat web page recovery failed."));
+    expect(await restored.save(page("next"))).toBeUndefined();
+    expect(fileSystem.filePaths()).toEqual(paths);
+    expect(await fileSystem.readText(backup)).toBe("previous bytes");
+    expect(await fileSystem.readText(journal)).toBe('[{"path":"pages.json"');
+  });
+
+  it("restores the manifest and text after a failed delete and removes both on retry", async () => {
+    const { pages, reopen, fileSystem } = setup();
+    const original = page("retry");
+    await pages.save(original);
+    const path = `${folder}/pages/7265747279.txt`;
+    const manifest = `${folder}/pages.json`;
+    const previous = await fileSystem.readText(manifest);
+    const remove = fileSystem.removeReplaceable.bind(fileSystem);
+    const error = new Error("Cannot delete page text");
+    const failRemove = vi
+      .spyOn(fileSystem, "removeReplaceable")
+      .mockImplementation(async (entry) => {
+        if (entry === path) throw error;
+        await remove(entry);
+      });
+
+    await expect(pages.remove("retry")).rejects.toBe(error);
+    const restored = reopen().open(chatId);
+    expect(await fileSystem.readText(manifest)).toBe(previous);
+    expect(await restored.text("retry")).toBe(original.text);
+    failRemove.mockRestore();
+
+    await pages.remove("retry");
+    expect(await fileSystem.exists(path)).toBe(false);
+    expect(await pages.list()).toEqual([]);
+    expect(JSON.parse(await fileSystem.readText(manifest)).pages).toEqual([]);
+  });
+
+  it("rejects malformed or overlong evidence ids without changing a valid Unicode page", async () => {
+    const { pages, onWarning } = setup();
+    const valid = page("💥�", { text: "protected" });
+    const malformed = "💥\ud800";
+    await pages.save(valid);
+
+    expect(await pages.save(page(malformed, { text: "collision" }))).toBeUndefined();
+    await pages.recordFailure({ ...page(malformed), error: "fetch failed" });
+    await expect(pages.remove(malformed)).rejects.toThrow("Invalid chat web evidence ID.");
+    expect(await pages.save(page("é".repeat(63)))).toBeUndefined();
+    expect(await pages.save(page("y".repeat(125)))).toBeDefined();
+    expect(await pages.get(malformed)).toBeUndefined();
+    expect(await pages.text(valid.evidenceId)).toBe(valid.text);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web evidence ID."));
+  });
+
+  it("refuses a stored manifest record whose evidence id would alias another file", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    const original = await pages.save(page("�"));
+    const manifest = `${folder}/pages.json`;
+    const current = JSON.parse(await fileSystem.readText(manifest));
+    current.pages.push({ ...original, evidenceId: "\ud800" });
+    await fileSystem.writeText(manifest, JSON.stringify(current));
+
+    const restored = reopen().open(chatId);
+    expect(await restored.list()).toEqual([]);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 
   it("counts an orphaned text file and cleans it on a retried remove", async () => {
