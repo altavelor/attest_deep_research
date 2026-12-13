@@ -115,10 +115,28 @@ function absorb(parent: OpenTable, child: OpenTable, childHoldsFigures: boolean)
   addText(parent, child.textLength);
 }
 
+const CELL_SPAN = /\s(colspan|rowspan)\s*=\s*["']?(\d{1,3})/giu;
+
+interface CarriedCell {
+  value: string;
+  rows: number;
+}
+
+/** Reads how many columns and rows the opening tag of a cell covers, within the table bounds. */
+function cellSpan(tag: string): { columns: number; rows: number } {
+  const span = { columns: 1, rows: 1 };
+  for (const [, name, count] of tag.matchAll(CELL_SPAN)) {
+    const column = name.toLowerCase() === "colspan";
+    const bounded = Math.min(Number(count) || 1, column ? MAX_TABLE_COLUMNS : MAX_TABLE_ROWS);
+    span[column ? "columns" : "rows"] = bounded;
+  }
+  return span;
+}
+
 /**
  * Turns the markup of one table into a line per row with cells joined by `|`, bounded in rows and
- * columns. A nested table is flattened into the cell that holds it, and a last line counts the rows
- * beyond the bound.
+ * columns, keeping every value under its header where cells span. A nested table is flattened into
+ * the cell that holds it, and a last line counts the rows beyond the bound.
  */
 export function tableText(tableHtml: string): string {
   const rows: string[] = [];
@@ -126,14 +144,43 @@ export function tableText(tableHtml: string): string {
   let pieces: string[] = [];
   let insideCell = false;
   let depth = 0;
+  let span = { columns: 1, rows: 1 };
+  let ownCells = 0;
+  const carried = new Map<number, CarriedCell>();
+  const placeCarried = () => {
+    for (let cell = carried.get(cells.length); cell; cell = carried.get(cells.length)) {
+      if (--cell.rows === 0) carried.delete(cells.length);
+      cells.push(cell.value);
+    }
+  };
+  const placeCell = (value: string) => {
+    placeCarried();
+    for (let offset = 0; offset < span.columns; offset += 1) {
+      const text = offset === 0 ? value : "";
+      if (span.rows > 1 && cells.length < MAX_TABLE_COLUMNS) {
+        carried.set(cells.length, { value: text, rows: span.rows - 1 });
+      }
+      cells.push(text);
+    }
+    ownCells += 1;
+  };
   const closeCell = () => {
     const value = normalizeInlineWhitespace(decodeHtmlEntities(pieces.join("")));
-    if (insideCell || value) cells.push(value.replaceAll("|", "¦"));
+    if (insideCell || value) placeCell(value.replaceAll("|", "¦"));
     pieces = [];
     insideCell = false;
+    span = { columns: 1, rows: 1 };
   };
   const closeRow = () => {
     closeCell();
+    if (ownCells > 0) {
+      const last = Math.max(-1, ...carried.keys());
+      while (cells.length <= last) {
+        if (carried.has(cells.length)) placeCarried();
+        else cells.push("");
+      }
+    }
+    ownCells = 0;
     if (cells.some(Boolean)) rows.push(cells.slice(0, MAX_TABLE_COLUMNS).join("|"));
     cells = [];
   };
@@ -153,6 +200,7 @@ export function tableText(tableHtml: string): string {
     } else if (tag === "td" || tag === "th") {
       closeCell();
       insideCell = !closing;
+      if (!closing) span = cellSpan(match[0]);
     }
   }
   pieces.push(tableHtml.slice(copiedUpTo));

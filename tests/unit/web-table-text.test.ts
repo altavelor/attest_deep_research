@@ -25,6 +25,24 @@ describe("readable text of page tables", () => {
     );
   });
 
+  it("keeps values under their headers when cells span rows and columns", () => {
+    const html =
+      "<table><tr><th>Country</th><th>Year</th><th>Rate</th></tr>" +
+      '<tr><td rowspan="2">France</td><td>2024</td><td>7</td></tr>' +
+      "<tr><td>2025</td><td>9</td></tr>" +
+      "<tr><td colspan=2>Total</td><td>16</td></tr>" +
+      "<tr><td>Spain</td><td>2024</td><td rowspan=2>5</td></tr><tr><td>Italy</td><td>2025</td></tr></table>";
+
+    expect(read(html).split("\n")).toEqual([
+      "Country|Year|Rate",
+      "France|2024|7",
+      "France|2025|9",
+      "Total||16",
+      "Spain|2024|5",
+      "Italy|2025|5",
+    ]);
+  });
+
   it("keeps a table of 60 rows and 8 columns whole and cuts a larger one to that size", () => {
     expect(read(table(60, 8)).split("\n")).toEqual(lines(60, 8));
     const cut = read(`${table(61, 9)}<p>after</p>`).split("\n");
