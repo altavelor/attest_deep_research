@@ -1,6 +1,13 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import { decodeHtmlEntities, PageTagReader, tagAttributes, VOID_TAG } from "./htmlText";
+import {
+  decodeHtmlEntities,
+  hasSelfClosingSlash,
+  PageTagReader,
+  tagAttributes,
+  VOID_TAG,
+} from "./htmlText";
+import { OpenTags } from "./openTags";
 import { isPageTextBoundary, textWithTables, textWithoutTables } from "./pageText";
 
 const CHROME_TEXT_SHARE = 0.3;
@@ -65,7 +72,6 @@ interface ElementSpan {
   start: number;
   end: number;
   parent?: ElementSpan;
-  previousOpen?: ElementSpan;
   dropped?: "hard" | "chrome" | "links";
   chrome: boolean;
   main: boolean;
@@ -82,19 +88,12 @@ interface ElementSpan {
 
 type PageMarkup = ElementSpan | SkippedMarkup;
 
-function element(
-  name: string,
-  start: number,
-  end: number,
-  parent?: ElementSpan,
-  previousOpen?: ElementSpan,
-): ElementSpan {
+function element(name: string, start: number, end: number, parent?: ElementSpan): ElementSpan {
   return {
     name,
     start,
     end,
     parent,
-    previousOpen,
     dropped: HARD_JUNK.has(name) ? "hard" : undefined,
     chrome: CHROME_TAG.has(name),
     main: name === "main" || name === "article",
@@ -138,7 +137,15 @@ function readAttributes(node: ElementSpan, token: string): void {
   }
 }
 
-/** Collects ranges and text lengths with an iterative stack and indexed open tags. */
+function couldHaveLinkDirectory(html: string): boolean {
+  const anchors = /<a(?![\w-])/gi;
+  for (let count = 0; count < MIN_LINK_COUNT; count += 1) {
+    if (!anchors.exec(html)) return false;
+  }
+  return true;
+}
+
+/** Collects text and ranges for containers that can affect cleanup. */
 function scanElements(html: string) {
   const root = element("", 0, html.length);
   let current = root;
@@ -146,62 +153,116 @@ function scanElements(html: string) {
   let landmarksOrChrome = false;
   let links = 0;
   const nodes: PageMarkup[] = [];
-  const open = new Map<string, ElementSpan>();
-  const close = (end: number) => {
-    current.end = end;
-    const parent = current.parent!;
-    if (current.dropped !== "hard") parent.allText += current.ownText + current.allText;
-    current = parent;
+  const open = new OpenTags<ElementSpan>();
+  const scoreLinks = couldHaveLinkDirectory(html);
+  const reader = new PageTagReader(html);
+  const close = (node: ElementSpan, end: number) => {
+    node.end = end;
+    current = node.parent!;
+    if (node.dropped !== "hard") current.allText += node.ownText + node.allText;
   };
+  const closeFromTag = (node: ElementSpan, matched: boolean) =>
+    close(node, matched ? reader.end : reader.start);
   const skip = (start: number, end: number, replacement: string) => {
     hardJunk = true;
     nodes.push({ start, end, replacement });
   };
   const addText = (from: number, to: number) => {
-    if (from === to) return;
+    if (from === to || current.dropped === "hard") return;
     current.ownText += normalizeInlineWhitespace(decodeHtmlEntities(html.slice(from, to))).length;
   };
 
   let cursor = 0;
-  const reader = new PageTagReader(html);
+  let previousNeutral = "";
+  let duplicate: SkippedMarkup | undefined;
+  const separateOpenings = () => {
+    previousNeutral = "";
+    duplicate = undefined;
+  };
+  const openUntracked = (name: string, start: number, end: number, bare: boolean) => {
+    if (bare && !current.insideTable && previousNeutral === name) {
+      if (duplicate) duplicate.end = end;
+      else {
+        duplicate = { start, end, replacement: "" };
+        nodes.push(duplicate);
+        hardJunk = true;
+      }
+    } else {
+      separateOpenings();
+      if (bare && !current.insideTable) previousNeutral = name;
+    }
+    open.add(name);
+  };
+
   while (reader.next()) {
-    const { start, end, name, closing, unseen, selfClosing, hasAttributes } = reader;
-    addText(cursor, start);
+    const { start, end, name, closing, unseen, hasAttributes } = reader;
+    if (cursor !== start) {
+      separateOpenings();
+      addText(cursor, start);
+    }
     cursor = end;
     if (unseen) {
-      skip(start, end, " ");
+      separateOpenings();
+      if (current.dropped !== "hard") skip(start, end, " ");
       continue;
     }
-    if (!name || VOID_TAG.has(name)) continue;
+    if (duplicate && !closing && !hasAttributes && name === previousNeutral) {
+      duplicate.end = end;
+      open.add(name);
+      continue;
+    }
+    if (!name || VOID_TAG.has(name)) {
+      separateOpenings();
+      continue;
+    }
     if (closing) {
-      const target = open.get(name);
-      if (!target) {
-        if (current.insideTable || isPageTextBoundary(name)) skip(start, end, "");
-        continue;
+      if (open.close(name, closeFromTag)) {
+        separateOpenings();
+      } else if (current.dropped !== "hard" && (current.insideTable || isPageTextBoundary(name))) {
+        separateOpenings();
+        skip(start, end, "");
       }
-      while (true) {
-        const closed = current;
-        if (closed.previousOpen) open.set(closed.name, closed.previousOpen);
-        else open.delete(closed.name);
-        close(closed === target ? end : start);
-        if (closed === target) break;
-      }
-    } else if (name === "svg" && selfClosing) {
-      skip(start, end, " ");
-    } else {
-      const node = element(name, start, end, current, open.get(name));
+      continue;
+    }
+    if (name === "svg" && hasSelfClosingSlash(html.slice(start, end))) {
+      separateOpenings();
+      if (current.dropped !== "hard") skip(start, end, " ");
+      continue;
+    }
+    if (
+      current.dropped !== "hard" &&
+      (hasAttributes ||
+        HARD_JUNK.has(name) ||
+        CHROME_TAG.has(name) ||
+        name === "main" ||
+        name === "article" ||
+        name === "table" ||
+        (scoreLinks && LINK_CONTAINERS.has(name)))
+    ) {
+      const node = element(name, start, end, current);
       node.insideTable ||= node.hasTable;
       if (hasAttributes) readAttributes(node, html.slice(start, end));
-      hardJunk ||= node.dropped === "hard";
-      landmarksOrChrome ||= node.main || node.chrome;
-      if (node.link) links += 1;
-      nodes.push(node);
-      open.set(name, node);
-      current = node;
+      if (
+        node.dropped === "hard" ||
+        node.main ||
+        node.chrome ||
+        node.hasTable ||
+        (scoreLinks && (node.link || LINK_CONTAINERS.has(name)))
+      ) {
+        separateOpenings();
+        hardJunk ||= node.dropped === "hard";
+        landmarksOrChrome ||= node.main || node.chrome;
+        if (node.link) links += 1;
+        nodes.push(node);
+        current = node;
+        open.add(name, node);
+        continue;
+      }
     }
+    openUntracked(name, start, end, !hasAttributes);
   }
   addText(cursor, html.length);
-  while (current !== root) close(html.length);
+  open.finish((node) => close(node, html.length));
   return { root, nodes, hardJunk, useHeuristics: landmarksOrChrome || links >= MIN_LINK_COUNT };
 }
 

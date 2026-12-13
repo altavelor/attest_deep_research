@@ -50,6 +50,11 @@ describe("readable main content", () => {
     const links = "<a href=/catalog/>entry</a>".repeat(5);
     expect(read(`<nav/>omit</nav><p>${prose}</p><div>${links}</div>`)).toBe(prose);
     expect(read(`<svg/><p>${prose}</p>`)).toBe(prose);
+    expect(
+      read(`<svg class=icon/><desc>Omit this SVG description</desc></svg><p>${prose}</p>`),
+    ).toBe(prose);
+    expect(read(`<svg class=icon /><p>${prose}</p>`)).toBe(prose);
+    expect(read(`<svg class="icon/"/><p>${prose}</p>`)).toBe(prose);
   });
 
   it("drops a chrome wrapper at 30 percent and keeps one just over it", () => {
@@ -141,6 +146,13 @@ describe("readable main content", () => {
     const nested = "<div></absent>".repeat(100_000);
     expect(read(`<h2>Heading</h2>${nested}<p>Still here`)).toBe("## Heading\n\nStill here");
   });
+
+  it("keeps the main landmark and removes navigation through deeply nested malformed HTML", () => {
+    const nested = "<div></absent>".repeat(100_000);
+    const content = "Retained article text. ".repeat(12).trim();
+    const html = `<nav>Omit this navigation.</nav><main>${nested}<p>${content}`;
+    expect(read(html)).toBe(content);
+  });
 });
 
 describe("provider markdown", () => {
@@ -163,6 +175,22 @@ describe("provider markdown", () => {
     expect(cleanMarkdown(`Before ${inline} ![remove](/outside) after.\n${code}`)).toBe(
       `Before ${inline}  after.\n${code}`,
     );
+  });
+
+  it("keeps indented and quoted code and escaped images while dropping images with formatted alt text", () => {
+    const code = [
+      "    ![A](/a)",
+      "    [One](/one)",
+      "    [Two](/two)",
+      "    [Three](/three)",
+      "",
+      "> ~~~markdown",
+      "> ![Keep](/quoted)",
+      "> ~~~",
+    ].join("\n");
+    const prose = "A \\![literal](/link) and ![real `[format]`](/image) caption.";
+    const expected = String.raw`A \![literal](/link) and  caption.`;
+    expect(cleanMarkdown(`${code}\n\n${prose}`)).toBe(`${code}\n\n${expected}`);
   });
 
   it("drops images and runs of at least three link-only lines, preserving prose and shorter runs", () => {

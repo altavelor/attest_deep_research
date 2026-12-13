@@ -1,6 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, PageTagReader, VOID_TAG } from "./htmlText";
+import { OpenTags } from "./openTags";
 import { dataTableSpans, tableText } from "./tableText";
 
 const PARAGRAPH = /^(?:p|div|section|article|blockquote|pre|ul|ol|table|h[1-6])$/;
@@ -11,46 +12,6 @@ export function isPageTextBoundary(name: string): boolean {
   return (
     PARAGRAPH.test(name) || LINE.test(name) || name === "td" || name === "th" || name === "title"
   );
-}
-
-interface OpenTagRun {
-  name: string;
-  depth: number;
-  parent?: OpenTagRun;
-  previous?: OpenTagRun;
-}
-
-/** Matches closes while using one frame for consecutive nested openings of the same tag. */
-class OpenTags {
-  private top?: OpenTagRun;
-  private readonly byName = new Map<string, OpenTagRun>();
-
-  add(name: string): void {
-    if (this.top?.name === name) {
-      this.top.depth += 1;
-      return;
-    }
-    const run = { name, depth: 1, parent: this.top, previous: this.byName.get(name) };
-    this.top = run;
-    this.byName.set(name, run);
-  }
-
-  close(name: string): boolean {
-    const match = this.byName.get(name);
-    if (!match) return false;
-
-    while (this.top !== match) this.pop();
-    match.depth -= 1;
-    if (match.depth === 0) this.pop();
-    return true;
-  }
-
-  private pop(): void {
-    const run = this.top!;
-    this.top = run.parent;
-    if (run.previous) this.byName.set(run.name, run.previous);
-    else this.byName.delete(run.name);
-  }
 }
 
 /** Renders ordinary HTML and ignores unmatched closing tags during the text pass. */

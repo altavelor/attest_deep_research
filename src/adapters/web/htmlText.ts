@@ -16,6 +16,18 @@ export function* tagAttributes(token: string): Iterable<[string, string]> {
   }
 }
 
+/** Distinguishes a closing slash from the final character of an unquoted attribute. */
+export function hasSelfClosingSlash(token: string): boolean {
+  if (!token.endsWith("/>")) return false;
+  const attributes = token.replace(TAG_OPENING, "");
+  for (const match of attributes.matchAll(ATTRIBUTE)) {
+    if (match[4] !== undefined && match.index + match[0].length === attributes.length - 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const TAG_NAME = /^<\/?[a-z][\w-]*/i;
 
 /** Reads the name of a whole tag token, empty for a comment or a declaration. */
@@ -62,7 +74,6 @@ export class PageTagReader {
   closing = false;
   unseen = false;
   hasAttributes = false;
-  selfClosing = false;
   private readonly complex = new RegExp(TOKEN, "iy");
 
   constructor(private readonly html: string) {}
@@ -88,7 +99,6 @@ export class PageTagReader {
             this.closing = closing;
             this.unseen = false;
             this.hasAttributes = false;
-            this.selfClosing = false;
             return true;
           }
         }
@@ -106,7 +116,6 @@ export class PageTagReader {
       this.closing = closing;
       this.unseen = unseen;
       this.hasAttributes = token.length > this.name.length + 2;
-      this.selfClosing = token.endsWith("/>");
       return true;
     }
     return false;
