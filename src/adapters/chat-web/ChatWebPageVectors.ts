@@ -10,10 +10,15 @@ import type { FileSystemPort, IndexStoreMetadata } from "@application/ports";
 import type { EmbeddingProviderClient } from "@core/agent/protocol";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { isAttestError } from "@core/errors";
-import type { EmbeddedChunk, ExtractedChunk, WebSourceReference } from "@core/model";
+import type {
+  EmbeddedChunk,
+  ExtractedChunk,
+  RetrievedChunk,
+  WebSourceReference,
+} from "@core/model";
 import { chatFolderSize } from "./ChatWebPageFiles";
 
-const EMBEDDING_CHAR_LIMIT = 200_000;
+export const EMBEDDING_CHAR_LIMIT = 200_000;
 const PROFILE_ID = "chat-web";
 const SHARD_COUNT = 4;
 
@@ -84,11 +89,18 @@ export class ChatWebPageVectors {
       await store.deleteBySourcePath(page.url, page.evidenceId);
       if ((await store.loadSourceSnapshots()).length === 0) {
         await store.clear();
+        await this.resetRecords();
         this.forget();
       }
     } catch (error) {
       await this.resetAfterReadError(error);
     }
+  }
+
+  async query(model: string, embedding: number[]): Promise<RetrievedChunk[]> {
+    return this.metadata?.embeddingModel === model
+      ? this.getStore().query(embedding, Number.MAX_SAFE_INTEGER)
+      : [];
   }
 
   size(): Promise<number> {
@@ -134,28 +146,11 @@ export async function embedWebPage(
   config: ChatWebEmbedding,
   signal: AbortSignal,
 ): Promise<EmbeddedChunk[]> {
-  const source: WebSourceReference = {
-    kind: "web",
-    id: page.evidenceId,
-    url: page.url,
-    title: page.title,
-    snippet: page.snippet,
-    retrievedAt: page.fetchedAt,
-    wasContentFetched: true,
-  };
-  const head = text.slice(0, EMBEDDING_CHAR_LIMIT);
-  const parts = splitText(head, config.chunkSize, 0, config.chunkOverlap, true);
+  const parts = chatWebTextChunks(page, text.slice(0, EMBEDDING_CHAR_LIMIT), config);
   const result: EmbeddedChunk[] = [];
   for (let start = 0; start < parts.length; start += config.batchSize) {
     if (signal.aborted) return [];
-    const batch = parts
-      .slice(start, start + config.batchSize)
-      .map(({ startOffset, endOffset }): ExtractedChunk => ({
-        id: `${page.evidenceId}#${startOffset}`,
-        source,
-        text: head.slice(startOffset, endOffset),
-        contentHash: page.version,
-      }));
+    const batch = parts.slice(start, start + config.batchSize);
     const { embeddings } = await config.client.embed({
       model: config.model,
       input: batch.map(textForEmbedding),
@@ -174,4 +169,28 @@ export async function embedWebPage(
     }
   }
   return result;
+}
+
+export function chatWebTextChunks(
+  page: ChatWebPageRecord,
+  text: string,
+  { chunkSize, chunkOverlap }: Pick<ChatWebEmbedding, "chunkSize" | "chunkOverlap">,
+  offset = 0,
+): Array<ExtractedChunk & { offset: number }> {
+  const source: WebSourceReference = {
+    kind: "web",
+    id: page.evidenceId,
+    url: page.url,
+    title: page.title,
+    snippet: page.snippet,
+    retrievedAt: page.fetchedAt,
+    wasContentFetched: true,
+  };
+  return splitText(text, chunkSize, 0, chunkOverlap, true).map(({ startOffset, endOffset }) => ({
+    id: `${page.evidenceId}#${offset + startOffset}`,
+    source,
+    text: text.slice(startOffset, endOffset),
+    contentHash: page.version,
+    offset: offset + startOffset,
+  }));
 }

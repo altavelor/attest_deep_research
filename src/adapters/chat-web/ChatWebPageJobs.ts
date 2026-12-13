@@ -57,3 +57,22 @@ export class ChatWebPageJobs {
     this.embeddings.clear();
   }
 }
+
+/** Ties a caller's work to the lifetime of the current chat index. */
+export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (background.aborted || caller?.aborted) {
+    abort();
+  } else {
+    background.addEventListener("abort", abort, { once: true });
+    caller?.addEventListener("abort", abort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      caller?.removeEventListener("abort", abort);
+      background.removeEventListener("abort", abort);
+    },
+  };
+}

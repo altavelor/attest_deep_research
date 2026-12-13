@@ -1,10 +1,16 @@
-import type { ChatWebPages, FileSystemPort } from "@application/ports";
+import type {
+  ChatWebPages,
+  ChatWebSearchOptions,
+  ChatWebSearchResult,
+  FileSystemPort,
+} from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { DEFAULT_PAGE_CACHE_LIMITS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
-import { ChatWebPageJobs } from "./ChatWebPageJobs";
+import { ChatWebPageJobs, linkChatWebAbort } from "./ChatWebPageJobs";
+import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, embedWebPage, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
 const encoder = new TextEncoder();
@@ -28,6 +34,7 @@ export class FileChatWebPages implements ChatWebPages {
   private readonly transaction: ChatWebFileTransaction;
   private readonly files: ChatWebPageFiles;
   private readonly vectors: ChatWebPageVectors;
+  private readonly searchIndex: ChatWebPageSearch;
   private readonly jobs = new ChatWebPageJobs();
   private readonly removed = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -51,6 +58,7 @@ export class FileChatWebPages implements ChatWebPages {
       options.now,
       () => this.resetIndexedRecords(),
     );
+    this.searchIndex = new ChatWebPageSearch(this.files, (id) => this.embed(id), options.onWarning);
   }
 
   get maxPageChars(): number {
@@ -111,23 +119,14 @@ export class FileChatWebPages implements ChatWebPages {
     if (background.aborted || signal?.aborted) return Promise.resolve();
     const running = this.jobs.embeddings.get(evidenceId);
     if (running) return running;
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    background.addEventListener("abort", abort, { once: true });
-    signal?.addEventListener("abort", abort, { once: true });
-    const job = this.embedCurrent(evidenceId, controller.signal)
+    const linked = linkChatWebAbort(background, signal);
+    const job = this.embedCurrent(evidenceId, linked.signal)
       .catch((error: unknown) => {
-        if (
-          !controller.signal.aborted &&
-          !(error instanceof Error && error.name === "AbortError")
-        ) {
+        if (!linked.signal.aborted && !(error instanceof Error && error.name === "AbortError")) {
           this.options.onWarning(error);
         }
       })
-      .finally(() => {
-        signal?.removeEventListener("abort", abort);
-        background.removeEventListener("abort", abort);
-      });
+      .finally(linked.dispose);
     this.jobs.watch(this.jobs.embeddings, evidenceId, job);
     this.jobs.expect(job);
     return job;
@@ -193,6 +192,26 @@ export class FileChatWebPages implements ChatWebPages {
     return this.enqueue(async () => structuredClone([...(await this.files.load()).values()]));
   }
 
+  async search(query: string, options: ChatWebSearchOptions): Promise<ChatWebSearchResult> {
+    const linked = linkChatWebAbort(this.background, options.signal);
+    try {
+      return await this.searchIndex.search(
+        query,
+        options,
+        this.options.embedding(),
+        linked.signal,
+        {
+          prepare: async (model) =>
+            Boolean(await this.write(() => this.vectors.existing(model), linked.signal)),
+          query: (model, embedding) => this.vectors.query(model, embedding),
+          read: (run) => this.enqueue(async () => run(await this.files.load())),
+        },
+      );
+    } finally {
+      linked.dispose();
+    }
+  }
+
   async markRead(evidenceId: string): Promise<void> {
     await this.mark([evidenceId], { status: "read" });
   }
@@ -228,6 +247,7 @@ export class FileChatWebPages implements ChatWebPages {
     this.closed = true;
     this.controller.abort();
     this.jobs.clear();
+    this.searchIndex.reset();
   }
 
   size(): Promise<number> {
@@ -283,8 +303,10 @@ export class FileChatWebPages implements ChatWebPages {
     const indexed = [...(await this.files.load()).values()].filter(
       (page) => page.state === "indexed",
     );
-    if (indexed.length)
+    if (indexed.length) {
       await this.files.update(indexed.map((page) => ({ ...page, state: "words-only", chunks: 0 })));
+      this.searchIndex.reset();
+    }
   }
 
   private async mark(
@@ -325,6 +347,7 @@ export class FileChatWebPages implements ChatWebPages {
   private async clearFiles(): Promise<void> {
     await this.files.clear();
     this.vectors.forget();
+    this.searchIndex.reset();
     this.removed.clear();
   }
 
@@ -351,6 +374,7 @@ export class FileChatWebPages implements ChatWebPages {
       }
       if (!committed) return;
       for (const evidenceId of write.removed) {
+        this.searchIndex.forgetPage(evidenceId);
         this.jobs.downloads.delete(evidenceId);
         this.jobs.embeddings.delete(evidenceId);
       }
