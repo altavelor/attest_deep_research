@@ -24,8 +24,6 @@ import {
   createSearchProvider,
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
-import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import type { PageExtractor } from "@application/ports";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import type { ResearchToolsetFactory } from "@application/research";
 
@@ -142,7 +140,9 @@ describe("research service composition", () => {
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
 
     const stop = new AbortController().signal;
-    expect(composedOptions(context, "webOnly", "chat-1", stop).webPages).toBe(webPages);
+    const options = composedOptions(context, "webOnly", "chat-1", stop);
+    expect(options.webPages).toBe(webPages);
+    expect(options).not.toHaveProperty("pageExtractorFactory");
     expect(createWebSearchProvider).toHaveBeenLastCalledWith(
       expect.objectContaining({ pages: webPages, stop }),
     );
@@ -226,25 +226,6 @@ describe("research service composition", () => {
     const options = composedOptions(createContext(), "none");
 
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({ available: false });
-  });
-
-  it("builds the page extractor on the model of the chat profile", async () => {
-    const requests: ChatRequest[] = [];
-    const chatModel: ChatModelProvider = {
-      listModels: async () => [],
-      streamChat: async function* (request) {
-        requests.push(request);
-        yield { content: "[]", isComplete: true };
-      },
-    };
-    const options = composedOptions(createContext(), "none");
-
-    const extractor = (options.pageExtractorFactory as (model: ChatModelProvider) => PageExtractor)(
-      chatModel,
-    );
-    await extractor.extract({ task: "task", text: "text" });
-
-    expect(requests.map((request) => request.model)).toEqual(["chat-model"]);
   });
 
   it.each([

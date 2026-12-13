@@ -19,6 +19,8 @@ import {
   MIN_PROVIDER_PAGE_CHARS,
   MIN_READ_RANGE_CHARS,
   trimToBoundary,
+  type PageExtract,
+  type PageExtractCandidate,
 } from "@core/web";
 import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
@@ -46,6 +48,7 @@ interface PagePart {
 }
 
 interface PageParts {
+  generation: number;
   head: string;
   passages: PagePart[];
   seq: number;
@@ -216,7 +219,16 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return this.pageSlots.reserve(resultId);
   }
 
-  upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
+  webPageGeneration(resultId: string): number {
+    const evidenceId = this.handles.get(resultId)?.evidenceId;
+    return evidenceId ? (this.pages.get(evidenceId)?.generation ?? 0) : 0;
+  }
+
+  upgradeWebPage(
+    resultId: string,
+    page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1],
+    expectedGeneration?: number,
+  ): boolean {
     const handle = this.handles.get(resultId);
     if (!handle) {
       throw new Error("Unknown web result handle.");
@@ -225,6 +237,18 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     if (!entry || entry.chunk.source.kind !== "web") {
       throw new Error("Registered web evidence is unavailable.");
     }
+
+    const previous = this.pages.get(handle.evidenceId);
+    const sameVersion =
+      page.version !== undefined &&
+      previous?.version === page.version &&
+      previous.origin === page.origin;
+    if (
+      expectedGeneration !== undefined &&
+      expectedGeneration !== (previous?.generation ?? 0) &&
+      !sameVersion
+    )
+      return false;
 
     this.pageSlots.commit(resultId);
     this.version += 1;
@@ -242,12 +266,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
     appendCall(entry.calls, { callId: page.callId, tool: "fetch_web_page" });
-    const previous = this.pages.get(handle.evidenceId);
-    const sameVersion =
-      page.version !== undefined &&
-      previous?.version === page.version &&
-      previous.origin === page.origin;
     const parts: PageParts = {
+      generation: sameVersion ? previous.generation : this.version,
       head:
         sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
       passages: sameVersion ? previous.passages : [],
@@ -259,13 +279,14 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
+    return true;
   }
 
   addWebPassages(
     resultId: string,
-    passages: readonly { offset: number; text: string }[],
+    passages: readonly PageExtractCandidate[],
     callId: string,
-  ): readonly { offset: number; text: string }[] {
+  ): readonly PageExtract[] {
     const handle = this.handles.get(resultId);
     const entry = handle ? this.entries.get(handle.evidenceId) : undefined;
     const parts = handle ? this.pages.get(handle.evidenceId) : undefined;
@@ -354,37 +375,34 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
 /**
  * Returns the passages that still fit the evidence of the page next to what it already holds, the
- * last one cut to the room left, so text handed to the model is never dropped from the evidence.
+ * last one cut to the room left. A merged passage gives its highest-ranked hit the room first.
  */
-function fitPassages(
-  parts: PageParts,
-  passages: readonly { offset: number; text: string }[],
-): { offset: number; text: string }[] {
+function fitPassages(parts: PageParts, passages: readonly PageExtractCandidate[]): PageExtract[] {
   const budget = MAX_PAGE_EVIDENCE_CHARS - parts.head.length;
-  const accepted: { offset: number; text: string }[] = [];
+  const accepted: PageExtract[] = [];
   let held: PagePart[] = parts.passages.map((part) => ({ ...part }));
-  for (const passage of passages) {
-    if (passage.text.length === 0) continue;
-    const tail = trimToTail(
-      { offset: passage.offset, text: passage.text, seq: 0 },
-      parts.head.length,
-    );
-    if (!tail) {
-      accepted.push(passage);
-      continue;
-    }
-    const skipped = tail.offset - passage.offset;
+  const admit = ({ offset, text }: PageExtract, allowCut: boolean): PageExtract | undefined => {
+    if (text.length === 0) return undefined;
+    const tail = trimToTail({ offset, text, seq: 0 }, parts.head.length);
+    if (!tail) return { offset, text };
+    const skipped = tail.offset - offset;
     const room = budget - partsSize(held) - PASSAGE_SEPARATOR_CHARS;
-    const cut = room >= MIN_READ_RANGE_CHARS ? trimToBoundary(tail.text, room) : 0;
+    const cut = allowCut && room >= MIN_READ_RANGE_CHARS ? trimToBoundary(tail.text, room) : 0;
     for (const length of [tail.text.length, cut >= MIN_READ_RANGE_CHARS ? cut : 0]) {
-      const text = tail.text.slice(0, length);
-      if (text.length === 0) continue;
-      const next = mergeParts([...held, { ...tail, text }]);
+      const kept = tail.text.slice(0, length);
+      if (kept.length === 0) continue;
+      const next = mergeParts([...held, { ...tail, text: kept }]);
       if (partsSize(next) > budget) continue;
       held = next;
-      accepted.push({ offset: passage.offset, text: passage.text.slice(0, skipped + text.length) });
-      break;
+      return { offset, text: text.slice(0, skipped + kept.length) };
     }
+    return undefined;
+  };
+
+  for (const passage of passages) {
+    const { preferred } = passage;
+    const kept = admit(passage, !preferred) ?? (preferred && admit(preferred, true));
+    if (kept) accepted.push(kept);
   }
   return accepted;
 }

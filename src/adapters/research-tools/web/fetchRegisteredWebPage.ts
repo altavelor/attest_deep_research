@@ -1,5 +1,5 @@
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import type { PageExtractor, WebPageFetchOptions } from "@application/ports";
+import type { WebPageFetchOptions } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
 import { ToolExecution, toolFailure } from "@core/agent";
 import type { ImageCandidate } from "@core/media";
@@ -8,13 +8,14 @@ import {
   PAGE_HEAD_CHARS,
   PAGE_INLINE_CHARS,
   PAGE_OUTLINE_ENTRIES,
+  fitTaskPassages,
   hostAllowed,
   pageOutline,
+  prefixWithinLimit,
   type PageExtract,
   type PageOutlineEntry,
 } from "@core/web";
-import type { ConcurrencyLimiter } from "@shared";
-import { extractForTask } from "./extractForTask";
+import { searchTaskPage } from "./searchTaskPage";
 import {
   loadRegisteredWebPage,
   restrictedPageFailure,
@@ -61,10 +62,12 @@ const CACHED_RESPONSE_BYTES = 16_777_216;
 const CACHED_BATCH_RESPONSE_BYTES = 33_554_432;
 const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
-const EXTRACTS_HINT =
-  "Verbatim passages that answer the task; fetch without `task` to read the page.";
-const EXTRACTS_CACHED_HINT =
-  "Verbatim passages that answer the task; read_page_range reads around one.";
+const TASK_PASSAGES_HINT = "Use read_page_range to read around a passage that matched the task.";
+const TASK_PASSAGES_EXHAUSTED_HINT =
+  "Matching passages could not fit. Use find_in_pages or read_page_range to read this page.";
+const TASK_EMPTY_HINT =
+  "No passage matched the task. Try other words with find_in_pages or read the page with read_page_range.";
+const TASK_UNAVAILABLE_HINT = "Task lookup was unavailable, so the page is returned as usual.";
 const WHOLE_PAGE_HINT = "The page is short enough to be returned whole, so `task` was not needed.";
 const PROVIDER_PAGE_HINT =
   "Text supplied by the search provider because the page could not be fetched; it may be incomplete.";
@@ -84,28 +87,12 @@ export function responseBytesForBatch(pageCount: number, cached = false): number
 }
 
 export interface FetchRegisteredWebPageDeps extends RegisteredPageDeps {
-  pageExtractor?: PageExtractor;
-
   artifacts?: {
     register(candidates: readonly ImageCandidate[]): ReadonlyArray<{ handle: string }>;
   };
 }
 
-export interface PageTaskRead {
-  task: string;
-  maxExtracts: number;
-  limiter?: ConcurrencyLimiter;
-}
-
-/**
- * Fetch and register the page behind a known resultId. With a chat store the whole page is saved and a page longer than the inline threshold returns only its size, outline and head; an
- * explicit `maxContentChars` (fetch_web_section) requests text to rank. An
- * `outputBudget` bounds the serialized result of this page: a page that does not fit it inline is
- * answered with a shortened head and outline. With a `taskRead` the page is registered the same
- * way but the result holds only the verbatim extracts that answer the task, which count as read
- * text of the page; when no extract can be had the usual result carries a hint saying so. A
- * `fetchTiming` replaces the default page timeout.
- */
+/** Fetches a page, registers the text as evidence and returns the view that fits the tool call. */
 export async function fetchRegisteredWebPage(
   deps: FetchRegisteredWebPageDeps & { onEvidenceVersion?(version: string): void },
   resultId: string,
@@ -114,7 +101,7 @@ export async function fetchRegisteredWebPage(
   maxResponseBytes?: number,
   signal?: AbortSignal,
   outputBudget?: number,
-  taskRead?: PageTaskRead,
+  task?: string,
   fetchTiming?: Pick<WebPageFetchOptions, "timeoutMs" | "totalTimeoutMs">,
 ): Promise<ToolExecution<FetchWebPageOutput>> {
   if (signal?.aborted) {
@@ -136,6 +123,7 @@ export async function fetchRegisteredWebPage(
   const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
   const linked = webPages && linkChatWebPageRead(webPages, registered.evidenceId, signal);
   const fetchSignal = linked?.signal ?? signal;
+  const evidenceGeneration = task ? deps.evidence.webPageGeneration(resultId) : undefined;
 
   try {
     const result = await loadRegisteredWebPage(deps, registered, {
@@ -164,110 +152,123 @@ export async function fetchRegisteredWebPage(
       totalChars > Math.min(PAGE_INLINE_CHARS, room - notice.length);
     const joinHints = (...hints: string[]): string => hints.filter(Boolean).join(" ");
     const providerHint = providerOrigin ? PROVIDER_PAGE_HINT : "";
+    const wholeHint = joinHints(WHOLE_PAGE_HINT, providerHint);
     const returnedWhole =
-      taskRead !== undefined &&
+      Boolean(task) &&
       totalChars <= cap &&
       !result.truncated &&
-      !isCompact(joinHints(WHOLE_PAGE_HINT, providerHint));
-
-    const extract = (read: PageTaskRead) => () =>
-      extractForTask({
-        extractor: deps.pageExtractor,
-        task: read.task,
-        text: result.content,
-        maxExtracts: read.maxExtracts,
-        ...(fetchSignal ? { signal: fetchSignal } : {}),
-      });
-    const extraction =
-      taskRead && !returnedWhole
-        ? await (taskRead.limiter ? taskRead.limiter.run(extract(taskRead)) : extract(taskRead)())
-        : undefined;
-    if (extraction?.kind === "cancelled") return webPageCancelledFailure();
-    const extracts = extraction?.kind === "extracts" ? extraction.extracts : undefined;
-    const taskHint = returnedWhole
-      ? WHOLE_PAGE_HINT
-      : extraction?.kind === "fallback"
-        ? extraction.hint
-        : "";
-    const taskOutcome: TaskReadOutcome | undefined = returnedWhole
-      ? "whole"
-      : extraction?.kind === "fallback"
-        ? "fallback"
-        : extracts
-          ? "extracts"
-          : undefined;
-    const taskField = taskOutcome ? { taskRead: taskOutcome } : {};
-
-    const imageIds =
-      !extracts && deps.artifacts && Array.isArray(result.pageImages)
-        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
+      !isCompact(wholeHint) &&
+      (!webPages || JSON.stringify(result.content).length + wholeHint.length <= room);
+    const indexedTask = !returnedWhole && webPages && task ? task : undefined;
+    const hits =
+      indexedTask && webPages
+        ? await searchTaskPage(
+            webPages,
+            registered.evidenceId,
+            indexedTask,
+            { url: registered.canonicalUrl, finalUrl, version, hosts: deps.pageHosts },
+            fetchSignal,
+          )
         : [];
-
-    const noticeHint = joinHints(taskHint, providerHint);
-    const compact = isCompact(noticeHint);
-    const rankStoredText = webPages !== undefined && maxContentChars !== undefined;
-    const content = extracts
-      ? ""
-      : rankStoredText
-        ? result.content
-        : result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
-    const truncated = result.truncated || (!extracts && !compact && content.length < totalChars);
     if (fetchSignal?.aborted) return webPageCancelledFailure();
-    deps.evidence.upgradeWebPage(resultId, {
-      content:
-        rankStoredText && totalChars > PAGE_INLINE_CHARS
-          ? content.slice(0, PAGE_EVIDENCE_HEAD_CHARS)
-          : content,
-      finalUrl,
-      truncated,
-      callId,
-      version,
-      ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
-    });
+
+    const taskHint = returnedWhole ? WHOLE_PAGE_HINT : task ? TASK_UNAVAILABLE_HINT : "";
+    const noticeHint = joinHints(taskHint, providerHint);
+    const compact = Boolean(indexedTask) || isCompact(noticeHint);
+    const rankStoredText = webPages !== undefined && maxContentChars !== undefined;
+    const content = rankStoredText
+      ? result.content
+      : result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
+    const truncated = result.truncated || (!compact && content.length < totalChars);
+    const upgraded = deps.evidence.upgradeWebPage(
+      resultId,
+      {
+        content:
+          rankStoredText && totalChars > PAGE_INLINE_CHARS
+            ? content.slice(0, PAGE_EVIDENCE_HEAD_CHARS)
+            : content,
+        finalUrl,
+        truncated,
+        callId,
+        version,
+        ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
+      },
+      evidenceGeneration,
+    );
+    if (!upgraded) {
+      return toolFailure(
+        "web-fetch-page-changed",
+        "The page changed while matching the task. Fetch the page again.",
+        true,
+      );
+    }
     deps.onEvidenceVersion?.(version);
-    if (extracts) {
-      return {
-        ok: true,
-        ...(providerOrigin ? { diagnostic: providerOrigin } : {}),
-        value: {
-          resultId,
-          evidenceId: registered.evidenceId,
-          url: registered.canonicalUrl,
-          finalUrl,
-          totalChars,
-          extracts: deps.evidence.addWebPassages(resultId, extracts, callId).slice(),
-          hint: webPages ? EXTRACTS_CACHED_HINT : EXTRACTS_HINT,
-          ...taskField,
-          ...providerOrigin,
-          contentType: result.contentType,
-          truncated,
-          untrustedEvidence: true,
-        },
-      };
+
+    const base = {
+      resultId,
+      evidenceId: registered.evidenceId,
+      url: registered.canonicalUrl,
+      finalUrl,
+      totalChars,
+      ...providerOrigin,
+      contentType: result.contentType,
+      truncated,
+      untrustedEvidence: true as const,
+    };
+    const diagnostic = providerOrigin ? { diagnostic: providerOrigin } : {};
+    const compactRoom =
+      outputBudget === undefined
+        ? Number.POSITIVE_INFINITY
+        : outputBudget - JSON.stringify({ ok: true, ...base, taskRead: "fallback" }).length;
+    const [firstHit] = hits;
+    if (firstHit) {
+      const hint = joinHints(TASK_PASSAGES_HINT, providerHint);
+      const firstChar = String.fromCodePoint(firstHit.text.codePointAt(0) ?? 32);
+      const firstRoom = JSON.stringify({
+        extracts: [{ offset: firstHit.offset, text: firstChar }],
+      }).length;
+      const view = compactTaskView(result.content, compactRoom - firstRoom, hint);
+      const extractsRoom = compactRoom - JSON.stringify({ ...view, extracts: [] }).length + 2;
+      const passages = fitTaskPassages(result.content, hits, extractsRoom);
+      if (passages.length > 0) {
+        const extracts = deps.evidence
+          .addWebPassages(resultId, passages, callId)
+          .slice()
+          .sort((a, b) => a.offset - b.offset);
+        if (extracts.length > 0) {
+          return {
+            ok: true,
+            ...diagnostic,
+            value: { ...base, ...view, extracts, taskRead: "extracts" },
+          };
+        }
+      }
     }
 
+    const imageIds =
+      deps.artifacts && Array.isArray(result.pageImages)
+        ? deps.artifacts.register(result.pageImages).map((entry) => entry.handle)
+        : [];
+    const media = imageIds.length > 0 ? { imageIds } : {};
+    const taskField = task
+      ? { taskRead: returnedWhole ? ("whole" as const) : ("fallback" as const) }
+      : {};
     return {
       ok: true,
-      ...(providerOrigin ? { diagnostic: providerOrigin } : {}),
+      ...diagnostic,
       value: {
-        resultId,
-        evidenceId: registered.evidenceId,
-        url: registered.canonicalUrl,
-        finalUrl,
-        totalChars,
-        ...(compact
-          ? compactView(
+        ...base,
+        ...(indexedTask
+          ? compactTaskView(
               result.content,
-              room,
-              noticeHint ? `${noticeHint} ${LARGE_PAGE_HINT}` : LARGE_PAGE_HINT,
+              compactRoom - JSON.stringify(media).length,
+              joinHints(firstHit ? TASK_PASSAGES_EXHAUSTED_HINT : TASK_EMPTY_HINT, providerHint),
             )
-          : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
+          : compact
+            ? compactView(result.content, room, joinHints(noticeHint, LARGE_PAGE_HINT))
+            : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
         ...taskField,
-        ...providerOrigin,
-        contentType: result.contentType,
-        truncated,
-        ...(imageIds.length > 0 ? { imageIds } : {}),
-        untrustedEvidence: true,
+        ...media,
       },
     };
   } finally {
@@ -296,6 +297,24 @@ function compactView(
   const head = text.slice(0, Math.min(PAGE_HEAD_CHARS, Math.max(0, Math.floor(room / 3))));
   const outline = pageOutline(text, PAGE_OUTLINE_ENTRIES);
   while (outline.length > 0 && JSON.stringify(outline).length + head.length + hintChars > room) {
+    outline.pop();
+  }
+  return { head, outline, hint };
+}
+
+/** Builds the task view using its serialized size, so escaped text leaves room for passages. */
+function compactTaskView(
+  text: string,
+  room: number,
+  hint: string,
+): Required<Pick<FetchWebPageOutput, "head" | "outline" | "hint">> {
+  const outline = pageOutline(text, PAGE_OUTLINE_ENTRIES);
+  const head = prefixWithinLimit(
+    text,
+    Math.min(PAGE_HEAD_CHARS, Math.max(0, Math.floor(room / 3))),
+    (prefix) => JSON.stringify({ head: prefix, outline: [], hint }).length <= room,
+  );
+  while (outline.length > 0 && JSON.stringify({ head, outline, hint }).length > room) {
     outline.pop();
   }
   return { head, outline, hint };

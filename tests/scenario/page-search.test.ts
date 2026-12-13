@@ -2,7 +2,8 @@ import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
-import { setupChatWebPages } from "../support/chatWebPages";
+import { page, setupChatWebPages } from "../support/chatWebPages";
+import { TASK_INDEX_TIMEOUT_MS } from "@core/web";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { createSearchResultReader, indexingSearchProvider } from "@application/web";
@@ -10,6 +11,11 @@ import { ConcurrencyLimiter } from "@shared";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundProvider, ModelRoundRequest, ModelRoundResult } from "@core/agent";
 import { webSource } from "../support/factories";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 const URL = "https://example.com/regulation";
 const REDIRECT = "https://allowed.example.com/redirect";
@@ -82,6 +88,119 @@ function runner(
     },
   });
 }
+
+function taskLookup() {
+  const configured = setupChatWebPages();
+  configured.settings.embedding!.chunkSize = 2_000;
+  configured.settings.embedding!.batchSize = 100;
+  const evidence = new ResearchEvidenceRegistry();
+  const { resultId } = evidence.registerWebResult(
+    { url: URL, title: "Regulation", snippet: "", rank: 1 },
+    { callId: "search", query: "regulation" },
+  );
+  const provider: SearchProvider = {
+    search: async () => [],
+    fetchPage: async (url) => ({
+      ok: true,
+      url,
+      finalUrl: url,
+      content: BIG,
+      contentType: "text/plain",
+      bytes: BIG.length,
+      truncated: false,
+      redirects: [],
+    }),
+  };
+  const { pages } = configured;
+  return {
+    ...configured,
+    fetch: (signal?: AbortSignal) =>
+      fetchRegisteredWebPage(
+        { evidence, provider, webPages: pages },
+        resultId,
+        "task-fetch",
+        undefined,
+        undefined,
+        signal,
+        undefined,
+        "documentation",
+      ),
+  };
+}
+
+describe("task index lookup in a shared chat", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("does not request a query embedding after page embedding fails, even with another page indexed", async () => {
+    const run = taskLookup();
+    await run.pages.save(page("other"));
+    await run.pages.embed("other");
+    expect((await run.pages.get("other"))?.state).toBe("indexed");
+    vi.mocked(run.client.embed)
+      .mockClear()
+      .mockImplementation(async ({ model, input }) => {
+        if (input[0] !== "documentation") throw new Error("Page embedding failed");
+        return { model, embeddings: [[1, 0]] };
+      });
+
+    expect(await run.fetch()).toMatchObject({
+      ok: true,
+      value: { taskRead: "extracts", extracts: [{ text: expect.stringContaining(DEEP) }] },
+    });
+    expect(run.client.embed).not.toHaveBeenCalledWith(
+      expect.objectContaining({ input: ["documentation"] }),
+    );
+  });
+
+  it.each(["deadline", "cancelled"])(
+    "finishes when a query embedder ignores abort and the lookup reaches %s",
+    async (end) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const run = taskLookup();
+      const indexing = deferred<void>();
+      const indexed = deferred<void>();
+      const querying = deferred<AbortSignal | undefined>();
+      const blocked = deferred<{ embeddings: number[][]; model: string }>();
+      vi.mocked(run.client.embed).mockImplementation(async ({ model, input, signal }) => {
+        if (input[0] !== "documentation") {
+          indexing.resolve();
+          await indexed.promise;
+          return { model, embeddings: input.map(() => [1, 0]) };
+        }
+        querying.resolve(signal);
+        return blocked.promise;
+      });
+      const stop = new AbortController();
+      const fetching = run.fetch(stop.signal);
+      const pageEmbeddingMs = end === "deadline" ? 20_000 : 0;
+      await indexing.promise;
+      await settle();
+      await vi.advanceTimersByTimeAsync(pageEmbeddingMs);
+      indexed.resolve();
+      const querySignal = await querying.promise;
+      if (end === "deadline") {
+        await vi.advanceTimersByTimeAsync(TASK_INDEX_TIMEOUT_MS - pageEmbeddingMs);
+      } else {
+        stop.abort();
+      }
+      const resolved = await Promise.race([fetching, settle()]);
+      blocked.resolve({ model: "model-a", embeddings: [[1, 0]] });
+      await fetching;
+      expect(querySignal?.aborted).toBe(true);
+      if (end === "deadline") {
+        expect(resolved).toMatchObject({
+          ok: true,
+          value: { taskRead: "extracts", extracts: [{ text: expect.stringContaining(DEEP) }] },
+        });
+      } else {
+        expect(resolved).toMatchObject({
+          ok: false,
+          error: { code: "web-fetch-cancelled" },
+        });
+      }
+    },
+  );
+});
 
 describe("page search in a shared chat", () => {
   afterEach(() => vi.useRealTimers());

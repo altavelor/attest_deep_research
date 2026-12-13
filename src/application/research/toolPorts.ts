@@ -1,6 +1,5 @@
 import type { SearchProvider } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
-import type { PageExtractor } from "@application/ports/pageExtractor";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports/images";
 import type { AnswerArtifact, ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
@@ -62,7 +61,6 @@ export interface ResearchToolsetOptions {
 
   webPages?: ChatWebPages;
   pageHosts?: readonly string[];
-  pageExtractor?: PageExtractor;
   maxResultChars?: number;
 
   web?: ResearchModeWebParameters;

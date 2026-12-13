@@ -77,7 +77,6 @@ export function createResearchToolRegistry(
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
         ...(options.pageHosts ? { pageHosts: options.pageHosts } : {}),
-        ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
         maxCallChars: searchCallCharsFor(options.maxResultChars),
         maxBatchChars: batchOutputCharsFor(options.maxResultChars),
         ...(options.web ? { web: options.web } : {}),
