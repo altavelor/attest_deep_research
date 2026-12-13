@@ -7,6 +7,7 @@ import {
   type AnswerArtifact,
 } from "@core/media";
 import { markdownBlockLines } from "../markdownBlockLines";
+import { answerBlockFallback } from "./answerBlockFallback";
 import { readReportBlock, type ReportBlockChecks } from "./reportBlockContent";
 import { stripReportFences, type ReportFenceReader } from "./reportFences";
 import { groundingOf, UNCHECKED_FIGURES } from "./reportGrounding";
@@ -51,11 +52,13 @@ export function extractReportBlocks(
 /**
  * Turns the chart and block fences of a chat answer into artifacts. Figures are not checked against
  * sources, as for chat charts, and cited ids stay as written for the source registry to resolve.
+ * A fence that cannot be drawn leaves its entries as a table.
  */
 export function extractAnswerBlocks(markdown: string): ExtractedBlocks {
   return extractFences(markdown, {
     grounding: UNCHECKED_FIGURES,
     resolveCitations: (ids) => [...ids],
+    fallback: answerBlockFallback,
   });
 }
 
@@ -98,7 +101,8 @@ function extractFences(markdown: string, checks: ReportBlockChecks): ExtractedBl
       considered += 1;
       if (!block) {
         rejected += 1;
-        return;
+        const table = body === undefined ? undefined : checks.fallback?.(body);
+        return table ? { lasting: `\n${table}\n\n` } : undefined;
       }
       if ("table" in block) return { lasting: `\n${block.table}\n\n` };
       blocks.push(block);

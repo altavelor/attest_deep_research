@@ -21,6 +21,7 @@ type BlockContent = AnswerArtifact | { table: string };
 export interface ReportBlockChecks {
   grounding: Grounding;
   resolveCitations(ids: readonly string[]): string[];
+  fallback?(body: string): string | undefined;
 }
 
 /**

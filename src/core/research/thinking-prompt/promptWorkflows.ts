@@ -182,25 +182,31 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
 }
 
 export const ANSWER_BLOCK_RULE =
-  "Where figures carry the answer, write them as a block in the answer itself, where the reader " +
-  `needs it, without calling a tool: one to three figures or one headline figure as an ${REPORT_BLOCK_FENCE} ` +
-  "fenced block of type metrics; dates or stages as one of type timeline; objects with several " +
-  "attributes and one comparable column as one of type table; four or more comparable values or " +
-  `shares of a whole as a bar or pie chart and five or more points over time as a line chart, each ` +
-  `in an ${REPORT_CHART_FENCE} fenced block. A set of key figures is such a block, never a Markdown ` +
-  "table. Show figures as a block or in the text, never both; keep incomparable values off one " +
-  "axis and use only figures from tools or the user.";
+  "Where figures carry the answer, however short it is, write them as a block in the answer " +
+  "itself, where the reader needs it, without calling a tool: one to three figures or one headline " +
+  `figure as an ${REPORT_BLOCK_FENCE} fenced block of type metrics; dates or stages as one of type ` +
+  "timeline; objects with several attributes and one comparable column as one of type table; four " +
+  "or more comparable values or shares of a whole as a bar or pie chart and five or more points " +
+  `over time as a line chart, each in an ${REPORT_CHART_FENCE} fenced block. A set of key figures is ` +
+  "such a block, never a Markdown table. The opening sentence still answers in words and may state " +
+  "the same figures; otherwise a block replaces any list or table of its figures. Keep " +
+  "incomparable values off one axis and use only figures from tools or the user.";
 
 const BLOCK_FORMAT_RULE =
-  `The body of a block is JSON with type, title (the conclusion), subtitle (unit and date) and ` +
-  `citationIds (evidence ids without brackets; no citation tokens elsewhere). metrics: up to ` +
-  `${ARTIFACT_LIMITS.metricItems} items {label, value, unit, note, delta: {value, text, tone: ${METRIC_TONES.join("|")}}, ` +
-  `current}. timeline: up to ${ARTIFACT_LIMITS.timelineItems} items {at: YYYY, YYYY-MM or YYYY-MM-DD, title, detail}. ` +
-  `table: up to ${ARTIFACT_LIMITS.tableColumns} columns {label, numeric}, up to ${ARTIFACT_LIMITS.tableRows} rows, barColumn. ` +
-  "The body of a chart is JSON with title, chartType (bar|line|pie|scatter), citationIds and up to " +
-  `${ARTIFACT_LIMITS.chartSeries} series {name, points: [{x, y}]} of up to ${ARTIFACT_LIMITS.chartPointsPerSeries} points. ` +
-  `Numbers stay as the source states them; a derived one is {op: ${DERIVE_OPERATIONS.join("|")}, inputs: [...]}, ` +
-  "difference and percent-change going from the first input to the second.";
+  `The body of a fence is one JSON object with exactly these keys. ${REPORT_BLOCK_FENCE}: ` +
+  `{"type": "metrics", "title", "subtitle", "citationIds", "items": [{"label", "value", "unit", ` +
+  `"note", "delta": {"value", "text", "tone": ${METRIC_TONES.join("|")}}, "current"}]}, ` +
+  `{"type": "timeline", "title", "items": [{"at": YYYY, YYYY-MM or YYYY-MM-DD, "title", "detail"}]} ` +
+  `or {"type": "table", "title", "columns": [{"label", "numeric"}], "rows": [[...]], "barColumn"}. ` +
+  `${REPORT_CHART_FENCE}: {"title", "chartType": bar|line|pie|scatter, "citationIds", "series": ` +
+  `[{"name", "points": [{"x", "y"}]}]}. At most ${ARTIFACT_LIMITS.metricItems} metrics, ` +
+  `${ARTIFACT_LIMITS.timelineItems} events, ${ARTIFACT_LIMITS.tableColumns} columns, ` +
+  `${ARTIFACT_LIMITS.tableRows} rows, ${ARTIFACT_LIMITS.chartSeries} series and ` +
+  `${ARTIFACT_LIMITS.chartPointsPerSeries} points. "value" and "y" are JSON numbers, never a ` +
+  "string, a range or an approximation. The title states the conclusion, the subtitle the unit " +
+  "and date; citationIds are evidence ids without brackets, with no citation tokens elsewhere. A " +
+  `derived value is {"op": ${DERIVE_OPERATIONS.join("|")}, "inputs": [numbers]}, difference and ` +
+  "percent-change going from the first input to the second.";
 
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";

@@ -21,6 +21,21 @@ describe("answer blocks", () => {
     ]);
   });
 
+  it("keeps the figures and sources of a block it cannot draw as a table", () => {
+    const body = JSON.stringify({
+      type: "metrics",
+      title: "Shares",
+      citationIds: ["web:abc"],
+      metrics: [{ label: "Exports", value: "30–50", unit: "%" }],
+    });
+
+    const written = extractAnswerBlocks(`\`\`\`attest-block\n${body}\n\`\`\``);
+
+    expect(written).toMatchObject({ blocks: [], rejected: 1 });
+    expect(written.markdown).toContain("| Exports | 30–50 | &#37; |");
+    expect(written.markdown).toContain("[web:abc]");
+  });
+
   it("hides a block that is still being written", () => {
     const shown = hideBlockFences('Before.\n\n```attest-chart\n{"title": "Ra');
 
