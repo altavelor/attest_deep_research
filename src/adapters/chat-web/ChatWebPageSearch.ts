@@ -4,6 +4,7 @@ import {
   buildKeywordPostingRows,
   DEFAULT_KEYWORD_MIN_TOKEN_LENGTH,
   rankKeywordLookup,
+  tokenizeForKeywordIndex,
 } from "@adapters/indexing";
 import { RetrievalService } from "@adapters/retrieval";
 import type { ChatWebSearchOptions, ChatWebSearchResult } from "@application/ports";
@@ -29,6 +30,11 @@ interface SearchAccess {
 }
 
 type KeywordData = Awaited<ReturnType<ChatWebPageSearch["buildKeywords"]>>;
+
+interface KeywordChunk extends ExtractedChunk {
+  offset: number;
+  shifted?: { offset: number; text: string; terms: string[] };
+}
 
 export class ChatWebPageSearch {
   private cache?: { pages: Pages; size: number; overlap: number; data: KeywordData };
@@ -68,7 +74,7 @@ export class ChatWebPageSearch {
     }
     const ids = options.evidenceIds && new Set(options.evidenceIds);
     const hosts = options.hosts?.slice() ?? [];
-    const allowed = (chunk: RetrievedChunk, pages: Pages) => {
+    const allowed = (chunk: ExtractedChunk, pages: Pages) => {
       if (chunk.source.kind !== "web") return false;
       const page = pages.get(chunk.source.id);
       return Boolean(
@@ -89,7 +95,7 @@ export class ChatWebPageSearch {
         (error: unknown) => ({ available: false, error }),
       );
     let rankedByMeaning = false;
-    const wordHits = new Map<string, RetrievedChunk>();
+    const wordHits = new Map<string, RetrievedChunk & { offset: number }>();
     const retrieval = new RetrievalService({
       embeddingModel: config?.model ?? "",
       embeddings: {
@@ -129,14 +135,17 @@ export class ChatWebPageSearch {
             if (config && access.currentModel(config.model)) this.repair(pages, config);
             const { lookup, chunks } = await this.keywordData(pages, config, signal);
             if (signal.aborted) return [];
+            const terms = new Set(tokenizeForKeywordIndex(phrase, minTokenLength));
             const matches = rankKeywordLookup(phrase, lookup, minTokenLength, chunks.size);
             const hits: RetrievedChunk[] = [];
             for (const { chunkId, score } of matches) {
-              const chunk = { ...chunks.get(chunkId)!, score };
-              if (allowed(chunk, pages)) {
-                hits.push(chunk);
-                wordHits.set(chunkId, chunk);
-              }
+              const { shifted, ...chunk } = chunks.get(chunkId)!;
+              if (!allowed(chunk, pages)) continue;
+              const hit = shifted?.terms.some((term) => terms.has(term))
+                ? { ...chunk, score, offset: shifted.offset, text: shifted.text }
+                : { ...chunk, score };
+              hits.push(hit);
+              wordHits.set(chunkId, hit);
               if (hits.length >= limit) break;
             }
             return hits;
@@ -159,10 +168,12 @@ export class ChatWebPageSearch {
                 .filter((chunk) => allowed(chunk, pages))
                 .map((chunk) => {
                   const wordHit = wordHits.get(chunk.id);
+                  const matched = wordHit && allowed(wordHit, pages) ? wordHit : undefined;
                   return {
                     evidenceId: chunk.source.id,
-                    offset: Number(chunk.id.slice(chunk.id.lastIndexOf("#") + 1)),
-                    text: wordHit && allowed(wordHit, pages) ? wordHit.text : chunk.text,
+                    offset:
+                      matched?.offset ?? Number(chunk.id.slice(chunk.id.lastIndexOf("#") + 1)),
+                    text: matched?.text ?? chunk.text,
                     score: chunk.score,
                   };
                 }),
@@ -212,7 +223,7 @@ export class ChatWebPageSearch {
     chunkOverlap: number,
     signal: AbortSignal,
   ) {
-    const chunks = new Map<string, ExtractedChunk>();
+    const chunks = new Map<string, KeywordChunk>();
     const rows = [];
     for (const page of pages.values()) {
       if (signal.aborted) break;
@@ -223,15 +234,27 @@ export class ChatWebPageSearch {
         ...chatWebTextChunks(page, text.slice(0, EMBEDDING_CHAR_LIMIT), size),
         ...chatWebTextChunks(page, text.slice(EMBEDDING_CHAR_LIMIT), size, EMBEDDING_CHAR_LIMIT),
       ];
-      const afterLeadingWord = wordEndFinder(text);
-      const afterTrailingWord = wordEndFinder(text);
+      const leadingWord = crossingWordFinder(text);
+      const trailingWord = crossingWordFinder(text);
       const postingChunks = parts.map(({ offset, ...chunk }) => {
-        const end = afterTrailingWord(offset + chunk.text.length);
-        chunks.set(chunk.id, {
+        const first = leadingWord(offset);
+        const last = trailingWord(offset + chunk.text.length);
+        const start = first ? first.index + first[0].length : offset;
+        const end = last ? last.index + last[0].length : offset + chunk.text.length;
+        const stored: KeywordChunk = {
           ...chunk,
+          offset,
           text: text.slice(offset, Math.min(end, offset + chunkSize)),
-        });
-        return { ...chunk, text: text.slice(afterLeadingWord(offset), end) };
+        };
+        if (last && last[0].length <= chunkSize && end > offset + chunkSize) {
+          stored.shifted = {
+            offset: end - chunkSize,
+            text: text.slice(end - chunkSize, end),
+            terms: tokenizeForKeywordIndex(last[0], minTokenLength),
+          };
+        }
+        chunks.set(chunk.id, stored);
+        return { ...chunk, text: text.slice(start, end) };
       });
       rows.push(buildKeywordPostingRows(postingChunks, minTokenLength));
     }
@@ -239,12 +262,12 @@ export class ChatWebPageSearch {
   }
 }
 
-/** Advances a boundary inside a token to its end as chunk boundaries move through the page. */
-function wordEndFinder(text: string): (offset: number) => number {
+/** Finds tokens that extend beyond successive chunk boundaries. */
+function crossingWordFinder(text: string): (offset: number) => RegExpExecArray | undefined {
   const words = /[\p{L}\p{N}_]+/gu;
   let next = words.exec(text);
   return (offset) => {
     while (next && words.lastIndex <= offset) next = words.exec(text);
-    return next && next.index < offset ? words.lastIndex : offset;
+    return next && next.index < offset ? next : undefined;
   };
 }

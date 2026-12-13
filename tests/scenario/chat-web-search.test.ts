@@ -176,6 +176,28 @@ describe("chat web search", () => {
     });
   });
 
+  it("shifts the fused passage and its offset to include a matching word across a chunk boundary", async () => {
+    const { pages, settings } = setup();
+    const text = "Fiscal policy frames stockmarket updates.";
+    const chunkSize = settings.embedding!.chunkSize;
+    const expectedOffset = text.indexOf("stockmarket") + "stockmarket".length - chunkSize;
+    await pages.save(page("market", { text }));
+    await pages.embed("market");
+
+    const result = await pages.search("stockmarket", { limit: 3 });
+    expect(result.matches).toBe("meaning-and-words");
+    expect(result.hits).toHaveLength(2);
+    expect(result.hits[0]).toMatchObject({
+      evidenceId: "market",
+      offset: expectedOffset,
+      text: text.slice(expectedOffset, expectedOffset + chunkSize),
+    });
+    expect((await pages.search("fiscal", { limit: 1 })).hits[0]).toMatchObject({
+      offset: 0,
+      text: text.slice(0, chunkSize),
+    });
+  });
+
   it("drops a removed page from both rankings after warming the keyword cache", async () => {
     const { pages } = setup();
     await pages.save(page("deleted", { text: "Revenue policy" }));
