@@ -36,8 +36,8 @@ describe("dropEmptyTableColumns", () => {
   });
 
   it("stays linear on a wide table", () => {
-    const wide = `|${"a|".repeat(3_000)}\n|${"-|".repeat(3_000)}\n${"|1|\n".repeat(4_000)}`;
+    const wide = `|${"a|".repeat(8_000)}\n|${"-|".repeat(8_000)}\n${"|1|\n".repeat(1_700)}`;
 
-    expect(dropEmptyTableColumns(wide)).toBe(`| a |\n| - |\n${"| 1 |\n".repeat(4_000)}`);
+    expect(dropEmptyTableColumns(wide)).toBe(`| a |\n| - |\n${"| 1 |\n".repeat(1_700)}`);
   });
 });
