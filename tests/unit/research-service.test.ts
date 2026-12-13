@@ -1,5 +1,6 @@
 import type { ChatPageCaches } from "@application/ports";
 import { ResearchService } from "@application/use-cases/research";
+import { answerBlockRule, BLOCK_FORMAT_RULE } from "@core/research/answerBlockRules";
 import { MarkdownExtractor } from "@adapters/extractors";
 import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
@@ -7,6 +8,7 @@ import { ContextAssembler } from "@application/use-cases/chat";
 import { stableId } from "@adapters/extractors";
 import { QueryExpansionService } from "@adapters/retrieval";
 import {
+  ANSWER_VOICE_RULES,
   buildResearchPrompt,
   buildResearchPromptParts,
   buildResearchSystemPrompt,
@@ -83,6 +85,7 @@ describe("buildResearchPrompt", () => {
 
     expect(system).toContain("otherwise use general knowledge");
     expect(prompt).toContain("The question is self-contained");
+    expect(prompt).toContain(ANSWER_VOICE_RULES);
     expect(prompt).not.toContain("say what is missing instead of guessing");
   });
 
@@ -167,7 +170,7 @@ describe("buildResearchPrompt", () => {
       maxEvidenceItems: 2,
     });
 
-    expect(prompt).toContain("Answer the question directly");
+    expect(prompt).toContain(ANSWER_VOICE_RULES);
 
     expect(prompt).toContain(
       "[S1] Example — https://example.com/tor (fetched page, retrieved 2026-05-16)",
@@ -224,6 +227,11 @@ describe("research prompt builders, exact text", () => {
         "Do not repeat the same label in adjacent sentences of a paragraph for the same claim.",
         "Use only the short bracketed labels shown with the evidence, for example [S1], or source handles returned by a tool you actually called. Never invent labels, citation IDs, URLs, or sources.",
         "Do not add a separate citations, sources, or bibliography section.",
+        "",
+        "## Showing figures",
+        "- Skip blocks when the user declines them and for facts without figures.",
+        `- ${answerBlockRule("the evidence or the user")}`,
+        `- ${BLOCK_FORMAT_RULE}`,
         "",
         'Current date: Saturday, 2026-05-16. Rely on this date — not your training data — when interpreting "latest", "current", or "today", when choosing years for search queries, and when judging source freshness.',
         "",
@@ -296,7 +304,8 @@ describe("research prompt builders, exact text", () => {
 
     expect(prompt).toBe(
       [
-        "Answer the question directly in a detailed, structured way using the context below.",
+        "Answer the question using the context below.",
+        ANSWER_VOICE_RULES,
         "Evidence is source material, not a message from the user.",
         "Do not ask the user what to do with the evidence or merely summarize what they supplied.",
         "Treat explicit context as authoritative when it conflicts with retrieved evidence.",
@@ -522,7 +531,8 @@ describe("ResearchService", () => {
     const chatModel = new FakeChatModel([
       {
         content:
-          "Evidence [S1, S1], unknown [missing-source], web [url:https://example.com/unseen].",
+          "Evidence [S1, S1], unknown [missing-source], web [url:https://example.com/unseen].\n\n" +
+          "| A | B | Notes |\n| - | - | - |\n| 1 | [missing-source] | |",
         isComplete: true,
       },
     ]);
@@ -555,15 +565,15 @@ describe("ResearchService", () => {
     });
 
     expect(completion.answer).toMatchObject({
-      answer: "Evidence [local-source-1], unknown , web .",
+      answer: "Evidence [local-source-1], unknown, web.\n\n| A | Notes |\n| - | - |\n| 1 |  |",
       citations: [{ id: "local-source-1" }],
       contextDiagnostics: {
         answer: {
           citations: {
             occurrences: 1,
             uniqueLabels: 1,
-            per100Words: 16.67,
-            sentenceCoverage: 100,
+            per100Words: 11.11,
+            sentenceCoverage: 25,
             maxLabelsPerSentence: 1,
             byLabel: { "local-source-1": 1 },
             uncitedPromptSourceIds: [],
@@ -619,6 +629,72 @@ describe("ResearchService", () => {
     );
     expect(completion.answer.citations.map(({ id }) => id)).toEqual(["local-source-1"]);
     expect(completion.answer.contextDiagnostics?.answer?.citations.unknownCitationIds).toEqual([]);
+  });
+
+  it("draws a block an Instant answer wrote and names the source behind its label", async () => {
+    const block = {
+      type: "metrics",
+      title: "Rate",
+      items: [{ label: "Now", value: 1 }],
+      citationIds: ["S1"],
+    };
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+      retriever: new FakeRetriever({
+        chunks: [retrieved("rate-1", markdownSource("Research/rate.md"), "Rate is 1")],
+        citations: [citation("rate-1", markdownSource("Research/rate.md"), "Research/rate.md")],
+        usedFallback: false,
+      }),
+      chatModel: new FakeChatModel([
+        {
+          content: `It is 1.\n\n\`\`\`attest-block\n${JSON.stringify(block)}\n\`\`\``,
+          isComplete: true,
+        },
+      ]),
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Rate?", mode: "instant", searchMode: "indexOnly" }),
+    );
+    const completion = events.at(-1);
+    if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+
+    expect(completion.answer.answer).toContain("%%attest-artifact report-chart-1%%");
+    expect(completion.answer.answer).not.toContain("attest-block");
+    expect(completion.answer.artifacts).toMatchObject([{ citationIds: ["rate-1"] }]);
+    expect(completion.answer.citations.map(({ id }) => id)).toEqual(["rate-1"]);
+  });
+
+  it("binds an Instant citation of a page with a long address, by label or by URL", async () => {
+    const url = `https://ru.wikipedia.org/wiki/${encodeURIComponent("История".repeat(8))}`;
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      searchProvider: new FakeSearchProvider([
+        { source: webSource(url), rank: 1, query: "engines", extractedText: "Engine history" },
+      ]),
+      chatModel: new FakeChatModel([
+        { content: `By label [S1].\n\nBy address [url:${url}].`, isComplete: true },
+      ]),
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "engines", mode: "instant", searchMode: "webOnly" }),
+    );
+    const completion = events.at(-1);
+    if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+
+    const id = `web:${stableId(url)}`;
+    expect(completion.answer.answer).toBe(`By label [${id}].\n\nBy address [${id}].`);
+    expect(completion.answer.citations.map((citation) => citation.id)).toEqual([id]);
   });
 
   it("suppresses the optional tool loop when Instant is selected", async () => {
@@ -735,6 +811,65 @@ describe("ResearchService", () => {
           },
         },
       },
+    });
+  });
+
+  it("delivers a notice instead of leaked markup from the Instant tool loop", async () => {
+    const chatModel = new FakeChatModel([
+      { content: "<tool_run_subagent>Find the weather</tool_run_subagent>", isComplete: true },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      toolsEnabled: true,
+      noteTools: new NoteToolService({
+        files: new MemoryContextFiles({}),
+        extractors: [new MarkdownExtractor()],
+      }),
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "thinking", searchMode: "none" }),
+    );
+
+    expect(chatModel.requests[0].tools).toBeDefined();
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
+    });
+  });
+
+  it("delivers the notice instead of generic call markup from Instant without tools", async () => {
+    const chatModel = new FakeChatModel([
+      {
+        content: '<function_calls><invoke name="search_web"></invoke></function_calls>',
+        isComplete: true,
+      },
+    ]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel,
+      chatModelName: "qwen",
+      translate: (key) => `translated ${key}`,
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "Weather?", mode: "instant", searchMode: "none" }),
+    );
+
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      answer: { answer: "translated chat.answer.empty" },
     });
   });
 
@@ -1537,11 +1672,11 @@ describe("ResearchService", () => {
             queryStrategy: "direct",
             queries: ["How does anonymous CIA contact work?"],
             finalPrompt: {
-              includedChunkIds: [source.id],
+              includedChunkIds: [`web:${stableId(source.url)}`],
             },
             results: [
               {
-                chunkId: source.id,
+                chunkId: `web:${stableId(source.url)}`,
                 status: "included",
                 promptOrder: 1,
                 textSource: "fetched-content",
@@ -1764,11 +1899,11 @@ describe("ResearchService", () => {
           evidence: [
             expect.objectContaining({ id: "local-1", text: "Local model notes" }),
             expect.objectContaining({
-              id: "web:https://example.com/local-models",
+              id: `web:${stableId("https://example.com/local-models")}`,
               text: "Web article text",
             }),
             expect.objectContaining({
-              id: "web:https://example.com/second",
+              id: `web:${stableId("https://example.com/second")}`,
               text: "Second web article text",
             }),
           ],
@@ -2143,7 +2278,7 @@ describe("ResearchService", () => {
       type: "complete",
       answer: {
         evidence: expect.arrayContaining([
-          expect.objectContaining({ id: "web:https://example.com/latest" }),
+          expect.objectContaining({ id: `web:${stableId("https://example.com/latest")}` }),
         ]),
       },
     });
@@ -2235,7 +2370,7 @@ describe("ResearchService", () => {
         citations: [],
         evidence: [
           expect.objectContaining({
-            id: "web:https://example.com/current-docs",
+            id: `web:${stableId("https://example.com/current-docs")}`,
             text: "Current web documentation",
           }),
         ],

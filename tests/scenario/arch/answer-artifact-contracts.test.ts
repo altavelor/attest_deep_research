@@ -8,9 +8,21 @@ const read = (path: string): string => readFileSync(path, "utf8");
 describe("artifact rendering contracts", () => {
   const rendererSources = [
     "src/apps/obsidian/ui/chat/artifacts/chartRenderer.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartSvg.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartBars.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartDumbbell.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartLines.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartShares.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartImage.ts",
+    "src/apps/obsidian/ui/chat/artifacts/chartCopy.ts",
     "src/apps/obsidian/ui/chat/artifacts/imageGalleryRenderer.ts",
     "src/apps/obsidian/ui/chat/artifacts/ImageLightboxModal.ts",
     "src/apps/obsidian/ui/chat/artifacts/artifactRenderer.ts",
+    "src/apps/obsidian/ui/chat/artifacts/blockRenderer.ts",
+    "src/apps/obsidian/ui/chat/artifacts/blockPrimitives.ts",
+    "src/apps/obsidian/ui/chat/artifacts/metricsBlock.ts",
+    "src/apps/obsidian/ui/chat/artifacts/timelineBlock.ts",
+    "src/apps/obsidian/ui/chat/artifacts/tableBlock.ts",
   ].map((path) => ({ path, source: read(path) }));
 
   it("never injects markup or inline styles from artifact data", () => {
@@ -62,6 +74,16 @@ describe("artifact styles", () => {
       ".attest-artifacts",
       ".attest-artifact",
       ".attest-gallery__grid",
+      ".attest-chart__plot",
+      ".attest-chart__actions",
+      ".attest-block__metrics",
+      ".attest-block__card",
+      ".attest-block .attest-block__timeline",
+      ".attest-block .attest-block__event",
+      ".attest-block__table-box",
+      ".attest-block__calculation",
+      ".attest-block__footer",
+      ".attest-block__citations",
     ]) {
       expect(cssRule(selector), selector).toContain("min-width: 0");
       expect(cssRule(selector), selector).toContain("max-width: 100%");
@@ -70,6 +92,8 @@ describe("artifact styles", () => {
     const grid = cssRule(".attest-gallery__grid");
     expect(grid).toContain("auto-fill");
     expect(grid).toContain("min(190px, 100%)");
+
+    expect(cssRule(".attest-block__table-box")).toContain("overflow-x: auto");
 
     const thumbnail = cssRule(".attest-gallery__image");
     expect(thumbnail).toContain("aspect-ratio: 4 / 3");

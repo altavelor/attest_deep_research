@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component, TFile } from "obsidian";
 
 import {
   disposeAnswerArtifacts,
   renderAnswerArtifacts,
+  type ArtifactRenderOptions,
 } from "@apps/obsidian/ui/chat/artifacts/artifactRenderer";
 import { renderAssistantMessageContent } from "@apps/obsidian/ui/chat/assistantMessageRenderer";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
@@ -13,11 +14,14 @@ import type { ChatDisplayMessage } from "@core/conversation";
 import type { AnswerArtifact, ChartArtifact } from "@core/media";
 import type { DocumentImageResolver } from "@application/ports";
 import { createTranslator } from "@adapters/i18n";
-import { createContainer, resetDom } from "../../support/domHarness";
+import { createContainer, installResizeObserverMock, resetDom } from "../../support/domHarness";
 
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
 import { settle } from "../../support/async";
+import { metricsArtifact, retrieved, webSource } from "../../support/factories";
+import { transcriptOptions } from "../../support/transcriptOptions";
+import { takeNotices } from "../../support/obsidian/notice";
 
 const documentImages: DocumentImageResolver = {
   resolve: async () => ({
@@ -49,6 +53,18 @@ const embeddedImage = {
   vaultSource: { documentPath: "notes/report.md", locator: "img-1" },
 };
 
+function renderOptions(extra: Partial<ArtifactRenderOptions> = {}): ArtifactRenderOptions {
+  return {
+    app: vaultApp({}),
+    t,
+    locale: "en",
+    answerDate: "2026-01-01T12:00:00.000Z",
+    citation: () => undefined,
+    openCitation: () => {},
+    ...extra,
+  };
+}
+
 let container: HTMLElement;
 let tracker: ObjectUrlTracker;
 
@@ -77,7 +93,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      renderOptions(),
     );
 
     expect(rendered).toBe(false);
@@ -97,7 +113,7 @@ describe("saved answer artifacts with untrusted content", () => {
         { ...gallery([escaping]), id: "bad" },
         { ...gallery([embeddedImage]), id: "good", title: "Valid" },
       ],
-      { app: vaultApp({}), t },
+      renderOptions(),
     );
 
     expect(rendered).toBe(true);
@@ -120,7 +136,7 @@ describe("saved answer artifacts with untrusted content", () => {
           },
         ]),
       ],
-      { app: vaultApp({}), t },
+      renderOptions(),
     );
 
     await settle();
@@ -143,7 +159,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({}), t },
+      renderOptions(),
     );
     await settle();
 
@@ -164,7 +180,7 @@ describe("saved answer artifacts with untrusted content", () => {
           { ...embeddedImage, vaultSource: { ...embeddedImage.vaultSource, locator: "file" } },
         ]),
       ],
-      { app: vaultApp({ "notes/report.md": file }), t },
+      renderOptions({ app: vaultApp({ "notes/report.md": file }) }),
     );
     await settle();
 
@@ -174,11 +190,19 @@ describe("saved answer artifacts with untrusted content", () => {
 });
 
 describe("answer artifact disposal", () => {
-  it("revokes every object URL an embedded gallery created", async () => {
+  it("revokes every object URL of a gallery and stops watching a chart's width", async () => {
+    const observer = installResizeObserverMock();
+    const chart: ChartArtifact = {
+      type: "chart",
+      id: "c1",
+      title: "Rates",
+      chartType: "bar",
+      series: [{ name: "Rate", points: [{ x: "A", y: 1 }] }],
+    };
     renderAnswerArtifacts(
       container,
-      [gallery([embeddedImage, { ...embeddedImage, id: "second" }])],
-      { app: vaultApp({}), t, documentImages },
+      [gallery([embeddedImage, { ...embeddedImage, id: "second" }]), chart],
+      renderOptions({ documentImages }),
     );
     await settle();
 
@@ -188,18 +212,160 @@ describe("answer artifact disposal", () => {
     disposeAnswerArtifacts(container);
 
     expect(tracker.live()).toHaveLength(0);
+    expect(observer.disconnect).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 
   it("revokes an object URL resolved after the gallery was detached", async () => {
-    renderAnswerArtifacts(container, [gallery([embeddedImage])], {
-      app: vaultApp({}),
-      t,
-      documentImages,
-    });
+    renderAnswerArtifacts(container, [gallery([embeddedImage])], renderOptions({ documentImages }));
     container.innerHTML = "";
     await settle();
 
     expect(tracker.live()).toHaveLength(0);
+  });
+});
+
+describe("copying a chart", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("copies a PNG, or the data table when the clipboard refuses the picture, and says which", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    const write = vi.fn(async (_items: Array<{ data: Record<string, unknown> }>) => {});
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(readonly data: Record<string, unknown>) {}
+      },
+    );
+    vi.stubGlobal("navigator", { clipboard: { write, writeText } });
+    const chart: ChartArtifact = {
+      type: "chart",
+      id: "c1",
+      title: "Rates",
+      chartType: "bar",
+      series: [{ name: "Rate", points: [{ x: "![x](https://e.org/p)", y: 1 }] }],
+    };
+    renderAnswerArtifacts(container, [chart], renderOptions());
+    takeNotices();
+
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(Object.keys(write.mock.calls[0]![0][0]!.data)).toEqual(["image/png"]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copied"),
+    ]);
+
+    write.mockRejectedValue(new Error("denied"));
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(writeText.mock.calls[0]?.[0]).toContain("| Category | Rate |");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("![x](");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copiedTable"),
+    ]);
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    container.querySelector<HTMLButtonElement>(".attest-chart__copy")!.click();
+    await settle();
+
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.chart.copyFailed"),
+    ]);
+  });
+});
+
+describe("blocks of an answer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("opens the popover of a chip's source and dates the timeline from the answer", async () => {
+    const id = "source-1:revision-1";
+    const source = webSource("https://example.org/rates");
+    const message: ChatDisplayMessage = {
+      role: "assistant",
+      content: "Rates.",
+      createdAt: "2026-01-01T12:00:00.000Z",
+      evidence: [retrieved(id, source, "Rates rose.")],
+      answer: {
+        question: "Rates?",
+        answer: "Rates.",
+        citations: [{ id, label: "Rates", source }],
+        followUpQuestions: [],
+        createdAt: "2020-05-16T12:00:00.000Z",
+        artifacts: [
+          {
+            type: "timeline",
+            id: "timeline_1",
+            title: "Decisions",
+            citationIds: [id, "web:unknown"],
+            items: [
+              { at: "2020-02", title: "Cut" },
+              { at: "2020-07", title: "Meeting" },
+            ],
+          },
+        ],
+      },
+    };
+    const options: ChatTranscriptOptions = {
+      ...transcriptOptions({ messages: [message] }, () => {}),
+      app: new App(),
+      t,
+      onOpenRegistryRevision: vi.fn(),
+    };
+
+    renderAssistantMessageContent(container, message, options);
+    await settle();
+
+    const chips = container.querySelectorAll<HTMLButtonElement>(".attest-block__chip");
+    expect(Array.from(chips, (chip) => chip.textContent)).toEqual(["[1]"]);
+    const chip = chips[0]!;
+    const ref = expect.objectContaining({ number: 1, chunkIds: new Set([id]) });
+    chip.dispatchEvent(new Event("focus"));
+    chip.dispatchEvent(new Event("mouseenter"));
+    expect(vi.mocked(options.onOpenCitationPopover).mock.calls).toEqual([
+      [chip, ref],
+      [chip, ref],
+    ]);
+    chip.dispatchEvent(new Event("blur"));
+    chip.dispatchEvent(new Event("mouseleave"));
+    expect(options.onScheduleCitationPopoverClose).toHaveBeenCalledTimes(2);
+    chip.click();
+    expect(options.onOpenRegistryRevision).toHaveBeenCalledWith(id);
+    expect(container.querySelector(".is-next .attest-block__event-title")?.textContent).toBe(
+      "Meeting next",
+    );
+  });
+
+  it("copies a block as its Markdown and says when the clipboard refuses", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const table: AnswerArtifact = {
+      type: "table",
+      id: "table_1",
+      title: "Rates by bank",
+      columns: [{ label: "Bank" }, { label: "Rate", numeric: true }],
+      rows: [["A", 16]],
+    };
+    renderAnswerArtifacts(container, [metricsArtifact("metrics_1"), table], renderOptions());
+    takeNotices();
+    expect(container.querySelectorAll(".attest-block__table td")).toHaveLength(2);
+    const copy = container.querySelector<HTMLButtonElement>(".attest-block__copy")!;
+
+    copy.click();
+    await settle();
+
+    expect(writeText).toHaveBeenCalledWith("**Key rate**\n\n- Now: 16.62");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([t("common.copiedToClipboard")]);
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    copy.click();
+    await settle();
+
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      t("chat.artifact.block.copyFailed"),
+    ]);
   });
 });
 
@@ -214,7 +380,7 @@ describe("answer artifact placement", () => {
         {
           name: "Rate",
           points: [
-            { x: "A", y: 1 },
+            { x: "A", y: 1.5 },
             { x: "B", y: 2 },
           ],
         },
@@ -278,6 +444,7 @@ describe("answer artifact placement", () => {
     const options = {
       app: new App(),
       t,
+      locale: "de",
       markdownContext: new Component(),
       isDebugMode: false,
       onOpenToolOutput: () => {},
@@ -306,5 +473,6 @@ describe("answer artifact placement", () => {
       "attest-artifact attest-chart + attest-artifact attest-gallery",
     ]);
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
+    expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
   });
 });

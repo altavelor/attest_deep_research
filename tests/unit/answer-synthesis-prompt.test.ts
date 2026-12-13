@@ -39,12 +39,13 @@ describe("AnswerSynthesisService prompt capture", () => {
     expect(sections.map((mark) => mark.id)).toEqual([
       "instructions",
       "citation-policy",
+      "answer-blocks",
       "date",
       "fallback-notice",
     ]);
     const sentSystem = sent[0]!.content;
     expect(sentSystem).toContain("\n\nIMPORTANT: The research process");
-    expect(sentSystem.slice(sections[3]!.start)).toMatch(/^IMPORTANT: The research process/);
+    expect(sentSystem.slice(sections[4]!.start)).toMatch(/^IMPORTANT: The research process/);
     expect(sentSystem.slice(sections[1]!.start)).toMatch(/^## Citation policy/);
     expect(diagnostics.prompt?.history?.messages).toBe(1);
     expect(diagnostics.prompt?.input[0]?.text).not.toContain("Previous chat:");

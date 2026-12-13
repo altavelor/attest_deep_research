@@ -7,6 +7,8 @@ import {
   normalizeCitationDensityWithDiagnostics,
   replaceMarkdownCitationTokens,
 } from "@core/research";
+import { formatCitation } from "@core/retrieval/citations";
+import { bindArtifactCitations } from "./artifactCitations";
 
 export type ConversationSourceStatus = "active" | "superseded" | "unavailable";
 
@@ -179,6 +181,7 @@ export function recordConversationCitationUsages(
   messageId: string,
   answerText: string,
   revisionIdByEvidenceId: ReadonlyMap<string, string> = new Map(),
+  artifactRevisionIds: readonly string[] = [],
 ): ConversationSourceRegistry {
   const offsetsByRevision = new Map<string, number[]>();
   const revisionIds = new Set<string>();
@@ -193,12 +196,17 @@ export function recordConversationCitationUsages(
     offsets.push(occurrence.index);
     offsetsByRevision.set(revisionId, offsets);
   }
+  for (const revisionId of artifactRevisionIds) {
+    if (revisionIds.has(revisionId) && !offsetsByRevision.has(revisionId)) {
+      offsetsByRevision.set(revisionId, []);
+    }
+  }
 
   if (offsetsByRevision.size === 0) return registry;
   const sources = registry.sources.map((source) => {
     const revisions = source.revisions.map((revision) => {
       const citationOffsets = offsetsByRevision.get(revision.id);
-      if (!citationOffsets?.length) return revision;
+      if (!citationOffsets) return revision;
       const usages = revision.usages.filter((usage) => usage.messageId !== messageId);
       return { ...revision, usages: [...usages, { messageId, citationOffsets }] };
     });
@@ -259,9 +267,15 @@ export function bindAnswerToConversationRegistry(
   );
   const density = normalizeCitationDensityWithDiagnostics(remappedText, registryRevisionIds);
   const rewrittenText = density.text;
-  const citedRevisionIds = new Set(
-    markdownCitationOccurrences(rewrittenText, registryRevisionIds).map(({ label }) => label),
+  const bound = bindArtifactCitations(
+    answer.artifacts ?? [],
+    revisionIdByEvidenceId,
+    registryRevisionIds,
   );
+  const citedRevisionIds = new Set([
+    ...markdownCitationOccurrences(rewrittenText, registryRevisionIds).map(({ label }) => label),
+    ...bound.revisionIds,
+  ]);
   const citationsByRevision = new Map<string, ResearchAnswer["citations"][number]>();
   for (const citation of answer.citations) {
     const revisionId = revisionIdByEvidenceId.get(citation.id) ?? citation.id;
@@ -282,6 +296,11 @@ export function bindAnswerToConversationRegistry(
     .map(({ revisionId, revision }) =>
       revisionAsEvidence(revision, undefined, [], citationsByRevision.get(revisionId)?.source),
     );
+  for (const { id, source } of evidence) {
+    if (bound.revisionIds.has(id) && !citationsByRevision.has(id)) {
+      citationsByRevision.set(id, { ...formatCitation(source), id });
+    }
+  }
 
   const answerDiagnostics = answer.contextDiagnostics?.answer;
   const contextDiagnostics = answer.contextDiagnostics
@@ -305,6 +324,7 @@ export function bindAnswerToConversationRegistry(
     answer: rewrittenText,
     citations: [...citationsByRevision.values()],
     evidence,
+    ...(answer.artifacts ? { artifacts: bound.artifacts } : {}),
     ...(contextDiagnostics ? { contextDiagnostics } : {}),
   };
 }

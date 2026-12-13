@@ -2,7 +2,11 @@ import { ResearchPlanService } from "@application/use-cases/research/deep-resear
 import { currentDateLine } from "@core/research";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { planFlow } from "@apps/obsidian/ui/chat/deep-research/researchPlanFlow";
-import { possibleCheckpoints, testsHypotheses } from "@core/research/deepResearch";
+import {
+  ENGLISH_RESEARCH_LABELS,
+  possibleCheckpoints,
+  testsHypotheses,
+} from "@core/research/deepResearch";
 import {
   pendingResearch,
   planReply,
@@ -39,6 +43,7 @@ describe("research plan generation", () => {
       chatModel,
       model: "model",
       chatOptions: {},
+      labels: ENGLISH_RESEARCH_LABELS,
       chatScope: "indexOnly",
       preset: "balanced",
       generationsUsed: 1,
@@ -70,6 +75,7 @@ describe("research plan generation", () => {
         { role: "user", content: "Earlier" },
         { role: "assistant", content: "Reply" },
       ],
+      labels: ENGLISH_RESEARCH_LABELS,
       chatScope: "indexOnly",
       preset: "balanced",
       generationsUsed: 1,
@@ -108,6 +114,7 @@ describe("research plan generation", () => {
       chatModel: new FakeChatModel([{ content: planReply(), isComplete: true }]),
       model: "model",
       chatOptions: {},
+      labels: ENGLISH_RESEARCH_LABELS,
       chatScope: "indexOnly",
       preset: "balanced",
       generationsUsed: 1,

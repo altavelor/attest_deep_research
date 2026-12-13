@@ -2347,6 +2347,44 @@ describe("deep research plan card", () => {
     );
   });
 
+  it("shows why a report was not written and offers to write it again or cancel", () => {
+    const state = { ...collectedResearch(), reportFailure: "Model <b>down</b>." };
+    const onTurn = vi.fn();
+    const render = (shown: ResearchState): HTMLElement => {
+      const host = document.createElement("div");
+      renderResearchCard(
+        host,
+        { researchId: shown.researchId, artifact: "plan", revision: shown.revision },
+        {
+          view: { status: "ready", active: shown, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...planReviewControls(),
+          onTurn,
+        },
+      );
+      return host;
+    };
+    const notice = (host: HTMLElement) =>
+      host.querySelector(".attest-research-card__notice")!.textContent;
+    const buttons = (host: HTMLElement) => [
+      ...host.querySelectorAll<HTMLButtonElement>(".attest-research-card__action"),
+    ];
+    const labels = (host: HTMLElement) => buttons(host).map((button) => button.textContent);
+
+    const host = render(state);
+    expect(notice(host)).toBe("The report was not written: Model <b>down</b>.");
+    expect(labels(host)).toEqual(["Write the report again", "Cancel research"]);
+    buttons(host)[0]!.click();
+    expect(onTurn).toHaveBeenCalledWith(
+      { type: "continue", researchId: state.researchId },
+      "Write the report again",
+    );
+    const gathering = render({ ...state, phase: "gathering", revision: state.revision + 1 });
+    expect(notice(gathering)).not.toContain("not written");
+    expect(labels(gathering)[0]).toBe("Continue");
+  });
+
   it("marks each graph node with the status of its task while the research still gathers", () => {
     const state = gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)]));
     const gathered = {
@@ -2838,6 +2876,7 @@ describe("deep research plan card", () => {
           documentsOpened: 0,
           removedCitations: 2,
           uncitedBranches: [{ branchId: "branch-1", title: "Currents" }],
+          shortenedBranches: [{ branchId: "branch-2", title: "Tides" }],
         },
       },
     };
@@ -2876,6 +2915,8 @@ describe("deep research plan card", () => {
         "The summary was not written: Model error",
         "No page was opened: the findings rest on search snippets only.",
         "No source is cited for: Currents",
+        "2 citations without a matching source were removed.",
+        "Shortened before the summary: Tides",
       ],
       ["Not gathered: Tides — Time"],
       null,

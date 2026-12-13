@@ -22,6 +22,15 @@ export interface PlanDraftContext {
 export const MAX_PLAN_TITLE_CHARS = 200;
 export const MAX_PLAN_TASK_CHARS = 2000;
 
+export const OUTLINE_RULE = [
+  "Order reportOutline by the kind of question and take its headings from the question.",
+  "What happened or why: the verdict, what changed, the causes, what next.",
+  "A comparison: who each option suits, a criteria table, the differences.",
+  "A choice: the recommendation with its condition, the calculation, the risks.",
+  "How to: the starting conditions, the steps, the checks.",
+  "No heading is about the method, hypotheses or verification.",
+].join(" ");
+
 /** Builds the system prompt asking the model for a reviewable research plan as JSON. */
 export function planGenerationPrompt(maxBranches: number): string {
   return [
@@ -38,6 +47,7 @@ export function planGenerationPrompt(maxBranches: number): string {
     `Branches run in parallel. buildsOn lists the 1-based numbers of at most ${MAX_PLANNED_PREDECESSORS} earlier branches whose results the branch must receive: use it only when the task cannot be done without them, otherwise leave it empty.`,
     "A task may refer to the results of the branches it builds on and of no other branch.",
     "In task text, refer to another branch by its title, never by its number or position.",
+    OUTLINE_RULE,
     RESEARCH_LANGUAGE_RULE,
   ].join("\n");
 }

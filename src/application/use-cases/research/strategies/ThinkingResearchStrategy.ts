@@ -1,4 +1,6 @@
 import { formatCitation } from "@core/retrieval";
+import { artifactCitationIds } from "@core/chat/artifactCitations";
+import { extractAnswerBlocks, keepingPlacedMarkers } from "@core/research/deepResearch";
 import { ResearchAnswer } from "@core/answer";
 import { ContextDiagnostics, WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import { MAX_PROMPT_SYSTEM_CHARS } from "@core/diagnosticsPromptTypes";
@@ -6,6 +8,7 @@ import { MAX_TRACED_WEB_SEARCHES } from "@core/diagnosticsWeb";
 import { RetrievedChunk, SourceReference } from "@core/model";
 import {
   classifyPromptIntent,
+  dropEmptyTableColumns,
   estimateTextTokens,
   extractFollowUpQuestions,
   normalizeCitationDensityWithDiagnostics,
@@ -16,7 +19,7 @@ import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
 import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
-import { selectRunEvidence } from "@application/sources";
+import { resolveArtifactCitations, selectRunEvidence } from "@application/sources";
 import type { OwnedPageCache, WebSearchOptions } from "@application/ports";
 import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
 import {
@@ -326,14 +329,22 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         maxTokens: this.deps.chatOptions.maxTokens,
         reasoning: this.deps.reasoning,
         signal: request.signal,
+        ...(this.deps.translate ? { translate: this.deps.translate } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
     }
-    const snapshot = selectRunEvidence(
-      created.evidence.snapshot(),
-      result.ok ? result.answerText : "",
-    );
+    const collected = created.evidence.snapshot();
+    const written = extractAnswerBlocks(result.ok ? result.answerText : "");
+    const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];
+    const artifacts =
+      presented.length > 0
+        ? resolveArtifactCitations(
+            presented,
+            dedupeEvidence([...explicitEvidence, ...collected.evidence, ...registryEvidence]),
+          )
+        : undefined;
+    const snapshot = selectRunEvidence(collected, written.markdown, artifactCitationIds(artifacts));
     const evidence = dedupeEvidence([
       ...explicitEvidence,
       ...snapshot.evidence,
@@ -347,12 +358,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ),
     );
     const urlToEvidenceId = webUrlEvidenceIndex(evidence);
-    const cited = result.ok
-      ? expandShortWebCitations(
-          result.answerText,
-          evidence.map(({ id }) => id),
-        )
-      : "";
+    const cited = expandShortWebCitations(
+      written.markdown,
+      evidence.map(({ id }) => id),
+    );
     const unverifiedCitations = result.ok
       ? verifyCitations(cited, evidence, { urlToEvidenceId })
       : [];
@@ -375,7 +384,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       removeUnknownCitationTokens(normalized.text, knownIds),
       new Set([...knownIds, ...webReferenceIds]),
     );
-    const answerText = density.text;
+    const answerText = keepingPlacedMarkers(
+      dropEmptyTableColumns(density.text, cited),
+      written.markdown,
+    );
     const citedIds = citationIdsFromText(answerText, knownIds);
     const unknownCitationIds = [
       ...new Set([
@@ -489,9 +501,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(webReferences.length > 0 ? { webReferences } : {}),
       ...(request.includeContextDiagnostics === true ? { contextDiagnostics: diagnostics } : {}),
       followUpQuestions: result.ok ? extractFollowUpQuestions(answerText) : [],
-      ...(result.ok && created.artifacts.snapshot()
-        ? { artifacts: created.artifacts.snapshot()! }
-        : {}),
+      ...(artifacts ? { artifacts } : {}),
       ...(result.ok && clarification.clarification
         ? { clarification: clarification.clarification }
         : {}),

@@ -144,6 +144,11 @@ function warningText(warning: ReportWarning, t: Translate): string {
       titles: warning.titles.join(", "),
     });
   }
+  if (warning.kind === "shortenedFindings") {
+    return t("chat.deepResearch.report.warning.shortenedFindings", {
+      titles: warning.titles.join(", "),
+    });
+  }
   return t("chat.deepResearch.report.warning.removedCitations", { count: warning.count });
 }
 

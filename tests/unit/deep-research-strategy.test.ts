@@ -4,11 +4,9 @@ import {
   createConversationSourceRegistry,
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
-import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
-import {
-  DeepResearchStrategy,
-  MainBranchRunner,
-} from "@application/use-cases/research/deep-research";
+import { createResearchLabelCatalogue } from "@adapters/i18n";
+import { ENGLISH_RESEARCH_LABELS, label, literalMarkdown } from "@core/research/deepResearch";
+import { MainBranchRunner } from "@application/use-cases/research/deep-research";
 import {
   boundFindingText,
   initialExecutions,
@@ -17,9 +15,9 @@ import {
 import type { ReportSynthesisService } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import { runResearch } from "@application/use-cases/research/deep-research/researchRun";
 import { markdownSource, retrieved, webSource } from "../support/factories";
-import type { ResearchExecutionContext } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { collectAsync } from "../support/async";
 import {
+  collectedResearch,
   MemoryResearchState,
   deepResearchService,
   researchBranch,
@@ -33,42 +31,67 @@ import type { ResearchState } from "@core/research/deepResearch";
 import { FakeChatModel } from "../support/researchFakes";
 
 describe("deep research strategy", () => {
-  it("ends the research as failed with a bounded reason when the provider error is huge", async () => {
-    const port = new MemoryResearchState();
-    const strategy = new DeepResearchStrategy({
-      chatModel: {
+  it("rethrows a failed plan in the research language, inert and bounded, on every path that plans", async () => {
+    const ru = createResearchLabelCatalogue().labelsFor("ru");
+    const russian = (state: ResearchState): ResearchState => ({ ...state, language: "ru" });
+    const attempt = async (stored: ResearchState | null, payload: unknown, failure: Error) => {
+      const port = new MemoryResearchState();
+      if (stored) port.commits.push(russian(stored));
+      let calls = 0;
+      const answer = deepResearchService({
         listModels: async () => [],
         async *streamChat() {
-          throw new Error("x".repeat(5000));
+          if (stored || ++calls > 1) throw failure;
+          yield { content: JSON.stringify({ status: "ready", assumptions: [] }), isComplete: true };
         },
-      },
-      chatModelName: "model",
-      chatOptions: {},
-      toolCapabilities: {
-        calls: true,
-        choiceRequired: true,
-        choiceSpecific: true,
-        parallelCalls: false,
-      },
-      hasIndex: true,
-      hasWeb: false,
-      now: () => new Date("2026-01-01T00:00:00.000Z"),
-      createBranchEngine: () => ({ run: () => Promise.reject(new Error("unused")) }),
-      branchSources: {},
-      researchLabels: { labelsFor: () => ENGLISH_RESEARCH_LABELS },
-    });
-    const ctx = {
-      request: { question: "Question", researchState: port },
-      question: "Question",
-      searchMode: "indexOnly",
-    } as unknown as ResearchExecutionContext;
+      }).answer({
+        question: "Почему бывают приливы?",
+        mode: "deep-research",
+        researchState: port,
+        ...(stored
+          ? {
+              research: {
+                type: "decision" as const,
+                decision: {
+                  researchId: stored.researchId,
+                  decisionId: stored.pending!.decisionId,
+                  expectedRevision: stored.revision,
+                  payload,
+                },
+              },
+            }
+          : {}),
+      });
+      const error = await collectAsync(answer).then(
+        () => null,
+        (thrown: Error) => thrown,
+      );
+      return { error: error!, state: port.commits.at(-1)! };
+    };
+    const planFailed = (reason: string) => label(ru, "planFailedReason", { reason });
 
-    await expect(collectAsync(strategy.execute(ctx))).rejects.toThrow(
-      "The plan could not be generated",
+    const started = await attempt(null, null, new Error("Provider returned HTTP 401."));
+    expect(started.error.message).toBe(planFailed("Provider returned HTTP 401."));
+    expect(started.state).toMatchObject({ phase: "failed", terminalReason: ru.planFailed });
+    const regenerated = await attempt(
+      pendingResearch(),
+      { action: "regenerate", instruction: null },
+      new Error("![x](http://a.example)"),
     );
-    const ended = port.commits.at(-1)!;
-    expect(ended.phase).toBe("failed");
-    expect(ended.terminalReason!.length).toBeLessThanOrEqual(500);
+    expect(regenerated.error.message).toBe(planFailed(literalMarkdown("![x](http://a.example)")));
+    const replanned = await attempt(
+      pausedResearch(true),
+      { action: "replan" },
+      new Error("x".repeat(5000)),
+    );
+    expect(replanned.error.message).toHaveLength(500);
+    expect(replanned.error.message.startsWith(planFailed("xxx"))).toBe(true);
+    const aborted = await attempt(
+      pausedResearch(true),
+      { action: "replan" },
+      new DOMException("Stopped", "AbortError"),
+    );
+    expect(aborted.error).toMatchObject({ name: "AbortError", message: "Stopped" });
   });
 
   it("keeps the initial plan request in the turn diagnostics, also when the plan call fails, and none when the turn ends at clarification questions", async () => {
@@ -253,6 +276,27 @@ describe("deep research stale plan", () => {
     );
     expect(port.commits.at(-1)!.pending?.kind).toBe("stale-plan");
     expect(model.requests).toHaveLength(0);
+  });
+
+  it("writes an unwritten report of an old plan again without asking about its age", async () => {
+    const port = new MemoryResearchState();
+    const unwritten: ResearchState = {
+      ...collectedResearch(),
+      reportFailure: "The report came back empty.",
+    };
+    port.commits.push(unwritten);
+    await collectAsync(
+      deepResearchService(new FakeChatModel([{ content: "Report.", isComplete: true }])).answer({
+        question: "Continue",
+        mode: "deep-research",
+        researchState: port,
+        research: { type: "continue", researchId: unwritten.researchId },
+      }),
+    );
+    expect(port.commits.map((state) => state.pending)).not.toContainEqual(
+      expect.objectContaining({ kind: "stale-plan" }),
+    );
+    expect(port.commits.at(-1)).toMatchObject({ phase: "completed", reportFailure: undefined });
   });
 
   it("continues anyway by clearing the decision and running the research", async () => {
@@ -570,12 +614,10 @@ describe("research report citations", () => {
     expect(result.state.question).toBe(start.question);
     expect(result.state.plan?.branches[0]?.expectedOutput).toBe(expectedOutput);
     expect(findings).toEqual([
-      { title: expect.any(String), text: "Tides  and waves .", tokens: [] },
+      { title: expect.any(String), text: "Tides  and waves.", tokens: [] },
     ]);
     expect(result.report).toMatchObject({ quality: "complete", verification: null });
     expect(result.report!.markdown).toContain("Report");
-    expect(result.report!.markdown).toContain(
-      "2 citation(s) without a source in the findings were removed.",
-    );
+    expect(result.report!.stats!.removedCitations).toBe(2);
   });
 });

@@ -18,6 +18,10 @@ describe("readable text extraction", () => {
     expect(extractReadableText("<p>&#x110000;</p>", 10_000)).toBe("&#x110000;");
   });
 
+  it("strips tags from a flood of unclosed brackets without rescanning it", () => {
+    expect(extractReadableText("<".repeat(100_000), 5)).toBe("<<<<<");
+  });
+
   it("bounds pathological repeated newlines in dangling markdown cleanup", () => {
     expect(cleanupDanglingMarkdown(`text${"\n".repeat(5_000)}**`)).toBe("text");
   });

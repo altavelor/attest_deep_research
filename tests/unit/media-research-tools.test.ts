@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { PresentChartTool } from "@adapters/research-tools/media/ChartTool";
 import {
   ImageSearchTool,
-  PresentChartTool,
   PresentImageGalleryTool,
+  PRESENTATION_NOTE,
 } from "@adapters/research-tools/media/MediaTools";
 import { ARTIFACT_LIMITS, type ImageCandidate } from "@core/media";
 import type { ImageSearchSource } from "@application/ports";
@@ -209,7 +210,7 @@ describe("present_image_gallery", () => {
     const parsed = tool.parseInput({ imageIds: ["img_1", "img_2"], title: "Examples" });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, value: { note: PRESENTATION_NOTE } });
     const snapshot = artifacts.snapshot()!;
     expect(snapshot[0]).toMatchObject({ type: "image-gallery", title: "Examples" });
     expect((snapshot[0] as any).images).toHaveLength(2);
@@ -250,13 +251,47 @@ describe("present_chart", () => {
     const tool = new PresentChartTool({ artifacts });
     const parsed = tool.parseInput({
       title: "Revenue",
+      subtitle: "Million",
       chartType: "bar",
+      highlight: "Q1",
       series: [{ name: "2026", points: [{ x: "Q1", y: 4 }] }],
+      requested: true,
     });
     expect(parsed.ok).toBe(true);
     const result = (await run(tool, (parsed as any).value)) as any;
-    expect(result.ok).toBe(true);
-    expect(artifacts.snapshot()![0]).toMatchObject({ type: "chart", id: "chart_1" });
+    expect(result).toMatchObject({ ok: true, value: { note: PRESENTATION_NOTE } });
+    expect(artifacts.snapshot()![0]).toMatchObject({
+      type: "chart",
+      id: "chart_1",
+      subtitle: "Million",
+      highlight: "Q1",
+    });
+  });
+
+  it("draws three bars as cards unless the chart was asked for", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentChartTool({ artifacts });
+    const points = ["Q1", "Q2", "Q3"].map((x, index) => ({ x, y: index + 4 }));
+    const args = { title: "Revenue", chartType: "bar", series: [{ name: "2026", points }] };
+
+    const shaped = (await run(tool, (tool.parseInput(args) as any).value)) as any;
+    await run(tool, (tool.parseInput({ ...args, requested: true }) as any).value);
+
+    expect(shaped.value).toMatchObject({ artifactId: "chart_1", type: "metrics" });
+    expect(artifacts.snapshot()!.map(({ type }) => type)).toEqual(["metrics", "chart"]);
+  });
+
+  it("asks for a written table instead of drawing a plot that would mislead", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const tool = new PresentChartTool({ artifacts });
+    const series = ["2025", "2026"].map((name) => ({ name, points: [{ x: "Q1", y: 0.00004 }] }));
+    const parsed = tool.parseInput({ title: "Revenue", chartType: "line", series });
+
+    const result = (await run(tool, (parsed as any).value)) as any;
+
+    expect(result.error.code).toBe("chart-as-table");
+    expect(result.error.message).toContain("| Q1 | 0.00004 | 0.00004 |");
+    expect(artifacts.snapshot()).toBeUndefined();
   });
 
   it("rejects model-supplied markup and unknown properties", () => {

@@ -29,6 +29,7 @@ import {
 import { VaultResearchPipeline } from "../VaultResearchPipeline";
 import { WebResearchPipeline } from "../WebResearchPipeline";
 import { ThinkingResearchFailure } from "../ThinkingResearchRunner";
+import type { AnswerTranslate } from "../pseudoToolCallCleanup";
 
 export interface ResearchStrategyDeps {
   chatModel: ChatModelProvider;
@@ -68,6 +69,7 @@ export interface ResearchStrategyDeps {
   indexDescription?: IndexDescriptionPromptContext;
   now: () => Date;
   persistFinalAnswer?: (answer: ResearchAnswer) => void | Promise<void>;
+  translate?: AnswerTranslate;
 }
 
 export interface ResearchExecutionContext {

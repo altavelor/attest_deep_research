@@ -267,6 +267,7 @@ export const deepResearch = {
     "Rounds {rounds} of {maxRounds} · attempts {attempts} of {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "Paused. Continue from the last completed step or cancel the research.",
+  "chat.deepResearch.unwritten": "The report was not written: {reason}",
   "chat.deepResearch.stale": "The approved plan is old. Continue anyway, replan or cancel.",
   "chat.deepResearch.report.heading.complete": "Research report",
   "chat.deepResearch.report.heading.partial": "Research report",
@@ -286,11 +287,13 @@ export const deepResearch = {
   "chat.deepResearch.report.warning.uncitedBranches": "No source is cited for: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "{count} citations without a matching source were removed.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Shortened before the summary: {titles}",
   "chat.deepResearch.report.missingItem": "Not gathered: {title} — {reason}",
   "chat.deepResearch.report.earlier": "This research has ended; its report is in its latest turn.",
   "chat.deepResearch.report.jump": "Go to report",
   "chat.deepResearch.export.into": "to folder",
   "chat.deepResearch.action.continue": "Continue",
+  "chat.deepResearch.action.rewrite": "Write the report again",
   "chat.deepResearch.action.continueAnyway": "Continue anyway",
   "chat.deepResearch.action.replan": "Replan",
   "chat.deepResearch.turn.continue": "Continue the research",

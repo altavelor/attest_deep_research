@@ -168,6 +168,13 @@ describe("deep research turn diagnostics", () => {
       verification: null,
     });
     expect(diagnose(start)).toBeUndefined();
+    const unwritten = deepResearchTurnDiagnostics({
+      turnKind: "continue",
+      before: start,
+      after: { ...start, reportFailure: "Model down." },
+      runs: new Map(),
+    });
+    expect(unwritten.summaryFailure).toBe("Model down.");
   });
 
   it("maps branch dependencies, at most ten of at most 64 characters each", () => {

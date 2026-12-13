@@ -1,12 +1,14 @@
 import {
+  ANSWER_VOICE_RULES,
   ASKED_VISUAL_RULE,
+  ANSWER_BLOCK_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
   buildThinkingResearchPrompt,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
-  PROACTIVE_CHART_RULE,
+  PRESENTATION_RULE,
   PROACTIVE_IMAGE_RULE,
   PromptProfileId,
   PromptSection,
@@ -146,6 +148,24 @@ describe("prompt section ordering", () => {
       const ids = sectionsFor(profile).map((section) => section.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
+  });
+});
+
+describe("answer voice section", () => {
+  it("follows proportionality in a user-facing prompt and is left out of a delegated one", () => {
+    const options = {
+      question: "Q",
+      requiredTools: [],
+      toolContext: { availableTools: [] },
+    };
+
+    const { messages, systemSections } = buildThinkingResearchPrompt(options);
+    const delegated = buildThinkingResearchPrompt({ ...options, answersParent: true });
+
+    const ids = systemSections.map((mark) => mark.id);
+    expect(ids.indexOf("answer-voice")).toBe(ids.indexOf("proportionality") + 1);
+    expect(messages[0].content).toContain(ANSWER_VOICE_RULES);
+    expect(delegated.systemSections.map((mark) => mark.id)).not.toContain("answer-voice");
   });
 });
 
@@ -341,7 +361,7 @@ describe("rich media prompt guidance", () => {
       );
       const content = richMedia?.content ?? "";
       const expected = {
-        chart: testCase.chart === true,
+        block: testCase.chart === true,
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
@@ -350,7 +370,7 @@ describe("rich media prompt guidance", () => {
       expect
         .soft(
           {
-            chart: content.includes(PROACTIVE_CHART_RULE),
+            block: content.includes(ANSWER_BLOCK_RULE),
             search: content.includes(PROACTIVE_IMAGE_RULE),
             fetched: content.includes("from fetched pages"),
             asked: content.includes(ASKED_VISUAL_RULE),
@@ -358,7 +378,9 @@ describe("rich media prompt guidance", () => {
           `${tools.join(", ")} | ${question}`,
         )
         .toEqual(expected);
-      expect.soft(Boolean(richMedia)).toBe(expected.chart || expected.search || expected.fetched);
+      expect.soft(content.includes(`"variant": "dumbbell"`)).toBe(expected.block);
+      expect.soft(Boolean(richMedia)).toBe(expected.block || expected.search || expected.fetched);
+      expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
       for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);
       }

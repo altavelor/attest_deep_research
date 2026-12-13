@@ -1,7 +1,9 @@
 import { firstJsonObject } from "./planDraft";
 import { discoveryText } from "./discoveryBounds";
 import { REPORT_REVIEW_LIMITS } from "./limits";
+import { readReportBlockData } from "./reportBlocks";
 import { isResearchId } from "./planValidation";
+import { repeatedFigures } from "./reportRepetition";
 import { applyReportFixes } from "./reportFix";
 import type { ReportRemark, ResearchReportReview } from "./reportReviewTypes";
 import type { ResearchPreset, ResearchState, ResearchTransition } from "./types";
@@ -20,6 +22,7 @@ export interface SectionSignal {
   section: number;
   cited: number;
   unopened: readonly string[];
+  repeated?: string[];
 }
 
 export interface ReportReviewChoice {
@@ -29,6 +32,7 @@ export interface ReportReviewChoice {
 const CONTROL_CHARACTERS =
   /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const CITATION_TOKEN = /\[(source-\d+:revision-\d+)\]/gu;
+const BLOCK_CITATION = /^source-\d+:revision-\d+$/u;
 
 /**
  * Reads the reviewer's reply into at most six remarks. Returns null when the reply holds no JSON
@@ -79,21 +83,35 @@ export function parseReportRemarks(
 }
 
 /**
- * Counts the distinct citation tokens of every section and lists, at most eight per section, those
- * of them that the set of unopened tokens holds. Sections are numbered from 1.
+ * Counts the distinct citation tokens of every section, those its chart and block fences name
+ * included, and lists at most eight of them that the set of unopened tokens holds. A section also
+ * lists the figures it repeats from two or more other sections. Sections are numbered from 1.
  */
 export function sectionSignals(
   sections: readonly string[],
   unopenedTokens: ReadonlySet<string>,
 ): SectionSignal[] {
+  const repeated = new Map(
+    repeatedFigures(sections).map(({ section, figures }) => [section, figures]),
+  );
   return sections.map((text, index) => {
-    const tokens = [...new Set([...text.matchAll(CITATION_TOKEN)].map((match) => match[1]!))];
+    const figures = repeated.get(index + 1);
+    const tokens = citedTokens(text);
     return {
       section: index + 1,
       cited: tokens.length,
       unopened: tokens.filter((token) => unopenedTokens.has(token)).slice(0, MAX_SIGNAL_TOKENS),
+      ...(figures ? { repeated: figures } : {}),
     };
   });
+}
+
+function citedTokens(section: string): string[] {
+  const written = [...section.matchAll(CITATION_TOKEN)].map((match) => match[1]!);
+  const named = readReportBlockData(section).flatMap(({ citationIds }) =>
+    citationIds.map((id) => id.trim()).filter((id) => BLOCK_CITATION.test(id)),
+  );
+  return [...new Set([...written, ...named])];
 }
 
 /** Tells whether the preset still allows a review round and the review is not finished. */

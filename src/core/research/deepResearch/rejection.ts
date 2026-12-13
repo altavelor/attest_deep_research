@@ -18,7 +18,7 @@ export type DeepResearchRejectionReason =
   | "research-export-folder"
   | "research-export-name";
 
-const MAX_REASON_CHARS = 500;
+export const MAX_REASON_CHARS = 500;
 
 /** Bounds untrusted failure text, such as a provider error, before it enters a message or state. */
 export function boundedReason(text: string): string {

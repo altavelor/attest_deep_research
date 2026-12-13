@@ -3,6 +3,7 @@ import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import type { ModelRoundProvider } from "@core/agent";
 import {
   BRANCH_CLAIMS_INSTRUCTION,
+  DATA_TABLE_INSTRUCTION,
   HANDOFF_RULES,
   HYPOTHESIS_TEST_OPENING,
   SOURCE_READING_INSTRUCTION,
@@ -22,9 +23,12 @@ import { researchBranch, researchPlan } from "../support/deepResearch";
 /** Composes a gather task as the scheduler and the child session leave it in the stored prompt. */
 function gatherTask(branch: ResearchBranch, ...handed: string[]): string {
   const question = "How do <a> & <b> compare?\nExpected output: Which figures are recent?";
-  const task = [branchBriefText(branch, question), ...handed, BRANCH_CLAIMS_INSTRUCTION].join(
-    "\n\n",
-  );
+  const task = [
+    branchBriefText(branch, question),
+    ...handed,
+    BRANCH_CLAIMS_INSTRUCTION,
+    DATA_TABLE_INSTRUCTION,
+  ].join("\n\n");
   return redactSensitiveText(branchTaskText(task, "en"));
 }
 
@@ -94,6 +98,7 @@ describe("deep research task parts", () => {
       ["handoff", "Candidates <b> &lt; &", '<earlier branch="Candidates &lt;b> &amp;lt; &amp; ">'],
       ["handoff", "Prices", '<earlier branch="Prices ">'],
       ["claims-format", null, BRANCH_CLAIMS_INSTRUCTION.split("\n")[0]],
+      ["data-table-format", null, DATA_TABLE_INSTRUCTION],
       ["source-reading", null, SOURCE_READING_INSTRUCTION],
       ["language", null, branchLanguageInstruction("en")],
     ]);
@@ -110,6 +115,7 @@ describe("deep research task parts", () => {
       "task",
       "objectives",
       "claims-format",
+      "data-table-format",
       "source-reading",
       "language",
     ]);
@@ -117,6 +123,7 @@ describe("deep research task parts", () => {
       "task",
       "expected-output",
       "claims-format",
+      "data-table-format",
       "source-reading",
       "language",
     ]);
@@ -184,6 +191,7 @@ describe("deep research task parts", () => {
       "objectives",
       "expected-output",
       "claims-format",
+      "data-table-format",
       "source-reading",
       "language",
     ];

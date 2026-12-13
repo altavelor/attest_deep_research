@@ -246,10 +246,14 @@ export class ResearchBudgetOwner {
     );
   }
 
+  /** Tells whether that many finalization rounds are left, without spending them. */
+  canSpendFinalization(rounds: number): boolean {
+    return this.limits.modelRoundsTotal - this.state.consumed.modelRounds >= rounds;
+  }
+
   /** Spends finalization rounds for verification or synthesis; false when none remain. */
   spendFinalization(rounds: number): boolean {
-    const remaining = this.limits.modelRoundsTotal - this.state.consumed.modelRounds;
-    if (remaining < rounds) return false;
+    if (!this.canSpendFinalization(rounds)) return false;
     this.state = { ...this.state, consumed: addUse(this.state.consumed, rounds, 0) };
     return true;
   }

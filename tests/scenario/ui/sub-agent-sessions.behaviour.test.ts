@@ -14,6 +14,7 @@ import { createTranslator } from "@adapters/i18n";
 import type { SubAgentInspectionDetail } from "@application/contracts/subAgentInspection";
 import {
   BRANCH_CLAIMS_INSTRUCTION,
+  DATA_TABLE_INSTRUCTION,
   branchTaskText,
   composeHandoff,
 } from "@core/research/deepResearch";
@@ -159,7 +160,8 @@ function receivingTask(sources = ["branch-1", "branch-2"], opening = ""): string
     redactSensitiveText,
   )!;
   const task = `${opening}<img src=x onerror=alert(1)>${"long ".repeat(500)}`;
-  return branchTaskText([task, handoff.text, BRANCH_CLAIMS_INSTRUCTION].join("\n\n"), "en");
+  const requests = [BRANCH_CLAIMS_INSTRUCTION, DATA_TABLE_INSTRUCTION];
+  return branchTaskText([task, handoff.text, ...requests].join("\n\n"), "en");
 }
 
 /** Returns a detail whose first run captured a prompt holding only the given task. */
@@ -478,6 +480,7 @@ describe("sub-agent sessions button and modal", () => {
       ["Received from “Prices <img src=y>”", true],
       ["Received from “Sizes”", true],
       ["Claims format", false],
+      ["Data table format", false],
       ["Source reading", false],
       ["Language", false],
     ]);

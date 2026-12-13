@@ -288,7 +288,7 @@ describe("ResearchQuestionController compaction", () => {
       setMessages: (_sessionId, next) => {
         messages = next;
       },
-      getContextLimitTokens: () => 2000,
+      getContextLimitTokens: () => 2800,
       createResearchService: () =>
         ({
           summarizeChatHistoryForCompaction: async () => ({
@@ -367,7 +367,7 @@ describe("ResearchQuestionController running state", () => {
       setMessages: (id, next) => {
         messages[id] = next;
       },
-      getContextLimitTokens: () => 2000,
+      getContextLimitTokens: () => 2800,
       createResearchService: () =>
         ({
           summarizeChatHistoryForCompaction: async () => {

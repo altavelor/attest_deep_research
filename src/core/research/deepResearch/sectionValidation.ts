@@ -22,6 +22,7 @@ import { buildResearchPlanSnapshot, readResearchPlanSnapshot } from "./planSnaps
 import { readBranch } from "./branchValidation";
 import { readPlanReview, reviewDecisionConsistent } from "./planReviewValidation";
 import { readReportReview, reportDecisionConsistent } from "./reportReviewValidation";
+import { MAX_REASON_CHARS } from "./rejection";
 import type {
   DeepResearchSection,
   PendingDecision,
@@ -178,6 +179,7 @@ function readState(value: unknown): ResearchState | undefined {
     pending === undefined ||
     plan === undefined ||
     !(value.terminalReason === null || isText(value.terminalReason, MAX_TEXT)) ||
+    !(value.reportFailure === undefined || isText(value.reportFailure, MAX_REASON_CHARS)) ||
     !isTimestamp(value.createdAt) ||
     !isTimestamp(value.updatedAt) ||
     !consistent(phase, pending, plan) ||
@@ -228,6 +230,7 @@ function readState(value: unknown): ResearchState | undefined {
     ...(language ? { language } : {}),
     ...(review ? { review } : {}),
     ...(reportReview ? { reportReview } : {}),
+    ...(value.reportFailure !== undefined ? { reportFailure: value.reportFailure as string } : {}),
   };
 }
 

@@ -8,6 +8,9 @@ import { AttestError } from "@core/errors";
 import { collectAsync } from "../support/async";
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { FakeChatModel, FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
+import { sha256Hex } from "@shared";
+
+const webId = ({ url }: { url: string }) => `web:${sha256Hex(url)}`;
 
 describe("VaultResearchPipeline", () => {
   it("expands vault query variants when language inventory is available", async () => {
@@ -233,7 +236,7 @@ describe("WebResearchPipeline", () => {
       finalPrompt: { includedChunkIds: [], usedTokens: 0 },
       results: [
         {
-          chunkId: primary.id,
+          chunkId: webId(primary),
           query: "public research",
           url: primary.url,
           providerRank: 1,
@@ -244,7 +247,7 @@ describe("WebResearchPipeline", () => {
           status: "candidate",
         },
         {
-          chunkId: duplicate.id,
+          chunkId: webId(duplicate),
           query: "public research",
           url: duplicate.url,
           providerRank: 2,
@@ -255,7 +258,7 @@ describe("WebResearchPipeline", () => {
           reason: "canonical-duplicate-url",
         },
         {
-          chunkId: limited.id,
+          chunkId: webId(limited),
           processingRank: 2,
           status: "dropped",
           reason: "web-evidence-limit",
@@ -296,23 +299,23 @@ describe("WebResearchPipeline", () => {
     const result = await completedValue(pipeline.search("cheesecake recipe", true));
 
     expect(result.chunks).toHaveLength(2);
-    expect(result.chunks.map((chunk) => chunk.id)).toContain(fetchedDesktop.id);
-    expect(result.chunks.map((chunk) => chunk.id)).toContain(nextUnique.id);
-    expect(result.chunks.map((chunk) => chunk.id)).not.toContain(mobileSnippet.id);
+    expect(result.chunks.map((chunk) => chunk.id)).toContain(webId(fetchedDesktop));
+    expect(result.chunks.map((chunk) => chunk.id)).toContain(webId(nextUnique));
+    expect(result.chunks.map((chunk) => chunk.id)).not.toContain(webId(mobileSnippet));
     expect(result.diagnostics?.results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          chunkId: mobileSnippet.id,
+          chunkId: webId(mobileSnippet),
           status: "dropped",
           reason: "canonical-duplicate-url",
         }),
         expect.objectContaining({
-          chunkId: fetchedDesktop.id,
+          chunkId: webId(fetchedDesktop),
           processingRank: 1,
           status: "candidate",
         }),
         expect.objectContaining({
-          chunkId: nextUnique.id,
+          chunkId: webId(nextUnique),
           processingRank: 2,
           status: "candidate",
         }),
@@ -337,12 +340,12 @@ describe("WebResearchPipeline", () => {
 
     expect(result.chunks).toHaveLength(1);
     expect(result.chunks[0]).toMatchObject({
-      id: source.id,
+      id: webId(source),
       text: source.snippet,
       source: { wasContentFetched: false },
     });
     expect(result.diagnostics?.results[0]).toMatchObject({
-      chunkId: source.id,
+      chunkId: webId(source),
       status: "candidate",
       textSource: "search-snippet",
       contentFallbackReason: "unreadable-fetched-content",
@@ -373,16 +376,16 @@ describe("WebResearchPipeline", () => {
 
     const result = await completedValue(pipeline.search("cheesecake recipe", true));
 
-    expect(result.chunks.map((chunk) => chunk.id)).toEqual([replacement.id]);
+    expect(result.chunks.map((chunk) => chunk.id)).toEqual([webId(replacement)]);
     expect(result.diagnostics?.results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          chunkId: unreadable.id,
+          chunkId: webId(unreadable),
           status: "dropped",
           reason: "unreadable-web-content",
         }),
         expect.objectContaining({
-          chunkId: replacement.id,
+          chunkId: webId(replacement),
           processingRank: 1,
           status: "candidate",
         }),

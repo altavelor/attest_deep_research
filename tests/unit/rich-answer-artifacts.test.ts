@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  artifactMarkdown,
   chartDataTable,
+  deriveValue,
+  resolveBlock,
+  validateBlockInput,
   isAnswerArtifact,
   sanitizeAnswerArtifacts,
   toAnswerImage,
@@ -17,6 +21,7 @@ import {
   mimeTypeForFormat,
   type AnswerArtifact,
   type ChartArtifact,
+  type DerivedFigure,
   type ImageCandidate,
 } from "@core/media";
 import type { ResearchAnswer } from "@core/answer";
@@ -190,6 +195,294 @@ describe("answer artifact contracts", () => {
         images: [{ ...local.images[0]!, sourceUrl: "../outside/report.pdf" }],
       }),
     ).toBe(false);
+  });
+});
+
+const many = <T>(count: number, make: (index: number) => T): T[] =>
+  Array.from({ length: count }, (_, index) => make(index));
+const metric = { label: "Rate", value: 16.62 };
+const metricsBlock = { type: "metrics", title: "Rates", items: [metric] };
+const event = { at: "2024", title: "Opened" };
+const timelineBlock = { type: "timeline", title: "History", items: [event, event] };
+const tableBlock = {
+  type: "table",
+  title: "Banks",
+  columns: [{ label: "Bank" }, { label: "Rate", numeric: true }],
+  rows: [["North", 1]],
+  barColumn: 1,
+};
+const derived = (op: string, ...inputs: number[]) => ({ op, inputs }) as DerivedFigure;
+
+describe("block artifacts", () => {
+  it("accepts each block at its limits and refuses it one past them", () => {
+    const items = (count: number) => ({ ...metricsBlock, items: many(count, () => metric) });
+    const events = (count: number) => ({ ...timelineBlock, items: many(count, () => event) });
+    const columns = (count: number) => ({
+      ...tableBlock,
+      columns: many(count, () => ({ label: "c", numeric: true })),
+      rows: [many(count, () => 1)],
+    });
+    const rows = (count: number) => ({ ...tableBlock, rows: many(count, () => ["a", 1]) });
+    const titled = (length: number) => ({ ...metricsBlock, title: "t".repeat(length) });
+    const cited = (count: number) => ({
+      ...metricsBlock,
+      citationIds: many(count, (index) => `id-${index}`),
+    });
+    const item = (change: Record<string, unknown>) => ({
+      ...metricsBlock,
+      items: [{ ...metric, ...change }],
+    });
+    const list = (field: string, range: string) => [
+      "invalid-list",
+      `${field} must be an array of ${range} entries.`,
+    ];
+    const badNumber = [
+      "invalid-number",
+      "value must be a finite number or a derivation with its inputs.",
+    ];
+    const cases: [unknown, string[] | null][] = [
+      [items(6), null],
+      [items(7), list("items", "1 to 6")],
+      [items(0), list("items", "1 to 6")],
+      [events(12), null],
+      [events(13), list("items", "2 to 12")],
+      [events(1), list("items", "2 to 12")],
+      [columns(6), null],
+      [columns(7), list("columns", "2 to 6")],
+      [columns(1), list("columns", "2 to 6")],
+      [rows(30), null],
+      [rows(31), list("rows", "1 to 30")],
+      [rows(0), list("rows", "1 to 30")],
+      [{ ...tableBlock, rows: [["short"]] }, list("each row", "2")],
+      [
+        { ...tableBlock, barColumn: 0 },
+        ["invalid-bar-column", "barColumn must be the index of a numeric column."],
+      ],
+      [titled(200), null],
+      [titled(201), ["invalid-text", "title must be a string of at most 200 characters."]],
+      [titled(0), ["invalid-text", "title must not be empty."]],
+      [cited(12), null],
+      [cited(13), list("citationIds", "0 to 12")],
+      [item({ value: Number.NaN }), badNumber],
+      [item({ decimals: 5 }), ["invalid-number", "decimals must be an integer from 0 to 4."]],
+      [
+        item({ delta: { value: 1, tone: "great" } }),
+        ["invalid-item", "delta needs a value and a tone of good, bad or neutral."],
+      ],
+      [
+        { ...timelineBlock, items: [event, { ...event, at: "2024-13" }] },
+        ["invalid-item", "Each item needs at as YYYY, YYYY-MM or YYYY-MM-DD."],
+      ],
+      [
+        { ...metricsBlock, type: "gauge" },
+        ["invalid-block-type", "type must be metrics, timeline or table."],
+      ],
+      [null, ["invalid-block", "A block must be an object."]],
+      [{ ...metricsBlock, items: new Array(2) }, ["invalid-item", "Each item must be an object."]],
+    ];
+    for (const [block, failure] of cases) {
+      const label = JSON.stringify(block)?.slice(0, 120);
+      const result = validateBlockInput(block);
+      expect(result.ok ? null : [result.code, result.message], label).toEqual(failure);
+      const stored = block && { id: "report-chart-1", ...(block as object) };
+      expect(isAnswerArtifact(stored), label).toBe(failure === null);
+    }
+
+    expect(validateBlockInput(item({ decimals: null }))).toEqual(validateBlockInput(item({})));
+
+    const inputs: [unknown, boolean][] = [
+      [item({ value: derived("difference", 1, 2) }), true],
+      [item({ value: derived("difference", 1, 2, 3) }), false],
+      [item({ value: derived("sum", ...many(8, () => 1)) }), true],
+      [item({ value: derived("sum", ...many(9, () => 1)) }), false],
+      [item({ value: derived("sum", 1) }), false],
+      [item({ value: derived("power", 1, 2) }), false],
+      [item({ value: { op: "sum", inputs: new Array(2) } }), false],
+    ];
+    for (const [block, ok] of inputs) {
+      expect(validateBlockInput(block).ok, JSON.stringify(block)).toBe(ok);
+    }
+    expect(
+      validateBlockInput({ ...metricsBlock, id: "x", calculation: { lines: ["1 = 2"] } }),
+    ).toEqual({ ok: true, value: metricsBlock });
+
+    const chart = {
+      type: "chart",
+      title: "T",
+      chartType: "bar",
+      series: [{ name: "s", points: [{ x: "A", y: 1 }] }],
+      citationIds: many(12, () => "web:a"),
+    };
+    const noted = (lines: string[]) => ({ ...chart, id: "c", calculation: { lines } });
+    expect(isAnswerArtifact(noted(many(6, () => "l".repeat(200))))).toBe(true);
+    expect(isAnswerArtifact(noted(many(7, () => "l")))).toBe(false);
+    expect(isAnswerArtifact(noted(["l".repeat(201)]))).toBe(false);
+    expect(isAnswerArtifact({ ...chart, id: "c", citationIds: [7] })).toBe(false);
+    const validated = validateChartInput({
+      ...noted(["forged"]),
+      citationIds: [7, "", ...many(13, (index) => `web:${index}`)],
+    });
+    expect(validated.ok && validated.value.citationIds).toEqual(
+      many(12, (index) => `web:${index}`),
+    );
+    expect(validated.ok && validated.value).not.toHaveProperty("calculation");
+  });
+
+  it("derives a figure with its working, rounded half away from zero", () => {
+    const cases: [DerivedFigure, number | undefined, number, string][] = [
+      [derived("difference", 16.18, 16.62), undefined, 0.44, "16.62 − 16.18 = 0.44"],
+      [derived("percent-change", 200, 150), undefined, -25, "(150 − 200) ÷ 200 × 100 = −25"],
+      [derived("ratio", -1, 8), undefined, -0.13, "(−1) ÷ 8 = −0.13"],
+      [derived("sum", 1.005, 0), undefined, 1.01, "1.005 + 0 = 1.01"],
+      [derived("difference", 100, 100.005), undefined, 0.01, "100.005 − 100 = 0.01"],
+      [derived("sum", 1000.005, -1000), undefined, 0.01, "1000.005 + (−1000) = 0.01"],
+      [
+        derived("average", 1000.005, -999.995),
+        undefined,
+        0.01,
+        "(1000.005 + (−999.995)) ÷ 2 = 0.01",
+      ],
+      [
+        derived("percent-change", 200, 200.01),
+        undefined,
+        0.01,
+        "(200.01 − 200) ÷ 200 × 100 = 0.01",
+      ],
+      [derived("average", 1, 2, 2), 4, 1.6667, "(1 + 2 + 2) ÷ 3 = 1.6667"],
+      [derived("product", 1.234567, 1), 9, 1.2346, "1.234567 × 1 = 1.2346"],
+      [derived("scale", 0.5, 100), 0, 50, "0.5 × 100 = 50"],
+      [derived("percent-change", 2e-7, 3e-7), undefined, 50, "(3e-7 − 2e-7) ÷ 2e-7 × 100 = 50"],
+    ];
+    for (const [figure, decimals, value, line] of cases) {
+      expect(deriveValue(figure, decimals)).toEqual({ value, line });
+    }
+    for (const figure of [
+      derived("ratio", 1, 0),
+      derived("percent-change", 0, 5),
+      derived("scale", 2, 10),
+      derived("product", 1e308, 10),
+      derived("sum", ...many(8, () => -1.2345678901234567e300)),
+    ]) {
+      expect(deriveValue(figure), JSON.stringify(figure)).toBeNull();
+    }
+  });
+
+  it("removes what cannot be derived, keeps six derivations and enforces the minimum", () => {
+    const failing = derived("ratio", 1, 0);
+    const difference = derived("difference", 16.18, 16.62);
+    expect(
+      resolveBlock({
+        type: "metrics",
+        title: "Rates",
+        items: [
+          { label: "a", value: difference, delta: { value: difference, tone: "good" } },
+          { label: "b", value: failing },
+          { label: "c", value: 1, delta: { value: failing, tone: "bad" } },
+        ],
+      }),
+    ).toEqual({
+      type: "metrics",
+      title: "Rates",
+      items: [{ label: "a", value: 0.44, delta: { value: 0.44, tone: "good" } }],
+      calculation: { lines: ["16.62 − 16.18 = 0.44", "16.62 − 16.18 = 0.44"] },
+    });
+
+    const fine = resolveBlock({
+      type: "metrics",
+      title: "FX",
+      items: [
+        {
+          label: "EUR",
+          value: derived("sum", 1.08, 0.0045),
+          decimals: 4,
+          delta: { value: derived("difference", 1.0812, 1.0845), tone: "good" },
+        },
+      ],
+    });
+    expect(fine?.type === "metrics" && [fine.items[0]!.value, fine.items[0]!.delta?.value]).toEqual(
+      [1.0845, 0.0033],
+    );
+    const whole = resolveBlock({
+      type: "metrics",
+      title: "Price",
+      items: [
+        {
+          label: "Now",
+          value: 1506000,
+          decimals: 0,
+          delta: { value: derived("percent-change", 1500000, 1506000), tone: "good" },
+        },
+      ],
+    });
+    expect(whole?.type === "metrics" && whole.items[0]!.delta?.value).toBe(0.4);
+
+    const sums = resolveBlock({
+      type: "table",
+      title: "Sums",
+      columns: [{ label: "n" }, { label: "v", numeric: true }],
+      rows: [
+        ...many(7, (index) => [String(index), derived("sum", index, 1)]),
+        ["plain", 1] as [string, number],
+      ],
+    });
+    expect(sums?.type === "table" && sums.rows.map((row) => row[0])).toEqual([
+      ...many(6, (index) => String(index)),
+      "plain",
+    ]);
+    expect(sums && "calculation" in sums && sums.calculation?.lines).toHaveLength(6);
+
+    expect(
+      resolveBlock({ type: "metrics", title: "t", items: [{ label: "a", value: failing }] }),
+    ).toBeNull();
+    expect(resolveBlock({ type: "timeline", title: "t", items: [event] })).toBeNull();
+  });
+
+  it("writes each block as Markdown that its strings cannot break out of", () => {
+    const hostile = "![[note]]\n> | <b>";
+    const written = artifactMarkdown({
+      type: "metrics",
+      id: "m",
+      title: hostile,
+      subtitle: hostile,
+      items: [
+        {
+          label: hostile,
+          value: 16.62,
+          unit: hostile,
+          note: hostile,
+          delta: { value: 0.44, unit: hostile, text: hostile, tone: "good" },
+        },
+      ],
+      calculation: { lines: [hostile] },
+    });
+    expect(written).not.toMatch(/!\[|<b>|\n> \||\[\[/u);
+    expect(written).toContain("> [!note]-\n> - &#33;");
+
+    expect(
+      artifactMarkdown({
+        type: "metrics",
+        id: "m",
+        title: "Rates",
+        items: [{ label: "Key", value: 16, unit: "USD", delta: { value: -1, tone: "bad" } }],
+      }),
+    ).toBe("**Rates**\n\n- Key: 16 USD (-1)");
+    expect(
+      artifactMarkdown({
+        type: "timeline",
+        id: "t",
+        title: "History",
+        items: [{ at: "2024-03", title: "Opened", detail: hostile }, event],
+      }),
+    ).toMatch(/^\*\*History\*\*\n\n- 2024-03: Opened — &#33;[^\n]*\n- 2024: Opened$/u);
+    expect(
+      artifactMarkdown({
+        type: "table",
+        id: "t",
+        title: "Banks",
+        columns: [{ label: "Bank" }, { label: "Rate", numeric: true }],
+        rows: [["a|b", -1.5]],
+      }),
+    ).toBe("**Banks**\n\n| Bank | Rate |\n| --- | --- |\n| a&#124;b | -1.5 |");
   });
 });
 
@@ -367,22 +660,51 @@ describe("image query shaping", () => {
 });
 
 describe("chart validation", () => {
-  it("accepts a bounded chart", () => {
+  it("accepts a bounded chart with the optional presentation fields", () => {
+    const points = [
+      { x: "Q1", y: 10 },
+      { x: "Q2", y: 12 },
+    ];
     const result = validateChartInput({
       title: "Revenue",
+      subtitle: "s".repeat(201),
       chartType: "bar",
+      variant: "dumbbell",
+      highlight: "Q2",
       xLabel: "Quarter",
       series: [
-        {
-          name: "2025",
-          points: [
-            { x: "Q1", y: 10 },
-            { x: "Q2", y: 12 },
-          ],
-        },
+        { name: "2025", points },
+        { name: "2026", points },
       ],
     });
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({
+      ok: true,
+      value: { subtitle: "s".repeat(200), variant: "dumbbell", highlight: "Q2" },
+    });
+    if (!result.ok) return;
+    const chart = { ...result.value, id: "chart" };
+    expect(isAnswerArtifact(chart)).toBe(true);
+    for (const broken of [
+      { subtitle: "s".repeat(201) },
+      { variant: "stacked" },
+      { highlight: 2 },
+    ]) {
+      expect(isAnswerArtifact({ ...chart, ...broken })).toBe(false);
+    }
+  });
+
+  it.each([
+    ["stacked", 2],
+    ["dumbbell", 1],
+  ])("refuses the variant %s over %i series", (variant, seriesCount) => {
+    const series = ["2025", "2026"]
+      .slice(0, seriesCount)
+      .map((name) => ({ name, points: [{ x: "Q1", y: 1 }] }));
+    expect(validateChartInput({ title: "t", chartType: "bar", variant, series })).toMatchObject({
+      ok: false,
+      code: "invalid-variant",
+      message: expect.stringContaining("same categories"),
+    });
   });
 
   it.each([

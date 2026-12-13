@@ -11,6 +11,7 @@ import type { ResearchMode } from "@core/research";
 import { ResearchService } from "@application/use-cases/research";
 import {
   finishedResearchReport,
+  researchReportMessage,
   type ResearchExportContext,
 } from "@application/use-cases/research/deep-research";
 import {
@@ -1405,6 +1406,7 @@ export class AttestChatView extends ItemView {
       view.status === "ready"
         ? (view.history.find((entry) => entry.researchId === researchId)?.question ?? "")
         : "";
+    const artifacts = researchReportMessage(this.messages, researchId)?.answer?.artifacts;
     return this.services.exportResearchReport(
       report,
       {
@@ -1412,6 +1414,7 @@ export class AttestChatView extends ItemView {
         researchId,
         title,
         registry: this.sourceRegistry,
+        ...(artifacts ? { artifacts } : {}),
       },
       folder,
     );

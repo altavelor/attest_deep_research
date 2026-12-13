@@ -267,6 +267,7 @@ export const deepResearch: EnDeepResearchMessages = {
     "Раунды {rounds} из {maxRounds} · попытки {attempts} из {maxAttempts} · {minutes} мин",
   "chat.deepResearch.paused":
     "Приостановлено. Продолжите с последнего завершённого шага или отмените исследование.",
+  "chat.deepResearch.unwritten": "Отчёт не написан: {reason}",
   "chat.deepResearch.stale": "Утверждённый план устарел. Продолжите, перепланируйте или отмените.",
   "chat.deepResearch.report.heading.complete": "Отчёт исследования",
   "chat.deepResearch.report.heading.partial": "Отчёт исследования",
@@ -286,11 +287,13 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.report.warning.uncitedBranches": "Нет ссылок на источники: {titles}",
   "chat.deepResearch.report.warning.removedCitations":
     "Удалено ссылок без подходящего источника: {count}.",
+  "chat.deepResearch.report.warning.shortenedFindings": "Сокращено перед сводкой: {titles}",
   "chat.deepResearch.report.missingItem": "Не собран: {title} — {reason}",
   "chat.deepResearch.report.earlier": "Исследование завершено; его отчёт — в последнем ходе.",
   "chat.deepResearch.report.jump": "К отчёту",
   "chat.deepResearch.export.into": "в папку",
   "chat.deepResearch.action.continue": "Продолжить",
+  "chat.deepResearch.action.rewrite": "Написать отчёт заново",
   "chat.deepResearch.action.continueAnyway": "Всё равно продолжить",
   "chat.deepResearch.action.replan": "Перепланировать",
   "chat.deepResearch.turn.continue": "Продолжить исследование",

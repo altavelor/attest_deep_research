@@ -1,20 +1,20 @@
 import { citationTarget } from "./citationLinks";
 import { linkifyUrlCitations } from "./urlCitations";
 import { AnswerWebReference, ResearchAnswer } from "@core/answer";
-import {
-  chartDataTable,
-  removeArtifactMarkers,
-  sanitizeAnswerArtifacts,
-  type AnswerImage,
-} from "@core/media";
+import { expandArtifactMarkers, sanitizeAnswerArtifacts, type AnswerImage } from "@core/media";
 import { Citation, SourceReference } from "@core/model";
 import { formatCitation } from "@core/retrieval";
-import { normalizeCitationDensity, replaceCitationTokens } from "@core/research";
-import { literalMarkdown } from "@core/research/deepResearch";
+import {
+  normalizeCitationDensity,
+  replaceCitationTokens,
+  separateFollowUpSection,
+} from "@core/research";
+import { blockSourceFooter, literalMarkdown } from "@core/research/deepResearch";
 
 export function formatResearchAnswerNote(answer: ResearchAnswer): string {
   const citations = dedupeCitations(answer.citations);
   const webReferences = answer.webReferences ?? [];
+  const followUps = separateFollowUpSection(answer.answer, answer.followUpQuestions);
   return [
     "# Attest Research",
     "",
@@ -26,22 +26,22 @@ export function formatResearchAnswerNote(answer: ResearchAnswer): string {
     "",
     "## Answer",
     "",
-    renderAnswerBody(answer, citations, webReferences),
+    renderAnswerBody(answer, followUps.body, citations, webReferences),
     "",
-    ...artifactSections(answer),
+    ...gallerySections(answer),
     "## Citations",
     "",
     citationsMarkdown(citations, webReferences),
     "",
-    "## Follow-up Questions",
-    "",
-    followUpsMarkdown(answer),
-    "",
+    ...(followUps.questions
+      ? ["## Follow-up Questions", "", followUpsMarkdown(followUps.questions), ""]
+      : []),
   ].join("\n");
 }
 
 function renderAnswerBody(
   answer: ResearchAnswer,
+  body: string,
   dedupedCitations: Citation[],
   webReferences: readonly AnswerWebReference[],
 ): string {
@@ -57,57 +57,45 @@ function renderAnswerBody(
     numberById.set(reference.id, dedupedCitations.length + index + 1);
   });
 
-  const normalizedAnswer = normalizeCitationDensity(
-    removeArtifactMarkers(answer.answer),
-    new Set(numberById.keys()),
-  );
+  const normalizedAnswer = normalizeCitationDensity(body, new Set(numberById.keys()));
   const numbered = replaceCitationTokens(
     normalizedAnswer,
     new Set(numberById.keys()),
     (label) => `[${numberById.get(label)}]`,
   );
 
-  return linkifyUrlCitations(numbered);
+  const sources = new Map(answer.citations.map(({ id, source }) => [id, source]));
+  return expandArtifactMarkers(linkifyUrlCitations(numbered), answer.artifacts ?? [], (artifact) =>
+    blockSourceFooter(artifact, sources),
+  );
 }
 
 /**
- * Exports the answer's artifacts as Markdown: galleries become an attribution
- * and source-link table, charts become their equivalent data table. Image bytes
- * are never written into the note.
+ * Exports the answer's galleries as attribution and source-link tables; charts
+ * and blocks stand in the answer body. Image bytes are never written into the note.
  */
-function artifactSections(answer: ResearchAnswer): string[] {
+function gallerySections(answer: ResearchAnswer): string[] {
   const artifacts = sanitizeAnswerArtifacts(answer.artifacts);
   if (!artifacts) return [];
 
   const sections: string[] = [];
   for (const artifact of artifacts) {
-    if (artifact.type === "image-gallery") {
-      sections.push(
-        `## ${artifact.title ? literalMarkdown(artifact.title) : "Images"}`,
-        "",
-        "| Image | Source | Licence |",
-        "| --- | --- | --- |",
-        ...artifact.images.map((image) =>
-          [
-            "",
-            literalMarkdown(image.alt || image.sourceLabel),
-            galleryImageLink(image),
-            literalMarkdown(
-              image.licensed === true ? (image.licenceName ?? "—") : "Page reference",
-            ),
-            "",
-          ].join(" | "),
-        ),
-        "",
-      );
-      continue;
-    }
+    if (artifact.type !== "image-gallery") continue;
     sections.push(
-      `## ${literalMarkdown(artifact.title)}`,
+      `## ${artifact.title ? literalMarkdown(artifact.title) : "Images"}`,
       "",
-      chartDataTable(artifact, literalMarkdown),
+      "| Image | Source | Licence |",
+      "| --- | --- | --- |",
+      ...artifact.images.map((image) =>
+        [
+          "",
+          literalMarkdown(image.alt || image.sourceLabel),
+          galleryImageLink(image),
+          literalMarkdown(image.licensed === true ? (image.licenceName ?? "—") : "Page reference"),
+          "",
+        ].join(" | "),
+      ),
       "",
-      ...(artifact.caption ? [literalMarkdown(artifact.caption), ""] : []),
     );
   }
   return sections;
@@ -239,12 +227,12 @@ function citationKey(citation: Citation): string {
   }
 }
 
-function followUpsMarkdown(answer: ResearchAnswer): string {
-  if (answer.followUpQuestions.length === 0) {
+function followUpsMarkdown(questions: readonly string[]): string {
+  if (questions.length === 0) {
     return "No follow-up questions.";
   }
 
-  return answer.followUpQuestions.map((question, index) => `${index + 1}. ${question}`).join("\n");
+  return questions.map((question, index) => `${index + 1}. ${question}`).join("\n");
 }
 
 function slugify(value: string): string {

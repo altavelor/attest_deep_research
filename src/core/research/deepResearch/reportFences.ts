@@ -10,18 +10,20 @@ interface ReportFence {
 
 export interface ReportFenceReader {
   maxBodyChars?: number;
-  read(body: string | undefined): string | void;
+  read(body: string | undefined): string | { lasting: string } | void;
 }
 
 /**
  * Removes recognized report fences and keeps the Markdown blocks around them separate. Text a
- * reader returns replaces a top-level fence; a nested fence leaves nothing.
+ * reader returns replaces a top-level fence; a nested fence leaves nothing, except that lasting
+ * text is placed after its list or quote.
  */
 export function stripReportFences(
   markdown: string,
   readers: ReadonlyMap<string, ReportFenceReader>,
 ): string {
   const report: string[] = [];
+  const detached: string[] = [];
   let copied = 0;
   let open: ReportFence | undefined;
   let previousLine: MarkdownBlockLine | undefined;
@@ -34,15 +36,23 @@ export function stripReportFences(
       bodyEnd !== undefined &&
       bodyLength(markdown, open.bodyStart, bodyEnd) <= (open.reader.maxBodyChars ?? Infinity);
     const replacement = open.reader.read(complete ? open.lines.join("\n") : undefined);
-    if (typeof replacement === "string" && open.container === 0) {
-      report.push(replacement);
+    const content = typeof replacement === "object" ? replacement.lasting : replacement;
+    if (typeof content === "string" && open.container === 0) {
+      report.push(content);
       previousLine = undefined;
+    } else if (typeof replacement === "object") {
+      detached.push(`\n${replacement.lasting}`);
     }
     open = undefined;
   };
 
   for (const line of markdownBlockLines(markdown)) {
     if (open && open.container !== line.container) finishFence(line.start);
+    if (line.container === 0 && detached.length > 0) {
+      report.push(markdown.slice(copied, line.start), ...detached.splice(0));
+      copied = line.start;
+      previousLine = undefined;
+    }
     if (open) {
       if (line.fenceEnd) finishFence(line.end, line.start);
       else if (line.end - open.bodyStart <= (open.reader.maxBodyChars ?? Infinity) + 2) {
@@ -73,7 +83,7 @@ export function stripReportFences(
     }
   }
   finishFence(markdown.length);
-  return report.join("") + markdown.slice(copied);
+  return report.join("") + markdown.slice(copied) + detached.join("");
 }
 
 /** Closes a top-level code fence a cut text left open, so text appended after it is not code. */

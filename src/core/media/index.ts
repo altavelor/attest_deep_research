@@ -7,6 +7,7 @@ export {
   isAnswerArtifact,
   isAnswerImage,
   isDrawablePie,
+  isDumbbellShaped,
   removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,
@@ -22,6 +23,27 @@ export type {
   ChartType,
   ImageGalleryArtifact,
 } from "./artifacts";
+
+export type {
+  BlockInput,
+  CalculationNote,
+  DerivedFigure,
+  DeriveOperation,
+  MetricDelta,
+  MetricItem,
+  MetricItemInput,
+  MetricsArtifact,
+  TableArtifact,
+  TimelineArtifact,
+  TimelineItem,
+} from "./blockTypes";
+export { DERIVE_OPERATIONS, METRIC_TONES } from "./blockTypes";
+export { validateBlockInput } from "./blockInput";
+export type { BlockValidation } from "./blockInput";
+export { deriveValue, MAX_DERIVATION_INPUTS } from "./derivation";
+export { MAX_DERIVED_FIGURES, resolveBlock } from "./blockResolve";
+export { artifactMarkdown, expandArtifactMarkers } from "./artifactMarkdown";
+export { chartFallbackTable, shapeChart } from "./chartShape";
 
 export {
   ELIGIBLE_IMAGE_FORMATS,

@@ -4,7 +4,11 @@ import { ReportReviewService } from "@application/use-cases/research/deep-resear
 import type { ReportReviewInput } from "@application/use-cases/research/deep-research/ReportReviewService";
 import type { ReportSynthesisInput } from "@application/use-cases/research/deep-research/ReportSynthesisService";
 import type { ReviewCallDiagnostic } from "@core/diagnostics";
-import { MAX_REPORT_DRAFT_CHARS, type ReportRemark } from "@core/research/deepResearch";
+import {
+  MAX_REPORT_DRAFT_CHARS,
+  sectionSignals,
+  type ReportRemark,
+} from "@core/research/deepResearch";
 import type { ChatModelProvider, ChatRequest, ChatResponseChunk } from "@core/agent";
 import { researchPlan } from "../support/deepResearch";
 
@@ -196,6 +200,21 @@ describe("report review call outcomes", () => {
     expect(system).not.toContain("Rewrite only the sections that have remarks");
     expect(user).toContain('<section number="1">\n## One\nAlpha 6 300.\n</section>');
     expect(user).toContain('<remark section="1">\n<problem>Old &lt;price>.</problem>');
+  });
+
+  it("sends each section the figures it shares with two or more others", async () => {
+    const sections = ["## A\n12%.\n", "## B\n12%.\n", "## C\n12%.\n", "## D\nNone.\n"];
+    const { model, service } = observed(["{}"]);
+
+    await service.review({
+      ...reviewInput,
+      sections,
+      signals: sectionSignals(sections, new Set()),
+    });
+
+    const user = String(model.requests[0]!.messages[1]!.content);
+    expect(user).toContain('<signal section="3" cited="0" unopened="" repeated="12%"/>');
+    expect(user).toContain('<signal section="4" cited="0" unopened=""/>');
   });
 
   it("does not report a call that is stopped, whether it throws or the stop arrives after the reply", async () => {

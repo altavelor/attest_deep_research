@@ -3,7 +3,8 @@ import type { ImageCandidate } from "@core/media";
 import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
-import { ImageSearchTool, PresentChartTool, PresentImageGalleryTool } from "./MediaTools";
+import { PresentChartTool } from "./ChartTool";
+import { ImageSearchTool, PresentImageGalleryTool } from "./MediaTools";
 
 export interface MediaSourceOptions {
   artifacts: AnswerArtifactRegistry;
