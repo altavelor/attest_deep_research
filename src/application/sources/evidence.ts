@@ -81,6 +81,7 @@ export interface EvidenceRegistry {
     options?: { allowRefresh?: boolean },
   ): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
+  webPageGeneration(resultId: string): number;
   upgradeWebPage(
     resultId: string,
     page: {
@@ -91,7 +92,8 @@ export interface EvidenceRegistry {
       version?: string;
       origin?: "search-provider";
     },
-  ): void;
+    expectedGeneration?: number,
+  ): boolean;
   addWebPassages(
     resultId: string,
     passages: readonly { offset: number; text: string }[],

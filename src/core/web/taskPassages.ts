@@ -60,15 +60,19 @@ export function prefixWithinLimit(
 }
 
 function mergePassages(page: string, passages: PageExtract[]): PageExtract[] {
-  const merged: PageExtract[] = [];
-  for (const passage of passages.sort((a, b) => a.offset - b.offset)) {
+  const byOffset = passages
+    .map(({ offset, text }, rank) => ({ offset, text, rank }))
+    .sort((a, b) => a.offset - b.offset);
+  const merged: typeof byOffset = [];
+  for (const passage of byOffset) {
     const last = merged.at(-1);
     if (!last || passage.offset > last.offset + last.text.length) {
-      merged.push({ offset: passage.offset, text: passage.text });
+      merged.push(passage);
       continue;
     }
     const end = Math.max(last.offset + last.text.length, passage.offset + passage.text.length);
     last.text = page.slice(last.offset, end);
+    last.rank = Math.min(last.rank, passage.rank);
   }
-  return merged;
+  return merged.sort((a, b) => a.rank - b.rank).map(({ offset, text }) => ({ offset, text }));
 }

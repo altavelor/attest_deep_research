@@ -12,6 +12,7 @@ import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool } from "@core/agent";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { deferred } from "../support/subAgentSessions";
 import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
@@ -137,6 +138,126 @@ describe("fetching by task", () => {
     expect(blank).toMatchObject({ ok: true, value: { content: smallPage } });
     expect(blank.ok && blank.value).not.toHaveProperty("taskRead");
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("returns pages whole in a batch of two and compact in a batch of four under the same output budget", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const webPages = fakeChatWebPages();
+    const report = `# Report\n\n${"filler ".repeat(670)}${figure}`;
+    const paths = ["/a", "/b", "/c", "/d"];
+    const ids = paths.map((path) => registered(evidence, path).resultId);
+    const tool = new WebFetchResearchTool({
+      provider: providerOf(Object.fromEntries(paths.map((path) => [path, report]))),
+      evidence,
+      webPages,
+      maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
+    });
+    const search = vi.spyOn(webPages, "search");
+    const batch = (count: number) =>
+      executeTool(tool, {
+        id: `fetch-${count}`,
+        name: "fetch_web_page",
+        arguments: { resultIds: ids.slice(0, count), task: "quasar" },
+      });
+
+    const pair = await batch(2);
+    expect(pair).toMatchObject({
+      ok: true,
+      value: { pages: Array.from({ length: 2 }, () => ({ taskRead: "whole", content: report })) },
+    });
+    expect(search).not.toHaveBeenCalled();
+
+    const four = await batch(4);
+    if (!four.ok) throw new Error("fetch failed");
+    for (const page of four.value.pages) {
+      expect(page).toMatchObject({
+        ok: true,
+        taskRead: "extracts",
+        head: expect.any(String),
+        extracts: [{ offset: expect.any(Number), text: expect.stringContaining(figure) }],
+      });
+      expect(page).not.toHaveProperty("content");
+    }
+    expect(four.value.pages).toHaveLength(4);
+  });
+
+  it("preserves a newer direct read when an earlier provider fallback finishes its task lookup", async () => {
+    const evidence = new ResearchEvidenceRegistry();
+    const webPages = fakeChatWebPages();
+    const url = "https://example.com/large";
+    const entry = evidence.registerWebResult(
+      {
+        url,
+        title: "Report",
+        snippet: "",
+        rank: 1,
+        providerText: `Old provider quasar note. ${"old report ".repeat(110)}`,
+      },
+      { callId: "search", query: "quasar" },
+    );
+    const provider = providerOf({ "/large": largePage });
+    vi.mocked(provider.fetchPage!).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "web-fetch-http", message: "Unavailable", retryable: true },
+    });
+    const searching = deferred<void>();
+    const release = deferred<void>();
+    const actualSearch = webPages.search;
+    vi.spyOn(webPages, "search").mockImplementation(async (task, options) => {
+      if (task === "old provider") {
+        searching.resolve();
+        await release.promise;
+      }
+      return actualSearch(task, options);
+    });
+    const tool = new WebFetchResearchTool({ provider, evidence, webPages });
+    const read = (task: string, callId: string) =>
+      executeTool(tool, {
+        id: callId,
+        name: "fetch_web_page",
+        arguments: { resultIds: [entry.resultId], task },
+      });
+
+    const older = read("old provider", "older");
+    await Promise.race([
+      searching.promise,
+      older.then(() => {
+        throw new Error("The provider fallback did not reach the task lookup.");
+      }),
+    ]);
+    const newer = await read("quasar", "newer");
+    release.resolve();
+    expect(newer).toMatchObject({
+      ok: true,
+      value: {
+        pages: [
+          {
+            ok: true,
+            taskRead: "extracts",
+            extracts: [{ text: expect.stringContaining(figure) }],
+          },
+        ],
+      },
+    });
+    expect(await older).toMatchObject({
+      ok: true,
+      value: {
+        pages: [
+          {
+            ok: false,
+            error: {
+              code: "web-fetch-page-changed",
+              message: "The page changed while matching the task. Fetch the page again.",
+              retryable: true,
+            },
+          },
+        ],
+      },
+    });
+    const snapshot = evidence.snapshot();
+    expect(snapshot.evidence[0]?.text).toContain(figure);
+    expect(snapshot.evidence[0]?.text).not.toContain("Old provider");
+    expect(evidence.resolveWebResult(entry.resultId)?.pageOrigin).toBe("direct");
   });
 
   it("returns compact fallback hints without matching words, and the usual view without a store", async () => {
@@ -293,7 +414,15 @@ describe("fetching by task", () => {
     );
     vi.spyOn(webPages, "search").mockResolvedValue({
       matches: "meaning-and-words",
-      hits: [{ evidenceId: entry.evidenceId, offset, text: hit, score: 1 }],
+      hits: [
+        { evidenceId: entry.evidenceId, offset, text: hit, score: 2 },
+        {
+          evidenceId: entry.evidenceId,
+          offset: 17_000,
+          text: page.slice(17_000, 18_000),
+          score: 1,
+        },
+      ],
     });
 
     const executed = await fetchUrl(
@@ -330,6 +459,7 @@ describe("fetching by task", () => {
               [1_600, 2_100],
               [2_000, 2_400],
               [1_300, 1_600],
+              [100, 150],
             ]
           : [
               [page.length - escaped.length, page.length],
@@ -376,7 +506,10 @@ describe("fetching by task", () => {
       );
       return entry.extracts!;
     });
-    expect(extracts[0]).toEqual([{ offset: 1_300, text: page.slice(1_300, 2_400) }]);
+    expect(extracts[0]).toEqual([
+      { offset: 100, text: page.slice(100, 150) },
+      { offset: 1_300, text: page.slice(1_300, 2_400) },
+    ]);
     for (const passages of extracts.slice(1)) {
       const offset = page.length - escaped.length;
       expect(passages).toHaveLength(1);

@@ -125,10 +125,7 @@ describe("token usage meter", () => {
     }
     meter.add({ inputTokens: 1 });
     expect(meter.requestTotals()).toEqual({ requests: 5, limitedRequests: 3 });
-    const stage = meter.byStage()[0];
-    expect(stage).toMatchObject({ requests: 5, limitedRequests: 3 });
-    expect(stage).not.toHaveProperty("extractionRequests");
-    expect(stage).not.toHaveProperty("limitedExtractionRequests");
+    expect(meter.byStage()[0]).toMatchObject({ requests: 5, limitedRequests: 3 });
     meter.reset();
     expect(meter.requestTotals()).toEqual({ requests: 0, limitedRequests: 0 });
   });

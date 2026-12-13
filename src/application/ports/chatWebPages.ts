@@ -2,6 +2,7 @@ import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage
 
 export interface ChatWebSearchOptions {
   limit: number;
+  wordsOnly?: boolean;
   evidenceIds?: readonly string[];
   hosts?: readonly string[];
   signal?: AbortSignal;

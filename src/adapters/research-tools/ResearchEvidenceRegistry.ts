@@ -46,6 +46,7 @@ interface PagePart {
 }
 
 interface PageParts {
+  generation: number;
   head: string;
   passages: PagePart[];
   seq: number;
@@ -216,7 +217,16 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return this.pageSlots.reserve(resultId);
   }
 
-  upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
+  webPageGeneration(resultId: string): number {
+    const evidenceId = this.handles.get(resultId)?.evidenceId;
+    return evidenceId ? (this.pages.get(evidenceId)?.generation ?? 0) : 0;
+  }
+
+  upgradeWebPage(
+    resultId: string,
+    page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1],
+    expectedGeneration?: number,
+  ): boolean {
     const handle = this.handles.get(resultId);
     if (!handle) {
       throw new Error("Unknown web result handle.");
@@ -225,6 +235,18 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     if (!entry || entry.chunk.source.kind !== "web") {
       throw new Error("Registered web evidence is unavailable.");
     }
+
+    const previous = this.pages.get(handle.evidenceId);
+    const sameVersion =
+      page.version !== undefined &&
+      previous?.version === page.version &&
+      previous.origin === page.origin;
+    if (
+      expectedGeneration !== undefined &&
+      expectedGeneration !== (previous?.generation ?? 0) &&
+      !sameVersion
+    )
+      return false;
 
     this.pageSlots.commit(resultId);
     this.version += 1;
@@ -242,12 +264,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
     appendCall(entry.calls, { callId: page.callId, tool: "fetch_web_page" });
-    const previous = this.pages.get(handle.evidenceId);
-    const sameVersion =
-      page.version !== undefined &&
-      previous?.version === page.version &&
-      previous.origin === page.origin;
     const parts: PageParts = {
+      generation: sameVersion ? previous.generation : this.version,
       head:
         sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
       passages: sameVersion ? previous.passages : [],
@@ -259,6 +277,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
+    return true;
   }
 
   addWebPassages(

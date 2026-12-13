@@ -123,6 +123,7 @@ export async function fetchRegisteredWebPage(
   const cap = maxContentChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars;
   const linked = webPages && linkChatWebPageRead(webPages, registered.evidenceId, signal);
   const fetchSignal = linked?.signal ?? signal;
+  const evidenceGeneration = task ? deps.evidence.webPageGeneration(resultId) : undefined;
 
   try {
     const result = await loadRegisteredWebPage(deps, registered, {
@@ -165,7 +166,7 @@ export async function fetchRegisteredWebPage(
             webPages,
             registered.evidenceId,
             indexedTask,
-            { url: registered.canonicalUrl, finalUrl, hosts: deps.pageHosts },
+            { url: registered.canonicalUrl, finalUrl, version, hosts: deps.pageHosts },
             fetchSignal,
           )
         : [];
@@ -179,17 +180,28 @@ export async function fetchRegisteredWebPage(
       ? result.content
       : result.content.slice(0, compact ? PAGE_EVIDENCE_HEAD_CHARS : cap);
     const truncated = result.truncated || (!compact && content.length < totalChars);
-    deps.evidence.upgradeWebPage(resultId, {
-      content:
-        rankStoredText && totalChars > PAGE_INLINE_CHARS
-          ? content.slice(0, PAGE_EVIDENCE_HEAD_CHARS)
-          : content,
-      finalUrl,
-      truncated,
-      callId,
-      version,
-      ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
-    });
+    const upgraded = deps.evidence.upgradeWebPage(
+      resultId,
+      {
+        content:
+          rankStoredText && totalChars > PAGE_INLINE_CHARS
+            ? content.slice(0, PAGE_EVIDENCE_HEAD_CHARS)
+            : content,
+        finalUrl,
+        truncated,
+        callId,
+        version,
+        ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
+      },
+      evidenceGeneration,
+    );
+    if (!upgraded) {
+      return toolFailure(
+        "web-fetch-page-changed",
+        "The page changed while matching the task. Fetch the page again.",
+        true,
+      );
+    }
     deps.onEvidenceVersion?.(version);
 
     const base = {
@@ -219,7 +231,10 @@ export async function fetchRegisteredWebPage(
       const extractsRoom = compactRoom - JSON.stringify({ ...view, extracts: [] }).length + 2;
       const passages = fitTaskPassages(result.content, hits, extractsRoom);
       if (passages.length > 0) {
-        const extracts = deps.evidence.addWebPassages(resultId, passages, callId).slice();
+        const extracts = deps.evidence
+          .addWebPassages(resultId, passages, callId)
+          .slice()
+          .sort((a, b) => a.offset - b.offset);
         if (extracts.length > 0) {
           return {
             ok: true,
