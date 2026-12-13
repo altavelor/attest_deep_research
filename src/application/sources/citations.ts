@@ -94,7 +94,7 @@ export interface NormalizeCitationTokenOptions {
   evidenceIds?: readonly string[];
 }
 
-const CITATION_TOKEN = /\[([^\]\n]{1,200})\]/g;
+const CITATION_TOKEN = /\[(url:[^\]\n]{1,2048}|[^\]\n]{1,200})\]/g;
 
 const SHORT_WEB_CITATION = /^web:[0-9a-f]{8,63}$/u;
 

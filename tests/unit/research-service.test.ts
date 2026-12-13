@@ -669,6 +669,34 @@ describe("ResearchService", () => {
     expect(completion.answer.citations.map(({ id }) => id)).toEqual(["rate-1"]);
   });
 
+  it("binds an Instant citation of a page with a long address, by label or by URL", async () => {
+    const url = `https://ru.wikipedia.org/wiki/${encodeURIComponent("История".repeat(8))}`;
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      searchProvider: new FakeSearchProvider([
+        { source: webSource(url), rank: 1, query: "engines", extractedText: "Engine history" },
+      ]),
+      chatModel: new FakeChatModel([
+        { content: `By label [S1].\n\nBy address [url:${url}].`, isComplete: true },
+      ]),
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    const events = await collectAsync(
+      service.answer({ question: "engines", mode: "instant", searchMode: "webOnly" }),
+    );
+    const completion = events.at(-1);
+    if (completion?.type !== "complete") throw new Error("The Instant run did not complete.");
+
+    const id = `web:${stableId(url)}`;
+    expect(completion.answer.answer).toBe(`By label [${id}].\n\nBy address [${id}].`);
+    expect(completion.answer.citations.map((citation) => citation.id)).toEqual([id]);
+  });
+
   it("suppresses the optional tool loop when Instant is selected", async () => {
     const chatModel = new FakeChatModel([{ content: "Answer.", isComplete: true }]);
     const service = new ResearchService({
@@ -1644,11 +1672,11 @@ describe("ResearchService", () => {
             queryStrategy: "direct",
             queries: ["How does anonymous CIA contact work?"],
             finalPrompt: {
-              includedChunkIds: [source.id],
+              includedChunkIds: [`web:${stableId(source.url)}`],
             },
             results: [
               {
-                chunkId: source.id,
+                chunkId: `web:${stableId(source.url)}`,
                 status: "included",
                 promptOrder: 1,
                 textSource: "fetched-content",
@@ -1871,11 +1899,11 @@ describe("ResearchService", () => {
           evidence: [
             expect.objectContaining({ id: "local-1", text: "Local model notes" }),
             expect.objectContaining({
-              id: "web:https://example.com/local-models",
+              id: `web:${stableId("https://example.com/local-models")}`,
               text: "Web article text",
             }),
             expect.objectContaining({
-              id: "web:https://example.com/second",
+              id: `web:${stableId("https://example.com/second")}`,
               text: "Second web article text",
             }),
           ],
@@ -2250,7 +2278,7 @@ describe("ResearchService", () => {
       type: "complete",
       answer: {
         evidence: expect.arrayContaining([
-          expect.objectContaining({ id: "web:https://example.com/latest" }),
+          expect.objectContaining({ id: `web:${stableId("https://example.com/latest")}` }),
         ]),
       },
     });
@@ -2342,7 +2370,7 @@ describe("ResearchService", () => {
         citations: [],
         evidence: [
           expect.objectContaining({
-            id: "web:https://example.com/current-docs",
+            id: `web:${stableId("https://example.com/current-docs")}`,
             text: "Current web documentation",
           }),
         ],
