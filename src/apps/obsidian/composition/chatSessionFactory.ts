@@ -1,6 +1,6 @@
 import { ChatDocumentSubAgentRepository } from "@adapters/filesystem/sub-agent/ChatDocumentSubAgentRepository";
 import { ChatSessionManager } from "@application/use-cases/chat";
-import type { ChatPageCaches, ChatRepository, ChatWebPagesStore } from "@application/ports";
+import type { ChatRepository, ChatWebPagesStore } from "@application/ports";
 import { createSubAgentSessionManager } from "@application/use-cases/sub-agent";
 import { redactSensitiveText, scheduleTimeout } from "@shared";
 import type { ResearchService, ResearchSearchMode } from "@application/use-cases/research";
@@ -13,11 +13,11 @@ export interface ChatSessionFactoryOptions {
     chatModelProfileId?: string,
     indexProfileId?: string,
     searchMode?: ResearchSearchMode,
+    chatId?: string | null,
   ) => ResearchService;
   persistDiagnostics: () => boolean;
   isDebugCapture: () => boolean;
   logError: (error: unknown) => void;
-  createPageCaches?: () => ChatPageCaches;
   webPages?: ChatWebPagesStore;
 }
 
@@ -34,18 +34,18 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
     repository: options.repository,
     persistDiagnostics: options.persistDiagnostics,
     environment: {
-      createResearchService: (settings: SavedChatSettings) =>
+      createResearchService: (settings: SavedChatSettings, chatId: string | null) =>
         options.createResearchService(
           settings.chatModelProfileId,
           settings.indexProfileId,
           settings.searchMode,
+          chatId,
         ),
       now: () => new Date(),
       createRunId,
       buildRegistryPromptView: (registry, question) =>
         selectConversationRegistryPromptView(registry, question),
       logError: options.logError,
-      ...(options.createPageCaches ? { createPageCaches: options.createPageCaches } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
       scheduleTimeout,
       createSubAgentSessionManager,

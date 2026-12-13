@@ -4,7 +4,6 @@ import {
   MAX_WEB_FETCH_RESULT_IDS,
   extractsPerPage,
 } from "@core/web";
-import type { PageCache, PageExtractor, SearchProvider } from "@application/ports";
 import { ConcurrencyLimiter } from "@shared";
 import { EvidenceRegistry } from "@application/sources";
 import { ToolError, ToolParseResult, toolFailure, webFetchAttribution } from "@core/agent";
@@ -14,6 +13,7 @@ import {
   FetchWebPageOutput,
   fetchRegisteredWebPage,
   responseBytesForBatch,
+  type FetchRegisteredWebPageDeps,
 } from "./fetchRegisteredWebPage";
 
 const MAX_RESULT_IDS = MAX_WEB_FETCH_RESULT_IDS;
@@ -152,13 +152,7 @@ function batchLimitError(): ToolError {
 }
 
 export const WebFetchResearchTool = defineTool<
-  {
-    provider: SearchProvider;
-    evidence: EvidenceRegistry;
-    pageCache?: PageCache;
-    pageExtractor?: PageExtractor;
-    maxBatchChars?: number;
-  },
+  FetchRegisteredWebPageDeps & { maxBatchChars?: number },
   FetchWebPagesInput,
   FetchWebPagesOutput
 >({
@@ -175,13 +169,13 @@ export const WebFetchResearchTool = defineTool<
   execute: async (deps, input, context) => {
     const maxResponseBytes = responseBytesForBatch(
       input.resultIds.length,
-      deps.pageCache !== undefined,
+      deps.webPages !== undefined,
     );
     const batchChars = deps.maxBatchChars ?? MAX_BATCH_OUTPUT_CHARS;
-    const admitted = deps.pageCache
+    const admitted = deps.webPages
       ? admitWithinOutputBudget(deps.evidence, input.resultIds, batchChars)
       : new Set(input.resultIds);
-    const outputBudget = deps.pageCache
+    const outputBudget = deps.webPages
       ? Math.floor(batchChars / Math.max(1, admitted.size))
       : undefined;
     const maxExtracts = extractsPerPage(admitted.size);
@@ -211,7 +205,7 @@ export const WebFetchResearchTool = defineTool<
           : { ok: false, resultId, error: fetched.error };
       }),
     );
-    const pages = deps.pageCache ? deferPagesOverBudget(fetchedPages, batchChars) : fetchedPages;
+    const pages = deps.webPages ? deferPagesOverBudget(fetchedPages, batchChars) : fetchedPages;
     const failed = pages.reduce((count, page) => count + (page.ok ? 0 : 1), 0);
     const attribution = webFetchAttribution(pages);
 

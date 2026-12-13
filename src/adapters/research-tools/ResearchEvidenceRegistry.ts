@@ -10,6 +10,7 @@ import {
   RegisteredWebResult,
   ResearchEvidenceSnapshot,
   WebHandleEntry,
+  webEvidenceId,
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
 import {
@@ -154,7 +155,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
     this.assertCanRegisterWebResult(provenance.fetch === true);
 
-    const evidenceId = `web:${stableId(canonicalUrl)}`;
+    const evidenceId = webEvidenceId(canonicalUrl);
     const resultId = this.uniqueHandle();
     const source: WebSourceReference = {
       id: evidenceId,
@@ -198,12 +199,15 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return deepFreeze({ ...cloneValue(entry), ...(providerText ? { providerText } : {}) });
   }
 
-  canReadCachedPage(page: Parameters<EvidenceRegistry["canReadCachedPage"]>[0]): boolean {
+  canReadStoredPage(
+    page: Parameters<EvidenceRegistry["canReadStoredPage"]>[0],
+    { allowRefresh = false } = {},
+  ): boolean {
     const current = this.pages.get(page.evidenceId);
+    if (!current) return allowRefresh;
     return (
-      !current ||
-      (!current.origin && !page.origin) ||
-      (current.origin === page.origin && current.version === page.version)
+      current.origin === page.origin &&
+      (current.version === page.version || (allowRefresh && current.origin === undefined))
     );
   }
 

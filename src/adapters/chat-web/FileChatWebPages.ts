@@ -5,11 +5,16 @@ import type {
   FileSystemPort,
 } from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
-import { DEFAULT_PAGE_CACHE_LIMITS } from "@core/web";
+import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
-import { ChatWebPageJobs, linkChatWebAbort, type ChatWebEmbeddingJob } from "./ChatWebPageJobs";
+import {
+  abortChatWebPageReads,
+  ChatWebPageJobs,
+  linkChatWebAbort,
+  type ChatWebEmbeddingJob,
+} from "./ChatWebPageJobs";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, embedWebPage, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
@@ -19,7 +24,7 @@ const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 interface WriteOptions {
   declined?: boolean;
   removed: Set<string>;
-  downloaded?: { id: string; read: boolean };
+  reread?: string;
 }
 
 export interface FileChatWebPageOptions {
@@ -49,7 +54,7 @@ export class FileChatWebPages implements ChatWebPages {
     this.files = new ChatWebPageFiles(
       this.transaction.files,
       folder,
-      DEFAULT_PAGE_CACHE_LIMITS.maxPageChars,
+      MAX_STORED_PAGE_CHARS,
       options.onWarning,
     );
     this.vectors = new ChatWebPageVectors(
@@ -78,7 +83,7 @@ export class FileChatWebPages implements ChatWebPages {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
       const existing = pages.get(id);
-      write.downloaded = { id, read: input.status === "read" };
+      if (input.status === "read") write.reread = id;
       if (
         existing &&
         existing.state !== "failed" &&
@@ -109,6 +114,9 @@ export class FileChatWebPages implements ChatWebPages {
       await this.files.save(page, bytes);
       if (!(await this.evict(id, write.removed)) && !page.cited) {
         write.declined = true;
+        this.options.onWarning(
+          new Error("The chat web index quota does not allow saving this page."),
+        );
         return undefined;
       }
       return structuredClone(page);
@@ -133,7 +141,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   track(evidenceId: string, download: Promise<void>): void {
-    if (!this.closed && !this.removed.has(evidenceId)) {
+    if (!this.closed && !this.jobs.downloads.has(evidenceId)) {
       this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
@@ -211,7 +219,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async markRead(evidenceId: string): Promise<void> {
-    await this.mark([evidenceId], { status: "read" });
+    await this.mark([evidenceId], { status: "read" }).catch(this.options.onWarning);
   }
 
   async markCited(evidenceIds: readonly string[]): Promise<void> {
@@ -219,13 +227,16 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async remove(evidenceId: string): Promise<void> {
-    await this.write(async (pages, write) => {
+    const removal = this.write(async (pages, write) => {
       this.removed.add(evidenceId);
       const page = pages.get(evidenceId);
       if (page?.state === "indexed") await this.vectors.remove(page);
       await this.files.remove(evidenceId);
       write.removed.add(evidenceId);
     });
+    this.jobs.downloads.delete(evidenceId);
+    abortChatWebPageReads(this, evidenceId);
+    await removal;
   }
 
   clear(): Promise<void> {
@@ -405,13 +416,9 @@ export class FileChatWebPages implements ChatWebPages {
       if (!committed) return;
       for (const evidenceId of write.removed) {
         this.searchIndex.forgetPage(evidenceId);
-        this.jobs.downloads.delete(evidenceId);
         this.jobs.embeddings.delete(evidenceId);
       }
-      if (write.downloaded) {
-        this.jobs.downloads.delete(write.downloaded.id);
-        if (write.downloaded.read) this.removed.delete(write.downloaded.id);
-      }
+      if (write.reread) this.removed.delete(write.reread);
       return result;
     }, "write");
   }

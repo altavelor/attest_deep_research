@@ -1,3 +1,5 @@
+import type { ChatWebPages } from "@application/ports";
+
 export interface ChatWebEmbeddingJob {
   model: string;
   promise: Promise<void>;
@@ -63,6 +65,40 @@ export class ChatWebPageJobs {
   }
 }
 
+const pageReads = new WeakMap<ChatWebPages, Map<string, Set<() => void>>>();
+
+/** Cancels readers that entered before this page was removed, including readers waiting for a download. */
+export function abortChatWebPageReads(pages: ChatWebPages, evidenceId: string): void {
+  const reads = pageReads.get(pages);
+  const generation = reads?.get(evidenceId);
+  reads?.delete(evidenceId);
+  generation?.forEach((abort) => abort());
+}
+
+/** Links a read to the chat and to the page's current removal generation. */
+export function linkChatWebPageRead(pages: ChatWebPages, evidenceId: string, caller?: AbortSignal) {
+  let reads = pageReads.get(pages);
+  if (!reads) {
+    reads = new Map();
+    pageReads.set(pages, reads);
+  }
+  let generation = reads.get(evidenceId);
+  if (!generation) {
+    generation = new Set();
+    reads.set(evidenceId, generation);
+  }
+  const linked = linkChatWebAbort(pages.background, caller);
+  generation.add(linked.abort);
+  return {
+    signal: linked.signal,
+    dispose: () => {
+      linked.dispose();
+      generation.delete(linked.abort);
+      if (generation.size === 0 && reads.get(evidenceId) === generation) reads.delete(evidenceId);
+    },
+  };
+}
+
 /** Ties a caller's work to the lifetime of the current chat index. */
 export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) {
   const controller = new AbortController();
@@ -75,6 +111,7 @@ export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) 
   }
   return {
     signal: controller.signal,
+    abort,
     dispose: () => {
       caller?.removeEventListener("abort", abort);
       background.removeEventListener("abort", abort);

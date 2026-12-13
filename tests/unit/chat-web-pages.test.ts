@@ -34,6 +34,8 @@ describe("chat web pages", () => {
       await pages.save(page(id, { status, text: "x".repeat(200) }));
       if (id === "cited") await pages.markCited([id]);
     }
+    const download = deferred<void>();
+    pages.track("old-found", download.promise);
     await pages.save(page("new-found", { text: "x".repeat(200) }));
     await pages.save(page("next", { text: "y".repeat(400) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual([
@@ -42,13 +44,17 @@ describe("chat web pages", () => {
       "cited",
       "next",
     ]);
+    expect(pages.pending("old-found")).toBe(download.promise);
+    download.resolve();
+    await download.promise;
+    expect(pages.pending("old-found")).toBeUndefined();
     await pages.save(page("next", { version: "second", text: "y".repeat(1300) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["cited", "next"]);
     expect(await pages.size()).toBeLessThanOrEqual(2500);
   });
 
   it("declines an uncited page that cannot fit beside cited data", async () => {
-    const { pages, fileSystem } = setup({ maxBytes: 1_000 });
+    const { pages, fileSystem, onWarning } = setup({ maxBytes: 1_000 });
     await pages.save(page("cited", { status: "read", text: "short" }));
     await pages.markCited(["cited"]);
     const expanded = page("cited", { status: "read", version: "updated", text: "x".repeat(1_200) });
@@ -57,6 +63,9 @@ describe("chat web pages", () => {
     const before = fileSystem.filePaths();
 
     expect(await pages.save(page("new"))).toBeUndefined();
+    expect(onWarning).toHaveBeenCalledWith(
+      new Error("The chat web index quota does not allow saving this page."),
+    );
     expect(await pages.text("cited")).toBe(expanded.text);
     expect(fileSystem.filePaths()).toEqual(before);
   });
@@ -327,7 +336,7 @@ describe("chat web pages", () => {
     expect(await pages.save(next)).toMatchObject({ version: "next", status: "read", cited: true });
   });
 
-  it("makes a pending download visible until save and keeps removed pages from returning", async () => {
+  it("retains download ownership until completion and revokes it on removal", async () => {
     const { pages, client, fileSystem } = setup();
     const requested = deferred<void>();
     const embedded = deferred<{ model: string; embeddings: number[][] }>();
@@ -339,17 +348,26 @@ describe("chat web pages", () => {
     pages.track("removed", download.promise);
     expect(pages.pending("removed")).toBe(download.promise);
     await pages.save(page("removed", { text: "started" }));
-    expect(pages.pending("removed")).toBeUndefined();
+    expect(pages.pending("removed")).toBe(download.promise);
     const pending = pages.embed("removed");
     await requested.promise;
-    await pages.remove("removed");
+    const removal = pages.remove("removed");
+    expect(pages.pending("removed")).toBeUndefined();
+    const reread = deferred<void>();
+    pages.track("removed", reread.promise);
+    pages.track("removed", Promise.resolve());
+    await removal;
     embedded.resolve({ model: "model-a", embeddings: [[1, 0]] });
     download.resolve();
     await pending;
     expect(await fileSystem.exists(`${folder}/vectors`)).toBe(false);
     expect(await pages.save(page("removed"))).toBeUndefined();
     expect(await pages.get("removed")).toBeUndefined();
+    expect(pages.pending("removed")).toBe(reread.promise);
     expect(await pages.save(page("removed", { status: "read" }))).toMatchObject({ status: "read" });
+    reread.resolve();
+    await reread.promise;
+    expect(pages.pending("removed")).toBeUndefined();
   });
 
   it("keeps empty reads file-free, rotates the clear signal, and aborts on disposal", async () => {

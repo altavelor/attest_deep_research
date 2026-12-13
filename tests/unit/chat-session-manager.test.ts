@@ -11,6 +11,8 @@ import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { settingsValues } from "@core/chat/diagnosticsSettings";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
+import { webEvidenceId } from "@application/sources";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
@@ -795,27 +797,39 @@ describe("chat session manager lifecycle", () => {
     });
   });
 
-  it("hands every run of a chat the same page caches and closes them when the manager is disposed", async () => {
-    const caches = { close: vi.fn() };
-    const createPageCaches = vi.fn(() => caches as never);
+  it("passes the persisted chat ID to each turn and marks only the web pages cited in its answer", async () => {
+    const webPages = fakeChatWebPages();
+    const markCited = vi.spyOn(webPages, "markCited");
+    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
     const gated = createGatedService();
-    const { manager } = createTestSessionManager({
-      createResearchService: gated.service,
-      createPageCaches,
-    });
+    const createResearchService = vi.fn<
+      NonNullable<Parameters<typeof createTestSessionManager>[0]>["createResearchService"] & {}
+    >(gated.service);
+    const { manager } = createTestSessionManager({ createResearchService, webPages: store });
     const session = newSession(manager);
     await manager.start(session.sessionId, request("Question"));
     await settle();
-    gated.gates[0].emit({ type: "complete", answer: answerFor("Done") });
+
+    const cited = retrieved("web:cited", webSource("https://example.com/cited"), "Cited text.");
+    const unused = retrieved("web:unused", webSource("https://example.com/unused"), "Unused text.");
+    const answer = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("A claim [web:cited]."),
+      evidence: [cited, unused],
+    });
+    gated.gates[0].emit({ type: "complete", answer });
     gated.gates[0].end();
     await settle();
     await manager.start(session.sessionId, request("Again"));
     await settle();
 
-    expect(gated.requests.map((entry) => entry.pageCaches)).toEqual([caches, caches]);
-    expect(createPageCaches).toHaveBeenCalledTimes(1);
+    expect(createResearchService.mock.calls.map((entry) => entry[1])).toEqual([
+      session.chatId,
+      session.chatId,
+    ]);
+    expect(session.chatId).toBeTruthy();
+    expect(store.open).toHaveBeenCalledWith(session.chatId);
+    expect(markCited).toHaveBeenCalledExactlyOnceWith([webEvidenceId("https://example.com/cited")]);
     await manager.dispose();
-    expect(caches.close).toHaveBeenCalledTimes(1);
   });
 
   it("abandons a run whose first save finished after dispose", async () => {

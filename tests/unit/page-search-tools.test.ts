@@ -2,11 +2,11 @@ import {
   ResearchEvidenceRegistry,
   type ResearchEvidenceRegistryOptions,
 } from "@adapters/research-tools/ResearchEvidenceRegistry";
-import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
-import type { CachedPage, ChatPageCaches, PageCache, SearchProvider } from "@application/ports";
+import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
 import {
   MAX_BATCH_OUTPUT_CHARS,
@@ -39,16 +39,8 @@ function provider(content: string): SearchProvider {
   };
 }
 
-const chats = new WeakMap<InMemoryPageCacheStore, ChatPageCaches>();
-
-function chatOf(store: InMemoryPageCacheStore): ChatPageCaches {
-  const chat = chats.get(store) ?? store.createChat();
-  chats.set(store, chat);
-  return chat;
-}
-
 function session(
-  store: InMemoryPageCacheStore,
+  webPages: ChatWebPages,
   sessionId: string,
   options: ResearchEvidenceRegistryOptions = {},
 ) {
@@ -57,28 +49,27 @@ function session(
     ...options,
     createHandle: () => `${sessionId}-handle-${sequence++}`,
   });
-  const pageCache = chatOf(store).openSession(sessionId);
   const call = (tool: Tool, name: string, args: object) =>
     executeTool(tool, { id: "call", name, arguments: args as Record<string, unknown> });
   return {
     evidence,
-    pageCache,
+    webPages,
     register: (url = URL) =>
       evidence.registerWebResult(
         { url, title: "Reg", snippet: "snip", rank: 1 },
         { callId: "s", query: "q" },
       ),
     find: (args: object) =>
-      call(new FindInPagesTool({ evidence, pageCache }), "find_in_pages", args),
+      call(new FindInPagesTool({ evidence, webPages }), "find_in_pages", args),
     read: (args: object) =>
-      call(new ReadPageRangeTool({ evidence, pageCache }), "read_page_range", args),
+      call(new ReadPageRangeTool({ evidence, webPages }), "read_page_range", args),
     fetchTool: (content: string) =>
-      new WebFetchResearchTool({ provider: provider(content), evidence, pageCache }),
+      new WebFetchResearchTool({ provider: provider(content), evidence, webPages }),
     call,
   };
 }
 
-async function fetched(content: string, store = new InMemoryPageCacheStore(), sessionId = "s1") {
+async function fetched(content: string, store = fakeChatWebPages(), sessionId = "s1") {
   const s = session(store, sessionId);
   const registered = s.register();
   const execution = await s.call(s.fetchTool(content), "fetch_web_page", {
@@ -95,18 +86,10 @@ describe("page search tools", () => {
     expect(batchOutputCharsFor(20_000)).toBe(MIN_BATCH_OUTPUT_CHARS);
   });
 
-  it("keeps direct evidence isolated from stale provider content in a cache without removal", async () => {
+  it("keeps direct evidence isolated from stale provider content when a stale provider copy remains stored", async () => {
     const content = "Direct regulation text.";
     const providerText = "Stale provider passage. ".repeat(50);
-    const stored = new Map<string, CachedPage>();
-    const pageCache: PageCache = {
-      maxPageChars: 16_000,
-      put: (page) => {
-        stored.set(page.evidenceId, page);
-      },
-      get: (id) => stored.get(id),
-      list: () => [...stored.values()],
-    };
+    const webPages = fakeChatWebPages(16_000);
     const evidence = new ResearchEvidenceRegistry();
     const { resultId, evidenceId } = evidence.registerWebResult(
       { url: URL, title: "Regulation", snippet: "snip", rank: 1, providerText },
@@ -114,21 +97,23 @@ describe("page search tools", () => {
     );
     const directProvider = provider(content);
     const fetchPage = vi.fn(directProvider.fetchPage!).mockRejectedValueOnce(new Error("Offline"));
-    const deps = { provider: { ...directProvider, fetchPage }, evidence, pageCache };
+    const deps = { provider: { ...directProvider, fetchPage }, evidence, webPages };
     await executeTool(new WebFetchResearchTool(deps), {
       id: "fallback",
       name: "fetch_web_page",
       arguments: { resultIds: [resultId] },
     });
-    const fallback = pageCache.get(evidenceId)!;
+    const fallback = (await webPages.get(evidenceId))!;
+    const fallbackText = (await webPages.text(evidenceId))!;
     expect(fallback.origin).toBe("search-provider");
     await executeTool(new WebFetchSectionTool(deps), {
       id: "section",
       name: "fetch_web_section",
       arguments: { resultId, query: "regulation" },
     });
-    const refreshed = pageCache.get(evidenceId);
-    pageCache.put(fallback);
+    const refreshed = await webPages.get(evidenceId);
+    const refreshedText = await webPages.text(evidenceId);
+    await webPages.save({ ...fallback, text: fallbackText });
 
     const query = { query: "Stale provider passage", mode: "literal" };
     const find = new FindInPagesTool(deps);
@@ -150,18 +135,18 @@ describe("page search tools", () => {
         ok: false,
         error: {
           code: "page-not-in-session",
-          message:
-            "This page is not available in this session. Fetch it again with fetch_web_page.",
+          message: "This page is not available in this chat. Fetch it again with fetch_web_page.",
         },
       });
     }
     expect(evidence.snapshot().evidence[0]?.text).toBe(content);
-    expect(refreshed).toMatchObject({ text: content, version: pageFingerprint(content) });
+    expect(refreshed).toMatchObject({ version: pageFingerprint(content) });
+    expect(refreshedText).toBe(content);
     expect(refreshed).not.toHaveProperty("origin");
   });
 
   it("only reads the current version of a provider page", async () => {
-    const s = session(new InMemoryPageCacheStore(), "provider-version");
+    const s = session(fakeChatWebPages(), "provider-version");
     const { resultId, evidenceId } = s.register();
     const content = "Current provider text.";
     const version = pageFingerprint(content);
@@ -174,13 +159,14 @@ describe("page search tools", () => {
       origin: "search-provider",
     });
     const stale = "Previous provider text.";
-    s.pageCache.put({
+    await s.webPages.save({
       evidenceId,
       url: URL,
       finalUrl: URL,
       title: "Regulation",
       snippet: "snip",
       contentType: "text/plain",
+      status: "read",
       text: stale,
       truncated: true,
       version: pageFingerprint(stale),
@@ -191,7 +177,7 @@ describe("page search tools", () => {
       ok: false,
       error: { code: "page-not-in-session" },
     });
-    s.pageCache.put({ ...s.pageCache.get(evidenceId)!, text: content, version });
+    await s.webPages.save({ ...(await s.webPages.get(evidenceId))!, text: content, version });
     expect(await s.read({ resultId })).toMatchObject({ ok: true, value: { text: content } });
   });
 
@@ -207,14 +193,14 @@ describe("page search tools", () => {
     expect(largePage.outline).toEqual([{ offset: 0, title: "# Regulation" }]);
     expect(largePage.hint).toEqual(expect.stringContaining("find_in_pages"));
     expect(large.evidence.snapshot().evidence[0]!.text).toHaveLength(PAGE_EVIDENCE_HEAD_CHARS);
-    expect(large.pageCache.get(large.registered.evidenceId)?.text).toHaveLength(BIG.length);
+    expect(await large.webPages.text(large.registered.evidenceId)).toHaveLength(BIG.length);
     expect(
       (small.execution as { value: { pages: Record<string, unknown>[] } }).value.pages[0],
     ).toMatchObject({ content: "A short page.", totalChars: 13 });
   });
 
   it("bounds the serialized result of a batch fetch and of a search over many pages", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
+    const s = session(fakeChatWebPages(), "s1");
     const longPath = "p".repeat(300);
     const ids = Array.from({ length: 20 }, (_, index) =>
       s.register(`https://example.com/${index}/${longPath}`),
@@ -238,11 +224,11 @@ describe("page search tools", () => {
     expect(single?.content).toHaveLength(24_000);
   });
 
-  it("keeps a find inside the result bound for a very long url and a wide hit by narrowing the context around the hit", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
+  it("clips a large indexed hit and a long URL to the find result budget", async () => {
+    const s = session(fakeChatWebPages(), "s1");
     const longPath = "p".repeat(6_000);
-    const quotes = `${'"'.repeat(19)} `.repeat(100);
-    const content = `${quotes}needle ${quotes}`;
+    const quotes = `${'"'.repeat(19)} `.repeat(200);
+    const content = `needle ${quotes}`;
     const ids = Array.from({ length: 10 }, (_, index) =>
       s.register(`https://example.com/${index}/${longPath}`),
     );
@@ -250,8 +236,17 @@ describe("page search tools", () => {
       resultIds: ids.map((entry) => entry.resultId),
     });
 
-    const found = await s.find({ query: "needle", context: 1_000 });
+    const search = vi.spyOn(s.webPages, "search").mockResolvedValue({
+      hits: [{ evidenceId: ids[0]!.evidenceId, offset: 0, score: 1, text: content }],
+      matches: "meaning-and-words",
+    });
+    const found = await s.find({ query: "needle", context: 80 });
 
+    expect(search).toHaveBeenCalledExactlyOnceWith("needle", {
+      limit: 8,
+      signal: expect.objectContaining({ aborted: false }),
+    });
+    expect(found).toMatchObject({ ok: true, value: { truncatedMatches: true } });
     const value = (found as { value: { matches: { text: string; urlTruncated?: boolean }[] } })
       .value;
     expect(JSON.stringify(found).length).toBeLessThanOrEqual(MAX_FIND_RESULT_CHARS);
@@ -261,7 +256,7 @@ describe("page search tools", () => {
   });
 
   it("fetches only the pages of a batch whose links fit its output budget and defers the rest", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
+    const s = session(fakeChatWebPages(), "s1");
     const longPath = "p".repeat(6_000);
     const ids = Array.from({ length: 10 }, (_, index) =>
       s.register(`https://example.com/${index}/${longPath}`),
@@ -278,11 +273,11 @@ describe("page search tools", () => {
     expect(
       pages.filter((page) => page.error?.code === "batch-output-limit").length,
     ).toBeGreaterThan(0);
-    expect(s.pageCache.list()).toHaveLength(pages.filter((page) => page.ok).length);
+    expect(await s.webPages.list()).toHaveLength(pages.filter((page) => page.ok).length);
   });
 
   it("defers pages whose redirected links make the serialized batch exceed its budget", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
+    const s = session(fakeChatWebPages(), "s1");
     const redirecting: SearchProvider = {
       search: vi.fn(),
       fetchPage: async (url) => ({
@@ -302,7 +297,7 @@ describe("page search tools", () => {
     const tool = new WebFetchResearchTool({
       provider: redirecting,
       evidence: s.evidence,
-      pageCache: s.pageCache,
+      webPages: s.webPages,
     });
 
     const batch = await s.call(tool, "fetch_web_page", {
@@ -317,14 +312,14 @@ describe("page search tools", () => {
   });
 
   it("narrows the context around the hit when one match alone would not fit the result bound", async () => {
-    const s = session(new InMemoryPageCacheStore(), "s1");
+    const s = session(fakeChatWebPages(), "s1");
     const control = "\u0001".repeat(1_000);
     const registered = s.register();
     await s.call(s.fetchTool(`${control} needle ${control}`), "fetch_web_page", {
       resultIds: [registered.resultId],
     });
 
-    const found = await s.find({ query: "needle", context: 1_000 });
+    const found = await s.find({ query: "needle", mode: "literal", context: 1_000 });
 
     const matches = (found as { value: { matches: { text: string }[] } }).value.matches;
     expect(JSON.stringify(found).length).toBeLessThanOrEqual(MAX_FIND_RESULT_CHARS);
@@ -332,7 +327,7 @@ describe("page search tools", () => {
     expect(matches[0]!.text).toContain("needle");
   });
 
-  it("asks for no more text than the page cache of the platform keeps and reports the readable size", async () => {
+  it("asks for no more text than the chat store accepts and reports the readable size", async () => {
     const asked: unknown[] = [];
     const search: SearchProvider = {
       search: vi.fn(),
@@ -351,17 +346,13 @@ describe("page search tools", () => {
         };
       },
     };
-    const store = new InMemoryPageCacheStore({
-      maxPageChars: 20_000,
-      maxSessionChars: 80_000,
-      maxTotalChars: 160_000,
-    });
+    const store = fakeChatWebPages(20_000);
     const s = session(store, "s1");
     const registered = s.register();
     const fetchTool = new WebFetchResearchTool({
       provider: search,
       evidence: s.evidence,
-      pageCache: s.pageCache,
+      webPages: s.webPages,
     });
     const execution = await s.call(fetchTool, "fetch_web_page", {
       resultIds: [registered.resultId],
@@ -370,18 +361,22 @@ describe("page search tools", () => {
     const page = (execution as { value: { pages: Record<string, unknown>[] } }).value.pages[0]!;
     expect(asked).toEqual([20_000]);
     expect(page).toMatchObject({ totalChars: 20_000, truncated: true });
-    expect(s.pageCache.get(registered.evidenceId)?.text).toHaveLength(20_000);
+    expect(await s.webPages.text(registered.evidenceId)).toHaveLength(20_000);
   });
 
-  it("finds a passage deep in a cached page, bounds the output and registers the passage as evidence", async () => {
+  it("finds a passage deep in a stored page, bounds the output and registers the passage as evidence", async () => {
     const page = await fetched(BIG);
 
     const deep = await page.find({ query: "article 53(2) documentation", mode: "keywords" });
-    const wide = await page.find({ query: "lorem", limit: 20, context: 1_000 });
+    const wide = await page.find({ query: "lorem", mode: "literal", limit: 20, context: 1_000 });
 
-    const found = (deep as { value: { matches: { text: string; resultId: string }[] } }).value;
+    const found = (
+      deep as { value: { matches: { text: string; resultId: string; offset: number }[] } }
+    ).value;
     expect(found.matches[0]!.text).toContain(DEEP);
     expect(found.matches[0]!.resultId).toBe(page.registered.resultId);
+    const passage = found.matches[0]!;
+    expect(BIG.slice(passage.offset, passage.offset + passage.text.length)).toBe(passage.text);
     expect(page.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
     const bounded = (wide as { value: { matches: { text: string }[]; truncatedMatches: boolean } })
       .value;
@@ -391,17 +386,18 @@ describe("page search tools", () => {
     ).toBeLessThanOrEqual(MAX_FIND_RESULT_CHARS);
   });
 
-  it("reads a range of a cached page, registers it and reports where to continue", async () => {
+  it("reads a range of a stored page, registers it and reports where to continue", async () => {
     const page = await fetched(BIG);
     const offset = BIG.indexOf(DEEP);
 
     const read = await page.read({ resultId: page.registered.resultId, offset, length: 500 });
 
-    const value = (read as { value: { text: string; nextOffset: number; totalChars: number } })
-      .value;
+    const value = (
+      read as { value: { text: string; offset: number; nextOffset: number; totalChars: number } }
+    ).value;
     expect(value.text).toContain(DEEP);
     expect(value).toMatchObject({ totalChars: BIG.length });
-    expect(value.nextOffset).toBeGreaterThan(offset);
+    expect(value.text).toBe(BIG.slice(value.offset, value.nextOffset));
     expect(page.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
   });
 
@@ -425,7 +421,7 @@ describe("page search tools", () => {
   });
 
   it("keeps a passage read earlier when the same page is fetched again and drops it when the page changed in its middle without changing its length", async () => {
-    const store = new InMemoryPageCacheStore();
+    const store = fakeChatWebPages();
     const page = await fetched(BIG, store);
     const resultId = page.registered.resultId;
     const offset = BIG.indexOf(DEEP);
@@ -434,11 +430,40 @@ describe("page search tools", () => {
     await page.call(page.fetchTool(BIG), "fetch_web_page", { resultIds: [resultId] });
     const same = page.evidence.snapshot().evidence[0]!.text;
     const edited = `${BIG.slice(0, 100_000)}Z${BIG.slice(100_001)}`;
+    await store.remove(page.registered.evidenceId);
     await page.call(page.fetchTool(edited), "fetch_web_page", { resultIds: [resultId] });
     const changed = page.evidence.snapshot().evidence[0]!.text;
 
     expect(same).toContain(DEEP);
     expect(changed).not.toContain(DEEP);
+  });
+
+  it("replaces the old direct evidence when another reader saves a new version", async () => {
+    const owner = await fetched(BIG);
+    const { resultId, evidenceId } = owner.registered;
+    const offset = BIG.indexOf(DEEP);
+    await owner.read({ resultId, offset, length: 500 });
+    expect(owner.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+
+    const fresh = "The new law requires documentation.";
+    const text = BIG.replace("# Regulation", "# Amended law").replace(DEEP, fresh);
+    const previous = (await owner.webPages.get(evidenceId))!;
+    await owner.webPages.save({ ...previous, text, version: pageFingerprint(text) });
+
+    expect(await owner.read({ resultId, offset: text.indexOf(fresh), length: 500 })).toMatchObject({
+      ok: true,
+      value: { text: expect.stringContaining(fresh) },
+    });
+    expect(
+      await owner.find({ query: fresh, mode: "literal", resultIds: [resultId] }),
+    ).toMatchObject({
+      ok: true,
+      value: { matches: [expect.objectContaining({ text: expect.stringContaining(fresh) })] },
+    });
+    const evidence = owner.evidence.snapshot().evidence[0]!.text;
+    expect(evidence).toContain("# Amended law");
+    expect(evidence).toContain(fresh);
+    expect(evidence).not.toContain(DEEP);
   });
 
   it("answers a read at the end of a page with an empty range and leaves the evidence alone", async () => {
@@ -455,29 +480,12 @@ describe("page search tools", () => {
   });
 
   it("answers every miss with the same error and rejects malformed arguments", async () => {
-    const store = new InMemoryPageCacheStore();
+    const store = fakeChatWebPages();
     const owner = await fetched(BIG, store, "one");
-    const other = session(store, "two");
+    const other = session(fakeChatWebPages(), "two");
     const foreign = other.register();
-    const small = await fetched(
-      BIG,
-      new InMemoryPageCacheStore({
-        maxPageChars: 1_000_000,
-        maxSessionChars: BIG.length + 50,
-        maxTotalChars: 10_000_000,
-      }),
-    );
-    small.pageCache.put({
-      evidenceId: "filler",
-      url: "https://example.com/filler",
-      finalUrl: "https://example.com/filler",
-      title: "Filler",
-      snippet: "",
-      contentType: "text/html",
-      text: "y".repeat(100),
-      truncated: false,
-      version: "filler",
-    });
+    const small = await fetched(BIG);
+    await small.webPages.remove(small.registered.evidenceId);
 
     const empty = await other.find({ query: "lorem" });
     const unknown = await owner.read({ resultId: "missing", offset: 0 });
@@ -485,7 +493,13 @@ describe("page search tools", () => {
     const foreignFind = await owner.find({ query: "lorem", resultIds: ["missing"] });
     const evicted = await small.read({ resultId: small.registered.resultId, offset: 0 });
 
-    expect(empty).toMatchObject({ ok: false, error: { code: "no-pages-fetched" } });
+    expect(empty).toMatchObject({
+      ok: false,
+      error: {
+        code: "no-pages-fetched",
+        message: "This chat holds no web page yet. Call fetch_web_page first.",
+      },
+    });
     const messages = [unknown, foreignRead, foreignFind, evicted].map((result) => {
       expect(result).toMatchObject({ ok: false, error: { code: "page-not-in-session" } });
       return (result as { error: { message: string } }).error.message;
@@ -508,10 +522,10 @@ describe("page search tools", () => {
     });
   });
 
-  it("lets a later run discover a cached page without any current handles", async () => {
-    const store = new InMemoryPageCacheStore();
+  it("lets a later run discover a stored page without any current handles", async () => {
+    const store = fakeChatWebPages();
     await fetched(BIG, store, "one");
-    const later = session(store, "one");
+    const later = session(store, "later");
 
     const found = await later.find({ query: "article 53(2)" });
 
@@ -522,8 +536,8 @@ describe("page search tools", () => {
     expect(later.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
   });
 
-  it("returns the cached match it records when the next page exceeds available slots", async () => {
-    const store = new InMemoryPageCacheStore();
+  it("returns the stored match it records when the next page exceeds available slots", async () => {
+    const store = fakeChatWebPages();
     const owner = await fetched("Shared term, first source.", store, "one");
     const second = owner.register("https://example.com/second");
     await owner.call(owner.fetchTool("Shared term, second source."), "fetch_web_page", {
@@ -546,10 +560,10 @@ describe("page search tools", () => {
     ]);
   });
 
-  it("opens a listed page from the same session's cache when a later run first reads it", async () => {
-    const store = new InMemoryPageCacheStore();
+  it("opens a listed page from the chat when a later run first reads it", async () => {
+    const store = fakeChatWebPages();
     await fetched(BIG, store, "one");
-    const later = session(store, "one");
+    const later = session(store, "later");
     const listed = later.register();
     const before = later.evidence.remainingWebCapacity();
 

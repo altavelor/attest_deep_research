@@ -1,4 +1,4 @@
-import type { ChatPageCaches } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import {
   bindAnswerToConversationRegistry,
   createConversationSourceRegistry,
@@ -483,26 +483,10 @@ describe("main branch runner findings", () => {
     expect(JSON.stringify(finding)).not.toMatch(/fake-(?:snapshot|transient|duplicate)-key/u);
   });
 
-  it("gives each run its own page cache, closes it after a failure, and widens the output budget", async () => {
-    const opened: { closed: boolean }[] = [];
+  it("shares the chat store across branch attempts and widens the output budget", async () => {
     const budgets: unknown[] = [];
     const contexts: unknown[] = [];
-    const pageCaches = {
-      openRun: () => {
-        const cache = {
-          closed: false,
-          maxPageChars: 1,
-          put: () => undefined,
-          get: () => undefined,
-          list: () => [],
-          close: () => {
-            cache.closed = true;
-          },
-        };
-        opened.push(cache);
-        return cache;
-      },
-    } as unknown as ChatPageCaches;
+    const webPages = fakeChatWebPages();
     let fail = false;
     const runner = new MainBranchRunner({
       engine: {
@@ -516,11 +500,13 @@ describe("main branch runner findings", () => {
           };
         },
       },
-      sources: {},
+      sources: { webPages },
       web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
-      pageCaches,
-      chatScope: "indexOnly",
-      branches: pendingResearch().plan!.branches,
+      chatScope: "indexAndWeb",
+      branches: pendingResearch().plan!.branches.map((branch) => ({
+        ...branch,
+        sourceScope: branch.branchId === "branch-1" ? "webOnly" : "indexOnly",
+      })),
       now: () => new Date("2026-01-01T00:00:00.000Z"),
     });
     const work = {
@@ -538,16 +524,23 @@ describe("main branch runner findings", () => {
       searches: 2,
     });
     await runner.run(work, allocation(1), new AbortController().signal);
-    await runner.run(work, allocation(1), new AbortController().signal);
+    await runner.run(
+      { ...work, branchId: "branch-2" },
+      { ...allocation(1), branchId: "branch-2" },
+      new AbortController().signal,
+    );
     fail = true;
     await expect(runner.run(work, allocation(2), new AbortController().signal)).rejects.toThrow(
       "model failed",
     );
-    expect(opened).toHaveLength(3);
-    expect(new Set(opened).size).toBe(3);
-    expect(opened.every((cache) => cache.closed)).toBe(true);
-    expect(contexts[0]).toHaveProperty("pageCache");
-    expect(budgets[0]).toMatchObject({ maxResultChars: 120_000 });
+    expect(contexts.map((context) => (context as { webPages?: unknown }).webPages)).toEqual([
+      webPages,
+      undefined,
+      webPages,
+    ]);
+    expect(budgets).toEqual(
+      Array.from({ length: 3 }, () => expect.objectContaining({ maxResultChars: 120_000 })),
+    );
   });
 
   it("cuts a finding whose stored encoding would exceed the byte bound and records the cut", () => {

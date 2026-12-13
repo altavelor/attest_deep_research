@@ -1,7 +1,7 @@
 import { Tool } from "@core/agent";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import type { PageCache, PageExtractor, SearchProvider } from "@application/ports";
+import type { ChatWebPages, PageExtractor, SearchProvider } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
 import { WebSearchResearchTool } from "./WebSearchResearchTool";
@@ -16,7 +16,8 @@ export interface WebSourceOptions {
   provider: SearchProvider;
   evidence: EvidenceRegistry;
   artifacts?: AnswerArtifactRegistry;
-  pageCache?: PageCache;
+  webPages?: ChatWebPages;
+  pageHosts?: readonly string[];
   pageExtractor?: PageExtractor;
   available?: boolean;
   maxCallChars?: number;
@@ -32,7 +33,8 @@ export class WebSource implements DataSource {
   private readonly provider: SearchProvider;
   private readonly evidence: EvidenceRegistry;
   private readonly artifacts?: AnswerArtifactRegistry;
-  private readonly pageCache?: PageCache;
+  private readonly webPages?: ChatWebPages;
+  private readonly pageHosts?: readonly string[];
   private readonly pageExtractor?: PageExtractor;
   private readonly maxCallChars?: number;
   private readonly maxBatchChars?: number;
@@ -43,7 +45,8 @@ export class WebSource implements DataSource {
     this.provider = options.provider;
     this.evidence = options.evidence;
     this.artifacts = options.artifacts;
-    this.pageCache = options.pageCache;
+    this.webPages = options.webPages;
+    this.pageHosts = options.pageHosts;
     this.pageExtractor = options.pageExtractor;
     this.maxCallChars = options.maxCallChars;
     this.maxBatchChars = options.maxBatchChars;
@@ -62,7 +65,8 @@ export class WebSource implements DataSource {
       provider: this.provider,
       evidence: this.evidence,
       ...(this.artifacts ? { artifacts: this.artifacts } : {}),
-      ...(this.pageCache ? { pageCache: this.pageCache } : {}),
+      ...(this.webPages ? { webPages: this.webPages } : {}),
+      ...(this.pageHosts ? { pageHosts: this.pageHosts } : {}),
       ...(this.pageExtractor ? { pageExtractor: this.pageExtractor } : {}),
       ...(this.maxCallChars !== undefined ? { maxCallChars: this.maxCallChars } : {}),
       ...(this.maxBatchChars !== undefined ? { maxBatchChars: this.maxBatchChars } : {}),
@@ -76,12 +80,14 @@ export class WebSource implements DataSource {
         new WebFetchUrlTool(deps),
         new WebFetchSectionTool(deps),
       );
-      if (this.pageCache) {
-        tools.push(
-          new FindInPagesTool({ evidence: this.evidence, pageCache: this.pageCache }),
-          new ReadPageRangeTool({ evidence: this.evidence, pageCache: this.pageCache }),
-        );
-      }
+    }
+    if (this.webPages) {
+      const pageSearch = {
+        evidence: this.evidence,
+        webPages: this.webPages,
+        hosts: this.pageHosts,
+      };
+      tools.push(new FindInPagesTool(pageSearch), new ReadPageRangeTool(pageSearch));
     }
     if (this.provider.fetchMetadata) {
       tools.push(new WebPageMetadataTool({ provider: this.provider }));
