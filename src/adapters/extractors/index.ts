@@ -25,7 +25,7 @@ export type { PdfHeading, PdfTextLine, PositionedPdfHeading } from "./pdfHeading
 export { PdfTextCache } from "./PdfTextCache";
 export type { PdfTextCacheEntry, PdfTextCacheKey } from "./PdfTextCache";
 
-export { splitText, stableId } from "./common";
+export { DEFAULT_CHUNK_LENGTH, DEFAULT_CHUNK_OVERLAP, splitText, stableId } from "./common";
 
 export {
   documentImageCandidates,

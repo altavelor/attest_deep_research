@@ -1,5 +1,24 @@
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
 
+export interface ChatWebSearchOptions {
+  limit: number;
+  evidenceIds?: readonly string[];
+  hosts?: readonly string[];
+  signal?: AbortSignal;
+}
+
+export interface ChatWebHit {
+  evidenceId: string;
+  offset: number;
+  text: string;
+  score: number;
+}
+
+export interface ChatWebSearchResult {
+  hits: ChatWebHit[];
+  matches: "meaning-and-words" | "words";
+}
+
 export interface ChatWebPages {
   readonly maxPageChars: number;
   readonly background: AbortSignal;
@@ -15,6 +34,7 @@ export interface ChatWebPages {
   get(evidenceId: string): Promise<ChatWebPageRecord | undefined>;
   text(evidenceId: string): Promise<string | undefined>;
   list(): Promise<ChatWebPageRecord[]>;
+  search(query: string, options: ChatWebSearchOptions): Promise<ChatWebSearchResult>;
   markRead(evidenceId: string): Promise<void>;
   markCited(evidenceIds: readonly string[]): Promise<void>;
   remove(evidenceId: string): Promise<void>;

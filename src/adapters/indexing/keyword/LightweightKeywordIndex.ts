@@ -82,7 +82,7 @@ export function tokenizeForKeywordIndex(text: string, minTokenLength: number): s
 }
 
 export function buildKeywordPostingRows(
-  chunks: FileVectorChunkRow[],
+  chunks: ReadonlyArray<Pick<FileVectorChunkRow, "id" | "source" | "text">>,
   minTokenLength: number,
 ): KeywordPostingRow[] {
   const terms = new Map<string, Map<string, { frequency: number; headingFrequency: number }>>();
@@ -123,7 +123,7 @@ export function buildKeywordPostingRows(
     }));
 }
 
-function chunkHeadingText(chunk: FileVectorChunkRow): string {
+function chunkHeadingText(chunk: Pick<FileVectorChunkRow, "source">): string {
   const source = chunk.source;
   if (source.kind === "markdown") {
     return source.headingPath.join(" ");

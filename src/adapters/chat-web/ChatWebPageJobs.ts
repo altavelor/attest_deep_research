@@ -1,6 +1,11 @@
+export interface ChatWebEmbeddingJob {
+  model: string;
+  promise: Promise<void>;
+}
+
 export class ChatWebPageJobs {
   private readonly expected = new Set<Promise<void>>();
-  readonly embeddings = new Map<string, Promise<void>>();
+  readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
   readonly downloads = new Map<string, Promise<void>>();
 
   expect(job: Promise<void>): void {
@@ -12,10 +17,10 @@ export class ChatWebPageJobs {
     void job.then(forget, forget);
   }
 
-  watch(map: Map<string, Promise<void>>, evidenceId: string, job: Promise<void>): void {
-    map.set(evidenceId, job);
+  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<void>): void {
+    map.set(evidenceId, entry);
     const forget = () => {
-      if (map.get(evidenceId) === job) map.delete(evidenceId);
+      if (map.get(evidenceId) === entry) map.delete(evidenceId);
     };
     void job.then(forget, forget);
   }
@@ -56,4 +61,23 @@ export class ChatWebPageJobs {
     this.downloads.clear();
     this.embeddings.clear();
   }
+}
+
+/** Ties a caller's work to the lifetime of the current chat index. */
+export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (background.aborted || caller?.aborted) {
+    abort();
+  } else {
+    background.addEventListener("abort", abort, { once: true });
+    caller?.addEventListener("abort", abort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      caller?.removeEventListener("abort", abort);
+      background.removeEventListener("abort", abort);
+    },
+  };
 }
