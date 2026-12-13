@@ -9,7 +9,7 @@ import { DEFAULT_PAGE_CACHE_LIMITS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
-import { ChatWebPageJobs, linkChatWebAbort } from "./ChatWebPageJobs";
+import { ChatWebPageJobs, linkChatWebAbort, type ChatWebEmbeddingJob } from "./ChatWebPageJobs";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, embedWebPage, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
@@ -58,7 +58,11 @@ export class FileChatWebPages implements ChatWebPages {
       options.now,
       () => this.resetIndexedRecords(),
     );
-    this.searchIndex = new ChatWebPageSearch(this.files, (id) => this.embed(id), options.onWarning);
+    this.searchIndex = new ChatWebPageSearch(
+      this.files,
+      (id, config) => this.startEmbedding(id, config),
+      options.onWarning,
+    );
   }
 
   get maxPageChars(): number {
@@ -114,22 +118,14 @@ export class FileChatWebPages implements ChatWebPages {
     });
   }
 
-  embed(evidenceId: string, signal?: AbortSignal): Promise<void> {
-    const background = this.background;
-    if (background.aborted || signal?.aborted) return Promise.resolve();
-    const running = this.jobs.embeddings.get(evidenceId);
-    if (running) return running;
-    const linked = linkChatWebAbort(background, signal);
-    const job = this.embedCurrent(evidenceId, linked.signal)
-      .catch((error: unknown) => {
-        if (!linked.signal.aborted && !(error instanceof Error && error.name === "AbortError")) {
-          this.options.onWarning(error);
-        }
-      })
-      .finally(linked.dispose);
-    this.jobs.watch(this.jobs.embeddings, evidenceId, job);
-    this.jobs.expect(job);
-    return job;
+  async embed(evidenceId: string, signal?: AbortSignal): Promise<void> {
+    if (this.background.aborted || signal?.aborted) return;
+    try {
+      const config = this.options.embedding();
+      if (config) await this.startEmbedding(evidenceId, { ...config }, signal);
+    } catch (error) {
+      this.options.onWarning(error);
+    }
   }
 
   expect(job: Promise<void>): void {
@@ -138,7 +134,7 @@ export class FileChatWebPages implements ChatWebPages {
 
   track(evidenceId: string, download: Promise<void>): void {
     if (!this.closed && !this.removed.has(evidenceId)) {
-      this.jobs.watch(this.jobs.downloads, evidenceId, download);
+      this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
 
@@ -195,18 +191,20 @@ export class FileChatWebPages implements ChatWebPages {
   async search(query: string, options: ChatWebSearchOptions): Promise<ChatWebSearchResult> {
     const linked = linkChatWebAbort(this.background, options.signal);
     try {
-      return await this.searchIndex.search(
-        query,
-        options,
-        this.options.embedding(),
-        linked.signal,
-        {
-          prepare: async (model) =>
-            Boolean(await this.write(() => this.vectors.existing(model), linked.signal)),
-          query: (model, embedding) => this.vectors.query(model, embedding),
-          read: (run) => this.enqueue(async () => run(await this.files.load())),
-        },
-      );
+      const config = this.options.embedding();
+      return await this.searchIndex.search(query, options, config && { ...config }, linked.signal, {
+        prepare: async (model) =>
+          Boolean(
+            await this.write(
+              async () =>
+                this.currentEmbeddingModel(model) ? this.vectors.existing(model) : undefined,
+              linked.signal,
+            ),
+          ),
+        query: (model, embedding) => this.vectors.query(model, embedding),
+        read: (run) => this.enqueue(async () => run(await this.files.load())),
+        currentModel: (model) => this.currentEmbeddingModel(model),
+      });
     } finally {
       linked.dispose();
     }
@@ -254,11 +252,44 @@ export class FileChatWebPages implements ChatWebPages {
     return this.enqueue(() => this.measureSize());
   }
 
-  private async embedCurrent(evidenceId: string, signal: AbortSignal): Promise<void> {
+  private startEmbedding(
+    evidenceId: string,
+    config: ChatWebEmbedding,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const running = this.jobs.embeddings.get(evidenceId);
+    if (running?.model === config.model) return running.promise;
+    const linked = linkChatWebAbort(this.background, signal);
+    const job: ChatWebEmbeddingJob = {
+      model: config.model,
+      promise: Promise.resolve()
+        .then(() => this.embedCurrent(evidenceId, config, linked.signal, job))
+        .catch((error: unknown) => {
+          if (!linked.signal.aborted && !(error instanceof Error && error.name === "AbortError")) {
+            this.options.onWarning(error);
+          }
+        })
+        .finally(linked.dispose),
+    };
+    this.jobs.watch(this.jobs.embeddings, evidenceId, job, job.promise);
+    this.jobs.expect(job.promise);
+    return job.promise;
+  }
+
+  private currentEmbeddingModel(model: string): boolean {
+    return this.options.embedding()?.model === model;
+  }
+
+  private async embedCurrent(
+    evidenceId: string,
+    config: ChatWebEmbedding,
+    signal: AbortSignal,
+    job: ChatWebEmbeddingJob,
+  ): Promise<void> {
+    const isCurrent = () =>
+      this.jobs.embeddings.get(evidenceId) === job && this.currentEmbeddingModel(config.model);
     const source = await this.write(async (pages) => {
-      if (signal.aborted) return;
-      const config = this.options.embedding();
-      if (!config) return;
+      if (!isCurrent()) return;
       if (
         !Number.isSafeInteger(config.chunkSize) ||
         config.chunkSize <= 0 ||
@@ -272,10 +303,10 @@ export class FileChatWebPages implements ChatWebPages {
       const existing = await this.vectors.existing(config.model);
       if (existing && (await this.files.load()).get(evidenceId)?.state === "indexed") return;
       const text = await this.files.text(evidenceId);
-      return text ? { page, text, config, job: this.jobs.embeddings.get(evidenceId) } : undefined;
-    });
-    if (!source) return;
-    const chunks = await embedWebPage(source.page, source.text, source.config, signal);
+      return text ? { page, text } : undefined;
+    }, signal);
+    if (!source || signal.aborted || !isCurrent()) return;
+    const chunks = await embedWebPage(source.page, source.text, config, signal);
     if (!chunks.length || signal.aborted) return;
     await this.write(async (pages, write) => {
       const page = pages.get(evidenceId);
@@ -284,12 +315,11 @@ export class FileChatWebPages implements ChatWebPages {
         !page ||
         page.version !== source.page.version ||
         page.url !== source.page.url ||
-        this.jobs.embeddings.get(evidenceId) !== source.job ||
-        this.options.embedding()?.model !== source.config.model
+        !isCurrent()
       )
         return;
       await this.vectors.write(page, chunks, {
-        embeddingModel: source.config.model,
+        embeddingModel: config.model,
         embeddingDimensions: chunks[0].embedding.length,
       });
       if (signal.aborted) return;

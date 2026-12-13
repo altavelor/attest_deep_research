@@ -25,6 +25,7 @@ interface SearchAccess {
   prepare(model: string): Promise<boolean>;
   query(model: string, embedding: number[]): Promise<RetrievedChunk[]>;
   read<T>(run: (pages: Pages) => T | Promise<T>): Promise<T>;
+  currentModel(model: string): boolean;
 }
 
 type KeywordData = Awaited<ReturnType<ChatWebPageSearch["buildKeywords"]>>;
@@ -36,7 +37,7 @@ export class ChatWebPageSearch {
 
   constructor(
     private readonly files: ChatWebPageFiles,
-    private readonly embed: (id: string) => Promise<void>,
+    private readonly embed: (id: string, config: ChatWebEmbedding) => Promise<void>,
     private readonly warn: (error: unknown) => void,
   ) {}
 
@@ -76,7 +77,8 @@ export class ChatWebPageSearch {
         page.version === chunk.contentHash &&
         page.url === chunk.source.url &&
         (!ids || ids.has(page.evidenceId)) &&
-        subAgentHostAllowed(page.url, hosts),
+        subAgentHostAllowed(page.url, hosts) &&
+        subAgentHostAllowed(page.finalUrl, hosts),
       );
     };
 
@@ -124,7 +126,7 @@ export class ChatWebPageSearch {
         searchKeywords: (phrase, { limit }) =>
           access.read(async (pages) => {
             if (signal.aborted) return [];
-            if (config) this.repair(pages, config.model);
+            if (config && access.currentModel(config.model)) this.repair(pages, config);
             const { lookup, chunks } = await this.keywordData(pages, config, signal);
             if (signal.aborted) return [];
             const matches = rankKeywordLookup(phrase, lookup, minTokenLength, chunks.size);
@@ -173,15 +175,15 @@ export class ChatWebPageSearch {
     }
   }
 
-  private repair(pages: Pages, model: string): void {
-    if (model !== this.model) {
-      this.model = model;
+  private repair(pages: Pages, config: ChatWebEmbedding): void {
+    if (config.model !== this.model) {
+      this.model = config.model;
       this.attempted.clear();
     }
     for (const page of pages.values()) {
       if (page.state !== "words-only" || this.attempted.has(page.evidenceId)) continue;
       this.attempted.add(page.evidenceId);
-      void this.embed(page.evidenceId);
+      void this.embed(page.evidenceId, config);
     }
   }
 
@@ -225,7 +227,10 @@ export class ChatWebPageSearch {
       const afterTrailingWord = wordEndFinder(text);
       const postingChunks = parts.map(({ offset, ...chunk }) => {
         const end = afterTrailingWord(offset + chunk.text.length);
-        chunks.set(chunk.id, { ...chunk, text: text.slice(offset, end) });
+        chunks.set(chunk.id, {
+          ...chunk,
+          text: text.slice(offset, Math.min(end, offset + chunkSize)),
+        });
         return { ...chunk, text: text.slice(afterLeadingWord(offset), end) };
       });
       rows.push(buildKeywordPostingRows(postingChunks, minTokenLength));

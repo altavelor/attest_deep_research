@@ -1,6 +1,11 @@
+export interface ChatWebEmbeddingJob {
+  model: string;
+  promise: Promise<void>;
+}
+
 export class ChatWebPageJobs {
   private readonly expected = new Set<Promise<void>>();
-  readonly embeddings = new Map<string, Promise<void>>();
+  readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
   readonly downloads = new Map<string, Promise<void>>();
 
   expect(job: Promise<void>): void {
@@ -12,10 +17,10 @@ export class ChatWebPageJobs {
     void job.then(forget, forget);
   }
 
-  watch(map: Map<string, Promise<void>>, evidenceId: string, job: Promise<void>): void {
-    map.set(evidenceId, job);
+  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<void>): void {
+    map.set(evidenceId, entry);
     const forget = () => {
-      if (map.get(evidenceId) === job) map.delete(evidenceId);
+      if (map.get(evidenceId) === entry) map.delete(evidenceId);
     };
     void job.then(forget, forget);
   }
