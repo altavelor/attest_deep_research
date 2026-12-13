@@ -85,22 +85,18 @@ describe("WebPageFetcher size handling for text pages", () => {
   });
 
   it("does not cut a multi-byte character in half", async () => {
-    const text = "аналитика";
+    const text = "first  line\r\nsecond\tline\r\n \r\n\r\nаналитика";
     const raw = bytes(text);
-    const { fetcher } = fetcherFor([raw], "text/plain");
+    const { requestPage: fetch } = fetcherFor([raw], "text/plain");
+    const provider = new DuckDuckGoSearchProvider({ fetch });
 
-    const result = await fetcher.fetch(
-      "https://example.com/a",
-      { maxResponseBytes: raw.byteLength - 1 },
-      undefined,
-      true,
-    );
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.truncated).toBe(true);
-    expect(result.rawText).not.toContain("�");
-    expect(text.startsWith(result.rawText)).toBe(true);
+    await expect(
+      provider.fetchPage("https://example.com/a", { maxResponseBytes: raw.byteLength - 1 }),
+    ).resolves.toMatchObject({
+      ok: true,
+      truncated: true,
+      content: "first line\nsecond line\n\nаналитик",
+    });
   });
 
   it("ignores a content-length that overstates a text page", async () => {

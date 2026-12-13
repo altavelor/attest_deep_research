@@ -6,7 +6,7 @@ import { buildThinkingResearchMessages, parseMarkdownGraphLinks } from "@core/re
 
 describe("readable text extraction", () => {
   it("removes script blocks that use spaced or unterminated end tags", () => {
-    expect(extractReadableText("<p>a</p><script>evil()</script >b", 10_000)).toBe("a b");
+    expect(extractReadableText("<p>a</p><script>evil()</script >b", 10_000)).toBe("a\n\nb");
     expect(extractReadableText("<p>a</p><script>evil()", 10_000)).toBe("a");
   });
 

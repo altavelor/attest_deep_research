@@ -1,6 +1,6 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import { MARKUP, decodeHtmlEntities, tagOf } from "./htmlText";
+import { MARKUP, decodeHtmlEntities, tagAttributes, tagOf } from "./htmlText";
 
 const MAX_TABLE_ROWS = 60;
 const MAX_TABLE_COLUMNS = 8;
@@ -115,9 +115,6 @@ function absorb(parent: OpenTable, child: OpenTable, childHoldsFigures: boolean)
   addText(parent, child.textLength);
 }
 
-const TAG_OPENING = /^<[^\s/>]+/u;
-const ATTRIBUTE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
-
 interface CarriedCell {
   value: string;
   rows: number;
@@ -129,10 +126,9 @@ interface CarriedCell {
  */
 function cellSpan(tag: string): { columns: number; rows: number } {
   const span = { columns: 1, rows: 1 };
-  for (const [, name, double, single, bare] of tag.replace(TAG_OPENING, "").matchAll(ATTRIBUTE)) {
-    const attribute = name.toLowerCase();
+  for (const [attribute, value] of tagAttributes(tag)) {
     if (attribute !== "colspan" && attribute !== "rowspan") continue;
-    const count = Number.parseInt(double ?? single ?? bare ?? "", 10) || 1;
+    const count = Number.parseInt(value, 10) || 1;
     const column = attribute === "colspan";
     const bound = column ? MAX_TABLE_COLUMNS : MAX_TABLE_ROWS;
     span[column ? "columns" : "rows"] = Math.min(Math.max(1, count), bound);

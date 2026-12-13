@@ -7,6 +7,8 @@ import {
   parseDuckDuckGoResults,
 } from "@adapters/web";
 
+import { pageOutline } from "@core/web";
+
 describe("DuckDuckGoParser", () => {
   it("parses block result fixtures with decoded redirect urls and cleaned text", () => {
     expect(parseDuckDuckGoResults(fixture("duckduckgo-results.html"))).toEqual([
@@ -45,9 +47,11 @@ describe("DuckDuckGoParser", () => {
   });
 
   it("extracts readable text from fetched pages and removes ignored content", () => {
-    expect(extractReadableText(fixture("search-result-page.html"), 10_000)).toBe(
-      "Example research Local model research First useful paragraph. Second useful paragraph.",
+    const text = extractReadableText(fixture("search-result-page.html"), 10_000);
+    expect(text).toBe(
+      "Example research\n\n# Local model research\n\nFirst useful paragraph.\n\nSecond useful paragraph.",
     );
+    expect(pageOutline(text, 10)).toEqual([{ offset: 18, title: "# Local model research" }]);
   });
 
   it("bounds extracted readable text", () => {

@@ -9,7 +9,12 @@ export function readTextPage(
 ): WebPageFetchResult {
   const extracted =
     raw.contentType === "text/plain"
-      ? raw.rawText.replace(/\s+/g, " ").trim()
+      ? raw.rawText
+          .replace(/\r\n?/g, "\n")
+          .replace(/[ \t]+/g, " ")
+          .replace(/^ | $/gm, "")
+          .replace(/^\n+|\n+$/g, "")
+          .replace(/\n{3,}/g, "\n\n")
       : extractReadableText(raw.rawText, maxContentChars + 1);
   if (!extracted) {
     return {

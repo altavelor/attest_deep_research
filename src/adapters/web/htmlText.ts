@@ -5,6 +5,16 @@ const UNSEEN_OR_TAG = new RegExp(`(${COMMENT}|${CODE})|${TAG}`, "gi");
 
 export const MARKUP = new RegExp(TAG, "gi");
 
+const TAG_OPENING = /^<[^\s/>]+/u;
+const ATTRIBUTE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu;
+
+/** Reads attributes without treating the contents of another attribute as markup. */
+export function* tagAttributes(token: string): Iterable<[string, string]> {
+  for (const [, name, double, single, bare] of token.replace(TAG_OPENING, "").matchAll(ATTRIBUTE)) {
+    yield [name.toLowerCase(), double ?? single ?? bare ?? ""];
+  }
+}
+
 /** Reads the name of a whole tag token, empty for a comment or a declaration. */
 export function tagOf(token: string): { closing: boolean; name: string } {
   const [, slash, name = ""] = /^<(\/?)([a-z][\w-]*)/i.exec(token) ?? [];
