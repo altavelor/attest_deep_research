@@ -1,4 +1,5 @@
 export * from "./chat";
+export * from "./chatWebPages";
 export * from "./documentClaims";
 export * from "./documentMetadata";
 export * from "./documentSummaries";

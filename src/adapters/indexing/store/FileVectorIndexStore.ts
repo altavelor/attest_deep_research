@@ -33,6 +33,7 @@ import {
   FileVectorIndexState,
   FileVectorStateAccess,
   removeSourcePathFromState,
+  removeWebPageFromState,
 } from "./FileVectorIndexState";
 import type { IndexSourceReportItem } from "../types";
 
@@ -126,10 +127,10 @@ export class FileVectorIndexStore
     await writer.commit();
   }
 
-  async deleteBySourcePath(path: string): Promise<void> {
+  async deleteBySourcePath(path: string, evidenceId?: string): Promise<void> {
     await this.withState(undefined, async (state) => {
       const changes = createWriteChanges();
-      if (!removeSourcePathFromState(state, path, changes)) {
+      if (!this.removeFromState(state, path, changes, evidenceId)) {
         return;
       }
 
@@ -138,7 +139,11 @@ export class FileVectorIndexStore
     });
   }
 
-  async beginWrite(): Promise<IndexStoreWriteSession> {
+  async beginWrite(): Promise<
+    IndexStoreWriteSession & {
+      deleteBySourcePath(path: string, evidenceId?: string): Promise<void>;
+    }
+  > {
     const state = this.requireState();
     const changes = createWriteChanges();
     let closed = false;
@@ -149,9 +154,9 @@ export class FileVectorIndexStore
         ensureWriterOpen();
         applyUpsertChunks(state, chunks, changes, this.now);
       },
-      deleteBySourcePath: async (path) => {
+      deleteBySourcePath: async (path: string, evidenceId?: string) => {
         ensureWriterOpen();
-        if (removeSourcePathFromState(state, path, changes)) {
+        if (this.removeFromState(state, path, changes, evidenceId)) {
           changes.sourcesDirty = true;
         }
       },
@@ -195,6 +200,17 @@ export class FileVectorIndexStore
         });
       }
     }
+  }
+
+  private removeFromState(
+    state: FileVectorIndexState,
+    path: string,
+    changes: ReturnType<typeof createWriteChanges>,
+    evidenceId?: string,
+  ): boolean {
+    return evidenceId === undefined
+      ? removeSourcePathFromState(state, path, changes)
+      : removeWebPageFromState(state, path, evidenceId, changes, this.now);
   }
 
   async clear(): Promise<void> {

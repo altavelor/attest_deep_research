@@ -246,6 +246,7 @@ export function splitText(
   maxChunkLength: number,
   baseOffset = 0,
   chunkOverlap = DEFAULT_CHUNK_OVERLAP,
+  keepLongWordOffsets = false,
 ): TextPart[] {
   const paragraphs = splitParagraphs(text, baseOffset);
   const parts: TextPart[] = [];
@@ -257,14 +258,17 @@ export function splitText(
   for (const paragraph of paragraphs) {
     if (paragraph.text.length > maxChunkLength) {
       flushCurrent();
-      parts.push(...splitLongText(paragraph, maxChunkLength, normalizedOverlap));
+      appendLongText(parts, paragraph, maxChunkLength, normalizedOverlap, keepLongWordOffsets);
       continue;
     }
 
     const separator = currentText ? "\n\n" : "";
     const nextText = `${currentText}${separator}${paragraph.text}`;
 
-    if (currentText && nextText.length > maxChunkLength) {
+    const nextLength = keepLongWordOffsets
+      ? paragraph.endOffset - currentStartOffset
+      : nextText.length;
+    if (currentText && nextLength > maxChunkLength) {
       flushCurrent();
     }
 
@@ -278,7 +282,7 @@ export function splitText(
 
   flushCurrent();
 
-  return addChunkOverlap(parts, maxChunkLength, normalizedOverlap);
+  return addChunkOverlap(parts, maxChunkLength, normalizedOverlap, keepLongWordOffsets);
 
   function flushCurrent(): void {
     if (!currentText) {
@@ -317,16 +321,28 @@ function splitParagraphs(text: string, baseOffset: number): TextPart[] {
   return paragraphs;
 }
 
-function splitLongText(part: TextPart, maxChunkLength: number, chunkOverlap = 0): TextPart[] {
-  const chunks: TextPart[] = [];
+function appendLongText(
+  chunks: TextPart[],
+  part: TextPart,
+  maxChunkLength: number,
+  chunkOverlap: number,
+  keepLongWordOffsets: boolean,
+): void {
   const step = Math.max(
     1,
     maxChunkLength - Math.max(0, Math.min(chunkOverlap, maxChunkLength - 1)),
   );
 
   for (let start = 0; start < part.text.length; start += step) {
-    const adjustedStart = start === 0 ? 0 : alignToWordStart(part.text, start);
+    const adjustedStart =
+      start === 0 || keepLongWordOffsets ? start : alignToWordStart(part.text, start);
     const rawText = part.text.slice(adjustedStart, adjustedStart + maxChunkLength);
+    if (keepLongWordOffsets) {
+      const startOffset = part.startOffset + start;
+      chunks.push({ text: rawText, startOffset, endOffset: startOffset + rawText.length });
+      if (start + rawText.length === part.text.length) break;
+      continue;
+    }
     const leadingWhitespaceLength = rawText.length - rawText.trimStart().length;
     const text = rawText.trim();
 
@@ -338,8 +354,6 @@ function splitLongText(part: TextPart, maxChunkLength: number, chunkOverlap = 0)
       });
     }
   }
-
-  return chunks;
 }
 
 function alignToWordStart(text: string, start: number): number {
@@ -360,6 +374,7 @@ function addChunkOverlap(
   parts: TextPart[],
   maxChunkLength: number,
   chunkOverlap: number,
+  keepLongWordOffsets: boolean,
 ): TextPart[] {
   if (chunkOverlap <= 0 || parts.length <= 1) {
     return parts;
@@ -372,7 +387,11 @@ function addChunkOverlap(
 
     const previous = parts[index - 1];
     const separatorLength = 2;
-    const availableOverlap = maxChunkLength - part.text.length - separatorLength;
+    const partLength = keepLongWordOffsets ? part.endOffset - part.startOffset : part.text.length;
+    const gap = keepLongWordOffsets
+      ? Math.max(0, part.startOffset - previous.endOffset)
+      : separatorLength;
+    const availableOverlap = maxChunkLength - partLength - gap;
 
     if (!previous || availableOverlap <= 0) {
       return part;
@@ -380,7 +399,10 @@ function addChunkOverlap(
 
     const overlap = overlapSuffix(previous.text, Math.min(chunkOverlap, availableOverlap));
 
-    if (!overlap) {
+    if (
+      !overlap ||
+      (keepLongWordOffsets && previous.endOffset - overlap.length <= previous.startOffset)
+    ) {
       return part;
     }
 

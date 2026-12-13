@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin } from "obsidian";
 import type { Command } from "obsidian";
 
+import { FileChatWebPagesStore } from "@adapters/chat-web";
 import { FileChatRepository as FileChatStore } from "@adapters/filesystem/FileChatRepository";
 import { PdfTextCache } from "@adapters/extractors";
 import { IndexSourceReportItem } from "@adapters/indexing";
@@ -67,6 +68,7 @@ import type { AppliedOnboarding, OnboardingResult } from "@adapters/settings";
 import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/settings";
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
+import { resolveChatWebEmbedding } from "./composition/indexingFactory";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
@@ -145,6 +147,7 @@ export default class AttestPlugin extends Plugin {
   readonly webSearchCache = new WebSearchCache();
 
   private chatSessionManager?: ChatSessionManager;
+  private webPages?: FileChatWebPagesStore;
   private warmCaches?: VaultWarmCaches;
   private vaultFileSystem?: FileSystemPort;
   private mobileIndexingLifecycle?: MobileIndexingLifecycle;
@@ -172,6 +175,7 @@ export default class AttestPlugin extends Plugin {
       warmCaches: this.requireWarmCaches(),
       fileSystem: this.fileSystem,
       isMobile: Platform.isMobile,
+      webPages: this.webPages,
       getSettings: () => this.settings,
       saveSettings: () => this.saveSettings(),
       getIndexingState: (profileId) => this.indexing.getState(profileId),
@@ -188,6 +192,7 @@ export default class AttestPlugin extends Plugin {
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
       createPageCaches: () => this.pageCacheStore.createChat(),
+      webPages: this.webPages,
     });
     return this.chatSessionManager;
   }
@@ -195,6 +200,17 @@ export default class AttestPlugin extends Plugin {
   async onload(): Promise<void> {
     this.unloaded = false;
     await this.loadSettings();
+    this.webPages = new FileChatWebPagesStore({
+      fileSystem: this.fileSystem,
+      root: ".attest/chat-index",
+      embedding: () => resolveChatWebEmbedding(this.composition),
+      limits: {
+        maxPageChars: pageCacheLimits(Platform.isMobile).maxPageChars,
+        maxBytes: 50_000_000,
+      },
+      now: () => new Date(),
+      onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
+    });
     await this.recoverStaleChatRuns();
     this.warmCaches = new VaultWarmCaches(new ObsidianContextFileProvider(this.app.vault));
     if (Platform.isMobile) {
@@ -373,6 +389,8 @@ export default class AttestPlugin extends Plugin {
     this.onboardingModal = undefined;
     void this.chatSessionManager?.dispose();
     this.chatSessionManager = undefined;
+    this.webPages?.dispose();
+    this.webPages = undefined;
     this.mobileIndexingLifecycle?.dispose();
     this.mobileIndexingLifecycle = undefined;
     this.warmCaches?.dispose();

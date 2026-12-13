@@ -532,10 +532,24 @@ describe("chat session manager row status", () => {
 });
 
 describe("chat session manager deletion guard", () => {
-  it("refuses to delete a chat while its run is not terminal", async () => {
+  it("deletes web pages after the terminal chat is removed and logs storage errors", async () => {
     const gated = createGatedService();
+    const logError = vi.fn();
+    const storageError = new Error("Cannot delete the web index.");
+    const deletePages = vi.fn(async (id: string) => {
+      expect(await repository.loadChat(id)).toBeNull();
+      throw storageError;
+    });
     const { manager, repository } = createTestSessionManager({
       createResearchService: gated.service,
+      logError,
+      webPages: {
+        open: () => {
+          throw new Error("The test only deletes the web index.");
+        },
+        delete: deletePages,
+        dispose: () => undefined,
+      },
     });
     const session = newSession(manager);
     await manager.start(session.sessionId, request("Question?"));
@@ -553,6 +567,8 @@ describe("chat session manager deletion guard", () => {
     expect(manager.canDeleteChat(chatId)).toBe(true);
     await manager.deleteChat(chatId);
     expect(await repository.loadChat(chatId)).toBeNull();
+    expect(deletePages).toHaveBeenCalledExactlyOnceWith(chatId);
+    expect(logError).toHaveBeenCalledWith(storageError);
   });
 
   it("skips an ordinary save while the run-start save of the same chat is in flight", async () => {

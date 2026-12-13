@@ -1,3 +1,4 @@
+import type { ChatWebEmbedding } from "@adapters/chat-web";
 import {
   DocxExtractor,
   EpubExtractor,
@@ -20,7 +21,13 @@ import type { IndexingState } from "@adapters/indexing";
 import { EmbeddingClient } from "@adapters/model-provider";
 import { ObsidianVaultFileProvider } from "@adapters/obsidian/ObsidianVaultFileProvider";
 import { RetrievalService } from "@adapters/retrieval";
-import { EmbeddingModelProfile, withVaultConfigExclusion } from "@adapters/settings";
+import {
+  EmbeddingModelProfile,
+  getActiveIndexProfile,
+  resolveEmbeddingModelProfile,
+  resolveServerProfile,
+  withVaultConfigExclusion,
+} from "@adapters/settings";
 import { resolveProviderFetch } from "@apps/obsidian/modelProviderRuntime";
 
 import { CompositionContext } from "./CompositionContext";
@@ -68,6 +75,26 @@ export function createIndexingService(
     logger: ctx.logger,
     resolveLinkedImagePath: createLinkedImagePathResolver(ctx),
   });
+}
+
+export function resolveChatWebEmbedding(ctx: CompositionContext): ChatWebEmbedding | null {
+  const settings = ctx.getSettings();
+  const profile = getActiveIndexProfile(settings);
+  if (profile.isSuspended) return null;
+  const embedding = resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId);
+  if (
+    !embedding?.modelName.trim() ||
+    embedding.capabilities?.embeddings === false ||
+    !resolveServerProfile(settings, embedding.serverProfileId)
+  )
+    return null;
+  return {
+    client: createEmbeddingClientForProfile(ctx, embedding),
+    model: embedding.modelName,
+    chunkSize: profile.chunkSize,
+    chunkOverlap: profile.chunkOverlap,
+    batchSize: effectiveEmbeddingBatchSize(profile.embeddingBatchSize, ctx.isMobile === true),
+  };
 }
 
 export function createEmbeddingClientForProfile(
