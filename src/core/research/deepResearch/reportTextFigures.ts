@@ -25,7 +25,6 @@ const NAMED_DATES = MONTH_NAMES.map((names) => {
     dayFirst: new RegExp(`${DAY}\\s+${month}${YEAR}?`, "giu"),
     monthFirst: new RegExp(`${month}\\s+${DAY}(?!\\p{Nd})${YEAR}?`, "giu"),
     monthOnly: new RegExp(`${month}${YEAR}`, "giu"),
-    bare: names.endsWith("may") ? undefined : new RegExp(month, "iu"),
   };
 });
 
@@ -35,13 +34,15 @@ export function dateParts(text: string): string[] {
 }
 
 /**
- * Lists the months and days the texts state, as `YYYY-MM` and `YYYY-MM-DD`, with `-` for a year
- * the date was written without. Dates are read from numbers and Russian or English month names.
+ * Lists the months and days the texts state together with a year, as `YYYY-MM` and `YYYY-MM-DD`.
+ * A date written without its year counts for nothing, as the year of another event must not be
+ * joined to it. Dates are read from numbers and Russian or English month names.
  */
 export function statedDates(texts: readonly string[]): Set<string> {
   const dates = new Set<string>();
   const add = (year: string | undefined, month: number, day?: string) => {
-    const monthKey = `${year ?? "-"}-${String(month).padStart(2, "0")}`;
+    if (year === undefined) return;
+    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
     dates.add(monthKey);
     if (day !== undefined) dates.add(`${monthKey}-${day.padStart(2, "0")}`);
   };
@@ -51,13 +52,11 @@ export function statedDates(texts: readonly string[]): Set<string> {
     for (const [, day, month, year] of normalized.matchAll(DOTTED_DATE)) {
       add(year, Number(month), day);
     }
-    NAMED_DATES.forEach(({ dayFirst, monthFirst, monthOnly, bare }, index) => {
+    NAMED_DATES.forEach(({ dayFirst, monthFirst, monthOnly }, index) => {
       const month = index + 1;
-      const rest = normalized
-        .replace(dayFirst, (_, day: string, year?: string) => (add(year, month, day), " "))
-        .replace(monthFirst, (_, day: string, year?: string) => (add(year, month, day), " "))
-        .replace(monthOnly, (_, year: string) => (add(year, month), " "));
-      if (bare?.test(rest)) add(undefined, month);
+      for (const [, day, year] of normalized.matchAll(dayFirst)) add(year, month, day);
+      for (const [, day, year] of normalized.matchAll(monthFirst)) add(year, month, day);
+      for (const [, year] of normalized.matchAll(monthOnly)) add(year, month);
     });
   }
   return dates;

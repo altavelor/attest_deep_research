@@ -43,7 +43,7 @@ export function groundingOf(texts: readonly string[]): Grounding {
     date: (at) => {
       const held = (dates ??= statedDates(material()));
       let written = at;
-      while (written.length > 4 && !held.has(written) && !held.has(`-${written.slice(4)}`)) {
+      while (written.length > 4 && !held.has(written)) {
         written = written.slice(0, -3);
       }
       return written;
