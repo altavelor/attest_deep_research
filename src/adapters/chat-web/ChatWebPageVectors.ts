@@ -64,7 +64,11 @@ export class ChatWebPageVectors {
     }
   }
 
-  async write(url: string, chunks: EmbeddedChunk[], metadata: IndexStoreMetadata): Promise<void> {
+  async write(
+    page: ChatWebPageRecord,
+    chunks: EmbeddedChunk[],
+    metadata: IndexStoreMetadata,
+  ): Promise<void> {
     try {
       await this.initialize(metadata);
     } catch (error) {
@@ -82,7 +86,7 @@ export class ChatWebPageVectors {
     }
     const writer = await this.getStore().beginWrite();
     try {
-      await writer.deleteBySourcePath(url);
+      await writer.deleteBySourcePath(page.url, page.evidenceId);
       await writer.upsert(chunks);
       await writer.commit();
     } catch (error) {
@@ -92,11 +96,11 @@ export class ChatWebPageVectors {
     }
   }
 
-  async remove(url: string): Promise<void> {
+  async remove(page: ChatWebPageRecord): Promise<void> {
     if (this.needsReset) await this.reset();
     try {
       const store = this.getStore();
-      await store.deleteBySourcePath(url);
+      await store.deleteBySourcePath(page.url, page.evidenceId);
       if ((await store.loadSourceSnapshots()).length === 0) {
         await store.clear();
         this.forget();
@@ -171,7 +175,7 @@ export async function embedWebPage(
     wasContentFetched: true,
   };
   const head = text.slice(0, EMBEDDING_CHAR_LIMIT);
-  const chunks = splitText(head, config.chunkSize, 0, config.chunkOverlap).map(
+  const chunks = splitText(head, config.chunkSize, 0, config.chunkOverlap, true).map(
     ({ startOffset, endOffset }): ExtractedChunk => ({
       id: `${page.evidenceId}#${startOffset}`,
       source,

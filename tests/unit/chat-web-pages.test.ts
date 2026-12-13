@@ -1,126 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { FileChatWebPagesStore, type ChatWebEmbedding } from "@adapters/chat-web";
-import { FileVectorIndexStore } from "@adapters/indexing";
-import type { ChatWebPageInput } from "@core/chat/chatWebPage";
-import { MemoryFileSystem } from "../support/memoryFileSystem";
+import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { runPastDeadline } from "../support/timers";
 
-const root = ".attest/chat-index";
-const chatId = "chat-1";
-const folder = `${root}/${chatId}`;
-
-function page(evidenceId: string, overrides: Partial<ChatWebPageInput> = {}): ChatWebPageInput {
-  return {
-    evidenceId,
-    url: `https://example.org/${evidenceId}`,
-    finalUrl: `https://example.org/${evidenceId}`,
-    title: "Page",
-    snippet: "",
-    contentType: "text/plain",
-    version: "first",
-    truncated: false,
-    status: "found",
-    text: "First paragraph.\r\n \r\nSecond paragraph with café.",
-    ...overrides,
-  };
-}
-
-function setup(limits: { maxPageChars?: number; maxBytes?: number } = {}) {
-  const fileSystem = new MemoryFileSystem();
-  const onWarning = vi.fn();
-  const client: ChatWebEmbedding["client"] = {
-    listModels: async () => [],
-    embed: vi.fn(async ({ model, input }) => ({ model, embeddings: input.map(() => [1, 0]) })),
-  };
-  const settings: { embedding: ChatWebEmbedding | null } = {
-    embedding: { client, model: "model-a", chunkSize: 26, chunkOverlap: 0, batchSize: 1 },
-  };
-  let time = Date.UTC(2026, 0, 1);
-  const reopen = () =>
-    new FileChatWebPagesStore({
-      fileSystem,
-      root,
-      limits: { maxPageChars: 4_000_000, maxBytes: 50_000_000, ...limits },
-      embedding: () => settings.embedding,
-      now: () => new Date(time++),
-      onWarning,
-    });
-  const store = reopen();
-  const chunks = async (model = "model-a") => {
-    const vectors = new FileVectorIndexStore({
-      fileSystem,
-      folder: `${folder}/vectors`,
-      profileId: "chat-web",
-      shardCount: 4,
-    });
-    await vectors.initialize({ embeddingModel: model, embeddingDimensions: 2 });
-    return vectors.query([1, 0], 100);
-  };
-  return {
-    fileSystem,
-    store,
-    reopen,
-    chunks,
-    pages: store.open(chatId),
-    client,
-    settings,
-    onWarning,
-  };
-}
-
 describe("chat web pages", () => {
-  it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {
-    const { pages, reopen, chunks, fileSystem, client } = setup();
-    const original = page("read-page");
-    await pages.save(original);
-    await pages.embed(original.evidenceId);
-
-    const restored = reopen().open(chatId);
-    expect(await restored.text(original.evidenceId)).toBe(original.text);
-    const indexed = await chunks();
-    expect(indexed.length).toBeGreaterThan(1);
-    for (const chunk of indexed) {
-      const start = Number(chunk.id.split("#")[1]);
-      expect(chunk.text).toBe(original.text.slice(start, start + chunk.text.length));
-      expect(chunk.source).toMatchObject({
-        kind: "web",
-        id: original.evidenceId,
-        url: original.url,
-      });
-      expect(chunk.contentHash).toBe(original.version);
-    }
-    expect(client.embed).toHaveBeenCalledTimes(indexed.length);
-    expect(await restored.get(original.evidenceId)).toMatchObject({
-      state: "indexed",
-      chunks: indexed.length,
-    });
-    const sizes = await Promise.all(
-      fileSystem.filePaths().map(async (path) => (await fileSystem.stat(path))!.size),
-    );
-    expect(await restored.size()).toBe(sizes.reduce((total, size) => total + size, 0));
-  });
-
-  it("replaces a version, drops its previous chunks, and skips duplicate embedding", async () => {
-    const { pages, chunks, client } = setup();
-    await pages.save(page("refresh"));
-    await pages.embed("refresh");
-    const next = page("refresh", { text: "replacement", version: "second" });
-    expect(await pages.save(next)).toMatchObject({ state: "words-only", chunks: 0 });
-    expect(await chunks()).toEqual([]);
-    await pages.embed("refresh");
-    vi.mocked(client.embed).mockClear();
-    await pages.save(next);
-    await pages.embed("refresh");
-
-    expect(await pages.list()).toHaveLength(1);
-    expect(await chunks()).toEqual([
-      expect.objectContaining({ text: "replacement", contentHash: "second" }),
-    ]);
-    expect(client.embed).not.toHaveBeenCalled();
-  });
-
   it("keeps stored text searchable by words when the embedder is absent or fails", async () => {
     const { pages, client, settings, onWarning, fileSystem } = setup();
     const active = settings.embedding;
@@ -139,38 +23,23 @@ describe("chat web pages", () => {
     expect(await fileSystem.exists(`${folder}/vectors`)).toBe(false);
   });
 
-  it("clears the old vectors on a changed embedding model and keeps page texts", async () => {
-    const { pages, chunks, settings } = setup();
-    for (const id of ["old-a", "old-b"]) {
-      await pages.save(page(id));
-      await pages.embed(id);
-    }
-    settings.embedding!.model = "model-b";
-    await pages.embed("old-a");
-
-    expect(await pages.get("old-b")).toMatchObject({ state: "words-only", chunks: 0 });
-    expect(await pages.text("old-b")).toBe(page("old-b").text);
-    expect(new Set((await chunks("model-b")).map((chunk) => chunk.source.id))).toEqual(
-      new Set(["old-a"]),
-    );
-  });
-
   it("evicts oldest found pages before read pages, keeping the written and cited pages", async () => {
     const { pages } = setup({ maxBytes: 2500 });
     for (const [id, status] of [
       ["old-read", "read"],
-      ["old-found", "found"],
-      ["cited", "found"],
       ["new-found", "found"],
+      ["cited", "found"],
+      ["old-found", "found"],
     ] as const) {
       await pages.save(page(id, { status, text: "x".repeat(200) }));
       if (id === "cited") await pages.markCited([id]);
     }
+    await pages.save(page("new-found", { text: "x".repeat(200) }));
     await pages.save(page("next", { text: "y".repeat(400) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual([
       "old-read",
-      "cited",
       "new-found",
+      "cited",
       "next",
     ]);
     await pages.save(page("next", { version: "second", text: "y".repeat(1300) }));
@@ -192,6 +61,36 @@ describe("chat web pages", () => {
     expect(fileSystem.filePaths()).toEqual(before);
   });
 
+  it("rejects an oversized manifest before loading it and measures unexpected text files by actual bytes", async () => {
+    const { pages, fileSystem, onWarning } = setup();
+    const manifest = `${folder}/pages.json`;
+    const text = `${folder}/pages/6f727068616e.txt`;
+    await fileSystem.writeText(manifest, "invalid");
+    await fileSystem.writeText(text, "café");
+    const stat = fileSystem.stat.bind(fileSystem);
+    const read = vi.spyOn(fileSystem, "readText");
+    vi.spyOn(fileSystem, "stat").mockImplementation((path) =>
+      path === manifest
+        ? Promise.resolve({ kind: "file", size: 50_000_001, modifiedTime: 0 })
+        : stat(path),
+    );
+    expect(await pages.list()).toEqual([]);
+    expect(read).not.toHaveBeenCalledWith(manifest);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web pages manifest size."));
+    expect(await pages.size()).toBe(50_000_006);
+  });
+
+  it("rejects a text file with a size that disagrees with the metadata before loading it", async () => {
+    const { pages, fileSystem, onWarning } = setup({ maxPageChars: 12 });
+    await pages.save(page("page", { text: "short" }));
+    const path = `${folder}/pages/70616765.txt`;
+    await fileSystem.writeText(path, "x".repeat(100));
+    const read = vi.spyOn(fileSystem, "readBinary");
+    expect(await pages.text("page")).toBeUndefined();
+    expect(read).not.toHaveBeenCalledWith(path);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page text size."));
+  });
+
   it("treats a damaged manifest as empty and clears the chat folder on the next write", async () => {
     const { pages, fileSystem, onWarning } = setup();
     const manifest = `${folder}/pages.json`;
@@ -211,44 +110,74 @@ describe("chat web pages", () => {
     expect(await pages.text("failed")).toBeUndefined();
   });
 
-  it("leaves words available after an interrupted vector commit and rebuilds on retry", async () => {
-    const { pages, fileSystem, chunks, onWarning } = setup();
-    await pages.save(page("stable", { text: "first" }));
-    await pages.embed("stable");
-    await pages.save(page("interrupted", { text: "second" }));
+  it("recovers the old text and manifest when opening after a mid-write interruption", async () => {
+    const { pages, reopen, fileSystem } = setup();
+    await pages.save(page("transaction", { text: "old text" }));
+    const installed = deferred<void>();
+    const halted = deferred<void>();
     const rename = fileSystem.rename.bind(fileSystem);
-    const error = new Error("Interrupted vector commit");
-    let fail = true;
     vi.spyOn(fileSystem, "rename").mockImplementation(async (from, to) => {
-      if (fail && to === `${folder}/vectors/manifest.json`) {
-        fail = false;
-        throw error;
-      }
       await rename(from, to);
+      if (to.endsWith("/7472616e73616374696f6e.txt")) {
+        installed.resolve();
+        await halted.promise;
+      }
     });
-
-    await expect(pages.embed("interrupted")).resolves.toBeUndefined();
-    expect(onWarning).toHaveBeenCalledWith(error);
-    expect(await pages.get("interrupted")).toMatchObject({ state: "words-only" });
-    expect(await pages.text("interrupted")).toBe("second");
-    await pages.embed("interrupted");
-    expect(await pages.get("stable")).toMatchObject({ state: "words-only" });
-    expect((await chunks()).map((chunk) => chunk.source.id)).toEqual(["interrupted"]);
+    const saving = pages.save(page("transaction", { text: "new text", version: "new" }));
+    await installed.promise;
+    vi.mocked(fileSystem.rename).mockRestore();
+    try {
+      const restored = reopen().open(chatId);
+      expect(await restored.get("transaction")).toMatchObject({ version: "first" });
+      expect(await restored.text("transaction")).toBe("old text");
+    } finally {
+      halted.reject(new Error("Interrupted write"));
+      await saving;
+    }
   });
 
-  it("stores the page past the embedding cap without sending that tail to the provider", async () => {
-    const { pages, settings, client } = setup({ maxPageChars: 200_010 });
-    settings.embedding!.chunkSize = 200_000;
-    const original = page("long", { text: `${"x".repeat(200_000)}TAILBEYOND over the page limit` });
-    expect(await pages.save(original)).toMatchObject({ chars: 200_010, truncated: true });
-    await pages.embed("long");
-    expect(
-      vi
-        .mocked(client.embed)
-        .mock.calls.flatMap(([request]) => request.input)
-        .join(""),
-    ).not.toContain("TAILBEYOND");
-    expect(await pages.text("long")).toBe(original.text.slice(0, 200_010));
+  it("rolls back the new page and candidate evictions when the manifest rename throws after installing", async () => {
+    const { pages, reopen, fileSystem } = setup({ maxBytes: 1_000 });
+    await pages.save(page("existing", { text: "a".repeat(350) }));
+    const rename = fileSystem.rename.bind(fileSystem);
+    vi.spyOn(fileSystem, "rename")
+      .mockImplementationOnce(async (from, to) => {
+        await rename(from, to);
+      })
+      .mockImplementation(async (from, to) => {
+        await rename(from, to);
+        if (to === `${folder}/pages.json`) {
+          vi.mocked(fileSystem.rename).mockRestore();
+          throw new Error("Backup cleanup failed after install");
+        }
+      });
+    expect(await pages.save(page("incoming", { text: "b".repeat(350) }))).toBeUndefined();
+    const restored = reopen().open(chatId);
+    expect((await restored.list()).map((entry) => entry.evidenceId)).toEqual(["existing"]);
+    expect(await restored.text("existing")).toBe("a".repeat(350));
+  });
+
+  it("counts an orphaned text file and cleans it on a retried remove", async () => {
+    const { pages, fileSystem } = setup();
+    const orphan = `${folder}/pages/6f727068616e.txt`;
+    await fileSystem.writeText(orphan, "orphan");
+    expect(await pages.size()).toBe(6);
+    await pages.remove("orphan");
+    expect(await fileSystem.exists(orphan)).toBe(false);
+    expect(await pages.size()).toBe(0);
+  });
+
+  it("reads pages written under a larger platform limit and applies the local cap to new saves", async () => {
+    const { pages, reopen } = setup({ maxPageChars: 100 });
+    const desktopPage = page("desktop", { text: "x".repeat(40) });
+    await pages.save(desktopPage);
+    const mobilePages = reopen(12).open(chatId);
+    expect(await mobilePages.text("desktop")).toBe(desktopPage.text);
+    expect(await mobilePages.save(page("mobile", { text: desktopPage.text }))).toMatchObject({
+      chars: 12,
+      truncated: true,
+    });
+    expect(await mobilePages.text("desktop")).toBe(desktopPage.text);
   });
 
   it("refuses a chat id containing a path separator", () => {
@@ -276,17 +205,6 @@ describe("chat web pages", () => {
     });
     resolve();
     expect(await pages.settle({ timeoutMs: 25 })).toEqual({ pending: 0 });
-  });
-
-  it("serializes vector writes for separate pages and joins a running embed for one id", async () => {
-    const { pages, chunks, client } = setup();
-    await Promise.all([
-      pages.save(page("one", { text: "first" })),
-      pages.save(page("two", { text: "second" })),
-    ]);
-    await Promise.all([pages.embed("one"), pages.embed("two"), pages.embed("one")]);
-    expect((await chunks()).map((chunk) => chunk.id).sort()).toEqual(["one#0", "two#0"]);
-    expect(client.embed).toHaveBeenCalledTimes(2);
   });
 
   it("protects direct read and cited text from downgrades and preserves citations on refresh", async () => {

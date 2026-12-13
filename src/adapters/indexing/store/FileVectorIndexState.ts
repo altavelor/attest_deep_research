@@ -211,6 +211,26 @@ export function removeSourcePathFromState(
   return removed;
 }
 
+export function removeWebPageFromState(
+  state: FileVectorIndexState,
+  url: string,
+  evidenceId: string,
+  changes: FileVectorIndexWriteChanges,
+  now: () => Date,
+): boolean {
+  const ids = new Set<string>();
+  for (const chunk of state.chunksByShard.get(
+    shardIdForSourcePath(url, state.manifest.shardCount),
+  ) ?? []) {
+    const source = chunk.row.source;
+    if (source.kind === "web" && source.url === url && source.id === evidenceId)
+      ids.add(chunk.row.id);
+  }
+  if (!removeChunkIdsFromState(state, ids, changes)) return false;
+  refreshSources(state, now);
+  return true;
+}
+
 function removeChunkIdsFromState(
   state: FileVectorIndexState,
   chunkIds: Set<string>,

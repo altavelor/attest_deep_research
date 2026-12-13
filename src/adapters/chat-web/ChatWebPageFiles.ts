@@ -1,3 +1,4 @@
+import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
@@ -5,25 +6,34 @@ import { resolveInsideVaultFolder } from "@shared";
 
 const SCHEMA_VERSION = 1;
 const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
+const MAX_MANIFEST_BYTES = 50_000_000;
 
 export class ChatWebPageFiles {
   private readonly manifest: string;
+  private readonly textFolder: string;
   private pages: Map<string, ChatWebPageRecord> | undefined;
   private invalid = false;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
     private readonly folder: string,
+    private readonly maxPageChars: number,
     private readonly onWarning: (error: unknown) => void,
   ) {
     this.manifest = resolveInsideVaultFolder(folder, "pages.json");
+    this.textFolder = resolveInsideVaultFolder(folder, "pages");
   }
 
   async load(): Promise<Map<string, ChatWebPageRecord>> {
     if (this.pages) return this.pages;
     try {
-      this.pages = (await this.fileSystem.exists(this.manifest))
-        ? parsePages(await this.fileSystem.readText(this.manifest))
+      const manifest = await this.fileSystem.stat(this.manifest);
+      if (manifest && (manifest.kind !== "file" || manifest.size > MAX_MANIFEST_BYTES)) {
+        throw new Error("Invalid chat web pages manifest size.");
+      }
+      this.pages = manifest
+        ? parsePages(await this.fileSystem.readText(this.manifest), this.maxPageChars)
         : new Map();
     } catch (error) {
       this.onWarning(error);
@@ -47,52 +57,63 @@ export class ChatWebPageFiles {
   }
 
   async text(evidenceId: string): Promise<string | undefined> {
+    const page = (await this.load()).get(evidenceId);
+    if (!page || page.state === "failed") return undefined;
     try {
-      return await this.fileSystem.readText(this.pagePath(evidenceId));
+      const path = this.pagePath(evidenceId);
+      const stat = await this.fileSystem.stat(path);
+      if (
+        !stat ||
+        stat.kind !== "file" ||
+        stat.size !== page.bytes ||
+        stat.size > this.maxPageChars * 3
+      ) {
+        throw new Error("Invalid chat web page text size.");
+      }
+      const bytes = await this.fileSystem.readBinary(path);
+      if (bytes.byteLength !== stat.size)
+        throw new Error("Chat web page text changed during read.");
+      const text = decoder.decode(bytes);
+      if (text.length !== page.chars) throw new Error("Invalid chat web page character count.");
+      return text;
     } catch (error) {
       this.onWarning(error);
       return undefined;
     }
   }
 
-  async save(
-    page: ChatWebPageRecord,
-    text: string,
-    existing: ChatWebPageRecord | undefined,
-  ): Promise<void> {
-    const path = this.pagePath(page.evidenceId);
-    const previous =
-      existing && existing.state !== "failed" ? await this.text(page.evidenceId) : undefined;
-    await this.replace(path, text);
-    try {
-      await this.update([page]);
-    } catch (error) {
-      await (
-        previous === undefined ? this.fileSystem.remove(path) : this.replace(path, previous)
-      ).catch(this.onWarning);
-      throw error;
-    }
+  async save(page: ChatWebPageRecord, bytes: Uint8Array): Promise<void> {
+    await this.fileSystem.writeBinary(this.pagePath(page.evidenceId), bytes);
+    await this.update([page]);
   }
 
   async update(records: readonly ChatWebPageRecord[], removeId?: string): Promise<void> {
     const pages = new Map(await this.load());
     for (const record of records) pages.set(record.evidenceId, record);
     if (removeId !== undefined) pages.delete(removeId);
-    await this.replace(this.manifest, serializePages([...pages.values()]));
+    const manifest = encoder.encode(serializePages([...pages.values()]));
+    if (manifest.byteLength > MAX_MANIFEST_BYTES)
+      throw new Error("Chat web pages manifest too large.");
+    await this.fileSystem.writeBinary(this.manifest, manifest);
     this.pages = pages;
   }
 
-  async remove(page: ChatWebPageRecord): Promise<void> {
-    await this.update([], page.evidenceId);
-    if (page.state === "failed") return;
-    const path = this.pagePath(page.evidenceId);
-    await this.fileSystem.removeReplaceable(path);
+  async remove(evidenceId: string): Promise<void> {
+    if ((await this.load()).has(evidenceId)) await this.update([], evidenceId);
+    await this.fileSystem.removeReplaceable(this.pagePath(evidenceId));
   }
 
   async size(): Promise<number> {
-    const pages = await this.load();
-    const manifestSize = (await this.fileSystem.stat(this.manifest))?.size ?? 0;
-    return [...pages.values()].reduce((total, page) => total + page.bytes, manifestSize);
+    const manifest = (await this.fileSystem.stat(this.manifest))?.size ?? 0;
+    if (!(await this.fileSystem.exists(this.textFolder))) return manifest;
+    const texts = await measureFolderSize(this.fileSystem, this.textFolder);
+    if (texts === null) throw new Error("The chat web pages folder could not be measured.");
+    return manifest + texts;
+  }
+
+  forget(): void {
+    this.pages = undefined;
+    this.invalid = false;
   }
 
   private pagePath(evidenceId: string): string {
@@ -101,38 +122,28 @@ export class ChatWebPageFiles {
     ).join("");
     return resolveInsideVaultFolder(this.folder, "pages", `${id}.txt`);
   }
-
-  private async replace(path: string, text: string): Promise<void> {
-    const temp = `${path}.tmp`;
-    try {
-      await this.fileSystem.writeText(temp, text);
-      await this.fileSystem.rename(temp, path);
-    } catch (error) {
-      await this.fileSystem.removeReplaceable(temp).catch(this.onWarning);
-      throw error;
-    }
-  }
-}
-
-export function pageFileSize(pages: readonly ChatWebPageRecord[]): number {
-  return pages.reduce(
-    (total, page) => total + page.bytes,
-    encoder.encode(serializePages(pages)).byteLength,
-  );
 }
 
 function serializePages(pages: readonly ChatWebPageRecord[]): string {
   return JSON.stringify({ schemaVersion: SCHEMA_VERSION, pages });
 }
 
-function parsePages(text: string): Map<string, ChatWebPageRecord> {
+function parsePages(text: string, maxPageChars: number): Map<string, ChatWebPageRecord> {
   const value: unknown = JSON.parse(text);
   if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION || !Array.isArray(value.pages)) {
     throw new Error("Invalid chat web pages manifest.");
   }
   const pages = new Map<string, ChatWebPageRecord>();
   for (const page of value.pages) {
-    if (!isPage(page) || pages.has(page.evidenceId))
+    if (
+      !isPage(page) ||
+      pages.has(page.evidenceId) ||
+      page.chars > maxPageChars ||
+      page.bytes > page.chars * 3 ||
+      (page.state === "failed" && (page.chars !== 0 || page.chunks !== 0)) ||
+      (page.state === "words-only" && page.chunks !== 0) ||
+      (page.state === "indexed" && page.chunks === 0)
+    )
       throw new Error("Invalid chat web page record.");
     pages.set(page.evidenceId, page);
   }
@@ -142,7 +153,7 @@ function parsePages(text: string): Map<string, ChatWebPageRecord> {
 function isPage(page: unknown): page is ChatWebPageRecord {
   return (
     isObject(page) &&
-    [
+    hasStrings(page, [
       "evidenceId",
       "url",
       "finalUrl",
@@ -152,7 +163,7 @@ function isPage(page: unknown): page is ChatWebPageRecord {
       "version",
       "fetchedAt",
       "usedAt",
-    ].every((key) => typeof page[key] === "string") &&
+    ]) &&
     (page.status === "found" || page.status === "read") &&
     (page.state === "indexed" || page.state === "words-only" || page.state === "failed") &&
     (page.origin === undefined || page.origin === "search-provider") &&
@@ -170,10 +181,8 @@ function isImage(image: unknown): boolean {
   if (!isObject(image)) return false;
   const vault = image.vaultSource;
   return (
-    ["id", "alt", "sourceUrl", "sourceLabel"].every((key) => typeof image[key] === "string") &&
-    ["thumbnailUrl", "fullUrl", "caption", "licenceName", "licenceUrl"].every(
-      (key) => image[key] === undefined || typeof image[key] === "string",
-    ) &&
+    hasStrings(image, ["id", "alt", "sourceUrl", "sourceLabel"]) &&
+    hasStrings(image, ["thumbnailUrl", "fullUrl", "caption", "licenceName", "licenceUrl"], true) &&
     ["width", "height"].every(
       (key) => image[key] === undefined || typeof image[key] === "number",
     ) &&
@@ -183,12 +192,17 @@ function isImage(image: unknown): boolean {
       ELIGIBLE_IMAGE_FORMATS.some((format) => image.format === format)) &&
     (vault === undefined ||
       (isObject(vault) &&
-        typeof vault.documentPath === "string" &&
-        typeof vault.locator === "string" &&
-        (vault.contentHash === undefined || typeof vault.contentHash === "string")))
+        hasStrings(vault, ["documentPath", "locator"]) &&
+        hasStrings(vault, ["contentHash"], true)))
   );
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null;
+}
+
+function hasStrings(value: Record<string, unknown>, keys: string[], optional = false): boolean {
+  return keys.every(
+    (key) => typeof value[key] === "string" || (optional && value[key] === undefined),
+  );
 }

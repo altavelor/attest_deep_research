@@ -1,11 +1,20 @@
 import type { ChatWebPages, FileSystemPort } from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { DEFAULT_PAGE_CACHE_LIMITS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
-import { ChatWebPageFiles, pageFileSize } from "./ChatWebPageFiles";
+import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
+import { ChatWebPageFiles } from "./ChatWebPageFiles";
 import { ChatWebPageJobs } from "./ChatWebPageJobs";
 import { ChatWebPageVectors, embedWebPage, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
 const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+interface WriteOptions {
+  declined?: boolean;
+  removed: Set<string>;
+  downloaded?: { id: string; read: boolean };
+}
 
 export interface FileChatWebPageOptions {
   fileSystem: FileSystemPort;
@@ -16,6 +25,7 @@ export interface FileChatWebPageOptions {
 }
 
 export class FileChatWebPages implements ChatWebPages {
+  private readonly transaction: ChatWebFileTransaction;
   private readonly files: ChatWebPageFiles;
   private readonly vectors: ChatWebPageVectors;
   private readonly jobs = new ChatWebPageJobs();
@@ -28,9 +38,15 @@ export class FileChatWebPages implements ChatWebPages {
     private readonly options: FileChatWebPageOptions,
     folder: string,
   ) {
-    this.files = new ChatWebPageFiles(options.fileSystem, folder, options.onWarning);
+    this.transaction = new ChatWebFileTransaction(options.fileSystem, folder, options.onWarning);
+    this.files = new ChatWebPageFiles(
+      this.transaction.files,
+      folder,
+      DEFAULT_PAGE_CACHE_LIMITS.maxPageChars,
+      options.onWarning,
+    );
     this.vectors = new ChatWebPageVectors(
-      options.fileSystem,
+      this.transaction.files,
       resolveInsideVaultFolder(folder, "vectors"),
       options.now,
       () => this.resetIndexedRecords(),
@@ -46,11 +62,11 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   save(input: ChatWebPageInput): Promise<ChatWebPageRecord | undefined> {
-    return this.write(async (pages) => {
+    return this.write(async (pages, write) => {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
       const existing = pages.get(id);
-      this.jobs.downloads.delete(id);
+      write.downloaded = { id, read: input.status === "read" };
       if (
         existing &&
         existing.state !== "failed" &&
@@ -58,31 +74,32 @@ export class FileChatWebPages implements ChatWebPages {
         (input.origin ||
           (input.status === "found" && (existing.status === "read" || existing.cited)))
       ) {
-        return copyRecord(existing);
+        return structuredClone(existing);
       }
       const { text: fullText, ...fields } = input;
-      const text = fullText.slice(0, this.maxPageChars);
+      const bytes = encoder.encode(fullText.slice(0, this.maxPageChars));
+      const text = decoder.decode(bytes);
       const sameVersion = existing?.version === input.version && existing.url === input.url;
       const now = this.options.now().toISOString();
       const page: ChatWebPageRecord = {
-        ...copyRecord(fields),
+        ...structuredClone(fields),
         status: existing?.status === "read" ? "read" : input.status,
         truncated: input.truncated || text.length < fullText.length,
         state: sameVersion && existing.state === "indexed" ? "indexed" : "words-only",
         chunks: sameVersion ? existing.chunks : 0,
         chars: text.length,
-        bytes: encoder.encode(text).byteLength,
+        bytes: bytes.byteLength,
         fetchedAt: now,
         usedAt: now,
         cited: existing?.cited ?? false,
       };
-      if (!(await this.admit(page))) return undefined;
-      await this.files.save(page, text, existing);
-      if (!sameVersion && existing?.state === "indexed") {
-        await this.vectors.remove(existing.url).catch(this.options.onWarning);
+      if (!sameVersion && existing?.state === "indexed") await this.vectors.remove(existing);
+      await this.files.save(page, bytes);
+      if (!(await this.evict(id, write.removed)) && !page.cited) {
+        write.declined = true;
+        return undefined;
       }
-      this.removed.delete(id);
-      return copyRecord(page);
+      return structuredClone(page);
     }).catch((error: unknown) => {
       this.options.onWarning(error);
       return undefined;
@@ -135,7 +152,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async recordFailure(input: Parameters<ChatWebPages["recordFailure"]>[0]): Promise<void> {
-    await this.write(async (pages) => {
+    await this.write(async (pages, write) => {
       const existing = pages.get(input.evidenceId);
       if (this.removed.has(input.evidenceId) || (existing && existing.state !== "failed")) return;
       const now = this.options.now().toISOString();
@@ -159,14 +176,15 @@ export class FileChatWebPages implements ChatWebPages {
         usedAt: now,
         cited: existing?.cited ?? false,
       };
-      if (await this.admit(failed)) await this.files.update([failed]);
+      await this.files.update([failed]);
+      if (!(await this.evict(evidenceId, write.removed)) && !failed.cited) write.declined = true;
     }).catch(this.options.onWarning);
   }
 
   get(evidenceId: string): Promise<ChatWebPageRecord | undefined> {
     return this.enqueue(async () => {
       const page = (await this.files.load()).get(evidenceId);
-      return page && copyRecord(page);
+      return page && structuredClone(page);
     });
   }
 
@@ -178,7 +196,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   list(): Promise<ChatWebPageRecord[]> {
-    return this.enqueue(async () => [...(await this.files.load()).values()].map(copyRecord));
+    return this.enqueue(async () => structuredClone([...(await this.files.load()).values()]));
   }
 
   async markRead(evidenceId: string): Promise<void> {
@@ -190,11 +208,12 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   async remove(evidenceId: string): Promise<void> {
-    await this.write(async (pages) => {
+    await this.write(async (pages, write) => {
       this.removed.add(evidenceId);
       const page = pages.get(evidenceId);
-      if (page) await this.removePage(page);
-      else this.forgetWork(evidenceId);
+      if (page?.state === "indexed") await this.vectors.remove(page);
+      await this.files.remove(evidenceId);
+      write.removed.add(evidenceId);
     });
   }
 
@@ -203,12 +222,12 @@ export class FileChatWebPages implements ChatWebPages {
     this.controller.abort();
     this.controller = new AbortController();
     this.jobs.clear();
-    return this.enqueue(() => this.clearFiles());
+    return this.enqueue(() => this.clearFiles(), false);
   }
 
   delete(): Promise<void> {
     this.close();
-    return this.enqueue(() => this.clearFiles());
+    return this.enqueue(() => this.clearFiles(), false);
   }
 
   close(): void {
@@ -222,7 +241,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   private async embedCurrent(evidenceId: string, signal: AbortSignal): Promise<void> {
-    const source = await this.enqueue(async () => {
+    const source = await this.write(async (pages) => {
       if (signal.aborted) return;
       const config = this.options.embedding();
       if (!config) return;
@@ -234,7 +253,7 @@ export class FileChatWebPages implements ChatWebPages {
       ) {
         throw new Error("Invalid chat web page embedding settings.");
       }
-      const page = (await this.files.load()).get(evidenceId);
+      const page = pages.get(evidenceId);
       if (!page || page.state === "failed") return;
       const existing = await this.vectors.existing(config.model);
       if (existing && (await this.files.load()).get(evidenceId)?.state === "indexed") return;
@@ -244,7 +263,7 @@ export class FileChatWebPages implements ChatWebPages {
     if (!source) return;
     const chunks = await embedWebPage(source.page, source.text, source.config, signal);
     if (!chunks.length || signal.aborted) return;
-    await this.write(async (pages) => {
+    await this.write(async (pages, write) => {
       const page = pages.get(evidenceId);
       if (
         signal.aborted ||
@@ -255,22 +274,15 @@ export class FileChatWebPages implements ChatWebPages {
         this.options.embedding()?.model !== source.config.model
       )
         return;
-      await this.vectors.write(page.url, chunks, {
+      await this.vectors.write(page, chunks, {
         embeddingModel: source.config.model,
         embeddingDimensions: chunks[0].embedding.length,
       });
-      try {
-        const current = (await this.files.load()).get(evidenceId) ?? page;
-        await this.files.update([{ ...current, state: "indexed", chunks: chunks.length }]);
-      } catch (error) {
-        await this.vectors.remove(page.url).catch(this.options.onWarning);
-        throw error;
-      }
-      if (!(await this.evict(evidenceId)) && !page.cited) {
-        await this.vectors.remove(page.url);
-        await this.files.update([{ ...page, state: "words-only", chunks: 0 }]);
-      }
-    });
+      if (signal.aborted) return;
+      const current = (await this.files.load()).get(evidenceId) ?? page;
+      await this.files.update([{ ...current, state: "indexed", chunks: chunks.length }]);
+      if (!(await this.evict(evidenceId, write.removed)) && !page.cited) write.declined = true;
+    }, signal);
   }
 
   private async resetIndexedRecords(): Promise<void> {
@@ -291,30 +303,12 @@ export class FileChatWebPages implements ChatWebPages {
         const page = pages.get(id);
         return page ? [{ ...page, ...update, usedAt }] : [];
       });
-      if (records.length) {
-        await this.files.update(records);
-        await this.evict();
-      }
+      if (records.length) await this.files.update(records);
     });
   }
 
-  private async admit(page: ChatWebPageRecord): Promise<boolean> {
-    const cited = [...(await this.files.load()).values()].filter(
-      (existing) => existing.cited && existing.evidenceId !== page.evidenceId,
-    );
-    if (!page.cited && pageFileSize([...cited, page]) > this.options.limits.maxBytes) return false;
-    const fits = await this.evict(page.evidenceId, page);
-    return fits || page.cited;
-  }
-
-  private async evict(keep?: string, incoming?: ChatWebPageRecord): Promise<boolean> {
-    const measure = async () => {
-      if (!incoming) return this.measureSize();
-      const pages = new Map(await this.files.load());
-      pages.set(incoming.evidenceId, incoming);
-      return pageFileSize([...pages.values()]) + (await this.vectors.size());
-    };
-    if ((await measure()) <= this.options.limits.maxBytes) return true;
+  private async evict(keep: string, removed: Set<string>): Promise<boolean> {
+    if ((await this.measureSize()) <= this.options.limits.maxBytes) return true;
     const candidates = [...(await this.files.load()).values()]
       .filter((page) => !page.cited && page.evidenceId !== keep)
       .sort(
@@ -322,20 +316,16 @@ export class FileChatWebPages implements ChatWebPages {
           left.status.localeCompare(right.status) || left.usedAt.localeCompare(right.usedAt),
       );
     for (const page of candidates) {
-      await this.removePage(page);
-      if ((await measure()) <= this.options.limits.maxBytes) return true;
+      if (page.state === "indexed") await this.vectors.remove(page);
+      await this.files.remove(page.evidenceId);
+      removed.add(page.evidenceId);
+      if ((await this.measureSize()) <= this.options.limits.maxBytes) return true;
     }
     return false;
   }
 
   private async measureSize(): Promise<number> {
     return (await this.files.size()) + (await this.vectors.size());
-  }
-
-  private async removePage(page: ChatWebPageRecord): Promise<void> {
-    this.forgetWork(page.evidenceId);
-    if (page.state === "indexed") await this.vectors.remove(page.url);
-    await this.files.remove(page);
   }
 
   private forgetWork(evidenceId: string): void {
@@ -350,33 +340,48 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   private write<T>(
-    run: (pages: Map<string, ChatWebPageRecord>) => Promise<T>,
+    run: (pages: Map<string, ChatWebPageRecord>, write: WriteOptions) => Promise<T>,
+    signal = this.background,
   ): Promise<T | undefined> {
-    const signal = this.background;
     return this.enqueue(async () => {
       if (signal.aborted) return;
       await this.files.prepareWrite();
-      return run(await this.files.load());
+      const write: WriteOptions = { removed: new Set() };
+      const cancel = () => write.declined === true || signal.aborted;
+      try {
+        const result = await this.transaction.run(
+          async () => run(await this.files.load(), write),
+          signal,
+          cancel,
+        );
+        if (cancel()) {
+          this.forgetStagedState();
+        } else {
+          for (const evidenceId of write.removed) this.forgetWork(evidenceId);
+          if (write.downloaded) {
+            this.jobs.downloads.delete(write.downloaded.id);
+            if (write.downloaded.read) this.removed.delete(write.downloaded.id);
+          }
+        }
+        return result;
+      } catch (error) {
+        this.forgetStagedState();
+        throw error;
+      }
     });
   }
 
-  private enqueue<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(run);
+  private forgetStagedState(): void {
+    this.files.forget();
+    this.vectors.forget();
+  }
+
+  private enqueue<T>(run: () => Promise<T>, recover = true): Promise<T> {
+    const result = this.queue.then(async () => {
+      if (recover) await this.transaction.recover();
+      return run();
+    });
     this.queue = result.catch(() => undefined);
     return result;
   }
-}
-
-function copyRecord<T extends { images?: ChatWebPageRecord["images"] }>(record: T): T {
-  return {
-    ...record,
-    ...(record.images
-      ? {
-          images: record.images.map((image) => ({
-            ...image,
-            ...(image.vaultSource ? { vaultSource: { ...image.vaultSource } } : {}),
-          })),
-        }
-      : {}),
-  };
 }
