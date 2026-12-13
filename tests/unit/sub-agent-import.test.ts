@@ -10,10 +10,14 @@ import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import {
   applySubAgentTransition,
   MAX_IMPORTED_ANSWER_CHARS,
+  readSubAgentImportItems,
   recoverSubAgentState,
   rewriteSubAgentCitations,
+  subAgentAliasPrefix,
+  toValidatedJson,
   type SubAgentImportRecord,
 } from "@core/research";
+import { PAGE_INLINE_CHARS } from "@core/web";
 import { settle } from "../support/async";
 import { subAgentSection } from "../support/chatDocuments";
 import {
@@ -410,6 +414,51 @@ describe("sub-agent evidence import", () => {
     expect(explicitAlias.answerText).toBe(
       `Earlier [${explicitAlias.items[0].conversationEvidenceId}]. Fresh [source unavailable].`,
     );
+  });
+
+  describe("fetched evidence text at the import limit", () => {
+    const text = "a".repeat(PAGE_INLINE_CHARS - 1) + "b";
+
+    function plan(fetchedText: string) {
+      return planSubAgentImport({
+        chatId: "chat-1",
+        sessionId: "s-1",
+        runId: "r-1",
+        generation: 1,
+        attempt: 1,
+        policy: sourcePolicy(),
+        resources: [],
+        incomplete: false,
+        now: AT,
+        result: result("Answer [e1]", [
+          childEvidence("e1", { text: fetchedText, tool: "fetch_web_page" }),
+        ]),
+      }).prepared;
+    }
+
+    it("keeps a page of exactly the inline limit whole", () => {
+      const prepared = plan(text);
+
+      expect(prepared.items).toHaveLength(1);
+      expect(prepared.items[0].chunk.text).toBe(text);
+    });
+
+    it("trims oversized child evidence and keeps its citation while refusing oversized stored text", () => {
+      const oversizedText = text + "c";
+      const prepared = plan(oversizedText);
+      const [item] = prepared.items;
+
+      expect(prepared.items).toHaveLength(1);
+      expect(item.chunk.text).toBe(text);
+      expect(prepared.answerText).toBe(`Answer [${item.conversationEvidenceId}]`);
+      expect(prepared.importId).toBe(plan(text).importId);
+
+      const stored = toValidatedJson({ ...item, chunk: { ...item.chunk, text: oversizedText } });
+      if (stored === undefined) throw new Error("Expected a stored import item.");
+      expect(
+        readSubAgentImportItems([stored], subAgentAliasPrefix(prepared.importId), (url) => url),
+      ).toBeNull();
+    });
   });
 
   it("checkpoints only safe source ids and declared tally fields with redacted reasons", async () => {
