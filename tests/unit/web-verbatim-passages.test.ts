@@ -49,7 +49,7 @@ describe("selectVerbatimPassages", () => {
     ]);
   });
 
-  it("bounds the extracts by count and length, and shares the count among pages with at least two each", () => {
+  it("bounds the extracts by count and length, and shares the count among pages with at least five each", () => {
     const sentences = Array.from({ length: 12 }, (_, index) => `Sentence number ${index} is here.`);
     const text = sentences.join(" ");
 
@@ -62,6 +62,6 @@ describe("selectVerbatimPassages", () => {
     expect(selectVerbatimPassages(emoji, [emoji], { maxExtracts: 1, maxChars: 21 })).toEqual([
       { offset: 0, text: `ab${"😀".repeat(9)}` },
     ]);
-    expect([1, 2, 4, 5, 10].map(extractsPerPage)).toEqual([8, 4, 2, 2, 2]);
+    expect([1, 2, 4, 5, 10].map(extractsPerPage)).toEqual([8, 5, 5, 5, 5]);
   });
 });
