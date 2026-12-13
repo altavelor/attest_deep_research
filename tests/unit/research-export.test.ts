@@ -6,6 +6,7 @@ import {
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
 import { serializeResearchExport } from "@core/research/deepResearch";
+import { escapeReportHtml } from "@core/research/deepResearch/exportMarkdown";
 import { finishedReport, MemoryResearchNotes } from "../support/deepResearch";
 import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
 
@@ -21,6 +22,16 @@ function exporter(notes: MemoryResearchNotes, title: string) {
       registry: createConversationSourceRegistry(),
     },
   });
+}
+
+function exportedBody(markdown: string): string {
+  const text = serializeResearchExport({
+    report: finishedReport(markdown),
+    chatId: "chat-1",
+    researchId: "research-1",
+    sources: new Map([["source-1", { ...markdownSource("Notes/a.md"), title: "A" }]]),
+  });
+  return text.slice(text.indexOf("---\n\n") + 5, -1);
 }
 
 describe("research export", () => {
@@ -165,7 +176,7 @@ describe("research export", () => {
       ["<https://example.org> <obsidian://x>", "<https://example.org> &lt;obsidian://x>"],
       ["> ```dataviewjs\n> app\n> ```", "> ```text\n> app\n> ```"],
       ["- > 1. ~~~dataview\n  x\n  ~~~", "- > 1. ~~~text\n  x\n  ~~~"],
-      ["- ```ts\n  ![[a]]\n  ```", "- ```ts\n  [[a]]\n  ```"],
+      ["- ```ts\n  ![[a]]\n  ```", "- ```ts\n  ![[a]]\n  ```"],
       ["[ok](https://example.org)", "[ok](https://example.org)"],
       [
         "<img src=x onerror=y> </div> <!-- c -->",
@@ -176,16 +187,61 @@ describe("research export", () => {
       ["```ts\n![[a]] <b>\n```", "```ts\n![[a]] <b>\n```"],
       ["`![[a]] <b>` and <i>", "`![[a]] <b>` and &lt;i>"],
     ];
-    const body = (markdown: string) => {
-      const text = serializeResearchExport({
-        report: finishedReport(markdown),
-        chatId: "chat-1",
-        researchId: "research-1",
-        sources: new Map([["source-1", { ...markdownSource("Notes/a.md"), title: "A" }]]),
-      });
-      return text.slice(text.indexOf("---\n\n") + 5, -1);
-    };
 
-    expect(rows.map(([markdown]) => body(markdown!))).toEqual(rows.map(([, expected]) => expected));
+    expect(rows.map(([markdown]) => exportedBody(markdown!))).toEqual(
+      rows.map(([, expected]) => expected),
+    );
+  });
+
+  it("leaves a tag live only where the Markdown is code for certain", () => {
+    const exempt = [
+      "``a ` <b>``",
+      "```ls``` then `<b>`",
+      "a `\n\n`<b>`",
+      "<https://e.test/`> `<b>`",
+      "[x](https://e.test) `<b>`",
+      "`a | <b>`",
+      "- a\n\n  ```\n  <b>\n  ```\n`<b>`",
+      "```\n<b>",
+    ];
+    const escaped = [
+      "``<b>`",
+      "```ls``` then\n<b>",
+      "\\`<b>`",
+      "a `\n`<b>`",
+      "a `\n    >\n`<b>`",
+      "<https://e.test/`> <b> `",
+      "[x](https://e.test/`) <b> `",
+      "[x][`] <b> `",
+      "|a|\n|-|\n| ` | x` <b> `y |",
+      "- a\n  ```\n<b>",
+      "* a\nb\n  ```\n<b>",
+      "a\n2. ```\n   <b>\n   ```",
+      "```|x\n---\n<b>\n```",
+      "a `\n    ```\n    <b>\n    ```",
+      "[x][`] a` <b> `c",
+      "|a|b|\n|-|-|\n| ` | ` y` <b> ` |",
+      "- a\n\n  ```\n```\n```\n<b>\n```",
+      "a\n    ```\n    <b>",
+      "  ```\nx\n```\n<b>",
+    ];
+
+    expect(exempt.map(exportedBody)).toEqual(exempt);
+    expect(escaped.map(exportedBody)).toEqual(
+      escaped.map((markdown) => markdown.replaceAll("<b>", "&lt;b>")),
+    );
+  });
+
+  it("keeps report indented code and escapes what only looks like it", () => {
+    const rows = [
+      ["    <b>", "    <b>"],
+      ["a\n    <b>", "a\n    &lt;b>"],
+      ["- a\nb\n\n    <b>", "- a\nb\n\n    &lt;b>"],
+      ["``<b>`", "``&lt;b>`"],
+    ];
+
+    expect(rows.map(([markdown]) => escapeReportHtml(markdown!))).toEqual(
+      rows.map(([, expected]) => expected),
+    );
   });
 });
