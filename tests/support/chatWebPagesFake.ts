@@ -1,10 +1,10 @@
-import type { ChatWebHit, ChatWebPages } from "@application/ports";
+import type { ChatWebDownload, ChatWebHit, ChatWebPages } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
 
 export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
   const entries = new Map<string, ChatWebPageRecord & { text: string }>();
-  const downloads = new Map<string, Promise<void>>();
+  const downloads = new Map<string, ChatWebDownload>();
   const jobs = new Set<Promise<void>>();
   return {
     maxPageChars,

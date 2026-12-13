@@ -1,5 +1,8 @@
 import type {
+  ChatWebDownload,
+  ChatWebJobPage,
   ChatWebPages,
+  ChatWebSavedDownload,
   SearchProvider,
   WebPageFetchFailure,
   WebPageFetchOptions,
@@ -10,9 +13,12 @@ import {
   type EvidenceRegistry,
   type WebHandleEntry,
 } from "@application/sources";
-import { pageFetchSafety } from "@application/web";
+import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { safeWebFetchError } from "@core/agent";
 import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS } from "@core/web";
+import { scheduleTimeout } from "@shared";
+
+const PENDING_DOWNLOAD_TIMEOUT_MS = 15_000;
 
 type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 
@@ -38,21 +44,27 @@ export async function loadRegisteredWebPage(
   if (!webPages) return downloadPage(deps, page, options);
 
   const { evidenceId } = page;
-  let pending: Promise<void> | undefined;
+  const waitUntil = performance.now() + PENDING_DOWNLOAD_TIMEOUT_MS;
+  let pending: ChatWebDownload | undefined;
+  let savedDownload: ChatWebSavedDownload | undefined;
   while (!options.signal?.aborted && (pending = webPages.pending(evidenceId))) {
-    await waitForDownload(pending, options.signal);
+    const finished = await waitForDownload(pending, waitUntil - performance.now(), options.signal);
+    if (!finished) return pageFetchAbortFailure(options.signal?.aborted === true);
+    savedDownload = finished.saved;
   }
   if (options.signal?.aborted) return webPageCancelledFailure();
 
+  const scope: ChatWebJobPage = { url: page.canonicalUrl };
   const ownsDownload = (): boolean => webPages.pending(evidenceId) === job;
   const load = Promise.resolve().then(async () => {
-    const stored = await readStoredPage(webPages, page, deps.pageHosts ?? []);
+    const stored = await readStoredPage(webPages, page, deps.pageHosts ?? [], savedDownload);
     if (options.signal?.aborted || !ownsDownload()) return webPageCancelledFailure();
     if (stored) return stored;
     const downloaded = await downloadPage(deps, page, options);
     if (!ownsDownload()) return webPageCancelledFailure();
     if (downloaded.ok && !options.signal?.aborted) {
-      await savePage(webPages, page, downloaded);
+      scope.finalUrl = downloaded.finalUrl;
+      await savePage(webPages, page, downloaded, options.signal);
     }
     return ownsDownload() ? downloaded : webPageCancelledFailure();
   });
@@ -61,7 +73,7 @@ export async function loadRegisteredWebPage(
     () => {},
   );
   webPages.track(evidenceId, job);
-  webPages.expect(job);
+  webPages.expect(job, scope);
   return load;
 }
 
@@ -69,6 +81,7 @@ async function readStoredPage(
   webPages: ChatWebPages,
   page: Readonly<WebHandleEntry>,
   hosts: readonly string[],
+  savedDownload?: ChatWebSavedDownload,
 ): Promise<LoadedPage | undefined> {
   const { evidenceId, canonicalUrl } = page;
   try {
@@ -81,8 +94,15 @@ async function readStoredPage(
       content === undefined ||
       stored.url !== canonicalUrl ||
       stored.origin ||
-      stored.state === "failed" ||
-      (stored.status === "found" && stored.truncated)
+      stored.state === "failed"
+    )
+      return;
+    if (
+      stored.status === "found" &&
+      stored.truncated &&
+      (savedDownload?.version !== stored.version ||
+        savedDownload.fetchedAt !== stored.fetchedAt ||
+        savedDownload.finalUrl !== stored.finalUrl)
     )
       return;
     const age = Date.now() - Date.parse(stored.fetchedAt);
@@ -182,38 +202,55 @@ async function savePage(
   webPages: ChatWebPages,
   registered: Readonly<WebHandleEntry>,
   page: LoadedPage,
+  signal?: AbortSignal,
 ): Promise<void> {
   const { evidenceId, canonicalUrl, source } = registered;
   try {
-    const saved = await webPages.save({
-      evidenceId,
-      url: canonicalUrl,
-      finalUrl: page.finalUrl,
-      title: source.title,
-      snippet: source.snippet,
-      contentType: page.contentType,
-      text: page.content,
-      truncated: page.truncated,
-      version: page.version,
-      images: Array.isArray(page.pageImages) ? page.pageImages : undefined,
-      ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
-      status: "read",
-    });
-    if (saved) webPages.expect(webPages.embed(evidenceId));
+    const saved = await webPages.save(
+      {
+        evidenceId,
+        url: canonicalUrl,
+        finalUrl: page.finalUrl,
+        title: source.title,
+        snippet: source.snippet,
+        contentType: page.contentType,
+        text: page.content,
+        truncated: page.truncated,
+        version: page.version,
+        images: Array.isArray(page.pageImages) ? page.pageImages : undefined,
+        ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
+        status: "read",
+      },
+      signal,
+    );
+    if (saved) {
+      const { url, finalUrl } = saved;
+      void webPages.embed(evidenceId, undefined, { url, finalUrl }).catch(() => {});
+    }
   } catch {
     return;
   }
 }
 
-function waitForDownload(pending: Promise<void>, signal?: AbortSignal): Promise<void> {
-  if (!signal) return pending.catch(() => {});
-  return new Promise<void>((resolve) => {
-    const ready = () => {
-      signal.removeEventListener("abort", ready);
-      resolve();
+function waitForDownload(
+  pending: ChatWebDownload,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ saved?: ChatWebSavedDownload } | undefined> {
+  if (signal?.aborted || timeoutMs <= 0) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const finish = (result?: { saved?: ChatWebSavedDownload }) => {
+      timer.cancel();
+      signal?.removeEventListener("abort", stop);
+      resolve(result);
     };
-    signal.addEventListener("abort", ready, { once: true });
-    void pending.then(ready, ready);
+    const stop = () => finish();
+    const timer = scheduleTimeout(stop, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
+    void pending.then(
+      (saved) => finish({ saved: saved ?? undefined }),
+      () => finish({}),
+    );
   });
 }
 

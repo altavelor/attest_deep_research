@@ -6,6 +6,7 @@ import { PdfTextCache } from "@adapters/extractors";
 import { AttestSettings, PluginDebugLogger } from "@adapters/settings";
 import type { UiTranslator } from "@adapters/i18n";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
+import type { ConcurrencyLimiter } from "@shared";
 import { VaultWarmCaches } from "./VaultWarmCaches";
 
 export interface CompositionContext {
@@ -19,6 +20,7 @@ export interface CompositionContext {
   fileSystem: FileSystemPort;
   isMobile?: boolean;
   webPages?: ChatWebPagesStore;
+  pageReadLimiter?: ConcurrencyLimiter;
   getSettings(): AttestSettings;
   saveSettings(): Promise<void>;
   getIndexingState(profileId: string): IndexingState;

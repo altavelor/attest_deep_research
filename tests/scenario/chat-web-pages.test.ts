@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
+import { deferred } from "../support/subAgentSessions";
+import { settle } from "../support/async";
 
 describe("chat web page vector storage", () => {
   it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {
@@ -123,6 +125,88 @@ describe("chat web page vector storage", () => {
       "interrupted",
       "stable",
     ]);
+  });
+
+  it("drops both a save and a failure cancelled while waiting for the store queue", async () => {
+    const { pages, fileSystem, reopen } = setup();
+    const committing = deferred<void>();
+    const allowCommit = deferred<void>();
+    const rename = fileSystem.rename.bind(fileSystem);
+    vi.spyOn(fileSystem, "rename").mockImplementation(async (from, to) => {
+      if (to.endsWith("/.pending/journal.json")) {
+        committing.resolve();
+        await allowCommit.promise;
+      }
+      await rename(from, to);
+    });
+    const committed = pages.save(page("committed"));
+    await committing.promise;
+
+    const stop = new AbortController();
+    const save = pages.save(page("cancelled-save"), stop.signal);
+    const failure = pages.recordFailure(
+      { ...page("cancelled-failure"), error: "Offline." },
+      stop.signal,
+    );
+    stop.abort();
+    allowCommit.resolve();
+    await Promise.all([committed, save, failure]);
+
+    expect((await reopen().open(chatId).list()).map(({ evidenceId }) => evidenceId)).toEqual([
+      "committed",
+    ]);
+  });
+
+  it("settles only downloads and embeddings with visible requested and final hosts", async () => {
+    const { pages } = setup();
+    const allowed = deferred<void>();
+    const foreign = deferred<void>();
+    const redirected = deferred<void>();
+    const hosts = ["example.org"];
+    pages.expect(allowed.promise, { url: "https://example.org/article" });
+    pages.expect(foreign.promise, { url: "https://example.net/" });
+    pages.expect(redirected.promise, {
+      url: "https://example.org/redirect",
+      finalUrl: "https://example.net/",
+    });
+    expect(await pages.settle({ timeoutMs: 0, hosts })).toEqual({ pending: 1 });
+
+    const settling = pages.settle({ timeoutMs: 1, hosts });
+    allowed.resolve();
+    expect(await settling).toEqual({ pending: 0 });
+    expect(await pages.settle({ timeoutMs: 0 })).toEqual({ pending: 2 });
+    foreign.resolve();
+    redirected.resolve();
+  });
+
+  it("limits background embeddings across chats and drops a queued embedding when stopped", async () => {
+    const { pages, store, client } = setup();
+    const other = store.open("chat-2");
+    await Promise.all([pages.save(page("first")), other.save(page("queued"))]);
+    const started = deferred<void>();
+    const finish = deferred<never>();
+    vi.mocked(client.embed).mockImplementationOnce(() => {
+      started.resolve();
+      return finish.promise;
+    });
+
+    const first = pages.embed("first", undefined, {
+      url: "https://example.org/first",
+      background: true,
+    });
+    await started.promise;
+    const stop = new AbortController();
+    const queued = other.embed("queued", stop.signal, {
+      url: "https://example.org/queued",
+      background: true,
+    });
+    await settle();
+    expect(client.embed).toHaveBeenCalledTimes(1);
+    stop.abort();
+    await queued;
+    expect(await other.get("queued")).toMatchObject({ state: "words-only" });
+    finish.reject(new Error("Offline."));
+    await first;
   });
 
   it("does not publish vectors if the signal aborts during the durable write", async () => {

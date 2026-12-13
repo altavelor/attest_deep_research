@@ -29,6 +29,7 @@ import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
 import { isWebSourceActive, MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
+import { ConcurrencyLimiter } from "@shared";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
 import { VaultFileSystem } from "@adapters/obsidian/VaultFileSystem";
 import { VaultWarmCaches } from "./composition/VaultWarmCaches";
@@ -143,6 +144,7 @@ export default class AttestPlugin extends Plugin {
 
   readonly webSourceHealth = new WebSourceHealthTracker();
   readonly webSearchCache = new WebSearchCache();
+  private readonly pageReadLimiter = new ConcurrencyLimiter(Platform.isMobile ? 1 : 3);
 
   private chatSessionManager?: ChatSessionManager;
   private webPages?: FileChatWebPagesStore;
@@ -170,6 +172,7 @@ export default class AttestPlugin extends Plugin {
       pdfTextCache: this.pdfTextCache,
       webSourceHealth: this.webSourceHealth,
       webSearchCache: this.webSearchCache,
+      pageReadLimiter: this.pageReadLimiter,
       warmCaches: this.requireWarmCaches(),
       fileSystem: this.fileSystem,
       isMobile: Platform.isMobile,
@@ -184,13 +187,14 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: (chatModelProfileId, indexProfileId, searchMode, chatId) =>
+      createResearchService: (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
         createResearchService(
           this.composition,
           chatModelProfileId,
           indexProfileId,
           searchMode,
           chatId,
+          stop,
         ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,

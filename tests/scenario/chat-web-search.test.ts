@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { eventually } from "../support/async";
+import { eventually, settle } from "../support/async";
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 
@@ -230,6 +230,24 @@ describe("chat web search", () => {
 
     expect((await pages.search("revenue", { limit: 1 })).matches).toBe("words");
     expect(client.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs at most one automatic repair embedding in the background", async () => {
+    const { pages, client } = setup();
+    await pages.save(page("first", { text: "Revenue guidelines." }));
+    await pages.save(page("second", { text: "Revenue policy." }));
+    const first = deferred<never>();
+    vi.mocked(client.embed).mockImplementationOnce(() => first.promise);
+
+    expect((await pages.search("revenue", { limit: 2 })).hits).toHaveLength(2);
+    await settle();
+    expect(client.embed).toHaveBeenCalledTimes(1);
+    expect(await pages.settle({ timeoutMs: 0 })).toEqual({ pending: 2 });
+
+    first.reject(new Error("Embedding unavailable"));
+    await pages.settle({ timeoutMs: 1_000 });
+    expect(client.embed).toHaveBeenCalledTimes(2);
+    expect(await pages.get("second")).toMatchObject({ state: "indexed" });
   });
 
   it("starts a repair for the new model while the previous model is still embedding the page", async () => {

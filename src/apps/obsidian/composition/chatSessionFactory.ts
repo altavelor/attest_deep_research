@@ -14,6 +14,7 @@ export interface ChatSessionFactoryOptions {
     indexProfileId?: string,
     searchMode?: ResearchSearchMode,
     chatId?: string | null,
+    stop?: AbortSignal,
   ) => ResearchService;
   persistDiagnostics: () => boolean;
   isDebugCapture: () => boolean;
@@ -34,12 +35,13 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
     repository: options.repository,
     persistDiagnostics: options.persistDiagnostics,
     environment: {
-      createResearchService: (settings: SavedChatSettings, chatId: string | null) =>
+      createResearchService: (settings: SavedChatSettings, chatId: string | null, stop) =>
         options.createResearchService(
           settings.chatModelProfileId,
           settings.indexProfileId,
           settings.searchMode,
           chatId,
+          stop,
         ),
       now: () => new Date(),
       createRunId,

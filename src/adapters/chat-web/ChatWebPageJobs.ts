@@ -1,4 +1,8 @@
-import type { ChatWebPages } from "@application/ports";
+import type { ChatWebDownload, ChatWebJobPage, ChatWebPages } from "@application/ports";
+import { hostAllowed } from "@core/web";
+import { linkAbortSignals as linkChatWebAbort } from "@shared";
+
+export { linkChatWebAbort };
 
 export interface ChatWebEmbeddingJob {
   model: string;
@@ -6,20 +10,20 @@ export interface ChatWebEmbeddingJob {
 }
 
 export class ChatWebPageJobs {
-  private readonly expected = new Set<Promise<void>>();
+  private readonly expected = new Map<Promise<void>, ChatWebJobPage | undefined>();
   readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
-  readonly downloads = new Map<string, Promise<void>>();
+  readonly downloads = new Map<string, ChatWebDownload>();
 
-  expect(job: Promise<void>): void {
+  expect(job: Promise<void>, page?: ChatWebJobPage): void {
     if (this.expected.has(job)) return;
-    this.expected.add(job);
+    this.expected.set(job, page);
     const forget = () => {
       this.expected.delete(job);
     };
     void job.then(forget, forget);
   }
 
-  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<void>): void {
+  watch<T>(map: Map<string, T>, evidenceId: string, entry: T, job: Promise<unknown>): void {
     map.set(evidenceId, entry);
     const forget = () => {
       if (map.get(evidenceId) === entry) map.delete(evidenceId);
@@ -30,12 +34,24 @@ export class ChatWebPageJobs {
   async settle({
     timeoutMs,
     signal,
+    hosts = [],
   }: {
     timeoutMs: number;
     signal?: AbortSignal;
+    hosts?: readonly string[];
   }): Promise<{ pending: number }> {
-    if (!this.expected.size || timeoutMs <= 0 || signal?.aborted) {
-      return { pending: this.expected.size };
+    const matching = () =>
+      Array.from(this.expected).flatMap(([job, page]) =>
+        hosts.length === 0 ||
+        (page &&
+          hostAllowed(page.url, hosts) &&
+          (page.finalUrl === undefined || hostAllowed(page.finalUrl, hosts)))
+          ? [job]
+          : [],
+      );
+    let jobs = matching();
+    if (!jobs.length || timeoutMs <= 0 || signal?.aborted) {
+      return { pending: jobs.length };
     }
     let stopped = false;
     let stop!: () => void;
@@ -48,10 +64,11 @@ export class ChatWebPageJobs {
     const timer = setTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
     try {
-      while (this.expected.size && !stopped) {
-        await Promise.race([Promise.allSettled(this.expected), deadline]);
+      while (jobs.length && !stopped) {
+        await Promise.race([Promise.allSettled(jobs), deadline]);
+        jobs = matching();
       }
-      return { pending: this.expected.size };
+      return { pending: jobs.length };
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
@@ -95,26 +112,6 @@ export function linkChatWebPageRead(pages: ChatWebPages, evidenceId: string, cal
       linked.dispose();
       generation.delete(linked.abort);
       if (generation.size === 0 && reads.get(evidenceId) === generation) reads.delete(evidenceId);
-    },
-  };
-}
-
-/** Ties a caller's work to the lifetime of the current chat index. */
-export function linkChatWebAbort(background: AbortSignal, caller?: AbortSignal) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (background.aborted || caller?.aborted) {
-    abort();
-  } else {
-    background.addEventListener("abort", abort, { once: true });
-    caller?.addEventListener("abort", abort, { once: true });
-  }
-  return {
-    signal: controller.signal,
-    abort,
-    dispose: () => {
-      caller?.removeEventListener("abort", abort);
-      background.removeEventListener("abort", abort);
     },
   };
 }

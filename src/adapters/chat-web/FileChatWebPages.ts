@@ -1,4 +1,7 @@
 import type {
+  ChatWebDownload,
+  ChatWebEmbedOptions,
+  ChatWebJobPage,
   ChatWebPages,
   ChatWebSearchOptions,
   ChatWebSearchResult,
@@ -6,7 +9,7 @@ import type {
 } from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { MAX_STORED_PAGE_CHARS } from "@core/web";
-import { resolveInsideVaultFolder } from "@shared";
+import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
 import {
@@ -49,6 +52,7 @@ export class FileChatWebPages implements ChatWebPages {
   constructor(
     private readonly options: FileChatWebPageOptions,
     folder: string,
+    private readonly backgroundEmbeddings: ConcurrencyLimiter,
   ) {
     this.transaction = new ChatWebFileTransaction(options.fileSystem, folder, options.onWarning);
     this.files = new ChatWebPageFiles(
@@ -65,7 +69,8 @@ export class FileChatWebPages implements ChatWebPages {
     );
     this.searchIndex = new ChatWebPageSearch(
       this.files,
-      (id, config) => this.startEmbedding(id, config),
+      ({ evidenceId, url, finalUrl }, config) =>
+        this.startEmbedding(evidenceId, config, undefined, { url, finalUrl, background: true }),
       options.onWarning,
     );
   }
@@ -78,7 +83,7 @@ export class FileChatWebPages implements ChatWebPages {
     return this.controller.signal;
   }
 
-  save(input: ChatWebPageInput): Promise<ChatWebPageRecord | undefined> {
+  save(input: ChatWebPageInput, signal?: AbortSignal): Promise<ChatWebPageRecord | undefined> {
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
@@ -120,41 +125,48 @@ export class FileChatWebPages implements ChatWebPages {
         return undefined;
       }
       return structuredClone(page);
-    }).catch((error: unknown) => {
-      this.options.onWarning(error);
+    }, signal).catch((error: unknown) => {
+      if (!signal?.aborted) this.options.onWarning(error);
       return undefined;
     });
   }
 
-  async embed(evidenceId: string, signal?: AbortSignal): Promise<void> {
+  async embed(
+    evidenceId: string,
+    signal?: AbortSignal,
+    options?: ChatWebEmbedOptions,
+  ): Promise<void> {
     if (this.background.aborted || signal?.aborted) return;
     try {
       const config = this.options.embedding();
-      if (config) await this.startEmbedding(evidenceId, { ...config }, signal);
+      if (config) await this.startEmbedding(evidenceId, { ...config }, signal, options);
     } catch (error) {
       this.options.onWarning(error);
     }
   }
 
-  expect(job: Promise<void>): void {
-    if (!this.closed) this.jobs.expect(job);
+  expect(job: Promise<void>, page?: ChatWebJobPage): void {
+    if (!this.closed) this.jobs.expect(job, page);
   }
 
-  track(evidenceId: string, download: Promise<void>): void {
+  track(evidenceId: string, download: ChatWebDownload): void {
     if (!this.closed && !this.jobs.downloads.has(evidenceId)) {
       this.jobs.watch(this.jobs.downloads, evidenceId, download, download);
     }
   }
 
-  pending(evidenceId: string): Promise<void> | undefined {
+  pending(evidenceId: string): ChatWebDownload | undefined {
     return this.jobs.downloads.get(evidenceId);
   }
 
-  settle(options: { timeoutMs: number; signal?: AbortSignal }): Promise<{ pending: number }> {
+  settle(options: Parameters<ChatWebPages["settle"]>[0]): Promise<{ pending: number }> {
     return this.jobs.settle(options);
   }
 
-  async recordFailure(input: Parameters<ChatWebPages["recordFailure"]>[0]): Promise<void> {
+  async recordFailure(
+    input: Parameters<ChatWebPages["recordFailure"]>[0],
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.write(async (pages, write) => {
       const existing = pages.get(input.evidenceId);
       if (this.removed.has(input.evidenceId) || (existing && existing.state !== "failed")) return;
@@ -181,7 +193,9 @@ export class FileChatWebPages implements ChatWebPages {
       };
       await this.files.update([failed]);
       if (!(await this.evict(evidenceId, write.removed)) && !failed.cited) write.declined = true;
-    }).catch(this.options.onWarning);
+    }, signal).catch((error: unknown) => {
+      if (!signal?.aborted) this.options.onWarning(error);
+    });
   }
 
   get(evidenceId: string): Promise<ChatWebPageRecord | undefined> {
@@ -267,14 +281,18 @@ export class FileChatWebPages implements ChatWebPages {
     evidenceId: string,
     config: ChatWebEmbedding,
     signal?: AbortSignal,
+    options?: ChatWebEmbedOptions,
   ): Promise<void> {
     const running = this.jobs.embeddings.get(evidenceId);
     if (running?.model === config.model) return running.promise;
     const linked = linkChatWebAbort(this.background, signal);
+    const embed = () => this.embedCurrent(evidenceId, config, linked.signal, job);
     const job: ChatWebEmbeddingJob = {
       model: config.model,
       promise: Promise.resolve()
-        .then(() => this.embedCurrent(evidenceId, config, linked.signal, job))
+        .then(() =>
+          options?.background ? this.backgroundEmbeddings.run(embed, linked.signal) : embed(),
+        )
         .catch((error: unknown) => {
           if (!linked.signal.aborted && !(error instanceof Error && error.name === "AbortError")) {
             this.options.onWarning(error);
@@ -283,7 +301,7 @@ export class FileChatWebPages implements ChatWebPages {
         .finally(linked.dispose),
     };
     this.jobs.watch(this.jobs.embeddings, evidenceId, job, job.promise);
-    this.jobs.expect(job.promise);
+    this.jobs.expect(job.promise, options);
     return job.promise;
   }
 
@@ -394,10 +412,13 @@ export class FileChatWebPages implements ChatWebPages {
 
   private write<T>(
     run: (pages: Map<string, ChatWebPageRecord>, write: WriteOptions) => Promise<T>,
-    signal = this.background,
+    signal?: AbortSignal,
   ): Promise<T | undefined> {
+    const background = this.background;
+    const linked = signal ? linkChatWebAbort(background, signal) : undefined;
+    const writeSignal = linked?.signal ?? background;
     return this.enqueue(async () => {
-      if (signal.aborted) return;
+      if (writeSignal.aborted) return;
       await this.files.prepareWrite();
       const write: WriteOptions = { removed: new Set() };
       let result: T | undefined;
@@ -406,7 +427,7 @@ export class FileChatWebPages implements ChatWebPages {
         committed = await this.transaction.run(async () => {
           result = await run(await this.files.load(), write);
           return !write.declined;
-        }, signal);
+        }, writeSignal);
       } finally {
         if (!committed) {
           this.files.forget();
@@ -420,7 +441,7 @@ export class FileChatWebPages implements ChatWebPages {
       }
       if (write.reread) this.removed.delete(write.reread);
       return result;
-    }, "write");
+    }, "write").finally(() => linked?.dispose());
   }
 
   private enqueue<T>(run: () => Promise<T>, mode: "read" | "write" | "clear" = "read"): Promise<T> {

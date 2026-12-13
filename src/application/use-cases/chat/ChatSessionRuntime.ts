@@ -226,6 +226,7 @@ export class ChatSessionRuntime {
       const service = this.host.environment.createResearchService(
         this.state.chatSettings,
         this.state.chatId,
+        this.controller.signal,
       );
       let completed = false;
 

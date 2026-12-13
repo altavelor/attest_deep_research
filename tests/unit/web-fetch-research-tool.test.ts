@@ -6,7 +6,11 @@ import {
   BATCH_PAGE_TIMEOUT_MS,
   WebFetchResearchTool,
 } from "@adapters/research-tools/web/WebFetchResearchTool";
-import { SearchProvider, type WebPageFetchOptions } from "@application/ports";
+import {
+  SearchProvider,
+  type ChatWebSavedDownload,
+  type WebPageFetchOptions,
+} from "@application/ports";
 import {
   DEFAULT_FETCH_OPTIONS,
   fetchRegisteredWebPage,
@@ -18,6 +22,12 @@ import { FetchFallbackChain } from "@application/web";
 import { pageFingerprint } from "@core/web";
 import { settle } from "../support/async";
 import { deferred } from "../support/subAgentSessions";
+import { runPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 describe("WebFetchResearchTool", () => {
   it("rejects unknown and cross-registry handles before network access", async () => {
@@ -712,6 +722,46 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses a truncated direct copy saved by the download it waited for", async () => {
+    const { deps, fetchPage, registered, storeFoundPage, webPages } = setup();
+    const pending = deferred<ChatWebSavedDownload>();
+    webPages.track(registered.evidenceId, pending.promise);
+
+    const reading = fetchRegisteredWebPage(deps, registered.resultId, "read");
+    expect(fetchPage).not.toHaveBeenCalled();
+    const saved = await storeFoundPage(true);
+    pending.resolve(saved!);
+
+    await expect(reading).resolves.toMatchObject({
+      ok: true,
+      value: { content: "Stored text", truncated: true },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it("retries through the provider when the download it waited for failed over an older truncated copy", async () => {
+    const { deps, fetchPage, registered, storeFoundPage } = setup();
+    await storeFoundPage(true);
+    const started = deferred<void>();
+    const failure = deferred<never>();
+    fetchPage.mockImplementationOnce(() => {
+      started.resolve();
+      return failure.promise;
+    });
+
+    const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
+    await started.promise;
+    const waiting = fetchRegisteredWebPage(deps, registered.resultId, "waiting");
+    failure.reject(new Error("Offline."));
+
+    await expect(first).resolves.toMatchObject({ ok: false, error: { code: "web-fetch-failed" } });
+    await expect(waiting).resolves.toMatchObject({
+      ok: true,
+      value: { content: "New text", truncated: false },
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
   it("shares a download through its save and returns before embedding completes", async () => {
     const { deps, fetchPage, registered, webPages } = setup();
     const saveStarted = deferred<void>();
@@ -738,8 +788,56 @@ describe("fetching a chat's stored web pages", () => {
       expect.objectContaining({ ok: true }),
     ]);
     expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(embed).toHaveBeenCalledExactlyOnceWith(registered.evidenceId);
+    expect(embed).toHaveBeenCalledExactlyOnceWith(
+      registered.evidenceId,
+      undefined,
+      expect.objectContaining({ url }),
+    );
     embedding.resolve();
+  });
+
+  it("reads a merely queued page immediately and bounds waiting for an active owner", async () => {
+    const { deps, fetchPage, registered, webPages } = setup();
+    const active = deferred<void>();
+    const queued = deferred<void>();
+    webPages.track(registered.evidenceId, active.promise);
+    webPages.expect(queued.promise);
+
+    await expect(
+      runPastDeadline(15_000, () => fetchRegisteredWebPage(deps, registered.resultId, "waiting")),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-timeout", message: "Page fetch timed out." },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(webPages.pending(registered.evidenceId)).toBe(active.promise);
+
+    const stop = new AbortController();
+    const waiting = fetchRegisteredWebPage(
+      deps,
+      registered.resultId,
+      "stopping",
+      undefined,
+      undefined,
+      stop.signal,
+    );
+    stop.abort();
+    await expect(waiting).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+
+    active.resolve();
+    await active.promise;
+    await expect(
+      fetchRegisteredWebPage(deps, registered.resultId, "queued"),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { content: "New text" },
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    queued.resolve();
   });
 
   it("returns the fetched page when storage declines it", async () => {

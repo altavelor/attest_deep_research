@@ -227,13 +227,14 @@ export const FindInPagesTool = defineTool<
     };
   },
   execute: async (deps, input, context) => {
-    await deps.webPages.settle({
+    const hosts = deps.hosts ?? [];
+    const { pending } = await deps.webPages.settle({
       timeoutMs: FIND_SETTLE_TIMEOUT_MS,
+      hosts,
       ...(context.signal ? { signal: context.signal } : {}),
     });
-    const hosts = deps.hosts ?? [];
     const visible = (await deps.webPages.list()).filter((page) => isVisible(page, hosts));
-    if (visible.length === 0) {
+    if (visible.length === 0 && pending === 0) {
       return toolFailure(
         "no-pages-fetched",
         "This chat holds no web page yet. Call fetch_web_page first.",
@@ -333,6 +334,7 @@ export const FindInPagesTool = defineTool<
       value: {
         matches: outputs,
         pages: listed.entries,
+        ...(pending > 0 ? { pendingPages: pending } : {}),
         ...(listed.omitted > 0 ? { omittedPages: listed.omitted } : {}),
         ...(capacityOmittedPages > 0 ? { capacityOmittedPages } : {}),
         truncatedMatches: truncated || withheld > 0,
