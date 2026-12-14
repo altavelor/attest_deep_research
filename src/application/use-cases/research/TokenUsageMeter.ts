@@ -13,10 +13,14 @@ export interface TokenUsage {
   outputTokens: number;
 }
 
+export type RequestRole = "answer" | "extraction";
+
 export interface StageTokenUsage extends TokenUsage {
   stage: string;
   requests: number;
   limitedRequests: number;
+  extractionRequests?: number;
+  limitedExtractionRequests?: number;
   startedAt: string;
   endedAt: string;
 }
@@ -26,6 +30,8 @@ interface StageRecord {
   endedAt: Date;
   requests: number;
   limitedRequests: number;
+  extractionRequests: number;
+  limitedExtractionRequests: number;
 }
 
 const FIRST_STAGE = "gathering";
@@ -68,15 +74,18 @@ export class TokenUsageMeter {
   }
 
   /**
-   * Counts one model call in the current stage and in the run, whether or not it reported usage.
+   * Counts one model call in the current stage and in the run, whether or not it reported usage. A
+   * call of the extraction role is also counted apart from the answer calls.
    */
-  noteRequest(limited: boolean): void {
+  noteRequest(limited: boolean, role: RequestRole = "answer"): void {
     const record = this.records.get(this.stage)!;
     record.requests += 1;
     this.requests += 1;
+    if (role === "extraction") record.extractionRequests += 1;
     if (!limited) return;
     record.limitedRequests += 1;
     this.limitedRequests += 1;
+    if (role === "extraction") record.limitedExtractionRequests += 1;
   }
 
   add(usage: { inputTokens?: unknown; outputTokens?: unknown } | null | undefined): void {
@@ -103,6 +112,12 @@ export class TokenUsageMeter {
         ...usage,
         requests: record.requests,
         limitedRequests: record.limitedRequests,
+        ...(record.extractionRequests > 0
+          ? {
+              extractionRequests: record.extractionRequests,
+              limitedExtractionRequests: record.limitedExtractionRequests,
+            }
+          : {}),
         startedAt: record.startedAt.toISOString(),
         endedAt: (stage === this.stage ? closedAt : record.endedAt).toISOString(),
       };
@@ -119,10 +134,10 @@ export class TokenUsageMeter {
     return { requests: this.requests, limitedRequests: this.limitedRequests };
   }
 
-  /** Wraps a chat model so its requests and token usage are counted. */
-  chatModel(provider: ChatModelProvider): ChatModelProvider {
+  /** Wraps a chat model so its calls are counted under the given role, the answer role by default. */
+  chatModel(provider: ChatModelProvider, role: RequestRole = "answer"): ChatModelProvider {
     const add = (usage: TokenUsage): void => this.add(usage);
-    const noteRequest = (limited: boolean): void => this.noteRequest(limited);
+    const noteRequest = (limited: boolean): void => this.noteRequest(limited, role);
     return {
       listModels: () => provider.listModels(),
       async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
@@ -166,6 +181,8 @@ function newRecord(startedAt: Date): StageRecord {
     endedAt: startedAt,
     requests: 0,
     limitedRequests: 0,
+    extractionRequests: 0,
+    limitedExtractionRequests: 0,
   };
 }
 

@@ -81,7 +81,7 @@ export interface ChatSessionEnvironment {
     settings: SavedChatSettings,
     chatId: string | null,
     stop: AbortSignal,
-  ): ResearchService;
+  ): ResearchService | Promise<ResearchService>;
   now(): Date;
   createRunId(): string;
   buildRegistryPromptView?(

@@ -10,7 +10,15 @@ import { ContextAssembler } from "@application/use-cases/chat";
 import { stableId } from "@adapters/extractors";
 import { DEFAULT_GRAPH_CONTEXT_LIMITS } from "@core/research";
 import { ObsidianGraphContextProvider } from "@adapters/obsidian/ObsidianGraphContextProvider";
-import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
+import {
+  createResearchToolRegistry,
+  ModelPageExtractor,
+  NoteToolService,
+  runToolLoop,
+} from "@adapters/research-tools";
+import { RunChatWebPages } from "@adapters/chat-web";
+import { MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
+import type { PageAccess } from "./pageAccess";
 import { ObsidianVaultWriter } from "@adapters/obsidian/ObsidianVaultWriter";
 import { QuickJsScriptRunner } from "@adapters/sandbox";
 import { ResearchService } from "@application/use-cases/research";
@@ -90,6 +98,7 @@ export function createResearchService(
   searchMode?: ResearchSearchMode,
   chatId?: string | null,
   stop?: AbortSignal,
+  pageAccess: PageAccess = "indexed",
 ): ResearchService {
   const settings = ctx.getSettings();
   const indexProfile = usesIndex(searchMode)
@@ -135,7 +144,13 @@ export function createResearchService(
       })
     ];
 
-  const webPages = chatId ? ctx.webPages?.open(chatId) : undefined;
+  const webPages = !chatId
+    ? undefined
+    : pageAccess === "direct"
+      ? new RunChatWebPages(
+          ctx.isMobile === true ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
+        )
+      : ctx.webPages?.open(chatId);
   return new ResearchService({
     retriever,
     ...(webPages ? { webPages } : {}),
@@ -145,6 +160,8 @@ export function createResearchService(
         ...(scriptRunner ? { scriptRunner } : {}),
       }),
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+    pageExtractorFactory: (chatModel) =>
+      new ModelPageExtractor({ chatModel, model: chatProfile.modelName }),
     runToolLoop,
     translate: (key, params) => ctx.translator.t(key as MessageKey, params),
     researchLabels: createResearchLabelCatalogue(),
@@ -189,7 +206,7 @@ export function createResearchService(
         chatModel: createChatModelClient(ctx, chatServer, chatProfile),
         model: chatProfile.modelName,
       }),
-      webPages,
+      webPages?.direct ? undefined : webPages,
       stop,
     ),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),

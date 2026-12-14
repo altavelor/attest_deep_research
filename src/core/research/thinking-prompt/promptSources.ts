@@ -145,9 +145,9 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
   }
   if (capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL)) {
     lines.push(
-      `- A page reported as large comes back as its size, outline and head only: search it with ` +
-        `${FIND_IN_PAGES_TOOL} (words or an exact phrase) and read the passage with ` +
-        `${READ_PAGE_RANGE_TOOL}. Cite only text you have read this way, not the head alone.`,
+      `- A page that comes back without its full text (size and outline, sometimes with its head) ` +
+        `is read with ${FIND_IN_PAGES_TOOL} (words or an exact phrase) and ` +
+        `${READ_PAGE_RANGE_TOOL}. Cite only text you have read, not the head alone.`,
     );
   }
   return lines.join("\n");

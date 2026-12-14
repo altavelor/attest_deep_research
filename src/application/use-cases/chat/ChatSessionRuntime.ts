@@ -223,7 +223,7 @@ export class ChatSessionRuntime {
     const thinkingLevel = this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
     const subAgents = this.subAgents.beginParentRun(runId, request, mode, thinkingLevel);
     try {
-      const service = this.host.environment.createResearchService(
+      const service = await this.host.environment.createResearchService(
         this.state.chatSettings,
         this.state.chatId,
         this.controller.signal,

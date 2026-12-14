@@ -142,13 +142,33 @@ describe("research service composition", () => {
     const stop = new AbortController().signal;
     const options = composedOptions(context, "webOnly", "chat-1", stop);
     expect(options.webPages).toBe(webPages);
-    expect(options).not.toHaveProperty("pageExtractorFactory");
     expect(createWebSearchProvider).toHaveBeenLastCalledWith(
       expect.objectContaining({ pages: webPages, stop }),
     );
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("keeps a direct run's pages in memory and starts no background download", () => {
+    const open = vi.fn(() => fakeChatWebPages());
+    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    researchServiceOptions.length = 0;
+    createWebSearchProvider.mockReturnValue({ search: vi.fn() });
+
+    createResearchService(
+      context,
+      "chat",
+      undefined,
+      "webOnly",
+      "chat-1",
+      new AbortController().signal,
+      "direct",
+    );
+
+    expect(researchServiceOptions.at(-1)!.webPages).toMatchObject({ direct: true });
+    expect(createWebSearchProvider.mock.calls.at(-1)![0]).not.toHaveProperty("pages");
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("still requires a built index for a turn that reads the vault", () => {

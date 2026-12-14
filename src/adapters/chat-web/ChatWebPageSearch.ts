@@ -105,7 +105,6 @@ export class ChatWebPageSearch {
     };
 
     const ready =
-      !options.wordsOnly &&
       config &&
       access.prepare(config.model).then(
         (generation) => ({ generation }),
@@ -117,7 +116,6 @@ export class ChatWebPageSearch {
       embeddingModel: config?.model ?? "",
       embeddings: {
         embed: async (request) => {
-          if (options.wordsOnly) return { model: request.model, embeddings: [] };
           if (!config || !ready) throw new Error("Chat web embeddings are unavailable.");
           const status = await ready;
           if (status.generation === undefined) {
@@ -166,7 +164,7 @@ export class ChatWebPageSearch {
         searchKeywords: (phrase, { limit }) =>
           access.read(async (pages) => {
             if (signal.aborted) return [];
-            if (!options.wordsOnly && config && access.currentModel(config.model)) {
+            if (config && access.currentModel(config.model)) {
               this.repair(pages, config, allowedPage, options.signal);
             }
             const { lookup, chunks } = await this.keywordData(pages, config, signal);
@@ -198,7 +196,7 @@ export class ChatWebPageSearch {
         signal,
       });
       if (signal.aborted) return empty();
-      if (semanticError && !options.wordsOnly) this.warn(new Error(semanticError));
+      if (semanticError) this.warn(new Error(semanticError));
       return await access.read(async (pages) => {
         const currentText = this.textReader();
         const hits: ChatWebSearchResult["hits"] = [];

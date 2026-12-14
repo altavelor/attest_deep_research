@@ -76,10 +76,12 @@ function recordPassages(
   );
   if (!deps.evidence.canReadStoredPage(page)) {
     deps.evidence.upgradeWebPage(registered.resultId, {
-      content: page.text.slice(
-        0,
-        page.text.length <= PAGE_INLINE_CHARS ? page.text.length : PAGE_EVIDENCE_HEAD_CHARS,
-      ),
+      content: deps.webPages.direct
+        ? page.text.slice(
+            0,
+            page.text.length <= PAGE_INLINE_CHARS ? page.text.length : PAGE_EVIDENCE_HEAD_CHARS,
+          )
+        : "",
       finalUrl: page.finalUrl,
       truncated: page.truncated,
       callId,

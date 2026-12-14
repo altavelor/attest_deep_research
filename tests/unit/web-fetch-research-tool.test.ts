@@ -762,7 +762,7 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
-  it("shares a download through its save and returns before embedding completes", async () => {
+  it("shares a download through its save and returns once the page is embedded", async () => {
     const { deps, fetchPage, registered, webPages } = setup();
     const saveStarted = deferred<void>();
     const allowSave = deferred<void>();
@@ -774,6 +774,7 @@ describe("fetching a chat's stored web pages", () => {
       return save(page);
     });
     const embed = vi.spyOn(webPages, "embed").mockReturnValue(embedding.promise);
+    let answered = false;
 
     const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
     await saveStarted.promise;
@@ -782,18 +783,23 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(webPages.pending(registered.evidenceId)).toBeDefined();
     allowSave.resolve();
+    void first.then(() => {
+      answered = true;
+    });
+    await settle();
+    expect(answered).toBe(false);
+    embedding.resolve();
 
     await expect(Promise.all([first, second])).resolves.toEqual([
       expect.objectContaining({ ok: true }),
       expect.objectContaining({ ok: true }),
     ]);
     expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(embed).toHaveBeenCalledExactlyOnceWith(
+    expect(embed).toHaveBeenCalledWith(
       registered.evidenceId,
       undefined,
       expect.objectContaining({ url }),
     );
-    embedding.resolve();
   });
 
   it("reads a merely queued page immediately and bounds waiting for an active owner", async () => {

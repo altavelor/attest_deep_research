@@ -92,7 +92,7 @@ function runner(
   });
 }
 
-function taskLookup() {
+function indexedRead(content: string) {
   const configured = setupChatWebPages();
   configured.settings.embedding!.chunkSize = 2_000;
   configured.settings.embedding!.batchSize = 100;
@@ -107,9 +107,9 @@ function taskLookup() {
       ok: true,
       url,
       finalUrl: url,
-      content: BIG,
+      content,
       contentType: "text/plain",
-      bytes: BIG.length,
+      bytes: content.length,
       truncated: false,
       redirects: [],
     }),
@@ -117,90 +117,88 @@ function taskLookup() {
   const { pages } = configured;
   return {
     ...configured,
+    evidence,
+    resultId,
     fetch: (signal?: AbortSignal) =>
       fetchRegisteredWebPage(
         { evidence, provider, webPages: pages },
         resultId,
-        "task-fetch",
+        "fetch",
         undefined,
         undefined,
         signal,
-        undefined,
-        "documentation",
       ),
   };
 }
 
-describe("task index lookup in a shared chat", () => {
+describe("reading a page through the chat index", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("does not request a query embedding after page embedding fails, even with another page indexed", async () => {
-    const run = taskLookup();
-    await run.pages.save(page("other"));
-    await run.pages.embed("other");
-    expect((await run.pages.get("other"))?.state).toBe("indexed");
-    vi.mocked(run.client.embed)
-      .mockClear()
-      .mockImplementation(async ({ model, input }) => {
-        if (input[0] !== "documentation") throw new Error("Page embedding failed");
-        return { model, embeddings: [[1, 0]] };
-      });
+  it.each([
+    ["long", BIG],
+    ["short", `# Regulation\n${DEEP}`],
+  ])("shows only the outline of a %s page and finds its passage by search", async (_, content) => {
+    const run = indexedRead(content);
+
+    const fetched = await run.fetch();
+
+    expect(fetched).toMatchObject({
+      ok: true,
+      value: {
+        totalChars: content.length,
+        outline: [expect.objectContaining({ title: "# Regulation" })],
+        hint: expect.stringContaining("find_in_pages"),
+      },
+    });
+    expect(JSON.stringify(fetched)).not.toContain("exempt from Article");
+    const found = await executeTool(
+      new FindInPagesTool({ evidence: run.evidence, webPages: run.pages }),
+      { id: "find", name: "find_in_pages", arguments: { query: "documentation duties" } },
+    );
+    expect(found).toMatchObject({
+      ok: true,
+      value: {
+        matches: expect.arrayContaining([
+          expect.objectContaining({ text: expect.stringContaining(DEEP) }),
+        ]),
+      },
+    });
+    expect(run.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+  });
+
+  it("returns the text of a page that cannot be embedded", async () => {
+    const run = indexedRead(BIG);
+    vi.mocked(run.client.embed).mockRejectedValue(new Error("Page embedding failed"));
 
     expect(await run.fetch()).toMatchObject({
       ok: true,
-      value: { taskRead: "extracts", extracts: [{ text: expect.stringContaining(DEEP) }] },
+      value: { head: expect.stringContaining("lorem"), hint: expect.stringContaining("Large") },
     });
-    expect(run.client.embed).not.toHaveBeenCalledWith(
-      expect.objectContaining({ input: ["documentation"] }),
-    );
   });
 
   it.each(["deadline", "cancelled"])(
-    "finishes when a query embedder ignores abort and the lookup reaches %s",
+    "stops waiting for an embedder that ignores abort at %s",
     async (end) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-      const run = taskLookup();
+      const run = indexedRead(BIG);
       const indexing = deferred<void>();
-      const indexed = deferred<void>();
-      const querying = deferred<AbortSignal | undefined>();
       const blocked = deferred<{ embeddings: number[][]; model: string }>();
-      vi.mocked(run.client.embed).mockImplementation(async ({ model, input, signal }) => {
-        if (input[0] !== "documentation") {
-          indexing.resolve();
-          await indexed.promise;
-          return { model, embeddings: input.map(() => [1, 0]) };
-        }
-        querying.resolve(signal);
+      vi.mocked(run.client.embed).mockImplementation(async () => {
+        indexing.resolve();
         return blocked.promise;
       });
       const stop = new AbortController();
       const fetching = run.fetch(stop.signal);
-      const pageEmbeddingMs = end === "deadline" ? 20_000 : 0;
       await indexing.promise;
-      await settle();
-      await vi.advanceTimersByTimeAsync(pageEmbeddingMs);
-      indexed.resolve();
-      const querySignal = await querying.promise;
-      if (end === "deadline") {
-        await vi.advanceTimersByTimeAsync(TASK_INDEX_TIMEOUT_MS - pageEmbeddingMs);
-      } else {
-        stop.abort();
-      }
-      const resolved = await Promise.race([fetching, settle()]);
-      blocked.resolve({ model: "model-a", embeddings: [[1, 0]] });
-      await fetching;
-      expect(querySignal?.aborted).toBe(true);
-      if (end === "deadline") {
-        expect(resolved).toMatchObject({
-          ok: true,
-          value: { taskRead: "extracts", extracts: [{ text: expect.stringContaining(DEEP) }] },
-        });
-      } else {
-        expect(resolved).toMatchObject({
-          ok: false,
-          error: { code: "web-fetch-cancelled" },
-        });
-      }
+      if (end === "deadline") await vi.advanceTimersByTimeAsync(TASK_INDEX_TIMEOUT_MS);
+      else stop.abort();
+
+      expect(await fetching).toMatchObject(
+        end === "deadline"
+          ? { ok: true, value: { head: expect.stringContaining("lorem") } }
+          : { ok: false, error: { code: "web-fetch-cancelled" } },
+      );
+      blocked.resolve({ model: "model-a", embeddings: [] });
     },
   );
 });

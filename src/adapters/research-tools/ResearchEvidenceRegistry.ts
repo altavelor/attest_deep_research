@@ -222,16 +222,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return this.pageSlots.reserve(resultId);
   }
 
-  webPageGeneration(resultId: string): number {
-    const evidenceId = this.handles.get(resultId)?.evidenceId;
-    return evidenceId ? (this.pages.get(evidenceId)?.generation ?? 0) : 0;
-  }
-
-  upgradeWebPage(
-    resultId: string,
-    page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1],
-    expectedGeneration?: number,
-  ): boolean {
+  upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
     const handle = this.handles.get(resultId);
     if (!handle) {
       throw new Error("Unknown web result handle.");
@@ -247,13 +238,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       page.version !== undefined &&
       previous?.version === page.version &&
       previous.origin === page.origin;
-    if (
-      expectedGeneration !== undefined &&
-      expectedGeneration !== (previous?.generation ?? 0) &&
-      !sameVersion
-    )
-      return false;
-
     this.pageSlots.commit(resultId);
     this.version += 1;
     handle.pageOrigin = page.origin ?? "direct";
@@ -271,7 +255,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
     appendCall(entry.calls, { callId: page.callId, tool: "fetch_web_page" });
     const parts: PageParts = {
-      generation: sameVersion ? previous.generation : this.version,
       head:
         sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
       passages: sameVersion ? previous.passages : [],
@@ -284,7 +267,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
-    return true;
   }
 
   addWebPassages(
@@ -382,7 +364,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     }
     return {
       ...read,
-      generation: this.version,
       seq: 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
       storedAt: page.storedAt,

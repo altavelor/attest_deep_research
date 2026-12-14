@@ -2,7 +2,6 @@ import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage
 
 export interface ChatWebSearchOptions {
   limit: number;
-  wordsOnly?: boolean;
   evidenceIds?: readonly string[];
   hosts?: readonly string[];
   signal?: AbortSignal;
@@ -37,6 +36,8 @@ export interface ChatWebPageSaveOptions {
 }
 
 export interface ChatWebPages {
+  /** Set by a store that keeps pages for one run and cannot search them by meaning. */
+  readonly direct?: boolean;
   readonly maxPageChars: number;
   readonly background: AbortSignal;
   save(

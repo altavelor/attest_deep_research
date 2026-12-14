@@ -51,6 +51,7 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
+import { resolvePageAccess, usesWeb } from "./composition/pageAccess";
 import { citedChatWebEvidenceIds, createChatPageReader } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
@@ -188,7 +189,7 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
+      createResearchService: async (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
         createResearchService(
           this.composition,
           chatModelProfileId,
@@ -196,6 +197,9 @@ export default class AttestPlugin extends Plugin {
           searchMode,
           chatId,
           stop,
+          chatId && usesWeb(searchMode)
+            ? await resolvePageAccess(this.composition, stop)
+            : "indexed",
         ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,

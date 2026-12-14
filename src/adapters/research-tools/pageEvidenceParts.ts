@@ -15,7 +15,6 @@ export interface PagePart {
 }
 
 export interface PageParts {
-  generation: number;
   head: string;
   passages: PagePart[];
   seq: number;

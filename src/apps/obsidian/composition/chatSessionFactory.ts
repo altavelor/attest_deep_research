@@ -15,7 +15,7 @@ export interface ChatSessionFactoryOptions {
     searchMode?: ResearchSearchMode,
     chatId?: string | null,
     stop?: AbortSignal,
-  ) => ResearchService;
+  ) => ResearchService | Promise<ResearchService>;
   persistDiagnostics: () => boolean;
   isDebugCapture: () => boolean;
   logError: (error: unknown) => void;

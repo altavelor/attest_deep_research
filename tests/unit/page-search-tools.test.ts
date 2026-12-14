@@ -613,7 +613,7 @@ describe("page search tools", () => {
     });
     expect([before, later.evidence.remainingWebCapacity()]).toEqual([25, 24]);
     const text = later.evidence.snapshot().evidence[0]!.text;
-    expect(text.startsWith("# Regulation")).toBe(true);
+    expect(text.startsWith("# Regulation")).toBe(false);
     expect(text).toContain(DEEP);
   });
 });
