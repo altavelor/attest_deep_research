@@ -148,7 +148,7 @@ describe("resolveResultSummary", () => {
     expect(resolveResultSummary("search_index", result)).toBe("no results");
   });
 
-  it("returns total kb size across fetch_web_page pages, counting only extract text for task reads", () => {
+  it("returns total kb size across fetch_web_page pages, counting the head and extract text for task reads", () => {
     const result = JSON.stringify({
       ok: true,
       value: {
@@ -158,6 +158,7 @@ describe("resolveResultSummary", () => {
           {
             ok: true,
             totalChars: 500_000,
+            head: "z".repeat(1024),
             extracts: [{ offset: 0, text: "y".repeat(1024) }],
             taskRead: "extracts",
             finalUrl: "https://c.example",
@@ -165,7 +166,16 @@ describe("resolveResultSummary", () => {
         ],
       },
     });
-    expect(resolveResultSummary("fetch_web_page", result)).toBe("~3.0 kb · task: extracts");
+    expect(resolveResultSummary("fetch_web_page", result)).toBe("~4.0 kb · task: extracts");
+    const legacy = JSON.stringify({
+      ok: true,
+      value: {
+        totalChars: 500_000,
+        extracts: [{ offset: 0, text: "y".repeat(1024) }],
+        taskRead: "extracts",
+      },
+    });
+    expect(resolveResultSummary("fetch_url", legacy)).toBe("~1.0 kb · task: extracts");
   });
 
   it("names each task read outcome once, ignores other values and keeps the attribution last", () => {

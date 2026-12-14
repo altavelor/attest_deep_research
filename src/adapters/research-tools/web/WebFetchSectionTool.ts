@@ -58,7 +58,7 @@ function parseFetchWebSectionInput(
 }
 
 export const WebFetchSectionTool = defineTool<
-  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "pageCache">,
+  Pick<FetchRegisteredWebPageDeps, "provider" | "evidence" | "webPages" | "pageHosts">,
   FetchWebSectionInput,
   FetchWebSectionOutput
 >({
@@ -75,8 +75,14 @@ export const WebFetchSectionTool = defineTool<
   },
   parse: parseFetchWebSectionInput,
   execute: async (deps, input, context) => {
+    let version: string | undefined;
     const fetched = await fetchRegisteredWebPage(
-      { provider: deps.provider, evidence: deps.evidence, pageCache: deps.pageCache },
+      {
+        ...deps,
+        onEvidenceVersion: (registeredVersion) => {
+          version = registeredVersion;
+        },
+      },
       input.resultId,
       context.callId,
       SECTION_FETCH_MAX_CHARS,
@@ -87,28 +93,34 @@ export const WebFetchSectionTool = defineTool<
       return fetched;
     }
 
-    const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
-      limit: input.limit,
-    });
-    const { origin, directFetchError, hint } = fetched.value;
+    const { evidenceId, origin, directFetchError, hint } = fetched.value;
+    let sections: FetchWebSectionOutput["sections"] = [];
+    if (version !== undefined && deps.evidence.canReadStoredPage({ evidenceId, version, origin })) {
+      const ranked = rankSectionsByQuery(fetched.value.content ?? "", input.query, {
+        limit: input.limit,
+      });
+      const accepted = deps.evidence.addWebPassages(input.resultId, ranked, context.callId);
+      const scores = new Map(ranked.map((section) => [section.offset, section.score]));
+      sections = accepted.map(({ offset, text }, index) => ({
+        text,
+        score: scores.get(offset)!,
+        rank: index + 1,
+      }));
+    }
 
     return {
       ok: true,
       ...(fetched.diagnostic ? { diagnostic: fetched.diagnostic } : {}),
       value: {
         resultId: fetched.value.resultId,
-        evidenceId: fetched.value.evidenceId,
+        evidenceId,
         url: fetched.value.url,
         finalUrl: fetched.value.finalUrl,
         query: input.query,
         ...(origin ? { origin, directFetchError, hint } : {}),
-        sections: ranked.map((section, index) => ({
-          text: section.text,
-          score: section.score,
-          rank: index + 1,
-        })),
+        sections,
         diagnostics: {
-          sectionCount: ranked.length,
+          sectionCount: sections.length,
           pageTruncated: fetched.value.truncated,
           untrustedEvidence: true,
         },

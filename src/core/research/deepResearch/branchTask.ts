@@ -7,7 +7,7 @@ const SWALLOWING_ENDING = /(?:[:=]|\b(?:bearer|basic|token|digest))$/i;
 
 export const SOURCE_READING_INSTRUCTION =
   "Open every web page you cite with fetch_web_page and read every note you cite before citing it. " +
-  "When fetch_web_page reports a large page, search it with find_in_pages and read the passage with read_page_range. " +
+  "When a page comes back without its full text, search the pages with find_in_pages and read around a passage with read_page_range. " +
   "Cite only text you have read, and say a page was not read only when a tool returned an error for it.";
 
 /**

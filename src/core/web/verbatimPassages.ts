@@ -1,7 +1,4 @@
-export interface PageExtract {
-  offset: number;
-  text: string;
-}
+import type { PageExtract } from "./taskPassages";
 
 export interface VerbatimPassageLimits {
   maxExtracts: number;
@@ -11,7 +8,6 @@ export interface VerbatimPassageLimits {
 export const MAX_PAGE_EXTRACTS = 8;
 export const MAX_EXTRACT_CHARS = 600;
 export const MIN_EXTRACTS_PER_PAGE = 5;
-export const MAX_FETCH_TASK_CHARS = 300;
 const MIN_PASSAGE_CHARS = 10;
 const MAX_CANDIDATES = 64;
 

@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin } from "obsidian";
 import type { Command } from "obsidian";
 
+import { FileChatWebPagesStore } from "@adapters/chat-web";
 import { FileChatRepository as FileChatStore } from "@adapters/filesystem/FileChatRepository";
 import { PdfTextCache } from "@adapters/extractors";
 import { IndexSourceReportItem } from "@adapters/indexing";
@@ -25,8 +26,7 @@ import { DEFAULT_LOCALE, resolveLocale } from "@core/i18n";
 import { createTranslator } from "@adapters/i18n";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
-import { isWebSourceActive, pageCacheLimits } from "@core/web";
-import { InMemoryPageCacheStore } from "@adapters/research-tools";
+import { isWebSourceActive, MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
@@ -50,6 +50,8 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
+import { pageAccessForTurn } from "./composition/pageAccess";
+import { citedChatWebEvidenceIds, createChatPageReader } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
@@ -67,6 +69,7 @@ import type { AppliedOnboarding, OnboardingResult } from "@adapters/settings";
 import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/settings";
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
+import { resolveChatWebEmbedding } from "./composition/indexingFactory";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
@@ -74,7 +77,6 @@ export default class AttestPlugin extends Plugin {
   settings: AttestSettings = DEFAULT_SETTINGS;
   readonly logger = new PluginDebugLogger({ getSettings: () => this.settings });
   private readonly pdfTextCache = new PdfTextCache();
-  private readonly pageCacheStore = new InMemoryPageCacheStore(pageCacheLimits(Platform.isMobile));
   private translator: UiTranslator = createTranslator(DEFAULT_LOCALE);
   private onboardingModal?: OnboardingModal;
   private unloaded = false;
@@ -145,6 +147,7 @@ export default class AttestPlugin extends Plugin {
   readonly webSearchCache = new WebSearchCache();
 
   private chatSessionManager?: ChatSessionManager;
+  private webPages?: FileChatWebPagesStore;
   private warmCaches?: VaultWarmCaches;
   private vaultFileSystem?: FileSystemPort;
   private mobileIndexingLifecycle?: MobileIndexingLifecycle;
@@ -172,6 +175,7 @@ export default class AttestPlugin extends Plugin {
       warmCaches: this.requireWarmCaches(),
       fileSystem: this.fileSystem,
       isMobile: Platform.isMobile,
+      webPages: this.webPages,
       getSettings: () => this.settings,
       saveSettings: () => this.saveSettings(),
       getIndexingState: (profileId) => this.indexing.getState(profileId),
@@ -182,12 +186,19 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: (chatModelProfileId, indexProfileId, searchMode) =>
-        createResearchService(this.composition, chatModelProfileId, indexProfileId, searchMode),
+      createResearchService: async (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
+        createResearchService(
+          this.composition,
+          chatModelProfileId,
+          indexProfileId,
+          searchMode,
+          chatId,
+          await pageAccessForTurn(this.composition, searchMode, chatId, stop),
+        ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
-      createPageCaches: () => this.pageCacheStore.createChat(),
+      webPages: this.webPages,
     });
     return this.chatSessionManager;
   }
@@ -195,6 +206,22 @@ export default class AttestPlugin extends Plugin {
   async onload(): Promise<void> {
     this.unloaded = false;
     await this.loadSettings();
+    this.webPages = new FileChatWebPagesStore({
+      fileSystem: this.fileSystem,
+      root: ".attest/chat-index",
+      retainedChatCaches: Platform.isMobile ? 1 : 2,
+      loadCitations: async (id) => {
+        const chat = await this.createChatStore().loadChat(id);
+        return chat?.sourceRegistry ? citedChatWebEvidenceIds(chat.sourceRegistry) : [];
+      },
+      embedding: () => resolveChatWebEmbedding(this.composition),
+      limits: {
+        maxPageChars: Platform.isMobile ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
+        maxBytes: 50_000_000,
+      },
+      now: () => new Date(),
+      onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
+    });
     await this.recoverStaleChatRuns();
     this.warmCaches = new VaultWarmCaches(new ObsidianContextFileProvider(this.app.vault));
     if (Platform.isMobile) {
@@ -267,6 +294,12 @@ export default class AttestPlugin extends Plugin {
             ),
           searchIndex: (options) => this.searchIndex(options),
           sessions: this.chatSessions,
+          openChatWebPages: (chatId, registry) => {
+            const pages = this.webPages?.open(chatId);
+            return pages
+              ? { pages, reader: createChatPageReader(this.settings, this.logger, pages, registry) }
+              : undefined;
+          },
           listSavedChats: () => this.createChatStore().listChats(),
           loadSavedChat: (id) => this.createChatStore().loadChat(id),
           renameSavedChat: async (id, title) => {
@@ -373,6 +406,8 @@ export default class AttestPlugin extends Plugin {
     this.onboardingModal = undefined;
     void this.chatSessionManager?.dispose();
     this.chatSessionManager = undefined;
+    this.webPages?.dispose();
+    this.webPages = undefined;
     this.mobileIndexingLifecycle?.dispose();
     this.mobileIndexingLifecycle = undefined;
     this.warmCaches?.dispose();

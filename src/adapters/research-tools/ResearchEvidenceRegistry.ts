@@ -10,15 +10,23 @@ import {
   RegisteredWebResult,
   ResearchEvidenceSnapshot,
   WebHandleEntry,
+  webEvidenceId,
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
 import {
-  MAX_PAGE_EVIDENCE_CHARS,
   MAX_PROVIDER_PAGE_CHARS,
   MIN_PROVIDER_PAGE_CHARS,
-  MIN_READ_RANGE_CHARS,
-  trimToBoundary,
+  type PageExtract,
+  type PageExtractCandidate,
 } from "@core/web";
+import {
+  composePageEvidence,
+  fitPassages,
+  holdsImportedText,
+  splitPageEvidence,
+  type ImportedPage,
+  type PageParts,
+} from "./pageEvidenceParts";
 import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
 
@@ -36,21 +44,6 @@ export interface ResearchEvidenceRegistryOptions {
 }
 
 export const DEFAULT_MAX_OPENED_WEB_PAGES = 25;
-const PASSAGE_SEPARATOR_CHARS = 40;
-
-interface PagePart {
-  offset: number;
-  text: string;
-  seq: number;
-}
-
-interface PageParts {
-  head: string;
-  passages: PagePart[];
-  seq: number;
-  version?: string;
-  origin?: "search-provider";
-}
 
 /**
  * Registers one answer's evidence under stable IDs and web handles. Listed hits are unbounded; opened
@@ -61,6 +54,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly now: () => Date;
   private readonly pageSlots: WebPageSlots;
   private readonly providerTexts = new ProviderTextStore();
+  private readonly imported = new Set<string>();
   private readonly entries = new Map<string, MutableEvidenceEntry>();
   private readonly handles = new Map<string, WebHandleEntry>();
   private readonly handlesByUrl = new Map<string, WebHandleEntry>();
@@ -154,7 +148,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
     this.assertCanRegisterWebResult(provenance.fetch === true);
 
-    const evidenceId = `web:${stableId(canonicalUrl)}`;
+    const evidenceId = webEvidenceId(canonicalUrl);
     const resultId = this.uniqueHandle();
     const source: WebSourceReference = {
       id: evidenceId,
@@ -181,11 +175,15 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
     if (provenance.fetch === true) this.pageSlots.commit(resultId);
     if (providerText) this.providerTexts.put(resultId, providerText);
-    this.entries.set(evidenceId, {
-      chunk,
-      citation: { ...formatCitation(source), id: evidenceId },
-      calls: [call],
-    });
+    const known = this.entries.get(evidenceId);
+    if (known) appendCall(known.calls, call);
+    else {
+      this.entries.set(evidenceId, {
+        chunk,
+        citation: { ...formatCitation(source), id: evidenceId },
+        calls: [call],
+      });
+    }
     this.handles.set(resultId, handle);
     this.handlesByUrl.set(canonicalUrl, handle);
     return publicWebResult(handle);
@@ -198,18 +196,34 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return deepFreeze({ ...cloneValue(entry), ...(providerText ? { providerText } : {}) });
   }
 
-  canReadCachedPage(page: Parameters<EvidenceRegistry["canReadCachedPage"]>[0]): boolean {
+  canReadStoredPage(
+    page: Parameters<EvidenceRegistry["canReadStoredPage"]>[0],
+    { allowRefresh = false } = {},
+  ): boolean {
     const current = this.pages.get(page.evidenceId);
+    if (!current) {
+      if (!allowRefresh) return false;
+      const read = this.importedPage(page.evidenceId);
+      return !read || page.text === undefined || holdsImportedText(page.text, read);
+    }
     return (
-      !current ||
-      (!current.origin && !page.origin) ||
-      (current.origin === page.origin && current.version === page.version)
+      current.origin === page.origin &&
+      (current.version === page.version ||
+        (allowRefresh &&
+          current.origin === undefined &&
+          current.storedAt !== undefined &&
+          page.fetchedAt !== undefined &&
+          Date.parse(page.fetchedAt) > Date.parse(current.storedAt)))
     );
   }
 
   reserveWebPage(resultId: string): (() => void) | null {
     if (!this.handles.has(resultId)) throw new Error("Unknown web result handle.");
     return this.pageSlots.reserve(resultId);
+  }
+
+  commitWebPage(resultId: string): void {
+    this.pageSlots.commit(resultId);
   }
 
   upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
@@ -222,6 +236,12 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       throw new Error("Registered web evidence is unavailable.");
     }
 
+    const previous =
+      this.pages.get(handle.evidenceId) ?? this.restoredParts(handle.evidenceId, page);
+    const sameVersion =
+      page.version !== undefined &&
+      previous?.version === page.version &&
+      previous.origin === page.origin;
     this.pageSlots.commit(resultId);
     this.version += 1;
     handle.pageOrigin = page.origin ?? "direct";
@@ -238,17 +258,13 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
     appendCall(entry.calls, { callId: page.callId, tool: "fetch_web_page" });
-    const previous = this.pages.get(handle.evidenceId);
-    const sameVersion =
-      page.version !== undefined &&
-      previous?.version === page.version &&
-      previous.origin === page.origin;
     const parts: PageParts = {
       head:
         sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
       passages: sameVersion ? previous.passages : [],
       seq: sameVersion ? previous.seq : 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
+      storedAt: page.storedAt ?? (sameVersion ? previous.storedAt : undefined),
       ...(page.origin ? { origin: page.origin } : {}),
     };
     const { text, kept } = composePageEvidence(parts);
@@ -259,9 +275,9 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
 
   addWebPassages(
     resultId: string,
-    passages: readonly { offset: number; text: string }[],
+    passages: readonly PageExtractCandidate[],
     callId: string,
-  ): readonly { offset: number; text: string }[] {
+  ): readonly PageExtract[] {
     const handle = this.handles.get(resultId);
     const entry = handle ? this.entries.get(handle.evidenceId) : undefined;
     const parts = handle ? this.pages.get(handle.evidenceId) : undefined;
@@ -330,7 +346,33 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
         calls: (provenance?.calls ?? []).map((call) => ({ ...call })),
         ...(provenance?.page ? { page: { ...provenance.page } } : {}),
       });
+      if (chunk.source.kind === "web" && chunk.source.wasContentFetched) {
+        this.imported.add(chunk.id);
+      }
     }
+  }
+
+  private importedPage(evidenceId: string): ImportedPage | undefined {
+    if (!this.imported.has(evidenceId)) return undefined;
+    const text = this.entries.get(evidenceId)?.chunk.text;
+    return text === undefined ? undefined : splitPageEvidence(text);
+  }
+
+  private restoredParts(
+    evidenceId: string,
+    page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1],
+  ): PageParts | undefined {
+    const read = this.importedPage(evidenceId);
+    if (!read || !(page.content.startsWith(read.head) || read.head.startsWith(page.content))) {
+      return undefined;
+    }
+    return {
+      ...read,
+      seq: 0,
+      ...(page.version !== undefined ? { version: page.version } : {}),
+      storedAt: page.storedAt,
+      ...(page.origin ? { origin: page.origin } : {}),
+    };
   }
 
   private assertCanRegisterWebResult(fetch: boolean): void {
@@ -346,102 +388,6 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     }
     throw new Error("Could not allocate a unique web result handle.");
   }
-}
-
-/**
- * Returns the passages that still fit the evidence of the page next to what it already holds, the
- * last one cut to the room left, so text handed to the model is never dropped from the evidence.
- */
-function fitPassages(
-  parts: PageParts,
-  passages: readonly { offset: number; text: string }[],
-): { offset: number; text: string }[] {
-  const budget = MAX_PAGE_EVIDENCE_CHARS - parts.head.length;
-  const accepted: { offset: number; text: string }[] = [];
-  let held: PagePart[] = parts.passages.map((part) => ({ ...part }));
-  for (const passage of passages) {
-    if (passage.text.length === 0) continue;
-    const tail = trimToTail(
-      { offset: passage.offset, text: passage.text, seq: 0 },
-      parts.head.length,
-    );
-    if (!tail) {
-      accepted.push(passage);
-      continue;
-    }
-    const skipped = tail.offset - passage.offset;
-    const room = budget - partsSize(held) - PASSAGE_SEPARATOR_CHARS;
-    const cut = room >= MIN_READ_RANGE_CHARS ? trimToBoundary(tail.text, room) : 0;
-    for (const length of [tail.text.length, cut >= MIN_READ_RANGE_CHARS ? cut : 0]) {
-      const text = tail.text.slice(0, length);
-      if (text.length === 0) continue;
-      const next = mergeParts([...held, { ...tail, text }]);
-      if (partsSize(next) > budget) continue;
-      held = next;
-      accepted.push({ offset: passage.offset, text: passage.text.slice(0, skipped + text.length) });
-      break;
-    }
-  }
-  return accepted;
-}
-
-/**
- * Builds the evidence text of a page from its head and the passages returned to the model: the
- * newest passages first until the evidence cap, merged where they overlap, in reading order.
- */
-function composePageEvidence(parts: PageParts): { text: string; kept: PagePart[] } {
-  const budget = MAX_PAGE_EVIDENCE_CHARS - parts.head.length;
-  const newest = [...parts.passages]
-    .map((part) => trimToTail(part, parts.head.length))
-    .filter((part): part is PagePart => part !== null)
-    .sort((a, b) => b.seq - a.seq);
-  let chosen: PagePart[] = [];
-  for (const part of newest) {
-    const next = mergeParts([...chosen, part]);
-    if (partsSize(next) <= budget) chosen = next;
-    else if (chosen.length === 0)
-      chosen = [
-        { ...part, text: part.text.slice(0, Math.max(0, budget - PASSAGE_SEPARATOR_CHARS)) },
-      ];
-  }
-  const kept = mergeParts(chosen);
-  const [first, ...rest] = kept;
-  const joined = first?.offset === parts.head.length;
-  const marked = (part: PagePart): string => `\n\n[… offset ${part.offset} …]\n${part.text}`;
-  return {
-    text: `${parts.head}${first ? (joined ? first.text : marked(first)) : ""}${rest.map(marked).join("")}`,
-    kept,
-  };
-}
-
-function trimToTail(part: PagePart, headChars: number): PagePart | null {
-  const end = part.offset + part.text.length;
-  if (end <= headChars) return null;
-  return part.offset >= headChars
-    ? part
-    : { ...part, offset: headChars, text: part.text.slice(headChars - part.offset) };
-}
-
-function mergeParts(parts: readonly PagePart[]): PagePart[] {
-  const merged: PagePart[] = [];
-  for (const part of [...parts].sort((a, b) => a.offset - b.offset)) {
-    const last = merged.at(-1);
-    if (last && part.offset <= last.offset + last.text.length) {
-      const overlap = last.offset + last.text.length - part.offset;
-      merged[merged.length - 1] = {
-        ...last,
-        text: last.text + part.text.slice(overlap),
-        seq: Math.max(last.seq, part.seq),
-      };
-    } else {
-      merged.push({ ...part });
-    }
-  }
-  return merged;
-}
-
-function partsSize(parts: readonly PagePart[]): number {
-  return parts.reduce((total, part) => total + part.text.length + PASSAGE_SEPARATOR_CHARS, 0);
 }
 
 export function canonicalizeWebUrl(value: string): string {
