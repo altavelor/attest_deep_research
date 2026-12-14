@@ -82,6 +82,17 @@ export interface UrlStatusChecker {
   ): Promise<UrlStatusCheckResult[]>;
 }
 
+/** A refusal of one retriever read whose code and message are safe to show the model. */
+export class RetrieverRefusal extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "RetrieverRefusal";
+  }
+}
+
 export interface ResearchRetriever {
   search(query: string, options: RetrievalOptions): Promise<RetrievalResult>;
   getLanguageInventory?(): Promise<LanguageInventoryItem[]>;

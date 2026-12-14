@@ -56,6 +56,7 @@ export {
 } from "./pressure";
 export type { PressureNarrowing, WebPressure } from "./pressure";
 export { hostAllowed } from "./hostAllowed";
+export { isPageAddress, splitsSurrogatePair, wholeCharRange } from "./pageAddress";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";
 export type {
