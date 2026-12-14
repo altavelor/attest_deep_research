@@ -109,8 +109,8 @@ async function readStoredPage(
     if (
       signal?.aborted ||
       !stored ||
-      !deps.evidence.canReadStoredPage(stored, { allowRefresh: true }) ||
       content === undefined ||
+      !deps.evidence.canReadStoredPage({ ...stored, text: content }, { allowRefresh: true }) ||
       stored.url !== canonicalUrl ||
       stored.origin ||
       stored.state === "failed"

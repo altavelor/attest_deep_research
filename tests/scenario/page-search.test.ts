@@ -491,3 +491,56 @@ it("persists read status and use time only for pages whose passages the tools re
     expect(read!.usedAt > original.usedAt).toBe(true);
   }
 });
+
+async function importedReading(read: string, stored: string) {
+  const { pages, settings } = setupChatWebPages();
+  settings.embedding = null;
+  const child = new ResearchEvidenceRegistry();
+  const registration = { url: URL, title: "Regulation", snippet: "", rank: 1 };
+  const call = { callId: "child", query: "duties", fetch: true };
+  const { resultId } = child.registerWebResult(registration, call);
+  child.upgradeWebPage(resultId, {
+    content: read,
+    finalUrl: URL,
+    truncated: false,
+    callId: "child",
+    version: "child-version",
+  });
+  child.addWebPassages(resultId, [{ offset: 30_000, text: stored.slice(30_000, 30_060) }], "child");
+  await pages.save(page(webEvidenceId(URL), { url: URL, finalUrl: URL, text: stored }));
+  const evidence = new ResearchEvidenceRegistry();
+  evidence.importRegisteredSnapshot(child.snapshot());
+  const registered = evidence.registerWebResult(registration, {
+    callId: "parent",
+    query: "duties",
+  });
+  const range = await executeTool(new ReadPageRangeTool({ evidence, webPages: pages }), {
+    id: "range",
+    name: "read_page_range",
+    arguments: { resultId: registered.resultId, offset: 32_000, length: 200 },
+  });
+  return { evidence, range, pages };
+}
+
+it("keeps a sub-agent's reading when the chat holds a different copy", async () => {
+  const { evidence, range } = await importedReading("The newer download.", "old ".repeat(10_000));
+  expect(range).toMatchObject({ ok: false, error: { code: "page-not-in-session" } });
+  expect(evidence.snapshot().evidence[0]!.text).toContain("The newer download.");
+});
+
+it("extends a sub-agent's reading of the stored copy without losing its passages", async () => {
+  const stored = Array.from({ length: 5_000 }, (_, index) => `word${index}`).join(" ");
+  const { evidence, range, pages } = await importedReading(stored.slice(0, 100), stored);
+  expect(range).toMatchObject({ ok: true });
+  const { text } = evidence.snapshot().evidence[0]!;
+  expect(text).toContain(stored.slice(30_000, 30_060));
+  expect(text).toContain(stored.slice(32_020, 32_100));
+
+  const current = (await pages.get(webEvidenceId(URL)))!;
+  const other = { ...current, version: "other" };
+  const refresh = { allowRefresh: true };
+  expect(evidence.canReadStoredPage(other, refresh)).toBe(false);
+  expect(
+    evidence.canReadStoredPage({ ...other, fetchedAt: "2027-01-01T00:00:00.000Z" }, refresh),
+  ).toBe(true);
+});
