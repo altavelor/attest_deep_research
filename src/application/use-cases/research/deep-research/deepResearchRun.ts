@@ -51,6 +51,7 @@ export async function* runApprovedTurn(
     answered.reportNow || rewriting
       ? readableScope(ctx.searchMode, sourcesOf(deps))
       : preflightScope(ctx.searchMode, sourcesOf(deps));
+  const readsWeb = scope !== null && scope !== "indexOnly";
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
   const { preset } = approved.plan!;
@@ -60,8 +61,7 @@ export async function* runApprovedTurn(
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
     const imagesAvailable =
-      scope !== null &&
-      scope !== "indexOnly" &&
+      readsWeb &&
       start.plan!.branches.some((branch) => branch.enabled && branch.sourceScope !== "indexOnly") &&
       imageSearch &&
       imageSearch.enabledImageSources().length > 0;
@@ -101,7 +101,10 @@ export async function* runApprovedTurn(
             }
           : {}),
         parallelRequests: deps.toolCapabilities.parallelCalls,
-        pageIndex: deps.branchSources.webPages !== undefined && !deps.branchSources.webPages.direct,
+        pageIndex:
+          readsWeb &&
+          deps.branchSources.webPages !== undefined &&
+          !deps.branchSources.webPages.direct,
         labels,
         synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,

@@ -13,7 +13,8 @@ const SYNTHESIS_EXCERPT_CHARS = 1_500;
 /**
  * Formats the evidence of a run as cited excerpts within `evidenceChars`: opened documents share
  * what the fixed search-hit allowance leaves, and unread search hits keep that allowance. A run
- * with a page tool set excerpts a web page as far as that set lets one hold evidence.
+ * with a page tool set excerpts a web page as far as that set lets one hold evidence; evidence
+ * without text is left out.
  */
 export function forcedAnswerExcerpts(
   snapshot: ResearchEvidenceSnapshot,
@@ -26,6 +27,7 @@ export function forcedAnswerExcerpts(
   const opened: RetrievedChunk[] = [];
   const unread: RetrievedChunk[] = [];
   for (const chunk of snapshot.evidence) {
+    if (!chunk.text) continue;
     if (chunk.source.kind === "web" && !chunk.source.wasContentFetched) unread.push(chunk);
     else opened.push(chunk);
   }

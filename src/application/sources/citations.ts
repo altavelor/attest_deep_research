@@ -98,14 +98,23 @@ const CITATION_TOKEN = /\[(url:[^\]\n]{1,2048}|[^\]\n]{1,200})\]/g;
 
 const SHORT_WEB_CITATION = /^web:[0-9a-f]{8,63}$/u;
 
-/** Restores web citations a model shortened, where exactly one of the evidence ids starts with the label. */
+const WEB_FRAGMENT_CITATION = /^(web:[0-9a-f]+)#\d+$/u;
+
+/**
+ * Restores web citations a model shortened or wrote as a page fragment id, where exactly one of the
+ * evidence ids names the page.
+ */
 export function expandShortWebCitations(text: string, evidenceIds: Iterable<string>): string {
   const known = [...new Set(evidenceIds)];
   const codeRanges = markdownCodeRanges(text);
   return text.replace(CITATION_TOKEN, (whole, inner: string, start: number) => {
     const label = inner.trim();
-    if (!SHORT_WEB_CITATION.test(label) || isMarkdownCodeIndex(start, codeRanges)) return whole;
-    const matches = known.filter((id) => id.startsWith(label));
+    const fragmentPage = WEB_FRAGMENT_CITATION.exec(label)?.[1];
+    if (isMarkdownCodeIndex(start, codeRanges)) return whole;
+    if (fragmentPage && known.includes(fragmentPage)) return `[${fragmentPage}]`;
+    const page = fragmentPage ?? label;
+    if (!SHORT_WEB_CITATION.test(page)) return whole;
+    const matches = known.filter((id) => id.startsWith(page));
     return matches.length === 1 ? `[${matches[0]}]` : whole;
   });
 }

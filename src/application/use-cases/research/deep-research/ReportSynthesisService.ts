@@ -217,6 +217,7 @@ export class ReportSynthesisService {
     const expanded = expandShortSourceCitations(images.markdown, known);
     const normalized = normalizeCitationTokens(expanded.text, new Map(), {
       allowUnregisteredWebReferences: false,
+      evidenceIds: [...known],
     });
     const markdown = keepingPlacedMarkers(
       dropEmptyTableColumns(

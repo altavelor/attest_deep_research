@@ -164,6 +164,20 @@ describe("expandShortWebCitations", () => {
   });
 });
 
+describe("citations of page fragment ids", () => {
+  it("reads the fragment id of a known page as its citation and leaves an unknown one to removal", () => {
+    const page = `web:a966f8a4${"0".repeat(56)}`;
+    const unknown = `web:${"b".repeat(64)}`;
+    const text = `A [${page}#1200] B [web:a966f8a4#0] C [${unknown}#0] D \`[${page}#1200]\``;
+
+    const { text: normalized } = normalizeCitationTokens(text, new Map(), { evidenceIds: [page] });
+
+    expect(removeUnknownCitationTokens(normalized, new Set([page]))).toBe(
+      `A [${page}] B [${page}] C  D \`[${page}#1200]\``,
+    );
+  });
+});
+
 describe("resolveArtifactCitations", () => {
   it("reads the ids of a block by the rules of the answer text and keeps the unmatched ones", () => {
     const id = `web:a966f8a4${"0".repeat(56)}`;

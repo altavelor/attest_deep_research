@@ -58,7 +58,7 @@ export function webIndexStatusInputs(
   chat: Pick<SavedChatSettings, "chatModelProfileId" | "researchMode" | "thinkingLevel">,
 ): WebIndexStatusInputs {
   const { chatModelProfileId, researchMode: mode = "instant" } = chat;
-  const model = webIndexModelName(ctx);
+  const model = currentWebEmbedding(ctx)?.model;
   return {
     enabled: ctx.getSettings().webIndex.enabled,
     strategy: strategyOfTurn(ctx, { mode, chatModelProfileId }),
@@ -67,11 +67,12 @@ export function webIndexStatusInputs(
   };
 }
 
-function webIndexModelName(ctx: CompositionContext): string | undefined {
+/** Reads the web index embedding as set up now; null when none is usable, a broken one included. */
+export function currentWebEmbedding(ctx: CompositionContext): ChatWebEmbedding | null {
   try {
-    return resolveChatWebEmbedding(ctx)?.model;
+    return resolveChatWebEmbedding(ctx);
   } catch {
-    return undefined;
+    return null;
   }
 }
 
