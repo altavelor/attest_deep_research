@@ -654,6 +654,22 @@ describe("ChatSourcesModal with a page index", () => {
     ]);
   });
 
+  it("drops the removed pages when the list cannot be read again after a removal", async () => {
+    const pages = fakeChatWebPages();
+    await pages.save(page("gone", { title: "Removed article" }));
+    const modal = await openIndex(pages);
+    vi.spyOn(pages, "list").mockRejectedValueOnce(new Error("unreadable"));
+    button(modal.contentEl, "In web index · 1").click();
+    modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
+    button(modal.contentEl, "Remove from index").click();
+    button(modal.contentEl, "Remove").click();
+    await settle(3);
+
+    button(modal.contentEl, "All · 1").click();
+    expect(rowTitles(modal)).toEqual(["Alpha source"]);
+    expect(button(modal.contentEl, "Clear this chat's web index").disabled).toBe(false);
+  });
+
   it("follows the chat's status and offers no loading while the web index is off", async () => {
     let status = webOn;
     const pages = fakeChatWebPages();

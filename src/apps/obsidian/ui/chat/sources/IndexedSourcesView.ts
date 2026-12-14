@@ -21,15 +21,18 @@ interface IndexedSourcesOptions extends RevisionActions {
   logError?(error: unknown): void;
 }
 
+interface ReadPages {
+  records: ChatWebPageRecord[];
+  processing: ReadonlySet<string>;
+}
+
 /** A chat's sources on two tabs, web and vault, loaded together from its pages and registry. */
 export class IndexedSourcesView {
   private readonly lifetime = new AbortController();
   private loading = true;
   private active: SourceTab;
   private focusTarget = true;
-  private records: ChatWebPageRecord[] = [];
   private usage: WebSourcesUsage = { records: 0, stored: 0, bytes: 0, pending: 0 };
-  private processing: ReadonlySet<string> = new Set();
 
   private readonly tabs;
   private readonly web: WebSourcesTab;
@@ -104,9 +107,10 @@ export class IndexedSourcesView {
 
   private async refresh(): Promise<void> {
     const { signal } = this.lifetime;
+    let read: ReadPages = { records: [], processing: new Set() };
     let failure: string | undefined;
     try {
-      await this.readPages(signal);
+      read = await this.readPages(signal);
     } catch (error) {
       if (signal.aborted) return;
       this.options.logError?.(error);
@@ -114,10 +118,10 @@ export class IndexedSourcesView {
       new Notice(failure);
     }
     if (signal.aborted) return;
-    await this.showRows(joinChatSources(this.registry, this.records, this.processing), failure);
+    await this.showRows(joinChatSources(this.registry, read.records, read.processing), failure);
   }
 
-  private async readPages(signal: AbortSignal): Promise<void> {
+  private async readPages(signal: AbortSignal): Promise<ReadPages> {
     const { pages } = this.options;
     const [records, bytes, { pending }] = await Promise.all([
       pages.list(),
@@ -132,14 +136,13 @@ export class IndexedSourcesView {
           return job.pending > 0 ? [evidenceId] : [];
         }),
     );
-    this.records = records;
-    this.processing = new Set(processing.flat());
     this.usage = {
       records: records.length,
       stored: records.filter(({ state }) => state !== "failed").length,
       bytes,
       pending,
     };
+    return { records, processing: new Set(processing.flat()) };
   }
 
   private async showRows(rows: readonly ChatSourceRow[], failure?: string): Promise<void> {
