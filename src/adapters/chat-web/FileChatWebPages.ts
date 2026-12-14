@@ -15,15 +15,11 @@ import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles, prepareChatWebPage } from "./ChatWebPageFiles";
-import {
-  abortChatWebPageReads,
-  ChatWebPageJobs,
-  linkChatWebAbort,
-  type ChatWebWrite,
-} from "./ChatWebPageJobs";
+import { abortChatWebPageReads, ChatWebPageJobs, linkChatWebAbort } from "./ChatWebPageJobs";
 import { ChatWebPageQuota } from "./ChatWebPageQuota";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, type ChatWebEmbedding } from "./ChatWebPageVectors";
+import { ChatWebPageWriter, type ChatWebWriteRun } from "./ChatWebPageWriter";
 
 export interface FileChatWebPageOptions {
   fileSystem: FileSystemPort;
@@ -41,6 +37,7 @@ export class FileChatWebPages implements ChatWebPages {
   private readonly citations: ChatWebPageCitations;
   private readonly quota: ChatWebPageQuota;
   private readonly embedder: ChatWebPageEmbedder;
+  private readonly writer: ChatWebPageWriter;
   private vectorGeneration = 0;
   private readonly jobs = new ChatWebPageJobs();
   private controller = new AbortController();
@@ -80,6 +77,16 @@ export class FileChatWebPages implements ChatWebPages {
       () => this.resetIndexedRecords(),
     );
     this.quota = new ChatWebPageQuota(this.files, this.vectors, this.citations, options.limits);
+    this.writer = new ChatWebPageWriter({
+      transaction: this.transaction,
+      files: this.files,
+      vectors: this.vectors,
+      citations: this.citations,
+      quota: this.quota,
+      jobs: this.jobs,
+      background: () => this.background,
+      forgetPage: (evidenceId) => this.searchIndex.forgetPage(evidenceId),
+    });
     this.embedder = new ChatWebPageEmbedder({
       files: this.files,
       vectors: this.vectors,
@@ -400,49 +407,7 @@ export class FileChatWebPages implements ChatWebPages {
       .catch(this.options.onWarning);
   }
 
-  private write<T>(
-    run: (pages: Map<string, ChatWebPageRecord>, write: ChatWebWrite) => Promise<T>,
-    signal?: AbortSignal,
-  ): Promise<T | undefined> {
-    const linked = linkChatWebAbort(this.background, signal);
-    const writeSignal = linked.signal;
-    return this.transaction
-      .enqueue(async () => {
-        if (writeSignal.aborted) return;
-        await this.citations.reconcile();
-        await this.files.prepareWrite(writeSignal);
-        if (writeSignal.aborted) return;
-        this.quota.begin(linked.abort);
-        const write: ChatWebWrite = { removed: new Set() };
-        let result: T | undefined;
-        let committed = false;
-        try {
-          committed = await this.transaction.run(async () => {
-            result = await run(await this.files.load(), write);
-            return !write.declined;
-          }, writeSignal);
-        } finally {
-          this.quota.end();
-          if (!committed) {
-            this.files.forget();
-            this.vectors.forget();
-          }
-        }
-        if (!committed) return;
-        const stale = write.staleEmbedding;
-        if (stale && this.jobs.embeddings.get(stale.id) === stale.job) {
-          this.jobs.embeddings.delete(stale.id);
-          stale.job.abort();
-        }
-        for (const evidenceId of write.removed) {
-          if (this.files.isRemoved(evidenceId)) this.citations.delete(evidenceId);
-          this.searchIndex.forgetPage(evidenceId);
-          this.jobs.embeddings.delete(evidenceId);
-        }
-        if (write.changed) this.searchIndex.forgetPage(write.changed);
-        if (write.cite) this.citations.delete(write.cite);
-        return result;
-      }, "write")
-      .finally(linked.dispose);
+  private write<T>(run: ChatWebWriteRun<T>, signal?: AbortSignal): Promise<T | undefined> {
+    return this.writer.write(run, signal);
   }
 }

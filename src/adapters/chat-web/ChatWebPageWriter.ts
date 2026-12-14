@@ -1,0 +1,72 @@
+import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import type { ChatWebFileTransaction } from "./ChatWebFileTransaction";
+import type { ChatWebPageCitations } from "./ChatWebPageCitations";
+import type { ChatWebPageFiles } from "./ChatWebPageFiles";
+import { linkChatWebAbort, type ChatWebPageJobs, type ChatWebWrite } from "./ChatWebPageJobs";
+import type { ChatWebPageQuota } from "./ChatWebPageQuota";
+import type { ChatWebPageVectors } from "./ChatWebPageVectors";
+
+export interface ChatWebWriterContext {
+  transaction: ChatWebFileTransaction;
+  files: ChatWebPageFiles;
+  vectors: ChatWebPageVectors;
+  citations: ChatWebPageCitations;
+  quota: ChatWebPageQuota;
+  jobs: ChatWebPageJobs;
+  background(): AbortSignal;
+  forgetPage(evidenceId: string): void;
+}
+
+export type ChatWebWriteRun<T> = (
+  pages: Map<string, ChatWebPageRecord>,
+  write: ChatWebWrite,
+) => Promise<T>;
+
+/** Serializes one chat's writes and commits each of them as one change. */
+export class ChatWebPageWriter {
+  constructor(private readonly context: ChatWebWriterContext) {}
+
+  write<T>(run: ChatWebWriteRun<T>, signal?: AbortSignal): Promise<T | undefined> {
+    const { transaction, files, vectors, citations, quota, jobs } = this.context;
+    const linked = linkChatWebAbort(this.context.background(), signal);
+    const writeSignal = linked.signal;
+    return transaction
+      .enqueue(async () => {
+        if (writeSignal.aborted) return;
+        await citations.reconcile();
+        await files.prepareWrite(writeSignal);
+        if (writeSignal.aborted) return;
+        quota.begin(linked.abort);
+        const write: ChatWebWrite = { removed: new Set() };
+        let result: T | undefined;
+        let committed = false;
+        try {
+          committed = await transaction.run(async () => {
+            result = await run(await files.load(), write);
+            return !write.declined;
+          }, writeSignal);
+        } finally {
+          quota.end();
+          if (!committed) {
+            files.forget();
+            vectors.forget();
+          }
+        }
+        if (!committed) return;
+        const stale = write.staleEmbedding;
+        if (stale && jobs.embeddings.get(stale.id) === stale.job) {
+          jobs.embeddings.delete(stale.id);
+          stale.job.abort();
+        }
+        for (const evidenceId of write.removed) {
+          if (files.isRemoved(evidenceId)) citations.delete(evidenceId);
+          this.context.forgetPage(evidenceId);
+          jobs.embeddings.delete(evidenceId);
+        }
+        if (write.changed) this.context.forgetPage(write.changed);
+        if (write.cite) citations.delete(write.cite);
+        return result;
+      }, "write")
+      .finally(linked.dispose);
+  }
+}
