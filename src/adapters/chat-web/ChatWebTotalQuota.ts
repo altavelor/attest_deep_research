@@ -23,8 +23,9 @@ export class ChatWebTotalQuota {
 
   constructor(private readonly context: ChatWebTotalQuotaContext) {}
 
+  /** Measures the disk afresh, so folders removed outside the plugin are not counted. */
   async size(): Promise<number> {
-    return total(await this.sizes());
+    return total(await this.measure());
   }
 
   async written(chatId: string, bytes: number): Promise<void> {
@@ -37,17 +38,9 @@ export class ChatWebTotalQuota {
     }
   }
 
-  async resized(chatId: string, bytes: number): Promise<void> {
-    if (!this.measured) return;
-    try {
-      (await this.measured).set(chatId, bytes);
-    } catch (error) {
-      this.context.onWarning(error);
-    }
-  }
-
   private async enforce(sizes: Map<string, number>, writer: string): Promise<void> {
     const excess = () => total(sizes) - this.context.limits.totalBytes;
+    if (excess() > 0 && !this.context.disposed()) await this.refresh(sizes, writer);
     if (this.context.disposed()) return;
     if (excess() <= 0) {
       this.exceeded = false;
@@ -68,6 +61,16 @@ export class ChatWebTotalQuota {
       this.context.onWarning(
         new Error("The chat web indexes exceed the total size limit; only protected pages remain."),
       );
+    }
+  }
+
+  private async refresh(sizes: Map<string, number>, writer: string): Promise<void> {
+    const current = await this.measure();
+    for (const chatId of sizes.keys()) {
+      if (chatId !== writer && !current.has(chatId)) sizes.delete(chatId);
+    }
+    for (const [chatId, size] of current) {
+      if (chatId !== writer) sizes.set(chatId, size);
     }
   }
 
@@ -101,13 +104,20 @@ export class ChatWebTotalQuota {
       if (kind !== "folder" || !isSafeChatId(name)) continue;
       try {
         const folder = resolveInsideVaultFolder(root, name);
-        sizes.set(name, await chatFolderSize(fileSystem, folder));
+        sizes.set(name, await chatIndexSize(fileSystem, folder));
       } catch (error) {
         onWarning(error);
       }
     }
     return sizes;
   }
+}
+
+async function chatIndexSize(fileSystem: FileSystemPort, folder: string): Promise<number> {
+  const manifest = await fileSystem.stat(resolveInsideVaultFolder(folder, "pages.json"));
+  const pages = await chatFolderSize(fileSystem, resolveInsideVaultFolder(folder, "pages"));
+  const vectors = await chatFolderSize(fileSystem, resolveInsideVaultFolder(folder, "vectors"));
+  return (manifest?.size ?? 0) + pages + vectors;
 }
 
 function total(sizes: Map<string, number>): number {

@@ -36,7 +36,6 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
   async delete(chatId: string): Promise<void> {
     if (this.disposed) return;
     await this.chat(chatId).delete();
-    await this.total.resized(chatId, 0);
   }
 
   totalSize(): Promise<number> {
@@ -61,10 +60,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
         this.backgroundEmbeddings,
         loadCitations,
         () => this.retain(handle),
-        {
-          written: (bytes) => this.total.written(chatId, bytes),
-          resized: (bytes) => this.total.resized(chatId, bytes),
-        },
+        (bytes) => this.total.written(chatId, bytes),
       );
       chat = handle;
       if (this.disposed) chat.close();

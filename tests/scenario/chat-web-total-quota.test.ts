@@ -5,6 +5,7 @@ import { page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 
+const root = ".attest/chat-index";
 const text = (length: number) => ({ text: "x".repeat(length) });
 
 async function ids(pages: { list(): Promise<{ evidenceId: string }[]> }): Promise<string[]> {
@@ -23,6 +24,7 @@ describe("total size limit over the chat indexes", () => {
     await stale.save(page("found", text(3000)));
     await stale.save(page("cited", text(3000)), undefined, { cited: true });
     await recent.markRead("recent-page");
+    expect(list.mock.calls.filter(([path]) => path === root)).toHaveLength(1);
     capacity.totalBytes = await store.totalSize();
 
     await writer.save(page("first", text(500)));
@@ -34,7 +36,6 @@ describe("total size limit over the chat indexes", () => {
     expect(await ids(recent)).toEqual([]);
     expect(await ids(writer)).toEqual(["first", "second"]);
     expect(await store.totalSize()).toBeLessThanOrEqual(capacity.totalBytes);
-    expect(list.mock.calls.filter(([path]) => path === ".attest/chat-index")).toHaveLength(1);
     expect(onWarning).not.toHaveBeenCalled();
   });
 
@@ -101,16 +102,57 @@ describe("total size limit over the chat indexes", () => {
     expect(onWarning).toHaveBeenCalledWith(unreadable);
   });
 
-  it("stops counting the pages of a cleared or deleted chat", async () => {
-    const { store, reopen } = setup();
-    await store.open("cleared").save(page("a", text(1000)));
-    await store.open("deleted").save(page("b", text(1000)));
-    expect(await store.totalSize()).toBeGreaterThan(2000);
+  it("discards nothing from a chat whose manifest turns invalid before its eviction", async () => {
+    const { store, capacity, fileSystem } = setup();
+    const other = store.open("other");
+    await other.save(page("uncited", text(1000)));
+    await other.save(page("cited", text(1000)), undefined, { cited: true });
+    const files = () => fileSystem.filePaths().filter((path) => path.startsWith(`${root}/other/`));
+    const stored = files();
+    const read = fileSystem.readBinary.bind(fileSystem);
+    let reads = 0;
+    vi.spyOn(fileSystem, "readBinary").mockImplementation(async (path) => {
+      const bytes = await read(path);
+      if (path !== `${root}/other/pages.json` || reads++ === 0) return bytes;
+      const newer = new TextDecoder().decode(bytes).replace('Version":1', 'Version":2');
+      return new TextEncoder().encode(newer);
+    });
+    capacity.totalBytes = 1;
 
-    await store.open("cleared").clear();
-    await store.delete("deleted");
+    await store.open("writer").save(page("first"));
 
-    expect(await store.totalSize()).toBe(await reopen().totalSize());
-    expect(await store.totalSize()).toBeLessThan(200);
+    expect(reads).toBeGreaterThan(1);
+    expect(files()).toEqual(stored);
+  });
+
+  it("evicts nothing for a chat folder removed outside the store", async () => {
+    const { store, capacity, fileSystem } = setup();
+    await store.open("removed").save(page("a", text(3000)));
+    await store.open("kept").save(page("b", text(1000)));
+    capacity.totalBytes = await store.totalSize();
+
+    await fileSystem.removeFolder(`${root}/removed`, { recursive: true });
+    expect(await store.totalSize()).toBeLessThan(capacity.totalBytes - 3000);
+    await store.open("writer").save(page("first", text(500)));
+
+    expect(await ids(store.open("kept"))).toEqual(["b"]);
+  });
+
+  it("neither measures nor touches loose files, unsafe folders or staged copies", async () => {
+    const { store, capacity, fileSystem, onWarning } = setup();
+    await store.open("kept").save(page("a", text(1000)));
+    const size = await store.totalSize();
+    const strays = ["stray", "chat (conflicted copy)/pages/0.txt"].map((path) => `${root}/${path}`);
+    for (const path of [...strays, `${root}/kept/.pending/0.bak`]) {
+      await fileSystem.writeText(path, "x".repeat(5000));
+    }
+    expect(await store.totalSize()).toBe(size);
+    capacity.totalBytes = 1;
+
+    await store.open("writer").save(page("first"));
+
+    for (const path of strays) expect(await fileSystem.readText(path)).toHaveLength(5000);
+    expect(await ids(store.open("kept"))).toEqual([]);
+    expect(onWarning.mock.calls).toHaveLength(1);
   });
 });

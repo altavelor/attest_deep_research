@@ -91,14 +91,17 @@ export class ChatWebPageFiles {
     return this.data;
   }
 
-  async prepareWrite(signal: AbortSignal): Promise<void> {
+  /** Returns false for an invalid index that the caller has no right to discard. */
+  async prepareWrite(signal: AbortSignal, discardInvalid = true): Promise<boolean> {
     try {
       await this.loadManifest(true);
     } catch (error) {
       this.forget();
       throw error;
     }
+    if (this.invalid && !discardInvalid) return false;
     if (this.invalid && !signal.aborted) await this.clear();
+    return true;
   }
 
   private async hasEntries(folder: string): Promise<boolean> {

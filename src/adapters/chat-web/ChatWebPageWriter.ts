@@ -31,6 +31,7 @@ export class ChatWebPageWriter {
     run: ChatWebWriteRun<T>,
     signal?: AbortSignal,
     written?: (bytes: number) => Promise<void>,
+    discardInvalid = true,
   ): Promise<T | undefined> {
     const { transaction, files, vectors, citations, quota, jobs } = this.context;
     let size: number | undefined;
@@ -40,8 +41,8 @@ export class ChatWebPageWriter {
       .enqueue(async () => {
         if (writeSignal.aborted) return;
         await citations.reconcile();
-        await files.prepareWrite(writeSignal);
-        if (writeSignal.aborted) return;
+        const writable = await files.prepareWrite(writeSignal, discardInvalid);
+        if (!writable || writeSignal.aborted) return;
         quota.begin(linked.abort);
         const write: ChatWebWrite = { removed: new Set() };
         let result: T | undefined;

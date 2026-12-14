@@ -34,11 +34,6 @@ export interface FileChatWebPageOptions {
   onWarning: (error: unknown) => void;
 }
 
-export interface ChatWebSizeReports {
-  written(bytes: number): Promise<void>;
-  resized(bytes: number): Promise<void>;
-}
-
 export class FileChatWebPages implements ChatWebPages {
   private readonly transaction: ChatWebFileTransaction;
   private readonly files: ChatWebPageFiles;
@@ -59,7 +54,7 @@ export class FileChatWebPages implements ChatWebPages {
     backgroundEmbeddings: ConcurrencyLimiter,
     loadCitations?: () => Promise<readonly string[]>,
     touchCaches?: () => void,
-    private readonly reports?: ChatWebSizeReports,
+    private readonly written?: (bytes: number) => Promise<void>,
   ) {
     this.transaction = new ChatWebFileTransaction(
       options.fileSystem,
@@ -332,12 +327,12 @@ export class FileChatWebPages implements ChatWebPages {
     await removal;
   }
 
-  async clear(): Promise<void> {
-    if (this.closed) return;
+  clear(): Promise<void> {
+    if (this.closed) return Promise.resolve();
     this.controller.abort();
     this.controller = new AbortController();
     this.jobs.clear();
-    await this.transaction.enqueue(async () => {
+    return this.transaction.enqueue(async () => {
       await this.citations.reconcile(true).catch(this.options.onWarning);
       const cited = this.citations.ids();
       await this.files.wipe(cited);
@@ -346,9 +341,6 @@ export class FileChatWebPages implements ChatWebPages {
       this.searchIndex.reset();
       for (const id of cited) this.citations.delete(id);
     }, "clear");
-    await this.size()
-      .then((size) => this.reports?.resized(size))
-      .catch(this.options.onWarning);
   }
 
   lastUse(): Promise<string | undefined> {
@@ -367,6 +359,7 @@ export class FileChatWebPages implements ChatWebPages {
       async (bytes) => {
         size = bytes;
       },
+      false,
     );
     return size;
   }
@@ -445,8 +438,9 @@ export class FileChatWebPages implements ChatWebPages {
   private write<T>(
     run: ChatWebWriteRun<T>,
     signal?: AbortSignal,
-    written = this.reports?.written,
+    written = this.written,
+    discardInvalid?: boolean,
   ): Promise<T | undefined> {
-    return this.writer.write(run, signal, written);
+    return this.writer.write(run, signal, written, discardInvalid);
   }
 }
