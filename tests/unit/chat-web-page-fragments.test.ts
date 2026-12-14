@@ -7,6 +7,7 @@ import {
 } from "@adapters/chat-web/ChatWebPageFragments";
 import { EMBEDDING_CHAR_LIMIT, embedWebPage } from "@adapters/chat-web/ChatWebPageVectors";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { pagePositions } from "@core/web";
 
 import { page } from "../support/chatWebPages";
 
@@ -111,27 +112,39 @@ describe("chat web page fragments", () => {
   it("reads underlined headings and ignores marks inside fenced code", () => {
     const text = [
       "Guide\n=====",
+      "```bash npm i ```",
       "Setup\n-----",
-      "```sh\n# not a heading\n```",
+      "```sh\n``` still open\n# not a heading\n```",
       "- item\n---",
       "Two lines of\nprose\n---",
       "Closing body text of the whole guide.",
     ].join("\n\n");
     expect(cut(text, 40).at(-1)!.headingPath).toEqual(["Guide", "Setup"]);
+    const hostile = `# A\n\n${"`".repeat(100_000)}\u2028x`;
+    expect(pagePositions(hostile, [100_000], { pdfPages: false })).toEqual([
+      { headingPath: ["A"] },
+    ]);
   });
 
-  it("bounds the length of a heading taken from untrusted page text", () => {
-    const [fragment] = cut(`# ${"word ".repeat(100)}`, 800);
-    expect(fragment!.headingPath).toEqual(["word ".repeat(24).trim()]);
+  it("cleans and bounds heading titles taken from untrusted page text", () => {
+    const [long] = cut(`# ${"word ".repeat(100)}`, 800);
+    expect(long!.headingPath).toEqual(["word ".repeat(24).trim()]);
+    const [dirty] = cut("Ann\u0007ual\u2028report\n---", 800);
+    expect(dirty!.headingPath).toEqual(["Ann ual report"]);
   });
 
-  it("numbers PDF pages from their markers and reads none in other content", () => {
-    const text = [1, 2, 3, 4]
-      .map((number) => `[page ${number}]\nText of page ${number}, see [page 9]`)
-      .join("\n\n");
-    const pdf = cut(text, 45, 0, "application/pdf");
-    expect(pdf.map((fragment) => fragment.pdfPage)).toEqual([1, 2, 3, 4]);
-    expect(cut(text, 45).every((fragment) => fragment.pdfPage === undefined)).toBe(true);
+  it("numbers PDF pages from marker lines in range and reads none in other content", () => {
+    const text = [
+      "[page 1]\nsee [page 9] here",
+      "still on page one",
+      "[page 7] is cited",
+      "[page 0]\n[page 201]",
+      "and the text after them",
+      "[page 200]\nthe last page",
+    ].join("\n\n");
+    const pdf = cut(text, 30, 0, "application/pdf");
+    expect(pdf.map((fragment) => fragment.pdfPage)).toEqual([1, 1, 1, 1, 1, 200]);
+    expect(cut(text, 30).every((fragment) => fragment.pdfPage === undefined)).toBe(true);
   });
 
   it("caches the fragments of a page until its text or chunking changes or room runs out", () => {
