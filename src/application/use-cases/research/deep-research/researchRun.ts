@@ -41,6 +41,7 @@ export interface ResearchRunDeps {
   runner: BranchRunner;
   subAgents?: ResearchRunSubAgents;
   parallelRequests?: boolean;
+  pageIndex?: boolean;
   synthesis: ReportSynthesisService;
   createReportReview?(options: ResearchModelCallOptions): ReportReviewService;
   observeReview?(call: ReviewCallDiagnostic): void;

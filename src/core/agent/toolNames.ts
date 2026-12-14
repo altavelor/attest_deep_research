@@ -23,6 +23,21 @@ export const WEB_PAGE_METADATA_TOOL = "get_page_metadata";
 export const FIND_IN_PAGES_TOOL = "find_in_pages";
 export const READ_PAGE_RANGE_TOOL = "read_page_range";
 
+export interface PageReadingTools {
+  find: string;
+  read: string;
+}
+
+export const DIRECT_PAGE_READING: PageReadingTools = {
+  find: FIND_IN_PAGES_TOOL,
+  read: READ_PAGE_RANGE_TOOL,
+};
+
+export const INDEXED_PAGE_READING: PageReadingTools = {
+  find: INDEX_SEARCH_TOOL,
+  read: READ_INDEX_CHUNK_TOOL,
+};
+
 export const IMAGE_SEARCH_TOOL = "search_images";
 export const PRESENT_IMAGE_GALLERY_TOOL = "present_image_gallery";
 export const PRESENT_CHART_TOOL = "present_chart";

@@ -1,4 +1,10 @@
-import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider, WEB_FETCH_TOOL } from "@core/agent";
+import {
+  CATALOGUE_TOOL_NAMES,
+  ChatMessage,
+  INDEX_SEARCH_TOOL,
+  ModelRoundProvider,
+  WEB_FETCH_TOOL,
+} from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { hostAllowed } from "@core/web";
@@ -127,6 +133,7 @@ export class SubAgentRunner implements SubAgentPort {
       toolContext: {
         availableTools: created.tools.definitions().map((definition) => definition.function.name),
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
+        pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
       },
     });
     messages.splice(1, 0, {
@@ -157,7 +164,7 @@ export class SubAgentRunner implements SubAgentPort {
             reviewAnswer: ({ answerText, roundsLeft }) => {
               if (roundsLeft < CITATION_REVIEW_MIN_ROUNDS_LEFT) return null;
               draftSnapshot = created.evidence.snapshot();
-              return citationReviewMessage(answerText, draftSnapshot);
+              return citationReviewMessage(answerText, draftSnapshot, created.tools.pageReading());
             },
           }
         : {}),
@@ -216,7 +223,10 @@ export class SubAgentRunner implements SubAgentPort {
       durationMs,
     });
 
-    const searches = countSearchCalls(result.diagnostics);
+    const searches = countSearchCalls(
+      result.diagnostics,
+      (name) => created.tools.pageScope(name) === "pages",
+    );
     const telemetry: SubAgentTelemetry = {
       runId: newRunId(),
       durationMs,
@@ -313,14 +323,17 @@ export class SubAgentRunner implements SubAgentPort {
  * Splits the search tool calls of one loop into calls that ran and index searches the
  * runtime refused because the search budget was already spent; web searches beyond it still run.
  */
-function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
+function countSearchCalls(
+  diagnostics: readonly ToolCallDiagnostic[],
+  searchesPagesOnly: (name: string) => boolean,
+): {
   performed: number;
   rejected: number;
 } {
   let performed = 0;
   let rejected = 0;
   for (const diagnostic of diagnostics) {
-    if (!searchTool(diagnostic.name)) continue;
+    if (!searchTool(diagnostic.name) || searchesPagesOnly(diagnostic.name)) continue;
     if (diagnostic.reason === SEARCH_BUDGET_REJECTION) rejected += 1;
     else performed += 1;
   }

@@ -9,6 +9,7 @@ import { ResearchScheduler, type ResearchSchedulerRunners } from "./ResearchSche
 
 export interface SchedulingPhase {
   language?: string;
+  pageIndex?: boolean;
   labels?: ResearchLabels;
   plan: ResearchPlan;
   executions: readonly BranchExecution[];
@@ -41,6 +42,7 @@ export async function runSchedulingPhase(phase: SchedulingPhase): Promise<Schedu
   phase.turnSignal.addEventListener("abort", follow);
   const scheduler = new ResearchScheduler({
     ...(phase.language ? { language: phase.language } : {}),
+    ...(phase.pageIndex ? { pageIndex: true } : {}),
     ...(phase.labels ? { labels: phase.labels } : {}),
     plan: phase.plan,
     executions: phase.executions,

@@ -1,5 +1,12 @@
 import type { ChatMessage } from "@core/agent/protocol";
-import { WEB_FETCH_TOOL, WEB_FETCH_URL_TOOL, WEB_SEARCH_TOOL } from "@core/agent/toolNames";
+import {
+  DIRECT_PAGE_READING,
+  INDEX_SEARCH_TOOL,
+  WEB_FETCH_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_SEARCH_TOOL,
+  type PageReadingTools,
+} from "@core/agent/toolNames";
 
 export interface AgingCall {
   tool: string;
@@ -11,6 +18,7 @@ export interface AgingOptions {
   keepRounds?: number;
   triggerChars?: number;
   minResultChars?: number;
+  reading?: PageReadingTools;
 }
 
 export interface AgingReplacement {
@@ -28,13 +36,23 @@ export const DEFAULT_AGING_KEEP_ROUNDS = 3;
 export const DEFAULT_AGING_TRIGGER_CHARS = 30_000;
 export const DEFAULT_AGING_MIN_RESULT_CHARS = 1_500;
 
-const SEARCH_HINT =
-  "Older search result: snippets were dropped. Fetch a page with fetch_web_page by resultId; " +
-  "pages already read stay readable with find_in_pages / read_page_range.";
+function searchHint({ find, read }: PageReadingTools): string {
+  return (
+    "Older search result: snippets were dropped. Fetch a page with fetch_web_page by resultId; " +
+    `pages already read stay readable with ${find} / ${read}.`
+  );
+}
 
-const FETCH_HINT =
-  "Older page read: the text of pages not marked failed stays readable with find_in_pages / " +
-  "read_page_range by resultId; pages marked failed were not read.";
+function fetchHint({ find, read }: PageReadingTools): string {
+  const readers =
+    find === INDEX_SEARCH_TOOL
+      ? `${find}, or with ${read} and a resultId as chunkId`
+      : `${find} / ${read} by resultId`;
+  return (
+    `Older page read: the text of pages not marked failed stays readable with ${readers}; ` +
+    "pages marked failed were not read."
+  );
+}
 
 type JsonRecord = Record<string, unknown>;
 
@@ -59,7 +77,7 @@ export function ageToolResults(
     if (message.content.length < minResultChars) return;
     const call = calls.get(message.toolCallId);
     if (!call || call.round >= options.currentRound - keepRounds) return;
-    const content = agedContent(call.tool, message.content);
+    const content = agedContent(call.tool, message.content, options.reading ?? DIRECT_PAGE_READING);
     if (content === undefined) return;
     eligibleChars += message.content.length;
     savedChars += message.content.length - content.length;
@@ -71,17 +89,17 @@ export function ageToolResults(
   return { replacements, aged: replacements.length, savedChars };
 }
 
-function agedContent(tool: string, content: string): string | undefined {
+function agedContent(tool: string, content: string, reading: PageReadingTools): string | undefined {
   if (tool !== WEB_SEARCH_TOOL && tool !== WEB_FETCH_TOOL && tool !== WEB_FETCH_URL_TOOL) {
     return undefined;
   }
   const payload = parseRecord(content);
   if (!payload || payload.ok !== true || payload.aged === true) return undefined;
-  if (tool === WEB_SEARCH_TOOL) return agedSearch(payload);
-  return agedFetch(tool === WEB_FETCH_URL_TOOL ? [payload] : payload.pages);
+  if (tool === WEB_SEARCH_TOOL) return agedSearch(payload, searchHint(reading));
+  return agedFetch(tool === WEB_FETCH_URL_TOOL ? [payload] : payload.pages, fetchHint(reading));
 }
 
-function agedSearch(payload: JsonRecord): string | undefined {
+function agedSearch(payload: JsonRecord, hint: string): string | undefined {
   if (!Array.isArray(payload.results) || hasSearchWarning(payload.diagnostics)) return undefined;
   const results: JsonRecord[] = [];
   for (const item of payload.results) {
@@ -94,7 +112,7 @@ function agedSearch(payload: JsonRecord): string | undefined {
       title: typeof item.title === "string" ? item.title : "",
     });
   }
-  return JSON.stringify({ aged: true, results, hint: SEARCH_HINT });
+  return JSON.stringify({ aged: true, results, hint });
 }
 
 function hasSearchWarning(diagnostics: unknown): boolean {
@@ -103,7 +121,7 @@ function hasSearchWarning(diagnostics: unknown): boolean {
   return diagnostics.degraded === true || (typeof failedQueries === "number" && failedQueries > 0);
 }
 
-function agedFetch(items: unknown): string | undefined {
+function agedFetch(items: unknown, hint: string): string | undefined {
   if (!Array.isArray(items) || items.length === 0) return undefined;
   const pages: JsonRecord[] = [];
   for (const item of items) {
@@ -126,7 +144,7 @@ function agedFetch(items: unknown): string | undefined {
       ...(typeof item.origin === "string" ? { origin: item.origin } : {}),
     });
   }
-  return JSON.stringify({ aged: true, pages, hint: FETCH_HINT });
+  return JSON.stringify({ aged: true, pages, hint });
 }
 
 function pageChars(page: JsonRecord): number {

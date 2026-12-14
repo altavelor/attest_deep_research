@@ -27,6 +27,7 @@ import {
   type ImportedPage,
   type PageParts,
 } from "./pageEvidenceParts";
+import { cloneChunk, cloneValue, deepFreeze } from "./evidenceValues";
 import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
 
@@ -81,6 +82,10 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      const known = existing.chunk.text;
+      if (chunk.text.length > known.length && chunk.text.startsWith(known)) {
+        existing.chunk = cloneChunk({ ...existing.chunk, text: chunk.text });
+      }
       return evidenceId;
     }
 
@@ -412,23 +417,4 @@ function appendCall(calls: EvidenceCallProvenance[], call: EvidenceCallProvenanc
   ) {
     calls.push(call);
   }
-}
-
-function cloneChunk(chunk: RetrievedChunk): RetrievedChunk {
-  return cloneValue(chunk);
-}
-
-function cloneValue<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
-    return value;
-  }
-  Object.freeze(value);
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
-  }
-  return value;
 }

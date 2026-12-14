@@ -449,7 +449,11 @@ describe("FileVectorIndexStore", () => {
 
     expect(result.chunks.map((item) => item.chunkId)).toEqual(["before", "hit"]);
     expect(result.chunks.map((item) => item.text)).toEqual(["before text", "hit text is long"]);
-    expect(result.chunks[1]).toMatchObject({ truncated: false, charCount: 16 });
+    expect(result.chunks[1]).toMatchObject({
+      truncated: false,
+      charCount: 16,
+      contentHash: "hash-2",
+    });
   });
 
   it("finds literal and regex matches without semantic ranking", async () => {

@@ -5,6 +5,7 @@ export interface PageExtract {
 
 export interface PageExtractCandidate extends PageExtract {
   preferred?: PageExtract;
+  uncut?: true;
 }
 
 export function prefixWithinLimit(

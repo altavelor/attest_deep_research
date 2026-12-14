@@ -616,6 +616,55 @@ describe("ThinkingResearchRunner", () => {
     expect(fetched).not.toHaveProperty("errorCode");
   });
 
+  it.each([
+    ["pages", 0, 0],
+    ["vault-and-pages", 2, 2],
+  ] as const)(
+    "judges a search of %s by new evidence, reruns it and counts reads as content",
+    async (pageScope, maxSearchCalls, counted) => {
+      let searches = 0;
+      const search = tool(
+        "search_index",
+        vi.fn(async () => ({ ok: true, value: { searched: ++searches, results: [] } })),
+      );
+      const read = tool(
+        "read_index_chunk",
+        vi.fn(async () => ({ ok: true, value: { chunks: [{ chunkId: "c" }] } })),
+      );
+      const runner = new ThinkingToolRoundExecutor({
+        tools: new ToolManager([
+          { ...search.handler, pageScope },
+          { ...read.handler, pageScope },
+        ]),
+        maxResultChars: 10_000,
+        maxParallelSubAgents: 1,
+        maxParallelToolCalls: 1,
+        maxSearchCalls,
+      });
+      const stalled = async (round: number, name: string, query: string) =>
+        (
+          await runner.execute({
+            calls: [{ id: String(round), name, arguments: { query } }],
+            round,
+            phase: "research",
+            requiredTools: new Set(),
+            satisfiedTools: new Set(),
+            continuation: false,
+            forceSynthesis: false,
+          })
+        ).noProgress;
+
+      expect(await stalled(1, "search_index", "a")).toBe(true);
+      expect(await stalled(2, "search_index", "a")).toBe(true);
+      expect(await stalled(3, "read_index_chunk", "a")).toBe(false);
+      expect(await stalled(4, "read_index_chunk", "b")).toBe(false);
+
+      expect(search.execute).toHaveBeenCalledTimes(2);
+      expect(runner.searchCalls).toBe(counted);
+      expect(runner.diagnostics[0]!.resultPreview).toBe("[redacted tool content]");
+    },
+  );
+
   it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {
     const execute = vi
       .fn()

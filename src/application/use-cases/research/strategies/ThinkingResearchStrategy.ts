@@ -21,7 +21,12 @@ import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { resolveArtifactCitations, selectRunEvidence } from "@application/sources";
 import type { WebSearchOptions } from "@application/ports";
-import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
+import {
+  ASK_CLARIFICATION_TOOL,
+  INDEX_SEARCH_TOOL,
+  SUB_AGENT_TOOL,
+  type ModelRoundDelta,
+} from "@core/agent";
 import {
   AskClarificationTool,
   clarificationAllowed,
@@ -221,6 +226,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         availableTools: created.tools.definitions().map((d) => d.function.name),
         indexDescription: indexDescription?.text,
         parallelToolCalls: effectivePolicy.parallelToolCalls,
+        pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
       },
       onAssemblyIssue: (issue) => {
         promptAssemblyIssues.push(

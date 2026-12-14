@@ -26,6 +26,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import type { ResearchToolsetFactory } from "@application/research";
+import { webEvidenceId } from "@application/sources";
 
 describe("composition factories", () => {
   it("passes settings and shared infrastructure into the web-search factory", () => {
@@ -143,6 +144,47 @@ describe("research service composition", () => {
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("cuts the pages an indexed run reads by the chunking of the index profile", async () => {
+    const url = "https://example.com/a";
+    const context = createContext(true);
+    context.getSettings().indexProfiles[0]!.chunkSize = 100;
+    const webPages = fakeChatWebPages();
+    await webPages.save({
+      evidenceId: webEvidenceId(url),
+      url,
+      finalUrl: url,
+      title: "Page",
+      snippet: "",
+      contentType: "text/plain",
+      version: "first",
+      truncated: false,
+      status: "found",
+      text: Array.from({ length: 3 }, () => "word ".repeat(16).trim()).join("\n\n"),
+    });
+    const toolsetFactory = composedOptions(context, "webOnly")
+      .toolsetFactory as ResearchToolsetFactory;
+    const { tools } = toolsetFactory({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn() },
+      webPages,
+    });
+
+    const listed = await tools.execute({
+      id: "list",
+      name: "list_index_chunks",
+      arguments: { sourcePath: url },
+    });
+
+    expect(listed).toMatchObject({ ok: true, value: { totalCount: 3 } });
   });
 
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {

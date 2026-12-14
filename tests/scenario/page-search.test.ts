@@ -68,6 +68,7 @@ function runner(
   webPages: ChatWebPages,
   provider: SearchProvider,
   resources?: string[],
+  reviewCitations = false,
 ) {
   return new SubAgentRunner({
     toolsetFactory: createResearchToolRegistry,
@@ -77,6 +78,7 @@ function runner(
   }).run({
     task: "What does Article 53(2) say?",
     resources,
+    ...(reviewCitations ? { reviewCitations } : {}),
     toolContext: {
       availability: {
         searchMode: "webOnly",
@@ -148,26 +150,41 @@ describe("reading a page through the chat index", () => {
       value: {
         totalChars: content.length,
         outline: [expect.objectContaining({ title: "# Regulation" })],
-        hint: expect.stringContaining("find_in_pages"),
+        hint: expect.stringContaining("search_index"),
       },
     });
     expect(JSON.stringify(fetched)).not.toContain("exempt from Article");
     expect(fetched.ok && fetched.value).not.toHaveProperty("head");
     expect(fetched.ok && fetched.value).not.toHaveProperty("content");
     expect(run.evidence.remainingWebCapacity()).toBe(24);
-    const found = await executeTool(
-      new FindInPagesTool({ evidence: run.evidence, webPages: run.pages }),
-      { id: "find", name: "find_in_pages", arguments: { query: "documentation duties" } },
-    );
-    expect(found).toMatchObject({
-      ok: true,
-      value: {
-        matches: expect.arrayContaining([
-          expect.objectContaining({ text: expect.stringContaining(DEEP) }),
-        ]),
+    const { tools } = createResearchToolRegistry({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+        noteMutationAccess: false,
       },
+      searchProvider: run.provider,
+      webPages: run.pages,
     });
-    expect(run.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+    vi.mocked(run.client.embed).mockRejectedValue(new Error("Query embedding failed"));
+    const found = await tools.execute({
+      id: "find",
+      name: "search_index",
+      arguments: { query: "documentation duties", limit: 1 },
+    });
+    const { chunkId } = (found as { value: { results: { chunkId: string }[] } }).value.results[0]!;
+    const read = await tools.execute({
+      id: "read",
+      name: "read_index_chunk",
+      arguments: { chunkId },
+    });
+    expect(read).toMatchObject({
+      ok: true,
+      value: { chunks: [{ text: expect.stringContaining(DEEP) }] },
+    });
   });
 
   it("returns the text of a page that cannot be embedded", async () => {
@@ -238,19 +255,20 @@ describe("page search in a shared chat", () => {
     ]);
     await runner(first, pages, provider);
 
+    expect(first.requests[0]!.messages[0]!.content).toContain(
+      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+    );
+
     const afterFetch = lastToolMessage(first.requests[1]!);
-    expect(afterFetch).toContain("find_in_pages");
+    expect(afterFetch).toContain("search_index");
     expect(afterFetch.length).toBeLessThan(6_000);
+    const chunkIdOf = (message: string) => /"chunkId":"([^"]+)"/u.exec(message)?.[1] ?? "";
+    let chunkId = "";
     const later = scripted((request) => {
-      const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
-      const offset = Number(/"offset":(\d+)/u.exec(lastToolMessage(request))?.[1] ?? 0);
+      chunkId ||= chunkIdOf(lastToolMessage(request));
       return [
-        call("1", "find_in_pages", { query: "article documentation", limit: 1 }),
-        call("2", "read_page_range", {
-          resultId,
-          offset: Math.max(0, offset - 200),
-          length: 4_000,
-        }),
+        call("1", "search_index", { query: "article documentation", limit: 1 }),
+        call("2", "read_index_chunk", { chunkId }),
         {
           items: [{ type: "text", text: `${DEEP} [${evidenceIdOf(lastToolMessage(request))}]` }],
           stopReason: "complete",
@@ -259,33 +277,49 @@ describe("page search in a shared chat", () => {
     });
     const laterRun = await runner(later, pages, provider);
 
-    const afterFind = lastToolMessage(later.requests[1]!);
-    expect(afterFind).toContain("Only exact words were matched.");
-    expect(afterFind).toContain(DEEP);
+    expect(lastToolMessage(later.requests[1]!)).toContain('"usedKeywordFallback":true');
     const afterRead = lastToolMessage(later.requests[2]!);
     expect(afterRead).toContain(DEEP);
     const cited = evidenceIdOf(afterRead);
     expect(laterRun.answerText).toContain(`[${cited}]`);
     expect(laterRun.snapshot.evidence.find((chunk) => chunk.id === cited)?.text).toContain(DEEP);
+    expect(laterRun.telemetry?.searchCalls).toBe(0);
     expect(fetchPage).toHaveBeenCalledTimes(3);
 
-    const restricted = scripted((request) => {
-      const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
-      return [
-        call("1", "find_in_pages", { query: "documentation" }),
-        call("2", "fetch_url", { url: URL }),
-        call("3", "search_web", { query: "eu", limit: 3 }),
-        call("4", "read_page_range", { resultId, offset: 0 }),
-        call("5", "fetch_url", { url: REDIRECT }),
-      ];
-    });
+    const restricted = scripted(() => [
+      call("1", "search_index", { query: "documentation" }),
+      call("2", "fetch_url", { url: URL }),
+      call("3", "list_index_sources", {}),
+      call("4", "find_in_index", { pattern: "lorem", mode: "literal", countOnly: true }),
+      call("5", "read_index_chunk", { chunkId }),
+      call("6", "fetch_url", { url: REDIRECT }),
+    ]);
     await runner(restricted, pages, provider, ["allowed.example.com"]);
 
-    expect(lastToolMessage(restricted.requests[1]!)).toContain("no-pages-fetched");
+    expect(lastToolMessage(restricted.requests[1]!)).toContain('"results":[]');
     expect(lastToolMessage(restricted.requests[2]!)).toContain("web-fetch-resource-restricted");
-    expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
-    expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
+    expect(lastToolMessage(restricted.requests[3]!)).toContain('"items":[]');
+    expect(lastToolMessage(restricted.requests[4]!)).toContain('"count":0');
+    expect(lastToolMessage(restricted.requests[5]!)).toContain("page-not-in-session");
+    expect(lastToolMessage(restricted.requests[6]!)).toContain("web-fetch-resource-restricted");
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("asks an indexed run to open and read its unread citations with the index tools", async () => {
+    const modelRound = scripted(() => [
+      call("1", "search_web", { query: "eu", limit: 3 }),
+      { items: [{ type: "text", text: `${DEEP} [url:${URL}]` }], stopReason: "complete" },
+    ]);
+    const provider: SearchProvider = {
+      search: async (query) => [{ source: webSource(URL), rank: 1, query }],
+      fetchPage: vi.fn(),
+    };
+
+    await runner(modelRound, setupChatWebPages().pages, provider, undefined, true);
+
+    expect(modelRound.requests[2]!.messages.at(-1)!.content).toContain(
+      "read the page with search_index or read_index_chunk.",
+    );
   });
 
   it("cancels requests already waiting at removal and permits a later explicit read", async () => {

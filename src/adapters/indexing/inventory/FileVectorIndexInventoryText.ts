@@ -1,6 +1,10 @@
 import { FindInIndexMatch, FindInIndexOptions } from "@application/ports";
 import type { StoredChunk } from "../store/FileVectorIndexState";
 
+export interface MatchableChunk {
+  row: Pick<StoredChunk["row"], "id" | "chunkIndex" | "text" | "source">;
+}
+
 export type IndexTextMatcher =
   | RegExp
   | {
@@ -25,7 +29,7 @@ export function createIndexMatcher(options: FindInIndexOptions): IndexTextMatche
 }
 
 export function matchesInChunk(
-  chunk: StoredChunk,
+  chunk: MatchableChunk,
   sourcePath: string,
   matcher: IndexTextMatcher,
 ): FindInIndexMatch[] {
@@ -90,7 +94,7 @@ export function frequentTerms(texts: string[]): Array<{ term: string; count: num
 }
 
 function toFindMatch(
-  chunk: StoredChunk,
+  chunk: MatchableChunk,
   sourcePath: string,
   start: number,
   end: number,

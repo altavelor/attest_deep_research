@@ -57,6 +57,7 @@ import {
   createDocumentSummaryStoreForProfile,
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
+  resolveChatWebEmbedding,
 } from "./indexingFactory";
 
 export type { CompositionContext } from "./CompositionContext";
@@ -156,6 +157,7 @@ export function createResearchService(
       createResearchToolRegistry(options, {
         fetch: nativeWindowFetch,
         ...(scriptRunner ? { scriptRunner } : {}),
+        pageChunking: () => resolveChatWebEmbedding(ctx),
       }),
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
     pageExtractorFactory: (chatModel) =>

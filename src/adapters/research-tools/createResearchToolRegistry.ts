@@ -20,6 +20,8 @@ import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
 import { batchOutputCharsFor, searchCallCharsFor } from "@core/web";
 import { fetchTransportOrUnavailable } from "@shared";
+import { ChatWebPageRetriever, type ChatWebChunking } from "@adapters/chat-web";
+import { compositeRetriever } from "@application/research";
 
 export interface CreatedResearchToolRegistry extends ResearchToolset {
   evidence: ResearchEvidenceRegistry;
@@ -30,7 +32,11 @@ export interface CreatedResearchToolRegistry extends ResearchToolset {
 
 export function createResearchToolRegistry(
   options: ResearchToolsetOptions,
-  runtime?: { fetch?: typeof fetch; scriptRunner?: ScriptRunner },
+  runtime?: {
+    fetch?: typeof fetch;
+    scriptRunner?: ScriptRunner;
+    pageChunking?: () => ChatWebChunking | null;
+  },
 ): CreatedResearchToolRegistry {
   const evidence = new ResearchEvidenceRegistry();
   const artifacts = new AnswerArtifactRegistry();
@@ -50,17 +56,38 @@ export function createResearchToolRegistry(
     sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
   }
 
-  if (
-    options.retriever &&
+  const vault =
     availability.retrieverAvailable &&
     (availability.searchMode === "indexOnly" || availability.searchMode === "indexAndWeb")
-  ) {
+      ? options.retriever
+      : undefined;
+  const searchesWeb =
+    options.searchProvider !== undefined &&
+    availability.webProviderAvailable &&
+    (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb");
+  const { webPages, pageHosts: hosts } = options;
+  const pages =
+    searchesWeb && webPages && !webPages.direct
+      ? { evidence, webPages, ...(hosts ? { hosts } : {}), withVault: vault !== undefined }
+      : undefined;
+  const retriever = pages
+    ? compositeRetriever(
+        new ChatWebPageRetriever({
+          ...pages,
+          ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
+        }),
+        vault,
+      )
+    : vault;
+
+  if (retriever) {
     sources.register(
       new RagSource({
-        retriever: options.retriever,
+        retriever,
         urlStatusChecker: options.urlStatusChecker,
         indexSourcePaths: options.indexSourcePaths,
         evidence,
+        ...(pages ? { pages } : {}),
       }),
     );
   }
