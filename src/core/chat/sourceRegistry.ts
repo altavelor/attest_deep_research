@@ -31,6 +31,8 @@ export interface ConversationSource {
   identity: { kind: SourceKind; canonicalKey: string };
   title: string;
   revisions: ConversationEvidenceRevision[];
+  readDirectly?: true;
+  readFromVaultIndex?: true;
 }
 
 export interface ConversationEvidenceRevision {
