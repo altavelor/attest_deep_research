@@ -2,6 +2,7 @@ import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
+import { pageToolSetFor } from "@core/research";
 import {
   PLAN_REVIEW_LIMITS,
   REPORT_REVIEW_LIMITS,
@@ -52,6 +53,9 @@ export async function* runApprovedTurn(
       : preflightScope(ctx.searchMode, sourcesOf(deps));
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
+  const { preset } = approved.plan!;
+  const pageToolSet = pageToolSetFor(preset);
+  ctx.request.subAgentParent?.bindExecution(deps.branchExecution(ctx.retrieval.web, pageToolSet));
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
@@ -65,7 +69,7 @@ export async function* runApprovedTurn(
       const recorder = turnRecorderOf(ctx);
       const mainRunner = new MainBranchRunner({
         engine: deps.createBranchEngine(),
-        sources: deps.branchSources,
+        sources: { ...deps.branchSources, pageToolSet },
         web: ctx.retrieval.web,
         chatScope: scope,
         branches: start.plan!.branches,
@@ -156,7 +160,6 @@ export async function* runApprovedTurn(
       });
     });
   };
-  const { preset } = approved.plan!;
   const maxRepeats = PLAN_REVIEW_LIMITS[preset].reviews + REPORT_REVIEW_LIMITS[preset].rounds + 1;
   const restartOf = async (run: ResearchRunResult): Promise<ResearchState | null> => {
     const auto = ctx.request.researchPlanModeOf?.(approved.researchId) === "auto";

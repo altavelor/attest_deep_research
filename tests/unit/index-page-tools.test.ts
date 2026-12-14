@@ -15,10 +15,18 @@ async function pageTools(text: string, withVault = false, chunkSize?: number) {
   const tools = new RagSource({
     retriever: run.retriever,
     evidence: run.evidence,
-    pages: { ...run.pages, withVault },
+    pages: { ...run.pages, set: "full", ...(withVault ? { vault: vaultOf(run) } : {}) },
   }).tools();
   const cited = () => run.evidence.snapshot().evidence[0]?.text ?? "";
   return { ...run, tools, cited, run: runTool.bind(null, tools) };
+}
+
+/** Stands a vault retriever next to the pages of a run. */
+function vaultOf(
+  run: Awaited<ReturnType<typeof indexedPages>>,
+  retriever: ResearchRetriever = run.retriever,
+) {
+  return { retriever, ownsPage: (reference: string) => run.retriever.ownsReference(reference) };
 }
 
 /** Leaves the page room for no further passage by reading its start. */
@@ -254,7 +262,7 @@ describe("index tools over web pages", () => {
     const tools = new RagSource({
       retriever: compositeRetriever(page.retriever, vault),
       evidence: page.evidence,
-      pages: { ...page.pages, withVault: true },
+      pages: { ...page.pages, set: "full", vault: vaultOf(page, vault) },
     }).tools();
 
     const search = await runTool(tools, "search_index", { query: "Entry 1" });
@@ -314,7 +322,7 @@ describe("index tools over web pages", () => {
       new RagSource({
         retriever: run.retriever,
         evidence: run.evidence,
-        pages: { ...run.pages, withVault },
+        pages: { ...run.pages, set: "full", ...(withVault ? { vault: vaultOf(run) } : {}) },
       }).tools();
     const listed = await runTool(tools(false), "list_index_chunks", { sourcePath: long });
     const describe = (withVault: boolean) =>

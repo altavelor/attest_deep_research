@@ -1,4 +1,4 @@
-import { toolFailure, type PageToolScope, type Tool } from "@core/agent";
+import { toolFailure, type PageToolScope, type PageToolSet, type Tool } from "@core/agent";
 import {
   FIND_IN_INDEX_TOOL,
   GET_INDEX_SOURCE_OUTLINE_TOOL,
@@ -9,7 +9,7 @@ import {
   READ_INDEX_SECTION_TOOL,
   SUMMARIZE_INDEX_SOURCE_TOOL,
 } from "@core/agent";
-import { isPageAddress } from "@core/web";
+import { isPageAddress, type PageSetLimits } from "@core/web";
 import { decorateTool } from "./decorateTool";
 
 const MAX_PAGE_ADDRESS_CHARS = 2_048;
@@ -42,15 +42,29 @@ const PARAMETER_DESCRIPTIONS: Readonly<Record<string, readonly [string, string]>
   ],
 };
 
-export function reachesPages(tool: Tool): boolean {
-  return tool.definition.function.name in PAGE_TOOL_DESCRIPTIONS;
+const FULL_SET_TOOLS: ReadonlySet<string> = new Set([
+  LIST_INDEX_CHUNKS_TOOL,
+  READ_INDEX_SECTION_TOOL,
+  FIND_IN_INDEX_TOOL,
+  SUMMARIZE_INDEX_SOURCE_TOOL,
+]);
+
+const LIMITED_PARAMETERS: readonly (readonly [string, "neighbors" | "readChars"])[] = [
+  ["before", "neighbors"],
+  ["after", "neighbors"],
+  ["maxChars", "readChars"],
+];
+
+export function reachesPages(tool: Tool, set: PageToolSet): boolean {
+  const { name } = tool.definition.function;
+  return name in PAGE_TOOL_DESCRIPTIONS && (set === "full" || !FULL_SET_TOOLS.has(name));
 }
 
 /**
- * Describes a tool for a run that reads web pages with it, lets `sourcePath` take a page address
- * longer than a vault path and passes the run's signal to its search.
+ * Describes a tool for a run that reads web pages with it, states the limits of page reads, lets
+ * `sourcePath` take a page address longer than a vault path and passes the run's signal to its search.
  */
-export function forPages(tool: Tool, scope: PageToolScope): Tool {
+export function forPages(tool: Tool, scope: PageToolScope, limits: PageSetLimits): Tool {
   const { function: definition } = tool.definition;
   const pagesOnly = scope === "pages";
   const properties = {
@@ -63,6 +77,16 @@ export function forPages(tool: Tool, scope: PageToolScope): Tool {
       description: pagesOnly ? alone : shared,
       ...(name === "sourcePath" ? { maxLength: MAX_PAGE_ADDRESS_CHARS } : {}),
     };
+  }
+  for (const [name, limit] of LIMITED_PARAMETERS) {
+    const property = properties[name];
+    if (!property) continue;
+    properties[name] = pagesOnly
+      ? { ...property, maximum: limits[limit] }
+      : {
+          ...property,
+          description: `${property.description} At most ${limits[limit]} on a web page.`,
+        };
   }
   const own = PAGE_TOOL_DESCRIPTIONS[definition.name]!;
   const description = pagesOnly
@@ -111,5 +135,31 @@ export function vaultOnly(tool: Tool): Tool {
             `${name} covers vault documents only and has nothing on a web page.`,
           )
         : tool.parseInput(input),
+  });
+}
+
+/** Keeps a full-set tool to vault documents in a basic run and names the depth a web page needs. */
+export function vaultBelowDepth(tool: Tool, ownsPage: (reference: string) => boolean): Tool {
+  const { function: definition } = tool.definition;
+  return decorateTool(tool, {
+    definition: {
+      ...tool.definition,
+      function: {
+        ...definition,
+        description: `${definition.description} At this depth it covers vault documents only, not web pages.`,
+      },
+    },
+    parseInput: (input) => {
+      const { sourcePath, chunkId } = input;
+      const namesPage =
+        (typeof sourcePath === "string" && isPageAddress(sourcePath.trim())) ||
+        (typeof chunkId === "string" && ownsPage(chunkId.trim()));
+      return namesPage
+        ? toolFailure(
+            "page-needs-thorough-depth",
+            `${definition.name} covers vault documents only at this depth; web pages need the Thorough depth. Use search_index and read_index_chunk for them.`,
+          )
+        : tool.parseInput(input);
+    },
   });
 }

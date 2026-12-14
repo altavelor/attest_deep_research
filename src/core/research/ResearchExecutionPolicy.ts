@@ -1,4 +1,4 @@
-import { ChatToolChoice, ToolCallingCapabilities } from "@core/agent/tool";
+import { ChatToolChoice, PageToolSet, ToolCallingCapabilities } from "@core/agent/tool";
 import { ApiFormat } from "@core/agent/protocol";
 import { ResearchExecutionStrategy } from "@core/diagnostics";
 import type { ResearchPreset } from "./deepResearch";
@@ -56,6 +56,11 @@ export function readsPagesThroughIndex(
 ): boolean {
   if (strategy === "deep-research") return true;
   return strategy === "thinking" && thinkingLevel !== "conservative";
+}
+
+/** Chooses the page tool set of an indexed run by its Thinking work level or research depth. */
+export function pageToolSetFor(level: ResearchPreset): PageToolSet {
+  return level === "thorough" ? "full" : "basic";
 }
 
 function freeze(policy: ResearchExecutionPolicy): Readonly<ResearchExecutionPolicy> {

@@ -14,12 +14,16 @@ import {
 const WEB = ["search_web", "load_web_pages"];
 const PAGES = ["search_index", "read_index_chunk"];
 
-function systemText(availableTools: string[], pageScope: "pages" | "vault-and-pages") {
+function systemText(
+  availableTools: string[],
+  pageScope: "pages" | "vault-and-pages",
+  pageToolSet: "basic" | "full" = "basic",
+) {
   return String(
     buildThinkingResearchMessages({
       question: "Question",
       requiredTools: [],
-      toolContext: { availableTools, pageScope },
+      toolContext: { availableTools, pageScope, pageToolSet },
     })[0]!.content,
   );
 }
@@ -30,8 +34,10 @@ describe("consumers of an indexed run's page tools", () => {
 
     expect(system).toContain("web search (search_web, load_web_pages)");
     expect(system).toContain("## Using web search (search_web, load_web_pages)");
-    expect(system).toContain("To open pages, call load_web_pages with the `resultId` handles");
-    expect(system).toContain("An address the user gave goes in `urls`.");
+    expect(system).toContain(
+      "Load the pages you mean to read: call load_web_pages with the `resultId` handles",
+    );
+    expect(system).toContain("an address the user gave goes in `urls`.");
     expect(system).toContain(
       "A load returns no page text: a loaded page is read with search_index",
     );
@@ -47,6 +53,19 @@ describe("consumers of an indexed run's page tools", () => {
     expect(system).toContain("Search each point with search_index");
     expect(system).toContain("read around it with read_index_chunk (`before`, `after`)");
     expect(system).not.toContain("find_in_pages");
+  });
+
+  it("asks only a run with the full page tool set to walk the sections of a page", () => {
+    const tools = [...WEB, ...PAGES, "list_index_chunks", "read_index_section"];
+    const walk =
+      "Walk the sections of a page that bears on a point: get_index_source_outline, then " +
+      "list_index_chunks (`headingPath`) and read_index_section, following `cursor`.";
+
+    expect(systemText(tools, "pages", "full")).toContain(walk);
+    const basic = systemText(tools, "vault-and-pages", "basic");
+    expect(basic).not.toContain("Walk the sections");
+    expect(basic).toContain("If a top vault result looks like a heading");
+    expect(systemText(tools, "vault-and-pages", "full")).toContain("If a top result looks");
   });
 
   it("names the load tool wherever a section lists the tool that opens pages", () => {

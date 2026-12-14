@@ -14,6 +14,7 @@ import {
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
 import {
+  MAX_PAGE_EVIDENCE_CHARS,
   MAX_PROVIDER_PAGE_CHARS,
   MIN_PROVIDER_PAGE_CHARS,
   type PageExtract,
@@ -43,6 +44,7 @@ export interface ResearchEvidenceRegistryOptions {
   now?: () => Date;
   maxOpenedWebPages?: number;
   directPages?: boolean;
+  maxPageEvidenceChars?: number;
 }
 
 export const DEFAULT_MAX_OPENED_WEB_PAGES = 25;
@@ -56,6 +58,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly now: () => Date;
   private readonly pageSlots: WebPageSlots;
   private readonly directPages: boolean;
+  private readonly maxPageEvidenceChars: number;
   private readonly providerTexts = new ProviderTextStore();
   private readonly imported = new Set<string>();
   private readonly entries = new Map<string, MutableEvidenceEntry>();
@@ -71,6 +74,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.now = options.now ?? (() => new Date());
     this.pageSlots = new WebPageSlots(options.maxOpenedWebPages ?? DEFAULT_MAX_OPENED_WEB_PAGES);
     this.directPages = options.directPages === true;
+    this.maxPageEvidenceChars = options.maxPageEvidenceChars ?? MAX_PAGE_EVIDENCE_CHARS;
   }
 
   registerIndexChunk(chunk: RetrievedChunk, provenance: { callId: string; query: string }): string {
@@ -279,7 +283,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       storedAt: page.storedAt ?? (sameVersion ? previous.storedAt : undefined),
       ...(page.origin ? { origin: page.origin } : {}),
     };
-    const { text, kept } = composePageEvidence(parts);
+    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
@@ -299,11 +303,11 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     }
     this.version += 1;
     parts.seq += 1;
-    const accepted = fitPassages(parts, passages);
+    const accepted = fitPassages(parts, passages, this.maxPageEvidenceChars);
     for (const passage of accepted) {
       parts.passages.push({ offset: passage.offset, text: passage.text, seq: parts.seq });
     }
-    const { text, kept } = composePageEvidence(parts);
+    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
     parts.passages = kept;
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
     appendCall(entry.calls, { callId, tool: "fetch_web_page" });

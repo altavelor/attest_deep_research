@@ -1,4 +1,5 @@
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { longestRun, withLongPage } from "../support/longPage";
 import { ThinkingResearchStrategy } from "@application/use-cases/research/strategies/ThinkingResearchStrategy";
 import type {
   ResearchExecutionContext,
@@ -118,24 +119,60 @@ async function drain(
 }
 
 describe("ThinkingResearchStrategy chat web pages", () => {
-  it("gives the linked chat store to the Thinking toolset and tells an indexed run so", async () => {
-    const webPages = fakeChatWebPages();
-    const toolsetFactory = vi.fn(createResearchToolRegistry);
-    const modelRound = scriptedRounds(() => ({
-      items: [{ type: "text" as const, text: "Answer." }],
-      stopReason: "complete" as const,
-    }));
+  it.each([
+    { thinkingLevel: "balanced" as const, pageToolSet: "basic", walks: false },
+    { thinkingLevel: "thorough" as const, pageToolSet: "full", walks: true },
+  ])(
+    "gives the linked chat store and the $pageToolSet page tools to a $thinkingLevel Thinking run",
+    async ({ thinkingLevel, pageToolSet, walks }) => {
+      const webPages = fakeChatWebPages();
+      const toolsetFactory = vi.fn(createResearchToolRegistry);
+      const modelRound = scriptedRounds(() => ({
+        items: [{ type: "text" as const, text: "Answer." }],
+        stopReason: "complete" as const,
+      }));
 
-    await drain(
-      strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
-        context({ searchMode: "webOnly" }),
-      ),
-    );
+      await drain(
+        strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
+          context({ searchMode: "webOnly", thinkingLevel }),
+        ),
+      );
 
-    expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
-    expect(modelRound.requests[0]!.messages[0]!.content).toContain(
-      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
-    );
+      expect(toolsetFactory.mock.calls[0]![0]).toMatchObject({ webPages, pageToolSet });
+      const system = String(modelRound.requests[0]!.messages[0]!.content);
+      expect(system).toContain(
+        "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+      );
+      expect(system.includes("Walk the sections of a page")).toBe(walks);
+    },
+  );
+});
+
+describe("ThinkingResearchStrategy clean answer excerpts", () => {
+  it("excerpts a long page to 16,000 characters in a direct run and 32,000 with full page tools", async () => {
+    const lengths: number[] = [];
+    for (const direct of [true, false]) {
+      const webPages = { ...fakeChatWebPages(), direct };
+      const modelRound = scriptedRounds((request) => ({
+        items: request.tools?.length === 0 ? [{ type: "text" as const, text: "Answer." }] : [],
+        stopReason: "complete" as const,
+      }));
+
+      await drain(
+        strategy(
+          modelRound,
+          { search: async () => [] },
+          {
+            toolsetFactory: withLongPage(createResearchToolRegistry),
+            webPages,
+          },
+        ).execute(context({ searchMode: "webOnly", thinkingLevel: "thorough" })),
+      );
+
+      lengths.push(longestRun(modelRound.requests.at(-1)!.messages.at(-1)!.content));
+    }
+
+    expect(lengths).toEqual([16_000, 32_000]);
   });
 });
 

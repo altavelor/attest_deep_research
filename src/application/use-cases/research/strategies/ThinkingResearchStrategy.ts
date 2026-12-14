@@ -14,6 +14,7 @@ import {
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
   thinkingWorkLimits,
+  pageToolSetFor,
 } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
@@ -108,7 +109,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     onEvent: (event: ResearchStreamEvent) => void,
   ): Promise<ThinkingRunResult> {
     const { request, question, searchMode, policy, indexDescription } = ctx;
-    const maxRounds = thinkingWorkLimits(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET).rounds;
+    const level = request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
+    const maxRounds = thinkingWorkLimits(level).rounds;
     const assembled = this.deps.contextAssembler
       ? await this.deps.contextAssembler.assemble({
           question,
@@ -176,6 +178,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       indexSourcePaths: request.contextPaths,
       searchProvider,
       ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
+      pageToolSet: pageToolSetFor(level),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
         if (webSourceSelections.length < MAX_TRACED_WEB_SEARCHES) {
@@ -230,6 +233,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         indexDescription: indexDescription?.text,
         parallelToolCalls: effectivePolicy.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
+        pageToolSet: created.tools.pageToolSet(),
       },
       onAssemblyIssue: (issue) => {
         promptAssemblyIssues.push(
@@ -326,6 +330,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         evidence: created.evidence,
         explicitEvidence,
         registryEvidence,
+        pageToolSet: created.tools.pageToolSet(),
         ...(roundHooks ? { roundHooks } : {}),
         modelRound,
         model: this.deps.chatModelName,

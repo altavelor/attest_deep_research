@@ -1,5 +1,5 @@
 import { ChatMessage } from "@core/agent/protocol";
-import type { PageToolScope } from "@core/agent/tool";
+import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
 import {
@@ -92,6 +92,8 @@ export interface ThinkingToolContext {
   parallelToolCalls?: boolean;
 
   pageScope?: PageToolScope;
+
+  pageToolSet?: PageToolSet;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -123,6 +125,7 @@ export function buildThinkingPromptSections(
   const capabilities = resolvePromptCapabilities({
     availableTools: toolContext.availableTools,
     ...(toolContext.pageScope ? { pageScope: toolContext.pageScope } : {}),
+    ...(toolContext.pageToolSet ? { pageToolSet: toolContext.pageToolSet } : {}),
     ...(toolContext.parallelToolCalls !== undefined
       ? { parallelToolCalls: toolContext.parallelToolCalls }
       : {}),

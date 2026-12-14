@@ -176,6 +176,7 @@ describe("research service composition", () => {
       },
       searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
       webPages,
+      pageToolSet: "full",
     });
 
     const loaded = await tools.execute({

@@ -89,6 +89,7 @@ export interface IndexResearchToolOptions {
   retriever: ResearchRetriever;
   evidence: EvidenceRegistry;
   snippetChars?: number;
+  pageSearchChars?: number;
   pages?: PageSearchDeps;
 }
 
@@ -120,6 +121,10 @@ export const IndexResearchTool = defineTool<
   parse: parseSearchIndexInput,
   execute: async (deps, input, context) => {
     const snippetChars = deps.snippetChars ?? DEFAULT_SNIPPET_CHARS;
+    const pageSnippetChars =
+      deps.pageSearchChars === undefined
+        ? snippetChars
+        : Math.floor(deps.pageSearchChars / INDEX_SEARCH_RESULT_LIMIT);
     let chunks: RetrievedChunk[];
     let usedFallback = false;
     let semanticError: string | undefined;
@@ -147,10 +152,10 @@ export const IndexResearchTool = defineTool<
     const visibleChunks = chunks.slice(0, input.limit);
     let snippetsTruncated = 0;
     const snippets = visibleChunks.map((chunk) => {
-      const cut =
-        chunk.page && splitsSurrogatePair(chunk.text, snippetChars)
-          ? snippetChars - 1
-          : snippetChars;
+      if (!chunk.page) return chunk.text.slice(0, snippetChars);
+      const cut = splitsSurrogatePair(chunk.text, pageSnippetChars)
+        ? pageSnippetChars - 1
+        : pageSnippetChars;
       return chunk.text.slice(0, cut);
     });
     const passages = deps.pages

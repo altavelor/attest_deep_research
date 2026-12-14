@@ -1,4 +1,5 @@
-import { Tool } from "@core/agent";
+import { Tool, type PageToolSet } from "@core/agent";
+import { PAGE_SET_LIMITS } from "@core/web";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { IndexResearchTool } from "./IndexResearchTool";
 import { INDEX_INVENTORY_TOOLS } from "./IndexInventoryTools";
@@ -8,7 +9,7 @@ import { ResearchRetriever, UrlStatusChecker } from "@application/contracts";
 import { FIND_IN_INDEX_TOOL, READ_INDEX_CHUNK_TOOL, READ_INDEX_SECTION_TOOL } from "@core/agent";
 import type { PageSearchDeps } from "../web/recordPagePassages";
 import { citingFinder, citingReader } from "./citingReaders";
-import { forPages, reachesPages, vaultOnly } from "./pageTools";
+import { forPages, reachesPages, vaultBelowDepth, vaultOnly } from "./pageTools";
 
 export interface RagSourceOptions {
   retriever: ResearchRetriever;
@@ -16,7 +17,10 @@ export interface RagSourceOptions {
   indexSourcePaths?: readonly string[];
   evidence: EvidenceRegistry;
   available?: boolean;
-  pages?: PageSearchDeps & { withVault: boolean };
+  pages?: PageSearchDeps & {
+    set: PageToolSet;
+    vault?: { retriever: ResearchRetriever; ownsPage(reference: string): boolean };
+  };
 }
 
 export class RagSource implements DataSource {
@@ -42,29 +46,41 @@ export class RagSource implements DataSource {
   }
 
   tools(): Tool[] {
-    const { retriever, evidence, pages } = this;
-    const tools: Tool[] = [
-      new IndexResearchTool({ retriever, evidence, ...(pages ? { pages } : {}) }),
-      ...INDEX_INVENTORY_TOOLS.map((InventoryTool) => new InventoryTool(retriever)),
-      new ListIndexUrlsTool(retriever, { allowedSourcePaths: this.indexSourcePaths }),
-      ...(this.urlStatusChecker ? [new CheckUrlsTool(this.urlStatusChecker)] : []),
-    ].map((tool) => this.citing(tool));
+    const { pages } = this;
+    const tools = this.toolsOver(this.retriever, pages);
     if (!pages) return tools;
-    const scope = pages.withVault ? "vault-and-pages" : "pages";
+    const { set, vault } = pages;
+    const scope = vault ? "vault-and-pages" : "pages";
+    const vaultTools = vault ? this.toolsOver(vault.retriever) : [];
     return tools.flatMap((tool) => {
-      if (reachesPages(tool)) return [forPages(tool, scope)];
-      return pages.withVault ? [vaultOnly(tool)] : [];
+      if (reachesPages(tool, set)) return [forPages(tool, scope, PAGE_SET_LIMITS[set])];
+      if (!vault) return [];
+      if (!reachesPages(tool, "full")) return [vaultOnly(tool)];
+      const { name } = tool.definition.function;
+      const own = vaultTools.find((entry) => entry.definition.function.name === name)!;
+      return [vaultBelowDepth(own, vault.ownsPage)];
     });
   }
 
-  private citing(tool: Tool): Tool {
+  private toolsOver(retriever: ResearchRetriever, pages?: RagSourceOptions["pages"]): Tool[] {
+    const { evidence } = this;
+    const search = pages ? { pages, pageSearchChars: PAGE_SET_LIMITS[pages.set].searchChars } : {};
+    return [
+      new IndexResearchTool({ retriever, evidence, ...search }),
+      ...INDEX_INVENTORY_TOOLS.map((InventoryTool) => new InventoryTool(retriever)),
+      new ListIndexUrlsTool(retriever, { allowedSourcePaths: this.indexSourcePaths }),
+      ...(this.urlStatusChecker ? [new CheckUrlsTool(this.urlStatusChecker)] : []),
+    ].map((tool) => this.citing(tool, pages));
+  }
+
+  private citing(tool: Tool, pages: RagSourceOptions["pages"]): Tool {
     const { name } = tool.definition.function;
     if (name === READ_INDEX_CHUNK_TOOL || name === READ_INDEX_SECTION_TOOL) {
       return citingReader(tool, {
         evidence: this.evidence,
-        ...(this.pages ? { pages: this.pages } : {}),
+        ...(pages ? { pages } : {}),
       });
     }
-    return name === FIND_IN_INDEX_TOOL && this.pages ? citingFinder(tool, this.pages) : tool;
+    return name === FIND_IN_INDEX_TOOL && pages ? citingFinder(tool, pages) : tool;
   }
 }

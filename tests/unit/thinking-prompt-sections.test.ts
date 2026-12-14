@@ -41,7 +41,11 @@ import {
   SUB_AGENT_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
+  FIND_IN_INDEX_TOOL,
+  GET_INDEX_SOURCE_OUTLINE_TOOL,
+  LIST_INDEX_CHUNKS_TOOL,
 } from "@core/agent";
 
 const NOTE_TOOLS = [READ_NOTE_TOOL, SEARCH_NOTES_TOOL, LIST_NOTES_TOOL, GET_ACTIVE_NOTE_TOOL];
@@ -95,6 +99,19 @@ const PROFILES: Array<{ id: PromptProfileId; tools: string[]; variant: "vault" |
     variant: "research",
   },
 ];
+
+const INDEXED_PROFILE = {
+  id: "index-web-mutations-workflows" as const,
+  tools: [
+    ...PROFILES[3]!.tools.filter(
+      (name) => ![WEB_FETCH_TOOL, FIND_IN_PAGES_TOOL, READ_PAGE_RANGE_TOOL].includes(name),
+    ),
+    WEB_LOAD_TOOL,
+    GET_INDEX_SOURCE_OUTLINE_TOOL,
+    LIST_INDEX_CHUNKS_TOOL,
+    FIND_IN_INDEX_TOOL,
+  ],
+};
 
 function sectionsFor(profile: (typeof PROFILES)[number], question = WORST_CASE_QUESTION) {
   return buildThinkingPromptSections({
@@ -413,6 +430,24 @@ describe("static prompt token budget", () => {
       measured.tokens,
       "the ceiling has drifted far above the measurement it guards; re-fix it",
     ).toBeGreaterThan(ceiling * 0.7);
+  });
+
+  it("keeps an indexed run with the full page tool set under the fullest ceiling", () => {
+    const system = buildThinkingResearchMessages({
+      question: WORST_CASE_QUESTION,
+      requiredTools: [],
+      toolContext: {
+        availableTools: INDEXED_PROFILE.tools,
+        parallelToolCalls: true,
+        pageScope: "vault-and-pages",
+        pageToolSet: "full",
+      },
+    })[0]!.content;
+
+    expect(system).toContain("Walk the sections of a page");
+    expect(measurePromptSize(system).tokens).toBeLessThanOrEqual(
+      PROMPT_TOKEN_CEILINGS[INDEXED_PROFILE.id],
+    );
   });
 
   it("excludes the index description from the static measurement", () => {

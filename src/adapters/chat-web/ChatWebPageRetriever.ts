@@ -14,7 +14,7 @@ import type { PageRetriever } from "@application/research";
 import type { ChatWebPageFragment, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { RetrievedChunk } from "@core/model";
 import { formatCitation, interleave, type RetrievalOptions } from "@core/retrieval";
-import { wholeCharRange } from "@core/web";
+import { wholeCharRange, type PageSetLimits } from "@core/web";
 import { findInPageFragments } from "./ChatWebPageFind";
 import { pageOutlineOf, readPageChunk, readPageSection } from "./ChatWebPageReading";
 import {
@@ -50,12 +50,20 @@ function resumed<T>(opening: Promise<T>, cursor: string | undefined): Promise<T>
   });
 }
 
-/** Serves the index reads over the web pages stored for one chat. */
+export interface ChatWebPageRetrieverOptions extends ChatWebPageScopeOptions {
+  limits?: Pick<PageSetLimits, "neighbors" | "readChars">;
+}
+
+/** Serves the index reads over the web pages stored for one chat, no read exceeding its limits. */
 export class ChatWebPageRetriever implements PageRetriever {
   private readonly scope: ChatWebPageScope;
+  private readonly neighbors: number;
+  private readonly readChars: number;
 
-  constructor(options: ChatWebPageScopeOptions) {
+  constructor(options: ChatWebPageRetrieverOptions) {
     this.scope = new ChatWebPageScope(options);
+    this.neighbors = options.limits?.neighbors ?? Infinity;
+    this.readChars = options.limits?.readChars ?? Infinity;
   }
 
   ownsReference(reference: string): boolean {
@@ -191,12 +199,18 @@ export class ChatWebPageRetriever implements PageRetriever {
 
   async readIndexChunk(options: IndexChunkReadOptions) {
     const { page, index } = await this.scope.openFragment(options.chunkId);
-    return readPageChunk(page, index, options);
+    return readPageChunk(page, index, {
+      ...options,
+      before: Math.min(options.before, this.neighbors),
+      after: Math.min(options.after, this.neighbors),
+      maxChars: Math.min(options.maxChars, this.readChars),
+    });
   }
 
   async readIndexSection(options: IndexSectionReadOptions) {
     const { page, index } = await resumed(this.scope.openFragment(options.chunkId), options.cursor);
-    return readPageSection(page, index, options);
+    const maxChars = Math.min(options.maxChars, this.readChars);
+    return readPageSection(page, index, { ...options, maxChars });
   }
 
   findInIndex(options: FindInIndexOptions) {
