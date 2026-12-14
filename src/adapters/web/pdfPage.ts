@@ -1,6 +1,7 @@
 import type { PdfPageTextParser } from "@adapters/extractors";
 import type { WebPageFetchFailure, WebPageFetchResult } from "@application/ports";
 import { pageFetchAbortFailure } from "@application/web";
+import { pdfPageMarker } from "@core/web";
 import { withFetchDeadline } from "./fetch/fetchDeadline";
 import { fetchFailure } from "./fetch/fetchHttp";
 import type { RawPageResult } from "./WebPageFetcher";
@@ -103,7 +104,7 @@ async function collectPdfText(
 }
 
 function pageMarker(pageNumber: number, followsText: boolean): string {
-  return `${followsText ? "\n\n" : ""}[page ${pageNumber}]\n`;
+  return `${followsText ? "\n\n" : ""}${pdfPageMarker(pageNumber)}\n`;
 }
 
 function pdfTextPrefix(text: string, maxChars: number): string {
