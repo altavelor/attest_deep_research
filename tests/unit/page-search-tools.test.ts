@@ -16,6 +16,7 @@ import {
   MIN_BATCH_OUTPUT_CHARS,
   batchOutputCharsFor,
   MAX_FIND_RESULT_CHARS,
+  MAX_READ_RANGE_CHARS,
   PAGE_EVIDENCE_HEAD_CHARS,
   PAGE_HEAD_CHARS,
   pageFingerprint,
@@ -411,16 +412,20 @@ describe("page search tools", () => {
     const value = (execution: unknown) =>
       (execution as { value: { text: string; nextOffset: number | null; length: number } }).value;
 
-    const first = value(await page.read({ resultId, offset: 2_000, length: 8_000 }));
-    const second = value(await page.read({ resultId, offset: 10_000, length: 8_000 }));
+    const read = (offset: number) => page.read({ resultId, offset, length: MAX_READ_RANGE_CHARS });
+
+    const first = value(await read(2_000));
+    await read(6_000);
+    await read(10_000);
+    const last = value(await read(14_000));
     const evidence = page.evidence.snapshot().evidence[0]!.text;
-    const third = await page.read({ resultId, offset: 20_000, length: 8_000 });
+    const refused = await read(20_000);
 
     expect(first.text).toContain("FIRSTMARK");
     expect(evidence).toContain("FIRSTMARK");
-    expect(second.length).toBeLessThan(8_000);
-    expect(second.nextOffset).toBe(10_000 + second.length);
-    expect(third).toMatchObject({ ok: false, error: { code: "page-evidence-full" } });
+    expect(last.length).toBeLessThan(MAX_READ_RANGE_CHARS);
+    expect(last.nextOffset).toBe(14_000 + last.length);
+    expect(refused).toMatchObject({ ok: false, error: { code: "page-evidence-full" } });
   });
 
   it("keeps a passage read earlier when the same page is fetched again and drops it when the page changed in its middle without changing its length", async () => {
