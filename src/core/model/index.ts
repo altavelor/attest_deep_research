@@ -5,6 +5,7 @@ export type {
   EmbeddedChunk,
   ExtractedChunk,
   MarkdownSourceReference,
+  PagePassagePosition,
   PdfSourceReference,
   RetrievedChunk,
   SourceKind,

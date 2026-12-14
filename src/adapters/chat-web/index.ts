@@ -8,3 +8,6 @@ export {
   ChatWebPageFragmentCache,
   chatWebPageFragments,
 } from "./ChatWebPageFragments";
+export { ChatWebPageRetriever } from "./ChatWebPageRetriever";
+export { isVisibleStoredPage, PAGE_UNAVAILABLE } from "./ChatWebPageScope";
+export type { ChatWebChunking } from "./ChatWebPageVectors";

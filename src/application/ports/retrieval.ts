@@ -1,4 +1,4 @@
-import { RetrievedChunk, SourceReference } from "@core/model";
+import { PagePassagePosition, RetrievedChunk, SourceReference } from "@core/model";
 import { RetrievalOptions } from "@core/retrieval";
 
 export interface IndexCursorPage<T> {
@@ -43,6 +43,7 @@ export interface IndexChunkListItem {
   headingPath?: string[];
   textPreview: string;
   charCount: number;
+  pdfPage?: number;
   source: SourceReference;
 }
 
@@ -62,6 +63,9 @@ export interface IndexChunkReadResult {
     charCount: number;
     truncated: boolean;
     source: SourceReference;
+    contentHash?: string;
+    lastChunkIndex?: number;
+    page?: PagePassagePosition;
   }>;
 }
 
@@ -90,6 +94,7 @@ export interface FindInIndexOptions {
   limit: number;
 
   countOnly?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface FindInIndexMatch {
@@ -102,6 +107,7 @@ export interface FindInIndexMatch {
   match: string;
   context: string;
   source: SourceReference;
+  passage?: { offset: number; text: string };
 }
 
 export interface IndexSectionOutline {
@@ -112,6 +118,7 @@ export interface IndexSectionOutline {
   chunkEnd: number;
   chunkCount: number;
   charCount: number;
+  pdfPage?: number;
 }
 
 export interface IndexSourceOutline {
@@ -121,6 +128,7 @@ export interface IndexSourceOutline {
   chunkCount: number;
   charCount: number;
   sections: IndexSectionOutline[];
+  omittedSections?: number;
 }
 
 export interface IndexSourceSummary extends IndexSourceOutline {

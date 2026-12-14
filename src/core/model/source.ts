@@ -58,10 +58,20 @@ export interface EmbeddedChunk extends ExtractedChunk {
   embeddingModel: string;
 }
 
+export interface PagePassagePosition {
+  offset: number;
+  ordinal: number;
+  fragmentCount: number;
+  headingPath: string[];
+  pdfPage?: number;
+}
+
 export interface RetrievedChunk extends ExtractedChunk {
   score: number;
 
   duplicates?: readonly string[];
+
+  page?: PagePassagePosition;
 }
 
 /** Deduplicate chunks by `id`, preserving first-seen order. */
