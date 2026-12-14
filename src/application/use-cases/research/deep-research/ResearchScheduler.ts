@@ -28,6 +28,7 @@ export interface ResearchSchedulerRunners {
 
 export interface ResearchSchedulerDeps {
   language?: string;
+  pageIndex?: boolean;
   labels?: ResearchLabels;
   plan: ResearchPlan;
   executions: readonly BranchExecution[];
@@ -235,7 +236,13 @@ export class ResearchScheduler {
         flight.abandon = () =>
           resolve({ flight, finding: null, error: this.deps.signal.reason, abandoned: true });
       });
-      const dispatched = dispatchedWork(work, this.deps.plan, this.executions, this.deps.language);
+      const dispatched = dispatchedWork(
+        work,
+        this.deps.plan,
+        this.executions,
+        this.deps.language,
+        this.deps.pageIndex,
+      );
       const ran = runner.run(dispatched, allocation, this.deps.signal).then(
         (finding): FlightResult => ({ flight, finding, error: null }),
         (error: unknown): FlightResult => ({

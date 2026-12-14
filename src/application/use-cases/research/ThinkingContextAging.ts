@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatToolCall } from "@core/agent";
+import type { ChatMessage, ChatToolCall, PageReadingTools } from "@core/agent";
 import type { ContextAgingDiagnostics } from "@core/diagnostics";
 import { ageToolResults, type AgingCall } from "@core/research";
 
@@ -17,6 +17,8 @@ export class ThinkingContextAging {
   private results = 0;
   private savedChars = 0;
 
+  constructor(private readonly reading?: PageReadingTools) {}
+
   record(toolCalls: readonly ChatToolCall[], round: number): void {
     for (const call of toolCalls) {
       this.calls.set(call.id, this.calls.has(call.id) ? NEVER_AGED : { tool: call.name, round });
@@ -25,7 +27,10 @@ export class ThinkingContextAging {
 
   apply(messages: ChatMessage[], round: number): void {
     if (this.frozen) return;
-    const outcome = ageToolResults(messages, this.calls, { currentRound: round });
+    const outcome = ageToolResults(messages, this.calls, {
+      currentRound: round,
+      ...(this.reading ? { reading: this.reading } : {}),
+    });
     if (outcome.aged === 0) return;
     for (const { index, message } of outcome.replacements) {
       this.originals.set(index, messages[index]);

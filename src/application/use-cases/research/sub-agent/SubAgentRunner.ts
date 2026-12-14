@@ -1,4 +1,10 @@
-import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider, WEB_FETCH_TOOL } from "@core/agent";
+import {
+  CATALOGUE_TOOL_NAMES,
+  ChatMessage,
+  INDEX_SEARCH_TOOL,
+  ModelRoundProvider,
+  WEB_FETCH_TOOL,
+} from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { hostAllowed } from "@core/web";
@@ -127,6 +133,7 @@ export class SubAgentRunner implements SubAgentPort {
       toolContext: {
         availableTools: created.tools.definitions().map((definition) => definition.function.name),
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
+        pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
       },
     });
     messages.splice(1, 0, {
@@ -157,7 +164,7 @@ export class SubAgentRunner implements SubAgentPort {
             reviewAnswer: ({ answerText, roundsLeft }) => {
               if (roundsLeft < CITATION_REVIEW_MIN_ROUNDS_LEFT) return null;
               draftSnapshot = created.evidence.snapshot();
-              return citationReviewMessage(answerText, draftSnapshot);
+              return citationReviewMessage(answerText, draftSnapshot, created.tools.pageReading());
             },
           }
         : {}),

@@ -1,4 +1,5 @@
 import { ChatMessage } from "@core/agent/protocol";
+import type { PageToolScope } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
 import {
@@ -88,6 +89,8 @@ export interface ThinkingToolContext {
   indexDescription?: string;
 
   parallelToolCalls?: boolean;
+
+  pageScope?: PageToolScope;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -118,6 +121,7 @@ export function buildThinkingPromptSections(
   const { toolContext } = options;
   const capabilities = resolvePromptCapabilities({
     availableTools: toolContext.availableTools,
+    ...(toolContext.pageScope ? { pageScope: toolContext.pageScope } : {}),
     ...(toolContext.parallelToolCalls !== undefined
       ? { parallelToolCalls: toolContext.parallelToolCalls }
       : {}),
@@ -177,7 +181,7 @@ function policySections(
     section(
       "source-availability",
       "policy",
-      buildSourceAvailabilityRule(capabilities.web, capabilities.index),
+      buildSourceAvailabilityRule(capabilities.web, capabilities.index, capabilities.pageIndex),
     ),
     optionalSection(
       "safe-mutations",

@@ -97,6 +97,7 @@ export async function* runApprovedTurn(
             }
           : {}),
         parallelRequests: deps.toolCapabilities.parallelCalls,
+        pageIndex: deps.branchSources.webPages !== undefined && !deps.branchSources.webPages.direct,
         labels,
         synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,

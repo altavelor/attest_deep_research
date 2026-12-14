@@ -26,11 +26,16 @@ export function dispatchedWork(
   plan: ResearchPlan,
   executions: readonly BranchExecution[],
   language: string = DEFAULT_RESEARCH_LANGUAGE,
+  pageIndex = false,
 ): ResearchWork {
   const handoff = handoffOf(work, plan, executions);
   return {
     ...work,
-    task: branchTaskText(dispatchedTask(work, plan, executions, handoff?.text ?? ""), language),
+    task: branchTaskText(
+      dispatchedTask(work, plan, executions, handoff?.text ?? ""),
+      language,
+      pageIndex,
+    ),
     ...(handoff ? { priorCitations: handoff.priorCitations } : {}),
   };
 }

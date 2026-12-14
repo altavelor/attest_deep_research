@@ -18,6 +18,7 @@ import {
   createConversationSourceRegistry,
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
+import type { ChatWebPages } from "@application/ports";
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
@@ -51,6 +52,7 @@ interface Harness {
   imageSearch?: ImageSearchRegistry;
   webSearch?: false;
   searchMode?: ResearchRequest["searchMode"];
+  webPages?: ChatWebPages;
 }
 
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
@@ -58,6 +60,7 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
+      ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
       ...(harness.imageSearch && harness.webSearch !== false
         ? { searchProvider: new FakeSearchProvider() }
@@ -111,6 +114,16 @@ function completeAnswer(events: readonly ResearchStreamEvent[]) {
 }
 
 describe("deep research run", () => {
+  it("tells the branches of a run that reads through the index to use the index tools", async () => {
+    const run = { ...harness(), webPages: { direct: false } as unknown as ChatWebPages };
+    const { port, decision } = await approvedResearch(run);
+
+    await answer(run, { question: "Approve", researchState: port, research: decision });
+
+    expect(run.rounds.tasks[0]).toContain("search the pages with search_index");
+    expect(run.rounds.tasks[0]).not.toContain("find_in_pages");
+  });
+
   it("runs approved branches in stage order and ends in a cited report", async () => {
     const run = harness();
     const drafted = JSON.parse(run.model.plan) as { branches: { buildsOn?: number[] }[] };

@@ -31,7 +31,7 @@ describe("describeToolCall inline arguments", () => {
 });
 
 describe("describeToolCall detailed intent", () => {
-  it("includes search scope (prefix and limit) in the vault search intent", () => {
+  it("includes search scope (prefix and limit) in the index search intent", () => {
     const view = describeToolCall({
       t,
       name: "search_index",
@@ -40,7 +40,7 @@ describe("describeToolCall detailed intent", () => {
       args: { query: "riquet", limit: 5, prefix: "Notes" },
     });
 
-    expect(view.intent).toBe("Searching the vault for “riquet” (under “Notes”, top 5)");
+    expect(view.intent).toBe("Searching the index for “riquet” (under “Notes”, top 5)");
   });
 
   it("hides fetched page hosts after the web fetch completes", () => {

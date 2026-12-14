@@ -53,6 +53,7 @@ export function openTurnScope(
   return {
     phase: {
       language: researchLanguageOf(start),
+      ...(deps.pageIndex ? { pageIndex: true } : {}),
       labels: deps.labels,
       plan,
       owner,

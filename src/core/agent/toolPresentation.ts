@@ -94,7 +94,7 @@ function documentLabel(args: Record<string, unknown>): string {
   const path = str(args, "sourcePath") || str(args, "path") || str(args, "documentPath");
   if (path) return basename(path);
   const id = str(args, "sourceId") || str(args, "chunkId") || str(args, "evidenceId");
-  return id ? truncate(id, 24) : "";
+  return id && !id.startsWith("web:") && !id.startsWith("result_") ? truncate(id, 24) : "";
 }
 
 function ofDocument(args: Record<string, unknown>, whenUnknown: string, template: string): string {
@@ -119,8 +119,8 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       const query = str(args, "query");
       const scope = describeSearchScope(args);
       return query
-        ? `Searching the vault for ${quoted(query)}${scope}`
-        : `Searching the vault${scope}`;
+        ? `Searching the index for ${quoted(query)}${scope}`
+        : `Searching the index${scope}`;
     },
   },
   [SEARCH_NOTES_TOOL]: {

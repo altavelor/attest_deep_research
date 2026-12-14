@@ -226,7 +226,7 @@ export class ThinkingResearchRunner {
     const reasoningSegments: ReasoningSegmentAttribution[] = [];
     let continuationRounds = 0;
     const deliveredResults: string[] = [];
-    const contextAging = new ThinkingContextAging();
+    const contextAging = new ThinkingContextAging(this.options.tools.pageReading());
     const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedInputTokens: 0 };
 
     const failure = (reason: ThinkingFallbackReason): ThinkingResearchFailure => ({

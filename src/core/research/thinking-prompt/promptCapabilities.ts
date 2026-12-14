@@ -18,6 +18,7 @@ import {
   WEB_FETCH_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
+import type { PageToolScope } from "@core/agent/tool";
 
 export type ToolSet = ReadonlySet<string>;
 
@@ -26,6 +27,7 @@ export interface PromptCapabilities {
   web: boolean;
   webFetch: boolean;
   index: boolean;
+  pageIndex: boolean;
   indexUrlAudit: boolean;
   noteRead: boolean;
   noteMutation: boolean;
@@ -46,6 +48,8 @@ export interface PromptCapabilityInput {
   availableTools: readonly string[];
 
   parallelToolCalls?: boolean;
+
+  pageScope?: PageToolScope;
 }
 
 /** Derives the capability flags the prompt branches on from the registered tool names. */
@@ -57,7 +61,8 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
     tools,
     web: tools.has(WEB_SEARCH_TOOL),
     webFetch,
-    index: tools.has(INDEX_SEARCH_TOOL),
+    index: tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== "pages",
+    pageIndex: tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== undefined,
     indexUrlAudit: tools.has(LIST_INDEX_URLS_TOOL) || tools.has(CHECK_URLS_TOOL),
     noteRead: tools.has(READ_NOTE_TOOL) || tools.has(GET_ACTIVE_NOTE_TOOL),
     noteMutation: NOTE_MUTATION_TOOLS.some((name) => tools.has(name)),

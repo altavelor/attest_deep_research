@@ -13,6 +13,8 @@ import {
   WEB_SEARCH_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_PAGE_RANGE_TOOL,
+  DIRECT_PAGE_READING,
+  INDEXED_PAGE_READING,
 } from "@core/agent";
 import {
   MAX_WEB_FETCH_RESULT_IDS,
@@ -24,7 +26,11 @@ import { PromptCapabilities, registered } from "./promptCapabilities";
 import { sanitizeUntrusted } from "./promptSection";
 
 /** Builds the hard availability boundary for the evidence sources exposed to a profile. */
-export function buildSourceAvailabilityRule(hasWeb: boolean, hasIndex: boolean): string {
+export function buildSourceAvailabilityRule(
+  hasWeb: boolean,
+  hasIndex: boolean,
+  hasPageIndex = false,
+): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
   if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`);
@@ -40,7 +46,12 @@ export function buildSourceAvailabilityRule(hasWeb: boolean, hasIndex: boolean):
       `Web is OFF: you have no ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools. You cannot open URLs, browse, or search the internet.`,
     );
   }
-  if (!hasIndex) {
+  if (!hasIndex && hasPageIndex) {
+    lines.push(
+      `Vault index is OFF: ${INDEX_SEARCH_TOOL} and the other index tools cover only the web ` +
+        "pages loaded in this chat. You cannot search the indexed vault/library.",
+    );
+  } else if (!hasIndex) {
     lines.push(
       `Local index is OFF: you have no ${INDEX_SEARCH_TOOL} tool. You cannot search the indexed vault/library.`,
     );
@@ -113,8 +124,11 @@ export function buildIndexUrlAuditSection(capabilities: PromptCapabilities): str
 /** Level five: how to drive web search and page fetching within one shared budget. */
 export function buildWebSection(capabilities: PromptCapabilities): string {
   const canFetch = capabilities.webFetch;
+  const { pageIndex } = capabilities;
+  const reading = pageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
   const readsPages =
-    capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL);
+    pageIndex ||
+    (capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL));
   const heading = canFetch
     ? `## Using web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`
     : `## Using web search (${WEB_SEARCH_TOOL})`;
@@ -147,14 +161,17 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
   }
   if (readsPages) {
     lines.push(
-      `- A page that comes back without its full text is read with ${FIND_IN_PAGES_TOOL} (words ` +
-        `or an exact phrase) and ${READ_PAGE_RANGE_TOOL}. Do not fetch again a page the chat holds.`,
+      `- A page that comes back without its full text is read with ${reading.find} ` +
+        `${pageIndex ? "(by words or meaning)" : "(words or an exact phrase)"} and ` +
+        `${reading.read}. Do not fetch again a page the chat holds.`,
       "- Split the question into the points that need support; each plausible cause is its own point.",
-      `- Search each point with ${FIND_IN_PAGES_TOOL}, one point per query, in the pages' words ` +
-        "and language. It covers every page you opened, not unopened results; `resultIds` only " +
-        "raises chosen ones. If the passages do not answer, rephrase once.",
+      `- Search each point with ${reading.find}, one point per query, in the pages' words ` +
+        "and language. It covers every page you opened, not unopened results; " +
+        `${pageIndex ? "a page address in `sourcePath`" : "`resultIds`"} only raises chosen ones. ` +
+        "If the passages do not answer, rephrase once.",
       "- When a passage does not show whose claim it is, its period or its reservations, read " +
-        `around it with ${READ_PAGE_RANGE_TOOL} instead of reading the page from its start.`,
+        `around it with ${reading.read}${pageIndex ? " (`before`, `after`)" : ""} instead of ` +
+        "reading the page from its start.",
       "- State only what you read in page text, never from a snippet, title, outline or page " +
         "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
         "against a second source, preferring the primary one; give an assessment as its author's.",
