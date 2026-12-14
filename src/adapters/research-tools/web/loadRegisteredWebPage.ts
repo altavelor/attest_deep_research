@@ -35,8 +35,7 @@ export interface RegisteredPageDeps {
 
 export type PageUse = "read" | "load";
 
-/** A download another reader still runs when the wait for it ends is no failure of the page. */
-export type PageLoadFailure = WebPageFetchFailure & { stillPending?: true };
+type PageLoadFailure = WebPageFetchFailure & { stillPending?: true };
 
 /** Reuses a fresh page or coordinates its download and persistence with the rest of the chat. */
 export async function loadRegisteredWebPage(
