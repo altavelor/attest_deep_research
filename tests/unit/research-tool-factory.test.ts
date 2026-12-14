@@ -113,6 +113,17 @@ describe("createResearchToolRegistry", () => {
     expect(created.tools.definitions().map((definition) => definition.function.name)).toEqual(
       names,
     );
+    const fetchParameters = created.tools
+      .definitions(["fetch_web_page", "fetch_url"])
+      .map(({ function: { parameters } }) => Object.keys(parameters.properties as object));
+    expect(fetchParameters).toEqual(
+      direct
+        ? [
+            ["resultIds", "task"],
+            ["url", "task"],
+          ]
+        : [],
+    );
     expect(created.tools.pageScope("search_index")).toBe(
       direct || searchMode === "indexOnly"
         ? undefined

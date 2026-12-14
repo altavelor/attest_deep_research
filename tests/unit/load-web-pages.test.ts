@@ -212,8 +212,22 @@ describe("load_web_pages", () => {
     expect(recordFailure).toHaveBeenCalledTimes(records);
   });
 
-  it("fails a page the chat could not store", async () => {
+  it("fails a page the chat could not store, though it holds an older copy", async () => {
     const run = setup();
+    const { evidenceId } = run.register(A);
+    await run.webPages.save({
+      evidenceId,
+      url: A,
+      finalUrl: A,
+      title: "Older",
+      snippet: "",
+      contentType: "text/plain",
+      text: "Provider copy.",
+      version: "older",
+      truncated: true,
+      origin: "search-provider",
+      status: "found",
+    });
     vi.spyOn(run.webPages, "save").mockResolvedValue(undefined);
 
     const { value } = await run.load({ urls: [A] });
@@ -227,7 +241,7 @@ describe("load_web_pages", () => {
         },
       },
     ]);
-    expect(run.evidence.remainingWebCapacity()).toBe(24);
+    expect(run.evidence.remainingWebCapacity()).toBe(25);
   });
 
   it("ends the wait for the embedding when the page is removed from the chat", async () => {
@@ -246,6 +260,24 @@ describe("load_web_pages", () => {
     expect((await loading).value.pages).toMatchObject([
       { status: "failed", error: { code: "web-fetch-cancelled" } },
     ]);
+  });
+
+  it("keeps embedding a reused copy after the call stops waiting for it", async () => {
+    const run = setup();
+    await run.load({ urls: [A] });
+    const started = deferred<AbortSignal>();
+    vi.spyOn(run.webPages, "embed").mockImplementation((_id, signal) => {
+      started.resolve(signal!);
+      return deferred<void>().promise;
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+    const loading = run.load({ urls: [A] });
+    const signal = await started.promise;
+    await vi.advanceTimersByTimeAsync(PAGE_LOAD_TIMEOUT_MS);
+
+    expect((await loading).value.pages).toMatchObject([{ status: "processing" }]);
+    expect(signal.aborted).toBe(false);
   });
 
   it("stores a downloaded page whose save outlasts the call", async () => {
@@ -315,6 +347,35 @@ describe("load_web_pages", () => {
 
     expect(value.pages).toMatchObject([{ error: { code: "web-fetch-timeout" } }]);
     expect(run.provider.fetchPage).not.toHaveBeenCalled();
+    expect(recordFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "a redirect to a private address",
+      {
+        ok: false,
+        error: {
+          code: "web-fetch-redirect",
+          message: "Redirect target is not allowed.",
+          retryable: false,
+          details: { reason: "non-public-address" },
+        },
+      } satisfies WebPageFetchResult,
+      "web-fetch-redirect",
+    ],
+    [
+      "a redirect off the allowed hosts",
+      download(A, "Body.", { finalUrl: "https://other.example.org/" }),
+      "web-fetch-resource-restricted",
+    ],
+  ])("records no failure for %s", async (_, response, code) => {
+    const run = setup(async () => response, { pageHosts: ["example.com"] });
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+
+    const { value } = await run.load({ urls: [A] });
+
+    expect(value.pages).toMatchObject([{ status: "failed", error: { code } }]);
     expect(recordFailure).not.toHaveBeenCalled();
   });
 
