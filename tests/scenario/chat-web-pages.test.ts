@@ -499,4 +499,10 @@ it("serves an index written with keyword files and drops them on its next write"
   await restored.save(page("next", { text: "Tax revenue" }));
   await restored.embed("next");
   expect(keywords()).toEqual([]);
+  const keywordFolder = `${folder}/vectors/keywords`;
+  expect(await fileSystem.exists(keywordFolder)).toBe(false);
+
+  await fileSystem.writeText(`${keywordFolder}/00.terms.jsonl`, "");
+  await restored.remove("old");
+  expect(await fileSystem.exists(keywordFolder)).toBe(false);
 });

@@ -837,6 +837,33 @@ describe("chat session manager lifecycle", () => {
     await manager.dispose();
   });
 
+  it("leaves the chat index alone when a run keeps its pages to itself", async () => {
+    const webPages = fakeChatWebPages();
+    const markCited = vi.spyOn(webPages, "markCited");
+    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const gated = createGatedService();
+    const { manager } = createTestSessionManager({
+      createResearchService: (...args: Parameters<typeof gated.service>) =>
+        Object.assign(gated.service(...args), { keepsPagesOfRun: true }),
+      webPages: store,
+    });
+    const session = newSession(manager);
+    await manager.start(session.sessionId, request("Question"));
+    await settle();
+
+    const cited = retrieved("web:cited", webSource("https://example.com/cited"), "Cited text.");
+    const answer = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("A claim [web:cited]."),
+      evidence: [cited],
+    });
+    gated.gates[0].emit({ type: "complete", answer });
+    gated.gates[0].end();
+    await settle();
+
+    expect(markCited).not.toHaveBeenCalled();
+    await manager.dispose();
+  });
+
   it("abandons a run whose first save finished after dispose", async () => {
     const gated = createGatedService();
     const { manager } = createTestSessionManager({ createResearchService: gated.service });

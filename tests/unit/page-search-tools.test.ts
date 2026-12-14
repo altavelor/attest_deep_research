@@ -632,7 +632,7 @@ it("finds a phrase of a page the run itself read and keeps it within the allowed
     version: "v",
     truncated: false,
     status: "read" as const,
-    text: `# Regulation\n${DEEP}`,
+    text: `# Regulation\n${"filler text ".repeat(2_500)}${DEEP}`,
   });
   await webPages.save(stored(webEvidenceId(URL), URL));
   await webPages.save(stored("foreign", "https://foreign.example.net/copy"));
