@@ -15,6 +15,7 @@ import {
   summarizeSubAgentTelemetry,
   thinkingWorkLimits,
   pageToolSetFor,
+  turnPageQuestion,
 } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
@@ -179,6 +180,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       searchProvider,
       ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
       pageToolSet: pageToolSetFor(level),
+      pageQuestion: turnPageQuestion(question, request.chatHistory),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
         if (webSourceSelections.length < MAX_TRACED_WEB_SEARCHES) {

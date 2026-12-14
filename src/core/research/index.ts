@@ -21,5 +21,6 @@ export * from "./pseudoToolCalls";
 export * from "./thinkingClarification";
 export * from "./workPlan";
 export * from "./toolResultAging";
+export * from "./pageQuestion";
 
 export { ANSWER_BLOCK_RULE } from "./answerBlockRules";

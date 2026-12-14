@@ -134,11 +134,19 @@ describe("ThinkingResearchStrategy chat web pages", () => {
 
       await drain(
         strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
-          context({ searchMode: "webOnly", thinkingLevel }),
+          context({
+            searchMode: "webOnly",
+            thinkingLevel,
+            chatHistory: [{ role: "user", content: "The question before" }],
+          }),
         ),
       );
 
-      expect(toolsetFactory.mock.calls[0]![0]).toMatchObject({ webPages, pageToolSet });
+      expect(toolsetFactory.mock.calls[0]![0]).toMatchObject({
+        webPages,
+        pageToolSet,
+        pageQuestion: expect.stringMatching(/^The question before\n\n.+/),
+      });
       const system = String(modelRound.requests[0]!.messages[0]!.content);
       expect(system).toContain(
         "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",

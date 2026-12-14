@@ -1104,7 +1104,7 @@ describe("ResearchService", () => {
       },
       resources: [],
       limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
-      priorContext: { continuesPartial: false, priorEvidenceItems: [] },
+      priorContext: { summary: "Earlier work", continuesPartial: false, priorEvidenceItems: [] },
       signal: new AbortController().signal,
       observe: () => undefined,
       onObservation: () => undefined,
@@ -1113,6 +1113,7 @@ describe("ResearchService", () => {
     expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
     expect(toolsetFactory.mock.calls.at(-1)![0].webPages).toBe(webPages);
     expect(toolsetFactory.mock.calls.at(-1)![0].pageExtractor).toBeDefined();
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageQuestion).toBe("Look it up");
     expect(toolsetFactory.mock.calls.at(-1)![0].pageToolSet).toBe("full");
     expect(chatModel.requests.at(-1)!.messages[0]!.content).toContain(
       "Walk the sections of a page",

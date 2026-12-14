@@ -1,3 +1,4 @@
+import { branchTaskText } from "@core/research/deepResearch";
 import {
   ANSWER_VOICE_RULES,
   isSubAgentStateId,
@@ -388,9 +389,11 @@ describe("SubAgentRunner", () => {
     const opened = vi.fn(() => answerScope.scoped!());
     const parent: SearchProvider = { ...answerScope, scoped: opened };
     let childProvider: SearchProvider | undefined;
+    let pageQuestion: string | undefined;
     const runner = new SubAgentRunner({
       toolsetFactory: (options: ResearchToolsetOptions) => {
         childProvider = options.searchProvider;
+        pageQuestion = options.pageQuestion;
         return createResearchToolRegistry(options);
       },
       searchProvider: parent,
@@ -400,7 +403,8 @@ describe("SubAgentRunner", () => {
       model: "qwen",
     });
 
-    await runner.run({ task: "Find", resources: ["example.com"] });
+    await runner.run({ task: branchTaskText("Find", "en"), resources: ["example.com"] });
+    expect(pageQuestion).toBe("Find");
     await answerScope.search("parent");
     await childProvider?.search("q");
     await childProvider?.scoped?.().search("q");

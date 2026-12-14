@@ -1,5 +1,6 @@
 export interface PageExtractRequest {
   task: string;
+  kind?: "question";
   text: string;
   maxExtracts?: number;
   signal?: AbortSignal;
