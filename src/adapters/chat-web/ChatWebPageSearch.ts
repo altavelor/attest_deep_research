@@ -253,7 +253,9 @@ export class ChatWebPageSearch {
       if (page.state !== "words-only" || this.attempted.has(page.evidenceId) || !allowed(page))
         continue;
       this.attempted.add(page.evidenceId);
-      void this.embed(page, config, allowed, signal);
+      void this.embed(page, config, allowed, signal).then(() => {
+        if (signal?.aborted) this.attempted.delete(page.evidenceId);
+      });
     }
   }
 

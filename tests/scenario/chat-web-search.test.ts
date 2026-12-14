@@ -370,3 +370,20 @@ it("reloads an inactive chat's vectors while retaining its handle and active dow
   ).toBe(true);
   pending.resolve();
 });
+
+it("repeats a repair that the previous search cancelled", async () => {
+  const { pages, client } = setup();
+  await pages.save(page("interrupted"));
+  const stopped = new AbortController();
+  vi.mocked(client.embed).mockImplementationOnce(async () => {
+    stopped.abort();
+    throw new DOMException("Aborted", "AbortError");
+  });
+  await pages.search("paragraph", { limit: 1, signal: stopped.signal });
+  await pages.settle({ timeoutMs: 1_000 });
+  expect((await pages.get("interrupted"))?.state).toBe("words-only");
+
+  await pages.search("paragraph", { limit: 1 });
+  await pages.settle({ timeoutMs: 1_000 });
+  expect((await pages.get("interrupted"))?.state).toBe("indexed");
+});
