@@ -25,6 +25,10 @@ export class ChatWebPageJobs {
   readonly embeddings = new Map<string, ChatWebEmbeddingJob>();
   readonly downloads = new Map<string, ChatWebDownload>();
 
+  get busy(): boolean {
+    return this.expected.size > 0 || this.embeddings.size > 0 || this.downloads.size > 0;
+  }
+
   expect(job: Promise<void>, page?: ChatWebJobPage): void {
     if (this.expected.has(job)) return;
     this.expected.set(job, page);
@@ -118,6 +122,10 @@ export function abortChatWebPageReads(pages: ChatWebPages, evidenceId: string): 
   const generation = reads?.get(evidenceId);
   reads?.delete(evidenceId);
   generation?.forEach((abort) => abort());
+}
+
+export function hasChatWebPageReads(pages: ChatWebPages): boolean {
+  return Boolean(pageReads.get(pages)?.size);
 }
 
 /** Links a read to the chat and to the page's current removal generation. */

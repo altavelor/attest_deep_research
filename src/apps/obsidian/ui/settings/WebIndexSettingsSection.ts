@@ -4,6 +4,7 @@ import type { MessageKey, Translate } from "@adapters/i18n";
 import {
   type AttestSettings,
   resolveWebIndexModel,
+  WEB_INDEX_BYTES_PER_MB,
   WEB_INDEX_CHAT_LIMIT_MB,
   WEB_INDEX_TOTAL_LIMIT_MB,
   type WebIndexModelIssue,
@@ -14,6 +15,7 @@ export interface WebIndexSettingsSectionOptions {
   settings: AttestSettings;
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
+  usedBytes?: () => Promise<number>;
 }
 
 const FROM_INDEX_PROFILE = "profile";
@@ -48,10 +50,11 @@ export class WebIndexSettingsSection {
       name: t("settings.retrieval.webIndex.chatLimit.name"),
       desc: t("settings.retrieval.webIndex.chatLimit.desc"),
     });
-    this.renderLimit(containerEl, "totalLimitMb", WEB_INDEX_TOTAL_LIMIT_MB, {
+    const total = this.renderLimit(containerEl, "totalLimitMb", WEB_INDEX_TOTAL_LIMIT_MB, {
       name: t("settings.retrieval.webIndex.totalLimit.name"),
       desc: t("settings.retrieval.webIndex.totalLimit.desc"),
     });
+    void this.showUsage(total);
   }
 
   private renderModel(containerEl: HTMLElement): void {
@@ -113,7 +116,7 @@ export class WebIndexSettingsSection {
     key: "chatLimitMb" | "totalLimitMb",
     { min, max, step }: typeof WEB_INDEX_CHAT_LIMIT_MB,
     labels: { name: string; desc: string },
-  ): void {
+  ): Setting {
     const { enabled } = this.options.settings.webIndex;
     const megabytes = (value: number) =>
       this.options.t("settings.retrieval.webIndex.megabytes", { value: value.toLocaleString() });
@@ -140,5 +143,21 @@ export class WebIndexSettingsSection {
         shown.setText(megabytes(Number(slider.sliderEl.value))),
       );
     });
+    return setting;
+  }
+
+  private async showUsage(setting: Setting): Promise<void> {
+    const { t, usedBytes } = this.options;
+    const bytes = await usedBytes?.().catch(() => undefined);
+    if (bytes === undefined) return;
+    const value = (bytes / WEB_INDEX_BYTES_PER_MB).toLocaleString(undefined, {
+      maximumFractionDigits: 1,
+    });
+    setting.setDesc(
+      `${t("settings.retrieval.webIndex.totalLimit.desc")} ${t(
+        "settings.retrieval.webIndex.totalLimit.used",
+        { size: t("settings.retrieval.webIndex.megabytes", { value }) },
+      )}`,
+    );
   }
 }

@@ -75,6 +75,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.totalLimit.name": "Лимит размера для всех чатов",
   "settings.retrieval.webIndex.totalLimit.desc":
     "Когда все индексы чатов вместе превышают этот размер, нецитированные страницы удаляются сначала из давно не используемых чатов.",
+  "settings.retrieval.webIndex.totalLimit.used": "Сейчас занято: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} МБ",
 
   "settings.newChatDefaults.heading": "Настройки нового чата",

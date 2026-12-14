@@ -99,6 +99,7 @@ export class AttestSettingTab extends PluginSettingTab {
       getDirection: () => this.plugin.getTranslator().direction,
       settings: this.plugin.settings,
       webSourceHealth: this.plugin.webSourceHealth,
+      webIndexUsedBytes: () => this.plugin.chatWebIndexSize(),
       hasActiveChatModel: this.hasActiveChatModel(),
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),

@@ -8,5 +8,9 @@ export function chatWebPageLimits(getSettings: () => AttestSettings, isMobile: b
     get maxBytes(): number {
       return getSettings().webIndex.chatLimitMb * WEB_INDEX_BYTES_PER_MB;
     },
+    get totalBytes(): number {
+      const { enabled, totalLimitMb } = getSettings().webIndex;
+      return enabled ? totalLimitMb * WEB_INDEX_BYTES_PER_MB : Number.POSITIVE_INFINITY;
+    },
   };
 }

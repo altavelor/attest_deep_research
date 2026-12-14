@@ -15,6 +15,7 @@ export interface ChatWebWriterContext {
   jobs: ChatWebPageJobs;
   background(): AbortSignal;
   forgetPage(evidenceId: string): void;
+  onWarning(error: unknown): void;
 }
 
 export type ChatWebWriteRun<T> = (
@@ -22,12 +23,17 @@ export type ChatWebWriteRun<T> = (
   write: ChatWebWrite,
 ) => Promise<T>;
 
-/** Serializes one chat's writes and commits each of them as one change. */
+/** Serializes one chat's writes, commits them as one change and reports the size they leave. */
 export class ChatWebPageWriter {
   constructor(private readonly context: ChatWebWriterContext) {}
 
-  write<T>(run: ChatWebWriteRun<T>, signal?: AbortSignal): Promise<T | undefined> {
+  write<T>(
+    run: ChatWebWriteRun<T>,
+    signal?: AbortSignal,
+    written?: (bytes: number) => Promise<void>,
+  ): Promise<T | undefined> {
     const { transaction, files, vectors, citations, quota, jobs } = this.context;
+    let size: number | undefined;
     const linked = linkChatWebAbort(this.context.background(), signal);
     const writeSignal = linked.signal;
     return transaction
@@ -40,11 +46,16 @@ export class ChatWebPageWriter {
         const write: ChatWebWrite = { removed: new Set() };
         let result: T | undefined;
         let committed = false;
+        let changed = false;
         try {
-          committed = await transaction.run(async () => {
-            result = await run(await files.load(), write);
-            return !write.declined;
-          }, writeSignal);
+          committed = await transaction.run(
+            async () => {
+              result = await run(await files.load(), write);
+              return !write.declined;
+            },
+            writeSignal,
+            () => (changed = true),
+          );
         } finally {
           quota.end();
           if (!committed) {
@@ -65,8 +76,18 @@ export class ChatWebPageWriter {
         }
         if (write.changed) this.context.forgetPage(write.changed);
         if (write.cite) citations.delete(write.cite);
+        if (changed && written) {
+          size = await quota.size().catch((error: unknown) => {
+            this.context.onWarning(error);
+            return undefined;
+          });
+        }
         return result;
       }, "write")
-      .finally(linked.dispose);
+      .finally(linked.dispose)
+      .then(async (result) => {
+        if (size !== undefined) await written?.(size);
+        return result;
+      });
   }
 }

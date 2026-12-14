@@ -500,6 +500,10 @@ export default class AttestPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
+  async chatWebIndexSize(): Promise<number> {
+    return (await this.webPages?.totalSize()) ?? 0;
+  }
+
   markIndexStale(profileId = getActiveIndexProfile(this.settings).id): void {
     this.indexing.markStale(profileId);
   }

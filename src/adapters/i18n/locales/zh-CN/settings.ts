@@ -67,6 +67,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.totalLimit.name": "所有对话的大小上限",
   "settings.retrieval.webIndex.totalLimit.desc":
     "当所有对话索引的总大小超过此值时，优先从最久未使用的对话中移除未被引用的网页。",
+  "settings.retrieval.webIndex.totalLimit.used": "当前占用：{size}。",
   "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "新聊天默认设置",

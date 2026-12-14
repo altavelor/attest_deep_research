@@ -63,13 +63,15 @@ describe("web index composition", () => {
     expect(resolve()).toBeNull();
   });
 
-  it("follows a changed size limit without a restart", () => {
+  it("follows changed size limits without a restart and sets no total limit while off", () => {
     let current = settings();
     const limits = chatWebPageLimits(() => current, false);
-    expect(limits.maxBytes).toBe(50_000_000);
+    expect([limits.maxBytes, limits.totalBytes]).toEqual([50_000_000, 500_000_000]);
 
-    current = settings({ chatLimitMb: 20 });
-    expect(limits.maxBytes).toBe(20_000_000);
+    current = settings({ chatLimitMb: 20, totalLimitMb: 300 });
+    expect([limits.maxBytes, limits.totalBytes]).toEqual([20_000_000, 300_000_000]);
+    current = settings({ enabled: false });
+    expect(limits.totalBytes).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("offers rereading in the sources view only while the web index is on", () => {

@@ -16,6 +16,7 @@ export interface RetrievalSettingsSectionOptions {
   hasActiveChatModel: boolean;
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
+  webIndexUsedBytes?: () => Promise<number>;
 }
 
 /** Renders all retrieval, graph-context, and web-source settings. */
@@ -117,6 +118,7 @@ export class RetrievalSettingsSection {
       settings: this.options.settings,
       saveSettings: () => this.options.saveSettings(),
       requestRedisplay: () => this.options.requestRedisplay(),
+      usedBytes: this.options.webIndexUsedBytes,
     }).render(containerEl);
     new WebSourcesSection({
       app: this.options.app,

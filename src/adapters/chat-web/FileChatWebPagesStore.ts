@@ -1,10 +1,12 @@
 import type { ChatWebPages, ChatWebPagesStore } from "@application/ports";
 import { isSafeChatId } from "@core/chat/savedChat";
 import { ConcurrencyLimiter, resolveInsideVaultFolder } from "@shared";
+import { ChatWebTotalQuota } from "./ChatWebTotalQuota";
 import { FileChatWebPages, type FileChatWebPageOptions } from "./FileChatWebPages";
 
 export interface FileChatWebPagesStoreOptions extends FileChatWebPageOptions {
   root: string;
+  limits: FileChatWebPageOptions["limits"] & { readonly totalBytes: number };
   loadCitations?: (chatId: string) => Promise<readonly string[]>;
   retainedChatCaches?: number;
 }
@@ -13,9 +15,19 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
   private readonly chats = new Map<string, FileChatWebPages>();
   private readonly retained = new Set<FileChatWebPages>();
   private readonly backgroundEmbeddings = new ConcurrencyLimiter(1);
+  private readonly total: ChatWebTotalQuota;
   private disposed = false;
 
-  constructor(private readonly options: FileChatWebPagesStoreOptions) {}
+  constructor(private readonly options: FileChatWebPagesStoreOptions) {
+    this.total = new ChatWebTotalQuota({
+      fileSystem: options.fileSystem,
+      root: options.root,
+      limits: options.limits,
+      chat: (chatId) => this.chat(chatId),
+      disposed: () => this.disposed,
+      onWarning: options.onWarning,
+    });
+  }
 
   open(chatId: string): ChatWebPages {
     return this.chat(chatId);
@@ -24,6 +36,11 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
   async delete(chatId: string): Promise<void> {
     if (this.disposed) return;
     await this.chat(chatId).delete();
+    await this.total.resized(chatId, 0);
+  }
+
+  totalSize(): Promise<number> {
+    return this.total.size();
   }
 
   dispose(): void {
@@ -44,6 +61,10 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
         this.backgroundEmbeddings,
         loadCitations,
         () => this.retain(handle),
+        {
+          written: (bytes) => this.total.written(chatId, bytes),
+          resized: (bytes) => this.total.resized(chatId, bytes),
+        },
       );
       chat = handle;
       if (this.disposed) chat.close();

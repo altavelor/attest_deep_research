@@ -75,6 +75,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.totalLimit.name": "Größenlimit für alle Chats",
   "settings.retrieval.webIndex.totalLimit.desc":
     "Werden alle Chat-Indizes zusammen größer, werden nicht zitierte Seiten zuerst aus den am längsten ungenutzten Chats entfernt.",
+  "settings.retrieval.webIndex.totalLimit.used": "Derzeit belegt: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "Vorgaben für neue Chats",

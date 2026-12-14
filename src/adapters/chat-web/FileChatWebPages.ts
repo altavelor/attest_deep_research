@@ -15,7 +15,12 @@ import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import { ChatWebPageFiles, prepareChatWebPage } from "./ChatWebPageFiles";
-import { abortChatWebPageReads, ChatWebPageJobs, linkChatWebAbort } from "./ChatWebPageJobs";
+import {
+  abortChatWebPageReads,
+  ChatWebPageJobs,
+  hasChatWebPageReads,
+  linkChatWebAbort,
+} from "./ChatWebPageJobs";
 import { ChatWebPageQuota } from "./ChatWebPageQuota";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, type ChatWebEmbedding } from "./ChatWebPageVectors";
@@ -27,6 +32,11 @@ export interface FileChatWebPageOptions {
   limits: { maxPageChars: number; maxBytes: number };
   now: () => Date;
   onWarning: (error: unknown) => void;
+}
+
+export interface ChatWebSizeReports {
+  written(bytes: number): Promise<void>;
+  resized(bytes: number): Promise<void>;
 }
 
 export class FileChatWebPages implements ChatWebPages {
@@ -49,6 +59,7 @@ export class FileChatWebPages implements ChatWebPages {
     backgroundEmbeddings: ConcurrencyLimiter,
     loadCitations?: () => Promise<readonly string[]>,
     touchCaches?: () => void,
+    private readonly reports?: ChatWebSizeReports,
   ) {
     this.transaction = new ChatWebFileTransaction(
       options.fileSystem,
@@ -86,6 +97,7 @@ export class FileChatWebPages implements ChatWebPages {
       jobs: this.jobs,
       background: () => this.background,
       forgetPage: (evidenceId) => this.searchIndex.forgetPage(evidenceId),
+      onWarning: options.onWarning,
     });
     this.embedder = new ChatWebPageEmbedder({
       files: this.files,
@@ -320,12 +332,12 @@ export class FileChatWebPages implements ChatWebPages {
     await removal;
   }
 
-  clear(): Promise<void> {
-    if (this.closed) return Promise.resolve();
+  async clear(): Promise<void> {
+    if (this.closed) return;
     this.controller.abort();
     this.controller = new AbortController();
     this.jobs.clear();
-    return this.transaction.enqueue(async () => {
+    await this.transaction.enqueue(async () => {
       await this.citations.reconcile(true).catch(this.options.onWarning);
       const cited = this.citations.ids();
       await this.files.wipe(cited);
@@ -334,6 +346,29 @@ export class FileChatWebPages implements ChatWebPages {
       this.searchIndex.reset();
       for (const id of cited) this.citations.delete(id);
     }, "clear");
+    await this.size()
+      .then((size) => this.reports?.resized(size))
+      .catch(this.options.onWarning);
+  }
+
+  lastUse(): Promise<string | undefined> {
+    return this.transaction.enqueue(() => this.quota.lastUse());
+  }
+
+  /** Evicts uncited pages for the total limit unless this chat is downloading or embedding. */
+  async release(bytes: number): Promise<number | undefined> {
+    let size: number | undefined;
+    await this.write(
+      async (_pages, write) => {
+        if (this.jobs.busy || hasChatWebPageReads(this)) return;
+        await this.quota.release(bytes, write.removed);
+      },
+      undefined,
+      async (bytes) => {
+        size = bytes;
+      },
+    );
+    return size;
   }
 
   delete(): Promise<void> {
@@ -407,7 +442,11 @@ export class FileChatWebPages implements ChatWebPages {
       .catch(this.options.onWarning);
   }
 
-  private write<T>(run: ChatWebWriteRun<T>, signal?: AbortSignal): Promise<T | undefined> {
-    return this.writer.write(run, signal);
+  private write<T>(
+    run: ChatWebWriteRun<T>,
+    signal?: AbortSignal,
+    written = this.reports?.written,
+  ): Promise<T | undefined> {
+    return this.writer.write(run, signal, written);
   }
 }

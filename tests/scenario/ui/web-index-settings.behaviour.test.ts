@@ -7,6 +7,7 @@ import { createTranslator } from "@adapters/i18n";
 import { WebSourceHealthTracker } from "@application/web";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import { createContainer, resetDom } from "../../support/domHarness";
+import { eventually } from "../../support/async";
 
 const NAMES = ["Web index model", "Size limit per chat", "Size limit for all chats"];
 
@@ -33,6 +34,7 @@ function render(change: (settings: AttestSettings) => void = () => {}) {
     hasActiveChatModel: true,
     saveSettings,
     requestRedisplay: () => {},
+    webIndexUsedBytes: async () => 12_300_000,
   }).render(host);
   const row = (name: string) =>
     [...host.querySelectorAll<HTMLElement>(".setting-item")].find(
@@ -48,13 +50,17 @@ afterEach(() => {
 });
 
 describe("web index settings", () => {
-  it("shows the limits before the sources and saves the chosen model and size", () => {
+  it("shows limits and usage before the sources and saves the chosen model and size", async () => {
     const { host, settings, saveSettings, row, control } = render();
     const names = [...host.querySelectorAll(".setting-item-name")].map((name) => name.textContent);
     expect(names.indexOf("Use the web index")).toBeGreaterThan(names.indexOf("Web"));
     expect(host.textContent!.indexOf("Size limit for all chats")).toBeLessThan(
       host.textContent!.indexOf("External sources"),
     );
+    await eventually(() =>
+      expect(row("Size limit for all chats").textContent).toContain("Used now: 12.3 MB."),
+    );
+
     const slider = control("Size limit per chat") as HTMLInputElement;
     expect(row("Size limit per chat").textContent).toContain("50 MB");
     slider.value = "120";

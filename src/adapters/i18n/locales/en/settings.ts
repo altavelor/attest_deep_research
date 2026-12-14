@@ -73,6 +73,7 @@ export const settings = {
   "settings.retrieval.webIndex.totalLimit.name": "Size limit for all chats",
   "settings.retrieval.webIndex.totalLimit.desc":
     "When all chat indexes together grow past this size, uncited pages leave the least recently used chats first.",
+  "settings.retrieval.webIndex.totalLimit.used": "Used now: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "New chat defaults",

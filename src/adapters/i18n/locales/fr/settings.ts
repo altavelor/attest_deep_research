@@ -75,6 +75,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.totalLimit.name": "Limite de taille pour toutes les conversations",
   "settings.retrieval.webIndex.totalLimit.desc":
     "Lorsque tous les index de conversation réunis dépassent cette taille, les pages non citées quittent d’abord les conversations les moins récemment utilisées.",
+  "settings.retrieval.webIndex.totalLimit.used": "Actuellement utilisé : {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} Mo",
 
   "settings.newChatDefaults.heading": "Valeurs par défaut des nouveaux chats",

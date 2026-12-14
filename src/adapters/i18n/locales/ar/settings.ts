@@ -71,6 +71,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.totalLimit.name": "حد الحجم لكل الدردشات",
   "settings.retrieval.webIndex.totalLimit.desc":
     "عندما تتجاوز فهارس الدردشات مجتمعةً هذا الحجم تُحذف الصفحات غير المستشهد بها من الدردشات الأقدم استخدامًا أولًا.",
+  "settings.retrieval.webIndex.totalLimit.used": "المستخدم حاليًا: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} م.ب",
 
   "settings.newChatDefaults.heading": "الإعدادات الافتراضية للمحادثة الجديدة",
