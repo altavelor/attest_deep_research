@@ -583,10 +583,13 @@ describe("ChatSourcesModal with a page index", () => {
         .querySelector('[data-revision-id="source-1:revision-1"]')
         ?.hasAttribute("open"),
     ).toBe(true);
+    title.click();
+    expect(rowTitles(modal)).toEqual(["Zeta article", "Economy page", "Busy page", "Alpha source"]);
+    expect(title.parentElement?.getAttribute("aria-sort")).toBe("descending");
     button(modal.contentEl, "Read directly · 1").click();
     expect(rowTitles(modal)).toEqual(["Economy page"]);
     button(modal.contentEl, "In web index · 2").click();
-    expect(rowTitles(modal)).toEqual(["Busy page", "Zeta article"]);
+    expect(rowTitles(modal)).toEqual(["Zeta article", "Busy page"]);
 
     button(modal.contentEl, "Vault · 2").click();
     expect(rowTags(modal)).toEqual({
@@ -652,6 +655,10 @@ describe("ChatSourcesModal with a page index", () => {
     expect(takeNotices().map(({ message }) => message)).toEqual([
       "The chat index could not be accessed.",
     ]);
+
+    const empty = await openIndex(pages, undefined, undefined, { sources: { sources: [] } });
+    expect(empty.contentEl.textContent).toContain("The chat index could not be accessed.");
+    expect(empty.contentEl.textContent).not.toContain("No web sources yet.");
   });
 
   it("drops the removed pages when the list cannot be read again after a removal", async () => {
@@ -668,6 +675,27 @@ describe("ChatSourcesModal with a page index", () => {
     button(modal.contentEl, "All · 1").click();
     expect(rowTitles(modal)).toEqual(["Alpha source"]);
     expect(button(modal.contentEl, "Clear this chat's web index").disabled).toBe(false);
+  });
+
+  it("counts stored pages to clear, and still clears an index that holds only failures", async () => {
+    const pages = fakeChatWebPages();
+    await pages.save(page("kept"));
+    (await pages.save(page("broken")))!.state = "failed";
+    const modal = await openIndex(pages);
+    const clear = () => button(modal.contentEl, "Clear this chat's web index");
+    const question = () =>
+      modal.contentEl.querySelector(".attest-chat-index__confirmation strong")?.textContent;
+    clear().click();
+    expect(question()).toBe("Remove all pages from the index (1)?");
+    button(modal.contentEl, "Cancel").click();
+
+    await pages.remove("kept");
+    const failuresOnly = await openIndex(pages);
+    expect(failuresOnly.contentEl.textContent).toContain("0 pages ·");
+    button(failuresOnly.contentEl, "Clear this chat's web index").click();
+    expect(
+      failuresOnly.contentEl.querySelector(".attest-chat-index__confirmation strong")?.textContent,
+    ).toBe("Remove all pages from the index (1)?");
   });
 
   it("follows the chat's status and offers no loading while the web index is off", async () => {
