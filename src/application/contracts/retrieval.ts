@@ -9,5 +9,6 @@ export interface RetrievalResult {
 
   semanticError?: string;
   pendingPages?: number;
+  vaultError?: string;
   queryVariants?: RetrievalQueryVariant[];
 }

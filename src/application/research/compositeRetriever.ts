@@ -1,4 +1,5 @@
 import { RetrieverRefusal, type ResearchRetriever } from "@application/contracts/research";
+import type { RetrievalResult } from "@application/contracts/retrieval";
 import type { IndexCursorPage } from "@application/ports/retrieval";
 import { interleave } from "@core/retrieval";
 import { isPageAddress } from "@core/web";
@@ -22,6 +23,23 @@ interface Listing<T> {
   list(cursor: string | undefined, limit: number): Promise<IndexCursorPage<T>>;
 }
 
+function staleCursor(): RetrieverRefusal {
+  return new RetrieverRefusal(
+    "invalid-cursor",
+    "The cursor no longer matches the listing; call again without it.",
+  );
+}
+
+/** Stands for a vault search that failed, so the page hits of the same call are still returned. */
+function failedSearch(error: unknown): RetrievalResult {
+  return {
+    chunks: [],
+    citations: [],
+    usedFallback: false,
+    vaultError: error instanceof Error ? error.message : String(error),
+  };
+}
+
 /**
  * Lists two sources one after the other behind one cursor, which names the source it continues in.
  * The total counts both.
@@ -33,17 +51,14 @@ async function joinedListing<T>(
 ): Promise<IndexCursorPage<T>> {
   const at =
     cursor === undefined ? 0 : listings.findIndex(({ tag }) => cursor.startsWith(`${tag}:`));
-  if (at < 0) {
-    throw new RetrieverRefusal(
-      "invalid-cursor",
-      "The cursor no longer matches the listing; call again without it.",
-    );
-  }
+  if (at < 0) throw staleCursor();
   const [current, other] = [listings[at]!, listings[1 - at]!];
   const page = await current.list(cursor?.slice(2) || undefined, limit);
   const items = [...page.items];
   const room = at === 0 && !page.nextCursor ? limit - items.length : 0;
-  const rest = await other.list(undefined, room > 0 ? room : limit);
+  const rest = await other.list(undefined, room > 0 ? room : limit).catch((error: unknown) => {
+    throw cursor !== undefined && error instanceof RetrieverRefusal ? staleCursor() : error;
+  });
   let next = page.nextCursor ? `${current.tag}:${page.nextCursor}` : undefined;
   if (room > 0) {
     items.push(...rest.items);
@@ -93,7 +108,7 @@ export function compositeRetriever(
       if (options.sourcePaths?.length && !named) return vault.search(query, options);
       const { sourcePaths: _address, ...unnarrowed } = options;
       const [local, web] = await Promise.all([
-        vault.search(query, named ? unnarrowed : options),
+        vault.search(query, named ? unnarrowed : options).catch(failedSearch),
         pages.search(query, options),
       ]);
       const chunks = interleave([local.chunks, web.chunks]).slice(0, options.limit);

@@ -265,6 +265,11 @@ describe("ChatWebPageRetriever reading", () => {
     ]) {
       await expect(refused).rejects.toMatchObject({ code: "page-not-in-session" });
     }
+    const settle = vi.spyOn(run.webPages, "settle");
+    await expect(
+      run.retriever.search("exempt", { includeWebResults: false, limit: 5, sourcePaths: [B] }),
+    ).rejects.toMatchObject({ code: "page-not-in-session" });
+    expect(settle).not.toHaveBeenCalled();
   });
 });
 

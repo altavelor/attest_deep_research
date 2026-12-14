@@ -81,6 +81,7 @@ export interface SearchIndexOutput {
     semanticError?: string;
     pendingPages?: number;
     refusedResults?: number;
+    vaultSearchFailed?: true;
   };
 }
 
@@ -123,6 +124,7 @@ export const IndexResearchTool = defineTool<
     let usedFallback = false;
     let semanticError: string | undefined;
     let pendingPages: number | undefined;
+    let vaultError: string | undefined;
     try {
       const retrieval = await deps.retriever.search(input.query, {
         limit: input.limit,
@@ -134,6 +136,7 @@ export const IndexResearchTool = defineTool<
       });
       chunks = retrieval.chunks;
       pendingPages = retrieval.pendingPages;
+      vaultError = retrieval.vaultError;
       usedFallback = retrieval.usedFallback;
       semanticError = retrieval.semanticError;
     } catch (error) {
@@ -215,13 +218,15 @@ export const IndexResearchTool = defineTool<
           ...(semanticError ? { semanticError } : {}),
           ...(pendingPages ? { pendingPages } : {}),
           ...(refusedResults ? { refusedResults } : {}),
+          ...(vaultError ? { vaultSearchFailed: true as const } : {}),
         },
       },
-      ...(usedFallback || semanticError
+      ...(usedFallback || semanticError || vaultError
         ? {
             diagnostic: {
               ...(usedFallback ? { usedKeywordFallback: true } : {}),
               ...(semanticError ? { semanticError } : {}),
+              ...(vaultError ? { vaultError } : {}),
             },
           }
         : {}),

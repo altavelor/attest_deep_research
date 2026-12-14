@@ -1,6 +1,7 @@
 import { RagSource } from "@adapters/research-tools/index/RagSource";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import type { ResearchRetriever } from "@application/contracts";
+import { compositeRetriever } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 import { executeTool } from "@core/agent";
 import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
@@ -243,6 +244,24 @@ describe("index tools over web pages", () => {
     );
 
     expect(result).toMatchObject({ ok: false, error: { code: "web-fetch-cancelled" } });
+  });
+
+  it("returns the page hits of a search whose vault half failed, and says so", async () => {
+    const page = await pageTools(paragraphs(2), true);
+    const vault = {
+      search: async () => Promise.reject(new Error("Index needs a rebuild.")),
+    } as ResearchRetriever;
+    const tools = new RagSource({
+      retriever: compositeRetriever(page.retriever, vault),
+      evidence: page.evidence,
+      pages: { ...page.pages, withVault: true },
+    }).tools();
+
+    const search = await runTool(tools, "search_index", { query: "Entry 1" });
+
+    expect(search.value.results[0]).toMatchObject({ path: A });
+    expect(search.value.diagnostics).toMatchObject({ vaultSearchFailed: true });
+    expect(search).toMatchObject({ diagnostic: { vaultError: "Index needs a rebuild." } });
   });
 
   it("reports as refused what the evidence of a page has no room for", async () => {

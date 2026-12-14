@@ -1,4 +1,4 @@
-import type { ResearchRetriever } from "@application/contracts";
+import { RetrieverRefusal, type ResearchRetriever } from "@application/contracts";
 import { compositeRetriever, type PageRetriever } from "@application/research";
 import type { IndexSourceInventoryItem } from "@application/ports";
 import { markdownSource, retrieved, webSource } from "../support/factories";
@@ -107,6 +107,21 @@ describe("compositeRetriever", () => {
   it("refuses a cursor that neither source issued", async () => {
     await expect(
       sources().retriever.listIndexSources!({ limit: 2, cursor: "7" }),
+    ).rejects.toMatchObject({ code: "invalid-cursor" });
+  });
+
+  it("calls a vault cursor stale once the named page is gone", async () => {
+    const run = sources();
+    run.pages.findInIndex.mockRejectedValue(new RetrieverRefusal("page-not-in-session", "Gone."));
+
+    await expect(
+      run.retriever.findInIndex!({
+        pattern: "x",
+        mode: "literal",
+        limit: 10,
+        sourcePath: ADDRESS,
+        cursor: "v:1",
+      }),
     ).rejects.toMatchObject({ code: "invalid-cursor" });
   });
 

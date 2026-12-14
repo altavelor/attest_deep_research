@@ -88,7 +88,7 @@ export class ChatWebPageScope {
     const { webPages } = this.options;
     const hosts = this.hosts;
     const url = address === undefined ? undefined : validatePublicWebUrl(address);
-    if (url && !url.ok) throw pageNotInSession();
+    if (url && !(url.ok && hostAllowed(url.url, hosts))) throw pageNotInSession();
     const waited = await webPages.settle({
       timeoutMs: PENDING_PAGES_TIMEOUT_MS,
       hosts,
