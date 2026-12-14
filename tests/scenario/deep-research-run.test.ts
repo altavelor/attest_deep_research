@@ -53,7 +53,7 @@ interface Harness {
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
-  webSearch?: false;
+  webSearch?: boolean;
   searchMode?: ResearchRequest["searchMode"];
   webPages?: ChatWebPages;
 }
@@ -65,7 +65,7 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
       modelRound: harness.rounds,
       ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
-      ...(harness.imageSearch && harness.webSearch !== false
+      ...((harness.webSearch ?? harness.imageSearch !== undefined)
         ? { searchProvider: new FakeSearchProvider() }
         : {}),
     }).answer({
@@ -117,15 +117,26 @@ function completeAnswer(events: readonly ResearchStreamEvent[]) {
 }
 
 describe("deep research run", () => {
-  it("tells the branches of a run that reads through the index to use the index tools", async () => {
-    const run = { ...harness(), webPages: { direct: false } as unknown as ChatWebPages };
-    const { port, decision } = await approvedResearch(run);
+  it.each([
+    { searchMode: "indexAndWeb" as const, told: "with search_index", not: "find_in_pages" },
+    { searchMode: "indexOnly" as const, told: "with find_in_pages", not: "load_web_pages" },
+  ])(
+    "tells the branches of an $searchMode run with an indexed page store to search $told",
+    async ({ searchMode, told, not }) => {
+      const run = {
+        ...harness(),
+        searchMode,
+        webSearch: true,
+        webPages: fakeChatWebPages(),
+      };
+      const { port, decision } = await approvedResearch(run);
 
-    await answer(run, { question: "Approve", researchState: port, research: decision });
+      await answer(run, { question: "Approve", researchState: port, research: decision });
 
-    expect(run.rounds.tasks[0]).toContain("search the pages with search_index");
-    expect(run.rounds.tasks[0]).not.toContain("find_in_pages");
-  });
+      expect(run.rounds.tasks[0]).toContain(`search the pages ${told}`);
+      expect(run.rounds.tasks[0]).not.toContain(not);
+    },
+  );
 
   it.each([
     { preset: "conservative" as const, pageToolSet: "basic" },
