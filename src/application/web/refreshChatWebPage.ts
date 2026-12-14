@@ -46,11 +46,11 @@ export async function refreshChatWebPage(
       version: pageFingerprint(text),
       truncated: result.truncated || text.length < result.content.length,
       images: Array.isArray(result.pageImages) ? result.pageImages : undefined,
-      status: "read",
+      status: "found",
       text,
     },
     signal,
-    { cited },
+    { cited, deliberate: true },
   );
   if (!saved || signal.aborted) return false;
 
