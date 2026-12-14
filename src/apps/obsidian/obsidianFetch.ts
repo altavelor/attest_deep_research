@@ -7,7 +7,10 @@ import {
 } from "@shared";
 
 /** Optionally holds a transport slot until the native request settles, including after caller abort. */
-export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter) {
+export function createObsidianRequestFetch(
+  limiter?: ConcurrencyLimiter,
+  admissionTimeoutMs?: number,
+) {
   return async (
     input: Parameters<typeof fetch>[0],
     init?: RequestInit,
@@ -21,8 +24,17 @@ export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter) {
     const linked = deadline && linkAbortSignals(deadline.signal, caller);
     const signal = linked?.signal ?? caller;
     let timer: ScheduledTimeout | undefined;
+    const admission =
+      limiter && admissionTimeoutMs !== undefined ? new AbortController() : undefined;
+    const queued = admission && linkAbortSignals(admission.signal, signal);
+    const admissionTimer =
+      admission && admissionTimeoutMs !== undefined
+        ? scheduleTimeout(() => admission.abort(), admissionTimeoutMs)
+        : undefined;
 
     const send = () => {
+      admissionTimer?.cancel();
+      queued?.dispose();
       if (deadline && timeoutMs !== undefined) {
         timer = scheduleTimeout(() => deadline.abort(), timeoutMs);
       }
@@ -37,13 +49,15 @@ export function createObsidianRequestFetch(limiter?: ConcurrencyLimiter) {
       });
     };
     try {
-      const request = limiter ? limiter.run(send, signal) : send();
+      const request = limiter ? limiter.run(send, queued?.signal ?? signal) : send();
       const response = signal ? await raceAbort(request, signal) : await request;
       return new Response(response.arrayBuffer, {
         status: response.status,
         headers: response.headers,
       });
     } finally {
+      admissionTimer?.cancel();
+      queued?.dispose();
       timer?.cancel();
       linked?.dispose();
     }

@@ -9,7 +9,7 @@ import {
   type ChatSourceSortDirection,
 } from "@core/chat/chatSourceRows";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
-import { readSelectedChatPages, type ChatPageReader } from "./ChatPageReader";
+import type { ChatPageReader } from "./ChatPageReader";
 import { CHAT_SOURCE_RENDER_BATCH } from "./RegistrySourcesModal";
 import { focusRevision, type RevisionActions } from "./registrySourceDetails";
 import {
@@ -283,7 +283,13 @@ export class IndexedSourcesView {
   }
 
   private toggleDetails(row: ChatSourceRow): void {
+    const oldIndex = this.matches.findIndex(({ key }) => key === this.expanded);
     this.expanded = this.expanded === row.key ? undefined : row.key;
+    if (oldIndex >= this.batch) {
+      this.renderRows();
+      (this.rowControls.get(row.key)?.toggle ?? this.loadMore).focus();
+      return;
+    }
     this.renderDetails();
     this.renderControls();
   }
@@ -389,10 +395,13 @@ export class IndexedSourcesView {
 
   private removePages(rows: readonly ChatSourceRow[]): void {
     this.runAction(async () => {
-      for (const { page } of rows) {
-        if (this.lifetime.signal.aborted) return;
-        if (page) await this.options.pages.remove(page.evidenceId);
-      }
+      const removals = rows.flatMap(({ page }) =>
+        page ? [this.options.pages.remove(page.evidenceId)] : [],
+      );
+      const failed = (await Promise.allSettled(removals)).find(
+        (result) => result.status === "rejected",
+      );
+      if (failed) throw failed.reason;
     });
   }
 
@@ -408,8 +417,7 @@ export class IndexedSourcesView {
           }),
         );
       progress(0);
-      const { failed } = await readSelectedChatPages(
-        reader,
+      const { failed } = await reader.readAgain(
         rows.map(({ address }) => address),
         signal,
         progress,

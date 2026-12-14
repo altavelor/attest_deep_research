@@ -7,8 +7,9 @@ import type { App as ObsidianApp } from "obsidian";
 import type { ChatWebPages, WebPageFetchResult } from "@application/ports";
 import { refreshChatWebPage } from "@application/web";
 import { ChatPageReader } from "@apps/obsidian/ui/chat/sources/ChatPageReader";
-import { settle } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 import { page } from "../../support/chatWebPages";
+import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 import { createTranslator } from "@adapters/i18n";
 import {
@@ -636,9 +637,11 @@ describe("ChatSourcesModal with a page index", () => {
       truncated: false,
       redirects: [],
     } satisfies WebPageFetchResult);
-    const reader = new ChatPageReader((url, signal) =>
-      refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal, cited: true }),
-    );
+    const reader = new ChatPageReader((url, signal) => ({
+      signal,
+      run: () =>
+        refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal, cited: true }),
+    }));
     const embed = vi.spyOn(pages, "embed");
     const modal = await openIndex(pages, reader, "source-1:revision-1");
     button(modal.contentEl, "Read again").click();
@@ -684,9 +687,10 @@ describe("ChatSourcesModal with a page index", () => {
         truncated: false,
         redirects: [],
       }) satisfies WebPageFetchResult;
-    const reader = new ChatPageReader((url, signal) =>
-      refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal }),
-    );
+    const reader = new ChatPageReader((url, signal) => ({
+      signal,
+      run: () => refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal }),
+    }));
     const modal = await openIndex(pages, reader, "source-1:revision-1");
     button(modal.contentEl, "Read again").click();
     await settle(3);
@@ -706,7 +710,10 @@ describe("ChatSourcesModal with a page index", () => {
           signal.addEventListener("abort", () => resolve(false), { once: true });
         }),
     );
-    const modal = await openIndex(pages, new ChatPageReader(read));
+    const modal = await openIndex(
+      pages,
+      new ChatPageReader((url, signal) => ({ signal, run: () => read(url, signal) })),
+    );
     modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
     button(modal.contentEl, "Read again").click();
     await settle(3);
@@ -718,4 +725,45 @@ describe("ChatSourcesModal with a page index", () => {
     expect(read.mock.calls.every(([, signal]) => signal.aborted)).toBe(true);
     expect(modal.contentEl.childElementCount).toBe(0);
   });
+});
+
+it("keeps a targeted source in its sorted position when loading more after closing it", async () => {
+  const pages = fakeChatWebPages();
+  for (let index = 0; index < CHAT_SOURCE_RENDER_BATCH + 3; index += 1) {
+    await pages.save(page(`row-${index}`, { title: `Page ${String(index).padStart(2, "0")}` }));
+  }
+  const modal = await openIndex(pages, undefined, "source-1:revision-1");
+  const targeted = modal.contentEl.querySelector<HTMLButtonElement>(
+    'button[aria-expanded="true"]',
+  )!;
+  expect(targeted.textContent).toContain("Alpha source");
+  targeted.click();
+  button(modal.contentEl, "Load more sources").click();
+  expect(rowTitles(modal)).toHaveLength(CHAT_SOURCE_RENDER_BATCH + 4);
+  expect(rowTitles(modal).at(-1)).toBe("Alpha source");
+});
+
+it("finishes every confirmed removal when the window closes during the first removal", async () => {
+  const pages = fakeChatWebPages();
+  await pages.save(page("one"));
+  await pages.save(page("two"));
+  const first = deferred<void>();
+  const remove = pages.remove.bind(pages);
+  vi.spyOn(pages, "remove").mockImplementationOnce(async (id) => {
+    await first.promise;
+    await remove(id);
+  });
+  const list = vi.spyOn(pages, "list");
+  const modal = await openIndex(pages);
+  modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
+  button(modal.contentEl, "Remove from index").click();
+  button(modal.contentEl, "Remove").click();
+  modal.close();
+  first.resolve();
+  await eventually(async () => {
+    expect(await pages.get("one")).toBeUndefined();
+    expect(await pages.get("two")).toBeUndefined();
+  });
+  expect(list).toHaveBeenCalledOnce();
+  expect(modal.contentEl.childElementCount).toBe(0);
 });

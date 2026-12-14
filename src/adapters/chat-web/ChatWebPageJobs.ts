@@ -7,6 +7,8 @@ export { linkChatWebAbort };
 export interface ChatWebEmbeddingJob {
   model: string;
   promise: Promise<void>;
+  hasReadText?: true;
+  abort(): void;
 }
 
 export class ChatWebPageJobs {

@@ -34,6 +34,7 @@ const backgroundConcurrency = Platform.isMobile ? 1 : 3;
 const defaultPageReadLimiter = new ConcurrencyLimiter(backgroundConcurrency);
 const foregroundPageFetch = createObsidianRequestFetch(
   new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY),
+  15_000,
 );
 const foregroundPageReads = new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY);
 const backgroundPageFetch = createObsidianRequestFetch(
@@ -125,20 +126,20 @@ export function createChatPageReader(
       .filter((source) => source.identity.kind === "web" && chatSourceCitationCount(source) > 0)
       .map((source) => chatSourceWebKey(source.identity.canonicalKey)),
   );
-  return new ChatPageReader(async (url, signal) => {
+  return new ChatPageReader((url, signal) => {
     const safe = validatePublicWebUrl(url);
-    if (!safe.ok) return false;
+    if (!safe.ok) return undefined;
     const evidenceId = webEvidenceId(safe.url);
     const read = linkChatWebPageRead(pages, evidenceId, signal);
-    try {
-      return await refreshChatWebPage(pages, chain.fetchPage.bind(chain), safe.url, {
-        evidenceId,
-        signal: read.signal,
-        cited: citedUrls.has(chatSourceWebKey(safe.url)),
-      });
-    } finally {
-      read.dispose();
-    }
+    return {
+      ...read,
+      run: () =>
+        refreshChatWebPage(pages, chain.fetchPage.bind(chain), safe.url, {
+          evidenceId,
+          signal: read.signal,
+          cited: citedUrls.has(chatSourceWebKey(safe.url)),
+        }),
+    };
   }, foregroundPageReads);
 }
 

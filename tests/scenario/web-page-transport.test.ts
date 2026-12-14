@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS, PluginDebugLogger } from "@adapters/settings";
+import { webEvidenceId } from "@application/sources";
+import { createChatPageReader } from "@apps/obsidian/composition/webSearchFactory";
+import { eventually, settle } from "../support/async";
+import { page, setupChatWebPages } from "../support/chatWebPages";
 import { DuckDuckGoSearchProvider } from "@adapters/web";
 import { createObsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import { ConcurrencyLimiter } from "@shared";
@@ -71,4 +76,79 @@ describe("background page transport", () => {
     nativeNext.resolve(nativeResponse("Fresh data."));
     await expect(next).resolves.toMatchObject({ ok: true, content: "Fresh data." });
   });
+});
+
+it("expires a queued foreground request and holds the admitted native slot until it settles", async () => {
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const native = deferred<ReturnType<typeof nativeResponse>>();
+    requestUrl.mockReturnValueOnce(native.promise).mockResolvedValue(nativeResponse("Fresh data."));
+    const fetch = createObsidianRequestFetch(new ConcurrencyLimiter(1), 20);
+    const active = fetch("https://first.example.org/", undefined, 10).catch((error) => error);
+    let queuedError: unknown;
+    const queued = fetch("https://queued.example.org/").catch((error) => {
+      queuedError = error;
+    });
+
+    await vi.advanceTimersByTimeAsync(19);
+    expect(await active).toMatchObject({ name: "AbortError" });
+    expect(queuedError).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queuedError).toMatchObject({ name: "AbortError" });
+    expect(requestUrl).toHaveBeenCalledOnce();
+
+    native.resolve(nativeResponse("Late data."));
+    await queued;
+    await expect(fetch("https://next.example.org/").then((result) => result.text())).resolves.toBe(
+      "Fresh data.",
+    );
+    expect(requestUrl.mock.calls.map(([request]) => request.url)).toEqual([
+      "https://first.example.org/",
+      "https://next.example.org/",
+    ]);
+  } finally {
+    vi.useRealTimers();
+    requestUrl.mockReset();
+  }
+});
+
+it("fences every queued reread from a second Sources window before removal or clear", async () => {
+  const { pages, settings: indexSettings } = setupChatWebPages();
+  indexSettings.embedding = null;
+  const settings = { ...DEFAULT_SETTINGS, webSources: [] };
+  const logger = new PluginDebugLogger({ getSettings: () => settings });
+  const first = createChatPageReader(settings, logger, pages, { sources: [] });
+  const second = createChatPageReader(settings, logger, pages, { sources: [] });
+  const native = deferred<ReturnType<typeof nativeResponse>>();
+  requestUrl
+    .mockReset()
+    .mockReturnValueOnce(native.promise)
+    .mockReturnValueOnce(native.promise)
+    .mockReturnValueOnce(native.promise)
+    .mockResolvedValue(nativeResponse("A valid page for the transport check."));
+  const signal = new AbortController().signal;
+  const urls = ["one", "two", "three"].map((key) => `https://${key}.example.org/`);
+  const removedUrl = "https://removed.example.org/";
+  const removedId = webEvidenceId(removedUrl);
+  await pages.save(page(removedId, { url: removedUrl, finalUrl: removedUrl }));
+  const occupying = first.readAgain(urls, signal);
+  await eventually(() => expect(requestUrl).toHaveBeenCalledTimes(3));
+
+  const clearUrls = ["four", "five", "six", "seven"].map((key) => `https://${key}.example.org/`);
+  let removalSettled = false;
+  const removed = second.readAgain([removedUrl], signal).finally(() => {
+    removalSettled = true;
+  });
+  const cleared = second.readAgain(clearUrls, signal);
+  await pages.remove(removedId);
+  await settle(2);
+  const stoppedBeforeClear = removalSettled;
+  await pages.clear();
+  native.resolve(nativeResponse("Late native data."));
+  await Promise.all([occupying, removed, cleared]);
+
+  expect(stoppedBeforeClear).toBe(true);
+  expect(requestUrl.mock.calls.map(([request]) => request.url).sort()).toEqual(urls.sort());
+  expect(await pages.list()).toEqual([]);
+  requestUrl.mockReset();
 });
