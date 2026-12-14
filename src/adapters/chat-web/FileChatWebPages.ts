@@ -231,8 +231,7 @@ export class FileChatWebPages implements ChatWebPages {
         cited: existing?.cited === true || this.citations.has(evidenceId),
       });
       await this.files.update([failed]);
-      if (!(await this.quota.evict(evidenceId, write.removed)) && !failed.cited)
-        write.declined = true;
+      if (!failed.cited && !(await this.quota.fits())) write.declined = true;
     }, signal).catch((error: unknown) => {
       if (!signal?.aborted) this.options.onWarning(error);
     });
