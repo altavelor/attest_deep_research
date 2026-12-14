@@ -46,6 +46,7 @@ import {
 } from "@core/research/deepResearch";
 import { eventually } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
+import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 
 const searchWeb: ChainItem = {
   kind: "tool-call",
@@ -143,6 +144,10 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
     getDefaultSearchMode: () => "indexOnly",
     getDefaultResearchMode: () => "instant",
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
+    getChatSourcesStatus: () => ({
+      web: { kind: "off" },
+      vault: { searched: true, indexName: "Index" },
+    }),
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},
@@ -1780,4 +1785,49 @@ it("ignores a choice made in the old depth menu while a new chat is loading", as
     refresh.resolve([summary]);
     await leaf.detach();
   }
+});
+
+it("keeps the open sources view on the chat's status through mode, depth and settings changes", async () => {
+  let embedding = "first-model";
+  const { manager: sessions, repository } = createTestSessionManager();
+  await repository.saveChat(savedChat);
+  const { view, leaf } = await openView({
+    sessions,
+    getChatModelProfiles: () => [{ id: "model", name: "Model", supportsAgentMode: true }],
+    openChatWebPages: () => ({ pages: fakeChatWebPages(), limitMb: 50 }),
+    getChatSourcesStatus: ({ researchMode = "instant", thinkingLevel = "default" }) => ({
+      web: { kind: "on", model: `${embedding} ${researchMode} ${thinkingLevel}` },
+      vault: { searched: true, indexName: "Index" },
+    }),
+  });
+  const root = view.contentEl;
+  const pick = (dropdown: string, label: string) => {
+    root.querySelector<HTMLButtonElement>(dropdown)!.click();
+    const menu = [...document.querySelectorAll(".menu")].at(-1)!;
+    [...menu.querySelectorAll<HTMLElement>(".menu-item")]
+      .find((item) => item.textContent?.startsWith(label))!
+      .click();
+    menu.remove();
+  };
+  const status = () => document.querySelector(".attest-chat-index__mode")?.textContent;
+  root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+  await eventually(() => expect(view.displayedSession?.chatId).toBe(savedChat.id));
+
+  root.querySelector<HTMLButtonElement>('button[aria-label="Conversation sources"]')!.click();
+  expect(status()).toBe("Web index: on · first-model instant default");
+  await eventually(() => {
+    expect(document.body.textContent).toContain("No web sources yet.");
+    expect(document.body.textContent).toContain("No vault files used yet.");
+  });
+
+  pick(".attest-chat__dropdown--research-mode", "Thinking");
+  expect(status()).toBe("Web index: on · first-model thinking default");
+
+  pick(".attest-chat__dropdown--thinking-level", "Economy");
+  expect(status()).toBe("Web index: on · first-model thinking conservative");
+
+  embedding = "second-model";
+  view.redisplay();
+  expect(status()).toBe("Web index: on · second-model thinking conservative");
+  await leaf.detach();
 });

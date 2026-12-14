@@ -1,3 +1,4 @@
+import { chatSourcesStatus } from "@apps/obsidian/composition/chatSourcesStatus";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { resolveChatWebEmbedding } from "@apps/obsidian/composition/indexingFactory";
 import {
@@ -8,6 +9,7 @@ import {
   webIndexStatusInputs,
 } from "@apps/obsidian/composition/pageAccess";
 import { decideWebIndexStatus } from "@core/chat/webIndexStatus";
+import type { ResearchSearchMode } from "@core/research";
 import { runPastDeadline } from "../support/timers";
 
 vi.mock("@apps/obsidian/composition/indexingFactory", () => ({
@@ -151,6 +153,39 @@ describe("choosing how a run reads pages", () => {
       { kind: "no-model" },
     ]);
     expect(embed).not.toHaveBeenCalled();
+  });
+
+  it("says whether a chat searches the vault and names the index its run would use", () => {
+    const profile = (id: string, lastIndexedAt?: string) => ({ id, name: id, lastIndexedAt });
+    let indexProfiles = [profile("Main", "2026"), profile("Other", "2026"), profile("New")];
+    const ctx = {
+      getSettings: () => ({
+        webIndex: { enabled: false },
+        chatModelProfiles,
+        indexProfiles,
+        newChatDefaults: { indexProfileId: "Main" },
+      }),
+      translator: { t: String },
+    } as unknown as CompositionContext;
+    const vault = (searchMode: ResearchSearchMode, indexProfileId?: string) =>
+      chatSourcesStatus(ctx, { chatModelProfileId: "tools", searchMode, indexProfileId }).vault;
+
+    const named = [
+      vault("indexOnly", "Other"),
+      vault("indexAndWeb", "New"),
+      vault("webOnly"),
+      vault("none"),
+    ];
+    indexProfiles = [profile("First"), profile("New")];
+    named.push(vault("indexOnly", "New"));
+
+    expect(named.map(({ searched, indexName }) => [searched, indexName])).toEqual([
+      [true, "Other"],
+      [true, "Main"],
+      [false, "Main"],
+      [false, "Main"],
+      [true, "New"],
+    ]);
   });
 
   it("stops the probe with the run", async () => {

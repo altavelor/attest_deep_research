@@ -50,6 +50,7 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
+import { chatSourcesStatus } from "./composition/chatSourcesStatus";
 import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedChatWebEvidenceIds, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
@@ -303,6 +304,7 @@ export default class AttestPlugin extends Plugin {
             ),
           searchIndex: (options) => this.searchIndex(options),
           sessions: this.chatSessions,
+          getChatSourcesStatus: (chat) => chatSourcesStatus(this.composition, chat),
           openChatWebPages: (chatId, registry) => {
             const pages = this.webPages?.open(chatId);
             return pages

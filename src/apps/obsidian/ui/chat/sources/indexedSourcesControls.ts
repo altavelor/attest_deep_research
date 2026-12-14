@@ -1,12 +1,14 @@
 import type { Translate } from "@adapters/i18n";
-import {
-  CHAT_SOURCE_COLUMNS,
-  type ChatSourceColumn,
-  type ChatSourceRow,
-  type ChatSourceSortDirection,
+import type {
+  ChatSourceColumn,
+  ChatSourceFilter,
+  ChatSourceRow,
+  ChatSourceSortDirection,
 } from "@core/chat/chatSourceRows";
 
-import { SOURCE_FILTERS, type SourceFilter } from "./indexedSourceSearch";
+import type { SourceStatusLine } from "./chatSourcesStatus";
+
+export type SourceTab = "web" | "vault";
 
 export function sourceButton(
   parent: HTMLElement,
@@ -22,7 +24,60 @@ export function sourceStatus(parent: HTMLElement): HTMLParagraphElement {
   return parent.createEl("p", { attr: { role: "status" }, cls: "attest-chat-index__status" });
 }
 
-export function renderIndexHeader(
+export function renderSourceTabs(
+  parent: HTMLElement,
+  t: Translate,
+  show: (tab: SourceTab) => void,
+) {
+  const list = parent.createDiv({
+    cls: "attest-chat-index__tabs",
+    attr: { role: "tablist", "aria-label": t("chat.sources.tabsLabel") },
+  });
+  const tabOf = (tab: SourceTab) => {
+    const label = t(`chat.sources.tab.${tab}`);
+    const button = sourceButton(list, label, () => show(tab));
+    button.setAttr("role", "tab");
+    const panel = parent.createDiv({
+      cls: "attest-chat-index__panel",
+      attr: { role: "tabpanel", "aria-label": label },
+    });
+    return { tab, button, panel };
+  };
+  const web = tabOf("web");
+  const vault = tabOf("vault");
+  const tabs = [web, vault];
+  return {
+    panels: { web: web.panel, vault: vault.panel },
+    select: (active: SourceTab) => {
+      for (const { tab, button, panel } of tabs) {
+        button.setAttr("aria-selected", String(tab === active));
+        panel.hidden = tab !== active;
+      }
+    },
+    counts: (counts: Record<SourceTab, number>) => {
+      for (const { tab, button } of tabs) {
+        button.setText(
+          t("chat.sources.filterCount", {
+            filter: t(`chat.sources.tab.${tab}`),
+            count: counts[tab].toLocaleString(),
+          }),
+        );
+      }
+    },
+  };
+}
+
+export function renderStatusLine(parent: HTMLElement) {
+  const line = parent.createDiv({ cls: "attest-chat-index__mode", attr: { role: "status" } });
+  line.createSpan({ cls: "attest-chat-index__dot", attr: { "aria-hidden": "true" } });
+  const label = line.createSpan({ attr: { dir: "auto" } });
+  return ({ text, tone }: SourceStatusLine): void => {
+    label.setText(text);
+    line.setAttr("data-tone", tone);
+  };
+}
+
+export function renderWebHeader(
   parent: HTMLElement,
   t: Translate,
   limitMb: number,
@@ -30,7 +85,7 @@ export function renderIndexHeader(
 ) {
   const header = parent.createDiv({ cls: "attest-chat-index__header" });
   const info = header.createDiv();
-  info.createEl("h2", { text: t("chat.sources.indexTitle") });
+  const status = renderStatusLine(info);
   const storage = info.createDiv({ cls: "attest-chat-index__storage" });
   const usage = storage.createSpan();
   const meter = storage.createEl("progress", { attr: { max: String(limitMb) } });
@@ -40,7 +95,13 @@ export function renderIndexHeader(
   clear.disabled = true;
 
   return {
-    update: (pages: number, bytes: number, jobs: number, locked: boolean) => {
+    status,
+    update: (
+      pages: number,
+      bytes: number,
+      jobs: number,
+      { locked, clearable }: { locked: boolean; clearable: boolean },
+    ) => {
       const size = bytes / 1_000_000;
       const maximumFractionDigits = size > 0 && size < 0.1 ? 3 : 1;
       const summary = t("chat.sources.capacity", {
@@ -52,7 +113,7 @@ export function renderIndexHeader(
       meter.value = Math.min(size, limitMb);
       meter.setAttr("aria-label", summary);
       pending.setText(jobs ? t("chat.sources.pending", { count: jobs.toLocaleString() }) : "");
-      clear.disabled = locked || (pages === 0 && jobs === 0);
+      clear.disabled = locked || !clearable;
     },
     clear,
   };
@@ -62,8 +123,11 @@ export function renderIndexFilters(
   parent: HTMLElement,
   t: Translate,
   options: {
+    searchLabel: string;
+    filters: readonly ChatSourceFilter[];
+    columns: readonly ChatSourceColumn[];
     search(): void;
-    filter(filter: SourceFilter): void;
+    filter(filter: ChatSourceFilter): void;
     sort(column: ChatSourceColumn): void;
   },
 ) {
@@ -72,8 +136,8 @@ export function renderIndexFilters(
     cls: "attest-chat-sources-modal__search",
     attr: {
       type: "search",
-      placeholder: t("chat.sources.indexSearch"),
-      "aria-label": t("chat.sources.indexSearch"),
+      placeholder: options.searchLabel,
+      "aria-label": options.searchLabel,
     },
   });
   search.addEventListener("input", options.search);
@@ -84,15 +148,17 @@ export function renderIndexFilters(
   const mobile = toolbar.createDiv({ cls: "attest-chat-index__mobile-controls" });
   const filterLabel = mobile.createEl("label", { text: t("chat.sources.filterLabel") });
   const filterChoice = filterLabel.createEl("select");
-  filterChoice.addEventListener("change", () => options.filter(filterChoice.value as SourceFilter));
-  const filterControls = SOURCE_FILTERS.map((filter) => ({
+  filterChoice.addEventListener("change", () =>
+    options.filter(filterChoice.value as ChatSourceFilter),
+  );
+  const filterControls = options.filters.map((filter) => ({
     filter,
     chip: sourceButton(chips, "", () => options.filter(filter)),
     option: filterChoice.createEl("option", { value: filter }),
   }));
   const sortLabel = mobile.createEl("label", { text: t("chat.sources.sortLabel") });
   const sort = sortLabel.createEl("select");
-  for (const column of CHAT_SOURCE_COLUMNS) {
+  for (const column of options.columns) {
     sort.createEl("option", { value: column, text: t(`chat.sources.column.${column}`) });
   }
   const sortColumn = () => sort.value as ChatSourceColumn;
@@ -102,8 +168,8 @@ export function renderIndexFilters(
   return {
     search,
     update: (
-      counts: Record<SourceFilter, number>,
-      filter: SourceFilter,
+      counts: ReadonlyMap<ChatSourceFilter, number>,
+      filter: ChatSourceFilter,
       column: ChatSourceColumn,
       direction: ChatSourceSortDirection,
       locked: boolean,
@@ -111,7 +177,7 @@ export function renderIndexFilters(
       for (const entry of filterControls) {
         const text = t("chat.sources.filterCount", {
           filter: t(`chat.sources.filter.${entry.filter}`),
-          count: counts[entry.filter].toLocaleString(),
+          count: (counts.get(entry.filter) ?? 0).toLocaleString(),
         });
         entry.chip.setText(text);
         entry.chip.setAttr("aria-pressed", String(entry.filter === filter));
@@ -141,7 +207,7 @@ export function renderSelectionBar(
 ) {
   const bar = parent.createDiv({ cls: "attest-chat-index__selection" });
   const summary = bar.createSpan({ attr: { role: "status" } });
-  const read = sourceButton(bar, t("chat.sources.readAgain"), options.read);
+  const read = sourceButton(bar, "", options.read);
   const remove = sourceButton(bar, t("chat.sources.removePage"), options.remove);
   remove.addClass("attest-chat-index__danger");
   const clear = sourceButton(bar, t("chat.sources.clearSelection"), options.clear);
@@ -155,6 +221,8 @@ export function renderSelectionBar(
           size: rows.reduce((total, row) => total + (row.page?.chars ?? 0), 0).toLocaleString(),
         }),
       );
+      const stored = rows.every((row) => row.tags.storage.includes("web-index"));
+      read.setText(t(loadLabelKey(stored)));
       read.hidden = !canRead;
       read.disabled = locked;
       remove.disabled = locked || !rows.some((row) => row.page);
@@ -162,6 +230,12 @@ export function renderSelectionBar(
     },
     remove,
   };
+}
+
+export function loadLabelKey(
+  stored: boolean,
+): "chat.sources.loadAgain" | "chat.sources.loadIntoIndex" {
+  return stored ? "chat.sources.loadAgain" : "chat.sources.loadIntoIndex";
 }
 
 export function renderRemovalConfirmation(

@@ -504,6 +504,75 @@ describe("Attest chat session ownership", () => {
     expect(manager.listSessions()).toEqual([]);
   });
 
+  it("shows a saved chat's sources with the index status taken from the settings", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    plugin.settings.chatModelProfiles = [
+      {
+        id: "model",
+        name: "Model",
+        serverProfileId: "server",
+        modelName: "chat-model",
+        toolsEnabled: false,
+        noteMutationAccess: false,
+        reasoning: { mode: "off" as const, summary: "off" as const },
+        createdAt: at,
+        updatedAt: at,
+      },
+    ];
+    const { createChatStore } = plugin as unknown as { createChatStore(): FileChatRepository };
+    const source = {
+      id: "source-1",
+      identity: { kind: "web" as const, canonicalKey: "https://example.com/old" },
+      title: "Saved before the index",
+      revisions: [
+        {
+          id: "source-1:revision-1",
+          contentHash: "hash",
+          capturedAt: at,
+          status: "active" as const,
+          usages: [],
+          chunks: [
+            {
+              id: "chunk-1",
+              text: "Evidence",
+              contentHash: "hash",
+              score: 1,
+              source: {
+                id: "web-1",
+                kind: "web" as const,
+                title: "Saved before the index",
+                url: "https://example.com/old",
+                snippet: "",
+                retrievedAt: at,
+                wasContentFetched: true,
+              },
+            },
+          ],
+        },
+      ],
+    };
+    await createChatStore
+      .call(plugin)
+      .saveChat(chatInput({ id: "old-chat", sourceRegistry: { sources: [source] } }));
+    const leaf = await openChatLeaf(app);
+    const root = (leaf.view as unknown as { contentEl: HTMLElement }).contentEl;
+    await eventually(() => expect(root.querySelector(".attest-chat__saved-open")).not.toBeNull());
+    root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    await eventually(() => {
+      expect(root.querySelector(".attest-chat__message-text")?.textContent).toBe("Question?");
+    });
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Conversation sources"]')!.click();
+
+    const shown = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((node) => node.textContent);
+    await eventually(() => expect(shown("tr .attest-chat-index__tag-list")).toEqual(["Read"]));
+    expect(shown(".attest-chat-index__mode")).toEqual([
+      "Web index: not used in Instant",
+      `Vault search: on for this chat · index “${DEFAULT_INDEX_PROFILE.name}”`,
+    ]);
+  });
+
   it("normalizes a stale persisted run before any chat view can observe it", async () => {
     const staleChat = {
       schemaVersion: 4,
