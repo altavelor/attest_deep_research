@@ -5,11 +5,7 @@ import {
   ChatWebPageFragmentCache,
   chatWebPageFragments,
 } from "@adapters/chat-web/ChatWebPageFragments";
-import {
-  chatWebTextChunks,
-  EMBEDDING_CHAR_LIMIT,
-  embedWebPage,
-} from "@adapters/chat-web/ChatWebPageVectors";
+import { EMBEDDING_CHAR_LIMIT, embedWebPage } from "@adapters/chat-web/ChatWebPageVectors";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 
 import { page } from "../support/chatWebPages";
@@ -29,23 +25,24 @@ const cut = (text: string, chunkSize: number, chunkOverlap = 0, contentType?: st
   chatWebPageFragments(record(contentType), text, { chunkSize, chunkOverlap });
 
 describe("chat web page fragments", () => {
-  it("keeps one fragment per offset, in order, when the splitter repeats or steps back", () => {
-    const ranges = (text: string) =>
-      chatWebTextChunks(record(), text, { chunkSize: 40, chunkOverlap: 6 }).map((chunk) => [
-        chunk.offset,
-        chunk.offset + chunk.text.length,
-      ]);
-    expect(ranges("abcdeabcde abc abcd abcd abcdeabcde abcde\n\na\n\n")).toEqual([
+  it("keeps every start the splitter yields and reads a range ending inside another whole", () => {
+    const ranges = (fragments: ReturnType<typeof cut>) =>
+      fragments.map(({ start, end }) => [start, end]);
+    expect(ranges(cut("abcdeabcde abc abcd abcd abcdeabcde abcde\n\na\n\n", 40, 6))).toEqual([
       [0, 40],
       [36, 44],
     ]);
     const long = `${"abcde".repeat(11)} abcdefgabcdefg ab a`;
-    expect(ranges(`abcdefgabcdefg\n\n${long}\n\nabcde `)).toEqual([
+    const text = `abcdefgabcdefg\n\n${long}\n\nabcde `;
+    const nested = cut(text, 40, 6);
+    expect(ranges(nested)).toEqual([
       [0, 14],
       [16, 56],
       [50, 90],
       [87, 98],
+      [88, 91],
     ]);
+    expect(chatWebFragmentRangeText(text, nested.slice(2))).toBe(text.slice(50, 98));
   });
 
   it("has the identifiers of the vectors up to the embedding limit and runs to the end", async () => {
@@ -88,7 +85,7 @@ describe("chat web page fragments", () => {
       end: 42,
       text: "ffff\n\ngggg hhhh",
     });
-    expect(chatWebFragmentRangeText(text, fragments[2]!, fragments[4]!)).toBe(
+    expect(chatWebFragmentRangeText(text, fragments.slice(2, 5))).toBe(
       "dddd\n\neeee ffff\n\ngggg hhhh\n\niiii jjjj",
     );
   });

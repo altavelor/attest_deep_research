@@ -199,9 +199,9 @@ export function chatWebChunking(config: ChatWebChunking | null): ChatWebChunking
 }
 
 /**
- * Cuts a page text into the fragments that are embedded, searched by words and read, in offset
- * order. The text past the embedding limit is cut separately, so the fragments before it match the
- * stored vectors.
+ * Cuts a page text into the fragments that are embedded, searched by words and read, one per start
+ * offset in offset order. A fragment may lie inside the one before it, and the text past the
+ * embedding limit is cut separately, so earlier fragments match the stored vectors.
  */
 export function chatWebTextChunks(
   page: ChatWebPageRecord,
@@ -218,17 +218,18 @@ export function chatWebTextChunks(
     wasContentFetched: true,
   };
   const { chunkSize, chunkOverlap } = chatWebChunking(config);
-  const parts: ReturnType<typeof splitText> = [];
-  for (const [from, to] of [
-    [0, EMBEDDING_CHAR_LIMIT],
-    [EMBEDDING_CHAR_LIMIT, text.length],
-  ]) {
-    for (const part of splitText(text.slice(from, to), chunkSize, from, chunkOverlap, true)) {
-      while ((parts.at(-1)?.startOffset ?? -1) >= part.startOffset) parts.pop();
-      parts.push(part);
-    }
-  }
-  return parts.map(({ startOffset, endOffset }) => ({
+  const parts = new Map(
+    [
+      [0, EMBEDDING_CHAR_LIMIT],
+      [EMBEDDING_CHAR_LIMIT, text.length],
+    ].flatMap(([from, to]) =>
+      splitText(text.slice(from, to), chunkSize, from, chunkOverlap, true).map(
+        (part) => [part.startOffset, part] as const,
+      ),
+    ),
+  );
+  const ordered = [...parts.values()].sort((left, right) => left.startOffset - right.startOffset);
+  return ordered.map(({ startOffset, endOffset }) => ({
     id: `${page.evidenceId}#${startOffset}`,
     source,
     text: text.slice(startOffset, endOffset),

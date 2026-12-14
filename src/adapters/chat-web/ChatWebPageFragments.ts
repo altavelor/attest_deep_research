@@ -26,13 +26,16 @@ export function chatWebPageFragments(
   }));
 }
 
-/** Reads neighbouring fragments as one slice of the stored text, without their overlaps. */
+/**
+ * Reads consecutive fragments, given in ordinal order, as one slice of the stored text without their
+ * overlaps. The slice reaches the farthest end among them, as a fragment may lie inside another.
+ */
 export function chatWebFragmentRangeText(
   text: string,
-  first: ChatWebPageFragment,
-  last: ChatWebPageFragment,
+  range: readonly ChatWebPageFragment[],
 ): string {
-  return text.slice(first.start, last.end);
+  const end = range.reduce((farthest, fragment) => Math.max(farthest, fragment.end), 0);
+  return text.slice(range[0]?.start ?? 0, end);
 }
 
 interface CachedFragments extends ChatWebChunking {
