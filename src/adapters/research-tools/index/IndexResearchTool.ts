@@ -7,7 +7,10 @@ import {
   INDEX_SEARCH_RESULT_LIMIT,
   INDEX_SEARCH_TOOL,
 } from "@core/agent";
-import { ResearchRetriever } from "@application/contracts";
+import { ResearchRetriever, RetrieverRefusal } from "@application/contracts";
+import { splitsSurrogatePair } from "@core/web";
+import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
+import { citePagePassages, type PageSearchDeps } from "../web/recordPagePassages";
 import { bool, defineTool, int, str } from "@application/sources/tools";
 
 const MAX_SOURCE_PATH_CHARS = 500;
@@ -62,6 +65,7 @@ export interface SearchIndexOutput {
   query: string;
   results: Array<{
     evidenceId: string;
+    resultId?: string;
     chunkId: string;
     path: string;
     title: string;
@@ -75,6 +79,8 @@ export interface SearchIndexOutput {
     untrustedEvidence: true;
     usedKeywordFallback?: true;
     semanticError?: string;
+    pendingPages?: number;
+    refusedResults?: number;
   };
 }
 
@@ -82,6 +88,7 @@ export interface IndexResearchToolOptions {
   retriever: ResearchRetriever;
   evidence: EvidenceRegistry;
   snippetChars?: number;
+  pages?: PageSearchDeps;
 }
 
 const DEFAULT_SNIPPET_CHARS = 1_000;
@@ -115,6 +122,7 @@ export const IndexResearchTool = defineTool<
     let chunks: RetrievedChunk[];
     let usedFallback = false;
     let semanticError: string | undefined;
+    let pendingPages: number | undefined;
     try {
       const retrieval = await deps.retriever.search(input.query, {
         limit: input.limit,
@@ -122,35 +130,76 @@ export const IndexResearchTool = defineTool<
         ...(input.sourcePath ? { sourcePaths: [input.sourcePath] } : {}),
         ...(input.language ? { language: input.language } : {}),
         ...(input.diversify ? { diversify: true } : {}),
+        ...(deps.pages ? { signal: context.signal } : {}),
       });
       chunks = retrieval.chunks;
+      pendingPages = retrieval.pendingPages;
       usedFallback = retrieval.usedFallback;
       semanticError = retrieval.semanticError;
-    } catch {
+    } catch (error) {
+      if (error instanceof RetrieverRefusal) return toolFailure(error.code, error.message);
       return toolFailure("index-search-failed", "Index search failed.", true);
     }
 
     const visibleChunks = chunks.slice(0, input.limit);
     let snippetsTruncated = 0;
+    const snippets = visibleChunks.map((chunk) => {
+      const cut =
+        chunk.page && splitsSurrogatePair(chunk.text, snippetChars)
+          ? snippetChars - 1
+          : snippetChars;
+      return chunk.text.slice(0, cut);
+    });
+    const passages = deps.pages
+      ? await citePagePassages(
+          deps.pages,
+          visibleChunks.flatMap((chunk, index) =>
+            chunk.page
+              ? [{ evidenceId: chunk.source.id, offset: chunk.page.offset, text: snippets[index]! }]
+              : [],
+          ),
+          { callId: context.callId, query: input.query, signal: context.signal },
+        )
+      : [];
+    if (deps.pages && (deps.pages.webPages.background.aborted || context.signal.aborted)) {
+      return webPageCancelledFailure();
+    }
 
-    const results = visibleChunks.map((chunk) => {
-      const snippet = chunk.text.slice(0, snippetChars);
+    const cited = passages.values();
+    let refusedResults = 0;
+    const results = visibleChunks.flatMap((chunk, index) => {
+      let snippet = snippets[index]!;
+      let registered: { evidenceId: string; resultId?: string };
+      if (chunk.page && deps.pages) {
+        const passage = cited.next().value!;
+        if ("refused" in passage) {
+          refusedResults += 1;
+          return [];
+        }
+        snippet = passage.text;
+        registered = { evidenceId: passage.evidenceId, resultId: passage.resultId };
+      } else {
+        registered = {
+          evidenceId: deps.evidence.registerIndexChunk(chunk, {
+            callId: context.callId,
+            query: input.query,
+          }),
+        };
+      }
       if (snippet.length < chunk.text.length) {
         snippetsTruncated += 1;
       }
-      const evidenceId = deps.evidence.registerIndexChunk(chunk, {
-        callId: context.callId,
-        query: input.query,
-      });
-      return {
-        evidenceId,
-        chunkId: chunk.id,
-        path: "path" in chunk.source ? chunk.source.path : chunk.source.title,
-        title: chunk.source.title,
-        snippet,
-        score: chunk.score,
-        source: summarizeSource(chunk),
-      };
+      return [
+        {
+          ...registered,
+          chunkId: chunk.id,
+          path: "path" in chunk.source ? chunk.source.path : pagePath(chunk),
+          title: chunk.source.title,
+          snippet,
+          score: chunk.score,
+          source: summarizeSource(chunk),
+        },
+      ];
     });
 
     return {
@@ -164,6 +213,8 @@ export const IndexResearchTool = defineTool<
           untrustedEvidence: true,
           ...(usedFallback ? { usedKeywordFallback: true as const } : {}),
           ...(semanticError ? { semanticError } : {}),
+          ...(pendingPages ? { pendingPages } : {}),
+          ...(refusedResults ? { refusedResults } : {}),
         },
       },
       ...(usedFallback || semanticError
@@ -178,6 +229,10 @@ export const IndexResearchTool = defineTool<
   },
 });
 
+function pagePath(chunk: RetrievedChunk): string {
+  return chunk.page && chunk.source.kind === "web" ? chunk.source.url : chunk.source.title;
+}
+
 function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
   const source = chunk.source;
   return {
@@ -187,6 +242,14 @@ function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
     ...(source.kind === "markdown" ? { headingPath: source.headingPath } : {}),
     ...(source.kind === "pdf" ? { pageNumber: source.pageNumber } : {}),
     ...(source.kind === "document" ? { format: source.format } : {}),
+    ...(chunk.page
+      ? {
+          headingPath: chunk.page.headingPath,
+          ...(chunk.page.pdfPage !== undefined ? { pdfPage: chunk.page.pdfPage } : {}),
+          ordinal: chunk.page.ordinal,
+          fragmentCount: chunk.page.fragmentCount,
+        }
+      : {}),
     ...(chunk.duplicates && chunk.duplicates.length > 0
       ? { duplicates: [...chunk.duplicates] }
       : {}),

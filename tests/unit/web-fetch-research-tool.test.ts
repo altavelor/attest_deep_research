@@ -348,7 +348,7 @@ describe("WebFetchResearchTool", () => {
             totalChars: 12_000,
             origin: "search-provider",
             directFetchError: "web-fetch-failed",
-            hint: `${hint} Large page: use find_in_pages and read_page_range to read it.`,
+            hint: `${hint} Large page: use search_index and read_index_chunk to read it.`,
           },
         ],
       },

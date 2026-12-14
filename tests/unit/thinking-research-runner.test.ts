@@ -616,6 +616,43 @@ describe("ThinkingResearchRunner", () => {
     expect(fetched).not.toHaveProperty("errorCode");
   });
 
+  it.each([
+    ["pages", 2, "success"],
+    ["vault-and-pages", 0, "failed"],
+  ] as const)(
+    "spends no search budget on a search of %s and never reuses its result",
+    async (pageScope, runs, status) => {
+      const search = tool(
+        "search_index",
+        vi.fn(async () => ({ ok: true, value: { results: [] } })),
+      );
+      const runner = new ThinkingToolRoundExecutor({
+        tools: new ToolManager([{ ...search.handler, pageScope }]),
+        maxResultChars: 10_000,
+        maxParallelSubAgents: 1,
+        maxParallelToolCalls: 1,
+        maxSearchCalls: 0,
+      });
+
+      for (let round = 1; round <= 2; round += 1) {
+        await runner.execute({
+          calls: [{ id: String(round), name: "search_index", arguments: { query: "q" } }],
+          round,
+          phase: "research",
+          requiredTools: new Set(),
+          satisfiedTools: new Set(),
+          continuation: false,
+          forceSynthesis: false,
+        });
+      }
+
+      expect(search.execute).toHaveBeenCalledTimes(runs);
+      expect(runner.searchCalls).toBe(0);
+      expect(runner.diagnostics.map((item) => item.status)).toEqual([status, status]);
+      if (runs) expect(runner.diagnostics[0]!.resultPreview).toBe("[redacted tool content]");
+    },
+  );
+
   it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {
     const execute = vi
       .fn()

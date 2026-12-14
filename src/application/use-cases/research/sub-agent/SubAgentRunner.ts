@@ -216,7 +216,10 @@ export class SubAgentRunner implements SubAgentPort {
       durationMs,
     });
 
-    const searches = countSearchCalls(result.diagnostics);
+    const searches = countSearchCalls(
+      result.diagnostics,
+      (name) => created.tools.pageScope(name) === "pages",
+    );
     const telemetry: SubAgentTelemetry = {
       runId: newRunId(),
       durationMs,
@@ -313,14 +316,17 @@ export class SubAgentRunner implements SubAgentPort {
  * Splits the search tool calls of one loop into calls that ran and index searches the
  * runtime refused because the search budget was already spent; web searches beyond it still run.
  */
-function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
+function countSearchCalls(
+  diagnostics: readonly ToolCallDiagnostic[],
+  searchesPagesOnly: (name: string) => boolean,
+): {
   performed: number;
   rejected: number;
 } {
   let performed = 0;
   let rejected = 0;
   for (const diagnostic of diagnostics) {
-    if (!searchTool(diagnostic.name)) continue;
+    if (!searchTool(diagnostic.name) || searchesPagesOnly(diagnostic.name)) continue;
     if (diagnostic.reason === SEARCH_BUDGET_REJECTION) rejected += 1;
     else performed += 1;
   }

@@ -60,8 +60,9 @@ const CACHED_RESPONSE_BYTES = 16_777_216;
 const CACHED_BATCH_RESPONSE_BYTES = 33_554_432;
 const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
+const INDEXED_LARGE_PAGE_HINT = "Large page: use search_index and read_index_chunk to read it.";
 const OUTLINE_HINT =
-  "The page is indexed. Read it with find_in_pages, or read_page_range from offset 0 or an outline offset.";
+  "The page is indexed. Read it with search_index, or with read_index_chunk and this resultId as chunkId.";
 const EXTRACTS_HINT = "Verbatim passages that answer the task; read_page_range reads around one.";
 const WHOLE_PAGE_HINT = "The page is short enough to be returned whole, so `task` was not needed.";
 const PROVIDER_PAGE_HINT =
@@ -277,7 +278,14 @@ export async function fetchRegisteredWebPage(
         ...base,
         truncated,
         ...(compact
-          ? compactView(result.content, room, joinHints(noticeHint, LARGE_PAGE_HINT))
+          ? compactView(
+              result.content,
+              room,
+              joinHints(
+                noticeHint,
+                webPages && !webPages.direct ? INDEXED_LARGE_PAGE_HINT : LARGE_PAGE_HINT,
+              ),
+            )
           : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
         ...taskField,
         ...media,

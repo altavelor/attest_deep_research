@@ -141,7 +141,8 @@ export class ThinkingToolRoundExecutor {
         );
         continue;
       }
-      const budgetSpent = searchTool(call.name) && this.searchBudgetSpent();
+      const budgetedSearch = this.countsAsSearch(call.name);
+      const budgetSpent = budgetedSearch && this.searchBudgetSpent();
       if (budgetSpent && call.name !== WEB_SEARCH_TOOL) {
         stubbedForSearchBudget = true;
         this.recordStubbedCall(call, SEARCH_BUDGET_STUB, options.round);
@@ -155,7 +156,7 @@ export class ThinkingToolRoundExecutor {
         );
         continue;
       }
-      if (searchTool(call.name)) {
+      if (budgetedSearch) {
         this.searchCallsCount += 1;
       }
       if (budgetSpent) spentCallIds.add(call.id);
@@ -195,7 +196,7 @@ export class ThinkingToolRoundExecutor {
         call.name === options.repairTool &&
         cachedExecution?.ok === false &&
         cachedExecution.retryable;
-      const bypassCache = uncachedTool(call.name);
+      const bypassCache = uncachedTool(call.name) || this.readsPages(call.name);
       const cacheHit = !!cachedExecution && !retryMandatory && !bypassCache;
       let execution: CachedExecution;
       let capacityRefused = false;
@@ -220,7 +221,8 @@ export class ThinkingToolRoundExecutor {
         }
       }
 
-      const comparePageResult = pageStateTool(call.name) || capacityRefused;
+      const comparePageResult =
+        pageStateTool(call.name) || this.readsPages(call.name) || capacityRefused;
       const repeatedPageResult =
         comparePageResult && this.pageResults.get(key) === execution.result;
       if (comparePageResult) this.pageResults.set(key, execution.result);
@@ -250,7 +252,7 @@ export class ThinkingToolRoundExecutor {
         toolOutputs,
       );
 
-      if (!cacheHit && !repeatedPageResult && execution.ok && contentBearingTool(call.name)) {
+      if (!cacheHit && !repeatedPageResult && execution.ok && this.returnsContent(call.name)) {
         roundFetchedContent = true;
       }
       if (execution.ok && searchTool(call.name)) {
@@ -278,6 +280,19 @@ export class ThinkingToolRoundExecutor {
         stubbedForSearchBudget ||
         (runnable.length > 0 && (allDuplicates || searchedWithoutNewEvidence)),
     };
+  }
+
+  private readsPages(name: string): boolean {
+    return this.options.tools.pageScope(name) !== undefined;
+  }
+
+  private returnsContent(name: string): boolean {
+    return contentBearingTool(name) || this.readsPages(name);
+  }
+
+  /** A search of stored pages alone spends no search budget, as it sends no request out. */
+  private countsAsSearch(name: string): boolean {
+    return searchTool(name) && this.options.tools.pageScope(name) !== "pages";
   }
 
   private searchBudgetSpent(): boolean {
@@ -346,7 +361,7 @@ export class ThinkingToolRoundExecutor {
         ? "[withheld sub-agent output]"
         : isWebFetchTool(call.name)
           ? (resultSummary ?? "[redacted tool content]")
-          : contentBearingTool(call.name)
+          : this.returnsContent(call.name)
             ? "[redacted tool content]"
             : execution.result.slice(0, PREVIEW_CHARS),
       resultBytes: execution.result.length,

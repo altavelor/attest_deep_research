@@ -82,6 +82,10 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      const known = existing.chunk.text;
+      if (chunk.text.length > known.length && chunk.text.startsWith(known)) {
+        existing.chunk = cloneChunk({ ...existing.chunk, text: chunk.text });
+      }
       return evidenceId;
     }
 

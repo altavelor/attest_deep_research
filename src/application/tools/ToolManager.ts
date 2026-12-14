@@ -1,6 +1,7 @@
 import {
   ChatToolCall,
   ChatToolDefinition,
+  PageToolScope,
   Tool,
   ToolDispatchContext,
   ToolExecution,
@@ -34,6 +35,11 @@ export class ToolManager {
   has(name: string): boolean {
     const handler = this.handlers.get(name);
     return handler !== undefined && this.permits(handler);
+  }
+
+  /** Tells what a permitted tool covers besides stored web pages, if it reads them at all. */
+  pageScope(name: string): PageToolScope | undefined {
+    return this.has(name) ? this.handlers.get(name)?.pageScope : undefined;
   }
 
   /** Permitted tool definitions, optionally narrowed to an allow-list of names. */

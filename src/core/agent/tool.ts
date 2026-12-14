@@ -80,8 +80,11 @@ export type ToolExecution<T> =
 
 export type ToolPermissions = ReadonlySet<string>;
 
+export type PageToolScope = "pages" | "vault-and-pages";
+
 export interface Tool<TInput = unknown, TOutput = unknown> {
   definition: ChatToolDefinition;
+  pageScope?: PageToolScope;
   parseInput(input: Record<string, unknown>): ToolParseResult<TInput>;
   execute(input: TInput, context: ToolContext): Promise<ToolExecution<TOutput>>;
 

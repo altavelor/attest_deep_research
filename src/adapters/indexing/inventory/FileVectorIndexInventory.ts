@@ -102,6 +102,7 @@ export function readFileVectorIndexChunk(
       charCount: chunk.row.text.length,
       truncated: text.length < chunk.row.text.length,
       source: chunk.row.source,
+      contentHash: chunk.row.contentHash,
     });
   }
 
@@ -162,6 +163,7 @@ export function readFileVectorIndexSection(
       charCount: chunk.row.text.length,
       truncated: text.length < chunk.row.text.length,
       source: chunk.row.source,
+      contentHash: chunk.row.contentHash,
     });
   }
 

@@ -6,7 +6,7 @@ import {
   ToolPermissions,
   toolFailure,
 } from "@core/agent";
-import { ResearchRetriever } from "@application/contracts/research";
+import { ResearchRetriever, RetrieverRefusal } from "@application/contracts/research";
 
 type Described = { description?: string };
 
@@ -172,7 +172,8 @@ export function defineInventoryTool<TInput>(
       }
       try {
         return { ok: true, value: spec.wrap(await spec.run(retriever, input), input) };
-      } catch {
+      } catch (error) {
+        if (error instanceof RetrieverRefusal) return toolFailure(error.code, error.message);
         return toolFailure(spec.errorCode, spec.errorMessage, true);
       }
     },
