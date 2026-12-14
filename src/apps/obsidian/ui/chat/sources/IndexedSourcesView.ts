@@ -1,5 +1,6 @@
 import { Notice } from "obsidian";
 import type { Translate } from "@adapters/i18n";
+import { WEB_INDEX_CHAT_LIMIT_MB } from "@adapters/settings";
 import type { ChatWebHit, ChatWebPages } from "@application/ports";
 import {
   joinChatSources,
@@ -34,6 +35,7 @@ const SEARCH_DEBOUNCE_MS = 150;
 interface IndexedSourcesOptions extends RevisionActions {
   pages: ChatWebPages;
   reader?: Pick<ChatPageReader, "readAgain">;
+  limitMb?: number;
   logError?(error: unknown): void;
 }
 
@@ -75,7 +77,8 @@ export class IndexedSourcesView {
     private readonly t: Translate,
     private readonly options: IndexedSourcesOptions,
   ) {
-    this.header = renderIndexHeader(container, t, () => this.askClear());
+    const limitMb = options.limitMb ?? WEB_INDEX_CHAT_LIMIT_MB.fallback;
+    this.header = renderIndexHeader(container, t, limitMb, () => this.askClear());
     this.filters = renderIndexFilters(container, t, {
       search: () => this.scheduleSearch(),
       filter: (filter) => this.changeFilter(filter),

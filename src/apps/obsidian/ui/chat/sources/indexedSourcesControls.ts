@@ -7,7 +7,6 @@ import {
 } from "@core/chat/chatSourceRows";
 
 import { SOURCE_FILTERS, type SourceFilter } from "./indexedSourceSearch";
-export const CHAT_WEB_INDEX_LIMIT_MB = 50;
 
 export function sourceButton(
   parent: HTMLElement,
@@ -23,13 +22,18 @@ export function sourceStatus(parent: HTMLElement): HTMLParagraphElement {
   return parent.createEl("p", { attr: { role: "status" }, cls: "attest-chat-index__status" });
 }
 
-export function renderIndexHeader(parent: HTMLElement, t: Translate, askClear: () => void) {
+export function renderIndexHeader(
+  parent: HTMLElement,
+  t: Translate,
+  limitMb: number,
+  askClear: () => void,
+) {
   const header = parent.createDiv({ cls: "attest-chat-index__header" });
   const info = header.createDiv();
   info.createEl("h2", { text: t("chat.sources.indexTitle") });
   const storage = info.createDiv({ cls: "attest-chat-index__storage" });
   const usage = storage.createSpan();
-  const meter = storage.createEl("progress", { attr: { max: String(CHAT_WEB_INDEX_LIMIT_MB) } });
+  const meter = storage.createEl("progress", { attr: { max: String(limitMb) } });
   const pending = sourceStatus(info);
   const clear = sourceButton(header, t("chat.sources.clearPages"), askClear);
   clear.addClass("attest-chat-index__danger");
@@ -42,10 +46,10 @@ export function renderIndexHeader(parent: HTMLElement, t: Translate, askClear: (
       const summary = t("chat.sources.capacity", {
         count: pages.toLocaleString(),
         size: size.toLocaleString(undefined, { maximumFractionDigits }),
-        max: CHAT_WEB_INDEX_LIMIT_MB,
+        max: limitMb,
       });
       usage.setText(summary);
-      meter.value = Math.min(size, CHAT_WEB_INDEX_LIMIT_MB);
+      meter.value = Math.min(size, limitMb);
       meter.setAttr("aria-label", summary);
       pending.setText(jobs ? t("chat.sources.pending", { count: jobs.toLocaleString() }) : "");
       clear.disabled = locked || (pages === 0 && jobs === 0);
@@ -151,7 +155,8 @@ export function renderSelectionBar(
           size: rows.reduce((total, row) => total + (row.page?.chars ?? 0), 0).toLocaleString(),
         }),
       );
-      read.disabled = locked || !canRead;
+      read.hidden = !canRead;
+      read.disabled = locked;
       remove.disabled = locked || !rows.some((row) => row.page);
       clear.disabled = locked;
     },

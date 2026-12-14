@@ -456,7 +456,14 @@ async function openIndex(
     registry,
     indexT,
     () => "ltr",
-    { pages, reader, targetRevisionId, onNavigateMessage: vi.fn(), onOpenChunk: vi.fn() },
+    {
+      pages,
+      reader,
+      limitMb: 120,
+      targetRevisionId,
+      onNavigateMessage: vi.fn(),
+      onOpenChunk: vi.fn(),
+    },
   );
   modal.open();
   await settle(3);
@@ -485,6 +492,8 @@ describe("ChatSourcesModal with a page index", () => {
     await pages.save(page("found", { title: "Zeta article" }));
     const modal = await openIndex(pages, undefined, "source-1:revision-1");
     expect(rowTitles(modal)).toEqual(["Zeta article", "Alpha source"]);
+    expect(modal.contentEl.querySelector("progress")?.getAttribute("max")).toBe("120");
+    expect(modal.contentEl.textContent).toContain("MB of 120");
     expect(modal.contentEl.querySelector(".is-not-indexed")?.textContent).toBe("Not indexed");
     expect(document.activeElement?.getAttribute("data-revision-id")).toBe("source-1:revision-1");
 
@@ -591,6 +600,7 @@ describe("ChatSourcesModal with a page index", () => {
     expect(modal.contentEl.querySelector(".attest-chat-index__selection")?.textContent).toContain(
       "Selected: 53",
     );
+    expect(() => button(modal.contentEl, "Read again")).toThrow("Missing button: Read again");
 
     button(modal.contentEl, `Found · ${foundCount}`).click();
     expect(select.checked).toBe(false);

@@ -139,6 +139,21 @@ export function createChatPageReader(
   }, foregroundPageReads);
 }
 
+/** Gives the sources view a chat's pages, with rereading only while the web index is on. */
+export function openChatWebSources(
+  settings: AttestSettings,
+  logger: PluginDebugLogger,
+  pages: ChatWebPages,
+  registry: ConversationSourceRegistry,
+): { pages: ChatWebPages; limitMb: number; reader?: ChatPageReader } {
+  const { enabled, chatLimitMb } = settings.webIndex;
+  return {
+    pages,
+    limitMb: chatLimitMb,
+    ...(enabled ? { reader: createChatPageReader(settings, logger, pages, registry) } : {}),
+  };
+}
+
 function createPageFetchChain(
   duckDuckGo: DuckDuckGoSearchProvider,
   settings: AttestSettings,

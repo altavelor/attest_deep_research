@@ -15,7 +15,8 @@ vi.mock("@shared", async (importOriginal) => {
   return withGlobalTimers(await importOriginal<typeof import("@shared")>());
 });
 
-const context = {} as CompositionContext;
+const webIndex = { enabled: true };
+const context = { getSettings: () => ({ webIndex }) } as unknown as CompositionContext;
 
 function embeddingAnswering(
   embed: (request?: { signal?: AbortSignal }) => Promise<{ embeddings: number[][]; model: string }>,
@@ -46,13 +47,16 @@ describe("choosing how a run reads pages", () => {
     await expect(resolvePageAccess(context)).resolves.toBe("direct");
   });
 
-  it("probes only for a chat turn that searches the web", async () => {
+  it("probes only for a chat turn that searches the web, and reads directly with the index off", async () => {
     vi.mocked(resolveChatWebEmbedding).mockReturnValue(null);
 
     await expect(pageAccessForTurn(context, "webOnly", "chat")).resolves.toBe("direct");
     await expect(pageAccessForTurn(context, "indexAndWeb", "chat")).resolves.toBe("direct");
     await expect(pageAccessForTurn(context, "indexOnly", "chat")).resolves.toBe("indexed");
     await expect(pageAccessForTurn(context, "webOnly", null)).resolves.toBe("indexed");
+    webIndex.enabled = false;
+    await expect(pageAccessForTurn(context, "indexOnly", "chat")).resolves.toBe("direct");
+    webIndex.enabled = true;
   });
 
   it("stops the probe with the run", async () => {

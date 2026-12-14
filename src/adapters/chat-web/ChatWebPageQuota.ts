@@ -29,8 +29,23 @@ export class ChatWebPageQuota {
     return (await this.files.size()) + (await this.vectors.size());
   }
 
-  async evict(keep: string, removed: Set<string>): Promise<boolean> {
-    if ((await this.size()) <= this.limits.maxBytes) return true;
+  /** Returns the newest use of the index, or nothing when it holds no uncited page. */
+  async lastUse(): Promise<string | undefined> {
+    const pages = [...(await this.files.load(true)).values()];
+    if (pages.every((page) => this.citations.record(page).cited)) return undefined;
+    return pages.reduce((newest, { usedAt }) => (usedAt > newest ? usedAt : newest), "");
+  }
+
+  async release(bytes: number, removed: Set<string>): Promise<void> {
+    await this.evict("", removed, (await this.size()) - bytes);
+  }
+
+  async evict(
+    keep: string,
+    removed: Set<string>,
+    maxBytes = this.limits.maxBytes,
+  ): Promise<boolean> {
+    if ((await this.size()) <= maxBytes) return true;
     await this.citations.reconcile(true);
     const candidates = [...(await this.files.load()).values()]
       .filter((page) => !this.citations.record(page).cited && page.evidenceId !== keep)
@@ -44,7 +59,7 @@ export class ChatWebPageQuota {
       if (page.state === "indexed") await this.vectors.remove(page);
       await this.files.remove(page.evidenceId);
       removed.add(page.evidenceId);
-      if ((await this.size()) <= this.limits.maxBytes) return true;
+      if ((await this.size()) <= maxBytes) return true;
     }
     return false;
   }

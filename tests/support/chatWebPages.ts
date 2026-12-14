@@ -29,7 +29,7 @@ export function page(
 }
 
 export function setupChatWebPages(
-  limits: { maxPageChars?: number; maxBytes?: number } = {},
+  limits: { maxPageChars?: number; maxBytes?: number; totalBytes?: number } = {},
   options: {
     loadCitations?: (chatId: string) => Promise<readonly string[]>;
     retainedChatCaches?: number;
@@ -44,7 +44,12 @@ export function setupChatWebPages(
   const settings: { embedding: ChatWebEmbedding | null } = {
     embedding: { client, model: "model-a", chunkSize: 26, chunkOverlap: 0, batchSize: 1 },
   };
-  const capacity = { maxPageChars: 4_000_000, maxBytes: 50_000_000, ...limits };
+  const capacity = {
+    maxPageChars: 4_000_000,
+    maxBytes: 50_000_000,
+    totalBytes: 500_000_000,
+    ...limits,
+  };
   let time = Date.UTC(2026, 0, 1);
   const reopen = (maxPageChars?: number) =>
     new FileChatWebPagesStore({

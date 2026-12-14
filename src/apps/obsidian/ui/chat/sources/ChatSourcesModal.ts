@@ -18,6 +18,7 @@ export {
 type ModalOptions = RevisionActions & {
   pages?: ChatWebPages;
   reader?: Pick<ChatPageReader, "readAgain">;
+  limitMb?: number;
   logError?(error: unknown): void;
   onClosed?(): void;
 };

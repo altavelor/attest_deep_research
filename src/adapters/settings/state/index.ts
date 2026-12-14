@@ -6,3 +6,4 @@ export * from "./parsers";
 export * from "./persistence";
 export * from "./uiLanguage";
 export * from "./vaultConfig";
+export * from "./webIndex";

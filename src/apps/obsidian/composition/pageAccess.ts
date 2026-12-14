@@ -8,13 +8,14 @@ export type PageAccess = "indexed" | "direct";
 
 export const EMBEDDING_PROBE_TIMEOUT_MS = 5_000;
 
-/** Probes only for a chat turn that can search the web; other turns never read pages. */
+/** Probes only for a chat turn that can search the web; with the web index off no turn touches it. */
 export async function pageAccessForTurn(
   ctx: CompositionContext,
   searchMode: ResearchSearchMode | undefined,
   chatId: string | null | undefined,
   stop?: AbortSignal,
 ): Promise<PageAccess> {
+  if (chatId && !ctx.getSettings().webIndex.enabled) return "direct";
   const readsWeb = searchMode === "webOnly" || searchMode === "indexAndWeb";
   return chatId && readsWeb ? resolvePageAccess(ctx, stop) : "indexed";
 }
