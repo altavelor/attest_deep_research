@@ -1,5 +1,7 @@
+import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { WebResultCapacityError } from "@application/sources";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { markdownSource, retrieved } from "../support/factories";
 
 describe("ResearchEvidenceRegistry", () => {
@@ -21,6 +23,51 @@ describe("ResearchEvidenceRegistry", () => {
           { callId: "call-2", query: "second", tool: "search_index" },
         ],
       },
+    ]);
+  });
+
+  it("keeps both marks of a note read and found, and none for a page of an indexed run", () => {
+    const { evidence } = createResearchToolRegistry({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: async () => [] },
+      webPages: fakeChatWebPages(),
+    });
+    const source = markdownSource("Notes/One.md");
+    const note = (evidenceId: string) =>
+      evidence.registerNoteEvidence(
+        { evidenceId, source, content: "Text" },
+        { callId: "read", tool: "read_note" },
+      );
+    const hit = (id: string) =>
+      evidence.registerIndexChunk(retrieved(id, source, "Text"), { callId: "find", query: "q" });
+    note("read-first");
+    hit("read-first");
+    hit("found-first");
+    note("found-first");
+    const { resultId } = evidence.registerWebResult(
+      { url: "https://example.com/a", title: "A", snippet: "s", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    evidence.upgradeWebPage(resultId, {
+      content: "Page",
+      finalUrl: "https://example.com/a",
+      truncated: false,
+      callId: "load",
+    });
+
+    expect(
+      evidence.snapshot().evidence.map((chunk) => [chunk.readDirectly, chunk.readFromVaultIndex]),
+    ).toEqual([
+      [true, true],
+      [true, true],
+      [undefined, undefined],
     ]);
   });
 

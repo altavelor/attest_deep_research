@@ -5,7 +5,9 @@ import {
   pageAccessForTurn,
   resolvePageAccess,
   type PageAccessTurn,
+  webIndexStatusInputs,
 } from "@apps/obsidian/composition/pageAccess";
+import { decideWebIndexStatus } from "@core/chat/webIndexStatus";
 import { runPastDeadline } from "../support/timers";
 
 vi.mock("@apps/obsidian/composition/indexingFactory", () => ({
@@ -108,6 +110,47 @@ describe("choosing how a run reads pages", () => {
       "indexed",
     ]);
     expect(embed).toHaveBeenCalledTimes(3);
+  });
+
+  it("tells the web index status of a chat without asking the embedding model", () => {
+    const embed = vi.fn(async () => ({ model: "m", embeddings: [[1, 0]] }));
+    embeddingAnswering(embed);
+    const status = (chat: Partial<Parameters<typeof webIndexStatusInputs>[1]> = {}) =>
+      decideWebIndexStatus(
+        webIndexStatusInputs(context, {
+          chatModelProfileId: "tools",
+          researchMode: "thinking",
+          ...chat,
+        }),
+      );
+    const statuses = [
+      status(),
+      status({ researchMode: "deep-research", thinkingLevel: "conservative" }),
+      status({ thinkingLevel: "conservative" }),
+      status({ researchMode: undefined }),
+      status({ chatModelProfileId: "no-tools" }),
+    ];
+    webIndex.enabled = false;
+    statuses.push(status());
+    webIndex.enabled = true;
+    vi.mocked(resolveChatWebEmbedding).mockReturnValue(null);
+    statuses.push(status());
+    vi.mocked(resolveChatWebEmbedding).mockImplementation(() => {
+      throw new Error("no server");
+    });
+    statuses.push(status());
+
+    expect(statuses).toEqual([
+      { kind: "on", model: "m" },
+      { kind: "on", model: "m" },
+      { kind: "economy" },
+      { kind: "instant" },
+      { kind: "instant" },
+      { kind: "off" },
+      { kind: "no-model" },
+      { kind: "no-model" },
+    ]);
+    expect(embed).not.toHaveBeenCalled();
   });
 
   it("stops the probe with the run", async () => {

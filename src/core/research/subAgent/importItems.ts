@@ -1,4 +1,9 @@
-import type { RetrievedChunk, SourceReference } from "@core/model";
+import {
+  accessMarksOf,
+  type EvidenceAccess,
+  type RetrievedChunk,
+  type SourceReference,
+} from "@core/model";
 import { PAGE_INLINE_CHARS } from "@core/web";
 import { markdownBracketOccurrences, markdownCitationOccurrences } from "../answerAnalysis";
 import { isCitationHandle } from "../citationTokens";
@@ -40,7 +45,7 @@ export function isDocumentReadTool(tool: string): boolean {
 }
 
 /** One child evidence element as the runner reports it, after shape and size checks. */
-export interface SubAgentChildEvidence {
+export interface SubAgentChildEvidence extends EvidenceAccess {
   id: string;
   source: SourceReference;
   text: string;
@@ -148,6 +153,7 @@ export function parseSubAgentChildEvidence(
     tool: tool as SubAgentEvidenceTool,
     ...(query !== undefined ? { query } : {}),
     ...(collectedAt !== undefined ? { collectedAt } : {}),
+    ...accessMarksOf(value as EvidenceAccess),
   };
 }
 

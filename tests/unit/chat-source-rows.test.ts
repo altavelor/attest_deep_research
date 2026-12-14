@@ -1,7 +1,17 @@
 import { expect, it } from "vitest";
-import { joinChatSources, sortChatSources, type ChatSourceRow } from "@core/chat/chatSourceRows";
+import {
+  chatSourceTags,
+  compareBySourceUse,
+  joinChatSources,
+  matchesSourceFilter,
+  sortChatSources,
+  VAULT_SOURCE_FILTERS,
+  WEB_SOURCE_FILTERS,
+  type ChatSourceRow,
+} from "@core/chat/chatSourceRows";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ConversationSource } from "@core/chat/sourceRegistry";
+import { retrieved, webSource } from "../support/factories";
 
 function page(id: string, overrides: Partial<ChatWebPageRecord> = {}): ChatWebPageRecord {
   return {
@@ -153,4 +163,86 @@ it("sorts each column in both directions, with sizes, dates and blank cells orde
     ).toBe(descending);
   }
   expect(rows.map(({ key }) => key)).toEqual(["a", "b", "c", "d"]);
+});
+
+function webSourceRead(fetched: boolean, marks: Partial<ConversationSource> = {}, cites?: number) {
+  const chunk = retrieved("web", { ...webSource("https://example.com/a") }, "text");
+  const chunks = [{ ...chunk, source: { ...chunk.source, wasContentFetched: fetched } }];
+  const base = source("web", "https://example.com/a");
+  const usages = cites === undefined ? [] : base.revisions[0]!.usages;
+  return { ...base, revisions: [{ ...base.revisions[0]!, chunks, usages }], ...marks };
+}
+
+it("tags where a source is kept and what the model did with it", () => {
+  const vaultNote = { ...source("note", "N.md", 0, "markdown"), readFromVaultIndex: true as const };
+  vaultNote.revisions = [{ ...vaultNote.revisions[0]!, usages: [] }];
+  const cases = [
+    chatSourceTags(undefined, webSourceRead(true, { readDirectly: true })),
+    chatSourceTags(page("a"), webSourceRead(true, { readDirectly: true })),
+    chatSourceTags(undefined, webSourceRead(false)),
+    chatSourceTags(undefined, webSourceRead(true)),
+    chatSourceTags(page("a", { state: "indexed" }), webSourceRead(false)),
+    chatSourceTags(page("a", { state: "indexed", status: "read" })),
+    chatSourceTags(page("a", { cited: true }), undefined, true),
+    chatSourceTags(page("a", { state: "failed" }), webSourceRead(false)),
+    chatSourceTags(page("a", { state: "failed" }), webSourceRead(true)),
+    chatSourceTags(undefined, webSourceRead(false, {}, 1)),
+    chatSourceTags(undefined, vaultNote),
+  ];
+
+  expect(cases).toEqual([
+    { storage: ["direct"], use: "read" },
+    { storage: ["web-index", "direct"], use: "read", indexState: "words-only" },
+    { storage: [], use: "found" },
+    { storage: [], use: "read" },
+    { storage: ["web-index"], use: "loaded" },
+    { storage: ["web-index"], use: "read" },
+    { storage: ["web-index"], use: "cited", indexState: "processing" },
+    { storage: [], use: "failed" },
+    { storage: [], use: "read" },
+    { storage: [], use: "cited" },
+    { storage: ["vault-index"], use: "read" },
+  ]);
+});
+
+it("files tags under the filters of each tab and orders them by use, indexed first", () => {
+  const tags = {
+    loaded: { storage: ["web-index"], use: "loaded" },
+    read: { storage: ["direct"], use: "read" },
+    indexedRead: { storage: ["vault-index"], use: "read" },
+    cited: { storage: [], use: "cited" },
+    failed: { storage: [], use: "failed" },
+    found: { storage: [], use: "found" },
+  } satisfies Record<string, ReturnType<typeof chatSourceTags>>;
+  const listed = (filters: typeof WEB_SOURCE_FILTERS | typeof VAULT_SOURCE_FILTERS) =>
+    Object.fromEntries(
+      filters.map((filter) => [
+        filter,
+        Object.entries(tags)
+          .filter(([, value]) => matchesSourceFilter(value, filter))
+          .map(([name]) => name),
+      ]),
+    );
+
+  expect(listed(WEB_SOURCE_FILTERS)).toEqual({
+    all: Object.keys(tags),
+    "in-index": ["loaded"],
+    direct: ["read"],
+    found: ["found"],
+    cited: ["cited"],
+  });
+  expect(listed(VAULT_SOURCE_FILTERS)).toEqual({
+    all: Object.keys(tags),
+    "from-index": ["indexedRead"],
+    direct: ["read"],
+    cited: ["cited"],
+  });
+  expect(Object.values(tags).sort(compareBySourceUse)).toEqual([
+    tags.cited,
+    tags.indexedRead,
+    tags.read,
+    tags.loaded,
+    tags.found,
+    tags.failed,
+  ]);
 });

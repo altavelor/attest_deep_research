@@ -1,6 +1,6 @@
 import { AnswerWebReference, WEB_REFERENCE_ID_PREFIX } from "@core/answer";
 import { Citation } from "@core/model";
-import { RetrievedChunk } from "@core/model";
+import { RetrievedChunk, shareAccessMarks } from "@core/model";
 import {
   MARKDOWN_CITATION_TOKEN_SOURCE,
   isCalloutMarker,
@@ -346,9 +346,10 @@ export function webUrlEvidenceIndex(evidence: readonly RetrievedChunk[]): Map<st
 
 export function dedupeEvidence(evidence: readonly RetrievedChunk[]): RetrievedChunk[] {
   const seen = new Set<string>();
-  return evidence.filter((chunk) => {
+  const unique = evidence.filter((chunk) => {
     if (seen.has(chunk.id)) return false;
     seen.add(chunk.id);
     return true;
   });
+  return shareAccessMarks(unique, evidence);
 }

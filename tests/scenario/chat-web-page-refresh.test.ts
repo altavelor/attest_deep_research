@@ -39,7 +39,7 @@ it("protects a newly reread citation before a queued write can evict it", async 
   ).resolves.toBe(true);
   expect(contender).toBeDefined();
   expect(await contender).toBeUndefined();
-  expect(await pages.get("citation")).toMatchObject({ cited: true, status: "read" });
+  expect(await pages.get("citation")).toMatchObject({ cited: true, status: "found" });
   expect(await pages.text("citation")).toBe(text);
   await save(page("citation", { status: "read", text, version: "next" }), undefined, {
     cited: false,
@@ -51,6 +51,7 @@ it("embeds the refreshed version even while an older embedding is pending", asyn
   const { pages, client, chunks } = setupChatWebPages();
   const original = page("refresh", { text: "Old page text." });
   await pages.save(original);
+  await pages.markRead(original.evidenceId);
   const started = deferred<void>();
   const oldEmbedding = deferred<{ model: string; embeddings: number[][] }>();
   vi.mocked(client.embed).mockImplementationOnce(() => {
@@ -81,6 +82,7 @@ it("embeds the refreshed version even while an older embedding is pending", asyn
       expect(await pages.text(original.evidenceId)).toBe(replacement);
     });
     await expect(refresh).resolves.toBe(true);
+    expect(await pages.get(original.evidenceId)).toMatchObject({ status: "read" });
   } finally {
     oldEmbedding.resolve({ model: "model-a", embeddings: [[1, 0]] });
     await Promise.all([old, refresh]);

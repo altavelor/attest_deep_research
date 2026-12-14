@@ -145,6 +145,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
               score: 1,
               contentHash: chunk.id,
               source: chunk.evidenceSource,
+              readDirectly: true,
             }));
           }
         }

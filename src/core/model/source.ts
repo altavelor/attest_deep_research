@@ -72,6 +72,10 @@ export interface RetrievedChunk extends ExtractedChunk {
   duplicates?: readonly string[];
 
   page?: PagePassagePosition;
+
+  readDirectly?: true;
+
+  readFromVaultIndex?: true;
 }
 
 /** Deduplicate chunks by `id`, preserving first-seen order. */

@@ -17,7 +17,7 @@ import type {
 } from "@application/sources/evidence";
 import type { ResearchToolsetOptions } from "@application/research/toolPorts";
 import { isAttestError } from "@core/errors";
-import type { RetrievedChunk } from "@core/model";
+import { accessMarksOf, type RetrievedChunk } from "@core/model";
 import {
   EARLIER_RUN_HEADINGS,
   citedSubAgentLabels,
@@ -314,6 +314,7 @@ function childEvidence(
       tool: call.tool,
       ...(call.query !== undefined ? { query: call.query } : {}),
       collectedAt: chunk.source.kind === "web" ? chunk.source.retrievedAt || now : now,
+      ...accessMarksOf(chunk),
     });
     return value === undefined ? [] : [{ chunk, value }];
   });

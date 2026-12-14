@@ -42,6 +42,7 @@ export interface ResearchEvidenceRegistryOptions {
   createHandle?: () => string;
   now?: () => Date;
   maxOpenedWebPages?: number;
+  directPages?: boolean;
 }
 
 export const DEFAULT_MAX_OPENED_WEB_PAGES = 25;
@@ -54,6 +55,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly createHandle: () => string;
   private readonly now: () => Date;
   private readonly pageSlots: WebPageSlots;
+  private readonly directPages: boolean;
   private readonly providerTexts = new ProviderTextStore();
   private readonly imported = new Set<string>();
   private readonly entries = new Map<string, MutableEvidenceEntry>();
@@ -68,6 +70,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.createHandle = options.createHandle ?? (() => `result_${crypto.randomUUID()}`);
     this.now = options.now ?? (() => new Date());
     this.pageSlots = new WebPageSlots(options.maxOpenedWebPages ?? DEFAULT_MAX_OPENED_WEB_PAGES);
+    this.directPages = options.directPages === true;
   }
 
   registerIndexChunk(chunk: RetrievedChunk, provenance: { callId: string; query: string }): string {
@@ -82,6 +85,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      existing.chunk.readFromVaultIndex = true;
       const known = existing.chunk.text;
       if (chunk.text.length > known.length && chunk.text.startsWith(known)) {
         existing.chunk = cloneChunk({ ...existing.chunk, text: chunk.text });
@@ -89,7 +93,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       return evidenceId;
     }
 
-    const registeredChunk = cloneChunk({ ...chunk, id: evidenceId });
+    const registeredChunk = cloneChunk({ ...chunk, id: evidenceId, readFromVaultIndex: true });
     this.entries.set(evidenceId, {
       chunk: registeredChunk,
       citation: { ...formatCitation(registeredChunk.source), id: evidenceId },
@@ -107,6 +111,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      existing.chunk.readDirectly = true;
       return input.evidenceId;
     }
     const chunk: RetrievedChunk = {
@@ -115,6 +120,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       text: input.content,
       contentHash: stableId(input.content),
       score: 1,
+      readDirectly: true,
     };
     this.entries.set(input.evidenceId, {
       chunk,
@@ -259,6 +265,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       source,
       text: page.content,
       contentHash: stableId(page.content),
+      ...(this.directPages ? { readDirectly: true } : {}),
     };
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };

@@ -284,6 +284,7 @@ export interface SubAgentPreparedImport {
   droppedEvidence?: number;
   droppedLabels?: string[];
   repairOnly?: boolean;
+  directPageAliases?: readonly string[];
 }
 
 export interface SubAgentPreparedImportRequest extends SubAgentImportRequest {
