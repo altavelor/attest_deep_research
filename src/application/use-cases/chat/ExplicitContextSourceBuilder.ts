@@ -71,7 +71,7 @@ export class ExplicitContextSourceBuilder {
         };
       }
       return {
-        chunks: selected.chunks,
+        chunks: selected.chunks.map((chunk) => ({ ...chunk, readDirectly: true })),
         coverage: selected.coverage,
         diagnostic: {
           path: candidate.path,

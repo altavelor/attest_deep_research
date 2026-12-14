@@ -9,6 +9,7 @@ import {
 } from "@core/research";
 import { formatCitation } from "@core/retrieval/citations";
 import { bindArtifactCitations } from "./artifactCitations";
+import { markSourceAccess } from "./sourceAccess";
 
 export type ConversationSourceStatus = "active" | "superseded" | "unavailable";
 
@@ -172,6 +173,7 @@ export function registerConversationEvidence(
     }
   }
 
+  sources = markSourceAccess(sources, evidence, revisionIdByEvidenceId);
   return {
     registry: sources === registry.sources ? registry : { sources },
     revisionIdByEvidenceId,
@@ -684,7 +686,8 @@ export function canonicalSourceKey(source: SourceReference): string {
 }
 
 function cloneChunk(chunk: RetrievedChunk): RetrievedChunk {
-  return { ...chunk, source: { ...chunk.source } };
+  const { readDirectly, readFromVaultIndex, ...stored } = chunk;
+  return { ...stored, source: { ...chunk.source } };
 }
 
 function groupByIdentity(chunks: readonly RetrievedChunk[]): Map<string, RetrievedChunk[]> {

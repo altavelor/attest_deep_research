@@ -194,7 +194,7 @@ export function fakeChildHosts(log: string[] = []): {
 }
 
 /** A research service whose runs stay open until the test emits events and ends them. */
-export function gatedResearch(): {
+export function gatedResearch(run: { keepsPagesOfRun?: boolean } = {}): {
   service: () => ResearchService;
   requests: ResearchRequest[];
   emit(index: number, event: ResearchStreamEvent): void;
@@ -214,6 +214,7 @@ export function gatedResearch(): {
     },
     service: () =>
       ({
+        keepsPagesOfRun: run.keepsPagesOfRun === true,
         answer: (request: ResearchRequest) => {
           requests.push(request);
           const gate = { events: [] as ResearchStreamEvent[], ended: false, wake: () => {} };

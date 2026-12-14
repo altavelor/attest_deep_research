@@ -1,4 +1,5 @@
 import { formatCitation } from "@core/retrieval";
+import { shareAccessMarks } from "@core/model";
 import { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
 import { estimateTextTokens, thinkingWorkLimits } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
@@ -15,7 +16,13 @@ import {
   ResearchStrategyOutcome,
 } from "./ResearchStrategy";
 import { citationsForEvidence, mergeCitations } from "./citations";
-import { emptyRetrievalResult, graphEvidenceFromRetrieval, nonExplicitEvidence } from "./evidence";
+import {
+  asDirectPageRead,
+  asVaultIndexRead,
+  emptyRetrievalResult,
+  graphEvidenceFromRetrieval,
+  nonExplicitEvidence,
+} from "./evidence";
 import {
   thinkingBudgets,
   buildRagDiagnosticSnapshot,
@@ -146,8 +153,9 @@ export class InstantResearchStrategy implements ResearchStrategy {
     const { assembled, branches, vaultBranch, webBranch, webAbort, evidenceLimit } = run;
     const { executionStrategy, totalReservedWithIndexTokens } = run;
     const failedThinkingAttempt = ctx.failedThinkingAttempt;
-    const retrieval = yield* branches.until(vaultBranch);
-    const explicitEvidence = assembled?.explicitEvidence ?? [];
+    const found = yield* branches.until(vaultBranch);
+    const retrieval = { ...found, chunks: found.chunks.map(asVaultIndexRead) };
+    const explicitEvidence = shareAccessMarks(assembled?.explicitEvidence ?? [], retrieval.chunks);
     const graphEvidenceForPlanner = graphEvidenceFromRetrieval(
       retrieval.chunks,
       assembled?.graphSourcePaths ?? [],
@@ -204,7 +212,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
       explicitEvidence,
       graphEvidence: graphEvidenceForPlanner,
       retrievalEvidence: retrievalEvidenceForPlanner,
-      webEvidence: webEvidence.chunks,
+      webEvidence: webEvidence.chunks.map(asDirectPageRead),
     });
     const explicitCitations = explicitEvidence.map((chunk) => ({
       ...formatCitation(chunk.source),

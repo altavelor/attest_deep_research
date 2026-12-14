@@ -22,6 +22,17 @@ export function nonExplicitEvidence(
   return evidence.filter((chunk) => !explicitIds.has(chunk.id));
 }
 
+export function asVaultIndexRead(chunk: RetrievedChunk): RetrievedChunk {
+  return { ...chunk, readFromVaultIndex: true };
+}
+
+/** Marks a web chunk that holds the text of its page, not only a search snippet. */
+export function asDirectPageRead(chunk: RetrievedChunk): RetrievedChunk {
+  return chunk.source.kind === "web" && chunk.source.wasContentFetched
+    ? { ...chunk, readDirectly: true }
+    : chunk;
+}
+
 export function emptyRetrievalResult(): RetrievalResult {
   return {
     chunks: [],

@@ -14,9 +14,10 @@ import type { FakeSubAgentExecution } from "./subAgentSessions";
 export function realSubAgentChat(
   fileSystem: MemoryFileSystem,
   onManagerContext: (context: SubAgentSessionManagerContext) => void = () => undefined,
+  run: { keepsPagesOfRun?: boolean } = {},
 ) {
   const repository = new FileChatRepository({ fileSystem, folder: "chats" });
-  const research = gatedResearch();
+  const research = gatedResearch(run);
   let ids = 0;
   const manager = new ChatSessionManager({
     repository,

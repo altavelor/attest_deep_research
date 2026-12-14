@@ -38,7 +38,9 @@ export function createResearchToolRegistry(
     pageChunking?: () => ChatWebChunking | null;
   },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry();
+  const evidence = new ResearchEvidenceRegistry({
+    directPages: options.webPages?.direct === true,
+  });
   const artifacts = new AnswerArtifactRegistry();
   const answerMedia = options.answerMedia !== false;
   const availability: ResearchToolAvailability = {

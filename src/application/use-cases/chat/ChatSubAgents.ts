@@ -80,6 +80,7 @@ export class ChatSubAgents {
   private generation = 0;
   private epoch = 0;
   private execution: SubAgentExecutionPort | null = null;
+  private pagesDirect = false;
   private serial: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: ChatSubAgentsOptions) {
@@ -98,6 +99,7 @@ export class ChatSubAgents {
         state.sourceRegistry = registry;
       },
       saveRegistry: () => options.saveRegistry(),
+      readsPagesDirectly: () => this.pagesDirect,
     });
     this.host =
       options.createManager && options.services
@@ -140,6 +142,7 @@ export class ChatSubAgents {
     const chatId = this.options.state.chatId;
     const { recoveredFromPrevious } = this.options.state;
     const research = mode === "deep-research";
+    this.pagesDirect = false;
     if (!this.host || chatId === null || recoveredFromPrevious) return null;
     if (mode !== "thinking" && !research) return null;
     this.generation += 1;
@@ -194,6 +197,11 @@ export class ChatSubAgents {
         ...(pool ? { childRounds: pool } : {}),
       },
     };
+  }
+
+  /** Records how the current parent run, and so its children, reads web pages. */
+  setPagesDirect(direct: boolean): void {
+    this.pagesDirect = direct;
   }
 
   /**
