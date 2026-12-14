@@ -806,7 +806,7 @@ describe("chat session manager lifecycle", () => {
       NonNullable<Parameters<typeof createTestSessionManager>[0]>["createResearchService"] & {}
     >(gated.service);
     const { manager } = createTestSessionManager({ createResearchService, webPages: store });
-    const session = newSession(manager);
+    const session = manager.createSession({ ...settings, thinkingLevel: "conservative" });
     await manager.start(session.sessionId, request("Question"));
     await settle();
 
@@ -819,9 +819,13 @@ describe("chat session manager lifecycle", () => {
     gated.gates[0].emit({ type: "complete", answer });
     gated.gates[0].end();
     await settle();
-    await manager.start(session.sessionId, request("Again"));
+    await manager.start(session.sessionId, { ...request("Again"), thinking: true });
     await settle();
 
+    expect(createResearchService.mock.calls.map((entry) => entry[3])).toEqual([
+      { mode: "instant", thinkingLevel: "conservative" },
+      { mode: "thinking", thinkingLevel: "conservative" },
+    ]);
     expect(createResearchService.mock.calls.map((entry) => entry[1])).toEqual([
       session.chatId,
       session.chatId,

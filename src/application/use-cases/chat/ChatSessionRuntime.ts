@@ -227,6 +227,7 @@ export class ChatSessionRuntime {
         this.state.chatSettings,
         this.state.chatId,
         this.controller.signal,
+        { mode, thinkingLevel },
       );
       let completed = false;
 

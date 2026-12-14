@@ -125,6 +125,7 @@ export const chat: EnChatMessages = {
   "chat.thinking.level.chip": "العمل: {value}",
   "chat.thinking.level.description":
     "حتى {rounds} جولة من العمل بالأدوات · {childRounds} للوكلاء الفرعيين",
+  "chat.thinking.level.noWebIndex": "دون فهرس الويب",
   "chat.composer.model.aria": "النموذج",
   "chat.composer.model.placeholder": "النموذج",
   "chat.composer.attachment.activeFile": "الملف النشط (مضمّن تلقائيًا): {path}",

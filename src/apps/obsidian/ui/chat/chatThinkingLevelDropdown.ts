@@ -1,5 +1,5 @@
 import type { Translate } from "@adapters/i18n";
-import { thinkingWorkLimits } from "@core/research";
+import { readsPagesThroughIndex, thinkingWorkLimits } from "@core/research";
 import {
   DEFAULT_RESEARCH_PRESET,
   RESEARCH_PRESETS,
@@ -7,6 +7,13 @@ import {
   type ResearchPreset,
 } from "@core/research/deepResearch";
 import { createMenuDropdown } from "./chatDropdown";
+
+function levelDescription(t: Translate, level: ResearchPreset): string {
+  const limits = t("chat.thinking.level.description", { ...thinkingWorkLimits(level) });
+  return readsPagesThroughIndex("thinking", level)
+    ? limits
+    : `${limits} · ${t("chat.thinking.level.noWebIndex")}`;
+}
 
 /** Renders the Thinking work level selection alongside the research mode. */
 export function createThinkingLevelDropdown(
@@ -25,9 +32,7 @@ export function createThinkingLevelDropdown(
     items: RESEARCH_PRESETS.map((level) => ({
       id: level,
       name: t(`chat.deepResearch.depth.name.${level}`),
-      description: t("chat.thinking.level.description", {
-        ...thinkingWorkLimits(level),
-      }),
+      description: levelDescription(t, level),
     })),
     buttonLabel: (id) => {
       const level = isResearchPreset(id) ? id : DEFAULT_RESEARCH_PRESET;

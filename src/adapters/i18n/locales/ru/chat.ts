@@ -126,6 +126,7 @@ export const chat: EnChatMessages = {
   "chat.thinking.level.chip": "Проработка: {value}",
   "chat.thinking.level.description":
     "До {rounds} раундов работы с инструментами · {childRounds} для субагентов",
+  "chat.thinking.level.noWebIndex": "без веб-индекса",
   "chat.composer.model.aria": "Модель",
   "chat.composer.model.placeholder": "Модель",
   "chat.composer.attachment.activeFile": "Активный файл (добавляется автоматически): {path}",

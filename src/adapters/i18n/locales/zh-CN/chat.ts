@@ -124,6 +124,7 @@ export const chat: EnChatMessages = {
   "chat.thinking.level.label": "工作量",
   "chat.thinking.level.chip": "工作量：{value}",
   "chat.thinking.level.description": "最多 {rounds} 轮工具调用 · 子代理 {childRounds} 轮",
+  "chat.thinking.level.noWebIndex": "不使用网页索引",
   "chat.composer.model.aria": "模型",
   "chat.composer.model.placeholder": "模型",
   "chat.composer.attachment.activeFile": "当前文件（自动包含）：{path}",
