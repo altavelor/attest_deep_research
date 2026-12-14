@@ -443,8 +443,19 @@ describe("sub-agent evidence import", () => {
     it("keeps a page of exactly the evidence limit of the full set whole", () => {
       const prepared = plan(text);
 
+      const [item] = prepared.items;
+      const stored = toValidatedJson(item);
+      if (stored === undefined) throw new Error("Expected a stored import item.");
+      const read = readSubAgentImportItems(
+        [stored],
+        subAgentAliasPrefix(prepared.importId),
+        (url) => url,
+      );
+
+      expect(text).toHaveLength(32_000);
       expect(prepared.items).toHaveLength(1);
-      expect(prepared.items[0].chunk.text).toBe(text);
+      expect(item.chunk.text).toBe(text);
+      expect(read?.[0]?.chunk.text).toBe(text);
     });
 
     it("trims oversized child evidence and keeps its citation while refusing oversized stored text", () => {
