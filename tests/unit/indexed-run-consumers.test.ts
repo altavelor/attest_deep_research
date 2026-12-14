@@ -43,15 +43,25 @@ describe("consumers of an indexed run's page tools", () => {
     expect(system).toContain("a page address in `sourcePath` only raises chosen ones");
   });
 
-  it("points an aged search result at the index tools", () => {
-    const content = JSON.stringify({
+  it("points aged search and fetch results at what each index tool takes", () => {
+    const search = JSON.stringify({
       ok: true,
       results: [{ resultId: "r", url: "https://example.com", snippet: "s".repeat(2_000) }],
     });
+    const fetched = JSON.stringify({
+      ok: true,
+      pages: [{ ok: true, resultId: "r", url: "https://example.com", head: "h".repeat(2_000) }],
+    });
 
     const outcome = ageToolResults(
-      [{ role: "tool", content, toolCallId: "s" }],
-      new Map([["s", { tool: "search_web", round: 1 }]]),
+      [
+        { role: "tool", content: search, toolCallId: "s" },
+        { role: "tool", content: fetched, toolCallId: "f" },
+      ],
+      new Map([
+        ["s", { tool: "search_web", round: 1 }],
+        ["f", { tool: "fetch_web_page", round: 1 }],
+      ]),
       {
         currentRound: 9,
         triggerChars: 1,
@@ -59,9 +69,11 @@ describe("consumers of an indexed run's page tools", () => {
       },
     );
 
-    expect(outcome.replacements[0]!.message.content).toContain(
-      "stay readable with search_index / read_index_chunk.",
-    );
+    expect(outcome.replacements.map(({ message }) => JSON.parse(message.content).hint)).toEqual([
+      expect.stringContaining("stay readable with search_index / read_index_chunk."),
+      "Older page read: the text of pages not marked failed stays readable with search_index, " +
+        "or with read_index_chunk and a resultId as chunkId; pages marked failed were not read.",
+    ]);
   });
 
   it("asks a citation review to read with the index tools", () => {

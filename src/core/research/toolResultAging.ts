@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@core/agent/protocol";
 import {
   DIRECT_PAGE_READING,
+  INDEX_SEARCH_TOOL,
   WEB_FETCH_TOOL,
   WEB_FETCH_URL_TOOL,
   WEB_SEARCH_TOOL,
@@ -43,9 +44,13 @@ function searchHint({ find, read }: PageReadingTools): string {
 }
 
 function fetchHint({ find, read }: PageReadingTools): string {
+  const readers =
+    find === INDEX_SEARCH_TOOL
+      ? `${find}, or with ${read} and a resultId as chunkId`
+      : `${find} / ${read} by resultId`;
   return (
-    `Older page read: the text of pages not marked failed stays readable with ${find} / ` +
-    `${read} by resultId; pages marked failed were not read.`
+    `Older page read: the text of pages not marked failed stays readable with ${readers}; ` +
+    "pages marked failed were not read."
   );
 }
 
