@@ -87,6 +87,33 @@ describe("compositeRetriever", () => {
     });
   });
 
+  it("keeps a redacted, capped reason of a failed vault search beside the page hits", async () => {
+    const run = sources();
+    const search = () => run.retriever.search("q", { includeWebResults: false, limit: 4 });
+
+    run.vault.search.mockRejectedValueOnce(new Error(""));
+    const silent = await search();
+    run.vault.search.mockRejectedValueOnce(new Error(`Bearer secret-token ${"x".repeat(400)}`));
+    const long = await search();
+
+    expect(silent.vaultError).toBe("Vault search failed.");
+    expect(silent.chunks).toEqual(web);
+    expect(long.vaultError).toMatch(/^Bearer \[redacted\] x+$/u);
+    expect(long.vaultError).toHaveLength(300);
+  });
+
+  it("raises the vault failure only when the pages bring and await nothing", async () => {
+    const run = sources();
+    const failure = new Error("Index needs a rebuild.");
+    run.vault.search.mockRejectedValue(failure);
+    const search = () => run.retriever.search("q", { includeWebResults: false, limit: 4 });
+
+    run.pages.search.mockResolvedValueOnce({ ...searchResult(), pendingPages: 1 });
+    await expect(search()).resolves.toMatchObject({ chunks: [], pendingPages: 1 });
+    run.pages.search.mockResolvedValueOnce({ ...searchResult(), pendingPages: 0 });
+    await expect(search()).rejects.toBe(failure);
+  });
+
   it.each([1, 2, 3, 10])(
     "lists vault documents then pages behind one cursor, %i at a time",
     async (limit) => {

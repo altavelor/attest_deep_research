@@ -257,6 +257,9 @@ export const chat: EnChatMessages = {
   "chat.toolUnavailable.not-offered": "„{tool}“ ist in diesem Lauf nicht verfügbar.",
   "chat.toolUnavailable.subAgents":
     "Das Modell wollte einen Sub-Agenten starten („{tool}“). Sub-Agenten sind nur im Modus „Denken“ verfügbar.",
+  "chat.toolCall.badge.vaultFailed": "Vault nicht durchsucht",
+  "chat.toolCall.badge.vaultFailedHint":
+    "Die Vault-Suche ist fehlgeschlagen. Nur die Webseiten wurden durchsucht.",
   "chat.toolCall.badge.keywordOnly": "nur Schlagwörter",
   "chat.toolCall.badge.semanticFailed": "Semantische Suche (Embedding) fehlgeschlagen: {error}",
   "chat.toolCall.badge.semanticEmpty":
