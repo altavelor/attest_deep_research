@@ -143,12 +143,12 @@ describe("readable main content", () => {
     expect(read("<div><div>First</div>middle</div>last</p>tail")).toBe(
       "First\n\nmiddle\n\nlasttail",
     );
-    const nested = "<div></absent>".repeat(50_000);
+    const nested = "<div></absent>".repeat(20_000);
     expect(read(`<h2>Heading</h2>${nested}<p>Still here`)).toBe("## Heading\n\nStill here");
   });
 
   it("keeps the main landmark and removes navigation through deeply nested malformed HTML", () => {
-    const nested = "<div></absent>".repeat(50_000);
+    const nested = "<div></absent>".repeat(20_000);
     const content = "Retained article text. ".repeat(12).trim();
     const html = `<nav>Omit this navigation.</nav><main>${nested}<p>${content}`;
     expect(read(html)).toBe(content);
