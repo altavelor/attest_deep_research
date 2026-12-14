@@ -56,6 +56,7 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
   private readonly reconciled = new Map<string, { sessionId: string; epochs: Set<number> }>();
   private readonly broken = new Set<string>();
   private readonly offsets = new Map<string, number>();
+  private readonly directPages = new Map<string, readonly string[]>();
   committer: SubAgentImportCommitter | null = null;
 
   constructor(
@@ -100,6 +101,9 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
     if (generation !== prepared.generation) return;
     this.attempted(prepared, this.parts.context.getCurrentDeliveryEpoch());
     if (this.importRecord(prepared.importId)) return;
+    if (prepared.directPageAliases) {
+      this.directPages.set(prepared.importId, prepared.directPageAliases);
+    }
     this.parts.store.putImport({
       state: "prepared",
       importId: prepared.importId,
@@ -386,6 +390,7 @@ export class SubAgentImportCoordinator implements SubAgentEvidenceImportPort, Su
       items,
       answerText: entry.answerText,
       evidenceBudgetExhausted: entry.evidenceBudgetExhausted === true,
+      directPageAliases: this.directPages.get(entry.importId),
     };
   }
 

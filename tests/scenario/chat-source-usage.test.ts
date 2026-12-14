@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { RunChatWebPages } from "@adapters/chat-web";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { createResearchToolRegistry, NoteToolService, runToolLoop } from "@adapters/research-tools";
-import type { SearchProvider } from "@application/ports";
+import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { ContextAssembler } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
+import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import type { ModelRoundResult } from "@core/agent";
 import { chatSourceTags } from "@core/chat/chatSourceRows";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
@@ -13,11 +14,11 @@ import type { RetrievedChunk } from "@core/model";
 import { settle } from "../support/async";
 import { realSubAgentChat, startTurn } from "../support/chatSubAgentWiring";
 import { createTestSessionManager } from "../support/chatSessions";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { documentSource, markdownSource, retrieved, webSource } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { MemoryContextFiles } from "../support/noteFakes";
 import { FakeChatModel, scriptedModelRounds } from "../support/researchFakes";
-import { childEvidence, executionResult, FakeSubAgentExecution } from "../support/subAgentSessions";
 
 const PAGE_TEXT = "The alpha project released its latest results to the public this week.";
 
@@ -207,52 +208,140 @@ describe("recording how a chat's sources were used", () => {
     });
   });
 
-  it("marks what a sub-agent of a direct run read, and nothing for carried evidence", async () => {
-    const chat = realSubAgentChat(new MemoryFileSystem(), undefined, { keepsPagesOfRun: true });
-    const state = chat.manager.createSession({
-      chatModelProfileId: "model",
-      searchMode: "indexAndWeb",
-      researchMode: "thinking",
-    });
-    const execution = new FakeSubAgentExecution();
-    const { request } = await startTurn(chat, state.sessionId, "Delegate", execution);
-    const delegator = request.subAgentDelegator!;
-    const session = await delegator.create({ createRequestId: "create-a", title: "Task" });
-    const id = session.subAgentSessionId;
-    const first = await delegator.run(id, { type: "initial", task: "Find" }, "submit-a");
-    const vaultItem = (name: string, tool: string) =>
-      childEvidence(name, { tool, source: { kind: "markdown", path: `${name}.md`, title: name } });
-    await settle();
-    execution.finish(0, {
-      ...executionResult("Findings [searched]."),
-      evidence: [
-        childEvidence("page", { tool: "fetch_web_page" }),
-        childEvidence("listed"),
-        vaultItem("noted", "read_note"),
-        vaultItem("searched", "search_index"),
-      ],
-    });
-    await settle();
-    const result = await delegator.getResult(id, first.runId);
-    if (result.state !== "completed") throw new Error("The child run did not complete.");
-    const carried = result.outcome.evidence.find(
-      (entry) => entry.subAgentEvidenceId === "searched",
-    )!.conversationEvidenceId;
-    const followUp = await delegator.continue(id, { type: "follow-up", task: "More" }, "submit-b");
-    await settle();
-    execution.finish(1, {
-      ...executionResult(`Still [${carried}].`),
-      evidence: [{ ...(vaultItem("searched", "read_note") as object), id: carried }],
-    });
-    await settle();
-    await delegator.getResult(id, followUp.runId);
-    await settle();
-
-    expect(storageByKey(state.sourceRegistry)).toEqual({
-      "https://example.com/page": "read:direct",
+  it("marks what a sub-agent read, by the pages of its own run, and nothing for carried evidence", async () => {
+    const direct = await childSources(new RunChatWebPages(10_000), [
+      ["fetch_url", { url: "https://example.com/fetched" }],
+    ]);
+    const indexed = await childSources(fakeChatWebPages(), [
+      ["load_web_pages", { urls: ["https://example.com/fetched"] }],
+      ["search_index", { query: "alpha project results" }],
+    ]);
+    const notes = {
+      "Notes/Searched.md": "read:vault-index",
+      "Notes/Noted.txt": "read:direct",
+      "Notes/Both.txt": "read:vault-index+direct",
+      "Notes/Chunk.txt": "read:vault-index+direct",
+      "Notes/Section.txt": "read:vault-index+direct",
+      "Notes/Active.txt": "read:direct",
+      "https://example.com/opened": "found:",
       "https://example.com/listed": "found:",
-      "noted.md": "read:direct",
-      "searched.md": "read:vault-index",
+    };
+
+    expect({ direct, indexed }).toEqual({
+      direct: { ...notes, "https://example.com/fetched": "read:direct" },
+      indexed: { ...notes, "https://example.com/fetched": "read:" },
     });
   });
 });
+
+/**
+ * Runs a child with the real tools over the given pages, imports its evidence through the real
+ * adapter and bridge, then carries one note into a follow-up run of the same session.
+ */
+async function childSources(
+  webPages: ChatWebPages,
+  pageCalls: ReadonlyArray<[string, Record<string, unknown>]>,
+) {
+  const paths = ["Both", "Chunk", "Noted", "Section", "Active"].map((name) => `Notes/${name}.txt`);
+  paths.push("Notes/Searched.md");
+  const { files, extractors } = vault(paths);
+  const indexedChunk = async ({ chunkId }: { chunkId: string }) => {
+    const { source, text, contentHash } = noteChunk(chunkId.slice("chunk:".length));
+    const path = "path" in source ? source.path : "";
+    const read = { chunkId, sourcePath: path, chunkIndex: 0, charCount: text.length };
+    return { chunks: [{ ...read, source, text, contentHash, truncated: false }] };
+  };
+  const childVault = {
+    ...retriever(["Notes/Searched.md", "Notes/Both.txt"]),
+    readIndexChunk: indexedChunk,
+    readIndexSection: async (options: { chunkId: string }) => {
+      const { chunks } = await indexedChunk(options);
+      const range = { chunkStart: 0, chunkEnd: 0, headingPath: [] };
+      return { ...range, sourcePath: chunks[0]!.sourcePath, chunks };
+    },
+  };
+  const noteCalls = ["Noted", "Both", "Chunk", "Section"].map(
+    (name): [string, Record<string, unknown>] => ["read_note", { path: `Notes/${name}.txt` }],
+  );
+  const childCalls: Array<[string, Record<string, unknown>]> = [
+    ["search_index", { query: "alpha" }],
+    ...noteCalls,
+    ["read_index_chunk", { chunkId: "chunk:Notes/Chunk.txt" }],
+    ["read_index_section", { chunkId: "chunk:Notes/Section.txt" }],
+    ["search_web", { query: "alpha" }],
+    ...pageCalls,
+  ];
+  let runs = 0;
+  let carried = "";
+  const adapter = new SubAgentExecutionAdapter({
+    selectModel: () => ({
+      model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+      modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+    }),
+    createRunner: () => ({
+      run: async () => {
+        const created = createResearchToolRegistry({
+          availability: {
+            searchMode: "indexAndWeb",
+            noteAccess: true,
+            activeFileAccess: false,
+            noteMutationAccess: false,
+            retrieverAvailable: true,
+            webProviderAvailable: true,
+          },
+          noteTools: new NoteToolService({ files, extractors, getActiveFilePath: () => undefined }),
+          retriever: childVault,
+          searchProvider,
+          webPages,
+        });
+        runs += 1;
+        if (runs > 1) {
+          return { answerText: `Still [${carried}].`, snapshot: created.evidence.snapshot() };
+        }
+        for (const [index, [name, args]] of childCalls.entries()) {
+          const call = { id: `call-${index}`, name, arguments: args };
+          const outcome = await created.tools.execute(call);
+          if (!outcome.ok) throw new Error(`${name} failed: ${outcome.error.message}`);
+        }
+        created.evidence.registerNoteEvidence(
+          {
+            evidenceId: "chunk:Notes/Active.txt",
+            source: noteChunk("Notes/Active.txt").source,
+            content: "Alpha notes kept in Notes/Active.txt.",
+          },
+          { callId: "active", tool: "get_active_note" },
+        );
+        return { answerText: "Findings.", snapshot: created.evidence.snapshot() };
+      },
+    }),
+    now: () => new Date("2026-10-26T10:00:00.000Z"),
+  });
+  const chat = realSubAgentChat(new MemoryFileSystem());
+  const state = chat.manager.createSession({
+    chatModelProfileId: "model",
+    searchMode: "indexAndWeb",
+    researchMode: "thinking",
+  });
+  const { request } = await startTurn(chat, state.sessionId, "Delegate", adapter);
+  const delegator = request.subAgentDelegator!;
+  const session = await delegator.create({ createRequestId: "create-a", title: "Task" });
+  const id = session.subAgentSessionId;
+  const finished = async (runId: string) => {
+    await delegator.waitForResults([{ sessionId: id, runId }], { mode: "all", timeoutMs: 400 });
+    const result = await delegator.getResult(id, runId);
+    if (result.state !== "completed") throw new Error(`The child run is ${result.state}.`);
+    return result.outcome;
+  };
+  const first = await delegator.run(id, { type: "initial", task: "Find" }, "submit-a");
+  const outcome = await finished(first.runId);
+  carried = outcome.evidence.find((entry) =>
+    state.sourceRegistry.sources.some(
+      (source) =>
+        source.identity.canonicalKey === "Notes/Searched.md" &&
+        source.revisions.some((revision) => revision.id === entry.conversationRevisionId),
+    ),
+  )!.conversationEvidenceId;
+  const followUp = await delegator.continue(id, { type: "follow-up", task: "More" }, "submit-b");
+  await finished(followUp.runId);
+  return storageByKey(state.sourceRegistry);
+}

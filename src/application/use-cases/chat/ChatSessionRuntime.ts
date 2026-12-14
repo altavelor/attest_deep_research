@@ -229,7 +229,6 @@ export class ChatSessionRuntime {
         this.controller.signal,
         { mode, thinkingLevel },
       );
-      this.subAgents.setPagesDirect(service.keepsPagesOfRun);
       let completed = false;
 
       for await (const raw of service.answer({

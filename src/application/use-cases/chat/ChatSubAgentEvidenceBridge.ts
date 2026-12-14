@@ -43,7 +43,6 @@ export interface ChatSubAgentEvidenceBridgeContext {
   readRegistry(): ConversationSourceRegistry;
   writeRegistry(registry: ConversationSourceRegistry): void;
   saveRegistry(registry: ConversationSourceRegistry): Promise<void>;
-  readsPagesDirectly?(): boolean;
 }
 
 const MAX_PRIOR_ITEMS = 20;
@@ -75,13 +74,13 @@ export class ChatSubAgentEvidenceBridge
       let registry = this.context.readRegistry();
       const missing = items.filter((item) => !locate(registry, item.conversationEvidenceId));
       if (missing.length > 0) {
-        const direct = this.context.readsPagesDirectly?.() === true;
+        const directPages = new Set(prepared.directPageAliases);
         registry = registerMissingItems(
           registry,
           items,
           missing.map((item) => ({
             ...item,
-            chunk: { ...item.chunk, ...childAccess(item, direct) },
+            chunk: { ...item.chunk, ...childAccess(item, directPages) },
           })),
         );
         this.context.writeRegistry(registry);
@@ -192,14 +191,12 @@ function matchesPriorReference(
  * Tells how the child read the evidence it collected itself; carried evidence was marked when its
  * own run imported it.
  */
-function childAccess(item: SubAgentImportItem, directPages: boolean): EvidenceAccess {
+function childAccess(item: SubAgentImportItem, directPages: ReadonlySet<string>): EvidenceAccess {
   if (subAgentAliasOrdinal(item.subAgentEvidenceId) !== null) return {};
-  const { source } = item.chunk;
-  const readPage = source.kind === "web" && source.wasContentFetched;
   const tools = item.calls.map((call) => call.tool);
   return accessMarksOf({
     ...(tools.some((tool) => tool === "read_note" || tool === "get_active_note") ||
-    (directPages && readPage)
+    directPages.has(item.conversationEvidenceId)
       ? { readDirectly: true }
       : {}),
     ...(tools.includes("search_index") ? { readFromVaultIndex: true } : {}),

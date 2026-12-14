@@ -1,23 +1,24 @@
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import { ChatDocumentSubAgentRepository } from "@adapters/filesystem/sub-agent/ChatDocumentSubAgentRepository";
 import type { ResearchRequest } from "@application/contracts/research";
-import type { SubAgentSessionManagerContext } from "@application/ports/subAgent";
+import type {
+  SubAgentExecutionPort,
+  SubAgentSessionManagerContext,
+} from "@application/ports/subAgent";
 import { ChatSessionManager, type ChatRunRequest } from "@application/use-cases/chat";
 import { createSubAgentSessionManager } from "@application/use-cases/sub-agent";
 import { selectConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { settle } from "./async";
 import { gatedResearch } from "./chatSessions";
 import type { MemoryFileSystem } from "./memoryFileSystem";
-import type { FakeSubAgentExecution } from "./subAgentSessions";
 
 /** Builds a chat session manager whose sub-agent host is the real manager over the file system; the manager's context is handed to the caller. */
 export function realSubAgentChat(
   fileSystem: MemoryFileSystem,
   onManagerContext: (context: SubAgentSessionManagerContext) => void = () => undefined,
-  run: { keepsPagesOfRun?: boolean } = {},
 ) {
   const repository = new FileChatRepository({ fileSystem, folder: "chats" });
-  const research = gatedResearch(run);
+  const research = gatedResearch();
   let ids = 0;
   const manager = new ChatSessionManager({
     repository,
@@ -46,7 +47,7 @@ export async function startTurn(
   chat: ReturnType<typeof realSubAgentChat>,
   sessionId: string,
   question: string,
-  execution: FakeSubAgentExecution,
+  execution: SubAgentExecutionPort,
 ): Promise<{ request: ResearchRequest; index: number; runId: string }> {
   const run: ChatRunRequest = {
     question,
