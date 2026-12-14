@@ -7,7 +7,9 @@ vi.mock("obsidian", async (importOriginal) => ({
   requestUrl,
 }));
 
-import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
+import { ConcurrencyLimiter } from "@shared";
+import { deferred } from "../support/subAgentSessions";
+import { createObsidianRequestFetch, obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 
 function response(body: string, status = 200) {
   const bytes = new TextEncoder().encode(body);
@@ -81,6 +83,31 @@ describe("obsidianRequestFetch", () => {
     resolveRequest!(response("late"));
 
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("keeps the native transport slot after caller abort and removes cancelled queued requests", async () => {
+    const fetch = createObsidianRequestFetch(new ConcurrencyLimiter(1));
+    const nativeRequest = deferred<ReturnType<typeof response>>();
+    requestUrl.mockReturnValueOnce(nativeRequest.promise).mockResolvedValue(response("next"));
+    const first = new AbortController();
+    const queued = new AbortController();
+    const active = fetch("https://example.org/active", { signal: first.signal });
+    const cancelled = fetch("https://example.org/queued", { signal: queued.signal });
+    const next = fetch("https://example.org/next");
+    first.abort();
+    queued.abort();
+
+    await expect(active).rejects.toMatchObject({ name: "AbortError" });
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    expect(requestUrl.mock.calls.map(([request]) => request.url)).toEqual([
+      "https://example.org/active",
+    ]);
+    nativeRequest.resolve(response("late"));
+    await expect(next.then((result) => result.text())).resolves.toBe("next");
+    expect(requestUrl.mock.calls.map(([request]) => request.url)).toEqual([
+      "https://example.org/active",
+      "https://example.org/next",
+    ]);
   });
 
   it("preserves a caller-provided abort reason", async () => {

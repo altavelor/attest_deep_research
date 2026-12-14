@@ -11,7 +11,8 @@ import {
 
 const CITATION_REVIEW_REQUEST =
   "These pages are cited in your answer but were never opened. Open each with fetch_url and its " +
-  "address, or with fetch_web_page when you have its resultId, then correct the answer to what " +
+  "address, or with fetch_web_page when you have its resultId; if the fetch shows only an " +
+  "outline, read the page with find_in_pages or read_page_range. Then correct the answer to what " +
   "you read. Remove a claim you cannot support from an opened page. Reply with the complete " +
   "corrected answer.";
 

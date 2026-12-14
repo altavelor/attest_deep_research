@@ -30,16 +30,32 @@ export class ConcurrencyLimiter {
 
   constructor(private readonly limit: number) {}
 
-  async run<T>(fn: () => Promise<T>): Promise<T> {
+  async run<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
     if (this.active >= this.limit) {
-      await new Promise<void>((resolve) => this.queue.push(resolve));
+      await new Promise<void>((resolve, reject) => {
+        const start = () => {
+          signal?.removeEventListener("abort", abort);
+          resolve();
+        };
+        const abort = () => {
+          const index = this.queue.indexOf(start);
+          this.queue.splice(index, 1);
+          reject(signal?.reason);
+        };
+        this.queue.push(start);
+        signal?.addEventListener("abort", abort, { once: true });
+      });
+    } else {
+      this.active += 1;
     }
-    this.active += 1;
     try {
+      signal?.throwIfAborted();
       return await fn();
     } finally {
-      this.active -= 1;
-      this.queue.shift()?.();
+      const next = this.queue.shift();
+      if (next) next();
+      else this.active -= 1;
     }
   }
 }

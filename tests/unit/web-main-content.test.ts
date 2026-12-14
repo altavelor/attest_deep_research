@@ -1,0 +1,214 @@
+import { cleanMarkdown, extractReadableText } from "@adapters/web";
+
+const read = (html: string) => extractReadableText(html, 100_000);
+
+describe("readable main content", () => {
+  it("removes small chrome elements while keeping the surrounding prose", () => {
+    const prose = "The article describes the observations and their implications. "
+      .repeat(6)
+      .trim();
+    const junk = [
+      "form",
+      "button",
+      "select",
+      "iframe",
+      "dialog",
+      "template",
+      "menu",
+      "noscript",
+      "svg",
+      "nav",
+      "header",
+      "footer",
+      "aside",
+    ].map((tag) => `<${tag}>omitted</${tag}>`);
+    const attributed = [
+      "hidden",
+      "aria-hidden=TRUE",
+      'style="color: red; Display : none !important;"',
+      "role=navigation",
+      "role=banner",
+      "role=contentinfo",
+      "role=complementary",
+      "role=dialog",
+      "role=alertdialog",
+      "role=search",
+      "role=menu",
+      'class="small Share_buttons"',
+      'id="end-related-links"',
+    ].map((attrs) => `<div ${attrs}>omitted</div>`);
+
+    expect(
+      read(
+        `<p>${prose}</p>${junk.join("")}${attributed.join("")}<p id="promotion">Conclusion.</p>`,
+      ),
+    ).toBe(`${prose}\n\nConclusion.`);
+  });
+
+  it("keeps non-void HTML elements open across a trailing slash", () => {
+    const prose = "p".repeat(220);
+    const links = "<a href=/catalog/>entry</a>".repeat(5);
+    expect(read(`<nav/>omit</nav><p>${prose}</p><div>${links}</div>`)).toBe(prose);
+    expect(read(`<svg/><p>${prose}</p>`)).toBe(prose);
+    expect(
+      read(`<svg class=icon/><desc>Omit this SVG description</desc></svg><p>${prose}</p>`),
+    ).toBe(prose);
+    expect(read(`<svg class=icon /><p>${prose}</p>`)).toBe(prose);
+    expect(read(`<svg class="icon/"/><p>${prose}</p>`)).toBe(prose);
+  });
+
+  it("drops a chrome wrapper at 30 percent and keeps one just over it", () => {
+    const outside = "p".repeat(210);
+    const html = (inside: string) => `<p>${outside}</p><div class=has-sidebar>${inside}</div>`;
+    expect(read(html("w".repeat(90)))).toBe(outside);
+    expect(read(html("w".repeat(91)))).toBe(`${outside}\n\n${"w".repeat(91)}`);
+  });
+
+  it("requires five links and at least two-thirds linked text to drop surrounding markup", () => {
+    const prose = "p".repeat(220);
+    const link = `<a href="/target">${"a".repeat(20)}</a>`;
+    const list = (tag: string, count: number, unlinked: number) =>
+      `<p>${prose}</p><${tag}>${link.repeat(count)}${"x".repeat(unlinked)}</${tag}>`;
+
+    for (const tag of ["ul", "ol", "div"]) {
+      expect(read(list(tag, 5, 50))).toBe(prose);
+    }
+    expect(read(list("ul", 4, 40))).toContain("a".repeat(20));
+    expect(read(list("ol", 5, 51))).toContain("x".repeat(51));
+
+    const row = `<tr><td>${link}</td><td>${link}</td><td>${link}</td></tr>`;
+    const table = `<table>${row}${row}</table>`;
+    const expectedRow = Array.from({ length: 3 }, () => "a".repeat(20)).join("|");
+    expect(read(`<p>${prose}</p><div>${table}</div>`)).toBe(
+      `${prose}\n\n${expectedRow}\n${expectedRow}`,
+    );
+  });
+
+  it("excludes a removed link list from its parent’s link density", () => {
+    const prose = "p".repeat(220);
+    const catalog = `<ul>${'<li><a href="/catalog">Directory entry</a></li>'.repeat(8)}</ul>`;
+    expect(read(`<p>${prose}</p><div><p>Keep this fact.</p>${catalog}</div>`)).toBe(
+      `${prose}\n\nKeep this fact.`,
+    );
+  });
+
+  it("cleans a link directory that shares a wrapper with a data table", () => {
+    const prose = "p".repeat(220);
+    const catalog = '<a href="/catalog">Directory entry</a>'.repeat(8);
+    const row = '<tr><td><a href="/topic">A</a></td><td>1</td></tr>';
+    expect(read(`<p>${prose}</p><div>${catalog}<table>${row}${row}</table></div>`)).toBe(
+      `${prose}\n\nA|1\nA|1`,
+    );
+  });
+
+  it("keeps a main landmark at 60 percent of the remaining text", () => {
+    const outside = "p".repeat(140);
+    const discarded = "<ul>" + '<li><a href="/target">menu items</a></li>'.repeat(20) + "</ul>";
+    const landmark = "m".repeat(210);
+    for (const [opening, closing] of [
+      ["main", "main"],
+      ["section role=main", "section"],
+      ["article", "article"],
+    ]) {
+      const html = (content: string) =>
+        `<p>${outside}</p>${discarded}<${opening}>${content}</${closing}>`;
+      expect(read(html(landmark))).toBe(landmark);
+      expect(read(html(landmark.slice(1)))).toBe(`${outside}\n\n${landmark.slice(1)}`);
+    }
+  });
+
+  it("keeps block boundaries, list lines, and headings", () => {
+    const html =
+      "<h1>About <em>the study</em></h1><section><p>First\n  paragraph.</p>" +
+      "<p>Second<br>line.</p></section><blockquote>Quoted</blockquote>" +
+      "<ol><li>One</li><li>Two</li></ol><dl><dt>Term</dt><dd>Definition</dd></dl>" +
+      "<pre>pre\n  formatted</pre><h6>Details</h6>";
+    expect(read(html)).toBe(
+      "# About the study\n\nFirst paragraph.\n\nSecond\nline.\n\nQuoted\n\n" +
+        "One\nTwo\n\nTerm\nDefinition\n\npre formatted\n\n###### Details",
+    );
+  });
+
+  it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
+    const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
+    const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;
+
+    expect(read(html(199))).toBe(`${"p".repeat(199)}\n\nCookie choices`);
+    expect(read(html(200))).toBe("p".repeat(200));
+    const links = '<a href="/target">Link</a>'.repeat(5);
+    expect(read(`<ol>${links}</ol>`)).toContain("Link");
+  });
+
+  it("ignores unmatched end tags and finishes unclosed nested markup iteratively", () => {
+    expect(read("<div><div>First</div>middle</div>last</p>tail")).toBe(
+      "First\n\nmiddle\n\nlasttail",
+    );
+    const nested = "<div></absent>".repeat(20_000);
+    expect(read(`<h2>Heading</h2>${nested}<p>Still here`)).toBe("## Heading\n\nStill here");
+  });
+
+  it("keeps the main landmark and removes navigation through deeply nested malformed HTML", () => {
+    const nested = "<div></absent>".repeat(20_000);
+    const content = "Retained article text. ".repeat(12).trim();
+    const html = `<nav>Omit this navigation.</nav><main>${nested}<p>${content}`;
+    expect(read(html)).toBe(content);
+  });
+});
+
+describe("provider markdown", () => {
+  it("preserves link and image examples in code spans and fenced blocks", () => {
+    const inline = "``example ` ![Diagram](/inside)``";
+    const code = [
+      "~~~markdown",
+      "![Image](/keep)",
+      "[One](/one)",
+      "[Two](/two)",
+      "[Three](/three)",
+      "~~~",
+      "````markdown",
+      "```",
+      "![Nested](/keep)",
+      "````",
+      "`multi",
+      "![On the next line](/keep)`",
+    ].join("\n");
+    expect(cleanMarkdown(`Before ${inline} ![remove](/outside) after.\n${code}`)).toBe(
+      `Before ${inline}  after.\n${code}`,
+    );
+  });
+
+  it("keeps indented and quoted code and escaped images while dropping images with formatted alt text", () => {
+    const code = [
+      "    ![A](/a)",
+      "    [One](/one)",
+      "    [Two](/two)",
+      "    [Three](/three)",
+      "",
+      "> ~~~markdown",
+      "> ![Keep](/quoted)",
+      "> ~~~",
+    ].join("\n");
+    const prose = "A \\![literal](/link) and ![real `[format]`](/image) caption.";
+    const expected = String.raw`A \![literal](/link) and  caption.`;
+    expect(cleanMarkdown(`${code}\n\n${prose}`)).toBe(`${code}\n\n${expected}`);
+  });
+
+  it("drops images and runs of at least three link-only lines, preserving prose and shorter runs", () => {
+    const markdown = [
+      "# Heading",
+      "Text ![Diagram](https://example.com/diagram_(wide).png) continues.",
+      "",
+      "[One](/one)",
+      "- [Two](/two)",
+      "3. [Three](/three)",
+      "A sentence with a [link](/four).",
+      "[Five](/five)",
+      "[Six](/six)",
+      "",
+      "![Logo][site-logo]",
+    ].join("\r\n");
+    expect(cleanMarkdown(markdown)).toBe(
+      "# Heading\nText  continues.\n\nA sentence with a [link](/four).\n[Five](/five)\n[Six](/six)",
+    );
+  });
+});

@@ -1,4 +1,5 @@
-import type { ChatPageCaches } from "@application/ports";
+import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ResearchService } from "@application/use-cases/research";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "@core/research/answerBlockRules";
 import { MarkdownExtractor } from "@adapters/extractors";
@@ -1048,18 +1049,9 @@ describe("ResearchService", () => {
     );
   });
 
-  it("gives each child run the page cache of its own agent session", async () => {
-    const cache = {
-      maxPageChars: 1,
-      put: vi.fn(),
-      get: vi.fn(),
-      list: vi.fn(() => []),
-      close: vi.fn(),
-    };
-    const pageCaches = {
-      openRun: vi.fn(() => cache),
-      openSession: vi.fn(() => cache),
-    } as unknown as ChatPageCaches;
+  it("gives the parent and child toolsets the same chat web pages", async () => {
+    const webPages = fakeChatWebPages();
+    const counted = vi.spyOn(TokenUsageMeter.prototype, "chatModel");
     const toolsetFactory = vi.fn(createResearchToolRegistry);
     const chatModel = new FakeChatModel([
       [{ content: "First attempt", isComplete: true }],
@@ -1074,6 +1066,8 @@ describe("ResearchService", () => {
       retriever: new FakeRetriever(emptyRetrieval()),
       chatModel,
       chatModelName: "qwen",
+      webPages,
+      pageExtractorFactory: () => ({ extract: async () => ({ passages: [] }) }),
       toolCapabilities: {
         calls: true,
         choiceRequired: true,
@@ -1090,7 +1084,6 @@ describe("ResearchService", () => {
         question: "Delegate this",
         forceSubAgent: true,
         searchMode: "indexOnly",
-        pageCaches,
         subAgentDelegator: recordingDelegator().delegator,
         subAgentParent: { ...parent, bindExecution: (execution) => (bound = execution) },
       }),
@@ -1115,8 +1108,11 @@ describe("ResearchService", () => {
       onObservation: () => undefined,
     } as never);
 
-    expect(pageCaches.openSession).toHaveBeenCalledWith("child-1");
-    expect(toolsetFactory.mock.calls.at(-1)![0].pageCache).toBe(cache);
+    expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
+    expect(toolsetFactory.mock.calls.at(-1)![0].webPages).toBe(webPages);
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageExtractor).toBeDefined();
+    expect(counted).toHaveBeenCalledWith(expect.anything(), "extraction");
+    counted.mockRestore();
   });
 
   it("does not require get_active_note when active-file inclusion is enabled without an active file", async () => {

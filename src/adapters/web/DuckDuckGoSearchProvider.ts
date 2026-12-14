@@ -29,6 +29,8 @@ import {
 } from "./WebPageFetcher";
 import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
 
+type PageTransport = (url: string, init: RequestInit, timeoutMs: number) => Promise<Response>;
+
 export interface DuckDuckGoSearchProviderOptions {
   fetch?: typeof fetch;
   fetchSupportsManualRedirects?: boolean;
@@ -85,6 +87,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   private readonly logger?: PluginRequestLogger;
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
+  private readonly pageThrottle: HostRequestThrottle;
   private readonly pageFetcher: WebPageFetcher;
   private readonly pdfPage?: {
     fetcher: WebPageFetcher;
@@ -109,21 +112,15 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     );
     this.maxSearchRetries = Math.max(0, options.maxSearchRetries ?? DEFAULT_MAX_SEARCH_RETRIES);
     this.rateLimitBackoffMs = Math.max(0, options.rateLimitBackoffMs ?? RATE_LIMIT_BACKOFF_MS);
-    const pageThrottle = new HostRequestThrottle({
+    this.pageThrottle = new HostRequestThrottle({
       perHostIntervalMs: options.pageFetchIntervalMs ?? DEFAULT_PAGE_FETCH_INTERVAL_MS,
       maxConcurrent: options.pageFetchConcurrency ?? DEFAULT_PAGE_FETCH_CONCURRENCY,
     });
-    const createPageFetcher = (accept: string) =>
-      new WebPageFetcher({
-        requestPage: (url, timeoutMs, signal) => this.requestPage(url, timeoutMs, signal, accept),
-        throttle: pageThrottle,
-        defaultTimeoutMs: this.timeoutMs,
-      });
-    this.pageFetcher = createPageFetcher(PAGE_ACCEPT);
+    this.pageFetcher = this.createPageFetcher(PAGE_ACCEPT, this.fetchPageWithTimeout);
     if (options.pdfParser) {
       const manualRedirects = options.fetchSupportsManualRedirects ?? options.fetch === undefined;
       this.pdfPage = {
-        fetcher: createPageFetcher(PAGE_OR_PDF_ACCEPT),
+        fetcher: this.createPageFetcher(PAGE_OR_PDF_ACCEPT, this.fetchPageWithTimeout),
         parser: options.pdfParser,
         acceptContentType: (contentType) =>
           isReadablePageContentType(contentType) ||
@@ -204,9 +201,26 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     }
   }
 
-  async fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
+  fetchPage(url: string, options: WebPageFetchOptions = {}): Promise<WebPageFetchResult> {
+    return this.readPage(url, options, this.pdfPage?.fetcher ?? this.pageFetcher);
+  }
+
+  private createPageFetcher(accept: string, transport: PageTransport): WebPageFetcher {
+    return new WebPageFetcher({
+      requestPage: (url, timeoutMs, signal) =>
+        this.requestPage(url, timeoutMs, signal, accept, transport),
+      throttle: this.pageThrottle,
+      defaultTimeoutMs: this.timeoutMs,
+    });
+  }
+
+  private async readPage(
+    url: string,
+    options: WebPageFetchOptions,
+    fetcher: WebPageFetcher,
+  ): Promise<WebPageFetchResult> {
     const pdfPage = this.pdfPage;
-    const raw = await (pdfPage?.fetcher ?? this.pageFetcher).fetch(
+    const raw = await fetcher.fetch(
       url,
       options,
       pdfPage?.acceptContentType ?? isReadablePageContentType,
@@ -363,33 +377,41 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     timeoutMs: number,
     signal: AbortSignal | undefined,
     accept: string,
+    transport: PageTransport,
   ): Promise<Response> {
-    const abort = linkAbortSignal(timeoutMs, signal);
     const context = {
       url,
       method: "GET",
       headers: { accept },
     };
 
-    try {
-      this.logger?.logRequest(context);
-      const fetchImpl = this.fetchImpl;
-      const response = await fetchImpl(url, {
+    this.logger?.logRequest(context);
+    const response = await transport(
+      url,
+      {
         method: "GET",
         headers: context.headers,
         redirect: "manual",
-        signal: abort.signal,
-      });
-      this.logger?.logResponse({
-        ...context,
-        status: response.status,
-        statusText: response.statusText,
-      });
-      return response;
+        signal,
+      },
+      timeoutMs,
+    );
+    this.logger?.logResponse({
+      ...context,
+      status: response.status,
+      statusText: response.statusText,
+    });
+    return response;
+  }
+
+  private readonly fetchPageWithTimeout: PageTransport = async (url, init, timeoutMs) => {
+    const abort = linkAbortSignal(timeoutMs, init.signal ?? undefined);
+    try {
+      return await this.fetchImpl(url, { ...init, signal: abort.signal });
     } finally {
       abort.release();
     }
-  }
+  };
 }
 
 /**

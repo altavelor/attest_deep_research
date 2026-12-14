@@ -1,0 +1,51 @@
+import type { ChatWebPageCitations } from "./ChatWebPageCitations";
+import type { ChatWebPageFiles } from "./ChatWebPageFiles";
+import type { ChatWebPageVectors } from "./ChatWebPageVectors";
+
+/** Keeps one chat index within its byte quota by evicting the least valuable uncited pages. */
+export class ChatWebPageQuota {
+  private eviction?: { ids: Set<string>; abort: () => void };
+
+  constructor(
+    private readonly files: ChatWebPageFiles,
+    private readonly vectors: ChatWebPageVectors,
+    private readonly citations: ChatWebPageCitations,
+    private readonly limits: { readonly maxBytes: number },
+  ) {}
+
+  begin(abort: () => void): void {
+    this.eviction = { ids: new Set(), abort };
+  }
+
+  end(): void {
+    this.eviction = undefined;
+  }
+
+  interrupt(citedIds: readonly string[]): void {
+    if (citedIds.some((id) => this.eviction?.ids.has(id))) this.eviction?.abort();
+  }
+
+  async size(): Promise<number> {
+    return (await this.files.size()) + (await this.vectors.size());
+  }
+
+  async evict(keep: string, removed: Set<string>): Promise<boolean> {
+    if ((await this.size()) <= this.limits.maxBytes) return true;
+    await this.citations.reconcile(true);
+    const candidates = [...(await this.files.load()).values()]
+      .filter((page) => !this.citations.record(page).cited && page.evidenceId !== keep)
+      .sort(
+        (left, right) =>
+          left.status.localeCompare(right.status) || left.usedAt.localeCompare(right.usedAt),
+      );
+    for (const page of candidates) {
+      if (this.citations.record(page).cited) continue;
+      this.eviction?.ids.add(page.evidenceId);
+      if (page.state === "indexed") await this.vectors.remove(page);
+      await this.files.remove(page.evidenceId);
+      removed.add(page.evidenceId);
+      if ((await this.size()) <= this.limits.maxBytes) return true;
+    }
+    return false;
+  }
+}

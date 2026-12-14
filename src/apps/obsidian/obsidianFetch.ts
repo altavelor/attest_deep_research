@@ -1,33 +1,86 @@
 import { requestUrl } from "obsidian";
+import {
+  linkAbortSignals,
+  scheduleTimeout,
+  type ConcurrencyLimiter,
+  type ScheduledTimeout,
+} from "@shared";
 
-export const obsidianRequestFetch: typeof fetch = async (input, init) => {
-  const url =
-    typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-  const signal = init?.signal ?? undefined;
-  if (signal?.aborted) throw abortReason(signal);
+/** Optionally holds a transport slot until the native request settles, including after caller abort. */
+export function createObsidianRequestFetch(
+  limiter?: ConcurrencyLimiter,
+  admissionTimeoutMs?: number,
+) {
+  return async (
+    input: Parameters<typeof fetch>[0],
+    init?: RequestInit,
+    timeoutMs?: number,
+  ): Promise<Response> => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const caller = init?.signal ?? undefined;
+    if (caller?.aborted) throw abortReason(caller);
+    const deadline = timeoutMs === undefined ? undefined : new AbortController();
+    const linked = deadline && linkAbortSignals(deadline.signal, caller);
+    const signal = linked?.signal ?? caller;
+    let timer: ScheduledTimeout | undefined;
+    const admission =
+      limiter && admissionTimeoutMs !== undefined ? new AbortController() : undefined;
+    const queued = admission && linkAbortSignals(admission.signal, signal);
+    const admissionTimer =
+      admission && admissionTimeoutMs !== undefined
+        ? scheduleTimeout(() => admission.abort(), admissionTimeoutMs)
+        : undefined;
 
-  const request = requestUrl({
-    url,
-    method: init?.method ?? "GET",
-    headers: normalizeFetchHeaders(init?.headers),
-    body: normalizeFetchBody(init?.body),
-    throw: false,
-  }).catch((reason: unknown) => {
-    throw errorFrom(reason);
-  });
+    const send = () => {
+      admissionTimer?.cancel();
+      queued?.dispose();
+      if (deadline && timeoutMs !== undefined) {
+        timer = scheduleTimeout(() => deadline.abort(), timeoutMs);
+      }
+      return requestUrl({
+        url,
+        method: init?.method ?? "GET",
+        headers: normalizeFetchHeaders(init?.headers),
+        body: normalizeFetchBody(init?.body),
+        throw: false,
+      }).catch((reason: unknown) => {
+        throw errorFrom(reason);
+      });
+    };
+    try {
+      const request = limiter ? limiter.run(send, queued?.signal ?? signal) : send();
+      const response = signal ? await raceAbort(request, signal) : await request;
+      return new Response(response.arrayBuffer, {
+        status: response.status,
+        headers: response.headers,
+      });
+    } finally {
+      admissionTimer?.cancel();
+      queued?.dispose();
+      timer?.cancel();
+      linked?.dispose();
+    }
+  };
+}
 
-  const response = signal ? await raceAbort(request, signal) : await request;
-  return new Response(response.arrayBuffer, {
-    status: response.status,
-    headers: response.headers,
-  });
-};
+export const obsidianRequestFetch = createObsidianRequestFetch();
 
 function raceAbort<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(abortReason(signal));
     signal.addEventListener("abort", onAbort, { once: true });
-    request.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    if (signal.aborted) onAbort();
+    void request.then(
+      (result) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
   });
 }
 

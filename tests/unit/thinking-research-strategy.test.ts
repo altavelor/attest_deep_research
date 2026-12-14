@@ -1,4 +1,4 @@
-import type { ChatPageCaches } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ThinkingResearchStrategy } from "@application/use-cases/research/strategies/ThinkingResearchStrategy";
 import type {
   ResearchExecutionContext,
@@ -117,28 +117,18 @@ async function drain(
   return { events, outcome: next.value };
 }
 
-describe("ThinkingResearchStrategy page cache", () => {
-  it("gives the toolset a page cache for the run and releases it when the run ends", async () => {
-    const cache = {
-      maxPageChars: 1,
-      put: vi.fn(),
-      get: vi.fn(),
-      list: vi.fn(() => []),
-      close: vi.fn(),
-    };
-    const pageCaches = { openRun: vi.fn(() => cache) } as unknown as ChatPageCaches;
+describe("ThinkingResearchStrategy chat web pages", () => {
+  it("gives the linked chat store to the Thinking toolset", async () => {
+    const webPages = fakeChatWebPages();
     const toolsetFactory = vi.fn(createResearchToolRegistry);
     const modelRound = scriptedRounds(() => ({
       items: [{ type: "text" as const, text: "Answer." }],
       stopReason: "complete" as const,
     }));
 
-    await drain(
-      strategy(modelRound, undefined, { toolsetFactory }).execute(context({ pageCaches })),
-    );
+    await drain(strategy(modelRound, undefined, { toolsetFactory, webPages }).execute(context()));
 
-    expect(toolsetFactory.mock.calls[0]![0].pageCache).toBe(cache);
-    expect(cache.close).toHaveBeenCalledTimes(1);
+    expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
   });
 });
 

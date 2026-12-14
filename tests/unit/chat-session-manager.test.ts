@@ -11,6 +11,8 @@ import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { settingsValues } from "@core/chat/diagnosticsSettings";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
+import { webEvidenceId } from "@application/sources";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
@@ -532,10 +534,24 @@ describe("chat session manager row status", () => {
 });
 
 describe("chat session manager deletion guard", () => {
-  it("refuses to delete a chat while its run is not terminal", async () => {
+  it("deletes web pages after the terminal chat is removed and logs storage errors", async () => {
     const gated = createGatedService();
+    const logError = vi.fn();
+    const storageError = new Error("Cannot delete the web index.");
+    const deletePages = vi.fn(async (id: string) => {
+      expect(await repository.loadChat(id)).toBeNull();
+      throw storageError;
+    });
     const { manager, repository } = createTestSessionManager({
       createResearchService: gated.service,
+      logError,
+      webPages: {
+        open: () => {
+          throw new Error("The test only deletes the web index.");
+        },
+        delete: deletePages,
+        dispose: () => undefined,
+      },
     });
     const session = newSession(manager);
     await manager.start(session.sessionId, request("Question?"));
@@ -553,6 +569,8 @@ describe("chat session manager deletion guard", () => {
     expect(manager.canDeleteChat(chatId)).toBe(true);
     await manager.deleteChat(chatId);
     expect(await repository.loadChat(chatId)).toBeNull();
+    expect(deletePages).toHaveBeenCalledExactlyOnceWith(chatId);
+    expect(logError).toHaveBeenCalledWith(storageError);
   });
 
   it("skips an ordinary save while the run-start save of the same chat is in flight", async () => {
@@ -779,27 +797,71 @@ describe("chat session manager lifecycle", () => {
     });
   });
 
-  it("hands every run of a chat the same page caches and closes them when the manager is disposed", async () => {
-    const caches = { close: vi.fn() };
-    const createPageCaches = vi.fn(() => caches as never);
+  it("passes the persisted chat ID to each turn and marks only the web pages cited in its answer", async () => {
+    const webPages = fakeChatWebPages();
+    const markCited = vi.spyOn(webPages, "markCited");
+    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
     const gated = createGatedService();
-    const { manager } = createTestSessionManager({
-      createResearchService: gated.service,
-      createPageCaches,
-    });
+    const createResearchService = vi.fn<
+      NonNullable<Parameters<typeof createTestSessionManager>[0]>["createResearchService"] & {}
+    >(gated.service);
+    const { manager } = createTestSessionManager({ createResearchService, webPages: store });
     const session = newSession(manager);
     await manager.start(session.sessionId, request("Question"));
     await settle();
-    gated.gates[0].emit({ type: "complete", answer: answerFor("Done") });
+
+    const cited = retrieved("web:cited", webSource("https://example.com/cited"), "Cited text.");
+    const unused = retrieved("web:unused", webSource("https://example.com/unused"), "Unused text.");
+    const answer = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("A claim [web:cited]."),
+      evidence: [cited, unused],
+    });
+    gated.gates[0].emit({ type: "complete", answer });
     gated.gates[0].end();
     await settle();
     await manager.start(session.sessionId, request("Again"));
     await settle();
 
-    expect(gated.requests.map((entry) => entry.pageCaches)).toEqual([caches, caches]);
-    expect(createPageCaches).toHaveBeenCalledTimes(1);
+    expect(createResearchService.mock.calls.map((entry) => entry[1])).toEqual([
+      session.chatId,
+      session.chatId,
+    ]);
+    const [firstStop, nextStop] = createResearchService.mock.calls.map((entry) => entry[2]);
+    expect(firstStop).toBe(gated.requests[0]?.signal);
+    expect(nextStop).toBe(gated.requests[1]?.signal);
+    expect(firstStop?.aborted).toBe(false);
+    expect(nextStop).not.toBe(firstStop);
+    expect(session.chatId).toBeTruthy();
+    expect(store.open).toHaveBeenCalledWith(session.chatId);
+    expect(markCited).toHaveBeenCalledExactlyOnceWith([webEvidenceId("https://example.com/cited")]);
     await manager.dispose();
-    expect(caches.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the chat index alone when a run keeps its pages to itself", async () => {
+    const webPages = fakeChatWebPages();
+    const markCited = vi.spyOn(webPages, "markCited");
+    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const gated = createGatedService();
+    const { manager } = createTestSessionManager({
+      createResearchService: (...args: Parameters<typeof gated.service>) =>
+        Object.assign(gated.service(...args), { keepsPagesOfRun: true }),
+      webPages: store,
+    });
+    const session = newSession(manager);
+    await manager.start(session.sessionId, request("Question"));
+    await settle();
+
+    const cited = retrieved("web:cited", webSource("https://example.com/cited"), "Cited text.");
+    const answer = gated.requests[0]!.finalizeAnswer!({
+      ...answerFor("A claim [web:cited]."),
+      evidence: [cited],
+    });
+    gated.gates[0].emit({ type: "complete", answer });
+    gated.gates[0].end();
+    await settle();
+
+    expect(markCited).not.toHaveBeenCalled();
+    await manager.dispose();
   });
 
   it("abandons a run whose first save finished after dispose", async () => {

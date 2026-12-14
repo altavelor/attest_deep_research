@@ -1,4 +1,3 @@
-import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { PageExtractor } from "@application/ports/pageExtractor";
 import { TokenUsageMeter } from "./TokenUsageMeter";
 import { withRunDiagnostics } from "./runDiagnostics";
@@ -8,7 +7,7 @@ import { VaultWriter } from "@application/ports/vault";
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
 import { ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
-import type { DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
+import type { ChatWebPages, DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
 import {
   ContextIndexDiagnostics,
   IndexDescriptionPromptContext,
@@ -63,6 +62,7 @@ export interface ResearchServiceOptions {
   chatModelName: string;
   chatOptions?: Pick<ChatRequest, "temperature" | "maxTokens">;
   searchProvider?: SearchProvider;
+  webPages?: ChatWebPages;
   imageSearch?: ImageSearchRegistry;
   documentImageCandidates?: DocumentImageDiscovery;
   urlStatusChecker?: UrlStatusChecker;
@@ -130,13 +130,17 @@ export class ResearchService implements ConversationEngine {
   private readonly subAgentRunnerDeps: SubAgentRunnerDeps;
   private readonly subAgentSources: Pick<
     ResearchServiceOptions,
-    "noteTools" | "retriever" | "searchProvider" | "urlStatusChecker"
+    "noteTools" | "retriever" | "searchProvider" | "urlStatusChecker" | "webPages"
   >;
   private readonly now: () => Date;
 
   private readonly usage: TokenUsageMeter;
 
+  /** Set when this run keeps its web pages to itself instead of using the chat index. */
+  readonly keepsPagesOfRun: boolean;
+
   constructor(unmetered: ResearchServiceOptions) {
+    this.keepsPagesOfRun = unmetered.webPages?.direct === true;
     this.usage = new TokenUsageMeter(unmetered.now);
     const options: ResearchServiceOptions = {
       ...unmetered,
@@ -209,6 +213,7 @@ export class ResearchService implements ConversationEngine {
     };
     this.subAgentSources = {
       noteTools: options.noteTools,
+      webPages: options.webPages,
       retriever: options.retriever,
       searchProvider: options.searchProvider,
       urlStatusChecker: options.urlStatusChecker,
@@ -243,6 +248,7 @@ export class ResearchService implements ConversationEngine {
       vaultWriter: options.vaultWriter,
       downloadFolder: options.downloadFolder,
       toolsetFactory,
+      webPages: options.webPages,
       toolsEnabled: options.toolsEnabled === true && options.noteTools !== undefined,
       toolCapabilities,
       toolCapabilityProvenance: options.toolCapabilityProvenance,
@@ -323,17 +329,13 @@ export class ResearchService implements ConversationEngine {
     };
 
     if (policy.strategy === "deep-research") {
-      request.subAgentParent?.bindExecution(
-        this.subAgentExecution(ctx.retrieval.web, request.pageCaches),
-      );
+      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web));
       yield* this.deep.execute(ctx);
       return;
     }
 
     if (policy.strategy === "thinking") {
-      request.subAgentParent?.bindExecution(
-        this.subAgentExecution(ctx.retrieval.web, request.pageCaches),
-      );
+      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web));
     }
 
     let executionStrategy: ResearchExecutionStrategy = policy.strategy;
@@ -393,10 +395,7 @@ export class ResearchService implements ConversationEngine {
    * runner with the same model configuration is created only when a child run starts,
    * with tools limited by that run's source policy.
    */
-  private subAgentExecution(
-    web: ResearchModeWebParameters,
-    pageCaches: ChatPageCaches | undefined,
-  ): SubAgentExecutionPort {
+  private subAgentExecution(web: ResearchModeWebParameters): SubAgentExecutionPort {
     const label = this.chatModelName;
     return new SubAgentExecutionAdapter({
       selectModel: () => ({
@@ -409,10 +408,8 @@ export class ResearchService implements ConversationEngine {
         modelRound: this.subAgentRunnerDeps.modelRound,
       }),
       createRunner: (modelRound) => new SubAgentRunner({ ...this.subAgentRunnerDeps, modelRound }),
-      toolContext: (request) => ({
-        ...subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
-        ...(pageCaches ? { pageCache: pageCaches.openSession(request.sessionId) } : {}),
-      }),
+      toolContext: (request) =>
+        subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
       now: this.now,
     });
   }

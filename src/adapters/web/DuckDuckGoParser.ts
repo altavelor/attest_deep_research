@@ -1,7 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import { decodeHtmlEntities, stripHtml, withoutCommentsAndCode } from "./htmlText";
-import { dataTableSpans, tableText } from "./tableText";
+import { decodeHtmlEntities, stripHtml } from "./htmlText";
+import { readableMainContent } from "./mainContent";
 
 export interface DuckDuckGoResult {
   title: string;
@@ -114,29 +114,7 @@ function parseCanonicalLink(html: string): string | undefined {
 }
 
 export function extractReadableText(html: string, maxLength: number): string {
-  const withoutIgnoredContent = withoutCommentsAndCode(html)
-    .replace(/<noscript\b[\s\S]*?(?:<\/noscript\s*>|$)/gi, " ")
-    .replace(/<svg\b[\s\S]*?(?:<\/svg\s*>|$)/gi, " ")
-    .replace(/<nav\b[\s\S]*?(?:<\/nav\s*>|$)/gi, " ")
-    .replace(/<header\b[\s\S]*?(?:<\/header\s*>|$)/gi, " ")
-    .replace(/<footer\b[\s\S]*?(?:<\/footer\s*>|$)/gi, " ")
-    .replace(/<aside\b[\s\S]*?(?:<\/aside\s*>|$)/gi, " ");
-
-  return textWithTables(withoutIgnoredContent).slice(0, maxLength);
-}
-
-/** Collapses the text around data tables and keeps every row of those tables on its own line. */
-function textWithTables(html: string): string {
-  const prose = (from: number, to?: number) =>
-    normalizeInlineWhitespace(stripHtml(html.slice(from, to)));
-  const blocks: string[] = [];
-  let copiedUpTo = 0;
-  for (const { start, end } of dataTableSpans(html)) {
-    blocks.push(prose(copiedUpTo, start), tableText(html.slice(start, end)));
-    copiedUpTo = end;
-  }
-  blocks.push(prose(copiedUpTo));
-  return blocks.filter(Boolean).join("\n");
+  return readableMainContent(html).slice(0, maxLength);
 }
 
 function parseDuckDuckGoResultBlock(html: string): DuckDuckGoResult | null {

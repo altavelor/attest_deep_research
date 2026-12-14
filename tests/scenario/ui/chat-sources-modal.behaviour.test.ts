@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../support/obsidian";
+import { App, takeNotices } from "../../support/obsidian";
 import type { App as ObsidianApp } from "obsidian";
 
+import type { ChatWebPages, WebPageFetchResult } from "@application/ports";
+import { refreshChatWebPage } from "@application/web";
+import { ChatPageReader } from "@apps/obsidian/ui/chat/sources/ChatPageReader";
+import { eventually, settle } from "../../support/async";
+import { page } from "../../support/chatWebPages";
+import { deferred } from "../../support/subAgentSessions";
+import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 import { createTranslator } from "@adapters/i18n";
 import {
   CHAT_SOURCE_RENDER_BATCH,
@@ -434,4 +441,329 @@ describe("ChatSourcesModal", () => {
       modal.contentEl.querySelector("[data-revision-id='source-125:revision-1']"),
     ).not.toBeNull();
   });
+});
+
+const indexT = createTranslator("en").t;
+const alphaUrl = registry.sources[0].identity.canonicalKey;
+
+async function openIndex(
+  pages: ChatWebPages,
+  reader?: Pick<ChatPageReader, "readAgain">,
+  targetRevisionId?: string,
+): Promise<ChatSourcesModal> {
+  const modal = new ChatSourcesModal(
+    new App() as unknown as ObsidianApp,
+    registry,
+    indexT,
+    () => "ltr",
+    { pages, reader, targetRevisionId, onNavigateMessage: vi.fn(), onOpenChunk: vi.fn() },
+  );
+  modal.open();
+  await settle(3);
+  return modal;
+}
+
+function button(root: HTMLElement, label: string): HTMLButtonElement {
+  const result = [...root.querySelectorAll("button")].find(
+    (node) =>
+      !node.closest("[hidden]") &&
+      (node.getAttribute("aria-label") === label || node.textContent?.trim() === label),
+  );
+  if (!result) throw new Error(`Missing button: ${label}`);
+  return result;
+}
+
+function rowTitles(modal: ChatSourcesModal): string[] {
+  return [...modal.contentEl.querySelectorAll<HTMLElement>(".attest-chat-index__ellipsis")].map(
+    (title) => title.textContent ?? "",
+  );
+}
+
+describe("ChatSourcesModal with a page index", () => {
+  it("lists uncited pages, filters them out and marks old sources as not indexed", async () => {
+    const pages = fakeChatWebPages();
+    await pages.save(page("found", { title: "Zeta article" }));
+    const modal = await openIndex(pages, undefined, "source-1:revision-1");
+    expect(rowTitles(modal)).toEqual(["Zeta article", "Alpha source"]);
+    expect(modal.contentEl.querySelector(".is-not-indexed")?.textContent).toBe("Not indexed");
+    expect(document.activeElement?.getAttribute("data-revision-id")).toBe("source-1:revision-1");
+
+    const title = modal.contentEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Sort by Title"]',
+    )!;
+    title.click();
+    expect(rowTitles(modal)).toEqual(["Alpha source", "Zeta article"]);
+    expect(title.parentElement?.getAttribute("aria-sort")).toBe("ascending");
+    expect(
+      modal.contentEl
+        .querySelector('[data-revision-id="source-1:revision-1"]')
+        ?.hasAttribute("open"),
+    ).toBe(true);
+    title.click();
+    expect(rowTitles(modal)).toEqual(["Zeta article", "Alpha source"]);
+    expect(title.parentElement?.getAttribute("aria-sort")).toBe("descending");
+
+    button(modal.contentEl, "Cited · 1").click();
+    expect(rowTitles(modal)).toEqual(["Alpha source"]);
+  });
+
+  it("shows an indexed passage with its offset and keeps page titles and preview text literal", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pages = fakeChatWebPages();
+    const title = "<b>Article</b>";
+    const text = `${"repeated ".repeat(500)} middleword <script>literal</script>`;
+    await pages.save(page("article", { title, text }));
+    const modal = await openIndex(pages);
+    const search = modal.contentEl.querySelector<HTMLInputElement>("input[type=search]")!;
+    const indexedSearch = vi.spyOn(pages, "search");
+    search.value = "mi";
+    search.dispatchEvent(new Event("input"));
+    await vi.runAllTimersAsync();
+    expect(indexedSearch).not.toHaveBeenCalled();
+
+    search.value = "middleword";
+    search.dispatchEvent(new Event("input"));
+    await vi.runAllTimersAsync();
+    expect(rowTitles(modal)).toEqual([title]);
+    expect(
+      modal.contentEl.querySelector(".attest-chat-index__passages small")?.textContent,
+    ).toContain("Character");
+    expect(modal.contentEl.querySelector(".attest-chat-index__passages p")?.textContent).toContain(
+      "middleword",
+    );
+    modal.contentEl
+      .querySelector<HTMLButtonElement>(".attest-chat-index__title button[aria-expanded]")!
+      .click();
+    button(modal.contentEl, "Show text").click();
+    await settle(3);
+    const preview = modal.contentEl.querySelector(".attest-chat-index__page-text")!;
+    expect(preview.textContent).toHaveLength(4_000);
+    expect(preview.textContent).not.toContain("middleword");
+    button(modal.contentEl, "Show more text").click();
+    expect(preview.textContent).toBe(text);
+    expect(modal.contentEl.querySelector("script, b")).toBeNull();
+
+    let requested: AbortSignal | undefined;
+    indexedSearch.mockImplementationOnce(async (_query, { signal }) => {
+      requested = signal;
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      return { hits: [], matches: "words" };
+    });
+    search.value = "pending query";
+    search.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(requested?.aborted).toBe(false);
+    modal.close();
+    expect(requested?.aborted).toBe(true);
+    await settle(3);
+    expect(modal.contentEl.childElementCount).toBe(0);
+  });
+
+  it("removes an indexed copy and retains its source revision and citation", async () => {
+    const pages = fakeChatWebPages();
+    await pages.save(page("alpha", { url: alphaUrl, finalUrl: alphaUrl }));
+    const modal = await openIndex(pages, undefined, "source-1:revision-1");
+    expect(modal.contentEl.querySelector(".is-cited")).not.toBeNull();
+    button(modal.contentEl, "Remove from index").click();
+    await settle(3);
+    expect(await pages.list()).toHaveLength(0);
+    expect(rowTitles(modal)).toEqual(["Alpha source"]);
+    expect(modal.contentEl.querySelector(".is-not-indexed")).not.toBeNull();
+    expect(
+      modal.contentEl.querySelector('[data-revision-id="source-1:revision-1"]'),
+    ).not.toBeNull();
+  });
+
+  it("selects all filtered pages past the render batch and removes exactly those after confirmation", async () => {
+    const pages = fakeChatWebPages();
+    const foundCount = CHAT_SOURCE_RENDER_BATCH + 1;
+    for (let index = 0; index < foundCount; index += 1) {
+      await pages.save(page(`found-${index}`));
+    }
+    await pages.save(page("read", { status: "read" }));
+    const modal = await openIndex(pages);
+    const select = modal.contentEl.querySelector<HTMLInputElement>(
+      ".attest-chat-index__pick input",
+    )!;
+    select.click();
+    expect(modal.contentEl.querySelector(".attest-chat-index__selection")?.textContent).toContain(
+      "Selected: 53",
+    );
+
+    button(modal.contentEl, `Found · ${foundCount}`).click();
+    expect(select.checked).toBe(false);
+    expect(
+      modal.contentEl.querySelector<HTMLElement>(".attest-chat-index__selection")?.hidden,
+    ).toBe(true);
+    expect(rowTitles(modal)).toHaveLength(CHAT_SOURCE_RENDER_BATCH);
+    select.click();
+    expect(modal.contentEl.querySelector(".attest-chat-index__selection")?.textContent).toContain(
+      `Selected: ${foundCount}`,
+    );
+    button(modal.contentEl, "Remove from index").click();
+    expect(await pages.list()).toHaveLength(foundCount + 1);
+    button(modal.contentEl, "Cancel").click();
+    expect(await pages.list()).toHaveLength(foundCount + 1);
+    button(modal.contentEl, "Remove from index").click();
+    button(modal.contentEl, "Remove").click();
+    await settle(3);
+    expect((await pages.list()).map(({ evidenceId }) => evidenceId)).toEqual(["read"]);
+  });
+
+  it("confirms clearing the complete index and leaves the registry visible", async () => {
+    const pages = fakeChatWebPages();
+    await pages.save(page("alpha", { url: alphaUrl, finalUrl: alphaUrl }));
+    const modal = await openIndex(pages);
+    button(modal.contentEl, "Remove all pages").click();
+    expect(await pages.list()).toHaveLength(1);
+    button(modal.contentEl, "Remove").click();
+    await settle(3);
+    expect(await pages.list()).toHaveLength(0);
+    expect(rowTitles(modal)).toEqual(["Alpha source"]);
+  });
+
+  it("rereads a registry-only citation and retains the new copy if a later response is unsafe", async () => {
+    takeNotices();
+    const pages = fakeChatWebPages();
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      url: alphaUrl,
+      finalUrl: alphaUrl,
+      content: "Replacement text",
+      contentType: "text/plain",
+      bytes: 16,
+      truncated: false,
+      redirects: [],
+    } satisfies WebPageFetchResult);
+    const reader = new ChatPageReader((url, signal) => ({
+      signal,
+      run: () =>
+        refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal, cited: true }),
+    }));
+    const embed = vi.spyOn(pages, "embed");
+    const modal = await openIndex(pages, reader, "source-1:revision-1");
+    button(modal.contentEl, "Read again").click();
+    await settle(3);
+    expect(await pages.text("alpha")).toBe("Replacement text");
+    expect((await pages.get("alpha"))?.cited).toBe(true);
+    expect(embed).toHaveBeenCalledTimes(1);
+
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      url: alphaUrl,
+      finalUrl: "http://127.0.0.1/unsafe",
+      content: "Unsafe replacement",
+      contentType: "text/plain",
+      bytes: 18,
+      truncated: false,
+      redirects: [],
+    } satisfies WebPageFetchResult);
+    button(modal.contentEl, "Read again").click();
+    await settle(3);
+    expect(await pages.text("alpha")).toBe("Replacement text");
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(takeNotices().map(({ message }) => message)).toEqual([
+      "Pages that could not be read: 1. Existing copies were kept.",
+    ]);
+  });
+
+  it("reports a reread declined by the quota without embedding or losing the old copy", async () => {
+    takeNotices();
+    const pages = fakeChatWebPages();
+    const original = page("alpha", { url: alphaUrl, finalUrl: alphaUrl });
+    await pages.save(original);
+    vi.spyOn(pages, "save").mockResolvedValueOnce(undefined);
+    const embed = vi.spyOn(pages, "embed");
+    const fetch = async () =>
+      ({
+        ok: true,
+        url: alphaUrl,
+        finalUrl: alphaUrl,
+        content: "Replacement text",
+        contentType: "text/plain",
+        bytes: 16,
+        truncated: false,
+        redirects: [],
+      }) satisfies WebPageFetchResult;
+    const reader = new ChatPageReader((url, signal) => ({
+      signal,
+      run: () => refreshChatWebPage(pages, fetch, url, { evidenceId: "alpha", signal }),
+    }));
+    const modal = await openIndex(pages, reader, "source-1:revision-1");
+    button(modal.contentEl, "Read again").click();
+    await settle(3);
+    expect(await pages.text("alpha")).toBe(original.text);
+    expect(embed).not.toHaveBeenCalled();
+    expect(takeNotices().map(({ message }) => message)).toEqual([
+      "Pages that could not be read: 1. Existing copies were kept.",
+    ]);
+  });
+
+  it("limits selection reads to three and cancels active and queued work on close", async () => {
+    const pages = fakeChatWebPages();
+    for (let index = 0; index < 8; index += 1) await pages.save(page(`found-${index}`));
+    const read = vi.fn(
+      (_url: string, signal: AbortSignal) =>
+        new Promise<boolean>((resolve) => {
+          signal.addEventListener("abort", () => resolve(false), { once: true });
+        }),
+    );
+    const modal = await openIndex(
+      pages,
+      new ChatPageReader((url, signal) => ({ signal, run: () => read(url, signal) })),
+    );
+    modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
+    button(modal.contentEl, "Read again").click();
+    await settle(3);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(modal.contentEl.textContent).toContain("Pages processed: 0 of 9");
+    modal.close();
+    await settle(3);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(read.mock.calls.every(([, signal]) => signal.aborted)).toBe(true);
+    expect(modal.contentEl.childElementCount).toBe(0);
+  });
+});
+
+it("keeps a targeted source in its sorted position when loading more after closing it", async () => {
+  const pages = fakeChatWebPages();
+  for (let index = 0; index < CHAT_SOURCE_RENDER_BATCH + 3; index += 1) {
+    await pages.save(page(`row-${index}`, { title: `Page ${String(index).padStart(2, "0")}` }));
+  }
+  const modal = await openIndex(pages, undefined, "source-1:revision-1");
+  const targeted = modal.contentEl.querySelector<HTMLButtonElement>(
+    'button[aria-expanded="true"]',
+  )!;
+  expect(targeted.textContent).toContain("Alpha source");
+  targeted.click();
+  button(modal.contentEl, "Load more sources").click();
+  expect(rowTitles(modal)).toHaveLength(CHAT_SOURCE_RENDER_BATCH + 4);
+  expect(rowTitles(modal).at(-1)).toBe("Alpha source");
+});
+
+it("finishes every confirmed removal when the window closes during the first removal", async () => {
+  const pages = fakeChatWebPages();
+  await pages.save(page("one"));
+  await pages.save(page("two"));
+  const first = deferred<void>();
+  const remove = pages.remove.bind(pages);
+  vi.spyOn(pages, "remove").mockImplementationOnce(async (id) => {
+    await first.promise;
+    await remove(id);
+  });
+  const list = vi.spyOn(pages, "list");
+  const modal = await openIndex(pages);
+  modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
+  button(modal.contentEl, "Remove from index").click();
+  button(modal.contentEl, "Remove").click();
+  modal.close();
+  first.resolve();
+  await eventually(async () => {
+    expect(await pages.get("one")).toBeUndefined();
+    expect(await pages.get("two")).toBeUndefined();
+  });
+  expect(list).toHaveBeenCalledOnce();
+  expect(modal.contentEl.childElementCount).toBe(0);
 });

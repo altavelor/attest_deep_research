@@ -203,12 +203,12 @@ function appendTaskRead(summary: string, pages: readonly Record<string, unknown>
 }
 
 function pageChars(page: Record<string, unknown>): number {
-  const { totalChars, content, extracts } = page;
+  const { totalChars, content, head, extracts } = page;
   if (Array.isArray(extracts)) {
     return extracts.reduce(
       (total: number, extract: unknown) =>
         total + (isRecord(extract) && typeof extract.text === "string" ? extract.text.length : 0),
-      0,
+      typeof head === "string" ? head.length : 0,
     );
   }
   if (typeof totalChars === "number" && Number.isSafeInteger(totalChars) && totalChars >= 0)

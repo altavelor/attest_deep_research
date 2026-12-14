@@ -113,6 +113,8 @@ export function buildIndexUrlAuditSection(capabilities: PromptCapabilities): str
 /** Level five: how to drive web search and page fetching within one shared budget. */
 export function buildWebSection(capabilities: PromptCapabilities): string {
   const canFetch = capabilities.webFetch;
+  const readsPages =
+    capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL);
   const heading = canFetch
     ? `## Using web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`
     : `## Using web search (${WEB_SEARCH_TOOL})`;
@@ -138,16 +140,26 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
 
   if (canFetch) {
     lines.push(
-      `- When a snippet is insufficient, call ${WEB_FETCH_TOOL} with the \`resultId\` handles ` +
+      `- ${readsPages ? "To open pages" : "When a snippet is insufficient"}, call ${WEB_FETCH_TOOL} with the \`resultId\` handles ` +
         `from ${WEB_SEARCH_TOOL} in \`resultIds\` — not their \`url\`, not a \`[url:…]\` citation ` +
         `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages in one call rather than one at a time.`,
     );
   }
-  if (capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL)) {
+  if (readsPages) {
     lines.push(
-      `- A page reported as large comes back as its size, outline and head only: search it with ` +
-        `${FIND_IN_PAGES_TOOL} (words or an exact phrase) and read the passage with ` +
-        `${READ_PAGE_RANGE_TOOL}. Cite only text you have read this way, not the head alone.`,
+      `- A page that comes back without its full text is read with ${FIND_IN_PAGES_TOOL} (words ` +
+        `or an exact phrase) and ${READ_PAGE_RANGE_TOOL}. Do not fetch again a page the chat holds.`,
+      "- Split the question into the points that need support; each plausible cause is its own point.",
+      `- Search each point with ${FIND_IN_PAGES_TOOL}, one point per query, in the pages' words ` +
+        "and language. It covers every page you opened, not unopened results; `resultIds` only " +
+        "raises chosen ones. If the passages do not answer, rephrase once.",
+      "- When a passage does not show whose claim it is, its period or its reservations, read " +
+        `around it with ${READ_PAGE_RANGE_TOOL} instead of reading the page from its start.`,
+      "- State only what you read in page text, never from a snippet, title, outline or page " +
+        "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
+        "against a second source, preferring the primary one; give an assessment as its author's.",
+      "- Before answering, each point needs a passage you read or a search that found nothing. " +
+        "For an open point run one new web search; if it stays open, say it is not established.",
     );
   }
   return lines.join("\n");
