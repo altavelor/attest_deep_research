@@ -1,3 +1,4 @@
+import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ResearchService } from "@application/use-cases/research";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "@core/research/answerBlockRules";
@@ -1050,6 +1051,7 @@ describe("ResearchService", () => {
 
   it("gives the parent and child toolsets the same chat web pages", async () => {
     const webPages = fakeChatWebPages();
+    const counted = vi.spyOn(TokenUsageMeter.prototype, "chatModel");
     const toolsetFactory = vi.fn(createResearchToolRegistry);
     const chatModel = new FakeChatModel([
       [{ content: "First attempt", isComplete: true }],
@@ -1065,6 +1067,7 @@ describe("ResearchService", () => {
       chatModel,
       chatModelName: "qwen",
       webPages,
+      pageExtractorFactory: () => ({ extract: async () => ({ passages: [] }) }),
       toolCapabilities: {
         calls: true,
         choiceRequired: true,
@@ -1107,6 +1110,9 @@ describe("ResearchService", () => {
 
     expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
     expect(toolsetFactory.mock.calls.at(-1)![0].webPages).toBe(webPages);
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageExtractor).toBeDefined();
+    expect(counted).toHaveBeenCalledWith(expect.anything(), "extraction");
+    counted.mockRestore();
   });
 
   it("does not require get_active_note when active-file inclusion is enabled without an active file", async () => {

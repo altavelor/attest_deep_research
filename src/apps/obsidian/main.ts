@@ -51,7 +51,7 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
-import { resolvePageAccess, usesWeb } from "./composition/pageAccess";
+import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedChatWebEvidenceIds, createChatPageReader } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
@@ -197,9 +197,7 @@ export default class AttestPlugin extends Plugin {
           searchMode,
           chatId,
           stop,
-          chatId && usesWeb(searchMode)
-            ? await resolvePageAccess(this.composition, stop)
-            : "indexed",
+          await pageAccessForTurn(this.composition, searchMode, chatId, stop),
         ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,

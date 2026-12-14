@@ -1,5 +1,7 @@
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
+import { RunChatWebPages } from "@adapters/chat-web";
+import { WebSource } from "@adapters/research-tools/web/WebSource";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { page, setupChatWebPages } from "../support/chatWebPages";
@@ -118,6 +120,7 @@ function indexedRead(content: string) {
   return {
     ...configured,
     evidence,
+    provider,
     resultId,
     fetch: (signal?: AbortSignal) =>
       fetchRegisteredWebPage(
@@ -151,6 +154,9 @@ describe("reading a page through the chat index", () => {
       },
     });
     expect(JSON.stringify(fetched)).not.toContain("exempt from Article");
+    expect(fetched.ok && fetched.value).not.toHaveProperty("head");
+    expect(fetched.ok && fetched.value).not.toHaveProperty("content");
+    expect(run.evidence.remainingWebCapacity()).toBe(24);
     const found = await executeTool(
       new FindInPagesTool({ evidence: run.evidence, webPages: run.pages }),
       { id: "find", name: "find_in_pages", arguments: { query: "documentation duties" } },
@@ -541,4 +547,32 @@ it("extends a sub-agent's reading of the stored copy without losing its passages
   expect(
     evidence.canReadStoredPage({ ...other, fetchedAt: "2027-01-01T00:00:00.000Z" }, refresh),
   ).toBe(true);
+});
+
+it("offers no task and only as much outline as its share when pages are read through the index", async () => {
+  const sections = Array.from({ length: 30 }, (_, index) => `# Section ${index}\n${FILLER}`);
+  const run = indexedRead(sections.join("\n"));
+  const properties = (webPages: ChatWebPages) =>
+    new WebSource({ provider: run.provider, evidence: run.evidence, webPages })
+      .tools()
+      .filter((tool) => ["fetch_web_page", "fetch_url"].includes(tool.definition.function.name))
+      .map((tool) => Object.keys(tool.definition.function.parameters.properties as object));
+
+  expect(properties(run.pages)).toEqual([["resultIds"], ["url"]]);
+  expect(properties(new RunChatWebPages(1_000))).toEqual([
+    ["resultIds", "task"],
+    ["url", "task"],
+  ]);
+  const narrow = await fetchRegisteredWebPage(
+    { evidence: run.evidence, provider: run.provider, webPages: run.pages },
+    run.resultId,
+    "narrow",
+    undefined,
+    undefined,
+    undefined,
+    900,
+  );
+  expect(narrow.ok && narrow.value.outline!.length).toBeGreaterThan(0);
+  expect(narrow.ok && narrow.value.outline!.length).toBeLessThan(30);
+  expect(JSON.stringify(narrow.ok && narrow.value).length).toBeLessThanOrEqual(900);
 });

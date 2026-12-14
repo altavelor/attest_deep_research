@@ -19,6 +19,7 @@ export class ChatWebFileTransaction {
   private readonly journal: string;
   private readonly vectorPrefix: string;
   private readonly changes = new Map<string, Uint8Array | null>();
+  private readonly droppedFolders = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   private staging = false;
   private recovered = false;
@@ -64,10 +65,13 @@ export class ChatWebFileTransaction {
     try {
       if (!(await stage()) || signal.aborted) return false;
       await this.commit(signal);
+      this.staging = false;
+      await this.removeDroppedFolders();
       return true;
     } finally {
       this.staging = false;
       this.changes.clear();
+      this.droppedFolders.clear();
       this.vectorReadBudget = 2 * VECTOR_FILE_BYTES;
     }
   }
@@ -144,9 +148,22 @@ export class ChatWebFileTransaction {
   }
 
   async removeFolder(path: string): Promise<void> {
+    this.droppedFolders.add(path);
     for (const entry of await this.list(path)) {
       if (entry.kind === "file") this.changes.set(entry.path, null);
       else await this.removeFolder(entry.path);
+    }
+  }
+
+  private async removeDroppedFolders(): Promise<void> {
+    for (const folder of [...this.droppedFolders].sort((a, b) => b.length - a.length)) {
+      try {
+        if (!(await this.fileSystem.exists(folder))) continue;
+        if ((await this.fileSystem.list(folder)).length > 0) continue;
+        await this.fileSystem.removeFolder(folder, { recursive: true });
+      } catch (error) {
+        this.onWarning(error);
+      }
     }
   }
 

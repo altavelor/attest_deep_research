@@ -61,7 +61,7 @@ const CACHED_BATCH_RESPONSE_BYTES = 33_554_432;
 const METADATA_CHARS = 200;
 const LARGE_PAGE_HINT = "Large page: use find_in_pages and read_page_range to read it.";
 const OUTLINE_HINT =
-  "The page is indexed. Read it with find_in_pages, or read_page_range from an outline offset.";
+  "The page is indexed. Read it with find_in_pages, or read_page_range from offset 0 or an outline offset.";
 const EXTRACTS_HINT = "Verbatim passages that answer the task; read_page_range reads around one.";
 const WHOLE_PAGE_HINT = "The page is short enough to be returned whole, so `task` was not needed.";
 const PROVIDER_PAGE_HINT =
@@ -193,6 +193,7 @@ export async function fetchRegisteredWebPage(
     };
 
     if (readThroughIndex) {
+      deps.evidence.commitWebPage?.(resultId);
       const media = registerImages();
       const hint = joinHints(OUTLINE_HINT, providerHint);
       const used = JSON.stringify({ ok: true, ...base, ...media, truncated: true }).length;

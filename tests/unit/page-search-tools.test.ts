@@ -1,3 +1,5 @@
+import { RunChatWebPages } from "@adapters/chat-web";
+import { webEvidenceId } from "@application/sources";
 import {
   ResearchEvidenceRegistry,
   type ResearchEvidenceRegistryOptions,
@@ -616,4 +618,36 @@ describe("page search tools", () => {
     expect(text.startsWith("# Regulation")).toBe(false);
     expect(text).toContain(DEEP);
   });
+});
+
+it("finds a phrase of a page the run itself read and keeps it within the allowed hosts", async () => {
+  const webPages = new RunChatWebPages(1_000_000);
+  const stored = (id: string, url: string) => ({
+    evidenceId: id,
+    url,
+    finalUrl: url,
+    title: "Reg",
+    snippet: "",
+    contentType: "text/plain",
+    version: "v",
+    truncated: false,
+    status: "read" as const,
+    text: `# Regulation\n${DEEP}`,
+  });
+  await webPages.save(stored(webEvidenceId(URL), URL));
+  await webPages.save(stored("foreign", "https://foreign.example.net/copy"));
+  const search = async (options: { hosts?: string[]; evidenceIds?: string[] }) =>
+    (await webPages.search("documentation duties", { limit: 5, ...options })).hits;
+
+  expect(await search({})).toHaveLength(2);
+  expect(await search({ hosts: ["example.com"] })).toHaveLength(1);
+  expect(await search({ evidenceIds: ["foreign"] })).toMatchObject([
+    { evidenceId: "foreign", text: expect.stringContaining("documentation") },
+  ]);
+  const run = session(webPages, "direct");
+  expect(await run.find({ query: "documentation duties" })).toMatchObject({
+    ok: true,
+    value: { matches: expect.arrayContaining([expect.objectContaining({ url: URL })]) },
+  });
+  expect(run.evidence.snapshot().evidence[0]!.text.startsWith("# Regulation")).toBe(true);
 });

@@ -250,7 +250,8 @@ export class ChatSessionRuntime {
               ),
             }
           : {}),
-        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId, mode),
+        finalizeAnswer: (answer: ResearchAnswer) =>
+          this.registerAnswerSources(answer, runId, mode, service.keepsPagesOfRun),
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
@@ -330,6 +331,7 @@ export class ChatSessionRuntime {
     answer: ResearchAnswer,
     runId: string,
     mode: ResearchRequest["mode"],
+    keepsPagesOfRun: boolean,
   ): ResearchAnswer {
     if (this.isFenced(runId) && !this.deliversStoppedResearch(runId, mode)) return answer;
     const assistantMessage = this.state.messages
@@ -354,7 +356,7 @@ export class ChatSessionRuntime {
       artifactCitationIds(boundAnswer.artifacts),
     );
     const { environment } = this.host;
-    if (this.state.chatId !== null && environment.webPages) {
+    if (this.state.chatId !== null && environment.webPages && !keepsPagesOfRun) {
       const cited = new Set<string>();
       for (const chunk of boundAnswer.evidence ?? []) {
         if (chunk.source.kind !== "web") continue;

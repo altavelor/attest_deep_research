@@ -222,6 +222,10 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     return this.pageSlots.reserve(resultId);
   }
 
+  commitWebPage(resultId: string): void {
+    this.pageSlots.commit(resultId);
+  }
+
   upgradeWebPage(resultId: string, page: Parameters<EvidenceRegistry["upgradeWebPage"]>[1]): void {
     const handle = this.handles.get(resultId);
     if (!handle) {

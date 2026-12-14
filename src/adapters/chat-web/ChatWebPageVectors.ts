@@ -92,6 +92,8 @@ export class ChatWebPageVectors {
         await store.clear();
         await this.resetRecords();
         this.forget();
+      } else {
+        await this.removeKeywordFiles();
       }
     } catch (error) {
       await this.resetAfterReadError(error);

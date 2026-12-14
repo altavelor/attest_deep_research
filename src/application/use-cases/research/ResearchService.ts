@@ -136,7 +136,11 @@ export class ResearchService implements ConversationEngine {
 
   private readonly usage: TokenUsageMeter;
 
+  /** Set when this run keeps its web pages to itself instead of using the chat index. */
+  readonly keepsPagesOfRun: boolean;
+
   constructor(unmetered: ResearchServiceOptions) {
+    this.keepsPagesOfRun = unmetered.webPages?.direct === true;
     this.usage = new TokenUsageMeter(unmetered.now);
     const options: ResearchServiceOptions = {
       ...unmetered,

@@ -8,8 +8,15 @@ export type PageAccess = "indexed" | "direct";
 
 export const EMBEDDING_PROBE_TIMEOUT_MS = 5_000;
 
-export function usesWeb(searchMode: ResearchSearchMode | undefined): boolean {
-  return searchMode === "webOnly" || searchMode === "indexAndWeb";
+/** Probes only for a chat turn that can search the web; other turns never read pages. */
+export async function pageAccessForTurn(
+  ctx: CompositionContext,
+  searchMode: ResearchSearchMode | undefined,
+  chatId: string | null | undefined,
+  stop?: AbortSignal,
+): Promise<PageAccess> {
+  const readsWeb = searchMode === "webOnly" || searchMode === "indexAndWeb";
+  return chatId && readsWeb ? resolvePageAccess(ctx, stop) : "indexed";
 }
 
 /**

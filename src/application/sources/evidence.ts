@@ -85,6 +85,8 @@ export interface EvidenceRegistry {
     options?: { allowRefresh?: boolean },
   ): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
+  /** Counts a page as opened without recording any of its text as read. */
+  commitWebPage?(resultId: string): void;
   upgradeWebPage(
     resultId: string,
     page: {
