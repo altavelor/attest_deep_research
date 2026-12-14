@@ -74,15 +74,14 @@ describe("web index composition", () => {
     expect(limits.totalBytes).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it("offers rereading in the sources view only while the web index is on", () => {
+  it("gives the sources view a reader whether or not the web index is on yet", () => {
     const logger = { logError: vi.fn() } as unknown as PluginDebugLogger;
     const open = (current: AttestSettings) =>
       openChatWebSources(current, logger, fakeChatWebPages(), { sources: [] } as never);
 
-    expect(open(settings({ chatLimitMb: 20 }))).toMatchObject({
+    expect(open(settings({ chatLimitMb: 20, enabled: false }))).toMatchObject({
       limitMb: 20,
       reader: expect.anything(),
     });
-    expect(open(settings({ enabled: false }))).not.toHaveProperty("reader");
   });
 });

@@ -139,18 +139,17 @@ export function createChatPageReader(
   }, foregroundPageReads);
 }
 
-/** Gives the sources view a chat's pages, with rereading only while the web index is on. */
+/** Gives the sources view a chat's pages and a reader, which the view offers only while the web index is on. */
 export function openChatWebSources(
   settings: AttestSettings,
   logger: PluginDebugLogger,
   pages: ChatWebPages,
   registry: ConversationSourceRegistry,
-): { pages: ChatWebPages; limitMb: number; reader?: ChatPageReader } {
-  const { enabled, chatLimitMb } = settings.webIndex;
+): { pages: ChatWebPages; limitMb: number; reader: ChatPageReader } {
   return {
     pages,
-    limitMb: chatLimitMb,
-    ...(enabled ? { reader: createChatPageReader(settings, logger, pages, registry) } : {}),
+    limitMb: settings.webIndex.chatLimitMb,
+    reader: createChatPageReader(settings, logger, pages, registry),
   };
 }
 

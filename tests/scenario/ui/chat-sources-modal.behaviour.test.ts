@@ -739,6 +739,10 @@ describe("ChatSourcesModal with a page index", () => {
     expect(button(modal.contentEl, "Remove from index")).toBeDefined();
     expect(readAgain).not.toHaveBeenCalled();
     expect(search).not.toHaveBeenCalled();
+
+    status = webOn;
+    modal.refreshStatus();
+    expect(button(modal.contentEl, "Load again")).toBeDefined();
   });
 
   it("shows an indexed passage with its offset and keeps page titles and preview text literal", async () => {
