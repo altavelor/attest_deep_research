@@ -155,7 +155,8 @@ export function renderSelectionBar(
           size: rows.reduce((total, row) => total + (row.page?.chars ?? 0), 0).toLocaleString(),
         }),
       );
-      read.disabled = locked || !canRead;
+      read.hidden = !canRead;
+      read.disabled = locked;
       remove.disabled = locked || !rows.some((row) => row.page);
       clear.disabled = locked;
     },

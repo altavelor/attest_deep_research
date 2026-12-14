@@ -600,6 +600,7 @@ describe("ChatSourcesModal with a page index", () => {
     expect(modal.contentEl.querySelector(".attest-chat-index__selection")?.textContent).toContain(
       "Selected: 53",
     );
+    expect(() => button(modal.contentEl, "Read again")).toThrow("Missing button: Read again");
 
     button(modal.contentEl, `Found · ${foundCount}`).click();
     expect(select.checked).toBe(false);
