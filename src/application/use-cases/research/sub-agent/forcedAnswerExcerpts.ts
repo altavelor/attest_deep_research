@@ -1,4 +1,5 @@
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
+import type { PageToolSet } from "@core/agent";
 import type { RetrievedChunk } from "@core/model";
 import { sourceLabel } from "@core/retrieval";
 import { MAX_PAGE_EVIDENCE_CHARS, PAGE_SET_LIMITS } from "@core/web";
@@ -11,12 +12,17 @@ const SYNTHESIS_EXCERPT_CHARS = 1_500;
 
 /**
  * Formats the evidence of a run as cited excerpts within `evidenceChars`: opened documents share
- * what the fixed search-hit allowance leaves, and unread search hits keep that allowance.
+ * what the fixed search-hit allowance leaves, and unread search hits keep that allowance. A run
+ * with a page tool set excerpts a web page as far as that set lets one hold evidence.
  */
 export function forcedAnswerExcerpts(
   snapshot: ResearchEvidenceSnapshot,
   evidenceChars = FORCED_ANSWER_EVIDENCE_CHARS,
+  pageToolSet?: PageToolSet,
 ): string[] {
+  const pageChars = pageToolSet
+    ? PAGE_SET_LIMITS[pageToolSet].evidenceChars
+    : MAX_PAGE_EVIDENCE_CHARS;
   const opened: RetrievedChunk[] = [];
   const unread: RetrievedChunk[] = [];
   for (const chunk of snapshot.evidence) {
@@ -28,8 +34,7 @@ export function forcedAnswerExcerpts(
   let remainingOpenedChars = Math.max(0, evidenceChars - SEARCH_HIT_BUDGET_CHARS);
   for (const [index, chunk] of opened.entries()) {
     const share = Math.floor(remainingOpenedChars / (opened.length - index));
-    const cap =
-      chunk.source.kind === "web" ? PAGE_SET_LIMITS.full.evidenceChars : MAX_PAGE_EVIDENCE_CHARS;
+    const cap = chunk.source.kind === "web" ? pageChars : MAX_PAGE_EVIDENCE_CHARS;
     const length = Math.min(chunk.text.length, cap, share);
     if (length < SYNTHESIS_EXCERPT_CHARS && length < chunk.text.length) continue;
     excerpts.push(formatExcerpt(chunk, length));

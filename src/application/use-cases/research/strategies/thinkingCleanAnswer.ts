@@ -3,6 +3,7 @@ import type {
   ModelRoundDelta,
   ModelRoundProvider,
   ModelRoundRequest,
+  PageToolSet,
 } from "@core/agent";
 import type { RetrievedChunk } from "@core/model";
 import type { ResearchEvidenceSnapshot } from "@application/sources";
@@ -33,6 +34,7 @@ export interface CleanAnswerInput {
   evidence: { snapshot(): ResearchEvidenceSnapshot };
   explicitEvidence: readonly RetrievedChunk[];
   registryEvidence: readonly RetrievedChunk[];
+  pageToolSet?: PageToolSet;
   roundHooks?: ThinkingRoundHooks;
   modelRound: ModelRoundProvider;
   model: string;
@@ -123,7 +125,9 @@ export async function answerFromCleanContext(
         messages: [
           ...input.messages,
           ...childResults.map((content): ChatMessage => ({ role: "user", content })),
-          forcedAnswerEvidenceMessage(forcedAnswerExcerpts(snapshot, excerptChars)),
+          forcedAnswerEvidenceMessage(
+            forcedAnswerExcerpts(snapshot, excerptChars, input.pageToolSet),
+          ),
         ],
         temperature: input.temperature,
         maxTokens: input.maxTokens,

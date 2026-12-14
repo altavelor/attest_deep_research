@@ -33,16 +33,23 @@ describe("forcedAnswerExcerpts", () => {
       "n".repeat(MAX_PAGE_EVIDENCE_CHARS + 1),
     );
 
-    const result = excerpts([
+    const opened = [
       page("page-1", firstPage),
       page("page-2", "second page"),
       page("page-3", "third page"),
       page("page-4", "fourth page"),
       page("page-5", longPage + "outside page cap"),
-    ]);
+    ];
+
+    const result = forcedAnswerExcerpts(
+      { evidence: opened, citations: [], provenance: [] },
+      FORCED_ANSWER_EVIDENCE_CHARS,
+      "full",
+    );
 
     expect(result[0]).toBe(`[page-1] Example — https://example.com/page-1\n${firstPage}`);
     expect(excerptText(result[4])).toBe(longPage);
+    expect(excerptText(excerpts(opened)[4]!)).toHaveLength(MAX_PAGE_EVIDENCE_CHARS);
     expect(excerptText(excerpts([longNote])[0]!)).toHaveLength(MAX_PAGE_EVIDENCE_CHARS);
   });
 

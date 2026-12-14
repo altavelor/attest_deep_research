@@ -1,4 +1,5 @@
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { longestRun, withLongPage } from "../support/longPage";
 import { ThinkingResearchStrategy } from "@application/use-cases/research/strategies/ThinkingResearchStrategy";
 import type {
   ResearchExecutionContext,
@@ -145,6 +146,34 @@ describe("ThinkingResearchStrategy chat web pages", () => {
       expect(system.includes("Walk the sections of a page")).toBe(walks);
     },
   );
+});
+
+describe("ThinkingResearchStrategy clean answer excerpts", () => {
+  it("excerpts a long page to 16,000 characters in a direct run and 32,000 with full page tools", async () => {
+    const lengths: number[] = [];
+    for (const direct of [true, false]) {
+      const webPages = { ...fakeChatWebPages(), direct };
+      const modelRound = scriptedRounds((request) => ({
+        items: request.tools?.length === 0 ? [{ type: "text" as const, text: "Answer." }] : [],
+        stopReason: "complete" as const,
+      }));
+
+      await drain(
+        strategy(
+          modelRound,
+          { search: async () => [] },
+          {
+            toolsetFactory: withLongPage(createResearchToolRegistry),
+            webPages,
+          },
+        ).execute(context({ searchMode: "webOnly", thinkingLevel: "thorough" })),
+      );
+
+      lengths.push(longestRun(modelRound.requests.at(-1)!.messages.at(-1)!.content));
+    }
+
+    expect(lengths).toEqual([16_000, 32_000]);
+  });
 });
 
 describe("ThinkingResearchStrategy failure paths", () => {

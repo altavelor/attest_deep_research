@@ -3,6 +3,7 @@ import {
   ChatMessage,
   INDEX_SEARCH_TOOL,
   ModelRoundProvider,
+  PageToolSet,
   WEB_FETCH_TOOL,
   WEB_LOAD_TOOL,
 } from "@core/agent";
@@ -210,7 +211,12 @@ export class SubAgentRunner implements SubAgentPort {
       !input.signal?.aborted && (!answerText.trim() || looksLikeLeakedToolCall(answerText));
     if (usedSynthesisFallback) {
       emit?.({ type: SUB_AGENT_PHASE, message: "Synthesizing evidence…" });
-      answerText = await this.synthesizeFromEvidence(input, snapshot, log);
+      answerText = await this.synthesizeFromEvidence(
+        input,
+        snapshot,
+        created.tools.pageToolSet(),
+        log,
+      );
     }
     answerText = expandShortWebCitations(
       answerText,
@@ -266,6 +272,7 @@ export class SubAgentRunner implements SubAgentPort {
   private async synthesizeFromEvidence(
     input: SubAgentRunInput,
     snapshot: ResearchEvidenceSnapshot,
+    pageToolSet: PageToolSet | undefined,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
     const logStart = (excerpts: string[]): string[] => {
@@ -283,7 +290,7 @@ export class SubAgentRunner implements SubAgentPort {
     }
 
     const answer = await synthesizeBoundedAnswer((evidenceChars) => {
-      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars));
+      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars, pageToolSet));
       return {
         modelRound: this.deps.modelRound,
         model: this.deps.model,

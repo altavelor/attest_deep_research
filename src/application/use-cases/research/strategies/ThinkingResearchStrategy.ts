@@ -329,6 +329,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         evidence: created.evidence,
         explicitEvidence,
         registryEvidence,
+        pageToolSet: created.tools.pageToolSet(),
         ...(roundHooks ? { roundHooks } : {}),
         modelRound,
         model: this.deps.chatModelName,
