@@ -68,6 +68,7 @@ function runner(
   webPages: ChatWebPages,
   provider: SearchProvider,
   resources?: string[],
+  reviewCitations = false,
 ) {
   return new SubAgentRunner({
     toolsetFactory: createResearchToolRegistry,
@@ -77,6 +78,7 @@ function runner(
   }).run({
     task: "What does Article 53(2) say?",
     resources,
+    ...(reviewCitations ? { reviewCitations } : {}),
     toolContext: {
       availability: {
         searchMode: "webOnly",
@@ -253,6 +255,10 @@ describe("page search in a shared chat", () => {
     ]);
     await runner(first, pages, provider);
 
+    expect(first.requests[0]!.messages[0]!.content).toContain(
+      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+    );
+
     const afterFetch = lastToolMessage(first.requests[1]!);
     expect(afterFetch).toContain("search_index");
     expect(afterFetch.length).toBeLessThan(6_000);
@@ -297,6 +303,23 @@ describe("page search in a shared chat", () => {
     expect(lastToolMessage(restricted.requests[5]!)).toContain("page-not-in-session");
     expect(lastToolMessage(restricted.requests[6]!)).toContain("web-fetch-resource-restricted");
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("asks an indexed run to open and read its unread citations with the index tools", async () => {
+    const modelRound = scripted(() => [
+      call("1", "search_web", { query: "eu", limit: 3 }),
+      { items: [{ type: "text", text: `${DEEP} [url:${URL}]` }], stopReason: "complete" },
+    ]);
+    const provider: SearchProvider = {
+      search: async (query) => [{ source: webSource(URL), rank: 1, query }],
+      fetchPage: vi.fn(),
+    };
+
+    await runner(modelRound, setupChatWebPages().pages, provider, undefined, true);
+
+    expect(modelRound.requests[2]!.messages.at(-1)!.content).toContain(
+      "read the page with search_index or read_index_chunk.",
+    );
   });
 
   it("cancels requests already waiting at removal and permits a later explicit read", async () => {

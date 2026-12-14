@@ -118,7 +118,7 @@ async function drain(
 }
 
 describe("ThinkingResearchStrategy chat web pages", () => {
-  it("gives the linked chat store to the Thinking toolset", async () => {
+  it("gives the linked chat store to the Thinking toolset and tells an indexed run so", async () => {
     const webPages = fakeChatWebPages();
     const toolsetFactory = vi.fn(createResearchToolRegistry);
     const modelRound = scriptedRounds(() => ({
@@ -126,9 +126,16 @@ describe("ThinkingResearchStrategy chat web pages", () => {
       stopReason: "complete" as const,
     }));
 
-    await drain(strategy(modelRound, undefined, { toolsetFactory, webPages }).execute(context()));
+    await drain(
+      strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
+        context({ searchMode: "webOnly" }),
+      ),
+    );
 
     expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
+    expect(modelRound.requests[0]!.messages[0]!.content).toContain(
+      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+    );
   });
 });
 

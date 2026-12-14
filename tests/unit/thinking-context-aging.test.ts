@@ -57,6 +57,7 @@ async function runSearchRounds(options: {
   toolRounds: number;
   maxResultChars: number;
   continuationFromRound?: number;
+  tools?: Tool[];
 }) {
   const snapshots: ChatMessage[][] = [];
   const continuation: ProviderContinuationState = {
@@ -89,7 +90,7 @@ async function runSearchRounds(options: {
     modelRound,
     model: "m",
     messages: [{ role: "user", content: "question" }],
-    tools: new ToolManager([searchTool()]),
+    tools: new ToolManager([searchTool(), ...(options.tools ?? [])]),
     policy: POLICY,
     maxResultChars: options.maxResultChars,
   }).run();
@@ -101,6 +102,16 @@ describe("ThinkingResearchRunner context aging", () => {
     const { result, snapshots } = await runSearchRounds({
       toolRounds: 8,
       maxResultChars: 200_000,
+      tools: [
+        {
+          ...searchTool(),
+          definition: {
+            type: "function",
+            function: { name: "search_index", description: "i", parameters: { type: "object" } },
+          },
+          pageScope: "pages",
+        },
+      ],
     });
 
     expect(snapshots.slice(0, 6).map(agedIds)).toEqual([[], [], [], [], [], []]);
@@ -110,6 +121,7 @@ describe("ThinkingResearchRunner context aging", () => {
       aged: true,
       results: [{ resultId: "res-q1", url: "https://example.com/q1", title: "Title q1" }],
     });
+    expect(JSON.parse(aged.content).hint).toContain("search_index / read_index_chunk");
     expect(snapshots[7].slice(0, snapshots[6].length)).toEqual(snapshots[6]);
     const fullLength = snapshots[5].find((m) => m.toolCallId === "c1")!.content.length;
     expect(result).toMatchObject({
