@@ -83,8 +83,12 @@ export function chatSourceWebKey(url: string): string {
 function rowState(page?: ChatWebPageRecord, source?: ConversationSource): ChatSourceRow["state"] {
   if (!page) return "not-indexed";
   if (page.state === "failed") return "failed";
-  if (page.cited || chatSourceCitationCount(source) > 0) return "cited";
+  if (page.cited || chatSourceHasUsage(source)) return "cited";
   return page.status;
+}
+
+export function chatSourceHasUsage(source?: ConversationSource): boolean {
+  return source?.revisions.some((revision) => revision.usages.length > 0) === true;
 }
 
 export function chatSourceCitationCount(source?: ConversationSource): number {

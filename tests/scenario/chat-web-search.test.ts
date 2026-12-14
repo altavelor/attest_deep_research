@@ -281,3 +281,92 @@ describe("chat web search", () => {
     });
   });
 });
+
+it("heals dimensions changed under the same model name while keeping word matches", async () => {
+  const { pages, client } = setup();
+  await pages.save(page("dimensions", { text: "Revenue policy" }));
+  await pages.embed("dimensions");
+  vi.mocked(client.embed).mockImplementation(async ({ model, input }) => ({
+    model,
+    embeddings: input.map(() => [1, 0, 0]),
+  }));
+
+  expect(await pages.search("revenue", { limit: 1 })).toMatchObject({
+    matches: "words",
+    hits: [{ evidenceId: "dimensions" }],
+  });
+  await pages.settle({ timeoutMs: 1_000 });
+  expect(await pages.search("economic rules", { limit: 1 })).toMatchObject({
+    matches: "meaning-and-words",
+    hits: [{ evidenceId: "dimensions" }],
+  });
+});
+
+it("sends only scoped pages to automatic embedding repair", async () => {
+  const { pages, client } = setup();
+  for (const [id, url, finalUrl, text] of [
+    ["allowed", "https://docs.example.org/", "https://files.example.org/", "revenue allowed"],
+    ["requested", "https://other.org/", "https://files.example.org/", "revenue requested"],
+    ["final", "https://docs.example.org/", "https://other.org/", "revenue final"],
+    ["unselected", "https://docs.example.org/", "https://files.example.org/", "revenue unselected"],
+  ]) {
+    await pages.save(page(id, { text, url, finalUrl }));
+  }
+
+  expect(
+    await pages.search("revenue", {
+      limit: 1,
+      hosts: ["example.org"],
+      evidenceIds: ["allowed", "requested", "final"],
+    }),
+  ).toMatchObject({ hits: [{ evidenceId: "allowed" }] });
+  await pages.settle({ timeoutMs: 1_000 });
+  const sent = vi.mocked(client.embed).mock.calls.flatMap(([request]) => request.input);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain("revenue allowed");
+});
+
+it("withholds same-sized synced text from warmed word and vector searches until it matches its record", async () => {
+  const { pages, fileSystem } = setup();
+  const original = page("verified", { text: "Fiscal policy" });
+  await pages.save(original);
+  await pages.embed("verified");
+  const scope = { limit: 1, hosts: ["example.org"] };
+  expect((await pages.search("fiscal", scope)).hits).toHaveLength(1);
+  const path = fileSystem.filePaths().find((entry) => entry.endsWith(".txt"))!;
+  await fileSystem.writeText(path, "Secret policy");
+  const otherVersion = await pages.search("policy", scope);
+  expect(otherVersion.hits).toEqual([]);
+  expect(await pages.text("verified")).toBeUndefined();
+  await fileSystem.writeText(path, original.text);
+  expect(await pages.search("fiscal", scope)).toMatchObject({
+    hits: [{ evidenceId: "verified", text: original.text }],
+  });
+});
+
+it("reloads an inactive chat's vectors while retaining its handle and active download ownership", async () => {
+  const { store, pages, fileSystem } = setup({}, { retainedChatCaches: 1 });
+  await pages.save(page("a", { text: "Revenue collection" }));
+  await pages.embed("a");
+  const pending = deferred<void>();
+  pages.track("active", pending.promise);
+  const other = store.open("another-chat");
+  await other.save(page("b", { text: "Market value" }));
+  await other.embed("b");
+  expect((await other.search("markets", { limit: 1 })).hits).toHaveLength(1);
+
+  const load = vi.spyOn(fileSystem, "readBinary");
+  const stillOpen = store.open(chatId);
+  expect(stillOpen).toBe(pages);
+  expect(stillOpen.pending("active")).toBe(pending.promise);
+  expect(await stillOpen.search("forecast", { limit: 1 })).toMatchObject({
+    matches: "meaning-and-words",
+    hits: [{ evidenceId: "a" }],
+  });
+  expect(
+    load.mock.calls.some(
+      ([path]) => path.startsWith(folder + "/vectors/") && path.endsWith(".vectors.bin"),
+    ),
+  ).toBe(true);
+  pending.resolve();
+});

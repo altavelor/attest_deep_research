@@ -53,6 +53,7 @@ interface PageParts {
   passages: PagePart[];
   seq: number;
   version?: string;
+  storedAt?: string;
   origin?: "search-provider";
 }
 
@@ -210,7 +211,12 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     if (!current) return allowRefresh;
     return (
       current.origin === page.origin &&
-      (current.version === page.version || (allowRefresh && current.origin === undefined))
+      (current.version === page.version ||
+        (allowRefresh &&
+          current.origin === undefined &&
+          current.storedAt !== undefined &&
+          page.fetchedAt !== undefined &&
+          Date.parse(page.fetchedAt) > Date.parse(current.storedAt)))
     );
   }
 
@@ -273,6 +279,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       passages: sameVersion ? previous.passages : [],
       seq: sameVersion ? previous.seq : 0,
       ...(page.version !== undefined ? { version: page.version } : {}),
+      storedAt: page.storedAt ?? (sameVersion ? previous.storedAt : undefined),
       ...(page.origin ? { origin: page.origin } : {}),
     };
     const { text, kept } = composePageEvidence(parts);

@@ -4,7 +4,7 @@ import {
   CHAT_PAGE_READ_CONCURRENCY,
   ChatPageReader,
 } from "@apps/obsidian/ui/chat/sources/ChatPageReader";
-import { chatSourceCitationCount, chatSourceWebKey } from "@core/chat/chatSourceRows";
+import { chatSourceHasUsage, chatSourceWebKey } from "@core/chat/chatSourceRows";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import { Platform } from "obsidian";
 import { PluginDebugLogger } from "@adapters/settings";
@@ -107,6 +107,23 @@ export function createWebSearchProvider(
   );
 }
 
+/** Resolves the stored page IDs for web citations, including citations used only by artifacts. */
+export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): string[] {
+  const ids = new Set<string>();
+  for (const source of registry.sources) {
+    if (source.identity.kind !== "web") continue;
+    for (const revision of source.revisions) {
+      if (!revision.usages.length) continue;
+      for (const { source: chunkSource } of revision.chunks) {
+        if (chunkSource.kind !== "web") continue;
+        const safe = validatePublicWebUrl(chunkSource.url);
+        if (safe.ok) ids.add(webEvidenceId(safe.url));
+      }
+    }
+  }
+  return [...ids];
+}
+
 /** Creates the same fallback chain for a deliberate read, even if no search engine is active. */
 export function createChatPageReader(
   settings: AttestSettings,
@@ -123,7 +140,7 @@ export function createChatPageReader(
   const chain = createPageFetchChain(primary, settings, runtime);
   const citedUrls = new Set(
     registry.sources
-      .filter((source) => source.identity.kind === "web" && chatSourceCitationCount(source) > 0)
+      .filter((source) => source.identity.kind === "web" && chatSourceHasUsage(source))
       .map((source) => chatSourceWebKey(source.identity.canonicalKey)),
   );
   return new ChatPageReader((url, signal) => {

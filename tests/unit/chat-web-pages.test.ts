@@ -24,7 +24,7 @@ describe("chat web pages", () => {
   });
 
   it("evicts oldest found pages before read pages, keeping the written and cited pages", async () => {
-    const { pages } = setup({ maxBytes: 2500 });
+    const { pages } = setup({ maxBytes: 2850 });
     for (const [id, status] of [
       ["old-read", "read"],
       ["new-found", "found"],
@@ -48,9 +48,9 @@ describe("chat web pages", () => {
     download.resolve();
     await download.promise;
     expect(pages.pending("old-found")).toBeUndefined();
-    await pages.save(page("next", { version: "second", text: "y".repeat(1300) }));
+    await pages.save(page("next", { version: "second", text: "y".repeat(1600) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["cited", "next"]);
-    expect(await pages.size()).toBeLessThanOrEqual(2500);
+    expect(await pages.size()).toBeLessThanOrEqual(2850);
   });
 
   it("declines an uncited page that cannot fit beside cited data", async () => {
@@ -260,14 +260,16 @@ describe("chat web pages", () => {
     expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 
-  it("counts an orphaned text file and cleans it on a retried remove", async () => {
+  it("counts an orphaned text file and preserves it while its manifest is missing", async () => {
     const { pages, fileSystem } = setup();
     const orphan = `${folder}/pages/6f727068616e.txt`;
     await fileSystem.writeText(orphan, "orphan");
     expect(await pages.size()).toBe(6);
-    await pages.remove("orphan");
-    expect(await fileSystem.exists(orphan)).toBe(false);
-    expect(await pages.size()).toBe(0);
+    await expect(pages.remove("orphan")).rejects.toThrow(
+      "The chat web pages manifest is temporarily missing.",
+    );
+    expect(await fileSystem.exists(orphan)).toBe(true);
+    expect(await pages.size()).toBe(6);
   });
 
   it("reads pages written under a larger platform limit and applies the local cap to new saves", async () => {
@@ -381,7 +383,7 @@ describe("chat web pages", () => {
     await pages.clear();
     expect(signal.aborted).toBe(true);
     expect(await pages.list()).toEqual([]);
-    expect(fileSystem.filePaths()).toEqual([]);
+    expect(fileSystem.filePaths()).toEqual([folder + "/pages.json"]);
     const next = pages.background;
     expect(next.aborted).toBe(false);
     store.dispose();

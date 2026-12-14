@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App, ItemView, TFile, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
+import { App, ItemView, Platform, TFile, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
 import type {
   Command as StubCommand,
   Editor as StubEditor,
@@ -9,6 +9,8 @@ import type {
   Plugin as StubPlugin,
 } from "../../support/obsidian";
 import type { App as ObsidianApp } from "obsidian";
+import type { ChatWebPagesStore } from "@application/ports";
+import { page } from "../../support/chatWebPages";
 
 import AttestPlugin from "@apps/obsidian/main";
 import { cloneIndexProfile, DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@adapters/settings";
@@ -410,6 +412,26 @@ describe("Attest chat session ownership", () => {
   afterEach(async () => {
     restoreDomTimers();
     resetDom();
+  });
+
+  it("caps pages saved by the mobile plugin at one million characters", async () => {
+    const wasMobile = Platform.isMobile;
+    Platform.isMobile = true;
+    const mobile = createPlugin(app);
+    try {
+      await mobile.onload();
+      const { webPages } = mobile as unknown as { webPages: ChatWebPagesStore };
+      const pages = webPages.open("mobile-chat");
+      const cap = 1_000_000;
+      expect((await pages.save(page("at-cap", { text: "x".repeat(cap) })))?.truncated).toBe(false);
+      expect(await pages.save(page("above-cap", { text: "x".repeat(cap + 1) }))).toMatchObject({
+        chars: cap,
+        truncated: true,
+      });
+    } finally {
+      mobile.unload();
+      Platform.isMobile = wasMobile;
+    }
   });
 
   it("keeps one manager across chat leaves and disposes it on unload", async () => {

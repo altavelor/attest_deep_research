@@ -28,7 +28,13 @@ export function page(
   };
 }
 
-export function setupChatWebPages(limits: { maxPageChars?: number; maxBytes?: number } = {}) {
+export function setupChatWebPages(
+  limits: { maxPageChars?: number; maxBytes?: number } = {},
+  options: {
+    loadCitations?: (chatId: string) => Promise<readonly string[]>;
+    retainedChatCaches?: number;
+  } = {},
+) {
   const fileSystem = new MemoryFileSystem();
   const onWarning = vi.fn();
   const client: ChatWebEmbedding["client"] = {
@@ -44,6 +50,7 @@ export function setupChatWebPages(limits: { maxPageChars?: number; maxBytes?: nu
     new FileChatWebPagesStore({
       fileSystem,
       root,
+      ...options,
       limits: maxPageChars === undefined ? capacity : { ...capacity, maxPageChars },
       embedding: () => settings.embedding,
       now: () => new Date(time++),

@@ -439,32 +439,54 @@ describe("page search tools", () => {
     expect(changed).not.toContain(DEEP);
   });
 
-  it("replaces the old direct evidence when another reader saves a new version", async () => {
-    const owner = await fetched(BIG);
-    const { resultId, evidenceId } = owner.registered;
-    const offset = BIG.indexOf(DEEP);
-    await owner.read({ resultId, offset, length: 500 });
-    expect(owner.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
+  it("preserves direct evidence after a declined refresh and accepts a concurrent durable revision", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.UTC(2026, 0, 1);
+      vi.setSystemTime(start);
+      const owner = await fetched(BIG);
+      const { resultId, evidenceId } = owner.registered;
+      const old = (await owner.webPages.get(evidenceId))!;
+      await owner.read({ resultId, offset: BIG.indexOf(DEEP), length: 500 });
+      expect(owner.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
 
-    const fresh = "The new law requires documentation.";
-    const text = BIG.replace("# Regulation", "# Amended law").replace(DEEP, fresh);
-    const previous = (await owner.webPages.get(evidenceId))!;
-    await owner.webPages.save({ ...previous, text, version: pageFingerprint(text) });
+      const fetch = (content: string) =>
+        owner.call(owner.fetchTool(content), "fetch_web_page", { resultIds: [resultId] });
+      const save = owner.webPages.save.bind(owner.webPages);
+      const rejected = vi.spyOn(owner.webPages, "save").mockResolvedValueOnce(undefined);
+      const expired = start + 25 * 60 * 60 * 1000;
+      vi.setSystemTime(expired);
+      await fetch("Fresh but not stored.");
 
-    expect(await owner.read({ resultId, offset: text.indexOf(fresh), length: 500 })).toMatchObject({
-      ok: true,
-      value: { text: expect.stringContaining(fresh) },
-    });
-    expect(
-      await owner.find({ query: fresh, mode: "literal", resultIds: [resultId] }),
-    ).toMatchObject({
-      ok: true,
-      value: { matches: [expect.objectContaining({ text: expect.stringContaining(fresh) })] },
-    });
-    const evidence = owner.evidence.snapshot().evidence[0]!.text;
-    expect(evidence).toContain("# Amended law");
-    expect(evidence).toContain(fresh);
-    expect(evidence).not.toContain(DEEP);
+      expect(await owner.read({ resultId })).toMatchObject({
+        ok: false,
+        error: { code: "page-not-in-session" },
+      });
+      expect(await owner.find({ query: DEEP, mode: "literal" })).toMatchObject({
+        ok: true,
+        value: { matches: [] },
+      });
+      expect(owner.evidence.snapshot().evidence[0]!.text).toBe("Fresh but not stored.");
+
+      const fresh = "The new law requires documentation.";
+      const text = BIG.replace("# Regulation", "# Amended law").replace(DEEP, fresh);
+      rejected.mockImplementationOnce(async () => {
+        vi.setSystemTime(expired + 1_000);
+        await save({ ...old, text, version: pageFingerprint(text) });
+        return undefined;
+      });
+      await fetch("A newer download that also could not be stored.");
+      expect(
+        await owner.read({ resultId, offset: text.indexOf(fresh), length: 500 }),
+      ).toMatchObject({
+        ok: true,
+        value: { text: expect.stringContaining(fresh) },
+      });
+      expect(owner.evidence.snapshot().evidence[0]!.text).toContain(fresh);
+      expect(owner.evidence.snapshot().evidence[0]!.text).not.toContain(DEEP);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("answers a read at the end of a page with an empty range and leaves the evidence alone", async () => {

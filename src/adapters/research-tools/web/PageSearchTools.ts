@@ -1,3 +1,4 @@
+import { webPageCancelledFailure } from "./loadRegisteredWebPage";
 import type { ChatWebPages } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import {
@@ -83,6 +84,7 @@ function recordPassages(
       truncated: page.truncated,
       callId,
       version: page.version,
+      storedAt: page.fetchedAt,
       ...(page.origin ? { origin: page.origin } : {}),
     });
   }
@@ -227,12 +229,15 @@ export const FindInPagesTool = defineTool<
     };
   },
   execute: async (deps, input, context) => {
+    const background = deps.webPages.background;
+    const stopped = () => background.aborted || context.signal?.aborted;
     const hosts = deps.hosts ?? [];
     const { pending } = await deps.webPages.settle({
       timeoutMs: FIND_SETTLE_TIMEOUT_MS,
       hosts,
       ...(context.signal ? { signal: context.signal } : {}),
     });
+    if (stopped()) return webPageCancelledFailure();
     const visible = (await deps.webPages.list()).filter((page) => isVisible(page, hosts));
     if (visible.length === 0 && pending === 0) {
       return toolFailure(
@@ -266,6 +271,7 @@ export const FindInPagesTool = defineTool<
       filterIds: input.resultIds !== undefined || pages.length !== visible.length,
       budget: MAX_FIND_RESULT_CHARS - FIND_ENVELOPE_CHARS - MIN_LISTED_CHARS,
     });
+    if (stopped()) return webPageCancelledFailure();
     const used = kept.reduce((sum, match) => sum + matchSize(match), 0);
     const listed = listPages(
       pages,
@@ -329,6 +335,12 @@ export const FindInPagesTool = defineTool<
         score: match.score,
       });
     }
+    await Promise.allSettled(
+      [...new Set(outputs.map(({ evidenceId }) => evidenceId))].map((id) =>
+        deps.webPages.markRead(id, context.signal),
+      ),
+    );
+    if (stopped()) return webPageCancelledFailure();
     return {
       ok: true,
       value: {
@@ -392,8 +404,12 @@ export const ReadPageRangeTool = defineTool<
     };
   },
   execute: async (deps, input, context) => {
+    const background = deps.webPages.background;
+    const stopped = () => background.aborted || context.signal?.aborted;
+    if (stopped()) return webPageCancelledFailure();
     const handle = deps.evidence.resolveWebResult(input.resultId);
     const page = handle && (await storedTextOf(deps, handle.evidenceId));
+    if (stopped()) return webPageCancelledFailure();
     if (!page) return toolFailure("page-not-in-session", PAGE_UNAVAILABLE);
     const range = readRange(page.text, input.offset, input.length);
     if (range.length === 0) {
@@ -431,6 +447,8 @@ export const ReadPageRangeTool = defineTool<
         "The evidence of this page is full. Cite the passages already read from it.",
       );
     }
+    await deps.webPages.markRead(recorded.evidenceId, context.signal).catch(() => {});
+    if (stopped()) return webPageCancelledFailure();
     const end = range.offset + shown.text.length;
     return {
       ok: true,

@@ -4,10 +4,19 @@ import { linkAbortSignals as linkChatWebAbort } from "@shared";
 
 export { linkChatWebAbort };
 
+export interface ChatWebWrite {
+  declined?: boolean;
+  removed: Set<string>;
+  cite?: string;
+  changed?: string;
+  staleEmbedding?: { id: string; job: ChatWebEmbeddingJob };
+}
+
 export interface ChatWebEmbeddingJob {
   model: string;
   promise: Promise<void>;
   hasReadText?: true;
+  generation?: number;
   abort(): void;
 }
 

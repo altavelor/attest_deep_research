@@ -4,6 +4,9 @@ import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvide
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { page, setupChatWebPages } from "../support/chatWebPages";
 import { TASK_INDEX_TIMEOUT_MS } from "@core/web";
+import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
+import { webEvidenceId } from "@application/sources";
+import { executeTool } from "@core/agent";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { createSearchResultReader, indexingSearchProvider } from "@application/web";
@@ -441,4 +444,50 @@ describe("page search in a shared chat", () => {
     expect(await pages.text(evidenceId)).toBe("New explicit read.");
     expect(provider.fetchPage).toHaveBeenCalledTimes(2);
   });
+});
+
+it("persists read status and use time only for pages whose passages the tools return", async () => {
+  const { pages, settings, reopen } = setupChatWebPages();
+  settings.embedding = null;
+  const directUrl = "https://example.com/direct";
+  const found = await pages.save(page(webEvidenceId(URL), { url: URL, finalUrl: URL, text: DEEP }));
+  const range = await pages.save(
+    page(webEvidenceId(directUrl), {
+      url: directUrl,
+      finalUrl: directUrl,
+      text: "General definitions only.",
+    }),
+  );
+  const evidence = new ResearchEvidenceRegistry();
+  const deps = { evidence, webPages: pages, hosts: ["example.com"] };
+  const direct = evidence.registerWebResult(
+    { url: directUrl, title: "Definitions", snippet: "", rank: 1 },
+    { callId: "source", query: "definitions" },
+  );
+  expect(
+    await executeTool(new FindInPagesTool(deps), {
+      id: "find",
+      name: "find_in_pages",
+      arguments: { query: "documentation", mode: "literal" },
+    }),
+  ).toMatchObject({ ok: true, value: { matches: [{ evidenceId: found!.evidenceId }] } });
+  expect(await pages.get(range!.evidenceId)).toMatchObject({
+    status: "found",
+    usedAt: range!.usedAt,
+  });
+
+  expect(
+    await executeTool(new ReadPageRangeTool(deps), {
+      id: "range",
+      name: "read_page_range",
+      arguments: { resultId: direct.resultId },
+    }),
+  ).toMatchObject({ ok: true, value: { text: "General definitions only." } });
+
+  const restored = reopen().open("chat-1");
+  for (const original of [found!, range!]) {
+    const read = await restored.get(original.evidenceId);
+    expect(read?.status).toBe("read");
+    expect(read!.usedAt > original.usedAt).toBe(true);
+  }
 });
