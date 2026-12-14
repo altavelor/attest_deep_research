@@ -440,8 +440,6 @@ function cooperativeResearchReply(request: ChatRequest): string | null {
   return null;
 }
 
-export const CUT_PROBE_MODEL = "cut-probe";
-
 /**
  * A chat model that answers clarification and verification cooperatively, drafts a three-branch
  * plan and writes `reportBody` or a summary, after streamed reasoning, citing the first verified
@@ -467,10 +465,6 @@ export class PlanAndReportModel implements ChatModelProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
-    if (request.model === CUT_PROBE_MODEL) {
-      yield { content: "", isComplete: true, events: [{ type: "complete", stopReason: "length" }] };
-      return;
-    }
     if (isReportReview(request)) {
       this.reviews.push(request);
       const reply = this.reviewReplies.shift();

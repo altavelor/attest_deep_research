@@ -9,6 +9,7 @@ export type AttestPanel = "chat" | "indexSearch";
 export interface ChatHeaderOptions {
   activePanel: AttestPanel;
   hasCompletedAnswer: boolean;
+  hasSourcesIndex?: boolean;
   hasMessages: boolean;
   isDebugMode: boolean;
   historyActivity: ChatHistoryActivity;
@@ -55,11 +56,11 @@ export function renderChatWindowActions(
     onClick: () => options.onOpenHistory(historyButton),
   });
   renderChatHistoryActivity(historyButton, options.historyActivity);
-  if (options.hasCompletedAnswer) {
+  if (options.hasCompletedAnswer || options.hasSourcesIndex) {
     createHeaderIconButton(actions, {
       icon: "book-open",
       label: options.t("chat.action.sources"),
-      disabled: options.disabled === true,
+      disabled: options.disabled === true && !options.hasSourcesIndex,
       onClick: options.onOpenSources,
     });
   }

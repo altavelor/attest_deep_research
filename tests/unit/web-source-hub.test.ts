@@ -20,7 +20,7 @@ interface DefinitionFixture {
   urlIncludes: string[];
 
   body: string;
-  expected: { title: string; url: string; snippet?: string; hasText?: boolean };
+  expected: { title: string; url: string; snippet?: string; text?: string };
 }
 
 const FIXTURES: Record<string, DefinitionFixture> = {
@@ -48,16 +48,20 @@ const FIXTURES: Record<string, DefinitionFixture> = {
   tavily: {
     urlIncludes: ["api.tavily.com/search"],
     body: JSON.stringify({
-      results: [{ title: "Tavily hit", url: "https://e.dev/", content: "full text" }],
+      results: [
+        { title: "Tavily hit", url: "https://e.dev/", content: "full text\n![logo](/logo.png)" },
+      ],
     }),
-    expected: { title: "Tavily hit", url: "https://e.dev/", hasText: true },
+    expected: { title: "Tavily hit", url: "https://e.dev/", text: "full text" },
   },
   exa: {
     urlIncludes: ["api.exa.ai/search"],
     body: JSON.stringify({
-      results: [{ title: "Exa hit", url: "https://f.dev/", text: "full text" }],
+      results: [
+        { title: "Exa hit", url: "https://f.dev/", text: "full text\n[A](/a)\n[B](/b)\n[C](/c)" },
+      ],
     }),
-    expected: { title: "Exa hit", url: "https://f.dev/", hasText: true },
+    expected: { title: "Exa hit", url: "https://f.dev/", text: "full text" },
   },
   jina: {
     urlIncludes: ["s.jina.ai", "q=obsidian%20plugins"],
@@ -70,10 +74,15 @@ const FIXTURES: Record<string, DefinitionFixture> = {
     urlIncludes: ["api.firecrawl.dev/v1/search"],
     body: JSON.stringify({
       data: [
-        { title: "Firecrawl hit", url: "https://h.dev/", description: "desc", markdown: "# md" },
+        {
+          title: "Firecrawl hit",
+          url: "https://h.dev/",
+          description: "desc",
+          markdown: "# md\n![diagram](/diagram.png)\n[A](/a)\n[B](/b)\n[C](/c)",
+        },
       ],
     }),
-    expected: { title: "Firecrawl hit", url: "https://h.dev/", hasText: true },
+    expected: { title: "Firecrawl hit", url: "https://h.dev/", text: "# md" },
   },
   arxiv: {
     urlIncludes: ["export.arxiv.org/api/query", "all%3Aobsidian%20plugins"],
@@ -280,8 +289,8 @@ describe("web source definitions", () => {
       if (fixture.expected.snippet !== undefined) {
         expect(result.source.snippet).toBe(fixture.expected.snippet);
       }
-      if (fixture.expected.hasText) {
-        expect(result.extractedText).toBeTruthy();
+      if (fixture.expected.text !== undefined) {
+        expect(result.extractedText).toBe(fixture.expected.text);
         expect(result.source.wasContentFetched).toBe(true);
       }
     });

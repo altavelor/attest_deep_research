@@ -39,8 +39,8 @@ import {
 export type { RetrievalResult };
 
 export interface RetrievalServiceOptions {
-  embeddings: EmbeddingProviderClient;
-  indexStore: IndexStore;
+  embeddings: Pick<EmbeddingProviderClient, "embed">;
+  indexStore: Pick<IndexStore, "initialize" | "query">;
   embeddingModel: string;
 
   keyword?: KeywordSearchIndexStore;
@@ -54,8 +54,8 @@ export interface RetrievalServiceOptions {
 }
 
 export class RetrievalService {
-  private readonly embeddings: EmbeddingProviderClient;
-  private readonly indexStore: IndexStore;
+  private readonly embeddings: RetrievalServiceOptions["embeddings"];
+  private readonly indexStore: RetrievalServiceOptions["indexStore"];
   private readonly embeddingModel: string;
   private readonly keyword?: KeywordSearchIndexStore;
   private readonly chunkInventory?: IndexChunkInventoryStore;

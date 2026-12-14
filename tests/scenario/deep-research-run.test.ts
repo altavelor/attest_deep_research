@@ -1,6 +1,5 @@
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import type { ImageSearchRegistry } from "@application/ports";
-import type { ChatModelProvider } from "@core/agent";
 import { formatResearchAnswerNote } from "@application/use-cases/research";
 import type { ResearchRequest, ResearchStreamEvent } from "@application/contracts/research";
 import {
@@ -22,7 +21,6 @@ import {
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
-  CUT_PROBE_MODEL,
   MemoryResearchState,
   PlanAndReportModel,
   ResearchRegistry,
@@ -50,7 +48,6 @@ interface Harness {
   model: PlanAndReportModel;
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
-  extractionModel?: ChatModelProvider;
   imageSearch?: ImageSearchRegistry;
   webSearch?: false;
   searchMode?: ResearchRequest["searchMode"];
@@ -61,10 +58,6 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
-      pageExtractorFactory: (model) => {
-        harness.extractionModel = model;
-        return { extract: async () => ({ passages: [] }) };
-      },
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
       ...(harness.imageSearch && harness.webSearch !== false
         ? { searchProvider: new FakeSearchProvider() }
@@ -125,9 +118,8 @@ describe("deep research run", () => {
     run.model.plan = JSON.stringify(drafted);
     const { port, decision } = await approvedResearch(run);
     let commitsAtSynthesis = -1;
-    run.model.onReport = async () => {
+    run.model.onReport = () => {
       commitsAtSynthesis = port.commits.length;
-      await collectAsync(run.extractionModel!.streamChat({ model: CUT_PROBE_MODEL, messages: [] }));
     };
     const events = await answer(run, {
       question: "Approve",
@@ -180,18 +172,16 @@ describe("deep research run", () => {
       stage: "writing",
       inputTokens: 40,
       outputTokens: 9,
-      requests: 2,
-      limitedRequests: 1,
-      extractionRequests: 1,
-      limitedExtractionRequests: 1,
+      requests: 1,
+      limitedRequests: 0,
       startedAt: fixedNow().toISOString(),
       endedAt: fixedNow().toISOString(),
     });
     expect(report.contextDiagnostics?.usage).toEqual({
       inputTokens: 40,
       outputTokens: 9,
-      requests: 9,
-      limitedRequests: 1,
+      requests: 8,
+      limitedRequests: 0,
     });
     expect(report.evidence?.map((chunk) => chunk.id)).toEqual([cited]);
     const diagnostics = report.contextDiagnostics!;

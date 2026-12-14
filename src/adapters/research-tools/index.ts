@@ -1,7 +1,6 @@
 export { createResearchToolRegistry } from "./createResearchToolRegistry";
 export type { CreatedResearchToolRegistry } from "./createResearchToolRegistry";
 
-export { InMemoryPageCacheStore } from "./web/InMemoryPageCacheStore";
 export { ModelPageExtractor } from "./web/ModelPageExtractor";
 
 export { runToolLoop } from "./ToolLoopRunner";

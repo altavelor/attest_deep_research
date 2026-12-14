@@ -1,4 +1,5 @@
 import type { RetrievedChunk, SourceReference } from "@core/model";
+import { PAGE_INLINE_CHARS } from "@core/web";
 import { markdownBracketOccurrences, markdownCitationOccurrences } from "../answerAnalysis";
 import { isCitationHandle } from "../citationTokens";
 import { SUB_AGENT_REDACTION_MARKER } from "./observationModel";
@@ -7,7 +8,7 @@ import type { ValidatedJsonValue } from "./stateSnapshot";
 
 export const MAX_IMPORTED_WEB_SOURCES = 10;
 export const MAX_IMPORTED_EVIDENCE_ITEMS = 50;
-export const MAX_IMPORTED_TEXT_CHARS = 20_000;
+export const MAX_IMPORTED_TEXT_CHARS = PAGE_INLINE_CHARS;
 export const MAX_IMPORTED_ANSWER_CHARS = 50_000;
 export const MAX_REGISTERED_SNIPPET_CHARS = 2_000;
 export const UNAVAILABLE_CITATION = "[source unavailable]";
@@ -122,22 +123,22 @@ export function subAgentHostAllowed(url: string, allowedHosts: readonly string[]
 }
 
 /**
- * Parses one untrusted child evidence value into a bounded element with a rebuilt
- * source reference; null when any field is missing, unsafe or oversized.
+ * Validates child evidence and rebuilds its source reference, cutting text at the import limit.
  */
 export function parseSubAgentChildEvidence(
   value: ValidatedJsonValue,
   normalizeUrl: (url: string) => string | null,
 ): SubAgentChildEvidence | null {
   if (!isRecord(value)) return null;
-  const { id, text, tool, query, collectedAt, source } = value;
+  const { id, text: rawText, tool, query, collectedAt, source } = value;
   if (typeof id !== "string" || !SAFE_ITEM_ID.test(id)) return null;
-  if (typeof text !== "string" || text.length > MAX_IMPORTED_TEXT_CHARS) return null;
+  if (typeof rawText !== "string") return null;
   if (typeof tool !== "string" || !TOOLS.includes(tool as SubAgentEvidenceTool)) return null;
   if (query !== undefined && (typeof query !== "string" || query.length > MAX_QUERY_CHARS))
     return null;
   if (collectedAt !== undefined && (typeof collectedAt !== "string" || !ISO_TIME.test(collectedAt)))
     return null;
+  const text = rawText.slice(0, MAX_IMPORTED_TEXT_CHARS);
   const reference = parseSource(id, source, text, collectedAt, tool, normalizeUrl);
   if (!reference) return null;
   return {

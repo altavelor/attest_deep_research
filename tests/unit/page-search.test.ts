@@ -1,4 +1,4 @@
-import { findInText, pageOutline, readRange } from "@core/web";
+import { findInText, MAX_READ_RANGE_CHARS, pageOutline, readRange } from "@core/web";
 
 const filler = "lorem ipsum dolor sit amet. ".repeat(60);
 
@@ -77,12 +77,12 @@ describe("page search", () => {
   });
 
   it("ends a range of the largest size before an ordinary word that would cross its limit", () => {
-    const text = `${"ab ".repeat(2_666)}ordinary words follow here`;
+    const text = `${"ab ".repeat(Math.floor(MAX_READ_RANGE_CHARS / 3))}ordinary words follow here`;
 
-    const range = readRange(text, 0, 8_000);
+    const range = readRange(text, 0, MAX_READ_RANGE_CHARS);
 
     expect(range.text.endsWith("ab")).toBe(true);
-    expect(range.length).toBeLessThanOrEqual(8_000);
+    expect(range.length).toBeLessThanOrEqual(MAX_READ_RANGE_CHARS);
     expect(range).not.toHaveProperty("splitsToken");
     expect(text.slice(range.nextOffset!).trimStart().startsWith("ordinary")).toBe(true);
   });

@@ -24,8 +24,7 @@ import {
   createSearchProvider,
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
-import type { ChatModelProvider, ChatRequest } from "@core/agent";
-import type { PageExtractor } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import type { ResearchToolsetFactory } from "@application/research";
 
 describe("composition factories", () => {
@@ -126,20 +125,36 @@ describe("research service composition", () => {
   function composedOptions(
     ctx: CompositionContext,
     searchMode?: Parameters<typeof createResearchService>[3],
+    chatId?: string | null,
   ): Record<string, unknown> {
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
-    createResearchService(ctx, "chat", undefined, searchMode);
+    createResearchService(ctx, "chat", undefined, searchMode, chatId);
     return researchServiceOptions.at(-1)!;
   }
 
-  it("composes a web-only turn without a built index", () => {
+  it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {
+    const webPages = fakeChatWebPages();
+    const open = vi.fn(() => webPages);
+    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+
+    const options = composedOptions(context, "webOnly", "chat-1");
+    expect(options.webPages).toBe(webPages);
+    expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
+    expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
+    expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
+    const open = vi.fn(() => fakeChatWebPages());
+    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
 
-    expect(() =>
-      createResearchService(createContext(), "chat", undefined, "webOnly"),
-    ).not.toThrow();
-    expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+    createResearchService(context, "chat", undefined, "webOnly", "chat-1", "direct");
+
+    expect(researchServiceOptions.at(-1)!.webPages).toMatchObject({ direct: true });
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("still requires a built index for a turn that reads the vault", () => {
@@ -217,25 +232,6 @@ describe("research service composition", () => {
     const options = composedOptions(createContext(), "none");
 
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({ available: false });
-  });
-
-  it("builds the page extractor on the model of the chat profile", async () => {
-    const requests: ChatRequest[] = [];
-    const chatModel: ChatModelProvider = {
-      listModels: async () => [],
-      streamChat: async function* (request) {
-        requests.push(request);
-        yield { content: "[]", isComplete: true };
-      },
-    };
-    const options = composedOptions(createContext(), "none");
-
-    const extractor = (options.pageExtractorFactory as (model: ChatModelProvider) => PageExtractor)(
-      chatModel,
-    );
-    await extractor.extract({ task: "task", text: "text" });
-
-    expect(requests.map((request) => request.model)).toEqual(["chat-model"]);
   });
 
   it.each([

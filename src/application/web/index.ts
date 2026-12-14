@@ -44,3 +44,4 @@ export type {
 export type { CascadeRule } from "./cascadeRule";
 
 export { scopeSearchProvider } from "./scopedSearchProvider";
+export { refreshChatWebPage } from "./refreshChatWebPage";

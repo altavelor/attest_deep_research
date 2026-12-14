@@ -1,6 +1,6 @@
 import { MIN_BATCH_OUTPUT_CHARS } from "@core/web";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
-import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
+import { RunChatWebPages } from "@adapters/chat-web";
 import { ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
 import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
@@ -25,7 +25,7 @@ const largePage = `# Report\n${sentences.join("\n\n")}\n\n${"filler words ".repe
 const smallPage = "The  quoted\nfigure was 42 percent last year.";
 
 function openPageCache() {
-  return new InMemoryPageCacheStore().createChat().openRun();
+  return new RunChatWebPages(4_000_000);
 }
 
 function providerOf(pages: Record<string, string>): SearchProvider {
@@ -54,7 +54,7 @@ function registered(evidence: ResearchEvidenceRegistry, path: string) {
 describe("fetching by task", () => {
   it("returns only verbatim extracts of a long page, a short page whole without asking the extractor, keeps the page readable and records the extracts as read text", async () => {
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = openPageCache();
+    const webPages = openPageCache();
     const large = registered(evidence, "/large");
     const small = registered(evidence, "/small");
     const asked: { task: string; text: string }[] = [];
@@ -67,7 +67,7 @@ describe("fetching by task", () => {
     const provider = providerOf({ "/large": largePage, "/small": smallPage });
 
     const execution = await executeTool(
-      new WebFetchResearchTool({ provider, evidence, pageCache, pageExtractor }),
+      new WebFetchResearchTool({ provider, evidence, webPages, pageExtractor }),
       {
         id: "fetch",
         name: "fetch_web_page",
@@ -99,13 +99,13 @@ describe("fetching by task", () => {
     expect(largeResult).not.toHaveProperty("content");
     expect(largeResult).not.toHaveProperty("head");
     expect(largeResult).not.toHaveProperty("outline");
-    expect(pageCache.get(large.evidenceId)?.text).toBe(largePage);
+    expect(await webPages.text(large.evidenceId)).toBe(largePage);
     const evidenceText = evidence.snapshot().evidence.map((chunk) => chunk.text);
     expect(evidenceText[0]).toContain(sentences[0]);
     expect(evidenceText[0]).not.toContain("filler words");
     expect(evidenceText[0]).not.toContain("invented");
     expect(evidenceText).toContain(smallPage);
-    const read = await executeTool(new ReadPageRangeTool({ evidence, pageCache }), {
+    const read = await executeTool(new ReadPageRangeTool({ evidence, webPages }), {
       id: "read",
       name: "read_page_range",
       arguments: { resultId: large.resultId, offset: 9, length: 200 },
@@ -121,7 +121,7 @@ describe("fetching by task", () => {
     const tool = new WebFetchUrlTool({
       provider: providerOf({ "/small": smallPage, "/large": largePage }),
       evidence,
-      pageCache: openPageCache(),
+      webPages: openPageCache(),
     });
     const run = (name: string, args: Record<string, unknown>, target = tool) =>
       executeTool(target, { id: "call", name, arguments: args });
@@ -170,8 +170,8 @@ describe("fetching by task", () => {
       redirects: [],
     }));
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
-    const fetch = (path: string, pageCache?: ReturnType<typeof openPageCache>) =>
-      executeTool(new WebFetchUrlTool({ provider, evidence, pageExtractor, pageCache }), {
+    const fetch = (path: string, webPages?: RunChatWebPages) =>
+      executeTool(new WebFetchUrlTool({ provider, evidence, pageExtractor, webPages }), {
         id: "call",
         name: "fetch_url",
         arguments: { url: `https://example.com${path}`, task: "t" },
@@ -209,7 +209,7 @@ describe("fetching by task", () => {
       provider: providerOf({ "/large": largePage }),
       evidence,
       pageExtractor,
-      pageCache: openPageCache(),
+      webPages: openPageCache(),
     });
 
     const execution = await executeTool(
@@ -241,9 +241,9 @@ describe("fetching several pages by task", () => {
     const provider = providerOf(
       Object.fromEntries(["/a", "/b", "/c", "/d", "/e"].map((path) => [path, largePage])),
     );
-    const pageCache = openPageCache();
+    const webPages = openPageCache();
     const pending = executeTool(
-      new WebFetchResearchTool({ provider, evidence, pageExtractor, pageCache }),
+      new WebFetchResearchTool({ provider, evidence, pageExtractor, webPages }),
       {
         id: "fetch",
         name: "fetch_web_page",
@@ -279,7 +279,7 @@ describe("fetching pages of 4.8k characters by task", () => {
         new WebFetchResearchTool({
           provider,
           evidence,
-          pageCache: openPageCache(),
+          webPages: openPageCache(),
           pageExtractor: { extract },
           maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
         }),

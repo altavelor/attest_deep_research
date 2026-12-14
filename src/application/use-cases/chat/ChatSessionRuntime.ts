@@ -40,7 +40,7 @@ import {
 } from "@core/chat/sourceRegistry";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { ChatRepository } from "@application/ports/chat";
-import type { ChatPageCaches } from "@application/ports/pageCache";
+import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
@@ -87,7 +87,6 @@ export class ChatSessionRuntime {
   private readonly writes: ChatWriteBuffer;
   private readonly subAgents: ChatSubAgents;
   private readonly research: ChatResearchState;
-  private pageCaches: ChatPageCaches | undefined;
 
   constructor(
     readonly state: ChatSessionState,
@@ -117,7 +116,6 @@ export class ChatSessionRuntime {
         ? { createManager: environment.createSubAgentSessionManager }
         : {}),
       ...(environment.subAgentServices ? { services: environment.subAgentServices } : {}),
-      onSessionArchived: (sessionId: string) => this.pageCaches?.closeSession(sessionId),
       writer: this.writes,
       now: () => environment.now(),
       createId: () => environment.createRunId(),
@@ -159,11 +157,6 @@ export class ChatSessionRuntime {
     });
   }
 
-  private openPageCaches(): ChatPageCaches | undefined {
-    this.pageCaches ??= this.host.environment.createPageCaches?.();
-    return this.pageCaches;
-  }
-
   /** Closes the children of a terminal parent run before its terminal save. */
   closeSubAgents(runId: string, reason: string): Promise<void> {
     return this.subAgents.closeParentRun(runId, reason);
@@ -184,7 +177,6 @@ export class ChatSessionRuntime {
 
   /** Releases this chat's sub-agent manager and flushes or drops its writer. */
   async dispose(): Promise<void> {
-    this.pageCaches?.close();
     await this.subAgents.dispose();
     await this.writes.dispose();
   }
@@ -231,7 +223,11 @@ export class ChatSessionRuntime {
     const thinkingLevel = this.state.chatSettings.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
     const subAgents = this.subAgents.beginParentRun(runId, request, mode, thinkingLevel);
     try {
-      const service = this.host.environment.createResearchService(this.state.chatSettings);
+      const service = await this.host.environment.createResearchService(
+        this.state.chatSettings,
+        this.state.chatId,
+        this.controller.signal,
+      );
       let completed = false;
 
       for await (const raw of service.answer({
@@ -254,11 +250,11 @@ export class ChatSessionRuntime {
               ),
             }
           : {}),
-        finalizeAnswer: (answer: ResearchAnswer) => this.registerAnswerSources(answer, runId, mode),
+        finalizeAnswer: (answer: ResearchAnswer) =>
+          this.registerAnswerSources(answer, runId, mode, service.keepsPagesOfRun),
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
-        ...pageCachesOf(this.openPageCaches()),
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
@@ -335,6 +331,7 @@ export class ChatSessionRuntime {
     answer: ResearchAnswer,
     runId: string,
     mode: ResearchRequest["mode"],
+    keepsPagesOfRun: boolean,
   ): ResearchAnswer {
     if (this.isFenced(runId) && !this.deliversStoppedResearch(runId, mode)) return answer;
     const assistantMessage = this.state.messages
@@ -358,6 +355,21 @@ export class ChatSessionRuntime {
       undefined,
       artifactCitationIds(boundAnswer.artifacts),
     );
+    const { environment } = this.host;
+    if (this.state.chatId !== null && environment.webPages && !keepsPagesOfRun) {
+      const cited = new Set<string>();
+      for (const chunk of boundAnswer.evidence ?? []) {
+        if (chunk.source.kind !== "web") continue;
+        const url = validatePublicWebUrl(chunk.source.url);
+        if (url.ok) cited.add(webEvidenceId(url.url));
+      }
+      if (cited.size > 0) {
+        void environment.webPages
+          .open(this.state.chatId)
+          .markCited([...cited])
+          .catch((error: unknown) => environment.logError?.(error));
+      }
+    }
     return boundAnswer;
   }
 
@@ -517,10 +529,6 @@ export function isAbortError(error: unknown): boolean {
     error !== null &&
     (error as { name?: unknown }).name === "AbortError"
   );
-}
-
-function pageCachesOf(caches: ChatPageCaches | undefined): { pageCaches?: ChatPageCaches } {
-  return caches ? { pageCaches: caches } : {};
 }
 
 function failureReason(error: unknown): string {

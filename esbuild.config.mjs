@@ -3,6 +3,7 @@ import { copyFile, mkdir } from "fs/promises";
 import { join, resolve } from "path";
 import process from "process";
 import { buildStyles } from "./scripts/build-styles.mjs";
+import { packQuickJs } from "./scripts/pack-quickjs.mjs";
 
 const srcAliases = {
   "@core": resolve("src/core"),
@@ -64,6 +65,7 @@ const context = await esbuild.context({
   outfile: pluginOutputFile,
   platform: "browser",
   plugins: [
+    ...(production ? [packQuickJs] : []),
     {
       name: "copy-plugin-assets",
       setup(build) {
