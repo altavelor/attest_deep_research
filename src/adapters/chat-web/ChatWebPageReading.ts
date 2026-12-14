@@ -31,6 +31,11 @@ function cutEnd(text: string, start: number, end: number, maxChars: number): num
   return splitsSurrogatePair(text, cut) && cut - 1 > start ? cut - 1 : cut;
 }
 
+/** Names the position in a section where a later read of a page continues. */
+export function sectionCursor(offset: number, versionTag: string): string {
+  return `${offset}@${versionTag}`;
+}
+
 /** Returns one continuous stretch of a page as a read chunk, anchored at one of its fragments. */
 function readChunk(
   page: OpenedChatWebPage,
@@ -38,9 +43,13 @@ function readChunk(
   range: { start: number; end: number },
   whole: { start: number; end: number },
   among: readonly ChatWebPageFragment[],
+  extra: { own?: { offset: number; text: string }; cursorTag?: string },
 ): ReadChunk {
-  const first = among.find((fragment) => fragment.end > range.start) ?? anchor;
-  const last = findLastFragment(among, (fragment) => fragment.start < range.end) ?? anchor;
+  const spans = among
+    .filter((fragment) => fragment.end > range.start && fragment.start < range.end)
+    .map(({ ordinal, start, end }) => ({ ordinal, start, end }));
+  const first = spans[0] ?? anchor;
+  const last = spans.at(-1) ?? anchor;
   return {
     chunkId: anchor.id,
     sourcePath: page.record.url,
@@ -56,6 +65,8 @@ function readChunk(
       fragmentCount: anchor.count,
       headingPath: anchor.headingPath,
       ...(anchor.pdfPage !== undefined ? { pdfPage: anchor.pdfPage } : {}),
+      spans,
+      ...extra,
     },
   };
 }
@@ -79,7 +90,10 @@ export function readPageChunk(
     if (splitsSurrogatePair(page.text, start)) start += 1;
   }
   const end = cutEnd(page.text, start, whole.end, maxChars);
-  return { chunks: [readChunk(page, target, { start, end }, whole, neighbours)] };
+  const named = wholeCharRange(page.text, target.start, target.end);
+  const offset = Math.max(start, named.start);
+  const own = { offset, text: page.text.slice(offset, Math.min(end, named.end)) };
+  return { chunks: [readChunk(page, target, { start, end }, whole, neighbours, { own })] };
 }
 
 /**
@@ -115,20 +129,25 @@ export function readPageSection(
   if (cursor !== undefined) {
     const [offset, issuedFor] = cursor.split("@");
     start = Number(offset);
-    if (issuedFor !== tag || !(start > whole.start && start < whole.end)) {
+    if (
+      issuedFor !== tag ||
+      !Number.isSafeInteger(start) ||
+      !(start > whole.start && start < whole.end) ||
+      splitsSurrogatePair(page.text, start)
+    ) {
       throw invalidPageCursor();
     }
   }
   const end = cutEnd(page.text, start, whole.end, maxChars);
   const anchor = findLastFragment(section, (fragment) => fragment.start <= start) ?? section[0]!;
-  const chunk = readChunk(page, anchor, { start, end }, whole, section);
+  const chunk = readChunk(page, anchor, { start, end }, whole, section, { cursorTag: tag });
   return {
     headingPath: section[0]!.headingPath,
     sourcePath: page.record.url,
     chunkStart: section[0]!.ordinal,
     chunkEnd: section.at(-1)!.ordinal,
     chunks: [{ ...chunk, truncated: end < whole.end }],
-    ...(end < whole.end ? { nextCursor: `${end}@${tag}` } : {}),
+    ...(end < whole.end ? { nextCursor: sectionCursor(end, tag) } : {}),
   };
 }
 

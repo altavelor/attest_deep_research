@@ -1,5 +1,5 @@
 import { stableId } from "@adapters/extractors/common";
-import { PAGE_UNAVAILABLE } from "@adapters/chat-web";
+import { PAGE_UNAVAILABLE, sectionCursor } from "@adapters/chat-web";
 import type { FindInIndexMatch, IndexChunkReadResult } from "@application/ports";
 import type { EvidenceRegistry } from "@application/sources";
 import { toolFailure, type Tool, type ToolContext } from "@core/agent";
@@ -29,6 +29,7 @@ function lengthThroughMatch({ passage, start, end, match, chunkId }: PageMatch):
 
 export const PASSAGE_REFUSALS: Readonly<Record<PassageRefusal, string>> = {
   "page-not-in-session": PAGE_UNAVAILABLE,
+  "page-changed": "The page changed while it was being read. Read it again.",
   "page-evidence-full":
     "The evidence of this page is full. Cite the passages already read from it.",
   "web-result-capacity": "Too many web results registered for this answer.",
@@ -42,7 +43,7 @@ export interface ReadingEvidence {
 interface CitedItems {
   items: object[];
   refused: Array<{ chunkId: string; reason: PassageRefusal }>;
-  cut: boolean;
+  resume?: string;
 }
 
 function isCancelled(pages: PageSearchDeps | undefined, context: ToolContext): boolean {
@@ -56,7 +57,7 @@ async function citeChunks(
   tool: string,
   context: ToolContext,
 ): Promise<CitedItems> {
-  const cited: CitedItems = { items: [], refused: [], cut: false };
+  const cited: CitedItems = { items: [], refused: [] };
   for (const { contentHash, page, source, ...chunk } of chunks) {
     if (!page || source.kind !== "web" || !deps.pages) {
       const evidenceId = deps.evidence.registerIndexChunk(
@@ -72,21 +73,25 @@ async function citeChunks(
       cited.items.push({ ...chunk, source, evidenceId });
       continue;
     }
+    const { spans, own, cursorTag, offset, ...position } = page;
     const [passage] = await citePagePassages(
       deps.pages,
-      [{ evidenceId: source.id, offset: page.offset, text: chunk.text }],
+      [{ evidenceId: source.id, offset, text: chunk.text, ...(own ? { preferred: own } : {}) }],
       { callId: context.callId, query: tool, signal: context.signal },
     );
     if ("refused" in passage!) {
       cited.refused.push({ chunkId: chunk.chunkId, reason: passage.refused });
       continue;
     }
-    const { offset: _offset, ...position } = page;
+    const end = passage.offset + passage.text.length;
+    const held = spans.filter((span) => span.end > passage.offset && span.start < end);
     const cut = passage.text.length < chunk.text.length;
-    cited.cut ||= cut;
+    if (cut && cursorTag) cited.resume = sectionCursor(end, cursorTag);
     cited.items.push({
       ...chunk,
       ...position,
+      chunkIndex: passage.preferred ? position.ordinal : held[0]?.ordinal,
+      lastChunkIndex: passage.preferred ? position.ordinal : held.at(-1)?.ordinal,
       evidenceId: passage.evidenceId,
       resultId: passage.resultId,
       text: passage.text,
@@ -126,13 +131,10 @@ export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
         ...(cited.refused.length ? { refused: cited.refused } : {}),
       };
       if (!value.section) return { ok: true, value: { ...value, ...read } };
-      const { nextCursor, ...section } = value.section;
+      const resume = cited.resume ? { nextCursor: cited.resume } : {};
       return {
         ok: true,
-        value: {
-          ...value,
-          section: { ...section, ...read, ...(nextCursor && !cited.cut ? { nextCursor } : {}) },
-        },
+        value: { ...value, section: { ...value.section, ...read, ...resume } },
       };
     },
   });

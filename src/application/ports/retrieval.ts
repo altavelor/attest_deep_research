@@ -54,6 +54,12 @@ export interface IndexChunkReadOptions {
   maxChars: number;
 }
 
+export interface PageReadPosition extends PagePassagePosition {
+  spans: Array<{ ordinal: number; start: number; end: number }>;
+  own?: { offset: number; text: string };
+  cursorTag?: string;
+}
+
 export interface IndexChunkReadResult {
   chunks: Array<{
     chunkId: string;
@@ -65,7 +71,7 @@ export interface IndexChunkReadResult {
     source: SourceReference;
     contentHash?: string;
     lastChunkIndex?: number;
-    page?: PagePassagePosition;
+    page?: PageReadPosition;
   }>;
 }
 

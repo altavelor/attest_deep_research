@@ -9,5 +9,6 @@ export {
   chatWebPageFragments,
 } from "./ChatWebPageFragments";
 export { ChatWebPageRetriever } from "./ChatWebPageRetriever";
+export { sectionCursor } from "./ChatWebPageReading";
 export { isVisibleStoredPage, PAGE_UNAVAILABLE } from "./ChatWebPageScope";
 export type { ChatWebChunking } from "./ChatWebPageVectors";

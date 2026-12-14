@@ -70,8 +70,8 @@ export function fitPassages(
   };
 
   for (const passage of passages) {
-    const { preferred } = passage;
-    const kept = admit(passage, !preferred) ?? (preferred && admit(preferred, true));
+    const { preferred, uncut } = passage;
+    const kept = admit(passage, !preferred && !uncut) ?? (preferred && admit(preferred, !uncut));
     if (kept) accepted.push(kept);
   }
   return accepted;

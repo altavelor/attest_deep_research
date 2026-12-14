@@ -2,7 +2,12 @@ import { isVisibleStoredPage } from "@adapters/chat-web";
 import type { ChatWebPages } from "@application/ports";
 import { isWebResultCapacityError, type EvidenceRegistry } from "@application/sources";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
-import { PAGE_EVIDENCE_HEAD_CHARS, PAGE_INLINE_CHARS } from "@core/web";
+import {
+  PAGE_EVIDENCE_HEAD_CHARS,
+  PAGE_INLINE_CHARS,
+  type PageExtract,
+  type PageExtractCandidate,
+} from "@core/web";
 
 export interface PageSearchDeps {
   evidence: EvidenceRegistry;
@@ -26,7 +31,7 @@ export type StoredText = ChatWebPageRecord & { text: string };
 export function recordPassages(
   deps: PageSearchDeps,
   page: StoredText,
-  passages: readonly { offset: number; text: string }[],
+  passages: readonly PageExtractCandidate[],
   callId: string,
   query: string,
 ): RecordedPage | undefined {
@@ -76,21 +81,44 @@ export async function storedTextOf(
     : undefined;
 }
 
-export type PassageRefusal = "page-not-in-session" | "page-evidence-full" | "web-result-capacity";
+export type PassageRefusal =
+  "page-not-in-session" | "page-changed" | "page-evidence-full" | "web-result-capacity";
 
-export interface PagePassage {
+export interface PagePassage extends PageExtract {
   evidenceId: string;
-  offset: number;
-  text: string;
+  preferred?: PageExtract;
   required?: number;
 }
 
 export type CitedPassage =
-  { resultId: string; evidenceId: string; url: string; text: string } | { refused: PassageRefusal };
+  | {
+      resultId: string;
+      evidenceId: string;
+      url: string;
+      offset: number;
+      text: string;
+      preferred: boolean;
+    }
+  | { refused: PassageRefusal };
+
+/** Picks what the evidence took of a passage: all of it as needed, or else its preferred part. */
+function takenPart(
+  { offset, text, preferred, required }: PagePassage,
+  accepted: readonly PageExtract[],
+): (PageExtract & { preferred: boolean }) | undefined {
+  const holding = (at: number, length: number) =>
+    accepted.find((entry) => entry.offset === at && entry.text.length >= length);
+  const whole = holding(offset, required ?? (preferred ? text.length : 1));
+  if (whole) return { offset, text: whole.text.slice(0, text.length), preferred: false };
+  return preferred && holding(preferred.offset, preferred.text.length)
+    ? { ...preferred, preferred: true }
+    : undefined;
+}
 
 /**
  * Makes passages of stored pages citable before they are returned, one page at a time, and marks
- * those pages read. A passage the run has no room for is refused rather than returned uncited.
+ * those pages read. A passage the page no longer holds, or the run has no room for, is refused
+ * rather than returned uncited.
  */
 export async function citePagePassages(
   deps: PageSearchDeps,
@@ -103,35 +131,41 @@ export async function citePagePassages(
       passage.evidenceId === evidenceId ? [{ passage, index }] : [],
     );
     const page = await storedTextOf(deps, evidenceId);
+    const current = own.filter(({ passage }) =>
+      page?.text.startsWith(passage.text, passage.offset),
+    );
     let recorded: RecordedPage | undefined;
     let refused: PassageRefusal = "page-not-in-session";
     try {
       recorded =
-        page &&
-        recordPassages(
-          deps,
-          page,
-          own.map(({ passage: { offset, text } }) => ({ offset, text })),
-          call.callId,
-          call.query,
-        );
+        page && current.length > 0
+          ? recordPassages(
+              deps,
+              page,
+              current.map(({ passage: { offset, text, preferred } }) => ({
+                offset,
+                text,
+                ...(preferred ? { preferred, uncut: true as const } : {}),
+              })),
+              call.callId,
+              call.query,
+            )
+          : undefined;
     } catch (error) {
       if (!isWebResultCapacityError(error)) throw error;
       refused = "web-result-capacity";
     }
-    for (const { passage, index } of own) {
-      const accepted = recorded?.accepted.find(
-        (entry) => entry.offset === passage.offset && entry.text.length >= (passage.required ?? 1),
-      );
-      cited[index] =
-        recorded && accepted
-          ? {
-              resultId: recorded.resultId,
-              evidenceId: recorded.evidenceId,
-              url: recorded.url,
-              text: accepted.text.slice(0, passage.text.length),
-            }
-          : { refused: recorded ? "page-evidence-full" : refused };
+    for (const entry of own) {
+      const stale = page !== undefined && !current.includes(entry);
+      const taken = recorded && !stale && takenPart(entry.passage, recorded.accepted);
+      cited[entry.index] = taken
+        ? {
+            resultId: recorded!.resultId,
+            evidenceId: recorded!.evidenceId,
+            url: recorded!.url,
+            ...taken,
+          }
+        : { refused: stale ? "page-changed" : recorded ? "page-evidence-full" : refused };
     }
     if (own.some(({ index }) => !("refused" in cited[index]!))) {
       await deps.webPages.markRead(evidenceId, call.signal).catch(() => {});

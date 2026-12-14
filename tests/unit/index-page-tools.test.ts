@@ -2,14 +2,15 @@ import { RagSource } from "@adapters/research-tools/index/RagSource";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import type { ResearchRetriever } from "@application/contracts";
 import { webEvidenceId } from "@application/sources";
+import { executeTool } from "@core/agent";
 import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
 import { markdownSource, retrieved } from "../support/factories";
 import { indexedPages, paragraphs, runTool } from "../support/indexedPages";
 
 const A = "https://example.com/a";
 
-async function pageTools(text: string, withVault = false) {
-  const run = await indexedPages({ [A]: text });
+async function pageTools(text: string, withVault = false, chunkSize?: number) {
+  const run = await indexedPages({ [A]: text }, chunkSize ? { chunkSize } : {});
   const tools = new RagSource({
     retriever: run.retriever,
     evidence: run.evidence,
@@ -39,6 +40,27 @@ async function filled() {
     "fill",
   );
   return { ...page, last: `${webEvidenceId(A)}#${(await page.fragments(A)).at(-1)!.start}` };
+}
+
+/** Fills the evidence of the page from offset 2,000 on until only the given room is left. */
+async function withRoom(page: Awaited<ReturnType<typeof pageTools>>, text: string, room: number) {
+  const { resultId } = page.evidence.registerWebResult(
+    { url: A, title: "Page", snippet: "", rank: 1 },
+    { callId: "s", query: "q" },
+  );
+  page.evidence.upgradeWebPage(resultId, {
+    content: "",
+    finalUrl: A,
+    truncated: false,
+    callId: "s",
+    version: "first",
+  });
+  const length = MAX_PAGE_EVIDENCE_CHARS - room - 40;
+  page.evidence.addWebPassages(
+    resultId,
+    [{ offset: 2_000, text: text.slice(2_000, 2_000 + length) }],
+    "fill",
+  );
 }
 
 function vaultTools(retriever: Partial<ResearchRetriever>) {
@@ -126,6 +148,101 @@ describe("index tools over web pages", () => {
     expect(found.value.items[0]).toMatchObject({ evidenceId: webEvidenceId(A) });
     expect(found.value.items[0]).not.toHaveProperty("passage");
     expect(page.cited()).toContain("Entry 2 lorem");
+  });
+
+  it("keeps the named fragment of a neighbour read when the room is partly used", async () => {
+    const text = paragraphs(400);
+    const page = await pageTools(text);
+    const fragments = await page.fragments(A);
+    const target = fragments[20]!;
+    await withRoom(page, text, 300);
+
+    const read = await page.run("read_index_chunk", { chunkId: target.id, before: 8 });
+
+    expect(read.value.chunks[0]).toMatchObject({
+      chunkId: target.id,
+      text: target.text,
+      ordinal: 20,
+      chunkIndex: 20,
+      lastChunkIndex: 20,
+      truncated: true,
+    });
+    expect(read.value.chunks[0]).not.toHaveProperty("spans");
+    expect(read.value.chunks[0]).not.toHaveProperty("own");
+    expect(page.cited()).toContain(target.text);
+    expect(page.cited()).not.toContain("Entry 12 lorem");
+  });
+
+  it("refuses a read whose named fragment does not fit, recording none of it", async () => {
+    const text = Array.from(
+      { length: 60 },
+      (_, index) => `Part ${index} ${"word ".repeat(90)}`,
+    ).join("\n\n");
+    const page = await pageTools(text, false, 600);
+    const target = (await page.fragments(A))[1]!;
+    await withRoom(page, text, 300);
+    const before = page.cited();
+
+    const read = await page.run("read_index_chunk", { chunkId: target.id });
+
+    expect(read).toMatchObject({ ok: false, error: { code: "page-evidence-full" } });
+    expect(page.cited()).toBe(before);
+  });
+
+  it("reads a section on from the part the evidence had room for", async () => {
+    const text = paragraphs(400);
+    const page = await pageTools(text);
+    await withRoom(page, text, 300);
+    const [first] = await page.fragments(A);
+
+    const read = await page.run("read_index_section", { chunkId: first!.id, maxChars: 1_000 });
+
+    const chunk = read.value.section.chunks[0];
+    expect(chunk).toMatchObject({ truncated: true, chunkIndex: 0 });
+    expect(chunk.text.length).toBeLessThan(300);
+    expect(chunk.lastChunkIndex).toBe(Math.floor(chunk.text.length / first!.text.length));
+    const rest = await page.retriever.readIndexSection({
+      chunkId: first!.id,
+      maxChars: 100,
+      cursor: read.value.section.nextCursor,
+    });
+    expect(rest!.chunks[0]!.text).toBe(text.slice(chunk.text.length, chunk.text.length + 100));
+  });
+
+  it("refuses a passage of a page saved again after it was read", async () => {
+    const page = await pageTools(paragraphs(3));
+    const read = page.retriever.readIndexChunk.bind(page.retriever);
+    vi.spyOn(page.retriever, "readIndexChunk").mockImplementation(async (options) => {
+      const result = await read(options);
+      await page.save(A, paragraphs(3, "Newer"), { version: "second" });
+      return result;
+    });
+
+    const result = await page.run("read_index_chunk", { chunkId: webEvidenceId(A) });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "page-changed",
+        message: "The page changed while it was being read. Read it again.",
+      },
+    });
+    expect(page.evidence.snapshot().evidence).toEqual([]);
+  });
+
+  it("answers a read cancelled while it is being registered as cancelled", async () => {
+    const page = await pageTools(paragraphs(3));
+    const stop = new AbortController();
+    vi.spyOn(page.webPages, "markRead").mockImplementation(async () => stop.abort());
+    const tool = page.tools.find((entry) => entry.definition.function.name === "read_index_chunk")!;
+
+    const result = await executeTool(
+      tool,
+      { id: "c", name: "read_index_chunk", arguments: { chunkId: webEvidenceId(A) } },
+      { signal: stop.signal },
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: "web-fetch-cancelled" } });
   });
 
   it("reports as refused what the evidence of a page has no room for", async () => {

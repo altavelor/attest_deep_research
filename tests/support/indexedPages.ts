@@ -18,11 +18,14 @@ export function paragraphs(count: number, label = "Entry"): string {
 /** Holds stored chat pages, keyed by address, behind a page retriever and a fresh registry. */
 export async function indexedPages(
   contents: Readonly<Record<string, string>>,
-  options: { hosts?: readonly string[]; chunkOverlap?: number } = {},
+  options: { hosts?: readonly string[]; chunkSize?: number; chunkOverlap?: number } = {},
 ) {
   const webPages = fakeChatWebPages();
   const evidence = new ResearchEvidenceRegistry();
-  const chunking = { chunkSize: FRAGMENT_CHARS, chunkOverlap: options.chunkOverlap ?? 0 };
+  const chunking = {
+    chunkSize: options.chunkSize ?? FRAGMENT_CHARS,
+    chunkOverlap: options.chunkOverlap ?? 0,
+  };
   const save = (url: string, text: string, overrides: Partial<ChatWebPageInput> = {}) =>
     webPages.save({
       evidenceId: webEvidenceId(url),

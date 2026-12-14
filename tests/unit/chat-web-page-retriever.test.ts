@@ -186,6 +186,12 @@ describe("ChatWebPageRetriever reading", () => {
     });
 
     expect(result.chunks[0]!.text).toBe("ab");
+    const read = (cursor?: string) =>
+      run.retriever.readIndexSection({ chunkId: webEvidenceId(A), maxChars: 2, cursor });
+    const tag = (await read())!.nextCursor!.split("@")[1];
+    for (const offset of ["3", "2.5"]) {
+      await expect(read(`${offset}@${tag}`)).rejects.toMatchObject({ code: "invalid-cursor" });
+    }
   });
 
   it("reads a section of a result id in parts by its cursor", async () => {
