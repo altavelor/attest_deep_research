@@ -147,17 +147,31 @@ describe("chat web page fragments", () => {
     expect(cut(text, 30).every((fragment) => fragment.pdfPage === undefined)).toBe(true);
   });
 
-  it("caches the fragments of a page until its text or chunking changes or room runs out", () => {
+  it("derives a page again once its text, content type or chunking changes", () => {
+    const cache = new ChatWebPageFragmentCache();
+    const text = "[page 2]\nbody\n\ncccc dddd";
+    const plain = { chunkSize: 16, chunkOverlap: 0 };
+    const first = cache.read(record(), text, plain);
+    expect(cache.read(record(), text, plain)).toBe(first);
+    const overlapped = cache.read(record(), text, { chunkSize: 16, chunkOverlap: 5 });
+    expect(overlapped[1]!.start).toBeLessThan(first[1]!.start);
+    const whole = { chunkSize: 800, chunkOverlap: 5 };
+    expect(cache.read(record(), text, whole)).toHaveLength(1);
+    expect(cache.read(record(), "other", whole)[0]!.text).toBe("other");
+    expect(cache.read(record(), text, plain)[0]!.pdfPage).toBeUndefined();
+    expect(cache.read(record("application/pdf"), text, plain)[0]!.pdfPage).toBe(2);
+  });
+
+  it("keeps pages up to its room and evicts the least recently read", () => {
     const cache = new ChatWebPageFragmentCache(30);
-    const chunking = { chunkSize: 800, chunkOverlap: 0 };
-    const first = cache.read(record(), "first text", chunking);
-    expect(cache.read(record(), "first text", chunking)).toBe(first);
-    const changed = cache.read(record(), "other text", chunking);
-    expect(changed[0]!.text).toBe("other text");
-    const resized = cache.read(record(), "other text", { chunkSize: 5, chunkOverlap: 0 });
-    expect(resized.length).toBeGreaterThan(1);
-    const kept = cache.read(record(), "other text", chunking);
-    cache.read({ ...record(), evidenceId: "second" }, "x".repeat(21), chunking);
-    expect(cache.read(record(), "other text", chunking)).not.toBe(kept);
+    const read = (evidenceId: string, chars: number) =>
+      cache.read({ ...record(), evidenceId }, "x".repeat(chars), null);
+    const first = read("first", 10);
+    for (let turn = 0; turn < 3; turn += 1) expect(read("first", 10)).toBe(first);
+    const second = read("second", 20);
+    expect(read("first", 10)).toBe(first);
+    read("third", 1);
+    expect(read("first", 10)).toBe(first);
+    expect(read("second", 20)).not.toBe(second);
   });
 });
