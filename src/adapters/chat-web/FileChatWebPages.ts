@@ -2,6 +2,7 @@ import type {
   ChatWebDownload,
   ChatWebEmbedOptions,
   ChatWebJobPage,
+  ChatWebPageSaveOptions,
   ChatWebPages,
   ChatWebSearchOptions,
   ChatWebSearchResult,
@@ -28,6 +29,7 @@ interface WriteOptions {
   declined?: boolean;
   removed: Set<string>;
   reread?: string;
+  staleEmbedding?: { id: string; job: ChatWebEmbeddingJob };
 }
 
 export interface FileChatWebPageOptions {
@@ -83,7 +85,11 @@ export class FileChatWebPages implements ChatWebPages {
     return this.controller.signal;
   }
 
-  save(input: ChatWebPageInput, signal?: AbortSignal): Promise<ChatWebPageRecord | undefined> {
+  save(
+    input: ChatWebPageInput,
+    signal?: AbortSignal,
+    options?: ChatWebPageSaveOptions,
+  ): Promise<ChatWebPageRecord | undefined> {
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
       if (input.status === "found" && this.removed.has(id)) return;
@@ -96,7 +102,10 @@ export class FileChatWebPages implements ChatWebPages {
         (input.origin ||
           (input.status === "found" && (existing.status === "read" || existing.cited)))
       ) {
-        return structuredClone(existing);
+        if (!options?.cited || existing.cited) return structuredClone(existing);
+        const cited = { ...existing, cited: true };
+        await this.files.update([cited]);
+        return structuredClone(cited);
       }
       const { text: fullText, ...fields } = input;
       const bytes = encoder.encode(fullText.slice(0, this.maxPageChars));
@@ -113,9 +122,13 @@ export class FileChatWebPages implements ChatWebPages {
         bytes: bytes.byteLength,
         fetchedAt: now,
         usedAt: now,
-        cited: existing?.cited ?? false,
+        cited: existing?.cited === true || options?.cited === true,
       };
-      if (!sameVersion && existing?.state === "indexed") await this.vectors.remove(existing);
+      if (!sameVersion) {
+        const job = this.jobs.embeddings.get(id);
+        if (job?.hasReadText) write.staleEmbedding = { id, job };
+        if (existing?.state === "indexed") await this.vectors.remove(existing);
+      }
       await this.files.save(page, bytes);
       if (!(await this.evict(id, write.removed)) && !page.cited) {
         write.declined = true;
@@ -289,6 +302,7 @@ export class FileChatWebPages implements ChatWebPages {
     const embed = () => this.embedCurrent(evidenceId, config, linked.signal, job);
     const job: ChatWebEmbeddingJob = {
       model: config.model,
+      abort: linked.abort,
       promise: Promise.resolve()
         .then(() =>
           options?.background ? this.backgroundEmbeddings.run(embed, linked.signal) : embed(),
@@ -332,7 +346,9 @@ export class FileChatWebPages implements ChatWebPages {
       const existing = await this.vectors.existing(config.model);
       if (existing && (await this.files.load()).get(evidenceId)?.state === "indexed") return;
       const text = await this.files.text(evidenceId);
-      return text ? { page, text } : undefined;
+      if (!text) return;
+      job.hasReadText = true;
+      return { page, text };
     }, signal);
     if (!source || signal.aborted || !isCurrent()) return;
     const chunks = await embedWebPage(source.page, source.text, config, signal);
@@ -435,6 +451,11 @@ export class FileChatWebPages implements ChatWebPages {
         }
       }
       if (!committed) return;
+      const stale = write.staleEmbedding;
+      if (stale && this.jobs.embeddings.get(stale.id) === stale.job) {
+        this.jobs.embeddings.delete(stale.id);
+        stale.job.abort();
+      }
       for (const evidenceId of write.removed) {
         this.searchIndex.forgetPage(evidenceId);
         this.jobs.embeddings.delete(evidenceId);

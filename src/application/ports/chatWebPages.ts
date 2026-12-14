@@ -32,10 +32,18 @@ export interface ChatWebEmbedOptions extends ChatWebJobPage {
 export type ChatWebSavedDownload = Pick<ChatWebPageRecord, "version" | "fetchedAt" | "finalUrl">;
 export type ChatWebDownload = Promise<ChatWebSavedDownload | void>;
 
+export interface ChatWebPageSaveOptions {
+  cited?: boolean;
+}
+
 export interface ChatWebPages {
   readonly maxPageChars: number;
   readonly background: AbortSignal;
-  save(page: ChatWebPageInput, signal?: AbortSignal): Promise<ChatWebPageRecord | undefined>;
+  save(
+    page: ChatWebPageInput,
+    signal?: AbortSignal,
+    options?: ChatWebPageSaveOptions,
+  ): Promise<ChatWebPageRecord | undefined>;
   embed(evidenceId: string, signal?: AbortSignal, options?: ChatWebEmbedOptions): Promise<void>;
   expect(job: Promise<void>, page?: ChatWebJobPage): void;
   track(evidenceId: string, download: ChatWebDownload): void;

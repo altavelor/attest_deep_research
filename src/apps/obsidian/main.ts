@@ -51,6 +51,7 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
+import { createChatPageReader } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
@@ -290,6 +291,12 @@ export default class AttestPlugin extends Plugin {
             ),
           searchIndex: (options) => this.searchIndex(options),
           sessions: this.chatSessions,
+          openChatWebPages: (chatId, registry) => {
+            const pages = this.webPages?.open(chatId);
+            return pages
+              ? { pages, reader: createChatPageReader(this.settings, this.logger, pages, registry) }
+              : undefined;
+          },
           listSavedChats: () => this.createChatStore().listChats(),
           loadSavedChat: (id) => this.createChatStore().loadChat(id),
           renameSavedChat: async (id, title) => {

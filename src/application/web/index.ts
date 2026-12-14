@@ -46,3 +46,4 @@ export type { CascadeRule } from "./cascadeRule";
 export { scopeSearchProvider } from "./scopedSearchProvider";
 export { createSearchResultReader } from "./searchResultReader";
 export { indexingSearchProvider } from "./indexingSearchProvider";
+export { refreshChatWebPage } from "./refreshChatWebPage";
