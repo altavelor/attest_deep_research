@@ -83,6 +83,23 @@ it("joins canonical web addresses, keeps registry-only sources and lists every u
   ]);
 });
 
+it.each([
+  { fetched: false, state: "found" },
+  { fetched: true, state: "not-indexed" },
+])(
+  "shows a source with no stored page and no citation as $state when fetched is $fetched",
+  ({ fetched, state }) => {
+    const searched = source("searched", "https://example.com/searched");
+    const chunk = { source: { kind: "web", wasContentFetched: fetched } };
+    searched.revisions[0]!.usages = [];
+    searched.revisions[0]!.chunks = [chunk as ConversationSource["revisions"][0]["chunks"][0]];
+
+    const [row] = joinChatSources({ sources: [searched] } as never, []);
+
+    expect(row!.state).toBe(state);
+  },
+);
+
 it("sorts each column in both directions, with sizes, dates and blank cells ordered correctly", () => {
   const rows: ChatSourceRow[] = [
     {

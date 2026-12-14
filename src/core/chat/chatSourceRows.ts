@@ -81,10 +81,18 @@ export function chatSourceWebKey(url: string): string {
 }
 
 function rowState(page?: ChatWebPageRecord, source?: ConversationSource): ChatSourceRow["state"] {
-  if (!page) return "not-indexed";
+  if (!page) return isOnlyFound(source) ? "found" : "not-indexed";
   if (page.state === "failed") return "failed";
   if (page.cited || chatSourceHasUsage(source)) return "cited";
   return page.status;
+}
+
+/** Tells a web source a search returned from one the chat has read or cited. */
+function isOnlyFound(source?: ConversationSource): boolean {
+  if (source?.identity.kind !== "web" || chatSourceHasUsage(source)) return false;
+  return !source.revisions.some((revision) =>
+    revision.chunks.some(({ source }) => source.kind === "web" && source.wasContentFetched),
+  );
 }
 
 export function chatSourceHasUsage(source?: ConversationSource): boolean {
