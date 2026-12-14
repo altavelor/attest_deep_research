@@ -270,6 +270,36 @@ describe("chat web pages", () => {
     );
     expect(await fileSystem.exists(orphan)).toBe(true);
     expect(await pages.size()).toBe(6);
+
+    const readable = setup();
+    await readable.pages.save(page("kept"));
+    await readable.fileSystem.writeText(orphan, "orphan");
+    await readable.pages.remove("orphan");
+    expect(await readable.fileSystem.exists(orphan)).toBe(false);
+  });
+
+  it("keeps removal marks while a once written manifest stays missing", async () => {
+    const { pages, fileSystem } = setup();
+    await pages.save(page("gone"));
+    await pages.remove("gone");
+    const manifest = `${folder}/pages.json`;
+    await fileSystem.rename(manifest, `${manifest}.moved`);
+    expect(await pages.save(page("first"))).toBeUndefined();
+    expect(await pages.save(page("second"))).toBeUndefined();
+    await fileSystem.rename(`${manifest}.moved`, manifest);
+    expect(await pages.save(page("gone"))).toBeUndefined();
+  });
+
+  it("clears an index with a foreign file and no manifest, keeping its pages removed", async () => {
+    const { pages, fileSystem } = setup();
+    await pages.save(page("stored"));
+    const foreign = `${folder}/pages/73 2.txt`;
+    await fileSystem.writeText(foreign, "conflict copy");
+    await fileSystem.removeReplaceable(`${folder}/pages.json`);
+    await pages.clear();
+    expect(fileSystem.filePaths().filter((path) => path.endsWith(".txt"))).toEqual([]);
+    expect(await pages.save(page("stored"))).toBeUndefined();
+    expect(await pages.save(page("another"))).toMatchObject({ evidenceId: "another" });
   });
 
   it("reads pages written under a larger platform limit and applies the local cap to new saves", async () => {

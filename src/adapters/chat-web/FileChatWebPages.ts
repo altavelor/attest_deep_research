@@ -318,15 +318,15 @@ export class FileChatWebPages implements ChatWebPages {
     this.controller.abort();
     this.controller = new AbortController();
     this.jobs.clear();
-    return this.write(async () => {
-      await this.citations.reconcile(true);
-      const removed = this.citations.ids();
-      await this.files.removeAll(removed);
+    return this.transaction.enqueue(async () => {
+      await this.citations.reconcile(true).catch(this.options.onWarning);
+      const cited = this.citations.ids();
+      await this.files.wipe(cited);
       this.vectorGeneration += 1;
       this.vectors.forget();
       this.searchIndex.reset();
-      for (const id of removed) this.citations.delete(id);
-    }).then(() => {});
+      for (const id of cited) this.citations.delete(id);
+    }, "clear");
   }
 
   delete(): Promise<void> {

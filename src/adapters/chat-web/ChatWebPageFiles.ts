@@ -28,6 +28,7 @@ export class ChatWebPageFiles {
   private manifestDigest?: string;
   private readonly vectorFolder: string;
   private invalid = false;
+  private written = false;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
@@ -55,6 +56,7 @@ export class ChatWebPageFiles {
     const stat = await this.fileSystem.stat(this.manifest);
     if (!stat) {
       if (
+        this.written ||
         this.data?.pages.size ||
         this.data?.removed.size ||
         (await this.hasEntries(this.textFolder)) ||
@@ -73,6 +75,7 @@ export class ChatWebPageFiles {
     if (bytes.byteLength !== stat.size) {
       throw new Error("Chat web pages manifest changed during read.");
     }
+    this.written = true;
     const digest = sha256Hex(bytes);
     if (this.data && this.manifestDigest === digest) return this.data;
     if (this.data) this.onExternalChange();
@@ -111,6 +114,7 @@ export class ChatWebPageFiles {
     this.data = emptyManifest();
     this.manifestDigest = undefined;
     this.invalid = false;
+    this.written = false;
   }
 
   isRemoved(evidenceId: string): boolean {
@@ -183,16 +187,25 @@ export class ChatWebPageFiles {
     await this.fileSystem.removeReplaceable(this.pagePath(evidenceId));
   }
 
-  async removeAll(evidenceIds: Iterable<string>): Promise<void> {
-    const current = await this.loadManifest();
-    const removed = new Set(current.removed);
-    for (const id of current.pages.keys()) removed.add(id);
-    for (const id of evidenceIds) removed.add(id);
-    await this.fileSystem.removeFolder(this.textFolder, { recursive: true });
-    await this.fileSystem.removeFolder(this.vectorFolder, {
-      recursive: true,
-    });
+  /** Deletes every stored file without trusting the index state, keeping only removal marks. */
+  async wipe(citedIds: Iterable<string>): Promise<void> {
+    await this.loadManifest(true).catch(this.onWarning);
+    const removed = new Set(
+      [...citedIds, ...(this.data?.removed ?? []), ...(this.data?.pages.keys() ?? [])].filter(
+        encodeEvidenceId,
+      ),
+    );
+    await this.removeFolderIfPresent(resolveInsideVaultFolder(this.folder, ".pending"));
     if (removed.size) await this.writeManifest({ ...emptyManifest(), removed });
+    else await this.clear();
+    await this.removeFolderIfPresent(this.textFolder);
+    await this.removeFolderIfPresent(this.vectorFolder);
+  }
+
+  private async removeFolderIfPresent(folder: string): Promise<void> {
+    if (await this.fileSystem.exists(folder)) {
+      await this.fileSystem.removeFolder(folder, { recursive: true });
+    }
   }
 
   private async writeManifest(data: PageManifest): Promise<void> {
@@ -212,6 +225,7 @@ export class ChatWebPageFiles {
     if (manifest.byteLength > MAX_MANIFEST_BYTES)
       throw new Error("Chat web pages manifest too large.");
     await this.fileSystem.writeBinary(this.manifest, manifest);
+    this.written = true;
     this.data = data;
     this.manifestDigest = sha256Hex(manifest);
   }
