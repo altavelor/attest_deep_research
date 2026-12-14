@@ -1,4 +1,5 @@
 import type { ChatWebEmbedOptions } from "@application/ports";
+import type { EmbeddingProviderClient } from "@core/agent/protocol";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ConcurrencyLimiter } from "@shared";
 import type { ChatWebPageFiles } from "./ChatWebPageFiles";
@@ -98,7 +99,8 @@ export class ChatWebPageEmbedder {
     }, signal);
     if (!source || signal.aborted || !isCurrent()) return;
     const { page: embedded, text } = source;
-    const chunks = await embedWebPage(embedded, text, config, signal);
+    const client = whileCurrent(config.client, isCurrent);
+    const chunks = await embedWebPage(embedded, text, { ...config, client }, signal);
     if (!chunks.length || signal.aborted) return;
     await this.context.write(async (pages, write) => {
       const page = pages.get(evidenceId);
@@ -122,4 +124,20 @@ export class ChatWebPageEmbedder {
       await this.context.enforceQuota(page, write);
     }, signal);
   }
+}
+
+/** Refuses further embedding requests once the job that sends them is no longer current. */
+function whileCurrent(
+  client: EmbeddingProviderClient,
+  isCurrent: () => boolean,
+): EmbeddingProviderClient {
+  return {
+    listModels: () => client.listModels(),
+    embed: async (request) => {
+      if (!isCurrent()) {
+        throw new DOMException("The embedding job is no longer current.", "AbortError");
+      }
+      return client.embed(request);
+    },
+  };
 }

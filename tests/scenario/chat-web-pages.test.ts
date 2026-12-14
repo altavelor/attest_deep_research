@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { FileVectorIndexStore } from "@adapters/indexing";
 import { deferred } from "../support/subAgentSessions";
-import { settle } from "../support/async";
+import { eventually, settle } from "../support/async";
 
 describe("chat web page vector storage", () => {
   it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {
@@ -339,6 +339,22 @@ describe("chat web page vector storage", () => {
     await Promise.all([pages.embed("one"), pages.embed("two"), pages.embed("one")]);
     expect((await chunks()).map((chunk) => chunk.id).sort()).toEqual(["one#0", "two#0"]);
     expect(client.embed).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends no further batches once the web index is turned off", async () => {
+    const { pages, settings, client, onWarning } = setup();
+    await pages.save(page("long", { text: "One paragraph of the page.\n\n".repeat(3) }));
+    const answer = deferred<{ model: string; embeddings: number[][] }>();
+    vi.mocked(client.embed).mockReturnValueOnce(answer.promise);
+    const job = pages.embed("long");
+    await eventually(() => expect(client.embed).toHaveBeenCalled());
+
+    settings.embedding = null;
+    answer.resolve({ model: "model-a", embeddings: [[1, 0]] });
+    await job;
+
+    expect(client.embed).toHaveBeenCalledTimes(1);
+    expect(onWarning).not.toHaveBeenCalled();
   });
 
   it("stores the page past the embedding cap without sending that tail to the provider", async () => {
