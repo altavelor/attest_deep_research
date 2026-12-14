@@ -103,6 +103,7 @@ export function createResearchToolRegistry(
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
+        ...(runtime?.pageChunking ? { pageChunking: runtime.pageChunking } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
         ...(options.pageHosts ? { pageHosts: options.pageHosts } : {}),
         maxCallChars: searchCallCharsFor(options.maxResultChars),

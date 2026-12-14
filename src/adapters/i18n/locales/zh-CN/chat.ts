@@ -241,6 +241,8 @@ export const chat: EnChatMessages = {
   "chat.toolUnavailable.not-offered": "“{tool}”在本次运行中不可用。",
   "chat.toolUnavailable.subAgents":
     "模型尝试启动子代理（“{tool}”）。子代理仅在深度思考模式下可用。",
+  "chat.toolCall.badge.vaultFailed": "未搜索库",
+  "chat.toolCall.badge.vaultFailedHint": "库搜索失败，仅搜索了网页。",
   "chat.toolCall.badge.keywordOnly": "仅关键词",
   "chat.toolCall.badge.semanticFailed": "语义（嵌入）搜索失败：{error}",
   "chat.toolCall.badge.semanticEmpty": "语义搜索无结果；结果仅按关键词排序。",

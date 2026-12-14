@@ -14,7 +14,8 @@ import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
-import { ChatWebPageFiles, prepareChatWebPage } from "./ChatWebPageFiles";
+import { ChatWebPageFiles } from "./ChatWebPageFiles";
+import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
   abortChatWebPageReads,
   ChatWebPageJobs,
@@ -136,21 +137,19 @@ export class FileChatWebPages implements ChatWebPages {
     signal?: AbortSignal,
     options?: ChatWebPageSaveOptions,
   ): Promise<ChatWebPageRecord | undefined> {
+    const deliberate = options?.deliberate === true || input.status === "read";
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
-      if (input.status === "found" && this.files.isRemoved(id)) return;
+      if (!deliberate && this.files.isRemoved(id)) return;
       const original = pages.get(id);
       const existing = original && this.citations.record(original);
       const cited =
-        existing?.cited === true ||
-        options?.cited === true ||
-        this.citations.has(id, input.status === "read");
+        existing?.cited === true || options?.cited === true || this.citations.has(id, deliberate);
       if (
         existing &&
         existing.state !== "failed" &&
         !existing.origin &&
-        (input.origin ||
-          (input.status === "found" && (existing.status === "read" || existing.cited)))
+        (input.origin || (!deliberate && (existing.status === "read" || existing.cited)))
       ) {
         if (!cited || original?.cited) return structuredClone(existing);
         const kept = { ...existing, cited: true };
@@ -170,7 +169,7 @@ export class FileChatWebPages implements ChatWebPages {
         if (job?.hasReadText) write.staleEmbedding = { id, job };
         if (existing?.state === "indexed") await this.vectors.remove(existing);
       }
-      await this.files.save(page, bytes, digest);
+      await this.files.save(page, bytes, digest, deliberate);
       if (cited) write.cite = id;
       if (!(await this.quota.evict(id, write.removed)) && !this.citations.record(page).cited) {
         write.declined = true;
@@ -226,30 +225,13 @@ export class FileChatWebPages implements ChatWebPages {
       const existing = pages.get(input.evidenceId);
       if (this.files.isRemoved(input.evidenceId) || (existing && existing.state !== "failed"))
         return;
-      const now = this.options.now().toISOString();
-      const { evidenceId, url, title, snippet, error } = input;
-      const failed: ChatWebPageRecord = {
-        evidenceId,
-        url,
-        title,
-        snippet,
-        error,
-        finalUrl: url,
-        contentType: "",
-        version: "",
-        truncated: false,
-        status: existing?.status ?? "found",
-        state: "failed",
-        chars: 0,
-        chunks: 0,
-        bytes: 0,
-        fetchedAt: now,
-        usedAt: now,
+      const { evidenceId } = input;
+      const failed = failedChatWebPage(input, existing, {
+        now: this.options.now(),
         cited: existing?.cited === true || this.citations.has(evidenceId),
-      };
+      });
       await this.files.update([failed]);
-      if (!(await this.quota.evict(evidenceId, write.removed)) && !failed.cited)
-        write.declined = true;
+      if (!failed.cited && !(await this.quota.fits())) write.declined = true;
     }, signal).catch((error: unknown) => {
       if (!signal?.aborted) this.options.onWarning(error);
     });
@@ -306,6 +288,10 @@ export class FileChatWebPages implements ChatWebPages {
 
   async markRead(evidenceId: string, signal?: AbortSignal): Promise<void> {
     await this.mark([evidenceId], { status: "read" }, signal).catch(this.options.onWarning);
+  }
+
+  async markUsed(evidenceId: string, signal?: AbortSignal): Promise<void> {
+    await this.mark([evidenceId], {}, signal).catch(this.options.onWarning);
   }
 
   async markCited(evidenceIds: readonly string[]): Promise<void> {

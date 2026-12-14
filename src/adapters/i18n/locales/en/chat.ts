@@ -244,6 +244,9 @@ export const chat = {
   "chat.toolUnavailable.not-offered": '"{tool}" is not available in this run.',
   "chat.toolUnavailable.subAgents":
     'The model tried to start a sub-agent ("{tool}"). Sub-agents are available only in Thinking mode.',
+  "chat.toolCall.badge.vaultFailed": "vault not searched",
+  "chat.toolCall.badge.vaultFailedHint":
+    "The vault search failed. Only the web pages were searched.",
   "chat.toolCall.badge.keywordOnly": "keyword-only",
   "chat.toolCall.badge.semanticFailed": "Semantic (embedding) search failed: {error}",
   "chat.toolCall.badge.semanticEmpty":

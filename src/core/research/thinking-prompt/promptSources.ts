@@ -33,7 +33,8 @@ export function buildSourceAvailabilityRule(
 ): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
-  if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`);
+  const { open } = hasPageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
+  if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${open})`);
 
   const lines: string[] = ["## Source availability (hard limit)"];
   lines.push(
@@ -130,7 +131,7 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
     pageIndex ||
     (capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL));
   const heading = canFetch
-    ? `## Using web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`
+    ? `## Using web search (${WEB_SEARCH_TOOL}, ${reading.open})`
     : `## Using web search (${WEB_SEARCH_TOOL})`;
 
   const lines = [
@@ -154,16 +155,17 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
 
   if (canFetch) {
     lines.push(
-      `- ${readsPages ? "To open pages" : "When a snippet is insufficient"}, call ${WEB_FETCH_TOOL} with the \`resultId\` handles ` +
+      `- ${readsPages ? "To open pages" : "When a snippet is insufficient"}, call ${reading.open} with the \`resultId\` handles ` +
         `from ${WEB_SEARCH_TOOL} in \`resultIds\` — not their \`url\`, not a \`[url:…]\` citation ` +
-        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages in one call rather than one at a time.`,
+        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages in one call rather than one at a time.` +
+        (pageIndex ? " An address the user gave goes in `urls`." : ""),
     );
   }
   if (readsPages) {
     lines.push(
-      `- A page that comes back without its full text is read with ${reading.find} ` +
+      `- ${pageIndex ? "A load returns no page text: a loaded page" : "A page that comes back without its full text"} is read with ${reading.find} ` +
         `${pageIndex ? "(by words or meaning)" : "(words or an exact phrase)"} and ` +
-        `${reading.read}. Do not fetch again a page the chat holds.`,
+        `${reading.read}. Do not ${pageIndex ? "load" : "fetch"} again a page the chat holds.`,
       "- Split the question into the points that need support; each plausible cause is its own point.",
       `- Search each point with ${reading.find}, one point per query, in the pages' words ` +
         "and language. It covers every page you opened, not unopened results; " +

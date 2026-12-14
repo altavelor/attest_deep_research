@@ -30,6 +30,22 @@ describe("describeToolCall search_index badge", () => {
     });
   });
 
+  it("shows that the vault was not searched when only the pages answered", () => {
+    const view = describeToolCall({
+      t,
+      name: "search_index",
+      label: "search_index",
+      status: "complete",
+      args: { query: "riquet" },
+      resultJson: JSON.stringify({ ok: true, diagnostics: { vaultSearchFailed: true } }),
+    });
+
+    expect(view.badge).toEqual({
+      text: "vault not searched",
+      tooltip: "The vault search failed. Only the web pages were searched.",
+    });
+  });
+
   it("omits the badge when retrieval is healthy", () => {
     const view = describeToolCall({
       t,

@@ -29,6 +29,10 @@ export class ChatWebPageQuota {
     return (await this.files.size()) + (await this.vectors.size());
   }
 
+  async fits(): Promise<boolean> {
+    return (await this.size()) <= this.limits.maxBytes;
+  }
+
   /** Returns the newest use of the index, or nothing when it holds no uncited page. */
   async lastUse(): Promise<string | undefined> {
     const pages = [...(await this.files.load(true)).values()];

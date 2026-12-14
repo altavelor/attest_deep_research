@@ -12,6 +12,9 @@ const PENDING_PAGES_TIMEOUT_MS = 20_000;
 const FRAGMENT_REFERENCE = /^(web:[^#]+)#(\d+)$/;
 
 export const PAGE_UNAVAILABLE =
+  "This page is not available in this chat. Load it again with load_web_pages.";
+
+export const PAGE_NOT_FETCHED =
   "This page is not available in this chat. Fetch it again with fetch_web_page.";
 
 export interface ChatWebPageScopeOptions {

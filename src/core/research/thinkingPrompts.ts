@@ -21,6 +21,7 @@ import {
   SUB_AGENT_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
 import { RetrievedChunk } from "@core/model/source";
@@ -237,7 +238,7 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       "workflow",
       capabilities.web,
       () => buildWebSection(capabilities),
-      registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL]),
+      registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_LOAD_TOOL]),
     ),
     optionalSection(
       "download",

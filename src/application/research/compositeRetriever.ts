@@ -3,6 +3,9 @@ import type { RetrievalResult } from "@application/contracts/retrieval";
 import type { IndexCursorPage } from "@application/ports/retrieval";
 import { interleave } from "@core/retrieval";
 import { isPageAddress } from "@core/web";
+import { redactSensitiveText } from "@shared";
+
+const MAX_VAULT_ERROR_CHARS = 300;
 
 type PageReadMethod =
   | "search"
@@ -32,11 +35,12 @@ function staleCursor(): RetrieverRefusal {
 
 /** Stands for a vault search that failed, so the page hits of the same call are still returned. */
 function failedSearch(error: unknown): RetrievalResult {
+  const reason = redactSensitiveText(error instanceof Error ? error.message : String(error));
   return {
     chunks: [],
     citations: [],
     usedFallback: false,
-    vaultError: error instanceof Error ? error.message : String(error),
+    vaultError: reason.slice(0, MAX_VAULT_ERROR_CHARS) || "Vault search failed.",
   };
 }
 
@@ -107,10 +111,15 @@ export function compositeRetriever(
       const named = options.sourcePaths?.some(isPageAddress) === true;
       if (options.sourcePaths?.length && !named) return vault.search(query, options);
       const { sourcePaths: _address, ...unnarrowed } = options;
+      let failure: { error: unknown } | undefined;
       const [local, web] = await Promise.all([
-        vault.search(query, named ? unnarrowed : options).catch(failedSearch),
+        vault.search(query, named ? unnarrowed : options).catch((error: unknown) => {
+          failure = { error };
+          return failedSearch(error);
+        }),
         pages.search(query, options),
       ]);
+      if (failure && web.chunks.length === 0 && !web.pendingPages) throw failure.error;
       const chunks = interleave([local.chunks, web.chunks]).slice(0, options.limit);
       const ids = new Set(chunks.map((chunk) => chunk.id));
       return {

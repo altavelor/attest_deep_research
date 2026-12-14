@@ -16,6 +16,7 @@ import {
   RUN_JS_TOOL,
   SUB_AGENT_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
 import type { PageToolScope } from "@core/agent/tool";
@@ -55,7 +56,7 @@ export interface PromptCapabilityInput {
 /** Derives the capability flags the prompt branches on from the registered tool names. */
 export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptCapabilities {
   const tools: ToolSet = new Set(input.availableTools);
-  const webFetch = tools.has(WEB_FETCH_TOOL);
+  const webFetch = tools.has(WEB_FETCH_TOOL) || tools.has(WEB_LOAD_TOOL);
   const imageSearch = tools.has(IMAGE_SEARCH_TOOL);
   return {
     tools,

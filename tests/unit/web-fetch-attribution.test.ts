@@ -22,6 +22,9 @@ describe("web fetch attribution", () => {
     expect(resolveResultSummary("fetch_web_page", batch)).toBe(
       "~2.0 kb (1 failed) · search-provider (web-fetch-http)",
     );
+    expect(resolveResultSummary("load_web_pages", batch)).toBe(
+      "~2.0 kb (1 failed) · search-provider (web-fetch-http)",
+    );
 
     const section = JSON.stringify({
       ok: true,

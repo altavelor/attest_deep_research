@@ -17,6 +17,7 @@ import {
   SUB_AGENT_TOOL,
   SUB_AGENT_WAIT_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
 } from "@core/agent";
 import { ToolManager } from "@application/tools/ToolManager";
 import { ConcurrencyLimiter } from "@shared";
@@ -69,7 +70,12 @@ export function contentBearingTool(name: string): boolean {
 }
 
 export function pageStateTool(name: string): boolean {
-  return name === WEB_FETCH_TOOL || name === FIND_IN_PAGES_TOOL || name === READ_PAGE_RANGE_TOOL;
+  return (
+    name === WEB_FETCH_TOOL ||
+    name === WEB_LOAD_TOOL ||
+    name === FIND_IN_PAGES_TOOL ||
+    name === READ_PAGE_RANGE_TOOL
+  );
 }
 
 export function searchTool(name: string): boolean {

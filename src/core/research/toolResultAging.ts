@@ -1,9 +1,9 @@
 import type { ChatMessage } from "@core/agent/protocol";
 import {
   DIRECT_PAGE_READING,
-  INDEX_SEARCH_TOOL,
   WEB_FETCH_TOOL,
   WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
   type PageReadingTools,
 } from "@core/agent/toolNames";
@@ -36,21 +36,25 @@ export const DEFAULT_AGING_KEEP_ROUNDS = 3;
 export const DEFAULT_AGING_TRIGGER_CHARS = 30_000;
 export const DEFAULT_AGING_MIN_RESULT_CHARS = 1_500;
 
-function searchHint({ find, read }: PageReadingTools): string {
+function searchHint({ open, find, read }: PageReadingTools): string {
+  const loads = open === WEB_LOAD_TOOL;
   return (
-    "Older search result: snippets were dropped. Fetch a page with fetch_web_page by resultId; " +
-    `pages already read stay readable with ${find} / ${read}.`
+    `Older search result: snippets were dropped. ${loads ? "Load" : "Fetch"} a page with ${open} by resultId; ` +
+    `pages already ${loads ? "loaded" : "read"} stay readable with ${find} / ${read}.`
   );
 }
 
 function fetchHint({ find, read }: PageReadingTools): string {
-  const readers =
-    find === INDEX_SEARCH_TOOL
-      ? `${find}, or with ${read} and a resultId as chunkId`
-      : `${find} / ${read} by resultId`;
   return (
-    `Older page read: the text of pages not marked failed stays readable with ${readers}; ` +
+    `Older page read: the text of pages not marked failed stays readable with ${find} / ${read} by resultId; ` +
     "pages marked failed were not read."
+  );
+}
+
+function loadHint({ find, read }: PageReadingTools): string {
+  return (
+    `Older page load: pages not marked failed stay readable with ${find}, or with ${read} and a ` +
+    "resultId as chunkId; pages marked failed were not loaded."
   );
 }
 
@@ -90,12 +94,18 @@ export function ageToolResults(
 }
 
 function agedContent(tool: string, content: string, reading: PageReadingTools): string | undefined {
-  if (tool !== WEB_SEARCH_TOOL && tool !== WEB_FETCH_TOOL && tool !== WEB_FETCH_URL_TOOL) {
+  if (
+    tool !== WEB_SEARCH_TOOL &&
+    tool !== WEB_FETCH_TOOL &&
+    tool !== WEB_FETCH_URL_TOOL &&
+    tool !== WEB_LOAD_TOOL
+  ) {
     return undefined;
   }
   const payload = parseRecord(content);
   if (!payload || payload.ok !== true || payload.aged === true) return undefined;
   if (tool === WEB_SEARCH_TOOL) return agedSearch(payload, searchHint(reading));
+  if (tool === WEB_LOAD_TOOL) return agedFetch(payload.pages, loadHint(reading));
   return agedFetch(tool === WEB_FETCH_URL_TOOL ? [payload] : payload.pages, fetchHint(reading));
 }
 
@@ -125,21 +135,32 @@ function agedFetch(items: unknown, hint: string): string | undefined {
   if (!Array.isArray(items) || items.length === 0) return undefined;
   const pages: JsonRecord[] = [];
   for (const item of items) {
-    if (!isRecord(item) || typeof item.resultId !== "string") return undefined;
+    if (!isRecord(item)) return undefined;
     if (item.ok === false) {
       const code = isRecord(item.error) ? item.error.code : undefined;
+      const resultId = typeof item.resultId === "string" ? item.resultId : undefined;
+      const url = typeof item.url === "string" ? item.url : undefined;
+      if (resultId === undefined && url === undefined) return undefined;
       pages.push({
-        resultId: item.resultId,
+        ...(resultId !== undefined ? { resultId } : {}),
+        ...(url !== undefined ? { url } : {}),
         failed: true,
         ...(typeof code === "string" ? { code } : {}),
       });
       continue;
     }
-    if (typeof item.url !== "string" || Array.isArray(item.extracts)) return undefined;
+    if (
+      typeof item.resultId !== "string" ||
+      typeof item.url !== "string" ||
+      Array.isArray(item.extracts)
+    ) {
+      return undefined;
+    }
     pages.push({
       resultId: item.resultId,
       url: item.url,
       chars: pageChars(item),
+      ...(typeof item.status === "string" ? { status: item.status } : {}),
       ...(item.truncated === true ? { truncated: true } : {}),
       ...(typeof item.origin === "string" ? { origin: item.origin } : {}),
     });

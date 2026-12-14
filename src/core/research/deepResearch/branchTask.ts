@@ -1,6 +1,7 @@
 import {
   DIRECT_PAGE_READING,
   INDEXED_PAGE_READING,
+  WEB_LOAD_TOOL,
   type PageReadingTools,
 } from "@core/agent/toolNames";
 import { MAX_RESEARCH_BRANCH_TASK_CHARS } from "../subAgent/validation";
@@ -10,10 +11,11 @@ export const MAX_COMPOSED_BRANCH_TASK_CHARS = MAX_RESEARCH_BRANCH_TASK_CHARS - 1
 
 const SWALLOWING_ENDING = /(?:[:=]|\b(?:bearer|basic|token|digest))$/i;
 
-function sourceReadingInstruction({ find, read }: PageReadingTools): string {
+function sourceReadingInstruction({ open, find, read }: PageReadingTools): string {
+  const loads = open === WEB_LOAD_TOOL;
   return (
-    "Open every web page you cite with fetch_web_page and read every note you cite before citing it. " +
-    `When a page comes back without its full text, search the pages with ${find} and read around a passage with ${read}. ` +
+    `${loads ? "Load" : "Open"} every web page you cite with ${open} and read every note you cite before citing it. ` +
+    `${loads ? "A load returns no page text:" : "When a page comes back without its full text,"} search the pages with ${find} and read around a passage with ${read}. ` +
     "Cite only text you have read, and say a page was not read only when a tool returned an error for it."
   );
 }

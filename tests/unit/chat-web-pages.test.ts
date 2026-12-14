@@ -385,6 +385,38 @@ describe("chat web pages", () => {
     expect(await pages.save(next)).toMatchObject({ version: "next", status: "read", cited: true });
   });
 
+  it("declines a failure record that does not fit instead of evicting a page, unless cited", async () => {
+    const failure = (id: string) => ({ ...page(id), error: "fetch failed" });
+    const roomy = setup();
+    await roomy.pages.save(page("kept"));
+    const { pages } = setup({ maxBytes: (await roomy.pages.size()) + 1 });
+    await roomy.pages.recordFailure(failure("declined"));
+    expect(await roomy.pages.get("declined")).toMatchObject({ state: "failed" });
+
+    await pages.save(page("kept"));
+    await pages.recordFailure(failure("declined"));
+    await pages.markCited(["cited"]);
+    await pages.recordFailure(failure("cited"));
+
+    expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["kept", "cited"]);
+  });
+
+  it("lets a load restore a removed page and replace a read copy without marking it read", async () => {
+    const { pages } = setup({}, { loadCitations: async () => ["kept"] });
+    const load = (version: string) =>
+      pages.save(page("kept", { version, text: version }), undefined, { deliberate: true });
+    await pages.save(page("kept", { status: "read" }));
+
+    expect(await load("second")).toMatchObject({ version: "second", status: "read" });
+    await pages.remove("kept");
+    const restored = (await load("third"))!;
+    expect(restored).toMatchObject({ status: "found", cited: true });
+    await pages.markUsed("kept");
+    const used = (await pages.get("kept"))!;
+    expect(used.status).toBe("found");
+    expect(used.usedAt > restored.usedAt).toBe(true);
+  });
+
   it("retains download ownership until completion and revokes it on removal", async () => {
     const { pages, client, fileSystem } = setup();
     const requested = deferred<void>();

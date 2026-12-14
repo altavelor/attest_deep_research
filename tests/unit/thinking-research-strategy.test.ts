@@ -882,6 +882,14 @@ describe("ThinkingResearchStrategy web source tracing", () => {
                       arguments: { query: "rag papers", category: "academic", recency: "month" },
                     },
                   },
+                  {
+                    type: "toolCall" as const,
+                    call: {
+                      id: "load-targets",
+                      name: "load_web_pages",
+                      arguments: { urls: ["https://docs.example.com/a"] },
+                    },
+                  },
                 ],
                 stopReason: "tool_calls" as const,
               }
@@ -898,6 +906,13 @@ describe("ThinkingResearchStrategy web source tracing", () => {
       intent: "academic",
       recency: "month",
     });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call-start",
+        id: "load-targets",
+        fetchTargets: ["docs.example.com"],
+      }),
+    );
   });
 
   it("does not carry selections between runs", async () => {

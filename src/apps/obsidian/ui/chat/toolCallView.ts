@@ -4,6 +4,8 @@ import {
   RUN_JS_TOOL,
   TOOL_UNAVAILABLE_CODE,
   toolIntent,
+  WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
 } from "@core/agent";
 import type { MessageKey, Translate } from "@adapters/i18n";
 import { computeLineDiff, DiffHunk, diffHasChanges } from "@apps/obsidian/ui/shared/lineDiff";
@@ -44,7 +46,7 @@ export interface ToolCallViewInput {
 export function describeToolCall(input: ToolCallViewInput): ToolCallView {
   const { name, args = {}, resultJson, status } = input;
   const fetchTargets =
-    name === "fetch_web_page" && status === "pending"
+    (name === WEB_FETCH_TOOL || name === WEB_LOAD_TOOL) && status === "pending"
       ? unique(input.fetchTargets ?? fetchedPageHosts(resultJson))
       : [];
   const intent = describeIntent(name, args, input.label, fetchTargets.length, input.searchSources);
@@ -93,7 +95,7 @@ export function describeToolCall(input: ToolCallViewInput): ToolCallView {
         fetchTargets,
         inCell: argsCell(args),
         outCell: resultJson ? { kind: "code", text: compactJson(resultJson) } : undefined,
-        ...(name === "search_index" ? { badge: keywordFallbackBadge(input.t, resultJson) } : {}),
+        ...(name === "search_index" ? { badge: degradedSearchBadge(input.t, resultJson) } : {}),
       };
   }
 }
@@ -154,19 +156,29 @@ function prettyJson(value: unknown): string {
 }
 
 /**
- * Surfaces degraded index search (semantic path failed, keyword-only ranking)
+ * Surfaces degraded index search (vault not searched, or keyword-only ranking)
  * as a warning chip, so silent quality loss is visible outside the raw report.
  */
-function keywordFallbackBadge(
+function degradedSearchBadge(
   t: Translate,
   resultJson?: string,
 ): { text: string; tooltip?: string } | undefined {
   if (!resultJson) return undefined;
   try {
     const parsed = JSON.parse(resultJson) as {
-      diagnostics?: { usedKeywordFallback?: boolean; semanticError?: string };
+      diagnostics?: {
+        usedKeywordFallback?: boolean;
+        semanticError?: string;
+        vaultSearchFailed?: boolean;
+      };
     };
     const diagnostics = parsed.diagnostics;
+    if (diagnostics?.vaultSearchFailed) {
+      return {
+        text: t("chat.toolCall.badge.vaultFailed"),
+        tooltip: t("chat.toolCall.badge.vaultFailedHint"),
+      };
+    }
     if (!diagnostics?.usedKeywordFallback && !diagnostics?.semanticError) return undefined;
     return {
       text: t("chat.toolCall.badge.keywordOnly"),

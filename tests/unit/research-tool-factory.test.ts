@@ -51,7 +51,14 @@ describe("createResearchToolRegistry", () => {
     expect(first.evidence).not.toBe(second.evidence);
   });
 
-  const DIRECT_PAGE_TOOLS = ["find_in_pages", "read_page_range"];
+  const DIRECT_PAGE_TOOLS = [
+    "search_web",
+    "fetch_web_page",
+    "fetch_url",
+    "fetch_web_section",
+    "find_in_pages",
+    "read_page_range",
+  ];
   const PAGE_INDEX_TOOLS = [
     "search_index",
     "list_index_sources",
@@ -72,26 +79,26 @@ describe("createResearchToolRegistry", () => {
   ];
 
   it.each([
-    ["direct web-only", "webOnly", true, ["search_web", ...DIRECT_PAGE_TOOLS]],
+    ["direct web-only", "webOnly", true, DIRECT_PAGE_TOOLS],
     [
       "direct with the vault",
       "indexAndWeb",
       true,
-      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web", ...DIRECT_PAGE_TOOLS],
+      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, ...DIRECT_PAGE_TOOLS],
     ],
-    ["indexed web-only", "webOnly", false, [...PAGE_INDEX_TOOLS, "search_web"]],
+    ["indexed web-only", "webOnly", false, [...PAGE_INDEX_TOOLS, "search_web", "load_web_pages"]],
     [
       "indexed with the vault",
       "indexAndWeb",
       false,
-      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web"],
+      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web", "load_web_pages"],
     ],
     ["index-only", "indexOnly", false, [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS]],
   ] as const)("offers the page reading tools of a %s run", (_, searchMode, direct, names) => {
     const created = createResearchToolRegistry({
       answerMedia: false,
       retriever: { search: vi.fn(), listIndexSources: vi.fn() },
-      searchProvider: { search: vi.fn() },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
       webPages: { direct } as unknown as ChatWebPages,
       availability: {
         searchMode,
@@ -105,6 +112,17 @@ describe("createResearchToolRegistry", () => {
 
     expect(created.tools.definitions().map((definition) => definition.function.name)).toEqual(
       names,
+    );
+    const fetchParameters = created.tools
+      .definitions(["fetch_web_page", "fetch_url"])
+      .map(({ function: { parameters } }) => Object.keys(parameters.properties as object));
+    expect(fetchParameters).toEqual(
+      direct
+        ? [
+            ["resultIds", "task"],
+            ["url", "task"],
+          ]
+        : [],
     );
     expect(created.tools.pageScope("search_index")).toBe(
       direct || searchMode === "indexOnly"

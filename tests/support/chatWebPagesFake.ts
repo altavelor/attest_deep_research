@@ -71,6 +71,7 @@ export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
       const page = entries.get(id);
       if (page) page.status = "read";
     },
+    markUsed: async () => {},
     markCited: async (ids) => {
       for (const id of ids) {
         const page = entries.get(id);

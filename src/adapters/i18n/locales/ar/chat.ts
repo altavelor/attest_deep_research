@@ -243,6 +243,8 @@ export const chat: EnChatMessages = {
   "chat.toolUnavailable.not-offered": '"{tool}" غير متاحة في هذا التشغيل.',
   "chat.toolUnavailable.subAgents":
     'حاول النموذج تشغيل وكيل فرعي ("{tool}"). الوكلاء الفرعيون متاحون فقط في وضع التفكير.',
+  "chat.toolCall.badge.vaultFailed": "لم يُبحث في الخزنة",
+  "chat.toolCall.badge.vaultFailedHint": "فشل البحث في الخزنة. جرى البحث في صفحات الويب فقط.",
   "chat.toolCall.badge.keywordOnly": "كلمات مفتاحية فقط",
   "chat.toolCall.badge.semanticFailed": "أخفق البحث الدلالي (بالتضمين): {error}",
   "chat.toolCall.badge.semanticEmpty":

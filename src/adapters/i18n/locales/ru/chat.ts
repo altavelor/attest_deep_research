@@ -252,6 +252,9 @@ export const chat: EnChatMessages = {
   "chat.toolUnavailable.not-offered": "«{tool}» недоступен в этом запуске.",
   "chat.toolUnavailable.subAgents":
     "Модель попыталась запустить субагента («{tool}»). Субагенты доступны только в режиме «Размышление».",
+  "chat.toolCall.badge.vaultFailed": "vault не просмотрен",
+  "chat.toolCall.badge.vaultFailedHint":
+    "Поиск по vault не удался. Поиск прошёл только по веб-страницам.",
   "chat.toolCall.badge.keywordOnly": "только ключевые слова",
   "chat.toolCall.badge.semanticFailed": "Семантический поиск (по эмбеддингам) не удался: {error}",
   "chat.toolCall.badge.semanticEmpty":
