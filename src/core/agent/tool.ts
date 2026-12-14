@@ -82,6 +82,8 @@ export type ToolPermissions = ReadonlySet<string>;
 
 export type PageToolScope = "pages" | "vault-and-pages";
 
+export type PageToolSet = "basic" | "full";
+
 export interface Tool<TInput = unknown, TOutput = unknown> {
   definition: ChatToolDefinition;
   pageScope?: PageToolScope;

@@ -7,7 +7,7 @@ import {
 } from "@application/research";
 import { AttachmentSource } from "@application/sources";
 import { NOTE_PERMISSIONS, createNoteTools } from "./note/createNoteTools";
-import { RagSource } from "./index/RagSource";
+import { RagSource, type RagSourceOptions } from "./index/RagSource";
 import { SourceManager } from "@application/sources";
 import { WebSource } from "./web/WebSource";
 import { SubAgentSource } from "./sub-agent/SubAgentSource";
@@ -18,7 +18,7 @@ import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
-import { batchOutputCharsFor, searchCallCharsFor } from "@core/web";
+import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/web";
 import { fetchTransportOrUnavailable } from "@shared";
 import { ChatWebPageRetriever, type ChatWebChunking } from "@adapters/chat-web";
 import { compositeRetriever } from "@application/research";
@@ -38,7 +38,6 @@ export function createResearchToolRegistry(
     pageChunking?: () => ChatWebChunking | null;
   },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry();
   const artifacts = new AnswerArtifactRegistry();
   const answerMedia = options.answerMedia !== false;
   const availability: ResearchToolAvailability = {
@@ -47,14 +46,6 @@ export function createResearchToolRegistry(
     webProviderAvailable:
       options.availability.webProviderAvailable && options.searchProvider !== undefined,
   };
-
-  const sources = new SourceManager();
-  const permissions = grantedPermissions(availability);
-
-  if (options.noteTools) {
-    options.noteTools.setCitationProvider(() => evidence.snapshot().citations);
-    sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
-  }
 
   const vault =
     availability.retrieverAvailable &&
@@ -66,19 +57,41 @@ export function createResearchToolRegistry(
     availability.webProviderAvailable &&
     (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb");
   const { webPages, pageHosts: hosts } = options;
-  const pages =
+  const indexed =
     searchesWeb && webPages && !webPages.direct
-      ? { evidence, webPages, ...(hosts ? { hosts } : {}), withVault: vault !== undefined }
+      ? { webPages, set: options.pageToolSet ?? "basic" }
       : undefined;
-  const retriever = pages
-    ? compositeRetriever(
-        new ChatWebPageRetriever({
-          ...pages,
-          ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
-        }),
-        vault,
-      )
-    : vault;
+  const limits = indexed && PAGE_SET_LIMITS[indexed.set];
+  const evidence = new ResearchEvidenceRegistry(
+    limits
+      ? { maxOpenedWebPages: limits.openedPages, maxPageEvidenceChars: limits.evidenceChars }
+      : {},
+  );
+  const sources = new SourceManager();
+  const permissions = grantedPermissions(availability);
+
+  if (options.noteTools) {
+    options.noteTools.setCitationProvider(() => evidence.snapshot().citations);
+    sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
+  }
+
+  let retriever = vault;
+  let pages: RagSourceOptions["pages"];
+  if (indexed) {
+    const reads = { evidence, webPages: indexed.webPages, ...(hosts ? { hosts } : {}) };
+    const pageRetriever = new ChatWebPageRetriever({
+      ...reads,
+      limits,
+      ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
+    });
+    retriever = compositeRetriever(pageRetriever, vault);
+    const ownsPage = (reference: string) => pageRetriever.ownsReference(reference);
+    pages = {
+      ...reads,
+      set: indexed.set,
+      ...(vault ? { vault: { retriever: vault, ownsPage } } : {}),
+    };
+  }
 
   if (retriever) {
     sources.register(

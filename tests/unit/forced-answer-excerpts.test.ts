@@ -3,7 +3,7 @@ import {
   FORCED_ANSWER_EVIDENCE_CHARS,
   forcedAnswerExcerpts,
 } from "@application/use-cases/research/sub-agent/forcedAnswerExcerpts";
-import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
+import { MAX_PAGE_EVIDENCE_CHARS, PAGE_SET_LIMITS } from "@core/web";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 
 function page(id: string, text: string, opened = true) {
@@ -23,10 +23,15 @@ function excerptText(excerpt: string): string {
 }
 
 describe("forcedAnswerExcerpts", () => {
-  it("carries a finding deep in one of five opened pages and caps a long page", () => {
+  it("carries a finding deep in one of five opened pages and caps a long page and note", () => {
     const table = "Allowable cut: 500. Actual harvest: 375.";
     const firstPage = "x".repeat(3_501) + table;
-    const longPage = "y".repeat(MAX_PAGE_EVIDENCE_CHARS);
+    const longPage = "y".repeat(PAGE_SET_LIMITS.full.evidenceChars);
+    const longNote = retrieved(
+      "note",
+      markdownSource("Notes/A.md"),
+      "n".repeat(MAX_PAGE_EVIDENCE_CHARS + 1),
+    );
 
     const result = excerpts([
       page("page-1", firstPage),
@@ -38,6 +43,7 @@ describe("forcedAnswerExcerpts", () => {
 
     expect(result[0]).toBe(`[page-1] Example — https://example.com/page-1\n${firstPage}`);
     expect(excerptText(result[4])).toBe(longPage);
+    expect(excerptText(excerpts([longNote])[0]!)).toHaveLength(MAX_PAGE_EVIDENCE_CHARS);
   });
 
   it("keeps short index chunks whole and apportions both text budgets in source order", () => {

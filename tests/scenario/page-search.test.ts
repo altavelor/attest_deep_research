@@ -95,6 +95,7 @@ function runner(
       },
       searchProvider: provider,
       webPages,
+      pageToolSet: "full",
     },
   });
 }

@@ -1,3 +1,5 @@
+import type { PageToolSet } from "@core/agent/tool";
+
 export const MAX_STORED_PAGE_CHARS = 4_000_000;
 export const MOBILE_STORED_PAGE_CHARS = 1_000_000;
 export const STORED_PAGE_TTL_MS = 86_400_000;
@@ -8,6 +10,31 @@ export const PAGE_LOAD_TIMEOUT_MS = 30_000;
 export const PAGE_HEAD_CHARS = 1_500;
 export const PAGE_EVIDENCE_HEAD_CHARS = 2_000;
 export const MAX_PAGE_EVIDENCE_CHARS = 16_000;
+
+export interface PageSetLimits {
+  openedPages: number;
+  neighbors: number;
+  readChars: number;
+  searchChars: number;
+  evidenceChars: number;
+}
+
+export const PAGE_SET_LIMITS: Readonly<Record<PageToolSet, Readonly<PageSetLimits>>> = {
+  basic: {
+    openedPages: 25,
+    neighbors: 2,
+    readChars: 4_000,
+    searchChars: 4_000,
+    evidenceChars: MAX_PAGE_EVIDENCE_CHARS,
+  },
+  full: {
+    openedPages: 40,
+    neighbors: 5,
+    readChars: 8_000,
+    searchChars: 6_000,
+    evidenceChars: 32_000,
+  },
+};
 export const MIN_PROVIDER_PAGE_CHARS = 1_000;
 export const MAX_PROVIDER_PAGE_CHARS = 12_000;
 export const MAX_PROVIDER_TEXT_CHARS = 600_000;

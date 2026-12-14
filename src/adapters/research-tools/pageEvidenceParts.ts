@@ -1,5 +1,4 @@
 import {
-  MAX_PAGE_EVIDENCE_CHARS,
   MIN_READ_RANGE_CHARS,
   trimToBoundary,
   type PageExtract,
@@ -47,8 +46,9 @@ export function holdsImportedText(text: string, { head, passages }: ImportedPage
 export function fitPassages(
   parts: PageParts,
   passages: readonly PageExtractCandidate[],
+  maxChars: number,
 ): PageExtract[] {
-  const budget = MAX_PAGE_EVIDENCE_CHARS - parts.head.length;
+  const budget = maxChars - parts.head.length;
   const accepted: PageExtract[] = [];
   let held: PagePart[] = parts.passages.map((part) => ({ ...part }));
   const admit = ({ offset, text }: PageExtract, allowCut: boolean): PageExtract | undefined => {
@@ -81,8 +81,11 @@ export function fitPassages(
  * Builds the evidence text of a page from its head and the passages returned to the model: the
  * newest passages first until the evidence cap, merged where they overlap, in reading order.
  */
-export function composePageEvidence(parts: PageParts): { text: string; kept: PagePart[] } {
-  const budget = MAX_PAGE_EVIDENCE_CHARS - parts.head.length;
+export function composePageEvidence(
+  parts: PageParts,
+  maxChars: number,
+): { text: string; kept: PagePart[] } {
+  const budget = maxChars - parts.head.length;
   const newest = [...parts.passages]
     .map((part) => trimToTail(part, parts.head.length))
     .filter((part): part is PagePart => part !== null)

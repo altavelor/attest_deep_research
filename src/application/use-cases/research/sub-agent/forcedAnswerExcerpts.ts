@@ -1,7 +1,7 @@
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { RetrievedChunk } from "@core/model";
 import { sourceLabel } from "@core/retrieval";
-import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
+import { MAX_PAGE_EVIDENCE_CHARS, PAGE_SET_LIMITS } from "@core/web";
 
 export const FORCED_ANSWER_EVIDENCE_CHARS = 60_000;
 
@@ -28,7 +28,9 @@ export function forcedAnswerExcerpts(
   let remainingOpenedChars = Math.max(0, evidenceChars - SEARCH_HIT_BUDGET_CHARS);
   for (const [index, chunk] of opened.entries()) {
     const share = Math.floor(remainingOpenedChars / (opened.length - index));
-    const length = Math.min(chunk.text.length, MAX_PAGE_EVIDENCE_CHARS, share);
+    const cap =
+      chunk.source.kind === "web" ? PAGE_SET_LIMITS.full.evidenceChars : MAX_PAGE_EVIDENCE_CHARS;
+    const length = Math.min(chunk.text.length, cap, share);
     if (length < SYNTHESIS_EXCERPT_CHARS && length < chunk.text.length) continue;
     excerpts.push(formatExcerpt(chunk, length));
     remainingOpenedChars -= length;
