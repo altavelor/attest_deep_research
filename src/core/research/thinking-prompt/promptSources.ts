@@ -15,6 +15,9 @@ import {
   READ_PAGE_RANGE_TOOL,
   DIRECT_PAGE_READING,
   INDEXED_PAGE_READING,
+  GET_INDEX_SOURCE_OUTLINE_TOOL,
+  LIST_INDEX_CHUNKS_TOOL,
+  type PageReadingTools,
 } from "@core/agent";
 import {
   MAX_WEB_FETCH_RESULT_IDS,
@@ -79,8 +82,9 @@ export function buildIndexSection(capabilities: PromptCapabilities): string {
   ];
 
   if (tools.has(READ_INDEX_SECTION_TOOL)) {
+    const vaultResult = capabilities.pageIndex && !capabilities.pageSections ? "vault " : "";
     lines.push(
-      `- If a top result looks like a heading, a title, or a fragment of a longer passage, call ` +
+      `- If a top ${vaultResult}result looks like a heading, a title, or a fragment of a longer passage, call ` +
         `${READ_INDEX_SECTION_TOOL} with its \`chunkId\` to read the whole section in one call` +
         (tools.has(READ_INDEX_CHUNK_TOOL)
           ? ` — do not reassemble it chunk by chunk with ${READ_INDEX_CHUNK_TOOL}.`
@@ -154,34 +158,50 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
   ];
 
   if (canFetch) {
+    const open = pageIndex
+      ? "Load the pages you mean to read: call"
+      : `${readsPages ? "To open pages" : "When a snippet is insufficient"}, call`;
     lines.push(
-      `- ${readsPages ? "To open pages" : "When a snippet is insufficient"}, call ${reading.open} with the \`resultId\` handles ` +
+      `- ${open} ${reading.open} with the \`resultId\` handles ` +
         `from ${WEB_SEARCH_TOOL} in \`resultIds\` — not their \`url\`, not a \`[url:…]\` citation ` +
-        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages in one call rather than one at a time.` +
-        (pageIndex ? " An address the user gave goes in `urls`." : ""),
+        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages ` +
+        (pageIndex
+          ? "per call; an address the user gave goes in `urls`."
+          : "in one call rather than one at a time."),
     );
   }
-  if (readsPages) {
-    lines.push(
-      `- ${pageIndex ? "A load returns no page text: a loaded page" : "A page that comes back without its full text"} is read with ${reading.find} ` +
-        `${pageIndex ? "(by words or meaning)" : "(words or an exact phrase)"} and ` +
-        `${reading.read}. Do not ${pageIndex ? "load" : "fetch"} again a page the chat holds.`,
-      "- Split the question into the points that need support; each plausible cause is its own point.",
-      `- Search each point with ${reading.find}, one point per query, in the pages' words ` +
-        "and language. It covers every page you opened, not unopened results; " +
-        `${pageIndex ? "a page address in `sourcePath`" : "`resultIds`"} only raises chosen ones. ` +
-        "If the passages do not answer, rephrase once.",
-      "- When a passage does not show whose claim it is, its period or its reservations, read " +
-        `around it with ${reading.read}${pageIndex ? " (`before`, `after`)" : ""} instead of ` +
-        "reading the page from its start.",
-      "- State only what you read in page text, never from a snippet, title, outline or page " +
-        "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
-        "against a second source, preferring the primary one; give an assessment as its author's.",
-      "- Before answering, each point needs a passage you read or a search that found nothing. " +
-        "For an open point run one new web search; if it stays open, say it is not established.",
-    );
-  }
+  if (readsPages) lines.push(...pageReadingRules(reading, capabilities));
   return lines.join("\n");
+}
+
+/** States how a run reads the pages it opened, naming the tools and page tool set it has. */
+function pageReadingRules(
+  { find, read }: PageReadingTools,
+  { pageIndex, pageSections }: PromptCapabilities,
+): string[] {
+  const walk =
+    `- Walk the sections of a page that bears on a point: ${GET_INDEX_SOURCE_OUTLINE_TOOL}, then ` +
+    `${LIST_INDEX_CHUNKS_TOOL} (\`headingPath\`) and ${READ_INDEX_SECTION_TOOL}, following \`cursor\`.`;
+  return [
+    `- ${pageIndex ? "A load returns no page text: a loaded page" : "A page that comes back without its full text"} is read with ${find} ` +
+      `${pageIndex ? "(by words or meaning)" : "(words or an exact phrase)"} and ` +
+      `${read}. Do not ${pageIndex ? "load" : "fetch"} again a page the chat holds.`,
+    "- Split the question into the points that need support; each plausible cause is its own point.",
+    `- Search each point with ${find}, one point per query, in the pages' words and language. ` +
+      (pageIndex
+        ? "It covers all loaded pages; a page address in `sourcePath` only raises chosen ones. "
+        : "It covers every page you opened, not unopened results; `resultIds` only raises chosen ones. ") +
+      "If the passages do not answer, rephrase once.",
+    "- When a passage does not show whose claim it is, its period or its reservations, read " +
+      `around it with ${read}` +
+      (pageIndex ? " (`before`, `after`)." : " instead of reading the page from its start."),
+    ...(pageSections ? [walk] : []),
+    "- State only what you read in page text, never from a snippet, title, outline or page " +
+      "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
+      "against a second source, preferring the primary one; give an assessment as its author's.",
+    "- Before answering, each point needs a passage you read or a search that found nothing. " +
+      "For an open point run one new web search; if it stays open, say it is not established.",
+  ];
 }
 
 /** Level six: the index description, delimited and escaped as untrusted vault-derived text. */

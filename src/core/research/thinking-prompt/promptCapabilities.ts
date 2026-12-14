@@ -19,7 +19,7 @@ import {
   WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
-import type { PageToolScope } from "@core/agent/tool";
+import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 
 export type ToolSet = ReadonlySet<string>;
 
@@ -29,6 +29,7 @@ export interface PromptCapabilities {
   webFetch: boolean;
   index: boolean;
   pageIndex: boolean;
+  pageSections: boolean;
   indexUrlAudit: boolean;
   noteRead: boolean;
   noteMutation: boolean;
@@ -51,6 +52,8 @@ export interface PromptCapabilityInput {
   parallelToolCalls?: boolean;
 
   pageScope?: PageToolScope;
+
+  pageToolSet?: PageToolSet;
 }
 
 /** Derives the capability flags the prompt branches on from the registered tool names. */
@@ -58,12 +61,14 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
   const tools: ToolSet = new Set(input.availableTools);
   const webFetch = tools.has(WEB_FETCH_TOOL) || tools.has(WEB_LOAD_TOOL);
   const imageSearch = tools.has(IMAGE_SEARCH_TOOL);
+  const pageIndex = tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== undefined;
   return {
     tools,
     web: tools.has(WEB_SEARCH_TOOL),
     webFetch,
     index: tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== "pages",
-    pageIndex: tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== undefined,
+    pageIndex,
+    pageSections: pageIndex && input.pageToolSet === "full",
     indexUrlAudit: tools.has(LIST_INDEX_URLS_TOOL) || tools.has(CHECK_URLS_TOOL),
     noteRead: tools.has(READ_NOTE_TOOL) || tools.has(GET_ACTIVE_NOTE_TOOL),
     noteMutation: NOTE_MUTATION_TOOLS.some((name) => tools.has(name)),

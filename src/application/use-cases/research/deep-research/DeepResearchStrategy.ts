@@ -2,11 +2,14 @@ import type {
   ApiFormat,
   ChatModelProvider,
   ChatRequest,
+  PageToolSet,
   ToolCallingCapabilities,
 } from "@core/agent";
 import type { ImageSearchRegistry } from "@application/ports";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
+import type { SubAgentExecutionPort } from "@application/ports/subAgent";
+import type { ResearchModeWebParameters } from "@core/research";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import type { SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 import {
@@ -64,6 +67,7 @@ export interface DeepResearchStrategyDeps {
   createId?(): string;
   createBranchEngine(): SubAgentPort;
   branchSources: SubAgentToolSources;
+  branchExecution(web: ResearchModeWebParameters, pageToolSet: PageToolSet): SubAgentExecutionPort;
   setTimer?(delayMs: number, callback: () => void): () => void;
   researchLabels: ResearchLabelsPort;
   onStage?(stage: string): void;

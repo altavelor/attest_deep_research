@@ -118,25 +118,33 @@ async function drain(
 }
 
 describe("ThinkingResearchStrategy chat web pages", () => {
-  it("gives the linked chat store to the Thinking toolset and tells an indexed run so", async () => {
-    const webPages = fakeChatWebPages();
-    const toolsetFactory = vi.fn(createResearchToolRegistry);
-    const modelRound = scriptedRounds(() => ({
-      items: [{ type: "text" as const, text: "Answer." }],
-      stopReason: "complete" as const,
-    }));
+  it.each([
+    { thinkingLevel: "balanced" as const, pageToolSet: "basic", walks: false },
+    { thinkingLevel: "thorough" as const, pageToolSet: "full", walks: true },
+  ])(
+    "gives the linked chat store and the $pageToolSet page tools to a $thinkingLevel Thinking run",
+    async ({ thinkingLevel, pageToolSet, walks }) => {
+      const webPages = fakeChatWebPages();
+      const toolsetFactory = vi.fn(createResearchToolRegistry);
+      const modelRound = scriptedRounds(() => ({
+        items: [{ type: "text" as const, text: "Answer." }],
+        stopReason: "complete" as const,
+      }));
 
-    await drain(
-      strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
-        context({ searchMode: "webOnly" }),
-      ),
-    );
+      await drain(
+        strategy(modelRound, { search: async () => [] }, { toolsetFactory, webPages }).execute(
+          context({ searchMode: "webOnly", thinkingLevel }),
+        ),
+      );
 
-    expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
-    expect(modelRound.requests[0]!.messages[0]!.content).toContain(
-      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
-    );
-  });
+      expect(toolsetFactory.mock.calls[0]![0]).toMatchObject({ webPages, pageToolSet });
+      const system = String(modelRound.requests[0]!.messages[0]!.content);
+      expect(system).toContain(
+        "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+      );
+      expect(system.includes("Walk the sections of a page")).toBe(walks);
+    },
+  );
 });
 
 describe("ThinkingResearchStrategy failure paths", () => {

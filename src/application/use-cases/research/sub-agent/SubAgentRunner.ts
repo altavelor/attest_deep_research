@@ -135,6 +135,7 @@ export class SubAgentRunner implements SubAgentPort {
         availableTools: created.tools.definitions().map((definition) => definition.function.name),
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
+        pageToolSet: created.tools.pageToolSet(),
       },
     });
     messages.splice(1, 0, {
