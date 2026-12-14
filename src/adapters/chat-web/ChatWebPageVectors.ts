@@ -1,4 +1,4 @@
-import { splitText } from "@adapters/extractors";
+import { DEFAULT_CHUNK_LENGTH, DEFAULT_CHUNK_OVERLAP, splitText } from "@adapters/extractors";
 import {
   FileVectorIndexStore,
   isFileVectorManifest,
@@ -29,6 +29,8 @@ export interface ChatWebEmbedding {
   chunkOverlap: number;
   batchSize: number;
 }
+
+export type ChatWebChunking = Pick<ChatWebEmbedding, "chunkSize" | "chunkOverlap">;
 
 export class ChatWebPageVectors {
   private store: FileVectorIndexStore | undefined;
@@ -187,11 +189,24 @@ export async function embedWebPage(
   return result;
 }
 
+/** Resolves the fragment size and overlap of pages, also for a chat without an embedder. */
+export function chatWebChunking(config: ChatWebChunking | null): ChatWebChunking {
+  const size = config?.chunkSize ?? DEFAULT_CHUNK_LENGTH;
+  return {
+    chunkSize: Number.isSafeInteger(size) && size > 0 ? size : DEFAULT_CHUNK_LENGTH,
+    chunkOverlap: config?.chunkOverlap ?? DEFAULT_CHUNK_OVERLAP,
+  };
+}
+
+/**
+ * Cuts a page text into the fragments that are embedded, searched by words and read, in offset
+ * order. The text past the embedding limit is cut separately, so the fragments before it match the
+ * stored vectors.
+ */
 export function chatWebTextChunks(
   page: ChatWebPageRecord,
   text: string,
-  { chunkSize, chunkOverlap }: Pick<ChatWebEmbedding, "chunkSize" | "chunkOverlap">,
-  offset = 0,
+  config: ChatWebChunking | null,
 ): Array<ExtractedChunk & { offset: number }> {
   const source: WebSourceReference = {
     kind: "web",
@@ -202,11 +217,22 @@ export function chatWebTextChunks(
     retrievedAt: page.fetchedAt,
     wasContentFetched: true,
   };
-  return splitText(text, chunkSize, 0, chunkOverlap, true).map(({ startOffset, endOffset }) => ({
-    id: `${page.evidenceId}#${offset + startOffset}`,
+  const { chunkSize, chunkOverlap } = chatWebChunking(config);
+  const parts: ReturnType<typeof splitText> = [];
+  for (const [from, to] of [
+    [0, EMBEDDING_CHAR_LIMIT],
+    [EMBEDDING_CHAR_LIMIT, text.length],
+  ]) {
+    for (const part of splitText(text.slice(from, to), chunkSize, from, chunkOverlap, true)) {
+      while ((parts.at(-1)?.startOffset ?? -1) >= part.startOffset) parts.pop();
+      parts.push(part);
+    }
+  }
+  return parts.map(({ startOffset, endOffset }) => ({
+    id: `${page.evidenceId}#${startOffset}`,
     source,
     text: text.slice(startOffset, endOffset),
     contentHash: page.version,
-    offset: offset + startOffset,
+    offset: startOffset,
   }));
 }
