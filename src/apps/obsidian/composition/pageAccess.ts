@@ -1,11 +1,15 @@
 import type { ChatWebEmbedding } from "@adapters/chat-web";
 import { resolveChatModelProfile, resolveToolCapabilities } from "@adapters/settings";
 import type { ChatRunDepth } from "@application/use-cases/chat";
+import type { SavedChatSettings } from "@core/chat/savedChat";
+import type { WebIndexStatusInputs } from "@core/chat/webIndexStatus";
+import type { ResearchExecutionStrategy } from "@core/diagnostics";
 import {
   readsPagesThroughIndex,
   resolveResearchExecutionPolicy,
   type ResearchSearchMode,
 } from "@core/research";
+import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { scheduleTimeout } from "@shared";
 import type { CompositionContext } from "./CompositionContext";
 import { resolveChatWebEmbedding } from "./indexingFactory";
@@ -36,10 +40,39 @@ export async function pageAccessForTurn(
 }
 
 function depthUsesIndex(ctx: CompositionContext, turn: PageAccessTurn): boolean {
+  return readsPagesThroughIndex(strategyOfTurn(ctx, turn), turn.thinkingLevel);
+}
+
+function strategyOfTurn(
+  ctx: CompositionContext,
+  turn: Pick<PageAccessTurn, "mode" | "chatModelProfileId">,
+): ResearchExecutionStrategy {
   const profile = resolveChatModelProfile(ctx.getSettings(), turn.chatModelProfileId);
   const { capabilities } = resolveToolCapabilities(profile?.capabilities?.toolCalling);
-  const { strategy } = resolveResearchExecutionPolicy({ mode: turn.mode, capabilities });
-  return readsPagesThroughIndex(strategy, turn.thinkingLevel);
+  return resolveResearchExecutionPolicy({ mode: turn.mode, capabilities }).strategy;
+}
+
+/** Supplies what decides the web index status of a chat's next web run, without any request. */
+export function webIndexStatusInputs(
+  ctx: CompositionContext,
+  chat: Pick<SavedChatSettings, "chatModelProfileId" | "researchMode" | "thinkingLevel">,
+): WebIndexStatusInputs {
+  const { chatModelProfileId, researchMode: mode = "instant" } = chat;
+  const model = webIndexModelName(ctx);
+  return {
+    enabled: ctx.getSettings().webIndex.enabled,
+    strategy: strategyOfTurn(ctx, { mode, chatModelProfileId }),
+    thinkingLevel: chat.thinkingLevel ?? DEFAULT_RESEARCH_PRESET,
+    ...(model ? { model } : {}),
+  };
+}
+
+function webIndexModelName(ctx: CompositionContext): string | undefined {
+  try {
+    return resolveChatWebEmbedding(ctx)?.model;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
