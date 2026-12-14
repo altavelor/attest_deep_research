@@ -18,7 +18,7 @@ import {
 } from "@adapters/research-tools";
 import { RunChatWebPages } from "@adapters/chat-web";
 import { MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
-import type { PageAccess } from "./pageAccess";
+import { currentWebEmbedding, type PageAccess } from "./pageAccess";
 import { ObsidianVaultWriter } from "@adapters/obsidian/ObsidianVaultWriter";
 import { QuickJsScriptRunner } from "@adapters/sandbox";
 import { ResearchService } from "@application/use-cases/research";
@@ -57,7 +57,6 @@ import {
   createDocumentSummaryStoreForProfile,
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
-  resolveChatWebEmbedding,
 } from "./indexingFactory";
 
 export type { CompositionContext } from "./CompositionContext";
@@ -150,6 +149,7 @@ export function createResearchService(
           ctx.isMobile === true ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
         )
       : ctx.webPages?.open(chatId);
+  const pageChunking = currentWebEmbedding(ctx);
   return new ResearchService({
     retriever,
     ...(webPages ? { webPages } : {}),
@@ -157,7 +157,7 @@ export function createResearchService(
       createResearchToolRegistry(options, {
         fetch: nativeWindowFetch,
         ...(scriptRunner ? { scriptRunner } : {}),
-        pageChunking: () => resolveChatWebEmbedding(ctx),
+        pageChunking: () => pageChunking,
       }),
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
     pageExtractorFactory: (chatModel) =>

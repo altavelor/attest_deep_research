@@ -146,7 +146,7 @@ describe("research service composition", () => {
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
   });
 
-  it("cuts the pages an indexed run reads by the chunking of the index profile", async () => {
+  it("cuts the pages of an indexed run by the index profile chunking it started with", async () => {
     const url = "https://example.com/a";
     const context = createContext(true);
     context.getSettings().indexProfiles[0]!.chunkSize = 100;
@@ -178,6 +178,8 @@ describe("research service composition", () => {
       webPages,
       pageToolSet: "full",
     });
+    const settings = context.getSettings();
+    settings.webIndex = { ...settings.webIndex, enabled: false };
 
     const loaded = await tools.execute({
       id: "load",
