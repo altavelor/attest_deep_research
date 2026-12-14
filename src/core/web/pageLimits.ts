@@ -4,7 +4,7 @@ export const STORED_PAGE_TTL_MS = 86_400_000;
 
 export const PAGE_INLINE_CHARS = 24_000;
 export const MAX_FETCH_TASK_CHARS = 300;
-export const TASK_INDEX_TIMEOUT_MS = 30_000;
+export const PAGE_LOAD_TIMEOUT_MS = 30_000;
 export const PAGE_HEAD_CHARS = 1_500;
 export const PAGE_EVIDENCE_HEAD_CHARS = 2_000;
 export const MAX_PAGE_EVIDENCE_CHARS = 16_000;

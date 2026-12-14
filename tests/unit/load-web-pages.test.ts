@@ -1,0 +1,323 @@
+import { abortChatWebPageReads } from "@adapters/chat-web/ChatWebPageJobs";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
+import {
+  LoadWebPagesTool,
+  type LoadWebPagesOutput,
+} from "@adapters/research-tools/web/LoadWebPagesTool";
+import type { SearchProvider, WebPageFetchOptions, WebPageFetchResult } from "@application/ports";
+import { webEvidenceId } from "@application/sources";
+import { executeTool } from "@core/agent";
+import { PAGE_LOAD_TIMEOUT_MS } from "@core/web";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { deferred } from "../support/subAgentSessions";
+import { runPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
+
+const A = "https://example.com/a";
+const B = "https://example.com/b";
+
+function download(url: string, content: string, extra: object = {}): WebPageFetchResult {
+  return {
+    ok: true,
+    url,
+    finalUrl: url,
+    content,
+    contentType: "text/plain",
+    bytes: content.length,
+    truncated: false,
+    redirects: [],
+    ...extra,
+  };
+}
+
+function setup(
+  fetchPage: (url: string, options?: WebPageFetchOptions) => Promise<WebPageFetchResult> = async (
+    url,
+  ) => download(url, `# Title of ${url}\nSecret body.`),
+  options: {
+    pageHosts?: string[];
+    maxBatchChars?: number;
+    artifacts?: AnswerArtifactRegistry;
+  } = {},
+) {
+  const webPages = fakeChatWebPages();
+  const evidence = new ResearchEvidenceRegistry();
+  const provider: SearchProvider = { search: vi.fn(), fetchPage: vi.fn(fetchPage) };
+  const tool = new LoadWebPagesTool({
+    provider,
+    evidence,
+    webPages,
+    chunking: () => ({ chunkSize: 100, chunkOverlap: 0 }),
+    ...options,
+  });
+  const register = (url: string, providerText?: string) =>
+    evidence.registerWebResult(
+      { url, title: "Result", snippet: "snippet", rank: 1, providerText },
+      { callId: "search", query: "q" },
+    );
+  const run = async (args: Record<string, unknown>, signal?: AbortSignal) =>
+    executeTool(
+      tool,
+      { id: "load", name: "load_web_pages", arguments: args },
+      signal ? { signal } : {},
+    );
+  const load = async (args: Record<string, unknown>, signal?: AbortSignal) => {
+    const execution = await run(args, signal);
+    if (!execution.ok) throw new Error(execution.error.message);
+    return { ...execution, value: execution.value as LoadWebPagesOutput };
+  };
+  return { webPages, evidence, provider, register, run, load };
+}
+
+describe("load_web_pages", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("lists results and addresses in the order asked, stored as loaded and without their text", async () => {
+    const run = setup();
+    const { resultId, evidenceId } = run.register(A);
+    const markRead = vi.spyOn(run.webPages, "markRead");
+
+    const { value } = await run.load({ resultIds: [resultId], urls: [B] });
+
+    expect(value.pages).toEqual([
+      {
+        ok: true,
+        resultId,
+        url: A,
+        finalUrl: A,
+        title: "Result",
+        status: "words-only",
+        totalChars: `# Title of ${A}\nSecret body.`.length,
+        fragments: 1,
+        truncated: false,
+        outline: [{ offset: 0, title: `# Title of ${A}` }],
+      },
+      expect.objectContaining({ ok: true, url: B, status: "words-only" }),
+    ]);
+    expect(value.diagnostics).toEqual({
+      requested: 2,
+      loaded: 2,
+      failed: 0,
+      untrustedEvidence: true,
+    });
+    expect(value.hint).toContain("search_index");
+    expect(JSON.stringify(value)).not.toContain("Secret body");
+    expect((await run.webPages.get(evidenceId))?.status).toBe("found");
+    expect(markRead).not.toHaveBeenCalled();
+    expect(run.evidence.snapshot().evidence[0]!.source).toMatchObject({ wasContentFetched: false });
+    expect(run.evidence.remainingWebCapacity()).toBe(23);
+  });
+
+  it("does not download a fresh copy again, truncated or not, and only marks it used", async () => {
+    const run = setup(async (url) => download(url, "Cut short.", { truncated: true }));
+    const { resultId, evidenceId } = run.register(A);
+    await run.load({ resultIds: [resultId] });
+    const markRead = vi.spyOn(run.webPages, "markRead");
+    const markUsed = vi.spyOn(run.webPages, "markUsed");
+
+    const { value } = await run.load({ resultIds: [resultId] });
+
+    expect(value.pages).toMatchObject([{ ok: true, truncated: true }]);
+    expect(run.provider.fetchPage).toHaveBeenCalledTimes(1);
+    expect(markUsed).toHaveBeenCalledWith(evidenceId, expect.any(AbortSignal));
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it("answers as ready once the page is embedded, and asks again for a page already indexed", async () => {
+    const run = setup();
+    const embed = vi.spyOn(run.webPages, "embed").mockImplementation(async (evidenceId) => {
+      Object.assign((await run.webPages.get(evidenceId))!, { state: "indexed" });
+    });
+    await run.load({ urls: [A] });
+    embed.mockClear();
+
+    const { value } = await run.load({ urls: [A] });
+
+    expect(value.pages).toMatchObject([{ status: "ready" }]);
+    expect(embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses private, unknown and disallowed pages before any request", async () => {
+    const run = setup(undefined, { pageHosts: ["allowed.example.com"] });
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+
+    const { value } = await run.load({
+      resultIds: ["missing"],
+      urls: ["http://127.0.0.1/admin", A],
+    });
+
+    expect(value.pages).toMatchObject([
+      { ok: false, resultId: "missing", status: "failed", error: { code: "unknown-web-result" } },
+      {
+        ok: false,
+        url: "http://127.0.0.1/admin",
+        status: "failed",
+        error: { code: "unsafe-web-url" },
+      },
+      { ok: false, url: A, error: { code: "web-fetch-resource-restricted" } },
+    ]);
+    expect(value.diagnostics).toMatchObject({ requested: 3, loaded: 0, failed: 3 });
+    expect(run.provider.fetchPage).not.toHaveBeenCalled();
+    expect(recordFailure).not.toHaveBeenCalled();
+  });
+
+  it("records a failed download with a redacted and capped reason", async () => {
+    const message = `Refused with Bearer secret-token ${"x".repeat(300)}`;
+    const run = setup(async () => ({
+      ok: false,
+      error: { code: "web-fetch-http", message, retryable: false },
+    }));
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+
+    const { value } = await run.load({ urls: [A] });
+
+    expect(value.pages).toMatchObject([{ status: "failed", error: { code: "web-fetch-http" } }]);
+    const [failure] = recordFailure.mock.calls[0]!;
+    expect(failure).toMatchObject({ evidenceId: webEvidenceId(A), url: A });
+    expect(failure.error).toMatch(/^Refused with Bearer \[redacted\] x+$/u);
+    expect(failure.error).toHaveLength(200);
+  });
+
+  it.each([
+    ["the call runs out of time", false, "web-fetch-timeout", 1],
+    ["the run is cancelled", true, "web-fetch-cancelled", 0],
+  ])("ends a download when %s", async (_, cancel, code, records) => {
+    const stop = new AbortController();
+    const started = deferred<void>();
+    const run = setup(async (_url, options) => {
+      started.resolve();
+      await new Promise<void>((resolve) =>
+        options!.signal!.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      return { ok: false, error: { code: "web-fetch-network", message: "No.", retryable: true } };
+    });
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+
+    const { value } = await runPastDeadline(cancel ? 0 : PAGE_LOAD_TIMEOUT_MS, async () => {
+      const loading = run.load({ urls: [A] }, stop.signal);
+      if (cancel) {
+        await started.promise;
+        stop.abort();
+      }
+      return loading;
+    });
+
+    expect(value.pages).toMatchObject([{ status: "failed", error: { code } }]);
+    expect(recordFailure).toHaveBeenCalledTimes(records);
+  });
+
+  it("fails a page the chat could not store", async () => {
+    const run = setup();
+    vi.spyOn(run.webPages, "save").mockResolvedValue(undefined);
+
+    const { value } = await run.load({ urls: [A] });
+
+    expect(value.pages).toMatchObject([
+      {
+        status: "failed",
+        error: {
+          code: "web-page-not-stored",
+          message: "The page was downloaded but this chat's web index could not keep it.",
+        },
+      },
+    ]);
+    expect(run.evidence.remainingWebCapacity()).toBe(24);
+  });
+
+  it("stops waiting for the embedding of a page removed from the chat", async () => {
+    const run = setup();
+    const embedding = deferred<void>();
+    const started = deferred<void>();
+    vi.spyOn(run.webPages, "embed").mockImplementation(() => {
+      started.resolve();
+      return embedding.promise;
+    });
+    const { resultId, evidenceId } = run.register(A);
+    const loading = run.load({ resultIds: [resultId] });
+    await started.promise;
+
+    abortChatWebPageReads(run.webPages, evidenceId);
+    embedding.resolve();
+
+    expect((await loading).value.pages).toMatchObject([
+      { status: "failed", error: { code: "web-fetch-cancelled" } },
+    ]);
+  });
+
+  it("gives the PDF page count, the provider origin and the handles of page images", async () => {
+    const images = [
+      {
+        kind: "web" as const,
+        url: "https://example.com/figure.png",
+        sourceUrl: A,
+        format: "png" as const,
+      },
+    ];
+    const artifacts = new AnswerArtifactRegistry();
+    vi.spyOn(artifacts, "register").mockReturnValue([{ handle: "image-1" }] as never);
+    const run = setup(
+      async (url) =>
+        url === A
+          ? download(url, "[page 1]\nOne.\n\n[page 3]\nThree.", {
+              contentType: "application/pdf",
+              pageImages: images,
+            })
+          : { ok: false, error: { code: "web-fetch-http", message: "403.", retryable: false } },
+      { artifacts },
+    );
+    const { resultId } = run.register(B, "p".repeat(1_000));
+    const pdf = run.register(A);
+
+    const loaded = await run.load({ resultIds: [pdf.resultId, resultId] });
+
+    expect(loaded.value.pages).toMatchObject([
+      { pdfPages: 3, imageIds: ["image-1"] },
+      { origin: "search-provider", directFetchError: "web-fetch-http" },
+    ]);
+    expect(loaded.value.pages[1]).not.toHaveProperty("pdfPages");
+    expect(loaded.value.hint).toContain("supplied by the search provider");
+    expect(loaded.diagnostic).toEqual({
+      origin: "search-provider",
+      directFetchErrors: ["web-fetch-http"],
+    });
+  });
+
+  it("cuts the outlines so that the batch fits its output budget", async () => {
+    const headings = Array.from({ length: 40 }, (_, index) => `# Section ${index}`).join("\n");
+    const run = setup(async (url) => download(url, headings), { maxBatchChars: 2_000 });
+
+    const { value } = await run.load({ urls: [A, B] });
+
+    expect(JSON.stringify(value).length).toBeLessThanOrEqual(2_000);
+    for (const page of value.pages) {
+      expect(page.ok && page.outline.length).toBeGreaterThan(0);
+      expect(page.ok && page.outline.length).toBeLessThan(40);
+    }
+  });
+
+  it("refuses a call it cannot read as at most ten pages", async () => {
+    const run = setup();
+    const urls = Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`);
+    const refusals = [
+      [{ urls: [A], task: "x" }, "unknown-property", "accepts only resultIds and urls"],
+      [{ resultIds: [""] }, "invalid-result-id", "handles returned by search_web"],
+      [{ urls: A }, "invalid-url", "urls must be an array of http(s) addresses."],
+      [{}, "no-pages-named", "Pass resultIds from search_web, or urls, to load."],
+      [{ urls }, "too-many-result-ids", "Load at most 10 pages per call."],
+    ] as const;
+
+    for (const [args, code, message] of refusals) {
+      expect(await run.run(args)).toMatchObject({
+        ok: false,
+        error: { code, message: expect.stringContaining(message) },
+      });
+    }
+    expect(run.provider.fetchPage).not.toHaveBeenCalled();
+    expect((await run.load({ urls: urls.slice(1) })).value.diagnostics.loaded).toBe(10);
+  });
+});

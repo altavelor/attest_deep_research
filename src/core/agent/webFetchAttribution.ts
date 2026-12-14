@@ -1,10 +1,20 @@
-import { WEB_FETCH_SECTION_TOOL, WEB_FETCH_TOOL, WEB_FETCH_URL_TOOL } from "./toolNames";
+import {
+  WEB_FETCH_SECTION_TOOL,
+  WEB_FETCH_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
+} from "./toolNames";
 
 const SAFE_CODE = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const MARKER = /^search-provider \([a-z0-9][a-z0-9-]{0,63}(?:, [a-z0-9][a-z0-9-]{0,63})?\)$/u;
 
 export function isWebFetchTool(name: unknown): boolean {
-  return name === WEB_FETCH_TOOL || name === WEB_FETCH_URL_TOOL || name === WEB_FETCH_SECTION_TOOL;
+  return (
+    name === WEB_FETCH_TOOL ||
+    name === WEB_FETCH_URL_TOOL ||
+    name === WEB_FETCH_SECTION_TOOL ||
+    name === WEB_LOAD_TOOL
+  );
 }
 
 export function safeWebFetchError(code: unknown): string {

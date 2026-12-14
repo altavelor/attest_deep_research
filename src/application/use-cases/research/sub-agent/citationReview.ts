@@ -1,4 +1,4 @@
-import { DIRECT_PAGE_READING, type PageReadingTools } from "@core/agent/toolNames";
+import { DIRECT_PAGE_READING, WEB_LOAD_TOOL, type PageReadingTools } from "@core/agent/toolNames";
 import { canonicalSourceKey } from "@core/chat/sourceRegistry";
 import { isFrameSafeUrl } from "@core/research/deepResearch";
 import {
@@ -10,14 +10,19 @@ import {
   type ResearchEvidenceSnapshot,
 } from "@application/sources";
 
-function citationReviewRequest({ find, read }: PageReadingTools): string {
-  return (
-    "These pages are cited in your answer but were never opened. Open each with fetch_url and its " +
-    "address, or with fetch_web_page when you have its resultId; if the fetch shows only an " +
-    `outline, read the page with ${find} or ${read}. Then correct the answer to what ` +
-    "you read. Remove a claim you cannot support from an opened page. Reply with the complete " +
-    "corrected answer."
-  );
+const CORRECTION_REQUEST =
+  "Then correct the answer to what you read. Remove a claim you cannot support from an opened " +
+  "page. Reply with the complete corrected answer.";
+
+function citationReviewRequest({ open, find, read }: PageReadingTools): string {
+  const opening =
+    open === WEB_LOAD_TOOL
+      ? `These pages are cited in your answer but were never read. Load each with ${open}, its ` +
+        `address in \`urls\` or its resultId in \`resultIds\`, then read it with ${find} or ${read}. `
+      : "These pages are cited in your answer but were never opened. Open each with fetch_url and its " +
+        "address, or with fetch_web_page when you have its resultId; if the fetch shows only an " +
+        `outline, read the page with ${find} or ${read}. `;
+  return opening + CORRECTION_REQUEST;
 }
 
 /**

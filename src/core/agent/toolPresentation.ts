@@ -38,6 +38,7 @@ import {
   READ_PAGE_RANGE_TOOL,
   WEB_FETCH_TOOL,
   WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
   WEB_PAGE_METADATA_TOOL,
   WEB_SEARCH_TOOL,
 } from "./toolNames";
@@ -150,6 +151,15 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       const noun = pages === 1 ? "page" : "pages";
       if (fetchTargetCount > 0) return `Fetching ${noun} ${pages}:`;
       return pages > 0 ? `Fetching ${noun} ${pages}` : "Fetching pages";
+    },
+  },
+  [WEB_LOAD_TOOL]: {
+    title: "Load web pages",
+    intent: ({ args, fetchTargetCount = 0 }) => {
+      const pages = count(args, "resultIds") + count(args, "urls") || fetchTargetCount;
+      const noun = pages === 1 ? "page" : "pages";
+      if (fetchTargetCount > 0) return `Loading ${noun} ${pages}:`;
+      return pages > 0 ? `Loading ${noun} ${pages}` : "Loading pages";
     },
   },
   [WEB_FETCH_URL_TOOL]: {

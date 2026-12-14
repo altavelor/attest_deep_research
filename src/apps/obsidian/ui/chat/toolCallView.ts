@@ -4,6 +4,8 @@ import {
   RUN_JS_TOOL,
   TOOL_UNAVAILABLE_CODE,
   toolIntent,
+  WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
 } from "@core/agent";
 import type { MessageKey, Translate } from "@adapters/i18n";
 import { computeLineDiff, DiffHunk, diffHasChanges } from "@apps/obsidian/ui/shared/lineDiff";
@@ -44,7 +46,7 @@ export interface ToolCallViewInput {
 export function describeToolCall(input: ToolCallViewInput): ToolCallView {
   const { name, args = {}, resultJson, status } = input;
   const fetchTargets =
-    name === "fetch_web_page" && status === "pending"
+    (name === WEB_FETCH_TOOL || name === WEB_LOAD_TOOL) && status === "pending"
       ? unique(input.fetchTargets ?? fetchedPageHosts(resultJson))
       : [];
   const intent = describeIntent(name, args, input.label, fetchTargets.length, input.searchSources);

@@ -4,6 +4,7 @@ import {
   INDEX_SEARCH_TOOL,
   ModelRoundProvider,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
 } from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
@@ -159,7 +160,7 @@ export class SubAgentRunner implements SubAgentPort {
       finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
-      ...(input.reviewCitations && created.tools.has(WEB_FETCH_TOOL)
+      ...(input.reviewCitations && created.tools.has(created.tools.pageReading().open)
         ? {
             reviewAnswer: ({ answerText, roundsLeft }) => {
               if (roundsLeft < CITATION_REVIEW_MIN_ROUNDS_LEFT) return null;
@@ -443,7 +444,8 @@ function phaseForTool(name: string): string {
   switch (name) {
     case "search_web":
       return "Searching the web…";
-    case "fetch_web_page":
+    case WEB_FETCH_TOOL:
+    case WEB_LOAD_TOOL:
       return "Reading sources…";
     case "search_index":
       return "Searching the index…";

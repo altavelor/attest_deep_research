@@ -344,6 +344,7 @@ describe("rich media prompt guidance", () => {
       },
       { tools: [...chart, ...gallery, ...fetch], question: general, chart: true, fetched: true },
       { tools: [...gallery, ...fetch], question: general, fetched: true },
+      { tools: [...gallery, "load_web_pages"], question: general, fetched: true },
       { tools: [...chart, ...gallery], question: general, chart: true },
       { tools: [...chart, ...search], question: general, chart: true },
       { tools: fetch, question: "Show an image" },

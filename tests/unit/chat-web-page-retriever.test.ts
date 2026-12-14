@@ -75,7 +75,7 @@ describe("ChatWebPageRetriever search", () => {
       }),
     ).rejects.toMatchObject({
       code: "page-not-in-session",
-      message: "This page is not available in this chat. Fetch it again with fetch_web_page.",
+      message: "This page is not available in this chat. Load it again with load_web_pages.",
     });
   });
 

@@ -1,13 +1,17 @@
 import { citationReviewMessage } from "@application/use-cases/research/sub-agent/citationReview";
-import { toolIntent } from "@core/agent";
-import { ageToolResults, buildThinkingResearchMessages } from "@core/research";
+import { INDEXED_PAGE_READING, toolIntent } from "@core/agent";
+import {
+  ageToolResults,
+  buildThinkingPromptSections,
+  buildThinkingResearchMessages,
+} from "@core/research";
 import {
   INDEXED_SOURCE_READING_INSTRUCTION,
   branchTaskText,
   splitBranchTask,
 } from "@core/research/deepResearch";
 
-const WEB = ["search_web", "fetch_web_page"];
+const WEB = ["search_web", "load_web_pages"];
 const PAGES = ["search_index", "read_index_chunk"];
 
 function systemText(availableTools: string[], pageScope: "pages" | "vault-and-pages") {
@@ -24,6 +28,16 @@ describe("consumers of an indexed run's page tools", () => {
   it("says the vault is off without denying search_index in a web-only run", () => {
     const system = systemText([...WEB, ...PAGES], "pages");
 
+    expect(system).toContain("web search (search_web, load_web_pages)");
+    expect(system).toContain("## Using web search (search_web, load_web_pages)");
+    expect(system).toContain("To open pages, call load_web_pages with the `resultId` handles");
+    expect(system).toContain("An address the user gave goes in `urls`.");
+    expect(system).toContain(
+      "A load returns no page text: a loaded page is read with search_index",
+    );
+    expect(system).toContain("Do not load again a page the chat holds.");
+    expect(system).not.toContain("fetch_web_page");
+
     expect(system).toContain(
       "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
     );
@@ -35,6 +49,22 @@ describe("consumers of an indexed run's page tools", () => {
     expect(system).not.toContain("find_in_pages");
   });
 
+  it("names the load tool wherever a section lists the tool that opens pages", () => {
+    const sections = buildThinkingPromptSections({
+      question: "Download the pdf",
+      requiredTools: [],
+      toolContext: {
+        availableTools: [...WEB, ...PAGES, "run_subagent", "download_document"],
+        pageScope: "pages",
+      },
+    });
+    const section = (id: string) => sections.find((entry) => entry.id === id)!;
+
+    expect(section("sub-agent").content).toContain("load_web_pages");
+    expect(section("download").content).toContain("search_web / load_web_pages");
+    expect(section("web-usage").referencedTools).toContain("load_web_pages");
+  });
+
   it("keeps the vault rules and adds the page rules when both are searched", () => {
     const system = systemText([...WEB, ...PAGES], "vault-and-pages");
 
@@ -43,37 +73,57 @@ describe("consumers of an indexed run's page tools", () => {
     expect(system).toContain("a page address in `sourcePath` only raises chosen ones");
   });
 
-  it("points aged search and fetch results at what each index tool takes", () => {
+  it("points aged search and load results at what each index tool takes", () => {
     const search = JSON.stringify({
       ok: true,
       results: [{ resultId: "r", url: "https://example.com", snippet: "s".repeat(2_000) }],
     });
-    const fetched = JSON.stringify({
+    const loaded = JSON.stringify({
       ok: true,
-      pages: [{ ok: true, resultId: "r", url: "https://example.com", head: "h".repeat(2_000) }],
+      pages: [
+        {
+          ok: true,
+          resultId: "r",
+          url: "https://example.com",
+          status: "processing",
+          totalChars: 90,
+          outline: [{ offset: 0, title: "t".repeat(2_000) }],
+        },
+        { ok: false, url: "http://127.0.0.1/", error: { code: "unsafe-web-url" } },
+      ],
     });
 
     const outcome = ageToolResults(
       [
         { role: "tool", content: search, toolCallId: "s" },
-        { role: "tool", content: fetched, toolCallId: "f" },
+        { role: "tool", content: loaded, toolCallId: "f" },
       ],
       new Map([
         ["s", { tool: "search_web", round: 1 }],
-        ["f", { tool: "fetch_web_page", round: 1 }],
+        ["f", { tool: "load_web_pages", round: 1 }],
       ]),
       {
         currentRound: 9,
         triggerChars: 1,
-        reading: { find: "search_index", read: "read_index_chunk" },
+        reading: INDEXED_PAGE_READING,
       },
     );
 
-    expect(outcome.replacements.map(({ message }) => JSON.parse(message.content).hint)).toEqual([
-      expect.stringContaining("stay readable with search_index / read_index_chunk."),
-      "Older page read: the text of pages not marked failed stays readable with search_index, " +
-        "or with read_index_chunk and a resultId as chunkId; pages marked failed were not read.",
-    ]);
+    const [aged, agedLoad] = outcome.replacements.map(({ message }) => JSON.parse(message.content));
+    expect(aged.hint).toBe(
+      "Older search result: snippets were dropped. Load a page with load_web_pages by resultId; " +
+        "pages already loaded stay readable with search_index / read_index_chunk.",
+    );
+    expect(agedLoad).toEqual({
+      aged: true,
+      pages: [
+        { resultId: "r", url: "https://example.com", chars: 90, status: "processing" },
+        { url: "http://127.0.0.1/", failed: true, code: "unsafe-web-url" },
+      ],
+      hint:
+        "Older page load: pages not marked failed stay readable with search_index, or with " +
+        "read_index_chunk and a resultId as chunkId; pages marked failed were not loaded.",
+    });
   });
 
   it("asks a citation review to read with the index tools", () => {
@@ -101,17 +151,23 @@ describe("consumers of an indexed run's page tools", () => {
         citations: [],
         provenance: [],
       },
-      { find: "search_index", read: "read_index_chunk" },
+      INDEXED_PAGE_READING,
     );
 
-    expect(message).toContain("read the page with search_index or read_index_chunk.");
+    expect(message).toContain(
+      "were never read. Load each with load_web_pages, its address in `urls` or its resultId in " +
+        "`resultIds`, then read it with search_index or read_index_chunk. Then correct",
+    );
   });
 
   it("composes an indexed branch task that still splits into its parts", () => {
     const task = branchTaskText("Compare.", "en", true);
 
     expect(INDEXED_SOURCE_READING_INSTRUCTION).toContain(
-      "search the pages with search_index and read around a passage with read_index_chunk",
+      "Load every web page you cite with load_web_pages",
+    );
+    expect(INDEXED_SOURCE_READING_INSTRUCTION).toContain(
+      "A load returns no page text: search the pages with search_index and read around a passage with read_index_chunk",
     );
     expect(splitBranchTask(task, task).map((part) => [part.kind, part.text.trim()])).toContainEqual(
       ["source-reading", INDEXED_SOURCE_READING_INSTRUCTION],

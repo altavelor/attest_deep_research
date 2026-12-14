@@ -7,6 +7,7 @@ import {
   READ_NOTE_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
 import { PromptCapabilities, registered } from "./promptCapabilities";
@@ -77,7 +78,7 @@ export function buildDownloadSection(capabilities: PromptCapabilities, wanted: b
     ].join("\n");
   }
 
-  const finder = registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL]);
+  const finder = registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_LOAD_TOOL]);
   const steps = [
     "Use these when the user asks you to save a file (PDF and similar) into the vault.",
     `- Real side effect: the file exists only after ${DOWNLOAD_DOCUMENT_TOOL} returns {ok:true}.`,

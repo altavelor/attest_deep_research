@@ -635,11 +635,17 @@ describe("ThinkingResearchRunner", () => {
         "read_index_section",
         vi.fn(async () => ({ ok: true, value: { chunks: [{ chunkId: "c" }] } })),
       );
+      let loads = 0;
+      const load = tool(
+        "load_web_pages",
+        vi.fn(async () => ({ ok: true, value: { loads: ++loads } })),
+      );
       const runner = new ThinkingToolRoundExecutor({
         tools: new ToolManager([
           { ...search.handler, pageScope },
           { ...read.handler, pageScope },
           { ...section.handler, pageScope },
+          load.handler,
         ]),
         maxResultChars: 10_000,
         maxParallelSubAgents: 1,
@@ -664,6 +670,9 @@ describe("ThinkingResearchRunner", () => {
       expect(await stalled(3, "read_index_chunk", "a")).toBe(false);
       expect(await stalled(4, "read_index_chunk", "b")).toBe(false);
       expect(await stalled(5, "read_index_section", "a")).toBe(false);
+      expect(await stalled(6, "load_web_pages", "a")).toBe(false);
+      expect(await stalled(7, "load_web_pages", "a")).toBe(false);
+      expect(load.execute).toHaveBeenCalledTimes(2);
 
       expect(search.execute).toHaveBeenCalledTimes(2);
       expect(runner.searchCalls).toBe(counted);

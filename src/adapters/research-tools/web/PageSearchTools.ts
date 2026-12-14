@@ -1,5 +1,5 @@
 import { webPageCancelledFailure } from "./loadRegisteredWebPage";
-import { isVisibleStoredPage, PAGE_UNAVAILABLE } from "@adapters/chat-web";
+import { isVisibleStoredPage, PAGE_NOT_FETCHED } from "@adapters/chat-web";
 import {
   recordPassages,
   storedTextOf,
@@ -187,7 +187,7 @@ export const FindInPagesTool = defineTool<
         const handle = deps.evidence.resolveWebResult(resultId);
         const page = handle && byId.get(handle.evidenceId);
         if (!page || page.state === "failed") {
-          return toolFailure("page-not-in-session", PAGE_UNAVAILABLE);
+          return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
         }
         selected.push(page);
       }
@@ -343,7 +343,7 @@ export const ReadPageRangeTool = defineTool<
     const handle = deps.evidence.resolveWebResult(input.resultId);
     const page = handle && (await storedTextOf(deps, handle.evidenceId));
     if (stopped()) return webPageCancelledFailure();
-    if (!page) return toolFailure("page-not-in-session", PAGE_UNAVAILABLE);
+    if (!page) return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
     const range = readRange(page.text, input.offset, input.length);
     if (range.length === 0) {
       return {
@@ -372,7 +372,7 @@ export const ReadPageRangeTool = defineTool<
       if (!isWebResultCapacityError(error)) throw error;
       return toolFailure("web-result-capacity", "Too many web results registered for this answer.");
     }
-    if (!recorded) return toolFailure("page-not-in-session", PAGE_UNAVAILABLE);
+    if (!recorded) return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
     const shown = recorded.accepted[0];
     if (!shown) {
       return toolFailure(

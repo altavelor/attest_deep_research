@@ -174,10 +174,15 @@ describe("research service composition", () => {
         retrieverAvailable: false,
         webProviderAvailable: true,
       },
-      searchProvider: { search: vi.fn() },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
       webPages,
     });
 
+    const loaded = await tools.execute({
+      id: "load",
+      name: "load_web_pages",
+      arguments: { urls: [url] },
+    });
     const listed = await tools.execute({
       id: "list",
       name: "list_index_chunks",
@@ -185,6 +190,7 @@ describe("research service composition", () => {
     });
 
     expect(listed).toMatchObject({ ok: true, value: { totalCount: 3 } });
+    expect(loaded).toMatchObject({ ok: true, value: { pages: [{ ok: true, fragments: 3 }] } });
   });
 
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {

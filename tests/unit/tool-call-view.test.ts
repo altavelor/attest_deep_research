@@ -78,6 +78,21 @@ describe("describeToolCall detailed intent", () => {
 
     expect(view.intent).toBe("Fetching pages 3:");
     expect(view.fetchTargets).toEqual(["recipes.example.com", "food.example.org"]);
+
+    const load = (status: "pending" | "complete") =>
+      describeToolCall({
+        t,
+        name: "load_web_pages",
+        label: "Loading 2 pages",
+        status,
+        args: { resultIds: ["a"], urls: ["https://docs.example.com"] },
+        fetchTargets: ["docs.example.com"],
+      });
+    expect(load("pending")).toMatchObject({
+      intent: "Loading pages 2:",
+      fetchTargets: ["docs.example.com"],
+    });
+    expect(load("complete")).toMatchObject({ intent: "Loading pages 2", fetchTargets: [] });
   });
 
   it("names the search provider used for a web query", () => {

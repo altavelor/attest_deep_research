@@ -38,6 +38,10 @@ describe("toolCallChainLabel", () => {
     expect(toolCallChainLabel("fetch_web_page", { resultIds: ["a", "b", "c"] })).toBe(
       "Fetching 3 pages",
     );
+    expect(toolCallChainLabel("load_web_pages", { urls: ["u"] })).toBe("Loading page");
+    expect(toolCallChainLabel("load_web_pages", { resultIds: ["a"], urls: ["u"] })).toBe(
+      "Loading 2 pages",
+    );
   });
 
   it("returns basename without .md for read_note and mutation tools", () => {
@@ -101,6 +105,7 @@ describe("resolveLabelFromResult", () => {
       },
     });
     expect(resolveLabelFromResult("fetch_web_page", result)).toBe("redirected.com");
+    expect(resolveLabelFromResult("load_web_pages", result)).toBe("redirected.com");
   });
 
   it("summarizes distinct hosts for a batch fetch_web_page result", () => {

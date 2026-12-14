@@ -1,0 +1,154 @@
+import { chatWebPageFragments, type ChatWebChunking } from "@adapters/chat-web";
+import type { ChatWebPages, WebPageFetchOptions } from "@application/ports";
+import type { WebHandleEntry } from "@application/sources";
+import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
+import { ToolExecution, toolFailure } from "@core/agent";
+import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { pagePositions } from "@core/web";
+import { redactSensitiveText } from "@shared";
+import {
+  loadRegisteredWebPage,
+  webPageCancelledFailure,
+  type RegisteredPageDeps,
+} from "./loadRegisteredWebPage";
+import { registerPageImages, withRegisteredPage, type PageImageRegistrar } from "./registeredPage";
+
+const MAX_TITLE_CHARS = 300;
+const MAX_ERROR_CHARS = 200;
+
+export interface PageLoadDeps extends RegisteredPageDeps {
+  webPages: ChatWebPages;
+  artifacts?: PageImageRegistrar;
+  chunking?: () => ChatWebChunking | null;
+}
+
+export interface PageLoadWindow {
+  download: WebPageFetchOptions;
+  signal: AbortSignal;
+  closed: Promise<void>;
+  deadline: AbortSignal;
+  run: AbortSignal;
+}
+
+export type LoadedPageStatus = "ready" | "processing" | "words-only";
+
+export interface LoadedPageEntry {
+  url: string;
+  finalUrl: string;
+  title: string;
+  status: LoadedPageStatus;
+  totalChars: number;
+  fragments: number;
+  pdfPages?: number;
+  truncated: boolean;
+  origin?: "search-provider";
+  directFetchError?: string;
+  imageIds?: string[];
+}
+
+export interface PageInIndex {
+  entry: LoadedPageEntry;
+  text: string;
+}
+
+/**
+ * Downloads and stores a search result unless the chat holds a fresh copy, and waits for its
+ * embedding while the call's window is open. The embedding goes on after that.
+ */
+export async function loadPageIntoIndex(
+  deps: PageLoadDeps,
+  resultId: string,
+  window: PageLoadWindow,
+): Promise<ToolExecution<PageInIndex>> {
+  return withRegisteredPage<PageInIndex>(
+    deps,
+    resultId,
+    window.signal,
+    async (registered, signal) => {
+      const result = await loadRegisteredWebPage(
+        deps,
+        registered,
+        { ...window.download, ...(signal ? { signal } : {}) },
+        "load",
+      );
+      const timedOut = (): boolean => window.deadline.aborted && !window.run.aborted;
+      const cancelled = (): boolean => signal?.aborted === true && !timedOut();
+      if (cancelled()) return webPageCancelledFailure();
+      if (!result.ok) {
+        const failure = timedOut() ? pageFetchAbortFailure(false) : result;
+        if (!pageFetchSafety(failure)) {
+          await recordFailedLoad(deps.webPages, registered, failure.error.message, window.run);
+        }
+        return failure;
+      }
+
+      const { evidenceId, canonicalUrl } = registered;
+      const { finalUrl, version, providerOrigin } = result;
+      const stored = async (): Promise<ChatWebPageRecord | undefined> => {
+        const record = await deps.webPages.get(evidenceId);
+        return record?.version === version && record.state !== "failed" ? record : undefined;
+      };
+      let record = await stored();
+      let settled = true;
+      if (record) {
+        settled = await Promise.race([
+          deps.webPages
+            .embed(evidenceId, window.run, { url: canonicalUrl, finalUrl })
+            .then(() => true),
+          window.closed.then(() => false),
+        ]);
+        if (cancelled()) return webPageCancelledFailure();
+        record = await stored();
+      }
+      const text = record && (await deps.webPages.text(evidenceId));
+      if (!record || text === undefined) {
+        return toolFailure(
+          "web-page-not-stored",
+          "The page was downloaded but this chat's web index could not keep it.",
+        );
+      }
+      deps.evidence.commitWebPage?.(resultId);
+      const pdfPages =
+        record.contentType === "application/pdf"
+          ? pagePositions(text, [text.length], { pdfPages: true })[0]?.pdfPage
+          : undefined;
+      return {
+        ok: true,
+        value: {
+          text,
+          entry: {
+            url: canonicalUrl,
+            finalUrl,
+            title: record.title.slice(0, MAX_TITLE_CHARS),
+            status: record.state === "indexed" ? "ready" : settled ? "words-only" : "processing",
+            totalChars: record.chars,
+            fragments: chatWebPageFragments(record, text, deps.chunking?.() ?? null).length,
+            ...(pdfPages !== undefined ? { pdfPages } : {}),
+            truncated: record.truncated,
+            ...providerOrigin,
+            ...registerPageImages(deps.artifacts, result.pageImages),
+          },
+        },
+      };
+    },
+  );
+}
+
+/** Records why a page could not be loaded, so the chat can list it as failed. */
+function recordFailedLoad(
+  webPages: ChatWebPages,
+  { evidenceId, canonicalUrl, source }: Readonly<WebHandleEntry>,
+  reason: string,
+  signal: AbortSignal,
+): Promise<void> {
+  return webPages.recordFailure(
+    {
+      evidenceId,
+      url: canonicalUrl,
+      title: source.title,
+      snippet: source.snippet,
+      error: redactSensitiveText(reason).slice(0, MAX_ERROR_CHARS),
+    },
+    signal,
+  );
+}

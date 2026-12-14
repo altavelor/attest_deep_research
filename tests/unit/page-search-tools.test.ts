@@ -195,7 +195,7 @@ describe("page search tools", () => {
     expect(largePage).not.toHaveProperty("content");
     expect((largePage.head as string).length).toBe(PAGE_HEAD_CHARS);
     expect(largePage.outline).toEqual([{ offset: 0, title: "# Regulation" }]);
-    expect(largePage.hint).toEqual(expect.stringContaining("search_index"));
+    expect(largePage.hint).toEqual(expect.stringContaining("find_in_pages"));
     expect(large.evidence.snapshot().evidence[0]!.text).toHaveLength(PAGE_EVIDENCE_HEAD_CHARS);
     expect(await large.webPages.text(large.registered.evidenceId)).toHaveLength(BIG.length);
     expect(

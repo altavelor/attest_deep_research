@@ -1,3 +1,4 @@
+import { WEB_FETCH_TOOL, WEB_LOAD_TOOL } from "@core/agent";
 import { ChainItem } from "@core/conversation";
 
 export function fetchTargetsByResultId(chain: ChainItem[]): Map<string, string> {
@@ -25,10 +26,15 @@ export function fetchTargetsFor(
   item: Extract<ChainItem, { kind: "tool-call" }>,
   targetsById: Map<string, string>,
 ): string[] | undefined {
-  if (item.name !== "fetch_web_page" || !Array.isArray(item.args?.resultIds)) return undefined;
-  const targets = item.args.resultIds.flatMap((id) =>
-    typeof id === "string" && targetsById.has(id) ? [targetsById.get(id)!] : [],
-  );
+  if (item.name !== WEB_FETCH_TOOL && item.name !== WEB_LOAD_TOOL) return undefined;
+  const resultIds: unknown[] = Array.isArray(item.args?.resultIds) ? item.args.resultIds : [];
+  const urls: unknown[] = Array.isArray(item.args?.urls) ? item.args.urls : [];
+  const targets = [
+    ...resultIds.flatMap((id) =>
+      typeof id === "string" && targetsById.has(id) ? [targetsById.get(id)!] : [],
+    ),
+    ...urls.flatMap((url) => (typeof url === "string" ? [siteName(url)] : [])),
+  ];
   return targets.length > 0 ? targets : undefined;
 }
 
