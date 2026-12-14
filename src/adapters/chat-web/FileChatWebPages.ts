@@ -137,21 +137,19 @@ export class FileChatWebPages implements ChatWebPages {
     signal?: AbortSignal,
     options?: ChatWebPageSaveOptions,
   ): Promise<ChatWebPageRecord | undefined> {
+    const deliberate = options?.deliberate === true || input.status === "read";
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
-      if (input.status === "found" && this.files.isRemoved(id)) return;
+      if (!deliberate && this.files.isRemoved(id)) return;
       const original = pages.get(id);
       const existing = original && this.citations.record(original);
       const cited =
-        existing?.cited === true ||
-        options?.cited === true ||
-        this.citations.has(id, input.status === "read");
+        existing?.cited === true || options?.cited === true || this.citations.has(id, deliberate);
       if (
         existing &&
         existing.state !== "failed" &&
         !existing.origin &&
-        (input.origin ||
-          (input.status === "found" && (existing.status === "read" || existing.cited)))
+        (input.origin || (!deliberate && (existing.status === "read" || existing.cited)))
       ) {
         if (!cited || original?.cited) return structuredClone(existing);
         const kept = { ...existing, cited: true };
@@ -171,7 +169,7 @@ export class FileChatWebPages implements ChatWebPages {
         if (job?.hasReadText) write.staleEmbedding = { id, job };
         if (existing?.state === "indexed") await this.vectors.remove(existing);
       }
-      await this.files.save(page, bytes, digest);
+      await this.files.save(page, bytes, digest, deliberate);
       if (cited) write.cite = id;
       if (!(await this.quota.evict(id, write.removed)) && !this.citations.record(page).cited) {
         write.declined = true;
@@ -291,6 +289,10 @@ export class FileChatWebPages implements ChatWebPages {
 
   async markRead(evidenceId: string, signal?: AbortSignal): Promise<void> {
     await this.mark([evidenceId], { status: "read" }, signal).catch(this.options.onWarning);
+  }
+
+  async markUsed(evidenceId: string, signal?: AbortSignal): Promise<void> {
+    await this.mark([evidenceId], {}, signal).catch(this.options.onWarning);
   }
 
   async markCited(evidenceIds: readonly string[]): Promise<void> {

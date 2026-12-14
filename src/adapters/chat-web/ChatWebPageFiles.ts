@@ -158,12 +158,17 @@ export class ChatWebPageFiles {
     }
   }
 
-  async save(page: ChatWebPageRecord, bytes: Uint8Array, digest: string): Promise<void> {
+  async save(
+    page: ChatWebPageRecord,
+    bytes: Uint8Array,
+    digest: string,
+    restores: boolean,
+  ): Promise<void> {
     await this.fileSystem.writeBinary(this.pagePath(page.evidenceId), bytes);
     const current = await this.loadManifest();
     const digests = new Map(current.digests).set(page.evidenceId, digest);
     const removed = new Set(current.removed);
-    if (page.status === "read") removed.delete(page.evidenceId);
+    if (restores) removed.delete(page.evidenceId);
     await this.writeManifest({
       pages: new Map(current.pages).set(page.evidenceId, page),
       digests,

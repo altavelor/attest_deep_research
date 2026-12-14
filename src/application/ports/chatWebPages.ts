@@ -34,6 +34,7 @@ export type ChatWebDownload = Promise<ChatWebSavedDownload | void>;
 
 export interface ChatWebPageSaveOptions {
   cited?: boolean;
+  deliberate?: boolean;
 }
 
 export interface ChatWebPages {
@@ -65,6 +66,7 @@ export interface ChatWebPages {
   list(): Promise<ChatWebPageRecord[]>;
   search(query: string, options: ChatWebSearchOptions): Promise<ChatWebSearchResult>;
   markRead(evidenceId: string, signal?: AbortSignal): Promise<void>;
+  markUsed(evidenceId: string, signal?: AbortSignal): Promise<void>;
   markCited(evidenceIds: readonly string[]): Promise<void>;
   remove(evidenceId: string): Promise<void>;
   clear(): Promise<void>;

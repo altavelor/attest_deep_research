@@ -108,6 +108,8 @@ export class RunChatWebPages implements ChatWebPages {
 
   async markRead(): Promise<void> {}
 
+  async markUsed(): Promise<void> {}
+
   async markCited(): Promise<void> {}
 
   async remove(evidenceId: string): Promise<void> {
