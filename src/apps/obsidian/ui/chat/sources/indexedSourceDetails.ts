@@ -10,7 +10,8 @@ import {
   type RevisionActions,
 } from "./registrySourceDetails";
 import { projectChatSourceRevision } from "./registrySourceProjection";
-import { sourceButton } from "./indexedSourcesControls";
+import { loadLabelKey, sourceButton } from "./indexedSourcesControls";
+import { renderStorageWords } from "./indexedSourceTags";
 
 const PAGE_PREVIEW_CHARACTERS = 4_000;
 const REVISION_BATCH = 25;
@@ -30,6 +31,7 @@ export function renderIndexedSourceDetails(
 ): HTMLButtonElement[] {
   const { source, page } = row;
   const buttons: HTMLButtonElement[] = [];
+  renderStorageWords(parent, row.tags, t);
   if (row.kind === "web") {
     const address = parent.createDiv({ cls: "attest-chat-sources-modal__identity" });
     const safe = validatePublicWebUrl(row.address);
@@ -49,7 +51,11 @@ export function renderIndexedSourceDetails(
           date: page.fetchedAt ? new Date(page.fetchedAt).toLocaleString() : "—",
         }),
       });
-      if (page.state === "words-only") meta.createSpan({ text: t("chat.sources.wordsOnly") });
+      if (row.tags.indexState === "processing") {
+        meta.createSpan({ text: t("chat.sources.tag.processing") });
+      } else if (row.tags.indexState === "words-only") {
+        meta.createSpan({ text: t("chat.sources.wordsOnly") });
+      }
       if (page.state === "failed" && page.error) {
         parent.createEl("p", { text: page.error, cls: "attest-chat-index__error" });
       }
@@ -68,8 +74,10 @@ export function renderIndexedSourceDetails(
         href: safe.url,
         attr: externalLinkAttrs,
       });
-      if (canRead)
-        buttons.push(sourceButton(bar, t("chat.sources.readAgain"), () => actions.read(row)));
+      if (canRead) {
+        const label = t(loadLabelKey(row.tags.storage.includes("web-index")));
+        buttons.push(sourceButton(bar, label, () => actions.read(row)));
+      }
     }
     if (page) {
       const remove = sourceButton(bar, t("chat.sources.removePage"), () => actions.remove(row));

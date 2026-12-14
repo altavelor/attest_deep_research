@@ -88,6 +88,10 @@ function createHarness() {
     getDefaultSearchMode: () => "indexOnly",
     getDefaultResearchMode: () => "instant",
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
+    getChatSourcesStatus: () => ({
+      web: { kind: "off" },
+      vault: { searched: true, indexName: "Index" },
+    }),
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},

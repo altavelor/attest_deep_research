@@ -10,21 +10,30 @@ export interface ChatSourceRow {
   title: string;
   address: string;
   kind: ConversationSource["identity"]["kind"];
-  state: "cited" | "read" | "found" | "failed" | "not-indexed";
+  tags: ChatSourceTags;
   page?: ChatWebPageRecord;
   source?: ConversationSource;
+  modifiedAt?: number;
 }
 
-const stateOrder = { cited: 0, read: 1, found: 2, failed: 3, "not-indexed": 4 };
-export const CHAT_SOURCE_COLUMNS = [
+export const WEB_SOURCE_COLUMNS = [
   "title",
   "site",
-  "state",
+  "tags",
   "size",
   "fetched",
   "citations",
 ] as const;
-export type ChatSourceColumn = (typeof CHAT_SOURCE_COLUMNS)[number];
+export const VAULT_SOURCE_COLUMNS = [
+  "title",
+  "folder",
+  "tags",
+  "fragments",
+  "modified",
+  "citations",
+] as const;
+export type ChatSourceColumn =
+  (typeof WEB_SOURCE_COLUMNS)[number] | (typeof VAULT_SOURCE_COLUMNS)[number];
 export type ChatSourceSortDirection = "ascending" | "descending";
 
 export type ChatSourceStorageTag = "web-index" | "vault-index" | "direct";
@@ -49,9 +58,11 @@ const USE_ORDER: Record<ChatSourceUseTag, number> = {
   failed: 4,
 };
 
+/** Lists a chat's sources and stored pages as rows, `processing` naming pages still being embedded. */
 export function joinChatSources(
   registry: ConversationSourceRegistry,
   pages: readonly ChatWebPageRecord[],
+  processing: ReadonlySet<string> = new Set(),
 ): ChatSourceRow[] {
   const byUrl = new Map<string, ChatWebPageRecord>();
   for (const page of pages) {
@@ -60,6 +71,8 @@ export function joinChatSources(
     if (!previous || page.fetchedAt > previous.fetchedAt) byUrl.set(key, page);
   }
 
+  const tagsOf = (page?: ChatWebPageRecord, source?: ConversationSource) =>
+    chatSourceTags(page, source, page !== undefined && processing.has(page.evidenceId));
   const matched = new Set<string>();
   const rows = registry.sources.map((source): ChatSourceRow => {
     const { kind, canonicalKey } = source.identity;
@@ -71,7 +84,7 @@ export function joinChatSources(
       title: source.title || page?.title || canonicalKey,
       address: page?.url ?? (firstSource?.kind === "web" ? firstSource.url : canonicalKey),
       kind,
-      state: rowState(page, source),
+      tags: tagsOf(page, source),
       source,
       ...(page ? { page } : {}),
     };
@@ -83,7 +96,7 @@ export function joinChatSources(
       title: page.title || page.url,
       address: page.url,
       kind: "web",
-      state: rowState(page),
+      tags: tagsOf(page),
       page,
     });
   }
@@ -100,19 +113,6 @@ export function chatSourceWebKey(url: string): string {
     retrievedAt: "",
     wasContentFetched: false,
   });
-}
-
-function rowState(page?: ChatWebPageRecord, source?: ConversationSource): ChatSourceRow["state"] {
-  if (!page) return isOnlyFound(source) ? "found" : "not-indexed";
-  if (page.state === "failed") return "failed";
-  if (page.cited || chatSourceHasUsage(source)) return "cited";
-  return page.status;
-}
-
-/** Tells a web source a search returned from one the chat has read or cited. */
-function isOnlyFound(source?: ConversationSource): boolean {
-  if (source?.identity.kind !== "web" || chatSourceHasUsage(source)) return false;
-  return !chatSourceWasFetched(source);
 }
 
 export function chatSourceWasFetched(source?: ConversationSource): boolean {
@@ -146,14 +146,28 @@ export function chatSourceSite(row: ChatSourceRow): string {
   }
 }
 
+export function chatSourceFolder(row: ChatSourceRow): string {
+  return row.kind === "web" ? "" : row.address.split("/").slice(0, -1).join("/");
+}
+
+export function chatSourceFragmentCount(source?: ConversationSource): number {
+  const chunks = source?.revisions.flatMap((revision) => revision.chunks) ?? [];
+  return new Set(chunks.map(({ id }) => id)).size;
+}
+
 const sortValues = {
   title: (row) => row.title || undefined,
   site: (row) => chatSourceSite(row) || undefined,
-  state: (row) => (row.kind === "web" ? stateOrder[row.state] : undefined),
+  folder: (row) => chatSourceFolder(row) || undefined,
   size: (row) => row.page?.chars,
+  fragments: (row) => chatSourceFragmentCount(row.source),
   fetched: (row) => row.page?.fetchedAt || undefined,
+  modified: (row) => row.modifiedAt,
   citations: (row) => chatSourceCitationCount(row.source),
-} satisfies Record<ChatSourceColumn, (row: ChatSourceRow) => string | number | undefined>;
+} satisfies Record<
+  Exclude<ChatSourceColumn, "tags">,
+  (row: ChatSourceRow) => string | number | undefined
+>;
 
 export function sortChatSources(
   rows: readonly ChatSourceRow[],
@@ -161,20 +175,28 @@ export function sortChatSources(
   direction: ChatSourceSortDirection,
 ): ChatSourceRow[] {
   const sign = direction === "ascending" ? 1 : -1;
-  const sorted = rows.map((row) => ({ row, value: sortValues[column](row) }));
-  sorted.sort((left, right) => {
-    const { value: a } = left;
-    const { value: b } = right;
-    if (a === undefined || b === undefined) {
-      if (a !== b) return a === undefined ? 1 : -1;
-    } else {
-      const compared =
-        typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
-      if (compared) return compared * sign;
-    }
-    return (right.row.page?.fetchedAt ?? "").localeCompare(left.row.page?.fetchedAt ?? "");
+  return [...rows].sort((left, right) => {
+    const order =
+      column === "tags"
+        ? compareBySourceUse(left.tags, right.tags) * sign
+        : compareValues(sortValues[column](left), sortValues[column](right), sign);
+    return order || (right.page?.fetchedAt ?? "").localeCompare(left.page?.fetchedAt ?? "");
   });
-  return sorted.map(({ row }) => row);
+}
+
+function compareValues(
+  left: string | number | undefined,
+  right: string | number | undefined,
+  sign: number,
+): number {
+  if (left === undefined || right === undefined) {
+    return Number(left === undefined) - Number(right === undefined);
+  }
+  const compared =
+    typeof left === "number" && typeof right === "number"
+      ? left - right
+      : String(left).localeCompare(String(right));
+  return compared * sign;
 }
 
 /**
