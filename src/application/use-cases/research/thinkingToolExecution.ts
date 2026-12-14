@@ -1,5 +1,6 @@
 import {
   ChatToolCall,
+  PageToolScope,
   ToolEvent,
   ToolExecution as ResearchToolExecution,
   ToolFailureFields,
@@ -9,6 +10,8 @@ import {
 import {
   DOWNLOAD_DOCUMENT_TOOL,
   FIND_IN_PAGES_TOOL,
+  READ_INDEX_CHUNK_TOOL,
+  READ_INDEX_SECTION_TOOL,
   READ_PAGE_RANGE_TOOL,
   SUB_AGENT_RESULT_TOOL,
   SUB_AGENT_TOOL,
@@ -71,6 +74,24 @@ export function pageStateTool(name: string): boolean {
 
 export function searchTool(name: string): boolean {
   return name === "search_web" || name === "search_index";
+}
+
+/** Tells whether a result carries read text, as every result of a tool over stored pages does. */
+export function returnsContent(name: string, scope?: PageToolScope): boolean {
+  return contentBearingTool(name) || scope !== undefined;
+}
+
+/** A page search counts as progress only by the new evidence it brings, a page read always does. */
+export function fetchesContent(name: string, scope?: PageToolScope): boolean {
+  return (
+    contentBearingTool(name) ||
+    (scope !== undefined && (name === READ_INDEX_CHUNK_TOOL || name === READ_INDEX_SECTION_TOOL))
+  );
+}
+
+/** A search of stored pages alone spends no search budget, as it sends no request out. */
+export function countsAsSearch(name: string, scope?: PageToolScope): boolean {
+  return searchTool(name) && scope !== "pages";
 }
 
 export function launchParallelToolPool(

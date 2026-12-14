@@ -617,39 +617,51 @@ describe("ThinkingResearchRunner", () => {
   });
 
   it.each([
-    ["pages", 2, "success"],
-    ["vault-and-pages", 0, "failed"],
+    ["pages", 0, 0],
+    ["vault-and-pages", 2, 2],
   ] as const)(
-    "spends no search budget on a search of %s and never reuses its result",
-    async (pageScope, runs, status) => {
+    "judges a search of %s by new evidence, reruns it and counts reads as content",
+    async (pageScope, maxSearchCalls, counted) => {
+      let searches = 0;
       const search = tool(
         "search_index",
-        vi.fn(async () => ({ ok: true, value: { results: [] } })),
+        vi.fn(async () => ({ ok: true, value: { searched: ++searches, results: [] } })),
+      );
+      const read = tool(
+        "read_index_chunk",
+        vi.fn(async () => ({ ok: true, value: { chunks: [{ chunkId: "c" }] } })),
       );
       const runner = new ThinkingToolRoundExecutor({
-        tools: new ToolManager([{ ...search.handler, pageScope }]),
+        tools: new ToolManager([
+          { ...search.handler, pageScope },
+          { ...read.handler, pageScope },
+        ]),
         maxResultChars: 10_000,
         maxParallelSubAgents: 1,
         maxParallelToolCalls: 1,
-        maxSearchCalls: 0,
+        maxSearchCalls,
       });
+      const stalled = async (round: number, name: string, query: string) =>
+        (
+          await runner.execute({
+            calls: [{ id: String(round), name, arguments: { query } }],
+            round,
+            phase: "research",
+            requiredTools: new Set(),
+            satisfiedTools: new Set(),
+            continuation: false,
+            forceSynthesis: false,
+          })
+        ).noProgress;
 
-      for (let round = 1; round <= 2; round += 1) {
-        await runner.execute({
-          calls: [{ id: String(round), name: "search_index", arguments: { query: "q" } }],
-          round,
-          phase: "research",
-          requiredTools: new Set(),
-          satisfiedTools: new Set(),
-          continuation: false,
-          forceSynthesis: false,
-        });
-      }
+      expect(await stalled(1, "search_index", "a")).toBe(true);
+      expect(await stalled(2, "search_index", "a")).toBe(true);
+      expect(await stalled(3, "read_index_chunk", "a")).toBe(false);
+      expect(await stalled(4, "read_index_chunk", "b")).toBe(false);
 
-      expect(search.execute).toHaveBeenCalledTimes(runs);
-      expect(runner.searchCalls).toBe(0);
-      expect(runner.diagnostics.map((item) => item.status)).toEqual([status, status]);
-      if (runs) expect(runner.diagnostics[0]!.resultPreview).toBe("[redacted tool content]");
+      expect(search.execute).toHaveBeenCalledTimes(2);
+      expect(runner.searchCalls).toBe(counted);
+      expect(runner.diagnostics[0]!.resultPreview).toBe("[redacted tool content]");
     },
   );
 
