@@ -111,6 +111,14 @@ export interface OnboardingProfileIds {
   indexProfileId: string;
 }
 
+export interface WebIndexSettings {
+  enabled: boolean;
+  model: "profile" | "embedding";
+  embeddingModelProfileId?: string;
+  chatLimitMb: number;
+  totalLimitMb: number;
+}
+
 export interface AttestSettings {
   serverProfiles: ServerProfile[];
   chatModelProfiles: ChatModelProfile[];
@@ -120,6 +128,7 @@ export interface AttestSettings {
   includeFolders: string[];
   excludeGlobs: string[];
   webSources: WebSourceProfile[];
+  webIndex: WebIndexSettings;
   newChatDefaults: NewChatDefaults;
   uiLanguage: LocalePreference;
   useLinkedNotes: boolean;

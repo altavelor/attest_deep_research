@@ -130,7 +130,7 @@ export interface AttestChatViewServices {
   openChatWebPages?(
     chatId: string,
     registry: ConversationSourceRegistry,
-  ): { pages: ChatWebPages; reader: ChatPageReader } | undefined;
+  ): { pages: ChatWebPages; limitMb: number; reader?: ChatPageReader } | undefined;
   listSavedChats(): Promise<SavedChatSummary[]>;
   loadSavedChat(id: string): Promise<SavedChat | null>;
   renameSavedChat(id: string, title: string): Promise<void>;

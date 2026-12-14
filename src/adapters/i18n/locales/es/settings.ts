@@ -50,6 +50,31 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Usar la web para preguntas de actualidad",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Dar más presupuesto a las evidencias web cuando la pregunta pide información actual, reciente, de precios o de lanzamientos.",
+  "settings.retrieval.webIndex.enabled.name": "Usar el índice web",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Guardar las páginas web que lee un chat en un índice propio de ese chat y buscarlas por significado. Si se desactiva, las páginas se leen directamente, en todos los modos y profundidades.",
+  "settings.retrieval.webIndex.model.name": "Modelo del índice web",
+  "settings.retrieval.webIndex.model.desc":
+    "Modelo de embeddings para las páginas web. Los tamaños de fragmento y de lote se toman del perfil de índice activo.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "Del perfil de índice activo",
+  "settings.retrieval.webIndex.model.deletedOption": "Perfil eliminado",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "El perfil de modelo de embeddings elegido se ha eliminado. Las páginas se leen directamente.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "El servidor del perfil de modelo de embeddings elegido se ha eliminado. Las páginas se leen directamente.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "El perfil de modelo de embeddings elegido está suspendido: {reason} Las páginas se leen directamente.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "El perfil de modelo de embeddings elegido no tiene ningún modelo seleccionado. Las páginas se leen directamente.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "El modelo elegido no puede crear embeddings. Las páginas se leen directamente.",
+  "settings.retrieval.webIndex.chatLimit.name": "Límite de tamaño por chat",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "Cuando el índice de un chat supera este tamaño, se eliminan sus páginas no citadas.",
+  "settings.retrieval.webIndex.totalLimit.name": "Límite de tamaño para todos los chats",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "Cuando todos los índices de chat juntos superan este tamaño, las páginas no citadas salen primero de los chats que llevan más tiempo sin usarse.",
+  "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "Valores por defecto de los chats nuevos",
   "settings.newChatDefaults.desc":

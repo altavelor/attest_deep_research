@@ -51,6 +51,31 @@ export const settings: EnSettingsMessages = {
     "Utiliser le web pour les questions d’actualité",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Accorder plus de budget aux éléments probants du web lorsqu’une question porte sur des informations actuelles, récentes, tarifaires ou de version.",
+  "settings.retrieval.webIndex.enabled.name": "Utiliser l’index web",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Conserver les pages web lues dans une conversation dans un index propre à celle-ci et les rechercher par le sens. Si l’option est désactivée, les pages sont lues directement, dans tous les modes et à toutes les profondeurs.",
+  "settings.retrieval.webIndex.model.name": "Modèle de l’index web",
+  "settings.retrieval.webIndex.model.desc":
+    "Modèle d’embeddings utilisé pour les pages web. Les tailles de fragment et de lot viennent du profil d’index actif.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "Selon le profil d’index actif",
+  "settings.retrieval.webIndex.model.deletedOption": "Profil supprimé",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "Le profil de modèle d’embeddings choisi a été supprimé. Les pages sont lues directement.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "Le serveur du profil de modèle d’embeddings choisi a été supprimé. Les pages sont lues directement.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "Le profil de modèle d’embeddings choisi est suspendu : {reason} Les pages sont lues directement.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "Aucun modèle n’est sélectionné dans le profil de modèle d’embeddings choisi. Les pages sont lues directement.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "Le modèle choisi ne peut pas créer d’embeddings. Les pages sont lues directement.",
+  "settings.retrieval.webIndex.chatLimit.name": "Limite de taille par conversation",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "Lorsque l’index d’une conversation dépasse cette taille, ses pages non citées sont supprimées.",
+  "settings.retrieval.webIndex.totalLimit.name": "Limite de taille pour toutes les conversations",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "Lorsque tous les index de conversation réunis dépassent cette taille, les pages non citées quittent d’abord les conversations les moins récemment utilisées.",
+  "settings.retrieval.webIndex.megabytes": "{value} Mo",
 
   "settings.newChatDefaults.heading": "Valeurs par défaut des nouveaux chats",
   "settings.newChatDefaults.desc":

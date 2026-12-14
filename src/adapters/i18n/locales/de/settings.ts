@@ -51,6 +51,31 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Web für Aktualitätsfragen nutzen",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Web-Belegen mehr Budget geben, wenn eine Frage nach aktuellen Informationen, Neuerscheinungen oder Preisen verlangt.",
+  "settings.retrieval.webIndex.enabled.name": "Web-Index verwenden",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Die in einem Chat gelesenen Webseiten in einem Index dieses Chats speichern und nach Bedeutung durchsuchen. Ausgeschaltet werden Seiten direkt gelesen, in jedem Modus und in jeder Tiefe.",
+  "settings.retrieval.webIndex.model.name": "Modell des Web-Index",
+  "settings.retrieval.webIndex.model.desc":
+    "Embedding-Modell für Webseiten. Abschnitts- und Stapelgrößen stammen aus dem aktiven Indexprofil.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "Aus dem aktiven Indexprofil",
+  "settings.retrieval.webIndex.model.deletedOption": "Gelöschtes Profil",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "Das gewählte Embedding-Modellprofil wurde gelöscht. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "Der Server des gewählten Embedding-Modellprofils wurde gelöscht. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "Das gewählte Embedding-Modellprofil ist ausgesetzt: {reason} Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "Im gewählten Embedding-Modellprofil ist kein Modell ausgewählt. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "Das gewählte Modell kann keine Embeddings erzeugen. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.chatLimit.name": "Größenlimit pro Chat",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "Wird der Index eines Chats größer, werden seine nicht zitierten Seiten entfernt.",
+  "settings.retrieval.webIndex.totalLimit.name": "Größenlimit für alle Chats",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "Werden alle Chat-Indizes zusammen größer, werden nicht zitierte Seiten zuerst aus den am längsten ungenutzten Chats entfernt.",
+  "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "Vorgaben für neue Chats",
   "settings.newChatDefaults.desc":

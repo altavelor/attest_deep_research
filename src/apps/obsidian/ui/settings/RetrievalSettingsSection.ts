@@ -3,6 +3,7 @@ import { WebSourceHealthTracker } from "@application/web";
 import { App, Setting, setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
+import { WebIndexSettingsSection } from "./WebIndexSettingsSection";
 import { WebSourcesSection } from "./WebSourcesSection";
 import { renderCategoryHeading, renderSubcategoryHeading } from "./shared";
 
@@ -111,6 +112,12 @@ export class RetrievalSettingsSection {
       t("settings.retrieval.useWebWhenFreshnessNeeded.desc"),
       "useWebWhenFreshnessNeeded",
     );
+    new WebIndexSettingsSection({
+      t,
+      settings: this.options.settings,
+      saveSettings: () => this.options.saveSettings(),
+      requestRedisplay: () => this.options.requestRedisplay(),
+    }).render(containerEl);
     new WebSourcesSection({
       app: this.options.app,
       t: this.options.t,

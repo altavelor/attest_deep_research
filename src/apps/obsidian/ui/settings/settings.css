@@ -660,3 +660,15 @@
 .attest-settings-error {
   color: var(--text-error);
 }
+
+.attest-settings__web-index-issue {
+  margin-top: 0.35rem;
+  color: var(--text-error);
+}
+
+.attest-settings__slider-value {
+  min-width: 5.5em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

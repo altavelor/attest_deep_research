@@ -133,6 +133,41 @@ export class SearchComponent extends TextComponent {
   }
 }
 
+export class SliderComponent {
+  sliderEl: HTMLInputElement;
+  private changeHandler?: (value: number) => unknown;
+
+  constructor(containerEl: HTMLElement) {
+    this.sliderEl = containerEl.appendChild(document.createElement("input"));
+    this.sliderEl.type = "range";
+    this.sliderEl.addEventListener("change", () => {
+      void this.changeHandler?.(Number(this.sliderEl.value));
+    });
+  }
+
+  setLimits(min: number, max: number, step: number): this {
+    this.sliderEl.min = String(min);
+    this.sliderEl.max = String(max);
+    this.sliderEl.step = String(step);
+    return this;
+  }
+
+  setValue(value: number): this {
+    this.sliderEl.value = String(value);
+    return this;
+  }
+
+  setDisabled(disabled: boolean): this {
+    this.sliderEl.disabled = disabled;
+    return this;
+  }
+
+  onChange(handler: (value: number) => unknown): this {
+    this.changeHandler = handler;
+    return this;
+  }
+}
+
 export class ButtonComponent {
   buttonEl: HTMLButtonElement;
 
@@ -233,6 +268,11 @@ export class Setting {
 
   addDropdown(callback: (dropdown: DropdownComponent) => unknown): this {
     callback(new DropdownComponent(this.controlEl));
+    return this;
+  }
+
+  addSlider(callback: (slider: SliderComponent) => unknown): this {
+    callback(new SliderComponent(this.controlEl));
     return this;
   }
 

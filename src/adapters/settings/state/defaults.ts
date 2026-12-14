@@ -18,6 +18,7 @@ import {
 } from "./constants";
 import { DEFAULT_NEW_CHAT_DEFAULTS } from "./newChatDefaults";
 import { DEFAULT_UI_LANGUAGE } from "./uiLanguage";
+import { readWebIndexSettings } from "./webIndex";
 import { normalizeIndexProfileNumbers, normalizeVaultFolder } from "./parsers";
 import { AttestSettings, OnboardingProfileIds } from "../types";
 
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: AttestSettings = {
   includeFolders: [...DEFAULT_INDEX_PROFILE.includeFolders],
   excludeGlobs: [...DEFAULT_INDEX_PROFILE.excludeGlobs],
   webSources: DEFAULT_WEB_SOURCES.map(cloneWebSourceProfile),
+  webIndex: readWebIndexSettings(undefined),
   newChatDefaults: { ...DEFAULT_NEW_CHAT_DEFAULTS },
   uiLanguage: DEFAULT_UI_LANGUAGE,
   useLinkedNotes: true,

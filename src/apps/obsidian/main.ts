@@ -26,7 +26,7 @@ import { DEFAULT_LOCALE, resolveLocale } from "@core/i18n";
 import { createTranslator } from "@adapters/i18n";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
-import { isWebSourceActive, MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
+import { isWebSourceActive } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
@@ -51,7 +51,7 @@ import {
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
 import { pageAccessForTurn } from "./composition/pageAccess";
-import { citedChatWebEvidenceIds, createChatPageReader } from "./composition/webSearchFactory";
+import { citedChatWebEvidenceIds, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
@@ -70,6 +70,7 @@ import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/setti
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
 import { resolveChatWebEmbedding } from "./composition/indexingFactory";
+import { chatWebPageLimits } from "./composition/chatWebLimits";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
@@ -215,10 +216,7 @@ export default class AttestPlugin extends Plugin {
         return chat?.sourceRegistry ? citedChatWebEvidenceIds(chat.sourceRegistry) : [];
       },
       embedding: () => resolveChatWebEmbedding(this.composition),
-      limits: {
-        maxPageChars: Platform.isMobile ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
-        maxBytes: 50_000_000,
-      },
+      limits: chatWebPageLimits(() => this.settings, Platform.isMobile),
       now: () => new Date(),
       onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
     });
@@ -297,7 +295,7 @@ export default class AttestPlugin extends Plugin {
           openChatWebPages: (chatId, registry) => {
             const pages = this.webPages?.open(chatId);
             return pages
-              ? { pages, reader: createChatPageReader(this.settings, this.logger, pages, registry) }
+              ? openChatWebSources(this.settings, this.logger, pages, registry)
               : undefined;
           },
           listSavedChats: () => this.createChatStore().listChats(),

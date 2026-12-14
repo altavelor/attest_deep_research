@@ -47,6 +47,31 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "استخدام الويب لأسئلة الحداثة",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "منح أدلة الويب حصة أكبر عندما يطلب السؤال معلومات حالية أو أحدث أو أسعارًا أو إصدارات.",
+  "settings.retrieval.webIndex.enabled.name": "استخدام فهرس الويب",
+  "settings.retrieval.webIndex.enabled.desc":
+    "حفظ صفحات الويب التي تقرؤها الدردشة في فهرس خاص بها والبحث فيها حسب المعنى. عند إيقافه تُقرأ الصفحات مباشرةً في كل الأوضاع وبجميع مستويات العمق.",
+  "settings.retrieval.webIndex.model.name": "نموذج فهرس الويب",
+  "settings.retrieval.webIndex.model.desc":
+    "نموذج التضمين المستخدم لصفحات الويب. تُؤخذ أحجام المقاطع والدفعات من ملف الفهرس النشط.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "من ملف الفهرس النشط",
+  "settings.retrieval.webIndex.model.deletedOption": "ملف محذوف",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "حُذف ملف نموذج التضمين المختار. تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "حُذف خادم ملف نموذج التضمين المختار. تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "ملف نموذج التضمين المختار معلّق: {reason} تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "لا يوجد نموذج محدد في ملف نموذج التضمين المختار. تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "النموذج المختار لا يستطيع إنشاء تضمينات. تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.webIndex.chatLimit.name": "حد الحجم لكل دردشة",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "عندما يتجاوز فهرس الدردشة هذا الحجم تُحذف صفحاته غير المستشهد بها.",
+  "settings.retrieval.webIndex.totalLimit.name": "حد الحجم لكل الدردشات",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "عندما تتجاوز فهارس الدردشات مجتمعةً هذا الحجم تُحذف الصفحات غير المستشهد بها من الدردشات الأقدم استخدامًا أولًا.",
+  "settings.retrieval.webIndex.megabytes": "{value} م.ب",
 
   "settings.newChatDefaults.heading": "الإعدادات الافتراضية للمحادثة الجديدة",
   "settings.newChatDefaults.desc":
