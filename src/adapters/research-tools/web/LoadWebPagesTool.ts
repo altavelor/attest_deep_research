@@ -12,7 +12,12 @@ import {
   PAGE_LOAD_TIMEOUT_MS,
   type PageOutlineEntry,
 } from "@core/web";
-import { linkAbortSignals, scheduleTimeout } from "@shared";
+import {
+  linkAbortSignals,
+  redactSensitiveText,
+  redactUrlQuerySecrets,
+  scheduleTimeout,
+} from "@shared";
 import {
   DEFAULT_FETCH_OPTIONS,
   PROVIDER_PAGE_HINT,
@@ -20,6 +25,7 @@ import {
 } from "./fetchRegisteredWebPage";
 import {
   loadPageIntoIndex,
+  MAX_ECHOED_URL_CHARS,
   type LoadedPageEntry,
   type PageLoadDeps,
   type PageLoadWindow,
@@ -119,7 +125,13 @@ type PageOutcome =
   | { page: Extract<LoadWebPageResult, { ok: false }> };
 
 function failedPage(named: { resultId?: string; url?: string }, error: ToolError): PageOutcome {
-  return { page: { ok: false, ...named, status: "failed", error } };
+  const url = named.url?.slice(0, MAX_ECHOED_URL_CHARS);
+  return { page: { ok: false, ...named, ...(url ? { url } : {}), status: "failed", error } };
+}
+
+/** Hides the credentials of an address the tool refused, before echoing it. */
+function refusedAddress(url: string): string {
+  return redactSensitiveText(redactUrlQuerySecrets(url)).replace(/^[^/?#]*:[^/?#]*@/, "");
 }
 
 /** Gives the loaded pages equal shares of the room the batch leaves for their outlines. */
@@ -177,7 +189,7 @@ export const LoadWebPagesTool = defineTool<
           const registered = registerRequestedPage(deps.evidence, url, context.callId);
           return registered.ok
             ? load(registered.value.resultId, registered.value.canonicalUrl)
-            : failedPage({ url }, registered.error);
+            : failedPage({ url: refusedAddress(url) }, registered.error);
         }),
       ]);
     } finally {

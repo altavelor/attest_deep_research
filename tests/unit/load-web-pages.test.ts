@@ -318,6 +318,34 @@ describe("load_web_pages", () => {
     expect(recordFailure).not.toHaveBeenCalled();
   });
 
+  it("bounds the addresses and titles it echoes and hides a refused address's password", async () => {
+    const long = (path: string) => `https://example.com/${path}${"a".repeat(3_000)}`;
+    const run = setup(async (url) =>
+      url === long("ok")
+        ? download(url, "Body.")
+        : { ok: false, error: { code: "web-fetch-http", message: "403.", retryable: false } },
+    );
+    const stored = run.evidence.registerWebResult(
+      { url: long("ok"), title: "t".repeat(400), snippet: "", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    const failed = run.register(long("no"));
+
+    const { value } = await run.load({
+      resultIds: [stored.resultId, failed.resultId],
+      urls: ["https://user:pa,ss@example.com/x", "user:pa,ss@example.com"],
+    });
+
+    const cut = long("ok").slice(0, 2_048);
+    expect(value.pages).toMatchObject([
+      { url: cut, finalUrl: cut, title: "t".repeat(300) },
+      { url: long("no").slice(0, 2_048) },
+      { url: "https://example.com/x", error: { code: "unsafe-web-url" } },
+      { url: "example.com", error: { code: "unsafe-web-url" } },
+    ]);
+    expect(JSON.stringify(value)).not.toContain("pa,ss");
+  });
+
   it("gives the PDF page count, the provider origin and the handles of page images", async () => {
     const images = [
       {

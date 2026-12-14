@@ -15,6 +15,7 @@ import { registerPageImages, withRegisteredPage, type PageImageRegistrar } from 
 
 const MAX_TITLE_CHARS = 300;
 const MAX_ERROR_CHARS = 200;
+export const MAX_ECHOED_URL_CHARS = 2_048;
 
 export interface PageLoadDeps extends RegisteredPageDeps {
   webPages: ChatWebPages;
@@ -132,8 +133,8 @@ async function storeAndAwait(
     value: {
       text,
       entry: {
-        url: canonicalUrl,
-        finalUrl,
+        url: canonicalUrl.slice(0, MAX_ECHOED_URL_CHARS),
+        finalUrl: finalUrl.slice(0, MAX_ECHOED_URL_CHARS),
         title: record.title.slice(0, MAX_TITLE_CHARS),
         status: record.state === "indexed" ? "ready" : settled ? "words-only" : "processing",
         totalChars: record.chars,
