@@ -1,5 +1,11 @@
 import type { ChatWebEmbedding } from "@adapters/chat-web";
-import type { ResearchSearchMode } from "@core/research";
+import { resolveChatModelProfile, resolveToolCapabilities } from "@adapters/settings";
+import type { ChatRunDepth } from "@application/use-cases/chat";
+import {
+  readsPagesThroughIndex,
+  resolveResearchExecutionPolicy,
+  type ResearchSearchMode,
+} from "@core/research";
 import { scheduleTimeout } from "@shared";
 import type { CompositionContext } from "./CompositionContext";
 import { resolveChatWebEmbedding } from "./indexingFactory";
@@ -8,16 +14,32 @@ export type PageAccess = "indexed" | "direct";
 
 export const EMBEDDING_PROBE_TIMEOUT_MS = 5_000;
 
-/** Probes only for a chat turn that can search the web; with the web index off no turn touches it. */
+export interface PageAccessTurn extends ChatRunDepth {
+  chatModelProfileId?: string;
+  searchMode?: ResearchSearchMode;
+  chatId?: string | null;
+}
+
+/**
+ * Decides how a chat run reads web pages: directly with the web index off or at a depth that skips
+ * it. The embedding model is probed only for a run that would use the index and can search the web.
+ */
 export async function pageAccessForTurn(
   ctx: CompositionContext,
-  searchMode: ResearchSearchMode | undefined,
-  chatId: string | null | undefined,
+  turn: PageAccessTurn,
   stop?: AbortSignal,
 ): Promise<PageAccess> {
-  if (chatId && !ctx.getSettings().webIndex.enabled) return "direct";
-  const readsWeb = searchMode === "webOnly" || searchMode === "indexAndWeb";
-  return chatId && readsWeb ? resolvePageAccess(ctx, stop) : "indexed";
+  if (!turn.chatId) return "indexed";
+  if (!ctx.getSettings().webIndex.enabled || !depthUsesIndex(ctx, turn)) return "direct";
+  const readsWeb = turn.searchMode === "webOnly" || turn.searchMode === "indexAndWeb";
+  return readsWeb ? resolvePageAccess(ctx, stop) : "indexed";
+}
+
+function depthUsesIndex(ctx: CompositionContext, turn: PageAccessTurn): boolean {
+  const profile = resolveChatModelProfile(ctx.getSettings(), turn.chatModelProfileId);
+  const { capabilities } = resolveToolCapabilities(profile?.capabilities?.toolCalling);
+  const { strategy } = resolveResearchExecutionPolicy({ mode: turn.mode, capabilities });
+  return readsPagesThroughIndex(strategy, turn.thinkingLevel);
 }
 
 /**

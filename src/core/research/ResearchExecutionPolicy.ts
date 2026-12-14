@@ -1,6 +1,7 @@
 import { ChatToolChoice, ToolCallingCapabilities } from "@core/agent/tool";
 import { ApiFormat } from "@core/agent/protocol";
 import { ResearchExecutionStrategy } from "@core/diagnostics";
+import type { ResearchPreset } from "./deepResearch";
 import { ResearchMode } from "./researchMode";
 
 export type ResearchPolicyReason =
@@ -46,6 +47,15 @@ export function resolveResearchExecutionPolicy(
     });
   }
   return freeze({ ...base, strategy: "thinking", reason: "thinking-eligible" });
+}
+
+/** Tells whether a run reads web pages through the chat index, judged by its strategy and Thinking work level. */
+export function readsPagesThroughIndex(
+  strategy: ResearchExecutionStrategy,
+  thinkingLevel: ResearchPreset,
+): boolean {
+  if (strategy === "deep-research") return true;
+  return strategy === "thinking" && thinkingLevel !== "conservative";
 }
 
 function freeze(policy: ResearchExecutionPolicy): Readonly<ResearchExecutionPolicy> {

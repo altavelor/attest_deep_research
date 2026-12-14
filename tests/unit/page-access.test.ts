@@ -4,6 +4,7 @@ import {
   EMBEDDING_PROBE_TIMEOUT_MS,
   pageAccessForTurn,
   resolvePageAccess,
+  type PageAccessTurn,
 } from "@apps/obsidian/composition/pageAccess";
 import { runPastDeadline } from "../support/timers";
 
@@ -16,7 +17,27 @@ vi.mock("@shared", async (importOriginal) => {
 });
 
 const webIndex = { enabled: true };
-const context = { getSettings: () => ({ webIndex }) } as unknown as CompositionContext;
+const chatModelProfiles = [
+  {
+    id: "tools",
+    capabilities: { toolCalling: { formatDefault: { calls: true } } },
+  },
+  { id: "no-tools" },
+];
+const context = {
+  getSettings: () => ({ webIndex, chatModelProfiles }),
+} as unknown as CompositionContext;
+
+function turn(overrides: Partial<PageAccessTurn> = {}): PageAccessTurn {
+  return {
+    mode: "thinking",
+    thinkingLevel: "balanced",
+    chatModelProfileId: "tools",
+    searchMode: "webOnly",
+    chatId: "chat",
+    ...overrides,
+  };
+}
 
 function embeddingAnswering(
   embed: (request?: { signal?: AbortSignal }) => Promise<{ embeddings: number[][]; model: string }>,
@@ -49,14 +70,44 @@ describe("choosing how a run reads pages", () => {
 
   it("probes only for a chat turn that searches the web, and reads directly with the index off", async () => {
     vi.mocked(resolveChatWebEmbedding).mockReturnValue(null);
+    const access = (overrides: Partial<PageAccessTurn>) =>
+      pageAccessForTurn(context, turn(overrides));
 
-    await expect(pageAccessForTurn(context, "webOnly", "chat")).resolves.toBe("direct");
-    await expect(pageAccessForTurn(context, "indexAndWeb", "chat")).resolves.toBe("direct");
-    await expect(pageAccessForTurn(context, "indexOnly", "chat")).resolves.toBe("indexed");
-    await expect(pageAccessForTurn(context, "webOnly", null)).resolves.toBe("indexed");
+    await expect(access({})).resolves.toBe("direct");
+    await expect(access({ searchMode: "indexAndWeb" })).resolves.toBe("direct");
+    await expect(access({ searchMode: "indexOnly" })).resolves.toBe("indexed");
+    await expect(access({ chatId: null })).resolves.toBe("indexed");
     webIndex.enabled = false;
-    await expect(pageAccessForTurn(context, "indexOnly", "chat")).resolves.toBe("direct");
+    await expect(access({ searchMode: "indexOnly" })).resolves.toBe("direct");
     webIndex.enabled = true;
+  });
+
+  it("chooses the index by run mode and Thinking level, probing only for runs that use it", async () => {
+    const embed = vi.fn(async () => ({ model: "m", embeddings: [[1, 0]] }));
+    embeddingAnswering(embed);
+    const runs: Partial<PageAccessTurn>[] = [
+      { mode: "instant", thinkingLevel: "thorough" },
+      { thinkingLevel: "conservative" },
+      { thinkingLevel: "thorough", chatModelProfileId: "no-tools" },
+      { thinkingLevel: "conservative", searchMode: "indexOnly" },
+      { thinkingLevel: "balanced" },
+      { thinkingLevel: "thorough" },
+      { mode: "deep-research", thinkingLevel: "conservative" },
+    ];
+
+    const chosen = [];
+    for (const run of runs) chosen.push(await pageAccessForTurn(context, turn(run)));
+
+    expect(chosen).toEqual([
+      "direct",
+      "direct",
+      "direct",
+      "direct",
+      "indexed",
+      "indexed",
+      "indexed",
+    ]);
+    expect(embed).toHaveBeenCalledTimes(3);
   });
 
   it("stops the probe with the run", async () => {

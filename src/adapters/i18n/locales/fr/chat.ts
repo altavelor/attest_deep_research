@@ -128,6 +128,7 @@ export const chat: EnChatMessages = {
   "chat.thinking.level.chip": "Recherche : {value}",
   "chat.thinking.level.description":
     "Jusqu’à {rounds} tours d’outils · {childRounds} pour les sous-agents",
+  "chat.thinking.level.noWebIndex": "sans index web",
   "chat.composer.model.aria": "Modèle",
   "chat.composer.model.placeholder": "Modèle",
   "chat.composer.attachment.activeFile": "Fichier actif (inclus automatiquement) : {path}",

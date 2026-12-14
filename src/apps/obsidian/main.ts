@@ -187,14 +187,25 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: async (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
+      createResearchService: async (
+        chatModelProfileId,
+        indexProfileId,
+        searchMode,
+        chatId,
+        stop,
+        depth,
+      ) =>
         createResearchService(
           this.composition,
           chatModelProfileId,
           indexProfileId,
           searchMode,
           chatId,
-          await pageAccessForTurn(this.composition, searchMode, chatId, stop),
+          await pageAccessForTurn(
+            this.composition,
+            { ...depth, chatModelProfileId, searchMode, chatId },
+            stop,
+          ),
         ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,

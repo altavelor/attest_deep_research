@@ -124,6 +124,7 @@ export const chat = {
   "chat.thinking.level.chip": "Work: {value}",
   "chat.thinking.level.description":
     "Up to {rounds} rounds of tool work · {childRounds} for sub-agents",
+  "chat.thinking.level.noWebIndex": "no web index",
   "chat.composer.model.aria": "Model",
   "chat.composer.model.placeholder": "Model",
   "chat.composer.attachment.activeFile": "Active file (included automatically): {path}",
