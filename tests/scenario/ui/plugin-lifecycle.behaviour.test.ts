@@ -11,6 +11,9 @@ import type {
 import type { App as ObsidianApp } from "obsidian";
 import type { ChatWebPagesStore } from "@application/ports";
 import { page } from "../../support/chatWebPages";
+import { chatInput } from "../../support/chatDocuments";
+import type { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
+import { webEvidenceId } from "@application/sources";
 
 import AttestPlugin from "@apps/obsidian/main";
 import { cloneIndexProfile, DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@adapters/settings";
@@ -432,6 +435,54 @@ describe("Attest chat session ownership", () => {
       mobile.unload();
       Platform.isMobile = wasMobile;
     }
+  });
+
+  it("protects a page that a saved chat cites only from an artifact", async () => {
+    const url = "https://example.com/cited";
+    const at = "2026-10-26T10:00:00.000Z";
+    const { webPages, createChatStore } = plugin as unknown as {
+      webPages: ChatWebPagesStore;
+      createChatStore(): FileChatRepository;
+    };
+    const source = { id: "web-1", kind: "web", title: "Cited", url, snippet: "" } as const;
+    await createChatStore.call(plugin).saveChat(
+      chatInput({
+        id: "cited-chat",
+        sourceRegistry: {
+          sources: [
+            {
+              id: "source-1",
+              identity: { kind: "web", canonicalKey: url },
+              title: "Cited",
+              revisions: [
+                {
+                  id: "source-1:revision-1",
+                  contentHash: "hash",
+                  capturedAt: at,
+                  status: "active",
+                  usages: [{ messageId: "message-1", citationOffsets: [] }],
+                  chunks: [
+                    {
+                      id: "chunk-1",
+                      text: "Evidence",
+                      contentHash: "hash",
+                      score: 1,
+                      source: { ...source, retrievedAt: at, wasContentFetched: true },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+
+    const saved = await webPages
+      .open("cited-chat")
+      .save(page(webEvidenceId(url), { url, finalUrl: url }));
+
+    expect(saved?.cited).toBe(true);
   });
 
   it("keeps one manager across chat leaves and disposes it on unload", async () => {
