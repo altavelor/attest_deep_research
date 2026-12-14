@@ -12,7 +12,6 @@ import {
   type ResearchWork,
 } from "@core/research/deepResearch";
 import type { ResearchStreamEvent } from "@application/contracts/research";
-import type { ChatPageCaches } from "@application/ports/pageCache";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import {
   citationIdsFromText,
@@ -39,7 +38,6 @@ export interface MainBranchRunnerDeps {
   engine: SubAgentPort;
   sources: SubAgentToolSources;
   web: ResearchModeWebParameters;
-  pageCaches?: ChatPageCaches;
   chatScope: ResearchSourceScope | null;
   branches: readonly ResearchBranch[];
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
@@ -50,8 +48,8 @@ export interface MainBranchRunnerDeps {
 /**
  * Runs a branch in the parent run with the Thinking engine: the branch task is the question of a
  * fresh model context, tools follow the branch scope intersected with the chat's scope without
- * sub-agents or note mutation, and the allocation bounds rounds and searches. Pages it fetches are
- * kept in a cache of that attempt only, released when it ends. Evidence enters the conversation
+ * sub-agents or note mutation, and the allocation bounds rounds and searches. Pages are shared
+ * with other runs of the chat. Evidence enters the conversation
  * registry through the answer registration of the chat turn.
  */
 export class MainBranchRunner implements BranchRunner {
@@ -72,7 +70,6 @@ export class MainBranchRunner implements BranchRunner {
       throw new BranchUnavailableError("The branch has no source available in this chat.");
     this.usages.delete(work.workId);
     const emit = this.deps.onEvent;
-    const pageCache = this.deps.pageCaches?.openRun();
     const toolContext = subAgentToolContext(
       this.deps.sources,
       {
@@ -84,23 +81,21 @@ export class MainBranchRunner implements BranchRunner {
       },
       this.deps.web,
     );
-    const result = await this.deps.engine
-      .run({
-        task: work.task,
-        toolContext: pageCache ? { ...toolContext, pageCache } : toolContext,
-        budget: {
-          maxRounds: allocation.modelRounds,
-          maxSearches: allocation.searches,
-          ...(pageCache ? { maxResultChars: RESEARCH_BRANCH_MAX_RESULT_CHARS } : {}),
-        },
-        reviewCitations: true,
-        signal,
-        onToolCall: (call) =>
-          emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),
-        onToolResult: (outcome) =>
-          emit?.({ type: "tool-call-end", ...outcome, id: `${work.workId}:${outcome.id}` }),
-      })
-      .finally(() => pageCache?.close());
+    const result = await this.deps.engine.run({
+      task: work.task,
+      toolContext,
+      budget: {
+        maxRounds: allocation.modelRounds,
+        maxSearches: allocation.searches,
+        ...(this.deps.sources.webPages ? { maxResultChars: RESEARCH_BRANCH_MAX_RESULT_CHARS } : {}),
+      },
+      reviewCitations: true,
+      signal,
+      onToolCall: (call) =>
+        emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),
+      onToolResult: (outcome) =>
+        emit?.({ type: "tool-call-end", ...outcome, id: `${work.workId}:${outcome.id}` }),
+    });
     const evidence = [...result.snapshot.evidence];
     const telemetry = result.telemetry;
     const used = result.usageSnapshot ?? result.snapshot;

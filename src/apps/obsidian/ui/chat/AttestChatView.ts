@@ -76,7 +76,7 @@ import {
   createDefaultChatSettings,
   resolveChatSettings,
 } from "./chatViewHelpers";
-import type { DocumentImageResolver } from "@application/ports";
+import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
 import { contextWindowUsage } from "./contextWindowUsage";
@@ -89,6 +89,7 @@ import { SavedChatsPopoverController } from "./history/SavedChatsPopoverControll
 import { ChatComposerController } from "./ChatComposerController";
 import { SubAgentSessionsHost } from "./sub-agents/index";
 import { ChatSourcesModal } from "./sources/ChatSourcesModal";
+import type { ChatPageReader } from "./sources/ChatPageReader";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
 
 export const ATTEST_CHAT_VIEW_TYPE = "attest-chat";
@@ -126,6 +127,10 @@ export interface AttestChatViewServices {
   resolveDocumentImage?: DocumentImageResolver["resolve"];
   searchIndex(options: IndexSearchOptions): Promise<IndexSearchResult>;
   sessions: ChatSessionManager;
+  openChatWebPages?(
+    chatId: string,
+    registry: ConversationSourceRegistry,
+  ): { pages: ChatWebPages; reader: ChatPageReader } | undefined;
   listSavedChats(): Promise<SavedChatSummary[]>;
   loadSavedChat(id: string): Promise<SavedChat | null>;
   renameSavedChat(id: string, title: string): Promise<void>;
@@ -160,6 +165,7 @@ export class AttestChatView extends ItemView {
   /** Late-bound lookup so a language change applies on the next render. */
   private readonly t: Translate = (key, params) => this.services.getTranslator().t(key, params);
   private readonly citationPopover: CitationPopoverController;
+  private sourcesModal?: ChatSourcesModal;
   private readonly diagnosticModal: DiagnosticReportModalController;
   private readonly answerNoteWriter: AnswerNoteWriter;
   private readonly toolOutputViewer: ToolOutputViewer;
@@ -515,6 +521,8 @@ export class AttestChatView extends ItemView {
     }
     this.citationPopover.close();
     this.diagnosticModal.close();
+    this.sourcesModal?.close();
+    this.sourcesModal = undefined;
     this.researchRegenerate.dispose();
     this.researchTurnMarks.clear();
     this.researchPlanViews.clear();
@@ -637,6 +645,7 @@ export class AttestChatView extends ItemView {
   private headerOptions(): Parameters<typeof renderPanelTabs>[1] {
     return {
       activePanel: this.activePanel,
+      hasSourcesIndex: Boolean(this.services.openChatWebPages),
       hasCompletedAnswer:
         this.lastAnswer !== null ||
         this.messages.some(
@@ -690,17 +699,28 @@ export class AttestChatView extends ItemView {
   }
 
   private openSourcesModal(targetRevisionId?: string): void {
-    new ChatSourcesModal(
+    this.sourcesModal?.close();
+    const { chatId } = this.session;
+    const registry = this.sourceRegistry;
+    const index = chatId ? this.services.openChatWebPages?.(chatId, registry) : undefined;
+    const modal = new ChatSourcesModal(
       this.app,
-      this.sourceRegistry,
+      registry,
       this.t,
       () => this.services.getTranslator().direction,
       {
+        ...index,
         targetRevisionId,
+        logError: this.services.logError,
+        onClosed: () => {
+          if (this.sourcesModal === modal) this.sourcesModal = undefined;
+        },
         onNavigateMessage: (messageId) => this.navigateToMessage(messageId),
         onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
       },
-    ).open();
+    );
+    this.sourcesModal = modal;
+    modal.open();
   }
 
   private navigateToMessage(messageId: string): void {

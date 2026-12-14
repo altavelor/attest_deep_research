@@ -6,16 +6,28 @@ import {
   BATCH_PAGE_TIMEOUT_MS,
   WebFetchResearchTool,
 } from "@adapters/research-tools/web/WebFetchResearchTool";
-import { SearchProvider, type WebPageFetchOptions } from "@application/ports";
+import {
+  SearchProvider,
+  type ChatWebSavedDownload,
+  type WebPageFetchOptions,
+} from "@application/ports";
 import {
   DEFAULT_FETCH_OPTIONS,
   fetchRegisteredWebPage,
 } from "@adapters/research-tools/web/fetchRegisteredWebPage";
-import { InMemoryPageCacheStore } from "@adapters/research-tools/web/InMemoryPageCacheStore";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import { FetchFallbackChain } from "@application/web";
 import { pageFingerprint } from "@core/web";
+import { settle } from "../support/async";
 import { deferred } from "../support/subAgentSessions";
+import { runPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 describe("WebFetchResearchTool", () => {
   it("rejects unknown and cross-registry handles before network access", async () => {
@@ -278,7 +290,7 @@ describe("WebFetchResearchTool", () => {
     });
     const provider: SearchProvider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const webPages = fakeChatWebPages();
     const providerText = "a".repeat(1_000);
     const largeText = "# Article\n".padEnd(12_000, "a");
     const register = (path: string, text: string) =>
@@ -299,7 +311,7 @@ describe("WebFetchResearchTool", () => {
       new WebFetchResearchTool({
         provider,
         evidence,
-        pageCache,
+        webPages,
         maxBatchChars: MIN_BATCH_OUTPUT_CHARS,
       }),
       {
@@ -347,7 +359,7 @@ describe("WebFetchResearchTool", () => {
       directFetchErrors: ["web-fetch-http", "web-fetch-failed"],
     });
     expect(fetchPage).toHaveBeenCalledTimes(3);
-    expect(pageCache.get(large.evidenceId)?.text).toBe(largeText);
+    expect(await webPages.text(large.evidenceId)).toBe(largeText);
     expect(evidence.snapshot().evidence[0]).toMatchObject({
       text: providerText,
       source: { wasContentFetched: true },
@@ -425,11 +437,11 @@ describe("WebFetchResearchTool", () => {
           { callId: "search", query: "q" },
         ).resultId,
     );
-    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const webPages = fakeChatWebPages();
     const tool = new WebFetchResearchTool({
       provider: { search: vi.fn(), fetchPage },
       evidence,
-      pageCache,
+      webPages,
     });
 
     const execution = await executeTool(tool, {
@@ -447,7 +459,7 @@ describe("WebFetchResearchTool", () => {
         })),
       },
     });
-    expect(pageCache.list()).toHaveLength(0);
+    expect(await webPages.list()).toHaveLength(0);
     expect(evidence.snapshot().evidence.every((chunk) => chunk.text === "s")).toBe(true);
   });
 
@@ -500,13 +512,7 @@ describe("WebFetchResearchTool", () => {
     const providerText = `${head}\n# Too late\n${"b".repeat(1_000)}`;
     const provider = { search: vi.fn(), fetchPage: vi.fn().mockRejectedValue(new Error("Failed")) };
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = new InMemoryPageCacheStore({
-      maxPageChars: head.length,
-      maxSessionChars: 20_000,
-      maxTotalChars: 20_000,
-    })
-      .createChat()
-      .openRun();
+    const webPages = fakeChatWebPages(head.length);
     const { resultId, evidenceId } = evidence.registerWebResult(
       { url: "https://example.com/article", title: "A", snippet: "Snippet", rank: 1, providerText },
       { callId: "search", query: "q" },
@@ -514,7 +520,7 @@ describe("WebFetchResearchTool", () => {
 
     await expect(
       fetchRegisteredWebPage(
-        { provider, evidence, pageCache },
+        { provider, evidence, webPages },
         resultId,
         "fetch",
         undefined,
@@ -526,11 +532,16 @@ describe("WebFetchResearchTool", () => {
       ok: true,
       value: {
         totalChars: head.length,
+        truncated: true,
+        directFetchError: "web-fetch-failed",
         outline: [{ offset: 0, title: "# First" }],
         origin: "search-provider",
       },
     });
-    expect(pageCache.get(evidenceId)).toMatchObject({ text: head, version: pageFingerprint(head) });
+    expect(await webPages.get(evidenceId)).toMatchObject({
+      text: head,
+      version: pageFingerprint(head),
+    });
     expect(evidence.snapshot().evidence[0]?.text).toBe(head);
 
     await expect(
@@ -541,7 +552,7 @@ describe("WebFetchResearchTool", () => {
     });
   });
 
-  it("keeps direct evidence and cache when a concurrent section fetch subsequently fails", async () => {
+  it("keeps direct evidence and the stored page when a concurrent section fetch subsequently fails", async () => {
     const response = deferred<never>();
     const fetchPage = vi
       .fn(async (url: string) => ({
@@ -557,7 +568,7 @@ describe("WebFetchResearchTool", () => {
       .mockImplementationOnce(() => response.promise);
     const provider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const webPages = fakeChatWebPages();
     const { resultId, evidenceId } = evidence.registerWebResult(
       {
         url: "https://example.com/article",
@@ -575,7 +586,7 @@ describe("WebFetchResearchTool", () => {
       arguments: { resultId, query: "article" },
     });
 
-    await fetchRegisteredWebPage({ provider, evidence, pageCache }, resultId, "page");
+    await fetchRegisteredWebPage({ provider, evidence, webPages }, resultId, "page");
     response.reject(new Error("Failed"));
 
     await expect(pending).resolves.toMatchObject({
@@ -583,10 +594,10 @@ describe("WebFetchResearchTool", () => {
       error: { code: "web-fetch-failed", message: "Page fetch failed." },
     });
     expect(evidence.snapshot().evidence[0]?.text).toBe("Direct content");
-    expect(pageCache.get(evidenceId)?.text).toBe("Direct content");
+    expect(await webPages.text(evidenceId)).toBe("Direct content");
   });
 
-  it("drops cached provider text when a direct section fetch replaces its evidence", async () => {
+  it("downloads again and replaces a stored provider copy with the direct section fetch", async () => {
     const fetchPage = vi
       .fn(async (url: string) => ({
         ok: true as const,
@@ -601,7 +612,7 @@ describe("WebFetchResearchTool", () => {
       .mockRejectedValueOnce(new Error("Failed"));
     const provider = { search: vi.fn(), fetchPage };
     const evidence = new ResearchEvidenceRegistry();
-    const pageCache = new InMemoryPageCacheStore().createChat().openRun();
+    const webPages = fakeChatWebPages();
     const { resultId, evidenceId } = evidence.registerWebResult(
       {
         url: "https://example.com/article",
@@ -612,9 +623,9 @@ describe("WebFetchResearchTool", () => {
       },
       { callId: "search", query: "q" },
     );
-    const deps = { provider, evidence, pageCache };
+    const deps = { provider, evidence, webPages };
     await fetchRegisteredWebPage(deps, resultId, "page");
-    expect(pageCache.get(evidenceId)?.origin).toBe("search-provider");
+    expect((await webPages.get(evidenceId))?.origin).toBe("search-provider");
 
     await expect(
       executeTool(new WebFetchSectionTool(deps), {
@@ -625,7 +636,224 @@ describe("WebFetchResearchTool", () => {
     ).resolves.toMatchObject({ ok: true });
 
     expect(evidence.snapshot().evidence[0]?.text).toBe("Direct article content");
-    expect(pageCache.get(evidenceId)).toBeUndefined();
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(await webPages.text(evidenceId)).toBe("Direct article content");
+    expect(await webPages.get(evidenceId)).not.toHaveProperty("origin");
+  });
+});
+
+describe("fetching a chat's stored web pages", () => {
+  const url = "https://example.com/article";
+  const dayMs = 24 * 60 * 60 * 1_000;
+
+  function setup() {
+    const evidence = new ResearchEvidenceRegistry();
+    const registered = evidence.registerWebResult(
+      { url, title: "Article", snippet: "snippet", rank: 1 },
+      { callId: "search", query: "article" },
+    );
+    const fetchPage = vi.fn(async () => ({
+      ok: true as const,
+      url,
+      finalUrl: url,
+      content: "New text",
+      contentType: "text/plain",
+      bytes: 8,
+      truncated: false,
+      redirects: [],
+    }));
+    const webPages = fakeChatWebPages();
+    const deps = { evidence, webPages, provider: { search: vi.fn(), fetchPage } };
+    const storeFoundPage = (truncated: boolean) =>
+      webPages.save({
+        evidenceId: registered.evidenceId,
+        url,
+        finalUrl: "https://example.com/archived",
+        title: "Article",
+        snippet: "snippet",
+        contentType: "text/plain",
+        text: "Stored text",
+        version: pageFingerprint("Stored text"),
+        truncated,
+        status: "found",
+      });
+    return { deps, fetchPage, registered, storeFoundPage, webPages };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    {
+      elapsed: dayMs - 1,
+      downloads: 0,
+      text: "Stored text",
+      finalUrl: "https://example.com/archived",
+    },
+    { elapsed: dayMs, downloads: 1, text: "New text", finalUrl: url },
+  ])(
+    "downloads $downloads time(s) when the stored copy is $elapsed ms old",
+    async ({ elapsed, downloads, text, finalUrl }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const start = Date.UTC(2026, 0, 1);
+      vi.setSystemTime(start);
+      const { deps, fetchPage, registered, storeFoundPage, webPages } = setup();
+      await storeFoundPage(false);
+      vi.setSystemTime(start + elapsed);
+
+      const result = await executeTool(new WebFetchUrlTool(deps), {
+        id: "fetch",
+        name: "fetch_url",
+        arguments: { url },
+      });
+
+      expect(result).toMatchObject({ ok: true, value: { content: text, finalUrl } });
+      expect(fetchPage).toHaveBeenCalledTimes(downloads);
+      expect(await webPages.get(registered.evidenceId)).toMatchObject({ status: "read" });
+    },
+  );
+
+  it("downloads a truncated page that was only found", async () => {
+    const { deps, fetchPage, registered, storeFoundPage } = setup();
+    await storeFoundPage(true);
+
+    const result = await fetchRegisteredWebPage(deps, registered.resultId, "read");
+
+    expect(result).toMatchObject({ ok: true, value: { content: "New text", truncated: false } });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses a truncated direct copy saved by the download it waited for", async () => {
+    const { deps, fetchPage, registered, storeFoundPage, webPages } = setup();
+    const pending = deferred<ChatWebSavedDownload>();
+    webPages.track(registered.evidenceId, pending.promise);
+
+    const reading = fetchRegisteredWebPage(deps, registered.resultId, "read");
+    expect(fetchPage).not.toHaveBeenCalled();
+    const saved = await storeFoundPage(true);
+    pending.resolve(saved!);
+
+    await expect(reading).resolves.toMatchObject({
+      ok: true,
+      value: { content: "Stored text", truncated: true },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it("retries through the provider when the download it waited for failed over an older truncated copy", async () => {
+    const { deps, fetchPage, registered, storeFoundPage } = setup();
+    await storeFoundPage(true);
+    const started = deferred<void>();
+    const failure = deferred<never>();
+    fetchPage.mockImplementationOnce(() => {
+      started.resolve();
+      return failure.promise;
+    });
+
+    const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
+    await started.promise;
+    const waiting = fetchRegisteredWebPage(deps, registered.resultId, "waiting");
+    failure.reject(new Error("Offline."));
+
+    await expect(first).resolves.toMatchObject({ ok: false, error: { code: "web-fetch-failed" } });
+    await expect(waiting).resolves.toMatchObject({
+      ok: true,
+      value: { content: "New text", truncated: false },
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a download through its save and returns once the page is embedded", async () => {
+    const { deps, fetchPage, registered, webPages } = setup();
+    const saveStarted = deferred<void>();
+    const allowSave = deferred<void>();
+    const embedding = deferred<void>();
+    const save = webPages.save;
+    vi.spyOn(webPages, "save").mockImplementation(async (page) => {
+      saveStarted.resolve();
+      await allowSave.promise;
+      return save(page);
+    });
+    const embed = vi.spyOn(webPages, "embed").mockReturnValue(embedding.promise);
+    let answered = false;
+
+    const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
+    await saveStarted.promise;
+    const second = fetchRegisteredWebPage(deps, registered.resultId, "second");
+    await settle();
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(webPages.pending(registered.evidenceId)).toBeDefined();
+    allowSave.resolve();
+    void first.then(() => {
+      answered = true;
+    });
+    await settle();
+    expect(answered).toBe(false);
+    embedding.resolve();
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      expect.objectContaining({ ok: true }),
+      expect.objectContaining({ ok: true }),
+    ]);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(embed).toHaveBeenCalledWith(
+      registered.evidenceId,
+      undefined,
+      expect.objectContaining({ url }),
+    );
+  });
+
+  it("reads a merely queued page immediately and bounds waiting for an active owner", async () => {
+    const { deps, fetchPage, registered, webPages } = setup();
+    const active = deferred<void>();
+    const queued = deferred<void>();
+    webPages.track(registered.evidenceId, active.promise);
+    webPages.expect(queued.promise);
+
+    await expect(
+      runPastDeadline(15_000, () => fetchRegisteredWebPage(deps, registered.resultId, "waiting")),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-timeout", message: "Page fetch timed out." },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(webPages.pending(registered.evidenceId)).toBe(active.promise);
+
+    const stop = new AbortController();
+    const waiting = fetchRegisteredWebPage(
+      deps,
+      registered.resultId,
+      "stopping",
+      undefined,
+      undefined,
+      stop.signal,
+    );
+    stop.abort();
+    await expect(waiting).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+
+    active.resolve();
+    await active.promise;
+    await expect(
+      fetchRegisteredWebPage(deps, registered.resultId, "queued"),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { content: "New text" },
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    queued.resolve();
+  });
+
+  it("returns the fetched page when storage declines it", async () => {
+    const { deps, registered, webPages } = setup();
+    vi.spyOn(webPages, "save").mockResolvedValue(undefined);
+    const embed = vi.spyOn(webPages, "embed");
+
+    const result = await fetchRegisteredWebPage(deps, registered.resultId, "fetch");
+    expect(result).toMatchObject({ ok: true, value: { content: "New text" } });
+    expect(embed).not.toHaveBeenCalled();
   });
 });
 

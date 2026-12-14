@@ -16,6 +16,9 @@ import {
   NoteToolService,
   runToolLoop,
 } from "@adapters/research-tools";
+import { RunChatWebPages } from "@adapters/chat-web";
+import { MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
+import type { PageAccess } from "./pageAccess";
 import { ObsidianVaultWriter } from "@adapters/obsidian/ObsidianVaultWriter";
 import { QuickJsScriptRunner } from "@adapters/sandbox";
 import { ResearchService } from "@application/use-cases/research";
@@ -92,6 +95,8 @@ export function createResearchService(
   chatModelProfileId?: string,
   indexProfileId?: string,
   searchMode?: ResearchSearchMode,
+  chatId?: string | null,
+  pageAccess: PageAccess = "indexed",
 ): ResearchService {
   const settings = ctx.getSettings();
   const indexProfile = usesIndex(searchMode)
@@ -137,8 +142,16 @@ export function createResearchService(
       })
     ];
 
+  const webPages = !chatId
+    ? undefined
+    : pageAccess === "direct"
+      ? new RunChatWebPages(
+          ctx.isMobile === true ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
+        )
+      : ctx.webPages?.open(chatId);
   return new ResearchService({
     retriever,
+    ...(webPages ? { webPages } : {}),
     toolsetFactory: (options) =>
       createResearchToolRegistry(options, {
         fetch: nativeWindowFetch,

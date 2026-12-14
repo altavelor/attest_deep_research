@@ -121,7 +121,7 @@ function sourcePathForChunk(chunk: ExtractedChunk | undefined): string | undefin
   }
 }
 
-function textForEmbedding(chunk: ExtractedChunk): string {
+export function textForEmbedding(chunk: ExtractedChunk): string {
   const source = chunk.source;
 
   switch (source.kind) {

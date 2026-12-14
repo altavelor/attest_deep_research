@@ -325,6 +325,9 @@ export class ChatSessionManager {
     try {
       await runtime?.discardWrites();
       await this.options.repository.deleteChat(chatId);
+      await this.options.environment.webPages
+        ?.delete(chatId)
+        .catch((error: unknown) => this.options.environment.logError?.(error));
     } catch (error) {
       runtime?.reopenWrites();
       throw error;

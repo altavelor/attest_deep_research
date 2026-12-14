@@ -1,4 +1,5 @@
 import { PageFetchProvider, WebPageFetchOptions, WebPageFetchResult } from "@application/ports";
+import { cleanMarkdown } from "../mainContent";
 import {
   FetchHttpRuntime,
   DEFAULT_MAX_CONTENT_CHARS,
@@ -36,7 +37,8 @@ export class JinaReaderFetchProvider implements PageFetchProvider {
       const payload = JSON.parse(response.text) as {
         data?: { content?: unknown; url?: unknown };
       };
-      content = typeof payload.data?.content === "string" ? payload.data.content.trim() : "";
+      content =
+        typeof payload.data?.content === "string" ? cleanMarkdown(payload.data.content) : "";
       finalUrl = typeof payload.data?.url === "string" ? payload.data.url : url;
     } catch {
       return fetchFailure(

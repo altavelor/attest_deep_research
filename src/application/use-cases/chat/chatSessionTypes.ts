@@ -1,4 +1,4 @@
-import type { ChatPageCaches } from "@application/ports/pageCache";
+import type { ChatWebPagesStore } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
 import type {
@@ -77,7 +77,11 @@ export interface ChatSubAgentServices {
 }
 
 export interface ChatSessionEnvironment {
-  createResearchService(settings: SavedChatSettings): ResearchService;
+  createResearchService(
+    settings: SavedChatSettings,
+    chatId: string | null,
+    stop: AbortSignal,
+  ): ResearchService | Promise<ResearchService>;
   now(): Date;
   createRunId(): string;
   buildRegistryPromptView?(
@@ -88,5 +92,5 @@ export interface ChatSessionEnvironment {
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   subAgentServices?: ChatSubAgentServices;
   scheduleTimeout?(callback: () => void, delayMs: number): { cancel(): void };
-  createPageCaches?(): ChatPageCaches;
+  webPages?: ChatWebPagesStore;
 }

@@ -1,4 +1,5 @@
 export * from "./chat";
+export * from "./chatWebPages";
 export * from "./documentClaims";
 export * from "./documentMetadata";
 export * from "./documentSummaries";
@@ -14,6 +15,5 @@ export * from "./mapSources";
 export * from "./researchState";
 export * from "./researchExport";
 export * from "./researchLabels";
-export * from "./pageCache";
 export * from "./scriptRunner";
 export * from "./pageExtractor";

@@ -48,6 +48,7 @@ export interface FileVectorIndexPersistenceOptions {
   now: () => Date;
   createWriteId: () => string;
   onPerformance?: (event: FileVectorIndexPersistenceEvent) => void;
+  keywordIndex?: boolean;
 }
 
 export interface FileVectorIndexPersistenceEvent {
@@ -78,6 +79,7 @@ export class FileVectorIndexPersistence {
   private readonly now: () => Date;
   private readonly createWriteId: () => string;
   private readonly onPerformance?: (event: FileVectorIndexPersistenceEvent) => void;
+  private readonly keywordIndex: boolean;
 
   constructor(options: FileVectorIndexPersistenceOptions) {
     this.fileSystem = options.fileSystem;
@@ -85,6 +87,7 @@ export class FileVectorIndexPersistence {
     this.now = options.now;
     this.createWriteId = options.createWriteId;
     this.onPerformance = options.onPerformance;
+    this.keywordIndex = options.keywordIndex ?? true;
   }
 
   /**
@@ -213,7 +216,7 @@ export class FileVectorIndexPersistence {
       shardVectorByteLengths.set(shard.id, vectorBytes.byteLength);
       chunksByShard.set(shard.id, decodeStoredChunks(rows, vectorBytes, manifest));
 
-      const keywordRows = await this.readKeywordRows(shard.id);
+      const keywordRows = this.keywordIndex ? await this.readKeywordRows(shard.id) : [];
 
       for (const row of keywordRows) {
         for (const posting of row.postings) {
@@ -227,7 +230,9 @@ export class FileVectorIndexPersistence {
       sources,
       shardChunkCounts,
       shardVectorByteLengths,
-      keywordIndexedChunkCount: keywordIndexedChunkIds.size,
+      keywordIndexedChunkCount: this.keywordIndex
+        ? keywordIndexedChunkIds.size
+        : manifest.keywordIndex.indexedChunkCount,
     });
 
     return { manifest, sources, chunksByShard };
@@ -259,7 +264,9 @@ export class FileVectorIndexPersistence {
 
       if (!isDirty) {
         shardManifests.push(shard);
-        keywordIndexedChunkCount += shard.keywordIndexedChunkCount ?? shard.chunkCount;
+        keywordIndexedChunkCount += this.keywordIndex
+          ? (shard.keywordIndexedChunkCount ?? shard.chunkCount)
+          : 0;
         continue;
       }
 
@@ -274,7 +281,9 @@ export class FileVectorIndexPersistence {
         chunkCount: storedChunks.length,
       });
       const keywordBuildStartedAt = Date.now();
-      const keywordRows = await this.buildDirtyKeywordRows(state, shard, chunkRows, changes);
+      const keywordRows = this.keywordIndex
+        ? await this.buildDirtyKeywordRows(state, shard, chunkRows, changes)
+        : [];
       const shardKeywordIndexedChunkCount = countIndexedKeywordChunks(keywordRows);
       this.logPerformance({
         phase: "keywordBuild",
@@ -301,11 +310,13 @@ export class FileVectorIndexPersistence {
           path: this.pathFor(shard.vectorFile),
           data: encoded,
         },
-        {
+      );
+      if (this.keywordIndex) {
+        files.push({
           path: this.pathFor(`keywords/${shard.id}.terms.jsonl`),
           data: toJsonl(keywordRows),
-        },
-      );
+        });
+      }
     }
 
     const manifestStartedAt = Date.now();
