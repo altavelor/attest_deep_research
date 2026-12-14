@@ -50,9 +50,8 @@ import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import { SubAgentRunner, type SubAgentRunnerDeps } from "./sub-agent/SubAgentRunner";
 import { SubAgentLogger } from "@application/research/subAgentPort";
 import type { SubAgentExecutionPort } from "@application/ports/subAgent";
-import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import type { ResearchModeWebParameters } from "@core/research";
-import { subAgentToolContext } from "./sub-agent/subAgentToolContext";
+import { createSubAgentExecution } from "./sub-agent/subAgentExecution";
 
 export type { ResearchRequest, ResearchRetriever, ResearchSearchMode, ResearchStreamEvent };
 
@@ -390,26 +389,12 @@ export class ResearchService implements ConversationEngine {
     });
   }
 
-  /**
-   * Builds the child execution of this research service for one Thinking parent run: a
-   * runner with the same model configuration is created only when a child run starts,
-   * with tools limited by that run's source policy.
-   */
   private subAgentExecution(web: ResearchModeWebParameters): SubAgentExecutionPort {
-    const label = this.chatModelName;
-    return new SubAgentExecutionAdapter({
-      selectModel: () => ({
-        model: {
-          profileId: label,
-          providerId: this.apiFormat ?? "model",
-          modelId: label,
-          label,
-        },
-        modelRound: this.subAgentRunnerDeps.modelRound,
-      }),
-      createRunner: (modelRound) => new SubAgentRunner({ ...this.subAgentRunnerDeps, modelRound }),
-      toolContext: (request) =>
-        subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
+    return createSubAgentExecution({
+      runner: this.subAgentRunnerDeps,
+      sources: this.subAgentSources,
+      web,
+      apiFormat: this.apiFormat,
       now: this.now,
     });
   }
