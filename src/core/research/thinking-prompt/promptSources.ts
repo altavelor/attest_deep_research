@@ -151,8 +151,8 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
         `or an exact phrase) and ${READ_PAGE_RANGE_TOOL}. Do not fetch again a page the chat holds.`,
       "- Split the question into the points that need support; each plausible cause is its own point.",
       `- Search each point with ${FIND_IN_PAGES_TOOL}, one point per query, in the pages' words ` +
-        "and language. Every search covers all pages of the chat; `resultIds` only raises chosen " +
-        "ones. If the passages do not answer, rephrase once.",
+        "and language. It covers every page you opened, not unopened results; `resultIds` only " +
+        "raises chosen ones. If the passages do not answer, rephrase once.",
       "- When a passage does not show whose claim it is, its period or its reservations, read " +
         `around it with ${READ_PAGE_RANGE_TOOL} instead of reading the page from its start.`,
       "- State only what you read in page text, never from a snippet, title, outline or page " +

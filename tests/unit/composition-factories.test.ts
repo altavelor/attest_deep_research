@@ -126,11 +126,10 @@ describe("research service composition", () => {
     ctx: CompositionContext,
     searchMode?: Parameters<typeof createResearchService>[3],
     chatId?: string | null,
-    stop?: AbortSignal,
   ): Record<string, unknown> {
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
-    createResearchService(ctx, "chat", undefined, searchMode, chatId, stop);
+    createResearchService(ctx, "chat", undefined, searchMode, chatId);
     return researchServiceOptions.at(-1)!;
   }
 
@@ -139,35 +138,22 @@ describe("research service composition", () => {
     const open = vi.fn(() => webPages);
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
 
-    const stop = new AbortController().signal;
-    const options = composedOptions(context, "webOnly", "chat-1", stop);
+    const options = composedOptions(context, "webOnly", "chat-1");
     expect(options.webPages).toBe(webPages);
-    expect(createWebSearchProvider).toHaveBeenLastCalledWith(
-      expect.objectContaining({ pages: webPages, stop }),
-    );
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
   });
 
-  it("keeps a direct run's pages in memory and starts no background download", () => {
+  it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
 
-    createResearchService(
-      context,
-      "chat",
-      undefined,
-      "webOnly",
-      "chat-1",
-      new AbortController().signal,
-      "direct",
-    );
+    createResearchService(context, "chat", undefined, "webOnly", "chat-1", "direct");
 
     expect(researchServiceOptions.at(-1)!.webPages).toMatchObject({ direct: true });
-    expect(createWebSearchProvider.mock.calls.at(-1)![0]).not.toHaveProperty("pages");
     expect(open).not.toHaveBeenCalled();
   });
 

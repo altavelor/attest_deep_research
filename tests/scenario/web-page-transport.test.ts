@@ -9,7 +9,6 @@ import { webEvidenceId } from "@application/sources";
 import { createChatPageReader } from "@apps/obsidian/composition/webSearchFactory";
 import { eventually, settle } from "../support/async";
 import { page, setupChatWebPages } from "../support/chatWebPages";
-import { DuckDuckGoSearchProvider } from "@adapters/web";
 import { createObsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import { ConcurrencyLimiter } from "@shared";
 import { deferred } from "../support/subAgentSessions";
@@ -34,7 +33,7 @@ function nativeResponse(content: string) {
   };
 }
 
-describe("background page transport", () => {
+describe("limited page transport", () => {
   afterEach(() => {
     vi.useRealTimers();
     requestUrl.mockReset();
@@ -47,27 +46,27 @@ describe("background page transport", () => {
     const nativeFirst = deferred<ReturnType<typeof nativeResponse>>();
     const nativeNext = deferred<ReturnType<typeof nativeResponse>>();
     requestUrl.mockReturnValueOnce(nativeFirst.promise).mockReturnValueOnce(nativeNext.promise);
-    const provider = new DuckDuckGoSearchProvider({ pageFetchIntervalMs: 0 });
-    const read = provider.createPageReader(createObsidianRequestFetch(new ConcurrencyLimiter(1)));
+    const fetch = createObsidianRequestFetch(new ConcurrencyLimiter(1));
     const timeoutMs = 15_000;
+    const read = (url: string, signal?: AbortSignal) =>
+      fetch(url, { signal }, timeoutMs)
+        .then((response) => response.text())
+        .catch((error: unknown) => (error as Error).name);
 
-    const first = read(firstUrl, { timeoutMs });
+    const first = read(firstUrl);
     await vi.advanceTimersByTimeAsync(timeoutMs);
-    await expect(first).resolves.toMatchObject({
-      ok: false,
-      error: { code: "web-fetch-timeout", message: "Page fetch timed out." },
-    });
+    await expect(first).resolves.toBe("AbortError");
     expect(requestUrl.mock.calls.map(([request]) => request.url)).toEqual([firstUrl]);
 
     const stop = new AbortController();
-    const cancelled = read("https://example.net/cancelled", { timeoutMs, signal: stop.signal });
+    const cancelled = read("https://example.net/cancelled", stop.signal);
     let nextFinished = false;
-    const next = read(nextUrl, { timeoutMs }).finally(() => {
+    const next = read(nextUrl).finally(() => {
       nextFinished = true;
     });
     await vi.advanceTimersByTimeAsync(0);
     stop.abort();
-    await expect(cancelled).resolves.toMatchObject({ ok: false });
+    await expect(cancelled).resolves.toBe("AbortError");
 
     await vi.advanceTimersByTimeAsync(31_000);
     expect(nextFinished).toBe(false);
@@ -79,7 +78,7 @@ describe("background page transport", () => {
     await vi.advanceTimersByTimeAsync(timeoutMs - 1);
     expect(nextFinished).toBe(false);
     nativeNext.resolve(nativeResponse("Fresh data."));
-    await expect(next).resolves.toMatchObject({ ok: true, content: "Fresh data." });
+    await expect(next).resolves.toBe("Fresh data.");
   });
 });
 

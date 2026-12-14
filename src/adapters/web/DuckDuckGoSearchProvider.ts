@@ -205,15 +205,6 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     return this.readPage(url, options, this.pdfPage?.fetcher ?? this.pageFetcher);
   }
 
-  /** Uses the same host throttle and parser with a different page transport. */
-  createPageReader(transport: PageTransport): NonNullable<SearchProvider["fetchPage"]> {
-    const fetcher = this.createPageFetcher(
-      this.pdfPage ? PAGE_OR_PDF_ACCEPT : PAGE_ACCEPT,
-      transport,
-    );
-    return (url, options = {}) => this.readPage(url, options, fetcher);
-  }
-
   private createPageFetcher(accept: string, transport: PageTransport): WebPageFetcher {
     return new WebPageFetcher({
       requestPage: (url, timeoutMs, signal) =>

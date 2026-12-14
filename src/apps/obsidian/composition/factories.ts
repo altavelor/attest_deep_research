@@ -43,7 +43,6 @@ import {
 } from "./profileResolvers";
 import { createWebSearchProvider } from "./webSearchFactory";
 import { createDocumentImageCandidates, createImageSearchRegistry } from "./mediaFactory";
-import type { ChatWebPages } from "@application/ports";
 import type { WebQueryIntentClassifier } from "@application/web";
 import { ModelWebQueryIntentClassifier } from "@application/web";
 import {
@@ -97,7 +96,6 @@ export function createResearchService(
   indexProfileId?: string,
   searchMode?: ResearchSearchMode,
   chatId?: string | null,
-  stop?: AbortSignal,
   pageAccess: PageAccess = "indexed",
 ): ResearchService {
   const settings = ctx.getSettings();
@@ -206,8 +204,6 @@ export function createResearchService(
         chatModel: createChatModelClient(ctx, chatServer, chatProfile),
         model: chatProfile.modelName,
       }),
-      webPages?.direct ? undefined : webPages,
-      stop,
     ),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
@@ -289,8 +285,6 @@ export function createEnrichmentService(
 export function createSearchProvider(
   ctx: CompositionContext,
   intentClassifier?: WebQueryIntentClassifier,
-  pages?: ChatWebPages,
-  stop?: AbortSignal,
 ) {
   return createWebSearchProvider({
     settings: ctx.getSettings(),
@@ -298,7 +292,5 @@ export function createSearchProvider(
     health: ctx.webSourceHealth,
     cache: ctx.webSearchCache,
     ...(intentClassifier ? { intentClassifier } : {}),
-    ...(pages ? { pages, limiter: ctx.pageReadLimiter } : {}),
-    ...(stop ? { stop } : {}),
   });
 }

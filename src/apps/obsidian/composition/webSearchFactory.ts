@@ -6,7 +6,6 @@ import {
 } from "@apps/obsidian/ui/chat/sources/ChatPageReader";
 import { chatSourceHasUsage, chatSourceWebKey } from "@core/chat/chatSourceRows";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
-import { Platform } from "obsidian";
 import { PluginDebugLogger } from "@adapters/settings";
 import { PdfJsTextParser } from "@adapters/extractors";
 import {
@@ -16,9 +15,7 @@ import {
 } from "@adapters/web";
 import type { ChatWebPages, SearchProvider, WebSearchSource } from "@application/ports";
 import {
-  createSearchResultReader,
   FetchFallbackChain,
-  indexingSearchProvider,
   refreshChatWebPage,
   WebQueryIntentClassifier,
   WebQueryPlanner,
@@ -30,25 +27,17 @@ import { DUCKDUCKGO_DESCRIPTOR, isWebSourceActive } from "@core/web";
 import { AttestSettings } from "@adapters/settings";
 import { ConcurrencyLimiter } from "@shared";
 
-const backgroundConcurrency = Platform.isMobile ? 1 : 3;
-const defaultPageReadLimiter = new ConcurrencyLimiter(backgroundConcurrency);
 const foregroundPageFetch = createObsidianRequestFetch(
   new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY),
   15_000,
 );
 const foregroundPageReads = new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY);
-const backgroundPageFetch = createObsidianRequestFetch(
-  new ConcurrencyLimiter(backgroundConcurrency),
-);
 
 export interface WebSearchFactoryOptions {
   settings: AttestSettings;
   logger: PluginDebugLogger;
   health: WebSourceHealthTracker;
   cache?: WebSearchCache;
-  pages?: ChatWebPages;
-  stop?: AbortSignal;
-  limiter?: ConcurrencyLimiter;
 
   intentClassifier?: WebQueryIntentClassifier;
 }
@@ -94,17 +83,7 @@ export function createWebSearchProvider(
     onSourceError: (sourceId, error) =>
       options.logger.logError(error, { url: `source:${sourceId}` }),
   });
-  if (!options.pages) return planner;
-  return indexingSearchProvider(
-    planner,
-    createSearchResultReader({
-      pages: options.pages,
-      fetch: duckDuckGo.createPageReader(backgroundPageFetch),
-      limiter: options.limiter ?? defaultPageReadLimiter,
-      now: Date.now,
-      stop: options.stop ?? new AbortController().signal,
-    }),
-  );
+  return planner;
 }
 
 /** Resolves the stored page IDs for web citations, including citations used only by artifacts. */
