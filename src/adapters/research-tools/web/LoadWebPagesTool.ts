@@ -31,6 +31,7 @@ import { BATCH_FETCH_TIMING } from "./WebFetchResearchTool";
 const MAX_PAGES = MAX_WEB_FETCH_RESULT_IDS;
 const MAX_RESULT_ID_LENGTH = 200;
 const MAX_URL_LENGTH = 2_048;
+const LONE_PAGE_TIMING = { timeoutMs: 15_000, totalTimeoutMs: 24_000 };
 const LOAD_HINT =
   "Read the loaded pages with search_index, or with read_index_chunk and a resultId as chunkId. A processing page is already stored.";
 
@@ -93,19 +94,14 @@ function openLoadWindow(run: AbortSignal, pages: number, maxPageChars: number) {
   const deadline = new AbortController();
   const timer = scheduleTimeout(() => deadline.abort(), PAGE_LOAD_TIMEOUT_MS);
   const linked = linkAbortSignals(deadline.signal, run);
-  const closed = new Promise<void>((resolve) => {
-    if (linked.signal.aborted) resolve();
-    else linked.signal.addEventListener("abort", () => resolve(), { once: true });
-  });
   const window: PageLoadWindow = {
     download: {
       ...DEFAULT_FETCH_OPTIONS,
-      ...(pages > 1 ? BATCH_FETCH_TIMING : {}),
+      ...(pages > 1 ? BATCH_FETCH_TIMING : LONE_PAGE_TIMING),
       maxContentChars: maxPageChars,
       maxResponseBytes: responseBytesForBatch(pages, true),
     },
     signal: linked.signal,
-    closed,
     deadline: deadline.signal,
     run,
   };

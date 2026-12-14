@@ -35,22 +35,28 @@ export interface RegisteredPageDeps {
 
 export type PageUse = "read" | "load";
 
+/** A download another reader still runs when the wait for it ends is no failure of the page. */
+export type PageLoadFailure = WebPageFetchFailure & { stillPending?: true };
+
 /** Reuses a fresh page or coordinates its download and persistence with the rest of the chat. */
 export async function loadRegisteredWebPage(
   deps: RegisteredPageDeps,
   page: Readonly<WebHandleEntry>,
   options: WebPageFetchOptions,
   use: PageUse = "read",
-): Promise<LoadedPage | WebPageFetchFailure> {
+  saveSignal = options.signal,
+): Promise<LoadedPage | PageLoadFailure> {
   const { webPages } = deps;
   if (!webPages) return downloadPage(deps, page, options);
 
   const { evidenceId } = page;
-  const waitUntil = performance.now() + PENDING_DOWNLOAD_TIMEOUT_MS;
+  const waitUntil = use === "load" ? undefined : performance.now() + PENDING_DOWNLOAD_TIMEOUT_MS;
   let pending: ChatWebDownload | undefined;
   while (!options.signal?.aborted && (pending = webPages.pending(evidenceId))) {
-    const finished = await waitForDownload(pending, waitUntil - performance.now(), options.signal);
-    if (!finished) return pageFetchAbortFailure(options.signal?.aborted === true);
+    const leftMs = waitUntil === undefined ? undefined : waitUntil - performance.now();
+    if (!(await waitForDownload(pending, leftMs, options.signal))) {
+      return { ...pageFetchAbortFailure(options.signal?.aborted === true), stillPending: true };
+    }
   }
   if (options.signal?.aborted) return webPageCancelledFailure();
 
@@ -62,10 +68,10 @@ export async function loadRegisteredWebPage(
     if (stored) return stored;
     const downloaded = await downloadPage(deps, page, options);
     if (!ownsDownload()) return webPageCancelledFailure();
-    if (downloaded.ok && !options.signal?.aborted) {
+    if (downloaded.ok && !saveSignal?.aborted) {
       scope.finalUrl = downloaded.finalUrl;
       const observed = Date.now();
-      const saved = await savePage(webPages, page, downloaded, use, options.signal);
+      const saved = await savePage(webPages, page, downloaded, use, saveSignal);
       if (saved?.version === downloaded.version && saved.finalUrl === downloaded.finalUrl) {
         downloaded.storedAt = saved.fetchedAt;
       } else {
@@ -251,18 +257,18 @@ async function savePage(
 /** Tells whether another reader's download of the page ended within the time left. */
 function waitForDownload(
   pending: ChatWebDownload,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   signal?: AbortSignal,
 ): Promise<boolean> {
-  if (signal?.aborted || timeoutMs <= 0) return Promise.resolve(false);
+  if (signal?.aborted || (timeoutMs !== undefined && timeoutMs <= 0)) return Promise.resolve(false);
   return new Promise((resolve) => {
     const finish = (finished: boolean) => {
-      timer.cancel();
+      timer?.cancel();
       signal?.removeEventListener("abort", stop);
       resolve(finished);
     };
     const stop = () => finish(false);
-    const timer = scheduleTimeout(stop, timeoutMs);
+    const timer = timeoutMs === undefined ? undefined : scheduleTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
     void pending.then(
       () => finish(true),

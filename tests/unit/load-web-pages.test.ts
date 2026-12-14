@@ -7,11 +7,12 @@ import {
 } from "@adapters/research-tools/web/LoadWebPagesTool";
 import type { SearchProvider, WebPageFetchOptions, WebPageFetchResult } from "@application/ports";
 import { webEvidenceId } from "@application/sources";
+import { FetchFallbackChain } from "@application/web";
 import { executeTool } from "@core/agent";
 import { PAGE_LOAD_TIMEOUT_MS } from "@core/web";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { deferred } from "../support/subAgentSessions";
-import { runPastDeadline } from "../support/timers";
+import { replyAfter, runPastDeadline } from "../support/timers";
 
 vi.mock("@shared", async (importOriginal) => {
   const { withGlobalTimers } = await import("../support/timers");
@@ -229,24 +230,92 @@ describe("load_web_pages", () => {
     expect(run.evidence.remainingWebCapacity()).toBe(24);
   });
 
-  it("stops waiting for the embedding of a page removed from the chat", async () => {
+  it("ends the wait for the embedding when the page is removed from the chat", async () => {
     const run = setup();
-    const embedding = deferred<void>();
     const started = deferred<void>();
-    vi.spyOn(run.webPages, "embed").mockImplementation(() => {
-      started.resolve();
-      return embedding.promise;
+    vi.spyOn(run.webPages, "embed").mockImplementation((_id, signal) => {
+      if (signal) started.resolve();
+      return deferred<void>().promise;
     });
     const { resultId, evidenceId } = run.register(A);
     const loading = run.load({ resultIds: [resultId] });
     await started.promise;
 
     abortChatWebPageReads(run.webPages, evidenceId);
-    embedding.resolve();
 
     expect((await loading).value.pages).toMatchObject([
       { status: "failed", error: { code: "web-fetch-cancelled" } },
     ]);
+  });
+
+  it("stores a downloaded page whose save outlasts the call", async () => {
+    const run = setup();
+    const save = run.webPages.save;
+    const saving = deferred<void>();
+    const allowed = deferred<void>();
+    vi.spyOn(run.webPages, "save").mockImplementation(async (page, signal, options) => {
+      saving.resolve();
+      await allowed.promise;
+      return signal?.aborted ? undefined : save(page, signal, options);
+    });
+    vi.spyOn(run.webPages, "embed").mockReturnValue(deferred<void>().promise);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+    const loading = run.load({ urls: [A] });
+    await saving.promise;
+    await vi.advanceTimersByTimeAsync(PAGE_LOAD_TIMEOUT_MS);
+    allowed.resolve();
+
+    expect((await loading).value.pages).toMatchObject([{ ok: true, status: "processing" }]);
+  });
+
+  it("falls back to the search provider's text when every direct request hangs", async () => {
+    const hang = (_url: string, options?: WebPageFetchOptions) =>
+      replyAfter<WebPageFetchResult>(options!.timeoutMs!, {
+        ok: false,
+        error: { code: "web-fetch-timeout", message: "Page fetch timed out.", retryable: true },
+      });
+    const reader = vi.fn(hang);
+    const chain = new FetchFallbackChain({
+      primary: { search: vi.fn(), fetchPage: hang },
+      fallbacks: [{ id: "reader", fetchPage: reader }],
+    });
+    const run = setup((url, options) => chain.fetchPage(url, options));
+    const { resultId } = run.register(A, "p".repeat(1_000));
+
+    const { value } = await runPastDeadline(PAGE_LOAD_TIMEOUT_MS, () =>
+      run.load({ resultIds: [resultId] }),
+    );
+
+    expect(reader).toHaveBeenCalledTimes(1);
+    expect(value.pages).toMatchObject([
+      { ok: true, origin: "search-provider", directFetchError: "web-fetch-timeout" },
+    ]);
+  });
+
+  it("lets a second load of a page wait for the first download as long as its own call", async () => {
+    const run = setup((url) => replyAfter(20_000, download(url, "Slow body.")));
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+
+    const loads = await runPastDeadline(20_000, () =>
+      Promise.all([run.load({ urls: [A] }), run.load({ urls: [A] })]),
+    );
+
+    expect(loads.map((load) => load.value.pages[0])).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(run.provider.fetchPage).toHaveBeenCalledTimes(1);
+    expect(recordFailure).not.toHaveBeenCalled();
+  });
+
+  it("records no failure for a page still downloading when the call ends", async () => {
+    const run = setup();
+    const recordFailure = vi.spyOn(run.webPages, "recordFailure");
+    run.webPages.track(webEvidenceId(A), deferred<void>().promise);
+
+    const { value } = await runPastDeadline(PAGE_LOAD_TIMEOUT_MS, () => run.load({ urls: [A] }));
+
+    expect(value.pages).toMatchObject([{ error: { code: "web-fetch-timeout" } }]);
+    expect(run.provider.fetchPage).not.toHaveBeenCalled();
+    expect(recordFailure).not.toHaveBeenCalled();
   });
 
   it("gives the PDF page count, the provider origin and the handles of page images", async () => {
