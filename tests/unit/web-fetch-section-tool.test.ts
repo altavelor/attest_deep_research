@@ -45,12 +45,13 @@ describe("WebFetchSectionTool", () => {
   }
 
   it("ranks passages from the full stored page and keeps its download limit without a store", async () => {
-    const { tool, evidence, registered, fetchPage } = setup();
-    const query = { resultId: registered.resultId, query: "treaty" };
+    const direct = setup();
+    const query = { resultId: direct.registered.resultId, query: "treaty" };
     const call = { id: "call", name: "fetch_web_section", arguments: query };
-    await executeTool(tool, call);
-    expect(fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
+    await executeTool(direct.tool, call);
+    expect(direct.fetchPage.mock.calls[0]![1]).toMatchObject({ maxContentChars: 48_000 });
 
+    const { evidence, registered, fetchPage } = setup();
     const webPages = fakeChatWebPages();
     const lastSentence = `${"Details ".repeat(2_500)}were discussed.`;
     const text = `${"Filler. ".repeat(7_002)} Treaty negotiations resumed.\n\nThe meeting was in the archived chamber. ${lastSentence}`;
@@ -86,7 +87,7 @@ describe("WebFetchSectionTool", () => {
     expect(passage).toContain("resumed.\n\nThe meeting");
     expect(passage.length).toBeLessThan(lastSentence.length);
     expect(evidence.snapshot().evidence[0]!.text).toContain(`[… offset ${offset} …]\n${passage}`);
-    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).not.toHaveBeenCalled();
     expect((await webPages.get(registered.evidenceId))?.status).toBe("read");
   });
 

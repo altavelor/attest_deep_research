@@ -135,7 +135,7 @@ export async function fetchRegisteredWebPage(
     });
     if (fetchSignal?.aborted) return webPageCancelledFailure();
     if (!result.ok) return result;
-    const { finalUrl, version, providerOrigin } = result;
+    const { finalUrl, version, providerOrigin, storedAt } = result;
     const totalChars = result.content.length;
     const metadataChars =
       METADATA_CHARS +
@@ -191,6 +191,7 @@ export async function fetchRegisteredWebPage(
         truncated,
         callId,
         version,
+        storedAt,
         ...(providerOrigin?.origin ? { origin: providerOrigin.origin } : {}),
       },
       evidenceGeneration,

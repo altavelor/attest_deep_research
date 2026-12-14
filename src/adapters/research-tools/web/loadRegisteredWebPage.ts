@@ -25,7 +25,7 @@ type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 type LoadedPage = Pick<
   WebPageFetchSuccess,
   "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages"
-> & { version: string; providerOrigin?: ProviderOrigin };
+> & { version: string; storedAt?: string; providerOrigin?: ProviderOrigin };
 
 export interface RegisteredPageDeps {
   provider: SearchProvider;
@@ -57,14 +57,28 @@ export async function loadRegisteredWebPage(
   const scope: ChatWebJobPage = { url: page.canonicalUrl };
   const ownsDownload = (): boolean => webPages.pending(evidenceId) === job;
   const load = Promise.resolve().then(async () => {
-    const stored = await readStoredPage(webPages, page, deps.pageHosts ?? [], savedDownload);
+    const { stored, fetchedAt } = await readStoredPage(
+      webPages,
+      page,
+      deps,
+      options.signal,
+      savedDownload,
+    );
     if (options.signal?.aborted || !ownsDownload()) return webPageCancelledFailure();
     if (stored) return stored;
     const downloaded = await downloadPage(deps, page, options);
     if (!ownsDownload()) return webPageCancelledFailure();
     if (downloaded.ok && !options.signal?.aborted) {
       scope.finalUrl = downloaded.finalUrl;
-      await savePage(webPages, page, downloaded, options.signal);
+      const observed = Date.now();
+      const saved = await savePage(webPages, page, downloaded, options.signal);
+      if (saved?.version === downloaded.version && saved.finalUrl === downloaded.finalUrl) {
+        downloaded.storedAt = saved.fetchedAt;
+      } else {
+        downloaded.storedAt = new Date(
+          Math.max(observed, Date.parse(fetchedAt ?? "") || 0),
+        ).toISOString();
+      }
     }
     return ownsDownload() ? downloaded : webPageCancelledFailure();
   });
@@ -80,23 +94,28 @@ export async function loadRegisteredWebPage(
 async function readStoredPage(
   webPages: ChatWebPages,
   page: Readonly<WebHandleEntry>,
-  hosts: readonly string[],
+  deps: RegisteredPageDeps,
+  signal?: AbortSignal,
   savedDownload?: ChatWebSavedDownload,
-): Promise<LoadedPage | undefined> {
+): Promise<{ stored?: LoadedPage; fetchedAt?: string }> {
   const { evidenceId, canonicalUrl } = page;
+  const hosts = deps.pageHosts ?? [];
   try {
     const [stored, content] = await Promise.all([
       webPages.get(evidenceId),
       webPages.text(evidenceId),
     ]);
+    const observed = { fetchedAt: stored?.fetchedAt };
     if (
+      signal?.aborted ||
       !stored ||
       content === undefined ||
+      !deps.evidence.canReadStoredPage({ ...stored, text: content }, { allowRefresh: true }) ||
       stored.url !== canonicalUrl ||
       stored.origin ||
       stored.state === "failed"
     )
-      return;
+      return observed;
     if (
       stored.status === "found" &&
       stored.truncated &&
@@ -104,24 +123,28 @@ async function readStoredPage(
         savedDownload.fetchedAt !== stored.fetchedAt ||
         savedDownload.finalUrl !== stored.finalUrl)
     )
-      return;
+      return observed;
     const age = Date.now() - Date.parse(stored.fetchedAt);
-    if (!(age >= 0 && age < STORED_PAGE_TTL_MS)) return;
+    if (!(age >= 0 && age < STORED_PAGE_TTL_MS)) return observed;
     const finalUrl = validatePublicWebUrl(stored.finalUrl);
     if (!finalUrl.ok || !hostAllowed(stored.url, hosts) || !hostAllowed(finalUrl.url, hosts))
-      return;
-    await webPages.markRead(evidenceId).catch(() => {});
+      return observed;
+    await webPages.markRead(evidenceId, signal).catch(() => {});
     return {
-      ok: true,
-      finalUrl: finalUrl.url,
-      content,
-      contentType: stored.contentType,
-      truncated: stored.truncated,
-      version: stored.version,
-      pageImages: stored.images,
+      ...observed,
+      stored: {
+        ok: true,
+        finalUrl: finalUrl.url,
+        content,
+        contentType: stored.contentType,
+        truncated: stored.truncated,
+        version: stored.version,
+        storedAt: stored.fetchedAt,
+        pageImages: stored.images,
+      },
     };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -203,7 +226,7 @@ async function savePage(
   registered: Readonly<WebHandleEntry>,
   page: LoadedPage,
   signal?: AbortSignal,
-): Promise<void> {
+) {
   const { evidenceId, canonicalUrl, source } = registered;
   try {
     const saved = await webPages.save(
@@ -227,6 +250,7 @@ async function savePage(
       const { url, finalUrl } = saved;
       void webPages.embed(evidenceId, undefined, { url, finalUrl }).catch(() => {});
     }
+    return saved;
   } catch {
     return;
   }

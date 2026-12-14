@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, PluginDebugLogger } from "@adapters/settings";
+import {
+  registerConversationEvidence,
+  recordConversationCitationUsages,
+} from "@core/chat/sourceRegistry";
+import { webSource } from "../support/factories";
 import { webEvidenceId } from "@application/sources";
 import { createChatPageReader } from "@apps/obsidian/composition/webSearchFactory";
 import { eventually, settle } from "../support/async";
@@ -151,4 +156,37 @@ it("fences every queued reread from a second Sources window before removal or cl
   expect(requestUrl.mock.calls.map(([request]) => request.url).sort()).toEqual(urls.sort());
   expect(await pages.list()).toEqual([]);
   requestUrl.mockReset();
+});
+
+it("protects an artifact-only source when the composed Sources reader rereads it", async () => {
+  const { pages, settings: indexSettings, capacity } = setupChatWebPages();
+  indexSettings.embedding = null;
+  capacity.maxBytes = 1;
+  const settings = { ...DEFAULT_SETTINGS, webSources: [] };
+  const logger = new PluginDebugLogger({ getSettings: () => settings });
+  const url = "https://artifact.example.org/";
+  const evidenceId = webEvidenceId(url);
+  const chunk = {
+    id: evidenceId,
+    source: webSource(url),
+    text: "Original",
+    contentHash: "old",
+    score: 1,
+  };
+  const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
+    { sources: [] },
+    [chunk],
+    new Date().toISOString(),
+  );
+  const cited = recordConversationCitationUsages(registry, "message", "", new Map(), [
+    revisionIdByEvidenceId.get(evidenceId)!,
+  ]);
+  const reader = createChatPageReader(settings, logger, pages, cited);
+  requestUrl.mockResolvedValue(nativeResponse("New content for the cited artifact."));
+  try {
+    await reader.readAgain([url], new AbortController().signal);
+    expect(await pages.get(evidenceId)).toMatchObject({ cited: true });
+  } finally {
+    requestUrl.mockReset();
+  }
 });

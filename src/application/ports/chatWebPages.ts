@@ -61,7 +61,7 @@ export interface ChatWebPages {
   text(evidenceId: string): Promise<string | undefined>;
   list(): Promise<ChatWebPageRecord[]>;
   search(query: string, options: ChatWebSearchOptions): Promise<ChatWebSearchResult>;
-  markRead(evidenceId: string): Promise<void>;
+  markRead(evidenceId: string, signal?: AbortSignal): Promise<void>;
   markCited(evidenceIds: readonly string[]): Promise<void>;
   remove(evidenceId: string): Promise<void>;
   clear(): Promise<void>;

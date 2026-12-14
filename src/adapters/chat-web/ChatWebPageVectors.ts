@@ -97,10 +97,15 @@ export class ChatWebPageVectors {
     }
   }
 
-  async query(model: string, embedding: number[]): Promise<RetrievedChunk[]> {
-    return this.metadata?.embeddingModel === model
-      ? this.getStore().query(embedding, Number.MAX_SAFE_INTEGER)
-      : [];
+  async query(model: string, embedding: number[]): Promise<RetrievedChunk[] | undefined> {
+    const store = await this.existing(model);
+    if (!store) return [];
+    try {
+      return await store.query(embedding, Number.MAX_SAFE_INTEGER);
+    } catch (error) {
+      await this.resetAfterReadError(error);
+      return undefined;
+    }
   }
 
   size(): Promise<number> {

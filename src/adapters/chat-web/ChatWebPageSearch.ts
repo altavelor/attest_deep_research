@@ -20,11 +20,16 @@ import {
 
 type Pages = Map<string, ChatWebPageRecord>;
 const minTokenLength = DEFAULT_KEYWORD_MIN_TOKEN_LENGTH;
+const MAX_CACHED_CHARS = 4_000_000;
 const empty = (): ChatWebSearchResult => ({ hits: [], matches: "words" });
 
 interface SearchAccess {
-  prepare(model: string): Promise<boolean>;
-  query(model: string, embedding: number[]): Promise<RetrievedChunk[]>;
+  prepare(model: string): Promise<number | undefined>;
+  query(
+    model: string,
+    embedding: number[],
+    generation: number,
+  ): Promise<RetrievedChunk[] | undefined>;
   read<T>(run: (pages: Pages) => T | Promise<T>): Promise<T>;
   currentModel(model: string): boolean;
 }
@@ -43,12 +48,21 @@ export class ChatWebPageSearch {
 
   constructor(
     private readonly files: ChatWebPageFiles,
-    private readonly embed: (page: ChatWebPageRecord, config: ChatWebEmbedding) => Promise<void>,
+    private readonly embed: (
+      page: ChatWebPageRecord,
+      config: ChatWebEmbedding,
+      allowed: (current: ChatWebPageRecord) => boolean,
+      signal?: AbortSignal,
+    ) => Promise<void>,
     private readonly warn: (error: unknown) => void,
   ) {}
 
   reset(): void {
     this.attempted.clear();
+    this.releaseCache();
+  }
+
+  releaseCache(): void {
     this.cache = undefined;
   }
 
@@ -74,6 +88,10 @@ export class ChatWebPageSearch {
     }
     const ids = options.evidenceIds && new Set(options.evidenceIds);
     const hosts = options.hosts?.slice() ?? [];
+    const allowedPage = (page: ChatWebPageRecord) =>
+      (!ids || ids.has(page.evidenceId)) &&
+      subAgentHostAllowed(page.url, hosts) &&
+      subAgentHostAllowed(page.finalUrl, hosts);
     const allowed = (chunk: ExtractedChunk, pages: Pages) => {
       if (chunk.source.kind !== "web") return false;
       const page = pages.get(chunk.source.id);
@@ -82,9 +100,7 @@ export class ChatWebPageSearch {
         page.state !== "failed" &&
         page.version === chunk.contentHash &&
         page.url === chunk.source.url &&
-        (!ids || ids.has(page.evidenceId)) &&
-        subAgentHostAllowed(page.url, hosts) &&
-        subAgentHostAllowed(page.finalUrl, hosts),
+        allowedPage(page),
       );
     };
 
@@ -92,10 +108,10 @@ export class ChatWebPageSearch {
       !options.wordsOnly &&
       config &&
       access.prepare(config.model).then(
-        (available) => ({ available }),
-        (error: unknown) => ({ available: false, error }),
+        (generation) => ({ generation }),
+        (error: unknown) => ({ generation: undefined, error }),
       );
-    let rankedByMeaning = false;
+    const semanticIds = new Set<string>();
     const wordHits = new Map<string, RetrievedChunk & { offset: number }>();
     const retrieval = new RetrievalService({
       embeddingModel: config?.model ?? "",
@@ -104,7 +120,7 @@ export class ChatWebPageSearch {
           if (options.wordsOnly) return { model: request.model, embeddings: [] };
           if (!config || !ready) throw new Error("Chat web embeddings are unavailable.");
           const status = await ready;
-          if (!status.available) {
+          if (status.generation === undefined) {
             throw "error" in status ? status.error : new Error("Chat web vectors are empty.");
           }
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
@@ -120,27 +136,44 @@ export class ChatWebPageSearch {
         initialize: async () => {
           await ready;
         },
-        query: (vector, limit) =>
-          access.read(async (pages) => {
-            if (!config || signal.aborted) return [];
-            const vectors = await access.query(config.model, vector);
-            if (!vectors.length) throw new Error("Chat web vectors are empty.");
-            const chunks = vectors.filter((chunk) => allowed(chunk, pages)).slice(0, limit);
-            rankedByMeaning = chunks.length > 0;
-            return chunks;
-          }),
+        query: async (vector, limit) => {
+          const generation = ready ? (await ready).generation : undefined;
+          if (!config || generation === undefined || signal.aborted) return [];
+          const vectors = await access.query(config.model, vector, generation);
+          return access.read(async (pages) => {
+            if (signal.aborted) return [];
+            if (vectors === undefined && access.currentModel(config.model)) {
+              this.repair(pages, config, allowedPage, options.signal);
+            }
+            if (!vectors?.length) throw new Error("Chat web vectors are empty.");
+            const currentText = this.textReader();
+            const hits: RetrievedChunk[] = [];
+            for (const chunk of vectors) {
+              if (signal.aborted) return [];
+              if (!allowed(chunk, pages) || pages.get(chunk.source.id)?.state !== "indexed")
+                continue;
+              const offset = offsetOf(chunk.id);
+              if (!(await currentText(chunk.source.id))?.startsWith(chunk.text, offset)) continue;
+              hits.push(chunk);
+              semanticIds.add(chunk.id);
+              if (hits.length >= limit) break;
+            }
+            return hits;
+          });
+        },
       },
       keyword: {
         searchKeywords: (phrase, { limit }) =>
           access.read(async (pages) => {
             if (signal.aborted) return [];
             if (!options.wordsOnly && config && access.currentModel(config.model)) {
-              this.repair(pages, config);
+              this.repair(pages, config, allowedPage, options.signal);
             }
             const { lookup, chunks } = await this.keywordData(pages, config, signal);
             if (signal.aborted) return [];
             const terms = new Set(tokenizeForKeywordIndex(phrase, minTokenLength));
             const matches = rankKeywordLookup(phrase, lookup, minTokenLength, chunks.size);
+            const currentText = this.textReader();
             const hits: RetrievedChunk[] = [];
             for (const { chunkId, score } of matches) {
               const { shifted, ...chunk } = chunks.get(chunkId)!;
@@ -148,6 +181,8 @@ export class ChatWebPageSearch {
               const hit = shifted?.terms.some((term) => terms.has(term))
                 ? { ...chunk, score, offset: shifted.offset, text: shifted.text }
                 : { ...chunk, score };
+              if (!(await currentText(hit.source.id))?.startsWith(hit.text, hit.offset)) continue;
+              if (signal.aborted) return [];
               hits.push(hit);
               wordHits.set(chunkId, hit);
               if (hits.length >= limit) break;
@@ -164,41 +199,63 @@ export class ChatWebPageSearch {
       });
       if (signal.aborted) return empty();
       if (semanticError && !options.wordsOnly) this.warn(new Error(semanticError));
-      return await access.read((pages) =>
-        signal.aborted
-          ? empty()
-          : {
-              hits: chunks
-                .filter((chunk) => allowed(chunk, pages))
-                .map((chunk) => {
-                  const wordHit = wordHits.get(chunk.id);
-                  const matched = wordHit && allowed(wordHit, pages) ? wordHit : undefined;
-                  return {
-                    evidenceId: chunk.source.id,
-                    offset:
-                      matched?.offset ?? Number(chunk.id.slice(chunk.id.lastIndexOf("#") + 1)),
-                    text: matched?.text ?? chunk.text,
-                    score: chunk.score,
-                  };
-                }),
-              matches: rankedByMeaning ? "meaning-and-words" : "words",
-            },
-      );
+      return await access.read(async (pages) => {
+        const currentText = this.textReader();
+        const hits: ChatWebSearchResult["hits"] = [];
+        let semanticHit = false;
+        for (const chunk of chunks) {
+          if (signal.aborted) return empty();
+          if (!allowed(chunk, pages)) continue;
+          const evidenceId = chunk.source.id;
+          const text = await currentText(evidenceId);
+          if (text === undefined || signal.aborted) continue;
+          const wordHit = wordHits.get(chunk.id);
+          const match = wordHit && allowed(wordHit, pages) ? wordHit : undefined;
+          const offset = match?.offset ?? offsetOf(chunk.id);
+          const passage = match?.text ?? chunk.text;
+          if (text.slice(offset, offset + passage.length) !== passage) continue;
+          if (semanticIds.has(chunk.id) && pages.get(evidenceId)?.state === "indexed")
+            semanticHit = true;
+          hits.push({ evidenceId, offset, text: passage, score: chunk.score });
+        }
+        return { hits, matches: semanticHit ? "meaning-and-words" : "words" };
+      });
     } catch (error) {
       if (!signal.aborted) this.warn(error);
       return empty();
     }
   }
 
-  private repair(pages: Pages, config: ChatWebEmbedding): void {
+  private textReader(): (evidenceId: string) => Promise<string | undefined> {
+    const text = new Map<string, Promise<string | undefined>>();
+    return (id) => {
+      let pending = text.get(id);
+      if (!pending) {
+        pending = this.files.text(id);
+        text.set(id, pending);
+      }
+      return pending;
+    };
+  }
+
+  private repair(
+    pages: Pages,
+    config: ChatWebEmbedding,
+    allowed: (page: ChatWebPageRecord) => boolean,
+    signal?: AbortSignal,
+  ): void {
     if (config.model !== this.model) {
       this.model = config.model;
       this.attempted.clear();
     }
     for (const page of pages.values()) {
-      if (page.state !== "words-only" || this.attempted.has(page.evidenceId)) continue;
+      if (signal?.aborted) break;
+      if (page.state !== "words-only" || this.attempted.has(page.evidenceId) || !allowed(page))
+        continue;
       this.attempted.add(page.evidenceId);
-      void this.embed(page, config);
+      void this.embed(page, config, allowed, signal).then(() => {
+        if (signal?.aborted) this.attempted.delete(page.evidenceId);
+      });
     }
   }
 
@@ -217,7 +274,9 @@ export class ChatWebPageSearch {
       return this.cache.data;
     }
     const data = await this.buildKeywords(pages, size, overlap, signal);
-    if (!signal.aborted) this.cache = { pages, size, overlap, data };
+    if (!signal.aborted && data.complete && data.chars <= MAX_CACHED_CHARS) {
+      this.cache = { pages, size, overlap, data };
+    }
     return data;
   }
 
@@ -229,10 +288,17 @@ export class ChatWebPageSearch {
   ) {
     const chunks = new Map<string, KeywordChunk>();
     const rows = [];
+    let chars = 0;
+    let complete = true;
     for (const page of pages.values()) {
       if (signal.aborted) break;
+      if (!this.files.digestOf(page.evidenceId)) continue;
       const text = await this.files.text(page.evidenceId);
-      if (!text) continue;
+      if (text === undefined) {
+        complete = false;
+        continue;
+      }
+      chars += text.length;
       const size = { chunkSize, chunkOverlap };
       const parts = [
         ...chatWebTextChunks(page, text.slice(0, EMBEDDING_CHAR_LIMIT), size),
@@ -262,8 +328,12 @@ export class ChatWebPageSearch {
       });
       rows.push(buildKeywordPostingRows(postingChunks, minTokenLength));
     }
-    return { chunks, lookup: buildKeywordPostingLookup(rows) };
+    return { chunks, lookup: buildKeywordPostingLookup(rows), chars, complete };
   }
+}
+
+function offsetOf(chunkId: string): number {
+  return Number(chunkId.slice(chunkId.lastIndexOf("#") + 1));
 }
 
 /** Finds tokens that extend beyond successive chunk boundaries. */

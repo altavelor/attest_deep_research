@@ -19,6 +19,7 @@ export class ChatWebFileTransaction {
   private readonly journal: string;
   private readonly vectorPrefix: string;
   private readonly changes = new Map<string, Uint8Array | null>();
+  private queue: Promise<unknown> = Promise.resolve();
   private staging = false;
   private recovered = false;
   private vectorReadBudget = 2 * VECTOR_FILE_BYTES;
@@ -27,6 +28,7 @@ export class ChatWebFileTransaction {
     private readonly fileSystem: FileSystemPort,
     private readonly folder: string,
     private readonly onWarning: (error: unknown) => void,
+    private readonly onUse: () => void,
   ) {
     this.pending = `${folder}/.pending`;
     this.journal = `${this.pending}/journal.json`;
@@ -39,6 +41,18 @@ export class ChatWebFileTransaction {
         return method.bind(this);
       },
     });
+  }
+
+  enqueue<T>(run: () => T | Promise<T>, mode: "read" | "write" | "clear" = "read"): Promise<T> {
+    const result = this.queue.then(async () => {
+      if (mode !== "clear") {
+        this.onUse();
+        await this.recover(mode === "write");
+      }
+      return run();
+    });
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 
   async recover(write: boolean): Promise<void> {

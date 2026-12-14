@@ -4,6 +4,9 @@ import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvide
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { page, setupChatWebPages } from "../support/chatWebPages";
 import { TASK_INDEX_TIMEOUT_MS } from "@core/web";
+import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
+import { webEvidenceId } from "@application/sources";
+import { executeTool } from "@core/agent";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { createSearchResultReader, indexingSearchProvider } from "@application/web";
@@ -441,4 +444,103 @@ describe("page search in a shared chat", () => {
     expect(await pages.text(evidenceId)).toBe("New explicit read.");
     expect(provider.fetchPage).toHaveBeenCalledTimes(2);
   });
+});
+
+it("persists read status and use time only for pages whose passages the tools return", async () => {
+  const { pages, settings, reopen } = setupChatWebPages();
+  settings.embedding = null;
+  const directUrl = "https://example.com/direct";
+  const found = await pages.save(page(webEvidenceId(URL), { url: URL, finalUrl: URL, text: DEEP }));
+  const range = await pages.save(
+    page(webEvidenceId(directUrl), {
+      url: directUrl,
+      finalUrl: directUrl,
+      text: "General definitions only.",
+    }),
+  );
+  const evidence = new ResearchEvidenceRegistry();
+  const deps = { evidence, webPages: pages, hosts: ["example.com"] };
+  const direct = evidence.registerWebResult(
+    { url: directUrl, title: "Definitions", snippet: "", rank: 1 },
+    { callId: "source", query: "definitions" },
+  );
+  expect(
+    await executeTool(new FindInPagesTool(deps), {
+      id: "find",
+      name: "find_in_pages",
+      arguments: { query: "documentation", mode: "literal" },
+    }),
+  ).toMatchObject({ ok: true, value: { matches: [{ evidenceId: found!.evidenceId }] } });
+  expect(await pages.get(range!.evidenceId)).toMatchObject({
+    status: "found",
+    usedAt: range!.usedAt,
+  });
+
+  expect(
+    await executeTool(new ReadPageRangeTool(deps), {
+      id: "range",
+      name: "read_page_range",
+      arguments: { resultId: direct.resultId },
+    }),
+  ).toMatchObject({ ok: true, value: { text: "General definitions only." } });
+
+  const restored = reopen().open("chat-1");
+  for (const original of [found!, range!]) {
+    const read = await restored.get(original.evidenceId);
+    expect(read?.status).toBe("read");
+    expect(read!.usedAt > original.usedAt).toBe(true);
+  }
+});
+
+async function importedReading(read: string, stored: string) {
+  const { pages, settings } = setupChatWebPages();
+  settings.embedding = null;
+  const child = new ResearchEvidenceRegistry();
+  const registration = { url: URL, title: "Regulation", snippet: "", rank: 1 };
+  const call = { callId: "child", query: "duties", fetch: true };
+  const { resultId } = child.registerWebResult(registration, call);
+  child.upgradeWebPage(resultId, {
+    content: read,
+    finalUrl: URL,
+    truncated: false,
+    callId: "child",
+    version: "child-version",
+  });
+  child.addWebPassages(resultId, [{ offset: 30_000, text: stored.slice(30_000, 30_060) }], "child");
+  await pages.save(page(webEvidenceId(URL), { url: URL, finalUrl: URL, text: stored }));
+  const evidence = new ResearchEvidenceRegistry();
+  evidence.importRegisteredSnapshot(child.snapshot());
+  const registered = evidence.registerWebResult(registration, {
+    callId: "parent",
+    query: "duties",
+  });
+  const range = await executeTool(new ReadPageRangeTool({ evidence, webPages: pages }), {
+    id: "range",
+    name: "read_page_range",
+    arguments: { resultId: registered.resultId, offset: 32_000, length: 200 },
+  });
+  return { evidence, range, pages };
+}
+
+it("keeps a sub-agent's reading when the chat holds a different copy", async () => {
+  const { evidence, range } = await importedReading("The newer download.", "old ".repeat(10_000));
+  expect(range).toMatchObject({ ok: false, error: { code: "page-not-in-session" } });
+  expect(evidence.snapshot().evidence[0]!.text).toContain("The newer download.");
+});
+
+it("extends a sub-agent's reading of the stored copy without losing its passages", async () => {
+  const stored = Array.from({ length: 5_000 }, (_, index) => `word${index}`).join(" ");
+  const { evidence, range, pages } = await importedReading(stored.slice(0, 100), stored);
+  expect(range).toMatchObject({ ok: true });
+  const { text } = evidence.snapshot().evidence[0]!;
+  expect(text).toContain(stored.slice(30_000, 30_060));
+  expect(text).toContain(stored.slice(32_020, 32_100));
+
+  const current = (await pages.get(webEvidenceId(URL)))!;
+  const other = { ...current, version: "other" };
+  const refresh = { allowRefresh: true };
+  expect(evidence.canReadStoredPage(other, refresh)).toBe(false);
+  expect(
+    evidence.canReadStoredPage({ ...other, fetchedAt: "2027-01-01T00:00:00.000Z" }, refresh),
+  ).toBe(true);
 });

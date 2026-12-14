@@ -78,7 +78,10 @@ export interface EvidenceRegistry {
   ): RegisteredWebResult;
   resolveWebResult(resultId: string): Readonly<WebHandleEntry> | undefined;
   canReadStoredPage(
-    page: Pick<ChatWebPageRecord, "evidenceId" | "origin" | "version">,
+    page: Pick<ChatWebPageRecord, "evidenceId" | "origin" | "version"> & {
+      fetchedAt?: string;
+      text?: string;
+    },
     options?: { allowRefresh?: boolean },
   ): boolean;
   reserveWebPage?(resultId: string): (() => void) | null;
@@ -91,6 +94,7 @@ export interface EvidenceRegistry {
       truncated: boolean;
       callId: string;
       version?: string;
+      storedAt?: string;
       origin?: "search-provider";
     },
     expectedGeneration?: number,

@@ -24,7 +24,7 @@ describe("chat web pages", () => {
   });
 
   it("evicts oldest found pages before read pages, keeping the written and cited pages", async () => {
-    const { pages } = setup({ maxBytes: 2500 });
+    const { pages } = setup({ maxBytes: 2850 });
     for (const [id, status] of [
       ["old-read", "read"],
       ["new-found", "found"],
@@ -48,9 +48,9 @@ describe("chat web pages", () => {
     download.resolve();
     await download.promise;
     expect(pages.pending("old-found")).toBeUndefined();
-    await pages.save(page("next", { version: "second", text: "y".repeat(1300) }));
+    await pages.save(page("next", { version: "second", text: "y".repeat(1600) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["cited", "next"]);
-    expect(await pages.size()).toBeLessThanOrEqual(2500);
+    expect(await pages.size()).toBeLessThanOrEqual(2850);
   });
 
   it("declines an uncited page that cannot fit beside cited data", async () => {
@@ -260,14 +260,46 @@ describe("chat web pages", () => {
     expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 
-  it("counts an orphaned text file and cleans it on a retried remove", async () => {
+  it("counts an orphaned text file and preserves it while its manifest is missing", async () => {
     const { pages, fileSystem } = setup();
     const orphan = `${folder}/pages/6f727068616e.txt`;
     await fileSystem.writeText(orphan, "orphan");
     expect(await pages.size()).toBe(6);
-    await pages.remove("orphan");
-    expect(await fileSystem.exists(orphan)).toBe(false);
-    expect(await pages.size()).toBe(0);
+    await expect(pages.remove("orphan")).rejects.toThrow(
+      "The chat web pages manifest is temporarily missing.",
+    );
+    expect(await fileSystem.exists(orphan)).toBe(true);
+    expect(await pages.size()).toBe(6);
+
+    const readable = setup();
+    await readable.pages.save(page("kept"));
+    await readable.fileSystem.writeText(orphan, "orphan");
+    await readable.pages.remove("orphan");
+    expect(await readable.fileSystem.exists(orphan)).toBe(false);
+  });
+
+  it("keeps removal marks while a once written manifest stays missing", async () => {
+    const { pages, fileSystem } = setup();
+    await pages.save(page("gone"));
+    await pages.remove("gone");
+    const manifest = `${folder}/pages.json`;
+    await fileSystem.rename(manifest, `${manifest}.moved`);
+    expect(await pages.save(page("first"))).toBeUndefined();
+    expect(await pages.save(page("second"))).toBeUndefined();
+    await fileSystem.rename(`${manifest}.moved`, manifest);
+    expect(await pages.save(page("gone"))).toBeUndefined();
+  });
+
+  it("clears an index with a foreign file and no manifest, keeping its pages removed", async () => {
+    const { pages, fileSystem } = setup();
+    await pages.save(page("stored"));
+    const foreign = `${folder}/pages/73 2.txt`;
+    await fileSystem.writeText(foreign, "conflict copy");
+    await fileSystem.removeReplaceable(`${folder}/pages.json`);
+    await pages.clear();
+    expect(fileSystem.filePaths().filter((path) => path.endsWith(".txt"))).toEqual([]);
+    expect(await pages.save(page("stored"))).toBeUndefined();
+    expect(await pages.save(page("another"))).toMatchObject({ evidenceId: "another" });
   });
 
   it("reads pages written under a larger platform limit and applies the local cap to new saves", async () => {
@@ -381,7 +413,7 @@ describe("chat web pages", () => {
     await pages.clear();
     expect(signal.aborted).toBe(true);
     expect(await pages.list()).toEqual([]);
-    expect(fileSystem.filePaths()).toEqual([]);
+    expect(fileSystem.filePaths()).toEqual([folder + "/pages.json"]);
     const next = pages.background;
     expect(next.aborted).toBe(false);
     store.dispose();

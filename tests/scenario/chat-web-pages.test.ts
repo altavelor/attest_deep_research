@@ -353,3 +353,117 @@ describe("chat web page vector storage", () => {
     expect(await pages.text("long")).toBe(original.text.slice(0, 200_010));
   });
 });
+
+it("retains citation intent arriving before a page and lets explicit removal win", async () => {
+  const { pages, reopen, capacity } = setup();
+  capacity.maxBytes = 1;
+  await pages.markCited(["pending"]);
+  expect(await pages.save(page("pending"))).toMatchObject({ cited: true });
+  await pages.markCited(["removed"]);
+  await pages.remove("removed");
+  const restored = reopen().open(chatId);
+  expect(await restored.save(page("removed", { status: "found" }))).toBeUndefined();
+  expect(await restored.get("removed")).toBeUndefined();
+});
+
+it("retries a temporarily unreadable manifest without clearing the prior page", async () => {
+  const { pages, fileSystem, reopen, onWarning } = setup();
+  const original = page("protected", { text: "The original text." });
+  await pages.save(original);
+  const restored = reopen().open(chatId);
+  const manifest = fileSystem.filePaths().find((entry) => entry.endsWith("/pages.json"))!;
+  const read = fileSystem.readBinary.bind(fileSystem);
+  const unavailable = new Error("Sync briefly made the manifest unavailable.");
+  let offline = true;
+  vi.spyOn(fileSystem, "readBinary").mockImplementation((path) =>
+    path === manifest && offline ? Promise.reject(unavailable) : read(path),
+  );
+  expect(await restored.list()).toEqual([]);
+  expect(await restored.save(page("new"))).toBeUndefined();
+  expect(onWarning).toHaveBeenCalledWith(unavailable);
+  offline = false;
+  expect(await restored.save(page("new"))).toBeDefined();
+  expect(await restored.text("protected")).toBe(original.text);
+});
+
+it("keeps pre-digest metadata and refuses its text until a deliberate reread saves verified bytes", async () => {
+  const { pages, fileSystem, reopen, client, capacity } = setup();
+  const original = page("legacy", { text: "Original safe words." });
+  await pages.save(original);
+  await pages.embed("legacy");
+  const manifest = fileSystem.filePaths().find((entry) => entry.endsWith("/pages.json"))!;
+  const legacy = JSON.parse(await fileSystem.readText(manifest));
+  delete legacy.pages[0].contentDigest;
+  await fileSystem.writeText(manifest, JSON.stringify(legacy));
+  const restored = reopen().open(chatId);
+  expect(await restored.get("legacy")).toMatchObject({ evidenceId: "legacy" });
+  expect(await restored.text("legacy")).toBeUndefined();
+  const result = await restored.search("original", { limit: 1 });
+  expect(result.hits).toEqual([]);
+  expect(await fileSystem.exists(manifest)).toBe(true);
+
+  capacity.maxPageChars = 5;
+  const newPage = { ...original, status: "read" as const, text: "safe💥more" };
+  expect(await restored.save(newPage)).toMatchObject({ truncated: true, chars: 5 });
+  expect(await restored.text("legacy")).toBe("safe�");
+  vi.mocked(client.embed).mockClear();
+  await restored.embed("legacy");
+  expect(client.embed).toHaveBeenCalledOnce();
+});
+
+it("reconciles durable citations before the first post-restart save and respects subsequent removals on reopen", async () => {
+  let durable: Promise<readonly string[]> = Promise.resolve([]);
+  const { pages, reopen, capacity } = setup({}, { loadCitations: () => durable });
+  await pages.save(page("persisted"));
+  const registry = deferred<readonly string[]>();
+  durable = registry.promise;
+  capacity.maxBytes = 1;
+
+  const restarted = reopen().open(chatId);
+  const incoming = restarted.save(page("not-yet-downloaded"));
+  registry.resolve(["persisted", "not-yet-downloaded"]);
+  expect(await incoming).toMatchObject({ cited: true });
+  expect(await restarted.get("persisted")).toMatchObject({ cited: true });
+
+  await restarted.remove("persisted");
+  await restarted.clear();
+  capacity.maxBytes = 2_000;
+  const reopened = reopen().open(chatId);
+  expect(await reopened.save(page("persisted"))).toBeUndefined();
+  expect(await reopened.save(page("not-yet-downloaded"))).toBeUndefined();
+  expect(await reopened.save(page("new-discovery"))).toMatchObject({ cited: false });
+  expect(await reopened.save(page("persisted", { status: "read" }))).toMatchObject({
+    status: "read",
+    cited: true,
+  });
+});
+
+it("rolls back a staged eviction when the answer cites its victim before commit", async () => {
+  const { pages, fileSystem, capacity, reopen } = setup();
+  const cited = page("citing", { text: "old source" });
+  await pages.save(cited);
+  capacity.maxBytes = (await pages.size()) + 30;
+  const publishing = deferred<void>();
+  const resume = deferred<void>();
+  const rename = fileSystem.rename.bind(fileSystem);
+  let intercept = true;
+  vi.spyOn(fileSystem, "rename").mockImplementation(async (from, to) => {
+    if (intercept && to.endsWith("/.pending/journal.json")) {
+      intercept = false;
+      publishing.resolve();
+      await resume.promise;
+    }
+    await rename(from, to);
+  });
+
+  const competing = pages.save(page("competing", { text: "new source" }));
+  await publishing.promise;
+  const marking = pages.markCited([cited.evidenceId]);
+  resume.resolve();
+  expect(await competing).toBeUndefined();
+  await marking;
+
+  const restored = reopen().open(chatId);
+  expect(await restored.get(cited.evidenceId)).toMatchObject({ cited: true });
+  expect(await restored.text(cited.evidenceId)).toBe(cited.text);
+});
