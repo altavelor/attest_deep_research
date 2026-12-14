@@ -63,6 +63,7 @@ describe("forcedAnswerExcerpts", () => {
     );
 
     const result = excerpts([
+      page("loaded-only", "", false),
       ...unreadHits,
       page("below-floor", longPage),
       ...shortChunks,
@@ -79,7 +80,9 @@ describe("forcedAnswerExcerpts", () => {
       `[opened-0] Example — https://example.com/opened-0\n${"x".repeat(1_535)}`,
     );
     expect(result[34]).toBe(`[hit-0] Example — https://example.com/hit-0\n${"h".repeat(500)}`);
-    expect(result.some((excerpt) => /^\[(below-floor|hit-no-room)\]/.test(excerpt))).toBe(false);
+    expect(
+      result.some((excerpt) => /^\[(loaded-only|below-floor|hit-no-room)\]/.test(excerpt)),
+    ).toBe(false);
     expect(result.at(-1)).toBe(
       `[hit-fits] Example — https://example.com/hit-fits\n${"f".repeat(20)}`,
     );
