@@ -29,7 +29,10 @@ describe("chat web search", () => {
     const folderPath = `${folder}/vectors`;
     const originalStat = fileSystem.stat.bind(fileSystem);
     const originalRead = fileSystem.readBinary.bind(fileSystem);
-    const termsPath = fileSystem.filePaths().find((path) => path.endsWith(".terms.jsonl"))!;
+    const lastPath = fileSystem
+      .filePaths()
+      .filter((path) => path.endsWith(".vectors.bin"))
+      .at(-1)!;
     const vectorPath = fileSystem.filePaths().find((path) => path.endsWith(".vectors.bin"))!;
     let interrupted = false;
     vi.spyOn(fileSystem, "stat").mockImplementation(async (path) => {
@@ -39,9 +42,9 @@ describe("chat web search", () => {
         : stat;
     });
     const read = vi.spyOn(fileSystem, "readBinary").mockImplementation(async (path) => {
-      if (path === termsPath && !interrupted) {
+      if (path === lastPath && !interrupted) {
         interrupted = true;
-        throw new Error("Temporarily unavailable postings");
+        throw new Error("Temporarily unavailable shard");
       }
       return originalRead(path);
     });

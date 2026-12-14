@@ -81,6 +81,7 @@ export class ChatWebPageVectors {
     await writer.deleteBySourcePath(page.url, page.evidenceId);
     await writer.upsert(chunks);
     await writer.commit();
+    await this.removeKeywordFiles();
   }
 
   async remove(page: ChatWebPageRecord): Promise<void> {
@@ -105,6 +106,13 @@ export class ChatWebPageVectors {
     } catch (error) {
       await this.resetAfterReadError(error);
       return undefined;
+    }
+  }
+
+  private async removeKeywordFiles(): Promise<void> {
+    const keywords = `${this.folder}/keywords`;
+    if (await this.fileSystem.exists(keywords)) {
+      await this.fileSystem.removeFolder(keywords, { recursive: true });
     }
   }
 
@@ -133,6 +141,7 @@ export class ChatWebPageVectors {
       folder: this.folder,
       profileId: PROFILE_ID,
       shardCount: SHARD_COUNT,
+      keywordIndex: false,
       now: this.now,
     }));
   }

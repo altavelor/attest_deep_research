@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
+import { FileVectorIndexStore } from "@adapters/indexing";
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 
@@ -466,4 +467,36 @@ it("rolls back a staged eviction when the answer cites its victim before commit"
   const restored = reopen().open(chatId);
   expect(await restored.get(cited.evidenceId)).toMatchObject({ cited: true });
   expect(await restored.text(cited.evidenceId)).toBe(cited.text);
+});
+
+it("serves an index written with keyword files and drops them on its next write", async () => {
+  const { pages, reopen, fileSystem, client, chunks, onWarning } = setup();
+  await pages.save(page("old", { text: "Fiscal policy" }));
+  await pages.embed("old");
+  const keywords = () => fileSystem.filePaths().filter((path) => path.includes("/keywords/"));
+  expect(keywords()).toEqual([]);
+  const legacy = new FileVectorIndexStore({
+    fileSystem,
+    folder: `${folder}/vectors`,
+    profileId: "chat-web",
+    shardCount: 4,
+  });
+  await legacy.initialize({ embeddingModel: "model-a", embeddingDimensions: 2 });
+  const stored = await chunks();
+  await legacy.upsert(
+    stored.map((chunk) => ({ ...chunk, embedding: [1, 0], embeddingModel: "model-a" })),
+  );
+  expect(keywords()).not.toEqual([]);
+  vi.mocked(client.embed).mockClear();
+
+  const restored = reopen().open(chatId);
+  expect(await restored.search("economy", { limit: 1 })).toMatchObject({
+    matches: "meaning-and-words",
+  });
+  expect(onWarning.mock.calls).toEqual([]);
+  expect(client.embed).toHaveBeenCalledTimes(1);
+
+  await restored.save(page("next", { text: "Tax revenue" }));
+  await restored.embed("next");
+  expect(keywords()).toEqual([]);
 });

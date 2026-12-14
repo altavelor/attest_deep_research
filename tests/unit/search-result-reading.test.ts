@@ -13,12 +13,13 @@ import { deferred } from "../support/subAgentSessions";
 
 const URL = "https://example.com/article";
 const NEXT = "https://example.com/next";
+const ARTICLE = "An article. ".repeat(50);
 
 function hit(url = URL, extractedText?: string): SearchProviderResult {
   return { source: webSource(url), rank: 1, query: "q", extractedText };
 }
 
-function response(url: string, content = "An article."): WebPageFetchResult {
+function response(url: string, content = ARTICLE): WebPageFetchResult {
   return {
     ok: true,
     url,
@@ -56,6 +57,28 @@ function setup() {
 }
 
 describe("background search result reading", () => {
+  it("records a page with too little text as failed instead of storing it", async () => {
+    const { read, pages, fetch, finish, find } = setup();
+    const failed = vi.spyOn(pages, "recordFailure");
+    fetch
+      .mockImplementationOnce(async (url) => response(url, "x".repeat(499)))
+      .mockImplementationOnce(async (url) => response(url, "x".repeat(500)));
+
+    read([hit(URL), hit(NEXT)]);
+    await finish();
+
+    expect(failed.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          url: URL,
+          error: "The page has too little text to be indexed.",
+        }),
+        expect.anything(),
+      ],
+    ]);
+    expect(await find(NEXT)).toMatchObject({ chars: 500 });
+  });
+
   it("returns search and scoped batch results unchanged while a download is in flight", async () => {
     const { read, pages, fetch, finish, find } = setup();
     const started = deferred<void>();
@@ -110,7 +133,7 @@ describe("background search result reading", () => {
     });
     expect(save.mock.calls[0]?.[1]).toBe(fetch.mock.calls[0]?.[1]?.signal);
     const saved = await find();
-    expect(saved).toMatchObject({ status: "found", text: "An article." });
+    expect(saved).toMatchObject({ status: "found", text: ARTICLE });
     expect(await pending).toEqual({
       version: saved?.version,
       fetchedAt: saved?.fetchedAt,

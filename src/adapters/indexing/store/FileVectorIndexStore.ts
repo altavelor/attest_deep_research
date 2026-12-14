@@ -66,6 +66,7 @@ export interface FileVectorIndexStoreOptions {
   folder: string;
   profileId?: string;
   shardCount?: number;
+  keywordIndex?: boolean;
   now?: () => Date;
   onPerformance?: (event: FileVectorIndexStorePerformanceEvent) => void;
 }
@@ -97,6 +98,7 @@ export class FileVectorIndexStore
       now: this.now,
       createWriteId: () => createWriteId(this.now),
       onPerformance: options.onPerformance,
+      keywordIndex: options.keywordIndex ?? true,
     });
   }
 

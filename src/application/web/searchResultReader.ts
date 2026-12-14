@@ -13,6 +13,7 @@ import {
   isBotCheckPage,
   MAX_PROVIDER_PAGE_CHARS,
   MIN_PROVIDER_PAGE_CHARS,
+  MIN_STORED_PAGE_TEXT_CHARS,
   pageFingerprint,
   STORED_PAGE_TTL_MS,
 } from "@core/web";
@@ -185,7 +186,11 @@ function downloadedPage(
     if (!finalUrl.ok) return "The fetched page URL is not allowed.";
     if (!hostAllowed(finalUrl.url, hosts))
       return "Page is outside the sub-agent resource allow-list.";
-    if (!isBotCheckPage(result.content)) {
+    if (isBotCheckPage(result.content)) {
+      error = "The site answered with a bot check instead of the page.";
+    } else if (result.content.trim().length < MIN_STORED_PAGE_TEXT_CHARS) {
+      error = "The page has too little text to be indexed.";
+    } else {
       const text = result.content.slice(0, maxChars);
       return {
         finalUrl: finalUrl.url,
@@ -195,7 +200,6 @@ function downloadedPage(
         images: result.pageImages,
       };
     }
-    error = "The site answered with a bot check instead of the page.";
   } else {
     error = result.error.message;
     if (pageFetchSafety(result)) return error;
