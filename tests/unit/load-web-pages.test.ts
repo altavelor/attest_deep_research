@@ -5,6 +5,7 @@ import {
   LoadWebPagesTool,
   type LoadWebPagesOutput,
 } from "@adapters/research-tools/web/LoadWebPagesTool";
+import { PageQuestionReader } from "@adapters/research-tools/web/PageQuestionReader";
 import type { SearchProvider, WebPageFetchOptions, WebPageFetchResult } from "@application/ports";
 import { webEvidenceId } from "@application/sources";
 import { FetchFallbackChain } from "@application/web";
@@ -44,6 +45,7 @@ function setup(
     pageHosts?: string[];
     maxBatchChars?: number;
     artifacts?: AnswerArtifactRegistry;
+    reader?: PageQuestionReader;
   } = {},
 ) {
   const webPages = fakeChatWebPages();
@@ -54,6 +56,7 @@ function setup(
     evidence,
     webPages,
     chunking: () => ({ chunkSize: 100, chunkOverlap: 0 }),
+    reader: new PageQuestionReader(),
     ...options,
   });
   const register = (url: string, providerText?: string) =>
@@ -78,7 +81,7 @@ function setup(
 describe("load_web_pages", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("lists results and addresses in the order asked, stored as loaded and without their text", async () => {
+  it("lists results and addresses in the order asked, stored as loaded and unread", async () => {
     const run = setup();
     const { resultId, evidenceId } = run.register(A);
     const markRead = vi.spyOn(run.webPages, "markRead");
@@ -96,6 +99,7 @@ describe("load_web_pages", () => {
         totalChars: `# Title of ${A}\nSecret body.`.length,
         fragments: 1,
         truncated: false,
+        reading: "unavailable",
         outline: [{ offset: 0, title: `# Title of ${A}` }],
       },
       expect.objectContaining({ ok: true, url: B, status: "words-only" }),
@@ -439,7 +443,7 @@ describe("load_web_pages", () => {
     ]);
     expect(loaded.value.pages[1]).not.toHaveProperty("pdfPages");
     expect(loaded.value.hint).toContain("supplied by the search provider");
-    expect(loaded.diagnostic).toEqual({
+    expect(loaded.diagnostic).toMatchObject({
       origin: "search-provider",
       directFetchErrors: ["web-fetch-http"],
     });
@@ -456,6 +460,91 @@ describe("load_web_pages", () => {
       expect(page.ok && page.outline.length).toBeGreaterThan(0);
       expect(page.ok && page.outline.length).toBeLessThan(40);
     }
+  });
+
+  it("returns a quote of every page before a second one and leaves the outlines the rest", async () => {
+    const lines = Array.from({ length: 8 }, (_, index) => `# Section ${index} ${"w".repeat(80)}`);
+    const reader = new PageQuestionReader(
+      { extract: async () => ({ passages: lines }) },
+      "Which sections?",
+    );
+    const run = setup(async (url) => download(url, lines.join("\n")), {
+      reader,
+      maxBatchChars: 2_600,
+    });
+    const markRead = vi.spyOn(run.webPages, "markRead");
+
+    const { value } = await run.load({ urls: [A, B] });
+
+    expect(JSON.stringify(value).length).toBeLessThanOrEqual(2_600);
+    const [first, second] = value.pages.map((page) => (page.ok ? page : undefined)!);
+    expect(first!.extracts!.length).toBeGreaterThan(0);
+    expect(second!.extracts!.length).toBeGreaterThan(0);
+    expect(Math.abs(first!.extracts!.length - second!.extracts!.length)).toBeLessThanOrEqual(1);
+    expect(first!.omittedExtracts).toBe(5 - first!.extracts!.length);
+    expect(first!.outline.length).toBeLessThan(8);
+    expect(markRead).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["finds nothing", async () => ({ passages: ["not on the page at all"] }), "empty"],
+    ["fails", () => Promise.reject(new Error("down")), "unavailable"],
+  ])("keeps a page loaded and unread when the reader %s", async (_, extract, reading) => {
+    const run = setup(undefined, { reader: new PageQuestionReader({ extract }, "Why?") });
+    const markRead = vi.spyOn(run.webPages, "markRead");
+
+    const { value } = await run.load({ urls: [A] });
+
+    expect(value.pages).toMatchObject([{ ok: true, status: "words-only", reading }]);
+    expect(value.pages[0]).not.toHaveProperty("extracts");
+    expect(value.hint).toContain("A page without extracts is read with search_index");
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it("has a page read before its embedding ends and past the window of the call", async () => {
+    const read = deferred<void>();
+    const reader = new PageQuestionReader(
+      {
+        extract: () => {
+          read.resolve();
+          return replyAfter(25_000, { passages: ["Secret body."] });
+        },
+      },
+      "Why?",
+    );
+    const run = setup((url) => replyAfter(20_000, download(url, "Secret body.")), { reader });
+    vi.spyOn(run.webPages, "embed").mockReturnValue(deferred<void>().promise);
+
+    const { value } = await runPastDeadline(45_000, () => run.load({ urls: [A] }));
+
+    await read.promise;
+    expect(value.pages).toMatchObject([
+      { status: "processing", reading: "extracts", extracts: [{ text: "Secret body." }] },
+    ]);
+  });
+
+  it("ends a load as cancelled when the run stops while the page is read", async () => {
+    const stop = new AbortController();
+    const started = deferred<AbortSignal>();
+    const reader = new PageQuestionReader(
+      {
+        extract: (request) => {
+          started.resolve(request.signal!);
+          return new Promise<never>(() => {});
+        },
+      },
+      "Why?",
+    );
+    const run = setup(undefined, { reader });
+
+    const loading = run.load({ urls: [A] }, stop.signal);
+    const call = await started.promise;
+    stop.abort();
+
+    expect((await loading).value.pages).toMatchObject([
+      { status: "failed", error: { code: "web-fetch-cancelled" } },
+    ]);
+    expect(call.aborted).toBe(true);
   });
 
   it("refuses a call it cannot read as at most ten pages", async () => {

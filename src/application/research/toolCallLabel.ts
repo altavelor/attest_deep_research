@@ -195,7 +195,9 @@ function summarizeFetch(name: string, root: Record<string, unknown>): string | u
   const fetched = pages.filter(
     (page: unknown): page is Record<string, unknown> => isRecord(page) && page.ok === true,
   );
-  const totalChars = fetched.reduce((total, page) => total + pageChars(page), 0);
+  const counted =
+    name === WEB_LOAD_TOOL ? fetched.map(({ totalChars }) => ({ totalChars })) : fetched;
+  const totalChars = counted.reduce((total, page) => total + pageChars(page), 0);
   const failed = pages.length - fetched.length;
   const size = `~${(totalChars / 1024).toFixed(1)} kb`;
   const sized = failed > 0 ? `${size} (${failed} failed)` : size;

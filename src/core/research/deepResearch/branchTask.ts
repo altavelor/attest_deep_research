@@ -15,7 +15,7 @@ function sourceReadingInstruction({ open, find, read }: PageReadingTools): strin
   const loads = open === WEB_LOAD_TOOL;
   return (
     `${loads ? "Load" : "Open"} every web page you cite with ${open} and read every note you cite before citing it. ` +
-    `${loads ? "A load returns no page text:" : "When a page comes back without its full text,"} search the pages with ${find} and read around a passage with ${read}. ` +
+    `${loads ? "A load returns quotes picked for the question:" : "When a page comes back without its full text,"} search the pages with ${find} and read around a passage with ${read}. ` +
     "Cite only text you have read, and say a page was not read only when a tool returned an error for it."
   );
 }

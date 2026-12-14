@@ -22,7 +22,9 @@ describe("web fetch attribution", () => {
     expect(resolveResultSummary("fetch_web_page", batch)).toBe(
       "~2.0 kb (1 failed) · search-provider (web-fetch-http)",
     );
-    expect(resolveResultSummary("load_web_pages", batch)).toBe(
+    const quoted = { ...fallback, extracts: [{ text: "Private quote" }] };
+    const loaded = JSON.stringify({ ok: true, pages: [quoted, { ok: false }] });
+    expect(resolveResultSummary("load_web_pages", loaded)).toBe(
       "~2.0 kb (1 failed) · search-provider (web-fetch-http)",
     );
 

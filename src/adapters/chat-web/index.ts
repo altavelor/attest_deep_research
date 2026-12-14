@@ -10,5 +10,10 @@ export {
 } from "./ChatWebPageFragments";
 export { ChatWebPageRetriever } from "./ChatWebPageRetriever";
 export { sectionCursor } from "./ChatWebPageReading";
-export { isVisibleStoredPage, PAGE_NOT_FETCHED, PAGE_UNAVAILABLE } from "./ChatWebPageScope";
+export {
+  findLastFragment,
+  isVisibleStoredPage,
+  PAGE_NOT_FETCHED,
+  PAGE_UNAVAILABLE,
+} from "./ChatWebPageScope";
 export type { ChatWebChunking } from "./ChatWebPageVectors";
