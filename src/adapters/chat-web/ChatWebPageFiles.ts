@@ -1,6 +1,6 @@
 import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
-import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
 
@@ -250,44 +250,6 @@ export class ChatWebPageFiles {
     const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     return `${this.textFolder}/${id}.txt`;
   }
-}
-
-export function prepareChatWebPage(
-  input: ChatWebPageInput,
-  existing: ChatWebPageRecord | undefined,
-  options: {
-    maxChars: number;
-    now: Date;
-    previousDigest?: string;
-    cited: boolean;
-  },
-): { page: ChatWebPageRecord; bytes: Uint8Array; digest: string; sameVersion: boolean } {
-  const { text: fullText, ...fields } = input;
-  const bytes = encoder.encode(fullText.slice(0, options.maxChars));
-  const text = decoder.decode(bytes);
-  const digest = sha256Hex(bytes);
-  const sameVersion =
-    existing?.version === input.version &&
-    existing.url === input.url &&
-    options.previousDigest === digest;
-  const time = options.now.getTime();
-  const previous = existing && Date.parse(existing.fetchedAt);
-  const now = new Date(
-    previous !== undefined && previous >= time ? previous + 1 : time,
-  ).toISOString();
-  const page: ChatWebPageRecord = {
-    ...structuredClone(fields),
-    status: existing?.status === "read" ? "read" : input.status,
-    truncated: input.truncated || text.length < fullText.length,
-    state: sameVersion && existing.state === "indexed" ? "indexed" : "words-only",
-    chunks: sameVersion ? existing.chunks : 0,
-    chars: text.length,
-    bytes: bytes.byteLength,
-    fetchedAt: now,
-    usedAt: now,
-    cited: options.cited,
-  };
-  return { page, bytes, digest, sameVersion };
 }
 
 /** Caps the hexadecimal filename, including its extension, below 255 bytes. */

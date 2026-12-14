@@ -14,7 +14,8 @@ import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
-import { ChatWebPageFiles, prepareChatWebPage } from "./ChatWebPageFiles";
+import { ChatWebPageFiles } from "./ChatWebPageFiles";
+import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
   abortChatWebPageReads,
   ChatWebPageJobs,
@@ -226,27 +227,11 @@ export class FileChatWebPages implements ChatWebPages {
       const existing = pages.get(input.evidenceId);
       if (this.files.isRemoved(input.evidenceId) || (existing && existing.state !== "failed"))
         return;
-      const now = this.options.now().toISOString();
-      const { evidenceId, url, title, snippet, error } = input;
-      const failed: ChatWebPageRecord = {
-        evidenceId,
-        url,
-        title,
-        snippet,
-        error,
-        finalUrl: url,
-        contentType: "",
-        version: "",
-        truncated: false,
-        status: existing?.status ?? "found",
-        state: "failed",
-        chars: 0,
-        chunks: 0,
-        bytes: 0,
-        fetchedAt: now,
-        usedAt: now,
+      const { evidenceId } = input;
+      const failed = failedChatWebPage(input, existing, {
+        now: this.options.now(),
         cited: existing?.cited === true || this.citations.has(evidenceId),
-      };
+      });
       await this.files.update([failed]);
       if (!(await this.quota.evict(evidenceId, write.removed)) && !failed.cited)
         write.declined = true;
