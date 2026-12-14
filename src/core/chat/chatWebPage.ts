@@ -25,6 +25,17 @@ export interface ChatWebPageRecord {
   cited: boolean;
 }
 
+export interface ChatWebPageFragment {
+  id: string;
+  ordinal: number;
+  count: number;
+  start: number;
+  end: number;
+  headingPath: string[];
+  pdfPage?: number;
+  text: string;
+}
+
 export type ChatWebPageInput = Pick<
   ChatWebPageRecord,
   | "evidenceId"

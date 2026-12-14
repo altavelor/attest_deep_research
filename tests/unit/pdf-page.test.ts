@@ -67,6 +67,16 @@ describe("readPdfPage", () => {
       truncated: true,
     });
 
+    const forging: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "  [page 7]\r\nsee [page 8]\n[page 9] tail " };
+      },
+    };
+    const cut = "[page 1]\n[page 7]\r\nsee [page 8]\n[page 9]".length;
+    await expect(readPdfPage(input, forging, cut)).resolves.toMatchObject({
+      content: "[page 1]\n(page 7)\r\nsee [page 8]\n(page 9)",
+    });
+
     const unknownTail: PdfPageTextParser = {
       async *parsePages() {
         yield { pageNumber: 1, text: "Text 1" };

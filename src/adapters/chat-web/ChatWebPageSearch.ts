@@ -1,4 +1,3 @@
-import { DEFAULT_CHUNK_LENGTH, DEFAULT_CHUNK_OVERLAP } from "@adapters/extractors";
 import {
   buildKeywordPostingLookup,
   buildKeywordPostingRows,
@@ -12,15 +11,11 @@ import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ExtractedChunk, RetrievedChunk } from "@core/model";
 import { subAgentHostAllowed } from "@core/research/subAgent";
 import type { ChatWebPageFiles } from "./ChatWebPageFiles";
-import {
-  chatWebTextChunks,
-  EMBEDDING_CHAR_LIMIT,
-  type ChatWebEmbedding,
-} from "./ChatWebPageVectors";
+import { chatWebChunking, chatWebTextChunks, type ChatWebEmbedding } from "./ChatWebPageVectors";
 
 type Pages = Map<string, ChatWebPageRecord>;
 const minTokenLength = DEFAULT_KEYWORD_MIN_TOKEN_LENGTH;
-const MAX_CACHED_CHARS = 4_000_000;
+export const MAX_CACHED_CHARS = 4_000_000;
 const empty = (): ChatWebSearchResult => ({ hits: [], matches: "words" });
 
 interface SearchAccess {
@@ -262,12 +257,7 @@ export class ChatWebPageSearch {
     config: ChatWebEmbedding | null,
     signal: AbortSignal,
   ): Promise<KeywordData> {
-    const requestedSize = config?.chunkSize ?? DEFAULT_CHUNK_LENGTH;
-    const size =
-      Number.isSafeInteger(requestedSize) && requestedSize > 0
-        ? requestedSize
-        : DEFAULT_CHUNK_LENGTH;
-    const overlap = config?.chunkOverlap ?? DEFAULT_CHUNK_OVERLAP;
+    const { chunkSize: size, chunkOverlap: overlap } = chatWebChunking(config);
     if (this.cache?.pages === pages && this.cache.size === size && this.cache.overlap === overlap) {
       return this.cache.data;
     }
@@ -297,11 +287,7 @@ export class ChatWebPageSearch {
         continue;
       }
       chars += text.length;
-      const size = { chunkSize, chunkOverlap };
-      const parts = [
-        ...chatWebTextChunks(page, text.slice(0, EMBEDDING_CHAR_LIMIT), size),
-        ...chatWebTextChunks(page, text.slice(EMBEDDING_CHAR_LIMIT), size, EMBEDDING_CHAR_LIMIT),
-      ];
+      const parts = chatWebTextChunks(page, text, { chunkSize, chunkOverlap });
       const leadingWord = crossingWordFinder(text);
       const trailingWord = crossingWordFinder(text);
       const postingChunks = parts.map(({ offset, ...chunk }) => {
