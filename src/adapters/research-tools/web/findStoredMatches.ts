@@ -21,41 +21,51 @@ interface FindOptions {
   hosts?: readonly string[];
   signal?: AbortSignal;
   filterIds: boolean;
+  preferred?: ReadonlySet<string>;
   budget: number;
 }
 
 export async function findStoredMatches(options: FindOptions) {
-  const { input, pages, read, budget } = options;
+  const { input, pages, read, budget, preferred } = options;
   let matches: FindMatch[];
   let wordsOnly = false;
   let narrow: (match: FindMatch) => FindMatch;
   if (input.mode === "literal") {
     const texts = await Promise.all(pages.map((page) => read(page.evidenceId)));
-    matches = texts.flatMap((page) =>
+    const found = texts.flatMap((page) =>
       page
         ? findInText(page.text, input.query, "literal", input.context).map((match) =>
             literalMatch(page, match),
           )
         : [],
     );
+    matches = alternate(splitByPreference(found, (match) => match.page.evidenceId, preferred));
     narrow = (match) => narrowLiteral(match, input.query, input.context, budget);
   } else {
-    const result = await options.webPages.search(input.query, {
-      limit: input.limit,
-      ...(options.filterIds ? { evidenceIds: pages.map((page) => page.evidenceId) } : {}),
-      ...(options.hosts ? { hosts: options.hosts } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
-    wordsOnly = result.matches === "words";
+    const groups = splitByPreference(pages, (page) => page.evidenceId, preferred);
+    const results = await Promise.all(
+      groups.map((group) =>
+        options.webPages.search(input.query, {
+          limit: input.limit,
+          ...(options.filterIds || groups.length > 1
+            ? { evidenceIds: group.map((page) => page.evidenceId) }
+            : {}),
+          ...(options.hosts ? { hosts: options.hosts } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+        }),
+      ),
+    );
+    const hits = alternate(results.map((result) => result.hits));
+    wordsOnly = results.every((result) => result.matches === "words");
     const visible = new Set(pages.map((page) => page.evidenceId));
     const texts = new Map(
       await Promise.all(
-        [...new Set(result.hits.map((hit) => hit.evidenceId))]
+        [...new Set(hits.map((hit) => hit.evidenceId))]
           .filter((id) => visible.has(id))
           .map(async (id) => [id, await read(id)] as const),
       ),
     );
-    matches = result.hits.flatMap((hit) => {
+    matches = hits.flatMap((hit) => {
       const page = texts.get(hit.evidenceId);
       return page && page.text.startsWith(hit.text, hit.offset) ? [{ page, ...hit }] : [];
     });
@@ -68,6 +78,26 @@ export async function findStoredMatches(options: FindOptions) {
   }
   const { kept, shortened } = keepWithinBudget(matches.slice(0, input.limit), budget, narrow);
   return { kept, counts, wordsOnly, truncated: shortened || kept.length < matches.length };
+}
+
+/** Splits items into those of the preferred pages and the rest, leaving out an empty part. */
+function splitByPreference<T>(
+  items: readonly T[],
+  idOf: (item: T) => string,
+  preferred?: ReadonlySet<string>,
+): (readonly T[])[] {
+  if (!preferred) return [items];
+  const chosen = items.filter((item) => preferred.has(idOf(item)));
+  const others = items.filter((item) => !preferred.has(idOf(item)));
+  return chosen.length && others.length ? [chosen, others] : [items];
+}
+
+/** Merges ranked lists by taking one item of each in turn. */
+function alternate<T>(lists: readonly (readonly T[])[]): T[] {
+  const length = Math.max(0, ...lists.map((list) => list.length));
+  return Array.from({ length }, (_, rank) =>
+    lists.flatMap((list) => list.slice(rank, rank + 1)),
+  ).flat();
 }
 
 function literalMatch(page: StoredText, { offset, length, score }: PageMatch): FindMatch {

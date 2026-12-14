@@ -575,8 +575,32 @@ describe("page search tools", () => {
     await find({ query: "documentation" });
 
     expect(wait.mock.calls[0][0].evidenceIds).toEqual([registered.evidenceId]);
-    expect(wait.mock.calls[1][0]).not.toHaveProperty("evidenceIds");
+    expect(wait.mock.calls[1][0]).toEqual({ timeoutMs: 0, hosts: [] });
+    expect(wait.mock.calls[2][0]).not.toHaveProperty("evidenceIds");
   });
+
+  it.each(["keywords", "literal"])(
+    "ranks the pages a %s search names in turn with the other pages of the chat",
+    async (mode) => {
+      const s = await fetched("Shared term, first source.");
+      const second = s.register("https://example.com/second");
+      await s.call(s.fetchTool("Shared term, second source."), "fetch_web_page", {
+        resultIds: [second.resultId],
+      });
+
+      const found = await s.find({ query: "Shared term", mode, resultIds: [second.resultId] });
+
+      expect(found).toMatchObject({
+        ok: true,
+        value: {
+          matches: [
+            { text: expect.stringContaining("second source") },
+            { text: expect.stringContaining("first source") },
+          ],
+        },
+      });
+    },
+  );
 
   it("lets a later run discover a stored page without any current handles", async () => {
     const store = fakeChatWebPages();
