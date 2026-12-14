@@ -27,6 +27,7 @@ import {
   type ImportedPage,
   type PageParts,
 } from "./pageEvidenceParts";
+import { cloneChunk, cloneValue, deepFreeze } from "./evidenceValues";
 import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
 
@@ -412,23 +413,4 @@ function appendCall(calls: EvidenceCallProvenance[], call: EvidenceCallProvenanc
   ) {
     calls.push(call);
   }
-}
-
-function cloneChunk(chunk: RetrievedChunk): RetrievedChunk {
-  return cloneValue(chunk);
-}
-
-function cloneValue<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
-    return value;
-  }
-  Object.freeze(value);
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
-  }
-  return value;
 }

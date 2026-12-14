@@ -1,7 +1,8 @@
 import type { ChatWebPages } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { interleave } from "@core/retrieval";
 import { findInText, MIN_FIND_CONTEXT, type PageMatch, type PageSearchMode } from "@core/web";
-import type { StoredText } from "./PageSearchTools";
+import type { StoredText } from "./recordPagePassages";
 
 const MATCH_OVERHEAD_CHARS = 200;
 export const MAX_LISTED_URL_CHARS = 200;
@@ -39,7 +40,7 @@ export async function findStoredMatches(options: FindOptions) {
           )
         : [],
     );
-    matches = alternate(splitByPreference(found, (match) => match.page.evidenceId, preferred));
+    matches = interleave(splitByPreference(found, (match) => match.page.evidenceId, preferred));
     narrow = (match) => narrowLiteral(match, input.query, input.context, budget);
   } else {
     const groups = splitByPreference(pages, (page) => page.evidenceId, preferred);
@@ -55,7 +56,7 @@ export async function findStoredMatches(options: FindOptions) {
         }),
       ),
     );
-    const hits = alternate(results.map((result) => result.hits));
+    const hits = interleave(results.map((result) => result.hits));
     wordsOnly = results.every((result) => result.matches === "words");
     const visible = new Set(pages.map((page) => page.evidenceId));
     const texts = new Map(
@@ -90,14 +91,6 @@ function splitByPreference<T>(
   const chosen = items.filter((item) => preferred.has(idOf(item)));
   const others = items.filter((item) => !preferred.has(idOf(item)));
   return chosen.length && others.length ? [chosen, others] : [items];
-}
-
-/** Merges ranked lists by taking one item of each in turn. */
-function alternate<T>(lists: readonly (readonly T[])[]): T[] {
-  const length = Math.max(0, ...lists.map((list) => list.length));
-  return Array.from({ length }, (_, rank) =>
-    lists.flatMap((list) => list.slice(rank, rank + 1)),
-  ).flat();
 }
 
 function literalMatch(page: StoredText, { offset, length, score }: PageMatch): FindMatch {
