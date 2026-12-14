@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
+
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { runPastDeadline } from "../support/timers";
@@ -340,6 +342,21 @@ describe("chat web pages", () => {
     });
     resolve();
     expect(await pages.settle({ timeoutMs: 25 })).toEqual({ pending: 0 });
+  });
+
+  it("waits for the queued, downloading and embedding jobs of the selected pages alone", async () => {
+    const jobs = new ChatWebPageJobs();
+    const never = () => deferred<void>().promise;
+    const download = never();
+    const embedding = never();
+    jobs.expect(never());
+    jobs.expect(never(), { url: "https://a.test/", evidenceId: "web:a" });
+    jobs.watch(jobs.downloads, "web:a", download, download);
+    jobs.watch(jobs.embeddings, "web:a", { model: "m", promise: embedding, abort() {} }, embedding);
+    const settle = (id: string) => jobs.settle({ timeoutMs: 25, evidenceIds: [id] });
+
+    expect(await runPastDeadline(25, () => settle("web:a"))).toEqual({ pending: 3 });
+    expect(await settle("web:b")).toEqual({ pending: 0 });
   });
 
   it("protects direct read and cited text from downgrades and preserves citations on refresh", async () => {

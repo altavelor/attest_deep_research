@@ -562,6 +562,17 @@ describe("page search tools", () => {
     expect(wait).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ timeoutMs: 20_000 }));
   });
 
+  it("waits only for the pages a search names", async () => {
+    const { find, registered, store } = await fetched(BIG);
+    const wait = vi.spyOn(store, "settle");
+
+    await find({ query: "documentation", resultIds: [registered.resultId] });
+    await find({ query: "documentation" });
+
+    expect(wait.mock.calls[0][0].evidenceIds).toEqual([registered.evidenceId]);
+    expect(wait.mock.calls[1][0]).not.toHaveProperty("evidenceIds");
+  });
+
   it("lets a later run discover a stored page without any current handles", async () => {
     const store = fakeChatWebPages();
     await fetched(BIG, store, "one");

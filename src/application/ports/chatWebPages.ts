@@ -22,6 +22,7 @@ export interface ChatWebSearchResult {
 export interface ChatWebJobPage {
   url: string;
   finalUrl?: string;
+  evidenceId?: string;
 }
 
 export interface ChatWebEmbedOptions extends ChatWebJobPage {
@@ -53,6 +54,7 @@ export interface ChatWebPages {
     timeoutMs: number;
     signal?: AbortSignal;
     hosts?: readonly string[];
+    evidenceIds?: readonly string[];
   }): Promise<{ pending: number }>;
   recordFailure(
     page: Pick<ChatWebPageRecord, "evidenceId" | "url" | "title" | "snippet"> & { error: string },

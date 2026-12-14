@@ -237,6 +237,13 @@ export const FindInPagesTool = defineTool<
     const { pending } = await deps.webPages.settle({
       timeoutMs: FIND_SETTLE_TIMEOUT_MS,
       hosts,
+      ...(input.resultIds
+        ? {
+            evidenceIds: input.resultIds.flatMap(
+              (resultId) => deps.evidence.resolveWebResult(resultId)?.evidenceId ?? [],
+            ),
+          }
+        : {}),
       ...(context.signal ? { signal: context.signal } : {}),
     });
     if (stopped()) return webPageCancelledFailure();

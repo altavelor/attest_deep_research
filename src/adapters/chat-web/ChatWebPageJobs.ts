@@ -42,24 +42,41 @@ export class ChatWebPageJobs {
     void job.then(forget, forget);
   }
 
+  private unfinished(
+    hosts: readonly string[],
+    evidenceIds?: readonly string[],
+  ): Promise<unknown>[] {
+    const selected = evidenceIds && new Set(evidenceIds);
+    const expected = Array.from(this.expected).flatMap(([job, page]) =>
+      (!selected || (page?.evidenceId !== undefined && selected.has(page.evidenceId))) &&
+      (hosts.length === 0 ||
+        (page &&
+          hostAllowed(page.url, hosts) &&
+          (page.finalUrl === undefined || hostAllowed(page.finalUrl, hosts))))
+        ? [job]
+        : [],
+    );
+    if (!selected) return expected;
+    const running = Array.from(selected).flatMap((id) => {
+      const download = this.downloads.get(id);
+      const embedding = this.embeddings.get(id)?.promise;
+      return [...(download ? [download] : []), ...(embedding ? [embedding] : [])];
+    });
+    return Array.from(new Set<Promise<unknown>>([...expected, ...running]));
+  }
+
   async settle({
     timeoutMs,
     signal,
     hosts = [],
+    evidenceIds,
   }: {
     timeoutMs: number;
     signal?: AbortSignal;
     hosts?: readonly string[];
+    evidenceIds?: readonly string[];
   }): Promise<{ pending: number }> {
-    const matching = () =>
-      Array.from(this.expected).flatMap(([job, page]) =>
-        hosts.length === 0 ||
-        (page &&
-          hostAllowed(page.url, hosts) &&
-          (page.finalUrl === undefined || hostAllowed(page.finalUrl, hosts)))
-          ? [job]
-          : [],
-      );
+    const matching = () => this.unfinished(hosts, evidenceIds);
     let jobs = matching();
     if (!jobs.length || timeoutMs <= 0 || signal?.aborted) {
       return { pending: jobs.length };
