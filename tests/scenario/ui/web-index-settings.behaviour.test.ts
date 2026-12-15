@@ -79,6 +79,39 @@ describe("web index settings", () => {
     expect(saveSettings).toHaveBeenCalledTimes(2);
   });
 
+  it("saves and clears the page reading model and says why a chosen one cannot be used", async () => {
+    const reader = {
+      id: "fast",
+      name: "Fast chat",
+      serverProfileId: "server",
+      modelName: "fast",
+      createdAt: "",
+      updatedAt: "",
+    };
+    const { settings, saveSettings, control } = render((current) => {
+      current.chatModelProfiles = [{ ...reader } as AttestSettings["chatModelProfiles"][number]];
+    });
+    const select = control("Page reading model") as HTMLSelectElement;
+    expect(select.value).toBe("");
+
+    select.value = "fast";
+    select.dispatchEvent(new Event("change"));
+    await eventually(() => expect(settings.pageReaderModelProfileId).toBe("fast"));
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
+    await eventually(() => expect(settings).not.toHaveProperty("pageReaderModelProfileId"));
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+    resetDom();
+
+    const gone = render((current) => {
+      current.pageReaderModelProfileId = "removed";
+    });
+    expect(gone.row("Page reading model").querySelector('[role="alert"]')?.textContent).toBe(
+      "The chosen page reading model was deleted. The chat model reads pages.",
+    );
+    expect(gone.control("Page reading model").value).toBe("removed");
+  });
+
   it("disables the other settings when off and says why a chosen profile cannot be used", () => {
     const off = render((settings) => {
       settings.webIndex.enabled = false;

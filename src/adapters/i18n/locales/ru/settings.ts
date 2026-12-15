@@ -69,6 +69,18 @@ export const settings: EnSettingsMessages = {
     "В выбранном профиле модели эмбеддингов не указана модель. Страницы читаются напрямую.",
   "settings.retrieval.webIndex.model.issue.noEmbeddings":
     "Выбранная модель не умеет создавать эмбеддинги. Страницы читаются напрямую.",
+  "settings.retrieval.pageReader.name": "Модель чтения страниц",
+  "settings.retrieval.pageReader.desc":
+    "Модель чата, которая читает загруженные страницы под вопрос запуска и возвращает цитаты. Быстрая модель без размышлений сокращает расходы и время. Текст страниц уходит на её сервер.",
+  "settings.retrieval.pageReader.fromRun": "Как модель чата",
+  "settings.retrieval.pageReader.issue.missing":
+    "Выбранная модель чтения страниц удалена. Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "Сервер выбранной модели чтения страниц удалён. Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "Выбранная модель чтения страниц приостановлена: {reason} Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "У выбранной модели чтения страниц не указана модель. Страницы читает модель чата.",
   "settings.retrieval.webIndex.chatLimit.name": "Лимит размера на чат",
   "settings.retrieval.webIndex.chatLimit.desc":
     "Когда индекс чата превышает этот размер, из него удаляются нецитированные страницы.",

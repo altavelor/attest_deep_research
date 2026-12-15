@@ -3,7 +3,9 @@ import { Setting } from "obsidian";
 import type { MessageKey, Translate } from "@adapters/i18n";
 import {
   type AttestSettings,
+  resolvePageReaderModel,
   resolveWebIndexModel,
+  type PageReaderModelIssue,
   WEB_INDEX_BYTES_PER_MB,
   WEB_INDEX_CHAT_LIMIT_MB,
   WEB_INDEX_TOTAL_LIMIT_MB,
@@ -29,7 +31,14 @@ const ISSUE_MESSAGE_KEYS: Record<WebIndexModelIssue, MessageKey> = {
   "no-embeddings": "settings.retrieval.webIndex.model.issue.noEmbeddings",
 };
 
-/** Renders the web index switch, its embedding model and its size limits. */
+const PAGE_READER_ISSUE_KEYS: Record<PageReaderModelIssue, MessageKey> = {
+  missing: "settings.retrieval.pageReader.issue.missing",
+  "no-server": "settings.retrieval.pageReader.issue.noServer",
+  suspended: "settings.retrieval.pageReader.issue.suspended",
+  "no-model": "settings.retrieval.pageReader.issue.noModel",
+};
+
+/** Renders the web index switch, its embedding model and size limits, and the model that reads pages. */
 export class WebIndexSettingsSection {
   constructor(private readonly options: WebIndexSettingsSectionOptions) {}
 
@@ -55,6 +64,39 @@ export class WebIndexSettingsSection {
       desc: t("settings.retrieval.webIndex.totalLimit.desc"),
     });
     void this.showUsage(total);
+    this.renderPageReader(containerEl);
+  }
+
+  private renderPageReader(containerEl: HTMLElement): void {
+    const { t, settings } = this.options;
+    const chosen = settings.pageReaderModelProfileId ?? "";
+    const setting = new Setting(containerEl)
+      .setName(t("settings.retrieval.pageReader.name"))
+      .setDesc(t("settings.retrieval.pageReader.desc"))
+      .addDropdown((dropdown) => {
+        dropdown.addOption("", t("settings.retrieval.pageReader.fromRun"));
+        for (const profile of settings.chatModelProfiles) {
+          dropdown.addOption(profile.id, profile.name);
+        }
+        if (chosen && !settings.chatModelProfiles.some(({ id }) => id === chosen)) {
+          dropdown.addOption(chosen, t("settings.retrieval.webIndex.model.deletedOption"));
+        }
+        dropdown.setValue(chosen).onChange(async (value) => {
+          if (value) settings.pageReaderModelProfileId = value;
+          else delete settings.pageReaderModelProfileId;
+          await this.options.saveSettings();
+          this.options.requestRedisplay();
+        });
+      });
+    const choice = resolvePageReaderModel(settings);
+    if (!choice.issue) return;
+    setting.descEl.createDiv({
+      cls: "attest-settings__web-index-issue",
+      text: t(PAGE_READER_ISSUE_KEYS[choice.issue], {
+        reason: choice.reason ?? t("settings.status.suspended"),
+      }),
+      attr: { role: "alert" },
+    });
   }
 
   private renderModel(containerEl: HTMLElement): void {

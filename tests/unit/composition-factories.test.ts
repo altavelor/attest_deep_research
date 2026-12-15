@@ -196,6 +196,38 @@ describe("research service composition", () => {
     expect(loaded).toMatchObject({ ok: true, value: { pages: [{ ok: true, fragments: 3 }] } });
   });
 
+  it.each([
+    ["no reading model is chosen", undefined, "chat-model", false],
+    ["a usable one is chosen", "reader", "reader-model", true],
+    ["a chosen one was deleted", "gone", "chat-model", false],
+  ])("reads pages with the right model when %s", async (_, chosen, model, own) => {
+    const context = createContext();
+    const settings = context.getSettings();
+    settings.chatModelProfiles = [
+      chatProfile,
+      { ...chatProfile, id: "reader", modelName: "reader-model" },
+    ];
+    if (chosen) settings.pageReaderModelProfileId = chosen;
+    const options = composedOptions(context, "webOnly") as {
+      pageExtractorFactory: (chatModel: unknown) => {
+        extract: (request: unknown) => Promise<unknown>;
+      };
+      pageReaderChatModel?: unknown;
+    };
+    const requested: string[] = [];
+    const chatModel = {
+      async *streamChat(request: { model: string }) {
+        requested.push(request.model);
+        yield { content: "[]", isComplete: true };
+      },
+    };
+
+    await options.pageExtractorFactory(chatModel).extract({ task: "Why?", text: "A page." });
+
+    expect(requested).toEqual([model]);
+    expect(options.pageReaderChatModel !== undefined).toBe(own);
+  });
+
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };

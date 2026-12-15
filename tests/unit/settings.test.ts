@@ -18,6 +18,7 @@ import {
   resolveEffectiveChatApiProtocol,
   resolveEffectiveReasoning,
   resolveEffectiveTools,
+  resolvePageReaderModel,
   resolveWebIndexModel,
   updateActiveIndexProfile,
 } from "@adapters/settings";
@@ -53,6 +54,49 @@ describe("Attest settings", () => {
       totalLimitMb: 1260,
     };
     expect(stored(chosen)).toEqual({ ...chosen, chatLimitMb: 70, totalLimitMb: 1300 });
+  });
+
+  it("keeps the page reading model as a trimmed id and drops anything else", () => {
+    const stored = (id: unknown) =>
+      readSettings({
+        ...currentSettings(),
+        pageReaderModelProfileId: id as AttestSettings["pageReaderModelProfileId"],
+      }).pageReaderModelProfileId;
+
+    expect([stored(" reader "), stored("  "), stored(7), stored(undefined)]).toEqual([
+      "reader",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("resolves the page reading model or names why it cannot be used", () => {
+    const usable = { id: "r", serverProfileId: "s", modelName: "m" };
+    const resolve = (profile: object, servers: object[] = [{ id: "s" }], chosen = "r") =>
+      resolvePageReaderModel({
+        pageReaderModelProfileId: chosen,
+        chatModelProfiles: [{ ...usable, ...profile }],
+        serverProfiles: servers,
+      } as unknown as AttestSettings);
+
+    expect(resolve({})).toMatchObject({ profile: { id: "r" }, server: { id: "s" } });
+    expect(resolvePageReaderModel({} as AttestSettings)).toEqual({});
+    expect([
+      resolve({}, [{ id: "s" }], "other").issue,
+      resolve({}, []).issue,
+      resolve({ isSuspended: true, suspendedReason: "No key." }),
+      resolve({}, [{ id: "s", isSuspended: true }]).issue,
+      resolve({ modelName: " " }).issue,
+      resolve({ capabilities: { chat: false } }).issue,
+    ]).toEqual([
+      "missing",
+      "no-server",
+      { issue: "suspended", reason: "No key." },
+      "suspended",
+      "no-model",
+      "no-model",
+    ]);
   });
 
   it("names why the chosen web index profile cannot be used", () => {

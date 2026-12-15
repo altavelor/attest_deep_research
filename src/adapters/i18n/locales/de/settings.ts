@@ -69,6 +69,18 @@ export const settings: EnSettingsMessages = {
     "Im gewählten Embedding-Modellprofil ist kein Modell ausgewählt. Seiten werden direkt gelesen.",
   "settings.retrieval.webIndex.model.issue.noEmbeddings":
     "Das gewählte Modell kann keine Embeddings erzeugen. Seiten werden direkt gelesen.",
+  "settings.retrieval.pageReader.name": "Modell zum Lesen von Seiten",
+  "settings.retrieval.pageReader.desc":
+    "Chatmodell, das geladene Seiten für die Frage eines Laufs liest und Zitate zurückgibt. Ein schnelles Modell ohne Reasoning senkt Kosten und Zeit. Der Text der Seiten geht an dessen Server.",
+  "settings.retrieval.pageReader.fromRun": "Wie das Chatmodell",
+  "settings.retrieval.pageReader.issue.missing":
+    "Das gewählte Modell zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "Der Server des gewählten Modells zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "Das gewählte Modell zum Lesen von Seiten ist pausiert: {reason} Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "Beim gewählten Modell zum Lesen von Seiten ist kein Modell ausgewählt. Das Chatmodell liest die Seiten.",
   "settings.retrieval.webIndex.chatLimit.name": "Größenlimit pro Chat",
   "settings.retrieval.webIndex.chatLimit.desc":
     "Wird der Index eines Chats größer, werden seine nicht zitierten Seiten entfernt.",

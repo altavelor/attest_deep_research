@@ -23,7 +23,11 @@ import { ObsidianVaultWriter } from "@adapters/obsidian/ObsidianVaultWriter";
 import { QuickJsScriptRunner } from "@adapters/sandbox";
 import { ResearchService } from "@application/use-cases/research";
 import type { ResearchSearchMode } from "@application/use-cases/research";
-import { getActiveIndexProfile, resolveToolCapabilities } from "@adapters/settings";
+import {
+  getActiveIndexProfile,
+  resolvePageReaderModel,
+  resolveToolCapabilities,
+} from "@adapters/settings";
 import { isResponsesCapabilityCurrent } from "@adapters/settings";
 import { capabilityCacheKey } from "@adapters/settings";
 import {
@@ -150,6 +154,18 @@ export function createResearchService(
         )
       : ctx.webPages?.open(chatId);
   const pageChunking = currentWebEmbedding(ctx);
+  const readerChoice = resolvePageReaderModel(settings);
+  const reader = readerChoice.profile
+    ? {
+        profile: readerChoice.profile,
+        chatModel: createChatModelClient(
+          ctx,
+          readerChoice.server,
+          readerChoice.profile,
+          UNTIMED_GENERATION,
+        ),
+      }
+    : undefined;
   return new ResearchService({
     retriever,
     ...(webPages ? { webPages } : {}),
@@ -161,7 +177,11 @@ export function createResearchService(
       }),
     modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
     pageExtractorFactory: (chatModel) =>
-      new ModelPageExtractor({ chatModel, model: chatProfile.modelName }),
+      new ModelPageExtractor({
+        chatModel,
+        model: reader?.profile.modelName ?? chatProfile.modelName,
+      }),
+    ...(reader ? { pageReaderChatModel: reader.chatModel } : {}),
     runToolLoop,
     translate: (key, params) => ctx.translator.t(key as MessageKey, params),
     researchLabels: createResearchLabelCatalogue(),

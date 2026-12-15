@@ -65,6 +65,18 @@ export const settings: EnSettingsMessages = {
     "لا يوجد نموذج محدد في ملف نموذج التضمين المختار. تُقرأ الصفحات مباشرةً.",
   "settings.retrieval.webIndex.model.issue.noEmbeddings":
     "النموذج المختار لا يستطيع إنشاء تضمينات. تُقرأ الصفحات مباشرةً.",
+  "settings.retrieval.pageReader.name": "نموذج قراءة الصفحات",
+  "settings.retrieval.pageReader.desc":
+    "نموذج دردشة يقرأ الصفحات المحمّلة للإجابة عن سؤال التشغيل ويعيد اقتباسات. النموذج السريع بلا استدلال يقلل التكلفة والوقت. يُرسل نص الصفحات إلى خادمه.",
+  "settings.retrieval.pageReader.fromRun": "مثل نموذج الدردشة",
+  "settings.retrieval.pageReader.issue.missing":
+    "حُذف نموذج قراءة الصفحات المختار. يقرأ نموذج الدردشة الصفحات.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "حُذف خادم نموذج قراءة الصفحات المختار. يقرأ نموذج الدردشة الصفحات.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "نموذج قراءة الصفحات المختار معلّق: {reason} يقرأ نموذج الدردشة الصفحات.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "لم يُحدَّد نموذج في ملف قراءة الصفحات المختار. يقرأ نموذج الدردشة الصفحات.",
   "settings.retrieval.webIndex.chatLimit.name": "حد الحجم لكل دردشة",
   "settings.retrieval.webIndex.chatLimit.desc":
     "عندما يتجاوز فهرس الدردشة هذا الحجم تُحذف صفحاته غير المستشهد بها.",

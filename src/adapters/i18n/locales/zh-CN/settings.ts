@@ -61,6 +61,17 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.webIndex.model.issue.noModel": "所选嵌入模型配置未选择模型。将直接读取网页。",
   "settings.retrieval.webIndex.model.issue.noEmbeddings":
     "所选模型无法生成嵌入向量。将直接读取网页。",
+  "settings.retrieval.pageReader.name": "网页阅读模型",
+  "settings.retrieval.pageReader.desc":
+    "针对一次运行的问题阅读已加载网页并返回引文的对话模型。不带推理的快速模型可降低成本和耗时。网页文本会发送到其服务器。",
+  "settings.retrieval.pageReader.fromRun": "与对话模型相同",
+  "settings.retrieval.pageReader.issue.missing": "所选的网页阅读模型已被删除。由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.noServer":
+    "所选网页阅读模型的服务器已被删除。由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.suspended":
+    "所选的网页阅读模型已暂停：{reason} 由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.noModel":
+    "所选网页阅读模型未选择具体模型。由对话模型阅读网页。",
   "settings.retrieval.webIndex.chatLimit.name": "单个对话的大小上限",
   "settings.retrieval.webIndex.chatLimit.desc":
     "当某个对话的索引超过此大小时，将移除其中未被引用的网页。",

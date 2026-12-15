@@ -129,6 +129,7 @@ export interface AttestSettings {
   excludeGlobs: string[];
   webSources: WebSourceProfile[];
   webIndex: WebIndexSettings;
+  pageReaderModelProfileId?: string;
   newChatDefaults: NewChatDefaults;
   uiLanguage: LocalePreference;
   useLinkedNotes: boolean;

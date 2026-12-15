@@ -972,6 +972,31 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
+  it("builds the page extractor on the page reading model when one is given", async () => {
+    const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
+    const reader = new FakeChatModel([[{ content: "[]", isComplete: true }]]);
+    const extractorModels: ChatModelProvider[] = [];
+    new ResearchService({
+      toolsetFactory: (options) => createResearchToolRegistry(options),
+      pageExtractorFactory: (model) => {
+        extractorModels.push(model);
+        return { extract: async () => ({ passages: [] }) };
+      },
+      pageReaderChatModel: reader,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      searchProvider: new FakeSearchProvider([]),
+      chatModel,
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    await collectAsync(extractorModels[0]!.streamChat({ model: "reader", messages: [] }));
+
+    expect(reader.requests).toHaveLength(1);
+    expect(chatModel.requests).toHaveLength(0);
+  });
+
   it("gives every toolset a page extractor built on the metered chat model", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
     const extractor = { extract: async () => ({ passages: [] }) };

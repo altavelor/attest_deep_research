@@ -67,6 +67,18 @@ export const settings = {
     "The chosen embedding model profile has no model selected. Pages are read directly.",
   "settings.retrieval.webIndex.model.issue.noEmbeddings":
     "The chosen model cannot create embeddings. Pages are read directly.",
+  "settings.retrieval.pageReader.name": "Page reading model",
+  "settings.retrieval.pageReader.desc":
+    "Chat model that reads loaded pages for the question of a run and returns quotes. A fast model without reasoning cuts cost and time. The text of the pages goes to its server.",
+  "settings.retrieval.pageReader.fromRun": "Same as the chat model",
+  "settings.retrieval.pageReader.issue.missing":
+    "The chosen page reading model was deleted. The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "The server of the chosen page reading model was deleted. The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "The chosen page reading model is suspended: {reason} The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "The chosen page reading model has no model selected. The chat model reads pages.",
   "settings.retrieval.webIndex.chatLimit.name": "Size limit per chat",
   "settings.retrieval.webIndex.chatLimit.desc":
     "When a chat index grows past this size, its uncited pages are removed.",

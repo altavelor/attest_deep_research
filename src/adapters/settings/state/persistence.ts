@@ -7,6 +7,7 @@ import {
 import { readNewChatDefaults } from "./newChatDefaults";
 import { normalizeSettingsState } from "./normalization";
 import { readUiLanguage } from "./uiLanguage";
+import { readPageReaderModel } from "./pageReaderModel";
 import { readWebIndexSettings } from "./webIndex";
 import { AttestSettings, OnboardingProfileIds } from "../types";
 
@@ -107,6 +108,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     excludeGlobs: [...settings.excludeGlobs],
     webSources: settings.webSources.map(cloneWebSourceProfile),
     webIndex: readWebIndexSettings(settings.webIndex),
+    ...readPageReaderModel(settings.pageReaderModelProfileId),
     newChatDefaults: readNewChatDefaults(settings),
     uiLanguage: readUiLanguage(settings),
     useLinkedNotes: settings.useLinkedNotes,
