@@ -180,7 +180,7 @@ export function applySubAgentTimelineEvent(
   }
   const existing = state.subAgentNotices.findIndex((entry) => entry.eventKey === key);
   if (existing !== -1) {
-    const saved = state.subAgentNotices[existing]!;
+    const saved = state.subAgentNotices[existing];
     if (event.entry.kind !== "batch" || saved.kind !== "batch") return null;
     if (settledCount(event.entry.batch) < settledCount(saved.batch)) return null;
     const notices = [...state.subAgentNotices];
@@ -206,7 +206,7 @@ export function buildChatTimeline(
   const items: ChatTimelineItem[] = [
     ...state.messages.map((message, index) => ({
       kind: "message" as const,
-      sequence: keys[index]!,
+      sequence: keys[index],
       message,
     })),
     ...state.subAgentDispatches.map((dispatch) => ({
@@ -235,7 +235,7 @@ function messageSortKeys(messages: readonly ChatDisplayMessage[]): number[] {
   let next: number | undefined;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     following[index] = next;
-    next = messages[index]!.timelineSequence ?? next;
+    next = messages[index].timelineSequence ?? next;
   }
   let preceding: number | undefined;
   return messages.map((message, index) => {
@@ -284,8 +284,8 @@ function readDispatch(value: unknown): SubAgentDispatchEntry | null {
     body: value.body,
     createdAt: value.createdAt,
     commandKind: value.commandKind as SubAgentDispatchEntry["commandKind"],
-    attempt: value.attempt as number,
-    sequence: value.sequence as number,
+    attempt: value.attempt,
+    sequence: value.sequence,
   };
 }
 
@@ -315,7 +315,7 @@ function readNotice(value: unknown): SubAgentNoticeEntry | null {
     createdAt: value.createdAt,
     sessionId: value.sessionId as string | null,
     runId: value.runId as string | null,
-    sequence: value.sequence as number,
+    sequence: value.sequence,
     kind: value.kind as SubAgentNoticeKind,
     ...(isId(value.batchId) ? { batchId: value.batchId as string } : {}),
     ...(isCount(value.durationMs) ? { durationMs: value.durationMs } : {}),
@@ -356,7 +356,7 @@ function readUsage(value: unknown): NormalizedUsage | null {
     source: value.source,
   };
   for (const key of USAGE_COUNTS) {
-    if (isCount(value[key])) usage[key] = value[key] as number;
+    if (isCount(value[key])) usage[key] = value[key];
   }
   return usage;
 }

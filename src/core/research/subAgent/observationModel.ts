@@ -221,7 +221,7 @@ export function isSubAgentModelSnapshot(value: unknown): value is SubAgentModelS
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
   return (["profileId", "providerId", "modelId", "label"] as const).every(
-    (key) => typeof row[key] === "string" && (row[key] as string).length > 0,
+    (key) => typeof row[key] === "string" && row[key].length > 0,
   );
 }
 

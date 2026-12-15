@@ -217,7 +217,7 @@ function readState(value: unknown): ResearchState | undefined {
     phase,
     pending,
     plan,
-    terminalReason: value.terminalReason as string | null,
+    terminalReason: value.terminalReason,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     budget,
@@ -230,7 +230,7 @@ function readState(value: unknown): ResearchState | undefined {
     ...(language ? { language } : {}),
     ...(review ? { review } : {}),
     ...(reportReview ? { reportReview } : {}),
-    ...(value.reportFailure !== undefined ? { reportFailure: value.reportFailure as string } : {}),
+    ...(value.reportFailure !== undefined ? { reportFailure: value.reportFailure } : {}),
   };
 }
 
@@ -331,7 +331,7 @@ function readPlan(value: unknown): ResearchPlan | undefined {
     preset,
     limits: { ...(value.limits as unknown as ResearchLimits) },
     generationsUsed: value.generationsUsed,
-    approvedAt: value.approvedAt as string | null,
+    approvedAt: value.approvedAt,
   };
   return validatePlan(plan) === null ? plan : undefined;
 }
@@ -358,7 +358,7 @@ function readHistoryEntry(value: unknown): ResearchHistoryEntry | null {
     researchId: value.researchId,
     question: value.question,
     phase: value.phase as ResearchPhase,
-    terminalReason: value.terminalReason as string | null,
+    terminalReason: value.terminalReason,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   };

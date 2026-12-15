@@ -323,7 +323,7 @@ function excerptLine(
   for (const match of readable.matchAll(tokens)) {
     pending += readable.slice(copiedUpTo, match.index);
     copiedUpTo = match.index + match[0].length;
-    const citation = cite((match[1] ?? match[2])!);
+    const citation = cite(match[1] ?? match[2]);
     if (!citation) continue;
     addText(pending);
     pending = "";
@@ -343,7 +343,7 @@ function sharedBlocks(blocks: readonly Block[], budget: number): Line[][] {
   let remaining = budget;
   order.forEach(({ block, index }, position) => {
     shared[index] = block(Math.floor(remaining / (order.length - position)));
-    remaining -= blockSize(shared[index]!);
+    remaining -= blockSize(shared[index]);
   });
   return shared;
 }

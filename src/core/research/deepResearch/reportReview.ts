@@ -49,7 +49,7 @@ export function parseReportRemarks(
   if (!raw || !Array.isArray(raw.remarks)) return null;
   const collapsed = new Map<number, string>();
   const sectionText = (section: number): string => {
-    if (!collapsed.has(section)) collapsed.set(section, collapse(sections[section - 1]!));
+    if (!collapsed.has(section)) collapsed.set(section, collapse(sections[section - 1]));
     return collapsed.get(section)!;
   };
   const remarks: ReportRemark[] = [];
@@ -107,7 +107,7 @@ export function sectionSignals(
 }
 
 function citedTokens(section: string): string[] {
-  const written = [...section.matchAll(CITATION_TOKEN)].map((match) => match[1]!);
+  const written = [...section.matchAll(CITATION_TOKEN)].map((match) => match[1]);
   const named = readReportBlockData(section).flatMap(({ citationIds }) =>
     citationIds.map((id) => id.trim()).filter((id) => BLOCK_CITATION.test(id)),
   );

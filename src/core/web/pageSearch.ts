@@ -61,7 +61,7 @@ export function findInText(
   if (hits.length === 0) return [];
   const candidates =
     mode === "literal"
-      ? literalWindows(hits, terms[0]!, context, text)
+      ? literalWindows(hits, terms[0], context, text)
       : windows(hits, terms, context, text);
   return selectNonOverlapping(candidates);
 }
@@ -112,8 +112,8 @@ function tokenEdge(text: string, position: number, direction: -1 | 1): number | 
     if (index < 0 || index > text.length) return null;
     if (
       direction === -1
-        ? index === 0 || /\s/u.test(text[index - 1]!)
-        : index === text.length || /\s/u.test(text[index]!)
+        ? index === 0 || /\s/u.test(text[index - 1])
+        : index === text.length || /\s/u.test(text[index])
     ) {
       return index;
     }
@@ -140,7 +140,7 @@ export function splitsInsideToken(text: string, position: number): boolean {
 
 function insideToken(text: string, position: number): boolean {
   if (position <= 0 || position >= text.length) return false;
-  return !/\s/u.test(text[position - 1]!) && !/\s/u.test(text[position]!);
+  return !/\s/u.test(text[position - 1]) && !/\s/u.test(text[position]);
 }
 
 /**
@@ -161,7 +161,7 @@ export function pageOutline(text: string, max: number): PageOutlineEntry[] {
   }
   if (found.length <= max) return found;
   const step = found.length / max;
-  return Array.from({ length: max }, (_, index) => found[Math.floor(index * step)]!);
+  return Array.from({ length: max }, (_, index) => found[Math.floor(index * step)]);
 }
 
 interface Hit {
@@ -183,8 +183,8 @@ function foldCase(text: string): string {
   if (lower.length === text.length) return lower;
   const chars = new Array<string>(text.length);
   for (let index = 0; index < text.length; index += 1) {
-    const char = text[index]!.toLowerCase();
-    chars[index] = char.length === 1 ? char : text[index]!;
+    const char = text[index].toLowerCase();
+    chars[index] = char.length === 1 ? char : text[index];
   }
   return chars.join("");
 }
@@ -196,7 +196,7 @@ function collectHits(haystack: string, terms: readonly string[]): Hit[] {
     let found = 0;
     let from = 0;
     while (found < perTerm) {
-      const position = haystack.indexOf(terms[term]!, from);
+      const position = haystack.indexOf(terms[term], from);
       if (position === -1) break;
       hits.push({ position, term });
       found += 1;
@@ -217,17 +217,17 @@ function windows(
   let distinct = 0;
   let tail = 0;
   for (let head = 0; head < hits.length; head += 1) {
-    const anchor = hits[head]!;
-    while (hits[tail]!.position < anchor.position - 2 * context) {
-      const gone = hits[tail]!.term;
-      counts[gone] = counts[gone]! - 1;
+    const anchor = hits[head];
+    while (hits[tail].position < anchor.position - 2 * context) {
+      const gone = hits[tail].term;
+      counts[gone] = counts[gone] - 1;
       if (counts[gone] === 0) distinct -= 1;
       tail += 1;
     }
-    counts[anchor.term] = counts[anchor.term]! + 1;
+    counts[anchor.term] = counts[anchor.term] + 1;
     if (counts[anchor.term] === 1) distinct += 1;
-    const first = hits[tail]!.position;
-    const last = anchor.position + terms[anchor.term]!.length;
+    const first = hits[tail].position;
+    const last = anchor.position + terms[anchor.term].length;
     result.push(passage(text, first, last, context, distinct, last - first));
   }
   return result;
@@ -278,7 +278,7 @@ function selectNonOverlapping(candidates: Candidate[]): PageMatch[] {
 function snapStart(text: string, position: number, reach = MAX_SNAP_CHARS): number {
   if (position <= 0) return 0;
   for (let index = position; index >= Math.max(0, position - reach); index -= 1) {
-    if (index === 0 || /\s/u.test(text[index - 1]!) || /\s/u.test(text[index] ?? "")) {
+    if (index === 0 || /\s/u.test(text[index - 1]) || /\s/u.test(text[index] ?? "")) {
       return avoidSplit(text, index);
     }
   }
@@ -288,7 +288,7 @@ function snapStart(text: string, position: number, reach = MAX_SNAP_CHARS): numb
 function snapEnd(text: string, position: number, reach = MAX_SNAP_CHARS): number {
   if (position >= text.length) return text.length;
   for (let index = position; index <= Math.min(text.length, position + reach); index += 1) {
-    if (index === text.length || /\s/u.test(text[index]!)) return avoidSplit(text, index);
+    if (index === text.length || /\s/u.test(text[index])) return avoidSplit(text, index);
   }
   return avoidSplit(text, position);
 }

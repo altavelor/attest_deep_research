@@ -113,7 +113,7 @@ export class SubAgentRunScheduler implements SubAgentImportCommitter {
     const result = applySubAgentTransition(record, {
       ...event,
       at: timestamp(this.parts),
-    } as SubAgentTransition);
+    });
     if (!result.ok) return null;
     const revision = this.parts.store.putRecord(result.record, record);
     this.parts.store.tombstoneImport(result.tombstonedImport, tombstoneReasonOf(event));

@@ -54,7 +54,7 @@ export function parseBranchClaims(
   const claims: BranchClaim[] = [];
   for (let index = heading + 1; index < lines.length; index += 1) {
     if (claims.length === MAX_BRANCH_CLAIMS) break;
-    const claim = claimOf(lines[index]!.trim(), labels, passagesByToken);
+    const claim = claimOf(lines[index].trim(), labels, passagesByToken);
     if (claim) claims.push(claim);
   }
   return claims;
@@ -131,7 +131,7 @@ function quotedBy(
     return quote === null ? [] : [{ token, quote }];
   });
   if (found.length === 0) return NO_QUOTE;
-  return { quote: found[0]!.quote, quoteTokens: found.map((entry) => entry.token) };
+  return { quote: found[0].quote, quoteTokens: found.map((entry) => entry.token) };
 }
 
 /**

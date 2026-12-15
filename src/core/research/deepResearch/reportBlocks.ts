@@ -192,7 +192,7 @@ function blockData(body: string): ReportBlockData | undefined {
   const unitFactors: string[] = [];
   const pending: [unknown, string[]][] = [[content, texts]];
   for (let index = 0; index < pending.length; index += 1) {
-    const [value, into] = pending[index]!;
+    const [value, into] = pending[index];
     if (typeof value === "string") into.push(value);
     if (typeof value !== "object" || value === null) continue;
     const { op, inputs } = value as { op?: unknown; inputs?: unknown };

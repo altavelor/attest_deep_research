@@ -97,7 +97,7 @@ function blockCuts(task: string, from: number): PromptCut[] {
 
 /** Reads the branch title from the rest of a block's opening line and removes its escaping. */
 function blockTitle(task: string, from: number): string {
-  const line = task.slice(from).split("\n", 1)[0]!;
+  const line = task.slice(from).split("\n", 1)[0];
   const end = line.lastIndexOf(BLOCK_TITLE_ENDING);
   return line
     .slice(0, end < 0 ? line.length : end)

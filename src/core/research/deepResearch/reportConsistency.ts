@@ -38,10 +38,10 @@ export function* proseFigures(prose: string): Generator<ProseFigure> {
       yield { value: date, kind: "date", end };
       continue;
     }
-    const whole = integer!.replace(/[ \u00a0\u202f]/gu, "");
+    const whole = integer.replace(/[ \u00a0\u202f]/gu, "");
     const value = decimal === undefined ? whole : `${whole}.${decimal}`;
     const short = whole.length + (decimal?.length ?? 0) < MIN_FIGURE_DIGITS;
-    const year = decimal === undefined && isBareYear(integer!);
+    const year = decimal === undefined && isBareYear(integer);
     yield { value, kind: short ? "short" : year ? "year" : "long", end };
   }
 }
@@ -94,7 +94,7 @@ export function staleFigures(
   }
   const stale: StaleSection[] = [];
   for (let index = 0; index < after.length && stale.length < MAX_STALE_SECTIONS; index++) {
-    const figures = [...sectionFigures(after[index]!)]
+    const figures = [...sectionFigures(after[index])]
       .filter((figure) => removedFrom.has(figure))
       .slice(0, MAX_STALE_FIGURES);
     if (figures.length === 0) continue;
@@ -136,7 +136,7 @@ function holdsAny(text: string, figures: ReadonlySet<string>): boolean {
 function firstFigureText(section: string, figures: ReadonlySet<string>): string | null {
   const prose = proseLines(section);
   for (const [index, line] of section.split("\n").entries()) {
-    if (!holdsAny(prose[index]!, figures)) continue;
+    if (!holdsAny(prose[index], figures)) continue;
     const text = line.trim().startsWith("|")
       ? line.trim()
       : (line.split(SENTENCE_BREAK).find((sentence) => holdsAny(sentence, figures)) ?? line);

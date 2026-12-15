@@ -20,5 +20,5 @@ export function parseResearchScope(
   if (!scopeId.startsWith(SCOPE_PREFIX)) return null;
   const parts = scopeId.slice(SCOPE_PREFIX.length).split(":");
   if (parts.length !== 2 || parts[0] === "" || parts[1] === "") return null;
-  return { researchId: parts[0]!, branchId: parts[1]! };
+  return { researchId: parts[0], branchId: parts[1] };
 }

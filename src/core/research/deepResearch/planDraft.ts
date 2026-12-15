@@ -79,7 +79,7 @@ export function parsePlanDraft(
       priority: value.priority === "optional" ? "optional" : "required",
       enabled: true,
       objectives: distinct(
-        positions(value.objectives, rawObjectives.length).map((at) => rawObjectives[at]!),
+        positions(value.objectives, rawObjectives.length).map((at) => rawObjectives[at]),
       ),
       sourceScope: clampScope(value.sourceScope, context.chatScope),
       dependsOn: predecessors,

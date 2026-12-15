@@ -61,7 +61,7 @@ export function boundNotes(
 ): ResearchNote[] {
   const kept = [...notes];
   for (let index = 0; kept.length > max && index < kept.length;) {
-    if (kept[index]!.citationTokens.some((token) => referencedTokens.has(token))) index += 1;
+    if (kept[index].citationTokens.some((token) => referencedTokens.has(token))) index += 1;
     else kept.splice(index, 1);
   }
   return kept.length > max ? kept.slice(kept.length - max) : kept;

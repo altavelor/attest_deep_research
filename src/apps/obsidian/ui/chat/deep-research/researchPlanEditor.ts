@@ -191,7 +191,7 @@ export function renderPlanEditor(
       [{ title: "", task: "" }],
       rows.map((row) => row.branchId),
     );
-    const row = newRow(branch!, false);
+    const row = newRow(branch, false);
     change();
     row.title.focus();
   });

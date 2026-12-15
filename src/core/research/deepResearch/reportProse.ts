@@ -14,17 +14,17 @@ export function proseLines(text: string): string[] {
   return text.split("\n").map((line) => {
     const opening = FENCE_LINE.exec(line);
     if (fence === null) {
-      if (!opening || (opening[1]![0] === "`" && opening[2]!.includes("`"))) {
+      if (!opening || (opening[1][0] === "`" && opening[2].includes("`"))) {
         return withoutInlineCode(line);
       }
-      fence = { marker: opening[1]![0]!, length: opening[1]!.length };
+      fence = { marker: opening[1][0], length: opening[1].length };
       return "";
     }
     const closes =
       opening !== null &&
-      opening[1]![0] === fence.marker &&
-      opening[1]!.length >= fence.length &&
-      opening[2]!.trim() === "";
+      opening[1][0] === fence.marker &&
+      opening[1].length >= fence.length &&
+      opening[2].trim() === "";
     if (closes) fence = null;
     return "";
   });
@@ -48,16 +48,16 @@ function withoutInlineCode(line: string): string {
   const closer = new Array<number>(runs.length).fill(-1);
   const next = new Map<number, number>();
   for (let index = runs.length - 1; index >= 0; index--) {
-    closer[index] = next.get(runs[index]!.length) ?? -1;
-    next.set(runs[index]!.length, index);
+    closer[index] = next.get(runs[index].length) ?? -1;
+    next.set(runs[index].length, index);
   }
   const pieces: string[] = [];
   let copied = 0;
   for (let index = 0; index < runs.length; index++) {
-    const close = closer[index]!;
+    const close = closer[index];
     if (close < 0) continue;
-    pieces.push(line.slice(copied, runs[index]!.start), " ");
-    copied = runs[close]!.end;
+    pieces.push(line.slice(copied, runs[index].start), " ");
+    copied = runs[close].end;
     index = close;
   }
   pieces.push(line.slice(copied));

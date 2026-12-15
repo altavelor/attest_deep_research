@@ -102,7 +102,7 @@ function decimalUnits(inputs: readonly number[]): { units: readonly number[]; sc
 
 function decimalPlaces(value: number): number {
   const [mantissa, exponent = "0"] = String(value).split("e");
-  return Math.max(0, (mantissa!.split(".")[1]?.length ?? 0) - Number(exponent));
+  return Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
 }
 
 /** Rounds on the shortest decimal form, so binary noise does not turn a half downwards. */

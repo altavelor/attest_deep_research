@@ -10,7 +10,7 @@ import type { DeepResearchSection } from "./types";
 export function fitResearchSection(section: DeepResearchSection): DeepResearchSection | null {
   const withoutSnapshots = [...section.history];
   for (let index = withoutSnapshots.length - 1; index >= 0; index--) {
-    const { plan, ...entry } = withoutSnapshots[index]!;
+    const { plan, ...entry } = withoutSnapshots[index];
     if (!plan) continue;
     const candidate = { ...section, history: withoutSnapshots };
     if (sectionBytes(candidate) <= MAX_RESEARCH_SECTION_BYTES) return candidate;

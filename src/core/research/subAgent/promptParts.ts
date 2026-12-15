@@ -54,7 +54,7 @@ export function splitSystemPrompt(content: string): PromptPart[] {
       ? {
           at,
           kind: "section",
-          title: piece.slice(SECTION_OPENING.length).split("\n", 1)[0]!.trim(),
+          title: piece.slice(SECTION_OPENING.length).split("\n", 1)[0].trim(),
         }
       : { at, kind: "rules" };
     at += piece.length;

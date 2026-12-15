@@ -96,9 +96,9 @@ export function statesOnly(claim: string, held: ReadonlySet<string>, isLabel = f
  */
 function readingsOf(match: RegExpMatchArray): string[] {
   const { sign = "", head, group, tail, integer, fraction } = match.groups!;
-  if (head === undefined) return [written(sign, integer!, fraction)];
+  if (head === undefined) return [written(sign, integer, fraction)];
   const body = match[0].slice(sign.length, tail === undefined ? undefined : -tail.length - 1);
-  const parts = body.split(group!);
+  const parts = body.split(group);
   const grouped = written(sign, parts.join(""), tail);
   const mayBeFraction =
     parts.length === 2 && tail === undefined && (group === "," || group === ".");

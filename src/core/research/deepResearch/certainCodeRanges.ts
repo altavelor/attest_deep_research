@@ -34,7 +34,7 @@ export function certainCodeRanges(text: string, includeIndented = false): Markdo
   let mayIndent = includeIndented;
 
   for (let index = 0; index < lines.length; index++) {
-    const { start, end, content } = lines[index]!;
+    const { start, end, content } = lines[index];
     const blank = BLANK_LINE.test(content);
     const indented: boolean = mayIndent && afterBlank && INDENTED_LINE.test(content);
     const opener = indented ? null : FENCE_OPENER.exec(content);
@@ -47,7 +47,7 @@ export function certainCodeRanges(text: string, includeIndented = false): Markdo
         content.includes("|") && TABLE_DELIMITER.test(lines[index + 1]?.content ?? "");
       const last = lazy || tableHeader ? undefined : fenceEnd(lines, index, prefix, marker);
       if (last === undefined || (unsettled && INDENTED_LINE.test(prefix))) break;
-      ranges.push({ start, end: lines[last]!.end });
+      ranges.push({ start, end: lines[last].end });
       index = last;
       unsettled = false;
       afterBlank = false;
@@ -70,7 +70,7 @@ function readLines(text: string): Line[] {
     .map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
-      content: match[1]!,
+      content: match[1],
     }));
 }
 
@@ -88,7 +88,7 @@ function fenceEnd(
   const indent = prefix === "" ? " {0,3}" : "[ \\t>]*";
   const closer = new RegExp(`^${indent}${marker[0]}{${marker.length},}[ \\t]*$`, "u");
   for (let index = opening + 1; index < lines.length; index++) {
-    const { content } = lines[index]!;
+    const { content } = lines[index];
     if (closer.test(content)) {
       return prefix === "" || content === bodyPrefix + marker ? index : undefined;
     }

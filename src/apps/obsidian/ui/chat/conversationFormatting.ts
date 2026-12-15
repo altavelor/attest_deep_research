@@ -129,7 +129,7 @@ function stripCitationIdsKeepingMarkers(markdown: string): string {
   const { segments, ids } = splitArtifactMarkers(markdown);
   return segments
     .map((segment, index) => {
-      const marker = index === 0 ? "" : `${artifactMarker(ids[index - 1]!)}\n`;
+      const marker = index === 0 ? "" : `${artifactMarker(ids[index - 1])}\n`;
       return marker + stripRenderedCitationIds(segment);
     })
     .join("");

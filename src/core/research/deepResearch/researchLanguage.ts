@@ -78,7 +78,7 @@ export function detectResearchLanguage(text: string): string {
   const [best, runnerUp] = Object.entries(STOP_WORDS)
     .map(([language, stop]) => [language, words.filter((word) => stop.has(word)).length] as const)
     .sort((a, b) => b[1] - a[1]);
-  return best![1] >= runnerUp![1] + MIN_STOP_WORD_MARGIN ? best![0] : DEFAULT_RESEARCH_LANGUAGE;
+  return best[1] >= runnerUp[1] + MIN_STOP_WORD_MARGIN ? best[0] : DEFAULT_RESEARCH_LANGUAGE;
 }
 
 /** Returns the stored language of a research, or the language guessed from its question. */

@@ -61,7 +61,7 @@ function formatDate(at: string, locale: string): string {
   const [year, month, day] = at.split("-").map(Number);
   if (month === undefined) return at;
   const date = new Date(0);
-  date.setUTCFullYear(year!, month - 1, day ?? 1);
+  date.setUTCFullYear(year, month - 1, day ?? 1);
   if (date.getUTCMonth() !== month - 1) return at;
   return new Intl.DateTimeFormat(locale, {
     timeZone: "UTC",

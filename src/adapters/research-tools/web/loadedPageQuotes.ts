@@ -59,8 +59,7 @@ function verbatimQuotes(
   }).map((quote) => ({
     ...quote,
     evidenceId,
-    chunkId: (findLastFragment(fragments, ({ start }) => start <= quote.offset) ?? fragments[0]!)
-      .id,
+    chunkId: (findLastFragment(fragments, ({ start }) => start <= quote.offset) ?? fragments[0]).id,
   }));
 }
 
@@ -102,17 +101,17 @@ export async function citedQuotes(
   const outcomes = await citePagePassages(deps, asked, call);
   const cited = new Map<Quote, LoadedExtract>();
   asked.forEach((quote, index) => {
-    const outcome = outcomes[index]!;
+    const outcome = outcomes[index];
     if ("refused" in outcome) return;
     const { evidenceId, text } = outcome;
     cited.set(quote, { chunkId: quote.chunkId, evidenceId, text });
   });
 
   const results = pages.map((page, index) => {
-    const extracts = quotes[index]!.flatMap((quote) => cited.get(quote) ?? []);
-    const omitted = quotes[index]!.length - extracts.length;
+    const extracts = quotes[index].flatMap((quote) => cited.get(quote) ?? []);
+    const omitted = quotes[index].length - extracts.length;
     const { partsRead, readChars, candidates, failure } = page.reading;
-    const status = readingStatus(page, quotes[index]!.length);
+    const status = readingStatus(page, quotes[index].length);
     return {
       reading: {
         reading: status,

@@ -125,7 +125,7 @@ function listItemStart(line: string): { ordered: boolean; number: number; conten
     return { ordered: false, number: 1, content: index + 2 };
   }
   let end = index;
-  while (end - index < 9 && line[end]! >= "0" && line[end]! <= "9") end += 1;
+  while (end - index < 9 && line[end] >= "0" && line[end] <= "9") end += 1;
   if (end === index || (line[end] !== "." && line[end] !== ")") || !isBlank(line[end + 1])) {
     return null;
   }
@@ -192,13 +192,13 @@ class InlineParser {
     const { line, stops } = this;
     const char = line[index];
     if (char === "`") {
-      const close = stops.backtick[index + 1]!;
+      const close = stops.backtick[index + 1];
       return close < end && close > index + 1
         ? { nodes: [{ type: "code", text: line.slice(index + 1, close) }], next: close + 1 }
         : null;
     }
     if (char === "*" && line[index + 1] === "*") {
-      const close = stops.doubleStar[index + 2]!;
+      const close = stops.doubleStar[index + 2];
       if (depth >= MAX_INLINE_DEPTH || close >= end || close <= index + 2) return null;
       const children = this.parse(index + 2, close, depth + 1);
       return { nodes: [{ type: "strong", children }], next: close + 2 };
@@ -217,17 +217,17 @@ class InlineParser {
     const star = line[index] === "*";
     if (star && line[index - 1] === "*") return null;
     if (!star && WORD_CHAR.test(line[index - 1] ?? "")) return null;
-    const close = (star ? stops.singleStar : stops.underscore)[index + 1]!;
+    const close = (star ? stops.singleStar : stops.underscore)[index + 1];
     if (depth >= MAX_INLINE_DEPTH || close >= end || close <= index + 1) return null;
-    if (/\s/u.test(line[index + 1]!)) return null;
+    if (/\s/u.test(line[index + 1])) return null;
     const children = this.parse(index + 1, close, depth + 1);
     return { nodes: [{ type: "emphasis", children }], next: close + 1 };
   }
 
   private link(index: number, end: number): InlineMatch | null {
-    const close = this.stops.bracket[index + 1]!;
+    const close = this.stops.bracket[index + 1];
     if (close >= end || this.line[close + 1] !== "(") return null;
-    const paren = this.stops.paren[close + 2]!;
+    const paren = this.stops.paren[close + 2];
     if (paren >= end) return null;
     return {
       nodes: [{ type: "text", text: this.line.slice(index + 1, close) }],
@@ -236,7 +236,7 @@ class InlineParser {
   }
 
   private evidence(index: number, end: number): InlineMatch | null {
-    const close = this.stops.bracket[index + 1]!;
+    const close = this.stops.bracket[index + 1];
     if (close >= end || close - index > MAX_TOKEN_CHARS) return null;
     const token = this.line.slice(index + 1, close);
     const ordinal = subAgentAliasOrdinal(token);
@@ -261,16 +261,16 @@ function lineStops(line: string): LineStops {
   for (let index = line.length - 1; index >= 0; index -= 1) {
     const char = line[index];
     const next = index + 1;
-    stops.doubleStar[index] = char === "*" && line[next] === "*" ? index : stops.doubleStar[next]!;
+    stops.doubleStar[index] = char === "*" && line[next] === "*" ? index : stops.doubleStar[next];
     stops.singleStar[index] =
       char === "*" && line[next] !== "*" && line[index - 1] !== "*"
         ? index
-        : stops.singleStar[next]!;
+        : stops.singleStar[next];
     stops.underscore[index] =
-      char === "_" && !WORD_CHAR.test(line[next] ?? "") ? index : stops.underscore[next]!;
-    stops.backtick[index] = char === "`" ? index : stops.backtick[next]!;
-    stops.bracket[index] = char === "]" ? index : stops.bracket[next]!;
-    stops.paren[index] = char === ")" ? index : stops.paren[next]!;
+      char === "_" && !WORD_CHAR.test(line[next] ?? "") ? index : stops.underscore[next];
+    stops.backtick[index] = char === "`" ? index : stops.backtick[next];
+    stops.bracket[index] = char === "]" ? index : stops.bracket[next];
+    stops.paren[index] = char === ")" ? index : stops.paren[next];
   }
   return stops;
 }
