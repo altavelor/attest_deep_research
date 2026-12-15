@@ -5,7 +5,7 @@ import type {
   SubAgentParentCoordinatorPort,
 } from "@application/ports/subAgent";
 import type { SubAgentRunRef } from "@core/research";
-import { scheduleTimeout } from "@shared";
+import { scheduleTimeout, toError } from "@shared";
 
 export interface SubAgentParentCoordinatorDeps {
   delegator: Pick<SubAgentDelegator, "getResult">;
@@ -135,6 +135,6 @@ function waitFor(events: readonly Promise<void>[], signal?: AbortSignal): Promis
   });
 }
 
-function abortError(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException("Cancelled", "AbortError");
+function abortError(signal: AbortSignal): Error {
+  return toError(signal.reason ?? new DOMException("Cancelled", "AbortError"));
 }

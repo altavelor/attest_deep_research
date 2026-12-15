@@ -2,6 +2,7 @@ import { requestUrl } from "obsidian";
 import {
   linkAbortSignals,
   scheduleTimeout,
+  toError,
   type ConcurrencyLimiter,
   type ScheduledTimeout,
 } from "@shared";
@@ -78,7 +79,7 @@ function raceAbort<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
-        reject(error);
+        reject(toError(error));
       },
     );
   });

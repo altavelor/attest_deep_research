@@ -98,7 +98,7 @@ export async function formatDeliveredSubAgentResults(
   batches?: Pick<SubAgentBatchStore, "batchOf">,
 ): Promise<string> {
   const views = await Promise.all(
-    results.map(({ ref, result }) =>
+    results.map(async ({ ref, result }) =>
       isWorker({ ref, result })
         ? workerView(ref, result, batches?.batchOf(ref) ?? null)
         : viewSubAgentResult(ref, result, resolver, target),

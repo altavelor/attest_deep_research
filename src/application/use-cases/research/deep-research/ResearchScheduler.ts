@@ -12,6 +12,7 @@ import {
   type ResearchWork,
   type ResearchLabels,
 } from "@core/research/deepResearch";
+import { toError } from "@shared";
 import {
   BranchNoFindingsError,
   BranchUnavailableError,
@@ -112,7 +113,7 @@ export class ResearchScheduler {
     }
     if (userStop !== null) {
       await this.commit(this.executions);
-      throw userStop;
+      throw toError(userStop);
     }
     return this.executions;
   }
