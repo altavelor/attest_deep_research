@@ -10,13 +10,13 @@ interface ReportFence {
 
 export interface ReportFenceReader {
   maxBodyChars?: number;
-  read(body: string | undefined): string | { lasting: string } | void;
+  read(body: string | undefined): string | { lasting: string } | { keep: true } | void;
 }
 
 /**
  * Removes recognized report fences and keeps the Markdown blocks around them separate. Text a
  * reader returns replaces a top-level fence; a nested fence leaves nothing, except that lasting
- * text is placed after its list or quote.
+ * text is placed after its list or quote, and a fence the reader keeps stays as written.
  */
 export function stripReportFences(
   markdown: string,
@@ -36,6 +36,12 @@ export function stripReportFences(
       bodyEnd !== undefined &&
       bodyLength(markdown, open.bodyStart, bodyEnd) <= (open.reader.maxBodyChars ?? Infinity);
     const replacement = open.reader.read(complete ? open.lines.join("\n") : undefined);
+    if (typeof replacement === "object" && "keep" in replacement) {
+      copied = open.start;
+      previousLine = undefined;
+      open = undefined;
+      return;
+    }
     const content = typeof replacement === "object" ? replacement.lasting : replacement;
     if (typeof content === "string" && open.container === 0) {
       report.push(content);

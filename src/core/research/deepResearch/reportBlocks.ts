@@ -17,6 +17,8 @@ export const REPORT_BLOCK_FENCE = "attest-block";
 export const MAX_REPORT_BLOCKS = 6;
 export const MAX_REPORT_BLOCK_CHARS = 8_000;
 
+const PLAIN_JSON_FENCE = "json";
+const BLOCK_TYPES: readonly unknown[] = ["metrics", "timeline", "table"];
 const MARKER_CANDIDATE = /^[%[]/u;
 const JSON_STRING = /"(?:\\.|[^"\\])*"/gu;
 const JSON_NUMBER = /\d+(?:\.\d+)?/gu;
@@ -109,14 +111,48 @@ function extractFences(markdown: string, checks: ReportBlockChecks): ExtractedBl
       return `\n${artifactMarker(block.id)}\n\n`;
     },
   });
+  const chartReader = reader("chart");
+  const blockReader = reader("block");
   const stripped = stripReportFences(
     removeForgedMarkers(markdown),
     new Map([
-      [REPORT_CHART_FENCE, reader("chart")],
-      [REPORT_BLOCK_FENCE, reader("block")],
+      [REPORT_CHART_FENCE, chartReader],
+      [REPORT_BLOCK_FENCE, blockReader],
+      [PLAIN_JSON_FENCE, plainJsonReader(chartReader, blockReader)],
     ]),
   );
   return { markdown: stripped, blocks, rejected };
+}
+
+/**
+ * Reads a fence the writer labelled json as a block or a chart when its body has the shape of one,
+ * and keeps it as written when it has another shape or cannot be drawn.
+ */
+function plainJsonReader(chart: ReportFenceReader, block: ReportFenceReader): ReportFenceReader {
+  return {
+    maxBodyChars: MAX_REPORT_BLOCK_CHARS,
+    read(body) {
+      const reader = body === undefined ? undefined : readerOfShape(body, chart, block);
+      return reader?.read(body) ?? { keep: true };
+    },
+  };
+}
+
+function readerOfShape(
+  body: string,
+  chart: ReportFenceReader,
+  block: ReportFenceReader,
+): ReportFenceReader | undefined {
+  let content: unknown;
+  try {
+    content = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (typeof content !== "object" || content === null || Array.isArray(content)) return undefined;
+  const { type, chartType, series } = content as Record<string, unknown>;
+  if (BLOCK_TYPES.includes(type)) return block;
+  return typeof chartType === "string" && Array.isArray(series) ? chart : undefined;
 }
 
 /**
