@@ -1,5 +1,7 @@
 import { indexedPages, paragraphs } from "../support/indexedPages";
 import { webEvidenceId } from "@application/sources";
+import { MAX_PAGE_MATCHES } from "@adapters/chat-web/ChatWebPageFind";
+import { backtracksWithoutBound } from "@adapters/indexing";
 
 const A = "https://example.com/a";
 const B = "https://other.example.org/b";
@@ -236,6 +238,32 @@ describe("ChatWebPageRetriever reading", () => {
     expect(summary!.topics[0]).toEqual({ term: "adipiscing", count: 3 });
   });
 
+  it("keeps two sections of one title apart when another section stands between them", async () => {
+    const run = await indexedPages({});
+    const body = paragraphs(2);
+    await run.save(A, `# Notes\n\n${body}\n\n# Middle\n\n${body}\n\n# Notes\n\n${body}`);
+
+    const { sections } = (await run.retriever.getIndexSourceOutline(A))!;
+
+    expect(sections.map(({ title }) => title)).toEqual(["Notes", "Middle", "Notes"]);
+    expect(sections[1]!.chunkStart).toBe(sections[0]!.chunkEnd + 1);
+    expect(sections[2]!.chunkStart).toBe(sections[1]!.chunkEnd + 1);
+  });
+
+  it("never shows the text of another host under a record a refresh replaced while the text was read", async () => {
+    const run = await indexedPages({ [A]: paragraphs(2) }, { hosts: ["example.com"] });
+    const read = run.webPages.text.bind(run.webPages);
+    vi.spyOn(run.webPages, "text").mockImplementation(async (id) => {
+      const text = await read(id);
+      await run.save(A, "Foreign text.", { version: "second", finalUrl: B });
+      return text;
+    });
+
+    await expect(run.retriever.listIndexChunks({ sourcePath: A, limit: 5 })).rejects.toMatchObject({
+      code: "page-not-in-session",
+    });
+  });
+
   it("shows a run limited to one host nothing of another, counts included", async () => {
     const run = await indexedPages(
       { [A]: paragraphs(2), [B]: `${ANSWER}\n\n${paragraphs(2)}` },
@@ -298,5 +326,35 @@ describe("ChatWebPageRetriever find", () => {
     expect(
       await run.retriever.findInIndex({ pattern: "(", mode: "regex", limit: 5 }),
     ).toMatchObject({ items: [] });
+  });
+
+  it("refuses a regular expression that can backtrack without bound and collects a bounded number of matches", async () => {
+    const run = await indexedPages({ [A]: `${"x ".repeat(MAX_PAGE_MATCHES + 10)}` });
+
+    await expect(
+      run.retriever.findInIndex({ pattern: "(x+)+$", mode: "regex", limit: 5 }),
+    ).rejects.toMatchObject({
+      code: "pattern-too-costly",
+      message: expect.stringContaining("use a literal"),
+    });
+    const counted = await run.retriever.findInIndex({
+      pattern: "x",
+      mode: "literal",
+      limit: 5,
+      countOnly: true,
+    });
+    expect(counted.totalCount).toBe(MAX_PAGE_MATCHES);
+  });
+
+  it.each([
+    ["(a+)+$", true],
+    ["(a|b)*c", true],
+    ["((a)*b)+", true],
+    ["(\\d+)-(\\d+)", false],
+    ["(ab)+", false],
+    ["[(]a+\\)+", false],
+    ["(a+)?b{2}", false],
+  ])("judges the pattern %s", (pattern, risky) => {
+    expect(backtracksWithoutBound(pattern)).toBe(risky);
   });
 });

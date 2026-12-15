@@ -7,6 +7,7 @@ export * from "./controller/IndexingProfileController";
 export * from "./inventory/FileVectorInventoryStore";
 export * from "./inventory/IndexDescription";
 export {
+  backtracksWithoutBound,
   createIndexMatcher,
   frequentTerms,
   matchesInChunk,

@@ -124,16 +124,36 @@ export class ChatWebPageScope {
     return pages.find((page) => is(page.url)) ?? pages.find((page) => is(page.finalUrl));
   }
 
+  /**
+   * Opens a page with the text stored for the same version and addresses. A page refreshed while
+   * its text was read is taken again once, and is opened only if the refreshed record is visible.
+   */
   async open(record: ChatWebPageRecord): Promise<OpenedChatWebPage | undefined> {
-    const text = await this.options.webPages.text(record.evidenceId);
-    if (
-      text === undefined ||
-      !this.options.evidence.canReadStoredPage({ ...record, text }, { allowRefresh: true })
-    ) {
-      return undefined;
+    const { webPages, evidence, chunking } = this.options;
+    let current = record;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const text = await webPages.text(current.evidenceId);
+      const latest = await webPages.get(current.evidenceId);
+      if (text === undefined || !latest) return undefined;
+      if (
+        latest.version !== current.version ||
+        latest.url !== current.url ||
+        latest.finalUrl !== current.finalUrl
+      ) {
+        if (!isVisibleStoredPage(latest, this.hosts)) return undefined;
+        current = latest;
+        continue;
+      }
+      if (!evidence.canReadStoredPage({ ...current, text }, { allowRefresh: true })) {
+        return undefined;
+      }
+      return {
+        record: current,
+        text,
+        fragments: this.fragments.read(current, text, chunking?.() ?? null),
+      };
     }
-    const fragments = this.fragments.read(record, text, this.options.chunking?.() ?? null);
-    return { record, text, fragments };
+    return undefined;
   }
 
   /** Opens the visible page with an address, or refuses it. */

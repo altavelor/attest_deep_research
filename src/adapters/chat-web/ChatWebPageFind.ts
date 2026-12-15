@@ -1,4 +1,5 @@
-import { createIndexMatcher, matchesInChunk } from "@adapters/indexing";
+import { backtracksWithoutBound, createIndexMatcher, matchesInChunk } from "@adapters/indexing";
+import { RetrieverRefusal } from "@application/contracts";
 import type { FindInIndexMatch, FindInIndexOptions, IndexCursorPage } from "@application/ports";
 import { interleave } from "@core/retrieval";
 import { wholeCharRange } from "@core/web";
@@ -12,6 +13,7 @@ import {
 } from "./ChatWebPageScope";
 
 const CONTEXT_CHARS = 120;
+export const MAX_PAGE_MATCHES = 5_000;
 
 interface PageFindMatch {
   match: FindInIndexMatch;
@@ -22,6 +24,7 @@ interface PageFindMatch {
 function matchesInPage(
   page: OpenedChatWebPage,
   matcher: NonNullable<ReturnType<typeof createIndexMatcher>>,
+  room: number,
 ): PageFindMatch[] {
   const found: PageFindMatch[] = [];
   const seen = new Set<string>();
@@ -29,7 +32,7 @@ function matchesInPage(
   const source = pageSource(page.record);
   for (const { id, ordinal, start, text } of page.fragments) {
     const row = { id, chunkIndex: ordinal, text, source };
-    for (const match of matchesInChunk({ row }, page.record.url, matcher)) {
+    for (const match of matchesInChunk({ row }, page.record.url, matcher, room - found.length)) {
       const from = start + match.start;
       const to = start + match.end;
       if (seen.has(`${from}:${to}`)) continue;
@@ -45,13 +48,15 @@ function matchesInPage(
         cursor: `${from}@${tag}@${page.record.evidenceId}`,
       });
     }
+    if (found.length >= room) break;
   }
   return found;
 }
 
 /**
  * Finds a literal or regular expression in the visible pages. A named page does not narrow the
- * search: its matches are listed in turn with those of the other pages.
+ * search: its matches are listed in turn with those of the other pages. A regular expression that
+ * can backtrack without bound is refused, and at most 5,000 matches are collected in all.
  */
 export async function findInPageFragments(
   scope: ChatWebPageScope,
@@ -64,15 +69,27 @@ export async function findInPageFragments(
   if (options.sourcePath !== undefined && !named) {
     throw options.cursor === undefined ? pageNotInSession() : invalidPageCursor();
   }
+  if (options.mode === "regex" && backtracksWithoutBound(options.pattern)) {
+    throw new RetrieverRefusal(
+      "pattern-too-costly",
+      "This regular expression can take very long on a page; use a literal or a simpler pattern.",
+    );
+  }
   const matcher = options.pattern ? createIndexMatcher(options) : null;
   if (!matcher) return { items: [], totalCount: 0 };
 
   const preferred: PageFindMatch[] = [];
   const others: PageFindMatch[] = [];
+  let collected = 0;
   for (const record of pages) {
     const page = await scope.open(record);
     if (!page) continue;
-    (record === named ? preferred : others).push(...matchesInPage(page, matcher));
+    const target = record === named ? preferred : others;
+    for (const found of matchesInPage(page, matcher, MAX_PAGE_MATCHES - collected)) {
+      target.push(found);
+      collected += 1;
+    }
+    if (collected >= MAX_PAGE_MATCHES) break;
   }
   const matches = interleave([preferred, others]);
   const start =

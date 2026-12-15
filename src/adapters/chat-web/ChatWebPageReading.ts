@@ -156,21 +156,23 @@ export function pageOutlineOf(
   page: OpenedChatWebPage,
   maxSections = MAX_OUTLINE_SECTIONS,
 ): IndexSourceOutline {
-  const sections = new Map<string, IndexSectionOutline>();
+  const sections: IndexSectionOutline[] = [];
+  let openKey: string | undefined;
   let covered = 0;
   for (const fragment of page.fragments) {
     const gained = Math.max(0, fragment.end - Math.max(fragment.start, covered));
     covered = Math.max(covered, fragment.end);
     const key = sectionKey(fragment);
-    const section = sections.get(key);
-    if (section) {
+    const section = sections.at(-1);
+    if (section && key === openKey) {
       section.chunkEnd = fragment.ordinal;
       section.chunkCount += 1;
       section.charCount += gained;
       continue;
     }
+    openKey = key;
     const { headingPath, pdfPage, ordinal } = fragment;
-    sections.set(key, {
+    sections.push({
       headingPath,
       title: headingPath.at(-1) ?? (pdfPage !== undefined ? `Page ${pdfPage}` : page.record.title),
       level: headingPath.length,
@@ -181,10 +183,7 @@ export function pageOutlineOf(
       ...(pdfPage !== undefined ? { pdfPage } : {}),
     });
   }
-  const listed = Array.from(sections.values()).slice(
-    0,
-    Math.min(maxSections, MAX_OUTLINE_SECTIONS),
-  );
+  const listed = sections.slice(0, Math.min(maxSections, MAX_OUTLINE_SECTIONS));
   return {
     sourcePath: page.record.url,
     title: page.record.title,
@@ -192,6 +191,8 @@ export function pageOutlineOf(
     chunkCount: page.fragments.length,
     charCount: page.text.length,
     sections: listed,
-    ...(listed.length < sections.size ? { omittedSections: sections.size - listed.length } : {}),
+    ...(listed.length < sections.length
+      ? { omittedSections: sections.length - listed.length }
+      : {}),
   };
 }

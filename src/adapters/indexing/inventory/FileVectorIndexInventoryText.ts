@@ -28,10 +28,47 @@ export function createIndexMatcher(options: FindInIndexOptions): IndexTextMatche
   }
 }
 
+/**
+ * Tells whether a regular expression repeats a group that itself repeats or chooses between
+ * alternatives, which lets a failed match backtrack for time that grows exponentially with the
+ * text. Escapes and character classes are skipped, and a bounded `?` or `{n}` repeat is not counted.
+ */
+export function backtracksWithoutBound(pattern: string): boolean {
+  const groups: { repeats: boolean; chooses: boolean }[] = [];
+  const repeatsAt = (index: number): boolean =>
+    pattern[index] === "+" ||
+    pattern[index] === "*" ||
+    (pattern[index] === "{" && /^\{\d+,\d*\}/.test(pattern.slice(index)));
+  let inClass = false;
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern[index];
+    if (char === "\\") {
+      index += 1;
+    } else if (inClass) {
+      inClass = char !== "]";
+    } else if (char === "[") {
+      inClass = true;
+    } else if (char === "(") {
+      groups.push({ repeats: false, chooses: false });
+    } else if (char === "|" && groups.length > 0) {
+      groups.at(-1)!.chooses = true;
+    } else if (char === ")") {
+      const group = groups.pop();
+      const repeated = repeatsAt(index + 1);
+      if (group && repeated && (group.repeats || group.chooses)) return true;
+      if (group && (repeated || group.repeats) && groups.length > 0) groups.at(-1)!.repeats = true;
+    } else if (repeatsAt(index) && groups.length > 0) {
+      groups.at(-1)!.repeats = true;
+    }
+  }
+  return false;
+}
+
 export function matchesInChunk(
   chunk: MatchableChunk,
   sourcePath: string,
   matcher: IndexTextMatcher,
+  limit = Number.POSITIVE_INFINITY,
 ): FindInIndexMatch[] {
   if (!(matcher instanceof RegExp)) {
     const text = matcher.caseSensitive ? chunk.row.text : chunk.row.text.toLocaleLowerCase();
@@ -40,6 +77,7 @@ export function matchesInChunk(
     while (start !== -1) {
       const end = start + matcher.pattern.length;
       matches.push(toFindMatch(chunk, sourcePath, start, end, matches.length));
+      if (matches.length >= limit) break;
       start = text.indexOf(matcher.pattern, Math.max(end, start + 1));
     }
     return matches;
@@ -57,6 +95,7 @@ export function matchesInChunk(
     matches.push(
       toFindMatch(chunk, sourcePath, match.index, match.index + value.length, matches.length),
     );
+    if (matches.length >= limit) break;
   }
   return matches;
 }
