@@ -144,8 +144,9 @@ export function webSourceSelectionsNode(
   omitted = 0,
 ): ReportNode | null {
   if (!Array.isArray(selections) || selections.length === 0) return null;
-  const shown = selections.slice(0, MAX_TRACED_WEB_SEARCHES);
-  const omittedTotal = omitted + selections.length - shown.length;
+  const traced = selections as readonly WebSourceSelectionDiagnostics[];
+  const shown = traced.slice(0, MAX_TRACED_WEB_SEARCHES);
+  const omittedTotal = omitted + traced.length - shown.length;
   const total = shown.length + omittedTotal;
   return el(
     "div",

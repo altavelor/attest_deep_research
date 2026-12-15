@@ -16,7 +16,7 @@ export function answerBlockFallback(body: string): string | undefined {
   }
   if (!isRecord(content)) return undefined;
   const entries = Object.entries(content).flatMap(([key, value]) =>
-    key !== "citationIds" && key !== "columns" && Array.isArray(value) ? value : [],
+    key !== "citationIds" && key !== "columns" && Array.isArray(value) ? (value as unknown[]) : [],
   );
   const rows = entryRows(entries)
     .filter((row) => row.some(Boolean))

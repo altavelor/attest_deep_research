@@ -238,8 +238,9 @@ export class ChatWebFileTransaction {
   private parseJournal(text: string): JournalEntry[] {
     const value: unknown = JSON.parse(text);
     if (!Array.isArray(value) || !value.length) invalidJournal();
+    const entries = value as Array<Partial<JournalEntry> | null>;
     const targets = new Set<string>();
-    for (const entry of value as Array<Partial<JournalEntry> | null>) {
+    for (const entry of entries) {
       if (
         typeof entry?.path !== "string" ||
         typeof entry.restore !== "boolean" ||
@@ -250,7 +251,7 @@ export class ChatWebFileTransaction {
       this.target(entry.path);
       targets.add(entry.path);
     }
-    return value;
+    return entries as JournalEntry[];
   }
 
   private target(path: string): string {

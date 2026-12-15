@@ -201,7 +201,7 @@ export class FileChatRepository implements ChatRepository {
   ): Promise<ChatDocumentCommit> {
     const existing = current?.document;
     let chat = input ? this.buildChat(id, input, existing?.chat) : existing!.chat;
-    let sections = withChatSections(existing?.sections ?? new Map(), chat);
+    let sections = withChatSections(existing?.sections ?? new Map<string, string>(), chat);
     if (input?.researchSection) {
       if (existing?.chat.deepResearch?.status === "unreadable") {
         throw new ChatStorageError(

@@ -25,13 +25,16 @@ const BRACKET_TOKEN = /\[[^\]\n]{1,200}\](?:\([^)\n]*\))?/gu;
 export function plainSourceText(text: string): string {
   return text
     .replace(/<[^>]*>/gu, " ")
-    .replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/giu, (whole, dec, hex, name) => {
-      const code = dec ? Number(dec) : hex ? Number.parseInt(hex, 16) : undefined;
-      if (code !== undefined) {
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
-      }
-      return ENTITIES[String(name).toLowerCase()] ?? whole;
-    });
+    .replace(
+      /&(?:#(\d{1,6})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/giu,
+      (whole: string, dec: string | undefined, hex: string | undefined, name: string) => {
+        const code = dec ? Number(dec) : hex ? Number.parseInt(hex, 16) : undefined;
+        if (code !== undefined) {
+          return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+        }
+        return ENTITIES[name.toLowerCase()] ?? whole;
+      },
+    );
 }
 
 /**

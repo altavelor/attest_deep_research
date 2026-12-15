@@ -231,7 +231,7 @@ export function buildChatTimeline(
  * the next sequenced message, or just after the previous one at the end of the chat.
  */
 function messageSortKeys(messages: readonly ChatDisplayMessage[]): number[] {
-  const following: (number | undefined)[] = new Array(messages.length);
+  const following = new Array<number | undefined>(messages.length);
   let next: number | undefined;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     following[index] = next;

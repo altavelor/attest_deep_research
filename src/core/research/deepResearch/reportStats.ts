@@ -1,3 +1,4 @@
+import { isRecord } from "@core/media/artifactGuards";
 import { MAX_RESEARCH_BRANCHES, MAX_RESEARCH_TEXT_CHARS } from "./limits";
 import { isResearchId, isRevision } from "./planValidation";
 import type { ResearchBudgetState, ResearchReportStats } from "./types";
@@ -44,9 +45,8 @@ function isBranchTitles(value: unknown): value is ResearchReportStats["uncitedBr
     Array.isArray(value) &&
     value.length <= MAX_RESEARCH_BRANCHES &&
     value.every(
-      (entry) =>
-        typeof entry === "object" &&
-        entry !== null &&
+      (entry: unknown) =>
+        isRecord(entry) &&
         isResearchId(entry.branchId) &&
         typeof entry.title === "string" &&
         entry.title.length > 0 &&

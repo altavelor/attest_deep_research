@@ -152,7 +152,7 @@ function insertionTarget(
     const { top, height } = row.getBoundingClientRect();
     return y < top + height / 2;
   });
-  if (next >= 0) return { row: peers[next]!, marker: INSERT_BEFORE, position: next };
+  if (next >= 0) return { row: peers[next], marker: INSERT_BEFORE, position: next };
   const last = peers.at(-1);
   return last ? { row: last, marker: INSERT_AFTER, position: peers.length } : undefined;
 }

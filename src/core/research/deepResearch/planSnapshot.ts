@@ -211,7 +211,7 @@ function readList<T>(
   isItem: (item: unknown) => item is T,
 ): T[] | undefined {
   if (!Array.isArray(value) || value.length > max) return undefined;
-  const items: unknown[] = [...value];
+  const items = [...(value as unknown[])];
   return items.every(isItem) ? items : undefined;
 }
 

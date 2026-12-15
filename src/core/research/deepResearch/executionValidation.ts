@@ -416,7 +416,7 @@ function readFinding(value: unknown): BranchFinding | undefined {
   if (claims === undefined || omissions === undefined) return undefined;
   return {
     text: value.text,
-    citationTokens: [...value.citationTokens],
+    citationTokens: [...(value.citationTokens as string[])],
     partial: value.partial,
     ...(unread ? { unreadSources: [...unread] } : {}),
     ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
@@ -435,7 +435,7 @@ function readUnreadCitedTokens(
   if (!Array.isArray(value) || value.length > MAX_FINDING_CITATION_TOKENS) return undefined;
   const own = new Set(citationTokens);
   return value.every((token) => typeof token === "string" && own.has(token))
-    ? [...value]
+    ? [...(value as string[])]
     : undefined;
 }
 
