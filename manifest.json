@@ -1,7 +1,7 @@
 {
   "id": "attest",
   "name": "Attest AI Deep Research",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minAppVersion": "1.8.7",
   "description": "Ask questions across your notes and the web and get cited answers or full Deep Research reports. Every claim links to its note, page, or URL. Run local models or use a cloud API.",
   "author": "Ilya Burov",
