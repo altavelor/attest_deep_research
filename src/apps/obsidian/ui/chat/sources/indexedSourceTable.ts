@@ -115,7 +115,8 @@ export function renderSourceRow(
   });
   toggle.createSpan({ text: title, cls: "attest-chat-index__ellipsis", attr: { dir: "auto" } });
   tr.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element) || event.target.closest("button, input, label")) return;
+    const target = event.target as Partial<Element> | null;
+    if (typeof target?.closest !== "function" || target.closest("button, input, label")) return;
     options.toggle(row);
     toggle.focus();
   });

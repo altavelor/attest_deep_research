@@ -128,8 +128,8 @@ export class WorkLogView {
   }
 
   private captureFocus(): FocusTarget | null {
-    const active = this.hostEl.ownerDocument.activeElement;
-    if (!(active instanceof HTMLElement) || !this.hostEl.contains(active)) return null;
+    const active = this.hostEl.ownerDocument.activeElement as HTMLElement | null;
+    if (!active || !this.hostEl.contains(active)) return null;
     if (active.dataset.toolCellId) return { kind: "cell", id: active.dataset.toolCellId };
     if (active.hasClass("attest-chat__tool-output-viewer-close")) return { kind: "close" };
     if (active.hasClass("attest-sub-agents__more")) return { kind: "more" };

@@ -85,7 +85,7 @@ export function forPages(tool: Tool, scope: PageToolScope, limits: PageSetLimits
       ? { ...property, maximum: limits[limit] }
       : {
           ...property,
-          description: `${property.description} At most ${limits[limit]} on a web page.`,
+          description: `${String(property.description)} At most ${limits[limit]} on a web page.`,
         };
   }
   const own = PAGE_TOOL_DESCRIPTIONS[definition.name];

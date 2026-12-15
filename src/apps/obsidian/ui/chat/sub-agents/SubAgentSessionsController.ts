@@ -207,8 +207,8 @@ export class SubAgentSessionsController {
   }
 
   private focusedSession(): string | null {
-    const active = this.bodyEl?.ownerDocument.activeElement;
-    if (!(active instanceof HTMLElement) || !this.bodyEl?.contains(active)) return null;
+    const active = this.bodyEl?.ownerDocument.activeElement as HTMLElement | null | undefined;
+    if (!active || !this.bodyEl?.contains(active)) return null;
     return active.dataset.sessionId ?? null;
   }
 
