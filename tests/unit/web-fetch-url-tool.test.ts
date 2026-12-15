@@ -164,7 +164,7 @@ describe("WebFetchUrlTool", () => {
       ok: false,
       error: {
         code: "unsafe-web-url",
-        message: expect.stringContaining("fetch the target address directly"),
+        message: expect.stringContaining("give the target address itself"),
       },
     });
     expect(fetchPage).not.toHaveBeenCalled();

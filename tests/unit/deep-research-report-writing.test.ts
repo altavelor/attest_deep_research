@@ -535,6 +535,23 @@ describe("deep research report writing", () => {
     expect(written.removedCitations).toBe(1);
   });
 
+  it("reads a page fragment id in the report as a citation of its page", () => {
+    const page = `web:${"a".repeat(64)}`;
+    const service = new ReportSynthesisService({
+      chatModel: new FakeChatModel([]),
+      model: "model",
+      chatOptions: {},
+    });
+
+    const report = service.finalize({ raw: `Tides rise [${page}#1200].`, cut: false }, {
+      findings: [{ text: "Tides rise.", tokens: [page] }],
+      contested: [],
+      verified: [],
+    } as unknown as Parameters<ReportSynthesisService["finalize"]>[1]);
+
+    expect(report).toMatchObject({ markdown: `Tides rise [${page}].`, removedTokens: 0 });
+  });
+
   it("removes the citation tokens of contested points and verified claims that no registry lookup resolves", async () => {
     const plan = researchPlan([researchBranch(1)], "balanced");
     const execution = {

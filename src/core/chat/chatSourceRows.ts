@@ -10,26 +10,59 @@ export interface ChatSourceRow {
   title: string;
   address: string;
   kind: ConversationSource["identity"]["kind"];
-  state: "cited" | "read" | "found" | "failed" | "not-indexed";
+  tags: ChatSourceTags;
   page?: ChatWebPageRecord;
   source?: ConversationSource;
+  modifiedAt?: number;
 }
 
-const stateOrder = { cited: 0, read: 1, found: 2, failed: 3, "not-indexed": 4 };
-export const CHAT_SOURCE_COLUMNS = [
+export const WEB_SOURCE_COLUMNS = [
   "title",
   "site",
-  "state",
+  "tags",
   "size",
   "fetched",
   "citations",
 ] as const;
-export type ChatSourceColumn = (typeof CHAT_SOURCE_COLUMNS)[number];
+export const VAULT_SOURCE_COLUMNS = [
+  "title",
+  "folder",
+  "tags",
+  "fragments",
+  "modified",
+  "citations",
+] as const;
+export type ChatSourceColumn =
+  (typeof WEB_SOURCE_COLUMNS)[number] | (typeof VAULT_SOURCE_COLUMNS)[number];
 export type ChatSourceSortDirection = "ascending" | "descending";
 
+export type ChatSourceStorageTag = "web-index" | "vault-index" | "direct";
+export type ChatSourceUseTag = "cited" | "read" | "loaded" | "found" | "failed";
+
+export interface ChatSourceTags {
+  storage: ChatSourceStorageTag[];
+  use: ChatSourceUseTag;
+  indexState?: "processing" | "words-only";
+}
+
+export const WEB_SOURCE_FILTERS = ["all", "in-index", "direct", "found", "cited"] as const;
+export const VAULT_SOURCE_FILTERS = ["all", "from-index", "direct", "cited"] as const;
+export type ChatSourceFilter =
+  (typeof WEB_SOURCE_FILTERS)[number] | (typeof VAULT_SOURCE_FILTERS)[number];
+
+const USE_ORDER: Record<ChatSourceUseTag, number> = {
+  cited: 0,
+  read: 1,
+  loaded: 2,
+  found: 3,
+  failed: 4,
+};
+
+/** Lists a chat's sources and stored pages as rows, `processing` naming pages still being embedded. */
 export function joinChatSources(
   registry: ConversationSourceRegistry,
   pages: readonly ChatWebPageRecord[],
+  processing: ReadonlySet<string> = new Set(),
 ): ChatSourceRow[] {
   const byUrl = new Map<string, ChatWebPageRecord>();
   for (const page of pages) {
@@ -38,6 +71,8 @@ export function joinChatSources(
     if (!previous || page.fetchedAt > previous.fetchedAt) byUrl.set(key, page);
   }
 
+  const tagsOf = (page?: ChatWebPageRecord, source?: ConversationSource) =>
+    chatSourceTags(page, source, page !== undefined && processing.has(page.evidenceId));
   const matched = new Set<string>();
   const rows = registry.sources.map((source): ChatSourceRow => {
     const { kind, canonicalKey } = source.identity;
@@ -49,7 +84,7 @@ export function joinChatSources(
       title: source.title || page?.title || canonicalKey,
       address: page?.url ?? (firstSource?.kind === "web" ? firstSource.url : canonicalKey),
       kind,
-      state: rowState(page, source),
+      tags: tagsOf(page, source),
       source,
       ...(page ? { page } : {}),
     };
@@ -61,7 +96,7 @@ export function joinChatSources(
       title: page.title || page.url,
       address: page.url,
       kind: "web",
-      state: rowState(page),
+      tags: tagsOf(page),
       page,
     });
   }
@@ -80,18 +115,11 @@ export function chatSourceWebKey(url: string): string {
   });
 }
 
-function rowState(page?: ChatWebPageRecord, source?: ConversationSource): ChatSourceRow["state"] {
-  if (!page) return isOnlyFound(source) ? "found" : "not-indexed";
-  if (page.state === "failed") return "failed";
-  if (page.cited || chatSourceHasUsage(source)) return "cited";
-  return page.status;
-}
-
-/** Tells a web source a search returned from one the chat has read or cited. */
-function isOnlyFound(source?: ConversationSource): boolean {
-  if (source?.identity.kind !== "web" || chatSourceHasUsage(source)) return false;
-  return !source.revisions.some((revision) =>
-    revision.chunks.some(({ source }) => source.kind === "web" && source.wasContentFetched),
+export function chatSourceWasFetched(source?: ConversationSource): boolean {
+  return (
+    source?.revisions.some((revision) =>
+      revision.chunks.some(({ source }) => source.kind === "web" && source.wasContentFetched),
+    ) === true
   );
 }
 
@@ -118,14 +146,28 @@ export function chatSourceSite(row: ChatSourceRow): string {
   }
 }
 
+export function chatSourceFolder(row: ChatSourceRow): string {
+  return row.kind === "web" ? "" : row.address.split("/").slice(0, -1).join("/");
+}
+
+export function chatSourceFragmentCount(source?: ConversationSource): number {
+  const chunks = source?.revisions.flatMap((revision) => revision.chunks) ?? [];
+  return new Set(chunks.map(({ id }) => id)).size;
+}
+
 const sortValues = {
   title: (row) => row.title || undefined,
   site: (row) => chatSourceSite(row) || undefined,
-  state: (row) => (row.kind === "web" ? stateOrder[row.state] : undefined),
+  folder: (row) => chatSourceFolder(row) || undefined,
   size: (row) => row.page?.chars,
+  fragments: (row) => chatSourceFragmentCount(row.source),
   fetched: (row) => row.page?.fetchedAt || undefined,
+  modified: (row) => row.modifiedAt,
   citations: (row) => chatSourceCitationCount(row.source),
-} satisfies Record<ChatSourceColumn, (row: ChatSourceRow) => string | number | undefined>;
+} satisfies Record<
+  Exclude<ChatSourceColumn, "tags">,
+  (row: ChatSourceRow) => string | number | undefined
+>;
 
 export function sortChatSources(
   rows: readonly ChatSourceRow[],
@@ -133,18 +175,85 @@ export function sortChatSources(
   direction: ChatSourceSortDirection,
 ): ChatSourceRow[] {
   const sign = direction === "ascending" ? 1 : -1;
-  const sorted = rows.map((row) => ({ row, value: sortValues[column](row) }));
-  sorted.sort((left, right) => {
-    const { value: a } = left;
-    const { value: b } = right;
-    if (a === undefined || b === undefined) {
-      if (a !== b) return a === undefined ? 1 : -1;
-    } else {
-      const compared =
-        typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
-      if (compared) return compared * sign;
-    }
-    return (right.row.page?.fetchedAt ?? "").localeCompare(left.row.page?.fetchedAt ?? "");
+  return [...rows].sort((left, right) => {
+    const order =
+      column === "tags"
+        ? compareBySourceUse(left.tags, right.tags) * sign
+        : compareValues(sortValues[column](left), sortValues[column](right), sign);
+    return order || (right.page?.fetchedAt ?? "").localeCompare(left.page?.fetchedAt ?? "");
   });
-  return sorted.map(({ row }) => row);
+}
+
+function compareValues(
+  left: string | number | undefined,
+  right: string | number | undefined,
+  sign: number,
+): number {
+  if (left === undefined || right === undefined) {
+    return Number(left === undefined) - Number(right === undefined);
+  }
+  const compared =
+    typeof left === "number" && typeof right === "number"
+      ? left - right
+      : String(left).localeCompare(String(right));
+  return compared * sign;
+}
+
+/**
+ * Says where a source of a chat is kept and what the model did with it. A web source takes its
+ * stored page and whether that page still waits for its embedding; a vault source takes neither.
+ */
+export function chatSourceTags(
+  page?: ChatWebPageRecord,
+  source?: ConversationSource,
+  processing = false,
+): ChatSourceTags {
+  const stored = page && page.state !== "failed" ? page : undefined;
+  const storage: ChatSourceStorageTag[] = [];
+  if (stored) storage.push("web-index");
+  if (source?.readFromVaultIndex) storage.push("vault-index");
+  if (source?.readDirectly) storage.push("direct");
+  return {
+    storage,
+    use: useOf(page, source),
+    ...(stored?.state === "words-only"
+      ? { indexState: processing ? "processing" : "words-only" }
+      : {}),
+  };
+}
+
+function useOf(page?: ChatWebPageRecord, source?: ConversationSource): ChatSourceUseTag {
+  if (page?.cited || chatSourceHasUsage(source)) return "cited";
+  if (source && source.identity.kind !== "web") return "read";
+  if (page?.status === "read" || chatSourceWasFetched(source)) return "read";
+  if (!page) return "found";
+  return page.state === "failed" ? "failed" : "loaded";
+}
+
+/** Tells whether a source with these tags is listed under a filter of either tab. */
+export function matchesSourceFilter(tags: ChatSourceTags, filter: ChatSourceFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "in-index":
+      return tags.storage.includes("web-index");
+    case "from-index":
+      return tags.storage.includes("vault-index");
+    case "direct":
+      return tags.storage.includes("direct");
+    case "found":
+    case "cited":
+      return tags.use === filter;
+  }
+}
+
+/** Orders sources by use, and sources of one use by whether an index holds them. */
+export function compareBySourceUse(left: ChatSourceTags, right: ChatSourceTags): number {
+  return (
+    USE_ORDER[left.use] - USE_ORDER[right.use] || Number(indexed(right)) - Number(indexed(left))
+  );
+}
+
+function indexed({ storage }: ChatSourceTags): boolean {
+  return storage.includes("web-index") || storage.includes("vault-index");
 }

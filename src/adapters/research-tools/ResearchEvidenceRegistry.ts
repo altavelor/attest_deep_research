@@ -14,6 +14,7 @@ import {
 } from "@application/sources";
 import { validatePublicWebUrl } from "@application/sources";
 import {
+  MAX_PAGE_EVIDENCE_CHARS,
   MAX_PROVIDER_PAGE_CHARS,
   MIN_PROVIDER_PAGE_CHARS,
   type PageExtract,
@@ -27,6 +28,7 @@ import {
   type ImportedPage,
   type PageParts,
 } from "./pageEvidenceParts";
+import { cloneChunk, cloneValue, deepFreeze } from "./evidenceValues";
 import { ProviderTextStore } from "./ProviderTextStore";
 import { WebPageSlots } from "./WebPageSlots";
 
@@ -41,6 +43,8 @@ export interface ResearchEvidenceRegistryOptions {
   createHandle?: () => string;
   now?: () => Date;
   maxOpenedWebPages?: number;
+  directPages?: boolean;
+  maxPageEvidenceChars?: number;
 }
 
 export const DEFAULT_MAX_OPENED_WEB_PAGES = 25;
@@ -53,6 +57,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
   private readonly createHandle: () => string;
   private readonly now: () => Date;
   private readonly pageSlots: WebPageSlots;
+  private readonly directPages: boolean;
+  private readonly maxPageEvidenceChars: number;
   private readonly providerTexts = new ProviderTextStore();
   private readonly imported = new Set<string>();
   private readonly entries = new Map<string, MutableEvidenceEntry>();
@@ -67,6 +73,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.createHandle = options.createHandle ?? (() => `result_${crypto.randomUUID()}`);
     this.now = options.now ?? (() => new Date());
     this.pageSlots = new WebPageSlots(options.maxOpenedWebPages ?? DEFAULT_MAX_OPENED_WEB_PAGES);
+    this.directPages = options.directPages === true;
+    this.maxPageEvidenceChars = options.maxPageEvidenceChars ?? MAX_PAGE_EVIDENCE_CHARS;
   }
 
   registerIndexChunk(chunk: RetrievedChunk, provenance: { callId: string; query: string }): string {
@@ -81,10 +89,15 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      existing.chunk.readFromVaultIndex = true;
+      const known = existing.chunk.text;
+      if (chunk.text.length > known.length && chunk.text.startsWith(known)) {
+        existing.chunk = cloneChunk({ ...existing.chunk, text: chunk.text });
+      }
       return evidenceId;
     }
 
-    const registeredChunk = cloneChunk({ ...chunk, id: evidenceId });
+    const registeredChunk = cloneChunk({ ...chunk, id: evidenceId, readFromVaultIndex: true });
     this.entries.set(evidenceId, {
       chunk: registeredChunk,
       citation: { ...formatCitation(registeredChunk.source), id: evidenceId },
@@ -102,6 +115,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     this.version += 1;
     if (existing) {
       appendCall(existing.calls, call);
+      existing.chunk.readDirectly = true;
       return input.evidenceId;
     }
     const chunk: RetrievedChunk = {
@@ -110,6 +124,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       text: input.content,
       contentHash: stableId(input.content),
       score: 1,
+      readDirectly: true,
     };
     this.entries.set(input.evidenceId, {
       chunk,
@@ -254,6 +269,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       source,
       text: page.content,
       contentHash: stableId(page.content),
+      ...(this.directPages ? { readDirectly: true } : {}),
     };
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
@@ -267,7 +283,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       storedAt: page.storedAt ?? (sameVersion ? previous.storedAt : undefined),
       ...(page.origin ? { origin: page.origin } : {}),
     };
-    const { text, kept } = composePageEvidence(parts);
+    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
@@ -287,11 +303,11 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     }
     this.version += 1;
     parts.seq += 1;
-    const accepted = fitPassages(parts, passages);
+    const accepted = fitPassages(parts, passages, this.maxPageEvidenceChars);
     for (const passage of accepted) {
       parts.passages.push({ offset: passage.offset, text: passage.text, seq: parts.seq });
     }
-    const { text, kept } = composePageEvidence(parts);
+    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
     parts.passages = kept;
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
     appendCall(entry.calls, { callId, tool: "fetch_web_page" });
@@ -412,23 +428,4 @@ function appendCall(calls: EvidenceCallProvenance[], call: EvidenceCallProvenanc
   ) {
     calls.push(call);
   }
-}
-
-function cloneChunk(chunk: RetrievedChunk): RetrievedChunk {
-  return cloneValue(chunk);
-}
-
-function cloneValue<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
-    return value;
-  }
-  Object.freeze(value);
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
-  }
-  return value;
 }

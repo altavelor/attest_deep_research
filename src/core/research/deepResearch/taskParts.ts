@@ -11,7 +11,7 @@ import {
 } from "./branchBrief";
 import { BRANCH_CLAIMS_INSTRUCTION } from "./branchClaims";
 import { DATA_TABLE_INSTRUCTION } from "./dataTable";
-import { SOURCE_READING_INSTRUCTION } from "./branchTask";
+import { INDEXED_SOURCE_READING_INSTRUCTION, SOURCE_READING_INSTRUCTION } from "./branchTask";
 import { HYPOTHESIS_TEST_OPENING, UNREAD_SOURCES_OPENING } from "./discoveryDraft";
 import { HANDOFF_BLOCK_OPENING, HANDOFF_RULES } from "./handoff";
 import { LANGUAGE_INSTRUCTION_OPENING } from "./researchLanguage";
@@ -32,7 +32,7 @@ const HYPOTHESIS_ANCHORS: Anchors = [
   ["hypothesis", "<hypothesis>"],
 ];
 
-const WRAPPER_OPENING = `${SOURCE_READING_INSTRUCTION}\n\n${LANGUAGE_INSTRUCTION_OPENING}`;
+const READING_INSTRUCTIONS = [SOURCE_READING_INSTRUCTION, INDEXED_SOURCE_READING_INSTRUCTION];
 const BLOCK_TITLE_ENDING = ' ">';
 
 /**
@@ -55,9 +55,12 @@ export function splitBranchTask(content: string, command: string): PromptPart[] 
 
 /** Locates the wrapper that ends the command of a branch run, or returns null for any other. */
 function closingWrapper(command: string): { reading: number; language: number } | null {
-  const reading = command.lastIndexOf(WRAPPER_OPENING);
-  const language = reading + SOURCE_READING_INSTRUCTION.length + 2;
-  return reading < 0 || command.includes("\n", language) ? null : { reading, language };
+  for (const instruction of READING_INSTRUCTIONS) {
+    const reading = command.lastIndexOf(`${instruction}\n\n${LANGUAGE_INSTRUCTION_OPENING}`);
+    const language = reading + instruction.length + 2;
+    if (reading >= 0 && !command.includes("\n", language)) return { reading, language };
+  }
+  return null;
 }
 
 /**

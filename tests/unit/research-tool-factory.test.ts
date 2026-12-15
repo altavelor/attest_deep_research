@@ -1,6 +1,6 @@
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import { ResearchRetriever } from "@application/contracts";
-import { SearchProvider, VaultWriter } from "@application/ports";
+import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
 
@@ -50,6 +50,114 @@ describe("createResearchToolRegistry", () => {
     ]);
     expect(first.evidence).not.toBe(second.evidence);
   });
+
+  const DIRECT_PAGE_TOOLS = [
+    "search_web",
+    "fetch_web_page",
+    "fetch_url",
+    "fetch_web_section",
+    "find_in_pages",
+    "read_page_range",
+  ];
+  const PAGE_INDEX_TOOLS = [
+    "search_index",
+    "list_index_sources",
+    "list_index_chunks",
+    "read_index_chunk",
+    "read_index_section",
+    "find_in_index",
+    "summarize_index_source",
+    "get_index_source_outline",
+  ];
+  const BASIC_PAGE_TOOLS = [
+    "search_index",
+    "list_index_sources",
+    "read_index_chunk",
+    "get_index_source_outline",
+  ];
+  const VAULT_ONLY_TOOLS = [
+    "search_index_by_metadata",
+    "get_source_metadata",
+    "get_source_summary",
+    "list_shared_references",
+    "find_claims",
+    "list_index_urls",
+  ];
+
+  it.each([
+    ["direct web-only", "webOnly", true, "full", DIRECT_PAGE_TOOLS],
+    [
+      "direct with the vault",
+      "indexAndWeb",
+      true,
+      "basic",
+      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, ...DIRECT_PAGE_TOOLS],
+    ],
+    [
+      "basic indexed web-only",
+      "webOnly",
+      false,
+      undefined,
+      [...BASIC_PAGE_TOOLS, "search_web", "load_web_pages"],
+    ],
+    [
+      "full indexed web-only",
+      "webOnly",
+      false,
+      "full",
+      [...PAGE_INDEX_TOOLS, "search_web", "load_web_pages"],
+    ],
+    [
+      "basic indexed with the vault",
+      "indexAndWeb",
+      false,
+      "basic",
+      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web", "load_web_pages"],
+    ],
+    ["index-only", "indexOnly", false, "full", [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS]],
+  ] as const)(
+    "offers the page reading tools of a %s run",
+    (_, searchMode, direct, pageToolSet, names) => {
+      const created = createResearchToolRegistry({
+        answerMedia: false,
+        retriever: { search: vi.fn(), listIndexSources: vi.fn() },
+        searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+        webPages: { direct } as unknown as ChatWebPages,
+        ...(pageToolSet ? { pageToolSet } : {}),
+        availability: {
+          searchMode,
+          noteAccess: false,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: true,
+          webProviderAvailable: true,
+        },
+      });
+
+      expect(created.tools.definitions().map((definition) => definition.function.name)).toEqual(
+        names,
+      );
+      const fetchParameters = created.tools
+        .definitions(["fetch_web_page", "fetch_url"])
+        .map(({ function: { parameters } }) => Object.keys(parameters.properties as object));
+      expect(fetchParameters).toEqual(
+        direct
+          ? [
+              ["resultIds", "task"],
+              ["url", "task"],
+            ]
+          : [],
+      );
+      const scope =
+        direct || searchMode === "indexOnly"
+          ? undefined
+          : searchMode === "webOnly"
+            ? "pages"
+            : "vault-and-pages";
+      expect(created.tools.pageScope("search_index")).toBe(scope);
+      expect(created.tools.pageToolSet()).toBe(scope && (pageToolSet ?? "basic"));
+    },
+  );
 
   it("keeps page text but omits answer media tools and fetched image handles when disabled", async () => {
     const url = "https://example.com/article";

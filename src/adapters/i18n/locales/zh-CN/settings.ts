@@ -45,6 +45,41 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "时效性问题使用网络",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "当问题涉及当前、最新、价格或发布信息时，为网络证据分配更多预算。",
+  "settings.retrieval.webIndex.enabled.name": "使用网页索引",
+  "settings.retrieval.webIndex.enabled.desc":
+    "将对话读取过的网页保存在该对话专属的索引中，并按语义搜索。关闭后，所有模式和任何深度都直接读取网页。",
+  "settings.retrieval.webIndex.model.name": "网页索引模型",
+  "settings.retrieval.webIndex.model.desc":
+    "用于网页的嵌入模型。分块大小和批量大小取自当前使用的索引配置。",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "沿用当前索引配置",
+  "settings.retrieval.webIndex.model.deletedOption": "已删除的配置",
+  "settings.retrieval.webIndex.model.issue.missing": "所选嵌入模型配置已被删除。将直接读取网页。",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "所选嵌入模型配置的服务器已被删除。将直接读取网页。",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "所选嵌入模型配置已暂停：{reason} 将直接读取网页。",
+  "settings.retrieval.webIndex.model.issue.noModel": "所选嵌入模型配置未选择模型。将直接读取网页。",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "所选模型无法生成嵌入向量。将直接读取网页。",
+  "settings.retrieval.pageReader.name": "网页阅读模型",
+  "settings.retrieval.pageReader.desc":
+    "针对一次运行的问题阅读已加载网页并返回引文的对话模型。不带推理的快速模型可降低成本和耗时。网页文本、问题和用户的上一条消息会发送到其服务器。",
+  "settings.retrieval.pageReader.fromRun": "与对话模型相同",
+  "settings.retrieval.pageReader.issue.missing": "所选的网页阅读模型已被删除。由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.noServer":
+    "所选网页阅读模型的服务器已被删除。由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.suspended":
+    "所选的网页阅读模型已暂停：{reason} 由对话模型阅读网页。",
+  "settings.retrieval.pageReader.issue.noModel":
+    "所选网页阅读模型未选择具体模型。由对话模型阅读网页。",
+  "settings.retrieval.webIndex.chatLimit.name": "单个对话的大小上限",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "当某个对话的索引超过此大小时，将移除其中未被引用的网页。",
+  "settings.retrieval.webIndex.totalLimit.name": "所有对话的大小上限",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "当所有对话索引的总大小超过此值时，优先从最久未使用的对话中移除未被引用的网页。",
+  "settings.retrieval.webIndex.totalLimit.used": "当前占用：{size}。",
+  "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "新聊天默认设置",
   "settings.newChatDefaults.desc": "每个新聊天的初始配置。已保存的聊天保留各自的设置。",

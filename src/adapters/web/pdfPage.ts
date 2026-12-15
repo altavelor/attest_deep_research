@@ -1,11 +1,12 @@
 import type { PdfPageTextParser } from "@adapters/extractors";
 import type { WebPageFetchFailure, WebPageFetchResult } from "@application/ports";
 import { pageFetchAbortFailure } from "@application/web";
+import { escapePdfPageMarkers, MAX_PDF_PAGES, pdfPageMarker } from "@core/web";
 import { withFetchDeadline } from "./fetch/fetchDeadline";
 import { fetchFailure } from "./fetch/fetchHttp";
 import type { RawPageResult } from "./WebPageFetcher";
 
-export const MAX_PDF_PAGES = 200;
+export { MAX_PDF_PAGES };
 export const PDF_PARSE_TIMEOUT_MS = 20_000;
 
 const PDF_SIGNATURE = new TextEncoder().encode("%PDF-");
@@ -67,7 +68,7 @@ async function collectPdfText(
       if (text) {
         const marker = pageMarker(page.pageNumber, content.length > 0);
         const textRoom = maxContentChars - content.length - marker.length;
-        const excerpt = pdfTextPrefix(text, textRoom);
+        const excerpt = escapePdfPageMarkers(pdfTextPrefix(text, textRoom));
         if (!content && !excerpt) {
           return fetchFailure(
             "web-fetch-empty-content",
@@ -103,7 +104,7 @@ async function collectPdfText(
 }
 
 function pageMarker(pageNumber: number, followsText: boolean): string {
-  return `${followsText ? "\n\n" : ""}[page ${pageNumber}]\n`;
+  return `${followsText ? "\n\n" : ""}${pdfPageMarker(pageNumber)}\n`;
 }
 
 function pdfTextPrefix(text: string, maxChars: number): string {

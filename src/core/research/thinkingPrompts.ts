@@ -1,4 +1,5 @@
 import { ChatMessage } from "@core/agent/protocol";
+import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
 import {
@@ -20,6 +21,7 @@ import {
   SUB_AGENT_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
 import { RetrievedChunk } from "@core/model/source";
@@ -88,6 +90,10 @@ export interface ThinkingToolContext {
   indexDescription?: string;
 
   parallelToolCalls?: boolean;
+
+  pageScope?: PageToolScope;
+
+  pageToolSet?: PageToolSet;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -118,6 +124,8 @@ export function buildThinkingPromptSections(
   const { toolContext } = options;
   const capabilities = resolvePromptCapabilities({
     availableTools: toolContext.availableTools,
+    ...(toolContext.pageScope ? { pageScope: toolContext.pageScope } : {}),
+    ...(toolContext.pageToolSet ? { pageToolSet: toolContext.pageToolSet } : {}),
     ...(toolContext.parallelToolCalls !== undefined
       ? { parallelToolCalls: toolContext.parallelToolCalls }
       : {}),
@@ -177,7 +185,7 @@ function policySections(
     section(
       "source-availability",
       "policy",
-      buildSourceAvailabilityRule(capabilities.web, capabilities.index),
+      buildSourceAvailabilityRule(capabilities.web, capabilities.index, capabilities.pageIndex),
     ),
     optionalSection(
       "safe-mutations",
@@ -233,7 +241,7 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       "workflow",
       capabilities.web,
       () => buildWebSection(capabilities),
-      registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL]),
+      registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_LOAD_TOOL]),
     ),
     optionalSection(
       "download",

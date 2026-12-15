@@ -123,6 +123,13 @@ describe("stale figures", () => {
     const rewritten = block('{"value": "7 450"}');
     expect(staleFigures([scaled, lot], [rewritten, lot], new Set([1]))).toEqual([]);
 
+    const labelled = block(
+      '{"type": "metrics", "items": [{"label": "Now", "value": 6300}]}',
+    ).replace("attest-block", "json");
+    expect(
+      staleFigures([labelled, CONCLUSION], ["## Prices\n\nNone.\n", CONCLUSION], new Set([1])),
+    ).toEqual([{ section: 2, figures: ["6300"], replacedIn: [1] }]);
+
     const dropped = block('{"citationIds": ["web:6300a1"], "title": "None"}');
     const broken = block('{"value": 6300');
     for (const after of [dropped, broken]) {

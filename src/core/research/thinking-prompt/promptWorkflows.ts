@@ -21,6 +21,7 @@ import {
   SUB_AGENT_WAIT_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent";
 import { ANSWER_BLOCK_RULE, BLOCK_FORMAT_RULE } from "../answerBlockRules";
@@ -61,6 +62,7 @@ export function buildSubAgentSection(capabilities: PromptCapabilities): string {
     INDEX_SEARCH_TOOL,
     WEB_SEARCH_TOOL,
     WEB_FETCH_TOOL,
+    WEB_LOAD_TOOL,
     READ_NOTE_TOOL,
   ]);
 

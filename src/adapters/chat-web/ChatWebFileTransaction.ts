@@ -60,11 +60,16 @@ export class ChatWebFileTransaction {
     if (!this.recovered) await this.finish(write, false);
   }
 
-  async run(stage: () => Promise<boolean>, signal: AbortSignal): Promise<boolean> {
+  async run(
+    stage: () => Promise<boolean>,
+    signal: AbortSignal,
+    onChange?: () => void,
+  ): Promise<boolean> {
     this.staging = true;
     try {
       if (!(await stage()) || signal.aborted) return false;
       await this.commit(signal);
+      if (this.changes.size) onChange?.();
       this.staging = false;
       await this.removeDroppedFolders();
       return true;

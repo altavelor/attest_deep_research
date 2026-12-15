@@ -1,6 +1,13 @@
 export { rankSectionsByQuery, splitIntoSections } from "./sectionRanking";
 export type { RankedSection, SectionRankingOptions } from "./sectionRanking";
 export { pageFingerprint } from "./pageFingerprint";
+export {
+  escapePdfPageMarkers,
+  MAX_PDF_PAGES,
+  pagePositions,
+  pdfPageMarker,
+  type PagePosition,
+} from "./pageStructure";
 export { isBotCheckPage, MAX_BOT_CHECK_CHARS } from "./pageBlocks";
 export {
   MAX_PAGE_MATCHES,
@@ -49,6 +56,7 @@ export {
 } from "./pressure";
 export type { PressureNarrowing, WebPressure } from "./pressure";
 export { hostAllowed } from "./hostAllowed";
+export { isPageAddress, splitsSurrogatePair, wholeCharRange } from "./pageAddress";
 export { assessWebTextQuality, canonicalizeWebEvidenceUrl } from "./evidenceQuality";
 export type { WebTextQualityAssessment } from "./evidenceQuality";
 export type {

@@ -1,6 +1,13 @@
 import {
   ChatToolCall,
   ChatToolDefinition,
+  DIRECT_PAGE_READING,
+  INDEX_SEARCH_TOOL,
+  INDEXED_PAGE_READING,
+  PageReadingTools,
+  PageToolScope,
+  PageToolSet,
+  READ_INDEX_SECTION_TOOL,
   Tool,
   ToolDispatchContext,
   ToolExecution,
@@ -34,6 +41,22 @@ export class ToolManager {
   has(name: string): boolean {
     const handler = this.handlers.get(name);
     return handler !== undefined && this.permits(handler);
+  }
+
+  /** Tells what a permitted tool covers besides stored web pages, if it reads them at all. */
+  pageScope(name: string): PageToolScope | undefined {
+    return this.has(name) ? this.handlers.get(name)?.pageScope : undefined;
+  }
+
+  /** Names the tools this run searches and reads stored web pages with. */
+  pageReading(): PageReadingTools {
+    return this.pageScope(INDEX_SEARCH_TOOL) ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
+  }
+
+  /** Names the page tool set of a run that searches stored web pages with the index tools. */
+  pageToolSet(): PageToolSet | undefined {
+    if (!this.pageScope(INDEX_SEARCH_TOOL)) return undefined;
+    return this.pageScope(READ_INDEX_SECTION_TOOL) ? "full" : "basic";
   }
 
   /** Permitted tool definitions, optionally narrowed to an allow-list of names. */

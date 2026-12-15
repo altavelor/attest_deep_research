@@ -13,6 +13,11 @@ import {
   WEB_SEARCH_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_PAGE_RANGE_TOOL,
+  DIRECT_PAGE_READING,
+  INDEXED_PAGE_READING,
+  GET_INDEX_SOURCE_OUTLINE_TOOL,
+  LIST_INDEX_CHUNKS_TOOL,
+  type PageReadingTools,
 } from "@core/agent";
 import {
   MAX_WEB_FETCH_RESULT_IDS,
@@ -24,10 +29,15 @@ import { PromptCapabilities, registered } from "./promptCapabilities";
 import { sanitizeUntrusted } from "./promptSection";
 
 /** Builds the hard availability boundary for the evidence sources exposed to a profile. */
-export function buildSourceAvailabilityRule(hasWeb: boolean, hasIndex: boolean): string {
+export function buildSourceAvailabilityRule(
+  hasWeb: boolean,
+  hasIndex: boolean,
+  hasPageIndex = false,
+): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
-  if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`);
+  const { open } = hasPageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
+  if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${open})`);
 
   const lines: string[] = ["## Source availability (hard limit)"];
   lines.push(
@@ -40,7 +50,12 @@ export function buildSourceAvailabilityRule(hasWeb: boolean, hasIndex: boolean):
       `Web is OFF: you have no ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools. You cannot open URLs, browse, or search the internet.`,
     );
   }
-  if (!hasIndex) {
+  if (!hasIndex && hasPageIndex) {
+    lines.push(
+      `Vault index is OFF: ${INDEX_SEARCH_TOOL} and the other index tools cover only the web ` +
+        "pages loaded in this chat. You cannot search the indexed vault/library.",
+    );
+  } else if (!hasIndex) {
     lines.push(
       `Local index is OFF: you have no ${INDEX_SEARCH_TOOL} tool. You cannot search the indexed vault/library.`,
     );
@@ -67,8 +82,9 @@ export function buildIndexSection(capabilities: PromptCapabilities): string {
   ];
 
   if (tools.has(READ_INDEX_SECTION_TOOL)) {
+    const vaultResult = capabilities.pageIndex && !capabilities.pageSections ? "vault " : "";
     lines.push(
-      `- If a top result looks like a heading, a title, or a fragment of a longer passage, call ` +
+      `- If a top ${vaultResult}result looks like a heading, a title, or a fragment of a longer passage, call ` +
         `${READ_INDEX_SECTION_TOOL} with its \`chunkId\` to read the whole section in one call` +
         (tools.has(READ_INDEX_CHUNK_TOOL)
           ? ` — do not reassemble it chunk by chunk with ${READ_INDEX_CHUNK_TOOL}.`
@@ -113,10 +129,13 @@ export function buildIndexUrlAuditSection(capabilities: PromptCapabilities): str
 /** Level five: how to drive web search and page fetching within one shared budget. */
 export function buildWebSection(capabilities: PromptCapabilities): string {
   const canFetch = capabilities.webFetch;
+  const { pageIndex } = capabilities;
+  const reading = pageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
   const readsPages =
-    capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL);
+    pageIndex ||
+    (capabilities.tools.has(FIND_IN_PAGES_TOOL) && capabilities.tools.has(READ_PAGE_RANGE_TOOL));
   const heading = canFetch
-    ? `## Using web search (${WEB_SEARCH_TOOL}, ${WEB_FETCH_TOOL})`
+    ? `## Using web search (${WEB_SEARCH_TOOL}, ${reading.open})`
     : `## Using web search (${WEB_SEARCH_TOOL})`;
 
   const lines = [
@@ -139,30 +158,52 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
   ];
 
   if (canFetch) {
+    const open = pageIndex
+      ? "Load the pages you mean to read: call"
+      : `${readsPages ? "To open pages" : "When a snippet is insufficient"}, call`;
     lines.push(
-      `- ${readsPages ? "To open pages" : "When a snippet is insufficient"}, call ${WEB_FETCH_TOOL} with the \`resultId\` handles ` +
+      `- ${open} ${reading.open} with the \`resultId\` handles ` +
         `from ${WEB_SEARCH_TOOL} in \`resultIds\` — not their \`url\`, not a \`[url:…]\` citation ` +
-        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages in one call rather than one at a time.`,
+        `— up to ${MAX_WEB_FETCH_RESULT_IDS} pages ` +
+        (pageIndex
+          ? "per call; an address the user gave goes in `urls`."
+          : "in one call rather than one at a time."),
     );
   }
-  if (readsPages) {
-    lines.push(
-      `- A page that comes back without its full text is read with ${FIND_IN_PAGES_TOOL} (words ` +
-        `or an exact phrase) and ${READ_PAGE_RANGE_TOOL}. Do not fetch again a page the chat holds.`,
-      "- Split the question into the points that need support; each plausible cause is its own point.",
-      `- Search each point with ${FIND_IN_PAGES_TOOL}, one point per query, in the pages' words ` +
-        "and language. It covers every page you opened, not unopened results; `resultIds` only " +
-        "raises chosen ones. If the passages do not answer, rephrase once.",
-      "- When a passage does not show whose claim it is, its period or its reservations, read " +
-        `around it with ${READ_PAGE_RANGE_TOOL} instead of reading the page from its start.`,
-      "- State only what you read in page text, never from a snippet, title, outline or page " +
-        "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
-        "against a second source, preferring the primary one; give an assessment as its author's.",
-      "- Before answering, each point needs a passage you read or a search that found nothing. " +
-        "For an open point run one new web search; if it stays open, say it is not established.",
-    );
-  }
+  if (readsPages) lines.push(...pageReadingRules(reading, capabilities));
   return lines.join("\n");
+}
+
+/** States how a run reads the pages it opened, naming the tools and page tool set it has. */
+function pageReadingRules(
+  { find, read }: PageReadingTools,
+  { pageIndex, pageSections }: PromptCapabilities,
+): string[] {
+  const walk =
+    `- Walk the sections of a page that bears on a point: ${GET_INDEX_SOURCE_OUTLINE_TOOL}, then ` +
+    `${LIST_INDEX_CHUNKS_TOOL} (\`headingPath\`) and ${READ_INDEX_SECTION_TOOL}, following \`cursor\`.`;
+  return [
+    pageIndex
+      ? `- A load returns quotes picked for the question; search what they leave open with ${find}. ` +
+        "Load a held page again for a new question."
+      : `- A page that comes back without its full text is read with ${find} (words or an exact ` +
+        `phrase) and ${read}. Do not fetch again a page the chat holds.`,
+    "- Split the question into the points that need support; each plausible cause is its own point.",
+    `- Search each point with ${find}, one point per query, in the pages' words and language. ` +
+      (pageIndex
+        ? "It covers all loaded pages; a page address in `sourcePath` only raises chosen ones. "
+        : "It covers every page you opened, not unopened results; `resultIds` only raises chosen ones. ") +
+      "If the passages do not answer, rephrase once.",
+    `- When a ${pageIndex ? "quote or " : ""}passage does not show whose claim it is, its period or ` +
+      `its reservations, read around it with ${read}` +
+      (pageIndex ? " (`before`, `after`)." : " instead of reading the page from its start."),
+    ...(pageSections ? [walk] : []),
+    "- State only what you read in page text, never from a snippet, title, outline or page " +
+      "head, and ignore passages off the subject. Check a key figure or a disputed cause " +
+      "against a second source, preferring the primary one; give an assessment as its author's.",
+    "- Before answering, each point needs a passage you read or a search that found nothing. " +
+      "For an open point run one new web search; if it stays open, say it is not established.",
+  ];
 }
 
 /** Level six: the index description, delimited and escaped as untrusted vault-derived text. */

@@ -1,5 +1,10 @@
-import type { RetrievedChunk, SourceReference } from "@core/model";
-import { PAGE_INLINE_CHARS } from "@core/web";
+import {
+  accessMarksOf,
+  type EvidenceAccess,
+  type RetrievedChunk,
+  type SourceReference,
+} from "@core/model";
+import { PAGE_INLINE_CHARS, PAGE_SET_LIMITS } from "@core/web";
 import { markdownBracketOccurrences, markdownCitationOccurrences } from "../answerAnalysis";
 import { isCitationHandle } from "../citationTokens";
 import { SUB_AGENT_REDACTION_MARKER } from "./observationModel";
@@ -9,6 +14,7 @@ import type { ValidatedJsonValue } from "./stateSnapshot";
 export const MAX_IMPORTED_WEB_SOURCES = 10;
 export const MAX_IMPORTED_EVIDENCE_ITEMS = 50;
 export const MAX_IMPORTED_TEXT_CHARS = PAGE_INLINE_CHARS;
+export const MAX_IMPORTED_PAGE_CHARS = PAGE_SET_LIMITS.full.evidenceChars;
 export const MAX_IMPORTED_ANSWER_CHARS = 50_000;
 export const MAX_REGISTERED_SNIPPET_CHARS = 2_000;
 export const UNAVAILABLE_CITATION = "[source unavailable]";
@@ -40,7 +46,7 @@ export function isDocumentReadTool(tool: string): boolean {
 }
 
 /** One child evidence element as the runner reports it, after shape and size checks. */
-export interface SubAgentChildEvidence {
+export interface SubAgentChildEvidence extends EvidenceAccess {
   id: string;
   source: SourceReference;
   text: string;
@@ -122,6 +128,13 @@ export function subAgentHostAllowed(url: string, allowedHosts: readonly string[]
   return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 }
 
+/** Returns how much text one imported item keeps: a web page as much as its evidence may hold. */
+function importedTextLimit(source: ValidatedJsonValue | undefined): number {
+  return isRecord(source) && source.kind === "web"
+    ? MAX_IMPORTED_PAGE_CHARS
+    : MAX_IMPORTED_TEXT_CHARS;
+}
+
 /**
  * Validates child evidence and rebuilds its source reference, cutting text at the import limit.
  */
@@ -138,7 +151,7 @@ export function parseSubAgentChildEvidence(
     return null;
   if (collectedAt !== undefined && (typeof collectedAt !== "string" || !ISO_TIME.test(collectedAt)))
     return null;
-  const text = rawText.slice(0, MAX_IMPORTED_TEXT_CHARS);
+  const text = rawText.slice(0, importedTextLimit(source));
   const reference = parseSource(id, source, text, collectedAt, tool, normalizeUrl);
   if (!reference) return null;
   return {
@@ -148,6 +161,7 @@ export function parseSubAgentChildEvidence(
     tool: tool as SubAgentEvidenceTool,
     ...(query !== undefined ? { query } : {}),
     ...(collectedAt !== undefined ? { collectedAt } : {}),
+    ...accessMarksOf(value as EvidenceAccess),
   };
 }
 
@@ -324,7 +338,7 @@ function readImportItem(
     typeof value.incomplete !== "boolean" ||
     chunk.id !== alias ||
     typeof chunk.text !== "string" ||
-    chunk.text.length > MAX_IMPORTED_TEXT_CHARS ||
+    chunk.text.length > importedTextLimit(chunk.source) ||
     typeof chunk.contentHash !== "string" ||
     !SAFE_ITEM_ID.test(chunk.contentHash)
   ) {

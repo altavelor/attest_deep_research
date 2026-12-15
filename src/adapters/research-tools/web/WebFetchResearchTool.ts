@@ -15,15 +15,15 @@ import {
   responseBytesForBatch,
   type FetchRegisteredWebPageDeps,
 } from "./fetchRegisteredWebPage";
+import { MAX_PARALLEL_EXTRACTIONS } from "./extractForTask";
 
 const MAX_RESULT_IDS = MAX_WEB_FETCH_RESULT_IDS;
 const MAX_RESULT_ID_LENGTH = 200;
-const MAX_PARALLEL_EXTRACTIONS = 3;
 export const TASK_DESCRIPTION =
   "What you need from the pages, in a short sentence. Only the verbatim passages that answer it are returned.";
 export const BATCH_PAGE_TIMEOUT_MS = 12_000;
 export const BATCH_ATTEMPT_TIMEOUT_MS = 8_000;
-const BATCH_FETCH_TIMING = {
+export const BATCH_FETCH_TIMING = {
   timeoutMs: BATCH_ATTEMPT_TIMEOUT_MS,
   totalTimeoutMs: BATCH_PAGE_TIMEOUT_MS,
 };

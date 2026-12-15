@@ -1,5 +1,3 @@
-import { describeUnsafeWebUrl, validatePublicWebUrl } from "@application/sources";
-import { toolFailure } from "@core/agent";
 import { WEB_FETCH_URL_TOOL } from "@core/agent";
 import { MAX_FETCH_TASK_CHARS, MAX_PAGE_EXTRACTS } from "@core/web";
 import { defineTool, str } from "@application/sources/tools";
@@ -7,9 +5,9 @@ import {
   FetchRegisteredWebPageDeps,
   FetchWebPageOutput,
   fetchRegisteredWebPage,
-  webPageCapacityFailure,
   webPageCancelledFailure,
 } from "./fetchRegisteredWebPage";
+import { registerRequestedPage } from "./registeredPage";
 
 interface FetchUrlInput {
   url: string;
@@ -33,24 +31,12 @@ export const WebFetchUrlTool = defineTool<
   },
   execute: async (deps, input, context) => {
     if (context.signal?.aborted) return webPageCancelledFailure();
-    const safeUrl = validatePublicWebUrl(input.url);
-    if (!safeUrl.ok) {
-      return toolFailure("unsafe-web-url", describeUnsafeWebUrl(safeUrl.reason));
-    }
-
-    let registered;
-    try {
-      registered = deps.evidence.registerWebResult(
-        { url: safeUrl.url, title: "", snippet: "", rank: 1 },
-        { callId: context.callId, query: safeUrl.url, fetch: true },
-      );
-    } catch {
-      return webPageCapacityFailure();
-    }
+    const registered = registerRequestedPage(deps.evidence, input.url, context.callId);
+    if (!registered.ok) return registered;
 
     return fetchRegisteredWebPage(
       deps,
-      registered.resultId,
+      registered.value.resultId,
       context.callId,
       undefined,
       undefined,

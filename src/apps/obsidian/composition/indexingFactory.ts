@@ -26,6 +26,7 @@ import {
   getActiveIndexProfile,
   resolveEmbeddingModelProfile,
   resolveServerProfile,
+  resolveWebIndexModel,
   withVaultConfigExclusion,
 } from "@adapters/settings";
 import { resolveProviderFetch } from "@apps/obsidian/modelProviderRuntime";
@@ -79,9 +80,14 @@ export function createIndexingService(
 
 export function resolveChatWebEmbedding(ctx: CompositionContext): ChatWebEmbedding | null {
   const settings = ctx.getSettings();
+  const { enabled, model } = settings.webIndex;
+  if (!enabled) return null;
   const profile = getActiveIndexProfile(settings);
-  if (profile.isSuspended) return null;
-  const embedding = resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId);
+  if (model === "profile" && profile.isSuspended) return null;
+  const embedding =
+    model === "embedding"
+      ? resolveWebIndexModel(settings).profile
+      : resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId);
   if (
     !embedding?.modelName.trim() ||
     embedding.capabilities?.embeddings === false ||
@@ -91,6 +97,7 @@ export function resolveChatWebEmbedding(ctx: CompositionContext): ChatWebEmbeddi
   return {
     client: createEmbeddingClientForProfile(ctx, embedding),
     model: embedding.modelName,
+    key: `${embedding.serverProfileId}/${embedding.modelName}`,
     chunkSize: profile.chunkSize,
     chunkOverlap: profile.chunkOverlap,
     batchSize: effectiveEmbeddingBatchSize(profile.embeddingBatchSize, ctx.isMobile === true),

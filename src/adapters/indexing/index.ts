@@ -6,6 +6,12 @@ export * from "./controller/IndexingProfileController";
 
 export * from "./inventory/FileVectorInventoryStore";
 export * from "./inventory/IndexDescription";
+export {
+  backtracksWithoutBound,
+  createIndexMatcher,
+  frequentTerms,
+  matchesInChunk,
+} from "./inventory/FileVectorIndexInventoryText";
 export * from "./inventory/fileIndexFiles";
 export * from "./inventory/indexSize";
 export * from "./inventory/sourcePathShard";

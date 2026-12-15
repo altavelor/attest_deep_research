@@ -1,6 +1,7 @@
 import type { ResearchRetriever, UrlStatusChecker } from "@application/contracts/research";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import type { NoteToolService, ResearchToolsetOptions } from "@application/research/toolPorts";
+import type { PageToolSet } from "@core/agent";
 import type {
   ResearchModeWebParameters,
   SubAgentSourcePolicy,
@@ -13,6 +14,7 @@ export interface SubAgentToolSources {
   retriever?: ResearchRetriever;
   searchProvider?: SearchProvider;
   webPages?: ChatWebPages;
+  pageToolSet?: PageToolSet;
   urlStatusChecker?: UrlStatusChecker;
 }
 
@@ -48,6 +50,7 @@ export function subAgentToolContext(
     ...(usesIndex && retriever ? { retriever } : {}),
     ...(usesWeb && sources.searchProvider ? { searchProvider: sources.searchProvider } : {}),
     ...(usesWeb && sources.webPages ? { webPages: sources.webPages } : {}),
+    ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),
     ...(policy.indexScope === "paths" ? { indexSourcePaths: policy.contextPaths } : {}),
     web,

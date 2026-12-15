@@ -294,6 +294,13 @@ export const deepResearch = {
   "chat.deepResearch.export.into": "to folder",
   "chat.deepResearch.action.continue": "Continue",
   "chat.deepResearch.action.rewrite": "Write the report again",
+  "chat.deepResearch.action.regenerateReport": "Rewrite text…",
+  "chat.deepResearch.turn.regenerateReport": "Rewrite the report text",
+  "chat.deepResearch.turn.regenerateReportWith": "Rewrite the report text: {instruction}",
+  "chat.deepResearch.regenerateReport.title": "Rewrite the report text",
+  "chat.deepResearch.regenerateReport.text":
+    "Only the text of this report is rewritten, from the report and the sources it cites. The research is not run again and nothing new is searched. Say what to change, or leave the field empty.",
+  "chat.deepResearch.regenerateReport.confirm": "Rewrite text",
   "chat.deepResearch.action.continueAnyway": "Continue anyway",
   "chat.deepResearch.action.replan": "Replan",
   "chat.deepResearch.turn.continue": "Continue the research",

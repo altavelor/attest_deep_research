@@ -4,6 +4,7 @@ import {
   isWebFetchTool,
   WEB_FETCH_SECTION_TOOL,
   WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
   webFetchAttribution,
 } from "@core/agent";
 
@@ -39,6 +40,13 @@ export function toolCallChainLabel(name: string, args: Record<string, unknown>):
     case "fetch_web_page": {
       const count = Array.isArray(args.resultIds) ? args.resultIds.length : 0;
       return count > 1 ? `Fetching ${count} pages` : "Fetching page";
+    }
+    case WEB_LOAD_TOOL: {
+      const count = [args.resultIds, args.urls].reduce<number>(
+        (total, value) => total + (Array.isArray(value) ? value.length : 0),
+        0,
+      );
+      return count > 1 ? `Loading ${count} pages` : "Loading page";
     }
     case "list_index_urls":
       return typeof args.sourcePath === "string" && args.sourcePath
@@ -78,7 +86,7 @@ export function toolCallChainLabel(name: string, args: Record<string, unknown>):
 }
 
 export function resolveLabelFromResult(name: string, resultJson: string): string | undefined {
-  if (name !== "fetch_web_page") return undefined;
+  if (name !== WEB_FETCH_TOOL && name !== WEB_LOAD_TOOL) return undefined;
   try {
     const parsed = JSON.parse(resultJson) as unknown;
     if (typeof parsed !== "object" || parsed === null) return undefined;
@@ -181,12 +189,15 @@ function summarizeFetch(name: string, root: Record<string, unknown>): string | u
     const count = value.sections.length;
     return appendAttribution(`${count} ${count === 1 ? "section" : "sections"}`, [value]);
   }
-  const pages = name === WEB_FETCH_TOOL ? value.pages : [{ ...value, ok: true }];
+  const pages =
+    name === WEB_FETCH_TOOL || name === WEB_LOAD_TOOL ? value.pages : [{ ...value, ok: true }];
   if (!Array.isArray(pages)) return undefined;
   const fetched = pages.filter(
     (page: unknown): page is Record<string, unknown> => isRecord(page) && page.ok === true,
   );
-  const totalChars = fetched.reduce((total, page) => total + pageChars(page), 0);
+  const counted =
+    name === WEB_LOAD_TOOL ? fetched.map(({ totalChars }) => ({ totalChars })) : fetched;
+  const totalChars = counted.reduce((total, page) => total + pageChars(page), 0);
   const failed = pages.length - fetched.length;
   const size = `~${(totalChars / 1024).toFixed(1)} kb`;
   const sized = failed > 0 ? `${size} (${failed} failed)` : size;

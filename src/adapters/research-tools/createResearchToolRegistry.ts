@@ -7,7 +7,7 @@ import {
 } from "@application/research";
 import { AttachmentSource } from "@application/sources";
 import { NOTE_PERMISSIONS, createNoteTools } from "./note/createNoteTools";
-import { RagSource } from "./index/RagSource";
+import { RagSource, type RagSourceOptions } from "./index/RagSource";
 import { SourceManager } from "@application/sources";
 import { WebSource } from "./web/WebSource";
 import { SubAgentSource } from "./sub-agent/SubAgentSource";
@@ -18,8 +18,10 @@ import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
-import { batchOutputCharsFor, searchCallCharsFor } from "@core/web";
+import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/web";
 import { fetchTransportOrUnavailable } from "@shared";
+import { ChatWebPageRetriever, type ChatWebChunking } from "@adapters/chat-web";
+import { compositeRetriever } from "@application/research";
 
 export interface CreatedResearchToolRegistry extends ResearchToolset {
   evidence: ResearchEvidenceRegistry;
@@ -30,9 +32,12 @@ export interface CreatedResearchToolRegistry extends ResearchToolset {
 
 export function createResearchToolRegistry(
   options: ResearchToolsetOptions,
-  runtime?: { fetch?: typeof fetch; scriptRunner?: ScriptRunner },
+  runtime?: {
+    fetch?: typeof fetch;
+    scriptRunner?: ScriptRunner;
+    pageChunking?: () => ChatWebChunking | null;
+  },
 ): CreatedResearchToolRegistry {
-  const evidence = new ResearchEvidenceRegistry();
   const artifacts = new AnswerArtifactRegistry();
   const answerMedia = options.answerMedia !== false;
   const availability: ResearchToolAvailability = {
@@ -42,6 +47,27 @@ export function createResearchToolRegistry(
       options.availability.webProviderAvailable && options.searchProvider !== undefined,
   };
 
+  const vault =
+    availability.retrieverAvailable &&
+    (availability.searchMode === "indexOnly" || availability.searchMode === "indexAndWeb")
+      ? options.retriever
+      : undefined;
+  const searchesWeb =
+    options.searchProvider !== undefined &&
+    availability.webProviderAvailable &&
+    (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb");
+  const { webPages, pageHosts: hosts } = options;
+  const indexed =
+    searchesWeb && webPages && !webPages.direct
+      ? { webPages, set: options.pageToolSet ?? "basic" }
+      : undefined;
+  const limits = indexed && PAGE_SET_LIMITS[indexed.set];
+  const evidence = new ResearchEvidenceRegistry({
+    directPages: webPages?.direct === true,
+    ...(limits
+      ? { maxOpenedWebPages: limits.openedPages, maxPageEvidenceChars: limits.evidenceChars }
+      : {}),
+  });
   const sources = new SourceManager();
   const permissions = grantedPermissions(availability);
 
@@ -50,17 +76,32 @@ export function createResearchToolRegistry(
     sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
   }
 
-  if (
-    options.retriever &&
-    availability.retrieverAvailable &&
-    (availability.searchMode === "indexOnly" || availability.searchMode === "indexAndWeb")
-  ) {
+  let retriever = vault;
+  let pages: RagSourceOptions["pages"];
+  if (indexed) {
+    const reads = { evidence, webPages: indexed.webPages, ...(hosts ? { hosts } : {}) };
+    const pageRetriever = new ChatWebPageRetriever({
+      ...reads,
+      limits,
+      ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
+    });
+    retriever = compositeRetriever(pageRetriever, vault);
+    const ownsPage = (reference: string) => pageRetriever.ownsReference(reference);
+    pages = {
+      ...reads,
+      set: indexed.set,
+      ...(vault ? { vault: { retriever: vault, ownsPage } } : {}),
+    };
+  }
+
+  if (retriever) {
     sources.register(
       new RagSource({
-        retriever: options.retriever,
+        retriever,
         urlStatusChecker: options.urlStatusChecker,
         indexSourcePaths: options.indexSourcePaths,
         evidence,
+        ...(pages ? { pages } : {}),
       }),
     );
   }
@@ -76,7 +117,9 @@ export function createResearchToolRegistry(
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
+        ...(runtime?.pageChunking ? { pageChunking: runtime.pageChunking } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
+        ...(options.pageQuestion ? { pageQuestion: options.pageQuestion } : {}),
         ...(options.pageHosts ? { pageHosts: options.pageHosts } : {}),
         maxCallChars: searchCallCharsFor(options.maxResultChars),
         maxBatchChars: batchOutputCharsFor(options.maxResultChars),

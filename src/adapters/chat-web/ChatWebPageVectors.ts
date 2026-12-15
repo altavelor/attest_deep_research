@@ -1,4 +1,4 @@
-import { splitText } from "@adapters/extractors";
+import { DEFAULT_CHUNK_LENGTH, DEFAULT_CHUNK_OVERLAP, splitText } from "@adapters/extractors";
 import {
   FileVectorIndexStore,
   isFileVectorManifest,
@@ -25,10 +25,13 @@ const SHARD_COUNT = 4;
 export interface ChatWebEmbedding {
   client: EmbeddingProviderClient;
   model: string;
+  key: string;
   chunkSize: number;
   chunkOverlap: number;
   batchSize: number;
 }
+
+export type ChatWebChunking = Pick<ChatWebEmbedding, "chunkSize" | "chunkOverlap">;
 
 export class ChatWebPageVectors {
   private store: FileVectorIndexStore | undefined;
@@ -181,17 +184,30 @@ export async function embedWebPage(
       throw new Error("The chat web page embedder returned invalid vectors.");
     }
     for (const [index, chunk] of batch.entries()) {
-      result.push({ ...chunk, embedding: embeddings[index], embeddingModel: config.model });
+      result.push({ ...chunk, embedding: embeddings[index], embeddingModel: config.key });
     }
   }
   return result;
 }
 
+/** Resolves the fragment size and overlap of pages, also for a chat without an embedder. */
+export function chatWebChunking(config: ChatWebChunking | null): ChatWebChunking {
+  const size = config?.chunkSize ?? DEFAULT_CHUNK_LENGTH;
+  return {
+    chunkSize: Number.isSafeInteger(size) && size > 0 ? size : DEFAULT_CHUNK_LENGTH,
+    chunkOverlap: config?.chunkOverlap ?? DEFAULT_CHUNK_OVERLAP,
+  };
+}
+
+/**
+ * Cuts a page text into the fragments that are embedded, searched by words and read, one per start
+ * offset in offset order. A fragment may lie inside the one before it, and the text past the
+ * embedding limit is cut separately, so earlier fragments match the stored vectors.
+ */
 export function chatWebTextChunks(
   page: ChatWebPageRecord,
   text: string,
-  { chunkSize, chunkOverlap }: Pick<ChatWebEmbedding, "chunkSize" | "chunkOverlap">,
-  offset = 0,
+  config: ChatWebChunking | null,
 ): Array<ExtractedChunk & { offset: number }> {
   const source: WebSourceReference = {
     kind: "web",
@@ -202,11 +218,23 @@ export function chatWebTextChunks(
     retrievedAt: page.fetchedAt,
     wasContentFetched: true,
   };
-  return splitText(text, chunkSize, 0, chunkOverlap, true).map(({ startOffset, endOffset }) => ({
-    id: `${page.evidenceId}#${offset + startOffset}`,
+  const { chunkSize, chunkOverlap } = chatWebChunking(config);
+  const parts = new Map(
+    [
+      [0, EMBEDDING_CHAR_LIMIT],
+      [EMBEDDING_CHAR_LIMIT, text.length],
+    ].flatMap(([from, to]) =>
+      splitText(text.slice(from, to), chunkSize, from, chunkOverlap, true).map(
+        (part) => [part.startOffset, part] as const,
+      ),
+    ),
+  );
+  const ordered = [...parts.values()].sort((left, right) => left.startOffset - right.startOffset);
+  return ordered.map(({ startOffset, endOffset }) => ({
+    id: `${page.evidenceId}#${startOffset}`,
     source,
     text: text.slice(startOffset, endOffset),
     contentHash: page.version,
-    offset: offset + startOffset,
+    offset: startOffset,
   }));
 }

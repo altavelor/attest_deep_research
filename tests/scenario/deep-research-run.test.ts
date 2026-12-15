@@ -18,6 +18,10 @@ import {
   createConversationSourceRegistry,
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
+import type { ChatWebPages, SubAgentExecutionPort } from "@application/ports";
+import { createResearchToolRegistry } from "@adapters/research-tools";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakeParentRun } from "../support/subAgentSessions";
 import { collectAsync } from "../support/async";
 import {
   BranchModelRounds,
@@ -49,8 +53,9 @@ interface Harness {
   rounds: BranchModelRounds;
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
-  webSearch?: false;
+  webSearch?: boolean;
   searchMode?: ResearchRequest["searchMode"];
+  webPages?: ChatWebPages;
 }
 
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
@@ -58,8 +63,9 @@ function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
     deepResearchService(harness.model, {
       retriever: retriever(),
       modelRound: harness.rounds,
+      ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
-      ...(harness.imageSearch && harness.webSearch !== false
+      ...((harness.webSearch ?? harness.imageSearch !== undefined)
         ? { searchProvider: new FakeSearchProvider() }
         : {}),
     }).answer({
@@ -111,6 +117,108 @@ function completeAnswer(events: readonly ResearchStreamEvent[]) {
 }
 
 describe("deep research run", () => {
+  it.each([
+    { searchMode: "indexAndWeb" as const, told: "with search_index", not: "find_in_pages" },
+    { searchMode: "indexOnly" as const, told: "with find_in_pages", not: "load_web_pages" },
+  ])(
+    "tells the branches of an $searchMode run with an indexed page store to search $told",
+    async ({ searchMode, told, not }) => {
+      const run = {
+        ...harness(),
+        searchMode,
+        webSearch: true,
+        webPages: fakeChatWebPages(),
+      };
+      const { port, decision } = await approvedResearch(run);
+
+      await answer(run, { question: "Approve", researchState: port, research: decision });
+
+      expect(run.rounds.tasks[0]).toContain(`search the pages ${told}`);
+      expect(run.rounds.tasks[0]).not.toContain(not);
+    },
+  );
+
+  it.each([
+    { preset: "conservative" as const, pageToolSet: "basic" },
+    { preset: "thorough" as const, pageToolSet: "full" },
+  ])(
+    "gives every branch of a $preset research, delegated ones included, the $pageToolSet page tools",
+    async ({ preset, pageToolSet }) => {
+      const run = { ...harness(), searchMode: "indexAndWeb" as const };
+      const toolsetFactory = vi.fn(createResearchToolRegistry);
+      let delegated: SubAgentExecutionPort | undefined;
+      const service = deepResearchService(run.model, {
+        retriever: retriever(),
+        modelRound: run.rounds,
+        searchProvider: new FakeSearchProvider(),
+        webPages: fakeChatWebPages(),
+        toolsetFactory,
+      });
+      const port = new MemoryResearchState();
+      const turn = (question: string, research?: ResearchRequest["research"]) =>
+        collectAsync(
+          service.answer({
+            question,
+            mode: "deep-research",
+            searchMode: run.searchMode,
+            researchState: port,
+            researchDepths: { chosen: () => preset, boundTo: () => preset, bind: () => {} },
+            researchPlanModeOf: () => "auto",
+            subAgentParent: {
+              ...fakeParentRun().parent,
+              bindExecution: (execution) => (delegated = execution),
+            },
+            finalizeAnswer: run.registry.finalizeAnswer,
+            resolveEvidence: run.registry.resolveEvidence,
+            ...(research ? { research } : {}),
+          }),
+        );
+      await turn("Tides?");
+      const pending = port.commits.at(-1)!;
+
+      await turn("Approve", {
+        type: "decision",
+        decision: {
+          researchId: pending.researchId,
+          decisionId: pending.pending!.decisionId,
+          expectedRevision: pending.revision,
+          payload: { action: "approve" },
+        },
+      });
+      const branchSets = toolsetFactory.mock.calls.map(([options]) => options.pageToolSet);
+      await delegated!.run({
+        sessionId: "child",
+        runId: "run",
+        attempt: 1,
+        task: "Look it up",
+        sourcePolicy: {
+          searchMode: "webOnly",
+          contextPaths: [],
+          indexScope: "none",
+          allowActiveFile: false,
+          allowNoteMutation: false,
+        },
+        resources: [],
+        limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
+        priorContext: {
+          summary: null,
+          previousResult: null,
+          partialSummary: null,
+          continuesPartial: false,
+          priorEvidence: [],
+          priorEvidenceItems: [],
+        },
+        signal: new AbortController().signal,
+        observe: () => undefined,
+        onObservation: () => undefined,
+      });
+
+      expect(branchSets.length).toBeGreaterThan(1);
+      expect(new Set(branchSets)).toEqual(new Set([pageToolSet]));
+      expect(toolsetFactory.mock.calls.at(-1)![0].pageToolSet).toBe(pageToolSet);
+    },
+  );
+
   it("runs approved branches in stage order and ends in a cited report", async () => {
     const run = harness();
     const drafted = JSON.parse(run.model.plan) as { branches: { buildsOn?: number[] }[] };

@@ -1,8 +1,9 @@
-import type { App } from "obsidian";
+import { TFile, type App } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { ChatWebPages } from "@application/ports";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import type { ChatPageReader } from "./ChatPageReader";
+import type { ChatSourcesStatus } from "./chatSourcesStatus";
 import { IndexedSourcesView } from "./IndexedSourcesView";
 import { RegistrySourcesModal } from "./RegistrySourcesModal";
 import type { RevisionActions } from "./registrySourceDetails";
@@ -17,7 +18,9 @@ export {
 
 type ModalOptions = RevisionActions & {
   pages?: ChatWebPages;
+  status?(): ChatSourcesStatus;
   reader?: Pick<ChatPageReader, "readAgain">;
+  limitMb?: number;
   logError?(error: unknown): void;
   onClosed?(): void;
 };
@@ -36,8 +39,8 @@ export class ChatSourcesModal extends RegistrySourcesModal {
   }
 
   override onOpen(): void {
-    const { pages } = this.indexOptions;
-    if (!pages) {
+    const { pages, status } = this.indexOptions;
+    if (!pages || !status) {
       super.onOpen();
       return;
     }
@@ -47,11 +50,20 @@ export class ChatSourcesModal extends RegistrySourcesModal {
     this.indexed = new IndexedSourcesView(this.contentEl, this.registry, this.t, {
       ...this.indexOptions,
       pages,
+      status,
+      modifiedAt: (path) => {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        return file instanceof TFile ? file.stat.mtime : undefined;
+      },
       onNavigateMessage: (messageId) => {
         this.close();
         this.options.onNavigateMessage(messageId);
       },
     });
+  }
+
+  refreshStatus(): void {
+    this.indexed?.refreshStatus();
   }
 
   override onClose(): void {

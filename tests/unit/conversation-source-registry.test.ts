@@ -8,7 +8,8 @@ import {
 } from "@core/chat/sourceRegistry";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { RetrievedChunk } from "@core/model";
-import { metricsArtifact } from "../support/factories";
+import { CHAT_SCHEMA_VERSION, parseSavedChat } from "@core/chat/savedChat";
+import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { buildResearchPrompt, buildThinkingResearchMessages } from "@core/research";
 import { buildAnswerDiagnostics } from "@application/use-cases/research/strategies/answerDiagnostics";
@@ -73,6 +74,48 @@ describe("conversation source registry", () => {
     expect(second.revisionIdByEvidenceId.get("web:second")).toBe(
       second.registry.sources[0].revisions[1].id,
     );
+  });
+
+  it("never removes a source's access mark, and never marks a web page as vault text", () => {
+    const note = retrieved("note", markdownSource("Notes/A.md"), "Note");
+    const web = retrieved("page", webSource("https://example.com/a"), "Page");
+    const first = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      [
+        { ...note, readDirectly: true },
+        { ...web, readFromVaultIndex: true },
+      ],
+      "2026-01-01T00:00:00.000Z",
+    );
+    const later = registerConversationEvidence(
+      first.registry,
+      [{ ...note, readFromVaultIndex: true }, web],
+      "2026-01-02T00:00:00.000Z",
+    );
+    const reopened = (marks: Record<string, unknown>) =>
+      parseSavedChat({
+        schemaVersion: CHAT_SCHEMA_VERSION,
+        id: "chat",
+        title: "Chat",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        messages: [],
+        lastAnswer: null,
+        attachedContextPaths: [],
+        chatSettings: { chatModelProfileId: "p", searchMode: "indexOnly" },
+        sourceRegistry: { sources: [{ ...later.registry.sources[0], ...marks }] },
+      })!.sourceRegistry.sources[0]!;
+
+    expect(
+      later.registry.sources.map((source) => [source.readDirectly, source.readFromVaultIndex]),
+    ).toEqual([
+      [true, true],
+      [undefined, undefined],
+    ]);
+    expect(reopened({ readDirectly: "yes", readFromVaultIndex: true })).toMatchObject({
+      readFromVaultIndex: true,
+    });
+    expect(reopened({ readDirectly: "yes" })).not.toHaveProperty("readDirectly");
   });
 
   it("reuses an existing revision instead of rereading or duplicating identical evidence", () => {

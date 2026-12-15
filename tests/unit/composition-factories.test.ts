@@ -26,6 +26,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import type { ResearchToolsetFactory } from "@application/research";
+import { webEvidenceId } from "@application/sources";
 
 describe("composition factories", () => {
   it("passes settings and shared infrastructure into the web-search factory", () => {
@@ -143,6 +144,88 @@ describe("research service composition", () => {
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("cuts the pages of an indexed run by the index profile chunking it started with", async () => {
+    const url = "https://example.com/a";
+    const context = createContext(true);
+    context.getSettings().indexProfiles[0]!.chunkSize = 100;
+    const webPages = fakeChatWebPages();
+    await webPages.save({
+      evidenceId: webEvidenceId(url),
+      url,
+      finalUrl: url,
+      title: "Page",
+      snippet: "",
+      contentType: "text/plain",
+      version: "first",
+      truncated: false,
+      status: "found",
+      text: Array.from({ length: 3 }, () => "word ".repeat(16).trim()).join("\n\n"),
+    });
+    const toolsetFactory = composedOptions(context, "webOnly")
+      .toolsetFactory as ResearchToolsetFactory;
+    const { tools } = toolsetFactory({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+      webPages,
+      pageToolSet: "full",
+    });
+    const settings = context.getSettings();
+    settings.webIndex = { ...settings.webIndex, enabled: false };
+
+    const loaded = await tools.execute({
+      id: "load",
+      name: "load_web_pages",
+      arguments: { urls: [url] },
+    });
+    const listed = await tools.execute({
+      id: "list",
+      name: "list_index_chunks",
+      arguments: { sourcePath: url },
+    });
+
+    expect(listed).toMatchObject({ ok: true, value: { totalCount: 3 } });
+    expect(loaded).toMatchObject({ ok: true, value: { pages: [{ ok: true, fragments: 3 }] } });
+  });
+
+  it.each([
+    ["no reading model is chosen", undefined, "chat-model", false],
+    ["a usable one is chosen", "reader", "reader-model", true],
+    ["a chosen one was deleted", "gone", "chat-model", false],
+  ])("reads pages with the right model when %s", async (_, chosen, model, own) => {
+    const context = createContext();
+    const settings = context.getSettings();
+    settings.chatModelProfiles = [
+      chatProfile,
+      { ...chatProfile, id: "reader", modelName: "reader-model" },
+    ];
+    if (chosen) settings.pageReaderModelProfileId = chosen;
+    const options = composedOptions(context, "webOnly") as {
+      pageExtractorFactory: (chatModel: unknown) => {
+        extract: (request: unknown) => Promise<unknown>;
+      };
+      pageReaderChatModel?: unknown;
+    };
+    const requested: string[] = [];
+    const chatModel = {
+      async *streamChat(request: { model: string }) {
+        requested.push(request.model);
+        yield { content: "[]", isComplete: true };
+      },
+    };
+
+    await options.pageExtractorFactory(chatModel).extract({ task: "Why?", text: "A page." });
+
+    expect(requested).toEqual([model]);
+    expect(options.pageReaderChatModel !== undefined).toBe(own);
   });
 
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {

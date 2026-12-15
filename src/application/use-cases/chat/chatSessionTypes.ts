@@ -7,10 +7,14 @@ import type {
 } from "@core/chat/sourceRegistry";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
-import type { ResearchActivity, ResearchTurnInput } from "@core/research/deepResearch";
+import type {
+  ResearchActivity,
+  ResearchPreset,
+  ResearchTurnInput,
+} from "@core/research/deepResearch";
 import type { ChatSessionStatus, InterruptionReason } from "@core/chat/chatSession";
 import type { ResearchService } from "@application/use-cases/research";
-import type { SubAgentDispatchEntry, SubAgentNoticeEntry } from "@core/research";
+import type { ResearchMode, SubAgentDispatchEntry, SubAgentNoticeEntry } from "@core/research";
 import type {
   SubAgentSessionManagerFactory,
   SubAgentSessionRepository,
@@ -76,11 +80,17 @@ export interface ChatSubAgentServices {
   monotonicNow?(): number;
 }
 
+export interface ChatRunDepth {
+  mode: ResearchMode;
+  thinkingLevel: ResearchPreset;
+}
+
 export interface ChatSessionEnvironment {
   createResearchService(
     settings: SavedChatSettings,
     chatId: string | null,
     stop: AbortSignal,
+    depth: ChatRunDepth,
   ): ResearchService | Promise<ResearchService>;
   now(): Date;
   createRunId(): string;

@@ -82,6 +82,17 @@ export interface UrlStatusChecker {
   ): Promise<UrlStatusCheckResult[]>;
 }
 
+/** A refusal of one retriever read whose code and message are safe to show the model. */
+export class RetrieverRefusal extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "RetrieverRefusal";
+  }
+}
+
 export interface ResearchRetriever {
   search(query: string, options: RetrievalOptions): Promise<RetrievalResult>;
   getLanguageInventory?(): Promise<LanguageInventoryItem[]>;
@@ -121,6 +132,11 @@ export interface QueryExpansion {
 export type { ResearchMode, ResearchSearchMode } from "@core/research";
 import type { ResearchMode, ResearchSearchMode } from "@core/research";
 
+export interface FinishedReport {
+  markdown: string;
+  revision: number;
+}
+
 export interface ResearchRequest {
   question: string;
   includeWebSearch?: boolean;
@@ -138,6 +154,7 @@ export interface ResearchRequest {
   conversationRegistry?: ConversationRegistryPromptView;
   finalizeAnswer?: (answer: ResearchAnswer) => ResearchAnswer;
   resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
+  finishedReport?: (researchId: string) => FinishedReport | null;
   signal?: AbortSignal;
   subAgentDelegator?: SubAgentDelegator;
   subAgentParent?: SubAgentParentRun;

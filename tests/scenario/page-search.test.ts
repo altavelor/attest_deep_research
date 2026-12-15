@@ -1,17 +1,22 @@
 import { deferred } from "../support/subAgentSessions";
-import { settle } from "../support/async";
-import { RunChatWebPages } from "@adapters/chat-web";
-import { WebSource } from "@adapters/research-tools/web/WebSource";
+import { eventually, settle } from "../support/async";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fetchRegisteredWebPage } from "@adapters/research-tools/web/fetchRegisteredWebPage";
 import { page, setupChatWebPages } from "../support/chatWebPages";
-import { TASK_INDEX_TIMEOUT_MS } from "@core/web";
+import { PAGE_LOAD_TIMEOUT_MS } from "@core/web";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { webEvidenceId } from "@application/sources";
 import { executeTool } from "@core/agent";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
+import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent/executionAdapter";
+import type { SubAgentExecutionRequest } from "@application/ports/subAgent";
+import {
+  admitSubAgentEvidence,
+  parseSubAgentChildEvidence,
+  type SubAgentSourcePolicy,
+} from "@core/research";
 import type { ModelRoundProvider, ModelRoundRequest, ModelRoundResult } from "@core/agent";
 import { webSource } from "../support/factories";
 
@@ -68,6 +73,7 @@ function runner(
   webPages: ChatWebPages,
   provider: SearchProvider,
   resources?: string[],
+  reviewCitations = false,
 ) {
   return new SubAgentRunner({
     toolsetFactory: createResearchToolRegistry,
@@ -77,6 +83,7 @@ function runner(
   }).run({
     task: "What does Article 53(2) say?",
     resources,
+    ...(reviewCitations ? { reviewCitations } : {}),
     toolContext: {
       availability: {
         searchMode: "webOnly",
@@ -88,19 +95,15 @@ function runner(
       },
       searchProvider: provider,
       webPages,
+      pageToolSet: "full",
     },
   });
 }
 
-function indexedRead(content: string) {
+function indexedRun(content: string) {
   const configured = setupChatWebPages();
   configured.settings.embedding!.chunkSize = 2_000;
   configured.settings.embedding!.batchSize = 100;
-  const evidence = new ResearchEvidenceRegistry();
-  const { resultId } = evidence.registerWebResult(
-    { url: URL, title: "Regulation", snippet: "", rank: 1 },
-    { callId: "search", query: "regulation" },
-  );
   const provider: SearchProvider = {
     search: async () => [],
     fetchPage: async (url) => ({
@@ -114,21 +117,28 @@ function indexedRead(content: string) {
       redirects: [],
     }),
   };
-  const { pages } = configured;
+  const { tools, evidence } = createResearchToolRegistry({
+    availability: {
+      searchMode: "webOnly",
+      noteAccess: false,
+      activeFileAccess: false,
+      retrieverAvailable: false,
+      webProviderAvailable: true,
+      noteMutationAccess: false,
+    },
+    searchProvider: provider,
+    webPages: configured.pages,
+  });
+  const call = (name: string, args: Record<string, unknown>, signal?: AbortSignal) =>
+    tools.execute({ id: name, name, arguments: args }, signal ? { signal } : {});
   return {
     ...configured,
     evidence,
-    provider,
-    resultId,
-    fetch: (signal?: AbortSignal) =>
-      fetchRegisteredWebPage(
-        { evidence, provider, webPages: pages },
-        resultId,
-        "fetch",
-        undefined,
-        undefined,
-        signal,
-      ),
+    call,
+    load: async (signal?: AbortSignal) => {
+      const loaded = await call("load_web_pages", { urls: [URL] }, signal);
+      return (loaded as { value: { pages: Record<string, unknown>[] } }).value.pages[0]!;
+    },
   };
 }
 
@@ -138,53 +148,50 @@ describe("reading a page through the chat index", () => {
   it.each([
     ["long", BIG],
     ["short", `# Regulation\n${DEEP}`],
-  ])("shows only the outline of a %s page and finds its passage by search", async (_, content) => {
-    const run = indexedRead(content);
+  ])("lists only the outline of a %s page and finds its passage by search", async (_, content) => {
+    const run = indexedRun(content);
 
-    const fetched = await run.fetch();
+    const loaded = await run.load();
 
-    expect(fetched).toMatchObject({
+    expect(loaded).toMatchObject({
       ok: true,
-      value: {
-        totalChars: content.length,
-        outline: [expect.objectContaining({ title: "# Regulation" })],
-        hint: expect.stringContaining("find_in_pages"),
-      },
+      status: "ready",
+      totalChars: content.length,
+      outline: [expect.objectContaining({ title: "# Regulation" })],
     });
-    expect(JSON.stringify(fetched)).not.toContain("exempt from Article");
-    expect(fetched.ok && fetched.value).not.toHaveProperty("head");
-    expect(fetched.ok && fetched.value).not.toHaveProperty("content");
+    expect(JSON.stringify(loaded)).not.toContain("exempt from Article");
     expect(run.evidence.remainingWebCapacity()).toBe(24);
-    const found = await executeTool(
-      new FindInPagesTool({ evidence: run.evidence, webPages: run.pages }),
-      { id: "find", name: "find_in_pages", arguments: { query: "documentation duties" } },
-    );
-    expect(found).toMatchObject({
+    vi.mocked(run.client.embed).mockRejectedValue(new Error("Query embedding failed"));
+    const found = await run.call("search_index", { query: "documentation duties", limit: 1 });
+    const { chunkId } = (found as { value: { results: { chunkId: string }[] } }).value.results[0]!;
+    expect(await run.call("read_index_chunk", { chunkId })).toMatchObject({
       ok: true,
-      value: {
-        matches: expect.arrayContaining([
-          expect.objectContaining({ text: expect.stringContaining(DEEP) }),
-        ]),
-      },
+      value: { chunks: [{ text: expect.stringContaining(DEEP) }] },
     });
-    expect(run.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
   });
 
-  it("returns the text of a page that cannot be embedded", async () => {
-    const run = indexedRead(BIG);
+  it("finds a word of a page that cannot be embedded", async () => {
+    const run = indexedRun(BIG);
     vi.mocked(run.client.embed).mockRejectedValue(new Error("Page embedding failed"));
 
-    expect(await run.fetch()).toMatchObject({
+    const loaded = await run.load();
+
+    expect(loaded).toMatchObject({ ok: true, status: "words-only" });
+    expect(JSON.stringify(loaded)).not.toContain("exempt from Article");
+    expect(await run.call("search_index", { query: "documentation", limit: 1 })).toMatchObject({
       ok: true,
-      value: { head: expect.stringContaining("lorem"), hint: expect.stringContaining("Large") },
+      value: { results: [{ snippet: expect.stringContaining("documentation") }] },
     });
+    await run.pages.remove(webEvidenceId(URL));
+    expect(await run.load()).toMatchObject({ ok: true, status: "words-only" });
+    expect(await run.pages.get(webEvidenceId(URL))).toMatchObject({ status: "found" });
   });
 
-  it.each(["deadline", "cancelled"])(
-    "stops waiting for an embedder that ignores abort at %s",
+  it.each(["processing", "cancelled"])(
+    "stops waiting for a slow embedder when the call is %s",
     async (end) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-      const run = indexedRead(BIG);
+      const run = indexedRun(`# Regulation\n${DEEP}`);
       const indexing = deferred<void>();
       const blocked = deferred<{ embeddings: number[][]; model: string }>();
       vi.mocked(run.client.embed).mockImplementation(async () => {
@@ -192,17 +199,24 @@ describe("reading a page through the chat index", () => {
         return blocked.promise;
       });
       const stop = new AbortController();
-      const fetching = run.fetch(stop.signal);
+      let answered = false;
+      const loading = run.load(stop.signal).finally(() => (answered = true));
       await indexing.promise;
-      if (end === "deadline") await vi.advanceTimersByTimeAsync(TASK_INDEX_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(PAGE_LOAD_TIMEOUT_MS - 1);
+      expect(answered).toBe(false);
+      if (end === "processing") await vi.advanceTimersByTimeAsync(1);
       else stop.abort();
 
-      expect(await fetching).toMatchObject(
-        end === "deadline"
-          ? { ok: true, value: { head: expect.stringContaining("lorem") } }
+      expect(await loading).toMatchObject(
+        end === "processing"
+          ? { ok: true, status: "processing" }
           : { ok: false, error: { code: "web-fetch-cancelled" } },
       );
-      blocked.resolve({ model: "model-a", embeddings: [] });
+      blocked.resolve({ model: "model-a", embeddings: [[1, 0]] });
+      if (end !== "processing") return;
+      await eventually(async () =>
+        expect(await run.pages.get(webEvidenceId(URL))).toMatchObject({ state: "indexed" }),
+      );
     },
   );
 });
@@ -231,26 +245,23 @@ describe("page search in a shared chat", () => {
         [URL, REDIRECT, INBOUND].map((url, i) => ({ source: webSource(url), rank: i + 1, query })),
       fetchPage,
     };
-    const first = scripted(() => [
-      call("1", "fetch_url", { url: URL }),
-      call("2", "fetch_url", { url: REDIRECT }),
-      call("3", "fetch_url", { url: INBOUND }),
-    ]);
+    const first = scripted(() => [call("1", "load_web_pages", { urls: [URL, REDIRECT, INBOUND] })]);
     await runner(first, pages, provider);
 
-    const afterFetch = lastToolMessage(first.requests[1]!);
-    expect(afterFetch).toContain("find_in_pages");
-    expect(afterFetch.length).toBeLessThan(6_000);
+    expect(first.requests[0]!.messages[0]!.content).toContain(
+      "Vault index is OFF: search_index and the other index tools cover only the web pages loaded",
+    );
+
+    const afterLoad = lastToolMessage(first.requests[1]!);
+    expect(afterLoad).toContain("search_index");
+    expect(afterLoad.length).toBeLessThan(6_000);
+    const chunkIdOf = (message: string) => /"chunkId":"([^"]+)"/u.exec(message)?.[1] ?? "";
+    let chunkId = "";
     const later = scripted((request) => {
-      const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
-      const offset = Number(/"offset":(\d+)/u.exec(lastToolMessage(request))?.[1] ?? 0);
+      chunkId ||= chunkIdOf(lastToolMessage(request));
       return [
-        call("1", "find_in_pages", { query: "article documentation", limit: 1 }),
-        call("2", "read_page_range", {
-          resultId,
-          offset: Math.max(0, offset - 200),
-          length: 4_000,
-        }),
+        call("1", "search_index", { query: "article documentation", limit: 1 }),
+        call("2", "read_index_chunk", { chunkId }),
         {
           items: [{ type: "text", text: `${DEEP} [${evidenceIdOf(lastToolMessage(request))}]` }],
           stopReason: "complete",
@@ -259,33 +270,122 @@ describe("page search in a shared chat", () => {
     });
     const laterRun = await runner(later, pages, provider);
 
-    const afterFind = lastToolMessage(later.requests[1]!);
-    expect(afterFind).toContain("Only exact words were matched.");
-    expect(afterFind).toContain(DEEP);
+    expect(lastToolMessage(later.requests[1]!)).toContain('"usedKeywordFallback":true');
     const afterRead = lastToolMessage(later.requests[2]!);
     expect(afterRead).toContain(DEEP);
     const cited = evidenceIdOf(afterRead);
     expect(laterRun.answerText).toContain(`[${cited}]`);
     expect(laterRun.snapshot.evidence.find((chunk) => chunk.id === cited)?.text).toContain(DEEP);
+    expect(laterRun.telemetry?.searchCalls).toBe(0);
     expect(fetchPage).toHaveBeenCalledTimes(3);
 
-    const restricted = scripted((request) => {
-      const resultId = /"resultId":"([^"]+)"/u.exec(lastToolMessage(request))?.[1] ?? "";
-      return [
-        call("1", "find_in_pages", { query: "documentation" }),
-        call("2", "fetch_url", { url: URL }),
-        call("3", "search_web", { query: "eu", limit: 3 }),
-        call("4", "read_page_range", { resultId, offset: 0 }),
-        call("5", "fetch_url", { url: REDIRECT }),
-      ];
-    });
+    const restricted = scripted(() => [
+      call("1", "search_index", { query: "documentation" }),
+      call("2", "load_web_pages", { urls: [URL] }),
+      call("3", "list_index_sources", {}),
+      call("4", "find_in_index", { pattern: "lorem", mode: "literal", countOnly: true }),
+      call("5", "read_index_chunk", { chunkId }),
+      call("6", "load_web_pages", { urls: [REDIRECT] }),
+    ]);
     await runner(restricted, pages, provider, ["allowed.example.com"]);
 
-    expect(lastToolMessage(restricted.requests[1]!)).toContain("no-pages-fetched");
+    expect(lastToolMessage(restricted.requests[1]!)).toContain('"results":[]');
     expect(lastToolMessage(restricted.requests[2]!)).toContain("web-fetch-resource-restricted");
-    expect(lastToolMessage(restricted.requests[4]!)).toContain("page-not-in-session");
-    expect(lastToolMessage(restricted.requests[5]!)).toContain("web-fetch-resource-restricted");
+    expect(lastToolMessage(restricted.requests[3]!)).toContain('"items":[]');
+    expect(lastToolMessage(restricted.requests[4]!)).toContain('"count":0');
+    expect(lastToolMessage(restricted.requests[5]!)).toContain("page-not-in-session");
+    expect(lastToolMessage(restricted.requests[6]!)).toContain("web-fetch-resource-restricted");
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([URL, REDIRECT, INBOUND, REDIRECT]);
+  });
+
+  it("asks an indexed run to open and read its unread citations with the index tools", async () => {
+    const modelRound = scripted(() => [
+      call("1", "search_web", { query: "eu", limit: 3 }),
+      { items: [{ type: "text", text: `${DEEP} [url:${URL}]` }], stopReason: "complete" },
+    ]);
+    const provider: SearchProvider = {
+      search: async (query) => [{ source: webSource(URL), rank: 1, query }],
+      fetchPage: vi.fn(),
+    };
+
+    await runner(modelRound, setupChatWebPages().pages, provider, undefined, true);
+
+    expect(modelRound.requests[2]!.messages.at(-1)!.content).toContain(
+      "Load each with load_web_pages",
+    );
+  });
+
+  it("hands the parent the evidence of a page a sub-agent loaded and read", async () => {
+    const { pages, settings } = setupChatWebPages();
+    settings.embedding = null;
+    const provider: SearchProvider = {
+      search: async () => [],
+      fetchPage: async (url) => ({
+        ok: true,
+        url,
+        finalUrl: url,
+        content: DEEP,
+        contentType: "text/plain",
+        bytes: DEEP.length,
+        truncated: false,
+        redirects: [],
+      }),
+    };
+    const modelRound = scripted((request) => [
+      call("1", "load_web_pages", { urls: [URL] }),
+      call("2", "search_index", { query: "documentation duties" }),
+      {
+        items: [{ type: "text", text: `${DEEP} [${evidenceIdOf(lastToolMessage(request))}]` }],
+        stopReason: "complete",
+      },
+    ]);
+    const phases: string[] = [];
+    const adapter = new SubAgentExecutionAdapter({
+      selectModel: () => ({
+        model: { profileId: "p", providerId: "x", modelId: "m", label: "M" },
+        modelRound,
+      }),
+      createRunner: (round) =>
+        new SubAgentRunner({
+          toolsetFactory: createResearchToolRegistry,
+          searchProvider: provider,
+          modelRound: round,
+          model: "m",
+        }),
+      toolContext: () => ({
+        availability: {
+          searchMode: "webOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: true,
+          noteMutationAccess: false,
+        },
+        searchProvider: provider,
+        webPages: pages,
+      }),
+      now: () => new Date(0),
+    });
+
+    const request = {
+      runId: "run-1",
+      task: "What does Article 53(2) say?",
+      resources: [],
+      limits: { maxRounds: 8, maxResultChars: 20_000, maxSearches: 2 },
+      priorContext: { priorEvidenceItems: [] },
+      signal: new AbortController().signal,
+      onObservation: (observation: Parameters<SubAgentExecutionRequest["onObservation"]>[0]) => {
+        if (observation.type === "phase") phases.push(observation.phase);
+      },
+    } as unknown as SubAgentExecutionRequest;
+    const result = await adapter.run(request);
+
+    const items = result.evidence.map((item) => parseSubAgentChildEvidence(item, (url) => url)!);
+    const policy = { indexScope: "none", contextPaths: [] } as unknown as SubAgentSourcePolicy;
+    expect(admitSubAgentEvidence(items, [], policy, result.answerText).admitted).toMatchObject([
+      { tool: "fetch_web_page", text: DEEP, source: { url: URL, wasContentFetched: true } },
+    ]);
+    expect(phases).toContain("Reading sources…");
   });
 
   it("cancels requests already waiting at removal and permits a later explicit read", async () => {
@@ -480,32 +580,4 @@ it("extends a sub-agent's reading of the stored copy without losing its passages
   expect(
     evidence.canReadStoredPage({ ...other, fetchedAt: "2027-01-01T00:00:00.000Z" }, refresh),
   ).toBe(true);
-});
-
-it("offers no task and only as much outline as its share when pages are read through the index", async () => {
-  const sections = Array.from({ length: 30 }, (_, index) => `# Section ${index}\n${FILLER}`);
-  const run = indexedRead(sections.join("\n"));
-  const properties = (webPages: ChatWebPages) =>
-    new WebSource({ provider: run.provider, evidence: run.evidence, webPages })
-      .tools()
-      .filter((tool) => ["fetch_web_page", "fetch_url"].includes(tool.definition.function.name))
-      .map((tool) => Object.keys(tool.definition.function.parameters.properties as object));
-
-  expect(properties(run.pages)).toEqual([["resultIds"], ["url"]]);
-  expect(properties(new RunChatWebPages(1_000))).toEqual([
-    ["resultIds", "task"],
-    ["url", "task"],
-  ]);
-  const narrow = await fetchRegisteredWebPage(
-    { evidence: run.evidence, provider: run.provider, webPages: run.pages },
-    run.resultId,
-    "narrow",
-    undefined,
-    undefined,
-    undefined,
-    900,
-  );
-  expect(narrow.ok && narrow.value.outline!.length).toBeGreaterThan(0);
-  expect(narrow.ok && narrow.value.outline!.length).toBeLessThan(30);
-  expect(JSON.stringify(narrow.ok && narrow.value).length).toBeLessThanOrEqual(900);
 });

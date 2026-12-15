@@ -29,7 +29,7 @@ export function page(
 }
 
 export function setupChatWebPages(
-  limits: { maxPageChars?: number; maxBytes?: number } = {},
+  limits: { maxPageChars?: number; maxBytes?: number; totalBytes?: number } = {},
   options: {
     loadCitations?: (chatId: string) => Promise<readonly string[]>;
     retainedChatCaches?: number;
@@ -42,9 +42,21 @@ export function setupChatWebPages(
     embed: vi.fn(async ({ model, input }) => ({ model, embeddings: input.map(() => [1, 0]) })),
   };
   const settings: { embedding: ChatWebEmbedding | null } = {
-    embedding: { client, model: "model-a", chunkSize: 26, chunkOverlap: 0, batchSize: 1 },
+    embedding: {
+      client,
+      model: "model-a",
+      key: "s/model-a",
+      chunkSize: 26,
+      chunkOverlap: 0,
+      batchSize: 1,
+    },
   };
-  const capacity = { maxPageChars: 4_000_000, maxBytes: 50_000_000, ...limits };
+  const capacity = {
+    maxPageChars: 4_000_000,
+    maxBytes: 50_000_000,
+    totalBytes: 500_000_000,
+    ...limits,
+  };
   let time = Date.UTC(2026, 0, 1);
   const reopen = (maxPageChars?: number) =>
     new FileChatWebPagesStore({
@@ -57,7 +69,7 @@ export function setupChatWebPages(
       onWarning,
     });
   const store = reopen();
-  const chunks = async (model = "model-a") => {
+  const chunks = async (model = "s/model-a") => {
     const vectors = new FileVectorIndexStore({
       fileSystem,
       folder: `${folder}/vectors`,

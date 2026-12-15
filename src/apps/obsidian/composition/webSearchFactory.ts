@@ -103,6 +103,28 @@ export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): s
   return [...ids];
 }
 
+/**
+ * Lists the stored page IDs a saved chat cites. A chat file that exists but cannot be read, or that
+ * was recovered from its previous generation, may hold citations this read does not see, so it is
+ * refused and no page is evicted on the strength of an incomplete list.
+ */
+export async function citedPagesOfSavedChat(
+  chats: {
+    loadChat(id: string): Promise<{
+      sourceRegistry?: ConversationSourceRegistry;
+      recoveredFrom?: string;
+    } | null>;
+    chatFileExists(id: string): Promise<boolean>;
+  },
+  chatId: string,
+): Promise<string[]> {
+  const chat = await chats.loadChat(chatId);
+  if (chat?.recoveredFrom !== undefined || (!chat && (await chats.chatFileExists(chatId)))) {
+    throw new Error("The chat file cannot be read in full, so the pages it cites are unknown.");
+  }
+  return chat?.sourceRegistry ? citedChatWebEvidenceIds(chat.sourceRegistry) : [];
+}
+
 /** Creates the same fallback chain for a deliberate read, even if no search engine is active. */
 export function createChatPageReader(
   settings: AttestSettings,
@@ -137,6 +159,20 @@ export function createChatPageReader(
         }),
     };
   }, foregroundPageReads);
+}
+
+/** Gives the sources view a chat's pages and a reader, which the view offers only while the web index is on. */
+export function openChatWebSources(
+  settings: AttestSettings,
+  logger: PluginDebugLogger,
+  pages: ChatWebPages,
+  registry: ConversationSourceRegistry,
+): { pages: ChatWebPages; limitMb: number; reader: ChatPageReader } {
+  return {
+    pages,
+    limitMb: settings.webIndex.chatLimitMb,
+    reader: createChatPageReader(settings, logger, pages, registry),
+  };
 }
 
 function createPageFetchChain(

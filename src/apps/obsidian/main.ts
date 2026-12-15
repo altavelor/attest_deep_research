@@ -26,7 +26,7 @@ import { DEFAULT_LOCALE, resolveLocale } from "@core/i18n";
 import { createTranslator } from "@adapters/i18n";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
-import { isWebSourceActive, MAX_STORED_PAGE_CHARS, MOBILE_STORED_PAGE_CHARS } from "@core/web";
+import { isWebSourceActive } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
 import type { FileSystemPort } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
@@ -50,8 +50,9 @@ import {
   createRetrieverForProfile,
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
+import { chatSourcesStatus } from "./composition/chatSourcesStatus";
 import { pageAccessForTurn } from "./composition/pageAccess";
-import { citedChatWebEvidenceIds, createChatPageReader } from "./composition/webSearchFactory";
+import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
@@ -70,6 +71,7 @@ import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/setti
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
 import { resolveChatWebEmbedding } from "./composition/indexingFactory";
+import { chatWebPageLimits } from "./composition/chatWebLimits";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
@@ -186,14 +188,25 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: async (chatModelProfileId, indexProfileId, searchMode, chatId, stop) =>
+      createResearchService: async (
+        chatModelProfileId,
+        indexProfileId,
+        searchMode,
+        chatId,
+        stop,
+        depth,
+      ) =>
         createResearchService(
           this.composition,
           chatModelProfileId,
           indexProfileId,
           searchMode,
           chatId,
-          await pageAccessForTurn(this.composition, searchMode, chatId, stop),
+          await pageAccessForTurn(
+            this.composition,
+            { ...depth, chatModelProfileId, searchMode, chatId },
+            stop,
+          ),
         ),
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
@@ -210,15 +223,9 @@ export default class AttestPlugin extends Plugin {
       fileSystem: this.fileSystem,
       root: ".attest/chat-index",
       retainedChatCaches: Platform.isMobile ? 1 : 2,
-      loadCitations: async (id) => {
-        const chat = await this.createChatStore().loadChat(id);
-        return chat?.sourceRegistry ? citedChatWebEvidenceIds(chat.sourceRegistry) : [];
-      },
+      loadCitations: (id) => citedPagesOfSavedChat(this.createChatStore(), id),
       embedding: () => resolveChatWebEmbedding(this.composition),
-      limits: {
-        maxPageChars: Platform.isMobile ? MOBILE_STORED_PAGE_CHARS : MAX_STORED_PAGE_CHARS,
-        maxBytes: 50_000_000,
-      },
+      limits: chatWebPageLimits(() => this.settings, Platform.isMobile),
       now: () => new Date(),
       onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
     });
@@ -294,10 +301,11 @@ export default class AttestPlugin extends Plugin {
             ),
           searchIndex: (options) => this.searchIndex(options),
           sessions: this.chatSessions,
+          getChatSourcesStatus: (chat) => chatSourcesStatus(this.composition, chat),
           openChatWebPages: (chatId, registry) => {
             const pages = this.webPages?.open(chatId);
             return pages
-              ? { pages, reader: createChatPageReader(this.settings, this.logger, pages, registry) }
+              ? openChatWebSources(this.settings, this.logger, pages, registry)
               : undefined;
           },
           listSavedChats: () => this.createChatStore().listChats(),
@@ -500,6 +508,10 @@ export default class AttestPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     normalizeSettingsState(this.settings);
     await this.saveData(this.settings);
+  }
+
+  async chatWebIndexSize(): Promise<number> {
+    return (await this.webPages?.totalSize()) ?? 0;
   }
 
   markIndexStale(profileId = getActiveIndexProfile(this.settings).id): void {

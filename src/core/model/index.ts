@@ -5,6 +5,7 @@ export type {
   EmbeddedChunk,
   ExtractedChunk,
   MarkdownSourceReference,
+  PagePassagePosition,
   PdfSourceReference,
   RetrievedChunk,
   SourceKind,
@@ -13,3 +14,4 @@ export type {
   WebSourceReference,
 } from "./source";
 export { uniqueChunks } from "./source";
+export { accessMarksOf, shareAccessMarks, type EvidenceAccess } from "./evidenceAccess";

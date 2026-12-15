@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { FileVectorIndexStore } from "@adapters/indexing";
 import { deferred } from "../support/subAgentSessions";
-import { settle } from "../support/async";
+import { eventually, settle } from "../support/async";
 
 describe("chat web page vector storage", () => {
   it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {
@@ -63,11 +63,28 @@ describe("chat web page vector storage", () => {
       await pages.embed(id);
     }
     settings.embedding!.model = "model-b";
+    settings.embedding!.key = "s/model-b";
     await pages.embed("old-a");
 
     expect(await pages.get("old-b")).toMatchObject({ state: "words-only", chunks: 0 });
     expect(await pages.text("old-b")).toBe(page("old-b").text);
-    expect(new Set((await chunks("model-b")).map((chunk) => chunk.source.id))).toEqual(
+    expect(new Set((await chunks("s/model-b")).map((chunk) => chunk.source.id))).toEqual(
+      new Set(["old-a"]),
+    );
+  });
+
+  it("clears the old vectors when a model of the same name is chosen on another server", async () => {
+    const { pages, reopen, chunks, settings } = setup();
+    for (const id of ["old-a", "old-b"]) {
+      await pages.save(page(id));
+      await pages.embed(id);
+    }
+    settings.embedding!.key = "other/model-a";
+    const reopened = reopen();
+    await reopened.open(chatId).embed("old-a");
+
+    expect(await reopened.open(chatId).get("old-b")).toMatchObject({ state: "words-only" });
+    expect(new Set((await chunks("other/model-a")).map((chunk) => chunk.source.id))).toEqual(
       new Set(["old-a"]),
     );
   });
@@ -341,6 +358,22 @@ describe("chat web page vector storage", () => {
     expect(client.embed).toHaveBeenCalledTimes(2);
   });
 
+  it("sends no further batches once the web index is turned off", async () => {
+    const { pages, settings, client, onWarning } = setup();
+    await pages.save(page("long", { text: "One paragraph of the page.\n\n".repeat(3) }));
+    const answer = deferred<{ model: string; embeddings: number[][] }>();
+    vi.mocked(client.embed).mockReturnValueOnce(answer.promise);
+    const job = pages.embed("long");
+    await eventually(() => expect(client.embed).toHaveBeenCalled());
+
+    settings.embedding = null;
+    answer.resolve({ model: "model-a", embeddings: [[1, 0]] });
+    await job;
+
+    expect(client.embed).toHaveBeenCalledTimes(1);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
   it("stores the page past the embedding cap without sending that tail to the provider", async () => {
     const { pages, settings, client } = setup({ maxPageChars: 200_010 });
     settings.embedding!.chunkSize = 200_000;
@@ -481,10 +514,10 @@ it("serves an index written with keyword files and drops them on its next write"
     profileId: "chat-web",
     shardCount: 4,
   });
-  await legacy.initialize({ embeddingModel: "model-a", embeddingDimensions: 2 });
+  await legacy.initialize({ embeddingModel: "s/model-a", embeddingDimensions: 2 });
   const stored = await chunks();
   await legacy.upsert(
-    stored.map((chunk) => ({ ...chunk, embedding: [1, 0], embeddingModel: "model-a" })),
+    stored.map((chunk) => ({ ...chunk, embedding: [1, 0], embeddingModel: "s/model-a" })),
   );
   expect(keywords()).not.toEqual([]);
   vi.mocked(client.embed).mockClear();
@@ -505,4 +538,38 @@ it("serves an index written with keyword files and drops them on its next write"
   await fileSystem.writeText(`${keywordFolder}/00.terms.jsonl`, "");
   await restored.remove("old");
   expect(await fileSystem.exists(keywordFolder)).toBe(false);
+});
+
+describe("chat web page records", () => {
+  it("declines a failure record that does not fit instead of evicting a page, unless cited", async () => {
+    const failure = (id: string) => ({ ...page(id), error: "fetch failed" });
+    const roomy = setup();
+    await roomy.pages.save(page("kept"));
+    const { pages } = setup({ maxBytes: (await roomy.pages.size()) + 1 });
+    await roomy.pages.recordFailure(failure("declined"));
+    expect(await roomy.pages.get("declined")).toMatchObject({ state: "failed" });
+
+    await pages.save(page("kept"));
+    await pages.recordFailure(failure("declined"));
+    await pages.markCited(["cited"]);
+    await pages.recordFailure(failure("cited"));
+
+    expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["kept", "cited"]);
+  });
+
+  it("lets a load restore a removed page and replace a read copy without marking it read", async () => {
+    const { pages } = setup({}, { loadCitations: async () => ["kept"] });
+    const load = (version: string) =>
+      pages.save(page("kept", { version, text: version }), undefined, { deliberate: true });
+    await pages.save(page("kept", { status: "read" }));
+
+    expect(await load("second")).toMatchObject({ version: "second", status: "read" });
+    await pages.remove("kept");
+    const restored = (await load("third"))!;
+    expect(restored).toMatchObject({ status: "found", cited: true });
+    await pages.markUsed("kept");
+    const used = (await pages.get("kept"))!;
+    expect(used.status).toBe("found");
+    expect(used.usedAt > restored.usedAt).toBe(true);
+  });
 });

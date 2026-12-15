@@ -972,6 +972,31 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
+  it("builds the page extractor on the page reading model when one is given", async () => {
+    const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
+    const reader = new FakeChatModel([[{ content: "[]", isComplete: true }]]);
+    const extractorModels: ChatModelProvider[] = [];
+    new ResearchService({
+      toolsetFactory: (options) => createResearchToolRegistry(options),
+      pageExtractorFactory: (model) => {
+        extractorModels.push(model);
+        return { extract: async () => ({ passages: [] }) };
+      },
+      pageReaderChatModel: reader,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      searchProvider: new FakeSearchProvider([]),
+      chatModel,
+      chatModelName: "qwen",
+      now: fixedNow,
+    });
+
+    await collectAsync(extractorModels[0]!.streamChat({ model: "reader", messages: [] }));
+
+    expect(reader.requests).toHaveLength(1);
+    expect(chatModel.requests).toHaveLength(0);
+  });
+
   it("gives every toolset a page extractor built on the metered chat model", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
     const extractor = { extract: async () => ({ passages: [] }) };
@@ -1049,7 +1074,7 @@ describe("ResearchService", () => {
     );
   });
 
-  it("gives the parent and child toolsets the same chat web pages", async () => {
+  it("gives the child of a Thorough run the parent's chat web pages and full page tools", async () => {
     const webPages = fakeChatWebPages();
     const counted = vi.spyOn(TokenUsageMeter.prototype, "chatModel");
     const toolsetFactory = vi.fn(createResearchToolRegistry);
@@ -1066,6 +1091,7 @@ describe("ResearchService", () => {
       retriever: new FakeRetriever(emptyRetrieval()),
       chatModel,
       chatModelName: "qwen",
+      searchProvider: new FakeSearchProvider(),
       webPages,
       pageExtractorFactory: () => ({ extract: async () => ({ passages: [] }) }),
       toolCapabilities: {
@@ -1083,6 +1109,7 @@ describe("ResearchService", () => {
       service.answer({
         question: "Delegate this",
         forceSubAgent: true,
+        thinkingLevel: "thorough",
         searchMode: "indexOnly",
         subAgentDelegator: recordingDelegator().delegator,
         subAgentParent: { ...parent, bindExecution: (execution) => (bound = execution) },
@@ -1102,7 +1129,7 @@ describe("ResearchService", () => {
       },
       resources: [],
       limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
-      priorContext: { continuesPartial: false, priorEvidenceItems: [] },
+      priorContext: { summary: "Earlier work", continuesPartial: false, priorEvidenceItems: [] },
       signal: new AbortController().signal,
       observe: () => undefined,
       onObservation: () => undefined,
@@ -1111,6 +1138,11 @@ describe("ResearchService", () => {
     expect(toolsetFactory.mock.calls[0]![0].webPages).toBe(webPages);
     expect(toolsetFactory.mock.calls.at(-1)![0].webPages).toBe(webPages);
     expect(toolsetFactory.mock.calls.at(-1)![0].pageExtractor).toBeDefined();
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageQuestion).toBe("Look it up");
+    expect(toolsetFactory.mock.calls.at(-1)![0].pageToolSet).toBe("full");
+    expect(chatModel.requests.at(-1)!.messages[0]!.content).toContain(
+      "Walk the sections of a page",
+    );
     expect(counted).toHaveBeenCalledWith(expect.anything(), "extraction");
     counted.mockRestore();
   });

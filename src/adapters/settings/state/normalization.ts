@@ -14,6 +14,8 @@ import {
 import { migrateLegacyApiFormats } from "./legacyApiFormats";
 import { normalizeNewChatDefaults } from "./newChatDefaults";
 import { normalizeIndexProfileNumbers, normalizeVaultFolder } from "./parsers";
+import { readPageReaderModel } from "./pageReaderModel";
+import { readWebIndexSettings } from "./webIndex";
 import { AttestSettings, ServerProfile } from "../types";
 
 export function normalizeSettingsState(settings: AttestSettings): void {
@@ -34,6 +36,10 @@ export function normalizeSettingsState(settings: AttestSettings): void {
   migrateLegacyWebSettings(settings);
   migrateWebSourceActivation(settings);
   normalizeWebSources(settings);
+  settings.webIndex = readWebIndexSettings(settings.webIndex);
+  const reader = readPageReaderModel(settings.pageReaderModelProfileId);
+  delete settings.pageReaderModelProfileId;
+  Object.assign(settings, reader);
 }
 
 /** Keeps a stored export folder that passes the export path rules and falls back to the default. */

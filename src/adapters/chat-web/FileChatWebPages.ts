@@ -14,16 +14,18 @@ import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
-import { ChatWebPageFiles, prepareChatWebPage } from "./ChatWebPageFiles";
+import { ChatWebPageFiles } from "./ChatWebPageFiles";
+import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
   abortChatWebPageReads,
   ChatWebPageJobs,
+  hasChatWebPageReads,
   linkChatWebAbort,
-  type ChatWebWrite,
 } from "./ChatWebPageJobs";
 import { ChatWebPageQuota } from "./ChatWebPageQuota";
 import { ChatWebPageSearch } from "./ChatWebPageSearch";
 import { ChatWebPageVectors, type ChatWebEmbedding } from "./ChatWebPageVectors";
+import { ChatWebPageWriter, type ChatWebWriteRun } from "./ChatWebPageWriter";
 
 export interface FileChatWebPageOptions {
   fileSystem: FileSystemPort;
@@ -41,6 +43,7 @@ export class FileChatWebPages implements ChatWebPages {
   private readonly citations: ChatWebPageCitations;
   private readonly quota: ChatWebPageQuota;
   private readonly embedder: ChatWebPageEmbedder;
+  private readonly writer: ChatWebPageWriter;
   private vectorGeneration = 0;
   private readonly jobs = new ChatWebPageJobs();
   private controller = new AbortController();
@@ -52,6 +55,7 @@ export class FileChatWebPages implements ChatWebPages {
     backgroundEmbeddings: ConcurrencyLimiter,
     loadCitations?: () => Promise<readonly string[]>,
     touchCaches?: () => void,
+    private readonly written?: (bytes: number) => Promise<void>,
   ) {
     this.transaction = new ChatWebFileTransaction(
       options.fileSystem,
@@ -80,6 +84,17 @@ export class FileChatWebPages implements ChatWebPages {
       () => this.resetIndexedRecords(),
     );
     this.quota = new ChatWebPageQuota(this.files, this.vectors, this.citations, options.limits);
+    this.writer = new ChatWebPageWriter({
+      transaction: this.transaction,
+      files: this.files,
+      vectors: this.vectors,
+      citations: this.citations,
+      quota: this.quota,
+      jobs: this.jobs,
+      background: () => this.background,
+      forgetPage: (evidenceId) => this.searchIndex.forgetPage(evidenceId),
+      onWarning: options.onWarning,
+    });
     this.embedder = new ChatWebPageEmbedder({
       files: this.files,
       vectors: this.vectors,
@@ -122,21 +137,19 @@ export class FileChatWebPages implements ChatWebPages {
     signal?: AbortSignal,
     options?: ChatWebPageSaveOptions,
   ): Promise<ChatWebPageRecord | undefined> {
+    const deliberate = options?.deliberate === true || input.status === "read";
     return this.write(async (pages, write) => {
       const id = input.evidenceId;
-      if (input.status === "found" && this.files.isRemoved(id)) return;
+      if (!deliberate && this.files.isRemoved(id)) return;
       const original = pages.get(id);
       const existing = original && this.citations.record(original);
       const cited =
-        existing?.cited === true ||
-        options?.cited === true ||
-        this.citations.has(id, input.status === "read");
+        existing?.cited === true || options?.cited === true || this.citations.has(id, deliberate);
       if (
         existing &&
         existing.state !== "failed" &&
         !existing.origin &&
-        (input.origin ||
-          (input.status === "found" && (existing.status === "read" || existing.cited)))
+        (input.origin || (!deliberate && (existing.status === "read" || existing.cited)))
       ) {
         if (!cited || original?.cited) return structuredClone(existing);
         const kept = { ...existing, cited: true };
@@ -156,7 +169,7 @@ export class FileChatWebPages implements ChatWebPages {
         if (job?.hasReadText) write.staleEmbedding = { id, job };
         if (existing?.state === "indexed") await this.vectors.remove(existing);
       }
-      await this.files.save(page, bytes, digest);
+      await this.files.save(page, bytes, digest, deliberate);
       if (cited) write.cite = id;
       if (!(await this.quota.evict(id, write.removed)) && !this.citations.record(page).cited) {
         write.declined = true;
@@ -212,30 +225,13 @@ export class FileChatWebPages implements ChatWebPages {
       const existing = pages.get(input.evidenceId);
       if (this.files.isRemoved(input.evidenceId) || (existing && existing.state !== "failed"))
         return;
-      const now = this.options.now().toISOString();
-      const { evidenceId, url, title, snippet, error } = input;
-      const failed: ChatWebPageRecord = {
-        evidenceId,
-        url,
-        title,
-        snippet,
-        error,
-        finalUrl: url,
-        contentType: "",
-        version: "",
-        truncated: false,
-        status: existing?.status ?? "found",
-        state: "failed",
-        chars: 0,
-        chunks: 0,
-        bytes: 0,
-        fetchedAt: now,
-        usedAt: now,
+      const { evidenceId } = input;
+      const failed = failedChatWebPage(input, existing, {
+        now: this.options.now(),
         cited: existing?.cited === true || this.citations.has(evidenceId),
-      };
+      });
       await this.files.update([failed]);
-      if (!(await this.quota.evict(evidenceId, write.removed)) && !failed.cited)
-        write.declined = true;
+      if (!failed.cited && !(await this.quota.fits())) write.declined = true;
     }, signal).catch((error: unknown) => {
       if (!signal?.aborted) this.options.onWarning(error);
     });
@@ -294,6 +290,10 @@ export class FileChatWebPages implements ChatWebPages {
     await this.mark([evidenceId], { status: "read" }, signal).catch(this.options.onWarning);
   }
 
+  async markUsed(evidenceId: string, signal?: AbortSignal): Promise<void> {
+    await this.mark([evidenceId], {}, signal).catch(this.options.onWarning);
+  }
+
   async markCited(evidenceIds: readonly string[]): Promise<void> {
     if (this.closed) return;
     this.citations.add(evidenceIds);
@@ -329,6 +329,27 @@ export class FileChatWebPages implements ChatWebPages {
     }, "clear");
   }
 
+  lastUse(): Promise<string | undefined> {
+    return this.transaction.enqueue(() => this.quota.lastUse());
+  }
+
+  /** Evicts uncited pages for the total limit unless this chat is downloading or embedding. */
+  async release(bytes: number): Promise<number | undefined> {
+    let size: number | undefined;
+    await this.write(
+      async (_pages, write) => {
+        if (this.jobs.busy || hasChatWebPageReads(this)) return;
+        await this.quota.release(bytes, write.removed);
+      },
+      undefined,
+      async (bytes) => {
+        size = bytes;
+      },
+      false,
+    );
+    return size;
+  }
+
   delete(): Promise<void> {
     this.close();
     return this.transaction.enqueue(() => this.clearFiles(), "clear");
@@ -348,7 +369,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   private currentEmbeddingModel(model: string): boolean {
-    return this.options.embedding()?.model === model;
+    return this.options.embedding()?.key === model;
   }
 
   private async resetIndexedRecords(): Promise<void> {
@@ -401,48 +422,11 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   private write<T>(
-    run: (pages: Map<string, ChatWebPageRecord>, write: ChatWebWrite) => Promise<T>,
+    run: ChatWebWriteRun<T>,
     signal?: AbortSignal,
+    written = this.written,
+    discardInvalid?: boolean,
   ): Promise<T | undefined> {
-    const linked = linkChatWebAbort(this.background, signal);
-    const writeSignal = linked.signal;
-    return this.transaction
-      .enqueue(async () => {
-        if (writeSignal.aborted) return;
-        await this.citations.reconcile();
-        await this.files.prepareWrite(writeSignal);
-        if (writeSignal.aborted) return;
-        this.quota.begin(linked.abort);
-        const write: ChatWebWrite = { removed: new Set() };
-        let result: T | undefined;
-        let committed = false;
-        try {
-          committed = await this.transaction.run(async () => {
-            result = await run(await this.files.load(), write);
-            return !write.declined;
-          }, writeSignal);
-        } finally {
-          this.quota.end();
-          if (!committed) {
-            this.files.forget();
-            this.vectors.forget();
-          }
-        }
-        if (!committed) return;
-        const stale = write.staleEmbedding;
-        if (stale && this.jobs.embeddings.get(stale.id) === stale.job) {
-          this.jobs.embeddings.delete(stale.id);
-          stale.job.abort();
-        }
-        for (const evidenceId of write.removed) {
-          if (this.files.isRemoved(evidenceId)) this.citations.delete(evidenceId);
-          this.searchIndex.forgetPage(evidenceId);
-          this.jobs.embeddings.delete(evidenceId);
-        }
-        if (write.changed) this.searchIndex.forgetPage(write.changed);
-        if (write.cite) this.citations.delete(write.cite);
-        return result;
-      }, "write")
-      .finally(linked.dispose);
+    return this.writer.write(run, signal, written, discardInvalid);
   }
 }

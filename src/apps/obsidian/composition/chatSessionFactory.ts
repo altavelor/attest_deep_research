@@ -1,5 +1,5 @@
 import { ChatDocumentSubAgentRepository } from "@adapters/filesystem/sub-agent/ChatDocumentSubAgentRepository";
-import { ChatSessionManager } from "@application/use-cases/chat";
+import { ChatSessionManager, type ChatRunDepth } from "@application/use-cases/chat";
 import type { ChatRepository, ChatWebPagesStore } from "@application/ports";
 import { createSubAgentSessionManager } from "@application/use-cases/sub-agent";
 import { redactSensitiveText, scheduleTimeout } from "@shared";
@@ -10,11 +10,12 @@ import { selectConversationRegistryPromptView } from "@core/chat/sourceRegistry"
 export interface ChatSessionFactoryOptions {
   repository: ChatRepository;
   createResearchService: (
-    chatModelProfileId?: string,
-    indexProfileId?: string,
-    searchMode?: ResearchSearchMode,
-    chatId?: string | null,
-    stop?: AbortSignal,
+    chatModelProfileId: string | undefined,
+    indexProfileId: string | undefined,
+    searchMode: ResearchSearchMode | undefined,
+    chatId: string | null,
+    stop: AbortSignal,
+    depth: ChatRunDepth,
   ) => ResearchService | Promise<ResearchService>;
   persistDiagnostics: () => boolean;
   isDebugCapture: () => boolean;
@@ -35,13 +36,14 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
     repository: options.repository,
     persistDiagnostics: options.persistDiagnostics,
     environment: {
-      createResearchService: (settings: SavedChatSettings, chatId: string | null, stop) =>
+      createResearchService: (settings: SavedChatSettings, chatId: string | null, stop, depth) =>
         options.createResearchService(
           settings.chatModelProfileId,
           settings.indexProfileId,
           settings.searchMode,
           chatId,
           stop,
+          depth,
         ),
       now: () => new Date(),
       createRunId,

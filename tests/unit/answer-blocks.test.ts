@@ -21,6 +21,28 @@ describe("answer blocks", () => {
     ]);
   });
 
+  it("draws a block or a chart the answer labelled json and leaves other json as written", () => {
+    const chart = JSON.stringify({
+      title: "Rate",
+      chartType: "bar",
+      series: [{ name: "A", points: [{ x: "2024", y: 3 }] }],
+    });
+    const other = JSON.stringify({ type: "config", title: "Rate" });
+    const empty = JSON.stringify({ type: "timeline", title: "Dates", items: [] });
+    const fence = (body: string) => `\`\`\`json\n${body}\n\`\`\``;
+
+    const written = extractAnswerBlocks(
+      [fence(block), fence(chart), fence(other), fence(empty), fence("not json")].join("\n\n"),
+    );
+
+    expect(written.blocks).toHaveLength(2);
+    expect(written.markdown).toContain("%%attest-artifact report-chart-1%%");
+    expect(written.markdown).toContain("%%attest-artifact report-chart-2%%");
+    for (const kept of [other, empty, "not json"]) expect(written.markdown).toContain(fence(kept));
+    expect(written.markdown).not.toContain(chart);
+    expect(written.markdown).not.toContain("source-9");
+  });
+
   it("keeps the figures and sources of a block it cannot draw as a table", () => {
     const body = JSON.stringify({
       type: "metrics",

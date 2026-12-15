@@ -31,7 +31,7 @@ describe("describeToolCall inline arguments", () => {
 });
 
 describe("describeToolCall detailed intent", () => {
-  it("includes search scope (prefix and limit) in the vault search intent", () => {
+  it("includes search scope (prefix and limit) in the index search intent", () => {
     const view = describeToolCall({
       t,
       name: "search_index",
@@ -40,7 +40,7 @@ describe("describeToolCall detailed intent", () => {
       args: { query: "riquet", limit: 5, prefix: "Notes" },
     });
 
-    expect(view.intent).toBe("Searching the vault for “riquet” (under “Notes”, top 5)");
+    expect(view.intent).toBe("Searching the index for “riquet” (under “Notes”, top 5)");
   });
 
   it("hides fetched page hosts after the web fetch completes", () => {
@@ -78,6 +78,21 @@ describe("describeToolCall detailed intent", () => {
 
     expect(view.intent).toBe("Fetching pages 3:");
     expect(view.fetchTargets).toEqual(["recipes.example.com", "food.example.org"]);
+
+    const load = (status: "pending" | "complete") =>
+      describeToolCall({
+        t,
+        name: "load_web_pages",
+        label: "Loading 2 pages",
+        status,
+        args: { resultIds: ["a"], urls: ["https://docs.example.com"] },
+        fetchTargets: ["docs.example.com"],
+      });
+    expect(load("pending")).toMatchObject({
+      intent: "Loading pages 2:",
+      fetchTargets: ["docs.example.com"],
+    });
+    expect(load("complete")).toMatchObject({ intent: "Loading pages 2", fetchTargets: [] });
   });
 
   it("names the search provider used for a web query", () => {

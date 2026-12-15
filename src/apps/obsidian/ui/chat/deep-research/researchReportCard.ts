@@ -29,8 +29,12 @@ const OUTCOME_ICONS: Record<ReportOutcome, string> = {
 export function renderEndedResearch(
   cardEl: HTMLElement,
   entry: ResearchHistoryEntry | undefined,
-  { t, exports, planViews }: Pick<ResearchCardContext, "t" | "exports" | "planViews">,
+  context: Pick<
+    ResearchCardContext,
+    "t" | "exports" | "planViews" | "running" | "onRewriteReport" | "onTurn"
+  >,
 ): void {
+  const { t, exports, planViews } = context;
   if (!entry) {
     cardEl.createDiv({ cls: "attest-research-card__notice", text: t("chat.deepResearch.ended") });
     return;
@@ -75,7 +79,12 @@ export function renderEndedResearch(
         }),
       });
     }
-    if (exports) renderExport(reportEl, entry.researchId, t, exports);
+    const rewritable = entry.phase === "completed" && context.onRewriteReport !== undefined;
+    const beside = rewritable
+      ? (row: HTMLElement) => renderRewrite(row, entry.researchId, context)
+      : undefined;
+    if (exports) renderExport(reportEl, entry.researchId, t, exports, beside);
+    else if (beside) beside(reportEl.createDiv({ cls: "attest-research-report__export" }));
   }
   if (entry.plan) {
     const view = planViewState(planViews, entry.researchId, entry.plan.revision);
@@ -167,10 +176,12 @@ function renderExport(
   researchId: string,
   t: Translate,
   exports: ResearchExportController,
+  beside?: (rowEl: HTMLElement) => void,
 ): void {
   const state = exports.state(researchId);
   const sectionEl = reportEl.createDiv({ cls: "attest-research-report__section" });
   const rowEl = sectionEl.createDiv({ cls: "attest-research-report__export" });
+  beside?.(rowEl);
   const button = rowEl.createEl("button", {
     cls: "attest-research-card__action mod-cta",
     text: t(
@@ -218,4 +229,39 @@ function renderExport(
     statusEl.addClass("is-error");
     statusEl.setText(t("chat.deepResearch.export.failed", { reason: state.reason }));
   }
+}
+
+/**
+ * Renders the action that writes the report again from itself and its sources. It is offered only
+ * while no turn runs, and the instruction it asks for is sent with the turn.
+ */
+function renderRewrite(
+  rowEl: HTMLElement,
+  researchId: string,
+  {
+    t,
+    running,
+    onRewriteReport,
+    onTurn,
+  }: Pick<ResearchCardContext, "t" | "running" | "onRewriteReport" | "onTurn">,
+): void {
+  if (!onRewriteReport) return;
+  const button = rowEl.createEl("button", {
+    cls: "attest-research-card__action attest-research-report__rewrite",
+    text: t("chat.deepResearch.action.regenerateReport"),
+    attr: { type: "button" },
+  });
+  button.disabled = running === true;
+  button.addEventListener("click", () =>
+    onRewriteReport({
+      researchId,
+      send: (instruction) =>
+        onTurn(
+          { type: "rewrite", researchId, instruction },
+          instruction
+            ? t("chat.deepResearch.turn.regenerateReportWith", { instruction })
+            : t("chat.deepResearch.turn.regenerateReport"),
+        ),
+    }),
+  );
 }

@@ -8,5 +8,7 @@ export interface RetrievalResult {
   usedFallback: boolean;
 
   semanticError?: string;
+  pendingPages?: number;
+  vaultError?: string;
   queryVariants?: RetrievalQueryVariant[];
 }

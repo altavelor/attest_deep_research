@@ -49,6 +49,44 @@ export const settings = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Use web for freshness questions",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Give web evidence more budget when a question asks for current, latest, price, or release information.",
+  "settings.retrieval.webIndex.enabled.name": "Use the web index",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Keep the web pages a chat reads in a per-chat index and search them by meaning. Turn off to read pages directly, in every mode and at every depth.",
+  "settings.retrieval.webIndex.model.name": "Web index model",
+  "settings.retrieval.webIndex.model.desc":
+    "Embedding model used for web pages. Chunk and batch sizes come from the active index profile.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "From the active index profile",
+  "settings.retrieval.webIndex.model.deletedOption": "Deleted profile",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "The chosen embedding model profile was deleted. Pages are read directly.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "The server of the chosen embedding model profile was deleted. Pages are read directly.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "The chosen embedding model profile is suspended: {reason} Pages are read directly.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "The chosen embedding model profile has no model selected. Pages are read directly.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "The chosen model cannot create embeddings. Pages are read directly.",
+  "settings.retrieval.pageReader.name": "Page reading model",
+  "settings.retrieval.pageReader.desc":
+    "Chat model that reads loaded pages for the question of a run and returns quotes. A fast model without reasoning cuts cost and time. The text of the pages, the question and the user's previous message go to its server.",
+  "settings.retrieval.pageReader.fromRun": "Same as the chat model",
+  "settings.retrieval.pageReader.issue.missing":
+    "The chosen page reading model was deleted. The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "The server of the chosen page reading model was deleted. The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "The chosen page reading model is suspended: {reason} The chat model reads pages.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "The chosen page reading model has no model selected. The chat model reads pages.",
+  "settings.retrieval.webIndex.chatLimit.name": "Size limit per chat",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "When a chat index grows past this size, its uncited pages are removed.",
+  "settings.retrieval.webIndex.totalLimit.name": "Size limit for all chats",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "When all chat indexes together grow past this size, uncited pages leave the least recently used chats first.",
+  "settings.retrieval.webIndex.totalLimit.used": "Used now: {size}.",
+  "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "New chat defaults",
   "settings.newChatDefaults.desc":

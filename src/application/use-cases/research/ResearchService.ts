@@ -5,7 +5,7 @@ import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCo
 import { SearchProvider } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
-import { ToolCallingCapabilities } from "@core/agent";
+import { PageToolSet, ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ChatWebPages, DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
 import {
@@ -37,7 +37,11 @@ import {
 } from "@application/contracts/research";
 import { ConversationEngine } from "@application/contracts/conversationView";
 import { ChatDisplayMessage, ConversationCompactionSummary } from "@core/conversation";
-import { resolveResearchExecutionPolicy, researchModeRetrievalParameters } from "@core/research";
+import {
+  pageToolSetFor,
+  resolveResearchExecutionPolicy,
+  researchModeRetrievalParameters,
+} from "@core/research";
 import { ThinkingResearchFailure } from "./ThinkingResearchRunner";
 import { resolveSearchMode } from "./strategies/searchMode";
 import { ResearchExecutionContext, ResearchStrategyDeps } from "./strategies/ResearchStrategy";
@@ -46,13 +50,12 @@ import type { AnswerTranslate } from "./pseudoToolCallCleanup";
 import { InstantResearchStrategy } from "./strategies/InstantResearchStrategy";
 import { DeepResearchStrategy } from "./deep-research";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
-import { ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
+import { DEFAULT_RESEARCH_PRESET, ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
 import { SubAgentRunner, type SubAgentRunnerDeps } from "./sub-agent/SubAgentRunner";
 import { SubAgentLogger } from "@application/research/subAgentPort";
 import type { SubAgentExecutionPort } from "@application/ports/subAgent";
-import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import type { ResearchModeWebParameters } from "@core/research";
-import { subAgentToolContext } from "./sub-agent/subAgentToolContext";
+import { createSubAgentExecution } from "./sub-agent/subAgentExecution";
 
 export type { ResearchRequest, ResearchRetriever, ResearchSearchMode, ResearchStreamEvent };
 
@@ -83,6 +86,7 @@ export interface ResearchServiceOptions {
 
   toolsetFactory: ResearchToolsetFactory;
   pageExtractorFactory?: (chatModel: ChatModelProvider) => PageExtractor;
+  pageReaderChatModel?: ChatModelProvider;
 
   runToolLoop: ToolLoopRunner;
   translate?: AnswerTranslate;
@@ -151,7 +155,7 @@ export class ResearchService implements ConversationEngine {
     };
     const evidenceLimit = options.evidenceLimit ?? DEFAULT_EVIDENCE_LIMIT;
     const pageExtractor = options.pageExtractorFactory?.(
-      this.usage.chatModel(unmetered.chatModel, "extraction"),
+      this.usage.chatModel(unmetered.pageReaderChatModel ?? unmetered.chatModel, "extraction"),
     );
     const toolsetFactory: ResearchToolsetFactory = pageExtractor
       ? (toolset) => options.toolsetFactory({ pageExtractor, ...toolset })
@@ -273,6 +277,7 @@ export class ResearchService implements ConversationEngine {
       now,
       createBranchEngine: () => new SubAgentRunner(this.subAgentRunnerDeps),
       branchSources: this.subAgentSources,
+      branchExecution: (web, pageToolSet) => this.subAgentExecution(web, pageToolSet),
       ...(options.researchTimer ? { setTimer: options.researchTimer } : {}),
       researchLabels: options.researchLabels ?? { labelsFor: () => ENGLISH_RESEARCH_LABELS },
       onStage: (stage) => this.usage.enter(stage),
@@ -329,13 +334,13 @@ export class ResearchService implements ConversationEngine {
     };
 
     if (policy.strategy === "deep-research") {
-      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web));
       yield* this.deep.execute(ctx);
       return;
     }
 
     if (policy.strategy === "thinking") {
-      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web));
+      const pageToolSet = pageToolSetFor(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET);
+      request.subAgentParent?.bindExecution(this.subAgentExecution(ctx.retrieval.web, pageToolSet));
     }
 
     let executionStrategy: ResearchExecutionStrategy = policy.strategy;
@@ -390,26 +395,15 @@ export class ResearchService implements ConversationEngine {
     });
   }
 
-  /**
-   * Builds the child execution of this research service for one Thinking parent run: a
-   * runner with the same model configuration is created only when a child run starts,
-   * with tools limited by that run's source policy.
-   */
-  private subAgentExecution(web: ResearchModeWebParameters): SubAgentExecutionPort {
-    const label = this.chatModelName;
-    return new SubAgentExecutionAdapter({
-      selectModel: () => ({
-        model: {
-          profileId: label,
-          providerId: this.apiFormat ?? "model",
-          modelId: label,
-          label,
-        },
-        modelRound: this.subAgentRunnerDeps.modelRound,
-      }),
-      createRunner: (modelRound) => new SubAgentRunner({ ...this.subAgentRunnerDeps, modelRound }),
-      toolContext: (request) =>
-        subAgentToolContext(this.subAgentSources, request.sourcePolicy, web, request.origin),
+  private subAgentExecution(
+    web: ResearchModeWebParameters,
+    pageToolSet: PageToolSet,
+  ): SubAgentExecutionPort {
+    return createSubAgentExecution({
+      runner: this.subAgentRunnerDeps,
+      sources: { ...this.subAgentSources, pageToolSet },
+      web,
+      apiFormat: this.apiFormat,
       now: this.now,
     });
   }

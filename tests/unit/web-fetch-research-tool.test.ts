@@ -712,16 +712,6 @@ describe("fetching a chat's stored web pages", () => {
     },
   );
 
-  it("downloads a truncated page that was only found", async () => {
-    const { deps, fetchPage, registered, storeFoundPage } = setup();
-    await storeFoundPage(true);
-
-    const result = await fetchRegisteredWebPage(deps, registered.resultId, "read");
-
-    expect(result).toMatchObject({ ok: true, value: { content: "New text", truncated: false } });
-    expect(fetchPage).toHaveBeenCalledTimes(1);
-  });
-
   it("reuses a truncated direct copy saved by the download it waited for", async () => {
     const { deps, fetchPage, registered, storeFoundPage, webPages } = setup();
     const pending = deferred<ChatWebSavedDownload>();
@@ -739,9 +729,8 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).not.toHaveBeenCalled();
   });
 
-  it("retries through the provider when the download it waited for failed over an older truncated copy", async () => {
-    const { deps, fetchPage, registered, storeFoundPage } = setup();
-    await storeFoundPage(true);
+  it("retries through the provider when the download it waited for failed", async () => {
+    const { deps, fetchPage, registered } = setup();
     const started = deferred<void>();
     const failure = deferred<never>();
     fetchPage.mockImplementationOnce(() => {
@@ -762,19 +751,17 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
-  it("shares a download through its save and returns once the page is embedded", async () => {
+  it("shares a download through its save and starts embedding the stored page", async () => {
     const { deps, fetchPage, registered, webPages } = setup();
     const saveStarted = deferred<void>();
     const allowSave = deferred<void>();
-    const embedding = deferred<void>();
     const save = webPages.save;
     vi.spyOn(webPages, "save").mockImplementation(async (page) => {
       saveStarted.resolve();
       await allowSave.promise;
       return save(page);
     });
-    const embed = vi.spyOn(webPages, "embed").mockReturnValue(embedding.promise);
-    let answered = false;
+    const embed = vi.spyOn(webPages, "embed");
 
     const first = fetchRegisteredWebPage(deps, registered.resultId, "first");
     await saveStarted.promise;
@@ -783,12 +770,6 @@ describe("fetching a chat's stored web pages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(webPages.pending(registered.evidenceId)).toBeDefined();
     allowSave.resolve();
-    void first.then(() => {
-      answered = true;
-    });
-    await settle();
-    expect(answered).toBe(false);
-    embedding.resolve();
 
     await expect(Promise.all([first, second])).resolves.toEqual([
       expect.objectContaining({ ok: true }),

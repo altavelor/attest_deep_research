@@ -51,6 +51,44 @@ export const settings: EnSettingsMessages = {
     "Использовать веб для вопросов об актуальном",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Выделять веб-свидетельствам больше бюджета, когда вопрос касается текущих, последних, ценовых или релизных сведений.",
+  "settings.retrieval.webIndex.enabled.name": "Использовать веб-индекс",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Хранить прочитанные в чате веб-страницы в индексе этого чата и искать по ним по смыслу. Если выключить, страницы читаются напрямую — во всех режимах и на любой глубине.",
+  "settings.retrieval.webIndex.model.name": "Модель веб-индекса",
+  "settings.retrieval.webIndex.model.desc":
+    "Модель эмбеддингов для веб-страниц. Размеры фрагментов и пакетов берутся из активного профиля индекса.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "Из активного профиля индекса",
+  "settings.retrieval.webIndex.model.deletedOption": "Удалённый профиль",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "Выбранный профиль модели эмбеддингов удалён. Страницы читаются напрямую.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "Сервер выбранного профиля модели эмбеддингов удалён. Страницы читаются напрямую.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "Выбранный профиль модели эмбеддингов приостановлен: {reason} Страницы читаются напрямую.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "В выбранном профиле модели эмбеддингов не указана модель. Страницы читаются напрямую.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "Выбранная модель не умеет создавать эмбеддинги. Страницы читаются напрямую.",
+  "settings.retrieval.pageReader.name": "Модель чтения страниц",
+  "settings.retrieval.pageReader.desc":
+    "Модель чата, которая читает загруженные страницы под вопрос запуска и возвращает цитаты. Быстрая модель без размышлений сокращает расходы и время. Текст страниц, вопрос и предыдущее сообщение пользователя уходят на её сервер.",
+  "settings.retrieval.pageReader.fromRun": "Как модель чата",
+  "settings.retrieval.pageReader.issue.missing":
+    "Выбранная модель чтения страниц удалена. Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "Сервер выбранной модели чтения страниц удалён. Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "Выбранная модель чтения страниц приостановлена: {reason} Страницы читает модель чата.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "У выбранной модели чтения страниц не указана модель. Страницы читает модель чата.",
+  "settings.retrieval.webIndex.chatLimit.name": "Лимит размера на чат",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "Когда индекс чата превышает этот размер, из него удаляются нецитированные страницы.",
+  "settings.retrieval.webIndex.totalLimit.name": "Лимит размера для всех чатов",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "Когда все индексы чатов вместе превышают этот размер, нецитированные страницы удаляются сначала из давно не используемых чатов.",
+  "settings.retrieval.webIndex.totalLimit.used": "Сейчас занято: {size}.",
+  "settings.retrieval.webIndex.megabytes": "{value} МБ",
 
   "settings.newChatDefaults.heading": "Настройки нового чата",
   "settings.newChatDefaults.desc":

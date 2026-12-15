@@ -17,6 +17,10 @@ import {
   toValidatedJson,
   type SubAgentImportRecord,
 } from "@core/research";
+import {
+  MAX_IMPORTED_PAGE_CHARS,
+  parseSubAgentChildEvidence,
+} from "@core/research/subAgent/importItems";
 import { PAGE_INLINE_CHARS } from "@core/web";
 import { settle } from "../support/async";
 import { subAgentSection } from "../support/chatDocuments";
@@ -417,7 +421,7 @@ describe("sub-agent evidence import", () => {
   });
 
   describe("fetched evidence text at the import limit", () => {
-    const text = "a".repeat(PAGE_INLINE_CHARS - 1) + "b";
+    const text = "a".repeat(MAX_IMPORTED_PAGE_CHARS - 1) + "b";
 
     function plan(fetchedText: string) {
       return planSubAgentImport({
@@ -436,11 +440,22 @@ describe("sub-agent evidence import", () => {
       }).prepared;
     }
 
-    it("keeps a page of exactly the inline limit whole", () => {
+    it("keeps a page of exactly the evidence limit of the full set whole", () => {
       const prepared = plan(text);
 
+      const [item] = prepared.items;
+      const stored = toValidatedJson(item);
+      if (stored === undefined) throw new Error("Expected a stored import item.");
+      const read = readSubAgentImportItems(
+        [stored],
+        subAgentAliasPrefix(prepared.importId),
+        (url) => url,
+      );
+
+      expect(text).toHaveLength(32_000);
       expect(prepared.items).toHaveLength(1);
-      expect(prepared.items[0].chunk.text).toBe(text);
+      expect(item.chunk.text).toBe(text);
+      expect(read?.[0]?.chunk.text).toBe(text);
     });
 
     it("trims oversized child evidence and keeps its citation while refusing oversized stored text", () => {
@@ -450,6 +465,12 @@ describe("sub-agent evidence import", () => {
 
       expect(prepared.items).toHaveLength(1);
       expect(item.chunk.text).toBe(text);
+      const note = childEvidence("e2", {
+        source: { kind: "markdown", path: "Notes/A.md", title: "A" },
+        tool: "read_note",
+        text: oversizedText,
+      });
+      expect(parseSubAgentChildEvidence(note, (url) => url)?.text).toHaveLength(PAGE_INLINE_CHARS);
       expect(prepared.answerText).toBe(`Answer [${item.conversationEvidenceId}]`);
       expect(prepared.importId).toBe(plan(text).importId);
 

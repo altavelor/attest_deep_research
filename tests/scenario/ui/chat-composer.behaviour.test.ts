@@ -460,6 +460,8 @@ describe("research depth in the composer", () => {
     expect(menuItem("Thorough").textContent).toContain(
       "Up to 50 rounds of tool work · 60 for sub-agents",
     );
+    expect(menuItem("Thorough").textContent).not.toContain("no web index");
+    expect(menuItem("Economy").textContent).toContain("· no web index");
     menuItem("Economy").click();
     mode().click();
     menuItem("Deep Research").click();

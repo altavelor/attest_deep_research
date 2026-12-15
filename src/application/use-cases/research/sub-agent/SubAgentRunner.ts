@@ -1,8 +1,20 @@
-import { CATALOGUE_TOOL_NAMES, ChatMessage, ModelRoundProvider, WEB_FETCH_TOOL } from "@core/agent";
+import {
+  CATALOGUE_TOOL_NAMES,
+  ChatMessage,
+  INDEX_SEARCH_TOOL,
+  ModelRoundProvider,
+  PageToolSet,
+  WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
+} from "@core/agent";
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { hostAllowed } from "@core/web";
-import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
+import {
+  buildSubAgentFraming,
+  buildThinkingResearchMessages,
+  delegatedPageQuestion,
+} from "@core/research";
 import {
   expandShortWebCitations,
   selectRunEvidence,
@@ -88,6 +100,7 @@ export class SubAgentRunner implements SubAgentPort {
       answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
       maxResultChars,
+      pageQuestion: delegatedPageQuestion(input.question ?? input.task),
       ...(allowedHosts.length > 0 ? { pageHosts: allowedHosts } : {}),
       ...(baseToolsetOptions.searchProvider
         ? {
@@ -127,6 +140,8 @@ export class SubAgentRunner implements SubAgentPort {
       toolContext: {
         availableTools: created.tools.definitions().map((definition) => definition.function.name),
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
+        pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
+        pageToolSet: created.tools.pageToolSet(),
       },
     });
     messages.splice(1, 0, {
@@ -152,12 +167,12 @@ export class SubAgentRunner implements SubAgentPort {
       finalAnswerRound: true,
       maxResultChars,
       maxSearchCalls: maxSearches,
-      ...(input.reviewCitations && created.tools.has(WEB_FETCH_TOOL)
+      ...(input.reviewCitations && created.tools.has(created.tools.pageReading().open)
         ? {
             reviewAnswer: ({ answerText, roundsLeft }) => {
               if (roundsLeft < CITATION_REVIEW_MIN_ROUNDS_LEFT) return null;
               draftSnapshot = created.evidence.snapshot();
-              return citationReviewMessage(answerText, draftSnapshot);
+              return citationReviewMessage(answerText, draftSnapshot, created.tools.pageReading());
             },
           }
         : {}),
@@ -201,7 +216,12 @@ export class SubAgentRunner implements SubAgentPort {
       !input.signal?.aborted && (!answerText.trim() || looksLikeLeakedToolCall(answerText));
     if (usedSynthesisFallback) {
       emit?.({ type: SUB_AGENT_PHASE, message: "Synthesizing evidence…" });
-      answerText = await this.synthesizeFromEvidence(input, snapshot, log);
+      answerText = await this.synthesizeFromEvidence(
+        input,
+        snapshot,
+        created.tools.pageToolSet(),
+        log,
+      );
     }
     answerText = expandShortWebCitations(
       answerText,
@@ -216,7 +236,10 @@ export class SubAgentRunner implements SubAgentPort {
       durationMs,
     });
 
-    const searches = countSearchCalls(result.diagnostics);
+    const searches = countSearchCalls(
+      result.diagnostics,
+      (name) => created.tools.pageScope(name) === "pages",
+    );
     const telemetry: SubAgentTelemetry = {
       runId: newRunId(),
       durationMs,
@@ -254,6 +277,7 @@ export class SubAgentRunner implements SubAgentPort {
   private async synthesizeFromEvidence(
     input: SubAgentRunInput,
     snapshot: ResearchEvidenceSnapshot,
+    pageToolSet: PageToolSet | undefined,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
     const logStart = (excerpts: string[]): string[] => {
@@ -271,7 +295,7 @@ export class SubAgentRunner implements SubAgentPort {
     }
 
     const answer = await synthesizeBoundedAnswer((evidenceChars) => {
-      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars));
+      const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars, pageToolSet));
       return {
         modelRound: this.deps.modelRound,
         model: this.deps.model,
@@ -313,14 +337,17 @@ export class SubAgentRunner implements SubAgentPort {
  * Splits the search tool calls of one loop into calls that ran and index searches the
  * runtime refused because the search budget was already spent; web searches beyond it still run.
  */
-function countSearchCalls(diagnostics: readonly ToolCallDiagnostic[]): {
+function countSearchCalls(
+  diagnostics: readonly ToolCallDiagnostic[],
+  searchesPagesOnly: (name: string) => boolean,
+): {
   performed: number;
   rejected: number;
 } {
   let performed = 0;
   let rejected = 0;
   for (const diagnostic of diagnostics) {
-    if (!searchTool(diagnostic.name)) continue;
+    if (!searchTool(diagnostic.name) || searchesPagesOnly(diagnostic.name)) continue;
     if (diagnostic.reason === SEARCH_BUDGET_REJECTION) rejected += 1;
     else performed += 1;
   }
@@ -430,7 +457,8 @@ function phaseForTool(name: string): string {
   switch (name) {
     case "search_web":
       return "Searching the web…";
-    case "fetch_web_page":
+    case WEB_FETCH_TOOL:
+    case WEB_LOAD_TOOL:
       return "Reading sources…";
     case "search_index":
       return "Searching the index…";

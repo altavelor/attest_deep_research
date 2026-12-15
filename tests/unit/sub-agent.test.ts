@@ -1,3 +1,4 @@
+import { branchTaskText } from "@core/research/deepResearch";
 import {
   ANSWER_VOICE_RULES,
   isSubAgentStateId,
@@ -20,6 +21,8 @@ import { createResearchToolRegistry } from "@adapters/research-tools/createResea
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { FakeChatModel, FakeSearchProvider } from "../support/researchFakes";
 import { webSource } from "../support/factories";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { longestRun, withLongPage } from "../support/longPage";
 import type {
   ModelRoundProvider,
   ModelRoundRequest,
@@ -386,9 +389,11 @@ describe("SubAgentRunner", () => {
     const opened = vi.fn(() => answerScope.scoped!());
     const parent: SearchProvider = { ...answerScope, scoped: opened };
     let childProvider: SearchProvider | undefined;
+    let pageQuestion: string | undefined;
     const runner = new SubAgentRunner({
       toolsetFactory: (options: ResearchToolsetOptions) => {
         childProvider = options.searchProvider;
+        pageQuestion = options.pageQuestion;
         return createResearchToolRegistry(options);
       },
       searchProvider: parent,
@@ -398,7 +403,8 @@ describe("SubAgentRunner", () => {
       model: "qwen",
     });
 
-    await runner.run({ task: "Find", resources: ["example.com"] });
+    await runner.run({ task: branchTaskText("Find", "en"), resources: ["example.com"] });
+    expect(pageQuestion).toBe("Find");
     await answerScope.search("parent");
     await childProvider?.search("q");
     await childProvider?.scoped?.().search("q");
@@ -488,6 +494,47 @@ describe("SubAgentRunner", () => {
       request.messages.some((message) => message.content.includes("Gathered evidence:")),
     );
     expect(sawSynthesisPrompt).toBe(true);
+  });
+
+  it("synthesizes from 16,000 characters of a long page in a direct run and 32,000 with full page tools", async () => {
+    const lengths: number[] = [];
+    for (const direct of [true, false]) {
+      const requests: ModelRoundRequest[] = [];
+      await new SubAgentRunner({
+        toolsetFactory: withLongPage(createResearchToolRegistry),
+        modelRound: {
+          listModels: async () => ["m"],
+          runRound: async (request) => {
+            requests.push(request);
+            const synthesis = request.messages.at(-1)!.content.includes("Gathered evidence:");
+            return {
+              items: synthesis ? [{ type: "text", text: "Synthesized." }] : [],
+              stopReason: "complete",
+            };
+          },
+        },
+        model: "m",
+      }).run({
+        task: "What is X?",
+        toolContext: {
+          availability: {
+            searchMode: "webOnly",
+            noteAccess: false,
+            activeFileAccess: false,
+            retrieverAvailable: false,
+            webProviderAvailable: true,
+            noteMutationAccess: false,
+          },
+          searchProvider: new FakeSearchProvider([]),
+          webPages: { ...fakeChatWebPages(), direct },
+          pageToolSet: "full",
+        },
+      });
+
+      lengths.push(longestRun(requests.at(-1)!.messages.at(-1)!.content));
+    }
+
+    expect(lengths).toEqual([16_000, 32_000]);
   });
 
   it("treats leaked tool-call markup as no answer and synthesizes instead", async () => {

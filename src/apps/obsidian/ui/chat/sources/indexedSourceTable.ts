@@ -1,7 +1,8 @@
 import type { Translate } from "@adapters/i18n";
 import {
-  CHAT_SOURCE_COLUMNS,
   chatSourceCitationCount,
+  chatSourceFolder,
+  chatSourceFragmentCount,
   chatSourceSite,
   type ChatSourceColumn,
   type ChatSourceRow,
@@ -9,11 +10,16 @@ import {
 } from "@core/chat/chatSourceRows";
 import { boundedDisplayText } from "./registrySourceDetails";
 import { sourceButton } from "./indexedSourcesControls";
+import { renderSourceTags } from "./indexedSourceTags";
 
 export function renderSourceTable(
   parent: HTMLElement,
   t: Translate,
-  actions: { selectAll(): void; sort(column: ChatSourceColumn): void },
+  options: {
+    columns: readonly ChatSourceColumn[];
+    selectAll?(): void;
+    sort(column: ChatSourceColumn): void;
+  },
 ) {
   const scroll = parent.createDiv({ cls: "attest-chat-index__list" });
   const table = scroll.createEl("table", {
@@ -23,21 +29,24 @@ export function renderSourceTable(
   const heading = table
     .createEl("thead", { attr: { role: "rowgroup" } })
     .createEl("tr", { attr: { role: "row" } });
-  const selectCell = heading.createEl("th", {
-    cls: "attest-chat-index__pick",
-    attr: { scope: "col", role: "columnheader" },
-  });
-  const selectAll = selectCell.createEl("label").createEl("input", {
-    attr: { type: "checkbox", "aria-label": t("chat.sources.selectAll") },
-  });
-  selectAll.addEventListener("change", actions.selectAll);
-  const headers = CHAT_SOURCE_COLUMNS.map((column) => {
+  let selectAll: HTMLInputElement | undefined;
+  if (options.selectAll) {
+    const selectCell = heading.createEl("th", {
+      cls: "attest-chat-index__pick",
+      attr: { scope: "col", role: "columnheader" },
+    });
+    selectAll = selectCell.createEl("label").createEl("input", {
+      attr: { type: "checkbox", "aria-label": t("chat.sources.selectAll") },
+    });
+    selectAll.addEventListener("change", options.selectAll);
+  }
+  const headers = options.columns.map((column) => {
     const cell = heading.createEl("th", {
       cls: `attest-chat-index__${column}`,
       attr: { scope: "col", role: "columnheader" },
     });
     const label = t(`chat.sources.column.${column}`);
-    const button = sourceButton(cell, label, () => actions.sort(column));
+    const button = sourceButton(cell, label, () => options.sort(column));
     button.setAttr("aria-label", t("chat.sources.sortBy", { column: label }));
     const marker = button.createSpan({ attr: { "aria-hidden": "true" } });
     return { column, cell, marker };
@@ -58,25 +67,43 @@ export function renderSourceTable(
   };
 }
 
+type TextColumn = Exclude<ChatSourceColumn, "title" | "tags">;
+
+const cellText: Record<TextColumn, (row: ChatSourceRow) => string> = {
+  site: chatSourceSite,
+  folder: chatSourceFolder,
+  size: (row) => row.page?.chars.toLocaleString() ?? "",
+  fragments: (row) => chatSourceFragmentCount(row.source).toLocaleString(),
+  fetched: (row) => dateText(row.page?.fetchedAt),
+  modified: (row) => dateText(row.modifiedAt),
+  citations: (row) => chatSourceCitationCount(row.source).toLocaleString(),
+};
+
+function dateText(value: string | number | undefined): string {
+  return value ? new Date(value).toLocaleDateString() : "";
+}
+
 export function renderSourceRow(
   parent: HTMLElement,
   row: ChatSourceRow,
+  columns: readonly ChatSourceColumn[],
   t: Translate,
-  options: { select(row: ChatSourceRow): void; toggle(row: ChatSourceRow): void },
+  options: { select?(row: ChatSourceRow): void; toggle(row: ChatSourceRow): void },
 ) {
   const tr = parent.createEl("tr", {
     cls: "attest-chat-index__row",
     attr: { role: "row" },
   });
-  const pick = tr.createEl("td", { cls: "attest-chat-index__pick", attr: { role: "cell" } });
   const title = boundedDisplayText(row.title, 160);
-  const checkbox =
-    row.kind === "web"
-      ? pick.createEl("label").createEl("input", {
-          attr: { type: "checkbox", "aria-label": t("chat.sources.selectRow", { title }) },
-        })
-      : undefined;
-  checkbox?.addEventListener("change", () => options.select(row));
+  const { select } = options;
+  let checkbox: HTMLInputElement | undefined;
+  if (select) {
+    const pick = tr.createEl("td", { cls: "attest-chat-index__pick", attr: { role: "cell" } });
+    checkbox = pick.createEl("label").createEl("input", {
+      attr: { type: "checkbox", "aria-label": t("chat.sources.selectRow", { title }) },
+    });
+    checkbox.addEventListener("change", () => select(row));
+  }
   const titleCell = cell(tr, "title", "");
   const toggle = sourceButton(titleCell, "", () => options.toggle(row));
   toggle.setAttr("title", title);
@@ -92,17 +119,11 @@ export function renderSourceRow(
     options.toggle(row);
     toggle.focus();
   });
-  cell(tr, "site", chatSourceSite(row));
-  const stateCell = cell(tr, "state", "");
-  if (row.kind === "web") {
-    stateCell.createSpan({
-      cls: `attest-chat-index__badge is-${row.state}`,
-      text: t(`chat.sources.state.${row.state}`),
-    });
+  for (const column of columns) {
+    if (column === "title") continue;
+    if (column === "tags") renderSourceTags(cell(tr, column, ""), row.tags, t);
+    else cell(tr, column, cellText[column](row));
   }
-  cell(tr, "size", row.page?.chars.toLocaleString() ?? "");
-  cell(tr, "fetched", row.page?.fetchedAt ? new Date(row.page.fetchedAt).toLocaleDateString() : "");
-  cell(tr, "citations", chatSourceCitationCount(row.source).toLocaleString());
   return {
     tr,
     checkbox,
@@ -127,5 +148,7 @@ export function sourceRowPanel(after: HTMLElement, kind: "details" | "passages")
   row.addClass(`attest-chat-index__${kind}-row`);
   row.setAttr("role", "row");
   after.after(row);
-  return row.createEl("td", { attr: { colspan: "7", role: "cell" } });
+  return row.createEl("td", {
+    attr: { colspan: String(after.childElementCount), role: "cell" },
+  });
 }

@@ -181,7 +181,7 @@ export function checkTurnText(turn: ResearchTurnInput, text: string): void {
       : null;
   const reply =
     payload?.action !== "observe" && typeof payload?.text === "string" ? payload.text : null;
-  const instruction = payload?.instruction;
+  const instruction = turn.type === "rewrite" ? turn.instruction : payload?.instruction;
   if (turn.type === "start" && text.length > MAX_RESEARCH_QUESTION_CHARS) {
     throw tooLong("question", MAX_RESEARCH_QUESTION_CHARS);
   }

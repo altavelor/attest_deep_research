@@ -83,9 +83,11 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
   const prefix = subAgentAliasPrefix(importId);
   const replacements = new Map<string, string>();
   const ownWebUrls = ownSubAgentWebUrls(parsed);
+  const directPageAliases: string[] = [];
   const items = keyed.map(({ item }, index): SubAgentImportItem => {
     const alias = `${prefix}${index + 1}`;
     replacements.set(item.id, alias);
+    if (item.source.kind === "web" && item.readDirectly) directPageAliases.push(alias);
     if (
       item.source.kind === "web" &&
       (subAgentAliasOrdinal(item.id) === null || !ownWebUrls.has(item.source.url))
@@ -115,6 +117,7 @@ export function planSubAgentImport(input: SubAgentImportPlanInput): SubAgentImpo
       items,
       answerText,
       evidenceBudgetExhausted,
+      ...(directPageAliases.length > 0 ? { directPageAliases } : {}),
       ...droppedEvidenceSummary(parsed, admitted),
     },
   };
@@ -130,17 +133,17 @@ function importItem(
     item.source.kind === "web"
       ? { ...item.source, id: alias, retrievedAt: collectedAt }
       : { ...item.source, id: alias };
+  const call = {
+    callId: `${alias}:call`,
+    tool: item.tool,
+    ...(item.query !== undefined ? { query: item.query } : {}),
+  };
+  const alsoFound = item.readFromVaultIndex === true && item.tool !== "search_index";
   return {
     conversationEvidenceId: alias,
     subAgentEvidenceId: item.id,
     chunk: { id: alias, source, text: item.text, contentHash: sha256Hex(item.text), score: 1 },
-    calls: [
-      {
-        callId: `${alias}:call`,
-        tool: item.tool,
-        ...(item.query !== undefined ? { query: item.query } : {}),
-      },
-    ],
+    calls: alsoFound ? [call, { callId: `${alias}:index`, tool: "search_index" }] : [call],
     collectedAt,
     attempt: input.attempt,
     incomplete: input.incomplete,

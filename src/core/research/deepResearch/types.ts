@@ -70,7 +70,8 @@ export type ResearchTurnInput =
   | { type: "decision"; decision: ResearchDecision }
   | { type: "continue"; researchId: string }
   | { type: "cancel"; researchId: string }
-  | { type: "report"; researchId: string };
+  | { type: "report"; researchId: string }
+  | { type: "rewrite"; researchId: string; instruction: string | null };
 
 export interface ResearchPlan {
   planId: string;

@@ -7,6 +7,7 @@ import {
   readClarificationReply,
 } from "@core/research/thinkingClarification";
 import { ContextMode } from "@core/diagnostics";
+import { accessMarksOf } from "@core/model";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import { parseDiagnosticJournal } from "./diagnosticJournal";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
@@ -384,7 +385,8 @@ function sanitizeConversationSourceRegistry(value: unknown): ConversationSourceR
     if (revisions.length === 0) continue;
     sourceIds.add(source.id);
     identities.add(identityKey);
-    sources.push({ ...source, revisions });
+    const { readDirectly, readFromVaultIndex, ...fields } = source;
+    sources.push({ ...fields, ...accessMarksOf(source), revisions });
   }
 
   return { sources };

@@ -6,7 +6,7 @@ import type { AnswerArtifact, ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
 import type { SubAgentDelegator, SubAgentParentRun } from "@application/ports/subAgent";
 import type { MapSourcesRunContext } from "@application/ports/mapSources";
-import type { ChatModelProvider } from "@core/agent";
+import type { ChatModelProvider, PageToolSet } from "@core/agent";
 import type { ChatToolCall, ChatToolDefinition } from "@core/agent";
 import type { Citation } from "@core/model";
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
@@ -62,7 +62,9 @@ export interface ResearchToolsetOptions {
 
   webPages?: ChatWebPages;
   pageExtractor?: PageExtractor;
+  pageQuestion?: string;
   pageHosts?: readonly string[];
+  pageToolSet?: PageToolSet;
   maxResultChars?: number;
 
   web?: ResearchModeWebParameters;

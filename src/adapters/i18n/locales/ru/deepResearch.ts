@@ -294,6 +294,13 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.export.into": "в папку",
   "chat.deepResearch.action.continue": "Продолжить",
   "chat.deepResearch.action.rewrite": "Написать отчёт заново",
+  "chat.deepResearch.action.regenerateReport": "Переписать текст…",
+  "chat.deepResearch.turn.regenerateReport": "Переписать текст отчёта",
+  "chat.deepResearch.turn.regenerateReportWith": "Переписать текст отчёта: {instruction}",
+  "chat.deepResearch.regenerateReport.title": "Переписать текст отчёта",
+  "chat.deepResearch.regenerateReport.text":
+    "Переписывается только текст этого отчёта по нему самому и источникам, на которые он ссылается. Исследование заново не проводится и новый поиск не выполняется. Укажите, что изменить, или оставьте поле пустым.",
+  "chat.deepResearch.regenerateReport.confirm": "Переписать текст",
   "chat.deepResearch.action.continueAnyway": "Всё равно продолжить",
   "chat.deepResearch.action.replan": "Перепланировать",
   "chat.deepResearch.turn.continue": "Продолжить исследование",

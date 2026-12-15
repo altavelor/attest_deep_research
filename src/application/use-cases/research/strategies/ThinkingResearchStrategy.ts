@@ -14,6 +14,8 @@ import {
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
   thinkingWorkLimits,
+  pageToolSetFor,
+  turnPageQuestion,
 } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET } from "@core/research/deepResearch";
 import { buildThinkingResearchPrompt } from "@core/research";
@@ -21,7 +23,14 @@ import { isWebQueryIntent, isWebQueryRecency } from "@core/web";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { resolveArtifactCitations, selectRunEvidence } from "@application/sources";
 import type { WebSearchOptions } from "@application/ports";
-import { ASK_CLARIFICATION_TOOL, SUB_AGENT_TOOL, type ModelRoundDelta } from "@core/agent";
+import {
+  ASK_CLARIFICATION_TOOL,
+  INDEX_SEARCH_TOOL,
+  SUB_AGENT_TOOL,
+  type ModelRoundDelta,
+  WEB_FETCH_TOOL,
+  WEB_LOAD_TOOL,
+} from "@core/agent";
 import {
   AskClarificationTool,
   clarificationAllowed,
@@ -101,7 +110,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     onEvent: (event: ResearchStreamEvent) => void,
   ): Promise<ThinkingRunResult> {
     const { request, question, searchMode, policy, indexDescription } = ctx;
-    const maxRounds = thinkingWorkLimits(request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET).rounds;
+    const level = request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET;
+    const maxRounds = thinkingWorkLimits(level).rounds;
     const assembled = this.deps.contextAssembler
       ? await this.deps.contextAssembler.assemble({
           question,
@@ -138,6 +148,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
               score: 1,
               contentHash: chunk.id,
               source: chunk.evidenceSource,
+              readDirectly: true,
             }));
           }
         }
@@ -168,6 +179,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       indexSourcePaths: request.contextPaths,
       searchProvider,
       ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
+      pageToolSet: pageToolSetFor(level),
+      pageQuestion: turnPageQuestion(question, request.chatHistory),
       web: ctx.retrieval.web,
       onWebSourceSelection: (selection) => {
         if (webSourceSelections.length < MAX_TRACED_WEB_SEARCHES) {
@@ -221,6 +234,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         availableTools: created.tools.definitions().map((d) => d.function.name),
         indexDescription: indexDescription?.text,
         parallelToolCalls: effectivePolicy.parallelToolCalls,
+        pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
+        pageToolSet: created.tools.pageToolSet(),
       },
       onAssemblyIssue: (issue) => {
         promptAssemblyIssues.push(
@@ -292,7 +307,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
             label,
             round,
             args,
-            ...(name === "fetch_web_page"
+            ...(name === WEB_FETCH_TOOL || name === WEB_LOAD_TOOL
               ? { fetchTargets: resolveFetchTargets(args, created.evidence) }
               : {}),
             ...(name === "search_web"
@@ -317,6 +332,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         evidence: created.evidence,
         explicitEvidence,
         registryEvidence,
+        pageToolSet: created.tools.pageToolSet(),
         ...(roundHooks ? { roundHooks } : {}),
         modelRound,
         model: this.deps.chatModelName,
@@ -561,16 +577,23 @@ function resolveFetchTargets(
   args: Record<string, unknown> | undefined,
   evidence: { resolveWebResult?(resultId: string): { canonicalUrl: string } | undefined },
 ): string[] {
-  if (!Array.isArray(args?.resultIds) || !evidence.resolveWebResult) return [];
+  const resultIds: unknown[] = Array.isArray(args?.resultIds) ? args.resultIds : [];
+  const urls: unknown[] = Array.isArray(args?.urls) ? args.urls : [];
+  const addresses = [
+    ...resultIds.map((resultId) =>
+      typeof resultId === "string"
+        ? evidence.resolveWebResult?.(resultId)?.canonicalUrl
+        : undefined,
+    ),
+    ...urls,
+  ];
   const sites = new Set<string>();
-  for (const resultId of args.resultIds) {
-    if (typeof resultId !== "string") continue;
-    const entry = evidence.resolveWebResult(resultId);
-    if (!entry) continue;
+  for (const address of addresses) {
+    if (typeof address !== "string") continue;
     try {
-      sites.add(new URL(entry.canonicalUrl).hostname);
+      sites.add(new URL(address).hostname);
     } catch {
-      sites.add(entry.canonicalUrl);
+      sites.add(address);
     }
   }
   return [...sites];

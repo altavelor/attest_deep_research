@@ -76,6 +76,26 @@ describe("tool workflow node renderer", () => {
     expect(onOpenToolOutput).toHaveBeenCalledWith(expect.objectContaining({ id: "fetch" }));
   });
 
+  it("names the hosts a pending load asks for when the event brought none", () => {
+    const list = createContainer();
+    renderTool(
+      list,
+      {
+        kind: "tool-call",
+        id: "load",
+        name: "load_web_pages",
+        label: "Loading page",
+        status: "pending",
+        args: { urls: ["https://docs.example.com/a"] },
+      },
+      vi.fn(),
+    );
+
+    expect(list.querySelector(".attest-chat__tool-fetch-target--active")?.textContent).toBe(
+      "docs.example.com",
+    );
+  });
+
   it("renders a note-edit diff and opens its full output with the keyboard", () => {
     const list = createContainer();
     const onOpenToolOutput = vi.fn();

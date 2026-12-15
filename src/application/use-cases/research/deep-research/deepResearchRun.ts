@@ -2,6 +2,7 @@ import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
+import { pageToolSetFor } from "@core/research";
 import {
   PLAN_REVIEW_LIMITS,
   REPORT_REVIEW_LIMITS,
@@ -50,14 +51,17 @@ export async function* runApprovedTurn(
     answered.reportNow || rewriting
       ? readableScope(ctx.searchMode, sourcesOf(deps))
       : preflightScope(ctx.searchMode, sourcesOf(deps));
+  const readsWeb = scope !== null && scope !== "indexOnly";
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
+  const { preset } = approved.plan!;
+  const pageToolSet = pageToolSetFor(preset);
+  ctx.request.subAgentParent?.bindExecution(deps.branchExecution(ctx.retrieval.web, pageToolSet));
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
     const imagesAvailable =
-      scope !== null &&
-      scope !== "indexOnly" &&
+      readsWeb &&
       start.plan!.branches.some((branch) => branch.enabled && branch.sourceScope !== "indexOnly") &&
       imageSearch &&
       imageSearch.enabledImageSources().length > 0;
@@ -65,7 +69,7 @@ export async function* runApprovedTurn(
       const recorder = turnRecorderOf(ctx);
       const mainRunner = new MainBranchRunner({
         engine: deps.createBranchEngine(),
-        sources: deps.branchSources,
+        sources: { ...deps.branchSources, pageToolSet },
         web: ctx.retrieval.web,
         chatScope: scope,
         branches: start.plan!.branches,
@@ -97,6 +101,10 @@ export async function* runApprovedTurn(
             }
           : {}),
         parallelRequests: deps.toolCapabilities.parallelCalls,
+        pageIndex:
+          readsWeb &&
+          deps.branchSources.webPages !== undefined &&
+          !deps.branchSources.webPages.direct,
         labels,
         synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,
@@ -155,7 +163,6 @@ export async function* runApprovedTurn(
       });
     });
   };
-  const { preset } = approved.plan!;
   const maxRepeats = PLAN_REVIEW_LIMITS[preset].reviews + REPORT_REVIEW_LIMITS[preset].rounds + 1;
   const restartOf = async (run: ResearchRunResult): Promise<ResearchState | null> => {
     const auto = ctx.request.researchPlanModeOf?.(approved.researchId) === "auto";
@@ -202,7 +209,7 @@ export async function* runApprovedTurn(
 }
 
 /** Cites every source the finalized report resolved, so its tokens render as citations. */
-function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
+export function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
   const evidence = answer.evidence ?? [];
   return {
     ...answer,

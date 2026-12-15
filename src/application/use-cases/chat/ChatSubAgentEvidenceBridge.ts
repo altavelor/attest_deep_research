@@ -17,7 +17,12 @@ import {
   type ConversationSource,
   type ConversationSourceRegistry,
 } from "@core/chat/sourceRegistry";
-import type { RetrievedChunk, SourceReference } from "@core/model";
+import {
+  accessMarksOf,
+  type EvidenceAccess,
+  type RetrievedChunk,
+  type SourceReference,
+} from "@core/model";
 import {
   readSubAgentImportItems,
   subAgentAliasOrdinal,
@@ -69,7 +74,15 @@ export class ChatSubAgentEvidenceBridge
       let registry = this.context.readRegistry();
       const missing = items.filter((item) => !locate(registry, item.conversationEvidenceId));
       if (missing.length > 0) {
-        registry = registerMissingItems(registry, items, missing);
+        const directPages = new Set(prepared.directPageAliases);
+        registry = registerMissingItems(
+          registry,
+          items,
+          missing.map((item) => ({
+            ...item,
+            chunk: { ...item.chunk, ...childAccess(item, directPages) },
+          })),
+        );
         this.context.writeRegistry(registry);
       }
       if (!this.isCurrent(prepared)) throw importFailure();
@@ -172,6 +185,22 @@ function matchesPriorReference(
     located.source.identity.canonicalKey === canonicalSourceKey(source) &&
     located.chunk.text === item.chunk.text
   );
+}
+
+/**
+ * Tells how the child read the evidence it collected itself; carried evidence was marked when its
+ * own run imported it.
+ */
+function childAccess(item: SubAgentImportItem, directPages: ReadonlySet<string>): EvidenceAccess {
+  if (subAgentAliasOrdinal(item.subAgentEvidenceId) !== null) return {};
+  const tools = item.calls.map((call) => call.tool);
+  return accessMarksOf({
+    ...(tools.some((tool) => tool === "read_note" || tool === "get_active_note") ||
+    directPages.has(item.conversationEvidenceId)
+      ? { readDirectly: true }
+      : {}),
+    ...(tools.includes("search_index") ? { readFromVaultIndex: true } : {}),
+  });
 }
 
 /** Registers carried excerpts separately from fresh or differing evidence of the same source. */

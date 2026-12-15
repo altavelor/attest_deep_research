@@ -28,6 +28,7 @@ describe("readIndexSection (Ф2.1)", () => {
     expect(section).not.toBeNull();
     expect(section!.headingPath).toEqual(["Riquet with the Tuft"]);
     expect(section!.chunks.map((chunk) => chunk.chunkId)).toEqual(["riquet-1", "riquet-2"]);
+    expect(section!.chunks.every((chunk) => Boolean(chunk.contentHash))).toBe(true);
     expect(section!.nextCursor).toBeUndefined();
   });
 

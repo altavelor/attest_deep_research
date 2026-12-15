@@ -2,11 +2,14 @@ import type {
   ApiFormat,
   ChatModelProvider,
   ChatRequest,
+  PageToolSet,
   ToolCallingCapabilities,
 } from "@core/agent";
 import type { ImageSearchRegistry } from "@application/ports";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
+import type { SubAgentExecutionPort } from "@application/ports/subAgent";
+import type { ResearchModeWebParameters } from "@core/research";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import type { SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 import {
@@ -33,6 +36,7 @@ import { ResearchPlanService } from "./ResearchPlanService";
 import { ResearchClarificationService } from "./ResearchClarificationService";
 import { clarificationTurn, startTurn, type PlanningTurnContext } from "./researchPlanningTurn";
 import { finish, runApprovedTurn, type TurnEvents } from "./deepResearchRun";
+import { rewriteReportTurn } from "./researchReportRewrite";
 import { planReviewTurn } from "./planReviewTurn";
 import { reportReviewTurn } from "./reportReviewTurn";
 import { isAbort, isExecuting, reopenedBudget, stale } from "./strategyHelpers";
@@ -64,6 +68,7 @@ export interface DeepResearchStrategyDeps {
   createId?(): string;
   createBranchEngine(): SubAgentPort;
   branchSources: SubAgentToolSources;
+  branchExecution(web: ResearchModeWebParameters, pageToolSet: PageToolSet): SubAgentExecutionPort;
   setTimer?(delayMs: number, callback: () => void): () => void;
   researchLabels: ResearchLabelsPort;
   onStage?(stage: string): void;
@@ -115,6 +120,8 @@ export class DeepResearchStrategy implements ResearchStrategy {
       return yield* this.decide(ctx, port, active, turn.decision);
     }
     if (turn.type === "report") return yield* this.reportNow(ctx, port, active, turn.researchId);
+    if (turn.type === "rewrite")
+      return yield* rewriteReportTurn(this.deps, ctx, port, active, turn);
     if (!active || active.researchId !== turn.researchId) throw stale();
     if (turn.type === "continue") return yield* this.resume(ctx, port, active);
     const labels = this.labels(active);

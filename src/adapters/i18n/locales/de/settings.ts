@@ -51,6 +51,44 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Web für Aktualitätsfragen nutzen",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Web-Belegen mehr Budget geben, wenn eine Frage nach aktuellen Informationen, Neuerscheinungen oder Preisen verlangt.",
+  "settings.retrieval.webIndex.enabled.name": "Web-Index verwenden",
+  "settings.retrieval.webIndex.enabled.desc":
+    "Die in einem Chat gelesenen Webseiten in einem Index dieses Chats speichern und nach Bedeutung durchsuchen. Ausgeschaltet werden Seiten direkt gelesen, in jedem Modus und in jeder Tiefe.",
+  "settings.retrieval.webIndex.model.name": "Modell des Web-Index",
+  "settings.retrieval.webIndex.model.desc":
+    "Embedding-Modell für Webseiten. Abschnitts- und Stapelgrößen stammen aus dem aktiven Indexprofil.",
+  "settings.retrieval.webIndex.model.fromIndexProfile": "Aus dem aktiven Indexprofil",
+  "settings.retrieval.webIndex.model.deletedOption": "Gelöschtes Profil",
+  "settings.retrieval.webIndex.model.issue.missing":
+    "Das gewählte Embedding-Modellprofil wurde gelöscht. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noServer":
+    "Der Server des gewählten Embedding-Modellprofils wurde gelöscht. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.suspended":
+    "Das gewählte Embedding-Modellprofil ist ausgesetzt: {reason} Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noModel":
+    "Im gewählten Embedding-Modellprofil ist kein Modell ausgewählt. Seiten werden direkt gelesen.",
+  "settings.retrieval.webIndex.model.issue.noEmbeddings":
+    "Das gewählte Modell kann keine Embeddings erzeugen. Seiten werden direkt gelesen.",
+  "settings.retrieval.pageReader.name": "Modell zum Lesen von Seiten",
+  "settings.retrieval.pageReader.desc":
+    "Chatmodell, das geladene Seiten für die Frage eines Laufs liest und Zitate zurückgibt. Ein schnelles Modell ohne Reasoning senkt Kosten und Zeit. Der Text der Seiten, die Frage und die vorherige Nachricht des Nutzers gehen an dessen Server.",
+  "settings.retrieval.pageReader.fromRun": "Wie das Chatmodell",
+  "settings.retrieval.pageReader.issue.missing":
+    "Das gewählte Modell zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.noServer":
+    "Der Server des gewählten Modells zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.suspended":
+    "Das gewählte Modell zum Lesen von Seiten ist pausiert: {reason} Das Chatmodell liest die Seiten.",
+  "settings.retrieval.pageReader.issue.noModel":
+    "Beim gewählten Modell zum Lesen von Seiten ist kein Modell ausgewählt. Das Chatmodell liest die Seiten.",
+  "settings.retrieval.webIndex.chatLimit.name": "Größenlimit pro Chat",
+  "settings.retrieval.webIndex.chatLimit.desc":
+    "Wird der Index eines Chats größer, werden seine nicht zitierten Seiten entfernt.",
+  "settings.retrieval.webIndex.totalLimit.name": "Größenlimit für alle Chats",
+  "settings.retrieval.webIndex.totalLimit.desc":
+    "Werden alle Chat-Indizes zusammen größer, werden nicht zitierte Seiten zuerst aus den am längsten ungenutzten Chats entfernt.",
+  "settings.retrieval.webIndex.totalLimit.used": "Derzeit belegt: {size}.",
+  "settings.retrieval.webIndex.megabytes": "{value} MB",
 
   "settings.newChatDefaults.heading": "Vorgaben für neue Chats",
   "settings.newChatDefaults.desc":
