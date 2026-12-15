@@ -1,5 +1,5 @@
 import type { PageExtractor } from "@application/ports";
-import { trimToBoundary } from "@core/web";
+import { MAX_PAGE_EXTRACTS, trimToBoundary } from "@core/web";
 import { ConcurrencyLimiter } from "@shared";
 import {
   askWithinDeadline,
@@ -26,7 +26,8 @@ export interface PageVersionText {
 
 /**
  * Asks the extractor of one run for the quotes of loaded pages that bear on the question of the run.
- * A long page is read in consecutive parts until one fails, and each version of a page is read once.
+ * A long page is read in consecutive parts until one fails, and each version of a page is read once
+ * unless the reading failed before any part was read.
  */
 export class PageQuestionReader {
   private readonly readings = new Map<string, Promise<QuestionReading>>();
@@ -37,24 +38,22 @@ export class PageQuestionReader {
     private readonly question?: string,
   ) {}
 
-  read(page: PageVersionText, maxExtracts: number, signal: AbortSignal): Promise<QuestionReading> {
+  read(page: PageVersionText, signal: AbortSignal): Promise<QuestionReading> {
     const key = `${page.evidenceId}\n${page.version}`;
-    let reading = this.readings.get(key);
-    if (!reading) {
-      reading = this.readParts(page.text, maxExtracts, signal).then((result) => {
-        if (result.failure === "cancelled") this.readings.delete(key);
-        return result;
-      });
-      this.readings.set(key, reading);
-    }
+    const cached = this.readings.get(key);
+    if (cached) return cached;
+    const reading: Promise<QuestionReading> = this.readParts(page.text, signal).then((result) => {
+      const unread = result.partsRead === 0 && result.failure !== undefined;
+      if ((unread || result.failure === "cancelled") && this.readings.get(key) === reading) {
+        this.readings.delete(key);
+      }
+      return result;
+    });
+    this.readings.set(key, reading);
     return reading;
   }
 
-  private async readParts(
-    text: string,
-    maxExtracts: number,
-    signal: AbortSignal,
-  ): Promise<QuestionReading> {
+  private async readParts(text: string, signal: AbortSignal): Promise<QuestionReading> {
     const { extractor, question } = this;
     if (!extractor || !question) {
       return { candidates: [], partsRead: 0, readChars: 0, failure: "no-reader" };
@@ -67,7 +66,7 @@ export class PageQuestionReader {
         task: question,
         kind: "question" as const,
         text: part,
-        maxExtracts,
+        maxExtracts: MAX_PAGE_EXTRACTS,
         signal,
       };
       const answer = await this.limiter

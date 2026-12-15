@@ -32,7 +32,7 @@ describe("PageQuestionReader", () => {
   ])("reads %s in consecutive parts", async (_, text, parts, readChars) => {
     const run = setup();
 
-    const reading = await run.reader.read(page(text), 8, running());
+    const reading = await run.reader.read(page(text), running());
 
     expect(reading).toMatchObject({ partsRead: parts, readChars });
     expect(reading).not.toHaveProperty("failure");
@@ -43,7 +43,7 @@ describe("PageQuestionReader", () => {
   it("takes a quote of every part in turn", async () => {
     const run = setup(async (_, call) => ({ passages: [`${call}a`, `${call}b`] }));
 
-    const reading = await run.reader.read(page("x".repeat(60_001)), 8, running());
+    const reading = await run.reader.read(page("x".repeat(60_001)), running());
 
     expect(reading.candidates).toEqual(["1a", "2a", "1b", "2b"]);
   });
@@ -57,22 +57,53 @@ describe("PageQuestionReader", () => {
     );
 
     const reading = await runPastDeadline(30_000, () =>
-      run.reader.read(page("x".repeat(180_000)), 8, running()),
+      run.reader.read(page("x".repeat(180_000)), running()),
     );
 
     expect(reading).toEqual({ candidates: ["kept"], partsRead: 1, readChars: 60_000, failure });
+    expect(await run.reader.read(page("x".repeat(180_000)), running())).toBe(reading);
     expect(run.requests).toHaveLength(2);
   });
 
-  it("reads a version of a page once", async () => {
+  it("reads a version of a page once and always asks for the most quotes a page may keep", async () => {
     const run = setup();
 
-    await run.reader.read(page("text"), 8, running());
-    await run.reader.read(page("text"), 5, running());
+    await run.reader.read(page("text"), running());
+    await run.reader.read(page("text"), running());
     expect(run.requests).toHaveLength(1);
-    await run.reader.read(page("text", "web:a", "second"), 8, running());
+    await run.reader.read(page("text", "web:a", "second"), running());
 
-    expect(run.requests).toHaveLength(2);
+    expect(run.requests.map((request) => request.maxExtracts)).toEqual([8, 8]);
+  });
+
+  it("reads a page again after a reading that read none of it, but not after a partial one", async () => {
+    const run = setup((_request, call) =>
+      call === 1 ? Promise.reject(new Error("down")) : Promise.resolve({ passages: ["quote"] }),
+    );
+
+    const failed = await run.reader.read(page("x".repeat(120_000)), running());
+    const again = await run.reader.read(page("x".repeat(120_000)), running());
+    const kept = await run.reader.read(page("x".repeat(120_000)), running());
+
+    expect(failed).toMatchObject({ partsRead: 0, failure: "error" });
+    expect(again).toMatchObject({ partsRead: 2, candidates: ["quote", "quote"] });
+    expect(kept).toBe(again);
+    expect(run.requests).toHaveLength(3);
+  });
+
+  it("reads a page again after the run stopped it between parts", async () => {
+    const stop = new AbortController();
+    const run = setup((_request, call) => {
+      if (call === 1) return Promise.resolve({ passages: ["kept"] });
+      if (call === 2) stop.abort();
+      return Promise.resolve({ passages: ["later"] });
+    });
+
+    const cut = await run.reader.read(page("x".repeat(120_000)), stop.signal);
+    const again = await run.reader.read(page("x".repeat(120_000)), running());
+
+    expect(cut).toMatchObject({ partsRead: 1, failure: "cancelled" });
+    expect(again).toMatchObject({ partsRead: 2, candidates: ["later", "later"] });
   });
 
   it("runs three calls at once and ends them all when the run stops", async () => {
@@ -80,11 +111,11 @@ describe("PageQuestionReader", () => {
     const started = deferred<void>();
     const run = setup((_request, call) => {
       if (call === 3) started.resolve();
-      return new Promise<never>(() => {});
+      return call < 4 ? new Promise<never>(() => {}) : Promise.resolve({ passages: [] });
     });
 
     const readings = ["a", "b", "c", "d"].map((id) =>
-      run.reader.read(page("text", id), 8, stop.signal),
+      run.reader.read(page("text", id), stop.signal),
     );
     await started.promise;
     expect(run.requests).toHaveLength(3);
@@ -95,16 +126,14 @@ describe("PageQuestionReader", () => {
     );
     expect(run.requests).toHaveLength(3);
     expect(run.requests.map((request) => request.signal?.aborted)).toEqual([true, true, true]);
-    await run.reader.read(page("text", "a"), 8, stop.signal);
+    await run.reader.read(page("text", "a"), stop.signal);
     expect(run.requests).toHaveLength(3);
+    await run.reader.read(page("text", "a"), running());
+    expect(run.requests).toHaveLength(4);
   });
 
   it("reads nothing without an extractor", async () => {
-    const reading = await new PageQuestionReader(undefined, "Why?").read(
-      page("text"),
-      8,
-      running(),
-    );
+    const reading = await new PageQuestionReader(undefined, "Why?").read(page("text"), running());
 
     expect(reading).toMatchObject({ partsRead: 0, failure: "no-reader" });
   });

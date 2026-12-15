@@ -156,10 +156,9 @@ async function loadedPage(
   deps: LoadWebPagesDeps,
   { resultId, url }: { resultId: string; url?: string },
   window: PageLoadWindow,
-  maxExtracts: number,
 ): Promise<PageOutcome> {
   const loaded = await loadPageIntoIndex(deps, resultId, window, (page, signal) =>
-    deps.reader.read(page, maxExtracts, signal),
+    deps.reader.read(page, signal),
   );
   const named = { resultId, ...(url ? { url } : {}) };
   if (!loaded.ok) return failedPage(named, loaded.error);
@@ -240,7 +239,7 @@ export const LoadWebPagesTool = defineTool<LoadWebPagesDeps, LoadWebPagesInput, 
       );
       const maxExtracts = extractsPerPage(requested);
       const load = (resultId: string, url?: string): Promise<PageOutcome> =>
-        loadedPage(deps, { resultId, url }, window, maxExtracts);
+        loadedPage(deps, { resultId, url }, window);
       let outcomes: PageOutcome[];
       try {
         outcomes = await Promise.all([
