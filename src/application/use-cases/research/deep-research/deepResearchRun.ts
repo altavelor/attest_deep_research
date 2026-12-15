@@ -209,7 +209,7 @@ export async function* runApprovedTurn(
 }
 
 /** Cites every source the finalized report resolved, so its tokens render as citations. */
-function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
+export function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
   const evidence = answer.evidence ?? [];
   return {
     ...answer,

@@ -132,6 +132,11 @@ export interface QueryExpansion {
 export type { ResearchMode, ResearchSearchMode } from "@core/research";
 import type { ResearchMode, ResearchSearchMode } from "@core/research";
 
+export interface FinishedReport {
+  markdown: string;
+  revision: number;
+}
+
 export interface ResearchRequest {
   question: string;
   includeWebSearch?: boolean;
@@ -149,6 +154,7 @@ export interface ResearchRequest {
   conversationRegistry?: ConversationRegistryPromptView;
   finalizeAnswer?: (answer: ResearchAnswer) => ResearchAnswer;
   resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
+  finishedReport?: (researchId: string) => FinishedReport | null;
   signal?: AbortSignal;
   subAgentDelegator?: SubAgentDelegator;
   subAgentParent?: SubAgentParentRun;

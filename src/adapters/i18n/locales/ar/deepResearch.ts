@@ -289,6 +289,13 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.export.into": "إلى المجلد",
   "chat.deepResearch.action.continue": "متابعة",
   "chat.deepResearch.action.rewrite": "كتابة التقرير من جديد",
+  "chat.deepResearch.action.regenerateReport": "إعادة إنشاء التقرير…",
+  "chat.deepResearch.turn.regenerateReport": "إعادة إنشاء التقرير",
+  "chat.deepResearch.turn.regenerateReportWith": "إعادة إنشاء التقرير: {instruction}",
+  "chat.deepResearch.regenerateReport.title": "إعادة إنشاء التقرير",
+  "chat.deepResearch.regenerateReport.text":
+    "يُكتب التقرير من جديد اعتمادًا على نفسه وعلى المصادر التي يستشهد بها، ولا يُجرى أي بحث جديد. اذكر ما يجب تغييره أو اترك الحقل فارغًا.",
+  "chat.deepResearch.regenerateReport.confirm": "إعادة إنشاء التقرير",
   "chat.deepResearch.action.continueAnyway": "المتابعة على أي حال",
   "chat.deepResearch.action.replan": "إعادة التخطيط",
   "chat.deepResearch.turn.continue": "متابعة البحث",

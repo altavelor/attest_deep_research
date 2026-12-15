@@ -303,6 +303,13 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.export.into": "in den Ordner",
   "chat.deepResearch.action.continue": "Fortsetzen",
   "chat.deepResearch.action.rewrite": "Bericht erneut schreiben",
+  "chat.deepResearch.action.regenerateReport": "Bericht neu erstellen …",
+  "chat.deepResearch.turn.regenerateReport": "Den Bericht neu erstellen",
+  "chat.deepResearch.turn.regenerateReportWith": "Den Bericht neu erstellen: {instruction}",
+  "chat.deepResearch.regenerateReport.title": "Bericht neu erstellen",
+  "chat.deepResearch.regenerateReport.text":
+    "Der Bericht wird aus sich selbst und den zitierten Quellen neu geschrieben; es wird nichts Neues gesucht. Nennen Sie die gewünschte Änderung oder lassen Sie das Feld leer.",
+  "chat.deepResearch.regenerateReport.confirm": "Bericht neu erstellen",
   "chat.deepResearch.action.continueAnyway": "Trotzdem fortsetzen",
   "chat.deepResearch.action.replan": "Neu planen",
   "chat.deepResearch.turn.continue": "Die Recherche fortsetzen",

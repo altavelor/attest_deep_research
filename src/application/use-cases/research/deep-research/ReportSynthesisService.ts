@@ -155,11 +155,18 @@ export class ReportSynthesisService {
 
   /** Calls the model and returns its reply untouched, marked when the output limit stopped it. */
   async draft(input: ReportSynthesisInput): Promise<ReportDraft> {
+    return this.complete(reportWriterPrompt(input), input);
+  }
+
+  /** Streams the reply to a writing prompt, marked when the output limit stopped it. */
+  async complete(
+    prompt: { system: string; user: string },
+    input: Pick<ReportSynthesisInput, "reasoningOff" | "signal" | "onText">,
+  ): Promise<ReportDraft> {
     const { options } = this;
     let reply = "";
     let cut = false;
     const thinking = new WordCounter();
-    const prompt = reportWriterPrompt(input);
     try {
       for await (const chunk of options.chatModel.streamChat({
         model: options.model,
@@ -197,7 +204,10 @@ export class ReportSynthesisService {
    * taken out, citation tokens are normalized, unknown ones removed and emptied table columns
    * dropped. A draft that is not cut and holds no text is rejected.
    */
-  finalize(draft: ReportDraft, input: ReportSynthesisInput): SynthesizedReport {
+  finalize(
+    draft: ReportDraft,
+    input: Pick<ReportSynthesisInput, "findings" | "contested" | "verified">,
+  ): SynthesizedReport {
     const { raw: reply, cut } = draft;
     const known = new Set([
       ...input.findings.flatMap((finding) => finding.tokens),

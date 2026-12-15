@@ -17,6 +17,11 @@ export interface RegeneratePlanRequest {
   send(instruction: string | null, preset: ResearchPreset): void;
 }
 
+export interface RewriteReportRequest {
+  researchId: string;
+  send(instruction: string | null): void;
+}
+
 export type SentPlanDecision = "approve" | "regenerate" | "cancel";
 
 export interface ResearchCardContext {
@@ -35,6 +40,7 @@ export interface ResearchCardContext {
   onPlanMode(researchId: string, mode: ResearchPlanMode): void;
   onTurn(input: ResearchTurnInput, label: string): void;
   onRegeneratePlan?(request: RegeneratePlanRequest): void;
+  onRewriteReport?(request: RewriteReportRequest): void;
   onEditPlan?(request: ResearchPlanEditRequest): Promise<ResearchPlanEditResult>;
   exports?: ResearchExportController;
   onOpenSubAgentSession?(sessionId: string): void;

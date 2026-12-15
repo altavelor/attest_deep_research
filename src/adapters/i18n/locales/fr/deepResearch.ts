@@ -305,6 +305,13 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.export.into": "dans le dossier",
   "chat.deepResearch.action.continue": "Continuer",
   "chat.deepResearch.action.rewrite": "Rédiger à nouveau le rapport",
+  "chat.deepResearch.action.regenerateReport": "Régénérer le rapport…",
+  "chat.deepResearch.turn.regenerateReport": "Régénérer le rapport",
+  "chat.deepResearch.turn.regenerateReportWith": "Régénérer le rapport : {instruction}",
+  "chat.deepResearch.regenerateReport.title": "Régénérer le rapport",
+  "chat.deepResearch.regenerateReport.text":
+    "Le rapport est réécrit à partir de lui-même et des sources qu’il cite ; aucune nouvelle recherche n’est faite. Indiquez ce qu’il faut changer ou laissez le champ vide.",
+  "chat.deepResearch.regenerateReport.confirm": "Régénérer le rapport",
   "chat.deepResearch.action.continueAnyway": "Continuer quand même",
   "chat.deepResearch.action.replan": "Replanifier",
   "chat.deepResearch.turn.continue": "Continuer la recherche",

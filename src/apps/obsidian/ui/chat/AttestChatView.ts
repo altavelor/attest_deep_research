@@ -66,6 +66,8 @@ import {
 import { ResearchQuestionController } from "./research/ResearchQuestionController";
 import type { SentPlanDecision } from "./deep-research/researchCardContext";
 import { ResearchRegenerateController } from "./deep-research/researchRegenerateController";
+import { RegenerateReportModal } from "./deep-research/RegenerateReportModal";
+import type { RewriteReportRequest } from "./deep-research/researchCardContext";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
 import { researchStepText } from "./deep-research/researchActivityText";
@@ -896,6 +898,9 @@ export class AttestChatView extends ItemView {
           if (this.isSessionDisplayed(sessionId))
             this.researchRegenerate.open(sessionId, request, activeResearch);
         },
+        onRewriteReport: (request) => {
+          if (this.isSessionDisplayed(sessionId)) this.openReportRegeneration(request);
+        },
         onEditPlan: (request) => this.sessions.editResearchPlan(this.session.sessionId, request),
         onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
         ...(this.researchExports ? { exports: this.researchExports } : {}),
@@ -915,6 +920,14 @@ export class AttestChatView extends ItemView {
         ? { documentImages: { resolve: this.services.resolveDocumentImage } }
         : {}),
     };
+  }
+
+  private openReportRegeneration(request: RewriteReportRequest): void {
+    new RegenerateReportModal(this.app, {
+      t: this.t,
+      direction: this.services.getTranslator().direction,
+      onConfirm: (instruction) => request.send(instruction),
+    }).open();
   }
 
   private renderAnswerDetails(): void {

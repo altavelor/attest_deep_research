@@ -50,6 +50,7 @@ import { stampRunChain } from "./chainStamping";
 import { ChatSubAgents } from "./ChatSubAgents";
 import { ChatResearchState, type ResearchPlanEditRequest } from "./ChatResearchState";
 import { resolveRunInput } from "./chatSessionSnapshots";
+import { finishedReportOf } from "./finishedReportOf";
 import { ChatWriteBuffer } from "./ChatWriteBuffer";
 import { redactToolEvent } from "./toolEventRedaction";
 import type {
@@ -266,6 +267,8 @@ export class ChatSessionRuntime {
               },
               researchPlanModeOf: (researchId: string) =>
                 planModeOf(this.state.chatSettings.researchPlanMode, researchId),
+              finishedReport: (researchId: string) =>
+                finishedReportOf(this.state.messages, researchId),
               ...(request.research ? { research: request.research } : {}),
             }
           : {}),
