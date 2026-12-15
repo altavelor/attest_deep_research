@@ -52,7 +52,7 @@ import {
 } from "./composition/factories";
 import { chatSourcesStatus } from "./composition/chatSourcesStatus";
 import { pageAccessForTurn } from "./composition/pageAccess";
-import { citedChatWebEvidenceIds, openChatWebSources } from "./composition/webSearchFactory";
+import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
@@ -223,10 +223,7 @@ export default class AttestPlugin extends Plugin {
       fileSystem: this.fileSystem,
       root: ".attest/chat-index",
       retainedChatCaches: Platform.isMobile ? 1 : 2,
-      loadCitations: async (id) => {
-        const chat = await this.createChatStore().loadChat(id);
-        return chat?.sourceRegistry ? citedChatWebEvidenceIds(chat.sourceRegistry) : [];
-      },
+      loadCitations: (id) => citedPagesOfSavedChat(this.createChatStore(), id),
       embedding: () => resolveChatWebEmbedding(this.composition),
       limits: chatWebPageLimits(() => this.settings, Platform.isMobile),
       now: () => new Date(),

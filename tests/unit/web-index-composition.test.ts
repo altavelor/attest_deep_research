@@ -9,7 +9,10 @@ import {
 import { chatWebPageLimits } from "@apps/obsidian/composition/chatWebLimits";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { resolveChatWebEmbedding } from "@apps/obsidian/composition/indexingFactory";
-import { openChatWebSources } from "@apps/obsidian/composition/webSearchFactory";
+import {
+  citedPagesOfSavedChat,
+  openChatWebSources,
+} from "@apps/obsidian/composition/webSearchFactory";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 
 function settings(webIndex: Partial<AttestSettings["webIndex"]> = {}): AttestSettings {
@@ -83,5 +86,19 @@ describe("web index composition", () => {
       limitMb: 20,
       reader: expect.anything(),
     });
+  });
+
+  it("lists the pages a saved chat cites and refuses a chat file it cannot read in full", async () => {
+    const store = (chat: object | null, exists: boolean) => ({
+      loadChat: async () => chat as never,
+      chatFileExists: async () => exists,
+    });
+
+    await expect(citedPagesOfSavedChat(store(null, false), "new")).resolves.toEqual([]);
+    for (const unreadable of [store(null, true), store({ recoveredFrom: "previous" }, true)]) {
+      await expect(citedPagesOfSavedChat(unreadable, "c")).rejects.toThrow(
+        "cannot be read in full",
+      );
+    }
   });
 });

@@ -88,6 +88,12 @@ export class FileChatRepository implements ChatRepository {
     return summaries.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   }
 
+  /** Tells whether the file of a chat exists, whether or not it can be read. */
+  async chatFileExists(id: string): Promise<boolean> {
+    assertSafeChatId(id);
+    return this.fileSystem.exists(this.files.mainPath(id));
+  }
+
   async loadChat(id: string): Promise<SavedChat | null> {
     return (await this.loadChatDocument(id))?.chat ?? null;
   }
