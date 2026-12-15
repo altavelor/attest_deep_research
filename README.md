@@ -8,10 +8,12 @@
 
 **Ask your Obsidian vault a question and open the exact source behind every answer.**
 
-Attest turns your vault and optional web sources into cited answers. Instead of searching for the
-note or page that might hold the answer, ask in plain language and get a written response where
-every claim is linked to the note, heading, document page, or web source it came from. One click
-takes you to the source.
+Attest turns your vault and optional web sources into cited answers and research reports. Instead
+of searching for the note or page that might hold the answer, ask in plain language and get a
+written response where every claim is linked to the note, heading, document page, or web source it
+came from. One click takes you to the source. For larger questions, Deep Research plans the work,
+reads many sources in parallel, and ends in a report that separates supported claims from conflicts
+and gaps.
 
 You choose which folders it may read, and which AI model answers: a model running on your own
 machine, or a cloud service you already use. Web search is optional: a new chat starts in the
@@ -45,6 +47,8 @@ embedding providers receive only the data needed for that request.
 - **Open the source** — each answer can link to the note, heading, document page, or web source behind it.
 - **Choose your model** — use a local model through Ollama or LM Studio, or connect a cloud API.
 - **Research beyond the vault** — optionally search the web through DuckDuckGo or another configured source.
+- **Run Deep Research** — review an editable research plan, follow each branch as it works, and
+  export the cited report as a note.
 - **Save what is useful** — create a new note or append an answer to the note you are writing.
 
 ## Installation
@@ -145,12 +149,33 @@ and falls back to Instant.
 
 ![Attest using Thinking mode to search the web and create a cited note](references/thinking_web_demo.gif)
 
+Thinking has a **Work level** that sets how many model rounds and searches a run may use. A run
+that reaches its limit still writes an answer. Time never ends a run.
+
+### Deep Research
+
+A mode for questions that need more than one answer round. It is available when the model has
+verified tool calling; otherwise the composer shows why it is disabled.
+
+1. Attest may ask a few clarifying questions, which you can skip.
+2. It drafts a research plan of branches grouped into stages. You can edit, reorder, add or
+   remove branches, set what each branch waits for, or ask for a revised plan.
+3. Each branch runs as its own chat sub-agent session, with its progress shown and a stop control.
+4. The report is drafted, checked against its sources, and then published with supported claims,
+   conflicts, unsupported claims, uncovered objectives, and charts where they help.
+
+Choose a depth (**Economy**, **Balanced**, or **Thorough**) to set how much work a research may
+use. Pause or stop a running research; a stopped research can still be written up from what it
+collected. Export the finished report as a Markdown note into the folder set in the settings.
+
 ## Working with answers
 
 - Ask a question in chat and choose the scope: **None** for the model alone, **Index** for vault
   sources, **Web** for external ones, or **Index + Web** for both.
 - Open citations to go to the note, heading, PDF page, or canonical web URL.
 - Unknown and unverified citations appear as warnings.
+- Long answers are written as short text, with charts and figure blocks where they explain more
+  than prose. Copying an answer leaves out chart markers and empty table columns.
 - Save an answer as a new note or append it to the active note. An existing file is not overwritten
   without an explicit action.
 
@@ -160,7 +185,9 @@ Web search is opt-in. A new chat starts in the index-only scope, and no search p
 until you choose **Web** or **Index + Web**. DuckDuckGo is available without an account or API key.
 
 When a search runs, the search provider receives only your question. Your selected chat and embedding
-providers receive only the data needed for the request. Add or disable sources under **Settings →
+providers receive only the data needed for the request. Web pages a chat has read are kept in a
+per-chat index so that later turns can search them without downloading them again. You can turn
+this index off, give it its own embedding model, and limit its size under **Settings → Retrieval**. Add or disable sources under **Settings →
 External sources**; see the [web source reference](docs/web-sources.md) for details.
 
 Note mutation is profile-scoped. A tool-enabled model may create, update, or delete notes, so use a
@@ -216,7 +243,6 @@ Attest is free and open source, built in spare time. If it saves you time, you c
 work:
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-ff5e5b?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/altavelor)
-[![CloudTips](https://img.shields.io/badge/CloudTips-0a84ff?style=flat-square)](https://pay.cloudtips.ru/p/69b890e2)
 
 Support is entirely optional and never unlocks features — every capability stays available to
 everyone. Starring the repository, reporting a bug, or describing how you use Attest helps just as

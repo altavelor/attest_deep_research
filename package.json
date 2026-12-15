@@ -1,7 +1,7 @@
 {
   "name": "attest",
-  "version": "0.6.0",
-  "description": "Open-source Obsidian plugin for cited AI deep research across your vault and the web.",
+  "version": "0.7.0",
+  "description": "Open-source Obsidian plugin for cited AI answers and Deep Research reports across your vault and the web.",
   "private": true,
   "engines": {
     "node": ">=22.15"
