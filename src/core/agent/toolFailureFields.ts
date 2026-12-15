@@ -24,9 +24,7 @@ function safeContentType(value: unknown): string | undefined {
 }
 
 function withOptional(fields: ToolFailureFields): ToolFailureFields {
-  return Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  ) as ToolFailureFields;
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
 /**

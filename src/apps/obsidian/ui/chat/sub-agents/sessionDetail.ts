@@ -15,7 +15,7 @@ import { answerSummary, renderAnswerBody } from "./answerSection";
 export interface DetailCallbacks {
   onBack(): void;
   onSelectRun(runId: string): void;
-  onStop(): void;
+  onStop: () => void;
 }
 
 export interface DetailState {

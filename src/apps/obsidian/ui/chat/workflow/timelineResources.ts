@@ -31,7 +31,7 @@ export class TimelineResources {
   /** Renders Markdown off-screen and moves it into `targetEl`, which gets Obsidian's reading-view styling. */
   renderMarkdown(markdown: string, targetEl: HTMLElement): void {
     targetEl.addClass("markdown-rendered");
-    const stagingEl = targetEl.ownerDocument.createElement("div");
+    const stagingEl = createDiv();
     const adopt = (): void => {
       if (this.disposed) return;
       while (stagingEl.firstChild) targetEl.appendChild(stagingEl.firstChild);

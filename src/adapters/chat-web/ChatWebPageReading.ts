@@ -80,9 +80,9 @@ export function readPageChunk(
   index: number,
   { before, after, maxChars }: IndexChunkReadOptions,
 ): IndexChunkReadResult {
-  const target = page.fragments[index]!;
+  const target = page.fragments[index];
   const neighbours = page.fragments.slice(Math.max(0, index - before), index + after + 1);
-  const whole = wholeCharRange(page.text, neighbours[0]!.start, greatestEnd(neighbours));
+  const whole = wholeCharRange(page.text, neighbours[0].start, greatestEnd(neighbours));
   let { start } = whole;
   if (whole.end - whole.start > maxChars) {
     const spare = Math.max(0, maxChars - (target.end - target.start));
@@ -104,11 +104,11 @@ function sectionAround(
   fragments: readonly ChatWebPageFragment[],
   index: number,
 ): readonly ChatWebPageFragment[] {
-  const key = sectionKey(fragments[index]!);
+  const key = sectionKey(fragments[index]);
   let first = index;
-  while (first > 0 && sectionKey(fragments[first - 1]!) === key) first -= 1;
+  while (first > 0 && sectionKey(fragments[first - 1]) === key) first -= 1;
   let last = index;
-  while (last + 1 < fragments.length && sectionKey(fragments[last + 1]!) === key) last += 1;
+  while (last + 1 < fragments.length && sectionKey(fragments[last + 1]) === key) last += 1;
   return fragments.slice(first, last + 1);
 }
 
@@ -123,7 +123,7 @@ export function readPageSection(
   { maxChars, cursor }: IndexSectionReadOptions,
 ): IndexSectionReadResult {
   const section = sectionAround(page.fragments, index);
-  const whole = wholeCharRange(page.text, section[0]!.start, greatestEnd(section));
+  const whole = wholeCharRange(page.text, section[0].start, greatestEnd(section));
   const tag = pageVersionTag(page.record);
   let start = whole.start;
   if (cursor !== undefined) {
@@ -139,12 +139,12 @@ export function readPageSection(
     }
   }
   const end = cutEnd(page.text, start, whole.end, maxChars);
-  const anchor = findLastFragment(section, (fragment) => fragment.start <= start) ?? section[0]!;
+  const anchor = findLastFragment(section, (fragment) => fragment.start <= start) ?? section[0];
   const chunk = readChunk(page, anchor, { start, end }, whole, section, { cursorTag: tag });
   return {
-    headingPath: section[0]!.headingPath,
+    headingPath: section[0].headingPath,
     sourcePath: page.record.url,
-    chunkStart: section[0]!.ordinal,
+    chunkStart: section[0].ordinal,
     chunkEnd: section.at(-1)!.ordinal,
     chunks: [{ ...chunk, truncated: end < whole.end }],
     ...(end < whole.end ? { nextCursor: sectionCursor(end, tag) } : {}),

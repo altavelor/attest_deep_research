@@ -17,7 +17,7 @@ export interface FindMatch {
 interface FindOptions {
   input: { mode: PageSearchMode; query: string; limit: number; context: number };
   pages: readonly ChatWebPageRecord[];
-  read(id: string): Promise<StoredText | undefined>;
+  read: (id: string) => Promise<StoredText | undefined>;
   webPages: ChatWebPages;
   hosts?: readonly string[];
   signal?: AbortSignal;

@@ -31,7 +31,7 @@ export interface SubAgentFacadeServices {
   creation: SubAgentSessionCreation;
   submissions: SubAgentSubmissions;
   scheduler: SubAgentRunScheduler;
-  subscribe(listener: () => void): () => void;
+  subscribe: (listener: () => void) => () => void;
 }
 
 /**

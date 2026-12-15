@@ -34,7 +34,7 @@ interface RowView {
 
 interface RowActions {
   refresh(): void;
-  change(): void;
+  change: () => void;
   move(row: EditorRow, position: number, control: HTMLElement): void;
   remove(row: EditorRow): void;
   openMenu: ReturnType<typeof createResearchRowMenu>["open"];
@@ -42,16 +42,16 @@ interface RowActions {
 
 /** Creates a draft row whose inputs stay in place when its stage, labels or sources change. */
 export function renderPlanEditorRow(
-  ownerDocument: Document,
   branch: ResearchBranch,
   saved: boolean,
   t: Translate,
   actions: RowActions,
 ): EditorRow {
   const { branchId } = branch;
-  const itemEl = ownerDocument.createElement("li");
-  itemEl.className = saved ? ROW : `${ROW} ${ROW}--added`;
-  itemEl.dataset.branchId = branchId;
+  const itemEl = createEl("li", {
+    cls: saved ? ROW : `${ROW} ${ROW}--added`,
+    attr: { "data-branch-id": branchId },
+  });
   const headEl = itemEl.createDiv({ cls: "attest-research-editor__row-head" });
   const handle = rowButton(headEl, "⠿");
   handle.classList.add(ROW_DRAG_HANDLE_CLASS);

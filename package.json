@@ -12,6 +12,7 @@
     "styles": "node scripts/build-styles.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production && node scripts/check-bundle.mjs",
     "test": "vitest run",
+    "check:dev": "npm test",
     "release:check": "node scripts/release-check.mjs",
     "test:coverage": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json && npm run test:density",
     "test:density": "node scripts/test-density.mjs",
@@ -19,8 +20,9 @@
     "typecheck": "tsc --noEmit --skipLibCheck",
     "typecheck:core": "tsc -p tsconfig.core.json",
     "depcruise": "node scripts/depcruise.mjs",
+    "lint": "node scripts/lint.mjs",
     "format": "prettier --check .",
-    "check": "npm run typecheck && npm run typecheck:core && npm run test:coverage && npm run depcruise && npm run format && npm run build",
+    "check": "npm run typecheck && npm run typecheck:core && npm run lint && npm run test:coverage && npm run depcruise && npm run format && npm run build",
     "check:bundle": "node scripts/check-bundle.mjs"
   },
   "keywords": [
@@ -37,6 +39,8 @@
     "@vitest/coverage-v8": "^4.1.10",
     "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "happy-dom": "^21.0.4",
     "obsidian": "^1.16.0",
     "pdfjs-dist": "^6.5.438",

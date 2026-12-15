@@ -41,7 +41,7 @@ export interface MainBranchRunnerDeps {
   chatScope: ResearchSourceScope | null;
   branches: readonly ResearchBranch[];
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
-  onEvent?(event: ResearchStreamEvent): void;
+  onEvent?: (event: ResearchStreamEvent) => void;
   now(): Date;
 }
 

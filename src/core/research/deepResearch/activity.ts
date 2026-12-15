@@ -46,7 +46,7 @@ export function writingStep(
   for (const line of markdown.split("\n")) {
     const match = HEADING.exec(line.trim());
     if (!match || headings.length >= MAX_HEADINGS) continue;
-    headings.push(match[1]!.slice(0, MAX_HEADING_CHARS));
+    headings.push(match[1].slice(0, MAX_HEADING_CHARS));
   }
   const words = markdown.match(/\S+/g)?.length ?? 0;
   return thinking > 0

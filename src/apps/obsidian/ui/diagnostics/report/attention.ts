@@ -124,7 +124,8 @@ function workItems(work: DeepResearchWorkDiagnostic, phaseAfter: string | null, 
   }
   for (const run of recordsOf(work.runs)) {
     const error = textOf(run.error);
-    if (error) add("warning", "attempt-error", `Attempt ${run.attempt} failed: ${label}`, error);
+    if (error)
+      add("warning", "attempt-error", `Attempt ${String(run.attempt)} failed: ${label}`, error);
   }
 }
 
@@ -144,6 +145,8 @@ function reviewItem(research: DeepResearchDiagnostics, add: Add): void {
     "warning",
     "review-call-lost",
     "Review call lost",
-    lost.map((call) => `${call.kind} round ${call.round}: ${call.outcome}`).join("; "),
+    lost
+      .map((call) => `${String(call.kind)} round ${String(call.round)}: ${String(call.outcome)}`)
+      .join("; "),
   );
 }

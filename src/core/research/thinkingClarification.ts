@@ -124,9 +124,7 @@ export function readClarificationReply(value: unknown): ClarificationReply | und
       answer.trim() !== "" &&
       answer.length <= MAX_RESEARCH_TEXT_CHARS,
   );
-  return valid
-    ? { answers: Object.fromEntries(entries) as Record<string, string>, skipped }
-    : undefined;
+  return valid ? { answers: Object.fromEntries(entries), skipped } : undefined;
 }
 
 /** Renders the asked questions for the next turn's chat history. */

@@ -18,7 +18,7 @@ export function planRevisionRequest(
   const render = (texts: readonly string[]): string => {
     const lines = ["<current_plan>"];
     headers.forEach((header, index) => {
-      lines.push(header, `Task: ${texts[index] ?? ""}`, ...links[index]!);
+      lines.push(header, `Task: ${texts[index] ?? ""}`, ...links[index]);
     });
     if (knownOmissions.length > 0) {
       lines.push("Known omissions:");

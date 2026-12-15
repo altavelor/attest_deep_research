@@ -21,6 +21,7 @@ export interface SavedChatsPopoverControllerOptions {
 /** Owns the saved-chat popover DOM and its outside-pointer lifecycle. */
 export class SavedChatsPopoverController {
   private popoverEl: HTMLElement | null = null;
+  private listeningDocument: Document | null = null;
   private anchorEl: HTMLElement | null = null;
   private searchQuery = "";
   private activeTab: SavedChatListTab = "history";
@@ -42,7 +43,8 @@ export class SavedChatsPopoverController {
     this.popoverEl = popoverEl;
     this.render();
     positionSavedChatsPopover(this.options.hostEl, anchorEl, popoverEl);
-    document.addEventListener("pointerdown", this.onDocumentPointerDown, true);
+    this.listeningDocument = popoverEl.ownerDocument;
+    this.listeningDocument.addEventListener("pointerdown", this.onDocumentPointerDown, true);
     const shown = JSON.stringify(this.options.getSavedChats());
     await this.options.refreshSavedChats();
     if (this.popoverEl === popoverEl && JSON.stringify(this.options.getSavedChats()) !== shown) {
@@ -81,7 +83,8 @@ export class SavedChatsPopoverController {
   }
 
   close(): void {
-    document.removeEventListener("pointerdown", this.onDocumentPointerDown, true);
+    this.listeningDocument?.removeEventListener("pointerdown", this.onDocumentPointerDown, true);
+    this.listeningDocument = null;
     this.popoverEl?.remove();
     this.popoverEl = null;
     this.anchorEl = null;

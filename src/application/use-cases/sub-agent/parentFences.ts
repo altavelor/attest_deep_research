@@ -1,3 +1,4 @@
+import { toError } from "@shared";
 import { sessionFailure } from "./SubAgentStateStore";
 
 interface PendingDelivery {
@@ -48,11 +49,11 @@ export class ParentFences {
       try {
         running = operation(entry.controller.signal);
       } catch (error) {
-        running = Promise.reject(error);
+        running = Promise.reject(toError(error));
       }
       running.then(
         (value) => settle(() => resolve(value)),
-        (error: unknown) => settle(() => reject(error)),
+        (error: unknown) => settle(() => reject(toError(error))),
       );
     });
   }

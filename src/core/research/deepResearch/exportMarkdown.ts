@@ -47,7 +47,7 @@ function neutralizeProse(text: string): string {
     .replace(REFERENCE_DEFINITION, (line, prefix: string, label: string, target: string) =>
       isHttpTarget(target) ? line : `${prefix}\\[${label}]:${line.slice(line.indexOf("]:") + 2)}`,
     )
-    .replace(/(?<!!)!+(?=\[)/gu, "")
+    .replace(/(^|[^!])!+(?=\[)/gu, "$1")
     .replace(/\]\(([^)\n]*)\)?/gu, (link, target: string) =>
       isHttpTarget(target) ? link : `]\\(${link.slice(2)}`,
     );

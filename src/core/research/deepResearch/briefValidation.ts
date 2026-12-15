@@ -109,7 +109,7 @@ export function readVerification(
     assessments as ClaimAssessment[],
   );
   if (
-    !value.verifiedWorks.every((workId) => works.has(workId as string)) ||
+    !value.verifiedWorks.every((workId) => works.has(workId)) ||
     !claims.every((claim) => works.has(claim!.workId)) ||
     JSON.stringify(coverage) !== JSON.stringify(value.coverage)
   ) {
@@ -119,10 +119,10 @@ export function readVerification(
     claims: claims as ResearchClaim[],
     assessments: assessments as ClaimAssessment[],
     coverage: value.coverage.map((entry) => ({
-      objective: (entry as Record<string, string>).objective!,
-      covered: (entry as Record<string, boolean>).covered!,
+      objective: (entry as Record<string, string>).objective,
+      covered: (entry as Record<string, boolean>).covered,
     })),
-    verifiedWorks: [...(value.verifiedWorks as string[])],
+    verifiedWorks: [...value.verifiedWorks],
     followUps,
     followUpsUsed: value.followUpsUsed,
   };

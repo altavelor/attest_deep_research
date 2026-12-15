@@ -271,7 +271,7 @@ function markJunk(root: ElementSpan, nodes: PageMarkup[]): void {
   const pageText = root.ownText + root.allText;
   root.remainingText = root.ownText;
   for (let index = nodes.length - 1; index >= 0; index -= 1) {
-    const node = nodes[index]!;
+    const node = nodes[index];
     if (!("name" in node) || node.dropped === "hard") continue;
     if (node.chrome && node.ownText + node.allText <= pageText * CHROME_TEXT_SHARE) {
       node.dropped = "chrome";

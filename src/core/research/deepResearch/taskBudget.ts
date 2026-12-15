@@ -20,16 +20,16 @@ export function fitEscapedTexts(
     Math.min(length, maxLengths[index] ?? length),
   );
   const allowances = texts.map(() => 0);
-  const order = lengths.map((_, index) => index).sort((a, b) => lengths[a]! - lengths[b]!);
+  const order = lengths.map((_, index) => index).sort((a, b) => lengths[a] - lengths[b]);
   let remaining = Math.max(0, budget);
   order.forEach((index, position) => {
     const share = Math.floor(remaining / (order.length - position));
-    allowances[index] = Math.min(lengths[index]!, share);
-    remaining -= allowances[index]!;
+    allowances[index] = Math.min(lengths[index], share);
+    remaining -= allowances[index];
   });
   return texts.map((text, index) => {
-    const allowance = allowances[index]!;
-    const escaped = escapedTexts[index]!;
+    const allowance = allowances[index];
+    const escaped = escapedTexts[index];
     if (escaped.length <= allowance) return escaped;
     const marker = markCuts && allowance > 0 ? "…" : "";
     return cutEscaped(text, allowance - marker.length) + marker;

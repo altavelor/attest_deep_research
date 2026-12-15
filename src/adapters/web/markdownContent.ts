@@ -20,7 +20,7 @@ function inlineCodeSpans(text: string, offset: number): CodeSpan[] {
   const pairs: (number | undefined)[] = [];
   const following = new Map<number, number>();
   for (let index = tokens.length - 1; index >= 0; index -= 1) {
-    const token = tokens[index]![0];
+    const token = tokens[index][0];
     if (token[0] === "\n") {
       following.clear();
     } else {
@@ -31,10 +31,10 @@ function inlineCodeSpans(text: string, offset: number): CodeSpan[] {
 
   const spans: CodeSpan[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
-    const opening = tokens[index]!;
+    const opening = tokens[index];
     const pair = pairs[index];
     if (pair === undefined || escaped(text, opening.index)) continue;
-    const closing = tokens[pair]!;
+    const closing = tokens[pair];
     spans.push({ start: offset + opening.index, end: offset + closing.index + closing[0].length });
     index = pair;
   }
@@ -187,11 +187,11 @@ export function cleanMarkdown(text: string): string {
   };
   const append = (portion: string, preserve: boolean) => {
     const lines = portion.split("\n");
-    fragments.push(lines[0]!);
+    fragments.push(lines[0]);
     literal ||= preserve;
     for (let index = 1; index < lines.length; index += 1) {
       flushLine();
-      fragments.push(lines[index]!);
+      fragments.push(lines[index]);
       literal = preserve;
     }
   };
@@ -199,8 +199,8 @@ export function cleanMarkdown(text: string): string {
   let cursor = 0;
   let codeIndex = 0;
   const appendUntil = (end: number) => {
-    while (codeIndex < code.length && code[codeIndex]!.end <= end) {
-      const span = code[codeIndex++]!;
+    while (codeIndex < code.length && code[codeIndex].end <= end) {
+      const span = code[codeIndex++];
       append(source.slice(cursor, span.start), false);
       append(source.slice(span.start, span.end), true);
       cursor = span.end;
@@ -213,12 +213,12 @@ export function cleanMarkdown(text: string): string {
     if (escaped(source, image.index)) continue;
     appendUntil(image.index);
     cursor = image.index + image[0].length;
-    while (codeIndex < code.length && code[codeIndex]!.start < cursor) codeIndex += 1;
+    while (codeIndex < code.length && code[codeIndex].start < cursor) codeIndex += 1;
   }
   appendUntil(source.length);
   flushLine();
   flushLinks();
   kept.length = lastContent;
-  if (lastContent && !lastLiteral) kept[lastContent - 1] = kept[lastContent - 1]!.trimEnd();
+  if (lastContent && !lastLiteral) kept[lastContent - 1] = kept[lastContent - 1].trimEnd();
   return kept.join("\n");
 }

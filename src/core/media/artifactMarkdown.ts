@@ -57,9 +57,9 @@ export function expandArtifactMarkers(
     [artifactMarkdown(block), footer(block)].filter(Boolean).join("\n\n");
   const { segments, ids } = splitArtifactMarkers(content);
   const parts: string[] = [];
-  let text = segments[0]!;
+  let text = segments[0];
   ids.forEach((id, index) => {
-    const rest = segments[index + 1]!.replace(LEADING_BLANK_LINES, "");
+    const rest = segments[index + 1].replace(LEADING_BLANK_LINES, "");
     const block = unplaced.get(id);
     if (!block) {
       text += rest;

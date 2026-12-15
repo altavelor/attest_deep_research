@@ -28,7 +28,7 @@ function readClaim(value: unknown): BranchClaim | undefined {
   }
   return {
     text: value.text,
-    citationTokens: [...(value.citationTokens as string[])],
+    citationTokens: [...value.citationTokens],
     quote: value.quote,
     ...(value.quoteTokens === undefined
       ? {}

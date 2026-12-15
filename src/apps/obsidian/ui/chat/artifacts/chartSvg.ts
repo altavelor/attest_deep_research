@@ -23,7 +23,7 @@ export function svgElement(
   tag: string,
   attributes: Record<string, string | number> = {},
 ): SVGElement {
-  const node = parent.ownerDocument.createElementNS(SVG_NS, tag) as SVGElement;
+  const node = parent.ownerDocument.createElementNS(SVG_NS, tag);
   for (const [name, value] of Object.entries(attributes)) {
     node.setAttribute(name, String(value));
   }

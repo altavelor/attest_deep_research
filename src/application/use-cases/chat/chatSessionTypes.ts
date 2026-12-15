@@ -75,9 +75,9 @@ export interface ChatRunRequest {
 
 export interface ChatSubAgentServices {
   repository: SubAgentSessionRepository;
-  redact(text: string, key?: string): string;
-  isDebugCapture?(): boolean;
-  monotonicNow?(): number;
+  redact: (text: string, key?: string) => string;
+  isDebugCapture?: () => boolean;
+  monotonicNow?: () => number;
 }
 
 export interface ChatRunDepth {
@@ -101,6 +101,6 @@ export interface ChatSessionEnvironment {
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   subAgentServices?: ChatSubAgentServices;
-  scheduleTimeout?(callback: () => void, delayMs: number): { cancel(): void };
+  scheduleTimeout?: (callback: () => void, delayMs: number) => { cancel(): void };
   webPages?: ChatWebPagesStore;
 }

@@ -36,7 +36,8 @@ npm run check
 ```
 
 Both commands must pass. `npm run check` runs type checking, the platform-neutral
-core check, tests, dependency-cruiser, formatting, and the production build.
+core check, ESLint with the Obsidian plugin rules, tests, dependency-cruiser,
+formatting, and the production build.
 
 After implementation, validate, commit the intended changes, push the task
 branch, and open a pull request against `main`. Link the source issue and
@@ -118,6 +119,10 @@ shared type into a low-level leaf module when practical.
 
 ## Testing and validation
 
+During active development, validate with `npm run check:dev`, which runs only the
+tests. Run the full `npm run check` once the work is finished, before publishing
+the task branch.
+
 Tests live in `tests/` and use Vitest. Prefer deterministic behavioral tests;
 do not assert private implementation details or use snapshots where explicit
 assertions express the behavior. Mock network calls. Every regression fix needs
@@ -172,11 +177,18 @@ checks are available when diagnosing a failure:
 ```bash
 npm run typecheck
 npm run typecheck:core
+npm run lint
 npm test
 npm run depcruise
 npm run format
 npm run build
 ```
+
+`lint` runs the recommended rules of `eslint-plugin-obsidianmd`, the rules behind
+the Obsidian community plugin review, and fails on warnings as well as errors.
+Fix a finding in the code; do not add `eslint-disable` comments. typescript-eslint
+has no support for TypeScript 7, so `scripts/lint.mjs` gives it
+`@typescript/typescript6`.
 
 `typecheck:core` compiles `src/core/`, application ports and contracts with
 `lib: ["ES2022"]` and no ambient platform types. Core may use language and web

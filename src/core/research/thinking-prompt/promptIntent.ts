@@ -60,19 +60,28 @@ const SHOW_IMAGES = [
   /изображен\w*/,
   /картинк\w*/,
   /фотограф\w*/,
-  /(?<!\p{L})фото(?!\p{L})/u,
+  /(?:^|[^\p{L}])фото(?!\p{L})/u,
   /(покаж|найди|найти)[^.?!]{0,30}иллюстрац/,
 ];
 
+const KNOWLEDGE_WINDOW = "knowledge".length + 4;
+
 const SHOW_VISUALS = [
   /\bchart\b/,
-  /(?<!knowledge\s{1,4})\bgraph\b/,
   /\bplot\b/,
   /\bdiagram\b/,
   /\bvisuali[sz]\w*\b/,
   /график\w*/,
   /диаграмм\w*/,
 ];
+
+function mentionsPlainGraph(question: string): boolean {
+  for (const { index } of question.matchAll(/\bgraph\b/g)) {
+    const before = question.slice(Math.max(0, index - KNOWLEDGE_WINDOW), index);
+    if (!/knowledge\s{1,4}$/.test(before)) return true;
+  }
+  return false;
+}
 
 /**
  * Classifies which optional workflow modules the request actually calls for. The
@@ -89,7 +98,7 @@ export function classifyPromptIntent(input: PromptIntentInput): PromptIntent {
     download: matches(DOWNLOAD) || input.requiredTools.includes("download_document"),
     compareDocuments: matches(COMPARE_DOCUMENTS),
     findContradictions: matches(FIND_CONTRADICTIONS),
-    showVisuals: showImages || matches(SHOW_VISUALS),
+    showVisuals: showImages || matches(SHOW_VISUALS) || mentionsPlainGraph(question),
     showImages,
   };
 }

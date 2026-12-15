@@ -8,6 +8,7 @@ export * from "./llmOutput";
 export * from "./numbers";
 export * from "./pathFilters";
 export * from "./redactSensitiveData";
+export * from "./rejection";
 export * from "./sha256";
 export * from "./vaultPath";
 export * from "./whitespace";

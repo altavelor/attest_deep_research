@@ -83,10 +83,10 @@ export function readBudget(value: unknown): ResearchBudgetState | null | undefin
     closed: closed === null ? null : readClosed(closed)!,
     ...(reserveUsed && { reserveUsed }),
     diagnostics: {
-      inputTokens: diagnostics.inputTokens as number | null,
-      outputTokens: diagnostics.outputTokens as number | null,
+      inputTokens: diagnostics.inputTokens,
+      outputTokens: diagnostics.outputTokens,
       fetches: diagnostics.fetches,
-      ...(diagnostics.sources !== undefined ? { sources: diagnostics.sources as number } : {}),
+      ...(diagnostics.sources !== undefined ? { sources: diagnostics.sources } : {}),
     },
   };
 }
@@ -241,7 +241,7 @@ export function readReportSummary(value: unknown): ResearchReportSummary | null 
     completedBranches: [...value.completedBranches],
     missingBranches: value.missingBranches.map((entry) => {
       const { branchId, reason, title } = entry as Record<string, string>;
-      return { branchId: branchId!, reason: reason!, ...(title !== undefined ? { title } : {}) };
+      return { branchId: branchId, reason: reason, ...(title !== undefined ? { title } : {}) };
     }),
     stopReason: value.stopReason,
     createdAt: value.createdAt,
@@ -277,7 +277,7 @@ export function readReportCounts(value: unknown): ReportVerificationCounts | nul
   if (
     !isRecord(value) ||
     !["supported", "conflicted", "unsupported", "unresolved"].every(
-      (key) => isRevision(value[key]) && (value[key] as number) <= MAX_RESEARCH_CLAIMS,
+      (key) => isRevision(value[key]) && value[key] <= MAX_RESEARCH_CLAIMS,
     ) ||
     !Array.isArray(value.uncoveredObjectives) ||
     value.uncoveredObjectives.length > MAX_PLAN_LIST_ITEMS ||
@@ -292,9 +292,9 @@ export function readReportCounts(value: unknown): ReportVerificationCounts | nul
     conflicted: value.conflicted as number,
     unsupported: value.unsupported as number,
     unresolved: value.unresolved as number,
-    uncoveredObjectives: [...(value.uncoveredObjectives as string[])],
+    uncoveredObjectives: [...value.uncoveredObjectives],
     ...(value.coveredObjectives !== undefined
-      ? { coveredObjectives: value.coveredObjectives as number }
+      ? { coveredObjectives: value.coveredObjectives }
       : {}),
   };
 }
@@ -341,7 +341,7 @@ function readClosed(value: unknown): ResearchBudgetState["closed"] | undefined {
   }
   return {
     reason: value.reason as "exhausted" | "time" | "user",
-    dimension: value.dimension as string | null,
+    dimension: value.dimension,
   };
 }
 
@@ -374,7 +374,7 @@ export function readExecution(value: unknown): BranchExecution | undefined {
     path: value.path,
     attempts: value.attempts,
     finding,
-    terminalReason: value.terminalReason as string | null,
+    terminalReason: value.terminalReason,
     ...(runRef ? { runRef } : {}),
   };
 }
@@ -416,7 +416,7 @@ function readFinding(value: unknown): BranchFinding | undefined {
   if (claims === undefined || omissions === undefined) return undefined;
   return {
     text: value.text,
-    citationTokens: [...value.citationTokens],
+    citationTokens: [...(value.citationTokens as string[])],
     partial: value.partial,
     ...(unread ? { unreadSources: [...unread] } : {}),
     ...(citedUnread !== undefined ? { citedUnreadSources: citedUnread } : {}),
@@ -435,7 +435,7 @@ function readUnreadCitedTokens(
   if (!Array.isArray(value) || value.length > MAX_FINDING_CITATION_TOKENS) return undefined;
   const own = new Set(citationTokens);
   return value.every((token) => typeof token === "string" && own.has(token))
-    ? [...value]
+    ? [...(value as string[])]
     : undefined;
 }
 

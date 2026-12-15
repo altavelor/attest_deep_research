@@ -286,7 +286,7 @@ function proposedSteps(
     drafts.map((draft) => draft.addition),
     attempted,
   ).map((branch, index) => {
-    const { expectedOutput, objectives, sourceScope, reason, evidence } = drafts[index]!;
+    const { expectedOutput, objectives, sourceScope, reason, evidence } = drafts[index];
     return {
       branch: { ...branch, expectedOutput, objectives, sourceScope, origin: "review" },
       reason,
@@ -322,7 +322,7 @@ function stepDraft(
     },
     expectedOutput: modelText(value.expectedOutput, MAX_PLAN_TASK_CHARS),
     objectives: positions(value.objectives, plan.objectives.length).map(
-      (at) => plan.objectives[at]!,
+      (at) => plan.objectives[at],
     ),
     sourceScope: source.sourceScope,
     reason,

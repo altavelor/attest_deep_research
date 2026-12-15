@@ -28,15 +28,9 @@ describe("Obsidian review compliance", () => {
   });
 
   it("does not use regex lookbehind in shipped source", () => {
-    const files = [
-      "src/adapters/indexing/metadata/LlmDocumentSummarizer.ts",
-      "src/adapters/retrieval/RetrievalService.ts",
-      "src/core/web/sectionRanking.ts",
-    ];
+    const offenders = sourceFilesUnder("src").filter((file) => /\(\?<[=!]/.test(read(file)));
 
-    for (const file of files) {
-      expect(read(file), file).not.toMatch(/\(\?<=[^)]/);
-    }
+    expect(offenders).toEqual([]);
   });
 
   it("avoids APIs newer than the declared minimum Obsidian version", () => {

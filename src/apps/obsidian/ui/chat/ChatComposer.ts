@@ -279,11 +279,7 @@ export function renderChatComposer(
     thinkingLevelDropdown.setVisible(currentResearchMode === "thinking");
   }
 
-  const subAgentsButton = createSubAgentsButton(
-    containerEl.ownerDocument,
-    t,
-    options.onOpenSubAgents,
-  );
+  const subAgentsButton = createSubAgentsButton(t, options.onOpenSubAgents);
 
   const contextIndicatorEl = modelRow.createSpan({
     cls: "attest-chat__context-indicator",
@@ -399,12 +395,11 @@ function createTextareaAutoGrow(textareaEl: HTMLTextAreaElement): () => void {
   let minTextareaHeight = 0;
 
   return () => {
-    textareaEl.setCssStyles({ height: "auto" });
+    textareaEl.setCssStyles({ height: "" });
+    textareaEl.addClass("is-measuring");
     const measuredHeight = textareaEl.scrollHeight;
-    if (measuredHeight <= 0) {
-      textareaEl.setCssStyles({ height: "" });
-      return;
-    }
+    textareaEl.removeClass("is-measuring");
+    if (measuredHeight <= 0) return;
 
     if (minTextareaHeight === 0) {
       minTextareaHeight = measuredHeight;

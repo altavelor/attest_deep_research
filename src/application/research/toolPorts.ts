@@ -69,7 +69,7 @@ export interface ResearchToolsetOptions {
 
   web?: ResearchModeWebParameters;
 
-  onWebSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
+  onWebSourceSelection?: (diagnostics: WebSourceSelectionDiagnostics) => void;
 
   subAgentDelegator?: SubAgentDelegator;
 

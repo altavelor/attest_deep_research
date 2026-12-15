@@ -44,23 +44,23 @@ export interface ResearchRunDeps {
   pageIndex?: boolean;
   synthesis: ReportSynthesisService;
   createReportReview?(options: ResearchModelCallOptions): ReportReviewService;
-  observeReview?(call: ReviewCallDiagnostic): void;
+  observeReview?: (call: ReviewCallDiagnostic) => void;
   labels: ResearchLabels;
   planReview?: ResearchRunPlanReview;
   planReviewAnswered?: true;
   reportNow?: true;
   signal?: AbortSignal;
-  resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
+  resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
   findReportImages?(
     requests: readonly ReportImageRequest[],
     signal?: AbortSignal,
   ): Promise<ImageGalleryArtifact | null>;
   finalizeReport?(markdown: string, artifacts: readonly AnswerArtifact[]): string;
-  now(): Date;
-  setTimer(delayMs: number, callback: () => void): () => void;
-  createId(prefix: string): string;
+  now: () => Date;
+  setTimer: (delayMs: number, callback: () => void) => () => void;
+  createId: (prefix: string) => string;
   onState(state: ResearchState): void;
-  onStatus(message: string): void;
+  onStatus: (message: string) => void;
   onActivity?(activity: ResearchActivity): void;
 }
 

@@ -55,14 +55,14 @@ export async function chartImage(svg: SVGSVGElement, title: string): Promise<Blo
   picture.appendChild(drawing);
 
   const markup = new view.XMLSerializer().serializeToString(picture);
-  const image = document.createElement("img");
+  const image = createEl("img");
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
     image.onerror = () => reject(new Error("The chart picture could not be drawn."));
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
   });
 
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = outerWidth * PIXEL_SCALE;
   canvas.height = outerHeight * PIXEL_SCALE;
   canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);

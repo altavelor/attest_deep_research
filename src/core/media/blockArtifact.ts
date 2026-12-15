@@ -85,7 +85,7 @@ function isTableBody(value: Record<string, unknown>): boolean {
   return (
     isBoundedList(rows, 1, ARTIFACT_LIMITS.tableRows, isRow) &&
     (barColumn === undefined ||
-      (isIndex(barColumn, list.length) && list[barColumn as number]!.numeric === true))
+      (isIndex(barColumn, list.length) && list[barColumn as number].numeric === true))
   );
 }
 

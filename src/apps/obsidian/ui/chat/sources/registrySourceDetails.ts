@@ -11,8 +11,8 @@ const MAX_DISPLAY_MESSAGE_ID_CHARACTERS = 120;
 
 export interface RevisionActions {
   targetRevisionId?: string;
-  onNavigateMessage(messageId: string): void;
-  onOpenChunk(chunk: RetrievedChunk): void;
+  onNavigateMessage: (messageId: string) => void;
+  onOpenChunk: (chunk: RetrievedChunk) => void;
 }
 
 export function renderSourceRevision(

@@ -20,7 +20,7 @@ export interface ReportFixDeps {
   scope: TurnScope;
   request: { now: Date };
   mode(): ResearchPlanMode;
-  createId(prefix: string): string;
+  createId: (prefix: string) => string;
 }
 
 export type ReportFixOutcome = "paused" | { restart: ResearchState };

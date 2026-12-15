@@ -17,7 +17,7 @@ export function renderSourceTable(
   t: Translate,
   options: {
     columns: readonly ChatSourceColumn[];
-    selectAll?(): void;
+    selectAll?: () => void;
     sort(column: ChatSourceColumn): void;
   },
 ) {
@@ -88,7 +88,7 @@ export function renderSourceRow(
   row: ChatSourceRow,
   columns: readonly ChatSourceColumn[],
   t: Translate,
-  options: { select?(row: ChatSourceRow): void; toggle(row: ChatSourceRow): void },
+  options: { select?: (row: ChatSourceRow) => void; toggle(row: ChatSourceRow): void },
 ) {
   const tr = parent.createEl("tr", {
     cls: "attest-chat-index__row",
@@ -115,7 +115,8 @@ export function renderSourceRow(
   });
   toggle.createSpan({ text: title, cls: "attest-chat-index__ellipsis", attr: { dir: "auto" } });
   tr.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element) || event.target.closest("button, input, label")) return;
+    const target = event.target as Partial<Element> | null;
+    if (typeof target?.closest !== "function" || target.closest("button, input, label")) return;
     options.toggle(row);
     toggle.focus();
   });
@@ -144,9 +145,10 @@ function cell(row: HTMLElement, name: ChatSourceColumn, text: string): HTMLEleme
 }
 
 export function sourceRowPanel(after: HTMLElement, kind: "details" | "passages"): HTMLElement {
-  const row = after.ownerDocument.createElement("tr");
-  row.addClass(`attest-chat-index__${kind}-row`);
-  row.setAttr("role", "row");
+  const row = createEl("tr", {
+    cls: `attest-chat-index__${kind}-row`,
+    attr: { role: "row" },
+  });
   after.after(row);
   return row.createEl("td", {
     attr: { colspan: String(after.childElementCount), role: "cell" },

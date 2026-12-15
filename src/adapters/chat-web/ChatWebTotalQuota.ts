@@ -12,7 +12,7 @@ export interface ChatWebTotalQuotaContext {
     release(bytes: number): Promise<number | undefined>;
   };
   disposed(): boolean;
-  onWarning(error: unknown): void;
+  onWarning: (error: unknown) => void;
 }
 
 /** Keeps all chat indexes together within one size limit by evicting from the least recently used chats. */

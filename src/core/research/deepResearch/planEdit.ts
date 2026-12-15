@@ -63,7 +63,7 @@ export function parsePlanEdit(value: Record<string, unknown>): PlanEdit | null {
     ...(parsedAdded.length > 0 ? { added: parsedAdded } : {}),
     ...(removed !== undefined ? { removed: removed as string[] } : {}),
     ...(order !== undefined ? { order: order as (string | number)[] } : {}),
-    ...(knownOmissions !== undefined ? { knownOmissions: knownOmissions as string[] } : {}),
+    ...(knownOmissions !== undefined ? { knownOmissions: knownOmissions } : {}),
   };
 }
 
@@ -214,10 +214,10 @@ function parseBranchEdits(value: unknown): PlanBranchEdit[] | null {
     if (handoffFrom !== undefined && !dependencyList(handoffFrom)) return null;
     edits.push({
       branchId: entry.branchId,
-      ...(title !== undefined ? { title: title as string } : {}),
-      ...(task !== undefined ? { task: task as string } : {}),
-      ...(enabled !== undefined ? { enabled: enabled as boolean } : {}),
-      ...(priority !== undefined ? { priority: priority as "required" | "optional" } : {}),
+      ...(title !== undefined ? { title: title } : {}),
+      ...(task !== undefined ? { task: task } : {}),
+      ...(enabled !== undefined ? { enabled: enabled } : {}),
+      ...(priority !== undefined ? { priority: priority } : {}),
       ...(dependsOn !== undefined ? { dependsOn } : {}),
       ...(handoffFrom !== undefined ? { handoffFrom } : {}),
     });

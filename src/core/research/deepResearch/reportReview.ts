@@ -29,8 +29,7 @@ export interface ReportReviewChoice {
   items: readonly string[];
 }
 
-const CONTROL_CHARACTERS =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu;
+const CONTROL_CHARACTERS = /(?![\t\n\v\f\r])[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const CITATION_TOKEN = /\[(source-\d+:revision-\d+)\]/gu;
 const BLOCK_CITATION = /^source-\d+:revision-\d+$/u;
 
@@ -49,7 +48,7 @@ export function parseReportRemarks(
   if (!raw || !Array.isArray(raw.remarks)) return null;
   const collapsed = new Map<number, string>();
   const sectionText = (section: number): string => {
-    if (!collapsed.has(section)) collapsed.set(section, collapse(sections[section - 1]!));
+    if (!collapsed.has(section)) collapsed.set(section, collapse(sections[section - 1]));
     return collapsed.get(section)!;
   };
   const remarks: ReportRemark[] = [];
@@ -107,7 +106,7 @@ export function sectionSignals(
 }
 
 function citedTokens(section: string): string[] {
-  const written = [...section.matchAll(CITATION_TOKEN)].map((match) => match[1]!);
+  const written = [...section.matchAll(CITATION_TOKEN)].map((match) => match[1]);
   const named = readReportBlockData(section).flatMap(({ citationIds }) =>
     citationIds.map((id) => id.trim()).filter((id) => BLOCK_CITATION.test(id)),
   );

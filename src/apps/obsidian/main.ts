@@ -233,7 +233,7 @@ export default class AttestPlugin extends Plugin {
     this.warmCaches = new VaultWarmCaches(new ObsidianContextFileProvider(this.app.vault));
     if (Platform.isMobile) {
       this.mobileIndexingLifecycle = new MobileIndexingLifecycle({
-        visibility: document,
+        visibility: activeDocument,
         getBusyProfileId: () => this.indexing.getBusyProfileId(),
         getState: (profileId) => this.indexing.getState(profileId),
         pause: (profileId) => this.indexing.pause(profileId),

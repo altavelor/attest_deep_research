@@ -115,7 +115,7 @@ export function formatWithoutModel(
   retryable = false,
 ): string {
   const notice = label(labels, "turnReportUnwritten", { reason: literalMarkdown(reason) });
-  const head = retryable ? notice : notice.split("\n\n")[0]!;
+  const head = retryable ? notice : notice.split("\n\n")[0];
   const listed = executions.filter(
     (execution) => execution.state === "completed" && execution.finding,
   );

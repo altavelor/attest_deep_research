@@ -79,8 +79,12 @@ function describeThrown(value: unknown): string {
   if (value === undefined || value === null) return "The script threw without a value.";
   if (typeof value === "string") return value;
   try {
-    return JSON.stringify(value) ?? String(value);
+    return JSON.stringify(value) ?? stringOf(value);
   } catch {
-    return String(value);
+    return stringOf(value);
   }
+}
+
+function stringOf(value: unknown): string {
+  return String(value);
 }

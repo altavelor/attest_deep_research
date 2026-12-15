@@ -1,3 +1,4 @@
+import { characterBefore, matchesWithStart, replaceWithStart, type StartRule } from "@core/text";
 import { PRIOR_MARKER_SOURCE } from "../citationTokens";
 import { quoteSourcesOf, type BranchClaim } from "./branchClaims";
 import { closedTaskPart } from "./branchTask";
@@ -148,6 +149,11 @@ function branchOf(plan: ResearchPlan, branchId: string): ResearchBranch | undefi
   return plan.branches.find((branch) => branch.branchId === branchId);
 }
 
+const TOKEN_START: StartRule = {
+  accepts: (match) =>
+    match[1] !== undefined || !/[\w-]/u.test(characterBefore(match.input, match.index)),
+};
+
 /** Matches every source token of any finding, bracketed or bare, longer tokens first. */
 function tokenPattern(executions: readonly BranchExecution[]): RegExp {
   const tokens = executions.flatMap(({ finding }) => [
@@ -158,10 +164,7 @@ function tokenPattern(executions: readonly BranchExecution[]): RegExp {
     .sort((left, right) => right.length - left.length)
     .map((token) => token.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
     .join("|");
-  return new RegExp(
-    any === "" ? "(?!)" : `\\[\\s*(${any})\\s*\\]|(?<![\\w-])(${any})(?![\\w-])`,
-    "gu",
-  );
+  return new RegExp(any === "" ? "(?!)" : `\\[\\s*(${any})\\s*\\]|(${any})(?![\\w-])`, "gu");
 }
 
 /**
@@ -185,7 +188,7 @@ function withoutControls(text: string): string {
 
 function upstreamLine(text: string, clean: Clean, tokens?: RegExp): string {
   const readable = withoutControls(text);
-  const stated = tokens ? readable.replace(tokens, "") : readable;
+  const stated = tokens ? replaceWithStart(readable, tokens, TOKEN_START, () => "") : readable;
   return preparedText(stated.replace(/[\s\x85]+/gu, " "), clean);
 }
 
@@ -320,10 +323,10 @@ function excerptLine(
   const readable = withoutControls(line);
   let pending = "";
   let copiedUpTo = 0;
-  for (const match of readable.matchAll(tokens)) {
+  for (const match of matchesWithStart(readable, tokens, TOKEN_START)) {
     pending += readable.slice(copiedUpTo, match.index);
     copiedUpTo = match.index + match[0].length;
-    const citation = cite((match[1] ?? match[2])!);
+    const citation = cite(match[1] ?? match[2]);
     if (!citation) continue;
     addText(pending);
     pending = "";
@@ -343,7 +346,7 @@ function sharedBlocks(blocks: readonly Block[], budget: number): Line[][] {
   let remaining = budget;
   order.forEach(({ block, index }, position) => {
     shared[index] = block(Math.floor(remaining / (order.length - position)));
-    remaining -= blockSize(shared[index]!);
+    remaining -= blockSize(shared[index]);
   });
   return shared;
 }

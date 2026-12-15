@@ -163,7 +163,7 @@ export const IndexResearchTool = defineTool<
           deps.pages,
           visibleChunks.flatMap((chunk, index) =>
             chunk.page
-              ? [{ evidenceId: chunk.source.id, offset: chunk.page.offset, text: snippets[index]! }]
+              ? [{ evidenceId: chunk.source.id, offset: chunk.page.offset, text: snippets[index] }]
               : [],
           ),
           { callId: context.callId, query: input.query, signal: context.signal },
@@ -176,7 +176,7 @@ export const IndexResearchTool = defineTool<
     const cited = passages.values();
     let refusedResults = 0;
     const results = visibleChunks.flatMap((chunk, index) => {
-      let snippet = snippets[index]!;
+      let snippet = snippets[index];
       let registered: { evidenceId: string; resultId?: string };
       if (chunk.page && deps.pages) {
         const passage = cited.next().value!;

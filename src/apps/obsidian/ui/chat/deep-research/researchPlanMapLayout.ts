@@ -85,7 +85,7 @@ export function layoutPlanMap(
       reporting,
       stageById,
       stages.length,
-      tailMemberIds(tail[0]!)[0]!,
+      tailMemberIds(tail[0])[0],
       completed,
     ),
     ...tailLinks(tail, stages.length),
@@ -168,10 +168,10 @@ export function layoutPlanMap(
       const idealY = previous.y + ratio * (route.to.y - previous.y);
       const nearest = available.reduce(
         (best, lane, index) =>
-          Math.abs(lane - idealY) < Math.abs(available[best]! - idealY) ? index : best,
+          Math.abs(lane - idealY) < Math.abs(available[best] - idealY) ? index : best,
         0,
       );
-      route.lanes.push({ x, y: available.splice(nearest, 1)[0]! });
+      route.lanes.push({ x, y: available.splice(nearest, 1)[0] });
     }
     orderReportLanes(crossingRoutes);
   }
@@ -195,14 +195,14 @@ export function layoutPlanMap(
   return {
     width,
     height,
-    columns: columns.map(({ x }, index) => ({ level: stages[index]!.level, x: mirrored(x) })),
+    columns: columns.map(({ x }, index) => ({ level: stages[index].level, x: mirrored(x) })),
     fixColumns: placed.flatMap(({ column, x }, order) =>
       column.kind === "fix" ? [{ round: column.round, order, x: mirrored(x) }] : [],
     ),
     nodes: boxes.map((box) => ({ ...box, x: boxX(box) })),
     finals: finals.map((box) => ({ ...box, x: boxX(box) })),
     gates: columns.flatMap(({ x }, index) => {
-      const { level } = stages[index]!;
+      const { level } = stages[index];
       return checkpoints.includes(level)
         ? [{ level, x: xFor(x + NODE_WIDTH + COLUMN_GAP / 2), top: TOP, bottom: TOP + areaHeight }]
         : [];
