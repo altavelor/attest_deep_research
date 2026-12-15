@@ -68,9 +68,7 @@ export function createMenuDropdown(
     for (const item of config.items) {
       const reason = disabledReasons.get(item.id);
       menu.addItem((entry) => {
-        entry
-          .setTitle(dropdownItemTitle(buttonEl.ownerDocument, item, reason))
-          .setChecked(item.id === currentId);
+        entry.setTitle(dropdownItemTitle(item, reason)).setChecked(item.id === currentId);
         if (reason) {
           entry.setDisabled(true);
           return;
@@ -108,19 +106,16 @@ export function createMenuDropdown(
 
 /** Builds a text-only menu title with an optional description on its own line. */
 function dropdownItemTitle(
-  ownerDocument: Document,
   item: DropdownItem,
   reason: string | undefined,
 ): string | DocumentFragment {
   const name = reason ? `${item.name} — ${reason}` : item.name;
   if (!item.description) return name;
-  const fragment = ownerDocument.createDocumentFragment();
-  const title = ownerDocument.createElement("span");
-  title.textContent = name;
-  const description = ownerDocument.createElement("span");
-  description.className = "attest-chat__research-menu-description";
-  description.textContent = item.description;
-  fragment.append(title, description);
+  const fragment = createFragment();
+  fragment.append(
+    createSpan({ text: name }),
+    createSpan({ cls: "attest-chat__research-menu-description", text: item.description }),
+  );
   return fragment;
 }
 

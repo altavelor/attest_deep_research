@@ -128,7 +128,11 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
     this.render();
     this.unsubscribeCapabilityStatus =
       this.options.subscribeCapabilityStatus?.(() => this.render()) ?? null;
-    document.addEventListener("pointerdown", this.handleDocumentPointerDown, true);
+    this.contentEl.ownerDocument.addEventListener(
+      "pointerdown",
+      this.handleDocumentPointerDown,
+      true,
+    );
   }
 
   private render(): void {
@@ -274,7 +278,11 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
   onClose(): void {
     this.unsubscribeCapabilityStatus?.();
     this.unsubscribeCapabilityStatus = null;
-    document.removeEventListener("pointerdown", this.handleDocumentPointerDown, true);
+    this.contentEl.ownerDocument.removeEventListener(
+      "pointerdown",
+      this.handleDocumentPointerDown,
+      true,
+    );
     this.contentEl.empty();
   }
 

@@ -47,7 +47,7 @@ export function createResearchRowMenu(t: Translate) {
           const add = ({ label, icon, select, disabled, shortcut, warning }: RowMenuItem): void => {
             menu.addItem((item) => {
               const name = t(label);
-              item.setTitle(shortcut ? shortcutTitle(button.ownerDocument, name, shortcut) : name);
+              item.setTitle(shortcut ? shortcutTitle(name, shortcut) : name);
               item.setIcon(icon);
               if (warning) item.setWarning(true);
               if (disabled) item.setDisabled(true);
@@ -115,14 +115,15 @@ export function createResearchRowMenu(t: Translate) {
   };
 }
 
-function shortcutTitle(doc: Document, name: string, shortcut: string): DocumentFragment {
-  const title = doc.createDocumentFragment();
-  const label = doc.createElement("span");
-  label.textContent = name;
-  const hint = doc.createElement("span");
-  hint.className = "attest-research-editor__menu-shortcut";
-  hint.dir = "ltr";
-  hint.textContent = shortcut;
-  title.append(label, hint);
+function shortcutTitle(name: string, shortcut: string): DocumentFragment {
+  const title = createFragment();
+  title.append(
+    createSpan({ text: name }),
+    createSpan({
+      cls: "attest-research-editor__menu-shortcut",
+      text: shortcut,
+      attr: { dir: "ltr" },
+    }),
+  );
   return title;
 }

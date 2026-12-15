@@ -99,9 +99,7 @@ export class CitationPopoverController {
       `.attest-chat__citation-block[data-citation-key="${cssEscape(key)}"]`,
     );
     const details = block?.closest("details");
-    if (details instanceof HTMLDetailsElement) {
-      details.open = true;
-    }
+    if (details) details.open = true;
     block?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     if (this.highlightTimer !== null) {
       window.clearTimeout(this.highlightTimer);

@@ -144,9 +144,10 @@ function cell(row: HTMLElement, name: ChatSourceColumn, text: string): HTMLEleme
 }
 
 export function sourceRowPanel(after: HTMLElement, kind: "details" | "passages"): HTMLElement {
-  const row = after.ownerDocument.createElement("tr");
-  row.addClass(`attest-chat-index__${kind}-row`);
-  row.setAttr("role", "row");
+  const row = createEl("tr", {
+    cls: `attest-chat-index__${kind}-row`,
+    attr: { role: "row" },
+  });
   after.after(row);
   return row.createEl("td", {
     attr: { colspan: String(after.childElementCount), role: "cell" },

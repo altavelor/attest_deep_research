@@ -173,7 +173,7 @@ export function renderPlanEditor(
     if (hadFocus) addButton.focus({ preventScroll: true });
   };
   const newRow = (branch: ResearchBranch, saved: boolean): EditorRow => {
-    const row = renderPlanEditorRow(editor.ownerDocument, branch, saved, t, {
+    const row = renderPlanEditorRow(branch, saved, t, {
       refresh,
       change,
       move,

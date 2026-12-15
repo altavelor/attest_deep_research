@@ -123,7 +123,7 @@ function renderTextPreview(
       show.setText(t("chat.sources.showMoreText"));
       if (rendered >= text.length) {
         preview.tabIndex = -1;
-        if (show === document.activeElement) preview.focus();
+        if (show === show.ownerDocument.activeElement) preview.focus();
         show.hidden = true;
       }
     } catch {
@@ -153,7 +153,7 @@ function renderRevisions(
       renderSourceRevision(list, projectChatSourceRevision(source, revision), t, actions);
     }
     rendered = end;
-    if (rendered === revisions.length && document.activeElement === more) {
+    if (rendered === revisions.length && more.ownerDocument.activeElement === more) {
       Array.from(list.querySelectorAll<HTMLElement>("summary")).at(-1)?.focus();
     }
     more.hidden = rendered === revisions.length;

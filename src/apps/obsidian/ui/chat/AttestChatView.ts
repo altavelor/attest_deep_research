@@ -1482,7 +1482,7 @@ function normalizeExternalUrl(value: string): string | null {
 
 export function openExternalUrlWithAnchor(
   url: string,
-  ownerDocument: Document = document,
+  ownerDocument: Document = activeDocument,
 ): boolean {
   const normalizedUrl = normalizeExternalUrl(url);
   if (!normalizedUrl) return false;

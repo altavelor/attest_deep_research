@@ -389,6 +389,6 @@ export class DeepResearchStrategy implements ResearchStrategy {
   }
 
   private createId(prefix: string): string {
-    return `${prefix}-${this.deps.createId?.() ?? globalThis.crypto.randomUUID()}`;
+    return `${prefix}-${this.deps.createId?.() ?? crypto.randomUUID()}`;
   }
 }
