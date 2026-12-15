@@ -157,7 +157,8 @@ function readerOfShape(
 
 /**
  * Reads what the chart and block fences of a report text state: their strings, their numbers as
- * written and the ids they cite. A body that is unclosed, too long or not JSON is skipped.
+ * written and the ids they cite, including a fence labelled json that holds the shape of one. A body
+ * that is unclosed, too long or not JSON is skipped.
  */
 export function readReportBlockData(markdown: string): ReportBlockData[] {
   const found: ReportBlockData[] = [];
@@ -173,6 +174,7 @@ export function readReportBlockData(markdown: string): ReportBlockData[] {
     new Map([
       [REPORT_CHART_FENCE, reader],
       [REPORT_BLOCK_FENCE, reader],
+      [PLAIN_JSON_FENCE, plainJsonReader(reader, reader)],
     ]),
   );
   return found;
