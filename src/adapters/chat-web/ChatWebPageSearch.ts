@@ -101,7 +101,7 @@ export class ChatWebPageSearch {
 
     const ready =
       config &&
-      access.prepare(config.model).then(
+      access.prepare(config.key).then(
         (generation) => ({ generation }),
         (error: unknown) => ({ generation: undefined, error }),
       );
@@ -132,10 +132,10 @@ export class ChatWebPageSearch {
         query: async (vector, limit) => {
           const generation = ready ? (await ready).generation : undefined;
           if (!config || generation === undefined || signal.aborted) return [];
-          const vectors = await access.query(config.model, vector, generation);
+          const vectors = await access.query(config.key, vector, generation);
           return access.read(async (pages) => {
             if (signal.aborted) return [];
-            if (vectors === undefined && access.currentModel(config.model)) {
+            if (vectors === undefined && access.currentModel(config.key)) {
               this.repair(pages, config, allowedPage, options.signal);
             }
             if (!vectors?.length) throw new Error("Chat web vectors are empty.");
@@ -159,7 +159,7 @@ export class ChatWebPageSearch {
         searchKeywords: (phrase, { limit }) =>
           access.read(async (pages) => {
             if (signal.aborted) return [];
-            if (config && access.currentModel(config.model)) {
+            if (config && access.currentModel(config.key)) {
               this.repair(pages, config, allowedPage, options.signal);
             }
             const { lookup, chunks } = await this.keywordData(pages, config, signal);
@@ -237,8 +237,8 @@ export class ChatWebPageSearch {
     allowed: (page: ChatWebPageRecord) => boolean,
     signal?: AbortSignal,
   ): void {
-    if (config.model !== this.model) {
-      this.model = config.model;
+    if (config.key !== this.model) {
+      this.model = config.key;
       this.attempted.clear();
     }
     for (const page of pages.values()) {

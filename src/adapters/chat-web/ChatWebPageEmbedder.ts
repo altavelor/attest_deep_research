@@ -43,7 +43,7 @@ export class ChatWebPageEmbedder {
     const { jobs, limiter } = this.context;
     const running = jobs.embeddings.get(evidenceId);
     if (
-      running?.model === config.model &&
+      running?.model === config.key &&
       (running.generation === undefined || running.generation === this.context.generation())
     ) {
       return running.promise;
@@ -51,7 +51,7 @@ export class ChatWebPageEmbedder {
     const linked = linkChatWebAbort(this.context.background(), signal);
     const embed = () => this.embedCurrent(evidenceId, config, linked.signal, job, allowed);
     const job: ChatWebEmbeddingJob = {
-      model: config.model,
+      model: config.key,
       abort: linked.abort,
       promise: Promise.resolve()
         .then(() => (options?.background ? limiter.run(embed, linked.signal) : embed()))
@@ -76,7 +76,7 @@ export class ChatWebPageEmbedder {
   ): Promise<void> {
     const { files, vectors, jobs } = this.context;
     const isCurrent = () =>
-      jobs.embeddings.get(evidenceId) === job && this.context.isCurrentModel(config.model);
+      jobs.embeddings.get(evidenceId) === job && this.context.isCurrentModel(config.key);
     const source = await this.context.write(async (pages) => {
       if (!isCurrent()) return;
       if (
@@ -89,7 +89,7 @@ export class ChatWebPageEmbedder {
       }
       const page = pages.get(evidenceId);
       if (!page || page.state === "failed" || (allowed && !allowed(page))) return;
-      const existing = await vectors.existing(config.model);
+      const existing = await vectors.existing(config.key);
       if (existing && (await files.load()).get(evidenceId)?.state === "indexed") return;
       const text = await files.text(evidenceId);
       if (!text) return;
@@ -115,7 +115,7 @@ export class ChatWebPageEmbedder {
       )
         return;
       await vectors.write(page, chunks, {
-        embeddingModel: config.model,
+        embeddingModel: config.key,
         embeddingDimensions: chunks[0].embedding.length,
       });
       if (signal.aborted) return;

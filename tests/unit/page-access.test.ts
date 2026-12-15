@@ -49,6 +49,7 @@ function embeddingAnswering(
   vi.mocked(resolveChatWebEmbedding).mockReturnValue({
     client: { embed, listModels: async () => [] },
     model: "m",
+    key: "s/m",
     chunkSize: 800,
     chunkOverlap: 0,
     batchSize: 1,

@@ -97,6 +97,7 @@ export function resolveChatWebEmbedding(ctx: CompositionContext): ChatWebEmbeddi
   return {
     client: createEmbeddingClientForProfile(ctx, embedding),
     model: embedding.modelName,
+    key: `${embedding.serverProfileId}/${embedding.modelName}`,
     chunkSize: profile.chunkSize,
     chunkOverlap: profile.chunkOverlap,
     batchSize: effectiveEmbeddingBatchSize(profile.embeddingBatchSize, ctx.isMobile === true),

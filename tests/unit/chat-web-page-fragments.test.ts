@@ -55,6 +55,7 @@ describe("chat web page fragments", () => {
       {
         ...chunking,
         model: "model-a",
+        key: "s/model-a",
         batchSize: 1_000,
         client: {
           listModels: async () => [],

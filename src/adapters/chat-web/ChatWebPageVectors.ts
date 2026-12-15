@@ -25,6 +25,7 @@ const SHARD_COUNT = 4;
 export interface ChatWebEmbedding {
   client: EmbeddingProviderClient;
   model: string;
+  key: string;
   chunkSize: number;
   chunkOverlap: number;
   batchSize: number;
@@ -183,7 +184,7 @@ export async function embedWebPage(
       throw new Error("The chat web page embedder returned invalid vectors.");
     }
     for (const [index, chunk] of batch.entries()) {
-      result.push({ ...chunk, embedding: embeddings[index], embeddingModel: config.model });
+      result.push({ ...chunk, embedding: embeddings[index], embeddingModel: config.key });
     }
   }
   return result;

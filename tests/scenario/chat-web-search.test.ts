@@ -216,6 +216,7 @@ describe("chat web search", () => {
     await pages.save(page("outdated", { text: "Revenue policy" }));
     await pages.embed("outdated");
     settings.embedding!.model = "next-model";
+    settings.embedding!.key = "s/next-model";
     const firstAttempt = deferred<never>();
     vi.mocked(client.embed).mockClear();
     vi.mocked(client.embed).mockImplementationOnce(() => firstAttempt.promise);
@@ -265,6 +266,7 @@ describe("chat web search", () => {
     const oldJob = pages.embed("switch");
     await started.promise;
     settings.embedding!.model = "next-model";
+    settings.embedding!.key = "s/next-model";
 
     expect(await pages.search("revenue", { limit: 1 })).toMatchObject({
       matches: "words",

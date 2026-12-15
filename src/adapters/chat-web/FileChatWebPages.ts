@@ -369,7 +369,7 @@ export class FileChatWebPages implements ChatWebPages {
   }
 
   private currentEmbeddingModel(model: string): boolean {
-    return this.options.embedding()?.model === model;
+    return this.options.embedding()?.key === model;
   }
 
   private async resetIndexedRecords(): Promise<void> {
