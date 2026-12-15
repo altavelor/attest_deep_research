@@ -70,7 +70,7 @@ export const settings: EnSettingsMessages = {
     "El modelo elegido no puede crear embeddings. Las páginas se leen directamente.",
   "settings.retrieval.pageReader.name": "Modelo de lectura de páginas",
   "settings.retrieval.pageReader.desc":
-    "Modelo de chat que lee las páginas cargadas para la pregunta de una ejecución y devuelve citas. Un modelo rápido sin razonamiento reduce el coste y el tiempo. El texto de las páginas se envía a su servidor.",
+    "Modelo de chat que lee las páginas cargadas para la pregunta de una ejecución y devuelve citas. Un modelo rápido sin razonamiento reduce el coste y el tiempo. El texto de las páginas, la pregunta y el mensaje anterior del usuario se envían a su servidor.",
   "settings.retrieval.pageReader.fromRun": "El mismo que el modelo de chat",
   "settings.retrieval.pageReader.issue.missing":
     "El modelo de lectura de páginas elegido se eliminó. El modelo de chat lee las páginas.",

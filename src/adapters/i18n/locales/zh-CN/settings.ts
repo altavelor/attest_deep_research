@@ -63,7 +63,7 @@ export const settings: EnSettingsMessages = {
     "所选模型无法生成嵌入向量。将直接读取网页。",
   "settings.retrieval.pageReader.name": "网页阅读模型",
   "settings.retrieval.pageReader.desc":
-    "针对一次运行的问题阅读已加载网页并返回引文的对话模型。不带推理的快速模型可降低成本和耗时。网页文本会发送到其服务器。",
+    "针对一次运行的问题阅读已加载网页并返回引文的对话模型。不带推理的快速模型可降低成本和耗时。网页文本、问题和用户的上一条消息会发送到其服务器。",
   "settings.retrieval.pageReader.fromRun": "与对话模型相同",
   "settings.retrieval.pageReader.issue.missing": "所选的网页阅读模型已被删除。由对话模型阅读网页。",
   "settings.retrieval.pageReader.issue.noServer":

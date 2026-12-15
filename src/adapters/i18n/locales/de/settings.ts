@@ -71,7 +71,7 @@ export const settings: EnSettingsMessages = {
     "Das gewählte Modell kann keine Embeddings erzeugen. Seiten werden direkt gelesen.",
   "settings.retrieval.pageReader.name": "Modell zum Lesen von Seiten",
   "settings.retrieval.pageReader.desc":
-    "Chatmodell, das geladene Seiten für die Frage eines Laufs liest und Zitate zurückgibt. Ein schnelles Modell ohne Reasoning senkt Kosten und Zeit. Der Text der Seiten geht an dessen Server.",
+    "Chatmodell, das geladene Seiten für die Frage eines Laufs liest und Zitate zurückgibt. Ein schnelles Modell ohne Reasoning senkt Kosten und Zeit. Der Text der Seiten, die Frage und die vorherige Nachricht des Nutzers gehen an dessen Server.",
   "settings.retrieval.pageReader.fromRun": "Wie das Chatmodell",
   "settings.retrieval.pageReader.issue.missing":
     "Das gewählte Modell zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",

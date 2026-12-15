@@ -69,7 +69,7 @@ export const settings = {
     "The chosen model cannot create embeddings. Pages are read directly.",
   "settings.retrieval.pageReader.name": "Page reading model",
   "settings.retrieval.pageReader.desc":
-    "Chat model that reads loaded pages for the question of a run and returns quotes. A fast model without reasoning cuts cost and time. The text of the pages goes to its server.",
+    "Chat model that reads loaded pages for the question of a run and returns quotes. A fast model without reasoning cuts cost and time. The text of the pages, the question and the user's previous message go to its server.",
   "settings.retrieval.pageReader.fromRun": "Same as the chat model",
   "settings.retrieval.pageReader.issue.missing":
     "The chosen page reading model was deleted. The chat model reads pages.",
