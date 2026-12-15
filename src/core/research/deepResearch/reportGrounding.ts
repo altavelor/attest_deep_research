@@ -7,7 +7,7 @@ const NUMBER_IN_TEXT =
   /(?<sign>[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
 const JSON_STRING_OR_NUMBER =
   /"(?:\\.|[^"\\])*"|(?<literal>(?<sign>-?)(?<integer>0|[1-9]\d*)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?)/gu;
-const BRACKET_TOKEN = /\[(?<label>[^\[\]\r\n]+)\]/gu;
+const BRACKET_TOKEN = /\[(?<label>[^[\]\r\n]+)\]/gu;
 const SIGN_NEIGHBOUR = /[\p{L}\p{Nd}]/u;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;

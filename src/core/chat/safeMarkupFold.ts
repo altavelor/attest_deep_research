@@ -13,7 +13,7 @@ export interface FoldedSafeMarkup {
   folded: boolean;
 }
 
-const JOINING_MARK = new RegExp("^[\\p{M}\\u200d\\ufe00-\\ufe0f]$", "u");
+const JOINING_MARK = /^(?:\p{M}|\u200d)$/u;
 
 /**
  * Cuts untrusted markup to a preview of at most limit characters and parses it. The cut

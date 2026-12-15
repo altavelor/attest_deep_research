@@ -10,8 +10,8 @@ export const MAX_EXPORT_NAME_CHARS = 80;
 export const MAX_EXPORT_NAME_ATTEMPTS = 20;
 export const FALLBACK_EXPORT_NAME = "Research report";
 
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
-const HAS_CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
+const CONTROL_CHARS = /[\p{Cc}\u2028\u2029]/gu;
+const HAS_CONTROL_CHAR = /[\p{Cc}\u2028\u2029]/u;
 const RESERVED_NAME_CHARS = /[\\/:*?"<>|#^[\]]/gu;
 
 export type ExportFolderCheck = { ok: true; folder: string } | { ok: false; reason: string };
