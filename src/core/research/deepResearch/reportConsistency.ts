@@ -1,3 +1,4 @@
+import { matchesWithStart } from "@core/text";
 import { readReportBlockData } from "./reportBlocks";
 import { plainProse, proseLines } from "./reportProse";
 import type { ReportRemark } from "./reportReviewTypes";
@@ -10,8 +11,9 @@ export const MAX_STALE_SECTIONS = 4;
 const MAX_CONSISTENCY_QUOTE_CHARS = 300;
 
 const FIGURE =
-  /(?<![\p{L}\p{N}_])(\d{2}\.\d{2}\.\d{4})(?![\p{N}])|(?<![\p{L}\p{N}_])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+)(?:[.,](\d+))?/gu;
-const SENTENCE_BREAK = /(?<=[.!?])\s+/u;
+  /(\d{2}\.\d{2}\.\d{4})(?![\p{N}])|(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+)(?:[.,](\d+))?/gu;
+const FIGURE_NEIGHBOUR = /[\p{L}\p{N}_]/u;
+const SENTENCE_BREAK = /[.!?]\s+/gu;
 
 export interface StaleSection {
   section: number;
@@ -31,7 +33,7 @@ export interface ProseFigure {
  * from 1900 to 2100.
  */
 export function* proseFigures(prose: string): Generator<ProseFigure> {
-  for (const match of prose.matchAll(FIGURE)) {
+  for (const match of matchesWithStart(prose, FIGURE, { notAfter: FIGURE_NEIGHBOUR })) {
     const [text, date, integer, decimal] = match;
     const end = match.index + text.length;
     if (date !== undefined) {
@@ -129,6 +131,17 @@ function isBareYear(integer: string): boolean {
   return /^\d{4}$/u.test(integer) && year >= MIN_BARE_YEAR && year <= MAX_BARE_YEAR;
 }
 
+function sentencesOf(line: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  for (const match of line.matchAll(SENTENCE_BREAK)) {
+    sentences.push(line.slice(start, match.index + 1));
+    start = match.index + match[0].length;
+  }
+  sentences.push(line.slice(start));
+  return sentences;
+}
+
 function holdsAny(text: string, figures: ReadonlySet<string>): boolean {
   return [...figureTokens(text)].some((figure) => figures.has(figure));
 }
@@ -139,7 +152,7 @@ function firstFigureText(section: string, figures: ReadonlySet<string>): string 
     if (!holdsAny(prose[index], figures)) continue;
     const text = line.trim().startsWith("|")
       ? line.trim()
-      : (line.split(SENTENCE_BREAK).find((sentence) => holdsAny(sentence, figures)) ?? line);
+      : (sentencesOf(line).find((sentence) => holdsAny(sentence, figures)) ?? line);
     return text.trim().slice(0, MAX_CONSISTENCY_QUOTE_CHARS);
   }
   return null;

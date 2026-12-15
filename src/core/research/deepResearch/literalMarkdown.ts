@@ -1,10 +1,11 @@
 import { LITERAL_TEXT_BREAK } from "../citationTokens";
 
 const LINE_RUNS = /[\s\p{Cc}]+/gu;
-const ADDRESS_SEAMS = /(?=:\/\/)|(?<=www)(?=\.)|(?=@)/giu;
+const ADDRESS_SEAMS = /(?=:\/\/)|(?=\.)|(?=@)/giu;
+const WWW_LABEL = "www";
 const MARKUP_CHARACTERS = /[\\`*_[\]<>&#~=|!$%^]/gu;
-const LEADING_MARKER = /^[-+]|(?<=^\d{1,9})[.)]/u;
-const IMAGE_MARKERS = /(?<!!)!+(?=\[)/gu;
+const LEADING_MARKER = /^(?:([-+])|(\d{1,9})([.)]))/u;
+const IMAGE_MARKERS = /(^|[^!])!+(?=\[)/gu;
 const CODE_OPENERS = /[`~]/gu;
 const UNSAFE_LINK_SEAMS = /\](?=:|\((?!https?:\/\/))/giu;
 
@@ -17,12 +18,16 @@ export function literalMarkdown(text: string): string {
   return text
     .replace(LINE_RUNS, " ")
     .trim()
-    .replace(ADDRESS_SEAMS, LITERAL_TEXT_BREAK)
+    .replace(ADDRESS_SEAMS, (seam, offset: number, whole: string) =>
+      isAddressSeam(whole, offset) ? LITERAL_TEXT_BREAK : seam,
+    )
     .replace(
       MARKUP_CHARACTERS,
       (character) => `${reference(character)}${character === "[" ? LITERAL_TEXT_BREAK : ""}`,
     )
-    .replace(LEADING_MARKER, reference);
+    .replace(LEADING_MARKER, (_marker, sign?: string, digits?: string, delimiter?: string) =>
+      sign === undefined ? `${digits}${reference(delimiter!)}` : reference(sign),
+    );
 }
 
 /**
@@ -32,11 +37,18 @@ export function literalMarkdown(text: string): string {
  */
 export function inertMarkdown(text: string): string {
   return text
-    .replace(IMAGE_MARKERS, "")
+    .replace(IMAGE_MARKERS, "$1")
     .replaceAll("<", "&lt;")
     .replace(CODE_OPENERS, reference)
     .replaceAll("%%", "&#37;&#37;")
     .replace(UNSAFE_LINK_SEAMS, "]\\");
+}
+
+function isAddressSeam(text: string, offset: number): boolean {
+  return (
+    text[offset] !== "." ||
+    text.slice(Math.max(0, offset - WWW_LABEL.length), offset).toLowerCase() === WWW_LABEL
+  );
 }
 
 function reference(character: string): string {

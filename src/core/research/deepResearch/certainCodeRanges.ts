@@ -6,9 +6,9 @@ const INDENTED_LINE = /^(?: {4}|\t)/u;
 const LIST_OR_FOOTNOTE = /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|\[\^)/u;
 const FENCE_OPENER =
   /^([ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*)(`{3,}(?=[^`]*$)|~{3,})/u;
-const LATE_ORDERED_ITEM = /(?<!\d)(?!0*1[.)])\d+[.)]/u;
+const LATE_ORDERED_ITEM = /(?:^|\D)(?!0*1[.)])\d+[.)]/u;
 const TABLE_DELIMITER = /^(?=[^\r\n]*-)[ \t>|:-]+$/mu;
-const UNESCAPED_PIPE = /(?<!\\)\|/u;
+const UNESCAPED_PIPE = /(?:^|[^\\])\|/u;
 const BACKTICK_RUN = /`+/gu;
 const INLINE_TOKEN =
   /\\.|<https?:\/\/[^\s<>]*>|\]\((?:[^`()<>"'\\]|\([^`()<>"'\\]*\))*\)|\]\(|\]\[[^\]]*`|(`+)/giu;

@@ -1,8 +1,15 @@
+import { characterBefore, matchesWithStart } from "@core/text";
+
 const FIGURE_IN_TEXT =
-  /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<![\p{Nd}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}])(?:(?<head>[1-9]\d{0,2})(?<group>[,.'’    ])\d{3}(?!\d)(?:\k<group>\d{3}(?!\d))*(?:(?!\k<group>)[.,](?<tail>\d+))?|(?<integer>\d+)(?:[.,](?<fraction>\d+))?)/gu;
-const DOTTED_DATE = /(?<![\p{Nd}.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\p{Nd})/gu;
+  /(?<sign>[-−])?(?:(?<head>[1-9]\d{0,2})(?<group>[,.'’ \u{a0}\u{2009}\u{202f}])\d{3}(?!\d)(?:\k<group>\d{3}(?!\d))*(?:(?!\k<group>)[.,](?<tail>\d+))?|(?<integer>\d+)(?:[.,](?<fraction>\d+))?)/gu;
+const DOTTED_DATE = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\p{Nd})/gu;
+const DIGIT_NEIGHBOUR = /\p{Nd}/u;
+const DATE_SEPARATOR_NEIGHBOUR = /[\p{Nd}.,]/u;
+const LETTER_NEIGHBOUR = /\p{L}/u;
+const SIGN_NEIGHBOUR = /[\p{L}\p{Nd}]/u;
+const NUMBER_NEIGHBOUR = /[\p{Nd}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]/u;
 const POWER_OF_TEN = /^10*$/u;
-const ISO_DATE = /(?<!\p{Nd})(\d{4})-(\d{2})(?:-(\d{2}))?(?!\p{Nd})/gu;
+const ISO_DATE = /(\d{4})-(\d{2})(?:-(\d{2}))?(?!\p{Nd})/gu;
 const MONTH_NAMES = [
   "январ[ьяе]|jan(?:uary)?",
   "феврал[ьяе]|feb(?:ruary)?",
@@ -17,10 +24,10 @@ const MONTH_NAMES = [
   "ноябр[ьяе]|nov(?:ember)?",
   "декабр[ьяе]|dec(?:ember)?",
 ];
-const DAY = "(?<!\\p{Nd})(\\d{1,2})(?:st|nd|rd|th|-?го)?";
+const DAY = "(\\d{1,2})(?:st|nd|rd|th|-?го)?";
 const YEAR = "(?:,?\\s+(\\d{4})(?!\\p{Nd}))";
 const NAMED_DATES = MONTH_NAMES.map((names) => {
-  const month = `(?<!\\p{L})(?:${names})(?!\\p{L})\\.?`;
+  const month = `(?:${names})(?!\\p{L})\\.?`;
   return {
     dayFirst: new RegExp(`${DAY}\\s+${month}${YEAR}?`, "giu"),
     monthFirst: new RegExp(`${month}\\s+${DAY}(?!\\p{Nd})${YEAR}?`, "giu"),
@@ -30,7 +37,29 @@ const NAMED_DATES = MONTH_NAMES.map((names) => {
 
 /** Returns the day, month and year of every dotted date, as written. */
 export function dateParts(text: string): string[] {
-  return Array.from(text.matchAll(DOTTED_DATE)).flatMap(([, ...parts]) => parts);
+  return Array.from(startingAfterOther(text, DOTTED_DATE, DATE_SEPARATOR_NEIGHBOUR)).flatMap(
+    ([, ...parts]) => parts,
+  );
+}
+
+function startingAfterOther(
+  text: string,
+  pattern: RegExp,
+  neighbour: RegExp,
+): Generator<RegExpExecArray> {
+  return matchesWithStart(text, pattern, { notAfter: neighbour });
+}
+
+function figureMatches(text: string): RegExpExecArray[] {
+  return Array.from(
+    matchesWithStart(text, FIGURE_IN_TEXT, {
+      notAfter: DIGIT_NEIGHBOUR,
+      accepts: (match) => {
+        const before = characterBefore(text, match.index);
+        return !(match.groups?.sign === undefined ? NUMBER_NEIGHBOUR : SIGN_NEIGHBOUR).test(before);
+      },
+    }),
+  );
 }
 
 /**
@@ -48,15 +77,27 @@ export function statedDates(texts: readonly string[]): Set<string> {
   };
   for (const text of texts) {
     const normalized = text.normalize("NFKC");
-    for (const [, year, month, day] of normalized.matchAll(ISO_DATE)) add(year, Number(month), day);
-    for (const [, day, month, year] of normalized.matchAll(DOTTED_DATE)) {
+    for (const [, year, month, day] of startingAfterOther(normalized, ISO_DATE, DIGIT_NEIGHBOUR)) {
+      add(year, Number(month), day);
+    }
+    for (const [, day, month, year] of startingAfterOther(
+      normalized,
+      DOTTED_DATE,
+      DATE_SEPARATOR_NEIGHBOUR,
+    )) {
       add(year, Number(month), day);
     }
     NAMED_DATES.forEach(({ dayFirst, monthFirst, monthOnly }, index) => {
       const month = index + 1;
-      for (const [, day, year] of normalized.matchAll(dayFirst)) add(year, month, day);
-      for (const [, day, year] of normalized.matchAll(monthFirst)) add(year, month, day);
-      for (const [, year] of normalized.matchAll(monthOnly)) add(year, month);
+      for (const [, day, year] of startingAfterOther(normalized, dayFirst, DIGIT_NEIGHBOUR)) {
+        add(year, month, day);
+      }
+      for (const [, day, year] of startingAfterOther(normalized, monthFirst, LETTER_NEIGHBOUR)) {
+        add(year, month, day);
+      }
+      for (const [, year] of startingAfterOther(normalized, monthOnly, LETTER_NEIGHBOUR)) {
+        add(year, month);
+      }
     });
   }
   return dates;
@@ -67,7 +108,7 @@ export function textFigures(texts: readonly string[]): Set<string> {
   const figures = new Set<string>();
   for (const text of texts) {
     const normalized = text.normalize("NFKC");
-    for (const match of normalized.matchAll(FIGURE_IN_TEXT)) {
+    for (const match of figureMatches(normalized)) {
       for (const reading of readingsOf(match)) figures.add(reading);
     }
     for (const part of dateParts(normalized)) figures.add(written("", part));
@@ -81,7 +122,7 @@ export function textFigures(texts: readonly string[]): Set<string> {
  * column label a power of ten names a unit.
  */
 export function statesOnly(claim: string, held: ReadonlySet<string>, isLabel = false): boolean {
-  return Array.from(claim.normalize("NFKC").matchAll(FIGURE_IN_TEXT)).every((match) => {
+  return figureMatches(claim.normalize("NFKC")).every((match) => {
     const readings = readingsOf(match);
     return (
       (isLabel && readings.some((reading) => POWER_OF_TEN.test(reading))) ||

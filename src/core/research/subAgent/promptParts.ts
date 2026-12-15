@@ -38,7 +38,7 @@ export const EARLIER_RUN_HEADINGS = {
 } as const;
 
 const SECTION_OPENING = "## ";
-const SECTION_BOUNDARY = /(?<=\n)(?=## )/u;
+const SECTION_BOUNDARY = `\n${SECTION_OPENING}`;
 
 /**
  * Splits a system message of a child run into the sub-agent framing, or into the rules before the
@@ -49,7 +49,7 @@ export function splitSystemPrompt(content: string): PromptPart[] {
     return cutPromptParts(content, [{ at: 0, kind: "framing" }]);
   }
   let at = 0;
-  const cuts = content.split(SECTION_BOUNDARY).map((piece): PromptCut => {
+  const cuts = splitAtSections(content).map((piece): PromptCut => {
     const cut: PromptCut = piece.startsWith(SECTION_OPENING)
       ? {
           at,
@@ -61,6 +61,21 @@ export function splitSystemPrompt(content: string): PromptPart[] {
     return cut;
   });
   return cuts.some((cut) => cut.kind === "section") ? cutPromptParts(content, cuts) : [];
+}
+
+function splitAtSections(content: string): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  for (
+    let at = content.indexOf(SECTION_BOUNDARY);
+    at !== -1;
+    at = content.indexOf(SECTION_BOUNDARY, at + 1)
+  ) {
+    pieces.push(content.slice(start, at + 1));
+    start = at + 1;
+  }
+  pieces.push(content.slice(start));
+  return pieces;
 }
 
 /**
