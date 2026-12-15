@@ -21,6 +21,23 @@ function modelReplying(
 }
 
 describe("ModelPageExtractor", () => {
+  it("asks for the quotes on both sides of a question, one message a line", async () => {
+    const requests: ChatRequest[] = [];
+    const extractor = new ModelPageExtractor({
+      chatModel: modelReplying('["a quote"]', requests),
+      model: "m",
+    });
+
+    await extractor.extract({ task: "Before?\n\nNow\u0007 then?", kind: "question", text: "page" });
+
+    expect(requests[0]!.messages[0]!.content).toContain(
+      "help answer a question. Include those that disagree with, limit or qualify the likely answer.",
+    );
+    expect(requests[0]!.messages[1]!.content).toBe(
+      "Question: Before?\nNow then?\n\nPage text:\n<page>\npage\n</page>",
+    );
+  });
+
   it("asks once with a low temperature and a full output cap even for a few quotes and keeps the strings of a fenced array and nothing from a reply that is not one", async () => {
     const requests: ChatRequest[] = [];
     const controller = new AbortController();

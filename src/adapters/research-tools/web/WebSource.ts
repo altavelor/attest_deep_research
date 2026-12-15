@@ -2,7 +2,7 @@ import type { ChatWebChunking } from "@adapters/chat-web";
 import { Tool } from "@core/agent";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import type { ChatWebPages, SearchProvider } from "@application/ports";
+import type { ChatWebPages, PageExtractor, SearchProvider } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
 import { WebSearchResearchTool } from "./WebSearchResearchTool";
@@ -10,6 +10,7 @@ import { WebFetchResearchTool } from "./WebFetchResearchTool";
 import { WebFetchUrlTool } from "./WebFetchUrlTool";
 import { WebFetchSectionTool } from "./WebFetchSectionTool";
 import { LoadWebPagesTool } from "./LoadWebPagesTool";
+import { PageQuestionReader } from "./PageQuestionReader";
 import { WebPageMetadataTool } from "./WebPageMetadataTool";
 import { FindInPagesTool, ReadPageRangeTool } from "./PageSearchTools";
 import { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
@@ -20,6 +21,8 @@ export interface WebSourceOptions {
   artifacts?: AnswerArtifactRegistry;
   webPages?: ChatWebPages;
   pageChunking?: () => ChatWebChunking | null;
+  pageExtractor?: PageExtractor;
+  pageQuestion?: string;
   pageHosts?: readonly string[];
   available?: boolean;
   maxCallChars?: number;
@@ -37,6 +40,8 @@ export class WebSource implements DataSource {
   private readonly artifacts?: AnswerArtifactRegistry;
   private readonly webPages?: ChatWebPages;
   private readonly pageChunking?: () => ChatWebChunking | null;
+  private readonly pageExtractor?: PageExtractor;
+  private readonly pageQuestion?: string;
   private readonly pageHosts?: readonly string[];
   private readonly maxCallChars?: number;
   private readonly maxBatchChars?: number;
@@ -49,6 +54,8 @@ export class WebSource implements DataSource {
     this.artifacts = options.artifacts;
     this.webPages = options.webPages;
     this.pageChunking = options.pageChunking;
+    this.pageExtractor = options.pageExtractor;
+    this.pageQuestion = options.pageQuestion;
     this.pageHosts = options.pageHosts;
     this.maxCallChars = options.maxCallChars;
     this.maxBatchChars = options.maxBatchChars;
@@ -78,7 +85,8 @@ export class WebSource implements DataSource {
     if (this.provider.fetchPage) {
       if (this.webPages && !this.webPages.direct) {
         const chunking = this.pageChunking ? { chunking: this.pageChunking } : {};
-        tools.push(new LoadWebPagesTool({ ...deps, ...chunking, webPages: this.webPages }));
+        const reader = new PageQuestionReader(this.pageExtractor, this.pageQuestion);
+        tools.push(new LoadWebPagesTool({ ...deps, ...chunking, reader, webPages: this.webPages }));
       } else {
         tools.push(
           new WebFetchResearchTool(deps),

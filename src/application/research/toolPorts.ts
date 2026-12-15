@@ -62,6 +62,7 @@ export interface ResearchToolsetOptions {
 
   webPages?: ChatWebPages;
   pageExtractor?: PageExtractor;
+  pageQuestion?: string;
   pageHosts?: readonly string[];
   pageToolSet?: PageToolSet;
   maxResultChars?: number;

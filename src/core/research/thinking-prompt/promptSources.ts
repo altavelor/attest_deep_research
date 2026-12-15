@@ -183,17 +183,19 @@ function pageReadingRules(
     `- Walk the sections of a page that bears on a point: ${GET_INDEX_SOURCE_OUTLINE_TOOL}, then ` +
     `${LIST_INDEX_CHUNKS_TOOL} (\`headingPath\`) and ${READ_INDEX_SECTION_TOOL}, following \`cursor\`.`;
   return [
-    `- ${pageIndex ? "A load returns no page text: a loaded page" : "A page that comes back without its full text"} is read with ${find} ` +
-      `${pageIndex ? "(by words or meaning)" : "(words or an exact phrase)"} and ` +
-      `${read}. Do not ${pageIndex ? "load" : "fetch"} again a page the chat holds.`,
+    pageIndex
+      ? `- A load returns quotes picked for the question; search what they leave open with ${find}. ` +
+        "Load a held page again for a new question."
+      : `- A page that comes back without its full text is read with ${find} (words or an exact ` +
+        `phrase) and ${read}. Do not fetch again a page the chat holds.`,
     "- Split the question into the points that need support; each plausible cause is its own point.",
     `- Search each point with ${find}, one point per query, in the pages' words and language. ` +
       (pageIndex
         ? "It covers all loaded pages; a page address in `sourcePath` only raises chosen ones. "
         : "It covers every page you opened, not unopened results; `resultIds` only raises chosen ones. ") +
       "If the passages do not answer, rephrase once.",
-    "- When a passage does not show whose claim it is, its period or its reservations, read " +
-      `around it with ${read}` +
+    `- When a ${pageIndex ? "quote or " : ""}passage does not show whose claim it is, its period or ` +
+      `its reservations, read around it with ${read}` +
       (pageIndex ? " (`before`, `after`)." : " instead of reading the page from its start."),
     ...(pageSections ? [walk] : []),
     "- State only what you read in page text, never from a snippet, title, outline or page " +

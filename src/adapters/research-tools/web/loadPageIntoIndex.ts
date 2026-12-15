@@ -3,7 +3,7 @@ import type { ChatWebPages, WebPageFetchOptions } from "@application/ports";
 import type { WebHandleEntry } from "@application/sources";
 import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { ToolExecution, toolFailure } from "@core/agent";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import type { ChatWebPageFragment, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { pagePositions } from "@core/web";
 import { linkAbortSignals, redactSensitiveText } from "@shared";
 import {
@@ -12,6 +12,7 @@ import {
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
 import { registerPageImages, withRegisteredPage, type PageImageRegistrar } from "./registeredPage";
+import type { PageVersionText, QuestionReading } from "./PageQuestionReader";
 
 const MAX_TITLE_CHARS = 300;
 const MAX_ERROR_CHARS = 200;
@@ -48,18 +49,27 @@ export interface LoadedPageEntry {
 
 export interface PageInIndex {
   entry: LoadedPageEntry;
+  evidenceId: string;
   text: string;
+  fragments: readonly ChatWebPageFragment[];
+  reading: QuestionReading;
 }
 
+export type ReadStoredPage = (
+  page: PageVersionText,
+  signal: AbortSignal,
+) => Promise<QuestionReading>;
+
 /**
- * Downloads and stores a search result unless the chat holds a fresh copy, and waits for its
- * embedding while the call's window is open. A page downloaded in time is stored and embedded even
- * when the window closes first; only the run or the removal of the page stops that.
+ * Downloads and stores a search result unless the chat holds a fresh copy, has its text read at once
+ * and waits for its embedding while the call's window is open. A page downloaded in time is stored,
+ * read and embedded even when the window closes first; only the run or its removal stops that.
  */
 export async function loadPageIntoIndex(
   deps: PageLoadDeps,
   resultId: string,
   window: PageLoadWindow,
+  read: ReadStoredPage,
 ): Promise<ToolExecution<PageInIndex>> {
   return withRegisteredPage<PageInIndex>(
     deps,
@@ -68,7 +78,7 @@ export async function loadPageIntoIndex(
     async (registered, kept = window.run) => {
       const waiting = linkAbortSignals(window.signal, kept);
       try {
-        return await storeAndAwait(deps, registered, window, kept, waiting.signal);
+        return await storeAndAwait(deps, registered, window, kept, waiting.signal, read);
       } finally {
         waiting.dispose();
       }
@@ -83,6 +93,7 @@ async function storeAndAwait(
   window: PageLoadWindow,
   kept: AbortSignal,
   waiting: AbortSignal,
+  read: ReadStoredPage,
 ): Promise<ToolExecution<PageInIndex>> {
   const result = await loadRegisteredWebPage(
     deps,
@@ -108,16 +119,20 @@ async function storeAndAwait(
   };
   let record = await stored();
   let settled = true;
+  let reading: Promise<QuestionReading> | undefined;
   if (record) {
+    const arrived = await deps.webPages.text(evidenceId);
+    if (arrived !== undefined) reading = read({ evidenceId, version, text: arrived }, kept);
     settled = await Promise.race([
       deps.webPages.embed(evidenceId, window.run, { url: canonicalUrl, finalUrl }).then(() => true),
       aborted(waiting).then(() => false),
     ]);
-    if (kept.aborted) return webPageCancelledFailure();
     record = await stored();
   }
   const text = record && (await deps.webPages.text(evidenceId));
-  if (!record || text === undefined) {
+  const answered = await reading;
+  if (kept.aborted) return webPageCancelledFailure();
+  if (!record || text === undefined || !answered) {
     return toolFailure(
       "web-page-not-stored",
       "The page was downloaded but this chat's web index could not keep it.",
@@ -128,17 +143,21 @@ async function storeAndAwait(
     record.contentType === "application/pdf"
       ? pagePositions(text, [text.length], { pdfPages: true })[0]?.pdfPage
       : undefined;
+  const fragments = chatWebPageFragments(record, text, deps.chunking?.() ?? null);
   return {
     ok: true,
     value: {
+      evidenceId,
       text,
+      fragments,
+      reading: answered,
       entry: {
         url: canonicalUrl.slice(0, MAX_ECHOED_URL_CHARS),
         finalUrl: finalUrl.slice(0, MAX_ECHOED_URL_CHARS),
         title: record.title.slice(0, MAX_TITLE_CHARS),
         status: record.state === "indexed" ? "ready" : settled ? "words-only" : "processing",
         totalChars: record.chars,
-        fragments: chatWebPageFragments(record, text, deps.chunking?.() ?? null).length,
+        fragments: fragments.length,
         ...(pdfPages !== undefined ? { pdfPages } : {}),
         truncated: record.truncated,
         ...providerOrigin,

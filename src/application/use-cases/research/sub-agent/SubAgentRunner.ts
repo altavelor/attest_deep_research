@@ -10,7 +10,11 @@ import {
 import type { ToolCallDiagnostic } from "@core/diagnostics";
 import { ResearchExecutionPolicy } from "@core/research";
 import { hostAllowed } from "@core/web";
-import { buildSubAgentFraming, buildThinkingResearchMessages } from "@core/research";
+import {
+  buildSubAgentFraming,
+  buildThinkingResearchMessages,
+  delegatedPageQuestion,
+} from "@core/research";
 import {
   expandShortWebCitations,
   selectRunEvidence,
@@ -96,6 +100,7 @@ export class SubAgentRunner implements SubAgentPort {
       answerMedia: false,
       onWebSourceSelection: webSources.onSelection,
       maxResultChars,
+      pageQuestion: delegatedPageQuestion(input.question ?? input.task),
       ...(allowedHosts.length > 0 ? { pageHosts: allowedHosts } : {}),
       ...(baseToolsetOptions.searchProvider
         ? {

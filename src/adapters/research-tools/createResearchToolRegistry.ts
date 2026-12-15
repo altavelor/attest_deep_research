@@ -119,6 +119,7 @@ export function createResearchToolRegistry(
         ...(options.webPages ? { webPages: options.webPages } : {}),
         ...(runtime?.pageChunking ? { pageChunking: runtime.pageChunking } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
+        ...(options.pageQuestion ? { pageQuestion: options.pageQuestion } : {}),
         ...(options.pageHosts ? { pageHosts: options.pageHosts } : {}),
         maxCallChars: searchCallCharsFor(options.maxResultChars),
         maxBatchChars: batchOutputCharsFor(options.maxResultChars),

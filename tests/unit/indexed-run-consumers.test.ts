@@ -39,9 +39,10 @@ describe("consumers of an indexed run's page tools", () => {
     );
     expect(system).toContain("an address the user gave goes in `urls`.");
     expect(system).toContain(
-      "A load returns no page text: a loaded page is read with search_index",
+      "A load returns quotes picked for the question; search what they leave open with search_index. " +
+        "Load a held page again for a new question.",
     );
-    expect(system).toContain("Do not load again a page the chat holds.");
+    expect(system).toContain("When a quote or passage does not show whose claim it is");
     expect(system).not.toContain("fetch_web_page");
 
     expect(system).toContain(
@@ -186,7 +187,7 @@ describe("consumers of an indexed run's page tools", () => {
       "Load every web page you cite with load_web_pages",
     );
     expect(INDEXED_SOURCE_READING_INSTRUCTION).toContain(
-      "A load returns no page text: search the pages with search_index and read around a passage with read_index_chunk",
+      "A load returns quotes picked for the question: search the pages with search_index and read around a passage with read_index_chunk",
     );
     expect(splitBranchTask(task, task).map((part) => [part.kind, part.text.trim()])).toContainEqual(
       ["source-reading", INDEXED_SOURCE_READING_INSTRUCTION],

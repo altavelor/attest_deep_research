@@ -7,6 +7,7 @@ import type { ResearchToolsetOptions } from "./toolPorts";
 
 export interface SubAgentRunInput {
   task: string;
+  question?: string;
 
   toolContext?: ResearchToolsetOptions;
 

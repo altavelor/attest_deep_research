@@ -1,9 +1,10 @@
-import type { PageExtractor } from "@application/ports";
+import type { PageExtractor, PageExtractRequest } from "@application/ports";
 import { MAX_EXTRACT_CHARS, selectVerbatimPassages, type PageExtract } from "@core/web";
 import { scheduleTimeout } from "@shared";
 
 export const TASK_EXTRACTION_TIMEOUT_MS = 30_000;
 export const MAX_EXTRACTION_PAGE_CHARS = 60_000;
+export const MAX_PARALLEL_EXTRACTIONS = 3;
 export const EXTRACTION_UNAVAILABLE_HINT =
   "Task extraction was unavailable, so the page is returned as usual.";
 export const EXTRACTION_EMPTY_HINT =
@@ -36,9 +37,10 @@ export async function extractForTask(request: TaskExtractionRequest): Promise<Ta
   if (request.text.length > MAX_EXTRACTION_PAGE_CHARS) {
     return { kind: "fallback", hint: EXTRACTION_TOO_LONG_HINT };
   }
-  const outcome = await askWithinDeadline(request.extractor, request);
-  if (request.signal?.aborted) return { kind: "cancelled" };
-  if (outcome === null) return { kind: "fallback", hint: EXTRACTION_UNAVAILABLE_HINT };
+  const { extractor, task, text, maxExtracts, signal } = request;
+  const outcome = await askWithinDeadline(extractor, { task, text, maxExtracts, signal });
+  if (signal?.aborted) return { kind: "cancelled" };
+  if ("failure" in outcome) return { kind: "fallback", hint: EXTRACTION_UNAVAILABLE_HINT };
   const extracts = selectVerbatimPassages(request.text, outcome.passages, {
     maxExtracts: request.maxExtracts,
     maxChars: MAX_EXTRACT_CHARS,
@@ -48,40 +50,40 @@ export async function extractForTask(request: TaskExtractionRequest): Promise<Ta
     : { kind: "fallback", hint: outcome.cut ? EXTRACTION_CUT_HINT : EXTRACTION_EMPTY_HINT };
 }
 
-async function askWithinDeadline(
+export type ExtractorAnswer =
+  { passages: readonly unknown[]; cut: boolean } | { failure: "timeout" | "error" };
+
+/**
+ * Makes one extractor call that ends at its deadline or with the signal, whichever comes first, and
+ * tells a call that did not answer in time from one that failed or replied with no passage list.
+ */
+export async function askWithinDeadline(
   extractor: PageExtractor,
-  request: TaskExtractionRequest,
-): Promise<{ passages: readonly unknown[]; cut: boolean } | null> {
+  request: PageExtractRequest,
+): Promise<ExtractorAnswer> {
   const controller = new AbortController();
   const stop = (): void => controller.abort();
-  let settle: (value: null) => void = () => undefined;
-  const stopped = new Promise<null>((resolve) => {
+  let settle: (value: ExtractorAnswer) => void = () => undefined;
+  const stopped = new Promise<ExtractorAnswer>((resolve) => {
     settle = resolve;
   });
-  const timer = scheduleTimeout(() => {
+  const end = (failure: "timeout" | "error"): void => {
     stop();
-    settle(null);
-  }, TASK_EXTRACTION_TIMEOUT_MS);
-  const onAbort = (): void => {
-    stop();
-    settle(null);
+    settle({ failure });
   };
+  const timer = scheduleTimeout(() => end("timeout"), TASK_EXTRACTION_TIMEOUT_MS);
+  const onAbort = (): void => end("error");
   if (request.signal?.aborted) onAbort();
   else request.signal?.addEventListener("abort", onAbort, { once: true });
   try {
     const answered = extractor
-      .extract({
-        task: request.task,
-        text: request.text,
-        maxExtracts: request.maxExtracts,
-        signal: controller.signal,
-      })
-      .then((result) =>
+      .extract({ ...request, signal: controller.signal })
+      .then((result): ExtractorAnswer =>
         Array.isArray(result?.passages)
           ? { passages: result.passages, cut: result.cut === true }
-          : null,
+          : { failure: "error" },
       )
-      .catch(() => null);
+      .catch((): ExtractorAnswer => ({ failure: "error" }));
     return await Promise.race([answered, stopped]);
   } finally {
     timer.cancel();
