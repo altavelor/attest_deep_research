@@ -328,8 +328,8 @@ describe("ChatWebPageRetriever find", () => {
     ).toMatchObject({ items: [] });
   });
 
-  it("refuses a regular expression that can backtrack without bound and collects a bounded number of matches", async () => {
-    const run = await indexedPages({ [A]: `${"x ".repeat(MAX_PAGE_MATCHES + 10)}` });
+  it("refuses a regular expression that can backtrack without bound", async () => {
+    const run = await indexedPages({ [A]: "x x x" });
 
     await expect(
       run.retriever.findInIndex({ pattern: "(x+)+$", mode: "regex", limit: 5 }),
@@ -337,6 +337,10 @@ describe("ChatWebPageRetriever find", () => {
       code: "pattern-too-costly",
       message: expect.stringContaining("use a literal"),
     });
+  });
+
+  it("collects a bounded number of matches", async () => {
+    const run = await indexedPages({ [A]: "x ".repeat(MAX_PAGE_MATCHES + 10) });
     const counted = await run.retriever.findInIndex({
       pattern: "x",
       mode: "literal",
