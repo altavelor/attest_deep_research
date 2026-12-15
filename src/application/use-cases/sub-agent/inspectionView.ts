@@ -22,7 +22,7 @@ export interface SubAgentInspectionInputs {
   state: SubAgentStateSnapshot | null;
   revision: number;
   debug: boolean;
-  redact(text: string): string;
+  redact: (text: string) => string;
   elapsed(runId: string): number;
   liveRevision(sessionId: string): number;
   parentLive(parentRunId: string): boolean;

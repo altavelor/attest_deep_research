@@ -37,7 +37,7 @@ interface StageContext {
   branches: PlanBranches;
   listId: string;
   t: Translate;
-  onSelect(branchId: string): void;
+  onSelect: (branchId: string) => void;
 }
 
 /** Renders the compact plan list and keeps the open row in sync with the shared selection. */

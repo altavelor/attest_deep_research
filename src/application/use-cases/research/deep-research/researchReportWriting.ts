@@ -38,11 +38,11 @@ export interface ReportWritingInput {
   stopReason: string;
   labels: ResearchLabels;
   synthesis: ReportSynthesisService;
-  spendRound(): boolean;
+  spendRound: () => boolean;
   now: Date;
   imagesAvailable?: boolean;
   reasoningOff?: boolean;
-  resolveEvidence?(revisionIds: readonly string[]): RetrievedChunk[];
+  resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
   signal?: AbortSignal;
   onText?(markdown: string, thinking: number): void;
 }

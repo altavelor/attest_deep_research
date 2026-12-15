@@ -22,7 +22,7 @@ import { renderReviewRoundLists } from "./researchPlanReviewDetails";
 import type { PlanViewState } from "./researchPlanViewState";
 
 interface DetailsActions {
-  close(): void;
+  close: () => void;
   openInList(branchId: string): void;
 }
 

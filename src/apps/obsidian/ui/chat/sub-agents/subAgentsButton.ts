@@ -4,7 +4,7 @@ import type { Translate } from "@adapters/i18n";
 
 export interface SubAgentsButton {
   buttonEl: HTMLButtonElement;
-  updateCount(count: number): void;
+  updateCount: (count: number) => void;
 }
 
 /**

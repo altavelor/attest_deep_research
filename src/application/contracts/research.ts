@@ -112,7 +112,7 @@ export interface ResearchRetriever {
     sourcePath: string,
     maxSections: number,
   ): Promise<IndexSourceSummary | null>;
-  getIndexSourceOutline?(sourcePath: string): Promise<IndexSourceOutline | null>;
+  getIndexSourceOutline?: (sourcePath: string) => Promise<IndexSourceOutline | null>;
   searchIndexByMetadata?(
     options: IndexMetadataSearchOptions,
   ): Promise<IndexCursorPage<IndexSourceInventoryItem>>;

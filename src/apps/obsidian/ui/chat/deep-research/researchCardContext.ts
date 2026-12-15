@@ -39,9 +39,9 @@ export interface ResearchCardContext {
   planMode(researchId: string): ResearchPlanMode;
   onPlanMode(researchId: string, mode: ResearchPlanMode): void;
   onTurn(input: ResearchTurnInput, label: string): void;
-  onRegeneratePlan?(request: RegeneratePlanRequest): void;
+  onRegeneratePlan?: (request: RegeneratePlanRequest) => void;
   onRewriteReport?(request: RewriteReportRequest): void;
-  onEditPlan?(request: ResearchPlanEditRequest): Promise<ResearchPlanEditResult>;
+  onEditPlan?: (request: ResearchPlanEditRequest) => Promise<ResearchPlanEditResult>;
   exports?: ResearchExportController;
-  onOpenSubAgentSession?(sessionId: string): void;
+  onOpenSubAgentSession?: (sessionId: string) => void;
 }

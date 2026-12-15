@@ -34,7 +34,7 @@ interface RowView {
 
 interface RowActions {
   refresh(): void;
-  change(): void;
+  change: () => void;
   move(row: EditorRow, position: number, control: HTMLElement): void;
   remove(row: EditorRow): void;
   openMenu: ReturnType<typeof createResearchRowMenu>["open"];

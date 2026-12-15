@@ -9,7 +9,7 @@ export interface DropdownItem {
 export interface MenuDropdownHandle {
   el: HTMLButtonElement;
   setValue(id: string): void;
-  setDisabled(disabled: boolean): void;
+  setDisabled: (disabled: boolean) => void;
 
   setItemDisabled(id: string, reason: string | undefined): void;
 }

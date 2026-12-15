@@ -10,10 +10,10 @@ interface RowMenuActions {
   readonly canPickSource: boolean;
   readonly hasSources: boolean;
   move(position: number): void;
-  openSources(): void;
-  clearSources(): void;
-  toggleEnabled(): void;
-  remove(): void;
+  openSources: () => void;
+  clearSources: () => void;
+  toggleEnabled: () => void;
+  remove: () => void;
 }
 
 interface RowMenuItem {
@@ -34,7 +34,7 @@ export function createResearchRowMenu(t: Translate) {
   };
   return {
     close,
-    open(button: HTMLButtonElement, actions: RowMenuActions): void {
+    open: (button: HTMLButtonElement, actions: RowMenuActions): void => {
       close();
       const { position, stageSize } = actions;
       button.focus({ preventScroll: true });

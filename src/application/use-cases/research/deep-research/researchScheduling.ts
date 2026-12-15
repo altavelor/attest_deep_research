@@ -18,10 +18,10 @@ export interface SchedulingPhase {
   runners: ResearchSchedulerRunners;
   waveSize: number;
   turnSignal: AbortSignal;
-  setTimer(delayMs: number, callback: () => void): () => void;
-  barrier(executions: readonly BranchExecution[]): Promise<void>;
-  onStatus(message: string): void;
-  admit?(execution: BranchExecution): boolean;
+  setTimer: (delayMs: number, callback: () => void) => () => void;
+  barrier: (executions: readonly BranchExecution[]) => Promise<void>;
+  onStatus: (message: string) => void;
+  admit?: (execution: BranchExecution) => boolean;
 }
 
 export interface ScheduledWorks {

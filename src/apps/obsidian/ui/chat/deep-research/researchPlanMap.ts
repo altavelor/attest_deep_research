@@ -19,10 +19,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let nextMapId = 0;
 
 export interface MapActions {
-  selectBranch(branchId: string): void;
+  selectBranch: (branchId: string) => void;
   selectMarker(marker: NonNullable<PlanViewState["marker"]>): void;
   clear(): void;
-  openInList(branchId: string): void;
+  openInList: (branchId: string) => void;
 }
 
 export type { PlanMapStatus };

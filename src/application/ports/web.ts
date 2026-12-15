@@ -69,7 +69,7 @@ export interface WebSearchOptions {
 
   meter?: WebRequestMeter;
 
-  onSourceSelection?(diagnostics: WebSourceSelectionDiagnostics): void;
+  onSourceSelection?: (diagnostics: WebSourceSelectionDiagnostics) => void;
 }
 
 export interface WebPageFetchOptions {
@@ -147,7 +147,7 @@ export interface SearchProvider {
   ): Promise<WebBatchOutcome[]>;
 
   searchSourceLabels?(query: string, options?: WebSearchOptions): readonly string[];
-  fetchPage?(url: string, options?: WebPageFetchOptions): Promise<WebPageFetchResult>;
+  fetchPage?: (url: string, options?: WebPageFetchOptions) => Promise<WebPageFetchResult>;
 
   fetchMetadata?(url: string, options?: WebPageFetchOptions): Promise<WebPageMetadataResult>;
 

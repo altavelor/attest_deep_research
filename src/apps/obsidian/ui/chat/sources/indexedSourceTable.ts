@@ -17,7 +17,7 @@ export function renderSourceTable(
   t: Translate,
   options: {
     columns: readonly ChatSourceColumn[];
-    selectAll?(): void;
+    selectAll?: () => void;
     sort(column: ChatSourceColumn): void;
   },
 ) {
@@ -88,7 +88,7 @@ export function renderSourceRow(
   row: ChatSourceRow,
   columns: readonly ChatSourceColumn[],
   t: Translate,
-  options: { select?(row: ChatSourceRow): void; toggle(row: ChatSourceRow): void },
+  options: { select?: (row: ChatSourceRow) => void; toggle(row: ChatSourceRow): void },
 ) {
   const tr = parent.createEl("tr", {
     cls: "attest-chat-index__row",

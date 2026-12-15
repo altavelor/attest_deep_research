@@ -130,17 +130,17 @@ export interface AttestChatViewServices {
   resolveDocumentImage?: DocumentImageResolver["resolve"];
   searchIndex(options: IndexSearchOptions): Promise<IndexSearchResult>;
   sessions: ChatSessionManager;
-  openChatWebPages?(
+  openChatWebPages?: (
     chatId: string,
     registry: ConversationSourceRegistry,
-  ): { pages: ChatWebPages; limitMb: number; reader?: ChatPageReader } | undefined;
+  ) => { pages: ChatWebPages; limitMb: number; reader?: ChatPageReader } | undefined;
   getChatSourcesStatus(chat: SavedChatSettings): ChatSourcesStatus;
   listSavedChats(): Promise<SavedChatSummary[]>;
   loadSavedChat(id: string): Promise<SavedChat | null>;
   renameSavedChat(id: string, title: string): Promise<void>;
   setSavedChatFavorite(id: string, isFavorite: boolean): Promise<void>;
   getTranslator(): UiTranslator;
-  logError?(error: unknown): void;
+  logError?: (error: unknown) => void;
   isDebugMode(): boolean;
   exportResearchReport?(
     report: ResearchReport,

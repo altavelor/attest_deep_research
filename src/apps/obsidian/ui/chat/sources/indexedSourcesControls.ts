@@ -126,7 +126,7 @@ export function renderIndexFilters(
     searchLabel: string;
     filters: readonly ChatSourceFilter[];
     columns: readonly ChatSourceColumn[];
-    search(): void;
+    search: () => void;
     filter(filter: ChatSourceFilter): void;
     sort(column: ChatSourceColumn): void;
   },
@@ -203,7 +203,7 @@ export function renderIndexFilters(
 export function renderSelectionBar(
   parent: HTMLElement,
   t: Translate,
-  options: { read(): void; remove(): void; clear(): void },
+  options: { read: () => void; remove: () => void; clear: () => void },
 ) {
   const bar = parent.createDiv({ cls: "attest-chat-index__selection" });
   const summary = bar.createSpan({ attr: { role: "status" } });
