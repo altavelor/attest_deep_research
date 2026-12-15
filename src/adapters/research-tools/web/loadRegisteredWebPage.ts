@@ -171,6 +171,9 @@ async function downloadPage(
   ) {
     return pageFailure("web-fetch-invalid-response", "Page fetch returned an invalid response.");
   }
+  if (!result.ok && typeof result.error.message !== "string") {
+    result = { ...result, error: { ...result.error, message: "Page fetch failed." } };
+  }
   if (!result.ok) {
     if (pageFetchSafety(result)) return result;
     const stored = await deps.webPages?.get(registered.evidenceId).catch(() => undefined);

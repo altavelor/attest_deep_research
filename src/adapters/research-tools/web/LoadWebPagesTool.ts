@@ -201,6 +201,39 @@ async function withQuotes(
   };
 }
 
+const ADDRESS_CAPS = [MAX_ECHOED_URL_CHARS, 512, 200, 100, 60];
+
+/**
+ * Shortens the addresses echoed for the pages of a batch, as far as needed for the pages' details
+ * to take at most half of the batch's room and leave the rest to quotes and outlines.
+ */
+function withFittedAddresses(
+  outcomes: readonly PageOutcome[],
+  output: Omit<LoadWebPagesOutput, "pages">,
+  batchChars: number,
+): PageOutcome[] {
+  const clipped = (cap: number): PageOutcome[] =>
+    outcomes.map((outcome) => {
+      const { url, finalUrl } = outcome.page as { url?: string; finalUrl?: string };
+      const clip = (address: string) =>
+        address.length > cap ? `${address.slice(0, cap - 1)}…` : address;
+      return {
+        ...outcome,
+        page: {
+          ...outcome.page,
+          ...(url !== undefined ? { url: clip(url) } : {}),
+          ...(finalUrl !== undefined ? { finalUrl: clip(finalUrl) } : {}),
+        },
+      } as PageOutcome;
+    });
+  const fitting = ADDRESS_CAPS.map(clipped).find(
+    (candidate) =>
+      JSON.stringify({ ...output, pages: candidate.map(({ page }) => page) }).length <=
+      batchChars / 2,
+  );
+  return fitting ?? clipped(ADDRESS_CAPS.at(-1)!);
+}
+
 /** Gives the loaded pages equal shares of the room the batch leaves for their outlines. */
 function withOutlines(
   outcomes: readonly PageOutcome<StoredPage & LoadedPageReading>[],
@@ -269,12 +302,17 @@ export const LoadWebPagesTool = defineTool<LoadWebPagesDeps, LoadWebPagesInput, 
         },
       };
       const batchChars = deps.maxBatchChars ?? MAX_BATCH_OUTPUT_CHARS;
-      const quoted = await withQuotes(deps, outcomes, output, {
-        callId: context.callId,
-        signal: context.signal,
-        maxExtracts,
-        batchChars,
-      });
+      const quoted = await withQuotes(
+        deps,
+        withFittedAddresses(outcomes, output, batchChars),
+        output,
+        {
+          callId: context.callId,
+          signal: context.signal,
+          maxExtracts,
+          batchChars,
+        },
+      );
       const pages = withOutlines(quoted.outcomes, output, batchChars);
       const diagnostic = {
         ...webFetchAttribution(pages),

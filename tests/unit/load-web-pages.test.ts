@@ -224,6 +224,21 @@ describe("load_web_pages", () => {
     expect(recordFailure).toHaveBeenCalledTimes(records);
   });
 
+  it("fails a page whose refusal has no message and still loads the others of the batch", async () => {
+    const run = setup(async (url) =>
+      url === A
+        ? ({ ok: false, error: { code: "web-fetch-http" } } as unknown as WebPageFetchResult)
+        : download(url, "Body."),
+    );
+
+    const { value } = await run.load({ urls: [A, B] });
+
+    expect(value.pages).toMatchObject([
+      { status: "failed", error: { code: "web-fetch-http", message: "Page fetch failed." } },
+      { ok: true },
+    ]);
+  });
+
   it("fails a page the chat could not store, though it holds an older copy", async () => {
     const run = setup();
     const { evidenceId } = run.register(A);
@@ -417,6 +432,20 @@ describe("load_web_pages", () => {
       { url: "example.com", error: { code: "unsafe-web-url" } },
     ]);
     expect(JSON.stringify(value)).not.toContain("pa,ss");
+  });
+
+  it("shortens the addresses it echoes so that ten pages fit the batch's room", async () => {
+    const urls = Array.from(
+      { length: 10 },
+      (_, index) => `https://example.com/${index}${"a".repeat(1_800)}`,
+    );
+    const run = setup(undefined, { maxBatchChars: 20_000 });
+
+    const { value } = await run.load({ urls });
+
+    expect(JSON.stringify(value).length).toBeLessThanOrEqual(20_000);
+    expect(value.pages).toHaveLength(10);
+    expect((value.pages[3] as { url: string }).url).toMatch(/^https:\/\/example\.com\/3a+…$/);
   });
 
   it("gives the PDF page count, the provider origin and the handles of page images", async () => {
@@ -664,6 +693,32 @@ describe("load_web_pages", () => {
     await read.promise;
     expect(value.pages).toMatchObject([{ status: "processing", reading: "unavailable" }]);
     expect(value.pages[0]).not.toHaveProperty("extracts");
+  });
+
+  it("stops a reading that outlasted the window when the run stops after the call returned", async () => {
+    const stop = new AbortController();
+    const started = deferred<AbortSignal>();
+    const reader = new PageQuestionReader(
+      {
+        extract: (request) => {
+          started.resolve(request.signal!);
+          return new Promise<never>(() => {});
+        },
+      },
+      "Why?",
+    );
+    const run = setup((url) => replyAfter(20_000, download(url, "Secret body.")), { reader });
+    vi.spyOn(run.webPages, "embed").mockReturnValue(deferred<void>().promise);
+
+    const { value } = await runPastDeadline(PAGE_LOAD_TIMEOUT_MS, () =>
+      run.load({ urls: [A] }, stop.signal),
+    );
+    const call = await started.promise;
+    expect(value.pages).toMatchObject([{ reading: "unavailable" }]);
+    expect(call.aborted).toBe(false);
+    stop.abort();
+
+    expect(call.aborted).toBe(true);
   });
 
   it("ends a load as cancelled when the run stops while the page is read", async () => {
