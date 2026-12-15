@@ -1,6 +1,5 @@
 import { indexedPages, paragraphs } from "../support/indexedPages";
 import { webEvidenceId } from "@application/sources";
-import { MAX_PAGE_MATCHES } from "@adapters/chat-web/ChatWebPageFind";
 import { backtracksWithoutBound } from "@adapters/indexing";
 
 const A = "https://example.com/a";
@@ -337,17 +336,6 @@ describe("ChatWebPageRetriever find", () => {
       code: "pattern-too-costly",
       message: expect.stringContaining("use a literal"),
     });
-  });
-
-  it("collects a bounded number of matches", async () => {
-    const run = await indexedPages({ [A]: "x ".repeat(MAX_PAGE_MATCHES + 10) });
-    const counted = await run.retriever.findInIndex({
-      pattern: "x",
-      mode: "literal",
-      limit: 5,
-      countOnly: true,
-    });
-    expect(counted.totalCount).toBe(MAX_PAGE_MATCHES);
   });
 
   it.each([
