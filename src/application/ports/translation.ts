@@ -8,5 +8,5 @@ import type { LocaleCode, MessageParams, TextDirection } from "@core/i18n";
 export interface TranslationPort {
   readonly locale: LocaleCode;
   readonly direction: TextDirection;
-  translate(key: string, params?: MessageParams): string;
+  translate: (key: string, params?: MessageParams) => string;
 }

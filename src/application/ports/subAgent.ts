@@ -161,7 +161,7 @@ export interface SubAgentParentRun {
   coordinator: SubAgentParentCoordinatorPort;
   resolver: SubAgentImportedEvidenceResolver;
   bindExecution(execution: SubAgentExecutionPort): void;
-  listSessions?(): Promise<readonly SubAgentPromptSession[]>;
+  listSessions?: () => Promise<readonly SubAgentPromptSession[]>;
   traceSessions?(): Promise<readonly SubAgentSessionTrace[]>;
   childRounds?: SubAgentRoundClaims;
 }

@@ -169,7 +169,7 @@ function readCitationIds(value: unknown): { citationIds?: string[] } {
   if (!ids.every((id) => isBoundedString(id, ARTIFACT_LIMITS.urlLength))) {
     reject("invalid-text", "citationIds must hold non-empty ids.");
   }
-  return ids.length > 0 ? { citationIds: ids as string[] } : {};
+  return ids.length > 0 ? { citationIds: ids } : {};
 }
 
 function readText(value: unknown, maximum: number, field: string): string {

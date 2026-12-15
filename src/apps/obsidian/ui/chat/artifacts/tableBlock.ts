@@ -23,7 +23,7 @@ export function renderTable(
   for (const row of table.rows) {
     const tr = body.createEl("tr");
     row.forEach((value, index) => {
-      const numeric = table.columns[index]!.numeric === true;
+      const numeric = table.columns[index].numeric === true;
       const cell = tr.createEl("td");
       cell.toggleClass("is-numeric", numeric);
       const text =

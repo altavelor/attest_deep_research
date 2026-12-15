@@ -288,7 +288,7 @@ export function interleaveWorkflowEvents(
   for (const item of chain) {
     const sequence = item.timelineSequence;
     if (isTimelineSequence(sequence)) {
-      while (pending.length > 0 && pending[0]!.sequence < sequence) {
+      while (pending.length > 0 && pending[0].sequence < sequence) {
         entries.push({ type: "event", event: pending.shift()! });
       }
     }

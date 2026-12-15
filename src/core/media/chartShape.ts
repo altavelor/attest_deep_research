@@ -59,7 +59,7 @@ function metricCards(chart: ChartArtifact): MetricsArtifact {
     id: chart.id,
     title: chart.title,
     ...(subtitle ? { subtitle } : {}),
-    items: chart.series[0]!.points.map(({ x, y }) => ({
+    items: chart.series[0].points.map(({ x, y }) => ({
       label: String(x),
       value: y,
       ...(chart.yLabel ? { unit: chart.yLabel } : {}),

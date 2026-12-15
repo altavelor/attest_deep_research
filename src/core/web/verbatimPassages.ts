@@ -54,9 +54,9 @@ function locate(
   if (wanted.length < MIN_PASSAGE_CHARS) return null;
   const at = folded.text.indexOf(wanted);
   if (at < 0) return null;
-  let offset = folded.starts[at]!;
+  let offset = folded.starts[at];
   if (isLowSurrogate(text.charCodeAt(offset))) offset -= 1;
-  let end = folded.starts[at + wanted.length - 1]! + 1;
+  let end = folded.starts[at + wanted.length - 1] + 1;
   if (end - offset > maxChars) end = offset + maxChars;
   if (isHighSurrogate(text.charCodeAt(end - 1))) end -= 1;
   const quote = text.slice(offset, end).trimEnd();
@@ -68,7 +68,7 @@ function foldWhitespace(text: string): FoldedText {
   const starts: number[] = [];
   let inSpace = false;
   for (let index = 0; index < text.length; index += 1) {
-    if (/\s/u.test(text[index]!)) {
+    if (/\s/u.test(text[index])) {
       if (!inSpace) {
         folded += " ";
         starts.push(index);

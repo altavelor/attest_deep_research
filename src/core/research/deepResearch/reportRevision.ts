@@ -48,7 +48,7 @@ export function checkReportRevision(
   for (const [, digits, body] of elements) {
     const number = Number(digits);
     const original = sections[number - 1];
-    const text = escapeReportHtml(unescapePromptText(body!)).trim();
+    const text = escapeReportHtml(unescapePromptText(body)).trim();
     if (original === undefined || !asked.has(number) || text === "" || rewritten.has(number)) {
       continue;
     }

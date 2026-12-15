@@ -11,7 +11,7 @@ export function formatBlockNumber(value: number, locale: string, decimals?: numb
 
 export function withUnit(figure: string, unit: string | undefined): string {
   if (!unit) return figure;
-  return UNSPACED_UNIT.test(unit) ? `${figure}${unit}` : `${figure} ${unit}`;
+  return UNSPACED_UNIT.test(unit) ? `${figure}${unit}` : `${figure}\u00a0${unit}`;
 }
 
 /** Draws a bar whose length is a share of its track; a share of zero leaves the track empty. */

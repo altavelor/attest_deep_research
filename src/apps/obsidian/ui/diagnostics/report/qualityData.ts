@@ -37,7 +37,7 @@ function reportOf(report: Rec | undefined): DeepResearchQuality["report"] {
         branchId: boundDiagnosticText(textOf(branch.branchId) ?? ""),
         title: boundDiagnosticText(textOf(branch.title) ?? ""),
       })),
-  } as NonNullable<DeepResearchQuality["report"]>;
+  };
 }
 
 function verificationOf(verification: Rec | undefined): DeepResearchQuality["verification"] {
@@ -47,7 +47,7 @@ function verificationOf(verification: Rec | undefined): DeepResearchQuality["ver
   return {
     ...counts,
     ...(covered === undefined ? {} : { coveredObjectives: covered }),
-  } as NonNullable<DeepResearchQuality["verification"]>;
+  };
 }
 
 function countsOf<K extends string>(

@@ -166,7 +166,7 @@ export class PdfJsTextParser implements PdfPageTextParser {
 
   async *parsePages(data: ArrayBuffer, signal?: AbortSignal): AsyncIterable<PdfPageText> {
     signal?.throwIfAborted();
-    const pdfjs: PdfJsRuntime = await loadPdfJs();
+    const pdfjs = (await loadPdfJs()) as PdfJsRuntime;
     signal?.throwIfAborted();
     const loadingTask = openPdf(pdfjs, data);
     let destroyed = false;
@@ -211,7 +211,7 @@ export class PdfJsTextParser implements PdfPageTextParser {
   }
 
   async parseDocument(data: ArrayBuffer): Promise<PdfParsedDocument> {
-    const pdfjs: PdfJsRuntime = await loadPdfJs();
+    const pdfjs = (await loadPdfJs()) as PdfJsRuntime;
     const loadingTask = openPdf(pdfjs, data);
 
     try {

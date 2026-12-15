@@ -1,3 +1,5 @@
+import { toError } from "./rejection";
+
 /**
  * Map over items with a bounded number of in-flight tasks. Results keep the
  * input order regardless of completion order; the first rejection propagates
@@ -41,7 +43,7 @@ export class ConcurrencyLimiter {
         const abort = () => {
           const index = this.queue.indexOf(start);
           this.queue.splice(index, 1);
-          reject(signal?.reason);
+          reject(toError(signal?.reason));
         };
         this.queue.push(start);
         signal?.addEventListener("abort", abort, { once: true });

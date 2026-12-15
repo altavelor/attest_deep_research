@@ -6,9 +6,9 @@ const INDENTED_LINE = /^(?: {4}|\t)/u;
 const LIST_OR_FOOTNOTE = /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|\[\^)/u;
 const FENCE_OPENER =
   /^([ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*)(`{3,}(?=[^`]*$)|~{3,})/u;
-const LATE_ORDERED_ITEM = /(?<!\d)(?!0*1[.)])\d+[.)]/u;
+const LATE_ORDERED_ITEM = /(?:^|\D)(?!0*1[.)])\d+[.)]/u;
 const TABLE_DELIMITER = /^(?=[^\r\n]*-)[ \t>|:-]+$/mu;
-const UNESCAPED_PIPE = /(?<!\\)\|/u;
+const UNESCAPED_PIPE = /(?:^|[^\\])\|/u;
 const BACKTICK_RUN = /`+/gu;
 const INLINE_TOKEN =
   /\\.|<https?:\/\/[^\s<>]*>|\]\((?:[^`()<>"'\\]|\([^`()<>"'\\]*\))*\)|\]\(|\]\[[^\]]*`|(`+)/giu;
@@ -34,7 +34,7 @@ export function certainCodeRanges(text: string, includeIndented = false): Markdo
   let mayIndent = includeIndented;
 
   for (let index = 0; index < lines.length; index++) {
-    const { start, end, content } = lines[index]!;
+    const { start, end, content } = lines[index];
     const blank = BLANK_LINE.test(content);
     const indented: boolean = mayIndent && afterBlank && INDENTED_LINE.test(content);
     const opener = indented ? null : FENCE_OPENER.exec(content);
@@ -47,7 +47,7 @@ export function certainCodeRanges(text: string, includeIndented = false): Markdo
         content.includes("|") && TABLE_DELIMITER.test(lines[index + 1]?.content ?? "");
       const last = lazy || tableHeader ? undefined : fenceEnd(lines, index, prefix, marker);
       if (last === undefined || (unsettled && INDENTED_LINE.test(prefix))) break;
-      ranges.push({ start, end: lines[last]!.end });
+      ranges.push({ start, end: lines[last].end });
       index = last;
       unsettled = false;
       afterBlank = false;
@@ -70,7 +70,7 @@ function readLines(text: string): Line[] {
     .map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
-      content: match[1]!,
+      content: match[1],
     }));
 }
 
@@ -88,7 +88,7 @@ function fenceEnd(
   const indent = prefix === "" ? " {0,3}" : "[ \\t>]*";
   const closer = new RegExp(`^${indent}${marker[0]}{${marker.length},}[ \\t]*$`, "u");
   for (let index = opening + 1; index < lines.length; index++) {
-    const { content } = lines[index]!;
+    const { content } = lines[index];
     if (closer.test(content)) {
       return prefix === "" || content === bodyPrefix + marker ? index : undefined;
     }

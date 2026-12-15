@@ -87,7 +87,9 @@ export function canonicalSourcePath(value: unknown): string | null {
     .filter((segment) => segment !== "" && segment !== ".");
   if (segments.length === 0 || segments.includes("..")) return null;
   const path = segments.join("/");
-  return path.length <= MAX_MAP_SOURCES_PATH_CHARS && !/[\u0000-\u001f]/u.test(path) ? path : null;
+  return path.length <= MAX_MAP_SOURCES_PATH_CHARS && !/(?![\u007f-\u009f])\p{Cc}/u.test(path)
+    ? path
+    : null;
 }
 
 /** Derives the stable batch id of one host request id. */

@@ -55,6 +55,10 @@
   resize: none;
 }
 
+.attest-chat__input.is-measuring {
+  height: auto;
+}
+
 .attest-chat__input:focus {
   border: 0;
   box-shadow: none;

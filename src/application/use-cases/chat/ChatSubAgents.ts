@@ -43,11 +43,11 @@ export interface ChatSubAgentsOptions {
   createManager?: SubAgentSessionManagerFactory;
   services?: ChatSubAgentServices;
   writer: SubAgentDurableWriter;
-  now(): Date;
+  now: () => Date;
   createId(): string;
   logError(error: unknown): void;
   saveRegistry(): Promise<void>;
-  onTimelineChanged(): void;
+  onTimelineChanged: () => void;
 }
 
 export interface ChatSubAgentParentRun {

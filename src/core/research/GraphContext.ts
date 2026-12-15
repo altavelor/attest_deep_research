@@ -4,6 +4,7 @@ import {
   ContextSourceRole,
   GraphEdgeType,
 } from "@core/diagnostics";
+import { matchesWithStart } from "@core/text";
 
 export interface GraphRoot {
   path: string;
@@ -73,7 +74,7 @@ export function parseMarkdownGraphLinks(markdown: string): ParsedGraphLinks {
   const seenLinks = new Set<string>();
   const seenEmbeds = new Set<string>();
   const wikiPattern = /(!?)\[\[([^\]\n]+)\]\]/g;
-  const markdownLinkPattern = /(?<!!)\[[^\]\n]+\]\(([^)\n]+\.md(?:#[^)\n]+)?)\)/gi;
+  const markdownLinkPattern = /\[[^\]\n]+\]\(([^)\n]+\.md(?:#[^)\n]+)?)\)/gi;
   let wikiMatch: RegExpExecArray | null;
 
   while ((wikiMatch = wikiPattern.exec(text)) !== null) {
@@ -91,8 +92,7 @@ export function parseMarkdownGraphLinks(markdown: string): ParsedGraphLinks {
     }
   }
 
-  let markdownMatch: RegExpExecArray | null;
-  while ((markdownMatch = markdownLinkPattern.exec(text)) !== null) {
+  for (const markdownMatch of matchesWithStart(text, markdownLinkPattern, { notAfter: /!/u })) {
     const target = normalizeLinkTarget(decodeURIComponentSafe(markdownMatch[1]));
 
     if (target) {

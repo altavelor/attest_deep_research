@@ -154,7 +154,7 @@ function anchorOf(found: readonly FoundBranch[], section: string): FoundBranch |
 function fixTask({ task, quote }: ReportRemark, unreadSources: readonly string[]): string {
   const framed = ([asked, passage]: readonly string[]): string =>
     [
-      closedTaskPart(asked!),
+      closedTaskPart(asked),
       ...(passage === undefined
         ? []
         : [`${PASSAGE_OPENING}\n<passage>\n${closedTaskPart(passage)}\n</passage>`]),

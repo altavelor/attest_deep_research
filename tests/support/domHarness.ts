@@ -44,6 +44,20 @@ function applyInit(el: HTMLElement, init: ElementInit): void {
  */
 export function installObsidianDomHelpers(): void {
   const proto = Element.prototype as unknown as Record<string, unknown>;
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const detached = (tag: string, init?: ElementInit, callback?: Callback) => {
+    const el = document.createElement(tag);
+    applyInit(el, init ?? {});
+    callback?.(el);
+    return el;
+  };
+  globals.createEl = detached;
+  globals.createDiv = (init?: ElementInit, callback?: Callback) => detached("div", init, callback);
+  globals.createSpan = (init?: ElementInit, callback?: Callback) =>
+    detached("span", init, callback);
+  globals.createFragment = () => document.createDocumentFragment();
+  Object.defineProperty(globalThis, "activeDocument", { configurable: true, get: () => document });
+  Object.defineProperty(globalThis, "activeWindow", { configurable: true, get: () => window });
   if (typeof proto.createEl === "function") return;
 
   Object.defineProperty(Node.prototype, "win", {

@@ -74,7 +74,7 @@ function registrySources(
   blockCitationIds: readonly string[],
 ): Map<string, SourceReference> {
   const tokens = [...markdown.matchAll(new RegExp(CITATION_TOKEN_SOURCE, "gu"))]
-    .map((match) => match[1]!)
+    .map((match) => match[1])
     .concat(blockCitationIds);
   const sources = new Map<string, SourceReference>();
   for (const token of new Set(tokens)) {

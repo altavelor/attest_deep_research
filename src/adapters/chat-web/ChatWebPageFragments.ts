@@ -21,7 +21,7 @@ export function chatWebPageFragments(
     count: chunks.length,
     start: chunk.offset,
     end: chunk.offset + chunk.text.length,
-    ...positions[ordinal]!,
+    ...positions[ordinal],
     text: chunk.text,
   }));
 }

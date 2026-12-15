@@ -31,7 +31,7 @@ function closedStrings(body: string): string[] {
   const strings: string[] = [];
   let position = 1;
   while (position < body.length) {
-    const char = body[position]!;
+    const char = body[position];
     if (char === '"') {
       const end = stringEnd(body, position);
       if (end < 0) break;

@@ -1,6 +1,6 @@
 import type { SubAgentWaitOptions, SubAgentWaitResult } from "@application/ports/subAgent";
 import type { SubAgentResultState, SubAgentRunRef } from "@core/research";
-import { scheduleTimeout } from "@shared";
+import { scheduleTimeout, toError } from "@shared";
 import { sessionFailure } from "./SubAgentStateStore";
 
 export const MAX_WAIT_MS = 30_000;
@@ -49,7 +49,8 @@ export function waitForRunResults(
       const satisfied = mode === "any" ? current.length > 0 : current.length === refs.length;
       if (satisfied) finish(() => resolve({ ready: current, timedOut: false }));
     };
-    const onAbort = (): void => finish(() => reject(signal?.reason ?? new Error("Wait aborted.")));
+    const onAbort = (): void =>
+      finish(() => reject(toError(signal?.reason ?? new Error("Wait aborted."))));
     const onFence = (): void => finish(() => reject(sessionFailure("fenced-delivery")));
     const unsubscribe = sources.subscribe(evaluate);
     evaluate();

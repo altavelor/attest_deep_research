@@ -1,6 +1,6 @@
 import type { ChatWebDownload, ChatWebJobPage, ChatWebPages } from "@application/ports";
 import { hostAllowed } from "@core/web";
-import { linkAbortSignals as linkChatWebAbort } from "@shared";
+import { linkAbortSignals as linkChatWebAbort, scheduleTimeout } from "@shared";
 
 export { linkChatWebAbort };
 
@@ -93,7 +93,7 @@ export class ChatWebPageJobs {
         resolve();
       };
     });
-    const timer = setTimeout(stop, timeoutMs);
+    const timer = scheduleTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
     try {
       while (jobs.length && !stopped) {
@@ -102,7 +102,7 @@ export class ChatWebPageJobs {
       }
       return { pending: jobs.length };
     } finally {
-      clearTimeout(timer);
+      timer.cancel();
       signal?.removeEventListener("abort", stop);
     }
   }

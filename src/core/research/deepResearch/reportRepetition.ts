@@ -1,9 +1,11 @@
+import { replaceWithStart } from "@core/text";
 import { proseFigures } from "./reportConsistency";
 import { plainProse } from "./reportProse";
 
 const MIN_HOLDING_SECTIONS = 3;
 const MAX_REPEATED_FIGURES = 5;
-const CALENDAR_DATE = /(?<![\p{L}\p{N}_])\d{1,2}\.\d{1,2}\.\d{4}(?!\p{N})/gu;
+const CALENDAR_DATE = /\d{1,2}\.\d{1,2}\.\d{4}(?!\p{N})/gu;
+const DATE_NEIGHBOUR = /[\p{L}\p{N}_]/u;
 const PERCENT_SIGN = /[ \u00a0\u202f]?%/y;
 
 /**
@@ -28,7 +30,12 @@ export function repeatedFigures(
 }
 
 function statedFigures(section: string): ReadonlySet<string> {
-  const prose = plainProse(section).replace(CALENDAR_DATE, " ");
+  const prose = replaceWithStart(
+    plainProse(section),
+    CALENDAR_DATE,
+    { notAfter: DATE_NEIGHBOUR },
+    () => " ",
+  );
   const figures = new Set<string>();
   for (const { value, kind, end } of proseFigures(prose)) {
     PERCENT_SIGN.lastIndex = end;

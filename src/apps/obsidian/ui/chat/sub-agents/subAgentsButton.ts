@@ -4,21 +4,18 @@ import type { Translate } from "@adapters/i18n";
 
 export interface SubAgentsButton {
   buttonEl: HTMLButtonElement;
-  updateCount(count: number): void;
+  updateCount: (count: number) => void;
 }
 
 /**
  * Creates the detached composer pill that opens the sub-agent sessions. Its own class
  * never depends on the count; only the inner content element switches to the active tone.
  */
-export function createSubAgentsButton(
-  doc: Document,
-  t: Translate,
-  onOpen: () => void,
-): SubAgentsButton {
-  const buttonEl = doc.createElement("button");
-  buttonEl.className = "attest-chat__agents-button";
-  buttonEl.type = "button";
+export function createSubAgentsButton(t: Translate, onOpen: () => void): SubAgentsButton {
+  const buttonEl = createEl("button", {
+    cls: "attest-chat__agents-button",
+    attr: { type: "button" },
+  });
   const contentEl = buttonEl.createSpan({ cls: "attest-chat__agents-button-content" });
   setIcon(contentEl.createSpan({ cls: "attest-chat__agents-button-icon" }), "bot");
   const countEl = contentEl.createSpan({

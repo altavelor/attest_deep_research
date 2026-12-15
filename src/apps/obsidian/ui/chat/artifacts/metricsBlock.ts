@@ -34,7 +34,7 @@ function magnitudeScale(items: readonly MetricItem[]): number | null {
   const values = items.map((item) => item.value);
   const smallest = Math.min(...values);
   const largest = Math.max(...values);
-  const comparable = smallest >= 0 && items.every((item) => item.unit === items[0]!.unit);
+  const comparable = smallest >= 0 && items.every((item) => item.unit === items[0].unit);
   return comparable && largest > smallest * MAGNITUDE_SPREAD ? largest : null;
 }
 

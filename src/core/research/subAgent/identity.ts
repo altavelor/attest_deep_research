@@ -3,7 +3,7 @@ import type { SubAgentRunSummary, SubAgentSessionRecord } from "./sessionModel";
 import type { SubAgentTaskOrigin } from "./validation";
 
 const UNSAFE_TITLE_CHARACTERS =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+  /(?![\t\n\r\u0080-\u009f])[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 
 /**
  * Derives a display title from a sub-agent task with the shared chat title policy.

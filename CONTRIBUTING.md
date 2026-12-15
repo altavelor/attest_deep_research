@@ -82,8 +82,8 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs type checking, the platform-neutral core check, tests with coverage,
-dependency-cruiser, formatting, and the production build.
+`npm run check` runs type checking, the platform-neutral core check, ESLint with the Obsidian
+plugin rules, tests with coverage, dependency-cruiser, formatting, and the production build.
 
 ## Pull requests
 

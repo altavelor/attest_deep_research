@@ -24,7 +24,7 @@ export function shortenFindings(state: ResearchState, excess: number): ResearchS
     excess,
   );
   if (!shortened) return null;
-  const findings = new Map(holders.map((execution, index) => [execution, shortened[index]!]));
+  const findings = new Map(holders.map((execution, index) => [execution, shortened[index]]));
   const replaced = (executions: readonly BranchExecution[]): BranchExecution[] =>
     executions.map((execution) => {
       const finding = findings.get(execution);
@@ -46,7 +46,7 @@ export function shortenFindings(state: ResearchState, excess: number): ResearchS
 function shortenedBy(findings: readonly BranchFinding[], excess: number): BranchFinding[] | null {
   const claimCounts = findings.map((finding) => finding.claims?.length ?? 0);
   const cutTo = (limit: number): BranchFinding[] =>
-    findings.map((finding, index) => shortenedFinding(finding, limit, claimCounts[index]!));
+    findings.map((finding, index) => shortenedFinding(finding, limit, claimCounts[index]));
   const original = storedBytes(findings);
   const enough = (limit: number): boolean => original - storedBytes(cutTo(limit)) >= excess;
   const floor = MIN_FINDING_SHARE_CHARS;
@@ -59,8 +59,8 @@ function shortenedBy(findings: readonly BranchFinding[], excess: number): Branch
   while (saved < excess) {
     const index = largestClaimList(findings, claimCounts);
     if (index < 0) return enough(0) ? cutTo(highestEnough(0, floor, enough)) : null;
-    claimCounts[index]! -= 1;
-    const next = shortenedFinding(findings[index]!, floor, claimCounts[index]!);
+    claimCounts[index] -= 1;
+    const next = shortenedFinding(findings[index], floor, claimCounts[index]);
     saved += storedBytes(atFloor[index]) - storedBytes(next);
     atFloor[index] = next;
   }
@@ -109,7 +109,7 @@ function largestClaimList(
   claimCounts: readonly number[],
 ): number {
   const sizes = findings.map((finding, index) =>
-    claimCounts[index]! > 0 ? storedBytes(finding.claims!.slice(0, claimCounts[index])) : 0,
+    claimCounts[index] > 0 ? storedBytes(finding.claims!.slice(0, claimCounts[index])) : 0,
   );
   const largest = Math.max(0, ...sizes);
   return largest > 0 ? sizes.indexOf(largest) : -1;

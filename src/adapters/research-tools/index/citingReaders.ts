@@ -79,7 +79,7 @@ async function citeChunks(
       [{ evidenceId: source.id, offset, text: chunk.text, ...(own ? { preferred: own } : {}) }],
       { callId: context.callId, query: tool, signal: context.signal },
     );
-    if ("refused" in passage!) {
+    if ("refused" in passage) {
       cited.refused.push({ chunkId: chunk.chunkId, reason: passage.refused });
       continue;
     }

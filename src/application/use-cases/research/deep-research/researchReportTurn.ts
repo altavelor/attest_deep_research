@@ -31,8 +31,8 @@ export interface ReportTurn {
   deps: ResearchRunDeps;
   scope: TurnScope;
   activity: ResearchActivityReporter;
-  state(): ResearchState;
-  commit(patch: Partial<ResearchState>): Promise<ResearchState>;
+  state: () => ResearchState;
+  commit: (patch: Partial<ResearchState>) => Promise<ResearchState>;
 }
 
 /**

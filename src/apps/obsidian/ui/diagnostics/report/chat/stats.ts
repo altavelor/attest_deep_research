@@ -52,7 +52,7 @@ function countBy(
   turns: readonly TurnItem[],
   keyOf: (turn: TurnItem) => string | null,
 ): Record<string, number> {
-  const counts: Record<string, number> = Object.create(null);
+  const counts = Object.create(null) as Record<string, number>;
   for (const turn of turns) {
     const key = keyOf(turn) ?? UNKNOWN;
     counts[key] = (counts[key] ?? 0) + 1;

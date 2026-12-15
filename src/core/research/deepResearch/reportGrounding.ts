@@ -1,12 +1,14 @@
 import type { DerivedFigure } from "@core/media";
+import { characterBefore, matchesWithStart } from "@core/text";
 import { isCitationHandle } from "../citationTokens";
 import { dateParts, statedDates, statesOnly, textFigures } from "./reportTextFigures";
 
 const NUMBER_IN_TEXT =
-  /(?<sign>(?<![\p{L}\p{Nd}])[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
+  /(?<sign>[-−])?(?<integer>\d{1,3}(?<separator>[ ,\u00a0\u202f])\d{3}(?!\d)(?:\k<separator>\d{3}(?!\d))*|\d+)(?:[.,](?<fraction>\d+))?/gu;
 const JSON_STRING_OR_NUMBER =
   /"(?:\\.|[^"\\])*"|(?<literal>(?<sign>-?)(?<integer>0|[1-9]\d*)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?)/gu;
-const SPACED_BRACKET_TOKEN = /(?<! ) *\[(?<label>[^\[\]\r\n]+)\]/gu;
+const BRACKET_TOKEN = /\[(?<label>[^[\]\r\n]+)\]/gu;
+const SIGN_NEIGHBOUR = /[\p{L}\p{Nd}]/u;
 const SHORT_CITATION = /^s\d+(?:r\d+)?(?:[ ,]+s\d+(?:r\d+)?)*$/iu;
 const NUMERIC_BRACKET = /^[\d.,;%+−–—-]+$/u;
 
@@ -61,14 +63,20 @@ export const UNCHECKED_FIGURES: Grounding = {
 
 /** Replaces bracketed citation tokens and the spaces before them, collecting their labels. */
 export function withoutCitationTokens(text: string, replacement: string, cited?: string[]): string {
-  return text.replace(SPACED_BRACKET_TOKEN, (brackets, label: string) => {
-    const token = label.trim();
+  let result = "";
+  let copiedUpTo = 0;
+  for (const match of text.matchAll(BRACKET_TOKEN)) {
+    const token = match.groups!.label.trim();
     const citation =
       SHORT_CITATION.test(token) || (isCitationHandle(token) && !NUMERIC_BRACKET.test(token));
-    if (!citation) return brackets;
+    if (!citation) continue;
+    let start = match.index;
+    while (start > copiedUpTo && text[start - 1] === " ") start -= 1;
+    result += text.slice(copiedUpTo, start) + replacement;
+    copiedUpTo = match.index + match[0].length;
     cited?.push(token);
-    return replacement;
-  });
+  }
+  return result + text.slice(copiedUpTo);
 }
 
 /** Scans valid JSON strings and numbers so raw numeric tokens can be checked before use. */
@@ -88,11 +96,20 @@ export function hasExactJsonNumbers(body: string): boolean {
   return true;
 }
 
+/** Tells whether a minus sign of a match does not touch a letter or a digit before it. */
+function signHasBoundary(text: string, match: RegExpExecArray): boolean {
+  return (
+    match.groups?.sign === undefined || !SIGN_NEIGHBOUR.test(characterBefore(text, match.index))
+  );
+}
+
 /** Finds the exact decimal readings of every number and date part. */
 function numbersOf(texts: readonly string[]): Set<string> {
   const numbers = new Set<string>();
   for (const text of texts) {
-    for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+    for (const match of matchesWithStart(text, NUMBER_IN_TEXT, {
+      accepts: (found) => signHasBoundary(text, found),
+    })) {
       for (const reading of readingsOf(match)) numbers.add(reading);
     }
     for (const part of dateParts(text)) numbers.add(decimalKey(part));

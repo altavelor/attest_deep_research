@@ -45,6 +45,9 @@ jobs:
       - name: Verify core stays platform-neutral
         run: npm run typecheck:core
 
+      - name: Run ESLint with the Obsidian review rules
+        run: npm run lint
+
       - name: Verify architecture invariants
         run: npm run depcruise
 

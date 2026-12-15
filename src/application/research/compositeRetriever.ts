@@ -56,7 +56,7 @@ async function joinedListing<T>(
   const at =
     cursor === undefined ? 0 : listings.findIndex(({ tag }) => cursor.startsWith(`${tag}:`));
   if (at < 0) throw staleCursor();
-  const [current, other] = [listings[at]!, listings[1 - at]!];
+  const [current, other] = [listings[at], listings[1 - at]];
   const page = await current.list(cursor?.slice(2) || undefined, limit);
   const items = [...page.items];
   const room = at === 0 && !page.nextCursor ? limit - items.length : 0;

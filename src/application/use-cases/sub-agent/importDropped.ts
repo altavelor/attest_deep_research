@@ -40,6 +40,6 @@ export function droppedEvidenceSummary(
 }
 
 function storedLabel(id: string): string {
-  const cut = id.includes("://") ? id.split(/[?#]/u)[0]! : id;
+  const cut = id.includes("://") ? id.split(/[?#]/u)[0] : id;
   return cut.slice(0, MAX_DROPPED_LABEL_CHARS);
 }

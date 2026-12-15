@@ -19,7 +19,7 @@ export interface RagSourceOptions {
   available?: boolean;
   pages?: PageSearchDeps & {
     set: PageToolSet;
-    vault?: { retriever: ResearchRetriever; ownsPage(reference: string): boolean };
+    vault?: { retriever: ResearchRetriever; ownsPage: (reference: string) => boolean };
   };
 }
 

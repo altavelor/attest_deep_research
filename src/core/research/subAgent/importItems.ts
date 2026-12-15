@@ -161,7 +161,7 @@ export function parseSubAgentChildEvidence(
     tool: tool as SubAgentEvidenceTool,
     ...(query !== undefined ? { query } : {}),
     ...(collectedAt !== undefined ? { collectedAt } : {}),
-    ...accessMarksOf(value as EvidenceAccess),
+    ...accessMarksOf(value),
   };
 }
 
@@ -205,7 +205,7 @@ export function admitSubAgentEvidence(
 
 /** Returns the trimmed labels of brackets with up to 400 characters of content. */
 export function citedBracketLabels(text: string): ReadonlySet<string> {
-  return new Set([...text.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1]!.trim()));
+  return new Set([...text.matchAll(/\[([^\]\n]{1,400})\]/gu)].map((match) => match[1].trim()));
 }
 
 /** Finds known prose citations within the portion of the child answer accepted for import. */

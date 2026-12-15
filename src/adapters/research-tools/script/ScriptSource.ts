@@ -20,8 +20,6 @@ export class ScriptSource implements DataSource {
   constructor(private readonly options: ScriptSourceOptions) {}
 
   tools(): Tool[] {
-    return [
-      new RunJsTool({ runner: this.options.runner, recorder: this.options.recorder }) as Tool,
-    ];
+    return [new RunJsTool({ runner: this.options.runner, recorder: this.options.recorder })];
   }
 }

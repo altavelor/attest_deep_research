@@ -29,7 +29,7 @@ export function splitPageEvidence(text: string): ImportedPage {
   const [head = "", ...marked] = text.split(/\n\n\[… offset (\d+) …\]\n/u);
   const passages: PagePart[] = [];
   for (let index = 0; index + 1 < marked.length; index += 2) {
-    passages.push({ offset: Number(marked[index]), text: marked[index + 1]!, seq: 0 });
+    passages.push({ offset: Number(marked[index]), text: marked[index + 1], seq: 0 });
   }
   return { head, passages };
 }

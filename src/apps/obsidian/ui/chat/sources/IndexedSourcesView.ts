@@ -18,7 +18,7 @@ interface IndexedSourcesOptions extends RevisionActions {
   reader?: Pick<ChatPageReader, "readAgain">;
   limitMb?: number;
   modifiedAt?(path: string): number | undefined;
-  logError?(error: unknown): void;
+  logError?: (error: unknown) => void;
 }
 
 interface ReadPages {

@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chartImage } from "@apps/obsidian/ui/chat/artifacts/chartImage";
-import { resetDom } from "../support/domHarness";
+import { installObsidianDomHelpers, resetDom } from "../support/domHarness";
 
 describe("chartImage", () => {
+  beforeEach(() => installObsidianDomHelpers());
+
   afterEach(() => {
     vi.restoreAllMocks();
     resetDom();

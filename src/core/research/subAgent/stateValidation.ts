@@ -242,9 +242,7 @@ function checkSourcePolicy(value: unknown, path: string): void {
   const policy = rec(value, path);
   oneOf(policy.searchMode, SEARCH_MODES, `${path}.searchMode`);
   oneOf(policy.indexScope, ["none", "all-allowed", "paths"], `${path}.indexScope`);
-  list(policy.contextPaths as unknown, `${path}.contextPaths`, (entry, entryPath) =>
-    text(entry, entryPath),
-  );
+  list(policy.contextPaths, `${path}.contextPaths`, (entry, entryPath) => text(entry, entryPath));
   if (typeof policy.allowActiveFile !== "boolean") invalid(`${path}.allowActiveFile`);
   if (policy.allowNoteMutation !== false) invalid(`${path}.allowNoteMutation`);
 }
@@ -304,8 +302,8 @@ function checkMarker(entry: Rec, path: string): void {
   id(entry.parentRunId, `${path}.parentRunId`);
   text(entry.terminalReason, `${path}.terminalReason`);
   time(entry.createdAt, `${path}.createdAt`);
-  list(entry.fencedRunIds as unknown, `${path}.fencedRunIds`, id);
-  list(entry.unresolvedActionKeys as unknown, `${path}.unresolvedActionKeys`, id);
+  list(entry.fencedRunIds, `${path}.fencedRunIds`, id);
+  list(entry.unresolvedActionKeys, `${path}.unresolvedActionKeys`, id);
   list(entry.cancelledImports, `${path}.cancelledImports`).forEach((cancelled, index) => {
     id(cancelled.importId, `${path}.cancelledImports[${index}].importId`);
     count(cancelled.generation, `${path}.cancelledImports[${index}].generation`);
@@ -363,7 +361,7 @@ function list(
 
 function rec(value: unknown, path: string): Rec {
   if (!isRec(value)) invalid(path);
-  return value as Rec;
+  return value;
 }
 
 function isRec(value: unknown): value is Rec {

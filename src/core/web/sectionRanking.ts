@@ -66,7 +66,7 @@ function sectionSpans(
 
   for (let index = 0; index < sentences.length; index += sentencesPerSection) {
     const window = sentences.slice(index, index + sentencesPerSection);
-    const offset = text.indexOf(window[0]!, cursor);
+    const offset = text.indexOf(window[0], cursor);
     for (const sentence of window) {
       cursor = text.indexOf(sentence, cursor) + sentence.length;
     }

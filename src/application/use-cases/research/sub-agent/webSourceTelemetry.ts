@@ -8,7 +8,7 @@ export function trackWebSourceSelections(
 ) {
   let tallies: readonly WebSourceTally[] = [];
   return {
-    onSelection(selection: WebSourceSelectionDiagnostics): void {
+    onSelection: (selection: WebSourceSelectionDiagnostics): void => {
       tallies = addWebSourceSelection(tallies, {
         ...selection,
         sources: selection.sources.map((source) =>

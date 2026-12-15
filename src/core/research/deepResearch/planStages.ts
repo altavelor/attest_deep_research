@@ -88,13 +88,13 @@ export function moveWithinStage<Node extends StageNode>(
   const slots = order.flatMap((node, index) =>
     levels.get(node.branchId) === level ? [index] : [],
   );
-  const from = slots.findIndex((index) => order[index]!.branchId === branchId);
+  const from = slots.findIndex((index) => order[index].branchId === branchId);
   const to = Math.max(0, Math.min(slots.length - 1, Math.trunc(position)));
   if (from < 0 || from === to) return order;
 
-  const stage = slots.map((index) => order[index]!);
+  const stage = slots.map((index) => order[index]);
   const [moved] = stage.splice(from, 1);
-  stage.splice(to, 0, moved!);
+  stage.splice(to, 0, moved);
   const reordered = [...order];
   slots.forEach((slot, index) => {
     reordered[slot] = stage[index]!;

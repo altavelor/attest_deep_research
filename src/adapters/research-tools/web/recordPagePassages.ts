@@ -167,7 +167,7 @@ export async function citePagePassages(
           }
         : { refused: stale ? "page-changed" : recorded ? "page-evidence-full" : refused };
     }
-    if (own.some(({ index }) => !("refused" in cited[index]!))) {
+    if (own.some(({ index }) => !("refused" in cited[index]))) {
       await deps.webPages.markRead(evidenceId, call.signal).catch(() => {});
     }
   }

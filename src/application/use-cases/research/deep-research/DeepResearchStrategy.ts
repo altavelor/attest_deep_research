@@ -64,12 +64,12 @@ export interface DeepResearchStrategyDeps {
   hasIndex: boolean;
   hasWeb: boolean;
   imageSearch?: ImageSearchRegistry;
-  now(): Date;
+  now: () => Date;
   createId?(): string;
   createBranchEngine(): SubAgentPort;
   branchSources: SubAgentToolSources;
   branchExecution(web: ResearchModeWebParameters, pageToolSet: PageToolSet): SubAgentExecutionPort;
-  setTimer?(delayMs: number, callback: () => void): () => void;
+  setTimer?: (delayMs: number, callback: () => void) => () => void;
   researchLabels: ResearchLabelsPort;
   onStage?(stage: string): void;
 }
@@ -389,6 +389,6 @@ export class DeepResearchStrategy implements ResearchStrategy {
   }
 
   private createId(prefix: string): string {
-    return `${prefix}-${this.deps.createId?.() ?? globalThis.crypto.randomUUID()}`;
+    return `${prefix}-${this.deps.createId?.() ?? crypto.randomUUID()}`;
   }
 }

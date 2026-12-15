@@ -9,7 +9,8 @@ export const UNREAD_SOURCES_OPENING =
 export function isFrameSafeUrl(url: string): boolean {
   return (
     url.length <= MAX_UNREAD_SOURCE_CHARS &&
-    /^https?:\/\/[^\s<>\u0000-\u001f]+$/u.test(url) &&
+    /^https?:\/\/[^\s<>]+$/u.test(url) &&
+    !/(?![\u007f-\u009f])\p{Cc}/u.test(url) &&
     closedTaskPart(url) === url
   );
 }

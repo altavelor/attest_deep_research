@@ -39,5 +39,5 @@ function hasInvalidSequence(item: ChainItem): boolean {
 function withoutInvalidSequence(item: ChainItem): ChainItem {
   if (!hasInvalidSequence(item)) return item;
   const { timelineSequence: _timelineSequence, ...rest } = item;
-  return rest as ChainItem;
+  return rest;
 }

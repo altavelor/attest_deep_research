@@ -44,14 +44,14 @@ export function pagePositions(
   let heading = 0;
   let marker = 0;
   return offsets.map((offset) => {
-    for (; heading < headings.length && headings[heading]!.offset <= offset; heading += 1) {
-      const next = headings[heading]!;
+    for (; heading < headings.length && headings[heading].offset <= offset; heading += 1) {
+      const next = headings[heading];
       while (open.length && open.at(-1)!.level >= next.level) open.pop();
       open.push(next);
     }
-    while (marker < markers.length && markers[marker]!.offset <= offset) marker += 1;
+    while (marker < markers.length && markers[marker].offset <= offset) marker += 1;
     const headingPath = open.map((entry) => entry.title);
-    return marker ? { headingPath, pdfPage: markers[marker - 1]!.pageNumber } : { headingPath };
+    return marker ? { headingPath, pdfPage: markers[marker - 1].pageNumber } : { headingPath };
   });
 }
 
@@ -75,17 +75,17 @@ function markdownHeadings(text: string): PageHeading[] {
     const [, run, rest] = FENCE_LINE.exec(line) ?? [];
     if (fence) {
       if (run?.startsWith(fence) && !rest) fence = undefined;
-    } else if (run && !(run.startsWith("`") && rest!.includes("`"))) {
+    } else if (run && !(run.startsWith("`") && rest.includes("`"))) {
       fence = run;
       title = undefined;
     } else {
       const marked = MARKED_HEADING.exec(line);
       const underline = title && HEADING_UNDERLINE.exec(line);
       if (marked) {
-        const name = boundedTitle(marked[2]!).replace(/[ \t]+#+$/, "");
-        found.push({ offset, level: marked[1]!.length, title: name });
+        const name = boundedTitle(marked[2]).replace(/[ \t]+#+$/, "");
+        found.push({ offset, level: marked[1].length, title: name });
       } else if (underline) {
-        const level = underline[1]!.startsWith("=") ? 1 : 2;
+        const level = underline[1].startsWith("=") ? 1 : 2;
         found.push({ offset: title!.offset, level, title: boundedTitle(title!.text) });
       }
       title =

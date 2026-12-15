@@ -4,7 +4,7 @@ export const CHAT_PAGE_READ_CONCURRENCY = 3;
 
 interface PreparedPageRead {
   signal: AbortSignal;
-  run(): Promise<boolean>;
+  run: () => Promise<boolean>;
   dispose?(): void;
 }
 

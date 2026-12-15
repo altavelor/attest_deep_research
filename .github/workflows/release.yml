@@ -61,6 +61,7 @@ jobs:
         run: |
           npm run typecheck
           npm run typecheck:core
+          npm run lint
           npm run depcruise
           npm run format
           npm test

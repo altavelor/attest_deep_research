@@ -10,7 +10,7 @@ export interface SubAgentExecutionOptions {
   sources: SubAgentToolSources;
   web: ResearchModeWebParameters;
   apiFormat?: ApiFormat;
-  now(): Date;
+  now: () => Date;
 }
 
 /**

@@ -6,7 +6,7 @@ declare const process: {
 };
 
 export interface ScheduledTimeout {
-  cancel(): void;
+  cancel: () => void;
 }
 
 /** Schedules a cancelable timeout in the current runtime's stable timer realm. */

@@ -35,7 +35,7 @@ export function tailMemberIds(column: TailColumn): string[] {
 /** Links every member of a tail column to every member of the next one. */
 export function tailLinks(columns: readonly TailColumn[], firstStage: number): Link[] {
   return columns.slice(1).flatMap((next, index) =>
-    tailMemberIds(columns[index]!).flatMap((from) =>
+    tailMemberIds(columns[index]).flatMap((from) =>
       tailMemberIds(next).map((to): Link => ({
         from,
         to,

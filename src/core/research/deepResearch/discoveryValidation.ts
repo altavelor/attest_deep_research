@@ -172,8 +172,7 @@ function discoveryConsistent(
   );
   const notesValid = notes.every(
     (note, index) =>
-      (index === 0 || note.sequence > notes[index - 1]!.sequence) &&
-      note.cycle <= cycles.length + 1,
+      (index === 0 || note.sequence > notes[index - 1].sequence) && note.cycle <= cycles.length + 1,
   );
   return (
     hypothesesValid &&
@@ -204,7 +203,7 @@ function readHypothesis(value: unknown): ResearchHypothesis | undefined {
   return {
     hypothesisId: value.hypothesisId,
     revision: value.revision,
-    previousRevision: value.previousRevision as number | null,
+    previousRevision: value.previousRevision,
     branchId: value.branchId,
     claim: value.claim as string,
     alternative: value.alternative as string,
@@ -258,9 +257,9 @@ function readObservation(value: unknown): ResearchObservation | undefined {
     producer: value.producer,
     citationTokens: [...value.citationTokens],
     verdict: value.verdict as ResearchObservation["verdict"],
-    quote: value.quote as string | null,
+    quote: value.quote,
     limitations: [...value.limitations],
-    observedAt: value.observedAt as string | null,
+    observedAt: value.observedAt,
     receivedAt: value.receivedAt,
   };
 }

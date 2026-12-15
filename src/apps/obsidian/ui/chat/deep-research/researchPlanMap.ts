@@ -19,10 +19,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let nextMapId = 0;
 
 export interface MapActions {
-  selectBranch(branchId: string): void;
+  selectBranch: (branchId: string) => void;
   selectMarker(marker: NonNullable<PlanViewState["marker"]>): void;
   clear(): void;
-  openInList(branchId: string): void;
+  openInList: (branchId: string) => void;
 }
 
 export type { PlanMapStatus };
@@ -141,7 +141,7 @@ export function renderPlanMapWithDetails(
       controls.set(level, diamond);
     }
   }
-  renderHeading(canvas, layout.finals[0]!.x, t("chat.deepResearch.schema.final"));
+  renderHeading(canvas, layout.finals[0].x, t("chat.deepResearch.schema.final"));
   const renderFinalNode = (box: FinalNode & MapNodeBox): void => {
     const button = renderNode(canvas, box, id, () => actions.selectMarker(box.id));
     button.addClass("attest-research-plan-map__node--final");

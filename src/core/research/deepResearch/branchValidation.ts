@@ -31,7 +31,7 @@ export function readBranch(value: unknown): ResearchBranch | undefined {
     expectedOutput: value.expectedOutput,
     priority: value.priority,
     enabled: value.enabled,
-    objectives: [...(value.objectives as string[])],
+    objectives: [...value.objectives],
     sourceScope: value.sourceScope as ResearchBranch["sourceScope"],
     dependsOn: [...value.dependsOn],
     ...(value.handoffFrom !== undefined ? { handoffFrom: [...value.handoffFrom] } : {}),
