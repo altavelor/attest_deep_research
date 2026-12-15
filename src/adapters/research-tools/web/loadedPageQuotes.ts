@@ -110,9 +110,9 @@ export async function citedQuotes(
 
   const results = pages.map((page, index) => {
     const extracts = quotes[index]!.flatMap((quote) => cited.get(quote) ?? []);
-    const omitted = quotes[index]!.filter((quote) => !admitted.has(quote)).length;
+    const omitted = quotes[index]!.length - extracts.length;
     const { partsRead, readChars, candidates, failure } = page.reading;
-    const status = readingStatus(page, extracts.length + omitted);
+    const status = readingStatus(page, quotes[index]!.length);
     return {
       reading: {
         reading: status,
