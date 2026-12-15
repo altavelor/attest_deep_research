@@ -86,16 +86,22 @@ export function rewriteExcerpts(
 /**
  * Writes a finished report again from itself and the excerpts of the sources it cites, in one
  * model call without tools. Charts and blocks come back as artifacts with figures checked against
- * the report and the excerpts, citation tokens the material does not hold are removed, and a reply
- * stopped at the output limit is refused so that the earlier report stays the one on show.
+ * the report and the excerpts, citation tokens the material does not hold are removed, and a report
+ * too long to carry whole or a reply stopped at the output limit is refused so that the earlier
+ * report stays the one on show.
  */
 export class ReportRewriteService {
   constructor(private readonly synthesis: ReportSynthesisService) {}
 
   async rewrite(input: ReportRewriteInput): Promise<SynthesizedReport> {
-    const report = input.report.slice(0, MAX_REWRITE_REPORT_CHARS);
-    const request = { ...input, report };
-    const draft = await this.synthesis.complete(reportRewritePrompt(request), input);
+    const { report } = input;
+    if (report.length > MAX_REWRITE_REPORT_CHARS) {
+      throw deepResearchRejected(
+        "research-report-unavailable",
+        "The report is too long to be written again whole; the earlier report is unchanged.",
+      );
+    }
+    const draft = await this.synthesis.complete(reportRewritePrompt(input), input);
     if (draft.cut) {
       throw deepResearchRejected(
         "research-generation-failed",

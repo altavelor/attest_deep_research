@@ -1,6 +1,7 @@
 import type { ResearchStatePort } from "@application/ports/researchState";
 import {
   MAX_REWRITE_EXCERPT_CHARS,
+  MAX_REWRITE_REPORT_CHARS,
   ReportRewriteService,
   reportRewritePrompt,
   rewriteExcerpts,
@@ -86,6 +87,18 @@ describe("report rewrite", () => {
     expect(written.removedTokens).toBeGreaterThan(0);
   });
 
+  it("refuses a report too long to carry whole instead of cutting its end", async () => {
+    const { model, rewrite } = service([{ content: "Unused", isComplete: true }]);
+
+    await expect(
+      rewrite.rewrite(input({ report: "x".repeat(MAX_REWRITE_REPORT_CHARS + 1) })),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("too long"),
+      details: { reason: "research-report-unavailable" },
+    });
+    expect(model.requests).toHaveLength(0);
+  });
+
   it("refuses a rewrite stopped at the output limit so the earlier report stays", async () => {
     const { rewrite } = service([
       {
@@ -120,6 +133,23 @@ describe("the latest report of a chat", () => {
     expect(finishedReportOf(messages, "r1")).toEqual({ markdown: "New", revision: 4 });
     expect(finishedReportOf(messages, "gone")).toBeNull();
     expect(finishedReportOf([message({ content: "  " })], "r1")).toBeNull();
+  });
+
+  it("names the sources a block cites so that a rewrite keeps them", () => {
+    const block = {
+      type: "metrics" as const,
+      id: "report-chart-1",
+      title: "Rate",
+      items: [{ label: "Now", value: 17.5 }],
+      citationIds: ["source-1:revision-1", "source-2:revision-1"],
+    };
+
+    const report = finishedReportOf(
+      [message({ content: "Text", answer: { artifacts: [block] } as never })],
+      "r1",
+    );
+
+    expect(report?.markdown).toContain("[source-1:revision-1] [source-2:revision-1]");
   });
 });
 
