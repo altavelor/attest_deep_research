@@ -645,7 +645,7 @@ describe("load_web_pages", () => {
     expect(markRead).not.toHaveBeenCalled();
   });
 
-  it("has a page read before its embedding ends and past the window of the call", async () => {
+  it("returns a page unread when its reading outlasts the window, and starts that reading before the embedding ends", async () => {
     const read = deferred<void>();
     const reader = new PageQuestionReader(
       {
@@ -662,9 +662,8 @@ describe("load_web_pages", () => {
     const { value } = await runPastDeadline(45_000, () => run.load({ urls: [A] }));
 
     await read.promise;
-    expect(value.pages).toMatchObject([
-      { status: "processing", reading: "extracts", extracts: [{ text: "Secret body." }] },
-    ]);
+    expect(value.pages).toMatchObject([{ status: "processing", reading: "unavailable" }]);
+    expect(value.pages[0]).not.toHaveProperty("extracts");
   });
 
   it("ends a load as cancelled when the run stops while the page is read", async () => {

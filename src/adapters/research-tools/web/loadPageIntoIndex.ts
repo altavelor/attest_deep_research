@@ -62,8 +62,9 @@ export type ReadStoredPage = (
 
 /**
  * Downloads and stores a search result unless the chat holds a fresh copy, has its text read at once
- * and waits for its embedding while the call's window is open. A page downloaded in time is stored,
- * read and embedded even when the window closes first; only the run or its removal stops that.
+ * and waits for its embedding and reading while the call's window is open. A page downloaded in time is
+ * stored, read and embedded even when the window closes first, and one whose reading outlasts the
+ * window comes back unread; only the run or its removal stops that work.
  */
 export async function loadPageIntoIndex(
   deps: PageLoadDeps,
@@ -130,7 +131,7 @@ async function storeAndAwait(
     record = await stored();
   }
   const text = record && (await deps.webPages.text(evidenceId));
-  const answered = await reading;
+  const answered = await (reading && Promise.race([reading, aborted(waiting).then(unreadInTime)]));
   if (kept.aborted) return webPageCancelledFailure();
   if (!record || text === undefined || !answered) {
     return toolFailure(
@@ -165,6 +166,10 @@ async function storeAndAwait(
       },
     },
   };
+}
+
+function unreadInTime(): QuestionReading {
+  return { candidates: [], partsRead: 0, readChars: 0, failure: "timeout" };
 }
 
 function aborted(signal: AbortSignal): Promise<void> {
