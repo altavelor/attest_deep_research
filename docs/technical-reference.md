@@ -24,6 +24,7 @@ development build in an Obsidian vault, link these three artifacts into
 | `npm run dev`           | Watch-mode development build.                               |
 | `npm run build`         | Type-check and create production artifacts.                 |
 | `npm test`              | Run the Vitest suite.                                       |
+| `npm run check:dev`     | Run only the tests, for use during active development.      |
 | `npm run typecheck`     | Run TypeScript without emitting files.                      |
 | `npm run lint`          | Run ESLint with the Obsidian plugin review rules.           |
 | `npm run depcruise`     | Check dependency boundaries.                                |

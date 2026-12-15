@@ -12,6 +12,7 @@
     "styles": "node scripts/build-styles.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production && node scripts/check-bundle.mjs",
     "test": "vitest run",
+    "check:dev": "npm test",
     "release:check": "node scripts/release-check.mjs",
     "test:coverage": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json && npm run test:density",
     "test:density": "node scripts/test-density.mjs",

@@ -119,6 +119,10 @@ shared type into a low-level leaf module when practical.
 
 ## Testing and validation
 
+During active development, validate with `npm run check:dev`, which runs only the
+tests. Run the full `npm run check` once the work is finished, before publishing
+the task branch.
+
 Tests live in `tests/` and use Vitest. Prefer deterministic behavioral tests;
 do not assert private implementation details or use snapshots where explicit
 assertions express the behavior. Mock network calls. Every regression fix needs
