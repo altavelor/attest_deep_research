@@ -9,6 +9,7 @@ import type { ResearchHistoryEntry } from "@core/research/deepResearch";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import { finishedReport } from "../../support/deepResearch";
 import { planReviewControls } from "../../support/researchCards";
+import { ResearchExportController } from "@apps/obsidian/ui/chat/deep-research/researchExportController";
 
 const t = createTranslator("en").t;
 
@@ -48,7 +49,7 @@ describe("regenerating the report from the finished research card", () => {
     const onRewriteReport = vi.fn();
     const button = card("completed", { onTurn, onRewriteReport })!;
 
-    expect(button.textContent).toBe("Regenerate report…");
+    expect(button.textContent).toBe("Rewrite text…");
     button.click();
     const [request] = onRewriteReport.mock.calls[0]!;
     request.send("Add a chart");
@@ -60,9 +61,26 @@ describe("regenerating the report from the finished research card", () => {
     expect(onTurn.mock.calls).toEqual([
       [
         { type: "rewrite", researchId: "research-1", instruction: "Add a chart" },
-        "Regenerate the report: Add a chart",
+        "Rewrite the report text: Add a chart",
       ],
-      [{ type: "rewrite", researchId: "research-1", instruction: null }, "Regenerate the report"],
+      [{ type: "rewrite", researchId: "research-1", instruction: null }, "Rewrite the report text"],
+    ]);
+  });
+
+  it("sits on the export row beside the export button", () => {
+    const exports = new ResearchExportController({
+      exportReport: async () => ({ path: "Attest/Research/report.md" }),
+      defaultFolder: () => "Attest/Research",
+      requestRedisplay: () => {},
+    });
+    const rewrite = card("completed", { exports, onRewriteReport: vi.fn() })!;
+    const row = rewrite.parentElement!;
+
+    expect(row.classList.contains("attest-research-report__export")).toBe(true);
+    expect([...row.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Rewrite text…",
+      "Export to note",
+      "Attest/Research",
     ]);
   });
 

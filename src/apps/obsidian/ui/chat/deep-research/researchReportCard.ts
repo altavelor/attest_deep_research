@@ -79,8 +79,12 @@ export function renderEndedResearch(
         }),
       });
     }
-    if (exports) renderExport(reportEl, entry.researchId, t, exports);
-    if (entry.phase === "completed") renderRewrite(reportEl, entry.researchId, context);
+    const rewritable = entry.phase === "completed" && context.onRewriteReport !== undefined;
+    const beside = rewritable
+      ? (row: HTMLElement) => renderRewrite(row, entry.researchId, context)
+      : undefined;
+    if (exports) renderExport(reportEl, entry.researchId, t, exports, beside);
+    else if (beside) beside(reportEl.createDiv({ cls: "attest-research-report__export" }));
   }
   if (entry.plan) {
     const view = planViewState(planViews, entry.researchId, entry.plan.revision);
@@ -172,10 +176,12 @@ function renderExport(
   researchId: string,
   t: Translate,
   exports: ResearchExportController,
+  beside?: (rowEl: HTMLElement) => void,
 ): void {
   const state = exports.state(researchId);
   const sectionEl = reportEl.createDiv({ cls: "attest-research-report__section" });
   const rowEl = sectionEl.createDiv({ cls: "attest-research-report__export" });
+  beside?.(rowEl);
   const button = rowEl.createEl("button", {
     cls: "attest-research-card__action mod-cta",
     text: t(
@@ -230,7 +236,7 @@ function renderExport(
  * while no turn runs, and the instruction it asks for is sent with the turn.
  */
 function renderRewrite(
-  reportEl: HTMLElement,
+  rowEl: HTMLElement,
   researchId: string,
   {
     t,
@@ -240,7 +246,7 @@ function renderRewrite(
   }: Pick<ResearchCardContext, "t" | "running" | "onRewriteReport" | "onTurn">,
 ): void {
   if (!onRewriteReport) return;
-  const button = reportEl.createEl("button", {
+  const button = rowEl.createEl("button", {
     cls: "attest-research-card__action attest-research-report__rewrite",
     text: t("chat.deepResearch.action.regenerateReport"),
     attr: { type: "button" },
