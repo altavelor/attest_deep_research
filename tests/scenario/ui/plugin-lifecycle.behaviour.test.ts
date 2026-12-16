@@ -281,10 +281,15 @@ describe("Attest plugin lifecycle", () => {
 
   it("opens the existing chat leaf when the chat command is activated again", async () => {
     const chatLeaf = await openChatLeaf(app);
+    const chatView = chatLeaf.view!;
+    chatLeaf.view = { getViewType: () => ATTEST_CHAT_VIEW_TYPE } as typeof chatView;
+    const reveal = vi.spyOn(app.workspace, "revealLeaf").mockImplementation(async (leaf) => {
+      leaf.view = chatView;
+    });
 
-    await plugin.activateChatView();
+    await expect(plugin.activateChatView()).resolves.toBe(chatView);
 
-    expect(app.workspace.revealedLeaves).toEqual([chatLeaf]);
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(chatLeaf);
     expect(app.workspace.getLeavesOfType(ATTEST_CHAT_VIEW_TYPE)).toEqual([chatLeaf]);
   });
 
