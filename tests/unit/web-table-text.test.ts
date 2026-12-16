@@ -45,9 +45,12 @@ describe("readable text of page tables", () => {
     ]);
   });
 
-  it("keeps a table of 500 rows and 24 columns whole and reports what a larger one loses", () => {
+  it("keeps a table of 500 rows whole, and one of 24 columns", () => {
     expect(read(table(500, 2)).split("\n")).toEqual(lines(500, 2));
     expect(read(table(2, 24)).split("\n")).toEqual(lines(2, 24));
+  });
+
+  it("reports the rows beyond 500 and the columns beyond 24", () => {
     const tall = read(`${table(501, 2)}<p>after</p>`).split("\n");
     expect(tall).toEqual([...lines(500, 2), "(1 more rows omitted)", "", "after"]);
     expect(read(table(2, 27)).split("\n")).toEqual([...lines(2, 24), "(3 more columns omitted)"]);
