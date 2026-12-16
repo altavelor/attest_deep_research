@@ -52,6 +52,19 @@ describe("links of a page", () => {
     ]);
   });
 
+  it("resolves against the page when the declared base is over-long", () => {
+    const html = `<base href="https://e.example/${"b".repeat(600)}/"><a href="next">Next</a>`;
+    expect(links(html)).toEqual([{ text: "Next", url: "https://docs.example.com/guide/next" }]);
+  });
+
+  it("keeps the links of a tab panel and of content that is hidden from assistive technology only", () => {
+    const html =
+      '<div role="tabpanel" hidden><a href="/pnpm">pnpm guide</a></div>' +
+      '<div id=app aria-hidden="true"><a href="/report.pdf">Full report</a></div>' +
+      '<div aria-hidden="true" style="display:none"><a href="/gone">Gone</a></div>';
+    expect(links(html).map((link) => link.text)).toEqual(["pnpm guide", "Full report"]);
+  });
+
   it("stops at the total size a page may keep", () => {
     const html = Array.from(
       { length: 120 },

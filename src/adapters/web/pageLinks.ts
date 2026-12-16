@@ -6,11 +6,23 @@ import { decodeHtmlEntities, PageTagReader, tagAttributes, VOID_TAG } from "./ht
 import { OpenTags } from "./openTags";
 import { isHiddenTag } from "./pageElements";
 
+/** Tells whether a tag hides its links; an inactive tab panel and `aria-hidden` alone do not. */
+function hidesLinks(token: string): boolean {
+  if (!isHiddenTag(token)) return false;
+  const attributes = new Map(tagAttributes(token));
+  if (attributes.get("role")?.trim().toLowerCase() === "tabpanel") return false;
+  attributes.delete("aria-hidden");
+  return isHiddenTag(
+    `<x ${[...attributes].map(([name, value]) => `${name}="${value.replace(/"/g, "&quot;")}"`).join(" ")}>`,
+  );
+}
+
 const PERIPHERAL = new Set(["nav", "header", "footer", "aside"]);
 const MAX_LABEL_SOURCE_CHARS = 2_000;
 const MAX_LABEL_CHARS = 120;
 const MAX_URL_CHARS = 512;
 const MAX_TOTAL_CHARS = 48_000;
+const MAX_SCANNED_ANCHORS = 20_000;
 
 interface FoundAnchor {
   attributes: Map<string, string>;
@@ -75,7 +87,7 @@ function scanAnchors(html: string) {
     }
     if (VOID_TAG.has(name)) continue;
     const scope = {
-      hidden: reader.hasAttributes && isHiddenTag(token),
+      hidden: reader.hasAttributes && hidesLinks(token),
       peripheral: PERIPHERAL.has(name),
     };
     if (scope.hidden || scope.peripheral) {
@@ -85,13 +97,11 @@ function scanAnchors(html: string) {
     } else {
       open.add(name);
     }
-    if (name === "a" && hidden === 0) {
-      anchor = {
-        attributes: new Map(tagAttributes(token)),
-        text: [],
-        textChars: 0,
-        peripheral: peripheral > 0,
-      };
+    if (name === "a" && hidden === 0 && reader.hasAttributes) {
+      const attributes = new Map(tagAttributes(token));
+      if (!attributes.has("href")) continue;
+      if (anchors.length === MAX_SCANNED_ANCHORS) break;
+      anchor = { attributes, text: [], textChars: 0, peripheral: peripheral > 0 };
       anchors.push(anchor);
     }
   }
@@ -100,9 +110,10 @@ function scanAnchors(html: string) {
 }
 
 function baseAddress(declared: string, pageUrl: string): string {
-  if (!declared) return pageUrl;
+  if (!declared || declared.length > MAX_URL_CHARS) return pageUrl;
   try {
-    return new URL(declared, pageUrl).toString();
+    const base = new URL(declared, pageUrl).toString();
+    return base.length > MAX_URL_CHARS ? pageUrl : base;
   } catch {
     return pageUrl;
   }

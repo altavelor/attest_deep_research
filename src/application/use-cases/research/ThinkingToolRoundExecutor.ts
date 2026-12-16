@@ -1,5 +1,6 @@
 import { isSubAgentTool } from "@core/conversation";
 import {
+  WEB_PAGE_LINKS_TOOL,
   ChatMessage,
   ChatToolCall,
   isWebFetchTool,
@@ -224,7 +225,11 @@ export class ThinkingToolRoundExecutor {
         }
       }
 
-      const comparePageResult = pageStateTool(call.name) || scope !== undefined || capacityRefused;
+      const comparePageResult =
+        pageStateTool(call.name) ||
+        call.name === WEB_PAGE_LINKS_TOOL ||
+        scope !== undefined ||
+        capacityRefused;
       const repeatedPageResult =
         comparePageResult && this.pageResults.get(key) === execution.result;
       if (comparePageResult) this.pageResults.set(key, execution.result);

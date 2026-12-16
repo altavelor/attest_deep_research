@@ -7,12 +7,13 @@ const inner = (excluded: string, maxTags: number) =>
   String.raw`([^<>]*(?:<(?!\/?(?:${excluded})(?![\w-]))${REST_OF_TAG}[^<>]*){0,${maxTags}})`;
 const SUPERSCRIPT = new RegExp(
   String.raw`<sup(?![\w-])${REST_OF_TAG}${inner("sup", 8)}<\/sup\s*>`,
-  "gi",
+  "iy",
 );
 const STRUCK = new RegExp(
   String.raw`<(del|s|strike)(?![\w-])${REST_OF_TAG}${inner("del|s|strike", 32)}<\/\1\s*>`,
-  "gi",
+  "iy",
 );
+const STRUCK_TAGS = new Set(["del", "s", "strike"]);
 const SIGNED_NUMBER = /^[+\-−–]?\p{N}[\p{N}.,]*$/u;
 const ORDINAL = /^(?:st|nd|rd|th|er|re|ère|ere|ème|eme|e|o|a)$/iu;
 const MAX_POWER_CHARS = 12;
@@ -68,15 +69,44 @@ function withImageDescriptions(html: string): string {
   return pieces.join("");
 }
 
+function markedElement(html: string, name: string, start: number) {
+  if (name === "sup") {
+    SUPERSCRIPT.lastIndex = start;
+    const match = SUPERSCRIPT.exec(html);
+    return (
+      match && {
+        end: SUPERSCRIPT.lastIndex,
+        text: markSuperscript(match[0], match[1], start, html),
+      }
+    );
+  }
+  STRUCK.lastIndex = start;
+  const match = STRUCK.exec(html);
+  if (!match) return null;
+  const text = visibleText(match[2]) ? ` ~~${match[2]}~~ ` : match[0];
+  return { end: STRUCK.lastIndex, text };
+}
+
 /**
  * Writes superscripts, struck-out text and descriptive image alt text in a form that survives the
  * removal of tags, so that an exponent or a replaced value does not merge into the figure next to it.
+ * An element is matched only where the tag reader finds its opening tag, never inside an attribute.
  */
 export function markInlineMeaning(source: string): string {
   const html = withImageDescriptions(source);
-  const raised = /<sup/i.test(html) ? html.replace(SUPERSCRIPT, markSuperscript) : html;
-  if (!/<(?:del|s|strike)[\s>]/i.test(raised)) return raised;
-  return raised.replace(STRUCK, (match, _tag, content: string) =>
-    visibleText(content) ? ` ~~${content}~~ ` : match,
-  );
+  if (!/<(?:sup|del|s|strike)[\s>]/i.test(html)) return html;
+  const reader = new PageTagReader(html);
+  const pieces: string[] = [];
+  let cursor = 0;
+  while (reader.next()) {
+    const { name, start } = reader;
+    if (reader.closing || (name !== "sup" && !STRUCK_TAGS.has(name))) continue;
+    const marked = markedElement(html, name, start);
+    if (!marked) continue;
+    pieces.push(html.slice(cursor, start), marked.text);
+    cursor = marked.end;
+    reader.end = marked.end;
+  }
+  pieces.push(html.slice(cursor));
+  return pieces.join("");
 }

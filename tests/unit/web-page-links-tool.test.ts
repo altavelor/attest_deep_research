@@ -170,6 +170,38 @@ describe("list_page_links", () => {
     });
   });
 
+  it("serves no links stored for a page that redirected off the allowed hosts", async () => {
+    const { pages } = setupChatWebPages();
+    const evidence = new ResearchEvidenceRegistry();
+    const { resultId, evidenceId } = evidence.registerWebResult(
+      { url, title: "", snippet: "", rank: 1 },
+      { callId: "search", query: "q" },
+    );
+    await pages.save({
+      evidenceId,
+      url,
+      finalUrl: "https://elsewhere.example.org/",
+      title: "",
+      snippet: "",
+      contentType: "text/html",
+      version: "stored",
+      truncated: false,
+      status: "read",
+      text: "Documentation",
+      links: [link(7)],
+    });
+    const provider: SearchProvider = { search: vi.fn(), fetchPage: async () => page([link(1)]) };
+    const tool = new PageLinksTool({
+      provider,
+      evidence,
+      webPages: pages,
+      pageHosts: ["docs.example.com"],
+    });
+    expect(
+      await executeTool(tool, { id: "call", name: "list_page_links", arguments: { resultId } }),
+    ).toMatchObject({ ok: true, value: { links: [link(1)] } });
+  });
+
   it("is never answered from the run's call cache", () => {
     expect(uncachedTool("list_page_links")).toBe(true);
   });
