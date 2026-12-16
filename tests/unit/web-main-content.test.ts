@@ -1,4 +1,5 @@
 import { cleanMarkdown, extractReadableText } from "@adapters/web";
+import { readTextPage } from "@adapters/web/pageContent";
 
 const read = (html: string) => extractReadableText(html, 100_000);
 
@@ -287,6 +288,40 @@ describe("readable main content", () => {
     const content = "Retained article text. ".repeat(12).trim();
     const html = `<nav>Omit this navigation.</nav><main>${nested}<p>${content}`;
     expect(read(html)).toBe(content);
+  });
+});
+
+describe("client-rendered pages", () => {
+  const page = (text: string, htmlLength: number, contentType = "text/html") => {
+    const shell = `<p>${text}</p><script>${" ".repeat(htmlLength - text.length - 24)}</script>`;
+    return readTextPage(
+      {
+        ok: true,
+        url: "https://example.com/",
+        finalUrl: "https://example.com/",
+        rawText: shell,
+        bytes: new Uint8Array(),
+        truncated: false,
+        contentType,
+        byteLength: shell.length,
+        redirects: [],
+      },
+      100_000,
+    );
+  };
+
+  it("fails the read of a large scripted page with under 200 characters of text", () => {
+    expect(page("t".repeat(199), 10_000)).toEqual({
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "Page text is rendered by scripts and could not be read.",
+        retryable: false,
+      },
+    });
+    expect(page("t".repeat(200), 10_000).ok).toBe(true);
+    expect(page("t".repeat(199), 9_999).ok).toBe(true);
+    expect(page("t".repeat(199), 10_000, "text/plain").ok).toBe(true);
   });
 });
 
