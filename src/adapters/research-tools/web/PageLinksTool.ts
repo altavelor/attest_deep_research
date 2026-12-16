@@ -4,7 +4,7 @@ import { ToolParseResult, toolFailure, WEB_PAGE_LINKS_TOOL } from "@core/agent";
 import { hostAllowed, MAX_PAGE_LINKS, type PageLink } from "@core/web";
 import { DEFAULT_FETCH_OPTIONS, responseBytesForBatch } from "./fetchRegisteredWebPage";
 import {
-  loadRegisteredWebPage,
+  loadRegisteredPageLinks,
   webPageCancelledFailure,
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
@@ -97,23 +97,17 @@ export const PageLinksTool = defineTool<RegisteredPageDeps, PageLinksInput, Page
       input.resultId,
       context.signal,
       async (registered, signal) => {
-        const { webPages } = deps;
-        const result = await loadRegisteredWebPage(
-          deps,
-          registered,
-          {
-            ...DEFAULT_FETCH_OPTIONS,
-            maxContentChars: webPages?.maxPageChars ?? DEFAULT_FETCH_OPTIONS.maxContentChars,
-            maxResponseBytes: responseBytesForBatch(1, webPages !== undefined),
-            ...(signal ? { signal } : {}),
-          },
-          "load",
-        );
+        const result = await loadRegisteredPageLinks(deps, registered, {
+          ...DEFAULT_FETCH_OPTIONS,
+          maxResponseBytes: responseBytesForBatch(1, deps.webPages !== undefined),
+          ...(signal ? { signal } : {}),
+        });
         if (signal?.aborted) return webPageCancelledFailure();
         if (!result.ok) return { ok: false, error: result.error };
+        if (result.downloaded) deps.evidence.commitWebPage?.(input.resultId);
 
         const hosts = deps.pageHosts ?? [];
-        const links = (result.pageLinks ?? []).filter((link) => {
+        const links = result.links.filter((link) => {
           const safe = validatePublicWebUrl(link.url);
           return safe.ok && hostAllowed(safe.url, hosts);
         });

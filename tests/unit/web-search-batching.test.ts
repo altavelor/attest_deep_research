@@ -302,7 +302,7 @@ describe("parseWebSearchInput batching rules", () => {
   });
 
   it("searches by queries when a call also carries query, and by query when the batch is unusable", () => {
-    for (const query of ["a", 7, null, "   "]) {
+    for (const query of ["a", 7, null, "   ", "x".repeat(241)]) {
       expect(parseWebSearchInput({ query, queries: ["b"] })).toMatchObject({
         ok: true,
         value: { queries: ["b"] },

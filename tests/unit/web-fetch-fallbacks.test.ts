@@ -85,7 +85,8 @@ describe("ZyteFetchProvider", () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         url: "https://a.dev/",
-        browserHtml: "<html><body><article><p>Useful text.</p></article></body></html>",
+        browserHtml:
+          '<html><body><article><p>Useful text.</p><a href="/next">Next</a></article></body></html>',
       }),
     );
     const provider = new ZyteFetchProvider("zyte-key", { fetch: fetchMock as typeof fetch });
@@ -98,7 +99,11 @@ describe("ZyteFetchProvider", () => {
       `Basic ${Buffer.from("zyte-key:", "utf8").toString("base64")}`,
     );
     expect(JSON.parse(init?.body as string)).toEqual({ url: "https://a.dev/", browserHtml: true });
-    expect(page).toMatchObject({ ok: true, content: expect.stringContaining("Useful text.") });
+    expect(page).toMatchObject({
+      ok: true,
+      content: expect.stringContaining("Useful text."),
+      pageLinks: [{ text: "Next", url: "https://a.dev/next" }],
+    });
   });
 
   it("rejects a response exceeding the requested byte limit from either headers or stream", async () => {
