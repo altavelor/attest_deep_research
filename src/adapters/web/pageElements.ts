@@ -68,6 +68,20 @@ export interface ElementSpan {
   links: number;
 }
 
+function hidesContent(key: string, value: string): boolean {
+  if (key === "hidden") return true;
+  if (key === "aria-hidden") return value === "true";
+  return key === "style" && HIDDEN_STYLE.test(value);
+}
+
+/** Tells whether the attributes of one opening tag hide the element from the reader. */
+export function isHiddenTag(token: string): boolean {
+  for (const [key, raw] of tagAttributes(token)) {
+    if (hidesContent(key, decodeHtmlEntities(raw).trim().toLowerCase())) return true;
+  }
+  return false;
+}
+
 function withinMain(parent?: ElementSpan): boolean {
   return parent !== undefined && (parent.main || parent.insideMain);
 }

@@ -80,6 +80,7 @@ function namedCharacters(): Map<string, string> {
   for (const [name, code] of Object.entries(OTHER))
     characters.set(name, String.fromCodePoint(code));
   for (const [name, character] of [
+    ["shy", ""],
     ["amp", "&"],
     ["lt", "<"],
     ["gt", ">"],

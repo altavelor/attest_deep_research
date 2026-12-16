@@ -67,6 +67,12 @@ describe("readable text of page tables", () => {
     expect(text).toMatch(/\(\d+ more rows omitted\)$/);
   });
 
+  it("recognises a data table before alt text lengthens its cells", () => {
+    const image = `<img alt="${"long description ".repeat(17)}">`;
+    const html = `<table>${row([`${image}Notebook with a long product name`, "999"])}${row(["Phone", "599"])}</table>`;
+    expect(read(html)).toMatch(/Notebook with a long product name\|999\nPhone\|599$/);
+  });
+
   it("keeps a layout table larger than the limits whole and converts the data table inside it", () => {
     const long = "x".repeat(301);
     const cells = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];

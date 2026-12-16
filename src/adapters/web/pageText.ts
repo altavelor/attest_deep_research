@@ -48,8 +48,7 @@ function lastCodeEnd(html: string): number {
   return last;
 }
 
-function renderText(source: string, open?: OpenTags): string {
-  const html = markInlineMeaning(source);
+function renderText(html: string, open?: OpenTags): string {
   const blocks: string[] = [];
   let fragments: string[] = [];
   let heading = "";
@@ -84,7 +83,8 @@ function renderText(source: string, open?: OpenTags): string {
       if (name === "br" || !code!.at(-1)?.endsWith("\n")) code!.push("\n");
     }
   };
-  const prose = (part: string) => {
+  const prose = (source: string) => {
+    const part = markInlineMeaning(source);
     let cursor = 0;
     const codeEnd = lastCodeEnd(part);
     const reader = new PageTagReader(part);
@@ -125,7 +125,7 @@ function renderText(source: string, open?: OpenTags): string {
   for (const { start, end } of open ? [] : dataTableSpans(html)) {
     prose(html.slice(cursor, start));
     boundary(2);
-    const table = tableText(html.slice(start, end), tableChars);
+    const table = tableText(markInlineMeaning(html.slice(start, end)), tableChars);
     tableChars = Math.max(0, tableChars - table.length);
     emit(table);
     boundary(2);
