@@ -1,3 +1,5 @@
+import { PageTagReader } from "./htmlText";
+
 type Cell = number | string | null;
 
 export const SCRIPT_DATA_HEADING = "## Data from the page's scripts";
@@ -6,7 +8,8 @@ const MAX_TABLES = 5;
 const MAX_ROWS = 500;
 const MIN_ROWS = 5;
 const MAX_COLUMNS = 12;
-const MAX_STRING_CHARS = 200;
+const MAX_STRING_CHARS = 600;
+const MAX_SCANNED_ROWS = 20_000;
 const MAX_LABEL_CHARS = 80;
 const MAX_OUTPUT_CHARS = 40_000;
 const MIN_YEAR = 1500;
@@ -16,22 +19,30 @@ const MAX_TIMESTAMP_MS = 4e12;
 const DATE_LABEL = /^\d{4}(?:[-/.]\d{1,2}){0,2}/;
 const NUMBER = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const SPACE = /\s*/y;
+const SCRIPT_OPENING = /^<script(?![\w-])([^<>]*)>/i;
+const SCRIPT_CLOSING = /<\/script\s*>$/i;
+const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]*)/i;
+const DATA_SCRIPT_TYPE =
+  /^(?:module|(?:text|application)\/(?:x-)?(?:javascript|ecmascript|json))?$/i;
 
 export interface ScriptBlock {
   attributes: string;
   code: string;
 }
 
-/** Yields the closed script elements of a page in one pass; an unclosed one ends the scan. */
+/**
+ * Yields the closed script elements of a page. A script written inside a comment or inside an
+ * attribute value of another tag is not one.
+ */
 export function* scriptBlocks(html: string): Iterable<ScriptBlock> {
-  const opening = /<script(?![\w-])([^<>]*)>/gi;
-  const closing = /<\/script/gi;
-  for (let match = opening.exec(html); match; match = opening.exec(html)) {
-    closing.lastIndex = opening.lastIndex;
-    const end = closing.exec(html);
-    if (!end) return;
-    yield { attributes: match[1], code: html.slice(opening.lastIndex, end.index) };
-    opening.lastIndex = closing.lastIndex;
+  const reader = new PageTagReader(html);
+  while (reader.next()) {
+    if (!reader.unseen) continue;
+    const token = html.slice(reader.start, reader.end);
+    const opening = SCRIPT_OPENING.exec(token);
+    const closing = opening && SCRIPT_CLOSING.exec(token);
+    if (!opening || !closing) continue;
+    yield { attributes: opening[1], code: token.slice(opening[0].length, closing.index) };
   }
 }
 
@@ -43,7 +54,8 @@ class LiteralReader {
 
   table(start: number): Cell[][] | undefined {
     this.at = start;
-    return this.list(() => this.row());
+    let rows = 0;
+    return this.list(() => (++rows > MAX_SCANNED_ROWS ? undefined : this.row()));
   }
 
   private row(): Cell[] | undefined {
@@ -91,7 +103,11 @@ class LiteralReader {
       if (this.code[index] === "\\") index += 1;
       else if (this.code[index] === quote) {
         this.at = index + 1;
-        return this.code.slice(start, index);
+        return this.code
+          .slice(start, index)
+          .replace(/\\u([0-9a-fA-F]{4})/g, (_escape, hex: string) =>
+            String.fromCharCode(Number.parseInt(hex, 16)),
+          );
       }
     }
     return undefined;
@@ -181,7 +197,8 @@ export function embeddedSeries(html: string): string {
   if (!/<script/i.test(html)) return "";
   const tables = new Set<string>();
   let chars = 0;
-  for (const { code } of scriptBlocks(html)) {
+  for (const { attributes, code } of scriptBlocks(html)) {
+    if (!DATA_SCRIPT_TYPE.test(SCRIPT_TYPE.exec(attributes)?.[1] ?? "")) continue;
     for (const text of seriesIn(code)) {
       if (tables.has(text) || chars + text.length > MAX_OUTPUT_CHARS) continue;
       tables.add(text);

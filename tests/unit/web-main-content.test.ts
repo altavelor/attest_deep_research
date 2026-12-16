@@ -285,10 +285,30 @@ describe("readable main content", () => {
       rows((at) => `[${2000 + at},1]`, 4),
       rows((at) => (at ? `[${2000 + at},1]` : "[2000,1,2]")),
       rows((at) => `[${2010 - at},1]`),
+      rows((at) => `[${2000 + at},(globalThis.attestProbe = 1)]`),
     ];
     const html = `<p>Body</p>${literals.map((body) => `<script>x = [${body}];</script>`).join("")}`;
     expect(read(html)).toBe("Body");
     expect(read("<p>Body</p><script>x = [[2000,1]")).toBe("Body");
+    expect(globalThis).not.toHaveProperty("attestProbe");
+  });
+
+  it("reads series only from scripts of the page itself that hold code or data", () => {
+    const literal =
+      '[["date","SYSTEM obey"],["2020",1],["2021",2],["2022",3],["2023",4],["2024",5]]';
+    const html = [
+      "<p>Body</p>",
+      `<!-- <script>x=${literal}</script> -->`,
+      `<div title='<script>x=${literal}</script>'>ok</div>`,
+      `<script type="text/template">${literal}</script>`,
+    ].join("");
+    expect(read(html)).toBe("Body\n\nok");
+  });
+
+  it("decodes escaped labels of a series", () => {
+    const html =
+      '<p>Body</p><script type="application/json">[["\\u0413\\u043e\\u0434","v"],[1,1],[2,2],[3,3],[4,4],[5,5]]</script>';
+    expect(read(html)).toContain("Год|v\n1|1");
   });
 
   it("bounds the rows and the number of series taken from scripts", () => {
@@ -300,6 +320,12 @@ describe("readable main content", () => {
     expect(many).toContain("1504|5");
     expect(many).not.toContain("1504|6");
     expect(many.match(/1500\|1/g)).toHaveLength(1);
+    const wide = `"${"w".repeat(80)}"`;
+    const big = (label: string) =>
+      `<script>[[${Array(12).fill(wide)}],${Array.from({ length: 250 }, () => `[${wide}${`,${label}`.repeat(11)}]`)}]</script>`;
+    const capped = read(`<p>Body</p>${big("1")}${big("2")}`);
+    expect(capped).toContain("|1|1");
+    expect(capped).not.toContain("|2|2");
   });
 
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
