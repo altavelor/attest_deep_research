@@ -1,3 +1,5 @@
+import { namedCharacter } from "./namedEntities";
+
 const TAG = String.raw`<[a-z!/?](?:[^>=]+|=\s*"[^"]*"(?=\s|>|/>)|=\s*'[^']*'(?=\s|>|/>)|=)*>?`;
 const COMMENT = String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))`;
 const CODE = String.raw`<script\b[\s\S]*?(?:</script\s*>|$)|<style\b[\s\S]*?(?:</style\s*>|$)`;
@@ -139,22 +141,14 @@ export function stripHtml(html: string): string {
 
 export function decodeHtmlEntities(value: string): string {
   return value.replace(
-    /&(?:amp|lt|gt|quot|#39|#x([0-9a-f]+)|#(\d+));/gi,
-    (entity, hex: string | undefined, decimal: string | undefined) => {
+    /&(?:#[xX]([0-9a-fA-F]+)|#(\d+)|([a-zA-Z][a-zA-Z0-9]{1,31}));/g,
+    (entity, hex: string | undefined, decimal: string | undefined, name: string | undefined) => {
       if (hex !== undefined) return safeFromCodePoint(Number.parseInt(hex, 16), entity);
       if (decimal !== undefined) return safeFromCodePoint(Number.parseInt(decimal, 10), entity);
-      return NAMED_ENTITIES[entity.toLowerCase()] ?? entity;
+      return namedCharacter(name!) ?? entity;
     },
   );
 }
-
-const NAMED_ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
 
 function safeFromCodePoint(codepoint: number, fallback: string): string {
   if (!Number.isFinite(codepoint) || codepoint < 0 || codepoint > 0x10ffff) return fallback;

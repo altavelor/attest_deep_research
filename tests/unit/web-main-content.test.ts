@@ -159,6 +159,12 @@ describe("readable main content", () => {
     ]);
   });
 
+  it("decodes named entities once, keeping case where it selects the letter", () => {
+    const html =
+      "<p>Nov.&nbsp;27 &middot; 5&euro; &times; 3 &rarr; &Auml;&auml; &Omega;&sigmaf; &AMP;lt; &EURO; &bogus; &#x41;</p>";
+    expect(read(html)).toBe("Nov. 27 · 5€ × 3 → Ää Ως &lt; &EURO; &bogus; A");
+  });
+
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
     const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
     const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;
