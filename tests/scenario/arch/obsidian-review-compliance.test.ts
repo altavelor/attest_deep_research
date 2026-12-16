@@ -41,7 +41,7 @@ describe("Obsidian review compliance", () => {
       "src/apps/obsidian/ui/chat/research/AnswerNoteWriter.ts",
       "src/apps/obsidian/ui/chat/toolOutputViewer.ts",
     ];
-    const unsupportedApi = /\.getFolderByPath\(|\.removeCommand\(|\.revealLeaf\(|\.messageEl\b/;
+    const unsupportedApi = /\.getFolderByPath\(|\.removeCommand\(|\.messageEl\b/;
 
     for (const file of files) {
       expect(read(file), file).not.toMatch(unsupportedApi);

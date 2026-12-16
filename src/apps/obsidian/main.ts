@@ -610,6 +610,7 @@ export default class AttestPlugin extends Plugin {
         active: true,
       });
     }
+    await this.app.workspace.revealLeaf(leaf);
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
     this.warmVaultCaches();
     if (!(leaf.view instanceof AttestChatView)) {
