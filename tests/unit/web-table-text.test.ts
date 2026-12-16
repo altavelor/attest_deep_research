@@ -53,6 +53,20 @@ describe("readable text of page tables", () => {
     expect(read(table(2, 27)).split("\n")).toEqual([...lines(2, 24), "(3 more columns omitted)"]);
   });
 
+  it("counts the omitted rows of a table that is also too wide", () => {
+    const wide = row(Array.from({ length: 25 }, (_, column) => `c${column}`));
+    const cut = read(`<table>${wide}${row(["a", "b"]).repeat(501)}</table>`).split("\n");
+    expect(cut.slice(-2)).toEqual(["(1 more columns omitted)", "(2 more rows omitted)"]);
+  });
+
+  it("stops adding rows once spanning cells have spent the table text budget of the page", () => {
+    const spanning = `<tr>${`<td rowspan=500>${"x".repeat(299)}</td>`.repeat(20)}</tr>`;
+    const html = `<table>${spanning}${"<tr><td>1</td><td>2</td></tr>".repeat(120)}</table>`;
+    const text = extractReadableText(html.repeat(2), 4_000_000);
+    expect(text.length).toBeLessThan(410_000);
+    expect(text).toMatch(/\(\d+ more rows omitted\)$/);
+  });
+
   it("keeps a layout table larger than the limits whole and converts the data table inside it", () => {
     const long = "x".repeat(301);
     const cells = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];

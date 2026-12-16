@@ -134,11 +134,21 @@ describe("readable main content", () => {
     const html =
       "<p>Example:</p><pre>\n<code><span>def</span> f(x):\n    <b>if</b> x &lt; 1:\n        return 1</code></pre>" +
       "<pre><div>server:</div><div>  port: 80\n</div>  tls: on<br>  host: a</pre>" +
-      "<pre>  </pre><p>Fenced:</p><pre>```js\nx\n```";
+      "<pre>  </pre><p>Fenced:</p><pre>```js\nx\n```</pre>";
     expect(read(html)).toBe(
       "Example:\n\n```\ndef f(x):\n    if x < 1:\n        return 1\n```\n\n" +
         "```\nserver:\n  port: 80\n  tls: on\n  host: a\n```\n\nFenced:\n\n````\n```js\nx\n```\n````",
     );
+  });
+
+  it("reads an unclosed pre as ordinary markup", () => {
+    expect(read("<div><pre>npm i</div><h2>Limits</h2><p>Ten per day.</p>")).toBe(
+      "npm i\n\n## Limits\n\nTen per day.",
+    );
+  });
+
+  it("reads a pre that opens with millions of blank lines", () => {
+    expect(read(`<pre>${"\n".repeat(3_500_000)}x</pre>`)).toBe("```\nx\n```");
   });
 
   it("keeps superscripts and struck-out text apart from the figures next to them", () => {

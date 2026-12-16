@@ -140,10 +140,13 @@ function cellSpan(tag: string): { columns: number; rows: number } {
 /**
  * Turns the markup of one table into a line per row with cells joined by `|`, bounded in rows and
  * columns, keeping every value under its header where cells span. A nested table is flattened into
- * the cell that holds it, and closing lines count the columns and the rows beyond the bounds.
+ * the cell that holds it, and closing lines count the columns and the rows beyond the bounds. Rows
+ * stop once `maxChars` is spent, because spanning cells can repeat their text into every row.
  */
-export function tableText(tableHtml: string): string {
-  const rows: string[] = [];
+export function tableText(tableHtml: string, maxChars: number): string {
+  const kept: string[] = [];
+  let rowCount = 0;
+  let chars = 0;
   let cells: string[] = [];
   let pieces: string[] = [];
   let insideCell = false;
@@ -176,6 +179,13 @@ export function tableText(tableHtml: string): string {
     insideCell = false;
     span = { columns: 1, rows: 1 };
   };
+  const keepRow = () => {
+    rowCount += 1;
+    if (kept.length === MAX_TABLE_ROWS || chars >= maxChars) return;
+    const line = cells.slice(0, MAX_TABLE_COLUMNS).join("|");
+    chars += line.length + 1;
+    if (chars <= maxChars + 1) kept.push(line);
+  };
   const closeRow = () => {
     closeCell();
     if (ownCells > 0) {
@@ -187,7 +197,7 @@ export function tableText(tableHtml: string): string {
     }
     ownCells = 0;
     widest = Math.max(widest, cells.length);
-    if (cells.some(Boolean)) rows.push(cells.slice(0, MAX_TABLE_COLUMNS).join("|"));
+    if (cells.some(Boolean)) keepRow();
     cells = [];
   };
 
@@ -211,8 +221,8 @@ export function tableText(tableHtml: string): string {
   }
   pieces.push(tableHtml.slice(copiedUpTo));
   closeRow();
-  const kept = rows.slice(0, MAX_TABLE_ROWS);
+  const omittedRows = rowCount - kept.length;
   if (widest > MAX_TABLE_COLUMNS) kept.push(`(${widest - MAX_TABLE_COLUMNS} more columns omitted)`);
-  if (rows.length > kept.length) kept.push(`(${rows.length - kept.length} more rows omitted)`);
+  if (omittedRows > 0) kept.push(`(${omittedRows} more rows omitted)`);
   return kept.join("\n");
 }
