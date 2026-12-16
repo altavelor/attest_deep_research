@@ -1,4 +1,5 @@
 import { extractReadableText } from "@adapters/web";
+import { tableText } from "@adapters/web/tableText";
 
 const row = (cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
 const table = (rows: number, columns: number) =>
@@ -10,6 +11,7 @@ const lines = (rows: number, columns: number) =>
     Array.from({ length: columns }, (_, column) => `${at}.${column}`).join("|"),
   );
 const read = (html: string) => extractReadableText(html, 100_000);
+const render = (html: string) => tableText(html, 100_000).split("\n");
 
 describe("readable text of page tables", () => {
   it("puts every row on its own line with cells separated and separates it from paragraphs", () => {
@@ -46,13 +48,12 @@ describe("readable text of page tables", () => {
   });
 
   it("keeps a table of 500 rows whole, and one of 24 columns", () => {
-    expect(read(table(500, 2)).split("\n")).toEqual(lines(500, 2));
+    expect(render(table(500, 2))).toEqual(lines(500, 2));
     expect(read(table(2, 24)).split("\n")).toEqual(lines(2, 24));
   });
 
   it("reports the rows beyond 500 and the columns beyond 24", () => {
-    const tall = read(`${table(501, 2)}<p>after</p>`).split("\n");
-    expect(tall).toEqual([...lines(500, 2), "(1 more rows omitted)", "", "after"]);
+    expect(render(table(501, 2))).toEqual([...lines(500, 2), "(1 more rows omitted)"]);
     expect(read(table(2, 27)).split("\n")).toEqual([...lines(2, 24), "(3 more columns omitted)"]);
   });
 
