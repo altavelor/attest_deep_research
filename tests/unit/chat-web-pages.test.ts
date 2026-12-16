@@ -262,6 +262,20 @@ describe("chat web pages", () => {
     expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 
+  it("reopens the links stored with a page and refuses a record whose links are malformed", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    const links = [{ text: "Changelog", url: "https://example.org/changelog" }];
+    await pages.save(page("linked", { links }));
+    expect(await reopen().open(chatId).get("linked")).toMatchObject({ links });
+
+    const manifest = `${folder}/pages.json`;
+    const current = JSON.parse(await fileSystem.readText(manifest));
+    current.pages[0].links = [{ text: "Changelog" }];
+    await fileSystem.writeText(manifest, JSON.stringify(current));
+    expect(await reopen().open(chatId).list()).toEqual([]);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
+  });
+
   it("counts an orphaned text file and preserves it while its manifest is missing", async () => {
     const { pages, fileSystem } = setup();
     const orphan = `${folder}/pages/6f727068616e.txt`;

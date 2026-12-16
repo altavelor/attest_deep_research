@@ -1,6 +1,7 @@
 export { rankSectionsByQuery, splitIntoSections } from "./sectionRanking";
 export type { RankedSection, SectionRankingOptions } from "./sectionRanking";
 export { pageFingerprint } from "./pageFingerprint";
+export { MAX_PAGE_LINKS, type PageLink } from "./pageLink";
 export {
   escapePdfPageMarkers,
   MAX_PDF_PAGES,

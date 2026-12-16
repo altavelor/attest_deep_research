@@ -23,7 +23,7 @@ type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 
 type LoadedPage = Pick<
   WebPageFetchSuccess,
-  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages"
+  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages" | "pageLinks"
 > & { version: string; storedAt?: string; providerOrigin?: ProviderOrigin };
 
 export interface RegisteredPageDeps {
@@ -136,6 +136,7 @@ async function readStoredPage(
         version: stored.version,
         storedAt: stored.fetchedAt,
         pageImages: stored.images,
+        pageLinks: stored.links,
       },
     };
   } catch {
@@ -240,6 +241,7 @@ async function savePage(
         truncated: page.truncated,
         version: page.version,
         images: Array.isArray(page.pageImages) ? page.pageImages : undefined,
+        links: page.pageLinks?.length ? page.pageLinks : undefined,
         ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
         status: use === "load" ? "found" : "read",
       },

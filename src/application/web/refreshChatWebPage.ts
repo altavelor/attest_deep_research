@@ -46,6 +46,7 @@ export async function refreshChatWebPage(
       version: pageFingerprint(text),
       truncated: result.truncated || text.length < result.content.length,
       images: Array.isArray(result.pageImages) ? result.pageImages : undefined,
+      links: result.pageLinks?.length ? result.pageLinks : undefined,
       status: "found",
       text,
     },

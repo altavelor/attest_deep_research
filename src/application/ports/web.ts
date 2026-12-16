@@ -1,3 +1,4 @@
+import type { PageLink } from "@core/web";
 import { WebSourceReference } from "@core/model";
 import type { ImageCandidate } from "@core/media";
 import { ToolError } from "@core/agent";
@@ -92,6 +93,7 @@ export interface WebPageFetchSuccess {
   redirects: string[];
 
   pageImages?: ImageCandidate[];
+  pageLinks?: PageLink[];
 }
 
 export interface WebPageFetchFailure {

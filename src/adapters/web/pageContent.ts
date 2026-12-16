@@ -1,6 +1,7 @@
 import type { WebPageFetchResult } from "@application/ports";
 import { extractReadableText } from "./DuckDuckGoParser";
 import { extractPageImages } from "./images/pageImages";
+import { extractPageLinks } from "./pageLinks";
 import { SCRIPT_DATA_HEADING } from "./scriptData";
 import type { RawPageResult } from "./WebPageFetcher";
 
@@ -55,7 +56,10 @@ export function readTextPage(
     redirects: raw.redirects,
     ...(raw.contentType === "text/plain"
       ? {}
-      : { pageImages: extractPageImages({ html: raw.rawText, baseUrl: raw.finalUrl }) }),
+      : {
+          pageImages: extractPageImages({ html: raw.rawText, baseUrl: raw.finalUrl }),
+          pageLinks: extractPageLinks(raw.rawText, raw.finalUrl),
+        }),
   };
 }
 
