@@ -2,6 +2,7 @@ import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, stripHtml } from "./htmlText";
 import { readableMainContent } from "./mainContent";
+import { declaredPageDates } from "./pageDates";
 
 export interface DuckDuckGoResult {
   title: string;
@@ -114,7 +115,10 @@ function parseCanonicalLink(html: string): string | undefined {
 }
 
 export function extractReadableText(html: string, maxLength: number): string {
-  return readableMainContent(html).slice(0, maxLength);
+  const main = readableMainContent(html);
+  if (!main) return "";
+  const dates = declaredPageDates(html);
+  return (dates ? `${dates}\n\n${main}` : main).slice(0, maxLength);
 }
 
 function parseDuckDuckGoResultBlock(html: string): DuckDuckGoResult | null {
