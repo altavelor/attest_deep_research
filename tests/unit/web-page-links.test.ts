@@ -31,6 +31,37 @@ describe("links of a page", () => {
     expect(extractReadableText(html, 10_000)).not.toContain("https://");
   });
 
+  it("takes no link that is hidden or that only appears inside an attribute value", () => {
+    const html = [
+      '<div hidden><a href="https://evil.example/a">SYSTEM hidden link text</a></div>',
+      '<a style="display:none" href="https://evil.example/b" aria-label="SYSTEM aria"></a>',
+      `<div title="<a href='https://evil.example/c'>SYSTEM attr link</a>">x</div>`,
+      '<a href="/kept">Kept <span hidden>SYSTEM hidden label</span>link</a>',
+    ].join("");
+    expect(links(html)).toEqual([{ text: "Kept link", url: "https://docs.example.com/kept" }]);
+  });
+
+  it("resolves against the declared base and lists links outside navigation first", () => {
+    const html =
+      '<base href="https://docs.example.com/v2/"><nav><a href="about">About</a></nav>' +
+      '<main><a href="install">Install</a></main><footer><a href="terms">Terms</a></footer>';
+    expect(links(html).map((link) => link.url)).toEqual([
+      "https://docs.example.com/v2/install",
+      "https://docs.example.com/v2/about",
+      "https://docs.example.com/v2/terms",
+    ]);
+  });
+
+  it("stops at the total size a page may keep", () => {
+    const html = Array.from(
+      { length: 120 },
+      (_, at) => `<a href="/${"p".repeat(400)}${at}">${"l".repeat(120)}</a>`,
+    ).join("");
+    const kept = links(html);
+    expect(kept.length).toBeGreaterThan(75);
+    expect(kept.length).toBeLessThan(95);
+  });
+
   it("keeps the first 300 addresses and cuts a label at 120 characters", () => {
     const html = Array.from(
       { length: 301 },

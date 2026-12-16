@@ -2,13 +2,27 @@ import { validatePublicWebUrl } from "@application/sources";
 import { MAX_PAGE_LINKS, type PageLink } from "@core/web";
 import { normalizeInlineWhitespace } from "@shared";
 
-import { decodeHtmlEntities, MARKUP, tagAttributes, withoutCommentsAndCode } from "./htmlText";
+import { decodeHtmlEntities, PageTagReader, tagAttributes, VOID_TAG } from "./htmlText";
+import { OpenTags } from "./openTags";
+import { isHiddenTag } from "./pageElements";
 
-const ANCHOR_OPENING = /<a(?![\w-])[^<>]*>/gi;
-const ANCHOR_BOUNDARY = /<\/?a(?![\w-])/gi;
+const PERIPHERAL = new Set(["nav", "header", "footer", "aside"]);
 const MAX_LABEL_SOURCE_CHARS = 2_000;
 const MAX_LABEL_CHARS = 120;
 const MAX_URL_CHARS = 512;
+const MAX_TOTAL_CHARS = 48_000;
+
+interface FoundAnchor {
+  attributes: Map<string, string>;
+  text: string[];
+  textChars: number;
+  peripheral: boolean;
+}
+
+interface Scope {
+  hidden: boolean;
+  peripheral: boolean;
+}
 
 function resolvedLink(href: string, baseUrl: string): string | undefined {
   if (!href || href.startsWith("#")) return undefined;
@@ -20,34 +34,111 @@ function resolvedLink(href: string, baseUrl: string): string | undefined {
   }
 }
 
-function anchorText(html: string, start: number): string {
-  ANCHOR_BOUNDARY.lastIndex = start;
-  const end = ANCHOR_BOUNDARY.exec(html)?.index ?? html.length;
-  const inner = html.slice(start, Math.min(end, start + MAX_LABEL_SOURCE_CHARS));
-  return decodeHtmlEntities(inner.replace(MARKUP, " "));
+function attribute(attributes: ReadonlyMap<string, string>, name: string): string {
+  return decodeHtmlEntities(attributes.get(name) ?? "").trim();
+}
+
+/** Walks the markup once and returns its visible anchors and the first base address it declares. */
+function scanAnchors(html: string) {
+  const reader = new PageTagReader(html);
+  const open = new OpenTags<Scope>();
+  const anchors: FoundAnchor[] = [];
+  let base = "";
+  let hidden = 0;
+  let peripheral = 0;
+  let anchor: FoundAnchor | undefined;
+  let cursor = 0;
+  const leave = (scope: Scope) => {
+    hidden -= Number(scope.hidden);
+    peripheral -= Number(scope.peripheral);
+  };
+  const addText = (to: number) => {
+    if (!anchor || hidden > 0 || anchor.textChars >= MAX_LABEL_SOURCE_CHARS) return;
+    const text = html.slice(cursor, Math.min(to, cursor + MAX_LABEL_SOURCE_CHARS));
+    anchor.text.push(text);
+    anchor.textChars += text.length + 1;
+  };
+
+  while (reader.next()) {
+    const { start, end, name, closing, unseen } = reader;
+    addText(start);
+    cursor = end;
+    if (unseen || !name) continue;
+    if (name === "a") anchor = undefined;
+    if (closing) {
+      open.close(name, leave);
+      continue;
+    }
+    const token = html.slice(start, end);
+    if (name === "base" && !base) {
+      base = attribute(new Map(tagAttributes(token)), "href");
+    }
+    if (VOID_TAG.has(name)) continue;
+    const scope = {
+      hidden: reader.hasAttributes && isHiddenTag(token),
+      peripheral: PERIPHERAL.has(name),
+    };
+    if (scope.hidden || scope.peripheral) {
+      hidden += Number(scope.hidden);
+      peripheral += Number(scope.peripheral);
+      open.add(name, scope);
+    } else {
+      open.add(name);
+    }
+    if (name === "a" && hidden === 0) {
+      anchor = {
+        attributes: new Map(tagAttributes(token)),
+        text: [],
+        textChars: 0,
+        peripheral: peripheral > 0,
+      };
+      anchors.push(anchor);
+    }
+  }
+  addText(html.length);
+  return { anchors, base };
+}
+
+function baseAddress(declared: string, pageUrl: string): string {
+  if (!declared) return pageUrl;
+  try {
+    return new URL(declared, pageUrl).toString();
+  } catch {
+    return pageUrl;
+  }
 }
 
 /**
- * Collects the public addresses a page links to, each once, with the text of its first link. They
- * are kept beside the page text and never written into it.
+ * Collects the public addresses the visible links of a page point to, each once, those outside
+ * navigation first. They are kept beside the page text and never written into it.
  */
-export function extractPageLinks(html: string, baseUrl: string): PageLink[] {
+export function extractPageLinks(html: string, pageUrl: string): PageLink[] {
   if (!/<a(?![\w-])/i.test(html)) return [];
-  const markup = withoutCommentsAndCode(html);
-  const self = resolvedLink(baseUrl, baseUrl);
-  const links = new Map<string, PageLink>();
-  for (const match of markup.matchAll(ANCHOR_OPENING)) {
-    const attributes = new Map(tagAttributes(match[0]));
-    const url = resolvedLink(decodeHtmlEntities(attributes.get("href") ?? "").trim(), baseUrl);
-    if (!url || url === self || links.has(url)) continue;
+  const { anchors, base } = scanAnchors(html);
+  const baseUrl = baseAddress(base, pageUrl);
+  const self = resolvedLink(pageUrl, pageUrl);
+  const content = new Map<string, PageLink>();
+  const peripheral = new Map<string, PageLink>();
+  for (const anchor of anchors) {
+    const url = resolvedLink(attribute(anchor.attributes, "href"), baseUrl);
+    if (!url || url === self || content.has(url)) continue;
+    const target = anchor.peripheral ? peripheral : content;
+    if (target.has(url) || target.size === MAX_PAGE_LINKS) continue;
     const label =
-      normalizeInlineWhitespace(anchorText(markup, match.index + match[0].length)) ||
+      normalizeInlineWhitespace(decodeHtmlEntities(anchor.text.join(" "))) ||
       normalizeInlineWhitespace(
-        decodeHtmlEntities(attributes.get("aria-label") || attributes.get("title") || ""),
+        attribute(anchor.attributes, "aria-label") || attribute(anchor.attributes, "title"),
       );
     if (!label) continue;
-    links.set(url, { text: label.slice(0, MAX_LABEL_CHARS), url });
-    if (links.size === MAX_PAGE_LINKS) break;
+    target.set(url, { text: label.slice(0, MAX_LABEL_CHARS), url });
   }
-  return [...links.values()];
+
+  const links: PageLink[] = [];
+  let chars = 0;
+  for (const link of new Map([...content, ...peripheral]).values()) {
+    chars += link.text.length + link.url.length;
+    if (links.length === MAX_PAGE_LINKS || chars > MAX_TOTAL_CHARS) break;
+    links.push(link);
+  }
+  return links;
 }
