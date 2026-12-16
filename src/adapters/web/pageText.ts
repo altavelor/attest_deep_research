@@ -1,6 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, PageTagReader, VOID_TAG } from "./htmlText";
+import { markInlineMeaning } from "./inlineMarks";
 import { OpenTags } from "./openTags";
 import { dataTableSpans, tableText } from "./tableText";
 
@@ -38,7 +39,8 @@ export function textWithTables(html: string): string {
   return renderText(html);
 }
 
-function renderText(html: string, open?: OpenTags): string {
+function renderText(source: string, open?: OpenTags): string {
+  const html = markInlineMeaning(source);
   const blocks: string[] = [];
   let fragments: string[] = [];
   let heading = "";

@@ -140,6 +140,25 @@ describe("readable main content", () => {
     );
   });
 
+  it("keeps superscripts and struck-out text apart from the figures next to them", () => {
+    const html = [
+      "6.022×10<sup>23</sup> mol<sup><span>−1</span></sup>",
+      '5.2<sup><a href="#fn1">1</a></sup> ms',
+      "2<sup>n</sup> and 2<sup>n+1</sup> items",
+      "the 21<sup>st</sup> run, Acme<sup>TM</sup>, cited<sup>[3]</sup>",
+      "Price: <del>$99</del><ins>$79</ins>, was <s><b>12</b></s>10 and <strike> </strike>8",
+    ]
+      .map((line) => `<p>${line}</p>`)
+      .join("");
+    expect(read(html).split("\n\n")).toEqual([
+      "6.022×10^23 mol^−1",
+      "5.2[1] ms",
+      "2^n and 2^(n+1) items",
+      "the 21st run, AcmeTM, cited[3]",
+      "Price: ~~$99~~ $79, was ~~12~~ 10 and 8",
+    ]);
+  });
+
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
     const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
     const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;
