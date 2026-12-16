@@ -7,6 +7,20 @@ import { dataTableSpans, tableText } from "./tableText";
 const PARAGRAPH = /^(?:p|div|section|article|blockquote|pre|ul|ol|table|h[1-6])$/;
 const LINE = /^(?:li|br|tr|dt|dd)$/;
 const HEADING = /^h([1-6])$/;
+const CODE_LINE_END = /^(?:p|div|li)$/;
+
+/** Wraps the text of a `pre` element in a fence longer than any backtick run it contains. */
+function fencedCode(raw: string): string {
+  const body = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .trimEnd();
+  if (!body) return "";
+  let longest = 2;
+  for (const [run] of body.matchAll(/`+/g)) longest = Math.max(longest, run.length);
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${body}\n${fence}`;
+}
 
 export function isPageTextBoundary(name: string): boolean {
   return (
@@ -44,13 +58,32 @@ function renderText(html: string, open?: OpenTags): string {
     heading = "";
     separator = Math.max(separator, lines);
   };
+  let code: string[] | undefined;
+  const endCode = () => {
+    if (!code) return;
+    emit(fencedCode(code.join("")));
+    code = undefined;
+    boundary(2);
+  };
+  const readCodeTag = (name: string, closing: boolean) => {
+    if (name === "pre" && closing) {
+      open?.close(name);
+      endCode();
+    } else if (name === "br" || (closing && CODE_LINE_END.test(name))) {
+      if (name === "br" || !code!.at(-1)?.endsWith("\n")) code!.push("\n");
+    }
+  };
   const prose = (part: string) => {
     let cursor = 0;
     const reader = new PageTagReader(part);
     while (reader.next()) {
       const { start, end, name, closing } = reader;
-      if (start > cursor) fragments.push(decodeHtmlEntities(part.slice(cursor, start)));
+      if (start > cursor) (code ?? fragments).push(decodeHtmlEntities(part.slice(cursor, start)));
       cursor = end;
+      if (code) {
+        readCodeTag(name, closing);
+        continue;
+      }
       if (open && name && !VOID_TAG.has(name)) {
         if (closing) {
           if (!open.close(name)) continue;
@@ -58,7 +91,10 @@ function renderText(html: string, open?: OpenTags): string {
           open.add(name);
         }
       }
-      if (PARAGRAPH.test(name)) {
+      if (name === "pre" && !closing) {
+        boundary(2);
+        code = [];
+      } else if (PARAGRAPH.test(name)) {
         boundary(2);
         const level = closing ? undefined : HEADING.exec(name)?.[1];
         if (level) heading = "#".repeat(Number(level)) + " ";
@@ -68,7 +104,8 @@ function renderText(html: string, open?: OpenTags): string {
         fragments.push(" ");
       }
     }
-    fragments.push(decodeHtmlEntities(part.slice(cursor)));
+    (code ?? fragments).push(decodeHtmlEntities(part.slice(cursor)));
+    endCode();
   };
 
   let cursor = 0;

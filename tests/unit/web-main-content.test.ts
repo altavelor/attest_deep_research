@@ -125,7 +125,18 @@ describe("readable main content", () => {
       "<pre>pre\n  formatted</pre><h6>Details</h6>";
     expect(read(html)).toBe(
       "# About the study\n\nFirst paragraph.\n\nSecond\nline.\n\nQuoted\n\n" +
-        "One\nTwo\n\nTerm\nDefinition\n\npre formatted\n\n###### Details",
+        "One\nTwo\n\nTerm\nDefinition\n\n```\npre\n  formatted\n```\n\n###### Details",
+    );
+  });
+
+  it("keeps the lines and indentation of preformatted code through highlighting markup", () => {
+    const html =
+      '<p>Example:</p><pre>\n<code><span>def</span> f(x):\n    <b>if</b> x &lt; 1:\n        return 1</code></pre>' +
+      "<pre><div>server:</div><div>  port: 80\n</div>  tls: on<br>  host: a</pre>" +
+      "<pre>  </pre><p>Fenced:</p><pre>```js\nx\n```";
+    expect(read(html)).toBe(
+      "Example:\n\n```\ndef f(x):\n    if x < 1:\n        return 1\n```\n\n" +
+        "```\nserver:\n  port: 80\n  tls: on\n  host: a\n```\n\nFenced:\n\n````\n```js\nx\n```\n````",
     );
   });
 
