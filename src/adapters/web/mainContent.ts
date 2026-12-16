@@ -229,6 +229,7 @@ function findMain(root: ElementSpan, nodes: PageMarkup[]): ElementSpan | undefin
       commentThrough = node.end;
     }
   }
+  if (commentText > minorText) commentText = 0;
   const required = (root.remainingText - commentText) * MAIN_TEXT_SHARE;
   let main: ElementSpan | undefined;
   for (const node of landmarks) {

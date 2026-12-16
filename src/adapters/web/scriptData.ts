@@ -21,7 +21,7 @@ const NUMBER = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const SPACE = /\s*/y;
 const SCRIPT_OPENING = /^<script(?![\w-])([^<>]*)>/i;
 const SCRIPT_CLOSING = /<\/script\s*>$/i;
-const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]*)/i;
+const SCRIPT_TYPE = /(?:^|\s)type\s*=\s*["']?([^"'\s>]*)/i;
 const DATA_SCRIPT_TYPE =
   /^(?:module|(?:text|application)\/(?:x-)?(?:javascript|ecmascript|json))?$/i;
 

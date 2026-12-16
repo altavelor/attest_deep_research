@@ -145,6 +145,9 @@ describe("readable main content", () => {
     expect(read("<div><pre>npm i</div><h2>Limits</h2><p>Ten per day.</p>")).toBe(
       "npm i\n\n## Limits\n\nTen per day.",
     );
+    expect(read("<div><pre>npm i</div><h2>Limits</h2><p>Ten.</p><pre>npm start</pre>")).toBe(
+      "```\nnpm i\n```\n\n## Limits\n\nTen.\n\n```\nnpm start\n```",
+    );
   });
 
   it("reads a pre that opens with millions of blank lines", () => {
@@ -196,6 +199,11 @@ describe("readable main content", () => {
     const article = "a".repeat(550);
     const html = `<div>${"s".repeat(155)}</div><article>${article}</article><div class=comments>${"c".repeat(290)}</div>`;
     expect(read(html)).toBe(article);
+    const answer = `<div class=comment>${"c".repeat(300)}</div>`;
+    const discussion = read(
+      `<article>${"q".repeat(476)}</article><div id=comments>${answer.repeat(20)}</div>`,
+    );
+    expect(discussion.length).toBeGreaterThan(6_000);
   });
 
   it("keeps tab panels, disclosure questions, short version lists and comments, not other widgets", () => {
@@ -319,7 +327,7 @@ describe("readable main content", () => {
 
   it("decodes escaped labels of a series", () => {
     const html =
-      '<p>Body</p><script type="application/json">[["\\u0413\\u043e\\u0434","v"],[1,1],[2,2],[3,3],[4,4],[5,5]]</script>';
+      '<p>Body</p><script data-type="chart" type="application/json">[["\\u0413\\u043e\\u0434","v"],[1,1],[2,2],[3,3],[4,4],[5,5]]</script>';
     expect(read(html)).toContain("Год|v\n1|1");
   });
 

@@ -93,8 +93,11 @@ function renderText(html: string, open?: OpenTags): string {
       if (start > cursor) (code ?? fragments).push(decodeHtmlEntities(part.slice(cursor, start)));
       cursor = end;
       if (code) {
-        readCodeTag(name, closing);
-        continue;
+        if (closing || !HEADING.test(name)) {
+          readCodeTag(name, closing);
+          continue;
+        }
+        endCode();
       }
       if (open && name && !VOID_TAG.has(name)) {
         if (closing) {
