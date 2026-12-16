@@ -198,6 +198,14 @@ describe("readable main content", () => {
     for (const gone of ["secret", "Copy", "collapsed", "v40"]) expect(text).not.toContain(gone);
   });
 
+  it("keeps alt text that carries a figure or a sentence and drops icon labels", () => {
+    const html =
+      '<p>Results</p><img src=a.png alt="Revenue grew 40%"><img alt="Map of rail lines" src=b.png>' +
+      '<img alt="Company logo"><img alt=""><img src=c.png>' +
+      `<img alt="${"long words ".repeat(40)}">`;
+    expect(read(html)).toBe("Results\n\n[image: Revenue grew 40%] [image: Map of rail lines]");
+  });
+
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
     const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
     const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;
