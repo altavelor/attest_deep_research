@@ -165,6 +165,39 @@ describe("readable main content", () => {
     expect(read(html)).toBe("Nov. 27 · 5€ × 3 → Ää Ως &lt; &EURO; &bogus; A");
   });
 
+  it("keeps the header and asides of the main content and drops an aside made of links", () => {
+    const prose = "p".repeat(220);
+    const links = `<aside>${'<a href="/x">Related reading</a>'.repeat(6)}</aside>`;
+    const html =
+      "<header>Site header</header><article><header><h2>Release 4.0</h2><time>March 3</time>" +
+      `<nav>Sections</nav></header><p>${prose}</p><aside>Warning: deprecated.</aside>${links}` +
+      "</article><aside>Outside note</aside>";
+    expect(read(html)).toBe(`## Release 4.0\n\nMarch 3\n\n${prose}\n\nWarning: deprecated.`);
+  });
+
+  it("keeps tab panels, disclosure questions, short version lists and comments, not other widgets", () => {
+    const prose = "p".repeat(600);
+    const options = (count: number) =>
+      Array.from({ length: count }, (_, at) => `<option>v${at}</option>`).join("");
+    const html = [
+      `<p>${prose}</p>`,
+      '<div role="tabpanel" hidden>pnpm add x</div>',
+      '<div style="display:none" role="tabpanel">yarn add x</div>',
+      "<div hidden>secret</div>",
+      '<button aria-expanded="false">Is there a free tier?</button>',
+      "<button>Copy</button>",
+      '<div aria-expanded="false" hidden>collapsed</div>',
+      `<select>${options(2)}</select>`,
+      `<select>${options(41)}</select>`,
+      '<div class="comment">Maintainer: fixed in 2.3.1.</div>',
+    ].join("");
+    const text = read(`<main>${html}</main>`);
+    for (const kept of ["pnpm add x", "yarn add x", "free tier?", "v0\nv1", "fixed in 2.3.1"]) {
+      expect(text).toContain(kept);
+    }
+    for (const gone of ["secret", "Copy", "collapsed", "v40"]) expect(text).not.toContain(gone);
+  });
+
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
     const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
     const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;

@@ -6,7 +6,7 @@ import { OpenTags } from "./openTags";
 import { dataTableSpans, tableText } from "./tableText";
 
 const PARAGRAPH = /^(?:p|div|section|article|blockquote|pre|ul|ol|table|h[1-6])$/;
-const LINE = /^(?:li|br|tr|dt|dd)$/;
+const LINE = /^(?:li|br|tr|dt|dd|option)$/;
 const HEADING = /^h([1-6])$/;
 const CODE_LINE_END = /^(?:p|div|li)$/;
 
