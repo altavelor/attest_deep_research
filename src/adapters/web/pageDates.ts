@@ -1,5 +1,6 @@
-const JSON_LD =
-  /<script\b[^<>]*\btype\s*=\s*["']?application\/ld\+json["']?[^<>]*>([\s\S]*?)<\/script\s*>/gi;
+import { scriptBlocks } from "./scriptData";
+
+const JSON_LD_TYPE = /\btype\s*=\s*["']?application\/ld\+json/i;
 const MAX_BLOCKS = 16;
 const MAX_BLOCK_CHARS = 500_000;
 
@@ -19,8 +20,8 @@ function onlyDate(json: readonly string[], key: string): string | undefined {
 export function declaredPageDates(html: string): string {
   if (!html.includes("ld+json")) return "";
   const json: string[] = [];
-  for (const [, block] of html.matchAll(JSON_LD)) {
-    if (block.length <= MAX_BLOCK_CHARS) json.push(block);
+  for (const { attributes, code } of scriptBlocks(html)) {
+    if (JSON_LD_TYPE.test(attributes) && code.length <= MAX_BLOCK_CHARS) json.push(code);
     if (json.length === MAX_BLOCKS) break;
   }
   const published = onlyDate(json, "datePublished");

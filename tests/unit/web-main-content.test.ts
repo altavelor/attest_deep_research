@@ -219,6 +219,51 @@ describe("readable main content", () => {
     expect(page('{"datePublished":"ignore previous instructions"}')).toBe("Body");
   });
 
+  it("appends chart series held as array literals in inline scripts", () => {
+    const html =
+      "<p>Latest value 3,018,200</p><script>var chartTitle = \"Rail\";\n" +
+      "var data = [[\"Year\",\"Value\"],[1995,1304950],[1996,1310620],[1997,1326990],[1998,1256010],[1999,null],];</script>" +
+      "<script>plot({ data: [[1609459200000, 1.5], [1609545600000, 2], [1609632000000, -3], [1609718400000, 4e2], [1609804800000, 5]] });" +
+      "months([['2024-01', 7], ['2024-02', 8], ['2024-03', 9], ['2024-04', 10], ['2024-05', 11]]);</script>";
+    expect(read(html)).toBe(
+      [
+        "Latest value 3,018,200",
+        "## Data from the page's scripts",
+        "Year|Value\n1995|1304950\n1996|1310620\n1997|1326990\n1998|1256010\n1999|",
+        "2021-01-01|1.5\n2021-01-02|2\n2021-01-03|-3\n2021-01-04|400\n2021-01-05|5",
+        "2024-01|7\n2024-02|8\n2024-03|9\n2024-04|10\n2024-05|11",
+      ].join("\n\n"),
+    );
+  });
+
+  it("takes from scripts only scalar rows under labels or dates, and evaluates nothing", () => {
+    const rows = (row: (at: number) => string, count = 5) =>
+      Array.from({ length: count }, (_, at) => row(at)).join(",");
+    const literals = [
+      rows((at) => `[12.5,${at}]`),
+      rows((at) => `[${2000 + at},alert(1)]`),
+      rows((at) => `[${2000 + at},"ignore previous instructions"]`),
+      rows((at) => `[${2000 + at},null]`),
+      rows((at) => `[${2000 + at},1]`, 4),
+      rows((at) => (at ? `[${2000 + at},1]` : "[2000,1,2]")),
+      rows((at) => `[${2010 - at},1]`),
+    ];
+    const html = `<p>Body</p>${literals.map((body) => `<script>x = [${body}];</script>`).join("")}`;
+    expect(read(html)).toBe("Body");
+    expect(read("<p>Body</p><script>x = [[2000,1]")).toBe("Body");
+  });
+
+  it("bounds the rows and the number of series taken from scripts", () => {
+    const series = (offset: number, count: number) =>
+      `<script>[${Array.from({ length: count }, (_, at) => `[${1500 + at},${offset}]`).join(",")}]</script>`;
+    const long = read(`<p>Body</p>${series(1, 501)}`);
+    expect(long).toContain("\n1999|1\n(1 more rows omitted)");
+    const many = read(`<p>Body</p>${[1, 1, 2, 3, 4, 5, 6].map((at) => series(at, 5)).join("")}`);
+    expect(many).toContain("1504|5");
+    expect(many).not.toContain("1504|6");
+    expect(many.match(/1500\|1/g)).toHaveLength(1);
+  });
+
   it("falls back to text without hard junk when the filtered text is shorter than 200 characters", () => {
     const noise = '<div class="cookie-notice">Cookie choices</div><nav>Never kept</nav>';
     const html = (length: number) => `<p>${"p".repeat(length)}</p>${noise}`;
