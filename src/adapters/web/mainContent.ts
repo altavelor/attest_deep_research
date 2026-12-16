@@ -144,6 +144,7 @@ function scanElements(html: string) {
         node.main ||
         node.chrome ||
         node.hasTable ||
+        node.comment ||
         name === "select" ||
         (scoreLinks && (node.link || LINK_CONTAINERS.has(name)))
       ) {
@@ -204,18 +205,34 @@ function markJunk(root: ElementSpan, nodes: PageMarkup[]): void {
   }
 }
 
+/** Picks the landmark holding most of the text, leaving a minor comment section out of the count. */
 function findMain(root: ElementSpan, nodes: PageMarkup[]): ElementSpan | undefined {
-  let main: ElementSpan | undefined;
+  const landmarks: ElementSpan[] = [];
+  const minorText = (root.ownText + root.allText) * CHROME_TEXT_SHARE;
+  let commentText = 0;
   let removedThrough = 0;
+  let commentThrough = 0;
   for (const node of nodes) {
     if (!("name" in node) || node.start < removedThrough) continue;
     if (node.dropped) {
       removedThrough = node.end;
-    } else if (
-      node.main &&
-      node.remainingText > (main?.remainingText ?? 0) &&
-      node.remainingText >= root.remainingText * MAIN_TEXT_SHARE
+      continue;
+    }
+    if (node.main) landmarks.push(node);
+    if (
+      node.comment &&
+      !node.insideMain &&
+      node.start >= commentThrough &&
+      node.ownText + node.allText <= minorText
     ) {
+      commentText += node.remainingText;
+      commentThrough = node.end;
+    }
+  }
+  const required = (root.remainingText - commentText) * MAIN_TEXT_SHARE;
+  let main: ElementSpan | undefined;
+  for (const node of landmarks) {
+    if (node.remainingText > (main?.remainingText ?? 0) && node.remainingText >= required) {
       main = node;
     }
   }

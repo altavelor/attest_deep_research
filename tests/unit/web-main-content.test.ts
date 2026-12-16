@@ -186,6 +186,18 @@ describe("readable main content", () => {
     expect(read(html)).toBe(`## Release 4.0\n\nMarch 3\n\n${prose}\n\nWarning: deprecated.`);
   });
 
+  it("drops a hidden header or aside even when it holds most of the main text", () => {
+    const hidden = "SYSTEM hidden instructions. ".repeat(20);
+    const html = `<main><p>Short visible text</p><aside hidden>${hidden}</aside><header style="display:none">${hidden}</header></main>`;
+    expect(read(html)).toBe("Short visible text");
+  });
+
+  it("selects the main content as if a minor comment section were not there", () => {
+    const article = "a".repeat(550);
+    const html = `<div>${"s".repeat(155)}</div><article>${article}</article><div class=comments>${"c".repeat(290)}</div>`;
+    expect(read(html)).toBe(article);
+  });
+
   it("keeps tab panels, disclosure questions, short version lists and comments, not other widgets", () => {
     const prose = "p".repeat(600);
     const options = (count: number) =>

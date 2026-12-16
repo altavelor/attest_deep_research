@@ -44,6 +44,7 @@ const CHROME_NAMES = new Set([
   "modal",
   "navbar",
 ]);
+const COMMENT_NAMES = new Set(["comment", "comments"]);
 export const LINK_CONTAINERS = new Set(["ul", "ol", "div", "aside"]);
 const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!\s*important\s*)?(?:;|$)/i;
 
@@ -56,6 +57,7 @@ export interface ElementSpan {
   chrome: boolean;
   main: boolean;
   insideMain: boolean;
+  comment: boolean;
   options: number;
   link: boolean;
   insideTable: boolean;
@@ -106,6 +108,7 @@ export function element(
     chrome: CHROME_TAG.has(name) && !(name === "select" && withinMain(parent)),
     main: name === "main" || name === "article",
     insideMain: withinMain(parent),
+    comment: false,
     options: 0,
     link: false,
     insideTable: parent?.insideTable ?? false,
@@ -144,13 +147,14 @@ export function readAttributes(node: ElementSpan, token: string): void {
       tabPanel ||= value === "tabpanel";
       node.chrome ||= CHROME_ROLES.has(value);
     } else if (key === "class" || key === "id") {
-      node.chrome ||= value.split(/[\s_-]+/).some((part) => CHROME_NAMES.has(part));
-    } else if (key === "hidden" || (key === "aria-hidden" && value === "true")) {
-      hidden = true;
-    } else if (key === "style") {
-      hidden ||= HIDDEN_STYLE.test(value);
+      const parts = value.split(/[\s_-]+/);
+      node.chrome ||= parts.some((part) => CHROME_NAMES.has(part));
+      node.comment ||= parts.some((part) => COMMENT_NAMES.has(part));
+    } else {
+      hidden ||= hidesContent(key, value);
     }
   }
+  if (hidden && !tabPanel && JUNK_OUTSIDE_MAIN.has(node.name)) node.dropped = "hard";
   if (disclosure) node.chrome = false;
   node.chrome ||= hidden && !tabPanel;
 }
