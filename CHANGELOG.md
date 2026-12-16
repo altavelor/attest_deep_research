@@ -5,6 +5,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+A fix for the chat not opening.
+
+### Fixes
+
+- The ribbon icon and the **Open Attest chat** command show the chat again. Before, nothing seemed
+  to happen when the sidebar was collapsed or another tab was open in front of the chat.
+
 ## [0.7.0] - 2026-12-15
 
 Deep Research becomes a reviewable, bounded and better-cited workflow, and web pages stay available across a chat.
@@ -204,7 +213,8 @@ First public release for Obsidian Desktop.
 - Streaming answers, a downloadable diagnostic report with secrets redacted, and saving an answer
   as a new note or appending it to the active one.
 
-[unreleased]: https://github.com/altavelor/attest_deep_research/compare/0.7.0...HEAD
+[unreleased]: https://github.com/altavelor/attest_deep_research/compare/0.7.1...HEAD
+[0.7.1]: https://github.com/altavelor/attest_deep_research/compare/0.7.0...0.7.1
 [0.7.0]: https://github.com/altavelor/attest_deep_research/compare/0.6.0...0.7.0
 [0.6.0]: https://github.com/altavelor/attest_deep_research/compare/0.5.0...0.6.0
 [0.5.0]: https://github.com/altavelor/attest_deep_research/compare/0.4.5...0.5.0
