@@ -132,7 +132,7 @@ describe("readable main content", () => {
 
   it("keeps the lines and indentation of preformatted code through highlighting markup", () => {
     const html =
-      '<p>Example:</p><pre>\n<code><span>def</span> f(x):\n    <b>if</b> x &lt; 1:\n        return 1</code></pre>' +
+      "<p>Example:</p><pre>\n<code><span>def</span> f(x):\n    <b>if</b> x &lt; 1:\n        return 1</code></pre>" +
       "<pre><div>server:</div><div>  port: 80\n</div>  tls: on<br>  host: a</pre>" +
       "<pre>  </pre><p>Fenced:</p><pre>```js\nx\n```";
     expect(read(html)).toBe(
@@ -222,8 +222,8 @@ describe("readable main content", () => {
 
   it("appends chart series held as array literals in inline scripts", () => {
     const html =
-      "<p>Latest value 3,018,200</p><script>var chartTitle = \"Rail\";\n" +
-      "var data = [[\"Year\",\"Value\"],[1995,1304950],[1996,1310620],[1997,1326990],[1998,1256010],[1999,null],];</script>" +
+      '<p>Latest value 3,018,200</p><script>var chartTitle = "Rail";\n' +
+      'var data = [["Year","Value"],[1995,1304950],[1996,1310620],[1997,1326990],[1998,1256010],[1999,null],];</script>' +
       "<script>plot({ data: [[1609459200000, 1.5], [1609545600000, 2], [1609632000000, -3], [1609718400000, 4e2], [1609804800000, 5]] });" +
       "months([['2024-01', 7], ['2024-02', 8], ['2024-03', 9], ['2024-04', 10], ['2024-05', 11]]);</script>";
     expect(read(html)).toBe(
