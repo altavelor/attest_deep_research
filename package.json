@@ -36,7 +36,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@typescript/typescript6": "^6.0.2",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
@@ -46,11 +46,14 @@
     "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "franc-min": "^6.2.0",
     "quickjs-emscripten-core": "0.32.0"
+  },
+  "overrides": {
+    "minimatch@^9.0.0": "^11.0.8"
   }
 }
