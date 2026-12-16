@@ -56,6 +56,7 @@ describe("createResearchToolRegistry", () => {
     "fetch_web_page",
     "fetch_url",
     "fetch_web_section",
+    "list_page_links",
     "find_in_pages",
     "read_page_range",
   ];
@@ -98,21 +99,21 @@ describe("createResearchToolRegistry", () => {
       "webOnly",
       false,
       undefined,
-      [...BASIC_PAGE_TOOLS, "search_web", "load_web_pages"],
+      [...BASIC_PAGE_TOOLS, "search_web", "load_web_pages", "list_page_links"],
     ],
     [
       "full indexed web-only",
       "webOnly",
       false,
       "full",
-      [...PAGE_INDEX_TOOLS, "search_web", "load_web_pages"],
+      [...PAGE_INDEX_TOOLS, "search_web", "load_web_pages", "list_page_links"],
     ],
     [
       "basic indexed with the vault",
       "indexAndWeb",
       false,
       "basic",
-      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web", "load_web_pages"],
+      [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS, "search_web", "load_web_pages", "list_page_links"],
     ],
     ["index-only", "indexOnly", false, "full", [...PAGE_INDEX_TOOLS, ...VAULT_ONLY_TOOLS]],
   ] as const)(
