@@ -45,11 +45,12 @@ describe("readable text of page tables", () => {
     ]);
   });
 
-  it("keeps a table of 60 rows and 8 columns whole and cuts a larger one to that size", () => {
-    expect(read(table(60, 8)).split("\n")).toEqual(lines(60, 8));
-    const cut = read(`${table(61, 9)}<p>after</p>`).split("\n");
-    expect(cut.slice(0, 60)).toEqual(lines(60, 8));
-    expect(cut.slice(60)).toEqual([expect.stringMatching(/\b1\b/), "", "after"]);
+  it("keeps a table of 500 rows and 24 columns whole and reports what a larger one loses", () => {
+    expect(read(table(500, 2)).split("\n")).toEqual(lines(500, 2));
+    expect(read(table(2, 24)).split("\n")).toEqual(lines(2, 24));
+    const tall = read(`${table(501, 2)}<p>after</p>`).split("\n");
+    expect(tall).toEqual([...lines(500, 2), "(1 more rows omitted)", "", "after"]);
+    expect(read(table(2, 27)).split("\n")).toEqual([...lines(2, 24), "(3 more columns omitted)"]);
   });
 
   it("keeps a layout table larger than the limits whole and converts the data table inside it", () => {
