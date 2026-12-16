@@ -280,11 +280,7 @@ describe("parseWebSearchInput batching rules", () => {
     });
   });
 
-  it("rejects passing both query and queries, and enforces the per-query length cap", () => {
-    expect(parseWebSearchInput({ query: "a", queries: ["b"] })).toMatchObject({
-      ok: false,
-      error: { code: "conflicting-query" },
-    });
+  it("enforces the per-query length cap", () => {
     expect(parseWebSearchInput({ queries: ["x".repeat(241)] })).toMatchObject({
       ok: false,
       error: { code: "query-too-long", message: "Query must not exceed 240 characters." },
@@ -299,15 +295,28 @@ describe("parseWebSearchInput batching rules", () => {
       ok: false,
       error: { code: "query-too-long" },
     });
-    for (const query of [7, null, "   "]) {
-      expect(parseWebSearchInput({ query, queries: ["valid"] })).toMatchObject({
-        ok: false,
-        error: { code: "conflicting-query" },
-      });
-    }
     expect(parseWebSearchInput({ query: 7 })).toMatchObject({
       ok: false,
       error: { code: "invalid-query" },
+    });
+  });
+
+  it("searches by queries when a call also carries query, and by query when the batch is unusable", () => {
+    for (const query of ["a", 7, null, "   "]) {
+      expect(parseWebSearchInput({ query, queries: ["b"] })).toMatchObject({
+        ok: true,
+        value: { queries: ["b"] },
+      });
+    }
+    for (const queries of [[], null, [""]]) {
+      expect(parseWebSearchInput({ query: "a", queries })).toMatchObject({
+        ok: true,
+        value: { query: "a", queries: ["a"] },
+      });
+    }
+    expect(parseWebSearchInput({ query: " ", queries: [] })).toMatchObject({
+      ok: false,
+      error: { code: "invalid-queries" },
     });
   });
 });

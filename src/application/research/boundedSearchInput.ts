@@ -79,9 +79,9 @@ export function parseBoundedSearchInput(
 }
 
 /**
- * Web variant of the bounded parser. Accepts either a single `query` or a
- * batch of up to {@link MAX_WEB_QUERIES_PER_CALL} distinct `queries`, plus the
- * optional category and recency filters.
+ * Web variant of the bounded parser. Accepts a single `query` or a batch of up to
+ * {@link MAX_WEB_QUERIES_PER_CALL} distinct `queries`, plus the optional category and recency
+ * filters. When a call carries both, a usable batch wins and `query` is the fallback.
  */
 export function parseWebSearchInput(
   input: Record<string, unknown>,
@@ -96,20 +96,13 @@ export function parseWebSearchInput(
   }
 
   const hasSingle = Object.prototype.hasOwnProperty.call(input, "query");
-  const hasBatch = Object.prototype.hasOwnProperty.call(input, "queries");
-  if (hasSingle && hasBatch) {
-    return toolFailure("conflicting-query", "Pass either `query` or `queries`, not both.");
-  }
-  if (hasSingle && typeof input.query !== "string") {
-    return toolFailure("invalid-query", "`query` must be a non-empty string.");
-  }
-
   const single = typeof input.query === "string" ? normalizeQuery(input.query) : "";
-  if (hasSingle && !single) {
+  const parsedBatch = parseQueryBatch(input.queries);
+  if (parsedBatch && !parsedBatch.ok && !single) return parsedBatch;
+  const batch = parsedBatch?.ok ? parsedBatch : undefined;
+  if (hasSingle && !single && !batch) {
     return toolFailure("invalid-query", "`query` must be a non-empty string.");
   }
-  const batch = parseQueryBatch(input.queries);
-  if (batch && !batch.ok) return batch;
 
   const queries = batch?.value.queries ?? (single ? [single] : []);
   if (queries.length === 0) {
