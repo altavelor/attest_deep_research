@@ -284,6 +284,7 @@ describe("settings tab sections", () => {
         id: "mcp-a",
         name: "Tracker",
         enabledByDefault: true,
+        role: "database",
         transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
       },
     ]);
@@ -297,6 +298,7 @@ describe("settings tab sections", () => {
         .querySelector<HTMLButtonElement>('button[aria-label="Check connection"]')!
         .click();
 
+    expect(status()).toContain("HTTPDatabase");
     check();
     await eventually(() => expect(status()).toContain("Tools 2 of 2"));
     expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog);

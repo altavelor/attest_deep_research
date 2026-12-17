@@ -62,7 +62,7 @@ export class McpServersSection {
     renderProfileListItem(listEl, {
       t,
       name: profile.name,
-      tags: [profile.transport.kind === "stdio" ? "stdio" : "HTTP"],
+      tags: [profile.transport.kind === "stdio" ? "stdio" : "HTTP", profile.role],
       status: this.statusFor(profile),
       toggle: {
         value: profile.enabledByDefault,

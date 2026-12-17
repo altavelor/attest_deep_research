@@ -44,6 +44,19 @@ export const mcp = {
   "mcp.serverModal.env.add": "Add variable",
   "mcp.serverModal.cwd.name": "Working folder",
   "mcp.serverModal.cwd.desc": "Optional folder to start the command in.",
+  "mcp.serverModal.role.name": "Purpose",
+  "mcp.serverModal.role.webSearch": "Web search",
+  "mcp.serverModal.role.webSearch.desc":
+    "The model searches the internet through this server, and answers cite what it finds.",
+  "mcp.serverModal.role.database": "Database",
+  "mcp.serverModal.role.database.desc":
+    "The model looks up records through this server, and answers cite them as records.",
+  "mcp.serverModal.role.actions": "Actions",
+  "mcp.serverModal.role.actions.desc":
+    "The model does things through this server, and its results are not cited in answers.",
+  "mcp.serverModal.usage.name": "How to use",
+  "mcp.serverModal.usage.desc":
+    "Optional. This text is passed to the model in the system prompt. Do not paste secrets here.",
   "mcp.serverModal.approval.name": "Call confirmation",
   "mcp.serverModal.approval.desc": "Server safety hints are not verified.",
   "mcp.serverModal.approval.ask": "Ask before every call",
