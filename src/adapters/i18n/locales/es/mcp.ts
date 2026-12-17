@@ -6,8 +6,9 @@ export const mcp: EnMcpMessages = {
     "Servidores externos de Model Context Protocol. El modelo de chat recibe sus herramientas en los modos «Razonamiento» e «Investigación profunda» si admite llamadas a herramientas.",
   "mcp.settings.list.title": "Servidores",
   "mcp.settings.list.hint":
-    "El interruptor indica si un servidor está activo en los chats nuevos. En un chat, cambia el conjunto con el botón MCP.",
-  "mcp.settings.toggle.label": "Activo en chats nuevos",
+    "El punto indica si un servidor está activo en los chats nuevos: verde es activo y gris, inactivo. En un chat, cambia el conjunto con el botón MCP.",
+  "mcp.settings.toggle.on": "{name}: activo en chats nuevos. Haz clic para desactivarlo.",
+  "mcp.settings.toggle.off": "{name}: inactivo en chats nuevos. Haz clic para activarlo.",
   "mcp.settings.status.disabled": "Desactivado · herramientas en el último catálogo: {count}",
   "mcp.settings.status.unchecked": "Sin comprobar — pulse «Comprobar conexión»",
   "mcp.settings.status.desktopOnly": "Disponible solo en el ordenador",

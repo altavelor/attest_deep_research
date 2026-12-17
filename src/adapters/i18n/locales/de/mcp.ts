@@ -6,8 +6,9 @@ export const mcp: EnMcpMessages = {
     "Externe Model-Context-Protocol-Server. Das Chatmodell erhält ihre Werkzeuge in den Modi „Nachdenken“ und „Tiefe Recherche“, wenn es Werkzeugaufrufe unterstützt.",
   "mcp.settings.list.title": "Server",
   "mcp.settings.list.hint":
-    "Der Schalter legt fest, ob ein Server in neuen Chats aktiv ist. Im Chat ändern Sie die Auswahl mit der MCP-Schaltfläche.",
-  "mcp.settings.toggle.label": "In neuen Chats aktiv",
+    "Der Punkt legt fest, ob ein Server in neuen Chats aktiv ist: Grün heißt aktiv, Grau inaktiv. Im Chat ändern Sie die Auswahl mit der MCP-Schaltfläche.",
+  "mcp.settings.toggle.on": "{name}: in neuen Chats aktiv. Zum Deaktivieren klicken.",
+  "mcp.settings.toggle.off": "{name}: in neuen Chats inaktiv. Zum Aktivieren klicken.",
   "mcp.settings.status.disabled": "Deaktiviert · Werkzeuge im letzten Katalog: {count}",
   "mcp.settings.status.unchecked": "Nicht geprüft — „Verbindung prüfen“ drücken",
   "mcp.settings.status.desktopOnly": "Nur auf dem Computer verfügbar",

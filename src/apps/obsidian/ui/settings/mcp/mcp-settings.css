@@ -9,6 +9,17 @@
   color: var(--text-muted);
 }
 
+:where(.attest-settings-profile-table--state)
+  :is(.attest-settings-profile-table__header, .attest-settings-profile-list__item) {
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 14rem) 7rem 4.5rem;
+}
+
+:where(.attest-settings-profile-table--state)
+  .attest-settings-profile-table__header
+  span:last-child {
+  text-align: center;
+}
+
 .attest-mcp-settings__hint {
   margin: 0;
   padding: 0.5rem 0.75rem;

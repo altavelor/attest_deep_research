@@ -6,8 +6,9 @@ export const mcp: EnMcpMessages = {
     "خوادم Model Context Protocol خارجية. يحصل نموذج المحادثة على أدواتها في وضعي «التفكير» و«البحث المعمّق» إذا كان يدعم استدعاء الأدوات.",
   "mcp.settings.list.title": "الخوادم",
   "mcp.settings.list.hint":
-    "يحدد المفتاح ما إذا كان الخادم مفعّلًا في المحادثات الجديدة. داخل المحادثة غيّر المجموعة بزر MCP.",
-  "mcp.settings.toggle.label": "مفعّل في المحادثات الجديدة",
+    "تحدد النقطة ما إذا كان الخادم مفعّلًا في المحادثات الجديدة: الأخضر مفعّل والرمادي معطّل. داخل المحادثة غيّر المجموعة بزر MCP.",
+  "mcp.settings.toggle.on": "{name}: مفعّل في المحادثات الجديدة. انقر لتعطيله.",
+  "mcp.settings.toggle.off": "{name}: معطّل في المحادثات الجديدة. انقر لتفعيله.",
   "mcp.settings.status.disabled": "معطّل · الأدوات في آخر فهرس: {count}",
   "mcp.settings.status.unchecked": "لم يُفحص — اضغط «فحص الاتصال»",
   "mcp.settings.status.desktopOnly": "متاح على الحاسوب فقط",

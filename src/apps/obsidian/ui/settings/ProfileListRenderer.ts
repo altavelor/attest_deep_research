@@ -1,5 +1,3 @@
-import { ToggleComponent } from "obsidian";
-
 import type { McpServerRole } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
 import { mcpRoleLabelKey } from "./mcp/mcpRoleFields";
@@ -36,6 +34,7 @@ export function renderProfileList(
   containerEl: HTMLElement,
   title: string,
   onAdd: () => void,
+  stateColumn?: string,
 ): HTMLElement {
   const section = containerEl.createDiv({ cls: "attest-settings-profile-section" });
   const header = section.createDiv({ cls: "attest-settings-profile-section__header" });
@@ -46,7 +45,9 @@ export function renderProfileList(
     onClick: onAdd,
   });
 
-  const table = section.createDiv({ cls: "attest-settings-profile-table" });
+  const table = section.createDiv({
+    cls: `attest-settings-profile-table${stateColumn ? " attest-settings-profile-table--state" : ""}`,
+  });
   const tableHeader = table.createDiv({
     cls: "attest-settings-profile-table__header",
     attr: { role: "row" },
@@ -54,6 +55,7 @@ export function renderProfileList(
   tableHeader.createSpan({ text: t("settings.profileList.column.profile") });
   tableHeader.createSpan({ text: t("settings.profileList.column.status") });
   tableHeader.createSpan({ text: t("settings.profileList.column.actions") });
+  if (stateColumn) tableHeader.createSpan({ text: stateColumn });
   return table.createDiv({ cls: "attest-settings-profile-list" });
 }
 
@@ -79,13 +81,6 @@ export function renderProfileListItem(
     });
   }
   const actions = row.createDiv({ cls: "attest-settings-profile-list__actions" });
-  const { toggle } = options;
-  if (toggle) {
-    new ToggleComponent(actions.createSpan({ cls: "attest-settings-profile-list__action-slot" }))
-      .setValue(toggle.value)
-      .setTooltip(toggle.label)
-      .onChange((value) => void toggle.onChange(value));
-  }
   const defaultAction = options.extraActions?.[0];
   const defaultSlot = actions.createSpan({ cls: "attest-settings-profile-list__action-slot" });
   if (defaultAction && !defaultAction.hidden) {
@@ -118,6 +113,13 @@ export function renderProfileListItem(
     disabled: !options.canDelete,
     onClick: () => void options.onDelete(),
   });
+  const { toggle } = options;
+  if (!toggle) return;
+  const lamp = row.createDiv({ cls: "attest-settings-websource-list__state" }).createEl("button", {
+    cls: `attest-settings-websource-lamp is-${toggle.value ? "on" : "off"}`,
+    attr: { type: "button", "aria-label": toggle.label, title: toggle.label },
+  });
+  lamp.addEventListener("click", () => void toggle.onChange(!toggle.value));
 }
 
 function profileListTagLabel(t: Translate, tag: ProfileListTag): string {

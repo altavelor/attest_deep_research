@@ -5,8 +5,10 @@ export const mcp: EnMcpMessages = {
   "mcp.settings.desc":
     "外部 Model Context Protocol 服务器。聊天模型支持工具调用时，会在“思考”和“深度研究”模式中获得它们的工具。",
   "mcp.settings.list.title": "服务器",
-  "mcp.settings.list.hint": "开关决定服务器在新对话中是否启用。在对话中可通过 MCP 按钮更改。",
-  "mcp.settings.toggle.label": "在新对话中启用",
+  "mcp.settings.list.hint":
+    "圆点决定服务器在新对话中是否启用：绿色为启用，灰色为停用。在对话中可通过 MCP 按钮更改。",
+  "mcp.settings.toggle.on": "{name}：在新对话中已启用。点击可停用。",
+  "mcp.settings.toggle.off": "{name}：在新对话中已停用。点击可启用。",
   "mcp.settings.status.disabled": "已停用 · 上次目录中的工具：{count}",
   "mcp.settings.status.unchecked": "未检查 — 请点击“检查连接”",
   "mcp.settings.status.desktopOnly": "仅在电脑上可用",
