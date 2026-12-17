@@ -15,12 +15,13 @@ const testSources = listFiles(TESTS).filter((path) => path.endsWith(".ts"));
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 const testText = new Map(testSources.map((path) => [path, read(path)]));
 
-/** Returns the test sources other than the given one that mention a word. */
-function mentionsOutside(word: string, ownPath: string): string[] {
+/** Tells whether any test source other than the given one mentions a word, stopping at the first. */
+function mentionedOutside(word: string, ownPath: string): boolean {
   const pattern = new RegExp(`\\b${word}\\b`);
-  return [...testText]
-    .filter(([path, text]) => path !== ownPath && pattern.test(text))
-    .map(([path]) => path);
+  for (const [path, text] of testText) {
+    if (path !== ownPath && text.includes(word) && pattern.test(text)) return true;
+  }
+  return false;
 }
 
 describe("test suite hygiene", () => {
@@ -56,7 +57,7 @@ describe("test suite hygiene", () => {
     );
     const sourceText = sources.map(read).join("\n");
     const raised = codes.filter((code) => sourceText.includes(`"${code}"`));
-    const untested = raised.filter((code) => mentionsOutside(code, "").length === 0);
+    const untested = raised.filter((code) => !mentionedOutside(code, ""));
 
     expect(codes.filter((code) => !raised.includes(code))).toEqual(declaredButNeverRaised);
     expect(untested).toEqual([]);
@@ -80,7 +81,7 @@ describe("test suite hygiene", () => {
         ),
       ]
         .map((match) => match[1])
-        .filter((name) => mentionsOutside(name, path).length === 0)
+        .filter((name) => !mentionedOutside(name, path))
         .map((name) => `${path}: ${name}`),
     );
     expect(uncalled).toEqual([]);

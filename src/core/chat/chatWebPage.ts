@@ -1,4 +1,5 @@
 import type { ImageCandidate } from "@core/media/imageCandidate";
+import type { PageLink } from "@core/web/pageLink";
 
 export type ChatWebPageStatus = "found" | "read";
 export type ChatWebPageState = "indexed" | "words-only" | "failed";
@@ -14,6 +15,7 @@ export interface ChatWebPageRecord {
   truncated: boolean;
   origin?: "search-provider";
   images?: ImageCandidate[];
+  links?: PageLink[];
   status: ChatWebPageStatus;
   state: ChatWebPageState;
   error?: string;
@@ -48,5 +50,6 @@ export type ChatWebPageInput = Pick<
   | "truncated"
   | "origin"
   | "images"
+  | "links"
   | "status"
 > & { text: string };

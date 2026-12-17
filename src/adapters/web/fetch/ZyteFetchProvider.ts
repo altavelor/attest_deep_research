@@ -1,3 +1,4 @@
+import { extractPageLinks } from "../pageLinks";
 import { PageFetchProvider, WebPageFetchOptions, WebPageFetchResult } from "@application/ports";
 import { extractReadableText } from "../DuckDuckGoParser";
 import {
@@ -54,6 +55,7 @@ export class ZyteFetchProvider implements PageFetchProvider {
       finalUrl,
       content: extracted.slice(0, maxChars),
       contentType: "text/html",
+      pageLinks: extractPageLinks(html, finalUrl),
       bytes: html.length,
       truncated: extracted.length > maxChars,
       redirects: [],

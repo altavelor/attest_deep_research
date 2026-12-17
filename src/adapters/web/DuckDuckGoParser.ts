@@ -2,6 +2,8 @@ import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, stripHtml } from "./htmlText";
 import { readableMainContent } from "./mainContent";
+import { declaredPageDates } from "./pageDates";
+import { embeddedSeries } from "./scriptData";
 
 export interface DuckDuckGoResult {
   title: string;
@@ -114,7 +116,10 @@ function parseCanonicalLink(html: string): string | undefined {
 }
 
 export function extractReadableText(html: string, maxLength: number): string {
-  return readableMainContent(html).slice(0, maxLength);
+  const main = readableMainContent(html);
+  const series = embeddedSeries(html);
+  if (!main) return series.slice(0, maxLength);
+  return [declaredPageDates(html), main, series].filter(Boolean).join("\n\n").slice(0, maxLength);
 }
 
 function parseDuckDuckGoResultBlock(html: string): DuckDuckGoResult | null {

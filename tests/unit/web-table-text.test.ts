@@ -1,4 +1,5 @@
 import { extractReadableText } from "@adapters/web";
+import { tableText } from "@adapters/web/tableText";
 
 const row = (cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
 const table = (rows: number, columns: number) =>
@@ -10,6 +11,7 @@ const lines = (rows: number, columns: number) =>
     Array.from({ length: columns }, (_, column) => `${at}.${column}`).join("|"),
   );
 const read = (html: string) => extractReadableText(html, 100_000);
+const render = (html: string) => tableText(html, 100_000).split("\n");
 
 describe("readable text of page tables", () => {
   it("puts every row on its own line with cells separated and separates it from paragraphs", () => {
@@ -45,11 +47,34 @@ describe("readable text of page tables", () => {
     ]);
   });
 
-  it("keeps a table of 60 rows and 8 columns whole and cuts a larger one to that size", () => {
-    expect(read(table(60, 8)).split("\n")).toEqual(lines(60, 8));
-    const cut = read(`${table(61, 9)}<p>after</p>`).split("\n");
-    expect(cut.slice(0, 60)).toEqual(lines(60, 8));
-    expect(cut.slice(60)).toEqual([expect.stringMatching(/\b1\b/), "", "after"]);
+  it("keeps a table of 500 rows whole, and one of 24 columns", () => {
+    expect(render(table(500, 2))).toEqual(lines(500, 2));
+    expect(read(table(2, 24)).split("\n")).toEqual(lines(2, 24));
+  });
+
+  it("reports the rows beyond 500 and the columns beyond 24", () => {
+    expect(render(table(501, 2))).toEqual([...lines(500, 2), "(1 more rows omitted)"]);
+    expect(read(table(2, 27)).split("\n")).toEqual([...lines(2, 24), "(3 more columns omitted)"]);
+  });
+
+  it("counts the omitted rows of a table that is also too wide", () => {
+    const wide = row(Array.from({ length: 25 }, (_, column) => `c${column}`));
+    const cut = read(`<table>${wide}${row(["a", "b"]).repeat(501)}</table>`).split("\n");
+    expect(cut.slice(-2)).toEqual(["(1 more columns omitted)", "(2 more rows omitted)"]);
+  });
+
+  it("stops adding rows once spanning cells have spent the table text budget of the page", () => {
+    const spanning = `<tr>${`<td rowspan=500>${"x".repeat(299)}</td>`.repeat(20)}</tr>`;
+    const html = `<table>${spanning}${"<tr><td>1</td><td>2</td></tr>".repeat(120)}</table>`;
+    const text = extractReadableText(html.repeat(2), 4_000_000);
+    expect(text.length).toBeLessThan(410_000);
+    expect(text).toMatch(/\(\d+ more rows omitted\)$/);
+  });
+
+  it("recognises a data table before alt text lengthens its cells", () => {
+    const image = `<img alt="${"long description ".repeat(17)}">`;
+    const html = `<table>${row([`${image}Notebook with a long product name`, "999"])}${row(["Phone", "599"])}</table>`;
+    expect(read(html)).toMatch(/Notebook with a long product name\|999\nPhone\|599$/);
   });
 
   it("keeps a layout table larger than the limits whole and converts the data table inside it", () => {

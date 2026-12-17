@@ -12,6 +12,7 @@ import { WebFetchSectionTool } from "./WebFetchSectionTool";
 import { LoadWebPagesTool } from "./LoadWebPagesTool";
 import { PageQuestionReader } from "./PageQuestionReader";
 import { WebPageMetadataTool } from "./WebPageMetadataTool";
+import { PageLinksTool } from "./PageLinksTool";
 import { FindInPagesTool, ReadPageRangeTool } from "./PageSearchTools";
 import { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
 
@@ -94,6 +95,7 @@ export class WebSource implements DataSource {
           new WebFetchSectionTool(deps),
         );
       }
+      tools.push(new PageLinksTool(deps));
     }
     if (this.webPages?.direct) {
       const pageSearch = {

@@ -680,35 +680,38 @@ describe("ThinkingResearchRunner", () => {
     },
   );
 
-  it("runs a page tool again for the same arguments and counts only an unchanged result as a duplicate", async () => {
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: true, value: { text: "A" } })
-      .mockResolvedValueOnce({ ok: true, value: { text: "A" } })
-      .mockResolvedValueOnce({ ok: true, value: { text: "B" } });
-    const read = tool("read_page_range", execute);
-    const call = (id: string) => ({
-      id,
-      name: "read_page_range",
-      arguments: { resultId: "r", offset: 0 },
-    });
-    const provider = new ScriptedProvider([
-      [{ content: "", isComplete: true, toolCalls: [call("1")] }],
-      [{ content: "", isComplete: true, toolCalls: [call("2")] }],
-      [{ content: "", isComplete: true, toolCalls: [call("3")] }],
-      [{ content: "done", isComplete: true }],
-    ]);
-    const result = await new ThinkingResearchRunner({
-      modelRound: new ChatCompletionsRoundAdapter(provider),
-      model: "m",
-      messages: [],
-      tools: new ToolManager([read.handler]),
-      policy: policy(["read_page_range"]),
-    }).run();
+  it.each(["read_page_range", "list_page_links"])(
+    "runs %s again for the same arguments and counts only an unchanged result as a duplicate",
+    async (name) => {
+      const execute = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: true, value: { text: "A" } })
+        .mockResolvedValueOnce({ ok: true, value: { text: "A" } })
+        .mockResolvedValueOnce({ ok: true, value: { text: "B" } });
+      const read = tool(name, execute);
+      const call = (id: string) => ({
+        id,
+        name,
+        arguments: { resultId: "r", offset: 0 },
+      });
+      const provider = new ScriptedProvider([
+        [{ content: "", isComplete: true, toolCalls: [call("1")] }],
+        [{ content: "", isComplete: true, toolCalls: [call("2")] }],
+        [{ content: "", isComplete: true, toolCalls: [call("3")] }],
+        [{ content: "done", isComplete: true }],
+      ]);
+      const result = await new ThinkingResearchRunner({
+        modelRound: new ChatCompletionsRoundAdapter(provider),
+        model: "m",
+        messages: [],
+        tools: new ToolManager([read.handler]),
+        policy: policy([name]),
+      }).run();
 
-    expect(result).toMatchObject({ ok: true, totalCalls: 3, duplicateCalls: 1 });
-    expect(execute).toHaveBeenCalledTimes(3);
-  });
+      expect(result).toMatchObject({ ok: true, totalCalls: 3, duplicateCalls: 1 });
+      expect(execute).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it("treats new portions of an already known page as progress", async () => {
     const search = tool(

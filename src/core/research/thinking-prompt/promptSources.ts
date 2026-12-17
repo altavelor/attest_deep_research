@@ -9,6 +9,9 @@ import {
   READ_INDEX_CHUNK_TOOL,
   READ_INDEX_SECTION_TOOL,
   URL_CHECK_BATCH_LIMIT,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
+  WEB_PAGE_LINKS_TOOL,
   WEB_FETCH_TOOL,
   WEB_SEARCH_TOOL,
   FIND_IN_PAGES_TOOL,
@@ -171,6 +174,17 @@ export function buildWebSection(capabilities: PromptCapabilities): string {
     );
   }
   if (readsPages) lines.push(...pageReadingRules(reading, capabilities));
+  if (capabilities.tools.has(WEB_PAGE_LINKS_TOOL)) {
+    const follow = pageIndex
+      ? `${WEB_LOAD_TOOL} in \`urls\``
+      : capabilities.tools.has(WEB_FETCH_URL_TOOL)
+        ? WEB_FETCH_URL_TOOL
+        : reading.open;
+    lines.push(
+      `- Page text carries no link addresses. When what you need is behind a link of a page, ` +
+        `get the address with ${WEB_PAGE_LINKS_TOOL} and open it with ${follow}.`,
+    );
+  }
   return lines.join("\n");
 }
 

@@ -326,12 +326,17 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     (page.error === undefined || typeof page.error === "string") &&
     (page.contentDigest === undefined || typeof page.contentDigest === "string") &&
     (page.images === undefined || (Array.isArray(page.images) && page.images.every(isImage))) &&
+    (page.links === undefined || (Array.isArray(page.links) && page.links.every(isLink))) &&
     [page.chars, page.chunks, page.bytes].every(
       (count) => typeof count === "number" && Number.isSafeInteger(count) && count >= 0,
     ) &&
     typeof page.truncated === "boolean" &&
     typeof page.cited === "boolean"
   );
+}
+
+function isLink(link: unknown): boolean {
+  return isRecord(link) && hasStrings(link, ["text", "url"]);
 }
 
 function isImage(image: unknown): boolean {

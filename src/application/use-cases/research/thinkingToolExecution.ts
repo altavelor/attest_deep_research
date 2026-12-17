@@ -17,6 +17,7 @@ import {
   SUB_AGENT_TOOL,
   SUB_AGENT_WAIT_TOOL,
   WEB_FETCH_TOOL,
+  WEB_PAGE_LINKS_TOOL,
   WEB_LOAD_TOOL,
 } from "@core/agent";
 import { ToolManager } from "@application/tools/ToolManager";
@@ -141,6 +142,7 @@ export function uncachedTool(name: string): boolean {
   return (
     mutationTool(name) ||
     pageStateTool(name) ||
+    name === WEB_PAGE_LINKS_TOOL ||
     name === SUB_AGENT_RESULT_TOOL ||
     name === SUB_AGENT_WAIT_TOOL
   );

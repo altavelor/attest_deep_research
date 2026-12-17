@@ -14,7 +14,7 @@ import {
 } from "@application/sources";
 import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { safeWebFetchError } from "@core/agent";
-import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS } from "@core/web";
+import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS, type PageLink } from "@core/web";
 import { scheduleTimeout } from "@shared";
 
 const PENDING_DOWNLOAD_TIMEOUT_MS = 15_000;
@@ -23,7 +23,7 @@ type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 
 type LoadedPage = Pick<
   WebPageFetchSuccess,
-  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages"
+  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages" | "pageLinks"
 > & { version: string; storedAt?: string; providerOrigin?: ProviderOrigin };
 
 export interface RegisteredPageDeps {
@@ -90,6 +90,32 @@ export async function loadRegisteredWebPage(
   return load;
 }
 
+type LoadedPageLinks = { ok: true; links: readonly PageLink[]; downloaded: boolean };
+
+/**
+ * Returns the links of a page from its stored copy, or from a download that is not saved: listing
+ * links must not replace text the run has read or bring back a page removed from the chat.
+ */
+export async function loadRegisteredPageLinks(
+  deps: RegisteredPageDeps,
+  page: Readonly<WebHandleEntry>,
+  options: WebPageFetchOptions,
+): Promise<LoadedPageLinks | WebPageFetchFailure> {
+  const stored = await deps.webPages?.get(page.evidenceId).catch(() => undefined);
+  const hosts = deps.pageHosts ?? [];
+  if (
+    stored?.links &&
+    stored.state !== "failed" &&
+    stored.url === page.canonicalUrl &&
+    hostAllowed(stored.finalUrl, hosts)
+  ) {
+    return { ok: true, links: stored.links, downloaded: false };
+  }
+  const result = await downloadPage(deps, page, options);
+  if (!result.ok) return result;
+  return { ok: true, links: result.pageLinks ?? [], downloaded: !result.providerOrigin };
+}
+
 async function readStoredPage(
   webPages: ChatWebPages,
   page: Readonly<WebHandleEntry>,
@@ -136,6 +162,7 @@ async function readStoredPage(
         version: stored.version,
         storedAt: stored.fetchedAt,
         pageImages: stored.images,
+        pageLinks: stored.links,
       },
     };
   } catch {
@@ -240,6 +267,7 @@ async function savePage(
         truncated: page.truncated,
         version: page.version,
         images: Array.isArray(page.pageImages) ? page.pageImages : undefined,
+        links: page.pageLinks?.length ? page.pageLinks : undefined,
         ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
         status: use === "load" ? "found" : "read",
       },

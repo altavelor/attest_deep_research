@@ -18,12 +18,14 @@ it("protects a newly reread citation before a queued write can evict it", async 
   });
   const { url } = page("citation");
   const text = "a".repeat(350);
+  const pageLinks = [{ text: "Source", url: "https://example.org/source" }];
   const fetch = async () =>
     ({
       ok: true,
       url,
       finalUrl: url,
       content: text,
+      pageLinks,
       contentType: "text/plain",
       bytes: text.length,
       truncated: false,
@@ -39,7 +41,11 @@ it("protects a newly reread citation before a queued write can evict it", async 
   ).resolves.toBe(true);
   expect(contender).toBeDefined();
   expect(await contender).toBeUndefined();
-  expect(await pages.get("citation")).toMatchObject({ cited: true, status: "found" });
+  expect(await pages.get("citation")).toMatchObject({
+    cited: true,
+    status: "found",
+    links: pageLinks,
+  });
   expect(await pages.text("citation")).toBe(text);
   await save(page("citation", { status: "read", text, version: "next" }), undefined, {
     cited: false,

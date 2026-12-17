@@ -20,6 +20,7 @@ export const WEB_FETCH_TOOL = "fetch_web_page";
 export const WEB_FETCH_URL_TOOL = "fetch_url";
 export const WEB_FETCH_SECTION_TOOL = "fetch_web_section";
 export const WEB_PAGE_METADATA_TOOL = "get_page_metadata";
+export const WEB_PAGE_LINKS_TOOL = "list_page_links";
 export const WEB_LOAD_TOOL = "load_web_pages";
 export const FIND_IN_PAGES_TOOL = "find_in_pages";
 export const READ_PAGE_RANGE_TOOL = "read_page_range";
@@ -89,6 +90,8 @@ export const PROMPT_TOOL_NAMES = [
   WEB_LOAD_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_PAGE_RANGE_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_PAGE_LINKS_TOOL,
   SUB_AGENT_TOOL,
   SUB_AGENT_RESULT_TOOL,
   SUB_AGENT_WAIT_TOOL,
@@ -123,7 +126,6 @@ export const CATALOGUE_TOOL_NAMES: ReadonlySet<string> = new Set([
   SEARCH_INDEX_BY_METADATA_TOOL,
   GET_SOURCE_METADATA_TOOL,
   LIST_SHARED_REFERENCES_TOOL,
-  WEB_FETCH_URL_TOOL,
   WEB_FETCH_SECTION_TOOL,
   WEB_PAGE_METADATA_TOOL,
   ASK_CLARIFICATION_TOOL,

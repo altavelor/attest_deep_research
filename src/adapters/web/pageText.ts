@@ -1,12 +1,27 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, PageTagReader, VOID_TAG } from "./htmlText";
+import { markInlineMeaning } from "./inlineMarks";
 import { OpenTags } from "./openTags";
 import { dataTableSpans, tableText } from "./tableText";
 
 const PARAGRAPH = /^(?:p|div|section|article|blockquote|pre|ul|ol|table|h[1-6])$/;
-const LINE = /^(?:li|br|tr|dt|dd)$/;
+const LINE = /^(?:li|br|tr|dt|dd|option)$/;
 const HEADING = /^h([1-6])$/;
+const CODE_LINE_END = /^(?:p|div|li)$/;
+const MAX_PAGE_TABLE_CHARS = 400_000;
+
+/** Wraps the text of a `pre` element in a fence longer than any backtick run it contains. */
+function fencedCode(raw: string): string {
+  const text = raw.replace(/\r\n?/g, "\n");
+  const first = text.search(/\S/);
+  if (first < 0) return "";
+  const body = text.slice(text.lastIndexOf("\n", first) + 1).trimEnd();
+  let longest = 2;
+  for (const [run] of body.matchAll(/`+/g)) longest = Math.max(longest, run.length);
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${body}\n${fence}`;
+}
 
 export function isPageTextBoundary(name: string): boolean {
   return (
@@ -22,6 +37,15 @@ export function textWithoutTables(html: string): string {
 /** Renders prose and recognised data tables in reading order. */
 export function textWithTables(html: string): string {
   return renderText(html);
+}
+
+/** Returns the offset of the last closing `pre` tag, so that an unclosed one opens no code block. */
+function lastCodeEnd(html: string): number {
+  let last = -1;
+  if (/<pre/i.test(html)) {
+    for (const match of html.matchAll(/<\/pre/gi)) last = match.index;
+  }
+  return last;
 }
 
 function renderText(html: string, open?: OpenTags): string {
@@ -44,13 +68,37 @@ function renderText(html: string, open?: OpenTags): string {
     heading = "";
     separator = Math.max(separator, lines);
   };
-  const prose = (part: string) => {
+  let code: string[] | undefined;
+  const endCode = () => {
+    if (!code) return;
+    emit(fencedCode(code.join("")));
+    code = undefined;
+    boundary(2);
+  };
+  const readCodeTag = (name: string, closing: boolean) => {
+    if (name === "pre" && closing) {
+      open?.close(name);
+      endCode();
+    } else if (name === "br" || (closing && CODE_LINE_END.test(name))) {
+      if (name === "br" || !code!.at(-1)?.endsWith("\n")) code!.push("\n");
+    }
+  };
+  const prose = (source: string) => {
+    const part = markInlineMeaning(source);
     let cursor = 0;
+    const codeEnd = lastCodeEnd(part);
     const reader = new PageTagReader(part);
     while (reader.next()) {
       const { start, end, name, closing } = reader;
-      if (start > cursor) fragments.push(decodeHtmlEntities(part.slice(cursor, start)));
+      if (start > cursor) (code ?? fragments).push(decodeHtmlEntities(part.slice(cursor, start)));
       cursor = end;
+      if (code) {
+        if (closing || !HEADING.test(name)) {
+          readCodeTag(name, closing);
+          continue;
+        }
+        endCode();
+      }
       if (open && name && !VOID_TAG.has(name)) {
         if (closing) {
           if (!open.close(name)) continue;
@@ -58,7 +106,10 @@ function renderText(html: string, open?: OpenTags): string {
           open.add(name);
         }
       }
-      if (PARAGRAPH.test(name)) {
+      if (name === "pre" && !closing && end <= codeEnd) {
+        boundary(2);
+        code = [];
+      } else if (PARAGRAPH.test(name)) {
         boundary(2);
         const level = closing ? undefined : HEADING.exec(name)?.[1];
         if (level) heading = "#".repeat(Number(level)) + " ";
@@ -68,14 +119,18 @@ function renderText(html: string, open?: OpenTags): string {
         fragments.push(" ");
       }
     }
-    fragments.push(decodeHtmlEntities(part.slice(cursor)));
+    (code ?? fragments).push(decodeHtmlEntities(part.slice(cursor)));
+    endCode();
   };
 
   let cursor = 0;
+  let tableChars = MAX_PAGE_TABLE_CHARS;
   for (const { start, end } of open ? [] : dataTableSpans(html)) {
     prose(html.slice(cursor, start));
     boundary(2);
-    emit(tableText(html.slice(start, end)));
+    const table = tableText(markInlineMeaning(html.slice(start, end)), tableChars);
+    tableChars = Math.max(0, tableChars - table.length);
+    emit(table);
     boundary(2);
     cursor = end;
   }

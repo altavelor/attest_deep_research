@@ -40,6 +40,7 @@ import {
   WEB_FETCH_URL_TOOL,
   WEB_LOAD_TOOL,
   WEB_PAGE_METADATA_TOOL,
+  WEB_PAGE_LINKS_TOOL,
   WEB_SEARCH_TOOL,
 } from "./toolNames";
 
@@ -190,6 +191,10 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
   [READ_PAGE_RANGE_TOOL]: {
     title: "Read page range",
     intent: () => "Reading a part of a fetched page",
+  },
+  [WEB_PAGE_LINKS_TOOL]: {
+    title: "Page links",
+    intent: () => "Listing the links of a page",
   },
   [WEB_PAGE_METADATA_TOOL]: {
     title: "Page details",

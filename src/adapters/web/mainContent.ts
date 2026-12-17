@@ -1,13 +1,15 @@
 import { normalizeInlineWhitespace } from "@shared";
 
-import {
-  decodeHtmlEntities,
-  hasSelfClosingSlash,
-  PageTagReader,
-  tagAttributes,
-  VOID_TAG,
-} from "./htmlText";
+import { decodeHtmlEntities, hasSelfClosingSlash, PageTagReader, VOID_TAG } from "./htmlText";
 import { OpenTags } from "./openTags";
+import {
+  CHROME_TAG,
+  element,
+  HARD_JUNK,
+  LINK_CONTAINERS,
+  readAttributes,
+  type ElementSpan,
+} from "./pageElements";
 import { isPageTextBoundary, textWithTables, textWithoutTables } from "./pageText";
 
 const CHROME_TEXT_SHARE = 0.3;
@@ -16,126 +18,20 @@ const MIN_LINK_TEXT_SHARE = 2 / 3;
 const MAIN_TEXT_SHARE = 0.6;
 const MIN_CLEAN_TEXT_LENGTH = 200;
 
-const HARD_JUNK = new Set(["noscript", "svg", "nav", "header", "footer", "aside"]);
-const CHROME_TAG = new Set(["form", "button", "select", "iframe", "dialog", "template", "menu"]);
-const CHROME_ROLES = new Set([
-  "navigation",
-  "banner",
-  "contentinfo",
-  "complementary",
-  "dialog",
-  "alertdialog",
-  "search",
-  "menu",
-]);
-const CHROME_NAMES = new Set([
-  "cookie",
-  "cookies",
-  "consent",
-  "banner",
-  "sidebar",
-  "share",
-  "sharing",
-  "social",
-  "comment",
-  "comments",
-  "related",
-  "recommended",
-  "promo",
-  "subscribe",
-  "newsletter",
-  "breadcrumb",
-  "breadcrumbs",
-  "pagination",
-  "advert",
-  "ads",
-  "popup",
-  "modal",
-  "navbar",
-]);
-const LINK_CONTAINERS = new Set(["ul", "ol", "div"]);
+const MAX_SELECT_OPTIONS = 40;
+
 const CONTENT_SCAN = new RegExp(
   `<!--|<(?:${[...HARD_JUNK, ...CHROME_TAG, "script", "style", "table", "main", "article", "a"].join("|")})(?![\\w-])` +
     String.raw`|[\s/](?:class|id|role|hidden|aria-hidden|style)(?=[\s=/>])`,
   "i",
 );
-const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!\s*important\s*)?(?:;|$)/i;
-
 interface SkippedMarkup {
   start: number;
   end: number;
   replacement: string;
 }
 
-interface ElementSpan {
-  name: string;
-  start: number;
-  end: number;
-  parent?: ElementSpan;
-  dropped?: "hard" | "chrome" | "links";
-  chrome: boolean;
-  main: boolean;
-  link: boolean;
-  insideTable: boolean;
-  hasTable: boolean;
-  ownText: number;
-  allText: number;
-  remainingText: number;
-  tableText: number;
-  linkText: number;
-  links: number;
-}
-
 type PageMarkup = ElementSpan | SkippedMarkup;
-
-function element(name: string, start: number, end: number, parent?: ElementSpan): ElementSpan {
-  return {
-    name,
-    start,
-    end,
-    parent,
-    dropped: HARD_JUNK.has(name) ? "hard" : undefined,
-    chrome: CHROME_TAG.has(name),
-    main: name === "main" || name === "article",
-    link: false,
-    insideTable: parent?.insideTable ?? false,
-    hasTable: name === "table",
-    ownText: 0,
-    allText: 0,
-    remainingText: 0,
-    tableText: 0,
-    linkText: 0,
-    links: 0,
-  };
-}
-
-function readAttributes(node: ElementSpan, token: string): void {
-  for (const [key, raw] of tagAttributes(token)) {
-    if (
-      key !== "href" &&
-      key !== "role" &&
-      key !== "class" &&
-      key !== "id" &&
-      key !== "hidden" &&
-      key !== "aria-hidden" &&
-      key !== "style"
-    )
-      continue;
-    const value = decodeHtmlEntities(raw).trim().toLowerCase();
-    if (key === "href" && node.name === "a") {
-      node.link = true;
-    } else if (key === "role") {
-      node.main ||= value === "main";
-      node.chrome ||= CHROME_ROLES.has(value);
-    } else if (key === "class" || key === "id") {
-      node.chrome ||= value.split(/[\s_-]+/).some((part) => CHROME_NAMES.has(part));
-    } else if (key === "hidden" || (key === "aria-hidden" && value === "true")) {
-      node.chrome = true;
-    } else if (key === "style") {
-      node.chrome ||= HIDDEN_STYLE.test(value);
-    }
-  }
-}
 
 function couldHaveLinkDirectory(html: string): boolean {
   const anchors = /<a(?![\w-])/gi;
@@ -180,6 +76,7 @@ function scanElements(html: string) {
     duplicate = undefined;
   };
   const openUntracked = (name: string, start: number, end: number, bare: boolean) => {
+    if (name === "option" && current.name === "select") current.options += 1;
     if (bare && !current.insideTable && previousNeutral === name) {
       if (duplicate) duplicate.end = end;
       else {
@@ -247,6 +144,8 @@ function scanElements(html: string) {
         node.main ||
         node.chrome ||
         node.hasTable ||
+        node.comment ||
+        name === "select" ||
         (scoreLinks && (node.link || LINK_CONTAINERS.has(name)))
       ) {
         separateOpenings();
@@ -273,6 +172,10 @@ function markJunk(root: ElementSpan, nodes: PageMarkup[]): void {
   for (let index = nodes.length - 1; index >= 0; index -= 1) {
     const node = nodes[index];
     if (!("name" in node) || node.dropped === "hard") continue;
+    if (node.options > MAX_SELECT_OPTIONS) {
+      node.dropped = "chrome";
+      continue;
+    }
     if (node.chrome && node.ownText + node.allText <= pageText * CHROME_TEXT_SHARE) {
       node.dropped = "chrome";
       continue;
@@ -302,18 +205,35 @@ function markJunk(root: ElementSpan, nodes: PageMarkup[]): void {
   }
 }
 
+/** Picks the landmark holding most of the text, leaving a minor comment section out of the count. */
 function findMain(root: ElementSpan, nodes: PageMarkup[]): ElementSpan | undefined {
-  let main: ElementSpan | undefined;
+  const landmarks: ElementSpan[] = [];
+  const minorText = (root.ownText + root.allText) * CHROME_TEXT_SHARE;
+  let commentText = 0;
   let removedThrough = 0;
+  let commentThrough = 0;
   for (const node of nodes) {
     if (!("name" in node) || node.start < removedThrough) continue;
     if (node.dropped) {
       removedThrough = node.end;
-    } else if (
-      node.main &&
-      node.remainingText > (main?.remainingText ?? 0) &&
-      node.remainingText >= root.remainingText * MAIN_TEXT_SHARE
+      continue;
+    }
+    if (node.main) landmarks.push(node);
+    if (
+      node.comment &&
+      !node.insideMain &&
+      node.start >= commentThrough &&
+      node.ownText + node.allText <= minorText
     ) {
+      commentText += node.remainingText;
+      commentThrough = node.end;
+    }
+  }
+  if (commentText > minorText) commentText = 0;
+  const required = (root.remainingText - commentText) * MAIN_TEXT_SHARE;
+  let main: ElementSpan | undefined;
+  for (const node of landmarks) {
+    if (node.remainingText > (main?.remainingText ?? 0) && node.remainingText >= required) {
       main = node;
     }
   }
