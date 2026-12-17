@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   MCP_SCHEMA_JSON_CHARS,
+  MCP_SERVER_ROLES,
+  MCP_USAGE_CHARS,
   isInsecureMcpUrl,
+  mcpRoleIsSource,
   mcpSecretValues,
   readMcpCatalogSnapshot,
   readMcpServerProfiles,
@@ -84,6 +87,28 @@ describe("MCP server profiles", () => {
 
     expect(profile.toolApproval).toBe("ask");
     expect(profile.transport).toMatchObject({ headers: [{ name: "X-Key", secret: false }] });
+  });
+
+  it("reads a missing or unknown role as actions and keeps a known one", () => {
+    const roles = readMcpServerProfiles([
+      httpProfile("a"),
+      { ...httpProfile("b"), role: "admin" },
+      { ...httpProfile("c"), role: "database" },
+    ]).map((profile) => profile.role);
+
+    expect(roles).toEqual(["actions", "actions", "database"]);
+    expect(MCP_SERVER_ROLES.filter(mcpRoleIsSource)).toEqual(["web-search", "database"]);
+  });
+
+  it("cuts the usage text past its limit and reads a non-string as empty", () => {
+    const atLimit = "u".repeat(MCP_USAGE_CHARS);
+    const usages = readMcpServerProfiles([
+      { ...httpProfile("a"), usage: atLimit },
+      { ...httpProfile("b"), usage: `${atLimit}x` },
+      { ...httpProfile("c"), usage: { text: "search" } },
+    ]).map((profile) => profile.usage);
+
+    expect(usages).toEqual([atLimit, atLimit, ""]);
   });
 
   it("masks values by their secret flag rather than by the variable name", () => {

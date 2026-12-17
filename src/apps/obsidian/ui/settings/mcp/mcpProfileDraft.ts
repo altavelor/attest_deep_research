@@ -2,12 +2,15 @@ import {
   emptyMcpModelAccess,
   type McpNameValue,
   type McpServerProfile,
+  type McpServerRole,
   type McpToolApproval,
   type McpTransport,
 } from "@core/mcp";
 
 export interface McpProfileDraft {
   name: string;
+  role: McpServerRole;
+  usage: string;
   kind: McpTransport["kind"];
   url: string;
   headers: McpNameValue[];
@@ -25,6 +28,8 @@ export function draftFromProfile(profile?: McpServerProfile): McpProfileDraft {
   const transport = profile?.transport;
   return {
     name: profile?.name ?? "",
+    role: profile?.role ?? "actions",
+    usage: profile?.usage ?? "",
     kind: transport?.kind ?? "streamable-http",
     url: transport?.kind === "streamable-http" ? transport.url : "",
     headers: transport?.kind === "streamable-http" ? copyEntries(transport.headers) : [],
@@ -77,6 +82,8 @@ export function buildProfileFromDraft(
     id,
     name: draft.name.trim(),
     enabledByDefault: previous?.enabledByDefault ?? true,
+    role: draft.role,
+    usage: draft.usage.trim(),
     transport,
     modelAccess: previous?.modelAccess ?? emptyMcpModelAccess(),
     toolApproval: draft.toolApproval,
