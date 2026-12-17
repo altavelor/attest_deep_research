@@ -35,6 +35,8 @@ import { ResearchAnswer } from "@core/answer";
 import { Citation } from "@core/model";
 import { toUserMessage } from "@core/errors";
 import {
+  chatOffersMcpTools,
+  mcpAvailableInMode,
   resolveChatMcpServers,
   setChatMcpServerEnabled,
   type ChatMcpServer,
@@ -298,7 +300,10 @@ export class AttestChatView extends ItemView {
       checkServer: (serverId) => this.services.checkMcpServer(serverId),
       resetServers: () => this.resetMcpServers(),
       openSettings: () => this.services.openMcpSettings(),
-      onServersChanged: () => this.composer.updateMcpButton(),
+      onServersChanged: () => {
+        this.composer.updateMcpButton();
+        this.composer.updateSubmitAvailability();
+      },
       restoreFocus: () => {
         if (!this.composer.focusMcpButton()) this.composer.focusQuestionInput();
       },
@@ -402,9 +407,11 @@ export class AttestChatView extends ItemView {
         return this.services.createResearchService(
           chatSettings.chatModelProfileId,
           chatSettings.indexProfileId,
-          this.isSessionDisplayed(sessionId)
-            ? this.getSearchMode()
-            : (chatSettings.searchMode ?? this.getSearchMode()),
+          this.mcpToolsOffered(chatSettings)
+            ? "none"
+            : this.isSessionDisplayed(sessionId)
+              ? this.getSearchMode()
+              : (chatSettings.searchMode ?? this.getSearchMode()),
         );
       },
       startRun: (sessionId, request) => this.startRun(sessionId, request),
@@ -555,7 +562,10 @@ export class AttestChatView extends ItemView {
     this.detachSessionView = this.sessions.attachView(() => this.selectedSessionId);
     this.unsubscribeSessions = this.sessions.subscribe((change) => this.onSessionChange(change));
     this.unsubscribeMcpChecks =
-      this.services.mcpChecks?.subscribe(() => this.composer.updateMcpButton()) ?? null;
+      this.services.mcpChecks?.subscribe(() => {
+        this.composer.updateMcpButton();
+        this.composer.updateSubmitAvailability();
+      }) ?? null;
     this.mcpApprovals?.attach();
     await this.savedChatSession.refresh();
     this.render();
@@ -1396,6 +1406,7 @@ export class AttestChatView extends ItemView {
     const researchMode = availableResearchMode(mode);
     this.currentChatSettings = { ...this.currentChatSettings, researchMode };
     this.composer.updateMcpButton();
+    this.composer.updateSubmitAvailability();
     await this.saveCurrentChat();
   }
 
@@ -1447,8 +1458,8 @@ export class AttestChatView extends ItemView {
   }
 
   /** Names the chat's model when it cannot call tools, so MCP servers are not given to it. */
-  private toollessModelName(): string | null {
-    const modelId = this.currentChatSettings.chatModelProfileId;
+  private toollessModelName(settings: SavedChatSettings = this.currentChatSettings): string | null {
+    const modelId = settings.chatModelProfileId;
     const model = this.services
       .getChatModelProfiles()
       .find((candidate) => candidate.id === modelId);
@@ -1457,7 +1468,24 @@ export class AttestChatView extends ItemView {
 
   private syncMcpServers(): void {
     this.composer.updateMcpButton();
+    this.composer.updateSubmitAvailability();
     this.mcpServers.refresh();
+  }
+
+  /** Tells whether a turn of the chat gives its model at least one MCP tool. */
+  private mcpToolsOffered(settings: SavedChatSettings): boolean {
+    const { mcpLaunchAllowed } = this.services;
+    return (
+      mcpAvailableInMode(settings.researchMode ?? "instant") &&
+      chatOffersMcpTools(
+        resolveChatMcpServers(this.services.getMcpServers(), settings.mcpServerOverrides),
+        {
+          desktop: Platform.isDesktop,
+          ...(mcpLaunchAllowed ? { launchAllowed: mcpLaunchAllowed } : {}),
+        },
+      ) &&
+      this.toollessModelName(settings) === null
+    );
   }
 
   private getSearchMode(): ResearchSearchMode {
@@ -1474,6 +1502,7 @@ export class AttestChatView extends ItemView {
         indexProfileId: this.currentChatSettings.indexProfileId,
         searchMode: this.getSearchMode(),
         isWebSearchEnabled: this.services.isWebSearchEnabled(),
+        mcpToolsOffered: this.mcpToolsOffered(this.currentChatSettings),
       },
       this.t,
     );
