@@ -1,19 +1,14 @@
 import {
-  isMcpItemAllowed,
-  mcpItemKey,
   mcpTransportAvailable,
   summarizeMcpAccess,
   type ChatMcpServer,
-  type McpCatalogSnapshot,
-  type McpItemKind,
   type McpLaunchCheck,
-  type McpModelAccess,
   type McpServerProfile,
 } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
 import { mcpErrorText } from "@apps/obsidian/ui/shared/mcpErrorText";
-
-const SHOWN_ITEMS = 10;
+import { renderMcpDisclosureRow } from "./mcpDisclosure";
+import { renderMcpServerCatalog } from "./mcpServerCatalog";
 
 export interface McpServerRowContext {
   t: Translate;
@@ -21,14 +16,16 @@ export interface McpServerRowContext {
   launchAllowed?: McpLaunchCheck;
   checking: boolean;
   modelToolless: boolean;
+  expanded: Set<string>;
   onToggle(enabled: boolean): void;
   onRefresh(): void;
 }
 
-/** Renders one server of the chat: name, tags, status line, the chat switch, refresh and the read-only catalog. */
+/** Renders one server of the chat: number, name, tags, status line, refresh, the chat switch and the read-only catalog behind the row. */
 export function renderMcpServerRow(
   listEl: HTMLElement,
   server: ChatMcpServer,
+  number: number,
   ctx: McpServerRowContext,
 ): void {
   const { t } = ctx;
@@ -36,31 +33,44 @@ export function renderMcpServerRow(
   const available = mcpTransportAvailable(profile.transport.kind, ctx.desktop);
   const rowEl = listEl.createDiv({ cls: "attest-mcp-chat__server" });
   rowEl.dataset.serverId = profile.id;
-  const headEl = rowEl.createDiv({ cls: "attest-mcp-chat__server-head" });
-  const infoEl = headEl.createDiv({ cls: "attest-mcp-chat__server-info" });
-  const titleEl = infoEl.createDiv({ cls: "attest-mcp-chat__server-title" });
-  titleEl.createSpan({ cls: "attest-mcp-chat__server-name", text: profile.name });
-  titleEl.createSpan({
-    cls: "attest-mcp-chat__tag",
-    text: t(
-      profile.transport.kind === "stdio" ? "mcp.settings.tag.stdio" : "mcp.settings.tag.http",
-    ),
-  });
-  if (server.overridden) {
-    titleEl.createSpan({
-      cls: "attest-mcp-chat__tag attest-mcp-chat__tag--overridden",
-      text: t("mcp.chatModal.overridden"),
-    });
-  }
   const confirmed = launchConfirmed(ctx, profile);
   const failing =
     server.enabled &&
     !ctx.checking &&
     (!available || !confirmed || !!profile.lastCheckError || profile.catalogStale === true);
-  infoEl.createDiv({
-    cls: `attest-mcp-chat__status${failing ? " is-error" : ""}`,
-    text: mcpServerStatus(server, ctx, available),
+  const catalog = server.enabled ? profile.catalog : undefined;
+  const { headEl, appendChevron } = renderMcpDisclosureRow(rowEl, {
+    number,
+    key: profile.id,
+    expanded: ctx.expanded,
+    ...(catalog
+      ? {
+          fillDetails: (detailsEl: HTMLElement) =>
+            renderMcpServerCatalog(detailsEl, profile, catalog, ctx.expanded, t),
+        }
+      : {}),
+    fillSummary: (summaryEl) => {
+      const titleEl = summaryEl.createSpan({ cls: "attest-mcp-chat__title" });
+      titleEl.createSpan({ cls: "attest-mcp-chat__server-name", text: profile.name });
+      titleEl.createSpan({
+        cls: "attest-mcp-chat__tag",
+        text: t(
+          profile.transport.kind === "stdio" ? "mcp.settings.tag.stdio" : "mcp.settings.tag.http",
+        ),
+      });
+      if (server.overridden) {
+        titleEl.createSpan({
+          cls: "attest-mcp-chat__tag attest-mcp-chat__tag--overridden",
+          text: t("mcp.chatModal.overridden"),
+        });
+      }
+      summaryEl.createSpan({
+        cls: `attest-mcp-chat__status${failing ? " is-error" : ""}`,
+        text: mcpServerStatus(server, ctx, available),
+      });
+    },
   });
+  headEl.addClass("attest-mcp-chat__server-head");
 
   const refreshEl = headEl.createEl("button", {
     cls: "attest-mcp-chat__refresh",
@@ -81,10 +91,7 @@ export function renderMcpServerRow(
   });
   switchEl.disabled = !available;
   switchEl.addEventListener("click", () => ctx.onToggle(!server.enabled));
-
-  if (server.enabled && profile.catalog) {
-    renderCatalog(rowEl, profile.catalog, profile.modelAccess, t);
-  }
+  appendChevron();
 }
 
 /** Builds the status line of a server row from its check state, platform support and chat state. */
@@ -135,62 +142,4 @@ function connectedText(t: Translate, server: ChatMcpServer): string {
     prompts: summary.prompt.allowed,
     resources: summary.resource.allowed,
   });
-}
-
-function renderCatalog(
-  rowEl: HTMLElement,
-  catalog: McpCatalogSnapshot,
-  access: McpModelAccess,
-  t: Translate,
-): void {
-  const detailsEl = rowEl.createEl("details", { cls: "attest-mcp-chat__catalog" });
-  detailsEl.createEl("summary", { text: t("mcp.chatModal.catalog.summary") });
-  renderGroup(detailsEl, t("mcp.chatModal.catalog.tools"), [["tool", catalog.tools]], access, t);
-  renderGroup(
-    detailsEl,
-    t("mcp.chatModal.catalog.other"),
-    [
-      ["prompt", catalog.prompts],
-      ["resource", catalog.resources],
-    ],
-    access,
-    t,
-  );
-}
-
-type CatalogItem = McpCatalogSnapshot["tools" | "prompts" | "resources"][number];
-
-function renderGroup(
-  parentEl: HTMLElement,
-  heading: string,
-  kinds: [McpItemKind, readonly CatalogItem[]][],
-  access: McpModelAccess,
-  t: Translate,
-): void {
-  if (kinds.every(([, items]) => items.length === 0)) return;
-  const groupEl = parentEl.createDiv({ cls: "attest-mcp-chat__group" });
-  groupEl.createDiv({ cls: "attest-mcp-chat__group-title", text: heading });
-  const listEl = groupEl.createEl("ul", { cls: "attest-mcp-chat__items" });
-  for (const [kind, items] of kinds) {
-    for (const item of items.slice(0, SHOWN_ITEMS)) {
-      const itemEl = listEl.createEl("li", { cls: "attest-mcp-chat__item" });
-      itemEl.createSpan({ cls: "attest-mcp-chat__item-name", text: item.name });
-      if (item.description) {
-        itemEl.createSpan({ cls: "attest-mcp-chat__item-desc", text: item.description });
-      }
-      if (!isMcpItemAllowed(access, kind, mcpItemKey(kind, item))) {
-        itemEl.addClass("is-denied");
-        itemEl.createSpan({
-          cls: "attest-mcp-chat__item-denied",
-          text: t("mcp.chatModal.catalog.denied"),
-        });
-      }
-    }
-    if (items.length > SHOWN_ITEMS) {
-      listEl.createEl("li", {
-        cls: "attest-mcp-chat__item attest-mcp-chat__item--more",
-        text: t("mcp.chatModal.catalog.more", { count: items.length - SHOWN_ITEMS }),
-      });
-    }
-  }
 }

@@ -23,7 +23,7 @@ import { settle } from "../../support/async";
 import { askedAt } from "../../support/chatReport";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
-import { mcpServerProfile } from "../../support/mcpProfiles";
+import { mcpProfileWithTools, mcpServerProfile } from "../../support/mcpProfiles";
 import {
   FakeInspectionPort,
   inspectionSnapshot,
@@ -429,6 +429,43 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
     expect(modalEl()).toBeNull();
     expect(harness.listeners.size).toBe(0);
+  });
+
+  it("S10 lists every tool of a catalog of 25 once the server row is opened", async () => {
+    const tools = Array.from({ length: 25 }, (_, index) => `tool_${index}`);
+    const harness = createHarness([mcpProfileWithTools("docs", "Docs", tools)]);
+    const { view, leaf } = await openView(harness);
+    mcpButton(view)!.click();
+
+    row("docs").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+
+    expect(row("docs").querySelectorAll(".attest-mcp-chat__item")).toHaveLength(25);
+    expect(row("docs").textContent).toContain("Tools · 25");
+    await leaf.detach();
+  });
+
+  it("S11 keeps a server row open through a catalog check and leaves it closed on Refresh", async () => {
+    const harness = createHarness([mcpProfileWithTools("docs", "Docs", ["search"])]);
+    const { view, leaf } = await openView(harness);
+    mcpButton(view)!.click();
+    const expanded = () =>
+      row("docs").querySelector("button[aria-expanded]")!.getAttribute("aria-expanded");
+    const refresh = () =>
+      row("docs").querySelector<HTMLButtonElement>(".attest-mcp-chat__refresh")!.click();
+
+    refresh();
+    expect(expanded()).toBe("false");
+    await settle();
+    harness.checks[0]!.finish();
+    await settle();
+    row("docs").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    refresh();
+    await settle();
+    harness.checks[1]!.finish();
+    await settle();
+
+    expect(expanded()).toBe("true");
+    await leaf.detach();
   });
 
   it("S9 stores the size of the servers window under its own key, apart from the sub-agents window", async () => {

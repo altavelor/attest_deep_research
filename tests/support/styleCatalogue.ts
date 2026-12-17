@@ -397,6 +397,7 @@ function renderMcpChatSurfaces(host: HTMLElement): void {
       transport: { kind: "stdio", command: "npx", args: [], env: [] },
     },
   ]);
+  const chatHost = host.createDiv({ cls: "attest-mcp-modal" });
   new McpServersController({
     t,
     desktop: false,
@@ -413,7 +414,11 @@ function renderMcpChatSurfaces(host: HTMLElement): void {
     openSettings: () => {},
     requestClose: () => {},
     onServersChanged: () => {},
-  }).mount(host.createDiv({ cls: "attest-mcp-modal" }));
+  }).mount(chatHost);
+  chatHost.querySelector<HTMLButtonElement>("button.attest-mcp-chat__select")?.click();
+  chatHost
+    .querySelector<HTMLButtonElement>(".attest-mcp-chat__item button.attest-mcp-chat__select")
+    ?.click();
 }
 
 function renderMcpApprovalSurfaces(host: HTMLElement): void {
