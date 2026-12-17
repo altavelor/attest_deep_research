@@ -25,6 +25,7 @@ import { ResearchService } from "@application/use-cases/research";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import {
   getActiveIndexProfile,
+  resolveEmbeddingModelProfile,
   resolvePageReaderModel,
   resolveToolCapabilities,
 } from "@adapters/settings";
@@ -42,6 +43,7 @@ import { nativeWindowFetch } from "@apps/obsidian/nativeFetch";
 import {
   requireChatModelProfile,
   requireServerProfile,
+  findIndexProfileForUse,
   resolveIndexProfileForUse,
   requireIndexProfile,
 } from "./profileResolvers";
@@ -85,14 +87,25 @@ import type { CompositionContext } from "./CompositionContext";
 
 const UNTIMED_GENERATION = { generationTimeoutMs: null };
 
-function usesIndex(searchMode: ResearchSearchMode | undefined): boolean {
-  return searchMode !== "webOnly" && searchMode !== "none";
+function turnIndexProfile(
+  ctx: CompositionContext,
+  indexProfileId: string | undefined,
+  searchMode: ResearchSearchMode | undefined,
+  indexOptional: boolean,
+) {
+  if (searchMode === "webOnly" || searchMode === "none") return undefined;
+  const settings = ctx.getSettings();
+  if (!indexOptional) return resolveIndexProfileForUse(settings, ctx.translator.t, indexProfileId);
+  const indexProfiles = settings.indexProfiles.filter((profile) =>
+    resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId),
+  );
+  return findIndexProfileForUse({ ...settings, indexProfiles }, indexProfileId);
 }
 
 /**
  * Builds the research turn for one chat model profile. A turn that never reads
- * the index — web-only or explicit sources only — is composed without one, so a
- * vault with no built index still answers instead of failing to start.
+ * the index — web-only or explicit sources only — and a turn whose index is optional
+ * are composed without one, so a vault with no built index still answers.
  */
 export function createResearchService(
   ctx: CompositionContext,
@@ -101,11 +114,15 @@ export function createResearchService(
   searchMode?: ResearchSearchMode,
   chatId?: string | null,
   pageAccess: PageAccess = "indexed",
+  options?: { indexOptional: boolean },
 ): ResearchService {
   const settings = ctx.getSettings();
-  const indexProfile = usesIndex(searchMode)
-    ? resolveIndexProfileForUse(settings, ctx.translator.t, indexProfileId)
-    : undefined;
+  const indexProfile = turnIndexProfile(
+    ctx,
+    indexProfileId,
+    searchMode,
+    options?.indexOptional === true,
+  );
   const chatProfile = requireChatModelProfile(settings, ctx.translator.t, chatModelProfileId);
   const chatServer = requireServerProfile(settings, ctx.translator.t, chatProfile.serverProfileId);
   const reportedProfile = indexProfile ?? getActiveIndexProfile(settings);

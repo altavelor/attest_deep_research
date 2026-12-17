@@ -251,6 +251,22 @@ describe("research service composition", () => {
     );
   });
 
+  it("composes a turn whose index is optional without a retriever until an index is built", () => {
+    createWebSearchProvider.mockReturnValue({ search: vi.fn() });
+    const retrieverWith = (ctx: CompositionContext) => {
+      createResearchService(ctx, "chat", undefined, "indexOnly", null, "indexed", {
+        indexOptional: true,
+      });
+      return researchServiceOptions.at(-1)!.retriever;
+    };
+
+    expect(retrieverWith(createContext())).toBeUndefined();
+    expect(retrieverWith(createContext(true))).toBeDefined();
+    const orphaned = createContext(true);
+    orphaned.getSettings().embeddingModelProfiles = [];
+    expect(retrieverWith(orphaned)).toBeUndefined();
+  });
+
   it("keeps every index-backed collaborator for a turn that reads the vault", () => {
     const options = composedOptions(createContext(true), "indexAndWeb");
 

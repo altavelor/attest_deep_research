@@ -47,7 +47,8 @@ import {
 import { eventually } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
-import { mcpServerProfile } from "../../support/mcpProfiles";
+import { mcpProfileWithTools, mcpServerProfile } from "../../support/mcpProfiles";
+import { createChatSessionManager } from "@apps/obsidian/composition/chatSessionFactory";
 import { MemoryFileSystem } from "../../support/memoryFileSystem";
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 
@@ -991,6 +992,112 @@ describe("chat view research composition", () => {
     await eventually(() => {
       expect(createResearchService).toHaveBeenCalledWith("model", "index", "webOnly");
     });
+    await leaf.detach();
+  });
+});
+
+describe("chat view with MCP tools and no index", () => {
+  it("sends and compacts while the chat offers an MCP tool and refuses again once the server is off", async () => {
+    const servers = [mcpProfileWithTools("tracker", "Tracker", ["search"])];
+    const model = { id: "model", name: "Model", supportsAgentMode: true, toolsEnabled: true };
+    const noIndex = createTranslator("en").t("chat.status.noIndex");
+    const turns: { searchMode: string | undefined; indexOptional: boolean }[] = [];
+    const summarize = vi.fn(async () => {
+      throw new Error("The summary is not under test.");
+    });
+    const sessions = createChatSessionManager({
+      repository: new FileChatRepository({ fileSystem: new MemoryFileSystem(), folder: "chats" }),
+      createResearchService: (_model, _index, searchMode, _chatId, _stop, _depth, options) => {
+        turns.push({ searchMode, ...options });
+        return {
+          answer: async function* answer() {
+            return;
+          },
+        } as unknown as ResearchService;
+      },
+      mcp: { profiles: () => servers, desktop: true },
+      persistDiagnostics: () => false,
+      isDebugCapture: () => false,
+      logError: () => {},
+    });
+    const createResearchService = vi.fn(
+      () => ({ summarizeChatHistoryForCompaction: summarize }) as unknown as ResearchService,
+    );
+    const { view, leaf } = await openView({
+      sessions,
+      createResearchService,
+      getMcpServers: () => servers,
+      getIndexProfiles: () => [],
+      getDefaultIndexProfileId: () => "",
+      getDefaultResearchMode: () => "thinking",
+      getChatModelProfiles: () => [model],
+    });
+    const ask = (question: string) => {
+      const input = view.contentEl.querySelector<HTMLTextAreaElement>(
+        "textarea.attest-chat__input",
+      )!;
+      input.value = question;
+      input.dispatchEvent(new Event("input"));
+      view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__submit")!.click();
+    };
+    const submit = () =>
+      view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__submit")!;
+
+    ask("Which issues are open?");
+    await eventually(() => {
+      expect(turns).toEqual([{ searchMode: "indexOnly", indexOptional: true }]);
+      expect(submit().dataset.mode).toBe("ask");
+    });
+
+    const sessionId = view.displayedSession!.sessionId;
+    sessions.update(sessionId, {
+      messages: Array.from({ length: 12 }, (_, index) => ({
+        role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        content: `Message ${index}`,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      })),
+    });
+    ask("/compact");
+    await eventually(() => {
+      expect(summarize).toHaveBeenCalledTimes(1);
+    });
+    expect(createResearchService).toHaveBeenCalledWith("model", "", "none");
+
+    await view.setMcpServerEnabled("tracker", false);
+    expect(submit().disabled).toBe(true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+    ask("And now?");
+    await view.runCommand({ contextPaths: [], question: "And now?", submit: true });
+    expect(turns).toHaveLength(1);
+
+    await sessions.start(sessionId, {
+      question: "Without servers?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(turns[1]).toEqual({ searchMode: "indexOnly", indexOptional: false });
+      expect(submit().dataset.mode).toBe("ask");
+    });
+
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().disabled).toBe(false);
+    model.toolsEnabled = false;
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+
+    model.toolsEnabled = true;
+    sessions.update(sessionId, {
+      chatSettings: { ...view.displayedSession!.chatSettings, researchMode: "instant" },
+    });
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+    takeNotices();
     await leaf.detach();
   });
 });

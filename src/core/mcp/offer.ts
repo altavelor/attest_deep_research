@@ -147,6 +147,14 @@ export function buildMcpOffer(
   return { tools, omitted };
 }
 
+/** Tells whether the chat's servers give a turn at least one tool to offer the model. */
+export function chatOffersMcpTools(
+  servers: readonly ChatMcpServer[],
+  options: { desktop: boolean; launchAllowed?: McpLaunchCheck },
+): boolean {
+  return buildMcpOffer(servers, options).tools.length > 0;
+}
+
 function offeredTool(
   name: string,
   profile: McpServerProfile,

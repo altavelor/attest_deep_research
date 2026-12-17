@@ -8,11 +8,15 @@ export function searchUnavailableMessage(
     indexProfileId?: string;
     searchMode: ResearchSearchMode;
     isWebSearchEnabled: boolean;
+    mcpToolsOffered: boolean;
   },
   t: Translate,
 ): string | null {
   if (!input.chatModelProfileId) {
     return t("chat.status.noChatModel");
+  }
+  if (input.mcpToolsOffered) {
+    return null;
   }
   if (input.searchMode !== "webOnly" && input.searchMode !== "none" && !input.indexProfileId) {
     return t("chat.status.noIndex");

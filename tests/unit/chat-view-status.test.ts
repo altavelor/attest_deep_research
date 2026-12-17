@@ -7,18 +7,22 @@ import {
 const t = createTranslator("en").t;
 
 describe("chat view status", () => {
-  it("reports the missing prerequisite for the selected search mode", () => {
-    expect(
-      searchUnavailableMessage(
-        {
-          chatModelProfileId: "model",
-          searchMode: "webOnly",
-          isWebSearchEnabled: false,
-        },
-        t,
-      ),
-    ).toBe("Enable web search in Attest settings to use this search mode.");
-  });
+  it.each([
+    ["indexOnly", t("chat.status.noIndex")],
+    ["webOnly", "Enable web search in Attest settings to use this search mode."],
+  ] as const)(
+    "reports the missing source of %s unless the turn offers MCP tools, and a missing model always",
+    (searchMode, message) => {
+      const input = { chatModelProfileId: "model", searchMode, isWebSearchEnabled: false };
+      expect(searchUnavailableMessage({ ...input, mcpToolsOffered: false }, t)).toBe(message);
+      expect(searchUnavailableMessage({ ...input, mcpToolsOffered: true }, t)).toBeNull();
+      for (const mcpToolsOffered of [false, true]) {
+        expect(
+          searchUnavailableMessage({ ...input, chatModelProfileId: "", mcpToolsOffered }, t),
+        ).toBe(t("chat.status.noChatModel"));
+      }
+    },
+  );
 
   it("formats context-window warnings from token usage", () => {
     expect(contextWindowStatus(850, 1_000, t)).toMatchObject({
