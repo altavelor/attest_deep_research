@@ -142,6 +142,7 @@ export class SubAgentRunner implements SubAgentPort {
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
+        ...(toolsetOptions.mcp ? { mcpSources: toolsetOptions.mcp.sources() } : {}),
       },
     });
     messages.splice(1, 0, {

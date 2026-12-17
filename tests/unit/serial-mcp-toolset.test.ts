@@ -29,6 +29,7 @@ describe("serial MCP toolset", () => {
     const gated = gatedTool(started);
     const [tool] = serialMcpToolset({
       tools: [gated.tool],
+      sources: () => [],
       labelOf: () => undefined,
       diagnostics: () => ({ servers: [], calls: [], omittedTools: 0 }),
     }).tools;

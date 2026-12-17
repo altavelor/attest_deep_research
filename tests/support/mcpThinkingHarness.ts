@@ -61,6 +61,7 @@ export function harness(
     script?: FakeMcpScript;
     stdio?: boolean;
     confirmed?: boolean;
+    usage?: string;
   } = {},
 ) {
   const server = createFakeMcpServer({
@@ -89,6 +90,7 @@ export function harness(
   const state = {
     profile: {
       ...profile,
+      usage: options.usage ?? "",
       transport: options.stdio
         ? {
             kind: "stdio",

@@ -28,6 +28,7 @@ export function serialMcpToolset(toolset: McpTurnToolset): McpTurnToolset {
   });
   return {
     tools: toolset.tools.map(queued),
+    sources: () => toolset.sources(),
     labelOf: (name, args) => toolset.labelOf(name, args),
     diagnostics: () => toolset.diagnostics(),
   };

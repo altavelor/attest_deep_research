@@ -1,4 +1,5 @@
 import { ChatMessage } from "@core/agent/protocol";
+import type { McpTurnSource } from "@core/mcp";
 import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
@@ -44,6 +45,7 @@ import {
   resolvePromptCapabilities,
 } from "./thinking-prompt/promptCapabilities";
 import { classifyPromptIntent, PromptIntent } from "./thinking-prompt/promptIntent";
+import { buildMcpSourcesSection } from "./thinking-prompt/promptMcp";
 import {
   ACTION_HONESTY_POLICY,
   buildCitationPolicy,
@@ -94,6 +96,8 @@ export interface ThinkingToolContext {
   pageScope?: PageToolScope;
 
   pageToolSet?: PageToolSet;
+
+  mcpSources?: readonly McpTurnSource[];
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -137,7 +141,7 @@ export function buildThinkingPromptSections(
 
   return [
     ...policySections(options, capabilities),
-    ...workflowSections(capabilities, intent),
+    ...workflowSections(capabilities, intent, toolContext.mcpSources ?? []),
     ...untrustedSections(options, capabilities),
   ];
 }
@@ -185,7 +189,12 @@ function policySections(
     section(
       "source-availability",
       "policy",
-      buildSourceAvailabilityRule(capabilities.web, capabilities.index, capabilities.pageIndex),
+      buildSourceAvailabilityRule(
+        capabilities.web,
+        capabilities.index,
+        capabilities.pageIndex,
+        options.toolContext.mcpSources ?? [],
+      ),
     ),
     optionalSection(
       "safe-mutations",
@@ -206,7 +215,11 @@ function policySections(
   ];
 }
 
-function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent): PromptSection[] {
+function workflowSections(
+  capabilities: PromptCapabilities,
+  intent: PromptIntent,
+  mcpSources: readonly McpTurnSource[],
+): PromptSection[] {
   return [
     optionalSection(
       "clarification",
@@ -242,6 +255,13 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       capabilities.web,
       () => buildWebSection(capabilities),
       registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_LOAD_TOOL]),
+    ),
+    optionalSection(
+      "mcp-sources",
+      "workflow",
+      mcpSources.length > 0,
+      () => buildMcpSourcesSection(mcpSources),
+      mcpSources.flatMap((source) => source.tools),
     ),
     optionalSection(
       "download",

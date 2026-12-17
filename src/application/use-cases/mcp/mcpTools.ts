@@ -4,6 +4,7 @@ import {
   McpCallLog,
   mcpDiagnosticText,
   mcpServerDiagnostics,
+  mcpTurnSources,
   isMcpItemAllowed,
   MCP_ERROR_DETAIL_CHARS,
   MCP_RESULT_CHARS,
@@ -42,6 +43,7 @@ export function createMcpTurnToolset(input: McpTurnToolsetInput): McpTurnToolset
     ...(input.launchAllowed ? { launchAllowed: input.launchAllowed } : {}),
   });
   const byName = new Map(offer.tools.map((tool) => [tool.name, tool]));
+  const sources = mcpTurnSources(offer, input.servers);
   const initial = new Map(input.servers.map((server) => [server.profile.id, server]));
   const lookup: McpServerLookup = input.current ?? ((serverId) => initial.get(serverId));
   const log = new McpCallLog();
@@ -79,6 +81,7 @@ export function createMcpTurnToolset(input: McpTurnToolsetInput): McpTurnToolset
           : mcpServiceTool(offered, input, lookup),
       ),
     ),
+    sources: () => sources,
     diagnostics: () => ({
       servers: input.servers.map((server) =>
         mcpServerDiagnostics(

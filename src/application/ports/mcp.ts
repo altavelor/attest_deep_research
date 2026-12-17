@@ -1,5 +1,11 @@
 import type { Tool } from "@core/agent";
-import type { McpCatalogSnapshot, McpDiagnostics, McpItemKind, McpServerProfile } from "@core/mcp";
+import type {
+  McpCatalogSnapshot,
+  McpDiagnostics,
+  McpItemKind,
+  McpServerProfile,
+  McpTurnSource,
+} from "@core/mcp";
 
 export interface McpClientPort {
   inspect(profile: McpServerProfile, signal: AbortSignal): Promise<McpCatalogSnapshot>;
@@ -45,6 +51,7 @@ export interface McpApprovalPort {
 
 export interface McpTurnToolset {
   tools: Tool[];
+  sources(): readonly McpTurnSource[];
   labelOf(name: string, args?: Record<string, unknown>): string | undefined;
   diagnostics(): McpDiagnostics;
 }

@@ -784,6 +784,10 @@ describe("deep research run", () => {
       (request) => request.tools?.map((tool) => tool.function.name) ?? [],
     );
     expect(offered.every((names) => names.includes(TOOL))).toBe(true);
+    const systems = (run.rounds as ReturnType<typeof scriptedModelRounds>).requests.map(
+      (request) => request.messages[0]!.content,
+    );
+    expect(systems.every((text) => text.includes("### Трекер задач (tracker)\n"))).toBe(true);
     const works = port.commits.at(-1)!.executions.map((execution) => execution.workId);
     const starts = events.flatMap((event) => (event.type === "tool-call-start" ? [event] : []));
     expect(tracker.calls()).toHaveLength(starts.length);
