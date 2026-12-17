@@ -105,8 +105,6 @@ export const mcp = {
   "mcp.catalog.tag.readOnly": "read-only",
   "mcp.catalog.tag.destructive": "destructive",
   "mcp.catalog.tag.mutating": "modifies data",
-  "mcp.catalog.showFull": "Show in full",
-  "mcp.catalog.showLess": "Show less",
   "mcp.catalog.parameters": "Parameters ({count})",
   "mcp.catalog.param.name": "Parameter",
   "mcp.catalog.param.type": "Type",

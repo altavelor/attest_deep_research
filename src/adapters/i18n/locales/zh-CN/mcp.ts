@@ -102,8 +102,6 @@ export const mcp: EnMcpMessages = {
   "mcp.catalog.tag.readOnly": "只读",
   "mcp.catalog.tag.destructive": "破坏性",
   "mcp.catalog.tag.mutating": "修改数据",
-  "mcp.catalog.showFull": "显示全部",
-  "mcp.catalog.showLess": "收起",
   "mcp.catalog.parameters": "参数（{count}）",
   "mcp.catalog.param.name": "参数",
   "mcp.catalog.param.type": "类型",

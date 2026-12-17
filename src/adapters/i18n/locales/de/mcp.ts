@@ -109,8 +109,6 @@ export const mcp: EnMcpMessages = {
   "mcp.catalog.tag.readOnly": "nur lesen",
   "mcp.catalog.tag.destructive": "destruktiv",
   "mcp.catalog.tag.mutating": "ändert Daten",
-  "mcp.catalog.showFull": "Vollständig anzeigen",
-  "mcp.catalog.showLess": "Weniger anzeigen",
   "mcp.catalog.parameters": "Parameter ({count})",
   "mcp.catalog.param.name": "Parameter",
   "mcp.catalog.param.type": "Typ",

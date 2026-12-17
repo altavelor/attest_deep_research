@@ -128,6 +128,29 @@ describe("MCP server window catalog", () => {
     expect(saved.catalogStale).toBeUndefined();
   });
 
+  it("opens the parameters of a tool on a click on its card but not on its switch", () => {
+    const snapshot = catalog(["search_issues"]);
+    snapshot.tools[0].inputSchema = {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+    };
+    const view = openModal(stored({ catalog: snapshot }));
+    const card = view.root.querySelector<HTMLElement>(".attest-mcp-catalog__row")!;
+    const expander = card.querySelector("[aria-expanded]")!;
+    expect(card.textContent).toContain("Parameters (1)");
+    card.querySelector<HTMLButtonElement>('[role="switch"]')!.click();
+    expect([expander.getAttribute("aria-expanded"), card.querySelector("table")]).toEqual([
+      "false",
+      null,
+    ]);
+    card.click();
+    expect(expander.getAttribute("aria-expanded")).toBe("true");
+    expect(card.querySelector("table")!.textContent).toContain("query *");
+    expander.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    expect(card.querySelector("table")).toBeNull();
+  });
+
   it("saves the chosen role with the usage text and shows both when reopened", async () => {
     const view = openModal(stored());
     const fields = (root: HTMLElement) => {

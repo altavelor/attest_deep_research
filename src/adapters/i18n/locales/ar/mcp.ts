@@ -106,8 +106,6 @@ export const mcp: EnMcpMessages = {
   "mcp.catalog.tag.readOnly": "للقراءة فقط",
   "mcp.catalog.tag.destructive": "مدمّرة",
   "mcp.catalog.tag.mutating": "تعدّل البيانات",
-  "mcp.catalog.showFull": "عرض كامل",
-  "mcp.catalog.showLess": "عرض أقل",
   "mcp.catalog.parameters": "المعاملات ({count})",
   "mcp.catalog.param.name": "المعامل",
   "mcp.catalog.param.type": "النوع",

@@ -350,15 +350,14 @@ function renderMcpCatalogSurfaces(host: HTMLElement): void {
     host.appendChild(modal.containerEl);
     return modal.containerEl;
   };
-  open().querySelector<HTMLButtonElement>(".attest-mcp-catalog__link")?.click();
+  open().querySelector<HTMLElement>(".attest-mcp-catalog__row.is-expandable")?.click();
   for (const kind of ["prompt", "resource"]) {
     open().querySelector<HTMLButtonElement>(`[data-kind="${kind}"]`)?.click();
   }
   open({ inspect: () => new Promise<never>(() => {}) })
     .querySelector<HTMLButtonElement>(".attest-mcp-catalog__check")
     ?.click();
-  const params = open().querySelectorAll<HTMLButtonElement>(".attest-mcp-catalog__link");
-  params[1]?.click();
+  open().querySelectorAll<HTMLElement>(".attest-mcp-catalog__row.is-expandable")[1]?.click();
 }
 
 function renderMcpChatSurfaces(host: HTMLElement): void {

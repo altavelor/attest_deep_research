@@ -6,6 +6,7 @@ import {
   type McpToolSummary,
 } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
+import { renderMcpParameterTable } from "@apps/obsidian/ui/shared/mcpParameterTable";
 import { mcpSizeText } from "./mcpCatalogText";
 
 export interface McpCatalogRowOptions {
@@ -20,52 +21,105 @@ export type McpCatalogItem = McpToolSummary | McpPromptSummary | McpResourceSumm
 
 const COLLAPSED_DESCRIPTION_CHARS = 180;
 
-/** Renders one catalog item with its details and the switch that allows it to the model. */
+/** Renders one catalog item with the switch that allows it to the model; an item with details opens them on a click on its card. */
 export function renderMcpCatalogRow(
   listEl: HTMLElement,
   item: McpCatalogItem,
   options: McpCatalogRowOptions,
 ): void {
+  const { t } = options;
   const row = listEl.createDiv({ cls: "attest-mcp-catalog__row" });
   const main = row.createDiv({ cls: "attest-mcp-catalog__row-main" });
-  const head = main.createDiv({ cls: "attest-mcp-catalog__row-head" });
+  const summary = main.createDiv({ cls: "attest-mcp-catalog__summary" });
+  const head = summary.createDiv({ cls: "attest-mcp-catalog__row-head" });
   if (options.kind === "resource") {
-    renderResource(head, main, item as McpResourceSummary, options.t);
+    renderResource(head, summary, item as McpResourceSummary, t);
   } else {
     head.createSpan({ cls: "attest-mcp-catalog__name", text: item.name });
     if (item.title) head.createSpan({ cls: "attest-mcp-catalog__title", text: item.title });
   }
-  if (options.kind === "tool") renderToolTags(head, item as McpToolSummary, options.t);
+  if (options.kind === "tool") renderToolTags(head, item as McpToolSummary, t);
   const deniedLabel = head.createSpan({
     cls: "attest-mcp-catalog__denied",
-    text: options.t("mcp.catalog.denied"),
+    text: t("mcp.catalog.denied"),
   });
-  if (item.description) renderDescription(main, item.description, options.t);
-  if (options.kind === "tool") renderParameters(main, item as McpToolSummary, options.t);
-  if (options.kind === "prompt") renderArguments(main, item as McpPromptSummary, options.t);
+  const description = item.description
+    ? summary.createDiv({ cls: "attest-mcp-catalog__desc", text: item.description })
+    : undefined;
+  const clamped = (item.description?.length ?? 0) > COLLAPSED_DESCRIPTION_CHARS;
+  description?.toggleClass("is-clamped", clamped);
+  const parameters =
+    options.kind === "tool" ? describeMcpSchema((item as McpToolSummary).inputSchema) : [];
+  if (parameters.length > 0) {
+    summary.createDiv({
+      cls: "attest-mcp-catalog__meta",
+      text: t("mcp.catalog.parameters", { count: parameters.length }),
+    });
+  }
+  if (options.kind === "prompt") renderArguments(summary, item as McpPromptSummary, t);
 
   const update = (allowed: boolean) => {
     row.toggleClass("is-denied", !allowed);
     deniedLabel.toggleClass("is-hidden", allowed);
   };
   update(options.allowed);
-  if (options.readOnly) return;
+  const toggle = options.readOnly ? undefined : renderSwitch(row, item.name, options, update);
+  if (!clamped && parameters.length === 0) return;
+
+  row.addClass("is-expandable");
+  row.createSpan({
+    cls: "attest-research-plan-branch__chevron",
+    attr: { "aria-hidden": "true" },
+  });
+  summary.setAttr("role", "button");
+  summary.setAttr("tabindex", "0");
+  summary.setAttr("aria-expanded", "false");
+  let table: HTMLElement | undefined;
+  const flip = () => {
+    const expanded = !row.hasClass("is-expanded");
+    row.toggleClass("is-expanded", expanded);
+    summary.setAttr("aria-expanded", String(expanded));
+    description?.toggleClass("is-clamped", clamped && !expanded);
+    table?.remove();
+    table =
+      expanded && parameters.length > 0 ? renderMcpParameterTable(main, parameters, t) : undefined;
+  };
+  row.addEventListener("click", (event) => {
+    if (toggle?.contains(event.target as Node)) return;
+    const selection = row.ownerDocument.getSelection();
+    if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
+    flip();
+  });
+  summary.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    flip();
+  });
+}
+
+function renderSwitch(
+  row: HTMLElement,
+  name: string,
+  options: McpCatalogRowOptions,
+  update: (allowed: boolean) => void,
+): HTMLElement {
+  let allowed = options.allowed;
   const toggle = row.createEl("button", {
     cls: "attest-mcp-catalog__switch",
     attr: {
       type: "button",
       role: "switch",
-      "aria-label": options.t("mcp.catalog.switch", { name: item.name }),
+      "aria-label": options.t("mcp.catalog.switch", { name }),
+      "aria-checked": String(allowed),
     },
   });
-  let allowed = options.allowed;
-  toggle.setAttr("aria-checked", String(allowed));
   toggle.addEventListener("click", () => {
     allowed = !allowed;
     toggle.setAttr("aria-checked", String(allowed));
     update(allowed);
     options.onToggle(allowed);
   });
+  return toggle;
 }
 
 function renderResource(
@@ -89,61 +143,6 @@ function renderToolTags(head: HTMLElement, tool: McpToolSummary, t: Translate): 
       ? (["is-destructive", "mcp.catalog.tag.destructive"] as const)
       : (["is-mutating", "mcp.catalog.tag.mutating"] as const);
   head.createSpan({ cls: `attest-mcp-catalog__tag ${cls}`, text: t(key) });
-}
-
-function renderDescription(main: HTMLElement, description: string, t: Translate): void {
-  const text = main.createDiv({ cls: "attest-mcp-catalog__desc", text: description });
-  if (description.length <= COLLAPSED_DESCRIPTION_CHARS) return;
-  text.addClass("is-clamped");
-  const toggle = main.createEl("button", {
-    cls: "attest-mcp-catalog__link",
-    text: t("mcp.catalog.showFull"),
-    attr: { type: "button", "aria-expanded": "false" },
-  });
-  toggle.addEventListener("click", () => {
-    const expanded = text.hasClass("is-clamped");
-    text.toggleClass("is-clamped", !expanded);
-    toggle.setAttr("aria-expanded", String(expanded));
-    toggle.setText(t(expanded ? "mcp.catalog.showLess" : "mcp.catalog.showFull"));
-  });
-}
-
-function renderParameters(main: HTMLElement, tool: McpToolSummary, t: Translate): void {
-  const parameters = describeMcpSchema(tool.inputSchema);
-  if (parameters.length === 0) return;
-  const toggle = main.createEl("button", {
-    cls: "attest-mcp-catalog__link",
-    text: t("mcp.catalog.parameters", { count: parameters.length }),
-    attr: { type: "button", "aria-expanded": "false" },
-  });
-  let table: HTMLElement | undefined;
-  toggle.addEventListener("click", () => {
-    if (table) {
-      table.remove();
-      table = undefined;
-      toggle.setAttr("aria-expanded", "false");
-      return;
-    }
-    table = main.createEl("table", { cls: "attest-mcp-catalog__params" });
-    const header = table.createEl("tr");
-    for (const key of [
-      "mcp.catalog.param.name",
-      "mcp.catalog.param.type",
-      "mcp.catalog.param.description",
-    ] as const) {
-      header.createEl("th", { text: t(key) });
-    }
-    for (const parameter of parameters) {
-      const line = table.createEl("tr");
-      line.createEl("td", {
-        cls: "attest-mcp-catalog__name",
-        text: parameter.required ? `${parameter.name} *` : parameter.name,
-      });
-      line.createEl("td", { text: parameter.type });
-      line.createEl("td", { text: parameter.description ?? "" });
-    }
-    toggle.setAttr("aria-expanded", "true");
-  });
 }
 
 function renderArguments(main: HTMLElement, prompt: McpPromptSummary, t: Translate): void {
