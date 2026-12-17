@@ -431,6 +431,25 @@ describe("composer MCP button and chat MCP window", () => {
     expect(harness.listeners.size).toBe(0);
   });
 
+  it("S9 stores the size of the servers window under its own key, apart from the sub-agents window", async () => {
+    const harness = createHarness([mcpServerProfile("docs", true)]);
+    const subAgents = { width: 500, height: 400 };
+    harness.app.saveLocalStorage("attest-sub-agents-modal-size", subAgents);
+    const { view, leaf } = await openView(harness);
+    mcpButton(view)!.click();
+
+    modalEl()!
+      .querySelector(".attest-sub-agents__resize--right")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+
+    expect([...harness.app.localStorage.keys()].sort()).toEqual([
+      "attest-mcp-servers-modal-size",
+      "attest-sub-agents-modal-size",
+    ]);
+    expect(harness.app.loadLocalStorage("attest-sub-agents-modal-size")).toEqual(subAgents);
+    await leaf.detach();
+  });
+
   it("S8 shows a check started in one chat view in the button of another", async () => {
     const harness = createHarness([mcpServerProfile("docs", true)]);
     const first = await openView(harness);

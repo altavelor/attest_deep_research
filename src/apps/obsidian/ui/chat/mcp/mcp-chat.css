@@ -20,10 +20,22 @@
   display: none;
 }
 
-.modal.attest-mcp-modal {
+.modal.attest-mcp-modal:not(.attest-sub-agents-modal--resizable) {
   width: min(36rem, 92vw);
   max-width: 92vw;
   max-height: 88vh;
+}
+
+.modal.attest-mcp-modal.attest-sub-agents-modal--resizable {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal.attest-mcp-modal.attest-sub-agents-modal--resizable > .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .attest-mcp-chat {

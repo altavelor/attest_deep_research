@@ -39,7 +39,7 @@
 
 .attest-sub-agents__resize:hover,
 .attest-sub-agents__resize:focus-visible,
-.attest-sub-agents-modal.is-resizing .attest-sub-agents__resize {
+.attest-sub-agents-modal--resizable.is-resizing .attest-sub-agents__resize {
   background: var(--background-modifier-border-hover);
   outline: none;
 }
@@ -48,7 +48,7 @@
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
 
-.attest-sub-agents-modal.is-resizing {
+.attest-sub-agents-modal--resizable.is-resizing {
   user-select: none;
 }
 

@@ -443,7 +443,7 @@ function renderMcpApprovalSurfaces(host: HTMLElement): void {
 function renderSubAgentModalSurfaces(host: HTMLElement): void {
   const t = createTranslator("en").t;
   const store = { loadLocalStorage: () => null, saveLocalStorage: () => {} };
-  new ModalResizeController(host.createDiv(), store, t).attach();
+  new ModalResizeController(host.createDiv(), store, t, "size").attach();
   new WorkLogView(host.createDiv(), {
     app: new App(),
     markdownContext: new Component(),
