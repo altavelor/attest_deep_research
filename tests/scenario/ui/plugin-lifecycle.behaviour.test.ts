@@ -22,7 +22,8 @@ import { createContainer, resetDom, restoreDomTimers } from "../../support/domHa
 import { eventually } from "../../support/async";
 import { createFakeNodeChild } from "../../support/mcpFakeProcess";
 import { confirmMcpLaunch } from "@adapters/mcp";
-import { mcpStdioProfile } from "../../support/mcpProfiles";
+import { mcpProfileWithTools, mcpStdioProfile } from "../../support/mcpProfiles";
+import { createTranslator } from "@adapters/i18n";
 
 const FOREIGN_VIEW_TYPE = "foreign-view";
 
@@ -530,6 +531,29 @@ describe("Attest chat session ownership", () => {
     expect(manager.getSession(session.sessionId)).toBe(session);
 
     await second.detach();
+
+    plugin.settings.mcpServers = [mcpProfileWithTools("tracker", "Tracker", ["search"])];
+    const turn = manager.createSession({
+      chatModelProfileId: "model",
+      searchMode: "indexOnly",
+      researchMode: "thinking",
+    });
+    await manager.start(turn.sessionId, {
+      question: "Which issues are open?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(manager.getSession(turn.sessionId)?.messages.at(-1)?.content).toBe(
+        createTranslator("en").t("profile.error.chatModelMissing"),
+      );
+    });
+
     plugin.unload();
 
     expect(manager.listSessions()).toEqual([]);

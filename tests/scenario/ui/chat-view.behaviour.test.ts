@@ -999,6 +999,8 @@ describe("chat view research composition", () => {
 describe("chat view with MCP tools and no index", () => {
   it("sends and compacts while the chat offers an MCP tool and refuses again once the server is off", async () => {
     const servers = [mcpProfileWithTools("tracker", "Tracker", ["search"])];
+    const model = { id: "model", name: "Model", supportsAgentMode: true, toolsEnabled: true };
+    const noIndex = createTranslator("en").t("chat.status.noIndex");
     const turns: { searchMode: string | undefined; indexOptional: boolean }[] = [];
     const summarize = vi.fn(async () => {
       throw new Error("The summary is not under test.");
@@ -1028,9 +1030,7 @@ describe("chat view with MCP tools and no index", () => {
       getIndexProfiles: () => [],
       getDefaultIndexProfileId: () => "",
       getDefaultResearchMode: () => "thinking",
-      getChatModelProfiles: () => [
-        { id: "model", name: "Model", supportsAgentMode: true, toolsEnabled: true },
-      ],
+      getChatModelProfiles: () => [model],
     });
     const ask = (question: string) => {
       const input = view.contentEl.querySelector<HTMLTextAreaElement>(
@@ -1065,12 +1065,38 @@ describe("chat view with MCP tools and no index", () => {
 
     await view.setMcpServerEnabled("tracker", false);
     expect(submit().disabled).toBe(true);
-    expect(submit().getAttribute("aria-label")).toBe(
-      createTranslator("en").t("chat.status.noIndex"),
-    );
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
     ask("And now?");
     await view.runCommand({ contextPaths: [], question: "And now?", submit: true });
     expect(turns).toHaveLength(1);
+
+    await sessions.start(sessionId, {
+      question: "Without servers?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(turns[1]).toEqual({ searchMode: "indexOnly", indexOptional: false });
+      expect(submit().dataset.mode).toBe("ask");
+    });
+
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().disabled).toBe(false);
+    model.toolsEnabled = false;
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+
+    model.toolsEnabled = true;
+    sessions.update(sessionId, {
+      chatSettings: { ...view.displayedSession!.chatSettings, researchMode: "instant" },
+    });
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
     takeNotices();
     await leaf.detach();
   });
