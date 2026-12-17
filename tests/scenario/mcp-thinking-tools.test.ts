@@ -67,6 +67,17 @@ describe("MCP tools in a Thinking turn", () => {
     ]);
   });
 
+  it("tells the model in the first request how the user wants an enabled server used", async () => {
+    const { mcp } = harness({ usage: "Look here before answering about releases." });
+    const { modelRound, events } = run(mcp, []);
+    await events;
+    const [system] = modelRound.requests[0]!.messages;
+    expect(system!.role).toBe("system");
+    expect(system!.content).toContain(
+      "Instructions from the user for this server:\nLook here before answering about releases.",
+    );
+  });
+
   it("waits for the user in ask mode and reports a declined call without calling", async () => {
     const allowed = harness({ approval: "ask" });
     const first = run(allowed.mcp, [callRound("c1")]);
@@ -231,6 +242,7 @@ describe("MCP tools in a Thinking turn", () => {
         built.push(chatSessionId);
         return {
           tools: [],
+          sources: () => [],
           labelOf: () => undefined,
           diagnostics: () => ({ servers: [], calls: [], omittedTools: 0 }),
         };

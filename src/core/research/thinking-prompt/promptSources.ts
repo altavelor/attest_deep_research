@@ -28,27 +28,46 @@ import {
   MAX_WEB_QUERY_CHARS,
   MAX_WEB_RESULT_LIMIT,
 } from "@core/web";
+import type { McpTurnSource } from "@core/mcp";
 import { PromptCapabilities, registered } from "./promptCapabilities";
+import { mcpServerNameText } from "./promptMcp";
 import { sanitizeUntrusted } from "./promptSection";
 
-/** Builds the hard availability boundary for the evidence sources exposed to a profile. */
+/**
+ * Builds the hard availability boundary for the evidence sources exposed to a profile. MCP servers
+ * with a source role count as available sources; only what neither a built-in tool nor such a server
+ * provides calls for switching the search mode.
+ */
 export function buildSourceAvailabilityRule(
   hasWeb: boolean,
   hasIndex: boolean,
-  hasPageIndex = false,
+  hasPageIndex: boolean,
+  mcpSources: readonly McpTurnSource[],
 ): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
   const { open } = hasPageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
   if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${open})`);
+  for (const { role, serverName } of mcpSources) {
+    const server = `the MCP server "${mcpServerNameText(serverName)}"`;
+    if (role === "web-search") active.push(`web search through ${server}`);
+    if (role === "database") active.push(`the external database of ${server}`);
+  }
+  const webThroughMcp = !hasWeb && mcpSources.some((source) => source.role === "web-search");
 
   const lines: string[] = ["## Source availability (hard limit)"];
   lines.push(
     active.length > 0
-      ? `Active evidence sources in this profile: ${active.join(" and ")}.`
+      ? `Active evidence sources in this profile: ${joinSources(active)}.`
       : "This profile exposes no evidence sources: you cannot search the web or the local index.",
   );
-  if (!hasWeb) {
+  if (webThroughMcp) {
+    lines.push(
+      `The built-in ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools are not available: reach the ` +
+        "internet through the tools of the MCP servers listed above as web search. A request to " +
+        "search the internet needs no change of search mode.",
+    );
+  } else if (!hasWeb) {
     lines.push(
       `Web is OFF: you have no ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools. You cannot open URLs, browse, or search the internet.`,
     );
@@ -63,14 +82,33 @@ export function buildSourceAvailabilityRule(
       `Local index is OFF: you have no ${INDEX_SEARCH_TOOL} tool. You cannot search the indexed vault/library.`,
     );
   }
-  lines.push(
-    "If the user explicitly requires a source that is OFF (e.g. asks you to open a URL or " +
-      "search the web while web is OFF, or to search the local index while it is OFF), do NOT " +
-      "silently fall back to another source and do NOT answer from memory. Reply that this " +
-      'requires switching the search mode (in the composer: "Index", "Web", or "Index + Web") ' +
-      "to the one that provides the needed source, name that mode, and stop without calling tools.",
-  );
+  if (!webThroughMcp) {
+    lines.push(
+      switchModeRule(
+        "a source that is OFF (e.g. asks you to open a URL or search the web while web is OFF, " +
+          "or to search the local index while it is OFF)",
+        "the needed source",
+      ),
+    );
+  } else if (!hasIndex) {
+    lines.push(switchModeRule("a search of the local index while it is OFF", "the local index"));
+  }
   return lines.join("\n");
+}
+
+function joinSources(names: readonly string[]): string {
+  return names.length > 2
+    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+    : names.join(" and ");
+}
+
+function switchModeRule(requirement: string, provided: string): string {
+  return (
+    `If the user explicitly requires ${requirement}, do NOT ` +
+    "silently fall back to another source and do NOT answer from memory. Reply that this " +
+    'requires switching the search mode (in the composer: "Index", "Web", or "Index + Web") ' +
+    `to the one that provides ${provided}, name that mode, and stop without calling tools.`
+  );
 }
 
 /** Level five: how to drive the local index. The index description is not part of it. */
