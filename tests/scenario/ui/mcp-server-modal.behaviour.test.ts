@@ -79,7 +79,7 @@ function openModal(
       (candidate) => candidate.textContent === text,
     )!;
   const typeUrl = (value: string) => {
-    const url = root.querySelector<HTMLInputElement>('input[type="url"]')!;
+    const url = root.querySelector<HTMLInputElement>('input[type="text"][inputmode="url"]')!;
     url.value = value;
     url.dispatchEvent(new Event("input"));
   };
@@ -175,7 +175,7 @@ describe("MCP server window catalog", () => {
 
     const edited = openModal(profile);
     edited.button("Check connection").click();
-    const url = edited.root.querySelector<HTMLInputElement>('input[type="url"]')!;
+    const url = edited.root.querySelector<HTMLInputElement>('input[type="text"][inputmode="url"]')!;
     url.value = "https://other.example/mcp";
     url.dispatchEvent(new Event("input"));
     edited.client.calls[0].resolve(catalog(["search_issues"]));

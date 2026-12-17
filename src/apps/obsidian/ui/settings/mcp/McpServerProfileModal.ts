@@ -180,7 +180,8 @@ export class McpServerProfileModal extends Modal {
     const updateWarning = () => warning.toggleClass("is-hidden", !isInsecureMcpUrl(this.draft.url));
     updateWarning();
     urlSetting.addText((text) => {
-      text.inputEl.type = "url";
+      text.inputEl.type = "text";
+      text.inputEl.setAttr("inputmode", "url");
       text.setValue(this.draft.url).setDisabled(this.readOnly);
       text.onChange((value) => {
         this.draft.url = value;
