@@ -1997,20 +1997,20 @@ it("keeps the open sources view on the chat's status through mode, depth and set
   await eventually(() => expect(view.displayedSession?.chatId).toBe(savedChat.id));
 
   root.querySelector<HTMLButtonElement>('button[aria-label="Conversation sources"]')!.click();
-  expect(status()).toBe("Web index: on · first-model instant default");
+  expect(status()).toBe("External sources index: on · first-model instant default");
   await eventually(() => {
     expect(document.body.textContent).toContain("No web sources yet.");
     expect(document.body.textContent).toContain("No vault files used yet.");
   });
 
   pick(".attest-chat__dropdown--research-mode", "Thinking");
-  expect(status()).toBe("Web index: on · first-model thinking default");
+  expect(status()).toBe("External sources index: on · first-model thinking default");
 
   pick(".attest-chat__dropdown--thinking-level", "Economy");
-  expect(status()).toBe("Web index: on · first-model thinking conservative");
+  expect(status()).toBe("External sources index: on · first-model thinking conservative");
 
   embedding = "second-model";
   view.redisplay();
-  expect(status()).toBe("Web index: on · second-model thinking conservative");
+  expect(status()).toBe("External sources index: on · second-model thinking conservative");
   await leaf.detach();
 });

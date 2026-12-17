@@ -623,7 +623,7 @@ describe("Attest chat session ownership", () => {
       [...document.querySelectorAll(selector)].map((node) => node.textContent);
     await eventually(() => expect(shown("tr .attest-chat-index__tag-list")).toEqual(["Read"]));
     expect(shown(".attest-chat-index__mode")).toEqual([
-      "Web index: not used in Instant",
+      "External sources index: not used in Instant",
       `Vault search: on for this chat · index “${DEFAULT_INDEX_PROFILE.name}”`,
     ]);
   });

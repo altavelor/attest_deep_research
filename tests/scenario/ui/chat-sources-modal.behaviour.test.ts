@@ -570,8 +570,8 @@ describe("ChatSourcesModal with a page index", () => {
     expect(rowTags(modal)).toEqual({
       "Alpha source": "Cited",
       "Economy page": "Direct | Read",
-      "Busy page": "Web index · processing | Loaded",
-      "Zeta article": "Web index · words only | Loaded",
+      "Busy page": "External sources index · processing | Loaded",
+      "Zeta article": "External sources index · words only | Loaded",
     });
 
     const title = button(modal.contentEl, "Sort by Title");
@@ -588,7 +588,7 @@ describe("ChatSourcesModal with a page index", () => {
     expect(title.parentElement?.getAttribute("aria-sort")).toBe("descending");
     button(modal.contentEl, "Read directly · 1").click();
     expect(rowTitles(modal)).toEqual(["Economy page"]);
-    button(modal.contentEl, "In web index · 2").click();
+    button(modal.contentEl, "In external sources index · 2").click();
     expect(rowTitles(modal)).toEqual(["Zeta article", "Busy page"]);
 
     button(modal.contentEl, "Vault · 2").click();
@@ -622,7 +622,7 @@ describe("ChatSourcesModal with a page index", () => {
     expect(shownTexts(modal, ".attest-chat-index__storage-words")).toEqual(["In the vault index"]);
 
     button(modal.contentEl, "Web · 2").click();
-    button(modal.contentEl, "In web index · 1").click();
+    button(modal.contentEl, "In external sources index · 1").click();
     search().value = "al";
     search().dispatchEvent(new Event("input"));
     await vi.runAllTimersAsync();
@@ -666,7 +666,7 @@ describe("ChatSourcesModal with a page index", () => {
     await pages.save(page("gone", { title: "Removed article" }));
     const modal = await openIndex(pages);
     vi.spyOn(pages, "list").mockRejectedValueOnce(new Error("unreadable"));
-    button(modal.contentEl, "In web index · 1").click();
+    button(modal.contentEl, "In external sources index · 1").click();
     modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
     button(modal.contentEl, "Remove from index").click();
     button(modal.contentEl, "Remove").click();
@@ -674,7 +674,9 @@ describe("ChatSourcesModal with a page index", () => {
 
     button(modal.contentEl, "All · 1").click();
     expect(rowTitles(modal)).toEqual(["Alpha source"]);
-    expect(button(modal.contentEl, "Clear this chat's web index").disabled).toBe(false);
+    expect(button(modal.contentEl, "Clear this chat's external sources index").disabled).toBe(
+      false,
+    );
   });
 
   it("counts stored pages to clear, and still clears an index that holds only failures", async () => {
@@ -682,7 +684,7 @@ describe("ChatSourcesModal with a page index", () => {
     await pages.save(page("kept"));
     (await pages.save(page("broken")))!.state = "failed";
     const modal = await openIndex(pages);
-    const clear = () => button(modal.contentEl, "Clear this chat's web index");
+    const clear = () => button(modal.contentEl, "Clear this chat's external sources index");
     const question = () =>
       modal.contentEl.querySelector(".attest-chat-index__confirmation strong")?.textContent;
     clear().click();
@@ -692,7 +694,7 @@ describe("ChatSourcesModal with a page index", () => {
     await pages.remove("kept");
     const failuresOnly = await openIndex(pages);
     expect(failuresOnly.contentEl.textContent).toContain("0 pages ·");
-    button(failuresOnly.contentEl, "Clear this chat's web index").click();
+    button(failuresOnly.contentEl, "Clear this chat's external sources index").click();
     expect(
       failuresOnly.contentEl.querySelector(".attest-chat-index__confirmation strong")?.textContent,
     ).toBe("Remove all pages from the index (1)?");
@@ -713,7 +715,7 @@ describe("ChatSourcesModal with a page index", () => {
         line.getAttribute("data-tone"),
       ]);
     expect(lines()).toEqual([
-      ["Web index: on · embed-model", "on"],
+      ["External sources index: on · embed-model", "on"],
       ["Vault search: on for this chat · index “Main”", "on"],
     ]);
     expect(button(modal.contentEl, "Load again")).toBeDefined();
@@ -725,15 +727,15 @@ describe("ChatSourcesModal with a page index", () => {
       return lines()[0];
     });
     expect(texts).toEqual([
-      ["Web index: not used at Economy depth", "off"],
-      ["Web index: not used in Instant", "off"],
-      ["Web index: no usable embedding model", "warning"],
+      ["External sources index: not used at Economy depth", "off"],
+      ["External sources index: not used in Instant", "off"],
+      ["External sources index: no usable embedding model", "warning"],
     ]);
     expect(lines()[1]).toEqual(["Vault search: off for this chat · index “Main”", "off"]);
 
     status = { ...webOn, web: { kind: "off" } };
     modal.refreshStatus();
-    expect(lines()[0]).toEqual(["Web index: off in settings", "off"]);
+    expect(lines()[0]).toEqual(["External sources index: off in settings", "off"]);
     modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
     expect(() => button(modal.contentEl, "Load again")).toThrow("Missing button: Load again");
     expect(button(modal.contentEl, "Remove from index")).toBeDefined();
@@ -803,7 +805,9 @@ describe("ChatSourcesModal with a page index", () => {
     const pages = fakeChatWebPages();
     await pages.save(page("alpha", { url: alphaUrl, finalUrl: alphaUrl }));
     const modal = await openIndex(pages, undefined, "source-1:revision-1");
-    expect(rowTags(modal)).toEqual({ "Alpha source": "Web index · words only | Cited" });
+    expect(rowTags(modal)).toEqual({
+      "Alpha source": "External sources index · words only | Cited",
+    });
     button(modal.contentEl, "Remove from index").click();
     await settle(3);
     expect(await pages.list()).toHaveLength(0);
@@ -832,7 +836,7 @@ describe("ChatSourcesModal with a page index", () => {
     );
     expect(() => button(modal.contentEl, "Load into index")).toThrow("Missing button");
 
-    button(modal.contentEl, `In web index · ${foundCount + 1}`).click();
+    button(modal.contentEl, `In external sources index · ${foundCount + 1}`).click();
     expect(select.checked).toBe(false);
     expect(
       modal.contentEl.querySelector<HTMLElement>(".attest-chat-index__selection")?.hidden,
@@ -856,7 +860,7 @@ describe("ChatSourcesModal with a page index", () => {
     const pages = fakeChatWebPages();
     await pages.save(page("alpha", { url: alphaUrl, finalUrl: alphaUrl }));
     const modal = await openIndex(pages);
-    button(modal.contentEl, "Clear this chat's web index").click();
+    button(modal.contentEl, "Clear this chat's external sources index").click();
     expect(await pages.list()).toHaveLength(1);
     button(modal.contentEl, "Remove").click();
     await settle(3);
