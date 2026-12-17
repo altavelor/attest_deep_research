@@ -19,6 +19,8 @@ export type {
   McpToolApproval,
   McpTransport,
 } from "./profile";
+export { MCP_SERVER_ROLES, mcpRoleIsSource, readMcpServerRole } from "./role";
+export type { McpServerRole } from "./role";
 export { readMcpCatalogSnapshot } from "./catalog";
 export { mcpCatalogItemsChanged } from "./catalogChange";
 export type {

@@ -45,6 +45,19 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.env.add": "إضافة متغير",
   "mcp.serverModal.cwd.name": "مجلد العمل",
   "mcp.serverModal.cwd.desc": "مجلد اختياري يبدأ فيه الأمر.",
+  "mcp.serverModal.role.name": "الغرض",
+  "mcp.serverModal.role.webSearch": "البحث في الإنترنت",
+  "mcp.serverModal.role.webSearch.desc":
+    "يبحث النموذج في الإنترنت عبر هذا الخادم، وتستشهد الإجابات بما يجده.",
+  "mcp.serverModal.role.database": "قاعدة بيانات",
+  "mcp.serverModal.role.database.desc":
+    "يبحث النموذج عن السجلات عبر هذا الخادم، وتستشهد الإجابات بها بوصفها سجلات.",
+  "mcp.serverModal.role.actions": "إجراءات",
+  "mcp.serverModal.role.actions.desc":
+    "ينفذ النموذج إجراءات عبر هذا الخادم، ولا يُستشهد بنتائجه في الإجابات.",
+  "mcp.serverModal.usage.name": "طريقة الاستخدام",
+  "mcp.serverModal.usage.desc":
+    "اختياري. يُمرَّر هذا النص إلى النموذج في موجه النظام. لا تلصق أسرارًا هنا.",
   "mcp.serverModal.approval.name": "تأكيد الاستدعاءات",
   "mcp.serverModal.approval.desc": "لا يُتحقق من تلميحات الأمان الصادرة عن الخادم.",
   "mcp.serverModal.approval.ask": "السؤال قبل كل استدعاء",

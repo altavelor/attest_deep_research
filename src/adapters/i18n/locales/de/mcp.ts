@@ -47,6 +47,19 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.env.add": "Variable hinzufügen",
   "mcp.serverModal.cwd.name": "Arbeitsordner",
   "mcp.serverModal.cwd.desc": "Optionaler Ordner, in dem der Befehl startet.",
+  "mcp.serverModal.role.name": "Zweck",
+  "mcp.serverModal.role.webSearch": "Websuche",
+  "mcp.serverModal.role.webSearch.desc":
+    "Das Modell sucht über diesen Server im Internet, und Antworten zitieren das Gefundene.",
+  "mcp.serverModal.role.database": "Datenbank",
+  "mcp.serverModal.role.database.desc":
+    "Das Modell sucht über diesen Server nach Einträgen, und Antworten zitieren sie als Einträge.",
+  "mcp.serverModal.role.actions": "Aktionen",
+  "mcp.serverModal.role.actions.desc":
+    "Das Modell führt über diesen Server Aktionen aus; seine Ergebnisse werden in Antworten nicht zitiert.",
+  "mcp.serverModal.usage.name": "Verwendung",
+  "mcp.serverModal.usage.desc":
+    "Optional. Dieser Text wird dem Modell im System-Prompt übergeben. Fügen Sie hier keine Geheimnisse ein.",
   "mcp.serverModal.approval.name": "Aufrufbestätigung",
   "mcp.serverModal.approval.desc": "Sicherheitshinweise des Servers werden nicht geprüft.",
   "mcp.serverModal.approval.ask": "Vor jedem Aufruf fragen",

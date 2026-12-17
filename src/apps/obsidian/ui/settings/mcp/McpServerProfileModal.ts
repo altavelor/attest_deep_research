@@ -22,6 +22,7 @@ import { renderModalActions } from "../shared";
 import { McpCatalogBlock } from "./McpCatalogBlock";
 import { renderMcpEntryList } from "./mcpEntryList";
 import { renderMcpLaunchNotice } from "./mcpLaunchNotice";
+import { renderMcpRoleFields } from "./mcpRoleFields";
 import {
   applyBearerToken,
   buildProfileFromDraft,
@@ -98,6 +99,7 @@ export class McpServerProfileModal extends Modal {
     this.renderTransportChoice(contentEl);
     this.transportEl = contentEl.createDiv();
     this.renderTransport();
+    renderMcpRoleFields(contentEl, { t, draft: this.draft, readOnly: this.readOnly });
     this.renderApproval(contentEl);
     this.catalogBlock?.dispose();
     this.catalogBlock = new McpCatalogBlock({

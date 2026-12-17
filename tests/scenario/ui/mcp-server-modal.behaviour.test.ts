@@ -5,6 +5,7 @@ import type { App as ObsidianApp } from "obsidian";
 
 import { createTranslator } from "@adapters/i18n";
 import {
+  MCP_USAGE_CHARS,
   McpError,
   readMcpCatalogSnapshot,
   readMcpServerProfiles,
@@ -125,6 +126,36 @@ describe("MCP server window catalog", () => {
       "delete_issue",
     ]);
     expect(saved.catalogStale).toBeUndefined();
+  });
+
+  it("saves the chosen role with the usage text and shows both when reopened", async () => {
+    const view = openModal(stored());
+    const fields = (root: HTMLElement) => {
+      const select = root
+        .querySelector<HTMLOptionElement>('option[value="web-search"]')!
+        .closest("select")!;
+      return {
+        select,
+        description: select.closest(".setting-item")!.querySelector(".setting-item-description")!,
+        usage: root.querySelector<HTMLTextAreaElement>('textarea[aria-label="How to use"]')!,
+      };
+    };
+    const first = fields(view.root);
+    expect(first.description.textContent).toContain("not cited");
+    first.select.value = "web-search";
+    first.select.dispatchEvent(new Event("change"));
+    expect(first.description.textContent).toContain("searches the internet");
+    expect(first.usage.maxLength).toBe(MCP_USAGE_CHARS);
+    first.usage.value = "Open the search page first.";
+    first.usage.dispatchEvent(new Event("input"));
+    view.save();
+
+    await eventually(() => expect(view.onSave).toHaveBeenCalledTimes(1));
+    const saved = view.onSave.mock.calls[0][0];
+    expect(saved).toMatchObject({ role: "web-search", usage: "Open the search page first." });
+    const reopened = fields(openModal(saved).root);
+    expect(reopened.select.value).toBe("web-search");
+    expect(reopened.usage.value).toBe("Open the search page first.");
   });
 
   it("drops a check answer after the window closes or the URL changes", async () => {

@@ -48,6 +48,19 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.env.add": "Ajouter une variable",
   "mcp.serverModal.cwd.name": "Dossier de travail",
   "mcp.serverModal.cwd.desc": "Dossier facultatif où la commande démarre.",
+  "mcp.serverModal.role.name": "Rôle",
+  "mcp.serverModal.role.webSearch": "Recherche web",
+  "mcp.serverModal.role.webSearch.desc":
+    "Le modèle cherche sur Internet via ce serveur, et les réponses citent ce qu’il trouve.",
+  "mcp.serverModal.role.database": "Base de données",
+  "mcp.serverModal.role.database.desc":
+    "Le modèle consulte des enregistrements via ce serveur, et les réponses les citent comme tels.",
+  "mcp.serverModal.role.actions": "Actions",
+  "mcp.serverModal.role.actions.desc":
+    "Le modèle effectue des actions via ce serveur, et ses résultats ne sont pas cités dans les réponses.",
+  "mcp.serverModal.usage.name": "Mode d’emploi",
+  "mcp.serverModal.usage.desc":
+    "Facultatif. Ce texte est transmis au modèle dans le prompt système. N’y collez pas de secrets.",
   "mcp.serverModal.approval.name": "Confirmation des appels",
   "mcp.serverModal.approval.desc": "Les indications de sécurité du serveur ne sont pas vérifiées.",
   "mcp.serverModal.approval.ask": "Demander avant chaque appel",

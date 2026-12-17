@@ -109,5 +109,12 @@ describe("McpServerProfileModal", () => {
     expect(options).not.toContain("stdio");
     expect(stdio.contentEl.querySelector("button.mod-cta")).toBeNull();
     expect(stdio.contentEl.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
+    const roleSelect = stdio.contentEl
+      .querySelector<HTMLOptionElement>('option[value="web-search"]')!
+      .closest("select")!;
+    expect(roleSelect.disabled).toBe(true);
+    expect(
+      stdio.contentEl.querySelector<HTMLTextAreaElement>(".attest-mcp-modal__usage")!.disabled,
+    ).toBe(true);
   });
 });

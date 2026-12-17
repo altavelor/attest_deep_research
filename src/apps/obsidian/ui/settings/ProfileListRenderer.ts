@@ -1,9 +1,11 @@
 import { ToggleComponent } from "obsidian";
 
+import type { McpServerRole } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
+import { mcpRoleLabelKey } from "./mcp/mcpRoleFields";
 import { createIconButton, ProfileStatus } from "./shared";
 
-export type ProfileListTag = "Agent" | "Tools" | "Instant" | "HTTP" | "stdio";
+export type ProfileListTag = "Agent" | "Tools" | "Instant" | "HTTP" | "stdio" | McpServerRole;
 
 export interface ProfileListItemOptions {
   t: Translate;
@@ -128,6 +130,10 @@ function profileListTagLabel(t: Translate, tag: ProfileListTag): string {
       return t("mcp.settings.tag.http");
     case "stdio":
       return t("mcp.settings.tag.stdio");
+    case "web-search":
+    case "database":
+    case "actions":
+      return t(mcpRoleLabelKey(tag));
     default:
       return t("settings.profileList.tag.instant");
   }

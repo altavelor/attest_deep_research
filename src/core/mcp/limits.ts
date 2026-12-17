@@ -17,3 +17,4 @@ export const MCP_SERVER_ID_CHARS = 200;
 export const MCP_ARGUMENTS_JSON_CHARS = 100_000;
 export const MCP_DIAGNOSTIC_CALLS_LIMIT = 200;
 export const MCP_DIAGNOSTIC_TEXT_CHARS = 200;
+export const MCP_USAGE_CHARS = 2_000;

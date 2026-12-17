@@ -46,6 +46,19 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.env.add": "Добавить переменную",
   "mcp.serverModal.cwd.name": "Рабочая папка",
   "mcp.serverModal.cwd.desc": "Необязательная папка, в которой запускается команда.",
+  "mcp.serverModal.role.name": "Назначение",
+  "mcp.serverModal.role.webSearch": "Поиск в интернете",
+  "mcp.serverModal.role.webSearch.desc":
+    "Модель ищет в интернете через этот сервер, а ответы цитируют найденное.",
+  "mcp.serverModal.role.database": "База данных",
+  "mcp.serverModal.role.database.desc":
+    "Модель ищет записи через этот сервер, а ответы цитируют их как записи базы.",
+  "mcp.serverModal.role.actions": "Действия",
+  "mcp.serverModal.role.actions.desc":
+    "Модель выполняет действия через этот сервер, его результаты в ответах не цитируются.",
+  "mcp.serverModal.usage.name": "Как пользоваться",
+  "mcp.serverModal.usage.desc":
+    "Необязательно. Текст передаётся модели в системном промпте. Секреты сюда не вставляйте.",
   "mcp.serverModal.approval.name": "Подтверждение вызовов",
   "mcp.serverModal.approval.desc": "Подсказки сервера о безопасности не проверяются.",
   "mcp.serverModal.approval.ask": "Спрашивать перед каждым вызовом",

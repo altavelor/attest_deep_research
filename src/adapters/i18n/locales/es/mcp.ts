@@ -46,6 +46,19 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.env.add": "Añadir variable",
   "mcp.serverModal.cwd.name": "Carpeta de trabajo",
   "mcp.serverModal.cwd.desc": "Carpeta opcional donde se inicia el comando.",
+  "mcp.serverModal.role.name": "Propósito",
+  "mcp.serverModal.role.webSearch": "Búsqueda web",
+  "mcp.serverModal.role.webSearch.desc":
+    "El modelo busca en internet con este servidor y las respuestas citan lo encontrado.",
+  "mcp.serverModal.role.database": "Base de datos",
+  "mcp.serverModal.role.database.desc":
+    "El modelo consulta registros con este servidor y las respuestas los citan como registros.",
+  "mcp.serverModal.role.actions": "Acciones",
+  "mcp.serverModal.role.actions.desc":
+    "El modelo realiza acciones con este servidor y sus resultados no se citan en las respuestas.",
+  "mcp.serverModal.usage.name": "Cómo usarlo",
+  "mcp.serverModal.usage.desc":
+    "Opcional. Este texto se envía al modelo en el prompt del sistema. No pegue secretos aquí.",
   "mcp.serverModal.approval.name": "Confirmación de llamadas",
   "mcp.serverModal.approval.desc": "Las indicaciones de seguridad del servidor no se verifican.",
   "mcp.serverModal.approval.ask": "Preguntar antes de cada llamada",
