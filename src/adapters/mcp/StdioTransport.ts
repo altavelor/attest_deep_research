@@ -10,7 +10,7 @@ import {
   type McpStdioTransport,
 } from "@core/mcp";
 import type { McpChildProcess, McpProcessLauncher } from "@application/ports";
-import { isRecord, scheduleTimeout, type ScheduledTimeout } from "@shared";
+import { isRecord, scheduleTimeout, toError, type ScheduledTimeout } from "@shared";
 
 import { McpStderrBuffer } from "./stderrBuffer";
 import type { McpRequestLog, McpTransportSession } from "./types";
@@ -58,18 +58,18 @@ export class StdioTransport implements McpTransportSession {
   }
 
   send(message: Record<string, unknown>, signal: AbortSignal): Promise<unknown[]> {
-    if (signal.aborted) return Promise.reject(signal.reason as unknown);
+    if (signal.aborted) return Promise.reject(toError(signal.reason));
     let child: McpChildProcess;
     try {
       child = this.start();
     } catch (error) {
-      return Promise.reject(error as unknown);
+      return Promise.reject(toError(error));
     }
     const id = message.id;
     return new Promise<unknown[]>((resolve, reject) => {
       const onAbort = () => {
         this.pending.delete(id);
-        reject(signal.reason as unknown);
+        reject(toError(signal.reason));
       };
       signal.addEventListener("abort", onAbort, { once: true });
       this.pending.set(id, {
@@ -79,7 +79,7 @@ export class StdioTransport implements McpTransportSession {
         },
         reject: (error) => {
           signal.removeEventListener("abort", onAbort);
-          reject(error);
+          reject(toError(error));
         },
       });
       this.write(child, message);

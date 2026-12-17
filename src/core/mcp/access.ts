@@ -142,7 +142,7 @@ export function describeMcpSchema(schema: Record<string, unknown>): McpSchemaPar
 function schemaType(property: unknown): string {
   if (!isRecord(property)) return "any";
   if (Array.isArray(property.enum)) return "enum";
-  const type = Array.isArray(property.type) ? property.type[0] : property.type;
+  const type: unknown = Array.isArray(property.type) ? property.type[0] : property.type;
   return typeof type === "string" ? clip(type, MCP_STORED_TEXT_CHARS) : "any";
 }
 

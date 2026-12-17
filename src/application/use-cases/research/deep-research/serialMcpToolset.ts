@@ -1,5 +1,6 @@
 import type { Tool, ToolContext } from "@core/agent";
 import type { McpTurnToolset } from "@application/ports";
+import { toError } from "@shared";
 
 /**
  * Wraps the MCP tools of one research run so that calls from concurrent branches run one at a
@@ -35,7 +36,8 @@ export function serialMcpToolset(toolset: McpTurnToolset): McpTurnToolset {
 function waitTurn(previous: Promise<void>, context: ToolContext): Promise<void> {
   const { signal } = context;
   return new Promise<void>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    const onAbort = () =>
+      reject(toError(signal.reason ?? new DOMException("Aborted", "AbortError")));
     if (signal.aborted) {
       onAbort();
       return;

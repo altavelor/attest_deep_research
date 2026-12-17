@@ -2,8 +2,7 @@ export const MCP_DISPLAY_VALUE_CHARS = 2_000;
 export const MCP_DISPLAY_NODE_BUDGET = 2_000;
 export const MCP_DISPLAY_DEPTH = 32;
 
-const HIDDEN_CHARS =
-  /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const HIDDEN_CHARS = /(?!\n)[\p{Cc}\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu;
 const HIDDEN_NEWLINE = /\n/g;
 
 function escapeChar(char: string): string {

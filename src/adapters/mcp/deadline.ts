@@ -1,5 +1,5 @@
 import { McpError } from "@core/mcp";
-import { scheduleTimeout } from "@shared";
+import { scheduleTimeout, toError } from "@shared";
 
 /**
  * Runs work under its own abort signal that follows the caller's signal and
@@ -27,10 +27,10 @@ export async function withMcpDeadline<T>(
 function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     work.catch(() => undefined);
-    return Promise.reject(signal.reason as unknown);
+    return Promise.reject(toError(signal.reason));
   }
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason as unknown);
+    const onAbort = () => reject(toError(signal.reason));
     signal.addEventListener("abort", onAbort, { once: true });
     work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
   });

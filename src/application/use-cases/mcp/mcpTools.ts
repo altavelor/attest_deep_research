@@ -52,7 +52,7 @@ export function createMcpTurnToolset(input: McpTurnToolsetInput): McpTurnToolset
     );
   const logged = (offered: McpOfferedTool, run: McpCallRunner): Tool => ({
     definition: offered.definition,
-    parseInput: (args) => ({ ok: true, value: args as Record<string, unknown> }),
+    parseInput: (args) => ({ ok: true, value: args }),
     execute: async (args, context) => {
       const trace: McpCallTrace = { item: offered.itemName, approval: "none" };
       const started = now();

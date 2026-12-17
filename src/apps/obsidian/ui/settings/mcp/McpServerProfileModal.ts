@@ -38,7 +38,7 @@ export interface McpServerProfileModalOptions {
   client?: Pick<McpClientPort, "inspect">;
   launchTrust?: McpLaunchTrustPort;
   onLaunchConfirmed?(): void;
-  getStoredProfile?(): McpServerProfile | undefined;
+  getStoredProfile?: () => McpServerProfile | undefined;
   now?: () => Date;
   onSave(profile: McpServerProfile): Promise<void>;
 }

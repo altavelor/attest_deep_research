@@ -63,7 +63,7 @@ export function mcpEndpointLabel(transport: McpTransport, secrets: readonly stri
 function executableBaseName(command: string): string {
   const trimmed = command.trim();
   const quoted = /^(["'])(.*?)\1/u.exec(trimmed);
-  const executable = quoted ? quoted[2]! : (trimmed.split(/\s/u)[0] ?? "");
+  const executable = quoted ? quoted[2] : (trimmed.split(/\s/u)[0] ?? "");
   return executable.split(/[\\/]/u).at(-1) ?? "";
 }
 

@@ -5,6 +5,7 @@ import {
   type McpItemKind,
 } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
+import { toError } from "@shared";
 import { mcpErrorText } from "@apps/obsidian/ui/shared/mcpErrorText";
 import { mcpCheckedWhen } from "./mcpCatalogText";
 
@@ -101,7 +102,7 @@ export function mcpTabForKey(key: string, active: McpItemKind): McpItemKind | un
 /** Settles with the work, or rejects as soon as the signal aborts. */
 export function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason as unknown);
+    const onAbort = () => reject(toError(signal.reason));
     if (signal.aborted) onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
     work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));

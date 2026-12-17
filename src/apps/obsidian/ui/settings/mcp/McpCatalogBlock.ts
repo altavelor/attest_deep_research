@@ -36,7 +36,7 @@ export interface McpCatalogBlockOptions {
   client?: Pick<McpClientPort, "inspect">;
   now: () => Date;
   buildDraft(): McpServerProfile;
-  getStoredProfile?(): McpServerProfile | undefined;
+  getStoredProfile?: () => McpServerProfile | undefined;
 }
 
 const PAGE_SIZE = 50;

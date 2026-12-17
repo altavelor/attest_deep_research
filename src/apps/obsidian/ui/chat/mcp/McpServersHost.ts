@@ -5,8 +5,8 @@ import { McpServersModal } from "./McpServersModal";
 
 export type McpServersHostOptions = Omit<McpServersControllerOptions, "requestClose"> & {
   app: App;
-  getDirection(): "ltr" | "rtl";
-  restoreFocus(): void;
+  getDirection: () => "ltr" | "rtl";
+  restoreFocus: () => void;
 };
 
 /**

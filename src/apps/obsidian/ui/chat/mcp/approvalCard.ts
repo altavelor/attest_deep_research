@@ -8,7 +8,7 @@ export const MCP_APPROVAL_ARGUMENTS_CHARS = 20_000;
 export interface McpApprovalCardsOptions {
   t: Translate;
   pending: McpPendingApproval[];
-  onResolve(id: string, choice: McpApprovalChoice): void;
+  onResolve: (id: string, choice: McpApprovalChoice) => void;
 }
 
 const TITLE_KEYS = {

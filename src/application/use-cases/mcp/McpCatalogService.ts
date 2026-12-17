@@ -5,6 +5,7 @@ import {
   type McpServerProfile,
 } from "@core/mcp";
 import type { McpClientPort } from "@application/ports";
+import { toError } from "@shared";
 
 export type { McpCheckOutcome } from "@core/mcp";
 
@@ -98,7 +99,7 @@ export class McpCatalogService {
   }
 
   private acquire(signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return Promise.reject(signal.reason);
+    if (signal.aborted) return Promise.reject(toError(signal.reason));
     if (this.active < this.concurrency) {
       this.active += 1;
       return Promise.resolve();
@@ -112,7 +113,7 @@ export class McpCatalogService {
       const onAbort = () => {
         const index = this.waiting.indexOf(grant);
         if (index >= 0) this.waiting.splice(index, 1);
-        reject(signal.reason);
+        reject(toError(signal.reason));
       };
       signal.addEventListener("abort", onAbort, { once: true });
       this.waiting.push(grant);
@@ -138,7 +139,7 @@ function cancellation(): Error {
 /** Settles with the work, or rejects with the abort reason as soon as the signal aborts. */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason as unknown);
+    const onAbort = () => reject(toError(signal.reason));
     if (signal.aborted) onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
     work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
