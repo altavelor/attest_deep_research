@@ -3,6 +3,7 @@ import {
   answeredAt,
   askedAt,
   chatReportOf,
+  diagnosticsHtml,
   finishedRun,
   sectionedPrompt,
 } from "../support/chatReport";
@@ -82,15 +83,9 @@ function diagnosticFixture(): ContextDiagnostics {
   };
 }
 
-function htmlOf(diagnostics: ContextDiagnostics): string {
-  return renderChatHtmlDocument(
-    chatReportOf([askedAt(0, diagnostics.question), answeredAt(1, diagnostics)]),
-  );
-}
-
 describe("readable diagnostic HTML (v3)", () => {
   it("exports escaped self-contained HTML without executable or remote resources", () => {
-    const html = htmlOf(diagnosticFixture());
+    const html = diagnosticsHtml(diagnosticFixture());
     expect(html).toContain("<!doctype html>");
     expect(html).toContain("Attest");
 
@@ -100,7 +95,7 @@ describe("readable diagnostic HTML (v3)", () => {
   });
 
   it("lays out the question in the turn row and the open reference cards without anchors", () => {
-    const html = htmlOf(diagnosticFixture());
+    const html = diagnosticsHtml(diagnosticFixture());
     expect(html).toContain('<span class="dr-turn-question">What is the meaning of life?</span>');
     expect(html).not.toContain("<nav");
     expect(html).not.toContain('href="#');
@@ -137,7 +132,7 @@ describe("readable diagnostic HTML (v3)", () => {
         },
       ],
     };
-    const html = htmlOf(diagnostics);
+    const html = diagnosticsHtml(diagnostics);
 
     const traces = html.match(/<details class="dr-trace-prompt">.*?<\/details>/gs) ?? [];
     expect(traces).toHaveLength(2);
@@ -147,7 +142,7 @@ describe("readable diagnostic HTML (v3)", () => {
   });
 
   it("is a self-contained single HTML file with inlined CSS", () => {
-    const html = htmlOf(diagnosticFixture());
+    const html = diagnosticsHtml(diagnosticFixture());
     expect(html).toContain("<style>");
     expect(html).toContain(".dr-root");
     expect(html).toContain('class="dr-root dr-auto"');
@@ -211,7 +206,7 @@ describe("readable diagnostic HTML (v3)", () => {
       after,
       runs: new Map(),
     });
-    const html = htmlOf({
+    const html = diagnosticsHtml({
       ...diagnosticFixture(),
       deepResearch: {
         ...deepResearch,
@@ -224,5 +219,51 @@ describe("readable diagnostic HTML (v3)", () => {
     expect(html).toContain("<dt>Summary failure</dt><dd>The report came back &lt;empty&gt;.</dd>");
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).not.toContain("<img src=x");
+  });
+
+  it("renders the MCP servers and calls as escaped tables and nothing for a turn without MCP", () => {
+    expect(diagnosticsHtml(diagnosticFixture())).not.toContain(">MCP</summary>");
+    const html = diagnosticsHtml({
+      ...diagnosticFixture(),
+      mcp: {
+        servers: [
+          {
+            id: "t",
+            name: "<b>Tracker</b>",
+            transport: "stdio",
+            endpoint: "npx",
+            enabledInChat: true,
+            offeredTools: 1,
+            toolApproval: "ask",
+          },
+        ],
+        calls: [
+          {
+            server: "<b>Tracker</b>",
+            item: "search",
+            itemKind: "tool",
+            durationMs: 12,
+            ok: false,
+            errorCode: "mcp-call-declined",
+            approval: "asked",
+          },
+          {
+            server: "",
+            item: "… 3 more",
+            itemKind: "tool",
+            durationMs: 0,
+            ok: true,
+            approval: "none",
+          },
+        ],
+        omittedTools: 0,
+      },
+    });
+    expect(html).toContain('<summary class="dr-card-title">MCP</summary>');
+    expect(html).toContain(
+      "<tr><td>&lt;b&gt;Tracker&lt;/b&gt;</td><td>search</td><td>tool</td><td>12</td><td>mcp-call-declined</td><td>asked</td></tr>",
+    );
+    expect(html).toContain("<p>… 3 more call(s) not recorded</p>");
+    expect(html).not.toContain("<b>Tracker");
   });
 });

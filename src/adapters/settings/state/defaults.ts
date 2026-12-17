@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS: AttestSettings = {
   excludeGlobs: [...DEFAULT_INDEX_PROFILE.excludeGlobs],
   webSources: DEFAULT_WEB_SOURCES.map(cloneWebSourceProfile),
   webIndex: readWebIndexSettings(undefined),
+  mcpServers: [],
   newChatDefaults: { ...DEFAULT_NEW_CHAT_DEFAULTS },
   uiLanguage: DEFAULT_UI_LANGUAGE,
   useLinkedNotes: true,

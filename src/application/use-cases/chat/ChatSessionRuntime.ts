@@ -1,3 +1,6 @@
+import type { McpTurnToolset } from "@application/ports";
+import { mcpAvailableInMode } from "@core/mcp";
+import type { ResearchMode } from "@core/research/researchMode";
 import {
   AgentRunDiagnosticCollector,
   type ResearchStreamEvent,
@@ -230,6 +233,7 @@ export class ChatSessionRuntime {
         this.controller.signal,
         { mode, thinkingLevel },
       );
+      const mcp = this.turnMcpToolset(mode);
       let completed = false;
 
       for await (const raw of service.answer({
@@ -257,6 +261,7 @@ export class ChatSessionRuntime {
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
+        ...(mcp ? { mcp } : {}),
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
@@ -314,6 +319,15 @@ export class ChatSessionRuntime {
       this.controller = null;
       this.diagnostics = null;
     }
+  }
+
+  private turnMcpToolset(mode: ResearchMode): McpTurnToolset | undefined {
+    const chatMode = this.state.chatSettings.researchMode ?? "instant";
+    if (!mcpAvailableInMode(mode) || !mcpAvailableInMode(chatMode)) return undefined;
+    return this.host.environment.createMcpTurnToolset?.({
+      chatSessionId: this.state.sessionId,
+      settings: this.state.chatSettings,
+    });
   }
 
   /** Counts a flushed or coalesced presentation update against the active run. */

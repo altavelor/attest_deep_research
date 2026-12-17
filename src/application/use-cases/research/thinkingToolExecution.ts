@@ -20,6 +20,7 @@ import {
   WEB_PAGE_LINKS_TOOL,
   WEB_LOAD_TOOL,
 } from "@core/agent";
+import { isMcpToolName } from "@core/mcp";
 import { ToolManager } from "@application/tools/ToolManager";
 import { ConcurrencyLimiter } from "@shared";
 
@@ -143,6 +144,7 @@ export function uncachedTool(name: string): boolean {
     mutationTool(name) ||
     pageStateTool(name) ||
     name === WEB_PAGE_LINKS_TOOL ||
+    isMcpToolName(name) ||
     name === SUB_AGENT_RESULT_TOOL ||
     name === SUB_AGENT_WAIT_TOOL
   );
@@ -167,5 +169,5 @@ function canonicalize(value: unknown): unknown {
 }
 
 function parallelSafeTool(name: string): boolean {
-  return !mutationTool(name) && name !== DOWNLOAD_DOCUMENT_TOOL;
+  return !mutationTool(name) && !isMcpToolName(name) && name !== DOWNLOAD_DOCUMENT_TOOL;
 }

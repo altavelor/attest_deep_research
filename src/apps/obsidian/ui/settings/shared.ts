@@ -4,7 +4,7 @@ import { EnrichmentProfileState, IndexingState } from "@adapters/indexing";
 import type { Translate } from "@adapters/i18n";
 
 export interface ProfileStatus {
-  kind: "is-default" | "is-suspended";
+  kind: "is-default" | "is-suspended" | "is-muted";
   label: string;
   title: string;
 }

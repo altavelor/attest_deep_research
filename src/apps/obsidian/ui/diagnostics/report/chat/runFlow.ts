@@ -6,6 +6,7 @@ import { redactPromptSections } from "../promptSections";
 import { runPromptOf, runSettingsOf, runUsageOf, withValidRunData } from "../runData";
 import {
   buildAnswerSection,
+  buildMcpSection,
   buildModelSection,
   buildPreflightSection,
   buildReasoningSection,
@@ -52,7 +53,8 @@ function assembleFlow(saved: ContextDiagnostics, elide: boolean): RunFlow {
   const reasoning = buildReasoningSection(diagnostics);
   const answer = buildAnswerSection(diagnostics);
   const stats = buildStatsSection(diagnostics);
-  const findings = computeFindings({ model, preflight, request, reasoning, answer });
+  const mcp = buildMcpSection(diagnostics);
+  const findings = computeFindings({ model, preflight, request, reasoning, answer, mcp });
 
   return redactSensitiveData({
     question: diagnostics.question ?? "",
@@ -65,6 +67,7 @@ function assembleFlow(saved: ContextDiagnostics, elide: boolean): RunFlow {
     reasoning,
     answer,
     stats,
+    mcp,
     deepResearch: withValidRunData(diagnostics.deepResearch),
     usage: runUsageOf(diagnostics.usage),
     subAgents: sessionTracesOf(diagnostics.subAgentSessions),

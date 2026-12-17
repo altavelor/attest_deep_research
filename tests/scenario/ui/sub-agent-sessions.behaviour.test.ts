@@ -67,6 +67,9 @@ function createHarness() {
     getDefaultIndexProfileId: () => "index",
     getDefaultSearchMode: () => "webOnly",
     getDefaultResearchMode: () => "instant",
+    getMcpServers: () => [],
+    checkMcpServer: async () => {},
+    openMcpSettings: () => {},
     getIndexProfiles: () => [],
     getChatSourcesStatus: () => ({
       web: { kind: "off" },
