@@ -10,6 +10,13 @@ import { redactSensitiveText, scheduleTimeout } from "@shared";
 import type { ResearchService, ResearchSearchMode } from "@application/use-cases/research";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { selectConversationRegistryPromptView } from "@core/chat/sourceRegistry";
+import {
+  chatOffersMcpTools,
+  mcpAvailableInMode,
+  resolveChatMcpServers,
+  type McpLaunchCheck,
+  type McpServerProfile,
+} from "@core/mcp";
 
 export interface ChatSessionFactoryOptions {
   repository: ChatRepository;
@@ -20,7 +27,13 @@ export interface ChatSessionFactoryOptions {
     chatId: string | null,
     stop: AbortSignal,
     depth: ChatRunDepth,
+    options: { indexOptional: boolean },
   ) => ResearchService | Promise<ResearchService>;
+  mcp: {
+    profiles: () => readonly McpServerProfile[];
+    desktop: boolean;
+    launchAllowed?: McpLaunchCheck;
+  };
   persistDiagnostics: () => boolean;
   isDebugCapture: () => boolean;
   logError: (error: unknown) => void;
@@ -29,6 +42,22 @@ export interface ChatSessionFactoryOptions {
 }
 
 let runSequence = 0;
+
+/** Tells whether a turn may start without a built index because it offers the model MCP tools. */
+function turnIndexOptional(
+  mcp: ChatSessionFactoryOptions["mcp"],
+  settings: SavedChatSettings,
+  depth: ChatRunDepth,
+): boolean {
+  return (
+    mcpAvailableInMode(depth.mode) &&
+    mcpAvailableInMode(settings.researchMode ?? "instant") &&
+    chatOffersMcpTools(resolveChatMcpServers(mcp.profiles(), settings.mcpServerOverrides), {
+      desktop: mcp.desktop,
+      ...(mcp.launchAllowed ? { launchAllowed: mcp.launchAllowed } : {}),
+    })
+  );
+}
 
 function createRunId(): string {
   runSequence += 1;
@@ -49,6 +78,7 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
           chatId,
           stop,
           depth,
+          { indexOptional: turnIndexOptional(options.mcp, settings, depth) },
         ),
       now: () => new Date(),
       createRunId,

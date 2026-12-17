@@ -82,6 +82,7 @@ export {
 export { boundMcpSchema } from "./catalog";
 export {
   buildMcpOffer,
+  chatOffersMcpTools,
   isMcpToolName,
   MCP_TOOL_PREFIX,
   mcpServerOffered,

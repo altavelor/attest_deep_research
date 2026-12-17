@@ -212,6 +212,7 @@ export default class AttestPlugin extends Plugin {
         chatId,
         stop,
         depth,
+        options,
       ) =>
         createResearchService(
           this.composition,
@@ -224,7 +225,13 @@ export default class AttestPlugin extends Plugin {
             { ...depth, chatModelProfileId, searchMode, chatId },
             stop,
           ),
+          options,
         ),
+      mcp: {
+        profiles: () => this.settings.mcpServers,
+        desktop: !Platform.isMobile,
+        launchAllowed: this.mcp.launchAllowed,
+      },
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),

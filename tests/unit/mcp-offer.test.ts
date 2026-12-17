@@ -1,6 +1,7 @@
 import * as toolNames from "@core/agent/toolNames";
 import {
   buildMcpOffer,
+  chatOffersMcpTools,
   MCP_TOOL_DESCRIPTION_CHARS,
   mcpServiceToolName,
   type ChatMcpServer,
@@ -36,6 +37,15 @@ describe("MCP tool offer", () => {
     expect(names([chat(stdio)])).toEqual(["mcp_alpha_read", "mcp_alpha_write"]);
     const denied = { ...base, modelAccess: { ...base.modelAccess, deniedTools: ["write"] } };
     expect(names([chat(denied)])).toEqual(["mcp_alpha_read"]);
+  });
+
+  it("says a chat offers MCP tools only when an enabled server has an allowed one", () => {
+    const profile = mcpProfileWithTools("a", "Alpha", ["read", "write"]);
+    const denying = (deniedTools: string[]) => [
+      chat({ ...profile, modelAccess: { ...profile.modelAccess, deniedTools } }),
+    ];
+    expect(chatOffersMcpTools(denying(["read", "write"]), { desktop: true })).toBe(false);
+    expect(chatOffersMcpTools(denying(["write"]), { desktop: true })).toBe(true);
   });
 
   it("keeps a 64-character name, clips a longer one and names a non-latin server", () => {
