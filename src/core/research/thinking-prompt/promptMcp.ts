@@ -7,6 +7,11 @@ const PURPOSES: Record<McpServerRole, string> = {
   actions: "This server performs actions in an external service.",
 };
 
+/** Renders a profile name for the system prompt on one line and without markup. */
+export function mcpServerNameText(name: string): string {
+  return sanitizeUntrusted(name.replace(/[\r\n]+/g, " "));
+}
+
 /** Level five: the connected MCP servers, described only by profile name, role, offered tool names and the user's own instructions. */
 export function buildMcpSourcesSection(sources: readonly McpTurnSource[]): string {
   const lines = [
@@ -18,7 +23,7 @@ export function buildMcpSourcesSection(sources: readonly McpTurnSource[]): strin
   for (const source of sources) {
     lines.push(
       "",
-      `### ${sanitizeUntrusted(source.serverName)}`,
+      `### ${mcpServerNameText(source.serverName)}`,
       PURPOSES[source.role],
       `Tools: ${source.tools.join(", ")}`,
     );

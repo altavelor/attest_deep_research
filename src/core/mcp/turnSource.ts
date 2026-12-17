@@ -10,22 +10,24 @@ export interface McpTurnSource {
   tools: readonly string[];
 }
 
-/** Describes each server that has at least one tool in the offer, in offer order, with the names of its offered tools. */
+/**
+ * Describes each server that has at least one tool in the offer, in offer order, with the names of its offered tools.
+ * A server offered only through its skill or resource tools cannot search or query, so it gets the `actions` role.
+ */
 export function mcpTurnSources(
   offer: McpOffer,
   servers: readonly ChatMcpServer[],
 ): McpTurnSource[] {
   return servers.flatMap(({ profile }) => {
-    const tools = offer.tools
-      .filter((tool) => tool.serverId === profile.id)
-      .map((tool) => tool.name);
+    const offered = offer.tools.filter((tool) => tool.serverId === profile.id);
+    const tools = offered.map((tool) => tool.name);
     return tools.length === 0
       ? []
       : [
           {
             serverId: profile.id,
             serverName: profile.name,
-            role: profile.role,
+            role: offered.some((tool) => tool.itemKind === "tool") ? profile.role : "actions",
             usage: profile.usage,
             tools,
           },

@@ -30,6 +30,7 @@ import {
 } from "@core/web";
 import type { McpTurnSource } from "@core/mcp";
 import { PromptCapabilities, registered } from "./promptCapabilities";
+import { mcpServerNameText } from "./promptMcp";
 import { sanitizeUntrusted } from "./promptSection";
 
 /**
@@ -48,7 +49,7 @@ export function buildSourceAvailabilityRule(
   const { open } = hasPageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
   if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${open})`);
   for (const { role, serverName } of mcpSources) {
-    const server = `the MCP server "${sanitizeUntrusted(serverName)}"`;
+    const server = `the MCP server "${mcpServerNameText(serverName)}"`;
     if (role === "web-search") active.push(`web search through ${server}`);
     if (role === "database") active.push(`the external database of ${server}`);
   }
