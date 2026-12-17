@@ -262,6 +262,9 @@ describe("research service composition", () => {
 
     expect(retrieverWith(createContext())).toBeUndefined();
     expect(retrieverWith(createContext(true))).toBeDefined();
+    const orphaned = createContext(true);
+    orphaned.getSettings().embeddingModelProfiles = [];
+    expect(retrieverWith(orphaned)).toBeUndefined();
   });
 
   it("keeps every index-backed collaborator for a turn that reads the vault", () => {

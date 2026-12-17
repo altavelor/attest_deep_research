@@ -25,6 +25,7 @@ import { ResearchService } from "@application/use-cases/research";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import {
   getActiveIndexProfile,
+  resolveEmbeddingModelProfile,
   resolvePageReaderModel,
   resolveToolCapabilities,
 } from "@adapters/settings";
@@ -94,9 +95,11 @@ function turnIndexProfile(
 ) {
   if (searchMode === "webOnly" || searchMode === "none") return undefined;
   const settings = ctx.getSettings();
-  return indexOptional
-    ? findIndexProfileForUse(settings, indexProfileId)
-    : resolveIndexProfileForUse(settings, ctx.translator.t, indexProfileId);
+  if (!indexOptional) return resolveIndexProfileForUse(settings, ctx.translator.t, indexProfileId);
+  const indexProfiles = settings.indexProfiles.filter((profile) =>
+    resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId),
+  );
+  return findIndexProfileForUse({ ...settings, indexProfiles }, indexProfileId);
 }
 
 /**
