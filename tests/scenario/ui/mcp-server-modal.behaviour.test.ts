@@ -130,6 +130,7 @@ describe("MCP server window catalog", () => {
 
   it("opens the parameters of a tool on a click on its card but not on its switch", () => {
     const snapshot = catalog(["search_issues"]);
+    snapshot.tools[0].description = "Finds issues.";
     snapshot.tools[0].inputSchema = {
       type: "object",
       properties: { query: { type: "string" } },
@@ -139,6 +140,7 @@ describe("MCP server window catalog", () => {
     const card = view.root.querySelector<HTMLElement>(".attest-mcp-catalog__row")!;
     const expander = card.querySelector("[aria-expanded]")!;
     expect(card.textContent).toContain("Parameters (1)");
+    expect(expander.getAttribute("tabindex")).toBe("0");
     card.querySelector<HTMLButtonElement>('[role="switch"]')!.click();
     expect([expander.getAttribute("aria-expanded"), card.querySelector("table")]).toEqual([
       "false",
@@ -149,6 +151,21 @@ describe("MCP server window catalog", () => {
     expect(card.querySelector("table")!.textContent).toContain("query *");
     expander.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
     expect(card.querySelector("table")).toBeNull();
+    expander.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(card.querySelector("table")).not.toBeNull();
+
+    const selection = document.getSelection()!;
+    const text = card.querySelector(".attest-mcp-catalog__desc")!.firstChild!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    card.click();
+    expect(card.querySelector("table")).not.toBeNull();
+    range.collapse(true);
+    card.click();
+    expect(card.querySelector("table")).toBeNull();
+    selection.removeAllRanges();
   });
 
   it("saves the chosen role with the usage text and shows both when reopened", async () => {

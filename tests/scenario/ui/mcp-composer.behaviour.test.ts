@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App, View, takeNotices } from "../../support/obsidian";
+import { App, Platform, View, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
 
 import {
@@ -444,7 +444,7 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
   });
 
-  it("S11 keeps a server row open through a catalog check and leaves it closed on Refresh", async () => {
+  it("S11 opens a server row only on a click on its row, and keeps it open through a catalog check", async () => {
     const harness = createHarness([mcpProfileWithTools("docs", "Docs", ["search"])]);
     const { view, leaf } = await openView(harness);
     mcpButton(view)!.click();
@@ -454,10 +454,14 @@ describe("composer MCP button and chat MCP window", () => {
       row("docs").querySelector<HTMLButtonElement>(".attest-mcp-chat__refresh")!.click();
 
     refresh();
-    expect(expanded()).toBe("false");
     await settle();
     harness.checks[0]!.finish();
     await settle();
+    switchOf("docs").click();
+    await settle();
+    switchOf("docs").click();
+    await settle();
+    expect(expanded()).toBe("false");
     row("docs").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
     refresh();
     await settle();
@@ -468,12 +472,18 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
   });
 
-  it("S9 stores the size of the servers window under its own key, apart from the sub-agents window", async () => {
+  it("S9 stores the size of the servers window under its own key, releases its handles on close and has none on mobile", async () => {
     const harness = createHarness([mcpServerProfile("docs", true)]);
     const subAgents = { width: 500, height: 400 };
     harness.app.saveLocalStorage("attest-sub-agents-modal-size", subAgents);
     const { view, leaf } = await openView(harness);
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const resizeListeners = (spy: typeof added) =>
+      spy.mock.calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
     mcpButton(view)!.click();
+    const handles = () => modalEl()!.querySelectorAll(".attest-sub-agents__resize").length;
+    expect(handles()).toBe(3);
 
     modalEl()!
       .querySelector(".attest-sub-agents__resize--right")!
@@ -484,6 +494,20 @@ describe("composer MCP button and chat MCP window", () => {
       "attest-sub-agents-modal-size",
     ]);
     expect(harness.app.loadLocalStorage("attest-sub-agents-modal-size")).toEqual(subAgents);
+
+    const modal = modalEl()!;
+    modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(modal.querySelectorAll(".attest-sub-agents__resize")).toHaveLength(0);
+    expect(resizeListeners(removed)).toEqual(resizeListeners(added));
+    expect(resizeListeners(added)).toHaveLength(1);
+
+    Platform.isMobile = true;
+    try {
+      mcpButton(view)!.click();
+      expect(handles()).toBe(0);
+    } finally {
+      Platform.isMobile = false;
+    }
     await leaf.detach();
   });
 
