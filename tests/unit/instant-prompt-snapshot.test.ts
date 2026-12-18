@@ -48,6 +48,7 @@ describe("snapshotInstantPrompt", () => {
       ...base,
       evidence: [
         retrieved("mcp:a", mcpWebSource({ claimedUrl: "https://example.com/p" }), "SECRET"),
+        retrieved("mcp:b", { ...mcpWebSource(), mcp: undefined }, "SECRET"),
       ],
       chatHistory: [{ role: "user", content: "first" }],
     };

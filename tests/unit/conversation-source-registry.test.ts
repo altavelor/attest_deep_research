@@ -175,15 +175,23 @@ describe("conversation source registry", () => {
       registry,
       "Why does the export fail on large files?",
     );
+    const damaged = view.relevantEvidence[0]!;
     const [system] = buildThinkingResearchMessages({
       question: "Why?",
       requiredTools: [],
-      conversationRegistry: view,
+      conversationRegistry: {
+        ...view,
+        relevantEvidence: [
+          damaged,
+          { ...damaged, id: "web:damaged", source: { ...mcpWebSource(), mcp: undefined } },
+        ],
+      },
       toolContext: { availableTools: [] },
     });
 
     expect(view.relevantEvidence[0]?.text).toContain("Export fails");
     expect(system!.content).toContain(`[${view.relevantEvidence[0]!.id}] CRM › get_client`);
+    expect(system!.content).toContain("[web:damaged] MCP server: the text of this MCP result");
     expect(system!.content).toContain("not kept in this prompt");
     expect(system!.content).not.toMatch(/export|large files|example\.com/iu);
   });

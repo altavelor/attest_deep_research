@@ -1,7 +1,7 @@
 import { RetrievedChunk } from "@core/model/source";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { sourceLabel } from "@core/retrieval/citations";
-import { mcpSourceOrigin } from "@core/retrieval/mcpSource";
+import { mcpSourceCaption } from "@core/retrieval/mcpSource";
 import { sanitizeUntrusted } from "./promptSection";
 
 /** Level six: attached evidence, escaped and delimited, citable by its registered id. */
@@ -29,10 +29,10 @@ export function buildConversationRegistrySection(registry: ConversationRegistryP
       ? [
           "Relevant stored evidence (cite only its registered revision ID):",
           ...registry.relevantEvidence.flatMap((chunk) => {
-            const mcp = mcpSourceOrigin(chunk.source);
+            const caption = mcpSourceCaption(chunk.source);
             const id = sanitizeUntrusted(chunk.id);
-            const stored = mcp
-              ? `[${id}] ${sanitizeUntrusted(`${mcp.serverName} › ${mcp.tool}`)}: the text of this MCP result is not kept in this prompt.`
+            const stored = caption
+              ? `[${id}] ${sanitizeUntrusted(caption)}: the text of this MCP result is not kept in this prompt.`
               : `[${id}] ${sanitizeUntrusted(chunk.text)}`;
             return [`<stored-evidence id="${id}">`, stored, "</stored-evidence>"];
           }),

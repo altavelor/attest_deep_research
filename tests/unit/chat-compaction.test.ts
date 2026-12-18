@@ -8,7 +8,7 @@ import {
   shouldCompactForContext,
   summarizeCompactionWithModel,
 } from "@application/use-cases/chat";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, mcpWebSource, retrieved, webSource } from "../support/factories";
 import { ChatDisplayMessage } from "@core/conversation";
 import { metricsArtifact } from "../support/factories";
 
@@ -104,12 +104,16 @@ describe("ChatCompaction", () => {
       assistant("Answer", [
         retrieved("local-1", markdownSource("Notes/Plan.md"), "Local"),
         retrieved("web:https://example.com/spec", webSource("https://example.com/spec"), "Web"),
+        retrieved("mcp-1", mcpWebSource({ claimedUrl: "https://example.com/p" }), "Plan"),
+        retrieved("mcp-2", { ...mcpWebSource(), mcp: undefined }, "Plan"),
       ]),
     ]);
 
     expect(summary.citedSourcesAlreadyUsed).toEqual([
       "local-1: Notes/Plan.md",
       "web:https://example.com/spec: Example",
+      "mcp-1: CRM › get_client",
+      "mcp-2: MCP server",
       "Notes/Plan.md",
       "https://example.com/spec",
     ]);

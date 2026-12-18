@@ -1,7 +1,7 @@
 import { CATALOGUE_TOOL_NAMES, ChatModelProvider } from "@core/agent";
 import { expandArtifactMarkers } from "@core/media";
 import { isMcpToolName } from "@core/mcp";
-import { sourceLabel } from "@core/retrieval";
+import { mcpSourceCaption, sourceLabel } from "@core/retrieval";
 import {
   clarificationHistoryText,
   estimateResearchRequestTokens,
@@ -454,7 +454,9 @@ function referencesFromMessages(messages: ChatDisplayMessage[]): string[] {
 
   for (const message of messages) {
     for (const chunk of message.evidence ?? []) {
-      references.push(`${chunk.id}: ${sourceLabel(chunk.source)}`);
+      references.push(
+        `${chunk.id}: ${mcpSourceCaption(chunk.source) ?? sourceLabel(chunk.source)}`,
+      );
     }
   }
 
