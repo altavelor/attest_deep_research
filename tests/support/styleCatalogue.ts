@@ -410,6 +410,7 @@ function renderMcpChatSurfaces(host: HTMLElement): void {
     getToollessModelName: () => "Gemma",
     setServerEnabled: async () => {},
     checkServer: async () => {},
+    setServersEnabled: async () => {},
     resetServers: async () => {},
     openSettings: () => {},
     requestClose: () => {},

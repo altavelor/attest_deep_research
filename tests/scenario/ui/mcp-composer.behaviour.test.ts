@@ -11,7 +11,7 @@ import {
   type AttestChatViewServices,
 } from "@apps/obsidian/ui/chat/AttestChatView";
 import { createTranslator } from "@adapters/i18n";
-import type { McpServerProfile } from "@core/mcp";
+import { readMcpServerProfiles, type McpServerProfile } from "@core/mcp";
 import type { McpClientPort } from "@application/ports";
 import { McpCatalogService } from "@application/use-cases/mcp";
 import {
@@ -296,7 +296,7 @@ describe("composer MCP button and chat MCP window", () => {
     expect(modalEl()!.querySelector(".attest-mcp-chat__notice--warning")?.textContent).toBe(
       "Model “Model” does not call tools, so MCP is not used in this chat. Choose another model or turn on tools in its profile. The switches below keep working.",
     );
-    expect(statusOf("web")).toBe("On · not given to the model");
+    expect(statusOf("web")).toBe("On · not given to the model · On by default");
     modalEl()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     selectResearchMode(view, "Instant");
@@ -314,7 +314,16 @@ describe("composer MCP button and chat MCP window", () => {
     const { view, leaf } = await openView(harness);
     mcpButton(view)!.click();
     expect(modalEl()?.textContent).toContain("MCP servers of this chat");
-    expect(modalEl()!.querySelector(".attest-mcp-chat__reset")).toBeNull();
+    const reset = () => modalEl()!.querySelector<HTMLButtonElement>(".attest-mcp-chat__reset")!;
+    expect(reset().disabled).toBe(true);
+    expect(reset().textContent).toBe("");
+    expect(reset().className).toContain("attest-mcp-chat__icon-button");
+    expect(row("docs").querySelector(".attest-mcp-chat__refresh")!.className).toContain(
+      "attest-mcp-chat__icon-button",
+    );
+    expect(
+      modalEl()!.querySelector(".attest-mcp-chat__list + .attest-mcp-chat__footer")!.textContent,
+    ).toBe("Open MCP settings");
 
     switchOf("web").click();
     await settle();
@@ -324,19 +333,65 @@ describe("composer MCP button and chat MCP window", () => {
     expect(save).toHaveBeenCalled();
     expect(harness.state.servers).toEqual(profiles);
     expect(switchOf("web").getAttribute("aria-checked")).toBe("false");
-    expect(statusOf("web")).toBe("Off in this chat · On by default");
-    expect(row("web").textContent).toContain("changed in this chat");
+    expect(statusOf("web")).toBe("On by default");
+    expect(row("web").textContent).not.toContain("changed in this chat");
+    expect(reset().disabled).toBe(false);
 
-    modalEl()!.querySelector<HTMLButtonElement>(".attest-mcp-chat__reset")!.click();
+    reset().click();
     await settle();
     expect(count(view)).toBe("1");
     expect(view.displayedSession?.chatSettings.mcpServerOverrides).toBeUndefined();
-    expect(statusOf("docs")).toBe("Off");
+    expect(statusOf("docs")).toBe("Off by default");
 
     modalEl()!.querySelector<HTMLElement>(".attest-mcp-chat__settings-link")!.click();
     expect(modalEl()).toBeNull();
     expect(harness.openMcpSettings).toHaveBeenCalledTimes(1);
     await leaf.detach();
+  });
+
+  it("S13 turns every available server on or off from the master switch in one saved change", async () => {
+    const files = readMcpServerProfiles([
+      {
+        id: "files",
+        name: "Files",
+        enabledByDefault: false,
+        transport: { kind: "stdio", command: "fs", args: [], env: [] },
+      },
+    ])[0]!;
+    const harness = createHarness([
+      mcpServerProfile("docs", false),
+      mcpServerProfile("web", true),
+      files,
+    ]);
+    Platform.isDesktop = false;
+    try {
+      const { view, leaf } = await openView(harness);
+      const save = vi.spyOn(harness.manager, "save");
+      mcpButton(view)!.click();
+      const master = () =>
+        modalEl()!.querySelector<HTMLButtonElement>('.attest-mcp-chat__master [role="switch"]')!;
+      const overrides = () => view.displayedSession?.chatSettings.mcpServerOverrides;
+      expect(master().getAttribute("aria-checked")).toBe("mixed");
+      expect(modalEl()!.querySelector(".attest-mcp-chat__master")!.textContent).toContain(
+        "All servers · 1 of 2 on",
+      );
+      expect(switchOf("files").disabled).toBe(true);
+
+      master().click();
+      await settle();
+      expect(overrides()).toEqual({ docs: true });
+      expect(master().getAttribute("aria-checked")).toBe("true");
+      expect(save).toHaveBeenCalledTimes(1);
+
+      master().click();
+      await settle();
+      expect(overrides()).toEqual({ web: false });
+      expect(master().getAttribute("aria-checked")).toBe("false");
+      expect(save).toHaveBeenCalledTimes(2);
+      await leaf.detach();
+    } finally {
+      Platform.isDesktop = true;
+    }
   });
 
   it("S5 checks a server enabled without a catalog and keeps it on when the check fails", async () => {

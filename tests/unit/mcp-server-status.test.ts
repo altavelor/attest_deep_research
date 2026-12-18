@@ -11,6 +11,20 @@ describe("mcpServerStatus", () => {
   it("shows a stale catalog as outdated instead of connected", () => {
     const profile = { ...mcpServerProfile("a", true), catalogStale: true };
     const status = mcpServerStatus({ profile, enabled: true, overridden: false }, ctx, true);
-    expect(status).toBe(t("mcp.settings.status.stale"));
+    expect(status).toBe(
+      `${t("mcp.settings.status.stale")} · ${t("mcp.chatModal.status.defaultOn")}`,
+    );
+  });
+
+  it("shows only the default note for a server that is off", () => {
+    const status = (enabledByDefault: boolean, overridden: boolean) =>
+      mcpServerStatus(
+        { profile: mcpServerProfile("a", enabledByDefault), enabled: false, overridden },
+        ctx,
+        true,
+      );
+
+    expect(status(true, true)).toBe("On by default");
+    expect(status(false, false)).toBe("Off by default");
   });
 });
