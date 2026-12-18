@@ -1,13 +1,15 @@
 import type { ChatWebPages } from "@application/ports";
 import { webEvidenceId, type EvidenceRegistry } from "@application/sources";
+import { MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import type { McpSourceOrigin } from "@core/model";
 import { mcpSourceUrl } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
 
 /**
  * Saves the full text an MCP server returned to the chat's page index under its internal address,
- * so it is searched and read like a page and never replaces a real one. The text is sent to the
- * embedding model only when `embed` is set; the result is undefined when the index keeps nothing.
+ * so it is searched and read like a page and never replaces a real one; the names of its origin are
+ * cut to what a stored page may hold. The text is sent to the embedding model only when `embed` is
+ * set, and the result is undefined when the index keeps nothing.
  */
 export async function indexMcpResult(
   deps: { webPages: ChatWebPages; evidence: EvidenceRegistry },
@@ -28,7 +30,13 @@ export async function indexMcpResult(
       version,
       truncated: false,
       status: "read",
-      mcp: { ...input.origin, embed: input.embed },
+      mcp: {
+        ...input.origin,
+        serverId: input.origin.serverId.slice(0, MCP_SERVER_ID_CHARS),
+        serverName: input.origin.serverName.slice(0, MCP_STORED_TEXT_CHARS),
+        tool: input.origin.tool.slice(0, MCP_STORED_TEXT_CHARS),
+        embed: input.embed,
+      },
       text: input.text,
     },
     signal,

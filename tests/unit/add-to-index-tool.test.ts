@@ -13,6 +13,8 @@ import {
   MCP_HANDLE_TEXT_CHARS,
   MCP_INDEX_SAVES_PER_RUN,
   MCP_RESULT_HANDLES,
+  MCP_SERVER_ID_CHARS,
+  MCP_STORED_TEXT_CHARS,
   type McpServerRole,
 } from "@core/mcp";
 import { mcpSourceUrl } from "@core/retrieval";
@@ -132,6 +134,22 @@ describe("add_to_index", () => {
     const declined = setup({}, false);
     await declined.add({});
     expect((await declined.webPages.list())[0]!.mcp!.embed).toBe(false);
+    const long = fakeChatWebPages();
+    const names = {
+      serverId: "s".repeat(MCP_SERVER_ID_CHARS + 1),
+      serverName: "n".repeat(MCP_STORED_TEXT_CHARS + 1),
+      tool: "t".repeat(MCP_STORED_TEXT_CHARS + 1),
+    };
+    await indexMcpResult(
+      { webPages: long, evidence: new ResearchEvidenceRegistry() },
+      { origin: names, embed: false, text: TEXT, title: "T" },
+      new AbortController().signal,
+    );
+    expect((await long.list())[0]!.mcp).toMatchObject({
+      serverId: names.serverId.slice(0, MCP_SERVER_ID_CHARS),
+      serverName: names.serverName.slice(0, MCP_STORED_TEXT_CHARS),
+      tool: names.tool.slice(0, MCP_STORED_TEXT_CHARS),
+    });
   });
 
   it("starts embedding only when the server's consent says so, and reports whether the text was embedded", async () => {
