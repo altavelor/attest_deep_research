@@ -6,6 +6,7 @@ export { tokenizeForSearch, tokenSetForSearch } from "./tokenization";
 export { interleave } from "./interleave";
 export {
   frameMcpText,
+  frameMcpTextIf,
   isMcpSource,
   isMcpSourceUrl,
   mcpLinkDestination,

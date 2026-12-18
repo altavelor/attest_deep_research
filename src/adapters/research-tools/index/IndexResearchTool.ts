@@ -1,5 +1,5 @@
 import { RetrievedChunk } from "@core/model";
-import { mcpSourceOrigin } from "@core/retrieval";
+import { frameMcpTextIf, isMcpSource, mcpSourceOrigin } from "@core/retrieval";
 import { EvidenceRegistry } from "@application/sources";
 import { BoundedSearchInput, parseBoundedSearchInput } from "@application/research";
 import { ToolParseResult, toolFailure } from "@core/agent";
@@ -204,7 +204,7 @@ export const IndexResearchTool = defineTool<
           chunkId: chunk.id,
           path: "path" in chunk.source ? chunk.source.path : pagePath(chunk),
           title: chunk.source.title,
-          snippet,
+          snippet: frameMcpTextIf(isMcpSource(chunk.source), snippet),
           score: chunk.score,
           source: summarizeSource(chunk),
         },

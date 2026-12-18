@@ -4,7 +4,7 @@ import type { FindInIndexMatch, IndexChunkReadResult } from "@application/ports"
 import type { EvidenceRegistry } from "@application/sources";
 import { toolFailure, type Tool, type ToolContext } from "@core/agent";
 import type { WebSourceReference } from "@core/model";
-import { isMcpSource } from "@core/retrieval";
+import { frameMcpTextIf, isMcpSource } from "@core/retrieval";
 import {
   citePagePassages,
   type PageSearchDeps,
@@ -101,7 +101,7 @@ async function citeChunks(
       lastChunkIndex: passage.preferred ? position.ordinal : held.at(-1)?.ordinal,
       evidenceId: passage.evidenceId,
       resultId: passage.resultId,
-      text: passage.text,
+      text: frameMcpTextIf(isMcpSource(source), passage.text),
       truncated: chunk.truncated || cut,
       source: shownPageSource(source, source.url),
     });
@@ -186,9 +186,11 @@ export function citingFinder(tool: Tool, pages: PageSearchDeps): Tool {
           continue;
         }
         const { passage: _read, source, ...match } = item;
+        const fromMcp = isMcpSource(source);
         items.push({
           ...match,
-          context: passage.text.replace(/\s+/g, " ").trim(),
+          match: frameMcpTextIf(fromMcp, match.match),
+          context: frameMcpTextIf(fromMcp, passage.text.replace(/\s+/g, " ").trim()),
           evidenceId: passage.evidenceId,
           resultId: passage.resultId,
           source: shownPageSource(source, passage.url),

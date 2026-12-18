@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createLogContext } from "@adapters/model-provider/common/http";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, McpApprovalPort, McpClientPort } from "@application/ports";
 import { createMcpTurnToolset } from "@application/use-cases/mcp";
 import type { PageToolSet } from "@core/agent";
+import { withheldMcpPayload } from "@core/diagnostics";
 import { MCP_RESULT_CHARS } from "@core/mcp";
 import { mcpSourceUrl } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
@@ -11,6 +13,7 @@ import { setupChatWebPages } from "../support/chatWebPages";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
 
 const allowAll: McpApprovalPort = { request: async () => "allow" };
+const framed = /^<mcp-source-text>\n[\s\S]*<\/mcp-source-text>$/;
 const HEAD = "Opening statement of the manual.";
 const TAIL = "quokka migration protocol";
 const FULL_TEXT = `${HEAD} ${"Plain filler sentence about nothing. ".repeat(3_000)}${TAIL} closes it. ${"More filler words. ".repeat(500)}`;
@@ -78,8 +81,29 @@ describe("MCP results in the chat index", () => {
       read: "read_index_chunk",
     });
     expect(found.value.results[0]).toMatchObject({ evidenceId: read.value.evidenceId });
+    expect(found.value.results[0].snippet).toMatch(framed);
     expect(found.value.results[0].snippet).toContain(TAIL);
     expect(JSON.stringify(found.value)).not.toContain("mcp://");
+    const logged = createLogContext(
+      "https://x.test",
+      "POST",
+      {
+        body: JSON.stringify({
+          messages: [{ role: "tool", tool_call_id: "f", content: JSON.stringify(found.value) }],
+        }),
+      },
+      false,
+    );
+    expect(JSON.stringify(logged)).not.toContain("closes it");
+    const preview = withheldMcpPayload({
+      id: "f",
+      name: "search_index",
+      status: "success",
+      arguments: {},
+      resultPreview: JSON.stringify(found.value).slice(0, 4_000),
+      round: 1,
+    });
+    expect(preview.resultPreview).not.toContain("closes it");
     const snapshot = created.evidence.snapshot();
     expect(snapshot.evidence).toHaveLength(1);
     const [source] = snapshot.evidence;
@@ -115,6 +139,14 @@ describe("MCP results in the chat index", () => {
     expect(sourcePath).toBe(mcpSourceUrl("docs", sha256Hex(FULL_TEXT)));
     expect(found.value.results[0].snippet).toContain(TAIL);
     expect(chunks.value.items).toHaveLength(2);
+    expect(chunks.value.items[0].textPreview).toMatch(framed);
+    expect(chunks.value.items[0].source).not.toHaveProperty("mcp");
+    expect(chunks.value.items[0].source.url).toBe("");
+    expect(chunk.value.chunks[0].text).toMatch(framed);
+    const matches = await next.call("find_in_index", { pattern: TAIL, mode: "literal", limit: 2 });
+    expect(matches.value.items[0].context).toMatch(framed);
+    expect(matches.value.items[0].match).toMatch(framed);
+    expect(matches.value.items[0].source).not.toHaveProperty("url");
     expect(chunk.value.chunks[0].source).toEqual({ kind: "web", title: "Docs › read_page" });
     const snapshot = next.created.evidence.snapshot();
     expect(snapshot.evidence[0]!.source).toMatchObject({ mcp: { serverName: "Docs" } });

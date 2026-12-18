@@ -12,8 +12,13 @@ import type {
 } from "@application/ports";
 import type { PageRetriever } from "@application/research";
 import type { ChatWebPageFragment, ChatWebPageRecord } from "@core/chat/chatWebPage";
-import type { RetrievedChunk } from "@core/model";
-import { formatCitation, interleave, type RetrievalOptions } from "@core/retrieval";
+import type { RetrievedChunk, WebSourceReference } from "@core/model";
+import {
+  formatCitation,
+  frameMcpTextIf,
+  interleave,
+  type RetrievalOptions,
+} from "@core/retrieval";
 import { wholeCharRange, type PageSetLimits } from "@core/web";
 import { findInPageFragments } from "./ChatWebPageFind";
 import { pageOutlineOf, readPageChunk, readPageSection } from "./ChatWebPageReading";
@@ -41,6 +46,12 @@ function fragmentAt(
     findLastFragment(fragments, (fragment) => fragment.start <= start && fragment.end >= end) ??
     findLastFragment(fragments, (fragment) => fragment.start <= start && fragment.end > start)
   );
+}
+
+/** Names a page for a listing the model reads: the address and origin of MCP text stay out of it. */
+function listedSource(record: ChatWebPageRecord): WebSourceReference {
+  const { mcp: _origin, ...source } = pageSource(record);
+  return record.mcp ? { ...source, url: "" } : source;
 }
 
 /** Reports a page gone since a cursor was issued as a stale cursor. */
@@ -187,9 +198,9 @@ export class ChatWebPageRetriever implements PageRetriever {
           title: page.record.title,
           ...(fragment.headingPath.length ? { headingPath: fragment.headingPath } : {}),
           ...(fragment.pdfPage !== undefined ? { pdfPage: fragment.pdfPage } : {}),
-          textPreview: text.slice(0, preview.end),
+          textPreview: frameMcpTextIf(page.record.mcp !== undefined, text.slice(0, preview.end)),
           charCount: text.length,
-          source: pageSource(page.record),
+          source: listedSource(page.record),
         };
       }),
       totalCount: fragments.length,

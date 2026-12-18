@@ -324,8 +324,8 @@ describe("ChatWebPageRetriever reading", () => {
     });
 
     expect(sources.items.map((item) => item.sourcePath)).toEqual([B, url]);
-    expect(items[0]!.source).toMatchObject({ url, mcp: origin });
-    expect(items[0]!.source).not.toHaveProperty("mcp.embed");
+    expect(items[0]!.source).toMatchObject({ url: "" });
+    expect(items[0]!.source).not.toHaveProperty("mcp");
     expect(chunks[0]!.source).toMatchObject({ mcp: origin });
     const limited = await open(["other.example.org"]);
     const settle = vi.spyOn(limited.webPages, "settle");

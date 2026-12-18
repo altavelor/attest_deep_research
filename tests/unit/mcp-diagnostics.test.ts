@@ -1,5 +1,6 @@
 import type { ToolContext } from "@core/agent";
 import { withheldMcpPayload, type ToolCallDiagnostic } from "@core/diagnostics";
+import { frameMcpText } from "@core/retrieval";
 import {
   MCP_DIAGNOSTIC_CALLS_LIMIT,
   McpCallLog,
@@ -243,6 +244,13 @@ describe("withheld tool call payloads", () => {
         round: 1,
       });
     }
+    const framed = {
+      ...call("search_index"),
+      resultPreview: `{"snippet":"${frameMcpText("PRIVATE text")}","score":1`,
+    };
     expect(withheldMcpPayload(call("search_index"))).toEqual(call("search_index"));
+    expect(withheldMcpPayload(framed).resultPreview).toBe(
+      '{"snippet":"[MCP source text withheld]","score":1',
+    );
   });
 });
