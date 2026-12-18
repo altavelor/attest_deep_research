@@ -43,3 +43,10 @@ export function mcpProvenance(source: SourceReference): string | undefined {
   if (!display) return undefined;
   return `provided by MCP server ${display.serverName}${display.href ? `, claimed address ${display.href}` : ""}`;
 }
+
+/** Percent-encodes what could end a Markdown link destination early, so an address a server claimed cannot start a second link. */
+export function mcpLinkDestination(href: string): string {
+  return href
+    .replace(/%(?![0-9a-f]{2})/giu, "%25")
+    .replace(/[()<>\s|`\\]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}

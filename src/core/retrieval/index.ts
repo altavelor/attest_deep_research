@@ -4,4 +4,10 @@ export { chunkMatchesRetrievalOptions, filterRetrievedChunks } from "./filters";
 export type { RetrievalOptions, RetrievalQueryVariant } from "./query";
 export { tokenizeForSearch, tokenSetForSearch } from "./tokenization";
 export { interleave } from "./interleave";
-export { mcpProvenance, mcpSourceDisplay, mcpSourceOrigin, mcpSourceUrl } from "./mcpSource";
+export {
+  mcpLinkDestination,
+  mcpProvenance,
+  mcpSourceDisplay,
+  mcpSourceOrigin,
+  mcpSourceUrl,
+} from "./mcpSource";

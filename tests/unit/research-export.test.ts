@@ -133,7 +133,13 @@ describe("research export", () => {
       chatId: "chat-1",
       researchId: "research-1",
       sources: new Map([
-        ["source-1", mcpWebSource({ serverName: "C*RM", claimedUrl: "https://example.com/p" })],
+        [
+          "source-1",
+          mcpWebSource({
+            serverName: "C*RM",
+            claimedUrl: "https://example.com/p)[go](https://evil.example/ x",
+          }),
+        ],
         [
           "source-2",
           mcpWebSource({
@@ -146,9 +152,11 @@ describe("research export", () => {
     });
 
     expect(text).not.toContain("mcp://");
-    expect(text).toContain("A [https://example.com/p](https://example.com/p) (MCP: C&#42;RM) B ");
+    expect(text).toContain(
+      "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM) B ",
+    );
     expect(text).toContain("› lookup");
-    expect(text).not.toMatch(/\]\(https:\/\/evil/u);
+    expect(text).not.toMatch(/[^\\]\]\(https:\/\/evil/u);
   });
 
   it("writes block data and its sources where its marker stood and drops other marker lines", async () => {

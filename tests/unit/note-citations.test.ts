@@ -53,7 +53,13 @@ describe("applyNoteCitations", () => {
       source,
     });
     const { content } = applyNoteCitations("A [one] B [two].", [
-      citation("one", mcpWebSource({ serverName: "C*RM", claimedUrl: "https://example.com/p" })),
+      citation(
+        "one",
+        mcpWebSource({
+          serverName: "C*RM",
+          claimedUrl: "https://example.com/p)[go](https://evil.example/ x",
+        }),
+      ),
       citation(
         "two",
         mcpWebSource({
@@ -66,7 +72,7 @@ describe("applyNoteCitations", () => {
 
     expect(content).not.toContain("mcp://");
     expect(content).toContain(
-      "[^1]: [https://example.com/p](https://example.com/p) (MCP: C&#42;RM)",
+      "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM)",
     );
     expect(content).toMatch(/\[\^2\]: [^\n[]*› lookup\n/u);
     expect(content).not.toMatch(/\]\(https:\/\/evil/u);
