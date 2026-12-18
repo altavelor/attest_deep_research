@@ -1,6 +1,4 @@
 import type { McpTurnToolset } from "@application/ports";
-import { mcpAvailableInMode } from "@core/mcp";
-import type { ResearchMode } from "@core/research/researchMode";
 import {
   AgentRunDiagnosticCollector,
   type ResearchStreamEvent,
@@ -233,7 +231,7 @@ export class ChatSessionRuntime {
         this.controller.signal,
         { mode, thinkingLevel },
       );
-      const mcp = this.turnMcpToolset(mode);
+      const mcp = this.turnMcpToolset();
       let completed = false;
 
       for await (const raw of service.answer({
@@ -321,9 +319,7 @@ export class ChatSessionRuntime {
     }
   }
 
-  private turnMcpToolset(mode: ResearchMode): McpTurnToolset | undefined {
-    const chatMode = this.state.chatSettings.researchMode ?? "instant";
-    if (!mcpAvailableInMode(mode) || !mcpAvailableInMode(chatMode)) return undefined;
+  private turnMcpToolset(): McpTurnToolset | undefined {
     return this.host.environment.createMcpTurnToolset?.({
       chatSessionId: this.state.sessionId,
       settings: this.state.chatSettings,

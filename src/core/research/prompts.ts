@@ -9,6 +9,8 @@ import { labelResearchEvidence, LabeledChunk } from "./citationLabels";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptPart } from "@core/diagnosticsPromptTypes";
+import type { McpTurnSource } from "@core/mcp";
+import { buildMcpSourcesSection } from "./thinking-prompt/promptMcp";
 
 const PART_SEPARATOR = "\n\n";
 
@@ -38,6 +40,8 @@ export interface ResearchSystemPromptOptions {
   indexDescription?: string;
 
   noteToolNames?: readonly string[];
+
+  mcpSources?: readonly McpTurnSource[];
 
   now?: Date;
 }
@@ -99,6 +103,10 @@ export function buildResearchSystemPromptParts(
   if (options.noteToolNames && options.noteToolNames.length > 0) {
     const vaultTools = buildVaultToolsSection(options.noteToolNames);
     if (vaultTools) parts.push({ id: "vault-tools", text: vaultTools });
+  }
+
+  if (options.mcpSources) {
+    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources) });
   }
 
   if (options.indexDescription) {

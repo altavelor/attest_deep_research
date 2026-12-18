@@ -1,6 +1,6 @@
 import { AttestError } from "@core/errors";
 import { ToolCallDiagnostic, withheldMcpPayload } from "@core/diagnostics";
-import { ChatToolCall, ChatToolDefinition } from "./tool";
+import { ChatToolCall, ChatToolChoice, ChatToolDefinition } from "./tool";
 import { isWebFetchTool } from "./webFetchAttribution";
 import {
   ChatMessage,
@@ -33,6 +33,7 @@ export interface AgentLoopOptions {
   temperature?: number;
   maxTokens?: number;
   maxRounds?: number;
+  finalAnswerRound?: boolean;
   maxToolCallsPerRound?: number;
   maxTotalResultChars?: number;
   signal?: AbortSignal;
@@ -105,12 +106,15 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   let toolOutputs: ModelToolOutput[] | undefined;
 
   try {
-    for (let round = 1; round <= maxRounds; round += 1) {
+    const lastRound = maxRounds + (options.finalAnswerRound === true ? 1 : 0);
+    for (let round = 1; round <= lastRound; round += 1) {
+      const withoutTools = round > maxRounds;
       const roundResult = await collectModelRound({
         modelRound,
         model: options.model,
         messages,
         tools: options.tools,
+        ...(withoutTools ? { toolChoice: { type: "none" as const } } : {}),
         temperature: options.temperature,
         maxTokens: options.maxTokens,
         signal: options.signal,
@@ -139,7 +143,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         });
       }
 
-      if (roundResult.toolCalls.length === 0) {
+      if (roundResult.toolCalls.length === 0 || withoutTools) {
         if (roundResult.streamedText) {
           options.onEvent?.({
             type: "checkpoint-promote",
@@ -274,6 +278,7 @@ async function collectModelRound(options: {
   model: string;
   messages: ChatMessage[];
   tools: ChatToolDefinition[];
+  toolChoice?: ChatToolChoice;
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -305,6 +310,7 @@ async function collectModelRound(options: {
     model: options.model,
     messages: options.messages,
     tools: options.tools,
+    ...(options.toolChoice ? { toolChoice: options.toolChoice } : {}),
     temperature: options.temperature,
     maxTokens: options.maxTokens,
     signal: options.signal,

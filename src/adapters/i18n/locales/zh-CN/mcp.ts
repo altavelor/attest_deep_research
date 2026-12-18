@@ -3,7 +3,7 @@ import type { EnMcpMessages } from "../en/mcp";
 export const mcp: EnMcpMessages = {
   "mcp.settings.heading": "MCP 服务器",
   "mcp.settings.desc":
-    "外部 Model Context Protocol 服务器。聊天模型支持工具调用时，会在“思考”和“深度研究”模式中获得它们的工具。",
+    "外部 Model Context Protocol 服务器。聊天模型支持工具调用时，会在所有研究模式中获得它们的工具。",
   "mcp.settings.list.title": "服务器",
   "mcp.settings.list.hint":
     "圆点决定服务器在新对话中是否启用：绿色为启用，灰色为停用。在对话中可通过 MCP 按钮更改。",

@@ -228,7 +228,7 @@ describe("MCP tools in a Thinking turn", () => {
     });
   });
 
-  it("offers MCP only in a Thinking chat and builds nothing without enabled servers", async () => {
+  it("offers MCP in an Instant and a Thinking chat and builds nothing without enabled servers", async () => {
     const built: string[] = [];
     const requests: ResearchRequest[] = [];
     const { manager } = createTestSessionManager({
@@ -267,11 +267,11 @@ describe("MCP tools in a Thinking turn", () => {
       await settle();
       return state.sessionId;
     };
-    await turn("instant");
-    await turn("instant", "@subagent Q");
+    const instant = await turn("instant");
+    const forced = await turn("instant", "@run_subagent Q");
     const thinking = await turn("thinking");
-    expect(built).toEqual([thinking]);
-    expect(requests.map((request) => request.mcp !== undefined)).toEqual([false, false, true]);
+    expect(built).toEqual([instant, forced, thinking]);
+    expect(requests.map((request) => request.mcp !== undefined)).toEqual([true, true, true]);
 
     const server = createFakeMcpServer();
     const factory = mcpTurnToolsetFactory(

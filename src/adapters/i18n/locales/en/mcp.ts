@@ -1,7 +1,7 @@
 export const mcp = {
   "mcp.settings.heading": "MCP servers",
   "mcp.settings.desc":
-    "External Model Context Protocol servers. The chat model gets their tools in Thinking and Deep research modes when it supports tool calling.",
+    "External Model Context Protocol servers. The chat model gets their tools in every research mode when it supports tool calling.",
   "mcp.settings.list.title": "Servers",
   "mcp.settings.list.hint":
     "The dot sets whether a server is on in new chats: green is on, grey is off. In a chat, change the set with the MCP button.",

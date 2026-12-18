@@ -277,7 +277,7 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
   });
 
-  it("S3 removes the button in Instant mode and brings it back with the chat count in Thinking", async () => {
+  it("S3 keeps the button with the chat count when the research mode changes", async () => {
     const harness = createHarness(
       [mcpServerProfile("docs", false), mcpServerProfile("web", true)],
       {
@@ -299,7 +299,7 @@ describe("composer MCP button and chat MCP window", () => {
     modalEl()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     selectResearchMode(view, "Instant");
-    expect(mcpButton(view)).toBeNull();
+    expect(count(view)).toBe("2");
 
     selectResearchMode(view, "Thinking");
     expect(count(view)).toBe("2");

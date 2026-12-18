@@ -3,7 +3,7 @@ import type { EnMcpMessages } from "../en/mcp";
 export const mcp: EnMcpMessages = {
   "mcp.settings.heading": "خوادم MCP",
   "mcp.settings.desc":
-    "خوادم Model Context Protocol خارجية. يحصل نموذج المحادثة على أدواتها في وضعي «التفكير» و«البحث المعمّق» إذا كان يدعم استدعاء الأدوات.",
+    "خوادم Model Context Protocol خارجية. يحصل نموذج المحادثة على أدواتها في كل وضع بحث إذا كان يدعم استدعاء الأدوات.",
   "mcp.settings.list.title": "الخوادم",
   "mcp.settings.list.hint":
     "تحدد النقطة ما إذا كان الخادم مفعّلًا في المحادثات الجديدة: الأخضر مفعّل والرمادي معطّل. داخل المحادثة غيّر المجموعة بزر MCP.",
