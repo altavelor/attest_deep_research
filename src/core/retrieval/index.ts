@@ -5,6 +5,7 @@ export type { RetrievalOptions, RetrievalQueryVariant } from "./query";
 export { tokenizeForSearch, tokenSetForSearch } from "./tokenization";
 export { interleave } from "./interleave";
 export {
+  isMcpSourceUrl,
   mcpLinkDestination,
   mcpProvenance,
   mcpSourceDisplay,

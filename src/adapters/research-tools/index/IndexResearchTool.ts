@@ -1,4 +1,5 @@
 import { RetrievedChunk } from "@core/model";
+import { mcpSourceOrigin } from "@core/retrieval";
 import { EvidenceRegistry } from "@application/sources";
 import { BoundedSearchInput, parseBoundedSearchInput } from "@application/research";
 import { ToolParseResult, toolFailure } from "@core/agent";
@@ -240,7 +241,9 @@ export const IndexResearchTool = defineTool<
 });
 
 function pagePath(chunk: RetrievedChunk): string {
-  return chunk.page && chunk.source.kind === "web" ? chunk.source.url : chunk.source.title;
+  return chunk.page && chunk.source.kind === "web" && !mcpSourceOrigin(chunk.source)
+    ? chunk.source.url
+    : chunk.source.title;
 }
 
 function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
@@ -248,7 +251,11 @@ function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
   return {
     kind: source.kind,
     title: source.title,
-    ...(source.kind === "web" ? { url: source.url } : { path: source.path }),
+    ...(source.kind === "web"
+      ? mcpSourceOrigin(source)
+        ? {}
+        : { url: source.url }
+      : { path: source.path }),
     ...(source.kind === "markdown" ? { headingPath: source.headingPath } : {}),
     ...(source.kind === "pdf" ? { pageNumber: source.pageNumber } : {}),
     ...(source.kind === "document" ? { format: source.format } : {}),

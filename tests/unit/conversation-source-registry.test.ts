@@ -9,7 +9,13 @@ import {
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { RetrievedChunk } from "@core/model";
 import { CHAT_SCHEMA_VERSION, parseSavedChat } from "@core/chat/savedChat";
-import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
+import {
+  markdownSource,
+  mcpWebSource,
+  metricsArtifact,
+  retrieved,
+  webSource,
+} from "../support/factories";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import { buildResearchPrompt, buildThinkingResearchMessages } from "@core/research";
 import { buildAnswerDiagnostics } from "@application/use-cases/research/strategies/answerDiagnostics";
@@ -134,6 +140,20 @@ describe("conversation source registry", () => {
     expect(second.revisionIdByEvidenceId.get("web:again")).toBe(
       first.registry.sources[0].revisions[0].id,
     );
+  });
+
+  it("keeps the sources of servers whose ids differ only in case, or in a leading www, apart", () => {
+    const sourceOf = (serverId: string): RetrievedChunk => ({
+      ...retrieved(`web:${serverId}`, mcpWebSource({ serverId }), "Same text"),
+      contentHash: "same",
+    });
+    const { registry } = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      ["Tracker", "tracker", "www.tracker"].map(sourceOf),
+      "2026-08-21T00:00:00.000Z",
+    );
+
+    expect(registry.sources).toHaveLength(3);
   });
 
   it("appends a new active revision when content returns to an older hash", () => {

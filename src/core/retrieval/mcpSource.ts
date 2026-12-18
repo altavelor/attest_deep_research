@@ -7,6 +7,11 @@ export function mcpSourceUrl(serverId: string, textSha256: string): string {
   return `mcp://${encodeURIComponent(serverId)}/${textSha256}`;
 }
 
+/** Tells whether an address is the internal address of a text an MCP server supplied. */
+export function isMcpSourceUrl(url: string): boolean {
+  return url.startsWith("mcp://");
+}
+
 /** Returns the MCP origin of a web source, or undefined when it has none or a stored field has the wrong type. */
 export function mcpSourceOrigin(source: SourceReference): McpSourceOrigin | undefined {
   if (source.kind !== "web") return undefined;
