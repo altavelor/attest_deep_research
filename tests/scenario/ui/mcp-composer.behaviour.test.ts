@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App, View, takeNotices } from "../../support/obsidian";
+import { App, Platform, View, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
 
 import {
@@ -23,7 +23,7 @@ import { settle } from "../../support/async";
 import { askedAt } from "../../support/chatReport";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
-import { mcpServerProfile } from "../../support/mcpProfiles";
+import { mcpProfileWithTools, mcpServerProfile } from "../../support/mcpProfiles";
 import {
   FakeInspectionPort,
   inspectionSnapshot,
@@ -429,6 +429,86 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
     expect(modalEl()).toBeNull();
     expect(harness.listeners.size).toBe(0);
+  });
+
+  it("S10 lists every tool of a catalog of 25 once the server row is opened", async () => {
+    const tools = Array.from({ length: 25 }, (_, index) => `tool_${index}`);
+    const harness = createHarness([mcpProfileWithTools("docs", "Docs", tools)]);
+    const { view, leaf } = await openView(harness);
+    mcpButton(view)!.click();
+
+    row("docs").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+
+    expect(row("docs").querySelectorAll(".attest-mcp-chat__item")).toHaveLength(25);
+    expect(row("docs").textContent).toContain("Tools · 25");
+    await leaf.detach();
+  });
+
+  it("S11 opens a server row only on a click on its row, and keeps it open through a catalog check", async () => {
+    const harness = createHarness([mcpProfileWithTools("docs", "Docs", ["search"])]);
+    const { view, leaf } = await openView(harness);
+    mcpButton(view)!.click();
+    const expanded = () =>
+      row("docs").querySelector("button[aria-expanded]")!.getAttribute("aria-expanded");
+    const refresh = () =>
+      row("docs").querySelector<HTMLButtonElement>(".attest-mcp-chat__refresh")!.click();
+
+    refresh();
+    await settle();
+    harness.checks[0]!.finish();
+    await settle();
+    switchOf("docs").click();
+    await settle();
+    switchOf("docs").click();
+    await settle();
+    expect(expanded()).toBe("false");
+    row("docs").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    refresh();
+    await settle();
+    harness.checks[1]!.finish();
+    await settle();
+
+    expect(expanded()).toBe("true");
+    await leaf.detach();
+  });
+
+  it("S9 stores the size of the servers window under its own key, releases its handles on close and has none on mobile", async () => {
+    const harness = createHarness([mcpServerProfile("docs", true)]);
+    const subAgents = { width: 500, height: 400 };
+    harness.app.saveLocalStorage("attest-sub-agents-modal-size", subAgents);
+    const { view, leaf } = await openView(harness);
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const resizeListeners = (spy: typeof added) =>
+      spy.mock.calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
+    mcpButton(view)!.click();
+    const handles = () => modalEl()!.querySelectorAll(".attest-sub-agents__resize").length;
+    expect(handles()).toBe(3);
+
+    modalEl()!
+      .querySelector(".attest-sub-agents__resize--right")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+
+    expect([...harness.app.localStorage.keys()].sort()).toEqual([
+      "attest-mcp-servers-modal-size",
+      "attest-sub-agents-modal-size",
+    ]);
+    expect(harness.app.loadLocalStorage("attest-sub-agents-modal-size")).toEqual(subAgents);
+
+    const modal = modalEl()!;
+    modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(modal.querySelectorAll(".attest-sub-agents__resize")).toHaveLength(0);
+    expect(resizeListeners(removed)).toEqual(resizeListeners(added));
+    expect(resizeListeners(added)).toHaveLength(1);
+
+    Platform.isMobile = true;
+    try {
+      mcpButton(view)!.click();
+      expect(handles()).toBe(0);
+    } finally {
+      Platform.isMobile = false;
+    }
+    await leaf.detach();
   });
 
   it("S8 shows a check started in one chat view in the button of another", async () => {

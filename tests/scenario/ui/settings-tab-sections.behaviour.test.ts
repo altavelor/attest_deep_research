@@ -177,9 +177,25 @@ describe("settings tab sections", () => {
     ]);
     tab.display();
     const saved = vi.mocked(plugin.saveSettings).mock.calls.length;
-    tab.containerEl.querySelector<HTMLInputElement>('input[aria-label="On in new chats"]')!.click();
+    expect(
+      tab.containerEl.querySelector(
+        '.attest-settings-profile-list__actions input[type="checkbox"]',
+      ),
+    ).toBeNull();
+    const dot = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Tracker: on in new chats. Click to turn it off."]',
+    )!;
+    expect(dot.classList.contains("is-on")).toBe(true);
+    expect(dot.title).toBe("Tracker: on in new chats. Click to turn it off.");
+    dot.click();
     await eventually(() => expect(plugin.saveSettings).toHaveBeenCalledTimes(saved + 1));
     expect(plugin.settings.mcpServers[0].enabledByDefault).toBe(false);
+    tab.display();
+    expect(
+      tab.containerEl
+        .querySelector('button[aria-label="Tracker: off in new chats. Click to turn it on."]')
+        ?.classList.contains("is-off"),
+    ).toBe(true);
   });
 
   it("removes an MCP server only after the deletion is confirmed", async () => {

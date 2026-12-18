@@ -350,15 +350,14 @@ function renderMcpCatalogSurfaces(host: HTMLElement): void {
     host.appendChild(modal.containerEl);
     return modal.containerEl;
   };
-  open().querySelector<HTMLButtonElement>(".attest-mcp-catalog__link")?.click();
+  open().querySelector<HTMLElement>(".attest-mcp-catalog__row.is-expandable")?.click();
   for (const kind of ["prompt", "resource"]) {
     open().querySelector<HTMLButtonElement>(`[data-kind="${kind}"]`)?.click();
   }
   open({ inspect: () => new Promise<never>(() => {}) })
     .querySelector<HTMLButtonElement>(".attest-mcp-catalog__check")
     ?.click();
-  const params = open().querySelectorAll<HTMLButtonElement>(".attest-mcp-catalog__link");
-  params[1]?.click();
+  open().querySelectorAll<HTMLElement>(".attest-mcp-catalog__row.is-expandable")[1]?.click();
 }
 
 function renderMcpChatSurfaces(host: HTMLElement): void {
@@ -398,6 +397,7 @@ function renderMcpChatSurfaces(host: HTMLElement): void {
       transport: { kind: "stdio", command: "npx", args: [], env: [] },
     },
   ]);
+  const chatHost = host.createDiv({ cls: "attest-mcp-modal" });
   new McpServersController({
     t,
     desktop: false,
@@ -414,7 +414,11 @@ function renderMcpChatSurfaces(host: HTMLElement): void {
     openSettings: () => {},
     requestClose: () => {},
     onServersChanged: () => {},
-  }).mount(host.createDiv({ cls: "attest-mcp-modal" }));
+  }).mount(chatHost);
+  chatHost.querySelector<HTMLButtonElement>("button.attest-mcp-chat__select")?.click();
+  chatHost
+    .querySelector<HTMLButtonElement>(".attest-mcp-chat__item button.attest-mcp-chat__select")
+    ?.click();
 }
 
 function renderMcpApprovalSurfaces(host: HTMLElement): void {
@@ -444,7 +448,7 @@ function renderMcpApprovalSurfaces(host: HTMLElement): void {
 function renderSubAgentModalSurfaces(host: HTMLElement): void {
   const t = createTranslator("en").t;
   const store = { loadLocalStorage: () => null, saveLocalStorage: () => {} };
-  new ModalResizeController(host.createDiv(), store, t).attach();
+  new ModalResizeController(host.createDiv(), store, t, "size").attach();
   new WorkLogView(host.createDiv(), {
     app: new App(),
     markdownContext: new Component(),

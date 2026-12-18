@@ -35,15 +35,19 @@ export interface McpServersSectionOptions {
   requestRedisplay: () => void;
 }
 
-/** Renders the MCP server list with its default switch, edit and confirmed delete actions. */
+/** Renders the MCP server list with its default state dot, edit and confirmed delete actions. */
 export class McpServersSection {
   constructor(private readonly options: McpServersSectionOptions) {}
 
   render(containerEl: HTMLElement): void {
     const { t, settings } = this.options;
     renderCategoryHeading(containerEl, t("mcp.settings.heading"), t("mcp.settings.desc"));
-    const listEl = renderProfileList(t, containerEl, t("mcp.settings.list.title"), () =>
-      this.openModal(),
+    const listEl = renderProfileList(
+      t,
+      containerEl,
+      t("mcp.settings.list.title"),
+      () => this.openModal(),
+      t("settings.webSources.column.state"),
     );
     const header = containerEl.lastElementChild?.querySelector(
       ".attest-settings-profile-section__header",
@@ -66,7 +70,9 @@ export class McpServersSection {
       status: this.statusFor(profile),
       toggle: {
         value: profile.enabledByDefault,
-        label: t("mcp.settings.toggle.label"),
+        label: t(profile.enabledByDefault ? "mcp.settings.toggle.on" : "mcp.settings.toggle.off", {
+          name: profile.name,
+        }),
         onChange: async (value) => {
           this.replace({ ...profile, enabledByDefault: value, updatedAt: now() });
           await this.saveAndRedisplay();

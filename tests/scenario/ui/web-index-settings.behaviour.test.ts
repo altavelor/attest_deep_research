@@ -9,7 +9,7 @@ import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSe
 import { createContainer, resetDom } from "../../support/domHarness";
 import { eventually } from "../../support/async";
 
-const NAMES = ["Web index model", "Size limit per chat", "Size limit for all chats"];
+const NAMES = ["External sources index model", "Size limit per chat", "Size limit for all chats"];
 
 function render(change: (settings: AttestSettings) => void = () => {}) {
   const settings = structuredClone(DEFAULT_SETTINGS);
@@ -53,10 +53,14 @@ describe("web index settings", () => {
   it("shows limits and usage before the sources and saves the chosen model and size", async () => {
     const { host, settings, saveSettings, row, control } = render();
     const names = [...host.querySelectorAll(".setting-item-name")].map((name) => name.textContent);
-    expect(names.indexOf("Use the web index")).toBeGreaterThan(names.indexOf("Web"));
-    expect(host.textContent!.indexOf("Size limit for all chats")).toBeLessThan(
-      host.textContent!.indexOf("External sources"),
-    );
+    expect(names.indexOf("Use the external sources index")).toBeGreaterThan(names.indexOf("Web"));
+    const sources = [...host.querySelectorAll("h3")].find(
+      (heading) => heading.textContent === "External sources",
+    )!;
+    expect(
+      row("Size limit for all chats").compareDocumentPosition(sources) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await eventually(() =>
       expect(row("Size limit for all chats").textContent).toContain("Used now: 12.3 MB."),
     );
@@ -67,7 +71,7 @@ describe("web index settings", () => {
     slider.dispatchEvent(new Event("input"));
     expect(row("Size limit per chat").textContent).toContain("120 MB");
     slider.dispatchEvent(new Event("change"));
-    const model = control("Web index model");
+    const model = control("External sources index model");
     model.value = "embedding:small";
     model.dispatchEvent(new Event("change"));
 
@@ -124,9 +128,9 @@ describe("web index settings", () => {
       settings.webIndex.embeddingModelProfileId = "removed";
     });
     expect(NAMES.map((name) => gone.control(name).disabled)).toEqual([false, false, false]);
-    expect(gone.row("Web index model").querySelector('[role="alert"]')?.textContent).toBe(
-      "The chosen embedding model profile was deleted. Pages are read directly.",
-    );
-    expect(gone.control("Web index model").value).toBe("embedding:removed");
+    expect(
+      gone.row("External sources index model").querySelector('[role="alert"]')?.textContent,
+    ).toBe("The chosen embedding model profile was deleted. Pages are read directly.");
+    expect(gone.control("External sources index model").value).toBe("embedding:removed");
   });
 });

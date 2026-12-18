@@ -51,10 +51,10 @@ export const settings: EnSettingsMessages = {
     "Использовать веб для вопросов об актуальном",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Выделять веб-свидетельствам больше бюджета, когда вопрос касается текущих, последних, ценовых или релизных сведений.",
-  "settings.retrieval.webIndex.enabled.name": "Использовать веб-индекс",
+  "settings.retrieval.webIndex.enabled.name": "Использовать индекс внешних источников",
   "settings.retrieval.webIndex.enabled.desc":
     "Хранить прочитанные в чате веб-страницы в индексе этого чата и искать по ним по смыслу. Если выключить, страницы читаются напрямую — во всех режимах и на любой глубине.",
-  "settings.retrieval.webIndex.model.name": "Модель веб-индекса",
+  "settings.retrieval.webIndex.model.name": "Модель индекса внешних источников",
   "settings.retrieval.webIndex.model.desc":
     "Модель эмбеддингов для веб-страниц. Размеры фрагментов и пакетов берутся из активного профиля индекса.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Из активного профиля индекса",

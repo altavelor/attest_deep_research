@@ -28,11 +28,13 @@ export interface McpServersControllerOptions {
  * Owns the content of the chat MCP window and its subscription to catalog checks. Every
  * action reads the servers anew by id, and a generation counter keeps answers that arrive
  * after disposal from drawing into a closed window; the composer button still follows them.
+ * The controller also holds which rows are open, because every redraw rebuilds the DOM.
  */
 export class McpServersController {
   private rootEl: HTMLElement | null = null;
   private unsubscribe: (() => void) | null = null;
   private generation = 0;
+  private readonly expanded = new Set<string>();
 
   constructor(private readonly options: McpServersControllerOptions) {}
 
@@ -73,14 +75,15 @@ export class McpServersController {
       });
     }
     const listEl = rootEl.createDiv({ cls: "attest-mcp-chat__list" });
-    for (const server of servers) {
+    for (const [index, server] of servers.entries()) {
       const serverId = server.profile.id;
-      renderMcpServerRow(listEl, server, {
+      renderMcpServerRow(listEl, server, index + 1, {
         t,
         desktop: this.options.desktop,
         ...(this.options.launchAllowed ? { launchAllowed: this.options.launchAllowed } : {}),
         checking: this.options.checks.isChecking(serverId),
         modelToolless: toollessModel !== null,
+        expanded: this.expanded,
         onToggle: (enabled) => this.toggle(serverId, enabled),
         onRefresh: () => this.check(serverId),
       });
@@ -90,6 +93,7 @@ export class McpServersController {
 
   dispose(): void {
     this.generation += 1;
+    this.expanded.clear();
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.rootEl?.empty();

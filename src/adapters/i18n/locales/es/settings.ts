@@ -50,10 +50,10 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Usar la web para preguntas de actualidad",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Dar más presupuesto a las evidencias web cuando la pregunta pide información actual, reciente, de precios o de lanzamientos.",
-  "settings.retrieval.webIndex.enabled.name": "Usar el índice web",
+  "settings.retrieval.webIndex.enabled.name": "Usar el índice de fuentes externas",
   "settings.retrieval.webIndex.enabled.desc":
     "Guardar las páginas web que lee un chat en un índice propio de ese chat y buscarlas por significado. Si se desactiva, las páginas se leen directamente, en todos los modos y profundidades.",
-  "settings.retrieval.webIndex.model.name": "Modelo del índice web",
+  "settings.retrieval.webIndex.model.name": "Modelo del índice de fuentes externas",
   "settings.retrieval.webIndex.model.desc":
     "Modelo de embeddings para las páginas web. Los tamaños de fragmento y de lote se toman del perfil de índice activo.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Del perfil de índice activo",
