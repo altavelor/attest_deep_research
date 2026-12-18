@@ -53,7 +53,7 @@ export function subAgentToolContext(
     ...(usesWeb && sources.webPages ? { webPages: sources.webPages } : {}),
     ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),
-    ...(origin === "direct" && sources.mcp ? { mcp: sources.mcp } : {}),
+    ...(origin === "direct" && sources.mcp ? { mcp: sources.mcp, mcpEvidence: true } : {}),
     ...(policy.indexScope === "paths" ? { indexSourcePaths: policy.contextPaths } : {}),
     web,
   };

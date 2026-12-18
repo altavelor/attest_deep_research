@@ -821,6 +821,36 @@ describe("deep research run", () => {
     expect(JSON.stringify(port.commits.at(-1))).not.toMatch(/tracker|mcp/u);
   });
 
+  it("cites the result of a search server from a main-path branch in the report as that server's source, read and not withheld", async () => {
+    const tracker = mcpHarness({ role: "web-search", toolText: "Tides follow the moon." });
+    const run = harness();
+    branchRounds(run).tool = TOOL;
+    const { port, decision } = await approvedResearch(run);
+
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      mcp: tracker.mcp,
+    });
+
+    const final = port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const cited = completeAnswer(events)!.evidence!.find(
+      (chunk) => chunk.source.kind === "web" && chunk.source.mcp,
+    );
+    expect(final.executions.map((entry) => entry.path)).toEqual(["main", "main", "main"]);
+    expect(run.registry.resolveEvidence([token!])[0]!.source).toMatchObject({
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(cited).toBeDefined();
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(tracker.mcp.fullResult("call-1")).toBeUndefined();
+  });
+
   it("runs the research of a chat with no index and no built-in web on its MCP tools and stores only a built-in branch scope", async () => {
     const tracker = mcpHarness();
     const run = harness();
