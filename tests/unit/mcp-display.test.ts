@@ -20,6 +20,9 @@ describe("MCP display bounds", () => {
     expect([
       revealMcpHiddenChars("a\nb"),
       revealMcpHiddenChars("a\nb", true),
+      ["\u{E0041}", "\u{E0100}", "\uFE0F", "\u2028", "\u2029", "\u180E", "\u034F"].map((char) =>
+        revealMcpHiddenChars(`x${char}y`),
+      ),
       (wide.value as { items: unknown[] }).items.length,
       wide.clipped,
       depth,
@@ -28,6 +31,15 @@ describe("MCP display bounds", () => {
     ]).toEqual([
       "a\\u000Ab",
       "a\nb",
+      [
+        "x\\u{E0041}y",
+        "x\\u{E0100}y",
+        "x\\uFE0Fy",
+        "x\\u2028y",
+        "x\\u2029y",
+        "x\\u180Ey",
+        "x\\u034Fy",
+      ],
       MCP_DISPLAY_NODE_BUDGET - 2,
       true,
       MCP_DISPLAY_DEPTH,
