@@ -59,6 +59,9 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.usage.name": "طريقة الاستخدام",
   "mcp.serverModal.usage.desc":
     "اختياري. يُمرَّر هذا النص إلى النموذج في موجه النظام. لا تلصق أسرارًا هنا.",
+  "mcp.serverModal.embed.name": "البحث بالمعنى في النتائج المحفوظة",
+  "mcp.serverModal.embed.desc":
+    "يُرسَل نص نتائج هذا الخادم إلى نموذج التضمين لإيجاد النتائج المحفوظة بالمعنى. أوقفه للبحث بالكلمات فقط.",
   "mcp.serverModal.approval.name": "تأكيد الاستدعاءات",
   "mcp.serverModal.approval.desc": "لا يُتحقق من تلميحات الأمان الصادرة عن الخادم.",
   "mcp.serverModal.approval.ask": "السؤال قبل كل استدعاء",

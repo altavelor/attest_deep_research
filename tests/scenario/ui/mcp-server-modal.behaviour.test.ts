@@ -198,6 +198,34 @@ describe("MCP server window catalog", () => {
     expect(reopened.usage.value).toBe("Open the search page first.");
   });
 
+  it("offers the consent to embed results for a search or database role, on for search and off for database", async () => {
+    const view = openModal(stored());
+    const select = view.root
+      .querySelector<HTMLOptionElement>('option[value="web-search"]')!
+      .closest("select")!;
+    const consent = () =>
+      view.root.querySelector<HTMLInputElement>(
+        'input[aria-label="Search saved results by meaning"]',
+      )!;
+    const choose = (role: string) => {
+      select.value = role;
+      select.dispatchEvent(new Event("change"));
+    };
+    expect(consent().closest(".setting-item")!.hasAttribute("hidden")).toBe(true);
+    choose("web-search");
+    expect(consent().closest(".setting-item")!.hasAttribute("hidden")).toBe(false);
+    expect(consent().checked).toBe(true);
+    choose("database");
+    expect(consent().closest(".setting-item")!.hasAttribute("hidden")).toBe(false);
+    expect(consent().checked).toBe(false);
+    consent().checked = true;
+    consent().dispatchEvent(new Event("click"));
+    view.save();
+
+    await eventually(() => expect(view.onSave).toHaveBeenCalledTimes(1));
+    expect(view.onSave.mock.calls[0][0]).toMatchObject({ role: "database", embedResults: true });
+  });
+
   it("drops a check answer after the window closes or the URL changes", async () => {
     const profile = stored();
     const view = openModal(profile);

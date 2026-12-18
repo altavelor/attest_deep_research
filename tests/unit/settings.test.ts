@@ -375,6 +375,7 @@ const mcpServer = {
   enabledByDefault: true,
   role: "database" as const,
   usage: "Look up issues here.",
+  embedResults: false,
   transport: { kind: "streamable-http" as const, url: "https://tracker.example/mcp", headers: [] },
   modelAccess: { deniedTools: [], deniedPrompts: [], deniedResources: [] },
   toolApproval: "ask" as const,

@@ -55,6 +55,9 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.role.actions.desc": "模型通过此服务器执行操作，其结果不会在回答中被引用。",
   "mcp.serverModal.usage.name": "使用说明",
   "mcp.serverModal.usage.desc": "可选。此文本会在系统提示词中传给模型。请勿在此粘贴机密信息。",
+  "mcp.serverModal.embed.name": "按语义搜索已保存的结果",
+  "mcp.serverModal.embed.desc":
+    "此服务器结果的文本会发送给嵌入模型，以便按语义查找已保存的结果。关闭后仅按词语搜索。",
   "mcp.serverModal.approval.name": "调用确认",
   "mcp.serverModal.approval.desc": "服务器的安全提示不会被验证。",
   "mcp.serverModal.approval.ask": "每次调用前询问",
