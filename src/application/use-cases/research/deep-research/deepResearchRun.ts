@@ -2,6 +2,10 @@ import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
+import { mcpPageSources } from "@core/mcp";
+import type { McpTurnToolset } from "@application/ports/mcp";
+import type { ChatWebPages } from "@application/ports";
+import type { BranchPageReading } from "@core/research/deepResearch";
 import { pageToolSetFor } from "@core/research";
 import {
   PLAN_REVIEW_LIMITS,
@@ -32,6 +36,22 @@ import { findReportImages } from "./reportImages";
 export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome>;
 
 export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "reportNow">;
+
+/**
+ * Names how the branches of a run read the pages it keeps: web pages through the index when the
+ * run reads the web, otherwise the saved results of a source MCP server. A run with neither
+ * leaves the field out.
+ */
+export function pageReadingOf(
+  readsWeb: boolean,
+  webPages: ChatWebPages | undefined,
+  mcp: McpTurnToolset | undefined,
+): { pageReading?: BranchPageReading } {
+  if (!webPages) return {};
+  if (readsWeb) return webPages.direct ? {} : { pageReading: "indexed" };
+  if (!mcp || !mcpPageSources(mcp.sources())) return {};
+  return { pageReading: webPages.direct ? "mcp-direct" : "mcp-indexed" };
+}
 
 /**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
@@ -108,10 +128,7 @@ export async function* runApprovedTurn(
             }
           : {}),
         parallelRequests: deps.toolCapabilities.parallelCalls,
-        pageIndex:
-          readsWeb &&
-          deps.branchSources.webPages !== undefined &&
-          !deps.branchSources.webPages.direct,
+        ...pageReadingOf(readsWeb, deps.branchSources.webPages, mcp),
         labels,
         synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,

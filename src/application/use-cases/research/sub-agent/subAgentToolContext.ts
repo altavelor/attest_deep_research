@@ -2,6 +2,7 @@ import type { ResearchRetriever, UrlStatusChecker } from "@application/contracts
 import type { ChatWebPages, McpTurnToolset, SearchProvider } from "@application/ports";
 import type { NoteToolService, ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { PageToolSet } from "@core/agent";
+import { mcpRoleIsSource } from "@core/mcp";
 import type {
   ResearchModeWebParameters,
   SubAgentSourcePolicy,
@@ -25,7 +26,8 @@ export interface SubAgentToolSources {
  * and the index only when the policy grants an index scope. A path scope binds the
  * retriever itself to those paths, and a map_sources worker gets no note access and no MCP tools.
  * MCP results become evidence only when the session does not restrict hosts, since the import
- * refuses MCP evidence then.
+ * refuses MCP evidence then; that same session gets the chat's pages too when an MCP source can
+ * fill them, without a web search mode.
  */
 export function subAgentToolContext(
   sources: SubAgentToolSources,
@@ -37,6 +39,9 @@ export function subAgentToolContext(
   const usesWeb = policy.searchMode === "webOnly" || policy.searchMode === "indexAndWeb";
   const usesIndex = policy.indexScope !== "none";
   const notes = origin === "direct" ? sources.noteTools : undefined;
+  const mcp = origin === "direct" ? sources.mcp : undefined;
+  const keepsMcpPages =
+    !hostsRestricted && mcp?.sources().some((source) => mcpRoleIsSource(source.role)) === true;
   const retriever =
     sources.retriever && policy.indexScope === "paths"
       ? pathScopedRetriever(sources.retriever, policy.contextPaths, origin === "map_sources")
@@ -53,12 +58,10 @@ export function subAgentToolContext(
     ...(notes ? { noteTools: notes } : {}),
     ...(usesIndex && retriever ? { retriever } : {}),
     ...(usesWeb && sources.searchProvider ? { searchProvider: sources.searchProvider } : {}),
-    ...(usesWeb && sources.webPages ? { webPages: sources.webPages } : {}),
+    ...((usesWeb || keepsMcpPages) && sources.webPages ? { webPages: sources.webPages } : {}),
     ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),
-    ...(origin === "direct" && sources.mcp
-      ? { mcp: sources.mcp, ...(hostsRestricted ? {} : { mcpEvidence: true }) }
-      : {}),
+    ...(mcp ? { mcp, ...(hostsRestricted ? {} : { mcpEvidence: true }) } : {}),
     ...(policy.indexScope === "paths" ? { indexSourcePaths: policy.contextPaths } : {}),
     web,
   };

@@ -77,7 +77,7 @@ export class MainBranchRunner implements BranchRunner {
     this.usages.delete(work.workId);
     const emit = this.deps.onEvent;
     const toolContext = subAgentToolContext(
-      this.deps.sources,
+      { ...this.deps.sources, ...(this.deps.mcp ? { mcp: this.deps.mcp } : {}) },
       {
         searchMode: scope,
         contextPaths: [],
@@ -89,10 +89,7 @@ export class MainBranchRunner implements BranchRunner {
     );
     const result = await this.deps.engine.run({
       task: work.task,
-      toolContext: {
-        ...toolContext,
-        ...(this.deps.mcp ? { mcp: this.deps.mcp, mcpEvidence: true } : {}),
-      },
+      toolContext,
       budget: {
         maxRounds: allocation.modelRounds,
         maxSearches: allocation.searches,

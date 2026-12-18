@@ -237,6 +237,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         parallelToolCalls: effectivePolicy.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
+        ...(created.tools.pageContent() ? { pageContent: created.tools.pageContent() } : {}),
         ...(request.mcp ? { mcpSources: request.mcp.sources(), mcpEvidence: true } : {}),
       },
       onAssemblyIssue: (issue) => {

@@ -569,6 +569,36 @@ describe("page search tools", () => {
     });
     expect(new Set(messages).size).toBe(1);
     expect(messages[0]).toContain("fetch_web_page");
+    const saved = {
+      evidence: new ResearchEvidenceRegistry(),
+      webPages: store,
+      pagesFrom: "mcp" as const,
+    };
+    const noneSaved = await executeTool(
+      new FindInPagesTool({ ...saved, webPages: fakeChatWebPages() }),
+      {
+        id: "call",
+        name: "find_in_pages",
+        arguments: { query: "lorem" },
+      },
+    );
+    const unsaved = await executeTool(new ReadPageRangeTool(saved), {
+      id: "call",
+      name: "read_page_range",
+      arguments: { resultId: "missing" },
+    });
+    expect(noneSaved).toMatchObject({
+      error: {
+        code: "no-pages-fetched",
+        message: "This chat holds no saved result yet. Call add_to_index first.",
+      },
+    });
+    expect(unsaved).toMatchObject({
+      error: {
+        code: "page-not-in-session",
+        message: "This result is not available in this chat. Save it again with add_to_index.",
+      },
+    });
     await other.call(other.fetchTool("own lorem page"), "fetch_web_page", {
       resultIds: [foreign.resultId],
     });

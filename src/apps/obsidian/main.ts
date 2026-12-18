@@ -52,7 +52,6 @@ import {
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
 import { chatSourcesStatus } from "./composition/chatSourcesStatus";
-import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
@@ -72,6 +71,7 @@ import type { AppliedOnboarding, OnboardingResult } from "@adapters/settings";
 import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/settings";
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
+import { createChatTurnService } from "./composition/chatTurnService";
 import { resolveChatWebEmbedding } from "./composition/indexingFactory";
 import { chatWebPageLimits } from "./composition/chatWebLimits";
 import { createMcpRuntime, mcpTurnToolsetFactory } from "./composition/mcpFactory";
@@ -206,28 +206,7 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: async (
-        chatModelProfileId,
-        indexProfileId,
-        searchMode,
-        chatId,
-        stop,
-        depth,
-        options,
-      ) =>
-        createResearchService(
-          this.composition,
-          chatModelProfileId,
-          indexProfileId,
-          searchMode,
-          chatId,
-          await pageAccessForTurn(
-            this.composition,
-            { ...depth, chatModelProfileId, searchMode, chatId },
-            stop,
-          ),
-          options,
-        ),
+      createResearchService: (...turn) => createChatTurnService(this.composition, ...turn),
       mcp: {
         profiles: () => this.settings.mcpServers,
         desktop: !Platform.isMobile,

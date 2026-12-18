@@ -10,7 +10,9 @@ import {
 import { AttestError } from "@core/errors";
 import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 import type { ResearchToolsetOptions } from "@application/research";
-import type { SearchProvider } from "@application/ports";
+import type { McpTurnToolset, SearchProvider } from "@application/ports";
+import type { McpServerRole } from "@core/mcp";
+import type { SubAgentTaskOrigin } from "@core/research";
 import { createSubAgentExecution } from "@application/use-cases/research/sub-agent/subAgentExecution";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent/executionAdapter";
@@ -1011,12 +1013,33 @@ describe("createResearchToolRegistry run_subagent gating", () => {
   });
 
   it("hands the MCP tools of the turn to a direct child run but not to a map_sources worker", () => {
-    const mcp = { tools: [] } as never;
+    const mcp = { tools: [], sources: () => [] } as never;
     const web = researchModeRetrievalParameters("thinking").web;
     const policy = sourcePolicy({ indexScope: "all-allowed" });
 
     expect(subAgentToolContext({ mcp }, policy, web, "direct").mcp).toBe(mcp);
     expect(subAgentToolContext({ mcp }, policy, web, "map_sources")).not.toHaveProperty("mcp");
+  });
+
+  it("hands the pages of the chat to a child run with a source MCP server whatever its search mode, but not when hosts are restricted or no server is a source", () => {
+    const toolset = (role: McpServerRole) =>
+      ({ tools: [], sources: () => [{ role }] }) as unknown as McpTurnToolset;
+    const webPages = fakeChatWebPages();
+    const web = researchModeRetrievalParameters("thinking").web;
+    const policy = sourcePolicy({ searchMode: "indexOnly", indexScope: "none" });
+    const pagesOf = (
+      role: McpServerRole,
+      origin: SubAgentTaskOrigin = "direct",
+      hostsRestricted = false,
+    ) =>
+      subAgentToolContext({ mcp: toolset(role), webPages }, policy, web, origin, hostsRestricted)
+        .webPages;
+
+    expect(pagesOf("web-search")).toBe(webPages);
+    expect(pagesOf("database")).toBe(webPages);
+    expect(pagesOf("actions")).toBeUndefined();
+    expect(pagesOf("web-search", "map_sources")).toBeUndefined();
+    expect(pagesOf("web-search", "direct", true)).toBeUndefined();
   });
 
   it("makes the MCP results of a child run evidence only when its session restricts no hosts", async () => {

@@ -1,6 +1,6 @@
 import type { ChatMcpServer } from "./chatServers";
 import type { McpOffer } from "./offer";
-import type { McpServerRole } from "./role";
+import { mcpRoleIsSource, type McpServerRole } from "./role";
 
 export interface McpTurnSource {
   serverId: string;
@@ -37,4 +37,13 @@ export function mcpTurnSources(
           },
         ];
   });
+}
+
+/**
+ * Tells whether a turn has an MCP server that counts as a source, and whether any such server lets
+ * its results go to the embedding model.
+ */
+export function mcpPageSources(sources: readonly McpTurnSource[]): { embed: boolean } | undefined {
+  const own = sources.filter((source) => mcpRoleIsSource(source.role));
+  return own.length === 0 ? undefined : { embed: own.some((source) => source.embedResults) };
 }

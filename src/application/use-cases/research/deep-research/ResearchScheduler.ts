@@ -11,6 +11,7 @@ import {
   type ResearchPlan,
   type ResearchWork,
   type ResearchLabels,
+  type BranchPageReading,
 } from "@core/research/deepResearch";
 import { toError } from "@shared";
 import {
@@ -29,7 +30,7 @@ export interface ResearchSchedulerRunners {
 
 export interface ResearchSchedulerDeps {
   language?: string;
-  pageIndex?: boolean;
+  pageReading?: BranchPageReading;
   labels?: ResearchLabels;
   plan: ResearchPlan;
   executions: readonly BranchExecution[];
@@ -242,7 +243,7 @@ export class ResearchScheduler {
         this.deps.plan,
         this.executions,
         this.deps.language,
-        this.deps.pageIndex,
+        this.deps.pageReading,
       );
       const ran = runner.run(dispatched, allocation, this.deps.signal).then(
         (finding): FlightResult => ({ flight, finding, error: null }),

@@ -1,5 +1,5 @@
 import type { NoteToolService } from "@application/research/toolPorts";
-import type { McpTurnToolset } from "@application/ports";
+import type { ChatWebPages, McpTurnToolset } from "@application/ports";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import { ResearchService } from "@application/use-cases/research";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
@@ -7,7 +7,7 @@ import { runToolLoop } from "@adapters/research-tools";
 import { RUN_JS_TOOL, type ModelRoundRequest, type ModelRoundResult } from "@core/agent";
 import { collectAsync } from "./async";
 import { fixedNow } from "./factories";
-import { FINAL } from "./mcpThinkingHarness";
+import { FINAL, type ScriptedRounds } from "./mcpThinkingHarness";
 import {
   FakeChatModel,
   FakeRetriever,
@@ -50,17 +50,18 @@ export function fakeNoteTools(): NoteToolService & { executed: string[] } {
 /** Runs one turn of the real research service in the given mode with scripted model rounds, every built-in source present and the chat's MCP toolset given. */
 export function runInstant(
   mcp: McpTurnToolset | undefined,
-  rounds: ModelRoundResult[],
+  rounds: ScriptedRounds,
   options: {
     mode?: "instant" | "thinking";
     toolsEnabled?: boolean;
     noteTools?: NoteToolService;
     signal?: AbortSignal;
     toolCalls?: boolean;
+    webPages?: ChatWebPages;
   } = {},
 ) {
-  const modelRound = scriptedModelRounds(
-    (_request: ModelRoundRequest, index) => rounds[index - 1] ?? FINAL,
+  const modelRound = scriptedModelRounds((request: ModelRoundRequest, index) =>
+    typeof rounds === "function" ? rounds(request, index) : (rounds[index - 1] ?? FINAL),
   );
   const scriptRuns: string[] = [];
   const scriptRunner = {
@@ -80,6 +81,7 @@ export function runInstant(
     chatModelName: "m",
     toolsEnabled: options.toolsEnabled ?? true,
     ...(options.noteTools ? { noteTools: options.noteTools } : {}),
+    ...(options.webPages ? { webPages: options.webPages } : {}),
     toolCapabilities: {
       calls: options.toolCalls ?? true,
       choiceRequired: true,

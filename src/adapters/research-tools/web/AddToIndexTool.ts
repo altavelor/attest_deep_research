@@ -1,4 +1,11 @@
-import { toolFailure, INDEX_ADD_TOOL, INDEX_SEARCH_TOOL, READ_INDEX_CHUNK_TOOL } from "@core/agent";
+import {
+  toolFailure,
+  FIND_IN_PAGES_TOOL,
+  INDEX_ADD_TOOL,
+  INDEX_SEARCH_TOOL,
+  READ_INDEX_CHUNK_TOOL,
+  READ_PAGE_RANGE_TOOL,
+} from "@core/agent";
 import type { Tool } from "@core/agent";
 import type { ChatWebPages } from "@application/ports";
 import {
@@ -12,7 +19,9 @@ import {
 } from "@application/sources";
 import { defineTool, str, text } from "@application/sources/tools";
 import { MCP_CLAIMED_URL_CHARS, MCP_INDEX_SAVES_PER_RUN, revealMcpHiddenChars } from "@core/mcp";
+import { decorateTool } from "../index/decorateTool";
 import { indexMcpResult } from "./indexMcpResult";
+import { FindInPagesTool, ReadPageRangeTool } from "./PageSearchTools";
 import { webPageCancelledFailure } from "./loadRegisteredWebPage";
 
 const MAX_TITLE_CHARS = 300;
@@ -92,15 +101,22 @@ export const AddToIndexTool = defineTool<
       value: {
         evidenceId: stored.evidenceId,
         chars: stored.chars,
-        search: INDEX_SEARCH_TOOL,
-        read: READ_INDEX_CHUNK_TOOL,
+        search: deps.webPages.direct ? FIND_IN_PAGES_TOOL : INDEX_SEARCH_TOOL,
+        read: deps.webPages.direct ? READ_PAGE_RANGE_TOOL : READ_INDEX_CHUNK_TOOL,
         ...(input.url === undefined ? {} : { urlAccepted: claimedUrl !== undefined }),
       },
     };
   },
 });
 
-/** Offers `add_to_index` for the MCP results of a run whose chat keeps pages in an index. */
+const RUN_ONLY_DESCRIPTION =
+  "Keep the full text of an MCP tool result, taken by the resultId that call returned, for the rest of this answer, where find_in_pages searches it and read_page_range reads it with the resultId find_in_pages gives. The text is not kept for later messages. Use it when a result was cut or is worth searching. Optionally give the public address the text came from as url, but only an address that appears in the call's arguments or in the text, and a title.";
+
+/**
+ * Offers `add_to_index` for the MCP results of a run. A chat that keeps pages in an index saves
+ * them there; one that keeps the pages of a run in memory, with no web source to offer them, also
+ * gets the tools that search and read them and is told the text lasts until the answer ends.
+ */
 export class McpIndexSource implements DataSource {
   readonly descriptor: DataSourceDescriptor = {
     id: "mcp-index",
@@ -112,6 +128,19 @@ export class McpIndexSource implements DataSource {
   constructor(private readonly deps: AddToIndexDeps) {}
 
   tools(): Tool[] {
-    return [new AddToIndexTool(this.deps)];
+    const add = new AddToIndexTool(this.deps);
+    if (!this.deps.webPages.direct) return [add];
+    const { evidence, webPages } = this.deps;
+    const { definition } = add;
+    return [
+      decorateTool(add, {
+        definition: {
+          ...definition,
+          function: { ...definition.function, description: RUN_ONLY_DESCRIPTION },
+        },
+      }),
+      new FindInPagesTool({ evidence, webPages, pagesFrom: "mcp" }),
+      new ReadPageRangeTool({ evidence, webPages, pagesFrom: "mcp" }),
+    ];
   }
 }

@@ -13,6 +13,7 @@ export interface PageSearchDeps {
   evidence: EvidenceRegistry;
   webPages: ChatWebPages;
   hosts?: readonly string[];
+  pagesFrom?: "mcp";
 }
 
 export interface RecordedPage {

@@ -4,6 +4,7 @@ import {
   MainBranchRunner,
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
+import { pageReadingOf } from "@application/use-cases/research/deep-research/deepResearchRun";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundResult } from "@core/agent";
 import type { McpTurnToolset } from "@application/ports";
@@ -26,6 +27,7 @@ import { ResearchRegistry, pendingResearch, researchBranch } from "../support/de
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
 import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 
 const gatherWork = {
   workId: "w-1",
@@ -274,6 +276,7 @@ it.each(["mcpOnly", "webOnly"] as const)(
     let toolContext: Parameters<
       ConstructorParameters<typeof MainBranchRunner>[0]["engine"]["run"]
     >[0]["toolContext"];
+    const webPages = fakeChatWebPages();
     const runnerWith = (mcp?: McpTurnToolset) =>
       new MainBranchRunner({
         engine: {
@@ -288,6 +291,7 @@ it.each(["mcpOnly", "webOnly"] as const)(
         sources: {
           retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
           searchProvider: new FakeSearchProvider(),
+          webPages,
         },
         web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
         chatScope,
@@ -298,11 +302,10 @@ it.each(["mcpOnly", "webOnly"] as const)(
       });
     const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
 
-    await runnerWith({ tools: [] } as unknown as McpTurnToolset).run(
-      gatherWork,
-      allocation,
-      new AbortController().signal,
-    );
+    await runnerWith({
+      tools: [],
+      sources: () => [{ role: "database" }],
+    } as unknown as McpTurnToolset).run(gatherWork, allocation, new AbortController().signal);
 
     expect(toolContext!.availability).toMatchObject({
       searchMode: "none",
@@ -310,6 +313,8 @@ it.each(["mcpOnly", "webOnly"] as const)(
       webProviderAvailable: false,
     });
     expect(toolContext!.retriever).toBeUndefined();
+    expect(toolContext!.webPages).toBe(webPages);
+    expect(toolContext!.mcpEvidence).toBe(true);
     await expect(
       runnerWith().run(gatherWork, allocation, new AbortController().signal),
     ).rejects.toBeInstanceOf(BranchUnavailableError);
@@ -473,5 +478,32 @@ describe("cited unread web sources of a branch", () => {
     ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
+  });
+});
+
+describe("how the branches of a run read pages", () => {
+  it("reads web pages through the index only when the run reads the web, and MCP results where the store keeps them", () => {
+    const indexed = fakeChatWebPages();
+    const direct = { ...fakeChatWebPages(), direct: true };
+    const mcp = (role: "web-search" | "actions") =>
+      ({ sources: () => [{ role }] }) as unknown as McpTurnToolset;
+
+    expect([
+      pageReadingOf(true, indexed, undefined),
+      pageReadingOf(true, direct, mcp("web-search")),
+      pageReadingOf(false, indexed, mcp("web-search")),
+      pageReadingOf(false, direct, mcp("web-search")),
+      pageReadingOf(false, indexed, mcp("actions")),
+      pageReadingOf(false, indexed, undefined),
+      pageReadingOf(false, undefined, mcp("web-search")),
+    ]).toEqual([
+      { pageReading: "indexed" },
+      {},
+      { pageReading: "mcp-indexed" },
+      { pageReading: "mcp-direct" },
+      {},
+      {},
+      {},
+    ]);
   });
 });
