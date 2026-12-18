@@ -1097,6 +1097,19 @@ describe("chat view with MCP tools and no index", () => {
     });
     await view.setMcpServerEnabled("tracker", true);
     expect(submit().disabled).toBe(false);
+    await sessions.start(sessionId, {
+      question: "In Instant?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(turns[2]).toEqual({ searchMode: "indexOnly", indexOptional: true });
+    });
     takeNotices();
     await leaf.detach();
   });
