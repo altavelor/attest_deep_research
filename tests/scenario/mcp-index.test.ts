@@ -234,6 +234,11 @@ describe("MCP results in the chat index", () => {
     const chat = setupChatWebPages();
     const run = turn(chat, "basic", { web: false, pages: new RunChatWebPages(4_000_000) });
     const read = await run.call(run.tool, {}, "read");
+    const empty = await run.call("find_in_pages", { query: TAIL }, "empty");
+    expect(empty.error).toMatchObject({
+      code: "no-pages-fetched",
+      message: "This chat holds no saved result yet. Call add_to_index first.",
+    });
     const added = await run.call("add_to_index", { resultId: read.value.resultId }, "add");
     const found = await run.call("find_in_pages", { query: TAIL, mode: "literal" }, "find");
     const [passage] = found.value.matches;
