@@ -1,5 +1,11 @@
 import { Citation } from "@core/model";
-import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
+import type {
+  McpSourceOrigin,
+  RetrievedChunk,
+  SourceReference,
+  WebSourceReference,
+} from "@core/model";
+import { mcpSourceUrl } from "@core/retrieval";
 import type { ScriptJsonValue } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { sha256Hex } from "@shared/sha256";
@@ -8,7 +14,7 @@ import type { PageExtract, PageExtractCandidate } from "@core/web";
 export interface EvidenceCallProvenance {
   callId: string;
   query?: string;
-  tool: "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note";
+  tool: "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note" | "mcp";
 }
 
 export interface EvidenceProvenance {
@@ -26,6 +32,11 @@ export interface ResearchEvidenceSnapshot {
 /** Returns the shared identifier for a validated canonical page URL. */
 export function webEvidenceId(canonicalUrl: string): string {
   return `web:${sha256Hex(canonicalUrl)}`;
+}
+
+/** Returns the identifier of the source an MCP server's full result text makes. */
+export function mcpEvidenceId(serverId: string, fullText: string): string {
+  return webEvidenceId(mcpSourceUrl(serverId, sha256Hex(fullText)));
 }
 
 export interface RegisteredWebResult {
@@ -71,6 +82,10 @@ export interface EvidenceRegistry {
   registerNoteEvidence(
     input: { evidenceId: string; source: SourceReference; content: string },
     provenance: { callId: string; tool: "read_note" | "get_active_note" },
+  ): string;
+  registerMcpResult(
+    input: { origin: McpSourceOrigin; title: string; text: string; fullText: string },
+    provenance: { callId: string },
   ): string;
   registerWebResult(
     result: { url: string; title: string; snippet: string; rank: number; providerText?: string },

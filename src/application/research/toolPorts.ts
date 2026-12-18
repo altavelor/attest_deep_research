@@ -56,6 +56,7 @@ export interface EvidenceSnapshotProvider {
 export interface ResearchToolsetOptions {
   availability: ResearchToolAvailability;
   mcp?: McpTurnToolset;
+  mcpEvidence?: boolean;
   noteTools?: NoteToolService;
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;

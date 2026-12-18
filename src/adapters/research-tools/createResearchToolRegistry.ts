@@ -195,7 +195,8 @@ export function createResearchToolRegistry(
   if (runtime?.scriptRunner) {
     sources.register(new ScriptSource({ runner: runtime.scriptRunner, recorder: evidence }));
   }
-  if (options.mcp && options.mcp.tools.length > 0) sources.register(new McpSource(options.mcp));
+  if (options.mcp && options.mcp.tools.length > 0)
+    sources.register(new McpSource(options.mcp, options.mcpEvidence ? evidence : undefined));
 
   const tools = new ToolManager([], permissions);
   sources.contributeTools(tools);

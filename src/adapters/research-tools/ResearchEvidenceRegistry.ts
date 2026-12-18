@@ -1,5 +1,6 @@
 import { stableId } from "@adapters/extractors/common";
-import { formatCitation } from "@core/retrieval";
+import { formatCitation, mcpSourceUrl } from "@core/retrieval";
+import { sha256Hex } from "@shared/sha256";
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
 import {
@@ -132,6 +133,43 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       calls: [call],
     });
     return input.evidenceId;
+  }
+
+  registerMcpResult(
+    input: Parameters<EvidenceRegistry["registerMcpResult"]>[0],
+    provenance: { callId: string },
+  ): string {
+    const url = mcpSourceUrl(input.origin.serverId, sha256Hex(input.fullText));
+    const evidenceId = webEvidenceId(url);
+    const call: EvidenceCallProvenance = { callId: provenance.callId, tool: "mcp" };
+    const existing = this.entries.get(evidenceId);
+    this.version += 1;
+    if (existing) {
+      appendCall(existing.calls, call);
+      return evidenceId;
+    }
+    const source: WebSourceReference = {
+      id: evidenceId,
+      kind: "web",
+      title: input.title,
+      url,
+      snippet: "",
+      retrievedAt: this.now().toISOString(),
+      wasContentFetched: true,
+      mcp: cloneValue(input.origin),
+    };
+    this.entries.set(evidenceId, {
+      chunk: {
+        id: evidenceId,
+        source,
+        text: input.text,
+        contentHash: stableId(input.text),
+        score: 1,
+      },
+      citation: { ...formatCitation(source), id: evidenceId },
+      calls: [call],
+    });
+    return evidenceId;
   }
 
   registerWebResult(
