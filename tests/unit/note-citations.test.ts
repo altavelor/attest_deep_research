@@ -1,5 +1,6 @@
 import { applyNoteCitations, maxFootnoteNumber } from "@adapters/research-tools/note/noteCitations";
 import { Citation } from "@core/model";
+import { mcpWebSource } from "../support/factories";
 
 const WEB_ID = "web:2ae04bc10163edbd0a7a2a54f16906c4b56a06af8da0df2ec44ca23e9b81abe5";
 
@@ -43,6 +44,30 @@ describe("applyNoteCitations", () => {
       "[^1]: [Elephants — Wikipedia](https://en.wikipedia.org/wiki/Elephant)",
     );
     expect(content).not.toContain(WEB_ID);
+  });
+
+  it("footnotes an MCP source by its claimed address with the server named, or by server and tool", () => {
+    const citation = (id: string, source: Citation["source"]): Citation => ({
+      id,
+      label: "ignored",
+      source,
+    });
+    const { content } = applyNoteCitations("A [one] B [two].", [
+      citation("one", mcpWebSource({ claimedUrl: "https://example.com/p" })),
+      citation(
+        "two",
+        mcpWebSource({
+          serverId: "mcp-9",
+          serverName: "[x](https://evil.example)",
+          tool: "lookup",
+        }),
+      ),
+    ]);
+
+    expect(content).not.toContain("mcp://");
+    expect(content).toContain("[^1]: [https://example.com/p](https://example.com/p) (MCP: CRM)");
+    expect(content).toMatch(/\[\^2\]: [^\n[]*› lookup\n/u);
+    expect(content).not.toMatch(/\]\(https:\/\/evil/u);
   });
 
   it("reuses one footnote number for a repeated citation", () => {
