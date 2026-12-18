@@ -164,7 +164,7 @@ function citationsMarkdown(
 function citationLink(source: SourceReference): string {
   const mcp = mcpSourceDisplay(source);
   if (mcp) {
-    const destination = mcp.href ? markdownLinkDestination(mcp.href) : undefined;
+    const destination = markdownLinkDestination(mcp.href ?? "");
     return destination
       ? `[${escapeLinkText(mcp.label)}](${destination}) (MCP: ${literalMarkdown(mcp.serverName)})`
       : literalMarkdown(mcp.label);
