@@ -194,7 +194,9 @@ export function admitSubAgentEvidence(
   for (const item of byAdmissionPriority(items, answerText)) {
     const fromMcp = item.tool === "mcp";
     const allowed = fromMcp
-      ? allowedHosts.length === 0 && mcpSources < MAX_IMPORTED_MCP_SOURCES
+      ? item.source.kind === "web" &&
+        allowedHosts.length === 0 &&
+        mcpSources < MAX_IMPORTED_MCP_SOURCES
       : item.source.kind === "web"
         ? (item.tool === "search_web" || item.tool === "fetch_web_page") &&
           webSources < webSourceCap &&
@@ -419,7 +421,10 @@ function parseSource(
   normalizeUrl: (url: string) => string | null,
 ): SourceReference | null {
   if (!isRecord(value)) return null;
-  const title = value.title;
+  const title =
+    tool === "mcp" && typeof value.title === "string"
+      ? value.title.slice(0, MAX_TITLE_CHARS)
+      : value.title;
   if (typeof title !== "string" || title.length > MAX_TITLE_CHARS) return null;
   if (tool === "mcp" && value.kind !== "web") return null;
   if (value.kind === "web") {

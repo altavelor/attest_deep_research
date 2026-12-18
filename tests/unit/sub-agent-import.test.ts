@@ -1206,6 +1206,16 @@ describe("sub-agent evidence import", () => {
     it("refuses an MCP address under another tool, another address or origin under the MCP tool and the MCP tool on a note, and drops the origin of other tools", () => {
       const source = json(mcpWebSource());
 
+      expect(
+        parse(mcp("e1", { source: { ...source, title: "t".repeat(301) } }))?.source.title,
+      ).toHaveLength(300);
+      expect(
+        parse(
+          childEvidence("e3", {
+            source: { ...json(webSource("https://example.com/p")), title: "t".repeat(301) },
+          }),
+        ),
+      ).toBeNull();
       expect(parse(mcp("e1", { tool: "fetch_web_page" }))).toBeNull();
       expect(parse(mcp("e1", { source: { ...source, mcp: null } }))).toBeNull();
       expect(parse(mcp("e1", { source: { ...source, mcp: { serverId: 1 } } }))).toBeNull();
@@ -1232,6 +1242,11 @@ describe("sub-agent evidence import", () => {
         admitSubAgentEvidence([...web, ...sources], hosts, sourcePolicy()).admitted.map(
           ({ id }) => id[0],
         );
+
+      const note = { ...web[0]!, tool: "mcp" as const, source: markdownSource("Notes/A.md") };
+      expect(
+        admitSubAgentEvidence([note], [], sourcePolicy({ indexScope: "all-allowed" })).admitted,
+      ).toEqual([]);
 
       const open = admit([]);
       const restricted = admit(["example.com"]);

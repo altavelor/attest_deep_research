@@ -11,6 +11,7 @@ import { AttestError } from "@core/errors";
 import { scopeSearchProvider, WebRequestLedger } from "@application/web";
 import type { ResearchToolsetOptions } from "@application/research";
 import type { SearchProvider } from "@application/ports";
+import { createSubAgentExecution } from "@application/use-cases/research/sub-agent/subAgentExecution";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent/executionAdapter";
 import type { SubAgentExecutionRequest } from "@application/ports/subAgent";
@@ -19,7 +20,7 @@ import { SubAgentWaitTool } from "@adapters/research-tools/sub-agent/SubAgentRes
 import { subAgentCallIdentity } from "@adapters/research-tools/sub-agent/subAgentCalls";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
-import { FakeChatModel, FakeSearchProvider } from "../support/researchFakes";
+import { FakeChatModel, FakeSearchProvider, scriptedModelRounds } from "../support/researchFakes";
 import { mcpWebSource, retrieved, webSource } from "../support/factories";
 import { withholdMcpText } from "@core/retrieval";
 import type { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
@@ -1016,6 +1017,41 @@ describe("createResearchToolRegistry run_subagent gating", () => {
 
     expect(subAgentToolContext({ mcp }, policy, web, "direct").mcp).toBe(mcp);
     expect(subAgentToolContext({ mcp }, policy, web, "map_sources")).not.toHaveProperty("mcp");
+  });
+
+  it("makes the MCP results of a child run evidence only when its session restricts no hosts", async () => {
+    const seen: ResearchToolsetOptions[] = [];
+    const mcp = { tools: [], sources: () => [], fullResult: () => undefined } as never;
+    const web = researchModeRetrievalParameters("thinking").web;
+    const execution = createSubAgentExecution({
+      runner: {
+        toolsetFactory: (options) => {
+          seen.push(options);
+          return createResearchToolRegistry(options);
+        },
+        modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+        model: "m",
+      },
+      sources: { mcp },
+      web,
+      now: () => new Date(0),
+    });
+
+    for (const resources of [[], ["example.com"]]) {
+      await execution.run({
+        runId: "run-1",
+        task: "What is X?",
+        resources,
+        sourcePolicy: sourcePolicy({ indexScope: "all-allowed" }),
+        origin: "direct",
+        limits: { maxRounds: 1, maxResultChars: 20_000, maxSearches: 1 },
+        priorContext: { priorEvidenceItems: [] },
+        signal: new AbortController().signal,
+        onObservation: () => {},
+      } as unknown as SubAgentExecutionRequest);
+    }
+
+    expect(seen.map((options) => options.mcpEvidence)).toEqual([true, undefined]);
   });
 
   it("omits run_subagent in a fully empty profile (no web/index/notes)", () => {

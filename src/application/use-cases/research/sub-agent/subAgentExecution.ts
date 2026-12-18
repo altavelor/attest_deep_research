@@ -1,7 +1,7 @@
 import type { SubAgentExecutionPort } from "@application/ports/subAgent";
 import { SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import type { ApiFormat } from "@core/agent";
-import type { ResearchModeWebParameters } from "@core/research";
+import { subAgentAllowedHosts, type ResearchModeWebParameters } from "@core/research";
 import { SubAgentRunner, type SubAgentRunnerDeps } from "./SubAgentRunner";
 import { subAgentToolContext, type SubAgentToolSources } from "./subAgentToolContext";
 
@@ -37,7 +37,13 @@ export function createSubAgentExecution({
     }),
     createRunner: (modelRound) => new SubAgentRunner({ ...runner, modelRound }),
     toolContext: (request) =>
-      subAgentToolContext(sources, request.sourcePolicy, web, request.origin),
+      subAgentToolContext(
+        sources,
+        request.sourcePolicy,
+        web,
+        request.origin,
+        subAgentAllowedHosts(request.resources).length > 0,
+      ),
     now,
   });
 }
