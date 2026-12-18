@@ -7,7 +7,12 @@ import { VaultWriter } from "@application/ports/vault";
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
 import { PageToolSet, ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
-import type { ChatWebPages, DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
+import type {
+  ChatWebPages,
+  DocumentImageDiscovery,
+  ImageSearchRegistry,
+  McpTurnToolset,
+} from "@application/ports";
 import {
   ContextIndexDiagnostics,
   IndexDescriptionPromptContext,
@@ -277,7 +282,7 @@ export class ResearchService implements ConversationEngine {
       now,
       createBranchEngine: () => new SubAgentRunner(this.subAgentRunnerDeps),
       branchSources: this.subAgentSources,
-      branchExecution: (web, pageToolSet) => this.subAgentExecution(web, pageToolSet),
+      branchExecution: (web, pageToolSet, mcp) => this.subAgentExecution(web, pageToolSet, mcp),
       ...(options.researchTimer ? { setTimer: options.researchTimer } : {}),
       researchLabels: options.researchLabels ?? { labelsFor: () => ENGLISH_RESEARCH_LABELS },
       onStage: (stage) => this.usage.enter(stage),
@@ -398,10 +403,11 @@ export class ResearchService implements ConversationEngine {
   private subAgentExecution(
     web: ResearchModeWebParameters,
     pageToolSet: PageToolSet,
+    mcp?: McpTurnToolset,
   ): SubAgentExecutionPort {
     return createSubAgentExecution({
       runner: this.subAgentRunnerDeps,
-      sources: { ...this.subAgentSources, pageToolSet },
+      sources: { ...this.subAgentSources, pageToolSet, ...(mcp ? { mcp } : {}) },
       web,
       apiFormat: this.apiFormat,
       now: this.now,

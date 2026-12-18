@@ -1,6 +1,9 @@
 import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchServiceOptions } from "@application/use-cases/research";
-import type { SubAgentSessionManagerContext } from "@application/ports/subAgent";
+import type {
+  SubAgentExecutionPort,
+  SubAgentSessionManagerContext,
+} from "@application/ports/subAgent";
 import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { researchBranch, researchPlan } from "../support/deepResearch";
@@ -22,7 +25,8 @@ import {
   validateResearchSection,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { harness as mcpHarness } from "../support/mcpThinkingHarness";
+import { harness as mcpHarness, TOOL } from "../support/mcpThinkingHarness";
+import { fakeParentRun } from "../support/subAgentSessions";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -189,13 +193,14 @@ describe("deep research branches as child sessions", () => {
     expect(final.report!.stats!.removedCitations).toBe(0);
   });
 
-  it("keeps the chat's MCP tools away from branches routed to child sessions", async () => {
+  it("offers the chat's MCP tools to branches routed to child sessions and lets their calls reach the server", async () => {
     const tracker = mcpHarness();
     const chat = realSubAgentChat(new MemoryFileSystem());
     const session = chat.manager.createSession(SETTINGS);
     const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
     const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
     const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
     const offered: string[] = [];
     const runRound = rounds.runRound.bind(rounds);
     rounds.runRound = (round) => {
@@ -206,9 +211,106 @@ describe("deep research branches as child sessions", () => {
     await run.events;
     const final = run.port.commits.at(-1)!;
     expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
-    expect(offered).toContain("search_index");
-    expect(offered.filter((name) => name.startsWith("mcp_"))).toEqual([]);
-    expect(tracker.server.requests).toEqual([]);
+    expect(offered.filter((name) => name.startsWith("mcp_"))).toContain(TOOL);
+    expect(tracker.calls()).toHaveLength(1);
+  });
+
+  it("sends the second MCP call of two parallel child branches only after the first is answered", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const tracker = mcpHarness({
+      script: {
+        respond: async (request) => {
+          if (request.body?.method === "tools/call") await gate;
+          return undefined;
+        },
+      },
+    });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(
+      researchPlan([researchBranch(1), researchBranch(2)], "balanced"),
+    );
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds, undefined, {
+      toolCapabilities: PARALLEL,
+    });
+
+    await eventually(() => expect(rounds.startedRounds).toBe(2));
+    await settle();
+    expect(tracker.calls()).toHaveLength(1);
+    release();
+    await run.events;
+
+    expect(tracker.calls()).toHaveLength(2);
+  });
+
+  it("holds the MCP call of a child run behind the call of a main-path branch of the same turn", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const tracker = mcpHarness({
+      script: {
+        respond: async (request) => {
+          if (request.body?.method === "tools/call") await gate;
+          return undefined;
+        },
+      },
+    });
+    let delegated: SubAgentExecutionPort | undefined;
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun(
+      {
+        question: "Tides?",
+        searchMode: "indexOnly",
+        research: { type: "continue", researchId: state.researchId },
+        subAgentParent: {
+          ...fakeParentRun().parent,
+          bindExecution: (execution) => (delegated = execution),
+        },
+        mcp: tracker.mcp,
+      },
+      state,
+      rounds,
+    );
+    await eventually(() => expect(tracker.calls()).toHaveLength(1));
+
+    const child = delegated!.run({
+      sessionId: "child",
+      runId: "run",
+      attempt: 1,
+      task: "Look it up",
+      sourcePolicy: {
+        searchMode: "indexOnly",
+        contextPaths: [],
+        indexScope: "all-allowed",
+        allowActiveFile: false,
+        allowNoteMutation: false,
+      },
+      resources: [],
+      limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
+      priorContext: {
+        summary: null,
+        previousResult: null,
+        partialSummary: null,
+        continuesPartial: false,
+        priorEvidence: [],
+        priorEvidenceItems: [],
+      },
+      signal: new AbortController().signal,
+      observe: () => undefined,
+      onObservation: () => undefined,
+    });
+    await eventually(() => expect(rounds.startedRounds).toBeGreaterThan(1));
+    await settle();
+    expect(tracker.calls()).toHaveLength(1);
+    release();
+    await Promise.all([run.events, child]);
+
+    expect(tracker.calls().length).toBeGreaterThan(1);
   });
 
   it("sends the follow-up of a continued research to the branch session of the earlier turn", async () => {

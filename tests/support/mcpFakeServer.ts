@@ -10,7 +10,7 @@ export interface FakeMcpScript {
   capabilities?: Record<string, unknown>;
   sessionId?: string;
   results?: Record<string, (params: Record<string, unknown> | undefined) => unknown>;
-  respond?: (request: FakeMcpRequest) => Response | Promise<Response> | undefined;
+  respond?: (request: FakeMcpRequest) => Response | Promise<Response | undefined> | undefined;
 }
 
 /**

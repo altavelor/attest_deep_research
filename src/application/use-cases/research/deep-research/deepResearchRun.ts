@@ -57,10 +57,12 @@ export async function* runApprovedTurn(
   const signal = ctx.request.signal;
   const { preset } = approved.plan!;
   const pageToolSet = pageToolSetFor(preset);
-  ctx.request.subAgentParent?.bindExecution(deps.branchExecution(ctx.retrieval.web, pageToolSet));
+  const mcp = ctx.request.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
+  ctx.request.subAgentParent?.bindExecution(
+    deps.branchExecution(ctx.retrieval.web, pageToolSet, mcp),
+  );
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
-  const mcp = ctx.request.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
     const imagesAvailable =
       readsWeb &&

@@ -1,5 +1,5 @@
 import type { ResearchRetriever, UrlStatusChecker } from "@application/contracts/research";
-import type { ChatWebPages, SearchProvider } from "@application/ports";
+import type { ChatWebPages, McpTurnToolset, SearchProvider } from "@application/ports";
 import type { NoteToolService, ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { PageToolSet } from "@core/agent";
 import type {
@@ -16,13 +16,14 @@ export interface SubAgentToolSources {
   webPages?: ChatWebPages;
   pageToolSet?: PageToolSet;
   urlStatusChecker?: UrlStatusChecker;
+  mcp?: McpTurnToolset;
 }
 
 /**
  * Builds the read-only toolset options of one child run from its effective source
  * policy: no note mutation, no live active-note access, web only in a web search mode
  * and the index only when the policy grants an index scope. A path scope binds the
- * retriever itself to those paths, and a map_sources worker gets no note access.
+ * retriever itself to those paths, and a map_sources worker gets no note access and no MCP tools.
  */
 export function subAgentToolContext(
   sources: SubAgentToolSources,
@@ -52,6 +53,7 @@ export function subAgentToolContext(
     ...(usesWeb && sources.webPages ? { webPages: sources.webPages } : {}),
     ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),
+    ...(origin === "direct" && sources.mcp ? { mcp: sources.mcp } : {}),
     ...(policy.indexScope === "paths" ? { indexSourcePaths: policy.contextPaths } : {}),
     web,
   };

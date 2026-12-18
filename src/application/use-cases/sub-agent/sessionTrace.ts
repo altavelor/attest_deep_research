@@ -1,5 +1,6 @@
 import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
 import { isWebFetchTool, webFetchAttributionMarker } from "@core/agent";
+import { isMcpToolName } from "@core/mcp";
 import {
   capRedactedText,
   safeSubAgentCode,
@@ -47,7 +48,7 @@ interface StepBudget {
 /**
  * Projects the chat's sub-agent sessions of one parent run into bounded step traces of the runs that
  * parent started: per-request tokens, tool calls and the latest phase, redacted and cut. Tool results,
- * prompts and answers are never copied, and steps beyond the per-run or total caps are only counted.
+ * prompts, answers and the arguments of MCP calls are never copied, and steps beyond the per-run or total caps are only counted.
  */
 export function buildSessionTraces(
   inputs: SubAgentInspectionInputs,
@@ -233,7 +234,10 @@ function toolStep(
     ...(known ? { status } : {}),
     ...(started ? { startedAt: boundDiagnosticId(started) } : {}),
     ...(Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}),
-    ...(debug && typeof payload.args === "object" && payload.args !== null
+    ...(debug &&
+    typeof payload.args === "object" &&
+    payload.args !== null &&
+    !(typeof payload.name === "string" && isMcpToolName(payload.name))
       ? {
           argsSummary: capRedactedText(redact(JSON.stringify(payload.args)), TRACE_ARGS_CHARS).text,
         }

@@ -5,7 +5,7 @@ import type {
   PageToolSet,
   ToolCallingCapabilities,
 } from "@core/agent";
-import type { ImageSearchRegistry } from "@application/ports";
+import type { ImageSearchRegistry, McpTurnToolset } from "@application/ports";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
 import type { SubAgentExecutionPort } from "@application/ports/subAgent";
@@ -68,7 +68,11 @@ export interface DeepResearchStrategyDeps {
   createId?(): string;
   createBranchEngine(): SubAgentPort;
   branchSources: SubAgentToolSources;
-  branchExecution(web: ResearchModeWebParameters, pageToolSet: PageToolSet): SubAgentExecutionPort;
+  branchExecution(
+    web: ResearchModeWebParameters,
+    pageToolSet: PageToolSet,
+    mcp?: McpTurnToolset,
+  ): SubAgentExecutionPort;
   setTimer?: (delayMs: number, callback: () => void) => () => void;
   researchLabels: ResearchLabelsPort;
   onStage?(stage: string): void;
