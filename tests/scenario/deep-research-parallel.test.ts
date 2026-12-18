@@ -21,6 +21,7 @@ import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
 import {
+  MCP_INDEXED_SOURCE_READING_INSTRUCTION,
   splitBranchTask,
   validateResearchSection,
   type ResearchState,
@@ -257,10 +258,14 @@ describe("deep research branches as child sessions", () => {
     pages.settings.embedding = null;
     const offered = new Set<string>();
     const prompts = new Set<string>();
+    const tasks = new Set<string>();
     const rounds: ModelRoundProvider = {
       listModels: async () => ["model"],
       runRound: async (round) => {
         prompts.add(String(round.messages[0]?.content));
+        for (const message of round.messages) {
+          if (message.role === "user") tasks.add(String(message.content));
+        }
         for (const tool of round.tools ?? []) offered.add(tool.function.name);
         const results = round.messages.filter((message) => message.role === "tool");
         const last = String(results.at(-1)?.content);
@@ -305,6 +310,8 @@ describe("deep research branches as child sessions", () => {
     expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
     expect([...offered]).toEqual(expect.arrayContaining(["add_to_index", "search_index"]));
     expect(offered.has("search_web")).toBe(false);
+    expect([...tasks].join("")).toContain(MCP_INDEXED_SOURCE_READING_INSTRUCTION);
+    expect([...tasks].join("")).not.toContain("fetch_web_page");
     expect([...prompts].join("")).toContain("a long result is saved with add_to_index");
     expect(source!.source).toMatchObject({
       kind: "web",

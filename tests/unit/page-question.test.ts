@@ -25,7 +25,7 @@ describe("the question loaded pages are read for", () => {
   });
 
   it("takes a delegated task without what the host composed around a branch task", () => {
-    const task = branchTaskText("Why did output fall?\n\nExpected output: causes", "en", true);
+    const task = branchTaskText("Why did output fall?\n\nExpected output: causes", "en", "indexed");
 
     expect(delegatedPageQuestion(task)).toBe("Why did output fall?\n\nExpected output: causes");
     expect(delegatedPageQuestion(` ${"t".repeat(MAX_PAGE_QUESTION_CHARS + 1)} `)).toHaveLength(
@@ -37,7 +37,7 @@ describe("the question loaded pages are read for", () => {
     const gather = branchTaskText(
       `Why did output fall?\n\n${BRIEF_OBJECTIVES_HEADING}\n- trade effects\n\n${BRIEF_EXPECTED_OUTPUT_PREFIX}causes`,
       "en",
-      true,
+      "indexed",
     );
     const hypothesis = branchTaskText(
       [
@@ -51,7 +51,7 @@ describe("the question loaded pages are read for", () => {
         "</unread-sources>",
       ].join("\n"),
       "en",
-      true,
+      "indexed",
     );
 
     expect(delegatedPageQuestion(gather)).toBe(
@@ -62,7 +62,7 @@ describe("the question loaded pages are read for", () => {
   });
 
   it("falls back to the whole bounded command when it is not the task of a branch run", () => {
-    const task = `Why?\n\n${branchTaskText("", "en", true)}\nAn extra line.`;
+    const task = `Why?\n\n${branchTaskText("", "en", "indexed")}\nAn extra line.`;
 
     expect(delegatedPageQuestion(task)).toBe(task.slice(0, MAX_PAGE_QUESTION_CHARS));
     expect(delegatedPageQuestion(task)).toContain("An extra line.");

@@ -7,6 +7,9 @@ import {
 } from "@core/research";
 import {
   INDEXED_SOURCE_READING_INSTRUCTION,
+  MCP_DIRECT_SOURCE_READING_INSTRUCTION,
+  MCP_INDEXED_SOURCE_READING_INSTRUCTION,
+  SOURCE_READING_INSTRUCTION,
   branchTaskText,
   splitBranchTask,
 } from "@core/research/deepResearch";
@@ -181,7 +184,7 @@ describe("consumers of an indexed run's page tools", () => {
   });
 
   it("composes an indexed branch task that still splits into its parts", () => {
-    const task = branchTaskText("Compare.", "en", true);
+    const task = branchTaskText("Compare.", "en", "indexed");
 
     expect(INDEXED_SOURCE_READING_INSTRUCTION).toContain(
       "Load every web page you cite with load_web_pages",
@@ -193,6 +196,24 @@ describe("consumers of an indexed run's page tools", () => {
       ["source-reading", INDEXED_SOURCE_READING_INSTRUCTION],
     );
   });
+
+  it.each([
+    ["mcp-indexed", MCP_INDEXED_SOURCE_READING_INSTRUCTION, ["search_index", "read_index_chunk"]],
+    ["mcp-direct", MCP_DIRECT_SOURCE_READING_INSTRUCTION, ["find_in_pages", "read_page_range"]],
+  ] as const)(
+    "composes a %s branch task that names only tools the branch has and still splits",
+    (reading, instruction, tools) => {
+      const task = branchTaskText("Compare.", "en", reading);
+
+      expect(instruction).toContain("add_to_index");
+      for (const tool of tools) expect(instruction).toContain(tool);
+      expect(instruction).not.toMatch(/fetch_web_page|load_web_pages|web page/u);
+      expect(instruction.length).toBeLessThanOrEqual(SOURCE_READING_INSTRUCTION.length);
+      expect(
+        splitBranchTask(task, task).map((part) => [part.kind, part.text.trim()]),
+      ).toContainEqual(["source-reading", instruction]);
+    },
+  );
 
   it("labels a read of a web fragment without its identifier", () => {
     expect(toolIntent("read_index_chunk", { args: { chunkId: `web:${"a".repeat(64)}#0` } })).toBe(

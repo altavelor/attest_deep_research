@@ -4,12 +4,13 @@ import type {
   ResearchPlan,
   ResearchLabels,
   ResearchWork,
+  BranchPageReading,
 } from "@core/research/deepResearch";
 import { ResearchScheduler, type ResearchSchedulerRunners } from "./ResearchScheduler";
 
 export interface SchedulingPhase {
   language?: string;
-  pageIndex?: boolean;
+  pageReading?: BranchPageReading;
   labels?: ResearchLabels;
   plan: ResearchPlan;
   executions: readonly BranchExecution[];
@@ -42,7 +43,7 @@ export async function runSchedulingPhase(phase: SchedulingPhase): Promise<Schedu
   phase.turnSignal.addEventListener("abort", follow);
   const scheduler = new ResearchScheduler({
     ...(phase.language ? { language: phase.language } : {}),
-    ...(phase.pageIndex ? { pageIndex: true } : {}),
+    ...(phase.pageReading ? { pageReading: phase.pageReading } : {}),
     ...(phase.labels ? { labels: phase.labels } : {}),
     plan: phase.plan,
     executions: phase.executions,

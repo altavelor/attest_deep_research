@@ -4,6 +4,7 @@ import {
   MainBranchRunner,
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
+import { pageReadingOf } from "@application/use-cases/research/deep-research/deepResearchRun";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundResult } from "@core/agent";
 import type { McpTurnToolset } from "@application/ports";
@@ -477,5 +478,32 @@ describe("cited unread web sources of a branch", () => {
     ).toEqual([]);
     expect(unreadWebFinding(snapshot, cited).unreadSources).toHaveLength(5);
     expect(countCitedUnreadWebSources(snapshot, new Set())).toBe(0);
+  });
+});
+
+describe("how the branches of a run read pages", () => {
+  it("reads web pages through the index only when the run reads the web, and MCP results where the store keeps them", () => {
+    const indexed = fakeChatWebPages();
+    const direct = { ...fakeChatWebPages(), direct: true };
+    const mcp = (role: "web-search" | "actions") =>
+      ({ sources: () => [{ role }] }) as unknown as McpTurnToolset;
+
+    expect([
+      pageReadingOf(true, indexed, undefined),
+      pageReadingOf(true, direct, mcp("web-search")),
+      pageReadingOf(false, indexed, mcp("web-search")),
+      pageReadingOf(false, direct, mcp("web-search")),
+      pageReadingOf(false, indexed, mcp("actions")),
+      pageReadingOf(false, indexed, undefined),
+      pageReadingOf(false, undefined, mcp("web-search")),
+    ]).toEqual([
+      { pageReading: "indexed" },
+      {},
+      { pageReading: "mcp-indexed" },
+      { pageReading: "mcp-direct" },
+      {},
+      {},
+      {},
+    ]);
   });
 });
