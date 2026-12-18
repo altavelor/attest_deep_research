@@ -175,4 +175,6 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.launch.show": "显示值",
   "mcp.serverModal.launch.showFirst": "允许启动前请先显示隐藏的值。",
   "mcp.serverModal.launch.tooLong": "此命令过长，无法在此确认。请在此窗口中修改后再允许。",
+  "mcp.citation.fromServer": "据 {server}",
+  "mcp.citation.fromServerUnverified": "据 {server}，地址未验证",
 };

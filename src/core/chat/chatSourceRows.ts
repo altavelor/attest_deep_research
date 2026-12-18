@@ -1,3 +1,4 @@
+import { mcpSourceDisplay } from "@core/retrieval";
 import type { ChatWebPageRecord } from "./chatWebPage";
 import {
   canonicalSourceKey,
@@ -11,6 +12,7 @@ export interface ChatSourceRow {
   address: string;
   kind: ConversationSource["identity"]["kind"];
   tags: ChatSourceTags;
+  mcp?: { label: string; href?: string; serverName: string };
   page?: ChatWebPageRecord;
   source?: ConversationSource;
   modifiedAt?: number;
@@ -77,15 +79,19 @@ export function joinChatSources(
   const rows = registry.sources.map((source): ChatSourceRow => {
     const { kind, canonicalKey } = source.identity;
     const firstSource = source.revisions[0]?.chunks[0]?.source;
+    const mcp = firstSource && mcpSourceDisplay(firstSource);
     const page = kind === "web" ? byUrl.get(chatSourceWebKey(canonicalKey)) : undefined;
     if (page) matched.add(page.evidenceId);
     return {
       key: `source:${source.id}`,
-      title: source.title || page?.title || canonicalKey,
-      address: page?.url ?? (firstSource?.kind === "web" ? firstSource.url : canonicalKey),
+      title: mcp ? mcp.label : source.title || page?.title || canonicalKey,
+      address: mcp
+        ? (mcp.href ?? "")
+        : (page?.url ?? (firstSource?.kind === "web" ? firstSource.url : canonicalKey)),
       kind,
       tags: tagsOf(page, source),
       source,
+      ...(mcp ? { mcp } : {}),
       ...(page ? { page } : {}),
     };
   });

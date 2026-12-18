@@ -190,4 +190,6 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.launch.showFirst": "Muestra los valores ocultos antes de permitir el inicio.",
   "mcp.serverModal.launch.tooLong":
     "Este comando es demasiado largo para confirmarlo aquí. Cámbialo en esta ventana para permitirlo.",
+  "mcp.citation.fromServer": "Según {server}",
+  "mcp.citation.fromServerUnverified": "Según {server}; dirección sin verificar",
 };

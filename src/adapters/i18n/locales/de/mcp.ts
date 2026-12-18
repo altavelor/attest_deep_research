@@ -189,4 +189,6 @@ export const mcp: EnMcpMessages = {
     "Zeigen Sie die verborgenen Werte an, bevor Sie den Start erlauben.",
   "mcp.serverModal.launch.tooLong":
     "Dieser Befehl ist zu lang, um ihn hier zu bestätigen. Ändern Sie ihn in diesem Fenster, um ihn zu erlauben.",
+  "mcp.citation.fromServer": "Laut {server}",
+  "mcp.citation.fromServerUnverified": "Laut {server}, Adresse nicht geprüft",
 };

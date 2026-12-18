@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 
 import { RetrievedChunk } from "@core/model";
+import { mcpSourceDisplay } from "@core/retrieval";
 import type { Translate } from "@adapters/i18n";
 
 export interface IndexSearchPanelRefs {
@@ -238,6 +239,6 @@ export function formatIndexSearchCitation(chunk: RetrievedChunk, t: Translate): 
     case "document":
       return chunk.source.path;
     case "web":
-      return chunk.source.url;
+      return mcpSourceDisplay(chunk.source)?.label ?? chunk.source.url;
   }
 }

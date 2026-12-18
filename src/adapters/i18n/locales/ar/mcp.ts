@@ -181,4 +181,6 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.launch.show": "إظهار القيم",
   "mcp.serverModal.launch.showFirst": "أظهر القيم المخفية قبل السماح بالتشغيل.",
   "mcp.serverModal.launch.tooLong": "هذا الأمر أطول من أن يُؤكَّد هنا. عدّله في هذه النافذة للسماح به.",
+  "mcp.citation.fromServer": "وفقًا لـ {server}",
+  "mcp.citation.fromServerUnverified": "وفقًا لـ {server}، العنوان غير موثّق",
 };

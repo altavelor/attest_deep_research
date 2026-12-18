@@ -186,4 +186,6 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.launch.showFirst": "Покажите скрытые значения, прежде чем разрешать запуск.",
   "mcp.serverModal.launch.tooLong":
     "Команда слишком длинная, чтобы подтвердить её здесь. Измените её в этом окне, чтобы разрешить запуск.",
+  "mcp.citation.fromServer": "По данным {server}",
+  "mcp.citation.fromServerUnverified": "По данным {server}, адрес не проверен",
 };
