@@ -79,7 +79,7 @@ describe("MCP sources in the Thinking system prompt", () => {
     const mcpPages = rule([INDEX_SEARCH_TOOL], { pageScope: "pages", pageContent: "mcp" });
     expect(mcpPages).toContain(saved);
     expect(mcpPages).toContain(
-      "The chat's index holds the results saved from the MCP servers listed above, not web pages: search_index searches them, and a long result is saved with add_to_index.",
+      'The chat\'s index holds the results saved from the MCP servers listed above, not web pages: search_index searches them. A long result is saved there on its own and the call returns its head with "indexed": true; add_to_index saves one that was not.',
     );
     expect(mcpPages).not.toContain("cover only the web pages loaded");
 
@@ -92,11 +92,11 @@ describe("MCP sources in the Thinking system prompt", () => {
       pageContent: "mcp",
     });
     expect(withVault).not.toContain("Vault index is OFF");
-    expect(withVault).toContain("a long result is saved with add_to_index");
+    expect(withVault).toContain("A long result is saved there on its own");
 
     const direct = rule([FIND_IN_PAGES_TOOL, READ_PAGE_RANGE_TOOL], { pageContent: "mcp" });
     expect(direct).toContain(
-      "A long result of the MCP servers listed above is kept for this answer with add_to_index; find_in_pages and read_page_range search and read it.",
+      'A long result of the MCP servers listed above is kept for this answer on its own and the call returns its head with "indexed": true; find_in_pages and read_page_range search and read it, and add_to_index keeps one that was not.',
     );
     expect(direct).not.toContain("The chat's index holds");
   });

@@ -89,12 +89,12 @@ export function buildSourceAvailabilityRule(
   if (savedResults) {
     lines.push(
       `The chat's index holds the results saved from the MCP servers listed above, not web ` +
-        `pages: ${INDEX_SEARCH_TOOL} searches them, and a long result is saved with ${INDEX_ADD_TOOL}.`,
+        `pages: ${INDEX_SEARCH_TOOL} searches them. A long result is saved there on its own and the call returns its head with "indexed": true; ${INDEX_ADD_TOOL} saves one that was not.`,
     );
   } else if (pageContent === "mcp") {
     lines.push(
-      `A long result of the MCP servers listed above is kept for this answer with ${INDEX_ADD_TOOL}; ` +
-        `${FIND_IN_PAGES_TOOL} and ${READ_PAGE_RANGE_TOOL} search and read it.`,
+      `A long result of the MCP servers listed above is kept for this answer on its own and the call returns its head with "indexed": true; ` +
+        `${FIND_IN_PAGES_TOOL} and ${READ_PAGE_RANGE_TOOL} search and read it, and ${INDEX_ADD_TOOL} keeps one that was not.`,
     );
   }
   if (!webThroughMcp) {

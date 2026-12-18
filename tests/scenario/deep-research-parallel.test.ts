@@ -312,7 +312,7 @@ describe("deep research branches as child sessions", () => {
     expect(offered.has("search_web")).toBe(false);
     expect([...tasks].join("")).toContain(MCP_INDEXED_SOURCE_READING_INSTRUCTION);
     expect([...tasks].join("")).not.toContain("fetch_web_page");
-    expect([...prompts].join("")).toContain("a long result is saved with add_to_index");
+    expect([...prompts].join("")).toContain("A long result is saved there on its own");
     expect(source!.source).toMatchObject({
       kind: "web",
       mcp: { serverName: "Трекер задач (tracker)" },
