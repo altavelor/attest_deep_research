@@ -4,7 +4,7 @@ import type {
   ResearchStrategyDeps,
 } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { createMcpTurnToolset, McpApprovalBroker } from "@application/use-cases/mcp";
-import type { McpTurnToolset } from "@application/ports";
+import type { ChatWebPages, McpTurnToolset } from "@application/ports";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { confirmMcpLaunch, McpConnectionPool, mcpLaunchConfirmed } from "@adapters/mcp";
 import type { ModelRoundRequest, ModelRoundResult } from "@core/agent";
@@ -131,14 +131,19 @@ export function harness(
   return { server, approvals, state, mcp, calls, trust, local };
 }
 
+/** Picks the model round to answer a request: from a list by the round number, or by a function of the request. */
+export type ScriptedRounds =
+  ModelRoundResult[] | ((request: ModelRoundRequest, index: number) => ModelRoundResult);
+
 /** Runs one Thinking turn with scripted model rounds and exposes the tool messages the model received. */
 export function run(
   mcp: McpTurnToolset | undefined,
-  rounds: ModelRoundResult[],
+  rounds: ScriptedRounds,
   signal?: AbortSignal,
+  options: { webPages?: ChatWebPages } = {},
 ) {
-  const modelRound = scriptedModelRounds(
-    (_request: ModelRoundRequest, index) => rounds[index - 1] ?? FINAL,
+  const modelRound = scriptedModelRounds((request: ModelRoundRequest, index) =>
+    typeof rounds === "function" ? rounds(request, index) : (rounds[index - 1] ?? FINAL),
   );
   const deps = {
     chatModelName: "m",
@@ -148,6 +153,7 @@ export function run(
     retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
     evidenceLimit: 5,
     toolsetFactory: createResearchToolRegistry,
+    ...(options.webPages ? { webPages: options.webPages } : {}),
     toolsEnabled: true,
     toolCapabilities: {
       calls: true,

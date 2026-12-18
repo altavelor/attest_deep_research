@@ -4,13 +4,22 @@ import { createLogContext } from "@adapters/model-provider/common/http";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import type { ChatWebPages, McpApprovalPort, McpClientPort } from "@application/ports";
 import { createMcpTurnToolset } from "@application/use-cases/mcp";
-import type { PageToolSet } from "@core/agent";
+import type { ModelRoundRequest, ModelRoundResult, PageToolSet } from "@core/agent";
 import { withheldMcpPayload } from "@core/diagnostics";
 import { MCP_RESULT_CHARS } from "@core/mcp";
 import { mcpSourceUrl, withholdMcpText } from "@core/retrieval";
+import { webEvidenceId } from "@application/sources";
 import { sha256Hex } from "@shared/sha256";
-import { setupChatWebPages } from "../support/chatWebPages";
+import { RunChatWebPages } from "@adapters/chat-web";
+import { setupChatWebPages, page } from "../support/chatWebPages";
+import { runInstant } from "../support/mcpInstantHarness";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
+import {
+  FINAL,
+  harness as mcpHarness,
+  TOOL,
+  run as runThinking,
+} from "../support/mcpThinkingHarness";
 
 const allowAll: McpApprovalPort = { request: async () => "allow" };
 const framed = /^<mcp-source-text>\n[\s\S]*<\/mcp-source-text>$/;
@@ -18,7 +27,12 @@ const HEAD = "Opening statement of the manual.";
 const TAIL = "quokka migration protocol";
 const FULL_TEXT = `# Hidden heading\n\n${HEAD} ${"Plain filler sentence about nothing. ".repeat(3_000)}${TAIL} closes it. ${"More filler words. ".repeat(500)}`;
 
-function turn(chat: ReturnType<typeof setupChatWebPages>, pageToolSet: PageToolSet) {
+function turn(
+  chat: ReturnType<typeof setupChatWebPages>,
+  pageToolSet: PageToolSet,
+  options: { web?: boolean; pages?: ChatWebPages } = {},
+) {
+  const web = options.web ?? true;
   const text = FULL_TEXT;
   const client = {
     callTool: async () => ({ content: [{ type: "text", text }] }),
@@ -38,15 +52,15 @@ function turn(chat: ReturnType<typeof setupChatWebPages>, pageToolSet: PageToolS
   const created = createResearchToolRegistry(
     {
       availability: {
-        searchMode: "webOnly",
+        searchMode: web ? "webOnly" : "indexOnly",
         noteAccess: false,
         activeFileAccess: false,
         retrieverAvailable: false,
-        webProviderAvailable: true,
+        webProviderAvailable: web,
         noteMutationAccess: false,
       },
-      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
-      webPages: chat.pages as ChatWebPages,
+      ...(web ? { searchProvider: { search: vi.fn(), fetchPage: vi.fn() } } : {}),
+      webPages: options.pages ?? (chat.pages as ChatWebPages),
       pageToolSet,
       mcp,
       mcpEvidence: true,
@@ -165,4 +179,132 @@ describe("MCP results in the chat index", () => {
     expect(snapshot.evidence[0]!.source).toMatchObject({ mcp: { serverName: "Docs" } });
     expect(snapshot.provenance[0]!.calls.every((entry) => entry.tool === "mcp")).toBe(true);
   });
+
+  it("searches only the saved MCP results while the web is off, and every stored page while it is on", async () => {
+    const chat = setupChatWebPages();
+    chat.settings.embedding = null;
+    await chat.pages.save(page("web-old", { text: `An old page about the ${TAIL}.` }));
+    const resultOf = (messages: string[], index: number) =>
+      JSON.parse(messages[index]!) as { resultId?: string; results?: { evidenceId: string }[] };
+    const text = `${HEAD} ${TAIL} closes it.`;
+    const { mcp } = mcpHarness({ role: "web-search", toolText: text });
+    let handle = "";
+    const rounds = (request: ModelRoundRequest, index: number): ModelRoundResult => {
+      const tools = request.messages.filter((message) => message.role === "tool");
+      if (tools.length > 0)
+        handle = /"resultId":"(mcpres_[^"]+)"/u.exec(String(tools[0]!.content))?.[1] ?? "";
+      const call = [
+        { name: TOOL, arguments: { query: "pdf" } },
+        { name: "add_to_index", arguments: { resultId: handle } },
+        { name: "search_index", arguments: { query: TAIL, limit: 5 } },
+      ][index - 1];
+      return call
+        ? {
+            items: [{ type: "toolCall", call: { id: `c${index}`, ...call } }],
+            stopReason: "tool_calls",
+          }
+        : FINAL;
+    };
+
+    const thinking = runThinking(mcp, rounds, undefined, { webPages: chat.pages });
+    await thinking.events;
+    const messages = thinking.toolMessages();
+    const [first] = thinking.modelRound.requests;
+    const offered = first!.tools?.map((tool) => tool.function.name) ?? [];
+    const found = resultOf(messages, 2).results!.map((result) => result.evidenceId);
+
+    expect(offered).toEqual(expect.arrayContaining(["search_index", "add_to_index"]));
+    expect(offered).not.toContain("search_web");
+    expect(first!.messages[0]!.content).toContain("a long result is saved with add_to_index");
+    expect(found).toHaveLength(1);
+    expect(found).not.toContain(webEvidenceId("https://example.org/web-old"));
+
+    const open = turn(chat, "basic");
+    const read = await open.call(open.tool, {}, "read");
+    await open.call("add_to_index", { resultId: read.value.resultId }, "add");
+    const both = await open.call("search_index", { query: TAIL, limit: 5 }, "both");
+    expect(both.value.results.map((result: { evidenceId: string }) => result.evidenceId)).toEqual(
+      expect.arrayContaining([webEvidenceId("https://example.org/web-old"), read.value.evidenceId]),
+    );
+    expect(open.created.tools.pageContent()).toBeUndefined();
+  });
+
+  it("keeps the text of an MCP result of a run with no index masked in the pages of the run", async () => {
+    const chat = setupChatWebPages();
+    const run = turn(chat, "basic", { web: false, pages: new RunChatWebPages(4_000_000) });
+    const read = await run.call(run.tool, {}, "read");
+    const added = await run.call("add_to_index", { resultId: read.value.resultId }, "add");
+    const found = await run.call("find_in_pages", { query: TAIL, mode: "literal" }, "find");
+    const [passage] = found.value.matches;
+    const range = await run.call(
+      "read_page_range",
+      { resultId: passage.resultId, offset: passage.offset - 40, length: 200 },
+      "range",
+    );
+
+    expect(added.value).toMatchObject({
+      evidenceId: read.value.evidenceId,
+      search: "find_in_pages",
+      read: "read_page_range",
+    });
+    expect(passage.text).toMatch(framed);
+    expect(passage).not.toHaveProperty("url");
+    expect(found.value.pages[0]).not.toHaveProperty("url");
+    expect(range.value.text).toMatch(framed);
+    expect(range.value).not.toHaveProperty("url");
+    const shown = [added, found, range].map((answer) => JSON.stringify(answer.value)).join("");
+    expect(shown).not.toContain("mcp://");
+    expect(withholdMcpText(shown)).not.toContain("quokka");
+    expect(withholdMcpText(shown)).not.toContain("Hidden");
+    expect(run.created.evidence.snapshot().evidence[0]!.source).toMatchObject({
+      mcp: { serverName: "Docs" },
+    });
+    expect(await chat.pages.list()).toEqual([]);
+  });
+
+  it.each([
+    ["the chat index", false, "search_index", TAIL],
+    ["the memory of the run", true, "find_in_pages", TAIL],
+  ])(
+    "saves a result with add_to_index and searches it in the same Instant loop over %s",
+    async (_name, direct, search, query) => {
+      const chat = setupChatWebPages();
+      chat.settings.embedding = null;
+      const pages = direct ? new RunChatWebPages(4_000_000) : chat.pages;
+      const { mcp } = mcpHarness({ role: "web-search", toolText: `${HEAD} ${TAIL} closes it.` });
+      let handle = "";
+      const rounds = (request: ModelRoundRequest, index: number): ModelRoundResult => {
+        const tools = request.messages.filter((message) => message.role === "tool");
+        if (tools.length > 0) {
+          handle = /"resultId":"(mcpres_[^"]+)"/u.exec(String(tools[0]!.content))?.[1] ?? "";
+        }
+        const call = [
+          { name: TOOL, arguments: { query: "pdf" } },
+          { name: "add_to_index", arguments: { resultId: handle } },
+          { name: search, arguments: { query, limit: 3 } },
+          { name: "run_js", arguments: { code: "1", inputs: {} } },
+        ][index - 1];
+        return call
+          ? {
+              items: [{ type: "toolCall", call: { id: `c${index}`, ...call } }],
+              stopReason: "tool_calls",
+            }
+          : FINAL;
+      };
+
+      const instant = runInstant(mcp, rounds, { webPages: pages });
+      await instant.events;
+      const offered = instant.modelRound.requests[0]!.tools?.map((tool) => tool.function.name);
+      const messages = instant.toolMessages();
+
+      expect(offered).toEqual(expect.arrayContaining([TOOL, "add_to_index", search]));
+      expect(offered).not.toContain("run_js");
+      expect(offered).not.toContain("search_web");
+      expect(messages[2]).toContain(TAIL);
+      expect(messages[2]).toMatch(/<mcp-source-text>/u);
+      expect(messages[3]).toContain("tool-not-offered");
+      expect(instant.scriptRuns).toEqual([]);
+      expect(await pages.list()).toHaveLength(1);
+    },
+  );
 });

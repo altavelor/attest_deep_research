@@ -26,6 +26,7 @@ import { ResearchRegistry, pendingResearch, researchBranch } from "../support/de
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
 import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 
 const gatherWork = {
   workId: "w-1",
@@ -274,6 +275,7 @@ it.each(["mcpOnly", "webOnly"] as const)(
     let toolContext: Parameters<
       ConstructorParameters<typeof MainBranchRunner>[0]["engine"]["run"]
     >[0]["toolContext"];
+    const webPages = fakeChatWebPages();
     const runnerWith = (mcp?: McpTurnToolset) =>
       new MainBranchRunner({
         engine: {
@@ -288,6 +290,7 @@ it.each(["mcpOnly", "webOnly"] as const)(
         sources: {
           retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
           searchProvider: new FakeSearchProvider(),
+          webPages,
         },
         web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
         chatScope,
@@ -298,11 +301,10 @@ it.each(["mcpOnly", "webOnly"] as const)(
       });
     const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
 
-    await runnerWith({ tools: [] } as unknown as McpTurnToolset).run(
-      gatherWork,
-      allocation,
-      new AbortController().signal,
-    );
+    await runnerWith({
+      tools: [],
+      sources: () => [{ role: "database" }],
+    } as unknown as McpTurnToolset).run(gatherWork, allocation, new AbortController().signal);
 
     expect(toolContext!.availability).toMatchObject({
       searchMode: "none",
@@ -310,6 +312,8 @@ it.each(["mcpOnly", "webOnly"] as const)(
       webProviderAvailable: false,
     });
     expect(toolContext!.retriever).toBeUndefined();
+    expect(toolContext!.webPages).toBe(webPages);
+    expect(toolContext!.mcpEvidence).toBe(true);
     await expect(
       runnerWith().run(gatherWork, allocation, new AbortController().signal),
     ).rejects.toBeInstanceOf(BranchUnavailableError);

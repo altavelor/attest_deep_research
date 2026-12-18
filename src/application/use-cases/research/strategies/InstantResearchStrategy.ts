@@ -10,7 +10,7 @@ import {
 } from "@application/contracts/research";
 import { RetrievalResult } from "@application/contracts";
 import type { AssembledContext } from "@application/use-cases/chat";
-import type { InstantMcpTools } from "../instantTools";
+import { pageToolNames, type InstantMcpTools } from "../instantTools";
 import { ThinkingResearchFailure } from "../ThinkingResearchRunner";
 import { ResearchBranch, ResearchBranchStream } from "../branchStreams";
 import { ResearchEvidenceResult } from "../WebResearchPipeline";
@@ -280,7 +280,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
     return { kind: "completed" };
   }
 
-  /** Builds the manager of the chat's MCP tools when the model may call tools, with every built-in source left out. */
+  /** Builds the manager of the chat's MCP tools when the model may call tools, with every built-in source left out; the chat's pages stay, for saving and reading MCP results. */
   private mcpTools(
     request: ResearchRequest,
     searchMode: ResearchSearchMode,
@@ -296,10 +296,11 @@ export class InstantResearchStrategy implements ResearchStrategy {
         webProviderAvailable: false,
         noteMutationAccess: false,
       },
+      ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
       mcp: toolset,
       mcpEvidence: true,
     });
-    return { toolset, tools, evidence };
+    return { toolset, tools, evidence, pageTools: pageToolNames(tools) };
   }
 
   /**

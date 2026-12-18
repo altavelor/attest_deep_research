@@ -27,6 +27,8 @@ import {
 } from "@core/research/deepResearch";
 import { harness as mcpHarness, TOOL } from "../support/mcpThinkingHarness";
 import { fakeParentRun } from "../support/subAgentSessions";
+import { setupChatWebPages } from "../support/chatWebPages";
+import type { ModelRoundProvider } from "@core/agent";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -240,6 +242,80 @@ describe("deep research branches as child sessions", () => {
     expect(final.report!.markdown).toContain(`[${token}]`);
     expect(final.report!.markdown).not.toContain("[source unavailable]");
     expect(tracker.mcp.fullResult("call-1")).toBeUndefined();
+  });
+
+  it("lets a child branch of an Index chat save a search server's result with add_to_index, read it with search_index and cite it as that server's source", async () => {
+    const tracker = mcpHarness({
+      role: "web-search",
+      toolText: "Tides follow the moon, says the almanac.",
+    });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const pages = setupChatWebPages();
+    pages.settings.embedding = null;
+    const offered = new Set<string>();
+    const prompts = new Set<string>();
+    const rounds: ModelRoundProvider = {
+      listModels: async () => ["model"],
+      runRound: async (round) => {
+        prompts.add(String(round.messages[0]?.content));
+        for (const tool of round.tools ?? []) offered.add(tool.function.name);
+        const results = round.messages.filter((message) => message.role === "tool");
+        const last = String(results.at(-1)?.content);
+        const pick = (field: string, value = '[^"]+') =>
+          new RegExp(`"${field}":"(${value})"`, "u").exec(last)?.[1] ?? "missing";
+        const call = [
+          { name: TOOL, arguments: { query: "tides" } },
+          { name: "add_to_index", arguments: { resultId: pick("resultId") } },
+          { name: "search_index", arguments: { query: "almanac" } },
+        ][results.length];
+        return call
+          ? {
+              items: [{ type: "toolCall", call: { id: `call-${results.length}`, ...call } }],
+              stopReason: "tool_calls",
+            }
+          : {
+              items: [
+                {
+                  type: "text",
+                  text: `The almanac ties tides to the moon [${pick("evidenceId", 'web:[^"]+')}].`,
+                },
+              ],
+              stopReason: "complete",
+            };
+      },
+    };
+    const run = researchRun(
+      { ...request, mcp: tracker.mcp },
+      state,
+      rounds as BranchModelRounds,
+      undefined,
+      {
+        webPages: pages.pages,
+      },
+    );
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const [source] = request.resolveEvidence!([token!]);
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect([...offered]).toEqual(expect.arrayContaining(["add_to_index", "search_index"]));
+    expect(offered.has("search_web")).toBe(false);
+    expect([...prompts].join("")).toContain("a long result is saved with add_to_index");
+    expect(source!.source).toMatchObject({
+      kind: "web",
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(source!.text).toContain("almanac");
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(finding.text).not.toContain("[source unavailable]");
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(await pages.pages.list()).toHaveLength(1);
   });
 
   it.each(["none", "indexAndWeb"] as const)(
