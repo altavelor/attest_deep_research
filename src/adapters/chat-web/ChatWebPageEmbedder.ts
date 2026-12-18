@@ -19,6 +19,7 @@ export interface ChatWebEmbedderContext {
   background(): AbortSignal;
   generation(): number;
   isCurrentModel(model: string): boolean;
+  mcpEmbedAllowed(serverId: string): boolean;
   write<T>(
     run: (pages: Map<string, ChatWebPageRecord>, write: ChatWebWrite) => Promise<T>,
     signal: AbortSignal,
@@ -88,7 +89,8 @@ export class ChatWebPageEmbedder {
         throw new Error("Invalid chat web page embedding settings.");
       }
       const page = pages.get(evidenceId);
-      if (!page || page.state === "failed" || page.mcp?.embed === false) return;
+      if (!page || page.state === "failed") return;
+      if (page.mcp && !(page.mcp.embed && this.context.mcpEmbedAllowed(page.mcp.serverId))) return;
       if (allowed && !allowed(page)) return;
       const existing = await vectors.existing(config.key);
       if (existing && (await files.load()).get(evidenceId)?.state === "indexed") return;

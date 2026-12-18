@@ -452,28 +452,32 @@ describe("chat web pages", () => {
     expect(next.aborted).toBe(true);
     expect(await pages.save(page("late"))).toBeUndefined();
   });
-  it("sends the text of an MCP result to the embedder only when its record allows it, even for the background repair", async () => {
-    const { pages, client, onWarning } = setup();
-    const origin = { serverId: "docs", serverName: "Docs", tool: "read" };
-    const mcp = (id: string, embed: boolean) =>
+  it("sends the text of an MCP result to the embedder only when its record and the server's current consent allow it, even for the background repair", async () => {
+    const { pages, client, onWarning, settings } = setup();
+    settings.mcpEmbedAllowed = (serverId) => serverId === "docs";
+    const mcp = (id: string, embed: boolean, serverId = "docs") =>
       page(id, {
-        url: `mcp://docs/${id}`,
-        finalUrl: `mcp://docs/${id}`,
-        mcp: { ...origin, embed },
+        url: `mcp://${serverId}/${id}`,
+        finalUrl: `mcp://${serverId}/${id}`,
+        mcp: { serverId, serverName: "Docs", tool: "read", embed },
         text: `${id} body`,
       });
     await pages.save(mcp("private", false));
     await pages.save(mcp("shared", true));
+    await pages.save(mcp("revoked", true, "gone"));
     await pages.embed("private");
     await pages.embed("shared");
+    await pages.embed("revoked");
     const sent = () => vi.mocked(client.embed).mock.calls.flatMap(([request]) => request.input);
     expect(sent().join(" ")).toContain("shared body");
     expect(sent().join(" ")).not.toContain("private body");
+    expect(sent().join(" ")).not.toContain("revoked body");
 
     await pages.save(mcp("private", false));
     await pages.search("body", { limit: 5 });
     await settle();
     expect(sent().join(" ")).not.toContain("private body");
+    expect(sent().join(" ")).not.toContain("revoked body");
     expect(await pages.get("private")).toMatchObject({ state: "words-only" });
     expect(onWarning).not.toHaveBeenCalled();
   });
