@@ -131,3 +131,5 @@ export {
   type VerbatimPassageLimits,
 } from "./verbatimPassages";
 export { prefixWithinLimit, type PageExtract, type PageExtractCandidate } from "./taskPassages";
+export { describeUnsafeWebUrl, validatePublicWebUrl } from "./webUrlPolicy";
+export type { WebUrlValidationResult } from "./webUrlPolicy";
