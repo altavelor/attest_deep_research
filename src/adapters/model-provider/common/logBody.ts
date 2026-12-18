@@ -1,3 +1,4 @@
+import { INDEX_ADD_TOOL } from "@core/agent";
 import { isMcpToolName } from "@core/mcp";
 import { withholdMcpText } from "@core/retrieval";
 import { isRecord } from "@shared";
@@ -78,7 +79,7 @@ function withoutResponsesPayloads(items: unknown[], ids: Set<string>): unknown[]
 }
 
 function mcpName(name: unknown): boolean {
-  return typeof name === "string" && isMcpToolName(name);
+  return typeof name === "string" && (isMcpToolName(name) || name === INDEX_ADD_TOOL);
 }
 
 function hasId(id: unknown, ids: ReadonlySet<string>): boolean {

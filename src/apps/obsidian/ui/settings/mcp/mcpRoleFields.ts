@@ -1,6 +1,12 @@
-import { Setting } from "obsidian";
+import { Setting, type ToggleComponent } from "obsidian";
 
-import { MCP_SERVER_ROLES, MCP_USAGE_CHARS, type McpServerRole } from "@core/mcp";
+import {
+  MCP_SERVER_ROLES,
+  MCP_USAGE_CHARS,
+  mcpEmbedsByDefault,
+  mcpRoleIsSource,
+  type McpServerRole,
+} from "@core/mcp";
 import type { MessageKey, Translate } from "@adapters/i18n";
 import type { McpProfileDraft } from "./mcpProfileDraft";
 
@@ -24,7 +30,7 @@ export function mcpRoleLabelKey(role: McpServerRole): MessageKey {
   return ROLE_KEYS[role].label;
 }
 
-/** Renders the role choice with a description of the chosen role and the usage text field. */
+/** Renders the role choice with a description of the chosen role, the consent to embed results and the usage text field. */
 export function renderMcpRoleFields(
   containerEl: HTMLElement,
   options: { t: Translate; draft: McpProfileDraft; readOnly: boolean },
@@ -40,9 +46,26 @@ export function renderMcpRoleFields(
       .setDisabled(readOnly)
       .onChange((value) => {
         draft.role = value as McpServerRole;
+        draft.embedResults = mcpEmbedsByDefault(draft.role);
         roleSetting.setDesc(t(ROLE_KEYS[draft.role].desc));
+        embed.settingEl.hidden = !mcpRoleIsSource(draft.role);
+        embedToggle.setValue(draft.embedResults);
       });
   });
+  let embedToggle!: ToggleComponent;
+  const embed = new Setting(containerEl)
+    .setName(t("mcp.serverModal.embed.name"))
+    .setDesc(t("mcp.serverModal.embed.desc"))
+    .addToggle((toggle) => {
+      embedToggle = toggle
+        .setValue(draft.embedResults)
+        .setDisabled(readOnly)
+        .onChange((value) => {
+          draft.embedResults = value;
+        });
+      toggle.toggleEl.setAttribute("aria-label", t("mcp.serverModal.embed.name"));
+    });
+  embed.settingEl.hidden = !mcpRoleIsSource(draft.role);
   const usageSetting = new Setting(containerEl)
     .setName(t("mcp.serverModal.usage.name"))
     .setDesc(t("mcp.serverModal.usage.desc"));

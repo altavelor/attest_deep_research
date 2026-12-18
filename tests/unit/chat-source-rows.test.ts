@@ -10,7 +10,7 @@ import {
   type ChatSourceRow,
   type ChatSourceTags,
 } from "@core/chat/chatSourceRows";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { storedMcpOrigin, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ConversationSource } from "@core/chat/sourceRegistry";
 import { mcpWebSource, retrieved, webSource } from "../support/factories";
 
@@ -119,6 +119,31 @@ it("lists an MCP source by its label and claimed address, never by its internal 
   const unclaimed = mcpRow("mcp-2");
   expect(unclaimed).toMatchObject({ title: "CRM › get_client", address: "" });
   expect(unclaimed.mcp).toEqual({ label: "CRM › get_client", serverName: "CRM" });
+});
+
+it("lists a stored MCP page no source cites by the same label, with no address of its own", () => {
+  const origin = { serverId: "crm", serverName: "CRM", tool: "get_client", embed: true };
+  const row = (mcp?: Partial<typeof origin> & { claimedUrl?: string }) =>
+    joinChatSources({ sources: [] }, [
+      page("p", { url: "mcp://crm/abc", ...(mcp ? { mcp: { ...origin, ...mcp } } : {}) }),
+    ])[0]!;
+
+  expect(
+    storedMcpOrigin({ ...origin, claimedUrl: "https://e.example/", extra: "x" } as typeof origin),
+  ).toEqual({
+    serverId: "crm",
+    serverName: "CRM",
+    tool: "get_client",
+    claimedUrl: "https://e.example/",
+  });
+  expect(row()).toMatchObject({ title: "p", address: "mcp://crm/abc" });
+  expect(row()).not.toHaveProperty("mcp");
+  expect(row({})).toMatchObject({ title: "CRM › get_client", address: "" });
+  expect(row({ claimedUrl: "https://example.com/p" })).toMatchObject({
+    title: "https://example.com/p",
+    address: "https://example.com/p",
+    mcp: { serverName: "CRM" },
+  });
 });
 
 function read(chunkIds: string[][]): ConversationSource {

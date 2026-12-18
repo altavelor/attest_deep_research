@@ -41,7 +41,11 @@ export function setupChatWebPages(
     listModels: async () => [],
     embed: vi.fn(async ({ model, input }) => ({ model, embeddings: input.map(() => [1, 0]) })),
   };
-  const settings: { embedding: ChatWebEmbedding | null } = {
+  const settings: {
+    embedding: ChatWebEmbedding | null;
+    mcpEmbedAllowed: (serverId: string) => boolean;
+  } = {
+    mcpEmbedAllowed: () => true,
     embedding: {
       client,
       model: "model-a",
@@ -65,6 +69,7 @@ export function setupChatWebPages(
       ...options,
       limits: maxPageChars === undefined ? capacity : { ...capacity, maxPageChars },
       embedding: () => settings.embedding,
+      mcpEmbedAllowed: (serverId) => settings.mcpEmbedAllowed(serverId),
       now: () => new Date(time++),
       onWarning,
     });

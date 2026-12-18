@@ -100,6 +100,18 @@ describe("MCP server profiles", () => {
     expect(MCP_SERVER_ROLES.filter(mcpRoleIsSource)).toEqual(["web-search", "database"]);
   });
 
+  it("reads a missing consent to embed results by role and keeps a stored one", () => {
+    const consents = readMcpServerProfiles([
+      { ...httpProfile("a"), role: "web-search" },
+      { ...httpProfile("b"), role: "database" },
+      { ...httpProfile("c"), role: "web-search", embedResults: false },
+      { ...httpProfile("d"), role: "database", embedResults: true },
+      { ...httpProfile("e"), role: "web-search", embedResults: "yes" },
+    ]).map((profile) => profile.embedResults);
+
+    expect(consents).toEqual([true, false, false, true, true]);
+  });
+
   it("cuts the usage text past its limit and reads a non-string as empty", () => {
     const atLimit = "u".repeat(MCP_USAGE_CHARS);
     const usages = readMcpServerProfiles([

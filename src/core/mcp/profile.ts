@@ -1,6 +1,6 @@
 import { readMcpCatalogSnapshot, type McpCatalogSnapshot } from "./catalog";
 import { MCP_USAGE_CHARS } from "./limits";
-import { readMcpServerRole, type McpServerRole } from "./role";
+import { mcpEmbedsByDefault, readMcpServerRole, type McpServerRole } from "./role";
 import {
   clip,
   isRecord,
@@ -52,6 +52,7 @@ export interface McpServerProfile {
   enabledByDefault: boolean;
   role: McpServerRole;
   usage: string;
+  embedResults: boolean;
   transport: McpTransport;
   modelAccess: McpModelAccess;
   toolApproval: McpToolApproval;
@@ -193,12 +194,15 @@ function readProfile(value: UnknownRecord): McpServerProfile | undefined {
   if (id === undefined || name === undefined || !transport) return undefined;
   const catalog = readMcpCatalogSnapshot(value.catalog);
   const lastCheckError = readCheckError(value.lastCheckError);
+  const role = readMcpServerRole(value.role);
   return {
     id,
     name,
     enabledByDefault: value.enabledByDefault === true,
-    role: readMcpServerRole(value.role),
+    role,
     usage: typeof value.usage === "string" ? clip(value.usage, MCP_USAGE_CHARS) : "",
+    embedResults:
+      typeof value.embedResults === "boolean" ? value.embedResults : mcpEmbedsByDefault(role),
     transport,
     modelAccess: readModelAccess(value.modelAccess),
     toolApproval: MCP_TOOL_APPROVALS.includes(value.toolApproval as McpToolApproval)

@@ -1,6 +1,6 @@
-/** Tells a web page address apart from a vault path. */
+/** Tells the address of a stored page, a web page or the text an MCP server supplied, apart from a vault path. */
 export function isPageAddress(value: string): boolean {
-  return /^https?:\/\//i.test(value.trim());
+  return /^(?:https?|mcp):\/\//i.test(value.trim());
 }
 
 /** Tells whether a cut at `position` would separate the two halves of a surrogate pair. */

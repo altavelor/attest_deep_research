@@ -10,10 +10,14 @@ import { chatWebPageLimits } from "@apps/obsidian/composition/chatWebLimits";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { resolveChatWebEmbedding } from "@apps/obsidian/composition/indexingFactory";
 import {
+  citedChatWebEvidenceIds,
   citedPagesOfSavedChat,
   openChatWebSources,
 } from "@apps/obsidian/composition/webSearchFactory";
+import { webEvidenceId } from "@application/sources";
+import type { ConversationSource } from "@core/chat/sourceRegistry";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { mcpWebSource, retrieved, webSource } from "../support/factories";
 
 function settings(webIndex: Partial<AttestSettings["webIndex"]> = {}): AttestSettings {
   const profile = (id: string) => ({
@@ -100,5 +104,33 @@ describe("web index composition", () => {
         "cannot be read in full",
       );
     }
+  });
+  it("lists the stored page of a cited MCP source under its internal address and skips a cited address no page can have", () => {
+    const cited = (id: string, source: ReturnType<typeof webSource>): ConversationSource => ({
+      id,
+      title: id,
+      identity: { canonicalKey: source.url, kind: "web" },
+      revisions: [
+        {
+          id,
+          status: "active",
+          capturedAt: "2026-01-01T00:00:00Z",
+          contentHash: id,
+          chunks: [retrieved(id, source, "Text.")],
+          usages: [{ messageId: id, citationOffsets: [0] }],
+        },
+      ],
+    });
+    const mcp = mcpWebSource();
+
+    expect(
+      citedChatWebEvidenceIds({
+        sources: [
+          cited("page", webSource("https://example.com/a#top")),
+          cited("mcp", mcp),
+          cited("local", webSource("http://localhost/a")),
+        ],
+      } as never),
+    ).toEqual([webEvidenceId("https://example.com/a"), webEvidenceId(mcp.url)]);
   });
 });

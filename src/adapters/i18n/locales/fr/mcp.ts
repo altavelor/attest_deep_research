@@ -64,6 +64,9 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.usage.name": "Mode d’emploi",
   "mcp.serverModal.usage.desc":
     "Facultatif. Ce texte est transmis au modèle dans le prompt système. N’y collez pas de secrets.",
+  "mcp.serverModal.embed.name": "Rechercher par le sens dans les résultats enregistrés",
+  "mcp.serverModal.embed.desc":
+    "Le texte des résultats de ce serveur est envoyé au modèle d’embeddings pour retrouver les résultats enregistrés par le sens. Désactivez pour ne chercher que par mots.",
   "mcp.serverModal.approval.name": "Confirmation des appels",
   "mcp.serverModal.approval.desc": "Les indications de sécurité du serveur ne sont pas vérifiées.",
   "mcp.serverModal.approval.ask": "Demander avant chaque appel",

@@ -60,6 +60,9 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.usage.name": "Cómo usarlo",
   "mcp.serverModal.usage.desc":
     "Opcional. Este texto se envía al modelo en el prompt del sistema. No pegue secretos aquí.",
+  "mcp.serverModal.embed.name": "Buscar por significado en los resultados guardados",
+  "mcp.serverModal.embed.desc":
+    "El texto de los resultados de este servidor se envía al modelo de embeddings para encontrar los resultados guardados por significado. Desactívelo para buscar solo por palabras.",
   "mcp.serverModal.approval.name": "Confirmación de llamadas",
   "mcp.serverModal.approval.desc": "Las indicaciones de seguridad del servidor no se verifican.",
   "mcp.serverModal.approval.ask": "Preguntar antes de cada llamada",

@@ -58,6 +58,9 @@ export const mcp = {
   "mcp.serverModal.usage.name": "How to use",
   "mcp.serverModal.usage.desc":
     "Optional. This text is passed to the model in the system prompt. Do not paste secrets here.",
+  "mcp.serverModal.embed.name": "Search saved results by meaning",
+  "mcp.serverModal.embed.desc":
+    "The text of this server's results is sent to the embedding model so that saved results can be found by meaning. Turn it off to search them by words only.",
   "mcp.serverModal.approval.name": "Call confirmation",
   "mcp.serverModal.approval.desc": "Server safety hints are not verified.",
   "mcp.serverModal.approval.ask": "Ask before every call",

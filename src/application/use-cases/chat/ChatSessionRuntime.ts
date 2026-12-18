@@ -41,7 +41,7 @@ import {
 } from "@core/chat/sourceRegistry";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { ChatRepository } from "@application/ports/chat";
-import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
+import { citedWebEvidenceId } from "@application/sources";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
@@ -374,8 +374,8 @@ export class ChatSessionRuntime {
       const cited = new Set<string>();
       for (const chunk of boundAnswer.evidence ?? []) {
         if (chunk.source.kind !== "web") continue;
-        const url = validatePublicWebUrl(chunk.source.url);
-        if (url.ok) cited.add(webEvidenceId(url.url));
+        const id = citedWebEvidenceId(chunk.source);
+        if (id) cited.add(id);
       }
       if (cited.size > 0) {
         void environment.webPages

@@ -1,5 +1,5 @@
 import { mcpSourceDisplay } from "@core/retrieval";
-import type { ChatWebPageRecord } from "./chatWebPage";
+import { storedMcpOrigin, type ChatWebPageRecord } from "./chatWebPage";
 import {
   canonicalSourceKey,
   type ConversationSource,
@@ -97,16 +97,31 @@ export function joinChatSources(
   });
   for (const page of pages) {
     if (matched.has(page.evidenceId)) continue;
+    const mcp = page.mcp && mcpPageDisplay(page, page.mcp);
     rows.push({
       key: `page:${page.evidenceId}`,
-      title: page.title || page.url,
-      address: page.url,
+      title: mcp ? mcp.label : page.title || page.url,
+      address: mcp ? (mcp.href ?? "") : page.url,
       kind: "web",
       tags: tagsOf(page),
       page,
+      ...(mcp ? { mcp } : {}),
     });
   }
   return rows;
+}
+
+function mcpPageDisplay(page: ChatWebPageRecord, mcp: NonNullable<ChatWebPageRecord["mcp"]>) {
+  return mcpSourceDisplay({
+    kind: "web",
+    id: page.evidenceId,
+    url: page.url,
+    title: page.title,
+    snippet: "",
+    retrievedAt: page.fetchedAt,
+    wasContentFetched: true,
+    mcp: storedMcpOrigin(mcp),
+  });
 }
 
 export function chatSourceWebKey(url: string): string {

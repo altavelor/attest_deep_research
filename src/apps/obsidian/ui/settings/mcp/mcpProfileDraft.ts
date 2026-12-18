@@ -1,5 +1,6 @@
 import {
   emptyMcpModelAccess,
+  mcpEmbedsByDefault,
   type McpNameValue,
   type McpServerProfile,
   type McpServerRole,
@@ -11,6 +12,7 @@ export interface McpProfileDraft {
   name: string;
   role: McpServerRole;
   usage: string;
+  embedResults: boolean;
   kind: McpTransport["kind"];
   url: string;
   headers: McpNameValue[];
@@ -30,6 +32,7 @@ export function draftFromProfile(profile?: McpServerProfile): McpProfileDraft {
     name: profile?.name ?? "",
     role: profile?.role ?? "actions",
     usage: profile?.usage ?? "",
+    embedResults: profile?.embedResults ?? mcpEmbedsByDefault("actions"),
     kind: transport?.kind ?? "streamable-http",
     url: transport?.kind === "streamable-http" ? transport.url : "",
     headers: transport?.kind === "streamable-http" ? copyEntries(transport.headers) : [],
@@ -84,6 +87,7 @@ export function buildProfileFromDraft(
     enabledByDefault: previous?.enabledByDefault ?? true,
     role: draft.role,
     usage: draft.usage.trim(),
+    embedResults: draft.embedResults,
     transport,
     modelAccess: previous?.modelAccess ?? emptyMcpModelAccess(),
     toolApproval: draft.toolApproval,

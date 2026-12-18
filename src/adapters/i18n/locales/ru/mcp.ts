@@ -60,6 +60,9 @@ export const mcp: EnMcpMessages = {
   "mcp.serverModal.usage.name": "Как пользоваться",
   "mcp.serverModal.usage.desc":
     "Необязательно. Текст передаётся модели в системном промпте. Секреты сюда не вставляйте.",
+  "mcp.serverModal.embed.name": "Искать по смыслу в сохранённых результатах",
+  "mcp.serverModal.embed.desc":
+    "Текст результатов этого сервера отправляется embedding-модели, чтобы сохранённые результаты находились по смыслу. Выключите, чтобы искать в них только по словам.",
   "mcp.serverModal.approval.name": "Подтверждение вызовов",
   "mcp.serverModal.approval.desc": "Подсказки сервера о безопасности не проверяются.",
   "mcp.serverModal.approval.ask": "Спрашивать перед каждым вызовом",

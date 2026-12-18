@@ -1,6 +1,8 @@
 import { ApiFormat, ChatApiProtocol } from "./agent/protocol";
+import { INDEX_ADD_TOOL } from "./agent/toolNames";
 import { ChatToolChoice, ToolCallingCapabilities } from "./agent/tool";
 import { isMcpToolName, type McpDiagnostics } from "./mcp";
+import { withholdMcpText } from "./retrieval";
 import type { RunUsageDiagnostics } from "./diagnosticsRun";
 import type { DeepResearchQuality } from "./diagnosticsQuality";
 import type { ReviewDiagnostics } from "./diagnosticsReview";
@@ -574,11 +576,17 @@ export interface ToolCallDiagnostic {
 export const MCP_WITHHELD_ARGUMENTS: Readonly<Record<string, unknown>> = { withheld: "mcp" };
 
 /**
- * Drops the arguments and result preview of an MCP tool call from its diagnostic so neither is
- * ever held in diagnostics or shared reports; the result size is kept. Other calls are unchanged.
+ * Drops the arguments and result preview of an MCP tool call, or of `add_to_index`, whose arguments
+ * can carry the address a server claimed, from its diagnostic so neither is ever held in diagnostics
+ * or shared reports; the result size is kept. Another call loses only the MCP source text, framed by
+ * its tool, from its result preview.
  */
 export function withheldMcpPayload(diagnostic: ToolCallDiagnostic): ToolCallDiagnostic {
-  if (!isMcpToolName(diagnostic.name)) return diagnostic;
+  if (!isMcpToolName(diagnostic.name) && diagnostic.name !== INDEX_ADD_TOOL) {
+    return diagnostic.resultPreview === undefined
+      ? diagnostic
+      : { ...diagnostic, resultPreview: withholdMcpText(diagnostic.resultPreview) };
+  }
   const { resultPreview: _preview, ...rest } = diagnostic;
   return { ...rest, arguments: { ...MCP_WITHHELD_ARGUMENTS } };
 }

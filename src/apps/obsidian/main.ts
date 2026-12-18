@@ -255,6 +255,8 @@ export default class AttestPlugin extends Plugin {
       retainedChatCaches: Platform.isMobile ? 1 : 2,
       loadCitations: (id) => citedPagesOfSavedChat(this.createChatStore(), id),
       embedding: () => resolveChatWebEmbedding(this.composition),
+      mcpEmbedAllowed: (serverId) =>
+        this.settings.mcpServers.some((server) => server.id === serverId && server.embedResults),
       limits: chatWebPageLimits(() => this.settings, Platform.isMobile),
       now: () => new Date(),
       onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),

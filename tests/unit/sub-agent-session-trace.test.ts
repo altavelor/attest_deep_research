@@ -134,6 +134,11 @@ describe("buildSessionTraces", () => {
         args: { q: "private" },
         resultJson: '{"a":1}',
       }),
+      toolRow("r1", "t4", 7, {
+        name: "add_to_index",
+        args: { url: "https://claimed.example.com/page" },
+        resultJson: '{"a":1}',
+      }),
     ];
     const record = traceSession("s1", [runSummary("r1", "s1")]);
 
@@ -145,6 +150,7 @@ describe("buildSessionTraces", () => {
 
     expect(without[0].runs[0].steps.map((step) => step.message)).toEqual([
       "evicted",
+      undefined,
       undefined,
       undefined,
       "evicted",
@@ -160,6 +166,8 @@ describe("buildSessionTraces", () => {
       resultChars: 7,
     });
     expect(withDebug[0].runs[0].steps[2]).not.toHaveProperty("argsSummary");
+    expect(withDebug[0].runs[0].steps[3]).toMatchObject({ name: "add_to_index", resultChars: 7 });
+    expect(withDebug[0].runs[0].steps[3]).not.toHaveProperty("argsSummary");
   });
 
   it("redacts every text and cuts the label and the arguments at their limits", () => {
