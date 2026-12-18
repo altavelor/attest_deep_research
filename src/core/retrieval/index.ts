@@ -5,10 +5,12 @@ export type { RetrievalOptions, RetrievalQueryVariant } from "./query";
 export { tokenizeForSearch, tokenSetForSearch } from "./tokenization";
 export { interleave } from "./interleave";
 export {
+  frameMcpText,
   isMcpSourceUrl,
   mcpLinkDestination,
   mcpProvenance,
   mcpSourceDisplay,
   mcpSourceOrigin,
   mcpSourceUrl,
+  withholdMcpText,
 } from "./mcpSource";

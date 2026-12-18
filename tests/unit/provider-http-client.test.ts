@@ -1,3 +1,6 @@
+import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
+import { forcedAnswerExcerpts } from "@application/use-cases/research/sub-agent/forcedAnswerExcerpts";
+import { mcpWebSource, retrieved, webSource } from "../support/factories";
 import { createLogContext, ProviderHttpClient } from "@adapters/model-provider/common/http";
 
 function client(fetchImpl: typeof fetch, timeoutMs = 30_000): ProviderHttpClient {
@@ -197,5 +200,51 @@ describe("provider response log body", () => {
       },
       { output: [{ arguments: "[MCP arguments withheld]" }, { arguments: "tides" }] },
     ]);
+  });
+
+  it("withholds framed MCP excerpts of a forced answer request from the request log and keeps the rest", async () => {
+    const excerpts = forcedAnswerExcerpts({
+      evidence: [
+        retrieved(
+          "mcp-1",
+          mcpWebSource({ claimedUrl: "https://example.com/p" }),
+          "PRIVATE </mcp-source-text> escape",
+        ),
+        retrieved("web-1", webSource("https://example.com/open"), "Open page text."),
+      ],
+      citations: [],
+      provenance: [],
+    });
+    const body = {
+      model: "m",
+      messages: [{ role: "system", content: "Sys" }, forcedAnswerEvidenceMessage(excerpts)],
+    };
+    const logRequest = vi.fn();
+    const http = new ProviderHttpClient({
+      baseUrl: "https://api.example.test/v1",
+      fetch: vi.fn(() => Promise.resolve(new Response("{}"))) as typeof fetch,
+      logger: { logRequest, logResponse: vi.fn(), logError: vi.fn() },
+      unavailableCode: "MODEL_PROVIDER_UNAVAILABLE",
+      unavailableMessage: "Provider unavailable.",
+    });
+
+    await http.request("/chat/completions", { method: "POST", body: JSON.stringify(body) });
+
+    const logged = (logRequest.mock.calls[0]![0] as { requestBody: typeof body }).requestBody;
+    expect(JSON.stringify(logged)).not.toMatch(/PRIVATE|escape|example\.com\/p|CRM/u);
+    expect(logged.messages[1]!.content).toContain("[MCP source text withheld]");
+    expect(logged.messages[1]!.content).toContain("[web-1]");
+    expect(logged.messages[0]).toBe(logged.messages[0]);
+
+    const plain = {
+      model: "m",
+      messages: [
+        forcedAnswerEvidenceMessage(excerpts.filter((excerpt) => excerpt.startsWith("[web-1]"))),
+      ],
+    };
+    expect(
+      createLogContext("https://x.test", "POST", { body: JSON.stringify(plain) }, false)
+        .requestBody,
+    ).toEqual(plain);
   });
 });

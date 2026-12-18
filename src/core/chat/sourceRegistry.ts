@@ -8,7 +8,7 @@ import {
   replaceMarkdownCitationTokens,
 } from "@core/research";
 import { formatCitation } from "@core/retrieval/citations";
-import { isMcpSourceUrl } from "@core/retrieval/mcpSource";
+import { isMcpSourceUrl, mcpSourceOrigin } from "@core/retrieval/mcpSource";
 import { bindArtifactCitations } from "./artifactCitations";
 import { markSourceAccess } from "./sourceAccess";
 
@@ -775,6 +775,8 @@ function findRevision(
 }
 
 function topicsForRevision(revision: ConversationEvidenceRevision): string[] {
+  const [first] = revision.chunks;
+  if (first && mcpSourceOrigin(first.source)) return [];
   return wordTokens(buildBoundedRevisionSearchText(revision, MAX_RELEVANCE_CHARACTERS_PER_REVISION))
     .slice(0, 6)
     .map((topic) => truncateToLength(topic, MAX_CATALOG_TOPIC_CHARACTERS));

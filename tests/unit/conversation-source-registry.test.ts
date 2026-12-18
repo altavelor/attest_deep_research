@@ -156,6 +156,38 @@ describe("conversation source registry", () => {
     expect(registry.sources).toHaveLength(3);
   });
 
+  it("selects a stored MCP result for a follow-up question but keeps its text and claimed address out of the system prompt", () => {
+    const chunk: RetrievedChunk = {
+      ...retrieved(
+        "web:mcp",
+        mcpWebSource({ claimedUrl: "https://example.com/p" }),
+        "Export fails on large files.",
+      ),
+      contentHash: "h",
+    };
+    const { registry } = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      [chunk],
+      "2026-08-21T00:00:00.000Z",
+    );
+
+    const view = selectConversationRegistryPromptView(
+      registry,
+      "Why does the export fail on large files?",
+    );
+    const [system] = buildThinkingResearchMessages({
+      question: "Why?",
+      requiredTools: [],
+      conversationRegistry: view,
+      toolContext: { availableTools: [] },
+    });
+
+    expect(view.relevantEvidence[0]?.text).toContain("Export fails");
+    expect(system!.content).toContain(`[${view.relevantEvidence[0]!.id}] CRM › get_client`);
+    expect(system!.content).toContain("not kept in this prompt");
+    expect(system!.content).not.toMatch(/Export|large files|example\.com/u);
+  });
+
   it("appends a new active revision when content returns to an older hash", () => {
     const first = registerConversationEvidence(
       createConversationSourceRegistry(),

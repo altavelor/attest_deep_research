@@ -1,4 +1,5 @@
 import { isMcpToolName } from "@core/mcp";
+import { withholdMcpText } from "@core/retrieval";
 import { isRecord } from "@shared";
 
 export const MCP_ARGUMENTS_WITHHELD = "[MCP arguments withheld]";
@@ -7,11 +8,16 @@ export const MCP_RESULT_WITHHELD = "[MCP result withheld]";
 /**
  * Copies a logged provider body with the arguments of MCP tool calls and the results returned
  * for them replaced by placeholders, for the Chat Completions `messages` and `choices` and the
- * Responses `input` and `output` shapes. Key-based redaction cannot recognise secrets or private
- * data inside them.
+ * Responses `input` and `output` shapes. Framed MCP source text, such as the evidence excerpts of
+ * a forced answer request, is withheld wherever it stands. Key-based redaction cannot recognise
+ * secrets or private data inside them.
  */
 export function withoutMcpToolPayloads(body: unknown): unknown {
   if (!isRecord(body)) return body;
+  return withoutFramedText(withoutToolPayloads(body));
+}
+
+function withoutToolPayloads(body: Record<string, unknown>): Record<string, unknown> {
   const ids = new Set<string>();
   let copy: Record<string, unknown> = body;
   if (Array.isArray(body.messages)) {
@@ -77,4 +83,17 @@ function mcpName(name: unknown): boolean {
 
 function hasId(id: unknown, ids: ReadonlySet<string>): boolean {
   return typeof id === "string" && ids.has(id);
+}
+
+function withoutFramedText(value: unknown): unknown {
+  if (typeof value === "string") return withholdMcpText(value);
+  if (Array.isArray(value)) {
+    const items = value.map(withoutFramedText);
+    return items.some((item, index) => item !== value[index]) ? items : value;
+  }
+  if (!isRecord(value)) return value;
+  const entries = Object.entries(value).map(([key, item]) => [key, withoutFramedText(item)]);
+  return entries.some(([key, item]) => item !== value[key as string])
+    ? Object.fromEntries(entries)
+    : value;
 }

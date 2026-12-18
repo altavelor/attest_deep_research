@@ -12,6 +12,22 @@ export function isMcpSourceUrl(url: string): boolean {
   return url.startsWith("mcp://");
 }
 
+const MCP_TEXT_OPEN = "<mcp-source-text>";
+const MCP_TEXT_CLOSE = "</mcp-source-text>";
+const MCP_TEXT_WITHHELD = "[MCP source text withheld]";
+
+/** Frames the prompt text of an MCP source so that logs and reports can find and withhold it; a copy of the frame inside the text is broken. */
+export function frameMcpText(block: string): string {
+  const safe = block.replace(/<(\/?)\s*mcp-source-text\s*>/giu, "<$1 mcp-source-text>");
+  return `${MCP_TEXT_OPEN}\n${safe}\n${MCP_TEXT_CLOSE}`;
+}
+
+/** Replaces every framed MCP source text, up to its closing frame or the end of the string, with a placeholder. */
+export function withholdMcpText(value: string): string {
+  if (!value.includes(MCP_TEXT_OPEN)) return value;
+  return value.replace(/<mcp-source-text>[\s\S]*?(?:<\/mcp-source-text>|$)/gu, MCP_TEXT_WITHHELD);
+}
+
 /** Returns the MCP origin of a web source, or undefined when it has none or a stored field has the wrong type. */
 export function mcpSourceOrigin(source: SourceReference): McpSourceOrigin | undefined {
   if (source.kind !== "web") return undefined;
