@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { SourceReference } from "@core/model";
-import { mcpSourceDisplay, mcpSourceOrigin, mcpSourceUrl, sourceLabel } from "@core/retrieval";
+import {
+  mcpLinkDestination,
+  mcpSourceDisplay,
+  mcpSourceOrigin,
+  mcpSourceUrl,
+  sourceLabel,
+} from "@core/retrieval";
 import { markdownSource, mcpWebSource, webSource } from "../support/factories";
 
 describe("mcpSourceDisplay", () => {
@@ -72,5 +78,13 @@ describe("mcpSourceOrigin", () => {
       undefined,
     );
     expect(mcpSourceUrl("mcp/a b", "ab12")).toBe("mcp://mcp%2Fa%20b/ab12");
+  });
+});
+
+describe("mcpLinkDestination", () => {
+  it("encodes every character that could end a link destination and keeps valid escapes", () => {
+    expect(mcpLinkDestination("https://a.b/%zz%2F%2z%28`|<>(\\ )")).toBe(
+      "https://a.b/%25zz%2F%252z%28%60%7C%3C%3E%28%5C%20%29",
+    );
   });
 });
