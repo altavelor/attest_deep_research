@@ -87,13 +87,9 @@ function hasId(id: unknown, ids: ReadonlySet<string>): boolean {
 
 function withoutFramedText(value: unknown): unknown {
   if (typeof value === "string") return withholdMcpText(value);
-  if (Array.isArray(value)) {
-    const items = value.map(withoutFramedText);
-    return items.some((item, index) => item !== value[index]) ? items : value;
-  }
+  if (Array.isArray(value)) return value.map(withoutFramedText);
   if (!isRecord(value)) return value;
-  const entries = Object.entries(value).map(([key, item]) => [key, withoutFramedText(item)]);
-  return entries.some(([key, item]) => item !== value[key as string])
-    ? Object.fromEntries(entries)
-    : value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, withoutFramedText(item)]),
+  );
 }

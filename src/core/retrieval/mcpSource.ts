@@ -24,7 +24,6 @@ export function frameMcpText(block: string): string {
 
 /** Replaces every framed MCP source text, up to its closing frame or the end of the string, with a placeholder. */
 export function withholdMcpText(value: string): string {
-  if (!value.includes(MCP_TEXT_OPEN)) return value;
   return value.replace(/<mcp-source-text>[\s\S]*?(?:<\/mcp-source-text>|$)/gu, MCP_TEXT_WITHHELD);
 }
 

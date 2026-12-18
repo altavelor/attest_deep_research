@@ -217,7 +217,11 @@ describe("provider response log body", () => {
     });
     const body = {
       model: "m",
-      messages: [{ role: "system", content: "Sys" }, forcedAnswerEvidenceMessage(excerpts)],
+      messages: [
+        { role: "system", content: "Sys" },
+        forcedAnswerEvidenceMessage(excerpts),
+        { role: "user", content: "<mcp-source-text>\nPRIVATE2" },
+      ],
     };
     const logRequest = vi.fn();
     const http = new ProviderHttpClient({
@@ -231,7 +235,7 @@ describe("provider response log body", () => {
     await http.request("/chat/completions", { method: "POST", body: JSON.stringify(body) });
 
     const logged = (logRequest.mock.calls[0]![0] as { requestBody: typeof body }).requestBody;
-    expect(JSON.stringify(logged)).not.toMatch(/PRIVATE|escape|example\.com\/p|CRM/u);
+    expect(JSON.stringify(logged)).not.toMatch(/PRIVATE|PRIVATE2|escape|example\.com\/p|CRM/u);
     expect(logged.messages[1]!.content).toContain("[MCP source text withheld]");
     expect(logged.messages[1]!.content).toContain("[web-1]");
     expect(logged.messages[0]).toBe(logged.messages[0]);

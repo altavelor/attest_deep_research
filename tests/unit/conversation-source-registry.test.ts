@@ -185,7 +185,7 @@ describe("conversation source registry", () => {
     expect(view.relevantEvidence[0]?.text).toContain("Export fails");
     expect(system!.content).toContain(`[${view.relevantEvidence[0]!.id}] CRM › get_client`);
     expect(system!.content).toContain("not kept in this prompt");
-    expect(system!.content).not.toMatch(/Export|large files|example\.com/u);
+    expect(system!.content).not.toMatch(/export|large files|example\.com/iu);
   });
 
   it("appends a new active revision when content returns to an older hash", () => {
