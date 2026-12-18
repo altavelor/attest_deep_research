@@ -12,7 +12,6 @@ import type { SavedChatSettings } from "@core/chat/savedChat";
 import { selectConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import {
   chatOffersMcpTools,
-  mcpAvailableInMode,
   resolveChatMcpServers,
   type McpLaunchCheck,
   type McpServerProfile,
@@ -47,16 +46,11 @@ let runSequence = 0;
 function turnIndexOptional(
   mcp: ChatSessionFactoryOptions["mcp"],
   settings: SavedChatSettings,
-  depth: ChatRunDepth,
 ): boolean {
-  return (
-    mcpAvailableInMode(depth.mode) &&
-    mcpAvailableInMode(settings.researchMode ?? "instant") &&
-    chatOffersMcpTools(resolveChatMcpServers(mcp.profiles(), settings.mcpServerOverrides), {
-      desktop: mcp.desktop,
-      ...(mcp.launchAllowed ? { launchAllowed: mcp.launchAllowed } : {}),
-    })
-  );
+  return chatOffersMcpTools(resolveChatMcpServers(mcp.profiles(), settings.mcpServerOverrides), {
+    desktop: mcp.desktop,
+    ...(mcp.launchAllowed ? { launchAllowed: mcp.launchAllowed } : {}),
+  });
 }
 
 function createRunId(): string {
@@ -78,7 +72,7 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
           chatId,
           stop,
           depth,
-          { indexOptional: turnIndexOptional(options.mcp, settings, depth) },
+          { indexOptional: turnIndexOptional(options.mcp, settings) },
         ),
       now: () => new Date(),
       createRunId,

@@ -36,7 +36,6 @@ import { Citation } from "@core/model";
 import { toUserMessage } from "@core/errors";
 import {
   chatOffersMcpTools,
-  mcpAvailableInMode,
   resolveChatMcpServers,
   setChatMcpServerEnabled,
   type ChatMcpServer,
@@ -355,7 +354,6 @@ export class AttestChatView extends ItemView {
       getMcpButtonState: () =>
         mcpButtonState({
           servers: this.chatMcpServers(),
-          mode: this.currentResearchMode,
           desktop: Platform.isDesktop,
           modelToolless: this.toollessModelName() !== null,
           ...(services.mcpLaunchAllowed ? { launchAllowed: services.mcpLaunchAllowed } : {}),
@@ -1476,15 +1474,13 @@ export class AttestChatView extends ItemView {
   private mcpToolsOffered(settings: SavedChatSettings): boolean {
     const { mcpLaunchAllowed } = this.services;
     return (
-      mcpAvailableInMode(settings.researchMode ?? "instant") &&
       chatOffersMcpTools(
         resolveChatMcpServers(this.services.getMcpServers(), settings.mcpServerOverrides),
         {
           desktop: Platform.isDesktop,
           ...(mcpLaunchAllowed ? { launchAllowed: mcpLaunchAllowed } : {}),
         },
-      ) &&
-      this.toollessModelName(settings) === null
+      ) && this.toollessModelName(settings) === null
     );
   }
 

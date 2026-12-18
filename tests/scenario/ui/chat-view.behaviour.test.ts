@@ -1096,7 +1096,7 @@ describe("chat view with MCP tools and no index", () => {
       chatSettings: { ...view.displayedSession!.chatSettings, researchMode: "instant" },
     });
     await view.setMcpServerEnabled("tracker", true);
-    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+    expect(submit().disabled).toBe(false);
     takeNotices();
     await leaf.detach();
   });

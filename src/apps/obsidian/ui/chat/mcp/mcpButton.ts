@@ -1,12 +1,6 @@
 import { setIcon } from "obsidian";
 
-import {
-  mcpAvailableInMode,
-  mcpTransportAvailable,
-  type ChatMcpServer,
-  type McpLaunchCheck,
-} from "@core/mcp";
-import type { ResearchMode } from "@core/research";
+import { mcpTransportAvailable, type ChatMcpServer, type McpLaunchCheck } from "@core/mcp";
 import type { Translate } from "@adapters/i18n";
 
 export interface McpButtonState {
@@ -22,18 +16,17 @@ export interface McpButton {
 
 /**
  * Decides whether the composer shows the MCP button and with what counts. Without
- * servers or in Instant mode there is no button; an enabled server counts as failing when
+ * servers there is no button; an enabled server counts as failing when
  * its last check failed, its catalog is stale, its transport cannot run here or its local
  * command is not confirmed on this device.
  */
 export function mcpButtonState(input: {
   servers: ChatMcpServer[];
-  mode: ResearchMode;
   desktop: boolean;
   modelToolless: boolean;
   launchAllowed?: McpLaunchCheck;
 }): McpButtonState | null {
-  if (input.servers.length === 0 || !mcpAvailableInMode(input.mode)) return null;
+  if (input.servers.length === 0) return null;
   const enabled = input.servers.filter((server) => server.enabled);
   const errorCount = enabled.filter(
     (server) =>

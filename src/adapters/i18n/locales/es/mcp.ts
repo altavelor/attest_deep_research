@@ -3,7 +3,7 @@ import type { EnMcpMessages } from "../en/mcp";
 export const mcp: EnMcpMessages = {
   "mcp.settings.heading": "Servidores MCP",
   "mcp.settings.desc":
-    "Servidores externos de Model Context Protocol. El modelo de chat recibe sus herramientas en los modos «Razonamiento» e «Investigación profunda» si admite llamadas a herramientas.",
+    "Servidores externos de Model Context Protocol. El modelo de chat recibe sus herramientas en todos los modos de investigación si admite llamadas a herramientas.",
   "mcp.settings.list.title": "Servidores",
   "mcp.settings.list.hint":
     "El punto indica si un servidor está activo en los chats nuevos: verde es activo y gris, inactivo. En un chat, cambia el conjunto con el botón MCP.",

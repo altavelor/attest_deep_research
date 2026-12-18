@@ -228,7 +228,7 @@ describe("MCP tools in a Thinking turn", () => {
     });
   });
 
-  it("offers MCP only in a Thinking chat and builds nothing without enabled servers", async () => {
+  it("offers MCP in an Instant and a Thinking chat and builds nothing without enabled servers", async () => {
     const built: string[] = [];
     const requests: ResearchRequest[] = [];
     const { manager } = createTestSessionManager({
@@ -248,7 +248,7 @@ describe("MCP tools in a Thinking turn", () => {
         };
       },
     });
-    const turn = async (researchMode: "instant" | "thinking", question = "Q") => {
+    const turn = async (researchMode: "instant" | "thinking") => {
       const state = manager.createSession({
         chatModelProfileId: "m",
         searchMode: "indexOnly",
@@ -256,7 +256,7 @@ describe("MCP tools in a Thinking turn", () => {
         researchMode,
       });
       await manager.start(state.sessionId, {
-        question,
+        question: "Q",
         chatHistory: [],
         appendQuestion: true,
         contextPaths: [],
@@ -267,11 +267,10 @@ describe("MCP tools in a Thinking turn", () => {
       await settle();
       return state.sessionId;
     };
-    await turn("instant");
-    await turn("instant", "@subagent Q");
+    const instant = await turn("instant");
     const thinking = await turn("thinking");
-    expect(built).toEqual([thinking]);
-    expect(requests.map((request) => request.mcp !== undefined)).toEqual([false, false, true]);
+    expect(built).toEqual([instant, thinking]);
+    expect(requests.map((request) => request.mcp !== undefined)).toEqual([true, true]);
 
     const server = createFakeMcpServer();
     const factory = mcpTurnToolsetFactory(
