@@ -265,6 +265,11 @@ describe("research service composition", () => {
     const orphaned = createContext(true);
     orphaned.getSettings().embeddingModelProfiles = [];
     expect(retrieverWith(orphaned)).toBeUndefined();
+    const unreachable = createContext(true);
+    const settings = unreachable.getSettings();
+    settings.serverProfiles.push({ ...settings.serverProfiles[0]!, id: "gone", isSuspended: true });
+    settings.embeddingModelProfiles = [{ ...embeddingProfile, serverProfileId: "gone" }];
+    expect(retrieverWith(unreachable)).toBeUndefined();
   });
 
   it("keeps every index-backed collaborator for a turn that reads the vault", () => {

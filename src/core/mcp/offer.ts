@@ -1,5 +1,6 @@
 import type { ChatToolDefinition } from "@core/agent";
 import { isMcpItemAllowed, type McpItemKind } from "./access";
+import { revealMcpHiddenChars } from "./display";
 import { boundMcpSchema, type McpToolSummary } from "./catalog";
 import type { ChatMcpServer } from "./chatServers";
 import type { McpLaunchCheck } from "./launch";
@@ -173,7 +174,10 @@ function offeredTool(
       type: "function",
       function: {
         name,
-        description: clip(`[${profile.name}] ${summary}`, MCP_TOOL_DESCRIPTION_CHARS),
+        description: clip(
+          `[${profile.name}] ${revealMcpHiddenChars(summary, true)}`,
+          MCP_TOOL_DESCRIPTION_CHARS,
+        ),
         parameters: schema.type === "object" ? schema : { type: "object", properties: {} },
       },
     },

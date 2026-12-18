@@ -62,6 +62,18 @@ describe("MCP tool offer", () => {
     expect(names([first, second])).toEqual(["mcp_server_x", "mcp_server_2_x"]);
   });
 
+  it("reveals hidden characters in the description a server gives a tool and keeps its line breaks", () => {
+    const profile = mcpProfileWithTools("a", "Alpha", [
+      { name: "read", description: "Reads\u{E0041}\nrows" },
+    ]);
+
+    expect(
+      buildMcpOffer([chat(profile)], { desktop: true }).tools[0]!.definition.function,
+    ).toMatchObject({
+      description: "[Alpha] Reads\\u{E0041}\nrows",
+    });
+  });
+
   it("offers at most 64 tools and counts the rest", () => {
     const tools = Array.from({ length: 65 }, (_, index) => `t${index}`);
     const offer = buildMcpOffer([chat(mcpProfileWithTools("a", "A", tools))], { desktop: true });

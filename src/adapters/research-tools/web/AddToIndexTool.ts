@@ -25,6 +25,7 @@ import { FindInPagesTool, ReadPageRangeTool } from "./PageSearchTools";
 import { webPageCancelledFailure } from "./loadRegisteredWebPage";
 
 const MAX_TITLE_CHARS = 300;
+const MAX_MODEL_TITLE_CHARS = 100;
 const MAX_RESULT_ID_CHARS = 100;
 const MAX_URL_INPUT_CHARS = 10_000;
 
@@ -86,7 +87,10 @@ export const AddToIndexTool = defineTool<
         origin: { ...handle.origin, ...(claimedUrl ? { claimedUrl } : {}) },
         embed: handle.embed,
         text: handle.text,
-        title: input.title === undefined ? handle.title : revealMcpHiddenChars(input.title),
+        title:
+          input.title === undefined
+            ? handle.title
+            : revealMcpHiddenChars(input.title).slice(0, MAX_MODEL_TITLE_CHARS),
       },
       context.signal,
     );

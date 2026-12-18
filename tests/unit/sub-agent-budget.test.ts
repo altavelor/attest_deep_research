@@ -293,6 +293,50 @@ describe("SubAgentRunner framing without a web search tool", () => {
   });
 });
 
+describe("SubAgentRunner prompt with MCP evidence", () => {
+  async function promptOf(searchMode: "indexOnly" | "indexAndWeb", mcpEvidence: boolean) {
+    const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
+    const mcp = {
+      tools: [],
+      sources: () => [{ serverName: "CRM", role: "database", tools: ["mcp_crm_find"], usage: "" }],
+      fullResult: () => undefined,
+      labelOf: () => undefined,
+      diagnostics: () => ({}),
+    };
+    await new SubAgentRunner({
+      toolsetFactory: createResearchToolRegistry,
+      modelRound: new ChatCompletionsRoundAdapter(chatModel),
+      model: "qwen",
+    }).run({
+      task: "Research X",
+      toolContext: {
+        availability: {
+          searchMode,
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: searchMode === "indexAndWeb",
+          noteMutationAccess: false,
+        },
+        ...(searchMode === "indexAndWeb" ? { searchProvider: new FakeSearchProvider([]) } : {}),
+        mcp: mcp as never,
+        ...(mcpEvidence ? { mcpEvidence } : {}),
+      },
+    });
+    return String(chatModel.requests[0].messages[0].content);
+  }
+
+  it("teaches a child run with a source MCP server the evidence model and the citation rule, only when its results are evidence", async () => {
+    for (const searchMode of ["indexOnly", "indexAndWeb"] as const) {
+      const prompt = await promptOf(searchMode, true);
+      expect(prompt).toContain("An MCP result is citable only when it carries an `evidenceId`");
+      expect(prompt).toContain("## Citing");
+      expect(prompt).toContain("Cite a result that carries an `evidenceId`");
+    }
+    expect(await promptOf("indexOnly", false)).not.toContain("## Citing");
+  });
+});
+
 describe("run_subagent resource restriction", () => {
   it("allows web sources only from the named domains and their subdomains", () => {
     const allowed = subAgentAllowedHosts(["Example0.com", "official investor relations pages"]);

@@ -98,9 +98,10 @@ export function findOptionalIndexProfile(
   settings: AttestSettings,
   profileId?: string,
 ): IndexProfile | undefined {
-  const indexProfiles = settings.indexProfiles.filter((profile) =>
-    resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId),
-  );
+  const indexProfiles = settings.indexProfiles.filter((profile) => {
+    const embedding = resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId);
+    return embedding !== undefined && resolveServerProfile(settings, embedding.serverProfileId);
+  });
   return findIndexProfileForUse({ ...settings, indexProfiles }, profileId);
 }
 
