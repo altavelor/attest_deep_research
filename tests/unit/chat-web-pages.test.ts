@@ -56,6 +56,24 @@ describe("chat web pages", () => {
     expect(await pages.size()).toBeLessThanOrEqual(2850);
   });
 
+  it("evicts the saved text of an MCP result before any downloaded page, whatever its age or status", async () => {
+    const { pages } = setup({ maxBytes: 1_900 });
+    const mcp = { serverId: "docs", serverName: "Docs", tool: "read", embed: false };
+    await pages.save(page("old-read", { status: "read", text: "x".repeat(200) }));
+    await pages.save(
+      page("result", {
+        url: "mcp://docs/result",
+        finalUrl: "mcp://docs/result",
+        status: "read",
+        mcp,
+        text: "y".repeat(200),
+      }),
+    );
+    await pages.save(page("newer", { text: "z".repeat(400) }));
+
+    expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["old-read", "newer"]);
+  });
+
   it("declines an uncited page that cannot fit beside cited data", async () => {
     const { pages, fileSystem, onWarning } = setup({ maxBytes: 1_000 });
     await pages.save(page("cited", { status: "read", text: "short" }));
