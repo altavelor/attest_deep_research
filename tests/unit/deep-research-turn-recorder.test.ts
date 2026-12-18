@@ -3,7 +3,7 @@ import type { ResearchExecutionContext } from "@application/use-cases/research/s
 import type { ResearchStatePort } from "@application/ports/researchState";
 
 describe("DeepResearchTurnRecorder tool results", () => {
-  it("keeps the result preview of a built-in call and drops the one of an MCP call", () => {
+  it("keeps the result preview of a built-in call and drops the one of an MCP call or of add_to_index", () => {
     const ctx = {
       request: {},
       question: "q",
@@ -19,6 +19,7 @@ describe("DeepResearchTurnRecorder tool results", () => {
     for (const [id, name] of [
       ["builtin", "search_vault"],
       ["remote", "mcp_files__read"],
+      ["saved", "add_to_index"],
     ]) {
       recorder.observeEvent({
         type: "tool-call-start",
@@ -39,5 +40,6 @@ describe("DeepResearchTurnRecorder tool results", () => {
 
     expect(tools.find((tool) => tool.id === "builtin")?.resultPreview).toBe("secret result");
     expect(tools.find((tool) => tool.id === "remote")).not.toHaveProperty("resultPreview");
+    expect(tools.find((tool) => tool.id === "saved")).not.toHaveProperty("resultPreview");
   });
 });

@@ -1,4 +1,4 @@
-import { CATALOGUE_TOOL_NAMES, ChatModelProvider } from "@core/agent";
+import { CATALOGUE_TOOL_NAMES, ChatModelProvider, INDEX_ADD_TOOL } from "@core/agent";
 import { expandArtifactMarkers } from "@core/media";
 import { isMcpToolName } from "@core/mcp";
 import { mcpSourceCaption, sourceLabel } from "@core/retrieval";
@@ -393,13 +393,14 @@ function chainItemTraceLines(item: ChainItem, depth = 0): string[] {
   }
 
   const prefix = depth > 0 ? "Child tool" : "Tool";
-  const payload = isMcpToolName(item.name)
-    ? []
-    : [
-        item.args ? `args: ${stableJson(item.args)}` : undefined,
-        item.resultSummary ? `summary: ${item.resultSummary}` : undefined,
-        item.resultJson ? `result: ${item.resultJson}` : undefined,
-      ];
+  const payload =
+    isMcpToolName(item.name) || item.name === INDEX_ADD_TOOL
+      ? []
+      : [
+          item.args ? `args: ${stableJson(item.args)}` : undefined,
+          item.resultSummary ? `summary: ${item.resultSummary}` : undefined,
+          item.resultJson ? `result: ${item.resultJson}` : undefined,
+        ];
   const details = [`${prefix} ${item.name} [${item.status}] ${item.label}`, ...payload].filter(
     (part): part is string => part !== undefined,
   );

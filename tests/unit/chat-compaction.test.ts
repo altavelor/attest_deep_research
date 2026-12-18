@@ -263,7 +263,7 @@ describe("ChatCompaction", () => {
     expect(assistantHistory.content).not.toContain("Child tool");
   });
 
-  it("keeps the arguments and result of an MCP call out of the history trace", () => {
+  it("keeps the arguments and result of an MCP call or of add_to_index out of the history trace", () => {
     const messages: ChatDisplayMessage[] = [
       {
         role: "assistant",
@@ -286,6 +286,16 @@ describe("ChatCompaction", () => {
               args: { q: "PRIVATE" },
               resultJson: '{"text":"PRIVATE"}',
             },
+            {
+              kind: "tool-call",
+              id: "tool-2",
+              name: "add_to_index",
+              label: "Save result",
+              status: "complete",
+              resultSummary: "PRIVATE summary",
+              args: { resultId: "r", url: "https://private.example/PRIVATE", title: "PRIVATE" },
+              resultJson: '{"evidenceId":"PRIVATE"}',
+            },
           ],
         },
       },
@@ -294,6 +304,7 @@ describe("ChatCompaction", () => {
     const [history] = chatHistoryForPrompt(messages);
 
     expect(history.content).toContain("Tool mcp_tracker_search [complete] Tracker > search");
+    expect(history.content).toContain("Tool add_to_index [complete] Save result");
     expect(history.content).not.toContain("PRIVATE");
   });
 });

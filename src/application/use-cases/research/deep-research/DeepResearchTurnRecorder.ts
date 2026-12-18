@@ -1,4 +1,4 @@
-import type { ApiFormat, ToolCallingCapabilities } from "@core/agent";
+import { INDEX_ADD_TOOL, type ApiFormat, type ToolCallingCapabilities } from "@core/agent";
 import type { ResearchAnswer } from "@core/answer";
 import type { RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import { isMcpToolName } from "@core/mcp";
@@ -166,7 +166,7 @@ export class DeepResearchTurnRecorder {
       const call = this.tools.get(event.id);
       if (call) {
         call.status = event.ok ? "success" : "failed";
-        if (event.resultSummary && !isMcpToolName(call.name)) {
+        if (event.resultSummary && !isMcpToolName(call.name) && call.name !== INDEX_ADD_TOOL) {
           call.resultPreview = boundDiagnosticText(event.resultSummary);
         }
       }
