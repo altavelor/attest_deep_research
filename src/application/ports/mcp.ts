@@ -52,6 +52,7 @@ export interface McpApprovalPort {
 export interface McpTurnToolset {
   tools: Tool[];
   sources(): readonly McpTurnSource[];
+  fullResult(callId: string): { text: string; args: Record<string, unknown> } | undefined;
   labelOf(name: string, args?: Record<string, unknown>): string | undefined;
   diagnostics(): McpDiagnostics;
 }

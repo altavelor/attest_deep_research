@@ -87,6 +87,14 @@ export function shapeMcpToolResult(
   return shaped;
 }
 
+/** Joins the text blocks of a shaped tool result with its structured content serialized after them. */
+export function mcpResultText(shaped: Pick<McpShapedResult, "text" | "structured">): string {
+  if (shaped.structured === undefined) return shaped.text;
+  const structured =
+    typeof shaped.structured === "string" ? shaped.structured : JSON.stringify(shaped.structured);
+  return shaped.text ? `${shaped.text}\n${structured}` : structured;
+}
+
 function resourceLink(
   block: Record<string, unknown>,
   mask: (value: string) => string,

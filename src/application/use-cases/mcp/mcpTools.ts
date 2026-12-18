@@ -8,6 +8,8 @@ import {
   isMcpItemAllowed,
   MCP_ERROR_DETAIL_CHARS,
   MCP_RESULT_CHARS,
+  MCP_STORED_RESULT_CHARS,
+  mcpResultText,
   McpError,
   mcpArgumentsWithinLimit,
   mcpSecretValues,
@@ -32,6 +34,11 @@ import { mcpServiceLabel, mcpServiceTool } from "./mcpServiceTools";
 
 export type { McpTurnToolsetInput } from "./mcpCallSupport";
 
+type FullResultStore = (
+  callId: string,
+  result: { text: string; args: Record<string, unknown> },
+) => void;
+
 /**
  * Builds the MCP tools of one turn from the chat's servers. Each call re-reads
  * the server's current profile, so an item denied or a server turned off during
@@ -47,6 +54,7 @@ export function createMcpTurnToolset(input: McpTurnToolsetInput): McpTurnToolset
   const initial = new Map(input.servers.map((server) => [server.profile.id, server]));
   const lookup: McpServerLookup = input.current ?? ((serverId) => initial.get(serverId));
   const log = new McpCallLog();
+  const fullResults = new Map<string, { text: string; args: Record<string, unknown> }>();
   const now = input.now ?? Date.now;
   const secretsOf = (serverId: string): string[] =>
     [initial.get(serverId), lookup(serverId)].flatMap((server) =>
@@ -77,11 +85,12 @@ export function createMcpTurnToolset(input: McpTurnToolsetInput): McpTurnToolset
       logged(
         offered,
         offered.itemKind === "tool"
-          ? mcpTool(offered, input, lookup)
+          ? mcpTool(offered, input, lookup, (callId, result) => fullResults.set(callId, result))
           : mcpServiceTool(offered, input, lookup),
       ),
     ),
     sources: () => sources,
+    fullResult: (callId) => fullResults.get(callId),
     diagnostics: () => ({
       servers: input.servers.map((server) =>
         mcpServerDiagnostics(
@@ -105,6 +114,7 @@ function mcpTool(
   offered: McpOfferedTool,
   input: McpTurnToolsetInput,
   lookup: McpServerLookup,
+  remember: FullResultStore,
 ): McpCallRunner {
   return async (args, context, trace) => {
     const server = lookup(offered.serverId);
@@ -141,7 +151,7 @@ function mcpTool(
       trace,
     );
     if (declined) return declined;
-    return call(offered, profile, args, input, context);
+    return call(offered, profile, args, input, context, remember);
   };
 }
 
@@ -151,6 +161,7 @@ async function call(
   args: Record<string, unknown>,
   input: McpTurnToolsetInput,
   context: ToolContext,
+  remember: FullResultStore,
 ): Promise<ToolExecution<Record<string, unknown>>> {
   const secrets = mcpSecretValues(profile);
   const invoked = await invokeMcp(
@@ -163,6 +174,11 @@ async function call(
   if (shaped.isError) {
     return mcpFailure(new McpError("mcp-tool-error", shaped.text.slice(0, MCP_ERROR_DETAIL_CHARS)));
   }
+  const stored = shaped.truncated
+    ? shapeMcpToolResult(invoked.result, MCP_STORED_RESULT_CHARS, secrets)
+    : shaped;
+  const fullText = mcpResultText(stored);
+  if (fullText.trim() !== "") remember(context.callId, { text: fullText, args });
   const { isError: _isError, ...value } = shaped;
   return {
     ok: true,

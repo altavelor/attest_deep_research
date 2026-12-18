@@ -95,7 +95,12 @@ export type { McpOffer, McpOfferedTool } from "./offer";
 export { mcpEffectiveEnv, mcpLaunchCanonical } from "./launch";
 export type { McpLaunchCheck } from "./launch";
 export { mcpArgumentsWithinLimit, validateMcpArguments } from "./args";
-export { shapeMcpPromptResult, shapeMcpResourceResult, shapeMcpToolResult } from "./result";
+export {
+  mcpResultText,
+  shapeMcpPromptResult,
+  shapeMcpResourceResult,
+  shapeMcpToolResult,
+} from "./result";
 export type { McpPromptMessage, McpResourceBlob, McpResultLink, McpShapedResult } from "./result";
 export { MCP_READ_RESOURCE_TOOL, MCP_USE_SKILL_TOOL } from "./serviceTools";
 export {
