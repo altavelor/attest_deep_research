@@ -260,7 +260,7 @@ function renderProjectionEntry(
     details.createEl("summary", {
       text: `${boundedDisplayText(entry.source.title, MAX_DISPLAY_TITLE_CHARACTERS)} · ${entry.source.identity.kind}`,
     });
-    renderSourceIdentity(details, entry.source, entry.revision.chunks[0], options.onOpenChunk);
+    renderSourceIdentity(details, entry.source, entry.revision.chunks[0], options.onOpenChunk, t);
     sourceNode = {
       details,
       revisions: details.createDiv({ cls: "attest-chat-sources-modal__revision-list" }),

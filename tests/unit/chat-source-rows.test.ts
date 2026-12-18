@@ -12,7 +12,7 @@ import {
 } from "@core/chat/chatSourceRows";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ConversationSource } from "@core/chat/sourceRegistry";
-import { retrieved, webSource } from "../support/factories";
+import { mcpWebSource, retrieved, webSource } from "../support/factories";
 
 function page(id: string, overrides: Partial<ChatWebPageRecord> = {}): ChatWebPageRecord {
   return {
@@ -101,6 +101,24 @@ it("joins canonical web addresses, keeps registry-only sources and lists every u
     ["page:failed", "web", "failed", "", "failed"],
     ["page:historical-citation", "web", "cited", "words-only", "historical-citation"],
   ]);
+});
+
+it("lists an MCP source by its label and claimed address, never by its internal address", () => {
+  const mcpRow = (id: string, claimedUrl?: string) => {
+    const mcp = mcpWebSource({ serverId: id, ...(claimedUrl ? { claimedUrl } : {}) });
+    const base = source(id, mcp.url);
+    const revisions = [{ ...base.revisions[0]!, chunks: [retrieved(id, mcp, "Plan: 40.")] }];
+    return joinChatSources({ sources: [{ ...base, revisions }] }, [])[0]!;
+  };
+
+  expect(mcpRow("mcp-1", "https://example.com/p#top")).toMatchObject({
+    title: "https://example.com/p",
+    address: "https://example.com/p",
+    mcp: { label: "https://example.com/p", href: "https://example.com/p", serverName: "CRM" },
+  });
+  const unclaimed = mcpRow("mcp-2");
+  expect(unclaimed).toMatchObject({ title: "CRM › get_client", address: "" });
+  expect(unclaimed.mcp).toEqual({ label: "CRM › get_client", serverName: "CRM" });
 });
 
 function read(chunkIds: string[][]): ConversationSource {

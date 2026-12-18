@@ -1,7 +1,7 @@
 import { SourceReference } from "@core/model";
-import { formatCitation } from "@core/retrieval";
+import { formatCitation, mcpSourceDisplay } from "@core/retrieval";
 
-/** Obsidian address for a source (the shared atom; see also ui/conversationFormatting). */
+/** Obsidian address for a source (the shared atom; see also ui/conversationFormatting); an MCP source without a safe claimed address has none. */
 export function citationTarget(source: SourceReference): string {
   switch (source.kind) {
     case "markdown":
@@ -10,8 +10,10 @@ export function citationTarget(source: SourceReference): string {
       return `${source.path}#page=${source.pageNumber}`;
     case "document":
       return source.path;
-    case "web":
-      return source.url;
+    case "web": {
+      const mcp = mcpSourceDisplay(source);
+      return mcp ? (mcp.href ?? "") : source.url;
+    }
   }
 }
 

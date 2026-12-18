@@ -15,9 +15,12 @@ import {
   renderCitationBlocks,
 } from "@apps/obsidian/ui/chat/citations/CitationPopover";
 import { citationEvidence } from "@apps/obsidian/ui/chat/citations/citationEvidence";
+import { formatCitationForChunk } from "@apps/obsidian/ui/chat/citations/citationFormatting";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
 import { createTranslator } from "@adapters/i18n";
 import { createContainer, resetDom } from "../../support/domHarness";
+import { mcpWebSource } from "../../support/factories";
+import { CHAT_SCHEMA_VERSION, parseSavedChat } from "@core/chat/savedChat";
 import { settle } from "../../support/async";
 
 const t = createTranslator("en").t;
@@ -214,6 +217,64 @@ describe("web references without evidence", () => {
     expect(blocks[0].querySelector(".attest-chat__citation-block-text")?.textContent).toContain(
       "GPT-4o costs",
     );
+  });
+});
+
+describe("sources an MCP server supplied, read from a saved chat", () => {
+  it("shows each card by its server and tool or claimed address with the server named, never by its internal address", () => {
+    const sources = [
+      mcpWebSource({ claimedUrl: "https://example.com/p" }),
+      mcpWebSource({ serverId: "mcp-9", serverName: "Docs", tool: "lookup" }),
+    ];
+    const file = JSON.stringify({
+      schemaVersion: CHAT_SCHEMA_VERSION,
+      id: "chat-1",
+      title: "Pricing",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: { chatModelProfileId: "profile", searchMode: "indexOnly" },
+      messages: [
+        {
+          ...message(),
+          evidence: sources.map((source, index) => ({
+            id: `source-${index + 1}:revision-1`,
+            text: "Plan: 40.",
+            score: 1,
+            contentHash: "hash",
+            source,
+          })),
+          answer: undefined,
+        },
+      ],
+    });
+    const [saved] = parseSavedChat(JSON.parse(file))!.messages;
+    const opened = vi.fn();
+
+    renderCitationBlocks(container, buildCitationRefs(citationEvidence(saved)), {
+      t,
+      onOpenChunk: opened,
+      onHighlight: () => {},
+    });
+
+    const cards = [...container.querySelectorAll<HTMLElement>(".attest-chat__citation-block")];
+    expect(
+      cards.map((card) => [
+        card.querySelector(".attest-chat__citation-block-source")?.textContent,
+        card.querySelector(".attest-chat__citation-block-origin")?.textContent,
+      ]),
+    ).toEqual([
+      ["https://example.com/p", "According to CRM; address not verified"],
+      ["Docs › lookup", "According to Docs"],
+    ]);
+    expect(container.textContent).not.toContain("mcp://");
+    expect(saved.evidence!.map((chunk) => formatCitationForChunk(chunk, t).label)).toEqual([
+      "https://example.com/p",
+      "Docs › lookup",
+    ]);
+    cards[1].click();
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: "source-2:revision-1" }));
   });
 });
 

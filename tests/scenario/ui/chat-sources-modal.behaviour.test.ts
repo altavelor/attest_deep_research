@@ -9,6 +9,7 @@ import { refreshChatWebPage } from "@application/web";
 import { ChatPageReader } from "@apps/obsidian/ui/chat/sources/ChatPageReader";
 import { eventually, settle } from "../../support/async";
 import { page } from "../../support/chatWebPages";
+import { mcpWebSource } from "../../support/factories";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 import { createTranslator } from "@adapters/i18n";
@@ -368,6 +369,41 @@ describe("ChatSourcesModal", () => {
     expect(identity?.querySelector("a")).toBeNull();
   });
 
+  it("names an MCP source by its server and offers to open it only at a claimed address", () => {
+    const onOpenChunk = vi.fn();
+    const modal = new ChatSourcesModal(
+      new App() as unknown as ObsidianApp,
+      mcpRegistry,
+      createTranslator("en").t,
+      () => "ltr",
+      { onNavigateMessage: vi.fn(), onOpenChunk },
+    );
+
+    modal.open();
+
+    const identities = [
+      ...modal.contentEl.querySelectorAll(".attest-chat-sources-modal__identity"),
+    ];
+    expect(identities.map((node) => node.textContent)).toEqual([
+      "https://example.com/p",
+      "CRM › lookup",
+    ]);
+    expect(identities.map((node) => node.querySelector("a")?.href)).toEqual([
+      "https://example.com/p",
+      undefined,
+    ]);
+    expect(modal.contentEl.textContent).toContain("According to CRM; address not verified");
+    expect(modal.contentEl.textContent).not.toContain("mcp://");
+    for (const revision of modal.contentEl.querySelectorAll<HTMLDetailsElement>(
+      "details[data-revision-id]",
+    )) {
+      revision.open = true;
+      revision.dispatchEvent(new Event("toggle"));
+    }
+    const openButtons = modal.contentEl.querySelectorAll(".attest-chat-sources-modal__open-source");
+    expect(openButtons).toHaveLength(1);
+  });
+
   it("bounds projection work and incrementally renders a large registry after debounced search", () => {
     vi.useFakeTimers();
     const largeRegistry: ConversationSourceRegistry = {
@@ -443,6 +479,31 @@ describe("ChatSourcesModal", () => {
     ).not.toBeNull();
   });
 });
+
+function mcpSource(id: string, source: ReturnType<typeof mcpWebSource>): ConversationSource {
+  return {
+    id,
+    identity: { kind: "web", canonicalKey: source.url },
+    title: `Stored title ${id}`,
+    revisions: [
+      {
+        id: `${id}:revision-1`,
+        contentHash: "hash",
+        capturedAt: "2026-08-21T00:00:00.000Z",
+        status: "active",
+        usages: [],
+        chunks: [{ id, text: "Plan: 40.", contentHash: "hash", score: 1, source }],
+      },
+    ],
+  };
+}
+
+const mcpRegistry: ConversationSourceRegistry = {
+  sources: [
+    mcpSource("source-8", mcpWebSource({ claimedUrl: "https://example.com/p#top" })),
+    mcpSource("source-9", mcpWebSource({ serverId: "mcp-9", tool: "lookup" })),
+  ],
+};
 
 const indexT = createTranslator("en").t;
 const alphaUrl = registry.sources[0].identity.canonicalKey;
@@ -605,6 +666,43 @@ describe("ChatSourcesModal with a page index", () => {
     button(modal.contentEl, "From vault index · 1").click();
     expect(rowTitles(modal)).toEqual(["Found note"]);
     expect(shownTexts(modal, ".attest-chat-index__pick input")).toEqual([]);
+  });
+
+  it("lists an MCP source by its claimed address or server and tool, with its server named and no page to load", async () => {
+    const reader = { readAgain: vi.fn() };
+    const modal = await openIndex(fakeChatWebPages(), reader, undefined, { sources: mcpRegistry });
+
+    expect(rowTitles(modal)).toEqual(["https://example.com/p", "CRM › lookup"]);
+    const details = (index: number) => {
+      modal.contentEl.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")[index].click();
+      const panel = modal.contentEl.querySelector<HTMLElement>(".attest-chat-index__details-row")!;
+      return {
+        identity: panel.querySelector(".attest-chat-sources-modal__identity")?.textContent,
+        href: panel.querySelector("a")?.getAttribute("href"),
+        note: panel.querySelector(".attest-chat-index__status")?.textContent,
+        text: modal.contentEl.textContent,
+      };
+    };
+    const claimed = details(0);
+    expect(claimed).toMatchObject({
+      identity: "https://example.com/p",
+      href: "https://example.com/p",
+      note: "According to CRM; address not verified",
+    });
+    expect(() => button(modal.contentEl, "Load into index")).toThrow();
+    const unclaimed = details(1);
+    expect(unclaimed).toMatchObject({
+      identity: "CRM › lookup",
+      href: undefined,
+      note: "According to CRM",
+    });
+    expect(`${claimed.text}${unclaimed.text}`).not.toContain("Page text is unavailable");
+    expect(modal.contentEl.textContent).not.toContain("mcp://");
+
+    modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
+    button(modal.contentEl, "Load into index").click();
+    await settle(3);
+    expect(reader.readAgain).not.toHaveBeenCalled();
   });
 
   it("clears the filter, the search, the selection and the expanded row on a tab switch", async () => {

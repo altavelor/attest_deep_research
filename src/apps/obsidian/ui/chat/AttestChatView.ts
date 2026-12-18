@@ -33,6 +33,7 @@ import type { ChatSessionStatus } from "@core/chat/chatSession";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import { ResearchAnswer } from "@core/answer";
 import { Citation } from "@core/model";
+import { mcpSourceDisplay } from "@core/retrieval";
 import { toUserMessage } from "@core/errors";
 import {
   chatOffersMcpTools,
@@ -1545,6 +1546,13 @@ export class AttestChatView extends ItemView {
   }
 
   private async openCitation(citation: Citation): Promise<void> {
+    const mcp = mcpSourceDisplay(citation.source);
+    if (mcp && !mcp.href) {
+      this.openSourcesModal(
+        /^source-\d+:revision-\d+$/u.test(citation.id) ? citation.id : undefined,
+      );
+      return;
+    }
     const target = citationTarget(citation);
 
     if (target.kind === "web") {

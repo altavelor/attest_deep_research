@@ -4,7 +4,7 @@ import {
   forcedAnswerExcerpts,
 } from "@application/use-cases/research/sub-agent/forcedAnswerExcerpts";
 import { MAX_PAGE_EVIDENCE_CHARS, PAGE_SET_LIMITS } from "@core/web";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, mcpWebSource, retrieved, webSource } from "../support/factories";
 
 function page(id: string, text: string, opened = true) {
   return retrieved(
@@ -105,6 +105,18 @@ describe("forcedAnswerExcerpts", () => {
     expect(result.map((excerpt) => excerptText(excerpt).length)).toEqual([
       2_000,
       ...hits.map(() => 500),
+    ]);
+  });
+
+  it("heads an MCP excerpt with the providing server and the address it claimed", () => {
+    const result = excerpts([
+      retrieved("mcp-1", mcpWebSource({ claimedUrl: "https://example.com/p" }), "Plan: 40."),
+      retrieved("mcp-2", mcpWebSource({ serverId: "mcp-9" }), "Plan: 50."),
+    ]);
+
+    expect(result.map((excerpt) => excerpt.split("\n")[0])).toEqual([
+      "[mcp-1] https://example.com/p — provided by MCP server CRM, claimed address https://example.com/p",
+      "[mcp-2] CRM › get_client — provided by MCP server CRM",
     ]);
   });
 });

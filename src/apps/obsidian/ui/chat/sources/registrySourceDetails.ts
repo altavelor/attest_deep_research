@@ -1,6 +1,8 @@
 import type { Translate } from "@adapters/i18n";
 import type { ConversationEvidenceRevision, ConversationSource } from "@core/chat/sourceRegistry";
 import type { RetrievedChunk } from "@core/model";
+import { mcpSourceDisplay } from "@core/retrieval";
+import { mcpOriginNote } from "../citations/citationFormatting";
 import type { ChatSourceSearchProjection } from "./registrySourceProjection";
 
 export const CHAT_SOURCE_USAGE_RENDER_BATCH = 25;
@@ -59,14 +61,20 @@ export function renderSourceIdentity(
   source: ConversationSource,
   firstChunk: RetrievedChunk | undefined,
   onOpenChunk: (chunk: RetrievedChunk) => void,
+  t: Translate,
 ): void {
   const identity = container.createDiv({ cls: "attest-chat-sources-modal__identity" });
+  const mcp = firstChunk && mcpSourceDisplay(firstChunk.source);
+  if (mcp) container.createDiv({ text: mcpOriginNote(mcp, t), cls: "attest-chat-index__status" });
   const displayIdentity = boundedDisplayText(
-    source.identity.canonicalKey,
+    mcp ? mcp.label : source.identity.canonicalKey,
     MAX_DISPLAY_IDENTITY_CHARACTERS,
   );
-  const externalUrl =
-    source.identity.kind === "web" ? normalizeExternalUrl(source.identity.canonicalKey) : null;
+  const externalUrl = mcp
+    ? (mcp.href ?? null)
+    : source.identity.kind === "web"
+      ? normalizeExternalUrl(source.identity.canonicalKey)
+      : null;
   if (!externalUrl) {
     if (source.identity.kind === "web" || !firstChunk) {
       identity.setText(displayIdentity);
@@ -102,7 +110,8 @@ function renderOpenSourceAction(
   onOpenChunk: (chunk: RetrievedChunk) => void,
 ): void {
   const chunk = revision.chunks[0];
-  if (!chunk) return;
+  const mcp = chunk && mcpSourceDisplay(chunk.source);
+  if (!chunk || (mcp && !mcp.href)) return;
   const button = revisionDetails.createEl("button", {
     cls: "attest-chat-sources-modal__open-source",
     text: t("chat.sources.openSource"),

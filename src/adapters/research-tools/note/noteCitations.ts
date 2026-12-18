@@ -2,6 +2,8 @@ import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
 import { linkifyUrlCitations } from "@application/use-cases/research";
+import { literalMarkdown } from "@core/research/deepResearch";
+import { mcpLinkDestination, mcpSourceDisplay } from "@core/retrieval";
 
 export interface NoteCitationResult {
   content: string;
@@ -89,8 +91,13 @@ export function maxFootnoteNumber(text: string): number {
 
 function footnoteLink(source: SourceReference): string {
   switch (source.kind) {
-    case "web":
-      return `[${cleanLabel(source.title || source.url)}](${source.url})`;
+    case "web": {
+      const mcp = mcpSourceDisplay(source);
+      if (!mcp) return `[${cleanLabel(source.title || source.url)}](${source.url})`;
+      return mcp.href
+        ? `[${cleanLabel(mcp.label)}](${mcpLinkDestination(mcp.href)}) (MCP: ${literalMarkdown(mcp.serverName)})`
+        : literalMarkdown(mcp.label);
+    }
     case "markdown": {
       const target = source.blockId ? `${source.path}#^${source.blockId}` : source.path;
       const heading = source.headingPath.length > 0 ? ` > ${source.headingPath.join(" > ")}` : "";

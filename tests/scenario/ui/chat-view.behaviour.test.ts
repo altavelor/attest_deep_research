@@ -26,7 +26,7 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
-import { metricsArtifact } from "../../support/factories";
+import { mcpWebSource, metricsArtifact } from "../../support/factories";
 import {
   finishedReport,
   pausedResearch,
@@ -735,6 +735,53 @@ describe("chat view citation navigation", () => {
     await openCitation(view, webCitation);
 
     expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/research?q=mobile");
+    expect(workspace.openedLinks).toEqual([]);
+    await leaf.detach();
+  });
+
+  it("opens an MCP citation at its claimed address, or its source in the sources window when it has none", async () => {
+    const openExternalUrl = vi.fn();
+    const { view, workspace, leaf, services } = await openView({ openExternalUrl });
+    const source = mcpWebSource();
+    const revisionId = "source-1:revision-1";
+    services.sessions.update(
+      (view as unknown as { session: { sessionId: string } }).session.sessionId,
+      {
+        sourceRegistry: {
+          sources: [
+            {
+              id: "source-1",
+              identity: { kind: "web", canonicalKey: source.url },
+              title: "Stored",
+              revisions: [
+                {
+                  id: revisionId,
+                  contentHash: "hash",
+                  capturedAt: "2026-01-01T00:00:00.000Z",
+                  status: "active",
+                  usages: [],
+                  chunks: [{ id: revisionId, text: "Plan", contentHash: "hash", score: 1, source }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    await openCitation(view, { id: revisionId, label: "ignored", source });
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    expect(document.querySelectorAll(".attest-chat-sources-modal-host")).toHaveLength(1);
+    expect(document.querySelector(`[data-revision-id="${revisionId}"].is-targeted`)).not.toBeNull();
+
+    await openCitation(view, {
+      id: revisionId,
+      label: "ignored",
+      source: mcpWebSource({ claimedUrl: "https://example.com/p" }),
+    });
+
+    expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/p");
     expect(workspace.openedLinks).toEqual([]);
     await leaf.detach();
   });

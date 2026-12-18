@@ -1,6 +1,7 @@
 import { ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
+import { mcpProvenance } from "@core/retrieval/mcpSource";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
@@ -373,8 +374,10 @@ function webSourceHint(chunk: RetrievedChunk): string {
   if (chunk.source.kind !== "web") {
     return "";
   }
-  const reliability = chunk.source.wasContentFetched ? "fetched page" : "search snippet";
   const date = chunk.source.retrievedAt.slice(0, 10);
+  const provenance = mcpProvenance(chunk.source);
+  if (provenance) return ` — ${provenance}, retrieved ${date}`;
+  const reliability = chunk.source.wasContentFetched ? "fetched page" : "search snippet";
   return ` — ${chunk.source.url} (${reliability}, retrieved ${date})`;
 }
 

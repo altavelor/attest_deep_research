@@ -196,4 +196,6 @@ export const mcp: EnMcpMessages = {
     "Affichez les valeurs masquées avant d’autoriser le lancement.",
   "mcp.serverModal.launch.tooLong":
     "Cette commande est trop longue pour être confirmée ici. Modifiez-la dans cette fenêtre pour l’autoriser.",
+  "mcp.citation.fromServer": "D’après {server}",
+  "mcp.citation.fromServerUnverified": "D’après {server}, adresse non vérifiée",
 };

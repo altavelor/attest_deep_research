@@ -184,6 +184,8 @@ export const mcp = {
   "mcp.serverModal.launch.showFirst": "Show the hidden values before allowing the launch.",
   "mcp.serverModal.launch.tooLong":
     "This command is too long to confirm here. Change it in this window to allow it.",
+  "mcp.citation.fromServer": "According to {server}",
+  "mcp.citation.fromServerUnverified": "According to {server}; address not verified",
 };
 
 export type EnMcpMessages = Record<keyof typeof mcp, string>;

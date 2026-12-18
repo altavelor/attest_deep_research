@@ -8,7 +8,13 @@ import {
 import { serializeResearchExport } from "@core/research/deepResearch";
 import { escapeReportHtml } from "@core/research/deepResearch/exportMarkdown";
 import { finishedReport, MemoryResearchNotes } from "../support/deepResearch";
-import { markdownSource, metricsArtifact, retrieved, webSource } from "../support/factories";
+import {
+  markdownSource,
+  mcpWebSource,
+  metricsArtifact,
+  retrieved,
+  webSource,
+} from "../support/factories";
 
 function exporter(notes: MemoryResearchNotes, title: string) {
   return new ResearchExportService({
@@ -119,6 +125,38 @@ describe("research export", () => {
     expect(text).toContain(
       "E [&#96;&#96;&lt;iframe>&lt;/iframe>&#96; &#37;&#37;](https://example.org/?q=%60x%25%25%20)",
     );
+  });
+
+  it("links an MCP source by its claimed address with the server named, or names it as plain text", () => {
+    const text = serializeResearchExport({
+      report: finishedReport("A [source-1] B [source-2]"),
+      chatId: "chat-1",
+      researchId: "research-1",
+      sources: new Map([
+        [
+          "source-1",
+          mcpWebSource({
+            serverName: "C*RM",
+            claimedUrl: "https://example.com/p)[go](https://evil.example/ x",
+          }),
+        ],
+        [
+          "source-2",
+          mcpWebSource({
+            serverId: "mcp-9",
+            serverName: "[x](https://evil.example)",
+            tool: "lookup",
+          }),
+        ],
+      ]),
+    });
+
+    expect(text).not.toContain("mcp://");
+    expect(text).toContain(
+      "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM) B ",
+    );
+    expect(text).toContain("› lookup");
+    expect(text).not.toMatch(/[^\\]\]\(https:\/\/evil/u);
   });
 
   it("writes block data and its sources where its marker stood and drops other marker lines", async () => {
