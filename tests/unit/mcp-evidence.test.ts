@@ -218,27 +218,32 @@ describe("MCP results as evidence", () => {
     await actions.mcp.tools[0]!.execute({}, context("a1"));
     expect(actions.mcp.fullResult("a1")).toBeUndefined();
   });
-  it("keeps a long result and the call when the write throws, and ends the call when the turn is cancelled during it", async () => {
-    const long = text("x".repeat(MCP_RESULT_CHARS + 1));
-    const run = (save: () => Promise<unknown>, controller = new AbortController()) => {
-      const { mcp, created } = setup(() => long);
-      const source = new McpSource(mcp, created.evidence, new McpResultHandles(), {
-        direct: false,
-        save,
-      });
-      return source
-        .tools()[0]!
-        .execute({}, { callId: "c", signal: controller.signal, emit: () => undefined });
-    };
-    const controller = new AbortController();
+  const longResult = (save: () => Promise<{ chars: number } | undefined>, signal: AbortSignal) => {
+    const { mcp, created } = setup(() => text("x".repeat(MCP_RESULT_CHARS + 1)));
+    const source = new McpSource(mcp, created.evidence, new McpResultHandles(), {
+      direct: false,
+      save,
+    });
+    return source.tools()[0]!.execute({}, { callId: "c", signal, emit: () => undefined });
+  };
 
-    const failed = await run(async () => Promise.reject(new Error("disk full")));
-    const cancelled = run(async () => {
-      controller.abort();
-      return {};
-    }, controller);
+  it("keeps the long result and the call when the write throws", async () => {
+    const failed = await longResult(
+      async () => Promise.reject(new Error("disk full")),
+      new AbortController().signal,
+    );
 
     expect(failed).toMatchObject({ ok: true, value: { truncated: true } });
-    await expect(cancelled).rejects.toBeDefined();
+  });
+
+  it("ends the call with the abort reason when the turn is cancelled during the write", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stop");
+    const cancelled = longResult(async () => {
+      controller.abort(reason);
+      return { chars: 1 };
+    }, controller.signal);
+
+    await expect(cancelled).rejects.toBe(reason);
   });
 });
