@@ -1,10 +1,12 @@
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import {
+  BranchUnavailableError,
   MainBranchRunner,
   SubAgentBranchRunner,
 } from "@application/use-cases/research/deep-research";
 import { SubAgentRunner } from "@application/use-cases/research/sub-agent/SubAgentRunner";
 import type { ModelRoundResult } from "@core/agent";
+import type { McpTurnToolset } from "@application/ports";
 import type { SubAgentDelegator } from "@application/ports/subAgent";
 import {
   createConversationSourceRegistry,
@@ -23,6 +25,7 @@ import { separateClaimLines } from "@core/research/deepResearch";
 import { ResearchRegistry, pendingResearch, researchBranch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
+import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 
 const gatherWork = {
   workId: "w-1",
@@ -264,6 +267,54 @@ describe("claims of a branch finding", () => {
     expect(separateClaimLines("Findings.\r\n- Tides")).toBe("Findings.\r\n- Tides");
   });
 });
+
+it.each(["mcpOnly", "webOnly"] as const)(
+  "runs a branch the %s chat scope does not cover on the MCP tools alone, and refuses it without them",
+  async (chatScope) => {
+    let toolContext: Parameters<
+      ConstructorParameters<typeof MainBranchRunner>[0]["engine"]["run"]
+    >[0]["toolContext"];
+    const runnerWith = (mcp?: McpTurnToolset) =>
+      new MainBranchRunner({
+        engine: {
+          run: async (input) => {
+            toolContext = input.toolContext;
+            return {
+              answerText: "Found it.",
+              snapshot: { evidence: [], citations: [], provenance: [] },
+            };
+          },
+        },
+        sources: {
+          retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
+          searchProvider: new FakeSearchProvider(),
+        },
+        web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+        chatScope,
+        branches: [researchBranch(1, { sourceScope: "indexOnly" })],
+        ...(mcp ? { mcp } : {}),
+        now: () => new Date("2026-01-01T00:00:00.000Z"),
+        registerAnswer: new ResearchRegistry().finalizeAnswer,
+      });
+    const allocation = { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 };
+
+    await runnerWith({ tools: [] } as unknown as McpTurnToolset).run(
+      gatherWork,
+      allocation,
+      new AbortController().signal,
+    );
+
+    expect(toolContext!.availability).toMatchObject({
+      searchMode: "none",
+      retrieverAvailable: false,
+      webProviderAvailable: false,
+    });
+    expect(toolContext!.retriever).toBeUndefined();
+    await expect(
+      runnerWith().run(gatherWork, allocation, new AbortController().signal),
+    ).rejects.toBeInstanceOf(BranchUnavailableError);
+  },
+);
 
 describe("handed-over sources of a branch", () => {
   it("cites them after registration of its own and checks claims against their upstream quotes", async () => {

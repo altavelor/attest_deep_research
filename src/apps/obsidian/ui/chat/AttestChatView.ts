@@ -90,7 +90,11 @@ import {
 } from "./chatViewHelpers";
 import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
 import type { Translate, UiTranslator } from "@adapters/i18n";
-import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
+import {
+  hasBuiltInSources,
+  legacyIndexImageNotice,
+  searchUnavailableMessage,
+} from "./chatViewStatus";
 import { contextWindowUsage } from "./contextWindowUsage";
 import { ChatDisplayMessage, latestResearchRevisions } from "@core/conversation";
 import { citationTarget } from "./conversationFormatting";
@@ -143,6 +147,7 @@ export interface AttestChatViewServices {
   mcpLaunchAllowed?: McpLaunchCheck;
   openMcpSettings(): void;
   getIndexProfiles(): IndexProfileSelectOption[];
+  hasUsableIndex(indexProfileId?: string): boolean;
   getIndexSearchEmbedderWarning(indexProfileId: string): string | undefined;
 
   openIndexSettings(): void;
@@ -963,6 +968,11 @@ export class AttestChatView extends ItemView {
         reviewExclusions: this.researchReviewExclusions,
         planViews,
         expandedBranches: this.expandedResearchBranches,
+        showBranchScope: hasBuiltInSources({
+          hasUsableIndex: this.services.hasUsableIndex(this.settingsOf(sessionId).indexProfileId),
+          searchMode: this.settingsOf(sessionId).searchMode ?? this.getSearchMode(),
+          isWebSearchEnabled: this.services.isWebSearchEnabled(),
+        }),
         latestRevisions: latestResearchRevisions(this.session.messages),
         get running() {
           return researchTurnInProgress();

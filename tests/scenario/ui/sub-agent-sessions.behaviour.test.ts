@@ -75,6 +75,7 @@ function createHarness() {
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},

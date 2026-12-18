@@ -48,16 +48,17 @@ export async function* runApprovedTurn(
   answered: AnsweredDecision = {},
 ): TurnEvents {
   const rewriting = approved.phase === "synthesizing" && approved.reportFailure !== undefined;
+  const sources = sourcesOf(deps, ctx);
   const scope =
     answered.reportNow || rewriting
-      ? readableScope(ctx.searchMode, sourcesOf(deps))
-      : preflightScope(ctx.searchMode, sourcesOf(deps));
-  const readsWeb = scope !== null && scope !== "indexOnly";
+      ? readableScope(ctx.searchMode, sources)
+      : preflightScope(ctx.searchMode, sources);
+  const readsWeb = scope !== null && scope !== "indexOnly" && scope !== "mcpOnly";
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
   const { preset } = approved.plan!;
   const pageToolSet = pageToolSetFor(preset);
-  const mcp = ctx.request.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
+  const mcp = ctx.request.mcp && sources.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
   ctx.request.subAgentParent?.bindExecution(
     deps.branchExecution(ctx.retrieval.web, pageToolSet, mcp),
   );
@@ -95,7 +96,8 @@ export async function* runApprovedTurn(
                 createRunner: (sessionOf) => {
                   const subAgent = new SubAgentBranchRunner({
                     branches: start.plan!.branches,
-                    delegator: (branch, allocation) => delegated.delegator(branch, allocation),
+                    delegator: (branch, allocation) =>
+                      delegated.delegator(branch, allocation, { mcpTools: sources.mcp }),
                     resolver: parent.resolver,
                     sessionOf,
                     ...(parent.listSessions ? { listSessions: parent.listSessions } : {}),
@@ -222,11 +224,13 @@ export function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
   };
 }
 
-function sourcesOf(deps: DeepResearchStrategyDeps) {
+/** Gathers what a turn can read: tool calling, the built-in sources and any offered MCP tool. */
+export function sourcesOf(deps: DeepResearchStrategyDeps, ctx: ResearchExecutionContext) {
   return {
     toolCalls: deps.toolCapabilities.calls,
     index: deps.hasIndex,
     web: deps.hasWeb,
+    mcp: (ctx.request.mcp?.sources().length ?? 0) > 0,
   };
 }
 

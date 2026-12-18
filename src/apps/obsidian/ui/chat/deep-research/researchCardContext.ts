@@ -34,6 +34,7 @@ export interface ResearchCardContext {
   expandedBranches?: Set<string>;
   latestRevisions?: ReadonlyMap<string, number>;
   running?: boolean;
+  showBranchScope?: boolean;
   activity?: ResearchActivity | null;
   now?(): number;
   planMode(researchId: string): ResearchPlanMode;

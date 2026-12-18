@@ -215,6 +215,46 @@ describe("deep research branches as child sessions", () => {
     expect(tracker.calls()).toHaveLength(1);
   });
 
+  it.each(["none", "indexAndWeb"] as const)(
+    "runs the branches of a saved %s chat with nothing built on child sessions that offer only the MCP server, and keeps mcpOnly out of the stored research",
+    async (searchMode) => {
+      const tracker = mcpHarness();
+      const chat = realSubAgentChat(new MemoryFileSystem());
+      const session = chat.manager.createSession({ ...SETTINGS, searchMode });
+      const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+      const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+      const rounds = new BranchModelRounds();
+      rounds.tool = TOOL;
+      const prompts: string[] = [];
+      const offered: string[] = [];
+      const runRound = rounds.runRound.bind(rounds);
+      rounds.runRound = (round) => {
+        prompts.push(String(round.messages[0]?.content));
+        offered.push(...(round.tools ?? []).map((tool) => tool.function.name));
+        return runRound(round);
+      };
+      const run = researchRun(
+        { ...request, searchMode, mcp: tracker.mcp },
+        state,
+        rounds,
+        undefined,
+        {
+          retriever: undefined,
+        },
+      );
+      await run.events;
+
+      const final = run.port.commits.at(-1)!;
+      expect(final.phase).toBe("completed");
+      expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+      expect(tracker.calls()).toHaveLength(1);
+      expect(JSON.stringify(run.port.commits)).not.toContain("mcpOnly");
+      expect(offered.every((name) => name.startsWith("mcp_"))).toBe(true);
+      expect(prompts[0]).toContain("Web is OFF");
+      expect(prompts[0]).toContain("Local index is OFF");
+    },
+  );
+
   it("sends the second MCP call of two parallel child branches only after the first is answered", async () => {
     let release = (): void => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));

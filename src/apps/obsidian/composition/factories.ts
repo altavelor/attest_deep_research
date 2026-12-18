@@ -25,7 +25,6 @@ import { ResearchService } from "@application/use-cases/research";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import {
   getActiveIndexProfile,
-  resolveEmbeddingModelProfile,
   resolvePageReaderModel,
   resolveToolCapabilities,
 } from "@adapters/settings";
@@ -43,7 +42,7 @@ import { nativeWindowFetch } from "@apps/obsidian/nativeFetch";
 import {
   requireChatModelProfile,
   requireServerProfile,
-  findIndexProfileForUse,
+  findOptionalIndexProfile,
   resolveIndexProfileForUse,
   requireIndexProfile,
 } from "./profileResolvers";
@@ -96,10 +95,7 @@ function turnIndexProfile(
   if (searchMode === "webOnly" || searchMode === "none") return undefined;
   const settings = ctx.getSettings();
   if (!indexOptional) return resolveIndexProfileForUse(settings, ctx.translator.t, indexProfileId);
-  const indexProfiles = settings.indexProfiles.filter((profile) =>
-    resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId),
-  );
-  return findIndexProfileForUse({ ...settings, indexProfiles }, indexProfileId);
+  return findOptionalIndexProfile(settings, indexProfileId);
 }
 
 /**

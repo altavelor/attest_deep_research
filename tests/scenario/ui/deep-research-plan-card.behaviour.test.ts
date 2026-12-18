@@ -1942,6 +1942,30 @@ describe("deep research plan card", () => {
     expect(fallback.map((button) => button.closest(verbatim))).toEqual([null]);
   });
 
+  it("leaves the branch scope out of plan proposals and report fixes for a chat with no index and no built-in web", () => {
+    const reviewText = (state: ResearchState, showBranchScope: boolean): string => {
+      const host = document.body.appendChild(document.createElement("div"));
+      renderResearchCard(
+        host,
+        { researchId: state.researchId, artifact: "plan", revision: state.revision },
+        {
+          view: { status: "ready", active: state, history: [] },
+          t,
+          sentTurns: new Set<string>(),
+          ...planReviewControls(),
+          showBranchScope,
+          onTurn: vi.fn(),
+        },
+      );
+      return host.querySelector(".attest-research-review")!.textContent!;
+    };
+
+    for (const state of [proposedResearch(), proposingResearch()]) {
+      expect(reviewText(state, true)).toMatch(/Searches (your notes|the web)/u);
+      expect(reviewText(state, false)).not.toContain("Searches");
+    }
+  });
+
   it("lists the proposed report fixes as plain text with checkboxes and sends the checked ones", () => {
     const base = proposingResearch();
     const review = base.reportReview!;

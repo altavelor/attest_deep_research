@@ -31,6 +31,7 @@ import {
   finishedReport,
   pausedResearch,
   pendingResearch,
+  proposingResearch,
   researchBranch,
   researchPlan,
 } from "../../support/deepResearch";
@@ -155,6 +156,7 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},
@@ -1199,6 +1201,44 @@ describe("chat view report export", () => {
         undefined,
       ),
     );
+  });
+});
+
+describe("chat view report fixes", () => {
+  it("names the sources a branch searches only in a chat that has the index or web search", async () => {
+    const state = proposingResearch();
+    const reference = {
+      researchId: state.researchId,
+      artifact: "plan" as const,
+      revision: state.revision,
+    };
+    const review = async (
+      chatSettings: SavedChat["chatSettings"],
+      services: Partial<AttestChatViewServices> = {},
+    ): Promise<string> => {
+      const chat: SavedChat = {
+        ...savedChat,
+        chatSettings,
+        messages: [
+          ...savedChat.messages,
+          { role: "assistant", content: "", createdAt: summary.updatedAt, research: reference },
+        ],
+        deepResearch: { status: "ready", section: nextResearchSection(null, state) },
+      };
+      const { view, leaf } = await openView({ loadSavedChat: async () => chat, ...services });
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      const card = () => view.contentEl.querySelector(".attest-research-review");
+      await eventually(() => expect(card()).not.toBeNull());
+      const text = card()!.textContent!;
+      await leaf.detach();
+      return text;
+    };
+
+    expect(await review(savedChat.chatSettings)).toContain("Searches your notes");
+    const unbuilt = { hasUsableIndex: () => false, isWebSearchEnabled: () => false };
+    expect(
+      await review({ ...savedChat.chatSettings, searchMode: "indexAndWeb" }, unbuilt),
+    ).not.toContain("Searches");
   });
 });
 

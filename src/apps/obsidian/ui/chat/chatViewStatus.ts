@@ -31,6 +31,20 @@ export function searchUnavailableMessage(
   return null;
 }
 
+/** Tells whether a chat can read the index or the web with its search mode and what is usable. */
+export function hasBuiltInSources(input: {
+  hasUsableIndex: boolean;
+  searchMode: ResearchSearchMode;
+  isWebSearchEnabled: boolean;
+}): boolean {
+  const { searchMode } = input;
+  const index =
+    (searchMode === "indexOnly" || searchMode === "indexAndWeb") && input.hasUsableIndex;
+  const web =
+    (searchMode === "webOnly" || searchMode === "indexAndWeb") && input.isWebSearchEnabled;
+  return index || web;
+}
+
 /**
  * Non-blocking notice for an index built before document-image metadata
  * existed. Text retrieval is unaffected, so this never blocks a question; it

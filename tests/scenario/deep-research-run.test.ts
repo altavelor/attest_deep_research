@@ -30,6 +30,7 @@ import {
   BranchModelRounds,
   MemoryResearchState,
   PlanAndReportModel,
+  planReply,
   ResearchRegistry,
   deepResearchService,
 } from "../support/deepResearch";
@@ -57,6 +58,7 @@ interface Harness {
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
   webSearch?: boolean;
+  noIndex?: boolean;
   searchMode?: ResearchRequest["searchMode"];
   webPages?: ChatWebPages;
   timer?: (delayMs: number, callback: () => void) => () => void;
@@ -70,7 +72,7 @@ function branchRounds(harness: Harness): BranchModelRounds {
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
   return collectAsync(
     deepResearchService(harness.model, {
-      retriever: retriever(),
+      retriever: harness.noIndex ? undefined : retriever(),
       modelRound: harness.rounds,
       ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
@@ -607,6 +609,7 @@ describe("deep research run", () => {
   });
 
   it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {
+    const tracker = mcpHarness();
     const run = harness();
     const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
     run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
@@ -635,11 +638,13 @@ describe("deep research run", () => {
       question: "Report",
       researchState: resumed,
       research: { type: "report", researchId: paused.researchId },
+      mcp: tracker.mcp,
       includeContextDiagnostics: true,
     });
 
     expect(branchRounds(run).tasks).toEqual([]);
     expect(search).not.toHaveBeenCalled();
+    expect(tracker.calls()).toEqual([]);
     expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
     expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
       "completed",
@@ -814,6 +819,105 @@ describe("deep research run", () => {
     ).toBe(true);
     expect(report.answer).not.toContain("Issue #7");
     expect(JSON.stringify(port.commits.at(-1))).not.toMatch(/tracker|mcp/u);
+  });
+
+  it("runs the research of a chat with no index and no built-in web on its MCP tools and stores only a built-in branch scope", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.noIndex = true;
+    run.searchMode = "none";
+    run.webSearch = false;
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
+    run.rounds = scriptedModelRounds((request) =>
+      request.messages.at(-1)?.role === "tool"
+        ? { items: [{ type: "text", text: "Issue #7 is open." }], stopReason: "complete" }
+        : callRound("mcp-1"),
+    );
+    const port = new MemoryResearchState();
+    await answer(run, { question: "Tides?", researchState: port, mcp: tracker.mcp });
+    const pending = port.commits.at(-1)!;
+    const approve = {
+      question: "Approve",
+      researchState: port,
+      research: {
+        type: "decision" as const,
+        decision: {
+          researchId: pending.researchId,
+          decisionId: pending.pending!.decisionId,
+          expectedRevision: pending.revision,
+          payload: { action: "approve" },
+        },
+      },
+    };
+    const resume = {
+      question: "Continue",
+      researchState: port,
+      research: { type: "continue" as const, researchId: pending.researchId },
+    };
+    const preflight = { details: { reason: "research-preflight" } };
+    await expect(answer(run, approve)).rejects.toMatchObject(preflight);
+    await expect(answer(run, resume)).rejects.toMatchObject(preflight);
+    expect(tracker.calls()).toEqual([]);
+    await answer(run, { ...resume, mcp: tracker.mcp });
+
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("completed");
+    expect(new Set(final.plan!.branches.map((branch) => branch.sourceScope))).toEqual(
+      new Set(["indexAndWeb"]),
+    );
+    expect(tracker.calls().length).toBeGreaterThan(0);
+    expect(search).not.toHaveBeenCalled();
+    expect(JSON.stringify(port.commits)).not.toContain("mcpOnly");
+  });
+
+  it("continues an approved plan whose index is gone: an index-only branch runs on the MCP tools alone, or fails without them", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.webSearch = true;
+    run.searchMode = "indexAndWeb";
+    const plan = JSON.parse(planReply(3)) as { branches: Record<string, unknown>[] };
+    plan.branches[0]!.sourceScope = "indexOnly";
+    run.model.plan = JSON.stringify(plan);
+    const rounds = scriptedModelRounds((request) =>
+      request.tools?.some((tool) => tool.function.name === TOOL) &&
+      request.messages.at(-1)?.role !== "tool"
+        ? callRound("mcp-1")
+        : { items: [{ type: "text", text: "Done." }], stopReason: "complete" },
+    );
+    run.rounds = rounds;
+    const { port, decision } = await approvedResearch(run);
+    run.noIndex = true;
+    const without = reloaded(port.commits.at(-1)!);
+    await answer(run, { question: "Approve", researchState: without, research: decision });
+    expect(without.commits.at(-1)!.executions[0]).toMatchObject({
+      state: "failed",
+      terminalReason: ENGLISH_RESEARCH_LABELS.branchUnavailable,
+    });
+    expect(tracker.calls()).toEqual([]);
+
+    await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      mcp: tracker.mcp,
+    });
+
+    expect(port.commits.at(-1)!.phase).toBe("completed");
+    const offered = (task: string) =>
+      rounds.requests
+        .filter((request) =>
+          request.messages.some((message) => String(message.content).includes(task)),
+        )
+        .flatMap((request) => request.tools?.map((tool) => tool.function.name) ?? []);
+    expect(offered("Collect background")).toContain(TOOL);
+    expect(offered("Collect background")).not.toContain("search_web");
+    expect(offered("Collect context")).toContain("search_web");
+    expect(offered("Collect context")).not.toContain("search_index");
+    expect(tracker.calls().length).toBeGreaterThanOrEqual(3);
   });
 
   it("declines a pending MCP approval and keeps queued MCP calls off the server when the run is stopped", async () => {

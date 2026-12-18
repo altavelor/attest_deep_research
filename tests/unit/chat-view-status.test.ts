@@ -1,6 +1,7 @@
 import { createTranslator } from "@adapters/i18n";
 import {
   contextWindowStatus,
+  hasBuiltInSources,
   searchUnavailableMessage,
 } from "@apps/obsidian/ui/chat/chatViewStatus";
 
@@ -23,6 +24,29 @@ describe("chat view status", () => {
       }
     },
   );
+
+  it("counts the index only when usable and the web only with web search enabled", () => {
+    const input = { hasUsableIndex: true, isWebSearchEnabled: true };
+    expect(hasBuiltInSources({ ...input, searchMode: "none" })).toBe(false);
+    expect(hasBuiltInSources({ ...input, searchMode: "indexOnly" })).toBe(true);
+    expect(hasBuiltInSources({ ...input, searchMode: "webOnly" })).toBe(true);
+    expect(hasBuiltInSources({ ...input, hasUsableIndex: false, searchMode: "indexOnly" })).toBe(
+      false,
+    );
+    expect(hasBuiltInSources({ ...input, isWebSearchEnabled: false, searchMode: "webOnly" })).toBe(
+      false,
+    );
+    expect(hasBuiltInSources({ ...input, hasUsableIndex: false, searchMode: "indexAndWeb" })).toBe(
+      true,
+    );
+    expect(
+      hasBuiltInSources({
+        hasUsableIndex: false,
+        isWebSearchEnabled: false,
+        searchMode: "indexAndWeb",
+      }),
+    ).toBe(false);
+  });
 
   it("formats context-window warnings from token usage", () => {
     expect(contextWindowStatus(850, 1_000, t)).toMatchObject({

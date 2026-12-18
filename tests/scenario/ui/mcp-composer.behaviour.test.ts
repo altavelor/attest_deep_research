@@ -107,6 +107,7 @@ function createHarness(initial: McpServerProfile[], options: { toolsEnabled?: bo
     openMcpSettings,
     openSetup: () => {},
     getIndexProfiles: () => [],
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     getChatSourcesStatus: () => ({
       web: { kind: "off" },
