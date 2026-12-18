@@ -1,6 +1,6 @@
 import { AttestError } from "@core/errors";
 import { ToolCallDiagnostic, withheldMcpPayload } from "@core/diagnostics";
-import { ChatToolCall, ChatToolDefinition } from "./tool";
+import { ChatToolCall, ChatToolChoice, ChatToolDefinition } from "./tool";
 import { isWebFetchTool } from "./webFetchAttribution";
 import {
   ChatMessage,
@@ -113,7 +113,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         modelRound,
         model: options.model,
         messages,
-        tools: withoutTools ? undefined : options.tools,
+        tools: options.tools,
+        ...(withoutTools ? { toolChoice: { type: "none" as const } } : {}),
         temperature: options.temperature,
         maxTokens: options.maxTokens,
         signal: options.signal,
@@ -276,7 +277,8 @@ async function collectModelRound(options: {
   modelRound: ModelRoundProvider;
   model: string;
   messages: ChatMessage[];
-  tools: ChatToolDefinition[] | undefined;
+  tools: ChatToolDefinition[];
+  toolChoice?: ChatToolChoice;
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -308,6 +310,7 @@ async function collectModelRound(options: {
     model: options.model,
     messages: options.messages,
     tools: options.tools,
+    ...(options.toolChoice ? { toolChoice: options.toolChoice } : {}),
     temperature: options.temperature,
     maxTokens: options.maxTokens,
     signal: options.signal,

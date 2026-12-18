@@ -7,6 +7,11 @@ export type AnswerTranslate = (key: string, params?: MessageParams) => string;
 const EMPTY_ANSWER_MESSAGE =
   "The model did not write an answer. Ask again or choose another model.";
 
+/** Returns the notice that the model wrote no answer, localized when a translator is supplied. */
+export function emptyAnswerNotice(translate?: AnswerTranslate): string {
+  return translate ? translate("chat.answer.empty") : EMPTY_ANSWER_MESSAGE;
+}
+
 /**
  * Cuts leaked tool-call markup from an answer; an answer that is little else becomes the notice
  * that no answer was written.
@@ -14,7 +19,7 @@ const EMPTY_ANSWER_MESSAGE =
 export function replaceLeakedToolCall(answerText: string, translate?: AnswerTranslate): string {
   const reply = replyWithoutToolCalls(answerText);
   if (reply !== null) return reply;
-  return translate ? translate("chat.answer.empty") : EMPTY_ANSWER_MESSAGE;
+  return emptyAnswerNotice(translate);
 }
 
 /**

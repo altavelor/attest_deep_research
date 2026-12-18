@@ -66,7 +66,7 @@ describe("MCP tools in an Instant turn", () => {
     expect(answerOf(all)?.answer).toBe("Done.");
   });
 
-  it("S3 asks once more without tools after the rounds are spent and keeps the whole result budget", async () => {
+  it("S3 asks once more with tool choice none after the rounds are spent, keeps the whole result budget and reports a missing answer", async () => {
     const { mcp, calls } = harness({
       script: {
         results: {
@@ -87,10 +87,16 @@ describe("MCP tools in an Instant turn", () => {
     expect(modelRound.requests[MCP_INSTANT_MAX_ROUNDS - 1]!.tools).toHaveLength(
       offered(mcp).length,
     );
-    expect(modelRound.requests[MCP_INSTANT_MAX_ROUNDS]!.tools).toBeUndefined();
+    const finalRequest = modelRound.requests[MCP_INSTANT_MAX_ROUNDS]!;
+    expect(finalRequest.tools).toHaveLength(offered(mcp).length);
+    expect(finalRequest.toolChoice).toEqual({ type: "none" });
+    expect(modelRound.requests[0]!.toolChoice).toBeUndefined();
     expect(calls()).toHaveLength(MCP_INSTANT_MAX_ROUNDS);
     expect(toolMessages()[2]).not.toContain("tool-output-truncated");
     expect(answerOf(all)?.answer).toBe("Final.");
+
+    const silent = runInstant(mcp, [...rounds, callRound("late")]);
+    expect(answerOf(await silent.events)?.answer).toContain("did not write an answer");
   });
 
   it("S4 ends the turn as cancelled and drops the approval request when the user stops it while waiting", async () => {

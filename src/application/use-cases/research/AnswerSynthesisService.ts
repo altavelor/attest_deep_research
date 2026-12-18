@@ -46,6 +46,7 @@ import { NoteToolService, ToolLoopEvent, ToolLoopRunner } from "@application/res
 import {
   AnswerTranslate,
   cleanToollessAnswer,
+  emptyAnswerNotice,
   replaceLeakedToolCall,
 } from "./pseudoToolCallCleanup";
 
@@ -324,7 +325,9 @@ export class AnswerSynthesisService {
     }
 
     answerText = toolLoopEnabled
-      ? replaceLeakedToolCall(answerText, this.translate)
+      ? answerText.trim()
+        ? replaceLeakedToolCall(answerText, this.translate)
+        : emptyAnswerNotice(this.translate)
       : cleanToollessAnswer(answerText, input.toollessReason ?? "no-tools", this.translate);
     const { byLabel } = labelResearchEvidence(promptOptions);
     const registryEvidence = input.conversationRegistry?.relevantEvidence ?? [];
