@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { INDEX_SEARCH_TOOL, WEB_SEARCH_TOOL } from "@core/agent";
+import {
+  FIND_IN_PAGES_TOOL,
+  INDEX_SEARCH_TOOL,
+  READ_PAGE_RANGE_TOOL,
+  WEB_SEARCH_TOOL,
+} from "@core/agent";
 import {
   buildMcpOffer,
   mcpTurnSources,
@@ -9,7 +14,11 @@ import {
   type McpServerRole,
   type McpTurnSource,
 } from "@core/mcp";
-import { buildThinkingResearchPrompt, type PromptAssemblyIssue } from "@core/research";
+import {
+  buildThinkingResearchPrompt,
+  type PromptAssemblyIssue,
+  type ThinkingToolContext,
+} from "@core/research";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
 
 function server(
@@ -48,6 +57,50 @@ function systemText(
 }
 
 describe("MCP sources in the Thinking system prompt", () => {
+  it("says what the pages of a run hold: web pages, or the results saved from the listed servers", () => {
+    const search = sourcesOf(server("alpha", "web-search"));
+    const rule = (
+      builtIn: readonly string[],
+      toolContext: Partial<ThinkingToolContext>,
+    ): string => {
+      const { messages } = buildThinkingResearchPrompt({
+        question: "Q",
+        requiredTools: [],
+        toolContext: {
+          availableTools: [...builtIn, ...search.flatMap((source) => source.tools)],
+          mcpSources: search,
+          ...toolContext,
+        },
+      });
+      return messages[0]!.content;
+    };
+    const saved = "cover only the results saved from the MCP servers listed above in this chat";
+
+    const mcpPages = rule([INDEX_SEARCH_TOOL], { pageScope: "pages", pageContent: "mcp" });
+    expect(mcpPages).toContain(saved);
+    expect(mcpPages).toContain(
+      "The chat's index holds the results saved from the MCP servers listed above, not web pages: search_index searches them, and a long result is saved with add_to_index.",
+    );
+    expect(mcpPages).not.toContain("cover only the web pages loaded");
+
+    const webPages = rule([INDEX_SEARCH_TOOL], { pageScope: "pages" });
+    expect(webPages).toContain("cover only the web pages loaded in this chat");
+    expect(webPages).not.toContain("add_to_index");
+
+    const withVault = rule([INDEX_SEARCH_TOOL], {
+      pageScope: "vault-and-pages",
+      pageContent: "mcp",
+    });
+    expect(withVault).not.toContain("Vault index is OFF");
+    expect(withVault).toContain("a long result is saved with add_to_index");
+
+    const direct = rule([FIND_IN_PAGES_TOOL, READ_PAGE_RANGE_TOOL], { pageContent: "mcp" });
+    expect(direct).toContain(
+      "A long result of the MCP servers listed above is kept for this answer with add_to_index; find_in_pages and read_page_range search and read it.",
+    );
+    expect(direct).not.toContain("The chat's index holds");
+  });
+
   it("reaches the internet through a web-search server and asks to switch only for a missing index", () => {
     const search = sourcesOf(server("alpha", "web-search"));
 

@@ -3,6 +3,7 @@ import {
   GET_SOURCE_SUMMARY_TOOL,
   INDEX_SEARCH_QUERY_CHARS,
   INDEX_SEARCH_RESULT_LIMIT,
+  INDEX_ADD_TOOL,
   INDEX_SEARCH_TOOL,
   INDEX_URL_PAGE_LIMIT,
   LIST_INDEX_URLS_TOOL,
@@ -29,7 +30,7 @@ import {
   MAX_WEB_RESULT_LIMIT,
 } from "@core/web";
 import type { McpTurnSource } from "@core/mcp";
-import { PromptCapabilities, registered } from "./promptCapabilities";
+import { PageContent, PromptCapabilities, registered } from "./promptCapabilities";
 import { mcpServerNameText } from "./promptMcp";
 import { sanitizeUntrusted } from "./promptSection";
 
@@ -43,6 +44,7 @@ export function buildSourceAvailabilityRule(
   hasIndex: boolean,
   hasPageIndex: boolean,
   mcpSources: readonly McpTurnSource[],
+  pageContent?: PageContent,
 ): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
@@ -72,14 +74,27 @@ export function buildSourceAvailabilityRule(
       `Web is OFF: you have no ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools. You cannot open URLs, browse, or search the internet.`,
     );
   }
+  const savedResults = hasPageIndex && pageContent === "mcp";
   if (!hasIndex && hasPageIndex) {
     lines.push(
-      `Vault index is OFF: ${INDEX_SEARCH_TOOL} and the other index tools cover only the web ` +
-        "pages loaded in this chat. You cannot search the indexed vault/library.",
+      `Vault index is OFF: ${INDEX_SEARCH_TOOL} and the other index tools cover only the ` +
+        (savedResults ? "results saved from the MCP servers listed above" : "web pages loaded") +
+        " in this chat. You cannot search the indexed vault/library.",
     );
   } else if (!hasIndex) {
     lines.push(
       `Local index is OFF: you have no ${INDEX_SEARCH_TOOL} tool. You cannot search the indexed vault/library.`,
+    );
+  }
+  if (savedResults) {
+    lines.push(
+      `The chat's index holds the results saved from the MCP servers listed above, not web ` +
+        `pages: ${INDEX_SEARCH_TOOL} searches them, and a long result is saved with ${INDEX_ADD_TOOL}.`,
+    );
+  } else if (pageContent === "mcp") {
+    lines.push(
+      `A long result of the MCP servers listed above is kept for this answer with ${INDEX_ADD_TOOL}; ` +
+        `${FIND_IN_PAGES_TOOL} and ${READ_PAGE_RANGE_TOOL} search and read it.`,
     );
   }
   if (!webThroughMcp) {

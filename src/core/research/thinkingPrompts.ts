@@ -40,6 +40,7 @@ import {
   buildSafeMutationPolicy,
 } from "./thinking-prompt/promptActions";
 import {
+  PageContent,
   PromptCapabilities,
   registered,
   resolvePromptCapabilities,
@@ -100,6 +101,8 @@ export interface ThinkingToolContext {
   mcpSources?: readonly McpTurnSource[];
 
   mcpEvidence?: boolean;
+
+  pageContent?: PageContent;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -132,6 +135,7 @@ export function buildThinkingPromptSections(
     availableTools: toolContext.availableTools,
     ...(toolContext.pageScope ? { pageScope: toolContext.pageScope } : {}),
     ...(toolContext.pageToolSet ? { pageToolSet: toolContext.pageToolSet } : {}),
+    ...(toolContext.pageContent ? { pageContent: toolContext.pageContent } : {}),
     ...(toolContext.parallelToolCalls !== undefined
       ? { parallelToolCalls: toolContext.parallelToolCalls }
       : {}),
@@ -200,6 +204,7 @@ function policySections(
         capabilities.index,
         capabilities.pageIndex,
         options.toolContext.mcpSources ?? [],
+        capabilities.pageContent,
       ),
     ),
     optionalSection(
