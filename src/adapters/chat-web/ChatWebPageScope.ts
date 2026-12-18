@@ -72,6 +72,11 @@ export function invalidPageCursor(): RetrieverRefusal {
   );
 }
 
+/** Returns the headings a model may read for a fragment of a stored page; text an MCP server supplied has none, as its headings are its own text. */
+export function shownHeadingPath(record: ChatWebPageRecord, headingPath: string[]): string[] {
+  return record.mcp ? [] : headingPath;
+}
+
 /** Marks a cursor with the page state it was issued for, so a changed page refuses it. */
 export function pageVersionTag(page: ChatWebPageRecord): string {
   return sha256Hex(`${page.evidenceId}\n${page.version}`).slice(0, 16);

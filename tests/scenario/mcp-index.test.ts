@@ -7,7 +7,7 @@ import { createMcpTurnToolset } from "@application/use-cases/mcp";
 import type { PageToolSet } from "@core/agent";
 import { withheldMcpPayload } from "@core/diagnostics";
 import { MCP_RESULT_CHARS } from "@core/mcp";
-import { mcpSourceUrl } from "@core/retrieval";
+import { mcpSourceUrl, withholdMcpText } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
 import { setupChatWebPages } from "../support/chatWebPages";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
@@ -16,7 +16,7 @@ const allowAll: McpApprovalPort = { request: async () => "allow" };
 const framed = /^<mcp-source-text>\n[\s\S]*<\/mcp-source-text>$/;
 const HEAD = "Opening statement of the manual.";
 const TAIL = "quokka migration protocol";
-const FULL_TEXT = `${HEAD} ${"Plain filler sentence about nothing. ".repeat(3_000)}${TAIL} closes it. ${"More filler words. ".repeat(500)}`;
+const FULL_TEXT = `# Hidden heading\n\n${HEAD} ${"Plain filler sentence about nothing. ".repeat(3_000)}${TAIL} closes it. ${"More filler words. ".repeat(500)}`;
 
 function turn(chat: ReturnType<typeof setupChatWebPages>, pageToolSet: PageToolSet) {
   const text = FULL_TEXT;
@@ -148,6 +148,19 @@ describe("MCP results in the chat index", () => {
     expect(matches.value.items[0].match).toMatch(framed);
     expect(matches.value.items[0].source).not.toHaveProperty("url");
     expect(chunk.value.chunks[0].source).toEqual({ kind: "web", title: "Docs › read_page" });
+    const section = await next.call(
+      "read_index_section",
+      { chunkId: found.value.results[0].chunkId },
+      "read-section",
+    );
+    const outline = await next.call("get_index_source_outline", { sourcePath });
+    const summary = await next.call("summarize_index_source", { sourcePath });
+    const shown = [found, chunks, chunk, section, outline, summary, matches].map((answer) =>
+      withholdMcpText(JSON.stringify(answer.value)),
+    );
+    expect(section.value.section.chunks[0].text).toMatch(framed);
+    expect(outline.value.outline.sections[0].title).toBe("Section 1");
+    expect(shown.join("")).not.toContain("Hidden");
     const snapshot = next.created.evidence.snapshot();
     expect(snapshot.evidence[0]!.source).toMatchObject({ mcp: { serverName: "Docs" } });
     expect(snapshot.provenance[0]!.calls.every((entry) => entry.tool === "mcp")).toBe(true);

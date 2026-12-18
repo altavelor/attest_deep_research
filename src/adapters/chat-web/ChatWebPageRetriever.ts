@@ -24,6 +24,7 @@ import {
   pageNotInSession,
   pageSource,
   pageVersionTag,
+  shownHeadingPath,
   type ChatWebPageScopeOptions,
   type OpenedChatWebPage,
 } from "./ChatWebPageScope";
@@ -127,7 +128,7 @@ export class ChatWebPageRetriever implements PageRetriever {
           offset: range.start,
           ordinal: fragment.ordinal,
           fragmentCount: fragment.count,
-          headingPath: fragment.headingPath,
+          headingPath: shownHeadingPath(page.record, fragment.headingPath),
           ...(fragment.pdfPage !== undefined ? { pdfPage: fragment.pdfPage } : {}),
         },
       });
@@ -186,12 +187,13 @@ export class ChatWebPageRetriever implements PageRetriever {
         const range = wholeCharRange(page.text, fragment.start, fragment.end);
         const text = page.text.slice(range.start, range.end);
         const preview = wholeCharRange(text, 0, PREVIEW_CHARS);
+        const headings = shownHeadingPath(page.record, fragment.headingPath);
         return {
           chunkId: fragment.id,
           sourcePath: page.record.url,
           chunkIndex: fragment.ordinal,
           title: page.record.title,
-          ...(fragment.headingPath.length ? { headingPath: fragment.headingPath } : {}),
+          ...(headings.length ? { headingPath: headings } : {}),
           ...(fragment.pdfPage !== undefined ? { pdfPage: fragment.pdfPage } : {}),
           textPreview: frameMcpTextIf(page.record.mcp !== undefined, text.slice(0, preview.end)),
           charCount: text.length,
@@ -229,7 +231,10 @@ export class ChatWebPageRetriever implements PageRetriever {
 
   async summarizeIndexSource(sourcePath: string, maxSections: number) {
     const page = await this.scope.openNamed(sourcePath);
-    return { ...pageOutlineOf(page, maxSections), topics: frequentTerms([page.text]) };
+    return {
+      ...pageOutlineOf(page, maxSections),
+      topics: page.record.mcp ? [] : frequentTerms([page.text]),
+    };
   }
 
   private async inventoryItem(record: ChatWebPageRecord): Promise<IndexSourceInventoryItem> {
