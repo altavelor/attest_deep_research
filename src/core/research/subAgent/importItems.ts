@@ -4,6 +4,7 @@ import {
   type RetrievedChunk,
   type SourceReference,
 } from "@core/model";
+import { isMcpSourceUrl, mcpSourceOrigin } from "@core/retrieval/mcpSource";
 import { PAGE_INLINE_CHARS, PAGE_SET_LIMITS } from "@core/web";
 import { markdownBracketOccurrences, markdownCitationOccurrences } from "../answerAnalysis";
 import { isCitationHandle } from "../citationTokens";
@@ -12,6 +13,7 @@ import type { SubAgentSourcePolicy } from "./sessionModel";
 import type { ValidatedJsonValue } from "./stateSnapshot";
 
 export const MAX_IMPORTED_WEB_SOURCES = 10;
+export const MAX_IMPORTED_MCP_SOURCES = 10;
 export const MAX_IMPORTED_EVIDENCE_ITEMS = 50;
 export const MAX_IMPORTED_TEXT_CHARS = PAGE_INLINE_CHARS;
 export const MAX_IMPORTED_PAGE_CHARS = PAGE_SET_LIMITS.full.evidenceChars;
@@ -32,7 +34,7 @@ const CITATION_LIKE = /^\S{1,200}$/u;
 const REDACTION_LABEL = SUB_AGENT_REDACTION_MARKER.slice(1, -1);
 
 export type SubAgentEvidenceTool =
-  "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note";
+  "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note" | "mcp";
 
 export interface SubAgentImportCall {
   callId: string;
@@ -83,6 +85,7 @@ const TOOLS: readonly SubAgentEvidenceTool[] = [
   "fetch_web_page",
   "read_note",
   "get_active_note",
+  "mcp",
 ];
 
 /** Returns the conversation alias prefix shared by every evidence alias of one import. */
@@ -173,8 +176,9 @@ export function parseSubAgentChildEvidence(
 /**
  * Applies the import policy of the former run_subagent tool: web evidence needs search or
  * fetch provenance, an allowed host and a place under the web-source cap; index and note
- * evidence needs its own provenance and a path inside the session's granted scope. Evidence the
- * answer cites is admitted first, followed by opened documents and then other evidence.
+ * evidence needs its own provenance and a path inside the session's granted scope. MCP evidence
+ * skips the host check and the web cap, has its own cap and is refused when hosts are restricted.
+ * Evidence the answer cites is admitted first, followed by opened documents and then other evidence.
  */
 export function admitSubAgentEvidence(
   items: readonly SubAgentChildEvidence[],
@@ -186,9 +190,12 @@ export function admitSubAgentEvidence(
   const admitted: SubAgentChildEvidence[] = [];
   const droppedTokens: string[] = [];
   let webSources = 0;
+  let mcpSources = 0;
   for (const item of byAdmissionPriority(items, answerText)) {
-    const allowed =
-      item.source.kind === "web"
+    const fromMcp = item.tool === "mcp";
+    const allowed = fromMcp
+      ? allowedHosts.length === 0 && mcpSources < MAX_IMPORTED_MCP_SOURCES
+      : item.source.kind === "web"
         ? (item.tool === "search_web" || item.tool === "fetch_web_page") &&
           webSources < webSourceCap &&
           subAgentHostAllowed(item.source.url, allowedHosts)
@@ -202,7 +209,8 @@ export function admitSubAgentEvidence(
       );
       continue;
     }
-    if (item.source.kind === "web") webSources += 1;
+    if (fromMcp) mcpSources += 1;
+    else if (item.source.kind === "web") webSources += 1;
     admitted.push(item);
   }
   return { admitted, droppedTokens, evidenceBudgetExhausted: false };
@@ -413,8 +421,15 @@ function parseSource(
   if (!isRecord(value)) return null;
   const title = value.title;
   if (typeof title !== "string" || title.length > MAX_TITLE_CHARS) return null;
+  if (tool === "mcp" && value.kind !== "web") return null;
   if (value.kind === "web") {
-    const url = typeof value.url === "string" ? normalizeUrl(value.url) : null;
+    const rawUrl = typeof value.url === "string" ? value.url : null;
+    const mcp =
+      tool === "mcp" && rawUrl !== null && isMcpSourceUrl(rawUrl)
+        ? mcpSourceOrigin(value as unknown as SourceReference)
+        : undefined;
+    const url =
+      tool === "mcp" ? (mcp ? rawUrl : null) : rawUrl === null ? null : normalizeUrl(rawUrl);
     if (url === null) return null;
     return {
       id,
@@ -423,7 +438,8 @@ function parseSource(
       url,
       snippet: text.slice(0, MAX_REGISTERED_SNIPPET_CHARS),
       retrievedAt: collectedAt ?? "",
-      wasContentFetched: tool === "fetch_web_page",
+      wasContentFetched: tool === "fetch_web_page" || mcp !== undefined,
+      ...(mcp ? { mcp } : {}),
     };
   }
   const path = value.path;

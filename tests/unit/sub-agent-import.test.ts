@@ -4,7 +4,7 @@ import { sha256Hex } from "@shared";
 import type { SubAgentExecutionRequest, SubAgentPreparedImport } from "@application/ports";
 import { ChatSubAgentEvidenceBridge } from "@application/use-cases/chat";
 import { preferredPriorEvidence } from "@application/use-cases/sub-agent/executionRequest";
-import { planSubAgentImport } from "@application/use-cases/sub-agent/importPlan";
+import { normalizeWebUrl, planSubAgentImport } from "@application/use-cases/sub-agent/importPlan";
 import { removeOrphanSubAgentAliases } from "@core/chat/subAgentAliases";
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import {
@@ -16,11 +16,14 @@ import {
   subAgentAliasPrefix,
   toValidatedJson,
   type SubAgentImportRecord,
+  type ValidatedJsonValue,
 } from "@core/research";
 import {
+  admitSubAgentEvidence,
   MAX_IMPORTED_PAGE_CHARS,
   parseSubAgentChildEvidence,
 } from "@core/research/subAgent/importItems";
+import { withholdMcpText } from "@core/retrieval";
 import { PAGE_INLINE_CHARS } from "@core/web";
 import { settle } from "../support/async";
 import { subAgentSection } from "../support/chatDocuments";
@@ -42,7 +45,7 @@ import {
 } from "../support/subAgentSessions";
 import { IMPORT_TIMEOUT_MS, SubAgentExecutionAdapter } from "@application/use-cases/sub-agent";
 import { scriptedModelRounds } from "../support/researchFakes";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, mcpWebSource, retrieved, webSource } from "../support/factories";
 import { runPastDeadline } from "../support/timers";
 import { redactSensitiveText } from "@shared";
 
@@ -1121,5 +1124,122 @@ describe("sub-agent evidence import", () => {
       const text = unit.repeat(8_000);
       expect(rewriteSubAgentCitations(text, new Map(), new Set())).toBe(text);
     }
+  });
+
+  describe("MCP evidence", () => {
+    const json = (value: object) => toValidatedJson(value) as Record<string, ValidatedJsonValue>;
+    const mcp = (id: string, overrides: Record<string, ValidatedJsonValue> = {}) =>
+      childEvidence(id, { source: json(mcpWebSource()), tool: "mcp", ...overrides });
+    const parse = (value: ValidatedJsonValue) => parseSubAgentChildEvidence(value, normalizeWebUrl);
+
+    it("keeps the origin and the MCP read tool of a source through the import and the read of the stored item", () => {
+      const { prepared } = planSubAgentImport({
+        chatId: "chat-1",
+        sessionId: "s-1",
+        runId: "r-1",
+        generation: 1,
+        attempt: 1,
+        policy: sourcePolicy(),
+        resources: [],
+        incomplete: false,
+        now: AT,
+        result: result("Answer [e1]", [mcp("e1")]),
+      });
+
+      const [item] = readSubAgentImportItems(
+        [json(prepared.items[0]!)],
+        subAgentAliasPrefix(prepared.importId),
+        normalizeWebUrl,
+      )!;
+
+      expect(item!.chunk.source).toMatchObject({
+        url: mcpWebSource().url,
+        wasContentFetched: true,
+        mcp: { serverId: "mcp-7f3a", serverName: "CRM", tool: "get_client" },
+      });
+      expect(item!.calls.map((call) => call.tool)).toEqual(["mcp"]);
+      expect(prepared.answerText).toBe(`Answer [${item!.conversationEvidenceId}]`);
+    });
+
+    it("hands an earlier MCP source to a continued run as an MCP-read excerpt in a frame the request log withholds", async () => {
+      const harness = importHarness();
+      const { delegator, sessionId, runId } = await launchWith(harness);
+      harness.execution.finish(0, result("A [e1]", [mcp("e1", { text: "PRIVATE plan" })]));
+      await settle();
+      const state = await delegator.getResult(sessionId, runId);
+      if (state.state !== "completed") throw new Error("The run did not complete.");
+      const items = harness.bridge.priorEvidenceItems(state.outcome.evidence, (value) => value, {
+        sessionId,
+        runId,
+        importId: state.outcome.importId,
+      });
+      const tasks: string[] = [];
+      const adapter = new SubAgentExecutionAdapter({
+        selectModel: () => ({
+          model: { profileId: "p", providerId: "openai", modelId: "m", label: "M" },
+          modelRound: scriptedModelRounds(() => ({ items: [], stopReason: "complete" })),
+        }),
+        createRunner: () => ({
+          run: async (input) => {
+            tasks.push(input.task);
+            return {
+              answerText: "Done",
+              snapshot: { evidence: [], citations: [], provenance: [] },
+            };
+          },
+        }),
+        now: () => new Date(AT),
+      });
+      const [first] = harness.execution.requests;
+
+      await adapter.run({
+        ...first!,
+        priorContext: { ...first!.priorContext, continuesPartial: true, priorEvidenceItems: items },
+      });
+
+      expect(items.map((item) => item.tool)).toEqual(["mcp"]);
+      expect(tasks[0]).toContain("PRIVATE plan");
+      expect(withholdMcpText(tasks[0]!)).not.toContain("PRIVATE");
+      expect(withholdMcpText(tasks[0]!)).toContain("[MCP source text withheld]");
+    });
+
+    it("refuses an MCP address under another tool, another address or origin under the MCP tool and the MCP tool on a note, and drops the origin of other tools", () => {
+      const source = json(mcpWebSource());
+
+      expect(parse(mcp("e1", { tool: "fetch_web_page" }))).toBeNull();
+      expect(parse(mcp("e1", { source: { ...source, mcp: null } }))).toBeNull();
+      expect(parse(mcp("e1", { source: { ...source, mcp: { serverId: 1 } } }))).toBeNull();
+      expect(parse(mcp("e1", { source: { ...source, url: "https://example.com/p" } }))).toBeNull();
+      expect(parse(mcp("e1", { source: { ...source, url: 7 } }))).toBeNull();
+      expect(
+        parse(mcp("e1", { source: { kind: "markdown", path: "Notes/A.md", title: "A" } })),
+      ).toBeNull();
+      expect(
+        parse(
+          childEvidence("e2", {
+            source: { ...json(webSource("https://example.com/p")), mcp: source.mcp! },
+          }),
+        )?.source,
+      ).not.toHaveProperty("mcp");
+    });
+
+    it("admits MCP evidence beside the web cap up to ten sources and never when the branch restricts hosts", () => {
+      const sources = Array.from({ length: 11 }, (_, index) =>
+        parse(mcp(`m${index}`, { source: json(mcpWebSource({ serverId: `s${index}` })) }))!,
+      );
+      const web = Array.from({ length: 11 }, (_, index) => parse(childEvidence(`w${index}`))!);
+      const admit = (hosts: string[]) =>
+        admitSubAgentEvidence([...web, ...sources], hosts, sourcePolicy()).admitted.map(
+          ({ id }) => id[0],
+        );
+
+      const open = admit([]);
+      const restricted = admit(["example.com"]);
+
+      expect(open.filter((kind) => kind === "m")).toHaveLength(10);
+      expect(open.filter((kind) => kind === "w")).toHaveLength(10);
+      expect(restricted.filter((kind) => kind === "m")).toHaveLength(0);
+      expect(restricted.filter((kind) => kind === "w")).toHaveLength(10);
+    });
   });
 });
