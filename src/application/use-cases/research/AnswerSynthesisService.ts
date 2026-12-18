@@ -11,6 +11,7 @@ import { verifyCitations } from "./strategies/citationVerification";
 import {
   citationOccurrencesFromText,
   citationIdsFromText,
+  dedupeEvidence,
   mergeCitationRemovalCounts,
   mergeCitations,
   normalizeCitationTokens,
@@ -331,7 +332,10 @@ export class AnswerSynthesisService {
       : cleanToollessAnswer(answerText, input.toollessReason ?? "no-tools", this.translate);
     const { byLabel } = labelResearchEvidence(promptOptions);
     const registryEvidence = input.conversationRegistry?.relevantEvidence ?? [];
-    const citationEvidence = [...input.evidence, ...registryEvidence];
+    const evidence = input.mcp
+      ? dedupeEvidence([...input.evidence, ...input.mcp.evidence.snapshot().evidence])
+      : input.evidence;
+    const citationEvidence = [...evidence, ...registryEvidence];
     const written = readInstantBlocks(answerText, byLabel, citationEvidence);
     const rewrite = rewriteCitationLabels(written.markdown, byLabel);
     const urlToEvidenceId = webUrlEvidenceIndex(citationEvidence);
@@ -410,7 +414,7 @@ export class AnswerSynthesisService {
       question: input.question,
       answer: answerText,
       citations,
-      evidence: input.evidence,
+      evidence,
       ...(written.artifacts ? { artifacts: written.artifacts } : {}),
       ...(normalized.webReferences.length > 0 ? { webReferences: normalized.webReferences } : {}),
       ...(contextDiagnostics ? { contextDiagnostics } : {}),

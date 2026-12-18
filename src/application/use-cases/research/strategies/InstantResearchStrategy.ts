@@ -287,7 +287,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
   ): InstantMcpTools | undefined {
     const toolset = request.mcp;
     if (!toolset || toolset.tools.length === 0 || !this.deps.modelToolsEnabled) return undefined;
-    const { tools } = this.deps.toolsetFactory({
+    const { tools, evidence } = this.deps.toolsetFactory({
       availability: {
         searchMode,
         noteAccess: false,
@@ -297,8 +297,9 @@ export class InstantResearchStrategy implements ResearchStrategy {
         noteMutationAccess: false,
       },
       mcp: toolset,
+      mcpEvidence: true,
     });
-    return { toolset, tools };
+    return { toolset, tools, evidence };
   }
 
   /**

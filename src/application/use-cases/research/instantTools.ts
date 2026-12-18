@@ -1,12 +1,17 @@
 import { toolFailure, type ChatToolCall, type ChatToolDefinition } from "@core/agent";
 import type { McpTurnToolset } from "@application/ports/mcp";
-import type { NoteToolExecution, NoteToolService } from "@application/research/toolPorts";
+import type {
+  EvidenceSnapshotProvider,
+  NoteToolExecution,
+  NoteToolService,
+} from "@application/research/toolPorts";
 import type { ToolManager } from "@application/tools/ToolManager";
 import { serializeExecution } from "./thinkingToolExecution";
 
 export interface InstantMcpTools {
   toolset: McpTurnToolset;
   tools: ToolManager;
+  evidence: EvidenceSnapshotProvider;
 }
 
 export interface InstantTools {
