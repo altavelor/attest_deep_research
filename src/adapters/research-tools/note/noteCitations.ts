@@ -3,7 +3,7 @@ import { SourceReference } from "@core/model";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
 import { linkifyUrlCitations } from "@application/use-cases/research";
 import { literalMarkdown } from "@core/research/deepResearch";
-import { mcpLinkDestination, mcpSourceDisplay } from "@core/retrieval";
+import { mcpLinkDestination, mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 
 export interface NoteCitationResult {
   content: string;
@@ -93,7 +93,12 @@ function footnoteLink(source: SourceReference): string {
   switch (source.kind) {
     case "web": {
       const mcp = mcpSourceDisplay(source);
-      if (!mcp) return `[${cleanLabel(source.title || source.url)}](${source.url})`;
+      if (!mcp) {
+        const caption = mcpSourceCaption(source);
+        return caption === undefined
+          ? `[${cleanLabel(source.title || source.url)}](${source.url})`
+          : literalMarkdown(caption);
+      }
       return mcp.href
         ? `[${cleanLabel(mcp.label)}](${mcpLinkDestination(mcp.href)}) (MCP: ${literalMarkdown(mcp.serverName)})`
         : literalMarkdown(mcp.label);

@@ -1,6 +1,6 @@
 import { applyNoteCitations, maxFootnoteNumber } from "@adapters/research-tools/note/noteCitations";
 import { Citation } from "@core/model";
-import { mcpWebSource } from "../support/factories";
+import { mcpOrphanSource, mcpWebSource } from "../support/factories";
 
 const WEB_ID = "web:2ae04bc10163edbd0a7a2a54f16906c4b56a06af8da0df2ec44ca23e9b81abe5";
 
@@ -52,7 +52,7 @@ describe("applyNoteCitations", () => {
       label: "ignored",
       source,
     });
-    const { content } = applyNoteCitations("A [one] B [two].", [
+    const { content } = applyNoteCitations("A [one] B [two] C [three].", [
       citation(
         "one",
         mcpWebSource({
@@ -68,6 +68,7 @@ describe("applyNoteCitations", () => {
           tool: "lookup",
         }),
       ),
+      citation("three", mcpOrphanSource({ serverId: "mcp-3" })),
     ]);
 
     expect(content).not.toContain("mcp://");
@@ -75,6 +76,7 @@ describe("applyNoteCitations", () => {
       "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM)",
     );
     expect(content).toMatch(/\[\^2\]: [^\n[]*› lookup\n/u);
+    expect(content).toContain("[^3]: MCP server\n");
     expect(content).not.toMatch(/\]\(https:\/\/evil/u);
   });
 

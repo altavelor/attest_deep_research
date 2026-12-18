@@ -78,6 +78,11 @@ export function mcpWebSource(origin: Partial<McpSourceOrigin> = {}): WebSourceRe
   };
 }
 
+export function mcpOrphanSource(origin: Partial<McpSourceOrigin> = {}): WebSourceReference {
+  const { mcp: _lost, ...source } = mcpWebSource(origin);
+  return source;
+}
+
 export function fixedNow(): Date {
   return new Date("2026-05-16T00:00:00.000Z");
 }

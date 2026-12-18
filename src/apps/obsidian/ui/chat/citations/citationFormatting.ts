@@ -1,6 +1,6 @@
 import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
-import { mcpSourceDisplay } from "@core/retrieval";
+import { mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 import type { Translate } from "@adapters/i18n";
 
 export function formatCitationForChunk(chunk: RetrievedChunk, t: Translate): Citation {
@@ -28,7 +28,10 @@ export function formatCitationForChunk(chunk: RetrievedChunk, t: Translate): Cit
     case "web":
       return {
         id: chunk.id,
-        label: mcpSourceDisplay(chunk.source)?.label ?? chunk.source.url,
+        label:
+          mcpSourceDisplay(chunk.source)?.label ??
+          mcpSourceCaption(chunk.source) ??
+          chunk.source.url,
         source: chunk.source,
       };
   }

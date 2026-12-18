@@ -7,7 +7,7 @@ import {
 import { ResearchAnswer } from "@core/answer";
 import { SourceReference } from "@core/model";
 import { separateFollowUpSection } from "@core/research";
-import { mcpWebSource } from "../support/factories";
+import { mcpOrphanSource, mcpWebSource } from "../support/factories";
 
 describe("answer formatter", () => {
   it("formats the final answer with timestamp, question, answer, citations, and follow-ups", () => {
@@ -181,14 +181,17 @@ Use local models with citations [1].
       citations: [
         { id: "mcp-1", label: "ignored", source: claimed },
         { id: "mcp-2", label: "ignored", source: unclaimed },
+        { id: "mcp-3", label: "ignored", source: mcpOrphanSource({ serverId: "mcp-3" }) },
       ],
     });
 
     expect(note).not.toContain("mcp://");
-    expect([citationTarget(claimed), citationTarget(unclaimed)]).toEqual([
-      "https://example.com/p)[go](https://evil.example/%20x",
-      "",
-    ]);
+    expect([
+      citationTarget(claimed),
+      citationTarget(unclaimed),
+      citationTarget(mcpOrphanSource({ serverId: "mcp-3" })),
+    ]).toEqual(["https://example.com/p)[go](https://evil.example/%20x", "", ""]);
+    expect(note).toMatch(/\n3\. MCP server\n/u);
     expect(note).toContain(
       "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM)",
     );

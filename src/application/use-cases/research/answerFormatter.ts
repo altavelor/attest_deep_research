@@ -3,7 +3,7 @@ import { linkifyUrlCitations } from "./urlCitations";
 import { AnswerWebReference, ResearchAnswer } from "@core/answer";
 import { expandArtifactMarkers, sanitizeAnswerArtifacts, type AnswerImage } from "@core/media";
 import { Citation, SourceReference } from "@core/model";
-import { formatCitation, mcpSourceDisplay } from "@core/retrieval";
+import { formatCitation, mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 import {
   normalizeCitationDensity,
   replaceCitationTokens,
@@ -169,6 +169,8 @@ function citationLink(source: SourceReference): string {
       ? `[${escapeLinkText(mcp.label)}](${destination}) (MCP: ${literalMarkdown(mcp.serverName)})`
       : literalMarkdown(mcp.label);
   }
+  const caption = mcpSourceCaption(source);
+  if (caption !== undefined) return literalMarkdown(caption);
   const label = escapeLinkText(formatCitation(source).label);
   const target = citationTarget(source);
   const destination =
