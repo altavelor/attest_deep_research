@@ -17,6 +17,13 @@ import type { McpResultHandles } from "./McpResultHandles";
 import { mayAutoIndex, mcpAutoIndexHead, mcpIndexedValue, type McpAutoIndex } from "./mcpAutoIndex";
 import { validatePublicWebUrl } from "./WebUrlPolicy";
 
+const TITLE_PART_CHARS = 64;
+
+/** Reveals the hidden characters of a server or tool name and cuts it to the length a source title may carry. */
+function titlePart(name: string): string {
+  return revealMcpHiddenChars(name).slice(0, TITLE_PART_CHARS);
+}
+
 /**
  * Contributes the MCP tools offered for one turn to the research tool registry. With an evidence
  * registry, a successful result of a source-role server is registered and the model gets its
@@ -84,7 +91,7 @@ export class McpSource implements DataSource {
         ? { claimedUrl: claimed.url }
         : {}),
     };
-    const title = `${revealMcpHiddenChars(server.serverName)} › ${revealMcpHiddenChars(tool)}`;
+    const title = `${titlePart(server.serverName)} › ${titlePart(tool)}`;
     const indexed =
       value.truncated === true
         ? await this.saveLongResult(

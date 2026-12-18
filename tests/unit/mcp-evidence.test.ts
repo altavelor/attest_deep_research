@@ -26,7 +26,7 @@ type Reply = Record<string, unknown>;
 
 function setup(
   reply: (call: number, args: Record<string, unknown>) => Reply,
-  options: { role?: McpServerRole; mcpEvidence?: boolean } = {},
+  options: { role?: McpServerRole; mcpEvidence?: boolean; server?: string; tool?: string } = {},
 ) {
   let calls = 0;
   const client = {
@@ -34,7 +34,7 @@ function setup(
       reply(calls++, args),
   } as unknown as McpClientPort;
   const profile = {
-    ...mcpProfileWithTools("tracker", "Tracker", ["search"]),
+    ...mcpProfileWithTools("tracker", options.server ?? "Tracker", [options.tool ?? "search"]),
     role: options.role ?? ("web-search" as const),
     toolApproval: "allow-all" as const,
   };
@@ -99,6 +99,19 @@ describe("MCP results as evidence", () => {
       { callId: "c1", tool: "mcp" },
       { callId: "c2", tool: "mcp" },
     ]);
+  });
+
+  it("titles a source with the server and tool name revealed and cut to 64 characters each", async () => {
+    const { created, call } = setup(() => text("page"), {
+      server: `S\u202E${"s".repeat(100)}`,
+      tool: `t${"t".repeat(100)}\u202E`,
+    });
+
+    await call("c1");
+
+    expect(created.evidence.snapshot().evidence[0]!.source.title).toBe(
+      `S\\u202E${"s".repeat(57)} › ${"t".repeat(64)}`,
+    );
   });
 
   it("registers the 40th result of a run and not the 41st, and tells a repeat from a new result by its full text", async () => {

@@ -203,12 +203,12 @@ describe("add_to_index", () => {
     expect(await webPages.list()).toHaveLength(MCP_INDEX_SAVES_PER_RUN);
   });
 
-  it("reveals hidden characters in a title the model gives", async () => {
+  it("reveals hidden characters in a title the model gives and keeps its first 100 characters", async () => {
     const { webPages, add } = setup();
 
-    await add({ title: "Manual\u202Ecod" });
+    await add({ title: `Manual\u202Ecod${"x".repeat(200)}` });
 
-    expect((await webPages.list())[0]!.title).toBe("Manual\\u202Ecod");
+    expect((await webPages.list())[0]!.title).toBe(`Manual\\u202Ecod${"x".repeat(85)}`);
   });
 
   it("holds at most 50 results and two million characters of their text, dropping the oldest first", () => {
