@@ -1,5 +1,5 @@
 import { stableId } from "@adapters/extractors/common";
-import { formatCitation, mcpSourceUrl } from "@core/retrieval";
+import { formatCitation, isMcpSourceUrl, mcpSourceUrl } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
 import { Citation } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
@@ -139,7 +139,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     input: Parameters<EvidenceRegistry["registerMcpResult"]>[0],
     provenance: { callId: string },
   ): string {
-    const url = mcpSourceUrl(input.origin.serverId, sha256Hex(input.fullText));
+    const version = sha256Hex(input.fullText);
+    const url = mcpSourceUrl(input.origin.serverId, version);
     const evidenceId = webEvidenceId(url);
     const call: EvidenceCallProvenance = { callId: provenance.callId, tool: "mcp" };
     const existing = this.entries.get(evidenceId);
@@ -169,7 +170,56 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       citation: { ...formatCitation(source), id: evidenceId },
       calls: [call],
     });
+    this.pages.set(evidenceId, { head: input.text, passages: [], seq: 0, version });
     return evidenceId;
+  }
+
+  registerMcpPage(
+    page: Parameters<EvidenceRegistry["registerMcpPage"]>[0],
+    provenance: { callId: string },
+  ): RegisteredWebResult {
+    const call: EvidenceCallProvenance = { callId: provenance.callId, tool: "mcp" };
+    const existingHandle = this.handlesByUrl.get(page.url);
+    const evidenceId = webEvidenceId(page.url);
+    const known = this.entries.get(evidenceId);
+    this.version += 1;
+    if (known) appendCall(known.calls, call);
+    if (existingHandle) return publicWebResult(existingHandle);
+    const source: WebSourceReference =
+      known?.chunk.source.kind === "web"
+        ? known.chunk.source
+        : {
+            id: evidenceId,
+            kind: "web",
+            title: page.title,
+            url: page.url,
+            snippet: page.snippet,
+            retrievedAt: this.now().toISOString(),
+            wasContentFetched: false,
+            mcp: cloneValue(page.origin),
+          };
+    if (!known) {
+      this.entries.set(evidenceId, {
+        chunk: {
+          id: evidenceId,
+          source,
+          text: page.snippet,
+          contentHash: stableId(page.snippet),
+          score: 1,
+        },
+        citation: { ...formatCitation(source), id: evidenceId },
+        calls: [call],
+      });
+    }
+    const handle: WebHandleEntry = {
+      resultId: this.uniqueHandle(),
+      evidenceId,
+      canonicalUrl: page.url,
+      source,
+    };
+    this.handles.set(handle.resultId, handle);
+    this.handlesByUrl.set(page.url, handle);
+    return publicWebResult(handle);
   }
 
   registerWebResult(
@@ -295,7 +345,8 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       page.version !== undefined &&
       previous?.version === page.version &&
       previous.origin === page.origin;
-    this.pageSlots.commit(resultId);
+    const mcp = isMcpSourceUrl(handle.canonicalUrl);
+    if (!mcp) this.pageSlots.commit(resultId);
     this.version += 1;
     handle.pageOrigin = page.origin ?? "direct";
     const source: WebSourceReference = {
@@ -311,7 +362,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     };
     entry.citation = { ...formatCitation(source), id: handle.evidenceId };
     entry.page = { finalUrl: page.finalUrl, truncated: page.truncated };
-    appendCall(entry.calls, { callId: page.callId, tool: "fetch_web_page" });
+    appendCall(entry.calls, { callId: page.callId, tool: mcp ? "mcp" : "fetch_web_page" });
     const parts: PageParts = {
       head:
         sameVersion && previous.head.length > page.content.length ? previous.head : page.content,
@@ -321,7 +372,7 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       storedAt: page.storedAt ?? (sameVersion ? previous.storedAt : undefined),
       ...(page.origin ? { origin: page.origin } : {}),
     };
-    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
+    const { text, kept } = composePageEvidence(parts, this.evidenceChars(handle, parts));
     parts.passages = kept;
     this.pages.set(handle.evidenceId, parts);
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
@@ -335,20 +386,22 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
     const handle = this.handles.get(resultId);
     const entry = handle ? this.entries.get(handle.evidenceId) : undefined;
     const parts = handle ? this.pages.get(handle.evidenceId) : undefined;
-    if (handle) this.pageSlots.assertSlotAvailable(resultId);
-    if (!entry || !parts) {
+    const mcp = handle !== undefined && isMcpSourceUrl(handle.canonicalUrl);
+    if (handle && !mcp) this.pageSlots.assertSlotAvailable(resultId);
+    if (!handle || !entry || !parts) {
       throw new Error("Registered web page is unavailable.");
     }
     this.version += 1;
     parts.seq += 1;
-    const accepted = fitPassages(parts, passages, this.maxPageEvidenceChars);
+    const limit = this.evidenceChars(handle, parts);
+    const accepted = fitPassages(parts, passages, limit);
     for (const passage of accepted) {
       parts.passages.push({ offset: passage.offset, text: passage.text, seq: parts.seq });
     }
-    const { text, kept } = composePageEvidence(parts, this.maxPageEvidenceChars);
+    const { text, kept } = composePageEvidence(parts, limit);
     parts.passages = kept;
     entry.chunk = { ...entry.chunk, text, contentHash: stableId(text) };
-    appendCall(entry.calls, { callId, tool: "fetch_web_page" });
+    appendCall(entry.calls, { callId, tool: mcp ? "mcp" : "fetch_web_page" });
     return accepted;
   }
 
@@ -427,6 +480,12 @@ export class ResearchEvidenceRegistry implements EvidenceRegistry, ComputationRe
       storedAt: page.storedAt,
       ...(page.origin ? { origin: page.origin } : {}),
     };
+  }
+
+  private evidenceChars(handle: WebHandleEntry, parts: PageParts): number {
+    return isMcpSourceUrl(handle.canonicalUrl)
+      ? parts.head.length + this.maxPageEvidenceChars
+      : this.maxPageEvidenceChars;
   }
 
   private assertCanRegisterWebResult(fetch: boolean): void {

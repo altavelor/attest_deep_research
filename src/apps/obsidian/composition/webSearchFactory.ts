@@ -1,5 +1,5 @@
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
+import { citedWebEvidenceId, validatePublicWebUrl, webEvidenceId } from "@application/sources";
 import {
   CHAT_PAGE_READ_CONCURRENCY,
   ChatPageReader,
@@ -95,8 +95,8 @@ export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): s
       if (!revision.usages.length) continue;
       for (const { source: chunkSource } of revision.chunks) {
         if (chunkSource.kind !== "web") continue;
-        const safe = validatePublicWebUrl(chunkSource.url);
-        if (safe.ok) ids.add(webEvidenceId(safe.url));
+        const id = citedWebEvidenceId(chunkSource);
+        if (id) ids.add(id);
       }
     }
   }

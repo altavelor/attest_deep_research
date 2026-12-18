@@ -5,11 +5,12 @@ import type {
   SourceReference,
   WebSourceReference,
 } from "@core/model";
-import { mcpSourceUrl } from "@core/retrieval";
+import { isMcpSource, mcpSourceUrl } from "@core/retrieval";
 import type { ScriptJsonValue } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { sha256Hex } from "@shared/sha256";
 import type { PageExtract, PageExtractCandidate } from "@core/web";
+import { validatePublicWebUrl } from "./WebUrlPolicy";
 
 export interface EvidenceCallProvenance {
   callId: string;
@@ -32,6 +33,13 @@ export interface ResearchEvidenceSnapshot {
 /** Returns the shared identifier for a validated canonical page URL. */
 export function webEvidenceId(canonicalUrl: string): string {
   return `web:${sha256Hex(canonicalUrl)}`;
+}
+
+/** Returns the identifier of the stored page a cited web source keeps, or undefined when no public address names one. */
+export function citedWebEvidenceId(source: WebSourceReference): string | undefined {
+  if (isMcpSource(source)) return webEvidenceId(source.url);
+  const url = validatePublicWebUrl(source.url);
+  return url.ok ? webEvidenceId(url.url) : undefined;
 }
 
 /** Returns the identifier of the source an MCP server's full result text makes. */
@@ -87,6 +95,10 @@ export interface EvidenceRegistry {
     input: { origin: McpSourceOrigin; title: string; text: string; fullText: string },
     provenance: { callId: string },
   ): string;
+  registerMcpPage(
+    page: { url: string; title: string; snippet: string; origin: McpSourceOrigin },
+    provenance: { callId: string },
+  ): RegisteredWebResult;
   registerWebResult(
     result: { url: string; title: string; snippet: string; rank: number; providerText?: string },
     provenance: { callId: string; query: string; fetch?: boolean },

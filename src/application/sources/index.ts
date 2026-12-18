@@ -17,6 +17,7 @@ export type {
 } from "./evidence";
 export {
   WebResultCapacityError,
+  citedWebEvidenceId,
   isWebResultCapacityError,
   mcpEvidenceId,
   webEvidenceId,
