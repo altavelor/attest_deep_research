@@ -1,5 +1,6 @@
 import { Citation } from "@core/model/citation";
 import { SourceReference } from "@core/model/source";
+import { mcpSourceDisplay } from "./mcpSource";
 
 export function formatCitation(source: SourceReference): Citation {
   return {
@@ -21,6 +22,6 @@ export function sourceLabel(source: SourceReference): string {
     case "document":
       return source.path;
     case "web":
-      return source.title;
+      return mcpSourceDisplay(source)?.label ?? source.title;
   }
 }
