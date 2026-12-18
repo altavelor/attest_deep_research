@@ -6,7 +6,7 @@ import type { ChatWebPages, McpApprovalPort, McpClientPort } from "@application/
 import { createMcpTurnToolset } from "@application/use-cases/mcp";
 import type { ModelRoundRequest, ModelRoundResult, PageToolSet } from "@core/agent";
 import { withheldMcpPayload } from "@core/diagnostics";
-import { MCP_RESULT_CHARS } from "@core/mcp";
+import { MCP_HANDLE_TEXT_CHARS, MCP_RESULT_CHARS } from "@core/mcp";
 import { mcpSourceUrl, withholdMcpText } from "@core/retrieval";
 import { webEvidenceId } from "@application/sources";
 import { sha256Hex } from "@shared/sha256";
@@ -14,6 +14,7 @@ import { RunChatWebPages } from "@adapters/chat-web";
 import { setupChatWebPages, page } from "../support/chatWebPages";
 import { runInstant } from "../support/mcpInstantHarness";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
+import { mcpSourceToolset } from "../support/mcpSourceToolset";
 import {
   FINAL,
   harness as mcpHarness,
@@ -307,4 +308,48 @@ describe("MCP results in the chat index", () => {
       expect(await pages.list()).toHaveLength(1);
     },
   );
+
+  it("keeps the MCP text of all the toolsets of a run in memory within one budget and refuses the save past it", async () => {
+    const pages = new RunChatWebPages(4_000_000);
+    const half = MCP_HANDLE_TEXT_CHARS / 2;
+    const save = async (letter: string, length = half) => {
+      const created = createResearchToolRegistry({
+        availability: {
+          searchMode: "indexOnly",
+          noteAccess: false,
+          activeFileAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: false,
+          noteMutationAccess: false,
+        },
+        webPages: pages,
+        mcp: mcpSourceToolset(letter.repeat(length)),
+        mcpEvidence: true,
+      });
+      const read = await created.tools.execute({
+        id: "r",
+        name: "mcp_docs_read_page",
+        arguments: {},
+      });
+      const { resultId } = (read as { value: { resultId: string } }).value;
+      return created.tools.execute({ id: "a", name: "add_to_index", arguments: { resultId } });
+    };
+
+    const saved = [await save("a"), await save("b")];
+    const web = await pages.save(page("web", { text: "w".repeat(MCP_HANDLE_TEXT_CHARS + 1) }));
+    const refused = await save("c");
+    const again = await save("a");
+
+    expect(saved.map((answer) => answer.ok)).toEqual([true, true]);
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "mcp-result-not-stored",
+        message: "The chat index could not keep this result.",
+      },
+    });
+    expect(again.ok).toBe(true);
+    expect(web?.chars).toBe(MCP_HANDLE_TEXT_CHARS + 1);
+    expect(await pages.list()).toHaveLength(3);
+  });
 });
