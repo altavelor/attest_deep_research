@@ -964,6 +964,15 @@ describe("createResearchToolRegistry run_subagent gating", () => {
     }
   });
 
+  it("hands the MCP tools of the turn to a direct child run but not to a map_sources worker", () => {
+    const mcp = { tools: [] } as never;
+    const web = researchModeRetrievalParameters("thinking").web;
+    const policy = sourcePolicy({ indexScope: "all-allowed" });
+
+    expect(subAgentToolContext({ mcp }, policy, web, "direct").mcp).toBe(mcp);
+    expect(subAgentToolContext({ mcp }, policy, web, "map_sources")).not.toHaveProperty("mcp");
+  });
+
   it("omits run_subagent in a fully empty profile (no web/index/notes)", () => {
     const created = createResearchToolRegistry({
       availability: { ...webAvailability, searchMode: "none", webProviderAvailable: false },

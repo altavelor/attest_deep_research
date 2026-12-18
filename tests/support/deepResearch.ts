@@ -187,7 +187,7 @@ export class MemoryResearchState implements ResearchStatePort {
  */
 export class BranchModelRounds implements ModelRoundProvider {
   readonly tasks: string[] = [];
-  tool: "search_index" | "read_note" = "search_index";
+  tool: string = "search_index";
   readonly hang = new Set<string>();
   onHang: () => void = () => undefined;
   closing: (task: string, evidenceId: string) => string = () => "";
@@ -250,7 +250,7 @@ export class BranchModelRounds implements ModelRoundProvider {
             arguments:
               this.tool === "read_note"
                 ? { path: "Notes/tides.md" }
-                : { query: task.slice(0, 200) },
+                : { query: this.tool === "search_index" ? task.slice(0, 200) : "pdf" },
           },
         },
       ],
