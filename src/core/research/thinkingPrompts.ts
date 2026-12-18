@@ -45,7 +45,7 @@ import {
   resolvePromptCapabilities,
 } from "./thinking-prompt/promptCapabilities";
 import { classifyPromptIntent, PromptIntent } from "./thinking-prompt/promptIntent";
-import { buildMcpSourcesSection } from "./thinking-prompt/promptMcp";
+import { buildMcpSourcesSection, mcpEvidenceTools } from "./thinking-prompt/promptMcp";
 import {
   ACTION_HONESTY_POLICY,
   buildCitationPolicy,
@@ -98,6 +98,8 @@ export interface ThinkingToolContext {
   pageToolSet?: PageToolSet;
 
   mcpSources?: readonly McpTurnSource[];
+
+  mcpEvidence?: boolean;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
@@ -139,9 +141,12 @@ export function buildThinkingPromptSections(
     requiredTools: options.requiredTools,
   });
 
+  const mcpSources = toolContext.mcpSources ?? [];
+  const mcpEvidence = toolContext.mcpEvidence === true ? mcpEvidenceTools(mcpSources) : [];
+
   return [
-    ...policySections(options, capabilities),
-    ...workflowSections(capabilities, intent, toolContext.mcpSources ?? []),
+    ...policySections(options, capabilities, mcpEvidence),
+    ...workflowSections(capabilities, intent, mcpSources, mcpEvidence.length > 0),
     ...untrustedSections(options, capabilities),
   ];
 }
@@ -149,6 +154,7 @@ export function buildThinkingPromptSections(
 function policySections(
   options: BuildThinkingResearchMessagesOptions,
   capabilities: PromptCapabilities,
+  mcpEvidence: readonly string[],
 ): PromptSection[] {
   return [
     section(
@@ -173,7 +179,7 @@ function policySections(
       !options.answersParent,
       () => `## How the answer reads\n${ANSWER_VOICE_RULES}`,
     ),
-    section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities)),
+    section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities, mcpEvidence)),
     optionalSection(
       "source-selection",
       "policy",
@@ -183,8 +189,8 @@ function policySections(
     optionalSection(
       "citation-policy",
       "policy",
-      capabilities.web || capabilities.index || capabilities.noteRead,
-      () => buildCitationPolicy(capabilities),
+      capabilities.web || capabilities.index || capabilities.noteRead || mcpEvidence.length > 0,
+      () => buildCitationPolicy(capabilities, mcpEvidence.length > 0),
     ),
     section(
       "source-availability",
@@ -219,6 +225,7 @@ function workflowSections(
   capabilities: PromptCapabilities,
   intent: PromptIntent,
   mcpSources: readonly McpTurnSource[],
+  mcpCited: boolean,
 ): PromptSection[] {
   return [
     optionalSection(
@@ -260,7 +267,7 @@ function workflowSections(
       "mcp-sources",
       "workflow",
       mcpSources.length > 0,
-      () => buildMcpSourcesSection(mcpSources),
+      () => buildMcpSourcesSection(mcpSources, mcpCited),
       mcpSources.flatMap((source) => source.tools),
     ),
     optionalSection(

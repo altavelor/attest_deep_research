@@ -106,7 +106,7 @@ export function buildResearchSystemPromptParts(
   }
 
   if (options.mcpSources) {
-    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources) });
+    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources, true) });
   }
 
   if (options.indexDescription) {
