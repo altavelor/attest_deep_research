@@ -321,8 +321,10 @@ describe("MCP results in the chat index", () => {
 
   it("keeps the MCP text of all the toolsets of a run in memory within one budget and refuses the save past it", async () => {
     const pages = new RunChatWebPages(4_000_000);
-    const half = MCP_HANDLE_TEXT_CHARS / 2;
-    const save = async (letter: string, length = half) => {
+    const origin = { serverId: "other", serverName: "Other", tool: "read", embed: false };
+    const hold = (id: string, length: number) =>
+      pages.save(page(id, { mcp: origin, text: "x".repeat(length) }));
+    const save = async (text: string) => {
       const created = createResearchToolRegistry({
         availability: {
           searchMode: "indexOnly",
@@ -333,7 +335,7 @@ describe("MCP results in the chat index", () => {
           noteMutationAccess: false,
         },
         webPages: pages,
-        mcp: mcpSourceToolset(letter.repeat(length)),
+        mcp: mcpSourceToolset(text),
         mcpEvidence: true,
       });
       const read = await created.tools.execute({
@@ -345,21 +347,25 @@ describe("MCP results in the chat index", () => {
       return created.tools.execute({ id: "a", name: "add_to_index", arguments: { resultId } });
     };
 
-    const saved = [await save("a"), await save("b")];
+    const half = MCP_HANDLE_TEXT_CHARS / 2;
+    await hold("held-1", half);
+    await hold("held-2", half - "Fresh text.".length);
+    const atLimit = await save("Fresh text.");
+    const over = await save("Past text.");
+    const refused = await hold("held-3", 1);
+    const replaced = await hold("held-2", half - "Fresh text.".length);
     const web = await pages.save(page("web", { text: "w".repeat(MCP_HANDLE_TEXT_CHARS + 1) }));
-    const refused = await save("c");
-    const again = await save("a");
 
-    expect(saved.map((answer) => answer.ok)).toEqual([true, true]);
-    expect(refused).toMatchObject({
+    expect(atLimit.ok).toBe(true);
+    expect(refused).toBeUndefined();
+    expect(web?.chars).toBe(MCP_HANDLE_TEXT_CHARS + 1);
+    expect(replaced).toBeDefined();
+    expect(over).toMatchObject({
       ok: false,
       error: {
         code: "mcp-result-not-stored",
         message: "The chat index could not keep this result.",
       },
     });
-    expect(again.ok).toBe(true);
-    expect(web?.chars).toBe(MCP_HANDLE_TEXT_CHARS + 1);
-    expect(await pages.list()).toHaveLength(3);
   });
 });
