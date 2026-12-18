@@ -248,6 +248,11 @@ describe("MCP results in the chat index", () => {
       search: "find_in_pages",
       read: "read_page_range",
     });
+    const missing = await run.call("read_page_range", { resultId: "missing" }, "missing");
+    expect(missing.error).toMatchObject({
+      code: "page-not-in-session",
+      message: "This result is not available in this chat. Save it again with add_to_index.",
+    });
     expect(passage.text).toMatch(framed);
     expect(passage).not.toHaveProperty("url");
     expect(found.value.pages[0]).not.toHaveProperty("url");

@@ -139,8 +139,8 @@ export class McpIndexSource implements DataSource {
           function: { ...definition.function, description: RUN_ONLY_DESCRIPTION },
         },
       }),
-      new FindInPagesTool({ evidence, webPages }),
-      new ReadPageRangeTool({ evidence, webPages }),
+      new FindInPagesTool({ evidence, webPages, pagesFrom: "mcp" }),
+      new ReadPageRangeTool({ evidence, webPages, pagesFrom: "mcp" }),
     ];
   }
 }

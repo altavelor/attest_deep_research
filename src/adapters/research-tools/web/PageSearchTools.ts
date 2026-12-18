@@ -37,6 +37,9 @@ const MAX_RESULT_ID_LENGTH = 200;
 const MAX_QUERY_CHARS = 240;
 const MAX_OFFSET = 1_000_000_000;
 const FIND_SETTLE_TIMEOUT_MS = 20_000;
+const NO_RESULT_SAVED = "This chat holds no saved result yet. Call add_to_index first.";
+const RESULT_NOT_SAVED =
+  "This result is not available in this chat. Save it again with add_to_index.";
 const WORDS_HINT = "Only exact words were matched.";
 const FIND_ENVELOPE_CHARS = 300;
 const MIN_LISTED_CHARS = 300;
@@ -80,6 +83,10 @@ function listPages(
     entries.push(entry);
   }
   return { entries, omitted: pages.length - entries.length };
+}
+
+function missingPageMessage(deps: PageSearchDeps): string {
+  return deps.pagesFrom === "mcp" ? RESULT_NOT_SAVED : PAGE_NOT_FETCHED;
 }
 
 function shownUrl(url: string): string {
@@ -174,7 +181,9 @@ export const FindInPagesTool = defineTool<
     if (visible.length === 0 && pending === 0) {
       return toolFailure(
         "no-pages-fetched",
-        "This chat holds no web page yet. Call fetch_web_page first.",
+        deps.pagesFrom === "mcp"
+          ? NO_RESULT_SAVED
+          : "This chat holds no web page yet. Call fetch_web_page first.",
       );
     }
     const pages = visible.filter((page) =>
@@ -188,7 +197,7 @@ export const FindInPagesTool = defineTool<
         const handle = deps.evidence.resolveWebResult(resultId);
         const page = handle && byId.get(handle.evidenceId);
         if (!page || page.state === "failed") {
-          return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
+          return toolFailure("page-not-in-session", missingPageMessage(deps));
         }
         selected.push(page);
       }
@@ -345,7 +354,7 @@ export const ReadPageRangeTool = defineTool<
     const handle = deps.evidence.resolveWebResult(input.resultId);
     const page = handle && (await storedTextOf(deps, handle.evidenceId));
     if (stopped()) return webPageCancelledFailure();
-    if (!page) return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
+    if (!page) return toolFailure("page-not-in-session", missingPageMessage(deps));
     const range = readRange(page.text, input.offset, input.length);
     if (range.length === 0) {
       return {
@@ -374,7 +383,7 @@ export const ReadPageRangeTool = defineTool<
       if (!isWebResultCapacityError(error)) throw error;
       return toolFailure("web-result-capacity", "Too many web results registered for this answer.");
     }
-    if (!recorded) return toolFailure("page-not-in-session", PAGE_NOT_FETCHED);
+    if (!recorded) return toolFailure("page-not-in-session", missingPageMessage(deps));
     const shown = recorded.accepted[0];
     if (!shown) {
       return toolFailure(
