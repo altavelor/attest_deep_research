@@ -1,6 +1,8 @@
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import { ResearchRetriever } from "@application/contracts";
 import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { mcpSourceToolset } from "../support/mcpSourceToolset";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
 
@@ -159,6 +161,46 @@ describe("createResearchToolRegistry", () => {
       expect(created.tools.pageToolSet()).toBe(scope && (pageToolSet ?? "basic"));
     },
   );
+
+  it.each([
+    [
+      "the chat index, whose pages are the saved MCP results",
+      false,
+      ["search_index", "list_index_sources", "read_index_chunk", "add_to_index"],
+      ["find_in_pages", "read_page_range"],
+    ],
+    [
+      "the memory of the run, with the text kept until the answer ends",
+      true,
+      ["find_in_pages", "read_page_range", "add_to_index"],
+      ["search_index", "list_index_sources", "read_index_chunk"],
+    ],
+  ])("offers a run with an MCP source and no web search %s", (_name, direct, offered, absent) => {
+    const webPages = direct ? { ...fakeChatWebPages(), direct: true } : fakeChatWebPages();
+    const created = createResearchToolRegistry({
+      availability: {
+        searchMode: "indexOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+      webPages,
+      mcp: mcpSourceToolset("Text."),
+      mcpEvidence: true,
+    });
+    const names = created.tools.definitions().map((definition) => definition.function.name);
+
+    expect(names).toEqual(expect.arrayContaining(offered));
+    for (const name of [...absent, "search_web", "fetch_web_page", "load_web_pages"]) {
+      expect(names).not.toContain(name);
+    }
+    expect(created.tools.pageContent()).toBe("mcp");
+    const [add] = created.tools.definitions(["add_to_index"]);
+    expect(add!.function.description.includes("for the rest of this answer")).toBe(direct);
+  });
 
   it("keeps page text but omits answer media tools and fetched image handles when disabled", async () => {
     const url = "https://example.com/article";

@@ -27,6 +27,7 @@ export interface ChatWebPageScopeOptions {
   evidence: Pick<EvidenceRegistry, "canReadStoredPage" | "resolveWebResult">;
   hosts?: readonly string[];
   chunking?: () => ChatWebChunking | null;
+  pageFilter?: (page: ChatWebPageRecord) => boolean;
 }
 
 export interface OpenedChatWebPage {
@@ -132,13 +133,14 @@ export class ChatWebPageScope {
     return (await webPages.settle({ timeoutMs: 0, hosts })).pending;
   }
 
-  /** Lists the visible pages in address order. */
+  /** Lists the visible pages that pass the run's page filter, in address order. */
   async pages(): Promise<ChatWebPageRecord[]> {
     return (await this.options.webPages.list())
       .filter(
         (page) =>
           page.state !== "failed" &&
           isVisibleStoredPage(page, this.hosts) &&
+          (this.options.pageFilter?.(page) ?? true) &&
           this.options.evidence.canReadStoredPage(page, { allowRefresh: true }),
       )
       .sort((a, b) => a.url.localeCompare(b.url) || a.evidenceId.localeCompare(b.evidenceId));

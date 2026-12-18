@@ -24,6 +24,7 @@ import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/
 import { fetchTransportOrUnavailable } from "@shared";
 import { ChatWebPageRetriever, type ChatWebChunking } from "@adapters/chat-web";
 import { compositeRetriever } from "@application/research";
+import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 
 export interface CreatedResearchToolRegistry extends ResearchToolset {
   evidence: ResearchEvidenceRegistry;
@@ -59,8 +60,15 @@ export function createResearchToolRegistry(
     availability.webProviderAvailable &&
     (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb");
   const { webPages, pageHosts: hosts } = options;
+  const holdsMcpResults =
+    webPages !== undefined &&
+    options.mcpEvidence === true &&
+    !hosts?.length &&
+    options.mcp !== undefined &&
+    options.mcp.tools.length > 0 &&
+    options.mcp.sources().some((source) => mcpRoleIsSource(source.role));
   const indexed =
-    searchesWeb && webPages && !webPages.direct
+    webPages && !webPages.direct && (searchesWeb || holdsMcpResults)
       ? { webPages, set: options.pageToolSet ?? "basic" }
       : undefined;
   const limits = indexed && PAGE_SET_LIMITS[indexed.set];
@@ -85,6 +93,7 @@ export function createResearchToolRegistry(
     const pageRetriever = new ChatWebPageRetriever({
       ...reads,
       limits,
+      ...(searchesWeb ? {} : { pageFilter: holdsOnlyMcpResults }),
       ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
     });
     retriever = compositeRetriever(pageRetriever, vault);
@@ -199,11 +208,8 @@ export function createResearchToolRegistry(
   }
   if (options.mcp && options.mcp.tools.length > 0) {
     const addable =
-      indexed &&
-      !hosts?.length &&
-      options.mcpEvidence &&
-      options.mcp.sources().some((s) => mcpRoleIsSource(s.role))
-        ? { webPages: indexed.webPages, evidence, handles: new McpResultHandles() }
+      holdsMcpResults && webPages && (!webPages.direct || !searchesWeb)
+        ? { webPages, evidence, handles: new McpResultHandles() }
         : undefined;
     sources.register(
       new McpSource(options.mcp, options.mcpEvidence ? evidence : undefined, addable?.handles),
@@ -215,6 +221,10 @@ export function createResearchToolRegistry(
   sources.contributeTools(tools);
 
   return { evidence, artifacts, tools, sources };
+}
+
+function holdsOnlyMcpResults(page: ChatWebPageRecord): boolean {
+  return page.mcp !== undefined;
 }
 
 /** Map the availability policy onto the opaque permission names tools check. */
