@@ -1,12 +1,16 @@
 import {
   buildMcpOffer,
+  mcpTransportAvailable,
   MCP_MAX_OFFERED_TOOLS,
   type ChatMcpServer,
   type McpLaunchCheck,
 } from "@core/mcp";
 import type { McpCatalogService } from "@application/use-cases/mcp";
 import type { Translate } from "@adapters/i18n";
+import { renderMcpMasterRow } from "./mcpMasterRow";
 import { renderMcpServerRow } from "./mcpServerRow";
+
+const MASTER_ROW_MIN_SERVERS = 2;
 
 export interface McpServersControllerOptions {
   t: Translate;
@@ -17,6 +21,7 @@ export interface McpServersControllerOptions {
   isRunning(): boolean;
   getToollessModelName(): string | null;
   setServerEnabled(serverId: string, enabled: boolean): Promise<void>;
+  setServersEnabled(enabled: boolean): Promise<void>;
   checkServer(serverId: string): Promise<void>;
   resetServers(): Promise<void>;
   openSettings(): void;
@@ -75,6 +80,14 @@ export class McpServersController {
       });
     }
     const listEl = rootEl.createDiv({ cls: "attest-mcp-chat__list" });
+    if (servers.length >= MASTER_ROW_MIN_SERVERS) {
+      renderMcpMasterRow(listEl, servers, {
+        t,
+        desktop: this.options.desktop,
+        onToggleAll: (enabled) => this.toggleAll(enabled),
+        onReset: () => this.afterChange(this.options.resetServers()),
+      });
+    }
     for (const [index, server] of servers.entries()) {
       const serverId = server.profile.id;
       renderMcpServerRow(listEl, server, index + 1, {
@@ -88,7 +101,7 @@ export class McpServersController {
         onRefresh: () => this.check(serverId),
       });
     }
-    this.renderFooter(rootEl, servers);
+    this.renderFooter(rootEl);
   }
 
   dispose(): void {
@@ -100,17 +113,9 @@ export class McpServersController {
     this.rootEl?.remove();
   }
 
-  private renderFooter(rootEl: HTMLElement, servers: ChatMcpServer[]): void {
+  private renderFooter(rootEl: HTMLElement): void {
     const { t } = this.options;
     const footerEl = rootEl.createDiv({ cls: "attest-mcp-chat__footer" });
-    if (servers.some((server) => server.overridden)) {
-      const resetEl = footerEl.createEl("button", {
-        cls: "attest-mcp-chat__reset",
-        text: t("mcp.chatModal.reset"),
-        attr: { type: "button" },
-      });
-      resetEl.addEventListener("click", () => this.afterChange(this.options.resetServers()));
-    }
     const settingsEl = footerEl.createEl("a", {
       cls: "attest-mcp-chat__settings-link",
       text: t("mcp.chatModal.openSettings"),
@@ -125,16 +130,30 @@ export class McpServersController {
 
   private toggle(serverId: string, enabled: boolean): void {
     this.afterChange(this.options.setServerEnabled(serverId, enabled));
+    if (enabled) this.checkIfNeeded(serverId);
+  }
+
+  private toggleAll(enabled: boolean): void {
+    const switchedOn = enabled
+      ? this.options
+          .getServers()
+          .filter(
+            (server) =>
+              !server.enabled &&
+              mcpTransportAvailable(server.profile.transport.kind, this.options.desktop),
+          )
+          .map((server) => server.profile.id)
+      : [];
+    this.afterChange(this.options.setServersEnabled(enabled));
+    for (const serverId of switchedOn) this.checkIfNeeded(serverId);
+  }
+
+  private checkIfNeeded(serverId: string): void {
     const server = this.options.getServers().find((candidate) => candidate.profile.id === serverId);
     const confirmed =
       server?.profile.transport.kind !== "stdio" ||
       this.options.launchAllowed?.(server.profile) !== false;
-    if (
-      enabled &&
-      confirmed &&
-      server?.enabled &&
-      (!server.profile.catalog || server.profile.catalogStale)
-    ) {
+    if (confirmed && server?.enabled && (!server.profile.catalog || server.profile.catalogStale)) {
       this.check(serverId);
     }
   }

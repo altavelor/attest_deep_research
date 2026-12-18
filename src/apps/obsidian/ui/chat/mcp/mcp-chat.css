@@ -179,11 +179,6 @@ button.attest-mcp-chat__select:focus-visible {
   font-size: var(--font-ui-smaller);
 }
 
-.attest-mcp-chat__tag--overridden {
-  border-color: var(--text-accent);
-  color: var(--text-accent);
-}
-
 .attest-mcp-chat__status {
   display: block;
   color: var(--text-muted);
@@ -195,8 +190,35 @@ button.attest-mcp-chat__select:focus-visible {
   color: var(--text-error);
 }
 
-.attest-mcp-chat__refresh {
+.attest-mcp-chat__icon-button {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2rem;
+  padding: 0;
+}
+
+.attest-mcp-chat__reset:disabled,
+.attest-mcp-chat__refresh:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.attest-mcp-chat__master {
+  background: var(--background-secondary);
+  border-start-start-radius: var(--radius-m);
+  border-start-end-radius: var(--radius-m);
+}
+
+.attest-mcp-chat__master .attest-mcp-chat__title {
+  display: block;
+}
+
+.attest-mcp-chat__master-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
 }
 
 .attest-mcp-chat__switch {
@@ -229,6 +251,14 @@ button.attest-mcp-chat__select:focus-visible {
 
 .attest-mcp-chat__switch.is-enabled::after {
   inset-inline-start: 1.125rem;
+}
+
+.attest-mcp-chat__switch.is-mixed {
+  background: color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border));
+}
+
+.attest-mcp-chat__switch.is-mixed::after {
+  inset-inline-start: 0.625rem;
 }
 
 .attest-mcp-chat__switch:disabled {
@@ -283,10 +313,6 @@ button.attest-mcp-chat__select:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-}
-
-.attest-mcp-chat__reset {
-  flex: 0 0 auto;
 }
 
 .attest-mcp-chat__settings-link {

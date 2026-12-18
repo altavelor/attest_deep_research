@@ -37,6 +37,7 @@ import { mcpSourceDisplay } from "@core/retrieval";
 import { toUserMessage } from "@core/errors";
 import {
   chatOffersMcpTools,
+  mcpTransportAvailable,
   resolveChatMcpServers,
   setChatMcpServerEnabled,
   type ChatMcpServer,
@@ -302,6 +303,7 @@ export class AttestChatView extends ItemView {
       isRunning: () => this.isRunning,
       getToollessModelName: () => this.toollessModelName(),
       setServerEnabled: (serverId, enabled) => this.setMcpServerEnabled(serverId, enabled),
+      setServersEnabled: (enabled) => this.setMcpServersEnabled(enabled),
       checkServer: (serverId) => this.services.checkMcpServer(serverId),
       resetServers: () => this.resetMcpServers(),
       openSettings: () => this.services.openMcpSettings(),
@@ -1446,6 +1448,25 @@ export class AttestChatView extends ItemView {
       serverId,
       enabled,
     );
+    this.currentChatSettings = mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
+    this.syncMcpServers();
+    await this.saveCurrentChat();
+  }
+
+  /** Turns every MCP server whose transport runs on this platform on or off for the current chat in one saved change. */
+  async setMcpServersEnabled(enabled: boolean): Promise<void> {
+    const profiles = this.services.getMcpServers();
+    const { mcpServerOverrides: _previous, ...rest } = this.currentChatSettings;
+    let mcpServerOverrides = this.currentChatSettings.mcpServerOverrides;
+    for (const profile of profiles) {
+      if (!mcpTransportAvailable(profile.transport.kind, Platform.isDesktop)) continue;
+      mcpServerOverrides = setChatMcpServerEnabled(
+        profiles,
+        mcpServerOverrides,
+        profile.id,
+        enabled,
+      );
+    }
     this.currentChatSettings = mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
     this.syncMcpServers();
     await this.saveCurrentChat();

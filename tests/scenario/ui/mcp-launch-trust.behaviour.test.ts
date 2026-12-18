@@ -7,12 +7,13 @@ import { createTranslator } from "@adapters/i18n";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { McpServersSection } from "@apps/obsidian/ui/settings/mcp";
 import { MCP_LAUNCH_VALUE_CHARS } from "@apps/obsidian/ui/settings/mcp/mcpLaunchNotice";
-import { McpServersController } from "@apps/obsidian/ui/chat/mcp";
+import { McpServersController, type McpServersControllerOptions } from "@apps/obsidian/ui/chat/mcp";
 import { ObsidianMcpLaunchTrust } from "@apps/obsidian/mcpLaunchTrust";
 import { confirmMcpLaunch, mcpLaunchConfirmed } from "@adapters/mcp";
-import { readMcpServerProfiles, type McpServerProfile } from "@core/mcp";
+import { readMcpServerProfiles, type ChatMcpServer, type McpServerProfile } from "@core/mcp";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import { eventually } from "../../support/async";
+import { mcpServerProfile } from "../../support/mcpProfiles";
 
 const t = createTranslator("en").t;
 
@@ -32,6 +33,31 @@ function syncedProfile(args = ["--root", "x".repeat(310)]): McpServerProfile {
       },
     },
   ])[0]!;
+}
+
+function mountChat(
+  servers: ChatMcpServer[],
+  options: Partial<McpServersControllerOptions> = {},
+): McpServersController {
+  const controller = new McpServersController({
+    t,
+    desktop: true,
+    launchAllowed: (profile) => profile.id !== "files",
+    checks: { subscribe: () => () => {}, isChecking: () => false },
+    getServers: () => servers,
+    isRunning: () => false,
+    getToollessModelName: () => null,
+    setServerEnabled: async () => {},
+    setServersEnabled: async () => {},
+    checkServer: async () => {},
+    resetServers: async () => {},
+    openSettings: () => {},
+    requestClose: () => {},
+    onServersChanged: () => {},
+    ...options,
+  });
+  controller.mount(document.body.createDiv());
+  return controller;
 }
 
 function renderSection(profile: McpServerProfile) {
@@ -154,34 +180,62 @@ describe("MCP launch confirmation on this device", () => {
   });
 
   it("asks for confirmation in the chat window without checking the server itself", () => {
-    const profile = syncedProfile();
+    const servers = [{ profile: syncedProfile(), enabled: false, overridden: false }];
     const checkServer = vi.fn(async () => {});
-    const servers = [{ profile, enabled: false, overridden: false }];
-    const controller = new McpServersController({
-      t,
-      desktop: true,
-      launchAllowed: () => false,
-      checks: { subscribe: () => () => {}, isChecking: () => false },
-      getServers: () => servers,
-      isRunning: () => false,
-      getToollessModelName: () => null,
+    const controller = mountChat(servers, {
+      checkServer,
       setServerEnabled: async (_id, enabled) => {
         servers[0] = { ...servers[0]!, enabled };
       },
-      checkServer,
-      resetServers: async () => {},
-      openSettings: () => {},
-      requestClose: () => {},
-      onServersChanged: () => {},
     });
-    controller.mount(document.body.createDiv());
 
+    expect(document.querySelector(".attest-mcp-chat__master")).toBeNull();
     document.querySelector<HTMLButtonElement>(".attest-mcp-chat__switch")!.click();
 
     expect(document.querySelector(".attest-mcp-chat__status")!.textContent).toContain(
       "Needs confirmation on this device",
     );
     expect(checkServer).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it("turns every server on from the master switch with one write and checks only newly enabled confirmed ones", () => {
+    const servers = [
+      { profile: mcpServerProfile("web", false), enabled: false, overridden: false },
+      { profile: syncedProfile(), enabled: false, overridden: false },
+      { profile: mcpServerProfile("docs", true), enabled: true, overridden: false },
+    ];
+    const checkServer = vi.fn(async () => {});
+    const setServerEnabled = vi.fn(async () => {});
+    const setServersEnabled = vi.fn(async (enabled: boolean) => {
+      for (const server of servers) server.enabled = enabled;
+    });
+    const controller = mountChat(servers, { checkServer, setServerEnabled, setServersEnabled });
+    const master = () =>
+      document.querySelector<HTMLButtonElement>(".attest-mcp-chat__master [role=switch]")!;
+
+    master().click();
+
+    expect(setServersEnabled.mock.calls).toEqual([[true]]);
+    expect(setServerEnabled).not.toHaveBeenCalled();
+    expect(checkServer.mock.calls).toEqual([["web"]]);
+    expect(master().getAttribute("aria-checked")).toBe("true");
+
+    master().click();
+    expect(setServersEnabled.mock.calls).toEqual([[true], [false]]);
+    controller.dispose();
+  });
+
+  it("disables the master switch when no server runs on this platform", () => {
+    const stdio = [syncedProfile(), { ...syncedProfile(), id: "more" }];
+    const controller = mountChat(
+      stdio.map((profile) => ({ profile, enabled: false, overridden: false })),
+      { desktop: false },
+    );
+
+    expect(
+      document.querySelector<HTMLButtonElement>(".attest-mcp-chat__master [role=switch]")!.disabled,
+    ).toBe(true);
     controller.dispose();
   });
 });

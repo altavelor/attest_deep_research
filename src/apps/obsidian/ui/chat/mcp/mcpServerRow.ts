@@ -8,6 +8,7 @@ import {
 import type { Translate } from "@adapters/i18n";
 import { mcpErrorText } from "@apps/obsidian/ui/shared/mcpErrorText";
 import { renderMcpDisclosureRow } from "./mcpDisclosure";
+import { renderMcpIconButton } from "./mcpIconButton";
 import { renderMcpServerCatalog } from "./mcpServerCatalog";
 
 export interface McpServerRowContext {
@@ -58,12 +59,6 @@ export function renderMcpServerRow(
           profile.transport.kind === "stdio" ? "mcp.settings.tag.stdio" : "mcp.settings.tag.http",
         ),
       });
-      if (server.overridden) {
-        titleEl.createSpan({
-          cls: "attest-mcp-chat__tag attest-mcp-chat__tag--overridden",
-          text: t("mcp.chatModal.overridden"),
-        });
-      }
       summaryEl.createSpan({
         cls: `attest-mcp-chat__status${failing ? " is-error" : ""}`,
         text: mcpServerStatus(server, ctx, available),
@@ -72,13 +67,13 @@ export function renderMcpServerRow(
   });
   headEl.addClass("attest-mcp-chat__server-head");
 
-  const refreshEl = headEl.createEl("button", {
+  renderMcpIconButton(headEl, {
     cls: "attest-mcp-chat__refresh",
-    text: t("mcp.chatModal.refresh"),
-    attr: { type: "button" },
+    icon: "flask-conical",
+    label: t("mcp.chatModal.refresh"),
+    disabled: ctx.checking || !available || !confirmed,
+    onClick: () => ctx.onRefresh(),
   });
-  refreshEl.disabled = ctx.checking || !available || !confirmed;
-  refreshEl.addEventListener("click", () => ctx.onRefresh());
 
   const switchEl = headEl.createEl("button", {
     cls: `attest-mcp-chat__switch${server.enabled ? " is-enabled" : ""}`,
@@ -109,7 +104,7 @@ export function mcpServerStatus(
       : !launchConfirmed(ctx, profile)
         ? t("mcp.settings.status.launchUnconfirmed")
         : !server.enabled
-          ? t(server.overridden ? "mcp.chatModal.status.offInChat" : "mcp.chatModal.status.off")
+          ? null
           : profile.lastCheckError
             ? t("mcp.chatModal.status.error", {
                 message: mcpErrorText(t, profile.lastCheckError.code),
@@ -121,11 +116,10 @@ export function mcpServerStatus(
                 : profile.catalog
                   ? connectedText(t, server)
                   : t("mcp.chatModal.status.unchecked");
-  if (!server.overridden) return main;
   const byDefault = t(
     profile.enabledByDefault ? "mcp.chatModal.status.defaultOn" : "mcp.chatModal.status.defaultOff",
   );
-  return `${main} · ${byDefault}`;
+  return main === null ? byDefault : `${main} · ${byDefault}`;
 }
 
 function launchConfirmed(
