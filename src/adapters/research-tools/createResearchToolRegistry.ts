@@ -12,6 +12,7 @@ import { RagSource, type RagSourceOptions } from "./index/RagSource";
 import { SourceManager } from "@application/sources";
 import { WebSource } from "./web/WebSource";
 import { McpIndexSource } from "./web/AddToIndexTool";
+import { indexMcpResult } from "./web/indexMcpResult";
 import { SubAgentSource } from "./sub-agent/SubAgentSource";
 import { MapSourcesSource } from "./map-sources/MapSourcesSource";
 import { DownloadSource } from "./download/DownloadSource";
@@ -212,7 +213,15 @@ export function createResearchToolRegistry(
         ? { webPages, evidence, handles: new McpResultHandles() }
         : undefined;
     sources.register(
-      new McpSource(options.mcp, options.mcpEvidence ? evidence : undefined, addable?.handles),
+      new McpSource(
+        options.mcp,
+        options.mcpEvidence ? evidence : undefined,
+        addable?.handles,
+        addable && {
+          direct: addable.webPages.direct === true,
+          save: (input, signal) => indexMcpResult(addable, input, signal),
+        },
+      ),
     );
     if (addable) sources.register(new McpIndexSource(addable));
   }

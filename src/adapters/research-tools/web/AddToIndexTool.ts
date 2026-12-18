@@ -95,7 +95,7 @@ export const AddToIndexTool = defineTool<
         ? webPageCancelledFailure()
         : toolFailure("mcp-result-not-stored", "The chat index could not keep this result.");
     }
-    deps.handles.saved.add(key);
+    deps.handles.saved.set(key, stored.chars);
     return {
       ok: true,
       value: {

@@ -28,8 +28,8 @@ function sourceReadingInstruction({ open, find, read }: PageReadingTools): strin
 export const SOURCE_READING_INSTRUCTION = sourceReadingInstruction(DIRECT_PAGE_READING);
 export const INDEXED_SOURCE_READING_INSTRUCTION = sourceReadingInstruction(INDEXED_PAGE_READING);
 
-export const MCP_INDEXED_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. Search the results saved in this chat with ${INDEX_SEARCH_TOOL} and read around a passage with ${READ_INDEX_CHUNK_TOOL}; save a long result with ${INDEX_ADD_TOOL}. Cite only text you have read.`;
-export const MCP_DIRECT_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. Save a long result with ${INDEX_ADD_TOOL}, search the saved results with ${FIND_IN_PAGES_TOOL} and read around a passage with ${READ_PAGE_RANGE_TOOL}. Cite only text you have read.`;
+export const MCP_INDEXED_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. Search the results saved in this chat with ${INDEX_SEARCH_TOOL} and read around a passage with ${READ_INDEX_CHUNK_TOOL}; a long result is saved on its own and its call returns the head with "indexed": true, and ${INDEX_ADD_TOOL} saves one that was not. Cite only text you have read.`;
+export const MCP_DIRECT_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. A long result is saved on its own and its call returns the head with "indexed": true, and ${INDEX_ADD_TOOL} saves one that was not. Search the saved results with ${FIND_IN_PAGES_TOOL} and read around a passage with ${READ_PAGE_RANGE_TOOL}. Cite only text you have read.`;
 
 /** How a run reads the pages it keeps: web pages through the chat index, or the results of MCP servers through the index or in memory. */
 export type BranchPageReading = "indexed" | "mcp-indexed" | "mcp-direct";

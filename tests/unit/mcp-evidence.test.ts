@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { McpApprovalPort, McpClientPort } from "@application/ports";
-import { mcpEvidenceId, openedEvidenceIds, unreadWebChunks } from "@application/sources";
+import {
+  McpResultHandles,
+  McpSource,
+  mcpEvidenceId,
+  openedEvidenceIds,
+  unreadWebChunks,
+} from "@application/sources";
 import { createMcpTurnToolset } from "@application/use-cases/mcp";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import {
@@ -211,5 +217,33 @@ describe("MCP results as evidence", () => {
     const actions = setup(() => text("body"), { role: "actions" });
     await actions.mcp.tools[0]!.execute({}, context("a1"));
     expect(actions.mcp.fullResult("a1")).toBeUndefined();
+  });
+  const longResult = (save: () => Promise<{ chars: number } | undefined>, signal: AbortSignal) => {
+    const { mcp, created } = setup(() => text("x".repeat(MCP_RESULT_CHARS + 1)));
+    const source = new McpSource(mcp, created.evidence, new McpResultHandles(), {
+      direct: false,
+      save,
+    });
+    return source.tools()[0]!.execute({}, { callId: "c", signal, emit: () => undefined });
+  };
+
+  it("keeps the long result and the call when the write throws", async () => {
+    const failed = await longResult(
+      async () => Promise.reject(new Error("disk full")),
+      new AbortController().signal,
+    );
+
+    expect(failed).toMatchObject({ ok: true, value: { truncated: true } });
+  });
+
+  it("ends the call with the abort reason when the turn is cancelled during the write", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stop");
+    const cancelled = longResult(async () => {
+      controller.abort(reason);
+      return { chars: 1 };
+    }, controller.signal);
+
+    await expect(cancelled).rejects.toBe(reason);
   });
 });

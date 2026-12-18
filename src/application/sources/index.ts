@@ -2,6 +2,7 @@ export { AttachmentSource } from "./AttachmentSource";
 export { McpSource } from "./McpSource";
 export { McpResultHandles } from "./McpResultHandles";
 export type { McpResultHandle } from "./McpResultHandles";
+export type { McpAutoIndex } from "./mcpAutoIndex";
 export type { AttachmentSourceOptions } from "./AttachmentSource";
 
 export { SourceManager } from "./DataSource";
