@@ -1,5 +1,5 @@
 import type { SubAgentRunTrace, SubAgentSessionTrace, SubAgentStepTrace } from "@core/diagnostics";
-import { isWebFetchTool, webFetchAttributionMarker } from "@core/agent";
+import { INDEX_ADD_TOOL, isWebFetchTool, webFetchAttributionMarker } from "@core/agent";
 import { isMcpToolName } from "@core/mcp";
 import {
   capRedactedText,
@@ -237,7 +237,10 @@ function toolStep(
     ...(debug &&
     typeof payload.args === "object" &&
     payload.args !== null &&
-    !(typeof payload.name === "string" && isMcpToolName(payload.name))
+    !(
+      typeof payload.name === "string" &&
+      (isMcpToolName(payload.name) || payload.name === INDEX_ADD_TOOL)
+    )
       ? {
           argsSummary: capRedactedText(redact(JSON.stringify(payload.args)), TRACE_ARGS_CHARS).text,
         }
