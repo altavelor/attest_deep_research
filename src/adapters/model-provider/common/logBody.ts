@@ -6,8 +6,9 @@ export const MCP_RESULT_WITHHELD = "[MCP result withheld]";
 
 /**
  * Copies a logged provider body with the arguments of MCP tool calls and the results returned
- * for them replaced by placeholders, for both the Chat Completions `messages` and the Responses
- * `input` shapes. Key-based redaction cannot recognise secrets or private data inside them.
+ * for them replaced by placeholders, for the Chat Completions `messages` and `choices` and the
+ * Responses `input` and `output` shapes. Key-based redaction cannot recognise secrets or private
+ * data inside them.
  */
 export function withoutMcpToolPayloads(body: unknown): unknown {
   if (!isRecord(body)) return body;
@@ -16,8 +17,17 @@ export function withoutMcpToolPayloads(body: unknown): unknown {
   if (Array.isArray(body.messages)) {
     copy = { ...copy, messages: withoutChatPayloads(body.messages, ids) };
   }
+  if (Array.isArray(body.choices)) {
+    copy = {
+      ...copy,
+      choices: body.choices.map((choice: unknown) => withoutChoicePayloads(choice)),
+    };
+  }
   if (Array.isArray(body.input)) {
     copy = { ...copy, input: withoutResponsesPayloads(body.input, ids) };
+  }
+  if (Array.isArray(body.output)) {
+    copy = { ...copy, output: withoutResponsesPayloads(body.output, ids) };
   }
   return copy;
 }
@@ -40,6 +50,12 @@ function withoutChatPayloads(messages: unknown[], ids: Set<string>): unknown[] {
       ? { ...message, content: MCP_RESULT_WITHHELD }
       : message,
   );
+}
+
+function withoutChoicePayloads(choice: unknown): unknown {
+  if (!isRecord(choice) || !isRecord(choice.message)) return choice;
+  const [message] = withoutChatPayloads([choice.message], new Set());
+  return { ...choice, message };
 }
 
 function withoutResponsesPayloads(items: unknown[], ids: Set<string>): unknown[] {

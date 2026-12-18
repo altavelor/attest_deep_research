@@ -140,3 +140,62 @@ describe("provider request log body", () => {
     });
   });
 });
+
+describe("provider response log body", () => {
+  it("withholds the arguments MCP tool calls carry in Chat Completions and Responses replies", async () => {
+    const replies = [
+      {
+        choices: [
+          {
+            message: {
+              tool_calls: [
+                { id: "a", function: { name: "mcp_tracker_search", arguments: '{"q":"PRIVATE"}' } },
+                { id: "b", function: { name: "search_index", arguments: '{"q":"tides"}' } },
+              ],
+            },
+          },
+          { message: { content: "tides" } },
+        ],
+      },
+      {
+        output: [
+          { type: "function_call", call_id: "a", name: "mcp_tracker_search", arguments: "PRIVATE" },
+          { type: "function_call", call_id: "b", name: "search_index", arguments: "tides" },
+        ],
+      },
+    ];
+    const logResponse = vi.fn();
+    const http = new ProviderHttpClient({
+      baseUrl: "https://api.example.test/v1",
+      fetch: vi.fn(() => Promise.resolve(new Response("{}"))) as typeof fetch,
+      logger: { logRequest: vi.fn(), logResponse, logError: vi.fn() },
+      unavailableCode: "MODEL_PROVIDER_UNAVAILABLE",
+      unavailableMessage: "Provider unavailable.",
+    });
+
+    const logged: unknown[] = [];
+    for (const reply of replies) {
+      const response = new Response(JSON.stringify(reply));
+      await expect(http.readJson(response, "invalid")).resolves.toEqual(reply);
+      logged.push((logResponse.mock.lastCall?.[0] as { responseBody: unknown }).responseBody);
+    }
+
+    expect(JSON.stringify(logged)).not.toContain("PRIVATE");
+    expect(logged).toMatchObject([
+      {
+        choices: [
+          {
+            message: {
+              tool_calls: [
+                { function: { arguments: "[MCP arguments withheld]" } },
+                { function: { arguments: '{"q":"tides"}' } },
+              ],
+            },
+          },
+          { message: { content: "tides" } },
+        ],
+      },
+      { output: [{ arguments: "[MCP arguments withheld]" }, { arguments: "tides" }] },
+    ]);
+  });
+});

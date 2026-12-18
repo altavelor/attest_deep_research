@@ -162,7 +162,7 @@ export class ProviderHttpClient {
         ...logContext,
         status: response.status,
         statusText: response.statusText,
-        responseBody: body,
+        responseBody: withoutMcpToolPayloads(body),
       });
       return body;
     } catch (error) {

@@ -258,6 +258,40 @@ describe("ChatCompaction", () => {
     );
     expect(assistantHistory.content).not.toContain("Child tool");
   });
+
+  it("keeps the arguments and result of an MCP call out of the history trace", () => {
+    const messages: ChatDisplayMessage[] = [
+      {
+        role: "assistant",
+        content: "Done.",
+        createdAt: "2026-06-10T10:00:00.000Z",
+        researchProgress: {
+          phase: "complete",
+          disclosure: "auto",
+          view: "expanded",
+          reasoning: { phase: "complete", segments: [] },
+          checkpoints: [],
+          chain: [
+            {
+              kind: "tool-call",
+              id: "tool-1",
+              name: "mcp_tracker_search",
+              label: "Tracker > search",
+              status: "complete",
+              resultSummary: "PRIVATE summary",
+              args: { q: "PRIVATE" },
+              resultJson: '{"text":"PRIVATE"}',
+            },
+          ],
+        },
+      },
+    ];
+
+    const [history] = chatHistoryForPrompt(messages);
+
+    expect(history.content).toContain("Tool mcp_tracker_search [complete] Tracker > search");
+    expect(history.content).not.toContain("PRIVATE");
+  });
 });
 
 function user(content: string): ChatDisplayMessage {
