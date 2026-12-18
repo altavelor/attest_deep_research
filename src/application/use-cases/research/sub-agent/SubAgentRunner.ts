@@ -143,7 +143,12 @@ export class SubAgentRunner implements SubAgentPort {
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
         ...(created.tools.pageContent() ? { pageContent: created.tools.pageContent() } : {}),
-        ...(toolsetOptions.mcp ? { mcpSources: toolsetOptions.mcp.sources() } : {}),
+        ...(toolsetOptions.mcp
+          ? {
+              mcpSources: toolsetOptions.mcp.sources(),
+              ...(toolsetOptions.mcpEvidence === true ? { mcpEvidence: true } : {}),
+            }
+          : {}),
       },
     });
     messages.splice(1, 0, {
