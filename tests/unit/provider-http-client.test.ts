@@ -88,10 +88,12 @@ describe("provider request log body", () => {
           tool_calls: [
             { id: "a", function: { name: "mcp_tracker_search", arguments: '{"q":"PRIVATE"}' } },
             { id: "b", function: { name: "search_index", arguments: '{"q":"tides"}' } },
+            { id: "c", function: { name: "add_to_index", arguments: '{"url":"PRIVATE"}' } },
           ],
         },
         { role: "tool", tool_call_id: "a", content: "PRIVATE result" },
         { role: "tool", tool_call_id: "b", content: "tides result" },
+        { role: "tool", tool_call_id: "c", content: "PRIVATE saved" },
       ],
     };
     const logged = createLogContext(
@@ -108,10 +110,12 @@ describe("provider request log body", () => {
           tool_calls: [
             { function: { arguments: "[MCP arguments withheld]" } },
             { function: { arguments: '{"q":"tides"}' } },
+            { function: { arguments: "[MCP arguments withheld]" } },
           ],
         },
         { content: "[MCP result withheld]" },
         { content: "tides result" },
+        { content: "[MCP result withheld]" },
       ],
     });
   });

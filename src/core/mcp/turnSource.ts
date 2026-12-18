@@ -7,6 +7,7 @@ export interface McpTurnSource {
   serverName: string;
   role: McpServerRole;
   usage: string;
+  embedResults: boolean;
   tools: readonly string[];
   callTools?: readonly string[];
 }
@@ -30,6 +31,7 @@ export function mcpTurnSources(
             serverName: profile.name,
             role: offered.some((tool) => tool.itemKind === "tool") ? profile.role : "actions",
             usage: profile.usage,
+            embedResults: profile.embedResults,
             tools,
             callTools: offered.filter((tool) => tool.itemKind === "tool").map((tool) => tool.name),
           },

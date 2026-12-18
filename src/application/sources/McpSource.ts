@@ -12,12 +12,14 @@ import type { McpSourceOrigin } from "@core/model";
 import type { McpTurnToolset } from "@application/ports";
 import type { DataSource, DataSourceDescriptor } from "./DataSource";
 import { mcpEvidenceId, type EvidenceRegistry } from "./evidence";
+import type { McpResultHandles } from "./McpResultHandles";
 import { validatePublicWebUrl } from "./WebUrlPolicy";
 
 /**
  * Contributes the MCP tools offered for one turn to the research tool registry. With an evidence
  * registry, a successful result of a source-role server is registered and the model gets its
- * `evidenceId`, up to the evidence limit of the run.
+ * `evidenceId`, up to the evidence limit of the run, and with a handle store also a `resultId` that
+ * `add_to_index` takes the full text by.
  */
 export class McpSource implements DataSource {
   readonly descriptor: DataSourceDescriptor = {
@@ -31,6 +33,7 @@ export class McpSource implements DataSource {
   constructor(
     private readonly toolset: McpTurnToolset,
     private readonly evidence?: EvidenceRegistry,
+    private readonly handles?: McpResultHandles,
   ) {}
 
   tools(): Tool[] {
@@ -77,15 +80,23 @@ export class McpSource implements DataSource {
         ? { claimedUrl: claimed.url }
         : {}),
     };
+    const title = `${revealMcpHiddenChars(server.serverName)} › ${revealMcpHiddenChars(tool)}`;
     const evidenceId = evidence.registerMcpResult(
       {
         origin,
-        title: `${revealMcpHiddenChars(server.serverName)} › ${revealMcpHiddenChars(tool)}`,
+        title,
         text: mcpResultText(value),
         fullText: full.text,
       },
       { callId: context.callId },
     );
-    return { ...execution, value: { ...value, evidenceId } };
+    const resultId = this.handles?.add({
+      origin,
+      embed: server.embedResults,
+      title,
+      text: full.text,
+      args: full.args,
+    });
+    return { ...execution, value: { ...value, evidenceId, ...(resultId ? { resultId } : {}) } };
   }
 }

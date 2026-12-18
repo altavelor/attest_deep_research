@@ -5,11 +5,13 @@ import {
   ResearchToolset,
   ResearchToolsetOptions,
 } from "@application/research";
-import { AttachmentSource, McpSource } from "@application/sources";
+import { AttachmentSource, McpResultHandles, McpSource } from "@application/sources";
+import { mcpRoleIsSource } from "@core/mcp";
 import { NOTE_PERMISSIONS, createNoteTools } from "./note/createNoteTools";
 import { RagSource, type RagSourceOptions } from "./index/RagSource";
 import { SourceManager } from "@application/sources";
 import { WebSource } from "./web/WebSource";
+import { McpIndexSource } from "./web/AddToIndexTool";
 import { SubAgentSource } from "./sub-agent/SubAgentSource";
 import { MapSourcesSource } from "./map-sources/MapSourcesSource";
 import { DownloadSource } from "./download/DownloadSource";
@@ -195,8 +197,16 @@ export function createResearchToolRegistry(
   if (runtime?.scriptRunner) {
     sources.register(new ScriptSource({ runner: runtime.scriptRunner, recorder: evidence }));
   }
-  if (options.mcp && options.mcp.tools.length > 0)
-    sources.register(new McpSource(options.mcp, options.mcpEvidence ? evidence : undefined));
+  if (options.mcp && options.mcp.tools.length > 0) {
+    const addable =
+      indexed && options.mcpEvidence && options.mcp.sources().some((s) => mcpRoleIsSource(s.role))
+        ? { webPages: indexed.webPages, evidence, handles: new McpResultHandles() }
+        : undefined;
+    sources.register(
+      new McpSource(options.mcp, options.mcpEvidence ? evidence : undefined, addable?.handles),
+    );
+    if (addable) sources.register(new McpIndexSource(addable));
+  }
 
   const tools = new ToolManager([], permissions);
   sources.contributeTools(tools);

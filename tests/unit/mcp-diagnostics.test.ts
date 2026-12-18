@@ -1,4 +1,5 @@
 import type { ToolContext } from "@core/agent";
+import { withheldMcpPayload, type ToolCallDiagnostic } from "@core/diagnostics";
 import {
   MCP_DIAGNOSTIC_CALLS_LIMIT,
   McpCallLog,
@@ -217,5 +218,31 @@ describe("MCP diagnostics", () => {
     expect(calls.at(-1)).toMatchObject({ server: "", item: "… 2 more" });
     calls[0]!.item = "changed";
     expect(log.snapshot()[0]!.item).toBe("a");
+  });
+});
+
+describe("withheld tool call payloads", () => {
+  it("drops the arguments and result preview of an MCP call and of add_to_index but not of another tool", () => {
+    const call = (name: string): ToolCallDiagnostic => ({
+      id: name,
+      name,
+      status: "success",
+      arguments: { url: "https://example.com/claimed" },
+      resultPreview: "text",
+      resultBytes: 4,
+      round: 1,
+    });
+
+    for (const name of ["mcp_docs_read", "add_to_index"]) {
+      expect(withheldMcpPayload(call(name))).toEqual({
+        id: name,
+        name,
+        status: "success",
+        arguments: { withheld: "mcp" },
+        resultBytes: 4,
+        round: 1,
+      });
+    }
+    expect(withheldMcpPayload(call("search_index"))).toEqual(call("search_index"));
   });
 });
