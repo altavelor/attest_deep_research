@@ -1,8 +1,13 @@
 import { RetrieverRefusal } from "@application/contracts";
 import type { ChatWebPages } from "@application/ports";
 import { validatePublicWebUrl, webEvidenceId, type EvidenceRegistry } from "@application/sources";
-import type { ChatWebPageFragment, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import {
+  storedMcpOrigin,
+  type ChatWebPageFragment,
+  type ChatWebPageRecord,
+} from "@core/chat/chatWebPage";
 import type { WebSourceReference } from "@core/model";
+import { isMcpSourceUrl } from "@core/retrieval";
 import { hostAllowed } from "@core/web";
 import { sha256Hex } from "@shared/sha256";
 import { ChatWebPageFragmentCache } from "./ChatWebPageFragments";
@@ -37,8 +42,20 @@ export function findLastFragment(
   return [...fragments].reverse().find(matches);
 }
 
-/** Tells whether both addresses of a stored page are public and on the allowed hosts. */
+/**
+ * Tells whether both addresses of a stored page are public and on the allowed hosts. A page whose
+ * text an MCP server supplied has an internal address and no host, so it is visible only when no
+ * host list narrows the run.
+ */
 export function isVisibleStoredPage(page: ChatWebPageRecord, hosts: readonly string[]): boolean {
+  if (page.mcp || isMcpSourceUrl(page.url)) {
+    return (
+      page.mcp !== undefined &&
+      isMcpSourceUrl(page.url) &&
+      isMcpSourceUrl(page.finalUrl) &&
+      hosts.length === 0
+    );
+  }
   const url = validatePublicWebUrl(page.url);
   const finalUrl = validatePublicWebUrl(page.finalUrl);
   return url.ok && finalUrl.ok && hostAllowed(url.url, hosts) && hostAllowed(finalUrl.url, hosts);
@@ -69,7 +86,15 @@ export function pageSource(page: ChatWebPageRecord, snippet = ""): WebSourceRefe
     snippet,
     retrievedAt: page.fetchedAt,
     wasContentFetched: true,
+    ...(page.mcp ? { mcp: storedMcpOrigin(page.mcp) } : {}),
   };
+}
+
+/** Returns the address a model named as the stored page's address, or undefined when no page of the run can have it. */
+function allowedAddress(address: string, hosts: readonly string[]): string | undefined {
+  if (isMcpSourceUrl(address)) return hosts.length === 0 ? address : undefined;
+  const url = validatePublicWebUrl(address);
+  return url.ok && hostAllowed(url.url, hosts) ? url.url : undefined;
 }
 
 /** The stored pages one run may see, under its host allow-list, and how they are opened. */
@@ -90,12 +115,12 @@ export class ChatWebPageScope {
   async settle(address?: string, signal?: AbortSignal): Promise<number> {
     const { webPages } = this.options;
     const hosts = this.hosts;
-    const url = address === undefined ? undefined : validatePublicWebUrl(address);
-    if (url && !(url.ok && hostAllowed(url.url, hosts))) throw pageNotInSession();
+    const url = address === undefined ? undefined : allowedAddress(address, hosts);
+    if (address !== undefined && url === undefined) throw pageNotInSession();
     const waited = await webPages.settle({
       timeoutMs: PENDING_PAGES_TIMEOUT_MS,
       hosts,
-      ...(url ? { evidenceIds: [webEvidenceId(url.url)] } : {}),
+      ...(url ? { evidenceIds: [webEvidenceId(url)] } : {}),
       ...(signal ? { signal } : {}),
     });
     if (!url) return waited.pending;
@@ -115,9 +140,10 @@ export class ChatWebPageScope {
   }
 
   named(pages: readonly ChatWebPageRecord[], address: string): ChatWebPageRecord | undefined {
-    const wanted = validatePublicWebUrl(address);
-    if (!wanted.ok) return undefined;
+    const wanted = isMcpSourceUrl(address) ? undefined : validatePublicWebUrl(address);
+    if (wanted && !wanted.ok) return undefined;
     const is = (url: string): boolean => {
+      if (!wanted) return url === address;
       const stored = validatePublicWebUrl(url);
       return stored.ok && stored.url === wanted.url;
     };

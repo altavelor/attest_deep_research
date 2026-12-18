@@ -8,7 +8,7 @@ import {
 } from "@adapters/indexing";
 import type { FileSystemPort, IndexStoreMetadata } from "@application/ports";
 import type { EmbeddingProviderClient } from "@core/agent/protocol";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { storedMcpOrigin, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { isAttestError } from "@core/errors";
 import type {
   EmbeddedChunk,
@@ -217,6 +217,7 @@ export function chatWebTextChunks(
     snippet: page.snippet,
     retrievedAt: page.fetchedAt,
     wasContentFetched: true,
+    ...(page.mcp ? { mcp: storedMcpOrigin(page.mcp) } : {}),
   };
   const { chunkSize, chunkOverlap } = chatWebChunking(config);
   const parts = new Map(

@@ -323,6 +323,7 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     (page.status === "found" || page.status === "read") &&
     (page.state === "indexed" || page.state === "words-only" || page.state === "failed") &&
     (page.origin === undefined || page.origin === "search-provider") &&
+    (page.mcp === undefined || isStoredMcpOrigin(page.mcp)) &&
     (page.error === undefined || typeof page.error === "string") &&
     (page.contentDigest === undefined || typeof page.contentDigest === "string") &&
     (page.images === undefined || (Array.isArray(page.images) && page.images.every(isImage))) &&
@@ -332,6 +333,15 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     ) &&
     typeof page.truncated === "boolean" &&
     typeof page.cited === "boolean"
+  );
+}
+
+function isStoredMcpOrigin(origin: unknown): boolean {
+  return (
+    isRecord(origin) &&
+    hasStrings(origin, ["serverId", "serverName", "tool"]) &&
+    hasStrings(origin, ["claimedUrl"], true) &&
+    typeof origin.embed === "boolean"
   );
 }
 

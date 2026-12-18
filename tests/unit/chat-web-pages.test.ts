@@ -4,6 +4,7 @@ import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
+import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 
 describe("chat web pages", () => {
@@ -450,5 +451,43 @@ describe("chat web pages", () => {
     store.dispose();
     expect(next.aborted).toBe(true);
     expect(await pages.save(page("late"))).toBeUndefined();
+  });
+  it("sends the text of an MCP result to the embedder only when its record allows it, even for the background repair", async () => {
+    const { pages, client, onWarning } = setup();
+    const origin = { serverId: "docs", serverName: "Docs", tool: "read" };
+    const mcp = (id: string, embed: boolean) =>
+      page(id, {
+        url: `mcp://docs/${id}`,
+        finalUrl: `mcp://docs/${id}`,
+        mcp: { ...origin, embed },
+        text: `${id} body`,
+      });
+    await pages.save(mcp("private", false));
+    await pages.save(mcp("shared", true));
+    await pages.embed("private");
+    await pages.embed("shared");
+    const sent = () => vi.mocked(client.embed).mock.calls.flatMap(([request]) => request.input);
+    expect(sent().join(" ")).toContain("shared body");
+    expect(sent().join(" ")).not.toContain("private body");
+
+    await pages.save(mcp("private", false));
+    await pages.search("body", { limit: 5 });
+    await settle();
+    expect(sent().join(" ")).not.toContain("private body");
+    expect(await pages.get("private")).toMatchObject({ state: "words-only" });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("keeps the origin of MCP text across a reopen and treats a manifest with a malformed origin as damaged", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    const mcp = { serverId: "docs", serverName: "Docs", tool: "read", embed: false };
+    await pages.save(page("held", { url: "mcp://docs/held", finalUrl: "mcp://docs/held", mcp }));
+    expect(await reopen().open(chatId).get("held")).toMatchObject({ mcp });
+
+    const manifest = `${folder}/pages.json`;
+    const damaged = (await fileSystem.readText(manifest)).replace('"embed":false', '"embed":"no"');
+    await fileSystem.writeText(manifest, damaged);
+    expect(await reopen().open(chatId).list()).toEqual([]);
+    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 });

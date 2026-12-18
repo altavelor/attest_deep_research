@@ -121,6 +121,23 @@ it("lists an MCP source by its label and claimed address, never by its internal 
   expect(unclaimed.mcp).toEqual({ label: "CRM › get_client", serverName: "CRM" });
 });
 
+it("lists a stored MCP page no source cites by the same label, with no address of its own", () => {
+  const origin = { serverId: "crm", serverName: "CRM", tool: "get_client", embed: true };
+  const row = (mcp?: Partial<typeof origin> & { claimedUrl?: string }) =>
+    joinChatSources({ sources: [] }, [
+      page("p", { url: "mcp://crm/abc", ...(mcp ? { mcp: { ...origin, ...mcp } } : {}) }),
+    ])[0]!;
+
+  expect(row()).toMatchObject({ title: "p", address: "mcp://crm/abc" });
+  expect(row()).not.toHaveProperty("mcp");
+  expect(row({})).toMatchObject({ title: "CRM › get_client", address: "" });
+  expect(row({ claimedUrl: "https://example.com/p" })).toMatchObject({
+    title: "https://example.com/p",
+    address: "https://example.com/p",
+    mcp: { serverName: "CRM" },
+  });
+});
+
 function read(chunkIds: string[][]): ConversationSource {
   const base = source("note", "note", 0, "markdown");
   const revisions = chunkIds.map((ids, index) => ({

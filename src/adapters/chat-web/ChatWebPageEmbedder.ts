@@ -88,7 +88,8 @@ export class ChatWebPageEmbedder {
         throw new Error("Invalid chat web page embedding settings.");
       }
       const page = pages.get(evidenceId);
-      if (!page || page.state === "failed" || (allowed && !allowed(page))) return;
+      if (!page || page.state === "failed" || page.mcp?.embed === false) return;
+      if (allowed && !allowed(page)) return;
       const existing = await vectors.existing(config.key);
       if (existing && (await files.load()).get(evidenceId)?.state === "indexed") return;
       const text = await files.text(evidenceId);
