@@ -199,7 +199,10 @@ export function createResearchToolRegistry(
   }
   if (options.mcp && options.mcp.tools.length > 0) {
     const addable =
-      indexed && options.mcpEvidence && options.mcp.sources().some((s) => mcpRoleIsSource(s.role))
+      indexed &&
+      !hosts?.length &&
+      options.mcpEvidence &&
+      options.mcp.sources().some((s) => mcpRoleIsSource(s.role))
         ? { webPages: indexed.webPages, evidence, handles: new McpResultHandles() }
         : undefined;
     sources.register(

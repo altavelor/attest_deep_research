@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
 
+import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
@@ -502,14 +503,38 @@ describe("chat web pages", () => {
 
   it("keeps the origin of MCP text across a reopen and treats a manifest with a malformed origin as damaged", async () => {
     const { pages, reopen, fileSystem, onWarning } = setup();
-    const mcp = { serverId: "docs", serverName: "Docs", tool: "read", embed: false };
+    const mcp = {
+      serverId: "docs",
+      serverName: "Docs",
+      tool: "read",
+      claimedUrl: "https://e.example/x",
+      embed: false,
+    };
     await pages.save(page("held", { url: "mcp://docs/held", finalUrl: "mcp://docs/held", mcp }));
     expect(await reopen().open(chatId).get("held")).toMatchObject({ mcp });
 
     const manifest = `${folder}/pages.json`;
-    const damaged = (await fileSystem.readText(manifest)).replace('"embed":false', '"embed":"no"');
-    await fileSystem.writeText(manifest, damaged);
-    expect(await reopen().open(chatId).list()).toEqual([]);
-    expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
+    const intact = await fileSystem.readText(manifest);
+    const long = "x".repeat(MCP_STORED_TEXT_CHARS + 1);
+    const damages = [
+      '"embed":"no"',
+      '"serverId":7',
+      `"serverId":"${"s".repeat(MCP_SERVER_ID_CHARS + 1)}"`,
+      '"mcp":null',
+      '"mcp":[]',
+      `"serverName":"${long}"`,
+      `"claimedUrl":"${"u".repeat(MCP_CLAIMED_URL_CHARS + 1)}"`,
+    ];
+    for (const damage of damages) {
+      const key = damage.split(":")[0]!;
+      const damaged = intact.replace(
+        key === '"mcp"' ? /"mcp":\{[^}]*\}/u : new RegExp(`${key}:("[^"]*"|\\w+)`, "u"),
+        damage,
+      );
+      expect(damaged).not.toBe(intact);
+      await fileSystem.writeText(manifest, damaged);
+      expect(await reopen().open(chatId).list()).toEqual([]);
+      expect(onWarning).toHaveBeenLastCalledWith(new Error("Invalid chat web page record."));
+    }
   });
 });

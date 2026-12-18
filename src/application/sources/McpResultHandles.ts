@@ -12,11 +12,13 @@ export interface McpResultHandle {
 /**
  * Keeps the full text of the latest results of source servers under handles the model can name, at
  * most `MCP_RESULT_HANDLES` of them and `MCP_HANDLE_TEXT_CHARS` characters in all. The oldest
- * handles are dropped first, so a handle that is no longer held reads as unknown.
+ * handles are dropped first, so a handle that is no longer held reads as unknown. It also counts the
+ * distinct texts the run saved to the index.
  */
 export class McpResultHandles {
   private readonly entries = new Map<string, McpResultHandle>();
   private chars = 0;
+  readonly saved = new Set<string>();
 
   add(handle: McpResultHandle): string {
     const resultId = `mcpres_${crypto.randomUUID()}`;

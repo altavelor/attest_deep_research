@@ -1,6 +1,7 @@
 import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
 
@@ -341,6 +342,10 @@ function isStoredMcpOrigin(origin: unknown): boolean {
     isRecord(origin) &&
     hasStrings(origin, ["serverId", "serverName", "tool"]) &&
     hasStrings(origin, ["claimedUrl"], true) &&
+    (origin.serverId as string).length <= MCP_SERVER_ID_CHARS &&
+    (origin.serverName as string).length <= MCP_STORED_TEXT_CHARS &&
+    (origin.tool as string).length <= MCP_STORED_TEXT_CHARS &&
+    ((origin.claimedUrl as string | undefined)?.length ?? 0) <= MCP_CLAIMED_URL_CHARS &&
     typeof origin.embed === "boolean"
   );
 }

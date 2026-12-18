@@ -11,6 +11,7 @@ import { executeTool } from "@core/agent";
 import {
   MCP_CLAIMED_URL_CHARS,
   MCP_HANDLE_TEXT_CHARS,
+  MCP_INDEX_SAVES_PER_RUN,
   MCP_RESULT_HANDLES,
   type McpServerRole,
 } from "@core/mcp";
@@ -152,6 +153,46 @@ describe("add_to_index", () => {
     expect(refused.embedding).not.toHaveBeenCalled();
   });
 
+  it("saves at most 20 distinct results a run, lets a repeat through and refuses the next with its code and text", async () => {
+    const webPages = fakeChatWebPages();
+    const handles = new McpResultHandles();
+    const tool = new AddToIndexTool({
+      webPages,
+      evidence: new ResearchEvidenceRegistry(),
+      handles,
+    });
+    const add = (text: string) =>
+      executeTool(tool, {
+        id: "c",
+        name: "add_to_index",
+        arguments: { resultId: handles.add({ origin, embed: false, title: "t", text, args: {} }) },
+      });
+
+    const saved = [];
+    for (let index = 0; index < MCP_INDEX_SAVES_PER_RUN; index += 1)
+      saved.push(await add(`text ${index}`));
+
+    expect(saved.every((answer) => answer.ok)).toBe(true);
+    expect(await add("text 0")).toMatchObject({ ok: true });
+    expect(await add("one more")).toMatchObject({
+      ok: false,
+      error: {
+        code: "mcp-index-limit",
+        message:
+          "This run has already saved the most MCP results to the chat index it may. Search what is saved with search_index.",
+      },
+    });
+    expect(await webPages.list()).toHaveLength(MCP_INDEX_SAVES_PER_RUN);
+  });
+
+  it("reveals hidden characters in a title the model gives", async () => {
+    const { webPages, add } = setup();
+
+    await add({ title: "Manual\u202Ecod" });
+
+    expect((await webPages.list())[0]!.title).toBe("Manual\\u202Ecod");
+  });
+
   it("holds at most 50 results and two million characters of their text, dropping the oldest first", () => {
     const handles = new McpResultHandles();
     const add = (text: string) => handles.add({ origin, embed: true, title: "t", text, args: {} });
@@ -176,6 +217,7 @@ describe("add_to_index", () => {
     ["a run that keeps its pages to itself", { direct: true }, false],
     ["a run with no evidence for MCP results", { evidence: false }, false],
     ["a run without a web index", { pages: false }, false],
+    ["a run limited to some hosts", { hosts: true }, false],
   ])("offers add_to_index and a resultId for %s: %s", async (_name, change, offered) => {
     const options = { role: "web-search" as McpServerRole, ...change };
     const profile = {
@@ -207,6 +249,7 @@ describe("add_to_index", () => {
       },
       searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
       ...("pages" in change ? {} : { webPages }),
+      ...("hosts" in change ? { pageHosts: ["example.com"] } : {}),
       mcp,
       ...("evidence" in change ? {} : { mcpEvidence: true }),
     });

@@ -13,12 +13,7 @@ import type {
 import type { PageRetriever } from "@application/research";
 import type { ChatWebPageFragment, ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { RetrievedChunk, WebSourceReference } from "@core/model";
-import {
-  formatCitation,
-  frameMcpTextIf,
-  interleave,
-  type RetrievalOptions,
-} from "@core/retrieval";
+import { formatCitation, frameMcpTextIf, interleave, type RetrievalOptions } from "@core/retrieval";
 import { wholeCharRange, type PageSetLimits } from "@core/web";
 import { findInPageFragments } from "./ChatWebPageFind";
 import { pageOutlineOf, readPageChunk, readPageSection } from "./ChatWebPageReading";

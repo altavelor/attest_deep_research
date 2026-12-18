@@ -61,6 +61,7 @@ export type ChatWebPageInput = Pick<
 > & { text: string };
 
 /** Returns the origin of a stored page's text as a source carries it, without the consent to embed. */
-export function storedMcpOrigin({ embed: _embed, ...origin }: McpStoredOrigin): McpSourceOrigin {
-  return origin;
+export function storedMcpOrigin(stored: McpStoredOrigin): McpSourceOrigin {
+  const { serverId, serverName, tool, claimedUrl } = stored;
+  return { serverId, serverName, tool, ...(claimedUrl === undefined ? {} : { claimedUrl }) };
 }

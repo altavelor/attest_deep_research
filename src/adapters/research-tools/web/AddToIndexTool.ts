@@ -2,6 +2,7 @@ import { toolFailure, INDEX_ADD_TOOL, INDEX_SEARCH_TOOL, READ_INDEX_CHUNK_TOOL }
 import type { Tool } from "@core/agent";
 import type { ChatWebPages } from "@application/ports";
 import {
+  mcpEvidenceId,
   validatePublicWebUrl,
   type DataSource,
   type DataSourceDescriptor,
@@ -10,7 +11,7 @@ import {
   type McpResultHandles,
 } from "@application/sources";
 import { defineTool, str, text } from "@application/sources/tools";
-import { MCP_CLAIMED_URL_CHARS } from "@core/mcp";
+import { MCP_CLAIMED_URL_CHARS, MCP_INDEX_SAVES_PER_RUN, revealMcpHiddenChars } from "@core/mcp";
 import { indexMcpResult } from "./indexMcpResult";
 import { webPageCancelledFailure } from "./loadRegisteredWebPage";
 
@@ -62,6 +63,13 @@ export const AddToIndexTool = defineTool<
         "This result handle is not available in this run. Use a resultId returned by an MCP tool call in this run.",
       );
     }
+    const key = mcpEvidenceId(handle.origin.serverId, handle.text);
+    if (!deps.handles.saved.has(key) && deps.handles.saved.size >= MCP_INDEX_SAVES_PER_RUN) {
+      return toolFailure(
+        "mcp-index-limit",
+        "This run has already saved the most MCP results to the chat index it may. Search what is saved with search_index.",
+      );
+    }
     const claimedUrl = claimedAddress(handle, input.url);
     const stored = await indexMcpResult(
       deps,
@@ -69,7 +77,7 @@ export const AddToIndexTool = defineTool<
         origin: { ...handle.origin, ...(claimedUrl ? { claimedUrl } : {}) },
         embed: handle.embed,
         text: handle.text,
-        title: input.title ?? handle.title,
+        title: input.title === undefined ? handle.title : revealMcpHiddenChars(input.title),
       },
       context.signal,
     );
@@ -78,6 +86,7 @@ export const AddToIndexTool = defineTool<
         ? webPageCancelledFailure()
         : toolFailure("mcp-result-not-stored", "The chat index could not keep this result.");
     }
+    deps.handles.saved.add(key);
     return {
       ok: true,
       value: {
