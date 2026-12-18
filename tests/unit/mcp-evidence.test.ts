@@ -91,7 +91,7 @@ describe("MCP results as evidence", () => {
 
   it("registers the 40th result of a run and not the 41st, and still knows a repeat", async () => {
     const { created, call } = setup((index) =>
-      text(`${"a".repeat(MCP_RESULT_CHARS)}${index > MCP_EVIDENCE_ITEMS ? 0 : index}`),
+      text(`result ${index > MCP_EVIDENCE_ITEMS ? 0 : index}`),
     );
     const values: (Record<string, unknown> | undefined)[] = [];
     for (let index = 0; index <= MCP_EVIDENCE_ITEMS; index += 1)
@@ -99,7 +99,7 @@ describe("MCP results as evidence", () => {
 
     expect(values[MCP_EVIDENCE_ITEMS - 1]?.evidenceId).toEqual(expect.any(String));
     expect(values[MCP_EVIDENCE_ITEMS]).not.toHaveProperty("evidenceId");
-    expect(values[MCP_EVIDENCE_ITEMS]?.text).toBe("a".repeat(MCP_RESULT_CHARS));
+    expect(values[MCP_EVIDENCE_ITEMS]?.text).toBe(`result ${MCP_EVIDENCE_ITEMS}`);
     expect((await call("again"))?.evidenceId).toBe(values[0]?.evidenceId);
     expect(created.evidence.snapshot().evidence).toHaveLength(MCP_EVIDENCE_ITEMS);
   });
