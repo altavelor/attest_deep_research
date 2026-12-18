@@ -35,7 +35,7 @@ import {
   type SubAgentImportItem,
   type SubAgentRunSummary,
 } from "@core/research";
-import { formatCitation } from "@core/retrieval";
+import { formatCitation, mcpSourceOrigin } from "@core/retrieval";
 
 export interface ChatSubAgentEvidenceBridgeContext {
   lookup(): SubAgentImportLookup | null;
@@ -278,6 +278,7 @@ function registeredOutcome(
 }
 
 function priorTool(source: SourceReference): SubAgentEvidenceTool {
+  if (mcpSourceOrigin(source)) return "mcp";
   if (source.kind === "web") return source.wasContentFetched ? "fetch_web_page" : "search_web";
   return source.kind === "markdown" ? "read_note" : "search_index";
 }

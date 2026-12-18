@@ -215,6 +215,33 @@ describe("deep research branches as child sessions", () => {
     expect(tracker.calls()).toHaveLength(1);
   });
 
+  it("cites the result of a search server from a child branch in the report as that server's source, read and not withheld", async () => {
+    const tracker = mcpHarness({ role: "web-search", toolText: "Tides follow the moon." });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds);
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const [source] = request.resolveEvidence!([token!]);
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect(source!.source).toMatchObject({
+      kind: "web",
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(finding.text).not.toContain("[source unavailable]");
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(tracker.mcp.fullResult("call-1")).toBeUndefined();
+  });
+
   it.each(["none", "indexAndWeb"] as const)(
     "runs the branches of a saved %s chat with nothing built on child sessions that offer only the MCP server, and keeps mcpOnly out of the stored research",
     async (searchMode) => {

@@ -52,7 +52,7 @@ export interface MainBranchRunnerDeps {
  * fresh model context, tools follow the branch scope intersected with the chat's scope without
  * sub-agents or note mutation, and the allocation bounds rounds and searches. Pages are shared
  * with other runs of the chat. A branch the chat's built-in scope does not cover runs on the offered MCP tools alone. Evidence enters the conversation registry through the answer
- * registration of the chat turn; MCP tools of the turn are offered but never become evidence.
+ * registration of the chat turn; results of the turn's MCP tools become evidence like opened pages.
  */
 export class MainBranchRunner implements BranchRunner {
   readonly path = "main" as const;
@@ -89,7 +89,10 @@ export class MainBranchRunner implements BranchRunner {
     );
     const result = await this.deps.engine.run({
       task: work.task,
-      toolContext: { ...toolContext, ...(this.deps.mcp ? { mcp: this.deps.mcp } : {}) },
+      toolContext: {
+        ...toolContext,
+        ...(this.deps.mcp ? { mcp: this.deps.mcp, mcpEvidence: true } : {}),
+      },
       budget: {
         maxRounds: allocation.modelRounds,
         maxSearches: allocation.searches,

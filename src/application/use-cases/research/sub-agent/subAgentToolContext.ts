@@ -24,12 +24,15 @@ export interface SubAgentToolSources {
  * policy: no note mutation, no live active-note access, web only in a web search mode
  * and the index only when the policy grants an index scope. A path scope binds the
  * retriever itself to those paths, and a map_sources worker gets no note access and no MCP tools.
+ * MCP results become evidence only when the session does not restrict hosts, since the import
+ * refuses MCP evidence then.
  */
 export function subAgentToolContext(
   sources: SubAgentToolSources,
   policy: SubAgentSourcePolicy,
   web: ResearchModeWebParameters,
   origin: SubAgentTaskOrigin = "direct",
+  hostsRestricted = false,
 ): ResearchToolsetOptions {
   const usesWeb = policy.searchMode === "webOnly" || policy.searchMode === "indexAndWeb";
   const usesIndex = policy.indexScope !== "none";
@@ -53,7 +56,9 @@ export function subAgentToolContext(
     ...(usesWeb && sources.webPages ? { webPages: sources.webPages } : {}),
     ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),
-    ...(origin === "direct" && sources.mcp ? { mcp: sources.mcp } : {}),
+    ...(origin === "direct" && sources.mcp
+      ? { mcp: sources.mcp, ...(hostsRestricted ? {} : { mcpEvidence: true }) }
+      : {}),
     ...(policy.indexScope === "paths" ? { indexSourcePaths: policy.contextPaths } : {}),
     web,
   };
