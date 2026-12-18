@@ -28,14 +28,13 @@ import {
   type ResearchDecision,
   type ResearchLabels,
   type ResearchPreset,
-  type ResearchSourceScope,
   type ResearchState,
 } from "@core/research/deepResearch";
 import type { ResearchExecutionContext, ResearchStrategy } from "../strategies/ResearchStrategy";
 import { ResearchPlanService } from "./ResearchPlanService";
 import { ResearchClarificationService } from "./ResearchClarificationService";
 import { clarificationTurn, startTurn, type PlanningTurnContext } from "./researchPlanningTurn";
-import { finish, runApprovedTurn, type TurnEvents } from "./deepResearchRun";
+import { finish, runApprovedTurn, sourcesOf, type TurnEvents } from "./deepResearchRun";
 import { rewriteReportTurn } from "./researchReportRewrite";
 import { planReviewTurn } from "./planReviewTurn";
 import { reportReviewTurn } from "./reportReviewTurn";
@@ -44,10 +43,11 @@ import {
   abandonsPlanning,
   checkReplanBudget,
   checkTurnText,
+  plannerScope,
   preflightScope,
   readActiveResearch,
   resolveResearchTurn,
-  type ResearchSources,
+  type ResearchRunScope,
 } from "./deepResearchTurns";
 import {
   DeepResearchTurnRecorder,
@@ -135,14 +135,14 @@ export class DeepResearchStrategy implements ResearchStrategy {
   }
 
   private start(ctx: ResearchExecutionContext, port: ResearchStatePort): TurnEvents {
-    const scope = preflightScope(ctx.searchMode, this.sources());
+    const scope = preflightScope(ctx.searchMode, sourcesOf(this.deps, ctx));
     return startTurn(this.planningTurn(ctx, port, scope));
   }
 
   private planningTurn(
     ctx: ResearchExecutionContext,
     port: ResearchStatePort,
-    scope: ResearchSourceScope,
+    scope: ResearchRunScope,
   ): PlanningTurnContext {
     return {
       ctx,
@@ -191,7 +191,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       return yield* this.run(ctx, port, writing);
     }
     if (active.pending?.kind === "clarification") {
-      const scope = preflightScope(ctx.searchMode, this.sources());
+      const scope = preflightScope(ctx.searchMode, sourcesOf(this.deps, ctx));
       return yield* clarificationTurn(this.planningTurn(ctx, port, scope), active, decision);
     }
     const context = { now: this.now(), nextDecisionId: this.createId("decision") };
@@ -211,7 +211,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     }
     const preset = payload.preset ?? active.plan!.preset;
     checkReplanBudget(active.budget, preset);
-    const scope = preflightScope(ctx.searchMode, this.sources());
+    const scope = preflightScope(ctx.searchMode, sourcesOf(this.deps, ctx));
     yield { type: "status", message: "Regenerating the research plan…" };
     const generationsUsed = consumed.state.plan!.generationsUsed;
     let regenerated;
@@ -310,7 +310,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
     const plan = active.plan!;
     const preset = payload.preset ?? plan.preset;
     checkReplanBudget(active.budget, preset);
-    const scope = preflightScope(ctx.searchMode, this.sources());
+    const scope = preflightScope(ctx.searchMode, sourcesOf(this.deps, ctx));
     yield { type: "status", message: "Regenerating the research plan…" };
     const generationsUsed = Math.min(plan.generationsUsed + 1, STORED_GENERATIONS_CAP);
     const regenerated = await this.planService(
@@ -353,7 +353,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
 
   private planService(
     ctx: ResearchExecutionContext,
-    scope: ReturnType<typeof preflightScope>,
+    scope: ResearchRunScope,
     research: ResearchState,
     generationsUsed: number,
     preset: ResearchPreset,
@@ -365,7 +365,7 @@ export class DeepResearchStrategy implements ResearchStrategy {
       chatOptions: this.deps.chatOptions,
       ...(ctx.request.chatHistory ? { chatHistory: ctx.request.chatHistory } : {}),
       ...(ctx.request.signal ? { signal: ctx.request.signal } : {}),
-      chatScope: scope,
+      chatScope: plannerScope(scope),
       preset,
       generationsUsed,
       brief: research.brief,
@@ -374,14 +374,6 @@ export class DeepResearchStrategy implements ResearchStrategy {
       now: () => this.deps.now(),
       ...(recorder ? { onPrompt: (prompt) => recorder.recordPrompt(prompt) } : {}),
     });
-  }
-
-  private sources(): ResearchSources {
-    return {
-      toolCalls: this.deps.toolCapabilities.calls,
-      index: this.deps.hasIndex,
-      web: this.deps.hasWeb,
-    };
   }
 
   private labels(state: Pick<ResearchState, "question" | "language">): ResearchLabels {

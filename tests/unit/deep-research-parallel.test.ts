@@ -360,6 +360,7 @@ describe("research branch grant", () => {
       researchBranch(1, { sourceScope: "webOnly" }),
       { workId: "w-1", branchId: "branch-1", attempt: 1, modelRounds: 7, searches: 30 },
       "research-1",
+      false,
     );
 
     expect(grant).toEqual({
@@ -377,5 +378,40 @@ describe("research branch grant", () => {
       limits: { maxRounds: 7, maxResultChars: RESEARCH_BRANCH_MAX_RESULT_CHARS, maxSearches: 20 },
     });
     expect(grant.limits.maxResultChars).toBeGreaterThan(30_000);
+  });
+
+  it("grants no built-in source to a branch of a chat that offers MCP tools and refuses it otherwise", () => {
+    const binding = { chatSessionId: "chat-1", parentRunId: "run-1", bindingGeneration: 1 };
+    const policy = (searchMode: "none" | "indexOnly") => ({
+      searchMode,
+      contextPaths: [],
+      indexScope: searchMode === "none" ? ("none" as const) : ("all-allowed" as const),
+      allowActiveFile: false as const,
+      allowNoteMutation: false as const,
+    });
+    const allocation = {
+      workId: "w-1",
+      branchId: "branch-1",
+      attempt: 1,
+      modelRounds: 7,
+      searches: 3,
+    };
+    const grantOf = (mode: "none" | "indexOnly", mcp: boolean) =>
+      researchGrant(
+        binding,
+        policy(mode),
+        researchBranch(1, { sourceScope: "webOnly" }),
+        allocation,
+        "research-1",
+        mcp,
+      );
+
+    for (const mode of ["none", "indexOnly"] as const) {
+      expect(grantOf(mode, true).maximumSourcePolicy).toMatchObject({
+        searchMode: "none",
+        indexScope: "none",
+      });
+      expect(() => grantOf(mode, false)).toThrow(BranchUnavailableError);
+    }
   });
 });

@@ -57,6 +57,7 @@ interface Harness {
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
   webSearch?: boolean;
+  noIndex?: boolean;
   searchMode?: ResearchRequest["searchMode"];
   webPages?: ChatWebPages;
   timer?: (delayMs: number, callback: () => void) => () => void;
@@ -70,7 +71,7 @@ function branchRounds(harness: Harness): BranchModelRounds {
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
   return collectAsync(
     deepResearchService(harness.model, {
-      retriever: retriever(),
+      retriever: harness.noIndex ? undefined : retriever(),
       modelRound: harness.rounds,
       ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
@@ -814,6 +815,77 @@ describe("deep research run", () => {
     ).toBe(true);
     expect(report.answer).not.toContain("Issue #7");
     expect(JSON.stringify(port.commits.at(-1))).not.toMatch(/tracker|mcp/u);
+  });
+
+  it("runs the research of a chat with no index and no built-in web on its MCP tools and stores only a built-in branch scope", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.noIndex = true;
+    run.searchMode = "none";
+    run.webSearch = false;
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
+    run.rounds = scriptedModelRounds((request) =>
+      request.messages.at(-1)?.role === "tool"
+        ? { items: [{ type: "text", text: "Issue #7 is open." }], stopReason: "complete" }
+        : callRound("mcp-1"),
+    );
+    const port = new MemoryResearchState();
+    await answer(run, { question: "Tides?", researchState: port, mcp: tracker.mcp });
+    const pending = port.commits.at(-1)!;
+    await answer(run, {
+      question: "Approve",
+      researchState: port,
+      mcp: tracker.mcp,
+      research: {
+        type: "decision",
+        decision: {
+          researchId: pending.researchId,
+          decisionId: pending.pending!.decisionId,
+          expectedRevision: pending.revision,
+          payload: { action: "approve" },
+        },
+      },
+    });
+
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("completed");
+    expect(new Set(final.plan!.branches.map((branch) => branch.sourceScope))).toEqual(
+      new Set(["indexAndWeb"]),
+    );
+    expect(tracker.calls().length).toBeGreaterThan(0);
+    expect(search).not.toHaveBeenCalled();
+    expect(JSON.stringify(port.commits)).not.toContain("mcpOnly");
+  });
+
+  it("continues an approved plan whose index is gone on the web and the MCP tools of the chat", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.webSearch = true;
+    run.searchMode = "indexAndWeb";
+    const { port, decision } = await approvedResearch(run);
+    run.noIndex = true;
+    const rounds = branchRounds(run);
+    const offered = new Set<string>();
+    const runRound = rounds.runRound.bind(rounds);
+    rounds.runRound = (round) => {
+      for (const tool of round.tools ?? []) offered.add(tool.function.name);
+      return runRound(round);
+    };
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      mcp: tracker.mcp,
+    });
+
+    expect(port.commits.at(-1)!.phase).toBe("completed");
+    expect(completeAnswer(events)).not.toBeNull();
+    expect([...offered]).toContain("search_web");
+    expect([...offered]).not.toContain("search_index");
   });
 
   it("declines a pending MCP approval and keeps queued MCP calls off the server when the run is stopped", async () => {

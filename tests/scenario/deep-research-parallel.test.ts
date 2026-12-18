@@ -215,6 +215,32 @@ describe("deep research branches as child sessions", () => {
     expect(tracker.calls()).toHaveLength(1);
   });
 
+  it("runs the branches of a saved chat with no search mode on child sessions that call the MCP server and keeps mcpOnly out of the stored research", async () => {
+    const tracker = mcpHarness();
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession({ ...SETTINGS, searchMode: "none" });
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun(
+      { ...request, searchMode: "none", mcp: tracker.mcp },
+      state,
+      rounds,
+      undefined,
+      {
+        retriever: undefined,
+      },
+    );
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    expect(final.phase).toBe("completed");
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect(tracker.calls()).toHaveLength(1);
+    expect(JSON.stringify(run.port.commits)).not.toContain("mcpOnly");
+  });
+
   it("sends the second MCP call of two parallel child branches only after the first is answered", async () => {
     let release = (): void => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));

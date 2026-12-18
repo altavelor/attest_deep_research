@@ -8,7 +8,6 @@ import {
   type BranchFinding,
   type BranchUsage,
   type ResearchBranch,
-  type ResearchSourceScope,
   type ResearchWork,
 } from "@core/research/deepResearch";
 import type { ResearchStreamEvent } from "@application/contracts/research";
@@ -33,13 +32,14 @@ import {
   countCitedUnreadWebPages,
   unreadCitedWebPageTokens,
 } from "./branchRunner";
+import type { ResearchRunScope } from "./deepResearchTurns";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
 export interface MainBranchRunnerDeps {
   engine: SubAgentPort;
   sources: SubAgentToolSources;
   web: ResearchModeWebParameters;
-  chatScope: ResearchSourceScope | null;
+  chatScope: ResearchRunScope | null;
   branches: readonly ResearchBranch[];
   mcp?: McpTurnToolset;
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
@@ -67,7 +67,12 @@ export class MainBranchRunner implements BranchRunner {
   ): Promise<BranchFinding> {
     const branch = this.deps.branches.find((entry) => entry.branchId === work.branchId);
     const chatScope = this.deps.chatScope;
-    const scope = branch && chatScope ? intersectScope(branch.sourceScope, chatScope) : null;
+    const scope =
+      chatScope === "mcpOnly"
+        ? "none"
+        : branch && chatScope
+          ? intersectScope(branch.sourceScope, chatScope)
+          : null;
     if (!scope)
       throw new BranchUnavailableError("The branch has no source available in this chat.");
     this.usages.delete(work.workId);
@@ -77,7 +82,7 @@ export class MainBranchRunner implements BranchRunner {
       {
         searchMode: scope,
         contextPaths: [],
-        indexScope: scope === "webOnly" ? "none" : "all-allowed",
+        indexScope: scope === "webOnly" || scope === "none" ? "none" : "all-allowed",
         allowActiveFile: false,
         allowNoteMutation: false,
       },

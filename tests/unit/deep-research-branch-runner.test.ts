@@ -23,6 +23,7 @@ import { separateClaimLines } from "@core/research/deepResearch";
 import { ResearchRegistry, pendingResearch, researchBranch } from "../support/deepResearch";
 import { markdownSource, retrieved, webSource } from "../support/factories";
 import { AT, recordingDelegator } from "../support/subAgentSessions";
+import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 
 const gatherWork = {
   workId: "w-1",
@@ -263,6 +264,45 @@ describe("claims of a branch finding", () => {
     );
     expect(separateClaimLines("Findings.\r\n- Tides")).toBe("Findings.\r\n- Tides");
   });
+});
+
+it("runs a branch of an MCP-only chat with no built-in source even where sources are wired", async () => {
+  let toolContext: Parameters<
+    ConstructorParameters<typeof MainBranchRunner>[0]["engine"]["run"]
+  >[0]["toolContext"];
+  const runner = new MainBranchRunner({
+    engine: {
+      run: async (input) => {
+        toolContext = input.toolContext;
+        return {
+          answerText: "Found it.",
+          snapshot: { evidence: [], citations: [], provenance: [] },
+        };
+      },
+    },
+    sources: {
+      retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
+      searchProvider: new FakeSearchProvider(),
+    },
+    web: { deadlineMs: 1, perSourceLimit: 1, mergedLimit: 1, maxConcurrentSources: 1 },
+    chatScope: "mcpOnly",
+    branches: [researchBranch(1, { sourceScope: "indexOnly" })],
+    now: () => new Date("2026-01-01T00:00:00.000Z"),
+    registerAnswer: new ResearchRegistry().finalizeAnswer,
+  });
+
+  await runner.run(
+    gatherWork,
+    { ...gatherWork, attempt: 1, modelRounds: 2, searches: 2 },
+    new AbortController().signal,
+  );
+
+  expect(toolContext!.availability).toMatchObject({
+    searchMode: "none",
+    retrieverAvailable: false,
+    webProviderAvailable: false,
+  });
+  expect(toolContext!.retriever).toBeUndefined();
 });
 
 describe("handed-over sources of a branch", () => {
