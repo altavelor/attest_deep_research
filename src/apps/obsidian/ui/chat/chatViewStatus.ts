@@ -31,15 +31,15 @@ export function searchUnavailableMessage(
   return null;
 }
 
-/** Tells whether a chat can read the index or the web with its search mode and what is set up. */
+/** Tells whether a chat can read the index or the web with its search mode and what is usable. */
 export function hasBuiltInSources(input: {
-  indexProfileId?: string;
+  hasUsableIndex: boolean;
   searchMode: ResearchSearchMode;
   isWebSearchEnabled: boolean;
 }): boolean {
   const { searchMode } = input;
   const index =
-    (searchMode === "indexOnly" || searchMode === "indexAndWeb") && !!input.indexProfileId;
+    (searchMode === "indexOnly" || searchMode === "indexAndWeb") && input.hasUsableIndex;
   const web =
     (searchMode === "webOnly" || searchMode === "indexAndWeb") && input.isWebSearchEnabled;
   return index || web;

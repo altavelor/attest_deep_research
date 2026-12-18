@@ -25,20 +25,23 @@ describe("chat view status", () => {
     },
   );
 
-  it("counts the index only with a profile and the web only with web search enabled", () => {
-    const input = { indexProfileId: "index", isWebSearchEnabled: true };
+  it("counts the index only when usable and the web only with web search enabled", () => {
+    const input = { hasUsableIndex: true, isWebSearchEnabled: true };
     expect(hasBuiltInSources({ ...input, searchMode: "none" })).toBe(false);
     expect(hasBuiltInSources({ ...input, searchMode: "indexOnly" })).toBe(true);
     expect(hasBuiltInSources({ ...input, searchMode: "webOnly" })).toBe(true);
-    expect(hasBuiltInSources({ ...input, indexProfileId: "", searchMode: "indexAndWeb" })).toBe(
-      true,
+    expect(hasBuiltInSources({ ...input, hasUsableIndex: false, searchMode: "indexOnly" })).toBe(
+      false,
     );
     expect(hasBuiltInSources({ ...input, isWebSearchEnabled: false, searchMode: "webOnly" })).toBe(
       false,
     );
+    expect(hasBuiltInSources({ ...input, hasUsableIndex: false, searchMode: "indexAndWeb" })).toBe(
+      true,
+    );
     expect(
       hasBuiltInSources({
-        indexProfileId: "",
+        hasUsableIndex: false,
         isWebSearchEnabled: false,
         searchMode: "indexAndWeb",
       }),

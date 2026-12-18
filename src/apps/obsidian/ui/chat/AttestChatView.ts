@@ -147,6 +147,7 @@ export interface AttestChatViewServices {
   mcpLaunchAllowed?: McpLaunchCheck;
   openMcpSettings(): void;
   getIndexProfiles(): IndexProfileSelectOption[];
+  hasUsableIndex(indexProfileId?: string): boolean;
   getIndexSearchEmbedderWarning(indexProfileId: string): string | undefined;
 
   openIndexSettings(): void;
@@ -969,7 +970,7 @@ export class AttestChatView extends ItemView {
         planViews,
         expandedBranches: this.expandedResearchBranches,
         showBranchScope: hasBuiltInSources({
-          ...this.settingsOf(sessionId),
+          hasUsableIndex: this.services.hasUsableIndex(this.settingsOf(sessionId).indexProfileId),
           searchMode: this.settingsOf(sessionId).searchMode ?? this.getSearchMode(),
           isWebSearchEnabled: this.services.isWebSearchEnabled(),
         }),

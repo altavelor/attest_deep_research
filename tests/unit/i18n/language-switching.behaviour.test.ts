@@ -42,6 +42,7 @@ function createServices(getTranslator: () => UiTranslator): AttestChatViewServic
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},

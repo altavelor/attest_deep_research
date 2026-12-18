@@ -59,6 +59,7 @@ import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@applicati
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
 import type { IndexRunPlan } from "./ui/settings/IndexRunModal";
 import {
+  findOptionalIndexProfile,
   indexSearchEmbedderWarning,
   requireIndexProfile,
   resolveIndexProfileForUse,
@@ -332,6 +333,8 @@ export default class AttestPlugin extends Plugin {
               isIndexed: Boolean(profile.lastIndexedAt),
               ...(profile.indexVersion !== undefined ? { indexVersion: profile.indexVersion } : {}),
             })),
+          hasUsableIndex: (indexProfileId) =>
+            findOptionalIndexProfile(this.settings, indexProfileId) !== undefined,
           getIndexSearchEmbedderWarning: (indexProfileId) =>
             indexSearchEmbedderWarning(this.settings, this.translate, indexProfileId),
           openIndexSettings: () => this.openSettingsTab(),

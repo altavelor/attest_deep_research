@@ -93,6 +93,17 @@ export function resolveIndexProfileForUse(
   return profile;
 }
 
+/** Picks the built index profile a turn may read when it can also run without one, or undefined. */
+export function findOptionalIndexProfile(
+  settings: AttestSettings,
+  profileId?: string,
+): IndexProfile | undefined {
+  const indexProfiles = settings.indexProfiles.filter((profile) =>
+    resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId),
+  );
+  return findIndexProfileForUse({ ...settings, indexProfiles }, profileId);
+}
+
 export function requireIndexProfile(
   settings: AttestSettings,
   translate: Translate,

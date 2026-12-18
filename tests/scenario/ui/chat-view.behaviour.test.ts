@@ -156,6 +156,7 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},
@@ -1151,7 +1152,10 @@ describe("chat view report fixes", () => {
       artifact: "plan" as const,
       revision: state.revision,
     };
-    const review = async (chatSettings: SavedChat["chatSettings"]): Promise<string> => {
+    const review = async (
+      chatSettings: SavedChat["chatSettings"],
+      services: Partial<AttestChatViewServices> = {},
+    ): Promise<string> => {
       const chat: SavedChat = {
         ...savedChat,
         chatSettings,
@@ -1161,7 +1165,7 @@ describe("chat view report fixes", () => {
         ],
         deepResearch: { status: "ready", section: nextResearchSection(null, state) },
       };
-      const { view, leaf } = await openView({ loadSavedChat: async () => chat });
+      const { view, leaf } = await openView({ loadSavedChat: async () => chat, ...services });
       view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
       const card = () => view.contentEl.querySelector(".attest-research-review");
       await eventually(() => expect(card()).not.toBeNull());
@@ -1171,9 +1175,10 @@ describe("chat view report fixes", () => {
     };
 
     expect(await review(savedChat.chatSettings)).toContain("Searches your notes");
-    expect(await review({ ...savedChat.chatSettings, searchMode: "none" })).not.toContain(
-      "Searches",
-    );
+    const unbuilt = { hasUsableIndex: () => false, isWebSearchEnabled: () => false };
+    expect(
+      await review({ ...savedChat.chatSettings, searchMode: "indexAndWeb" }, unbuilt),
+    ).not.toContain("Searches");
   });
 });
 

@@ -27,6 +27,7 @@ export function idleChatViewServices(overrides: Partial<AttestChatViewServices> 
     openMcpSettings: () => {},
     openSetup: () => {},
     getIndexProfiles: () => [],
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     getChatSourcesStatus: () => ({
       web: { kind: "off" },
