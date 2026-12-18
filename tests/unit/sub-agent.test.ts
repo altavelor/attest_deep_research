@@ -20,7 +20,9 @@ import { subAgentCallIdentity } from "@adapters/research-tools/sub-agent/subAgen
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { FakeChatModel, FakeSearchProvider } from "../support/researchFakes";
-import { webSource } from "../support/factories";
+import { mcpWebSource, retrieved, webSource } from "../support/factories";
+import { withholdMcpText } from "@core/retrieval";
+import type { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { longestRun, withLongPage } from "../support/longPage";
 import type {
@@ -535,6 +537,49 @@ describe("SubAgentRunner", () => {
     }
 
     expect(lengths).toEqual([16_000, 32_000]);
+  });
+
+  it("frames the MCP excerpts of a child run's closing request so the request log withholds them", async () => {
+    const requests: ModelRoundRequest[] = [];
+    const chunk = retrieved(
+      "web:mcp",
+      { ...mcpWebSource(), wasContentFetched: true },
+      "PRIVATE plan",
+    );
+    const web = retrieved(
+      "web:page",
+      { ...webSource("https://example.com/open"), wasContentFetched: true },
+      "Open page",
+    );
+
+    await new SubAgentRunner({
+      toolsetFactory: (options) => {
+        const created = createResearchToolRegistry(options);
+        (created.evidence as ResearchEvidenceRegistry).importRegisteredSnapshot({
+          evidence: [chunk, web],
+          citations: [],
+          provenance: [],
+        });
+        return created;
+      },
+      modelRound: {
+        listModels: async () => ["m"],
+        runRound: async (request) => {
+          requests.push(request);
+          const synthesis = request.messages.at(-1)!.content.includes("Gathered evidence:");
+          return {
+            items: synthesis ? [{ type: "text", text: "Synthesized." }] : [],
+            stopReason: "complete",
+          };
+        },
+      },
+      model: "m",
+    }).run({ task: "What is X?" });
+
+    const closing = requests.at(-1)!.messages.at(-1)!.content;
+    expect(closing).toContain("PRIVATE plan");
+    expect(withholdMcpText(closing)).not.toContain("PRIVATE");
+    expect(withholdMcpText(closing)).toContain("Open page");
   });
 
   it("treats leaked tool-call markup as no answer and synthesizes instead", async () => {
