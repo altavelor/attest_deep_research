@@ -63,6 +63,7 @@ export interface ResearchStrategyDeps {
   toolsetFactory: ResearchToolsetFactory;
 
   toolsEnabled: boolean;
+  modelToolsEnabled: boolean;
   toolCapabilities: ToolCallingCapabilities;
   toolCapabilityProvenance?: Record<string, string>;
   toolCapabilityProbeAudit?: ToolCapabilityProbeAudit;

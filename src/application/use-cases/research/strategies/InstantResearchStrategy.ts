@@ -3,9 +3,14 @@ import { shareAccessMarks } from "@core/model";
 import { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
 import { estimateTextTokens, thinkingWorkLimits } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
-import { ResearchStreamEvent } from "@application/contracts/research";
+import {
+  ResearchRequest,
+  ResearchSearchMode,
+  ResearchStreamEvent,
+} from "@application/contracts/research";
 import { RetrievalResult } from "@application/contracts";
 import type { AssembledContext } from "@application/use-cases/chat";
+import type { InstantMcpTools } from "../instantTools";
 import { ThinkingResearchFailure } from "../ThinkingResearchRunner";
 import { ResearchBranch, ResearchBranchStream } from "../branchStreams";
 import { ResearchEvidenceResult } from "../WebResearchPipeline";
@@ -246,6 +251,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
       request.thinkingLevel ?? DEFAULT_RESEARCH_PRESET,
     );
 
+    const mcp = this.mcpTools(request, searchMode);
     yield* this.deps.answerSynthesis.synthesize({
       question,
       chatHistory: request.chatHistory,
@@ -267,10 +273,32 @@ export class InstantResearchStrategy implements ResearchStrategy {
         : undefined,
       indexDescription,
       signal: request.signal,
+      ...(mcp ? { mcp } : {}),
       disableThinking: true,
     });
 
     return { kind: "completed" };
+  }
+
+  /** Builds the manager of the chat's MCP tools when the model may call tools, with every built-in source left out. */
+  private mcpTools(
+    request: ResearchRequest,
+    searchMode: ResearchSearchMode,
+  ): InstantMcpTools | undefined {
+    const toolset = request.mcp;
+    if (!toolset || toolset.tools.length === 0 || !this.deps.modelToolsEnabled) return undefined;
+    const { tools } = this.deps.toolsetFactory({
+      availability: {
+        searchMode,
+        noteAccess: false,
+        activeFileAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: false,
+        noteMutationAccess: false,
+      },
+      mcp: toolset,
+    });
+    return { toolset, tools };
   }
 
   /**

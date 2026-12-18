@@ -259,6 +259,7 @@ export class ResearchService implements ConversationEngine {
       toolsetFactory,
       webPages: options.webPages,
       toolsEnabled: options.toolsEnabled === true && options.noteTools !== undefined,
+      modelToolsEnabled: options.toolsEnabled === true,
       toolCapabilities,
       toolCapabilityProvenance: options.toolCapabilityProvenance,
       toolCapabilityProbeAudit: options.toolCapabilityProbeAudit,

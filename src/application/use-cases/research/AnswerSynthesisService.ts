@@ -4,6 +4,7 @@ import { readInstantBlocks } from "./instantBlocks";
 import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
+import { instantTools, type InstantMcpTools } from "./instantTools";
 import { instantSystemParts, snapshotInstantPrompt } from "./instantPromptSnapshot";
 import { buildAnswerDiagnostics } from "./strategies/answerDiagnostics";
 import { verifyCitations } from "./strategies/citationVerification";
@@ -25,6 +26,7 @@ import { Citation } from "@core/model";
 import { RetrievedChunk } from "@core/model";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import { AttestError } from "@core/errors";
+import { MCP_INSTANT_MAX_RESULT_CHARS, MCP_INSTANT_MAX_ROUNDS } from "@core/mcp";
 import {
   AttachedFileManifestEntry,
   buildResearchPrompt,
@@ -85,6 +87,7 @@ export interface AnswerSynthesisInput {
   retrievalDiagnostics?: string;
   indexDescription?: IndexDescriptionPromptContext;
   signal?: AbortSignal;
+  mcp?: InstantMcpTools;
   fallback?: { reason: string };
 
   disableThinking?: boolean;
@@ -124,12 +127,15 @@ export class AnswerSynthesisService {
     const fallbackNotice = input.fallback
       ? `IMPORTANT: The research process could not complete (${input.fallback.reason}).\nYou are synthesizing a best-effort answer from PARTIAL results.\nBegin your response with a clear notice that the answer may be incomplete.\nDo not pretend to have complete information.`
       : undefined;
-    const toolLoopEnabled = input.toolsEnabled === true && this.noteTools !== undefined;
+    const noteTools = input.toolsEnabled === true ? this.noteTools : undefined;
+    const toolLoopEnabled = noteTools !== undefined || input.mcp !== undefined;
+    const loopTools = instantTools(noteTools, input.mcp);
     const systemPromptOptions = {
       indexDescription: input.indexDescription?.text,
-      ...(toolLoopEnabled
-        ? { noteToolNames: this.noteTools.definitions().map((def) => def.function.name) }
+      ...(noteTools
+        ? { noteToolNames: noteTools.definitions().map((def) => def.function.name) }
         : {}),
+      ...(input.mcp ? { mcpSources: input.mcp.toolset.sources() } : {}),
     };
     const promptOptions: BuildResearchPromptOptions = {
       question: input.question,
@@ -137,7 +143,7 @@ export class AnswerSynthesisService {
       evidence: input.evidence,
       explicitEvidence: input.explicitEvidence,
       attachedFiles: input.attachedFiles,
-      noteToolsAvailable: toolLoopEnabled,
+      noteToolsAvailable: noteTools !== undefined,
       graphEvidence: input.graphEvidence,
       retrievedEvidence: input.retrievedEvidence,
       webEvidence: input.webEvidence,
@@ -176,9 +182,15 @@ export class AnswerSynthesisService {
         temperature: this.chatOptions.temperature,
         maxTokens: this.chatOptions.maxTokens,
         messages,
-        tools: this.noteTools.definitions(),
-        executeTool: (toolCall) => this.noteTools!.execute(toolCall),
-        maxTotalResultChars: undefined,
+        tools: loopTools.definitions,
+        executeTool: (toolCall) => loopTools.execute(toolCall, input.signal),
+        ...(input.mcp
+          ? {
+              maxRounds: MCP_INSTANT_MAX_ROUNDS,
+              maxTotalResultChars: MCP_INSTANT_MAX_RESULT_CHARS,
+              finalAnswerRound: true,
+            }
+          : { maxTotalResultChars: undefined }),
         signal: input.signal,
         reasoning,
         onEvent: (event) => events.push(event),
@@ -186,7 +198,10 @@ export class AnswerSynthesisService {
       for await (const event of events) {
         if (event.type === "delta") yield { type: "delta", content: event.content };
         else if (event.type === "reasoning" && shouldExposeReasoning) yield event;
-        else if (
+        else if (event.type === "tool-call-start" && input.mcp) {
+          const label = input.mcp.toolset.labelOf(event.name, event.args);
+          yield label ? { ...event, label } : event;
+        } else if (
           event.type === "answer-reset" ||
           event.type === "checkpoint-delta" ||
           event.type === "checkpoint-complete" ||
@@ -341,6 +356,9 @@ export class AnswerSynthesisService {
     ).filter((citation) => citedIds.has(citation.id));
 
     let contextDiagnostics = appendToolDiagnostics(input.contextDiagnostics, toolDiagnostics);
+    if (contextDiagnostics && input.mcp) {
+      contextDiagnostics = { ...contextDiagnostics, mcp: input.mcp.toolset.diagnostics() };
+    }
     if (contextDiagnostics && rewrite.unknownLabels.length > 0) {
       const warning =
         `${rewrite.unknownLabels.length} citation label(s) the answer cited ` +
