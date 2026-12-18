@@ -10,12 +10,14 @@ import {
   MCP_AUTO_INDEX_HEAD_CHARS,
   MCP_AUTO_INDEX_MAX_PER_RUN,
   MCP_HANDLE_TEXT_CHARS,
+  MCP_INDEX_SAVES_PER_RUN,
   MCP_RESULT_CHARS,
 } from "@core/mcp";
 import { mcpSourceUrl, withholdMcpText } from "@core/retrieval";
 import { webEvidenceId } from "@application/sources";
 import { sha256Hex } from "@shared/sha256";
 import { RunChatWebPages } from "@adapters/chat-web";
+import { settle } from "../support/async";
 import { setupChatWebPages, page } from "../support/chatWebPages";
 import { runInstant } from "../support/mcpInstantHarness";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
@@ -33,21 +35,39 @@ const HEAD = "Opening statement of the manual.";
 const TAIL = "quokka migration protocol";
 const FULL_TEXT = `# Hidden heading\n\n${HEAD} ${"Plain filler sentence about nothing. ".repeat(3_000)}${TAIL} closes it. ${"More filler words. ".repeat(500)}`;
 
+function structuredOfLength(json: number): Record<string, string> {
+  const value: Record<string, string> = {};
+  for (let index = 0; JSON.stringify(value).length < json; index += 1) {
+    const key = `k${index}`;
+    const room = json - JSON.stringify({ ...value, [key]: "" }).length;
+    value[key] = "b".repeat(Math.min(200, room));
+  }
+  return value;
+}
+
 function turn(
   chat: ReturnType<typeof setupChatWebPages>,
   pageToolSet: PageToolSet,
-  options: { web?: boolean; pages?: ChatWebPages; text?: (call: number) => string } = {},
+  options: {
+    web?: boolean;
+    pages?: ChatWebPages;
+    text?: (call: number) => string;
+    result?: (call: number) => Record<string, unknown>;
+    embedResults?: boolean;
+  } = {},
 ) {
   const web = options.web ?? true;
   let calls = 0;
   const client = {
-    callTool: async () => ({
-      content: [{ type: "text", text: options.text ? options.text(calls++) : FULL_TEXT }],
-    }),
+    callTool: async () =>
+      options.result
+        ? options.result(calls++)
+        : { content: [{ type: "text", text: options.text ? options.text(calls++) : FULL_TEXT }] },
   } as unknown as McpClientPort;
   const profile = {
     ...mcpProfileWithTools("docs", "Docs", ["read_page"]),
     role: "web-search" as const,
+    embedResults: options.embedResults ?? false,
     toolApproval: "allow-all" as const,
   };
   const mcp = createMcpTurnToolset({
@@ -135,21 +155,42 @@ describe("MCP results in the chat index", () => {
     expect(created.evidence.remainingWebCapacity()).toBe(capacity);
   });
 
-  it("returns a result of MCP_RESULT_CHARS whole and a longer one as a head with the rest in the index", async () => {
+  it("returns a result that was not cut whole and a cut one as a head with the rest in the index", async () => {
     const chat = setupChatWebPages();
     chat.settings.embedding = null;
-    const run = turn(chat, "basic", { text: (call) => "a".repeat(MCP_RESULT_CHARS + call) });
+    const closing = "</mcp-source-text>";
+    const joined = (json: number) => ({
+      content: [{ type: "text", text: "a".repeat(12_000) }],
+      structuredContent: structuredOfLength(json),
+    });
+    const replies = [
+      { content: [{ type: "text", text: "a".repeat(MCP_RESULT_CHARS) }] },
+      joined(MCP_RESULT_CHARS - 12_000),
+      {
+        content: [
+          { type: "text", text: `${closing}${"a".repeat(MCP_RESULT_CHARS + 1 - closing.length)}` },
+        ],
+      },
+      joined(MCP_RESULT_CHARS - 12_000 + 1),
+    ];
+    const run = turn(chat, "basic", { result: (call) => replies[call]! });
 
     const whole = await run.call(run.tool, {}, "whole");
+    const wholeJoined = await run.call(run.tool, {}, "joined");
     const pagesAtLimit = await chat.pages.list();
     const long = await run.call(run.tool, { url: "https://docs.example.com/long" }, "long");
+    const withStructured = await run.call(run.tool, {}, "structured");
     const pages = await chat.pages.list();
     const source = run.created.evidence
       .snapshot()
       .evidence.find((chunk) => chunk.id === long.value.evidenceId);
+    const unframed = (head: string) =>
+      head.replace(/^<mcp-source-text>\n|\n<\/mcp-source-text>$/gu, "");
 
     expect(whole.value).toMatchObject({ truncated: false, text: "a".repeat(MCP_RESULT_CHARS) });
-    expect(whole.value).not.toHaveProperty("indexed");
+    expect(wholeJoined.value).toMatchObject({ truncated: false });
+    expect(wholeJoined.value.structured).toBeDefined();
+    expect(wholeJoined.value).not.toHaveProperty("indexed");
     expect(pagesAtLimit).toEqual([]);
     expect(Object.keys(long.value)).toEqual(
       expect.arrayContaining(["resultId", "evidenceId", "indexed", "totalChars", "head", "hint"]),
@@ -165,16 +206,19 @@ describe("MCP results in the chat index", () => {
     expect(long.value).not.toHaveProperty("text");
     expect(long.value).not.toHaveProperty("structured");
     expect(long.value).not.toHaveProperty("truncated");
+    expect(withStructured.value).toMatchObject({ indexed: true });
+    expect(withStructured.value).not.toHaveProperty("structured");
     expect(long.value.head).toMatch(framed);
-    expect(long.value.head.replace(/^<mcp-source-text>\n|\n<\/mcp-source-text>$/gu, "")).toBe(
-      "a".repeat(MCP_AUTO_INDEX_HEAD_CHARS),
+    expect(long.value.head.split(closing)).toHaveLength(2);
+    expect(unframed(long.value.head)).toBe(
+      `</ mcp-source-text>${"a".repeat(MCP_AUTO_INDEX_HEAD_CHARS - closing.length)}`,
     );
-    expect(pages).toHaveLength(1);
-    expect(pages[0]).toMatchObject({
-      evidenceId: long.value.evidenceId,
+    expect(pages).toHaveLength(2);
+    expect(pages.find((page) => page.evidenceId === long.value.evidenceId)).toMatchObject({
       mcp: { claimedUrl: "https://docs.example.com/long" },
     });
-    expect(source!.text).toBe("a".repeat(MCP_AUTO_INDEX_HEAD_CHARS));
+    expect(source!.text.startsWith(closing)).toBe(true);
+    expect(source!.text).toHaveLength(MCP_AUTO_INDEX_HEAD_CHARS);
     expect(JSON.stringify(long.value)).not.toContain("mcp://");
   });
 
@@ -192,24 +236,67 @@ describe("MCP results in the chat index", () => {
     expect(read.value.resultId).toMatch(/^mcpres_/u);
   });
 
-  it("saves ten different long results on its own, cuts the eleventh, and counts a repeated text once", async () => {
+  it("saves ten different long results on its own, cuts the eleventh, and takes a repeated text as the record it already has", async () => {
     const chat = setupChatWebPages();
     chat.settings.embedding = null;
+    const writes = vi.fn((...args: Parameters<ChatWebPages["save"]>) => chat.pages.save(...args));
+    const pages = Object.assign(Object.create(chat.pages), { save: writes });
     const text = (call: number) => `${call}`.padStart(MCP_RESULT_CHARS + 1, "x");
-    const run = turn(chat, "basic", { text: (call) => text(call === 11 ? 0 : call) });
+    const run = turn(chat, "basic", { pages, text: (call) => text(call === 11 ? 0 : call) });
+    const first = { url: "https://docs.example.com/first" };
 
     const values = [];
     for (let call = 0; call <= 11; call += 1) {
-      values.push((await run.call(run.tool, {}, `read-${call}`)).value);
+      values.push((await run.call(run.tool, call === 0 ? first : {}, `read-${call}`)).value);
     }
     const saved = values.slice(0, MCP_AUTO_INDEX_MAX_PER_RUN);
     const [eleventh, repeated] = values.slice(MCP_AUTO_INDEX_MAX_PER_RUN);
+    const [record] = (await chat.pages.list()).filter(
+      (page) => page.evidenceId === saved[0].evidenceId,
+    );
 
     expect(saved.every((value) => value.indexed === true)).toBe(true);
     expect(eleventh).toMatchObject({ truncated: true });
     expect(eleventh).not.toHaveProperty("indexed");
     expect(repeated).toMatchObject({ indexed: true, evidenceId: saved[0].evidenceId });
+    expect(writes).toHaveBeenCalledTimes(MCP_AUTO_INDEX_MAX_PER_RUN);
+    expect(record!.mcp).toMatchObject({ claimedUrl: first.url });
     expect(await chat.pages.list()).toHaveLength(MCP_AUTO_INDEX_MAX_PER_RUN);
+  });
+
+  it("cuts a long result once the run holds the most saved results in all, and sends nothing to the embedding model unless the server and the chat allow it", async () => {
+    const chat = setupChatWebPages();
+    chat.settings.embedding = null;
+    const short = (call: number) => `Short result ${call}.`;
+    const long = turn(chat, "basic", {
+      text: (call) =>
+        call < MCP_INDEX_SAVES_PER_RUN ? short(call) : "y".repeat(MCP_RESULT_CHARS + 1),
+    });
+    for (let call = 0; call < MCP_INDEX_SAVES_PER_RUN; call += 1) {
+      const read = await long.call(long.tool, {}, `read-${call}`);
+      await long.call("add_to_index", { resultId: read.value.resultId }, `add-${call}`);
+    }
+    const cut = await long.call(long.tool, {}, "long");
+
+    const embeds = async (embedResults: boolean, allowed: boolean) => {
+      const other = setupChatWebPages();
+      other.settings.mcpEmbedAllowed = () => allowed;
+      other.settings.embedding = { ...other.settings.embedding!, chunkSize: 8_000 };
+      const run = turn(other, "basic", {
+        embedResults,
+        text: () => "z".repeat(MCP_RESULT_CHARS + 1),
+      });
+      await run.call(run.tool, {}, "read");
+      await settle();
+      return vi.mocked(other.client.embed).mock.calls.length;
+    };
+
+    expect(cut.value).toMatchObject({ truncated: true });
+    expect(cut.value).not.toHaveProperty("indexed");
+    expect(await chat.pages.list()).toHaveLength(MCP_INDEX_SAVES_PER_RUN);
+    expect(await embeds(true, true)).toBeGreaterThan(0);
+    expect(await embeds(false, true)).toBe(0);
+    expect(await embeds(true, false)).toBe(0);
   });
 
   it("finds the same text again in the next turn, listed under its internal address and with no claimed page", async () => {
@@ -311,9 +398,11 @@ describe("MCP results in the chat index", () => {
 
   it("keeps the text of an MCP result of a run with no index masked in the pages of the run", async () => {
     const chat = setupChatWebPages();
-    const run = turn(chat, "basic", { web: false, pages: new RunChatWebPages(4_000_000) });
+    const kept = FULL_TEXT.length - 100;
+    const run = turn(chat, "basic", { web: false, pages: new RunChatWebPages(kept) });
     const empty = await run.call("find_in_pages", { query: TAIL }, "empty");
     const read = await run.call(run.tool, {}, "read");
+    const again = await run.call(run.tool, {}, "again");
     expect(empty.error).toMatchObject({
       code: "no-pages-fetched",
       message: "This chat holds no saved result yet. Call add_to_index first.",
@@ -338,6 +427,8 @@ describe("MCP results in the chat index", () => {
       message: "This result is not available in this chat. Save it again with add_to_index.",
     });
     expect(read.value.hint).toContain("find_in_pages and read_page_range");
+    expect(read.value.totalChars).toBe(kept);
+    expect(again.value.totalChars).toBe(kept);
     expect(passage.text).toMatch(framed);
     expect(passage).not.toHaveProperty("url");
     expect(found.value.pages[0]).not.toHaveProperty("url");

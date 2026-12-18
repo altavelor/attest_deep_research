@@ -18,12 +18,11 @@ export interface McpAutoIndex {
   save(
     input: { origin: McpSourceOrigin; embed: boolean; text: string; title: string },
     signal: AbortSignal,
-  ): Promise<unknown>;
+  ): Promise<{ chars: number } | undefined>;
 }
 
-/** Tells whether the run may save the result under this key on its own: a text it saved before always, a new one while the run holds fewer than the allowed automatic and total saves. */
-export function mayAutoIndex(handles: McpResultHandles, key: string): boolean {
-  if (handles.saved.has(key)) return true;
+/** Tells whether the run may save one more new text on its own: it holds fewer than the allowed automatic and total saves. */
+export function mayAutoIndex(handles: McpResultHandles): boolean {
   return (
     handles.autoSaved.size < MCP_AUTO_INDEX_MAX_PER_RUN &&
     handles.saved.size < MCP_INDEX_SAVES_PER_RUN
@@ -41,7 +40,7 @@ export function mcpAutoIndexHead(text: string): string {
  */
 export function mcpIndexedValue(
   value: Record<string, unknown>,
-  saved: { evidenceId: string; resultId: string; text: string; direct: boolean },
+  saved: { evidenceId: string; resultId: string; text: string; chars: number; direct: boolean },
 ): Record<string, unknown> {
   const { text: _text, structured: _structured, truncated: _truncated, ...rest } = value;
   const search = saved.direct ? FIND_IN_PAGES_TOOL : INDEX_SEARCH_TOOL;
@@ -51,7 +50,7 @@ export function mcpIndexedValue(
     resultId: saved.resultId,
     evidenceId: saved.evidenceId,
     indexed: true,
-    totalChars: saved.text.length,
+    totalChars: saved.chars,
     head: frameMcpText(mcpAutoIndexHead(saved.text)),
     hint: `The full result is stored ${saved.direct ? "for this answer" : "in this chat"}. Read more with ${search} and ${read}.`,
   };

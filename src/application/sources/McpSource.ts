@@ -85,15 +85,18 @@ export class McpSource implements DataSource {
         : {}),
     };
     const title = `${revealMcpHiddenChars(server.serverName)} › ${revealMcpHiddenChars(tool)}`;
-    const indexed = await this.saveLongResult(
-      { origin, embed: server.embedResults, title, text: full.text },
-      context,
-    );
+    const indexed =
+      value.truncated === true
+        ? await this.saveLongResult(
+            { origin, embed: server.embedResults, title, text: full.text },
+            context,
+          )
+        : undefined;
     const evidenceId = evidence.registerMcpResult(
       {
         origin,
         title,
-        text: indexed ? mcpAutoIndexHead(full.text) : mcpResultText(value),
+        text: indexed !== undefined ? mcpAutoIndexHead(full.text) : mcpResultText(value),
         fullText: full.text,
       },
       { callId: context.callId },
@@ -105,13 +108,14 @@ export class McpSource implements DataSource {
       text: full.text,
       args: full.args,
     });
-    if (indexed && this.autoIndex && resultId) {
+    if (indexed !== undefined && this.autoIndex && resultId) {
       return {
         ...execution,
         value: mcpIndexedValue(value, {
           evidenceId,
           resultId,
           text: full.text,
+          chars: indexed,
           direct: this.autoIndex.direct,
         }),
       };
@@ -122,12 +126,14 @@ export class McpSource implements DataSource {
   private async saveLongResult(
     input: { origin: McpSourceOrigin; embed: boolean; title: string; text: string },
     context: ToolContext,
-  ): Promise<boolean> {
+  ): Promise<number | undefined> {
     const { handles, autoIndex } = this;
-    if (!handles || !autoIndex || input.text.length <= MCP_RESULT_CHARS) return false;
+    if (!handles || !autoIndex || input.text.length <= MCP_RESULT_CHARS) return undefined;
     const key = mcpEvidenceId(input.origin.serverId, input.text);
-    if (!mayAutoIndex(handles, key)) return false;
-    let stored: unknown;
+    const kept = handles.saved.get(key);
+    if (kept !== undefined) return kept;
+    if (!mayAutoIndex(handles)) return undefined;
+    let stored: { chars: number } | undefined;
     try {
       stored = await autoIndex.save(input, context.signal);
     } catch {
@@ -136,9 +142,9 @@ export class McpSource implements DataSource {
     if (context.signal.aborted) {
       throw context.signal.reason ?? new DOMException("Aborted", "AbortError");
     }
-    if (!stored) return false;
-    if (!handles.saved.has(key)) handles.autoSaved.add(key);
-    handles.saved.add(key);
-    return true;
+    if (!stored) return undefined;
+    handles.autoSaved.add(key);
+    handles.saved.set(key, stored.chars);
+    return stored.chars;
   }
 }
