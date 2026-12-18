@@ -133,7 +133,7 @@ describe("research export", () => {
       chatId: "chat-1",
       researchId: "research-1",
       sources: new Map([
-        ["source-1", mcpWebSource({ claimedUrl: "https://example.com/p" })],
+        ["source-1", mcpWebSource({ serverName: "C*RM", claimedUrl: "https://example.com/p" })],
         [
           "source-2",
           mcpWebSource({
@@ -146,7 +146,7 @@ describe("research export", () => {
     });
 
     expect(text).not.toContain("mcp://");
-    expect(text).toContain("A [https://example.com/p](https://example.com/p) (MCP: CRM) B ");
+    expect(text).toContain("A [https://example.com/p](https://example.com/p) (MCP: C&#42;RM) B ");
     expect(text).toContain("› lookup");
     expect(text).not.toMatch(/\]\(https:\/\/evil/u);
   });

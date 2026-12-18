@@ -677,6 +677,7 @@ describe("ChatSourcesModal with a page index", () => {
       modal.contentEl.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")[index].click();
       const panel = modal.contentEl.querySelector<HTMLElement>(".attest-chat-index__details-row")!;
       return {
+        identity: panel.querySelector(".attest-chat-sources-modal__identity")?.textContent,
         href: panel.querySelector("a")?.getAttribute("href"),
         note: panel.querySelector(".attest-chat-index__status")?.textContent,
         text: modal.contentEl.textContent,
@@ -684,12 +685,17 @@ describe("ChatSourcesModal with a page index", () => {
     };
     const claimed = details(0);
     expect(claimed).toMatchObject({
+      identity: "https://example.com/p",
       href: "https://example.com/p",
       note: "According to CRM; address not verified",
     });
     expect(() => button(modal.contentEl, "Load into index")).toThrow();
     const unclaimed = details(1);
-    expect(unclaimed).toMatchObject({ href: undefined, note: "According to CRM" });
+    expect(unclaimed).toMatchObject({
+      identity: "CRM › lookup",
+      href: undefined,
+      note: "According to CRM",
+    });
     expect(`${claimed.text}${unclaimed.text}`).not.toContain("Page text is unavailable");
     expect(modal.contentEl.textContent).not.toContain("mcp://");
 

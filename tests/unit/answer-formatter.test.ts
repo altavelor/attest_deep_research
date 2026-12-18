@@ -1,4 +1,5 @@
 import {
+  citationTarget,
   formatResearchAnswerAppendBlock,
   formatResearchAnswerNote,
   researchAnswerNotePath,
@@ -166,7 +167,7 @@ Use local models with citations [1].
   });
 
   it("names an MCP source by its claimed address or by server and tool, never by its internal address", () => {
-    const claimed = mcpWebSource({ claimedUrl: "https://example.com/pricing" });
+    const claimed = mcpWebSource({ serverName: "C*RM", claimedUrl: "https://example.com/pricing" });
     const unclaimed = mcpWebSource({
       serverId: "mcp-9",
       serverName: "[x](https://evil.example)",
@@ -181,8 +182,12 @@ Use local models with citations [1].
     });
 
     expect(note).not.toContain("mcp://");
+    expect([citationTarget(claimed), citationTarget(unclaimed)]).toEqual([
+      "https://example.com/pricing",
+      "",
+    ]);
     expect(note).toContain(
-      "1. [https://example.com/pricing](https://example.com/pricing) (MCP: CRM)",
+      "1. [https://example.com/pricing](https://example.com/pricing) (MCP: C&#42;RM)",
     );
     expect(note).toMatch(/\n2\. [^\n[]*› lookup\n/u);
     expect(note).not.toMatch(/\]\(https:\/\/evil/u);
