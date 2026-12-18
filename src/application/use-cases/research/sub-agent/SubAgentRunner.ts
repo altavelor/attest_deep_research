@@ -150,6 +150,7 @@ export class SubAgentRunner implements SubAgentPort {
       content: buildSubAgentFraming({
         maxSearches,
         ...(input.resources ? { resources: input.resources } : {}),
+        ...(toolsetOptions.mcp && !created.tools.has("search_web") ? { webSearchTool: false } : {}),
       }),
     });
 
