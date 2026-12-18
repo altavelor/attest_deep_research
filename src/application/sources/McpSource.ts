@@ -1,5 +1,6 @@
 import type { Tool, ToolContext, ToolExecution } from "@core/agent";
 import {
+  MCP_CLAIMED_URL_CHARS,
   MCP_EVIDENCE_ITEMS,
   mcpResultText,
   mcpRoleIsSource,
@@ -72,7 +73,9 @@ export class McpSource implements DataSource {
       serverId: server.serverId,
       serverName: server.serverName,
       tool,
-      ...(claimed?.ok ? { claimedUrl: claimed.url } : {}),
+      ...(claimed?.ok && claimed.url.length <= MCP_CLAIMED_URL_CHARS
+        ? { claimedUrl: claimed.url }
+        : {}),
     };
     const evidenceId = evidence.registerMcpResult(
       {

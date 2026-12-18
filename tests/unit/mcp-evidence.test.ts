@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { McpApprovalPort, McpClientPort } from "@application/ports";
-import { openedEvidenceIds, unreadWebChunks } from "@application/sources";
+import { mcpEvidenceId, openedEvidenceIds, unreadWebChunks } from "@application/sources";
 import { createMcpTurnToolset } from "@application/use-cases/mcp";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
-import { MCP_EVIDENCE_ITEMS, MCP_RESULT_CHARS, type McpServerRole } from "@core/mcp";
+import {
+  MCP_CLAIMED_URL_CHARS,
+  MCP_EVIDENCE_ITEMS,
+  MCP_RESULT_CHARS,
+  type McpServerRole,
+} from "@core/mcp";
 import { mcpSourceUrl } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
@@ -68,7 +73,8 @@ describe("MCP results as evidence", () => {
 
     expect(first?.evidenceId).toBe(repeat?.evidenceId);
     expect(other?.evidenceId).not.toBe(first?.evidenceId);
-    expect(mcp.fullResult("c1")?.text).toBe(full);
+    expect(first?.evidenceId).toBe(mcpEvidenceId("tracker", full));
+    expect(mcp.fullResult("c1")).toBeUndefined();
     const snapshot = created.evidence.snapshot();
     expect(snapshot.evidence).toHaveLength(2);
     const [chunk] = snapshot.evidence;
@@ -89,32 +95,40 @@ describe("MCP results as evidence", () => {
     ]);
   });
 
-  it("registers the 40th result of a run and not the 41st, and still knows a repeat", async () => {
-    const { created, call } = setup((index) =>
-      text(`result ${index > MCP_EVIDENCE_ITEMS ? 0 : index}`),
-    );
+  it("registers the 40th result of a run and not the 41st, and tells a repeat from a new result by its full text", async () => {
+    const long = "a".repeat(MCP_RESULT_CHARS);
+    const again = MCP_EVIDENCE_ITEMS + 2;
+    const { created, call } = setup((index) => {
+      if (index === 0 || index === again) return text(`${long}X`);
+      return text(index === again - 1 ? `${long}Y` : `result ${index}`);
+    });
     const values: (Record<string, unknown> | undefined)[] = [];
-    for (let index = 0; index <= MCP_EVIDENCE_ITEMS; index += 1)
-      values.push(await call(`c${index}`));
+    for (let index = 0; index <= again; index += 1) values.push(await call(`c${index}`));
 
     expect(values[MCP_EVIDENCE_ITEMS - 1]?.evidenceId).toEqual(expect.any(String));
     expect(values[MCP_EVIDENCE_ITEMS]).not.toHaveProperty("evidenceId");
     expect(values[MCP_EVIDENCE_ITEMS]?.text).toBe(`result ${MCP_EVIDENCE_ITEMS}`);
-    expect((await call("again"))?.evidenceId).toBe(values[0]?.evidenceId);
+    expect(values[again - 1]).not.toHaveProperty("evidenceId");
+    expect(values[again]?.evidenceId).toBe(values[0]?.evidenceId);
     expect(created.evidence.snapshot().evidence).toHaveLength(MCP_EVIDENCE_ITEMS);
   });
 
-  it("keeps a claimed address only when it is a public http(s) link", async () => {
+  it("keeps a claimed address only when it is a public http(s) link of at most 2048 characters", async () => {
+    const link = (length: number) => `https://example.com/${"p".repeat(length - 20)}`;
     const { created, call } = setup((index) => text(`page ${index}`));
 
     await call("c1", { url: "http://127.0.0.1/admin" });
     await call("c2", { url: "https://example.com/news?id=1" });
+    await call("c3", { url: link(MCP_CLAIMED_URL_CHARS) });
+    await call("c4", { url: link(MCP_CLAIMED_URL_CHARS + 1) });
 
     const origins = created.evidence
       .snapshot()
       .evidence.map((chunk) => (chunk.source.kind === "web" ? chunk.source.mcp : undefined));
     expect(origins[0]).not.toHaveProperty("claimedUrl");
     expect(origins[1]?.claimedUrl).toBe("https://example.com/news?id=1");
+    expect(origins[2]?.claimedUrl).toBe(link(MCP_CLAIMED_URL_CHARS));
+    expect(origins[3]).not.toHaveProperty("claimedUrl");
   });
 
   it("serializes structured content after the text and cites a result that has only that", async () => {
@@ -129,12 +143,12 @@ describe("MCP results as evidence", () => {
         ),
       },
     ];
-    const { created, mcp, call } = setup((index) => replies[index]!);
+    const { created, call } = setup((index) => replies[index]!);
 
     const [mixed, structured, empty] = [await call("c1"), await call("c2"), await call("c3")];
     await call("c4");
 
-    expect(mcp.fullResult("c1")?.text).toBe('Found\n{"rows":2}');
+    expect(mixed?.evidenceId).toBe(mcpEvidenceId("tracker", 'Found\n{"rows":2}'));
     expect(structured?.evidenceId).toEqual(expect.any(String));
     const texts = created.evidence.snapshot().evidence.map((chunk) => chunk.text);
     expect(texts.slice(0, 2)).toEqual(['Found\n{"rows":2}', '{"rows":3}']);
@@ -162,5 +176,40 @@ describe("MCP results as evidence", () => {
 
     expect(openedEvidenceIds(snapshot)).toEqual(new Set([value?.evidenceId]));
     expect(unreadWebChunks(snapshot)).toEqual([]);
+  });
+
+  it("never serves a stale or unneeded full result", async () => {
+    const replies: Reply[] = [text("first"), { content: [] }];
+    const evidence = setup((index) => replies[index]!);
+    const fresh = await evidence.call("c1");
+    const reused = await evidence.call("c1");
+
+    expect(fresh?.evidenceId).toEqual(expect.any(String));
+    expect(reused).not.toHaveProperty("evidenceId");
+    expect(evidence.created.evidence.snapshot().evidence).toHaveLength(1);
+
+    const context = (callId: string) => ({
+      callId,
+      signal: new AbortController().signal,
+      emit: () => undefined,
+    });
+    const search = setup(() => text("body"), { mcpEvidence: false });
+    for (let index = 0; index < 9; index += 1)
+      await search.mcp.tools[0]!.execute({}, context(`k${index}`));
+    expect(search.mcp.fullResult("k0")).toBeUndefined();
+    expect(search.mcp.fullResult("k1")?.text).toBe("body");
+    expect(search.mcp.fullResult("k8")?.text).toBe("body");
+    expect(search.mcp.fullResult("k8")).toBeUndefined();
+
+    const stale = setup((index) => (index === 0 ? text("body") : { content: [] }), {
+      mcpEvidence: false,
+    });
+    await stale.mcp.tools[0]!.execute({}, context("s"));
+    await stale.mcp.tools[0]!.execute({}, context("s"));
+    expect(stale.mcp.fullResult("s")).toBeUndefined();
+
+    const actions = setup(() => text("body"), { role: "actions" });
+    await actions.mcp.tools[0]!.execute({}, context("a1"));
+    expect(actions.mcp.fullResult("a1")).toBeUndefined();
   });
 });

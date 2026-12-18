@@ -14,7 +14,9 @@ export function mcpServerNameText(name: string): string {
 
 /** Lists the offered tools of the servers whose results a run registers as citable evidence. */
 export function mcpEvidenceTools(sources: readonly McpTurnSource[]): string[] {
-  return sources.filter((source) => mcpRoleIsSource(source.role)).flatMap((source) => source.tools);
+  return sources
+    .filter((source) => mcpRoleIsSource(source.role))
+    .flatMap((source) => source.callTools ?? source.tools);
 }
 
 /** Level five: the connected MCP servers, described only by profile name, role, offered tool names and the user's own instructions. */

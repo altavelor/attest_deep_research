@@ -71,12 +71,19 @@ describe("MCP sources in the Thinking system prompt", () => {
   });
 
   it("names the tools of source servers as citable evidence only when the run registers their results", () => {
-    const source = sourcesOf(server("alpha", "database"));
+    const source = sourcesOf(
+      server("alpha", "database", {
+        catalog: mcpProfileWithTools("alpha", "Server alpha", ["find"], {
+          prompts: [{ name: "triage", arguments: [] }],
+        }).catalog!,
+      }),
+    );
     const actions = sourcesOf(server("beta", "actions"));
 
     const cited = systemText([], source, undefined, true);
     expect(cited).not.toContain("registers no evidence tool");
-    expect(cited).toContain("Content evidence comes from mcp_server_alpha_find");
+    expect(cited).toContain("Content evidence comes from mcp_server_alpha_find, all cited");
+    expect(cited).toContain("Tools: mcp_server_alpha_find, mcp_server_alpha_use_skill");
     expect(cited).toContain("citable only when it carries an `evidenceId`");
     expect(cited).toContain("## Citing");
     expect(cited).toContain("Cite every other result");
