@@ -670,9 +670,23 @@ describe("ChatSourcesModal with a page index", () => {
 
   it("lists an MCP source by its claimed address or server and tool, with its server named and no page to load", async () => {
     const reader = { readAgain: vi.fn() };
-    const modal = await openIndex(fakeChatWebPages(), reader, undefined, { sources: mcpRegistry });
+    const pages = fakeChatWebPages();
+    await pages.save({
+      evidenceId: "web:stored-mcp",
+      url: "mcp://crm-3/stored",
+      finalUrl: "mcp://crm-3/stored",
+      title: "Saved result",
+      snippet: "",
+      contentType: "text/plain",
+      version: "v",
+      truncated: false,
+      status: "read",
+      mcp: { serverId: "crm-3", serverName: "CRM", tool: "dump", embed: false },
+      text: "Saved text.",
+    });
+    const modal = await openIndex(pages, reader, undefined, { sources: mcpRegistry });
 
-    expect(rowTitles(modal)).toEqual(["https://example.com/p", "CRM › lookup"]);
+    expect(rowTitles(modal)).toEqual(["CRM › dump", "https://example.com/p", "CRM › lookup"]);
     const details = (index: number) => {
       modal.contentEl.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")[index].click();
       const panel = modal.contentEl.querySelector<HTMLElement>(".attest-chat-index__details-row")!;
@@ -683,20 +697,23 @@ describe("ChatSourcesModal with a page index", () => {
         text: modal.contentEl.textContent,
       };
     };
-    const claimed = details(0);
+    const claimed = details(1);
     expect(claimed).toMatchObject({
       identity: "https://example.com/p",
       href: "https://example.com/p",
       note: "According to CRM; address not verified",
     });
     expect(() => button(modal.contentEl, "Load into index")).toThrow();
-    const unclaimed = details(1);
+    const unclaimed = details(2);
     expect(unclaimed).toMatchObject({
       identity: "CRM › lookup",
       href: undefined,
       note: "According to CRM",
     });
     expect(`${claimed.text}${unclaimed.text}`).not.toContain("Page text is unavailable");
+    const stored = details(0);
+    expect(stored).toMatchObject({ identity: "CRM › dump", note: "According to CRM" });
+    expect(stored.text).toContain("Show text");
     expect(modal.contentEl.textContent).not.toContain("mcp://");
 
     modal.contentEl.querySelector<HTMLInputElement>(".attest-chat-index__pick input")!.click();
