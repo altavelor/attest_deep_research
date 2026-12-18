@@ -72,7 +72,7 @@ export {
   setChatMcpServerEnabled,
 } from "./chatServers";
 export type { ChatMcpServer, McpServerOverrides } from "./chatServers";
-export { mcpTurnSources } from "./turnSource";
+export { mcpPageSources, mcpTurnSources } from "./turnSource";
 export type { McpTurnSource } from "./turnSource";
 export { mcpNeedsApproval } from "./approval";
 export {

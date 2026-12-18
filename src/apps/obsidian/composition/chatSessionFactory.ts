@@ -11,11 +11,18 @@ import type { ResearchService, ResearchSearchMode } from "@application/use-cases
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { selectConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import {
-  chatOffersMcpTools,
+  buildMcpOffer,
+  mcpPageSources,
+  mcpTurnSources,
   resolveChatMcpServers,
   type McpLaunchCheck,
   type McpServerProfile,
 } from "@core/mcp";
+
+export interface ChatTurnMcpOptions {
+  indexOptional: boolean;
+  mcpSources?: { embed: boolean };
+}
 
 export interface ChatSessionFactoryOptions {
   repository: ChatRepository;
@@ -26,7 +33,7 @@ export interface ChatSessionFactoryOptions {
     chatId: string | null,
     stop: AbortSignal,
     depth: ChatRunDepth,
-    options: { indexOptional: boolean },
+    options: ChatTurnMcpOptions,
   ) => ResearchService | Promise<ResearchService>;
   mcp: {
     profiles: () => readonly McpServerProfile[];
@@ -42,15 +49,21 @@ export interface ChatSessionFactoryOptions {
 
 let runSequence = 0;
 
-/** Tells whether a turn may start without a built index because it offers the model MCP tools. */
-function turnIndexOptional(
+/**
+ * Tells whether a turn may start without a built index because it offers the model MCP tools, and
+ * whether the servers it offers include a source of text for the chat's pages.
+ */
+export function turnMcpOptions(
   mcp: ChatSessionFactoryOptions["mcp"],
   settings: SavedChatSettings,
-): boolean {
-  return chatOffersMcpTools(resolveChatMcpServers(mcp.profiles(), settings.mcpServerOverrides), {
+): ChatTurnMcpOptions {
+  const servers = resolveChatMcpServers(mcp.profiles(), settings.mcpServerOverrides);
+  const offer = buildMcpOffer(servers, {
     desktop: mcp.desktop,
     ...(mcp.launchAllowed ? { launchAllowed: mcp.launchAllowed } : {}),
   });
+  const mcpSources = mcpPageSources(mcpTurnSources(offer, servers));
+  return { indexOptional: offer.tools.length > 0, ...(mcpSources ? { mcpSources } : {}) };
 }
 
 function createRunId(): string {
@@ -72,7 +85,7 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
           chatId,
           stop,
           depth,
-          { indexOptional: turnIndexOptional(options.mcp, settings) },
+          turnMcpOptions(options.mcp, settings),
         ),
       now: () => new Date(),
       createRunId,

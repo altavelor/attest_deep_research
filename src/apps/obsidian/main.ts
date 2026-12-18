@@ -223,7 +223,13 @@ export default class AttestPlugin extends Plugin {
           chatId,
           await pageAccessForTurn(
             this.composition,
-            { ...depth, chatModelProfileId, searchMode, chatId },
+            {
+              ...depth,
+              chatModelProfileId,
+              searchMode,
+              chatId,
+              ...(options.mcpSources ? { mcpSources: options.mcpSources } : {}),
+            },
             stop,
           ),
           options,
