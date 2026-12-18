@@ -1,6 +1,9 @@
 export const MCP_MAX_OFFERED_TOOLS = 64;
 export const MCP_TOOL_DESCRIPTION_CHARS = 1_024;
 export const MCP_RESULT_CHARS = 20_000;
+export const MCP_STORED_RESULT_CHARS = 1_000_000;
+export const MCP_EVIDENCE_ITEMS = 40;
+export const MCP_CLAIMED_URL_CHARS = 2_048;
 export const MCP_CATALOG_PAGE_LIMIT = 10;
 export const MCP_STORED_TEXT_CHARS = 4_000;
 export const MCP_STOP_TIMEOUT_MS = 3_000;

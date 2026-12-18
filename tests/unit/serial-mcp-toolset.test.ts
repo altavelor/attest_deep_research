@@ -27,12 +27,16 @@ describe("serial MCP toolset", () => {
   it("runs calls from concurrent branches one at a time and drops a waiting call on abort", async () => {
     const started: string[] = [];
     const gated = gatedTool(started);
-    const [tool] = serialMcpToolset({
+    const full = { text: "full", args: { url: "https://example.com" } };
+    const serial = serialMcpToolset({
       tools: [gated.tool],
       sources: () => [],
+      fullResult: (callId) => (callId === "a:1" ? full : undefined),
       labelOf: () => undefined,
       diagnostics: () => ({ servers: [], calls: [], omittedTools: 0 }),
-    }).tools;
+    });
+    const [tool] = serial.tools;
+    expect(serial.fullResult("a:1")).toBe(full);
     const stop = new AbortController();
     const first = tool!.execute({}, context("a:1"));
     const aborted = tool!.execute({}, context("b:1", stop.signal));

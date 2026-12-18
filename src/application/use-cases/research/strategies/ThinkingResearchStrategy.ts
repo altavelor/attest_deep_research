@@ -209,7 +209,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         : {}),
       vaultWriter: this.deps.vaultWriter,
       downloadFolder: this.deps.downloadFolder,
-      ...(request.mcp ? { mcp: request.mcp } : {}),
+      ...(request.mcp ? { mcp: request.mcp, mcpEvidence: true } : {}),
     });
     const clarification: ClarificationRecorder = {};
     if (clarificationAllowed(request.chatHistory)) {
@@ -237,7 +237,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         parallelToolCalls: effectivePolicy.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
-        ...(request.mcp ? { mcpSources: request.mcp.sources() } : {}),
+        ...(request.mcp ? { mcpSources: request.mcp.sources(), mcpEvidence: true } : {}),
       },
       onAssemblyIssue: (issue) => {
         promptAssemblyIssues.push(

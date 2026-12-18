@@ -15,7 +15,12 @@ export type {
   ResearchEvidenceSnapshot,
   WebHandleEntry,
 } from "./evidence";
-export { WebResultCapacityError, isWebResultCapacityError, webEvidenceId } from "./evidence";
+export {
+  WebResultCapacityError,
+  isWebResultCapacityError,
+  mcpEvidenceId,
+  webEvidenceId,
+} from "./evidence";
 export { MAX_EXPORTED_WEB, selectRunEvidence } from "./runEvidence";
 export { resolveArtifactCitations } from "./artifactCitations";
 

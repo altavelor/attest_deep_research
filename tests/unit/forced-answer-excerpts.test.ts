@@ -112,11 +112,13 @@ describe("forcedAnswerExcerpts", () => {
     const result = excerpts([
       retrieved("mcp-1", mcpWebSource({ claimedUrl: "https://example.com/p" }), "Plan: 40."),
       retrieved("mcp-2", mcpWebSource({ serverId: "mcp-9" }), "Plan: 50."),
+      retrieved("mcp-3", { ...mcpWebSource(), mcp: undefined }, "Plan: 60."),
     ]);
 
-    expect(result.map((excerpt) => excerpt.split("\n")[0])).toEqual([
+    expect(result.map((excerpt) => excerpt.split("\n")[1])).toEqual([
       "[mcp-1] https://example.com/p — provided by MCP server CRM, claimed address https://example.com/p",
       "[mcp-2] CRM › get_client — provided by MCP server CRM",
+      "[mcp-3] Client record — provided by an MCP server",
     ]);
   });
 });

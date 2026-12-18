@@ -14,7 +14,9 @@ import { createResearchToolRegistry } from "@adapters/research-tools/createResea
 import { runToolLoop } from "@adapters/research-tools";
 import { McpConnectionPool } from "@adapters/mcp";
 import { mcpTurnToolsetFactory } from "@apps/obsidian/composition/mcpFactory";
+import { mcpEvidenceId } from "@application/sources";
 import { MCP_ARGUMENTS_JSON_CHARS, MCP_ERROR_MESSAGES } from "@core/mcp";
+import { mcpSourceOrigin } from "@core/retrieval";
 import { collectAsync, eventually, settle } from "../support/async";
 import { diagnosticsHtml } from "../support/chatReport";
 import { createTestSessionManager } from "../support/chatSessions";
@@ -65,6 +67,36 @@ describe("MCP tools in a Thinking turn", () => {
     expect(report.reasoning.thinkingLoop?.rounds.flatMap((round) => round.toolCalls)).toEqual([
       expect.objectContaining({ name: TOOL, arguments: { withheld: "mcp" } }),
     ]);
+  });
+
+  it("keeps the text and claimed address of an MCP source out of the diagnostics and the shared report", async () => {
+    const text = "Export fails on large files.";
+    const claimed = "https://example.com/news";
+    const { mcp } = harness({ role: "web-search", toolText: text });
+    const search = {
+      items: [
+        {
+          type: "toolCall" as const,
+          call: { id: "c1", name: TOOL, arguments: { query: "pdf", url: claimed } },
+        },
+      ],
+      stopReason: "tool_calls" as const,
+    };
+    const cited = {
+      items: [{ type: "text" as const, text: `Broken [${mcpEvidenceId("tracker", text)}].` }],
+      stopReason: "complete" as const,
+    };
+
+    const all = await run(mcp, [search, cited]).events;
+    const complete = all.find((event) => event.type === "complete");
+    const answer = complete?.type === "complete" ? complete.answer : undefined;
+    const diagnostics = answer!.contextDiagnostics!;
+
+    expect(answer?.citations).toHaveLength(1);
+    const shared = JSON.stringify(diagnostics) + diagnosticsHtml(diagnostics);
+    expect(shared).not.toContain(text);
+    expect(shared).not.toContain("example.com");
+    expect(shared).not.toContain("mcp://");
   });
 
   it("tells the model in the first request how the user wants an enabled server used", async () => {
@@ -243,6 +275,7 @@ describe("MCP tools in a Thinking turn", () => {
         return {
           tools: [],
           sources: () => [],
+          fullResult: () => undefined,
           labelOf: () => undefined,
           diagnostics: () => ({ servers: [], calls: [], omittedTools: 0 }),
         };
@@ -366,6 +399,72 @@ describe("MCP tools in a Thinking turn", () => {
     const child = options.slice(parentCalls);
     expect(child.length).toBeGreaterThan(0);
     expect(child.every((toolset) => toolset.mcp === undefined)).toBe(true);
+  });
+
+  it("cites a result of a search server by its evidenceId and keeps the source once the chat is saved and read", async () => {
+    const { mcp } = harness({ role: "web-search", toolText: "Export fails on large files." });
+    const evidenceId = mcpEvidenceId("tracker", "Export fails on large files.");
+    const modelRound = scriptedModelRounds((_request, index) =>
+      index === 1
+        ? callRound("c1")
+        : {
+            items: [{ type: "text", text: `Large files break the export [${evidenceId}].` }],
+            stopReason: "complete",
+          },
+    );
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: () =>
+        new ResearchService({
+          toolsetFactory: createResearchToolRegistry,
+          runToolLoop,
+          modelRound,
+          modelRoundFactory: () => modelRound,
+          retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
+          chatModel: new FakeChatModel([{ content: "", isComplete: true }]),
+          chatModelName: "m",
+          toolsEnabled: true,
+          toolCapabilities: {
+            calls: true,
+            choiceRequired: true,
+            choiceSpecific: true,
+            parallelCalls: true,
+          },
+          now: fixedNow,
+        }),
+      createMcpTurnToolset: () => mcp,
+    });
+    const session = manager.createSession({
+      chatModelProfileId: "m",
+      searchMode: "indexOnly",
+      contextMode: "include",
+      researchMode: "thinking",
+    });
+
+    await manager.start(session.sessionId, {
+      question: "Why does the export fail?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "M",
+    });
+    await settle();
+
+    expect(modelRound.requests[0]!.messages[0]!.content).toContain("carries an `evidenceId`");
+    const saved = await repository.loadChat(session.chatId!);
+    const answer = saved?.messages.at(-1)?.answer;
+    const [citation] = answer?.citations ?? [];
+    expect(answer?.citations).toHaveLength(1);
+    expect(answer?.answer).toContain(`[${citation!.id}]`);
+    expect(mcpSourceOrigin(citation!.source)).toMatchObject({
+      serverId: "tracker",
+      serverName: "Трекер задач (tracker)",
+      tool: "search_issues",
+    });
+    expect(saved?.sourceRegistry.sources.map((source) => source.identity.canonicalKey)).toEqual([
+      expect.stringMatching(/^mcp:\/\/tracker\//u),
+    ]);
   });
 
   it("never serves a repeated call from the cache", async () => {

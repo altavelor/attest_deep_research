@@ -8,7 +8,7 @@ import type { McpTurnToolset } from "@application/ports";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { confirmMcpLaunch, McpConnectionPool, mcpLaunchConfirmed } from "@adapters/mcp";
 import type { ModelRoundRequest, ModelRoundResult } from "@core/agent";
-import type { McpServerProfile, McpToolApproval } from "@core/mcp";
+import type { McpServerProfile, McpServerRole, McpToolApproval } from "@core/mcp";
 import { researchModeRetrievalParameters } from "@core/research";
 import { collectAsync } from "./async";
 import { fixedNow } from "./factories";
@@ -62,13 +62,17 @@ export function harness(
     stdio?: boolean;
     confirmed?: boolean;
     usage?: string;
+    role?: McpServerRole;
+    toolText?: string;
   } = {},
 ) {
   const server = createFakeMcpServer({
     sessionId: "s-1",
     ...options.script,
     results: {
-      "tools/call": () => ({ content: [{ type: "text", text: "PDF export issue #7" }] }),
+      "tools/call": () => ({
+        content: [{ type: "text", text: options.toolText ?? "PDF export issue #7" }],
+      }),
       ...options.script?.results,
     },
   });
@@ -90,6 +94,7 @@ export function harness(
   const state = {
     profile: {
       ...profile,
+      role: options.role ?? profile.role,
       usage: options.usage ?? "",
       transport: options.stdio
         ? {

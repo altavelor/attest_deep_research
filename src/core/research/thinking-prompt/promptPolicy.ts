@@ -78,15 +78,21 @@ export const PROPORTIONALITY_POLICY = `
 - Follow an explicitly requested format and add no section that was not asked for.`.trimStart();
 
 /** Level four: what counts as evidence and what a tool result actually proves. */
-export function buildEvidenceModelPolicy(capabilities: PromptCapabilities): string {
+export function buildEvidenceModelPolicy(
+  capabilities: PromptCapabilities,
+  mcpTools: readonly string[] = [],
+): string {
   const navigation = registered(capabilities.tools, [SEARCH_NOTES_TOOL, LIST_NOTES_TOOL]);
-  const contentTools = registered(capabilities.tools, [
-    INDEX_SEARCH_TOOL,
-    WEB_SEARCH_TOOL,
-    WEB_FETCH_TOOL,
-    READ_NOTE_TOOL,
-    GET_ACTIVE_NOTE_TOOL,
-  ]);
+  const contentTools = [
+    ...registered(capabilities.tools, [
+      INDEX_SEARCH_TOOL,
+      WEB_SEARCH_TOOL,
+      WEB_FETCH_TOOL,
+      READ_NOTE_TOOL,
+      GET_ACTIVE_NOTE_TOOL,
+    ]),
+    ...mcpTools,
+  ];
 
   const lines = ["## What counts as evidence"];
   lines.push(
@@ -96,6 +102,12 @@ export function buildEvidenceModelPolicy(capabilities: PromptCapabilities): stri
       : "- This profile registers no evidence tool. State what you cannot establish instead of " +
           "asserting it from memory.",
   );
+  if (mcpTools.length > 0) {
+    lines.push(
+      "- An MCP result is citable only when it carries an `evidenceId`; text from a server " +
+        "without one is context, not a source.",
+    );
+  }
   if (navigation.length > 0) {
     lines.push(
       `- ${navigation.join(" and ")} return navigation metadata only: they locate notes and prove ` +
@@ -136,14 +148,14 @@ export const SOURCE_SELECTION_POLICY = `
   and buy nothing.`.trimStart();
 
 /** Level four: what a citation has to support, and where citations may not go. */
-export function buildCitationPolicy(capabilities: PromptCapabilities): string {
+export function buildCitationPolicy(capabilities: PromptCapabilities, mcpEvidence = false): string {
   const lines = ["## Citing"];
   if (capabilities.web) {
     lines.push(
       "- Cite a web source by URL as `[url:https://example.com/page]`, always in square brackets.",
     );
   }
-  if (capabilities.index || capabilities.noteRead) {
+  if (capabilities.index || capabilities.noteRead || mcpEvidence) {
     lines.push(
       "- Cite every other result by the identifier its own tool returned for the supporting " +
         "chunk, always in square brackets.",

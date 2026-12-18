@@ -252,7 +252,13 @@ describe("SubAgentRunner budget enforcement", () => {
 describe("SubAgentRunner framing without a web search tool", () => {
   async function framingOf(searchMode: "indexOnly" | "indexAndWeb", withMcp: boolean) {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
-    const mcp = { tools: [], sources: () => [], labelOf: () => undefined, diagnostics: () => ({}) };
+    const mcp = {
+      tools: [],
+      sources: () => [],
+      fullResult: () => undefined,
+      labelOf: () => undefined,
+      diagnostics: () => ({}),
+    };
     await new SubAgentRunner({
       toolsetFactory: createResearchToolRegistry,
       modelRound: new ChatCompletionsRoundAdapter(chatModel),

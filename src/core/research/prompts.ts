@@ -1,7 +1,7 @@
 import { ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
-import { mcpProvenance } from "@core/retrieval/mcpSource";
+import { frameMcpText, isMcpSource, mcpProvenance } from "@core/retrieval/mcpSource";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
@@ -106,7 +106,7 @@ export function buildResearchSystemPromptParts(
   }
 
   if (options.mcpSources) {
-    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources) });
+    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources, true) });
   }
 
   if (options.indexDescription) {
@@ -370,7 +370,8 @@ export function extractFollowUpQuestions(answer: string): string[] {
 
 function formatEvidenceItem({ label, chunk }: LabeledChunk): string {
   const header = `[${label}] ${sourceLabel(chunk.source)}${webSourceHint(chunk)}`;
-  return [header, truncateEvidenceText(chunk.text)].join("\n");
+  const item = [header, truncateEvidenceText(chunk.text)].join("\n");
+  return isMcpSource(chunk.source) ? frameMcpText(item) : item;
 }
 
 /**

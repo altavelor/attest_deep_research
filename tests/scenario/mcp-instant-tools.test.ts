@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { McpTurnToolset } from "@application/ports";
 import type { ModelRoundResult } from "@core/agent";
+import { mcpEvidenceId } from "@application/sources";
 import { MCP_INSTANT_MAX_ROUNDS } from "@core/mcp";
 import { eventually, settle } from "../support/async";
 import { fakeNoteTools, NOTE_TOOL, runInstant, scriptRound } from "../support/mcpInstantHarness";
-import { callRound, FINAL, harness } from "../support/mcpThinkingHarness";
+import { callRound, FINAL, harness, TOOL } from "../support/mcpThinkingHarness";
 
 function answerOf(events: ResearchStreamEvent[]) {
   const complete = events.find((event) => event.type === "complete");
@@ -156,5 +157,37 @@ describe("MCP tools in an Instant turn", () => {
     expect(all).toContainEqual(
       expect.objectContaining({ type: "tool-call-start", name: NOTE_TOOL, label: "Read note" }),
     );
+  });
+
+  it("S8 cites a result the model got inside the loop and keeps its text and claimed address out of the diagnostics", async () => {
+    const text = "Export fails on large files.";
+    const claimed = "https://example.com/news";
+    const { mcp } = harness({ role: "web-search", toolText: text });
+    const evidenceId = mcpEvidenceId("tracker", text);
+    const search: ModelRoundResult = {
+      items: [
+        {
+          type: "toolCall",
+          call: { id: "c1", name: TOOL, arguments: { query: "pdf", url: claimed } },
+        },
+      ],
+      stopReason: "tool_calls",
+    };
+    const answered: ModelRoundResult = {
+      items: [{ type: "text", text: `Large files break the export [${evidenceId}].` }],
+      stopReason: "complete",
+    };
+
+    const { modelRound, events } = runInstant(mcp, [search, answered]);
+    const answer = answerOf(await events);
+
+    expect(modelRound.requests[0]!.messages[0]!.content).toContain("`evidenceId`");
+    expect(answer?.citations.map((citation) => citation.id)).toEqual([evidenceId]);
+    expect(answer?.evidence?.map((chunk) => chunk.id)).toEqual([evidenceId]);
+    expect(answer?.answer).toContain(`[${evidenceId}]`);
+    expect(JSON.stringify(answer?.evidence)).toContain(claimed);
+    const shared = JSON.stringify(answer?.contextDiagnostics);
+    expect(shared).not.toContain(text);
+    expect(shared).not.toContain(claimed);
   });
 });

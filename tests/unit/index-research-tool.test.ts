@@ -3,7 +3,7 @@ import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvide
 import { executeTool } from "@core/agent";
 import { AttestError } from "@core/errors";
 import { ResearchRetriever } from "@application/contracts";
-import { markdownSource, retrieved } from "../support/factories";
+import { markdownSource, mcpWebSource, retrieved, webSource } from "../support/factories";
 
 describe("IndexResearchTool", () => {
   it("searches the selected retriever without web or query expansion and registers visible chunks", async () => {
@@ -44,6 +44,38 @@ describe("IndexResearchTool", () => {
       expect(execution.value.results[1]?.snippet.length).toBe(1_000);
     }
     expect(registry.snapshot().evidence.map((item) => item.id)).toEqual(["chunk-a", "chunk-b"]);
+  });
+
+  it("never shows the model the internal address of an MCP source and keeps the address of a page", async () => {
+    const page = { offset: 0, ordinal: 1, fragmentCount: 1, headingPath: [] };
+    const retriever: ResearchRetriever = {
+      search: vi.fn().mockResolvedValue({
+        chunks: [
+          { ...retrieved("page", webSource("https://example.com/a"), "Page text"), page },
+          { ...retrieved("mcp", mcpWebSource(), "Server text"), page },
+        ],
+        citations: [],
+        usedFallback: false,
+      }),
+    };
+    const tool = new IndexResearchTool({ retriever, evidence: new ResearchEvidenceRegistry() });
+
+    const execution = await executeTool(tool, {
+      id: "call-mcp",
+      name: "search_index",
+      arguments: { query: "client" },
+    });
+
+    expect(execution).toMatchObject({
+      ok: true,
+      value: {
+        results: [
+          { path: "https://example.com/a", source: { url: "https://example.com/a" } },
+          { path: "Client record" },
+        ],
+      },
+    });
+    expect(JSON.stringify(execution)).not.toContain("mcp://");
   });
 
   it("returns successful empty results", async () => {

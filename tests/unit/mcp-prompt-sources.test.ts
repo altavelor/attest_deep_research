@@ -32,6 +32,7 @@ function systemText(
   builtIn: readonly string[],
   mcpSources: readonly McpTurnSource[],
   onAssemblyIssue?: (issue: PromptAssemblyIssue) => void,
+  mcpEvidence = false,
 ): string {
   const { messages } = buildThinkingResearchPrompt({
     question: "Q",
@@ -39,6 +40,7 @@ function systemText(
     toolContext: {
       availableTools: [...builtIn, ...mcpSources.flatMap((source) => source.tools)],
       mcpSources,
+      ...(mcpEvidence ? { mcpEvidence } : {}),
     },
     ...(onAssemblyIssue ? { onAssemblyIssue } : {}),
   });
@@ -66,6 +68,30 @@ describe("MCP sources in the Thinking system prompt", () => {
     const builtIn = systemText([WEB_SEARCH_TOOL], search);
     expect(builtIn).not.toContain("tools are not available: reach the internet");
     expect(builtIn).toContain("search the web while web is OFF");
+  });
+
+  it("names the tools of source servers as citable evidence only when the run registers their results", () => {
+    const source = sourcesOf(
+      server("alpha", "database", {
+        catalog: mcpProfileWithTools("alpha", "Server alpha", ["find"], {
+          prompts: [{ name: "triage", arguments: [] }],
+        }).catalog!,
+      }),
+    );
+    const actions = sourcesOf(server("beta", "actions"));
+
+    const cited = systemText([], source, undefined, true);
+    expect(cited).not.toContain("registers no evidence tool");
+    expect(cited).toContain("Content evidence comes from mcp_server_alpha_find, all cited");
+    expect(cited).toContain("Tools: mcp_server_alpha_find, mcp_server_alpha_use_skill");
+    expect(cited).toContain("citable only when it carries an `evidenceId`");
+    expect(cited).toContain("## Citing");
+    expect(cited).toContain("Cite every other result");
+
+    const plain = systemText([], source);
+    expect(plain).toContain("registers no evidence tool");
+    expect(plain).not.toContain("## Citing");
+    expect(systemText([], actions, undefined, true)).toContain("registers no evidence tool");
   });
 
   it("leaves the web off for an actions server while still describing its offered tools", () => {
