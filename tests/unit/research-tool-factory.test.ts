@@ -202,6 +202,29 @@ describe("createResearchToolRegistry", () => {
     expect(add!.function.description.includes("for the rest of this answer")).toBe(direct);
   });
 
+  it("registers the page tools once for a run that keeps its pages in memory, searches the web and has an MCP source", () => {
+    const created = createResearchToolRegistry({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+      webPages: { ...fakeChatWebPages(), direct: true },
+      mcp: mcpSourceToolset("Text."),
+      mcpEvidence: true,
+    });
+    const names = created.tools.definitions().map((definition) => definition.function.name);
+
+    expect(names).not.toContain("add_to_index");
+    expect(names.filter((name) => name === "find_in_pages")).toHaveLength(1);
+    expect(names.filter((name) => name === "read_page_range")).toHaveLength(1);
+    expect(created.tools.pageContent()).toBeUndefined();
+  });
+
   it("keeps page text but omits answer media tools and fetched image handles when disabled", async () => {
     const url = "https://example.com/article";
     const content = "Body with a photo.";
