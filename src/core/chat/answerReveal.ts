@@ -4,6 +4,7 @@ export const TAIL_CHARS = 16;
 
 const TAIL_FLOOR_OPACITY = 0.05;
 const OPEN_BRACKET_REACH = 200;
+const WORD_REACH = 24;
 
 /**
  * Moves the reveal front by the elapsed time at the base speed, or faster when the backlog would
@@ -15,7 +16,7 @@ export function nextRevealFront(front: number, total: number, dtMs: number): num
 }
 
 /**
- * Picks the largest cut not beyond `count` that ends a word, never inside the link or bracket
+ * Picks the largest cut not beyond `count` that ends a word within a short reach, never inside the link or bracket
  * token that is still open there and never between the halves of a surrogate pair.
  */
 export function revealBoundary(text: string, count: number): number {
@@ -31,7 +32,7 @@ export function tailOpacity(distance: number, tail: number): number {
 }
 
 function wordBoundary(text: string, count: number): number {
-  for (let index = count; index > 0; index -= 1) {
+  for (let index = count; index > 0 && count - index <= WORD_REACH; index -= 1) {
     if (/\s/u.test(text[index - 1])) return index;
   }
   return isLowSurrogate(text, count) ? count - 1 : count;

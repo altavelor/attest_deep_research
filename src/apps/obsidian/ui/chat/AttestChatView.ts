@@ -1168,6 +1168,7 @@ export class AttestChatView extends ItemView {
       return;
     }
 
+    if (change.kind === "status" && !this.isRunning) this.answerReveal.clear();
     if (change.kind === "active-message") this.scheduleActiveMessageRender();
     if (
       change.kind === "active-message" ||
