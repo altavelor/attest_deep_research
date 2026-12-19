@@ -23,6 +23,9 @@ describe("metric counter", () => {
     const writtenValues = format.mock.calls.map(([value]) => value);
     expect(writtenValues).toEqual([...new Set(writtenValues)]);
     expect(writtenValues.at(-1)).toBe(36200);
+
+    counter.setTarget(Number.NaN);
+    expect(counter.settled()).toBe(true);
   });
 
   it("writes the target at once for an instant counter", () => {

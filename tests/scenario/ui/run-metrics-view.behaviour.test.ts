@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
@@ -17,8 +17,7 @@ import {
 } from "../../support/domHarness";
 
 function harness() {
-  const container = createContainer();
-  const line = createRunStatusLine(container);
+  let line = createRunStatusLine(createContainer());
   const session = createIdleSessionState("chat", { chatModelProfileId: "", searchMode: "none" });
   const controller = new RunStatusController({
     session: () => session,
@@ -28,15 +27,21 @@ function harness() {
     getLine: () => line,
     registerInterval: (id) => id,
   });
+  const swapLine = () => {
+    const previous = line;
+    line = createRunStatusLine(createContainer());
+    return previous;
+  };
   const item = (key: string) =>
     line.metricsEl.querySelector<HTMLElement>(`[data-metric="${key}"]`)!;
   const valueOf = (key: string) =>
     item(key).querySelector(".attest-chat__metric-value")!.textContent;
-  return { session, controller, line, item, valueOf };
+  return { session, controller, line: () => line, swapLine, item, valueOf };
 }
 
 beforeEach(useDomFakeTimers);
 afterEach(() => {
+  vi.restoreAllMocks();
   restoreDomTimers();
   resetDom();
 });
@@ -117,8 +122,8 @@ describe("run metrics view", () => {
     expect(item("steps").hidden).toBe(true);
   });
 
-  it("keeps the output count from decreasing during a run and removes its items on dispose", async () => {
-    const { session, controller, valueOf, line } = harness();
+  it("keeps the output count across a rerendered status line and restarts it for the next run", async () => {
+    const { session, controller, valueOf, item, line, swapLine } = harness();
     session.status = "running";
     session.messages.push({
       role: "assistant",
@@ -126,12 +131,20 @@ describe("run metrics view", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     });
     controller.refresh();
+    expect(item("in").hidden).toBe(true);
+    expect(item("out").hidden).toBe(true);
 
     const streamed = 400;
     session.messages[0]!.content = "x".repeat(streamed);
     controller.refresh();
     await advanceTime(2000);
     const estimate = String(estimateTextTokensFromLength(streamed));
+    expect(valueOf("out")).toBe(estimate);
+
+    const previous = swapLine();
+    controller.refresh();
+    expect(previous.metricsEl.querySelector("[data-metric]")).toBeNull();
+    expect(line().metricsEl.querySelectorAll("[data-metric]")).toHaveLength(5);
     expect(valueOf("out")).toBe(estimate);
 
     session.runMetrics = { inputTokens: 10, outputTokens: 20, cachedInputTokens: 0, requests: 1 };
@@ -146,8 +159,38 @@ describe("run metrics view", () => {
     await advanceTime(2000);
     expect(valueOf("out")).toBe(String(500 + estimateTextTokensFromLength(40)));
 
+    session.status = "completed";
+    controller.refresh();
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:01:00.000Z",
+    });
+    session.runMetrics = null;
+    session.status = "running";
+    controller.refresh();
+    session.messages[1]!.content = "y".repeat(80);
+    controller.refresh();
+    await advanceTime(2000);
+    expect(valueOf("out")).toBe(String(estimateTextTokensFromLength(80)));
+
     controller.dispose();
-    expect(line.metricsEl.querySelectorAll("[data-metric]")).toHaveLength(0);
+    expect(line().metricsEl.querySelectorAll("[data-metric]")).toHaveLength(0);
     expect(pendingTimerCount()).toBe(0);
+  });
+
+  it("writes the numbers at once when reduced motion is requested", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    const { session, controller, valueOf } = harness();
+    session.status = "completed";
+    session.runMetrics = {
+      inputTokens: 36200,
+      outputTokens: 540,
+      cachedInputTokens: 0,
+      requests: 1,
+    };
+    controller.refresh();
+    expect(valueOf("in")).toBe("36,200");
+    expect(valueOf("out")).toBe("540");
   });
 });
