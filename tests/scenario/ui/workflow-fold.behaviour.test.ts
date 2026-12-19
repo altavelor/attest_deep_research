@@ -232,6 +232,15 @@ describe("finished run fold", () => {
     expect(store.isExpanded("m1")).toBe(true);
     expect(renders).toBe(0);
   });
+
+  it("forgets a toggle when the host does not render again", () => {
+    rerender({ requestRender: () => {} });
+
+    summary()!.click();
+
+    expect(store.isExpanded("m1")).toBe(true);
+    expect(store.toggledScope()).toBeUndefined();
+  });
 });
 
 describe("transcript wiring of the fold", () => {
@@ -270,6 +279,24 @@ describe("transcript wiring of the fold", () => {
     transcript.querySelector<HTMLButtonElement>(".attest-chat__workflow-summary")!.click();
 
     expect(transcript.scrollTop).toBe(580);
+    expect(store.toggledScope()).toBeUndefined();
+  });
+
+  it("forgets a toggle when the render fails or has nothing to draw", () => {
+    const [transcript, options] = transcriptWith(true);
+    store.markToggled("m1");
+    const failing = {
+      ...options,
+      t: () => {
+        throw new Error("render failed");
+      },
+    };
+
+    expect(() => renderChatTranscript(transcript, failing)).toThrow("render failed");
+    expect(store.toggledScope()).toBeUndefined();
+
+    store.markToggled("m1");
+    renderChatTranscript(transcript, { ...options, messages: [] });
     expect(store.toggledScope()).toBeUndefined();
   });
 });
