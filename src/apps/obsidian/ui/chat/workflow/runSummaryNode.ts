@@ -45,12 +45,15 @@ export function renderRunSummary(
     });
   }
   setIcon(button.createSpan({ cls: "attest-chat__workflow-summary-caret" }), "chevron-right");
+  const restoresFocus = context.uiStore?.toggledScope() === model.scopeId;
   button.addEventListener(
     "click",
     () => {
       context.uiStore?.setExpanded(model.scopeId, !expanded);
+      context.uiStore?.markToggled(model.scopeId);
       context.requestRender?.();
     },
     { signal: scope.resources.listenerSignal },
   );
+  if (restoresFocus) button.focus();
 }
