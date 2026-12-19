@@ -1,0 +1,86 @@
+import { parsePageOutcomes, toolCards, type ToolCard } from "@core/agent";
+
+describe("parsePageOutcomes", () => {
+  it("reads boolean page outcomes from either envelope and ignores invalid data", () => {
+    const pages = [
+      {
+        ok: true,
+        resultId: "r1",
+        url: "https://alpha.example",
+        finalUrl: "https://redirect.example",
+      },
+      null,
+      { ok: "false", url: "https://ignored.example" },
+      { ok: false, resultId: "r2", url: "not-a-url" },
+      { ok: false, resultId: 3, url: "https://blocked.example/article" },
+      { ok: true, url: "mailto:contact@example.org" },
+    ];
+    const expected = [
+      { ok: true, resultId: "r1", host: "redirect.example" },
+      { ok: false, resultId: "r2" },
+      { ok: false, host: "blocked.example" },
+      { ok: true },
+    ];
+
+    for (const [json, outcomes] of [
+      [JSON.stringify({ ok: true, pages }), expected],
+      [JSON.stringify({ value: { pages } }), expected],
+      ['{"pages":[', []],
+      ['{"value":{"pages":{}}}', []],
+      ["null", []],
+      [undefined, []],
+    ] as const) {
+      expect(parsePageOutcomes(json)).toStrictEqual(outcomes);
+    }
+  });
+});
+
+describe("toolCards", () => {
+  it("caps web search query cards and matches each call's state", () => {
+    const name = "search_web";
+    const args = { queries: ["Alpha", "Beta", null] };
+    expect(toolCards({ name, args, status: "pending" })).toEqual([
+      { label: "Alpha", state: "loading" },
+      { label: "Beta", state: "loading" },
+    ]);
+
+    const six = ["A", "B", "C", "D", "E", "F"];
+    expect(toolCards({ name, args: { queries: six }, status: "complete" })).toEqual(
+      six.map((label) => ({ label, state: "ok" })),
+    );
+    expect(toolCards({ name, args: { queries: [...six, "G", "H"] }, status: "failed" })).toEqual(
+      [...six, "+2"].map((label) => ({ label, state: "failed" })),
+    );
+    expect(toolCards({ name, args: { query: "Alpha" }, status: "stopped" })).toEqual([
+      { label: "Alpha", state: "stopped" },
+    ]);
+    expect(toolCards({ name: "run_js", args, status: "pending" })).toEqual([]);
+  });
+
+  it("keeps page order and uses target and position fallbacks for unnamed pages", () => {
+    const name = "fetch_web_page";
+    const fetchTargets = ["alpha.example", "blocked.example", "alpha.example"];
+    const resultJson = JSON.stringify({
+      ok: true,
+      pages: [{ ok: true, url: "https://redirect.example" }, { ok: false }, { ok: false }],
+    });
+    for (const [status, state] of [
+      ["pending", "loading"],
+      ["stopped", "stopped"],
+    ] as const) {
+      expect(toolCards({ name, fetchTargets, status, resultJson })).toEqual(
+        fetchTargets.map((label) => ({ label, state })),
+      );
+    }
+    expect(
+      toolCards({ name, fetchTargets: fetchTargets.slice(0, 2), status: "complete", resultJson }),
+    ).toEqual([
+      { label: "redirect.example", state: "ok" },
+      { label: "blocked.example", state: "failed" },
+      { label: "#3", state: "failed" },
+    ] satisfies ToolCard[]);
+    expect(
+      toolCards({ name: "load_web_pages", fetchTargets, status: "failed", resultJson: "{}" }),
+    ).toEqual(fetchTargets.map((label) => ({ label, state: "failed" })));
+  });
+});
