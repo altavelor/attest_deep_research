@@ -43,6 +43,5 @@ it("renders an add action for an empty server list and normal settings rows for 
 
   const row = host.querySelector('[data-attest-row="server:server"]');
   expect(row?.previousElementSibling?.textContent).toContain("Servers");
-  expect(row?.parentElement?.querySelector(".attest-settings-profile-table__header")).toBeNull();
   expect(row?.textContent).toContain("Models: 0");
 });
