@@ -3,6 +3,7 @@ import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { WorkflowUiState } from "./renderContext";
 import type { TimelineScope } from "./timelineResources";
+import { workflowMarker } from "./workflowMarker";
 
 const LONG_THINKING_CHARS = 280;
 
@@ -17,7 +18,7 @@ export function renderThinkingNode(
   const node = listEl.createDiv({
     cls: "attest-chat__workflow-node attest-chat__workflow-node--thinking",
   });
-  node.createSpan({ cls: "attest-chat__workflow-dot attest-chat__workflow-dot--thinking" });
+  workflowMarker(node, active ? "ring" : "reasoning", "thinking");
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
   if (!active && isLongThinking(content)) {
     const details = body.createEl("details", {
@@ -54,7 +55,7 @@ export function renderSummaryNode(
   const node = listEl.createDiv({
     cls: "attest-chat__workflow-node attest-chat__workflow-node--summary",
   });
-  node.createSpan({ cls: "attest-chat__workflow-dot attest-chat__workflow-dot--thinking" });
+  workflowMarker(node, "checkpoint", "thinking");
   scope.resources.renderMarkdown(
     content,
     node
@@ -90,9 +91,8 @@ function renderActiveThinkingNode(
   const node = listEl.createDiv({
     cls: `attest-chat__workflow-node attest-chat__workflow-node--thinking-active${isFinalizing ? " attest-chat__workflow-node--finalizing" : ""}`,
   });
-  node.createSpan({
-    cls: `attest-chat__workflow-dot attest-chat__workflow-dot--${isFinalizing ? "finalizing" : "thinking"}`,
-  });
+  if (isFinalizing) workflowMarker(node, "finalizing", "done");
+  else workflowMarker(node, "ring", "thinking");
   node.createDiv({
     cls: "attest-chat__workflow-heading",
     text: isFinalizing ? t("chat.workflow.finalizing") : t("chat.workflow.thinkingActive"),

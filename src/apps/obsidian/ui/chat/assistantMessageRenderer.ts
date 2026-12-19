@@ -18,6 +18,7 @@ import {
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { RenderVersionTracker } from "./renderVersion";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
+import { workflowMarker } from "./workflow/index";
 import {
   captureWorkflowUiState,
   disposeWorkflowNodes,
@@ -232,10 +233,7 @@ function renderAssistantAnswerHeader(
   if (!hasWorkflow || !hasFinalAnswerText) return;
 
   const header = answerEl.createDiv({ cls: "attest-chat__answer-header" });
-  header.createSpan({
-    cls: "attest-chat__answer-status-dot",
-    attr: { "aria-hidden": "true" },
-  });
+  workflowMarker(header, "answer", "done", { inline: true });
 }
 
 function renderFallbackBanner(containerEl: HTMLElement, t: Translate, reason?: string): void {

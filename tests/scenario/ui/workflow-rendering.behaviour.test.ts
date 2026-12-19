@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component, MarkdownRenderer } from "obsidian";
 
 import { createTranslator } from "@adapters/i18n";
-import { renderWorkflowTimeline, toSubAgentWorkflowModel } from "@apps/obsidian/ui/chat/workflow";
+import {
+  createWorkflowIcon,
+  renderWorkflowTimeline,
+  toSubAgentWorkflowModel,
+  type WorkflowIconKey,
+} from "@apps/obsidian/ui/chat/workflow";
 import {
   captureWorkflowUiState,
   disposeWorkflowNodes,
@@ -68,12 +73,17 @@ function render(host: HTMLElement, message: ChatDisplayMessage): boolean {
   });
 }
 
-function dotOf(host: HTMLElement, nodeSelector: string): HTMLElement {
-  const node = host.querySelector<HTMLElement>(nodeSelector);
-  if (!node) throw new Error(`No workflow node matched ${nodeSelector}.`);
-  const dot = node.firstElementChild;
-  if (!(dot instanceof HTMLElement)) throw new Error(`${nodeSelector} rendered no leading dot.`);
-  return dot;
+function expectMarker(
+  host: HTMLElement,
+  nodeSelector: string,
+  tone: string,
+  key: WorkflowIconKey,
+): void {
+  const marker = host.querySelector(`${nodeSelector} > .attest-chat__workflow-marker`);
+  const expectedIcon = createWorkflowIcon(document.createElement("div"), key);
+
+  expect(marker?.classList.contains(`attest-chat__workflow-marker--${tone}`)).toBe(true);
+  expect(marker?.querySelector("svg")?.isEqualNode(expectedIcon)).toBe(true);
 }
 
 const searchCall: ChainItem = {
@@ -116,36 +126,55 @@ afterEach(() => {
   resetDom();
 });
 
-describe("workflow node dots", () => {
-  it("marks the reasoning node dot as thinking", () => {
+describe("workflow node markers", () => {
+  it("shows a ring for active reasoning and brackets for past reasoning", () => {
     expect(
-      render(container, streaming([{ kind: "reasoning", segmentId: "s1", content: "Planning" }])),
+      render(
+        container,
+        streaming([
+          { kind: "reasoning", segmentId: "s1", content: "Planning" },
+          searchCall,
+          { kind: "reasoning", segmentId: "s2", content: "Reading the results" },
+        ]),
+      ),
     ).toBe(true);
 
-    const dot = dotOf(container, ".attest-chat__workflow-node--thinking");
-    expect(dot.classList.contains("attest-chat__workflow-dot")).toBe(true);
-    expect(dot.classList.contains("attest-chat__workflow-dot--thinking")).toBe(true);
-    expect(dot.classList.contains("attest-chat__workflow-dot--tool")).toBe(false);
+    expectMarker(
+      container,
+      ".attest-chat__workflow-node--thinking:first-child",
+      "thinking",
+      "reasoning",
+    );
+    expectMarker(container, ".attest-chat__workflow-node--thinking:last-child", "thinking", "ring");
   });
 
-  it("marks the tool node dot as tool", () => {
-    render(container, streaming([searchCall]));
+  it("shows each pending or complete tool's icon in the tool tone", () => {
+    render(container, streaming([searchCall, pendingFetch]));
 
-    const dot = dotOf(container, ".attest-chat__workflow-node--tool");
-    expect(dot.classList.contains("attest-chat__workflow-dot")).toBe(true);
-    expect(dot.classList.contains("attest-chat__workflow-dot--tool")).toBe(true);
-    expect(dot.classList.contains("attest-chat__workflow-dot--thinking")).toBe(false);
+    expectMarker(container, '[data-tool-id="search"]', "tool", "search");
+    expectMarker(container, '[data-tool-id="fetch"]', "tool", "fetch-page");
   });
 
-  it("marks the finalizing indicator dot as finalizing", () => {
+  it("shows a failed marker for errors and a dot for unknown tools", () => {
+    render(
+      container,
+      streaming([
+        { ...searchCall, status: "failed" },
+        { ...pendingFetch, name: "unknown_tool" },
+      ]),
+    );
+
+    expectMarker(container, '[data-tool-id="search"]', "failed", "failed");
+    expectMarker(container, '[data-tool-id="fetch"]', "tool", "dot");
+  });
+
+  it("shows the finalizing icon in the done tone", () => {
     render(container, streaming([searchCall], true));
 
     const node = container.querySelector<HTMLElement>(".attest-chat__workflow-node--finalizing");
     expect(node?.classList.contains("attest-chat__workflow-node--thinking-active")).toBe(true);
     expect(node?.textContent).toContain("Finalizing…");
-    const dot = dotOf(container, ".attest-chat__workflow-node--finalizing");
-    expect(dot.classList.contains("attest-chat__workflow-dot--finalizing")).toBe(true);
-    expect(dot.classList.contains("attest-chat__workflow-dot--thinking")).toBe(false);
+    expectMarker(container, ".attest-chat__workflow-node--finalizing", "done", "finalizing");
   });
 
   it("keeps the workflow list as the root of the rendered nodes", () => {
@@ -182,7 +211,7 @@ describe("early workflow indicator per research mode", () => {
   it("shows the Thinking indicator before the first event of a Thinking run", () => {
     expect(render(container, startedIn("thinking"))).toBe(true);
 
-    expect(container.querySelector(".attest-chat__workflow-node--thinking-active")).not.toBeNull();
+    expectMarker(container, ".attest-chat__workflow-node--thinking-active", "thinking", "ring");
     expect(container.textContent).toContain("Thinking…");
   });
 
@@ -252,8 +281,7 @@ describe("demoted checkpoint nodes", () => {
     ]);
 
     expect(render(container, message)).toBe(true);
-    const node = container.querySelector<HTMLElement>(".attest-chat__workflow-node--summary");
-    expect(node).not.toBeNull();
+    expectMarker(container, ".attest-chat__workflow-node--summary", "thinking", "checkpoint");
   });
 });
 

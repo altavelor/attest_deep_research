@@ -7,6 +7,7 @@ import {
   patchActiveAssistantMessage,
   renderChatTranscript,
 } from "@apps/obsidian/ui/chat/ChatTranscript";
+import { createWorkflowIcon } from "@apps/obsidian/ui/chat/workflow";
 import type { SubAgentMainEventSink } from "@application/ports/subAgent";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import type { ChainItem, ChatDisplayMessage } from "@core/conversation";
@@ -170,13 +171,16 @@ describe("sub-agent events inside the parent workflow timeline", () => {
     ]);
     const card = transcript.querySelector('[data-event-key="dispatch:s1"]')!;
     const title = card.querySelector<HTMLElement>(".attest-chat__agent-run-title")!;
+    const marker = card.querySelector(".attest-chat__workflow-marker--agent");
+    const expectedIcon = createWorkflowIcon(document.createElement("div"), "robot");
+    expect(marker?.querySelector("svg")?.isEqualNode(expectedIcon)).toBe(true);
     expect([
       title.textContent,
       title.title,
       card.textContent!.split("Agent s1").length - 1,
       card.querySelectorAll(".attest-chat__agent-open").length,
       card.querySelector(".attest-chat__agent-card-head .attest-chat__agent-open") !== null,
-      card.querySelector(".attest-chat__workflow-dot--agent")?.getAttribute("data-icon"),
+      marker?.getAttribute("data-icon"),
       card.querySelector(".attest-chat__agent-run-icon")?.getAttribute("data-icon"),
       transcript.querySelector('[data-event-key="dispatch:s2"] .attest-chat__agent-run-title')
         ?.textContent,
