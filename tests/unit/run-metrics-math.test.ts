@@ -46,7 +46,7 @@ it("estimates unreported output from assistant text and top-level reasoning", ()
   expect(liveOutputTokens({ exact: 20, chars, baselineChars: 16 })).toBe(20);
 });
 
-it("uses the endpoints within the rate window and requires a long enough span with growth", () => {
+it("requires finite samples and a long enough span with growth inside the rate window", () => {
   const history = [
     { at: 999, tokens: 0 },
     { at: 1_000, tokens: 4 },
@@ -56,6 +56,21 @@ it("uses the endpoints within the rate window and requires a long enough span wi
   ];
   expect(tokensPerSecond(history, 3_000)).toBe(9);
   expect(tokensPerSecond(history, 3_000, 700)).toBeNull();
+  expect(tokensPerSecond(history, Number.NaN)).toBeNull();
+  expect(tokensPerSecond(history, 3_000, Number.POSITIVE_INFINITY)).toBeNull();
+  expect(tokensPerSecond([...history, { at: Number.NaN, tokens: 21 }], 3_000)).toBeNull();
+  expect(
+    tokensPerSecond([...history, { at: 2_900, tokens: Number.POSITIVE_INFINITY }], 3_000),
+  ).toBeNull();
+  expect(
+    tokensPerSecond(
+      [
+        { at: 0, tokens: 0 },
+        { at: 250, tokens: Number.MAX_VALUE },
+      ],
+      250,
+    ),
+  ).toBeNull();
   expect(
     tokensPerSecond(
       [
@@ -85,7 +100,7 @@ it("uses the endpoints within the rate window and requires a long enough span wi
   ).toBeNull();
 });
 
-it("rounds and clamps context and cache percentages while hiding missing usage", () => {
+it("rounds and clamps context and cache percentages while hiding unavailable usage", () => {
   const round = { round: 2, limit: 30, lastInputTokens: 55, lastOutputTokens: 20 };
   expect(contextFillPercent(round, 110)).toBe(68);
   expect(contextFillPercent(round, 50)).toBe(100);
@@ -98,6 +113,19 @@ it("rounds and clamps context and cache percentages while hiding missing usage",
   expect(cacheHitPercent({ inputTokens: 60, cachedInputTokens: 0 })).toBeNull();
   expect(cacheHitPercent({ inputTokens: 0, cachedInputTokens: 20 })).toBeNull();
   expect(cacheHitPercent(null)).toBeNull();
+  expect(contextFillPercent(round, Number.POSITIVE_INFINITY)).toBeNull();
+  expect(contextFillPercent({ ...round, lastOutputTokens: Number.NaN }, 110)).toBeNull();
+  expect(
+    contextFillPercent(
+      { ...round, lastInputTokens: Number.MAX_VALUE, lastOutputTokens: Number.MAX_VALUE },
+      110,
+    ),
+  ).toBeNull();
+  expect(
+    cacheHitPercent({ inputTokens: Number.POSITIVE_INFINITY, cachedInputTokens: 20 }),
+  ).toBeNull();
+  expect(cacheHitPercent({ inputTokens: 60, cachedInputTokens: Number.NaN })).toBeNull();
+  expect(cacheHitPercent({ inputTokens: 1, cachedInputTokens: Number.MAX_VALUE })).toBeNull();
 });
 
 it("uses inclusive context and steps warning and critical thresholds", () => {

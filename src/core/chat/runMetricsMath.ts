@@ -37,10 +37,12 @@ export function tokensPerSecond(
   now: number,
   windowMs = 2000,
 ): number | null {
+  if (!Number.isFinite(now) || !Number.isFinite(windowMs)) return null;
   const cutoff = now - windowMs;
   let oldest: RateSample | undefined;
   let newest: RateSample | undefined;
   for (const sample of samples) {
+    if (!Number.isFinite(sample.at) || !Number.isFinite(sample.tokens)) return null;
     if (sample.at < cutoff || sample.at > now) continue;
     if (!oldest || sample.at < oldest.at) oldest = sample;
     if (!newest || sample.at > newest.at) newest = sample;
@@ -48,14 +50,16 @@ export function tokensPerSecond(
   if (!oldest || !newest) return null;
   const span = newest.at - oldest.at;
   const growth = newest.tokens - oldest.tokens;
-  return span >= 250 && growth > 0 ? Math.round((growth / span) * 1000) : null;
+  if (!Number.isFinite(span) || span < 250 || growth <= 0) return null;
+  const rate = Math.round((growth / span) * 1000);
+  return Number.isFinite(rate) ? rate : null;
 }
 
 export function contextFillPercent(
   round: RunRound | null,
   limitTokens: number | null | undefined,
 ): number | null {
-  if (!round || !limitTokens || !Number.isFinite(limitTokens) || limitTokens < 0) return null;
+  if (!round || !limitTokens || limitTokens < 0) return null;
   const tokens = round.lastInputTokens + round.lastOutputTokens;
   return tokens === 0 ? null : clampedPercent(tokens, limitTokens);
 }
@@ -73,6 +77,8 @@ export function metricLevel(ratio: number, warnAt: number, critAt: number): Metr
   return "normal";
 }
 
-function clampedPercent(numerator: number, denominator: number): number {
-  return Math.min(100, Math.max(0, Math.round((100 * numerator) / denominator)));
+function clampedPercent(numerator: number, denominator: number): number | null {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null;
+  const percent = Math.round((100 * numerator) / denominator);
+  return Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : null;
 }
