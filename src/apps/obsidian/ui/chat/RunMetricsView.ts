@@ -94,9 +94,9 @@ export class RunMetricsView {
     const hasTotals = metrics !== null || finalUsage !== undefined;
     const outTarget = running
       ? this.liveOutputTarget(metrics, chars)
-      : hasTotals
-        ? (metrics?.outputTokens ?? finalUsage?.outputTokens ?? 0)
-        : this.shownOut;
+      : finalUsage === undefined
+        ? Math.max(metrics?.outputTokens ?? 0, this.shownOut)
+        : (metrics?.outputTokens ?? finalUsage.outputTokens);
     this.setVisible("out", outTarget > 0 || hasTotals);
     this.outCounter.setTarget(outTarget);
 
