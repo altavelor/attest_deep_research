@@ -3,7 +3,7 @@ import {
   canDeleteServerProfile,
   mergeChatProfileSettingsPreservingProbe,
 } from "@adapters/settings";
-import { App, Notice } from "obsidian";
+import type { App } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { ModelProfileModal } from "./ModelProfileModal";
@@ -14,7 +14,6 @@ import { renderGroupHeader, renderSettingRow } from "./settingRow";
 import { renderCategoryHeading } from "./shared";
 import type {
   AttestSettings,
-  CapabilityVerificationState,
   ChatModelProfile,
   DiscoveredModel,
   ServerProfile,
@@ -33,8 +32,6 @@ export interface ModelProfilesSectionOptions {
 
 /** Renders and manages server, chat-model, and embedding-model profiles. */
 export class ModelProfilesSection {
-  private readonly pendingChatTests = new Set<string>();
-
   constructor(private readonly options: ModelProfilesSectionOptions) {}
 
   render(containerEl: HTMLElement): void {
@@ -124,9 +121,9 @@ export class ModelProfilesSection {
 
     for (const profile of settings.chatModelProfiles) {
       const capability = prober.statusFor(profile);
-      const testing = isCapabilityTesting(capability);
+      const testing = prober.isChatProfileTestRunning(profile);
       const showTest = capability.tools !== "verified" && capability.tools !== "advertised";
-      const testCapabilities = () => this.testChatModel(profile.id);
+      const testCapabilities = () => prober.testChatProfile(profile.id);
       const testLabel = t("settings.models.chat.menuTest");
       const serverName = settings.serverProfiles.find(
         (server) => server.id === profile.serverProfileId,
@@ -174,32 +171,6 @@ export class ModelProfilesSection {
         ],
         onEdit: () => this.openChatModal(profile),
       });
-    }
-  }
-
-  private async testChatModel(id: string): Promise<void> {
-    const { settings, prober, t } = this.options;
-    const findProfile = () => settings.chatModelProfiles.find((candidate) => candidate.id === id);
-    const profile = findProfile();
-    if (
-      !profile ||
-      this.pendingChatTests.has(id) ||
-      isCapabilityTesting(prober.statusFor(profile))
-    ) {
-      return;
-    }
-
-    this.pendingChatTests.add(id);
-    try {
-      await prober.refreshMetadataCapabilities();
-      const current = findProfile();
-      if (!current || isCapabilityTesting(prober.statusFor(current))) return;
-      prober.startChatProfileProbes(id, true);
-      new Notice(t("settings.models.chat.testingNotice", { profile: current.name }));
-    } catch {
-      new Notice(t("settings.prober.capabilityDetectionFailed", { profile: profile.name }));
-    } finally {
-      this.pendingChatTests.delete(id);
     }
   }
 
@@ -347,8 +318,4 @@ export class ModelProfilesSection {
     await this.options.saveSettings();
     this.options.requestRedisplay();
   }
-}
-
-function isCapabilityTesting(capability: CapabilityVerificationState): boolean {
-  return capability.tools === "testing" || capability.agent === "testing";
 }
