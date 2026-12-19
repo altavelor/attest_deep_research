@@ -197,6 +197,21 @@ describe("settings tab sections", () => {
     expect(container.scrollTop).toBe(240);
   });
 
+  it("does not redraw a hidden tab when a dialog opened from it closes", () => {
+    const tab = createTab();
+    tab.containerEl
+      .querySelector<HTMLElement>('[data-attest-row="web-sources"]')!
+      .querySelector("button")!
+      .click();
+    const dialog = document.body.querySelector<HTMLElement>(".attest-websources-manager")!;
+    tab.hide();
+    const marker = tab.containerEl.createDiv({ cls: "hidden-marker" });
+
+    dialog.parentElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(tab.containerEl.contains(marker)).toBe(true);
+  });
+
   it("keeps chat tests locked across redraws and leaves closed settings closed", async () => {
     const settings = createSettings();
     settings.chatModelProfiles[0]!.reasoning.mode = "off";

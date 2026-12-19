@@ -145,6 +145,7 @@ export class AttestSettingTab extends PluginSettingTab {
   }
 
   private redisplay(): void {
+    if (this.unsubscribeCapabilityProbes === null) return;
     const update = Reflect.get(this, "update");
     const render = typeof update === "function" ? update : Reflect.get(this, "display");
     if (typeof render === "function") Reflect.apply(render, this, []);
