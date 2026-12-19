@@ -300,6 +300,11 @@ function renderSettingsSurfaces(host: HTMLElement): void {
     badge: { label: "Default" },
     status: { kind: "ok", text: "Reachable" },
   });
+  renderSettingRow(host, {
+    t,
+    name: "Index",
+    status: { kind: "ok", text: "Indexing · 12/40 files", animated: true },
+  });
 
   for (const hasActiveChatModel of [false, true]) {
     new RetrievalSettingsSection({

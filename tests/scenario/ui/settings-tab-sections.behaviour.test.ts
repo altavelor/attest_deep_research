@@ -366,10 +366,12 @@ describe("settings tab sections", () => {
 
   it("renders the indexing section before the advanced section", () => {
     const container = renderTab();
-    const indexing = container.querySelector(".attest-settings-index-table");
+    const indexing = Array.from(container.querySelectorAll(".attest-setting-group-header")).find(
+      (header) => header.firstElementChild?.textContent === "Indexes",
+    );
     const advanced = container.querySelector(".attest-settings-advanced");
 
-    expect(indexing).not.toBeNull();
+    expect(indexing).toBeDefined();
     expect(advanced).not.toBeNull();
     expect(
       indexing!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING,
