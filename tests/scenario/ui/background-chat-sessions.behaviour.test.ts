@@ -520,15 +520,27 @@ describe("background chat sessions", () => {
     await leaf.detach();
   });
 
-  it("shows research steps in the interface language and clears the progress once the run ends", async () => {
+  it("shows localized run states and resets the line on a new chat", async () => {
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
-    await ask(view, "First question");
+    const state = () => view.contentEl.querySelector<HTMLElement>(".attest-chat__status-state")!;
+    const metrics = () =>
+      view.contentEl.querySelector<HTMLElement>(".attest-chat__status-metrics")!;
+    expect(state().textContent).toBe("");
+    expect(metrics().getAttribute("aria-label")).toBe("Run metrics");
 
+    harness.services.getTranslator = () => createTranslator("fr");
+    view.redisplay();
+    expect(metrics().getAttribute("aria-label")).toBe("Mesures de l’exécution");
+    harness.services.getTranslator = () => createTranslator("en");
+
+    await ask(view, "First question");
     harness.gates[0].emit({ type: "status", message: "Searching the index" });
     await settle();
-    const progress = view.contentEl.querySelector<HTMLElement>(".attest-chat__progress-status")!;
-    expect(progress.textContent).toBe("Searching the index");
+    expect(state().querySelector(".attest-chat__wave")?.getAttribute("aria-label")).toBe(
+      "Thinking",
+    );
+
     const setInterval = vi.spyOn(window, "setInterval");
     const clearInterval = vi.spyOn(window, "clearInterval");
     harness.gates[0].emit({
@@ -543,18 +555,21 @@ describe("background chat sessions", () => {
       },
     });
     await settle();
-    expect(progress.textContent).toBe("Writing the report · 12 words");
+    expect(state().querySelector(".attest-chat__wave")?.getAttribute("aria-label")).toBe(
+      "Writing the report · 12 words",
+    );
     expect(setInterval).toHaveBeenCalledTimes(1);
 
     harness.gates[0].emit({ type: "complete", answer: answerFor("Done") });
     harness.gates[0].end();
     await settle();
 
-    expect(
-      view.contentEl.querySelector<HTMLElement>(".attest-chat__progress-status")!.textContent,
-    ).toBe("");
+    expect(state().textContent).toContain("Done");
     expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]!.value);
 
+    newChat(view);
+    await settle();
+    expect(state().textContent).toBe("");
     await leaf.detach();
   });
 

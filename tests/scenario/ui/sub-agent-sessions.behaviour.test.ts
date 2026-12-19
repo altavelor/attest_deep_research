@@ -272,7 +272,7 @@ describe("sub-agent sessions button and modal", () => {
     expect(
       button.previousElementSibling?.querySelector(".attest-chat__dropdown--research-mode"),
     ).not.toBeNull();
-    expect(button.nextElementSibling?.classList.contains("attest-chat__context-indicator")).toBe(
+    expect(button.nextElementSibling?.classList.contains("attest-chat__model-row-spacer")).toBe(
       true,
     );
     const buttonClass = button.className;

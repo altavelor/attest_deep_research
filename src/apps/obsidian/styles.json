@@ -19,6 +19,7 @@
   "src/apps/obsidian/ui/chat/assistant-content.css",
   "src/apps/obsidian/ui/chat/deep-research/deep-research.css",
   "src/apps/obsidian/ui/chat/chat-composer.css",
+  "src/apps/obsidian/ui/chat/chat-status-line.css",
   "src/apps/obsidian/ui/chat/citations/citations.css",
   "src/apps/obsidian/ui/chat/artifacts/artifacts.css",
   "src/apps/obsidian/ui/chat/artifacts/blocks.css",

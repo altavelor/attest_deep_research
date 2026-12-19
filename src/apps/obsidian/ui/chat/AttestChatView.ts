@@ -70,7 +70,7 @@ import { RegenerateReportModal } from "./deep-research/RegenerateReportModal";
 import type { RewriteReportRequest } from "./deep-research/researchCardContext";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
-import { researchStepText } from "./deep-research/researchActivityText";
+import { RunStatusController } from "./RunStatusController";
 import { tickStageClocks } from "./deep-research/researchStageProgress";
 import {
   availableResearchMode,
@@ -195,6 +195,7 @@ export class AttestChatView extends ItemView {
   private stageClock: number | null = null;
   private followUpsEl: HTMLElement | null = null;
   private readonly composer: ChatComposerController;
+  private readonly runStatus: RunStatusController;
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
   private activeMessageRenderFrame: number | null = null;
@@ -254,6 +255,14 @@ export class AttestChatView extends ItemView {
         if (!this.composer.focusSubAgentsButton()) this.composer.focusQuestionInput();
       },
     });
+    this.runStatus = new RunStatusController({
+      session: () => this.session,
+      t: this.t,
+      locale: () => this.services.getTranslator().locale,
+      getContextWindowUsage: () => this.getContextWindowUsage(),
+      getLine: () => this.composer.statusLine,
+      registerInterval: (id) => this.registerInterval(id),
+    });
     this.composer = new ChatComposerController({
       getSettings: () => this.currentChatSettings,
       getAvailableModels: () => this.services.getChatModelProfiles(),
@@ -276,7 +285,7 @@ export class AttestChatView extends ItemView {
       isLocked: () => this.isSetupRequired,
       getDraft: () => this.session.draft,
       onDraftChange: (draft) => this.sessions.update(this.session.sessionId, { draft }),
-      getContextWindowUsage: () => this.getContextWindowUsage(),
+      onContextWindowChanged: () => this.runStatus.refresh(),
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),
       t: this.t,
       onSubmit: () => {
@@ -415,7 +424,10 @@ export class AttestChatView extends ItemView {
 
   private selectSession(sessionId: string): void {
     const previous = this.selectedSessionId;
-    if (previous !== sessionId) this.researchRegenerate.close();
+    if (previous !== sessionId) {
+      this.researchRegenerate.close();
+      this.runStatus.resetForChat();
+    }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
@@ -511,6 +523,7 @@ export class AttestChatView extends ItemView {
     this.detachSessionView?.();
     this.detachSessionView = null;
     this.syncStageClock(false);
+    this.runStatus.resetForChat();
     if (this.activeMessageRenderFrame !== null) {
       window.cancelAnimationFrame(this.activeMessageRenderFrame);
       this.activeMessageRenderFrame = null;
@@ -638,7 +651,7 @@ export class AttestChatView extends ItemView {
     }
     this.renderMessages();
     this.renderAnswerDetails();
-    this.composer.setProgressStatus(this.progressStatus());
+    this.runStatus.refresh();
   }
 
   private renderToolbarActions(): void {
@@ -813,12 +826,6 @@ export class AttestChatView extends ItemView {
       window.clearInterval(this.stageClock);
       this.stageClock = null;
     }
-  }
-
-  /** Returns the composer status: the localized research step while one runs, else the run label. */
-  private progressStatus(): string | null {
-    const activity = this.session.researchActivity;
-    return activity ? researchStepText(activity.step, this.t) : this.session.progressLabel;
   }
 
   private scheduleActiveMessageRender(): void {
@@ -1151,13 +1158,19 @@ export class AttestChatView extends ItemView {
       return;
     }
 
-    if (change.kind === "active-message") {
-      this.scheduleActiveMessageRender();
-      return;
+    if (change.kind === "active-message") this.scheduleActiveMessageRender();
+    if (
+      change.kind === "active-message" ||
+      change.kind === "metrics" ||
+      change.kind === "progress" ||
+      change.kind === "messages" ||
+      change.kind === "status"
+    ) {
+      this.runStatus.noteActivity();
+      this.runStatus.refresh();
     }
-    if (change.kind === "metrics") return;
+    if (change.kind === "active-message" || change.kind === "metrics") return;
     if (change.kind === "progress") {
-      this.composer.setProgressStatus(this.progressStatus());
       this.syncStageClock(this.session.researchActivity !== null);
       if (this.session.researchActivity) this.scheduleActiveMessageRender();
       return;
@@ -1172,7 +1185,6 @@ export class AttestChatView extends ItemView {
       return;
     }
     this.composer.setFormRunning(this.isRunning);
-    this.composer.setProgressStatus(this.progressStatus());
     this.syncStageClock(this.session.researchActivity !== null);
     void this.refreshChatActivity();
   }
