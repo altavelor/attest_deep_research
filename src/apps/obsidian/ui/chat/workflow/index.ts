@@ -2,4 +2,6 @@ export type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
 export type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 export { toParentWorkflowModel } from "./timelineModel";
 export { toSubAgentWorkflowModel } from "./subAgentWorkflowModel";
+export { createSvgIcon, createWorkflowIcon } from "./workflowIcons";
+export type { IconShape, WorkflowIconKey } from "./workflowIcons";
 export { captureWorkflowUiState, renderWorkflowTimeline } from "./workflowTimeline";
