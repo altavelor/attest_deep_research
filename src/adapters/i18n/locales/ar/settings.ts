@@ -117,9 +117,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "بحث ويب عبر المصادر المفعّلة. يُرسل السؤال المكتوب فقط، ولا يُرسل أبدًا محتوى الخزنة.",
   "settings.webSources.count": "{enabled} من {total} مفعّل",
-  "settings.webSources.column.source": "المصدر",
-  "settings.webSources.column.actions": "الإجراءات",
-  "settings.webSources.column.state": "الحالة",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "بحث ويب عام",
   "settings.webSources.category.neural": "بحث بالذكاء الاصطناعي",
@@ -139,8 +136,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "إعداد…",
   "settings.webSources.setUpAria": "إعداد {source}",
   "settings.webSources.configure": "تهيئة {source}",
-  "settings.webSources.lampIssueTitle": '{issue} — انقر للتبديل إلى "{next}"',
-  "settings.webSources.lampTitle": '{source}: {current} — انقر للتبديل إلى "{next}"',
   "settings.webSources.meta.required": "مطلوب: {fields}",
   "settings.webSources.meta.configured": "تمت التهيئة",
   "settings.webSources.manage": "إدارة…",

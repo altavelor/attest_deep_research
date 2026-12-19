@@ -2,18 +2,12 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "Индексирование",
-  "settings.indexProfiles.title": "Профили индекса",
-  "settings.indexProfiles.addAction": "Добавить профиль индекса",
   "settings.indexProfiles.updatedAgo": "обновлено {when}",
   "settings.indexProfiles.group": "Индексы",
   "settings.indexProfiles.menuReport": "Показать отчёт",
   "settings.indexProfiles.add": "Добавить индекс",
   "settings.indexProfiles.pause": "Пауза",
   "settings.indexProfiles.continue": "Продолжить",
-  "settings.indexProfiles.column.index": "Индекс",
-  "settings.indexProfiles.column.size": "Размер",
-  "settings.indexProfiles.column.status": "Статус",
-  "settings.indexProfiles.column.actions": "Действия",
   "settings.indexProfiles.mode.wholeVault": "Всё хранилище",
   "settings.indexProfiles.mode.selected": "Выбранное",
   "settings.indexProfiles.meta": "{mode} · путей: {paths}",
@@ -23,9 +17,6 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexProfiles.action.stopMetadata": "Остановить извлечение метаданных",
   "settings.indexProfiles.action.updateIndex": "Обновить индекс",
   "settings.indexProfiles.action.startIndexing": "Начать индексирование",
-  "settings.indexProfiles.action.showReport": "Показать отчёт индекса",
-  "settings.indexProfiles.action.edit": "Изменить профиль индекса",
-  "settings.indexProfiles.action.delete": "Удалить профиль индекса",
   "settings.indexProfiles.notice.maxProfiles": "Можно создать не более {max} профилей индекса.",
   "settings.indexProfiles.notice.embeddingRequired":
     "Создайте активную модель эмбеддингов, прежде чем добавлять индекс.",

@@ -119,9 +119,6 @@ export const settings = {
   "settings.webSources.desc":
     "Web search over the enabled sources. Only your typed question is sent, never vault content.",
   "settings.webSources.count": "{enabled} of {total} enabled",
-  "settings.webSources.column.source": "Source",
-  "settings.webSources.column.actions": "Actions",
-  "settings.webSources.column.state": "State",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "General web search",
   "settings.webSources.category.neural": "AI search",
@@ -141,8 +138,6 @@ export const settings = {
   "settings.webSources.setUp": "Set up…",
   "settings.webSources.setUpAria": "Set up {source}",
   "settings.webSources.configure": "Configure {source}",
-  "settings.webSources.lampIssueTitle": '{issue} — click to switch to "{next}"',
-  "settings.webSources.lampTitle": '{source}: {current} — click to switch to "{next}"',
   "settings.webSources.meta.required": "{fields} required",
   "settings.webSources.meta.configured": "configured",
   "settings.webSources.manage": "Manage…",

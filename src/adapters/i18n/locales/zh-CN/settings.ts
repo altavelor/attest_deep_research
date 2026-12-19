@@ -109,9 +109,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "在已启用的来源中进行网络搜索。仅发送所输入的问题，绝不发送仓库内容。",
   "settings.webSources.count": "已启用 {enabled}/{total}",
-  "settings.webSources.column.source": "来源",
-  "settings.webSources.column.actions": "操作",
-  "settings.webSources.column.state": "状态",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "通用网络搜索",
   "settings.webSources.category.neural": "AI 搜索",
@@ -130,8 +127,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "配置…",
   "settings.webSources.setUpAria": "配置 {source}",
   "settings.webSources.configure": "配置 {source}",
-  "settings.webSources.lampIssueTitle": "{issue} — 点击切换为“{next}”",
-  "settings.webSources.lampTitle": "{source}：{current} — 点击切换为“{next}”",
   "settings.webSources.meta.required": "需要 {fields}",
   "settings.webSources.meta.configured": "已配置",
   "settings.webSources.manage": "管理…",

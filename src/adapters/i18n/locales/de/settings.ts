@@ -122,9 +122,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "Websuche über die aktivierten Quellen. Es wird nur die eingegebene Frage gesendet, niemals Vault-Inhalt.",
   "settings.webSources.count": "{enabled} von {total} aktiviert",
-  "settings.webSources.column.source": "Quelle",
-  "settings.webSources.column.actions": "Aktionen",
-  "settings.webSources.column.state": "Zustand",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "Allgemeine Websuche",
   "settings.webSources.category.neural": "KI-Suche",
@@ -145,8 +142,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "Einrichten…",
   "settings.webSources.setUpAria": "{source} einrichten",
   "settings.webSources.configure": "{source} konfigurieren",
-  "settings.webSources.lampIssueTitle": "{issue} — klicken, um zu „{next}“ zu wechseln",
-  "settings.webSources.lampTitle": "{source}: {current} — klicken, um zu „{next}“ zu wechseln",
   "settings.webSources.meta.required": "{fields} erforderlich",
   "settings.webSources.meta.configured": "konfiguriert",
   "settings.webSources.manage": "Verwalten…",

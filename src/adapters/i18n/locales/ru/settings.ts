@@ -122,9 +122,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "Веб-поиск по включённым источникам. Отправляется только введённый вопрос, никогда — содержимое хранилища.",
   "settings.webSources.count": "включено {enabled} из {total}",
-  "settings.webSources.column.source": "Источник",
-  "settings.webSources.column.actions": "Действия",
-  "settings.webSources.column.state": "Состояние",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "Общий веб-поиск",
   "settings.webSources.category.neural": "ИИ-поиск",
@@ -144,8 +141,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "Настроить…",
   "settings.webSources.setUpAria": "Настроить {source}",
   "settings.webSources.configure": "Настроить {source}",
-  "settings.webSources.lampIssueTitle": "{issue} — нажмите, чтобы переключить на «{next}»",
-  "settings.webSources.lampTitle": "{source}: {current} — нажмите, чтобы переключить на «{next}»",
   "settings.webSources.meta.required": "требуется: {fields}",
   "settings.webSources.meta.configured": "настроено",
   "settings.webSources.manage": "Управлять…",

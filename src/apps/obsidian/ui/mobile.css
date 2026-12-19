@@ -62,27 +62,7 @@
     margin-bottom: 0.5rem;
   }
 
-  .attest-settings-profile-table__header {
-    display: none;
-  }
-
-  .attest-settings-profile-list__item,
-  .attest-settings-index-list__item {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    padding-block: 0.75rem;
-  }
-
-  .attest-settings-profile-list__item .attest-settings-profile-list__actions,
-  .attest-settings-index-list__item .attest-settings-profile-list__actions {
-    justify-content: flex-start;
-  }
-
-  .attest-settings-index-list__meta,
-  .attest-settings-index-list__size,
-  .attest-settings-index-list__title,
-  .attest-chat__citation-block-source,
-  .attest-settings-profile-list__name {
+  .attest-chat__citation-block-source {
     overflow: visible;
     overflow-wrap: anywhere;
     text-overflow: clip;
@@ -121,7 +101,6 @@
   .attest-chat__submit,
   .attest-index-search__button,
   .attest-lightbox__nav,
-  .attest-settings__icon-button,
   .attest-setting-row .clickable-icon,
   .attest-index-path-picker__expand,
   .attest-context-picker__toggle {
