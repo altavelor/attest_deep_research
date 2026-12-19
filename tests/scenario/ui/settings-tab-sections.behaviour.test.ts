@@ -4,18 +4,27 @@ import { App, Setting } from "../../support/obsidian";
 import type { App as ObsidianApp } from "obsidian";
 import type { SettingGroup } from "obsidian";
 
-import { DEFAULT_SETTINGS, cloneIndexProfile, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
+import {
+  DEFAULT_SETTINGS,
+  cloneIndexProfile,
+  DEFAULT_INDEX_PROFILE,
+  fetchAvailableModels,
+  startChatProfileProbes,
+} from "@adapters/settings";
 import type { ChatModelProfile, AttestSettings, ServerProfile } from "@adapters/settings";
 import { AttestSettingTab } from "@apps/obsidian/ui/SettingsTab";
 import AttestPluginClass from "@apps/obsidian/main";
 import type AttestPlugin from "@apps/obsidian/main";
 import {
+  advanceTime,
   installObsidianDomHelpers,
   resetDom,
   restoreDomTimers,
   useDomFakeTimers,
 } from "../../support/domHarness";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
+import { takeNotices } from "../../support/obsidian";
+import { deferred } from "../../support/subAgentSessions";
 
 vi.mock("@adapters/settings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@adapters/settings")>();
@@ -62,9 +71,8 @@ function createSettings(): AttestSettings {
   };
 }
 
-function createTab(): AttestSettingTab {
+function createTab(settings = createSettings()): AttestSettingTab {
   const app = new App();
-  const settings = createSettings();
   const plugin = new AttestPluginClass(app as unknown as ObsidianApp, {
     id: "attest",
     name: "Attest",
@@ -189,6 +197,91 @@ describe("settings tab sections", () => {
     expect(container.scrollTop).toBe(240);
   });
 
+  it("keeps chat tests locked across redraws and leaves closed settings closed", async () => {
+    const settings = createSettings();
+    settings.chatModelProfiles[0]!.reasoning.mode = "off";
+    const tab = createTab(settings);
+    const refresh = vi.mocked(fetchAvailableModels);
+    const probe = vi.mocked(startChatProfileProbes);
+    refresh.mockClear();
+    probe.mockClear();
+    takeNotices();
+    const metadata = deferred<Awaited<ReturnType<typeof fetchAvailableModels>>>();
+    refresh.mockReturnValueOnce(metadata.promise);
+    const testButton = () =>
+      tab.containerEl.querySelector<HTMLButtonElement>(
+        '[data-attest-row="chat:chat"] .attest-settings__test-capabilities-action',
+      )!;
+    const openTestMenu = () => {
+      tab.containerEl
+        .querySelector<HTMLElement>('[data-attest-row="chat:chat"] [aria-haspopup="menu"]')!
+        .click();
+      const menu = Array.from(document.body.querySelectorAll(".menu")).at(-1)!;
+      return menu.querySelector<HTMLElement>(".menu-item")!;
+    };
+    const staleTest = openTestMenu();
+    testButton().click();
+    tab.hide();
+    tab.display();
+
+    const pendingButton = testButton();
+    const pendingMenu = openTestMenu();
+    staleTest.click();
+    pendingButton.click();
+    pendingMenu.click();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(pendingButton.disabled).toBe(true);
+    expect(pendingMenu.getAttribute("aria-disabled")).toBe("true");
+    expect(probe).not.toHaveBeenCalled();
+
+    tab.hide();
+    const hiddenDuringRefresh = testButton();
+    metadata.resolve({ ok: true, models: [], message: "no models" });
+    await eventually(() => expect(probe).toHaveBeenCalledTimes(1));
+    expect(testButton()).toBe(hiddenDuringRefresh);
+
+    tab.display();
+    const [tasks] = probe.mock.calls[0]!;
+    expect(tasks.probeResponses).toBeDefined();
+    expect(testButton().disabled).toBe(true);
+    await tasks.onTools({
+      calls: false,
+      choiceRequired: false,
+      choiceSpecific: false,
+      parallelCalls: false,
+      probeAuditData: { ranAt: "now", results: { required: [], specific: [], auto: [] } },
+    });
+    await tasks.onResponses({
+      source: "probe",
+      responses: false,
+      continuation: false,
+      summary: false,
+      efforts: [],
+    });
+    await advanceTime(0);
+    expect(testButton().disabled).toBe(false);
+    takeNotices();
+
+    const failingMetadata = deferred<Awaited<ReturnType<typeof fetchAvailableModels>>>();
+    refresh.mockReturnValueOnce(failingMetadata.promise);
+    openTestMenu().click();
+    expect(testButton().disabled).toBe(true);
+    tab.hide();
+    const hiddenDuringFailure = testButton();
+    failingMetadata.reject(new Error("Refresh failed"));
+    await settle();
+    expect(testButton()).toBe(hiddenDuringFailure);
+    expect(takeNotices().map((notice) => notice.message)).toContain(
+      "Capability detection failed for Chat.",
+    );
+
+    tab.display();
+    expect(testButton().disabled).toBe(false);
+    expect(openTestMenu().getAttribute("aria-disabled")).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
   it("renders every new chat default with its source options", () => {
     const container = renderTab();
     const names = settingNames(container);
@@ -221,15 +314,39 @@ describe("settings tab sections", () => {
     ).toBe(true);
   });
 
-  it("offers no default model badge or action in the chat model table", () => {
-    const container = renderTab();
+  it("derives a single chat default badge and leaves selection to New chat defaults", async () => {
+    const settings = createSettings();
+    settings.chatModelProfiles.push({ ...chatProfile(), id: "other", name: "Other chat" });
+    const tab = createTab(settings);
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const container = tab.containerEl;
 
     expect(container.querySelector('button[aria-label="Set as default model"]')).toBeNull();
-    expect(
-      Array.from(container.querySelectorAll(".attest-settings-profile-list__status")).map(
-        (status) => status.textContent,
-      ),
-    ).not.toContain("Default");
+    const badges = container.querySelectorAll(
+      '[data-attest-row^="chat:"] .attest-setting-row__badge',
+    );
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toBe("Default");
+    expect(badges[0]?.closest("[data-attest-row]")?.getAttribute("data-attest-row")).toBe(
+      "chat:chat",
+    );
+
+    settings.chatModelProfiles.pop();
+    settings.newChatDefaults.chatModelProfileId = "";
+    const savedDefaults: string[] = [];
+    vi.spyOn(plugin, "saveSettings").mockImplementation(async () => {
+      savedDefaults.push(settings.newChatDefaults.chatModelProfileId);
+    });
+    container
+      .querySelector<HTMLElement>('[data-attest-row="chat:chat"] [aria-label="Edit Chat"]')!
+      .click();
+    Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent === "Save")!
+      .click();
+    await eventually(() => {
+      expect(savedDefaults).toEqual([""]);
+      expect(document.body.querySelector(".attest-profile-modal")).toBeNull();
+    });
   });
 
   it("renders the category headings in their declared order", () => {

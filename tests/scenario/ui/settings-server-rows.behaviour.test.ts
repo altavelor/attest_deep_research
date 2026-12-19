@@ -23,7 +23,9 @@ it("renders an add action for an empty server list and normal settings rows for 
   const host = createContainer();
 
   section.render(host);
-  const emptyRows = host.querySelectorAll(".attest-setting-row");
+  const serverGroup = host.querySelector("section")!;
+  expect(serverGroup.firstElementChild?.textContent).toContain("Servers");
+  const emptyRows = serverGroup.querySelectorAll(".attest-setting-row");
   expect(emptyRows).toHaveLength(1);
   expect(emptyRows[0]!.textContent).toContain("No servers yet");
   expect(emptyRows[0]!.querySelector("button.mod-cta")?.textContent).toBe("Add server");
