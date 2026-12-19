@@ -115,4 +115,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "السماح لهذا النموذج باستدعاء أدوات الملاحظات — القراءة والبحث وتعديل ملاحظات الخزنة (عند منح صلاحية التحرير). تُدار أدوات بحث الفهرس والويب في وضع التفكير بشكل منفصل.",
   "settings.capabilityControls.notVerified": "لم يتم التحقق منه في اختبار القدرات.",
   "settings.capabilityControls.notTested": "لم يُختبر بعد.",
+
+  "settings.health.attention": "تحتاج إلى انتباه: {count}",
+  "settings.health.ok": "كل شيء جاهز",
+  "settings.health.count.servers": "الخوادم: {count}",
+  "settings.health.count.chat": "نماذج المحادثة: {count}",
+  "settings.health.count.embedding": "نماذج التضمين: {count}",
+  "settings.health.count.indexes": "الفهارس: {count}",
+  "settings.health.lastIndexed": "آخر فهرسة {when}",
+  "settings.health.noChatModel": "لا يوجد نموذج محادثة",
+  "settings.health.action.test": "اختبار",
+  "settings.health.action.fix": "إصلاح",
 };

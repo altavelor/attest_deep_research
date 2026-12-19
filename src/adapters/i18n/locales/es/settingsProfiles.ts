@@ -126,4 +126,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Permitir que este modelo llame a las herramientas de notas: leer, buscar y, con permiso de edición, modificar notas de la bóveda. Las herramientas de investigación de índice y web del modo Reflexivo se controlan aparte.",
   "settings.capabilityControls.notVerified": "No verificada por la prueba de capacidades.",
   "settings.capabilityControls.notTested": "Todavía sin probar.",
+
+  "settings.health.attention": "Requiere atención: {count}",
+  "settings.health.ok": "Todo listo",
+  "settings.health.count.servers": "Servidores: {count}",
+  "settings.health.count.chat": "Modelos de chat: {count}",
+  "settings.health.count.embedding": "Modelos de embeddings: {count}",
+  "settings.health.count.indexes": "Índices: {count}",
+  "settings.health.lastIndexed": "última indexación {when}",
+  "settings.health.noChatModel": "Sin modelo de chat",
+  "settings.health.action.test": "Probar",
+  "settings.health.action.fix": "Corregir",
 };

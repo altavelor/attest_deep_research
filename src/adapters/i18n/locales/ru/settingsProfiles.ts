@@ -124,4 +124,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Разрешить этой модели вызывать инструменты заметок — читать, искать и (при доступе на запись) изменять заметки хранилища. Инструменты индекса и веб-исследования в режиме «Размышление» управляются отдельно.",
   "settings.capabilityControls.notVerified": "Не подтверждено проверкой возможностей.",
   "settings.capabilityControls.notTested": "Ещё не проверялось.",
+
+  "settings.health.attention": "Требует внимания: {count}",
+  "settings.health.ok": "Всё готово",
+  "settings.health.count.servers": "Серверы: {count}",
+  "settings.health.count.chat": "Чат-модели: {count}",
+  "settings.health.count.embedding": "Модели эмбеддингов: {count}",
+  "settings.health.count.indexes": "Индексы: {count}",
+  "settings.health.lastIndexed": "последняя индексация {when}",
+  "settings.health.noChatModel": "Нет чат-модели",
+  "settings.health.action.test": "Проверить",
+  "settings.health.action.fix": "Исправить",
 };

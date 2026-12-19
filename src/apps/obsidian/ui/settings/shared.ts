@@ -7,8 +7,10 @@ export function renderCategoryHeading(
   containerEl: HTMLElement,
   name: string,
   description?: string,
+  id?: string,
 ): void {
   const setting = new Setting(containerEl).setName(name).setHeading();
+  if (id !== undefined) setting.settingEl.dataset.attestRow = id;
 
   if (description) {
     setting.setDesc(description);

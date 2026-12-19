@@ -36,7 +36,12 @@ export class ModelProfilesSection {
 
   render(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderCategoryHeading(containerEl, t("settings.models.heading"), t("settings.models.desc"));
+    renderCategoryHeading(
+      containerEl,
+      t("settings.models.heading"),
+      t("settings.models.desc"),
+      "models",
+    );
     this.renderServers(containerEl);
     this.renderChatModels(containerEl);
     this.renderEmbeddingModels(containerEl);

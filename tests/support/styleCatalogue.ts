@@ -24,6 +24,7 @@ import {
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
 import { renderGroupHeader, renderSettingRow } from "@apps/obsidian/ui/settings/settingRow";
+import { renderSettingsHealth } from "@apps/obsidian/ui/settings/SettingsHealthSummary";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import { WebSourcesManagerModal } from "@apps/obsidian/ui/settings/WebSourcesManagerModal";
 import {
@@ -306,6 +307,25 @@ function renderSettingsSurfaces(host: HTMLElement): void {
     name: "Index",
     status: { kind: "ok", text: "Indexing · 12/40 files", animated: true },
   });
+
+  renderSettingsHealth(
+    host,
+    {
+      headline: { kind: "warn", text: "Needs attention: 1" },
+      counts: "Servers: 1 · Chat models: 1",
+      issues: [
+        {
+          id: "chat:a",
+          kind: "warn",
+          title: "Chat",
+          detail: "Tools support: Not tested",
+          actionLabel: "Test",
+          action: { kind: "test-model", profileId: "a" },
+        },
+      ],
+    },
+    { t, onAction: () => {} },
+  );
 
   for (const hasActiveChatModel of [false, true]) {
     new RetrievalSettingsSection({

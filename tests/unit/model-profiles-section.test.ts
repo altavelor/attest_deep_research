@@ -73,6 +73,9 @@ describe("ModelProfilesSection", () => {
 
     container.empty();
     section.render(container);
+    expect(container.querySelector(".attest-settings__category-heading")).toBe(
+      container.querySelector('[data-attest-row="models"]'),
+    );
     const [currentDefault, staleDelete] = openRowMenu(container, "embedding:available");
     expect(currentDefault!.getAttribute("aria-disabled")).toBe("true");
     expect(currentDefault!.textContent).toContain(t("settings.models.embedding.defaultAction"));
