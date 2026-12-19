@@ -230,6 +230,7 @@ export const chat: EnChatMessages = {
 
   "chat.workflow.thinking": "深度思考",
   "chat.workflow.thinkingActive": "思考中",
+  "chat.workflow.thinkingTokens": "{count} 个令牌",
   "chat.workflow.finalizing": "整理答案中",
   "chat.workflow.tool.in": "输入",
   "chat.workflow.tool.out": "输出",

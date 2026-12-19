@@ -232,6 +232,7 @@ export const chat = {
 
   "chat.workflow.thinking": "Thinking",
   "chat.workflow.thinkingActive": "Thinking",
+  "chat.workflow.thinkingTokens": "{count} tokens",
   "chat.workflow.finalizing": "Finalizing",
   "chat.workflow.tool.in": "In",
   "chat.workflow.tool.out": "Out",

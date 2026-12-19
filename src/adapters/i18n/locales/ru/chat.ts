@@ -242,6 +242,7 @@ export const chat: EnChatMessages = {
 
   "chat.workflow.thinking": "Размышление",
   "chat.workflow.thinkingActive": "Размышление",
+  "chat.workflow.thinkingTokens": "{count} токенов",
   "chat.workflow.finalizing": "Завершение",
   "chat.workflow.tool.in": "Вход",
   "chat.workflow.tool.out": "Выход",

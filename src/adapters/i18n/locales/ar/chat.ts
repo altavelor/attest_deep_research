@@ -233,6 +233,7 @@ export const chat: EnChatMessages = {
 
   "chat.workflow.thinking": "جارٍ التفكير",
   "chat.workflow.thinkingActive": "جارٍ التفكير",
+  "chat.workflow.thinkingTokens": "{count} رمز",
   "chat.workflow.finalizing": "جارٍ الإنهاء",
   "chat.workflow.tool.in": "إدخال",
   "chat.workflow.tool.out": "إخراج",

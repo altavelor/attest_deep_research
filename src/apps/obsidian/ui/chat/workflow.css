@@ -117,16 +117,6 @@
   margin-bottom: 0.15rem;
 }
 
-.attest-chat__thinking-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-  cursor: pointer;
-  user-select: none;
-  list-style: none;
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
-}
 .attest-chat__thinking-summary::-webkit-details-marker {
   display: none;
 }

@@ -1,13 +1,18 @@
 import { setIcon } from "obsidian";
 
 import type { Translate } from "@adapters/i18n";
+import { DEFAULT_LOCALE } from "@core/i18n";
+import { estimateTextTokens } from "@core/research";
 import { createWaveLabel } from "./motion";
 import type { WorkflowUiState } from "./renderContext";
 import type { TimelineScope } from "./timelineResources";
 import { workflowMarker } from "./workflowMarker";
 
-const LONG_THINKING_CHARS = 280;
-
+/**
+ * Renders one reasoning step as a closed details block whose summary shows the label, a token
+ * estimate of the text and the caret; the text body is always in the DOM and the open state
+ * survives rebuilds through the caller's state or the view's store.
+ */
 export function renderThinkingNode(
   listEl: HTMLElement,
   id: string,
@@ -20,32 +25,26 @@ export function renderThinkingNode(
     cls: "attest-chat__workflow-node attest-chat__workflow-node--thinking",
   });
   workflowMarker(node, active ? "ring" : "reasoning", "thinking");
-  const body = node.createDiv({ cls: "attest-chat__workflow-body" });
-  if (!active && isLongThinking(content)) {
-    const details = body.createEl("details", {
-      cls: "attest-chat__thinking",
-      attr: { "data-thinking-id": id },
-    });
-    bindThinkingOpen(details, id, scope, uiState);
-    const summary = details.createEl("summary", { cls: "attest-chat__thinking-summary" });
-    setIcon(summary.createSpan({ cls: "attest-chat__thinking-caret" }), "chevron-right");
+  const details = node.createDiv({ cls: "attest-chat__workflow-body" }).createEl("details", {
+    cls: "attest-chat__thinking",
+    attr: { "data-thinking-id": id },
+  });
+  bindThinkingOpen(details, id, scope, uiState);
+  const summary = details.createEl("summary", { cls: "attest-chat__thinking-summary" });
+  const label = renderContext.t("chat.workflow.thinking");
+  if (active) createWaveLabel(summary, label);
+  else summary.createSpan({ text: label });
+  if (content) {
+    const count = new Intl.NumberFormat(renderContext.locale ?? DEFAULT_LOCALE).format(
+      estimateTextTokens(content),
+    );
     summary.createSpan({
-      cls: "attest-chat__thinking-summary-label",
-      text: renderContext.t("chat.workflow.thinking"),
+      cls: "attest-chat__thinking-tokens",
+      text: renderContext.t("chat.workflow.thinkingTokens", { count }),
     });
-    scope.resources.renderMarkdown(
-      content,
-      details.createDiv({ cls: "attest-chat__workflow-text" }),
-    );
-    return;
   }
-  if (active) {
-    createWaveLabel(
-      body.createDiv({ cls: "attest-chat__workflow-heading" }),
-      renderContext.t("chat.workflow.thinkingActive"),
-    );
-  }
-  scope.resources.renderMarkdown(content, body.createDiv({ cls: "attest-chat__workflow-text" }));
+  setIcon(summary.createSpan({ cls: "attest-chat__thinking-caret" }), "chevron-right");
+  scope.resources.renderMarkdown(content, details.createDiv({ cls: "attest-chat__workflow-text" }));
 }
 
 /**
@@ -97,10 +96,6 @@ export function renderWorkflowIndicator(
   else if (isStreaming && !hasStreamingCheckpoint && !activeReasoningId) {
     renderActiveThinkingNode(listEl, "thinking", t);
   }
-}
-
-function isLongThinking(content: string): boolean {
-  return content.length > LONG_THINKING_CHARS || content.split("\n").length > 4;
 }
 
 function renderActiveThinkingNode(
