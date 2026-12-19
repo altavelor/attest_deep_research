@@ -125,4 +125,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Autoriser ce modèle à appeler les outils de notes — lire, rechercher et, avec un accès en écriture, modifier les notes du coffre. Les outils de recherche index et web du mode Réflexion sont régis séparément.",
   "settings.capabilityControls.notVerified": "Non vérifiée par le test de capacités.",
   "settings.capabilityControls.notTested": "Pas encore testée.",
+
+  "settings.health.attention": "Demande votre attention : {count}",
+  "settings.health.ok": "Tout est prêt",
+  "settings.health.count.servers": "Serveurs : {count}",
+  "settings.health.count.chat": "Modèles de chat : {count}",
+  "settings.health.count.embedding": "Modèles d’embeddings : {count}",
+  "settings.health.count.indexes": "Index : {count}",
+  "settings.health.lastIndexed": "dernière indexation {when}",
+  "settings.health.noChatModel": "Aucun modèle de chat",
+  "settings.health.action.test": "Tester",
+  "settings.health.action.fix": "Corriger",
 };

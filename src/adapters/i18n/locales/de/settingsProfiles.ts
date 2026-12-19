@@ -126,4 +126,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Diesem Modell erlauben, Notiz-Tools aufzurufen — Vault-Notizen lesen, durchsuchen und (mit Schreibrechten) ändern. Index- und Web-Recherche-Tools im Modus Denken werden getrennt geregelt.",
   "settings.capabilityControls.notVerified": "Vom Fähigkeitstest nicht bestätigt.",
   "settings.capabilityControls.notTested": "Noch nicht getestet.",
+
+  "settings.health.attention": "Braucht Aufmerksamkeit: {count}",
+  "settings.health.ok": "Alles bereit",
+  "settings.health.count.servers": "Server: {count}",
+  "settings.health.count.chat": "Chat-Modelle: {count}",
+  "settings.health.count.embedding": "Embedding-Modelle: {count}",
+  "settings.health.count.indexes": "Indizes: {count}",
+  "settings.health.lastIndexed": "zuletzt indiziert {when}",
+  "settings.health.noChatModel": "Kein Chat-Modell",
+  "settings.health.action.test": "Testen",
+  "settings.health.action.fix": "Beheben",
 };

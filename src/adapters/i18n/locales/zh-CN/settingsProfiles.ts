@@ -111,4 +111,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "允许该模型调用笔记工具 — 读取、搜索，并在具备编辑权限时修改仓库笔记。深度思考模式下的索引与网络研究工具单独管理。",
   "settings.capabilityControls.notVerified": "未通过能力测试验证。",
   "settings.capabilityControls.notTested": "尚未测试。",
+
+  "settings.health.attention": "需要注意：{count}",
+  "settings.health.ok": "一切就绪",
+  "settings.health.count.servers": "服务器：{count}",
+  "settings.health.count.chat": "聊天模型：{count}",
+  "settings.health.count.embedding": "嵌入模型：{count}",
+  "settings.health.count.indexes": "索引：{count}",
+  "settings.health.lastIndexed": "上次索引{when}",
+  "settings.health.noChatModel": "没有聊天模型",
+  "settings.health.action.test": "测试",
+  "settings.health.action.fix": "修复",
 };

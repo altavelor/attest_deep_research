@@ -11,6 +11,13 @@ import { ModelProfilesSection } from "./settings/ModelProfilesSection";
 import { NewChatDefaultsSection } from "./settings/NewChatDefaultsSection";
 import { RetrievalSettingsSection } from "./settings/RetrievalSettingsSection";
 import { renderCategoryHeading } from "./settings/shared";
+import {
+  collectHealthInput,
+  renderSettingsHealth,
+  runHealthAction,
+} from "./settings/SettingsHealthSummary";
+import { settingsHealth } from "./settings/settingsHealth";
+import { revealRow } from "./settings/revealRow";
 
 /** Thin Obsidian settings-tab composition root for focused settings sections. */
 export class AttestSettingTab extends PluginSettingTab {
@@ -21,6 +28,7 @@ export class AttestSettingTab extends PluginSettingTab {
   private readonly indexProfiles: IndexProfilesSection;
   private redisplayTimer: number | null = null;
   private readonly openRetrievalGroups = new Map<string, boolean>();
+  private readonly revealTimers = new Set<number>();
 
   constructor(
     app: App,
@@ -79,6 +87,7 @@ export class AttestSettingTab extends PluginSettingTab {
     renderCategoryHeading(containerEl, this.plugin.translate("settings.tab.heading"));
     this.renderQuickStart(containerEl);
     this.renderSetupEntry(containerEl);
+    this.renderHealthSummary(containerEl);
     new ModelProfilesSection({
       app: this.app,
       t: this.plugin.translate,
@@ -130,6 +139,8 @@ export class AttestSettingTab extends PluginSettingTab {
       window.clearTimeout(this.redisplayTimer);
       this.redisplayTimer = null;
     }
+    this.revealTimers.forEach((id) => window.clearTimeout(id));
+    this.revealTimers.clear();
     this.unsubscribeCapabilityProbes?.();
     this.unsubscribeCapabilityProbes = null;
     this.indexProfiles.dispose();
@@ -170,6 +181,25 @@ export class AttestSettingTab extends PluginSettingTab {
           .setButtonText(this.plugin.translate("settings.tab.setup.rerunAction"))
           .onClick(() => this.plugin.openOnboarding(() => this.redisplay())),
       );
+  }
+
+  private renderHealthSummary(containerEl: HTMLElement): void {
+    if (this.plugin.settings.serverProfiles.length === 0) return;
+    const t = this.plugin.translate;
+    const input = collectHealthInput(this.plugin, this.prober, this.plugin.getTranslator().locale);
+    renderSettingsHealth(containerEl, settingsHealth(t, input), {
+      t,
+      onAction: (action) =>
+        void runHealthAction(action, {
+          prober: this.prober,
+          t,
+          reveal: (rowId) =>
+            revealRow(containerEl, rowId, (id) => {
+              this.revealTimers.add(id);
+              return id;
+            }),
+        }),
+    });
   }
 
   private renderQuickStart(containerEl: HTMLElement): void {

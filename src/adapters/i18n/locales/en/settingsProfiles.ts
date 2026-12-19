@@ -118,6 +118,17 @@ export const settingsProfiles = {
     "Let this model call note tools — read, search, and (with edit access) modify vault notes. Index and web research tools in Thinking mode are governed separately.",
   "settings.capabilityControls.notVerified": "Not verified by the capability test.",
   "settings.capabilityControls.notTested": "Not tested yet.",
+
+  "settings.health.attention": "Needs attention: {count}",
+  "settings.health.ok": "All set",
+  "settings.health.count.servers": "Servers: {count}",
+  "settings.health.count.chat": "Chat models: {count}",
+  "settings.health.count.embedding": "Embedding models: {count}",
+  "settings.health.count.indexes": "Indexes: {count}",
+  "settings.health.lastIndexed": "last indexed {when}",
+  "settings.health.noChatModel": "No chat model",
+  "settings.health.action.test": "Test",
+  "settings.health.action.fix": "Fix",
 };
 
 export type EnSettingsProfilesMessages = Record<keyof typeof settingsProfiles, string>;
