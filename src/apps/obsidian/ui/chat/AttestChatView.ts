@@ -524,6 +524,7 @@ export class AttestChatView extends ItemView {
     this.detachSessionView = null;
     this.syncStageClock(false);
     this.runStatus.resetForChat();
+    this.runStatus.dispose();
     if (this.activeMessageRenderFrame !== null) {
       window.cancelAnimationFrame(this.activeMessageRenderFrame);
       this.activeMessageRenderFrame = null;
