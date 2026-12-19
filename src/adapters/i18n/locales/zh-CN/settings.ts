@@ -107,7 +107,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "外部来源",
   "settings.webSources.desc":
-    "在已启用的来源中进行由用户发起的外部网络搜索。Attest 仅发送所输入的问题，绝不发送检索到的仓库内容。",
+    "在已启用的来源中进行网络搜索。仅发送所输入的问题，绝不发送仓库内容。",
   "settings.webSources.count": "已启用 {enabled}/{total}",
   "settings.webSources.column.source": "来源",
   "settings.webSources.column.actions": "操作",
@@ -134,6 +134,15 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": "{source}：{current} — 点击切换为“{next}”",
   "settings.webSources.meta.required": "需要 {fields}",
   "settings.webSources.meta.configured": "已配置",
+  "settings.webSources.manage": "管理…",
+  "settings.webSources.noneEnabled": "未启用任何来源",
+  "settings.webSources.configureAction": "配置…",
+  "settings.webSources.activationShort.off": "关闭",
+  "settings.webSources.activationShort.auto": "自动",
+  "settings.webSources.activationShort.always": "始终",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "重置问题",
+  "settings.webSources.managerTitle": "外部来源",
 
   "settings.webSourceModal.title": "配置 {source}",
   "settings.webSourceModal.info": "{note}。",

@@ -139,3 +139,18 @@
 .modal.attest-profile-modal-host .modal-content {
   max-height: none;
 }
+
+.attest-websources-manager__desc {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-websources-manager .setting-item {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.attest-websources-manager .setting-item-info {
+  flex: 1 1 12rem;
+}

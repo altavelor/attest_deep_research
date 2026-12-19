@@ -121,7 +121,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "Sources externes",
   "settings.webSources.desc":
-    "Recherche web externe lancée par l’utilisateur sur les sources activées. Attest n’envoie que la question saisie, jamais le contenu récupéré du coffre.",
+    "Recherche web sur les sources activées. Seule la question saisie est envoyée, jamais le contenu du coffre.",
   "settings.webSources.count": "{enabled} sur {total} activées",
   "settings.webSources.column.source": "Source",
   "settings.webSources.column.actions": "Actions",
@@ -150,6 +150,15 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": "{source} : {current} — cliquer pour passer à « {next} »",
   "settings.webSources.meta.required": "{fields} requis",
   "settings.webSources.meta.configured": "configuré",
+  "settings.webSources.manage": "Gérer…",
+  "settings.webSources.noneEnabled": "Aucune activée",
+  "settings.webSources.configureAction": "Configurer…",
+  "settings.webSources.activationShort.off": "Désactivée",
+  "settings.webSources.activationShort.auto": "Auto",
+  "settings.webSources.activationShort.always": "Toujours",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "Réinitialiser le problème",
+  "settings.webSources.managerTitle": "Sources externes",
 
   "settings.webSourceModal.title": "Configurer {source}",
   "settings.webSourceModal.info": "{note}. ",

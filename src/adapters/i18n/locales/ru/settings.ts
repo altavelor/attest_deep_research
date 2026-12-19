@@ -120,7 +120,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "Внешние источники",
   "settings.webSources.desc":
-    "Внешний веб-поиск по включённым источникам, запускаемый пользователем. Attest отправляет только введённый вопрос и никогда — содержимое хранилища.",
+    "Веб-поиск по включённым источникам. Отправляется только введённый вопрос, никогда — содержимое хранилища.",
   "settings.webSources.count": "включено {enabled} из {total}",
   "settings.webSources.column.source": "Источник",
   "settings.webSources.column.actions": "Действия",
@@ -148,6 +148,15 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": "{source}: {current} — нажмите, чтобы переключить на «{next}»",
   "settings.webSources.meta.required": "требуется: {fields}",
   "settings.webSources.meta.configured": "настроено",
+  "settings.webSources.manage": "Управлять…",
+  "settings.webSources.noneEnabled": "Ничего не включено",
+  "settings.webSources.configureAction": "Настроить…",
+  "settings.webSources.activationShort.off": "Выкл.",
+  "settings.webSources.activationShort.auto": "Авто",
+  "settings.webSources.activationShort.always": "Всегда",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "Сбросить ошибку",
+  "settings.webSources.managerTitle": "Внешние источники",
 
   "settings.webSourceModal.title": "Настройка {source}",
   "settings.webSourceModal.info": "{note}. ",

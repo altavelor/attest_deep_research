@@ -121,7 +121,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "Fuentes externas",
   "settings.webSources.desc":
-    "Búsqueda web externa iniciada por la persona usuaria en las fuentes activadas. Attest envía solo la pregunta escrita, nunca contenido recuperado de la bóveda.",
+    "Búsqueda web en las fuentes activadas. Solo se envía la pregunta escrita, nunca contenido de la bóveda.",
   "settings.webSources.count": "{enabled} de {total} activadas",
   "settings.webSources.column.source": "Fuente",
   "settings.webSources.column.actions": "Acciones",
@@ -150,6 +150,15 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": '{source}: {current} — hacer clic para cambiar a "{next}"',
   "settings.webSources.meta.required": "{fields} obligatorios",
   "settings.webSources.meta.configured": "configurada",
+  "settings.webSources.manage": "Gestionar…",
+  "settings.webSources.noneEnabled": "Ninguna activada",
+  "settings.webSources.configureAction": "Configurar…",
+  "settings.webSources.activationShort.off": "Desactivada",
+  "settings.webSources.activationShort.auto": "Auto",
+  "settings.webSources.activationShort.always": "Siempre",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "Restablecer incidencia",
+  "settings.webSources.managerTitle": "Fuentes externas",
 
   "settings.webSourceModal.title": "Configurar {source}",
   "settings.webSourceModal.info": "{note}. ",
