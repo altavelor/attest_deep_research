@@ -123,9 +123,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "Búsqueda web en las fuentes activadas. Solo se envía la pregunta escrita, nunca contenido de la bóveda.",
   "settings.webSources.count": "{enabled} de {total} activadas",
-  "settings.webSources.column.source": "Fuente",
-  "settings.webSources.column.actions": "Acciones",
-  "settings.webSources.column.state": "Estado",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "Búsqueda web general",
   "settings.webSources.category.neural": "Búsqueda con IA",
@@ -146,8 +143,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "Configurar…",
   "settings.webSources.setUpAria": "Configurar {source}",
   "settings.webSources.configure": "Configurar {source}",
-  "settings.webSources.lampIssueTitle": '{issue} — hacer clic para cambiar a "{next}"',
-  "settings.webSources.lampTitle": '{source}: {current} — hacer clic para cambiar a "{next}"',
   "settings.webSources.meta.required": "{fields} obligatorios",
   "settings.webSources.meta.configured": "configurada",
   "settings.webSources.manage": "Gestionar…",

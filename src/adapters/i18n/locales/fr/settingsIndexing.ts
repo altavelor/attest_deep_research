@@ -2,18 +2,12 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "Indexation",
-  "settings.indexProfiles.title": "Profils d’index",
-  "settings.indexProfiles.addAction": "Ajouter un profil d’index",
   "settings.indexProfiles.updatedAgo": "mis à jour {when}",
   "settings.indexProfiles.group": "Index",
   "settings.indexProfiles.menuReport": "Afficher le rapport",
   "settings.indexProfiles.add": "Ajouter un index",
   "settings.indexProfiles.pause": "Suspendre",
   "settings.indexProfiles.continue": "Reprendre",
-  "settings.indexProfiles.column.index": "Index",
-  "settings.indexProfiles.column.size": "Taille",
-  "settings.indexProfiles.column.status": "Statut",
-  "settings.indexProfiles.column.actions": "Actions",
   "settings.indexProfiles.mode.wholeVault": "Coffre entier",
   "settings.indexProfiles.mode.selected": "Sélection",
   "settings.indexProfiles.meta": "{mode} · {paths} chemins",
@@ -23,9 +17,6 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexProfiles.action.stopMetadata": "Arrêter l’extraction des métadonnées",
   "settings.indexProfiles.action.updateIndex": "Mettre à jour l’index",
   "settings.indexProfiles.action.startIndexing": "Démarrer l’indexation",
-  "settings.indexProfiles.action.showReport": "Afficher le rapport d’index",
-  "settings.indexProfiles.action.edit": "Modifier le profil d’index",
-  "settings.indexProfiles.action.delete": "Supprimer le profil d’index",
   "settings.indexProfiles.notice.maxProfiles":
     "Il est possible de créer jusqu’à {max} profils d’index.",
   "settings.indexProfiles.notice.embeddingRequired":

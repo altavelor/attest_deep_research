@@ -123,9 +123,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.desc":
     "Recherche web sur les sources activées. Seule la question saisie est envoyée, jamais le contenu du coffre.",
   "settings.webSources.count": "{enabled} sur {total} activées",
-  "settings.webSources.column.source": "Source",
-  "settings.webSources.column.actions": "Actions",
-  "settings.webSources.column.state": "État",
   "settings.webSources.categoryCount": "{category} · {enabled}/{total}",
   "settings.webSources.category.serp": "Recherche web générale",
   "settings.webSources.category.neural": "Recherche par IA",
@@ -146,8 +143,6 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.setUp": "Configurer…",
   "settings.webSources.setUpAria": "Configurer {source}",
   "settings.webSources.configure": "Configurer {source}",
-  "settings.webSources.lampIssueTitle": "{issue} — cliquer pour passer à « {next} »",
-  "settings.webSources.lampTitle": "{source} : {current} — cliquer pour passer à « {next} »",
   "settings.webSources.meta.required": "{fields} requis",
   "settings.webSources.meta.configured": "configuré",
   "settings.webSources.manage": "Gérer…",
