@@ -24,6 +24,7 @@ export function createIdleSessionState(
     progressLabel: null,
     researchActivity: null,
     runMetrics: null,
+    round: null,
     startedAt: null,
     completedAt: null,
     unreadCompletion: false,

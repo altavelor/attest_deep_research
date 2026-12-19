@@ -7,6 +7,7 @@ import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 import { runSettingsSnapshot } from "@core/chat/diagnosticsSettings";
+import { nextRunRound } from "@core/chat/runRound";
 import { isAttestError, toUserMessage } from "@core/errors";
 import {
   DEFAULT_RESEARCH_PRESET,
@@ -408,6 +409,12 @@ export class ChatSessionRuntime {
 
     if (event.type === "usage") {
       this.state.messages = attachAnswerUsage(this.state.messages, event);
+      return;
+    }
+
+    if (event.type === "round") {
+      this.state.round = nextRunRound(this.state.round, event);
+      this.emit(runId, "metrics");
       return;
     }
 

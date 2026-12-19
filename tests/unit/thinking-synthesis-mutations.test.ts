@@ -1,4 +1,7 @@
-import { ThinkingResearchRunner } from "@application/use-cases/research/ThinkingResearchRunner";
+import {
+  ThinkingResearchRunner,
+  type ThinkingResearchRunnerOptions,
+} from "@application/use-cases/research/ThinkingResearchRunner";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { ResearchExecutionPolicy } from "@core/research";
 import { Tool } from "@core/agent";
@@ -67,6 +70,61 @@ function searchRound(id: string, query: string, name = "search_web"): ChatRespon
     },
   ];
 }
+
+describe("Thinking round events", () => {
+  it("announces every round with the live limit and its own usage", async () => {
+    const report = vi.fn();
+    const reply = (
+      inputTokens: number,
+      outputTokens: number,
+      stopReason: "complete" | "tool_calls" | "length",
+      content: string,
+    ): ChatResponseChunk => ({
+      content: "",
+      isComplete: true,
+      events: [
+        { type: "text-delta", text: content },
+        { type: "usage", inputTokens, outputTokens, reasoningTokens: 2, cachedInputTokens: 1 },
+        { type: "complete", stopReason },
+      ],
+    });
+    const provider = new ScriptedProvider([
+      [{ ...searchRound("1", "a")[0], ...reply(10, 3, "tool_calls", "") }],
+      [reply(25, 8, "length", "Cut text")],
+      [reply(31, 4, "complete", "Short answer")],
+    ]);
+    const options: ThinkingResearchRunnerOptions = {
+      modelRound: new ChatCompletionsRoundAdapter(provider),
+      model: "m",
+      messages: [],
+      tools: new ToolManager([evidenceSearch("search_web").handler]),
+      policy: OPEN_POLICY,
+      maxRounds: 2,
+      finalAnswerRound: true,
+      onRoundStart: (round, limit) => report("start", round, limit),
+      onRoundEnd: (round, limit, usage) => report("end", round, limit, usage),
+    };
+
+    const result = await new ThinkingResearchRunner(options).run();
+    expect(result).toMatchObject({ ok: true, answerText: "Short answer" });
+    expect(report.mock.calls).toEqual([
+      ["start", 1, 2],
+      ["end", 1, 2, { inputTokens: 10, outputTokens: 3 }],
+      ["start", 2, 2],
+      ["end", 2, 2, { inputTokens: 25, outputTokens: 8 }],
+      ["start", 3, 3],
+      ["end", 3, 3, { inputTokens: 31, outputTokens: 4 }],
+    ]);
+
+    report.mockClear();
+    const cancelled = await new ThinkingResearchRunner({
+      ...options,
+      signal: AbortSignal.abort(),
+    }).run();
+    expect(cancelled).toMatchObject({ ok: false, reason: "cancelled" });
+    expect(report).not.toHaveBeenCalled();
+  });
+});
 
 describe("forced synthesis with note mutations available", () => {
   it("closes note mutation tools after two fruitless search rounds", async () => {

@@ -299,6 +299,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         endingTool: ASK_CLARIFICATION_TOOL,
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
+        onRoundStart: (round, limit) => onEvent({ type: "round", round, limit }),
+        onRoundEnd: (round, limit, usage) => onEvent({ type: "round", round, limit, ...usage }),
         onToolCall: (id, name, label, round, args) =>
           onEvent({
             type: "tool-call-start",
