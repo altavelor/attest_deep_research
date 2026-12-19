@@ -1040,7 +1040,9 @@ describe("chat session manager lifecycle", () => {
       interruptionReason: "crash-recovery",
     });
     expect(recovered?.updatedAt).toBe("2026-06-01T10:00:00.000Z");
-    expect(recovered?.messages.at(-1)?.researchProgress?.phase).toBe("interrupted");
+    const progress = recovered?.messages.at(-1)?.researchProgress;
+    expect(progress?.phase).toBe("interrupted");
+    expect(progress?.reasoning).not.toHaveProperty("durationMs");
   });
 
   it("adopts a recovered chat as an interrupted session rather than a live run", async () => {
@@ -1166,7 +1168,11 @@ async function seedStaleChat(repository: ChatRepository): Promise<void> {
           phase: "streaming",
           disclosure: "auto",
           view: "expanded",
-          reasoning: { phase: "complete", segments: [] },
+          reasoning: {
+            phase: "streaming",
+            segments: [],
+            startedAt: "2025-12-31T00:00:00.000Z",
+          },
           checkpoints: [],
           chain: [],
         },
