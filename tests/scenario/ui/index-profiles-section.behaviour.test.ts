@@ -12,7 +12,7 @@ import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 
 import { enrichmentState, indexProfile, indexingState } from "../../support/indexProfileFixtures";
 import { takeNotices } from "../../support/obsidian";
-import { settle } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 
 function createPlugin(settings: AttestSettings): AttestPlugin {
   return {
@@ -146,6 +146,25 @@ describe("index profiles section rendering", () => {
     items[0]!.click();
     await settle();
     expect(takeNotices().map(({ message }) => message)).toContain("Report unavailable");
+    section.dispose();
+  });
+
+  it("deletes a profile from the actions menu and saves the remaining list", async () => {
+    const settings = settingsWith([indexProfile({ id: "a", name: "Alpha" })], "other");
+    const plugin = createPlugin(settings);
+    const saveSettings = vi.spyOn(plugin, "saveSettings");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const section = new IndexProfilesSection({} as unknown as App, plugin, () => {});
+    section.render(container);
+
+    container.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".menu-item"))
+      .find((item) => item.textContent === "Delete")!
+      .click();
+
+    await eventually(() => expect(settings.indexProfiles).toEqual([]));
+    expect(saveSettings).toHaveBeenCalledTimes(1);
     section.dispose();
   });
 
