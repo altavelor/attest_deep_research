@@ -62,9 +62,8 @@ function createSettings(): AttestSettings {
   };
 }
 
-function createTab(): AttestSettingTab {
+function createTab(settings = createSettings()): AttestSettingTab {
   const app = new App();
-  const settings = createSettings();
   const plugin = new AttestPluginClass(app as unknown as ObsidianApp, {
     id: "attest",
     name: "Attest",
@@ -221,15 +220,39 @@ describe("settings tab sections", () => {
     ).toBe(true);
   });
 
-  it("offers no default model badge or action in the chat model table", () => {
-    const container = renderTab();
+  it("derives a single chat default badge and leaves selection to New chat defaults", async () => {
+    const settings = createSettings();
+    settings.chatModelProfiles.push({ ...chatProfile(), id: "other", name: "Other chat" });
+    const tab = createTab(settings);
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const container = tab.containerEl;
 
     expect(container.querySelector('button[aria-label="Set as default model"]')).toBeNull();
-    expect(
-      Array.from(container.querySelectorAll(".attest-settings-profile-list__status")).map(
-        (status) => status.textContent,
-      ),
-    ).not.toContain("Default");
+    const badges = container.querySelectorAll(
+      '[data-attest-row^="chat:"] .attest-setting-row__badge',
+    );
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toBe("Default");
+    expect(badges[0]?.closest("[data-attest-row]")?.getAttribute("data-attest-row")).toBe(
+      "chat:chat",
+    );
+
+    settings.chatModelProfiles.pop();
+    settings.newChatDefaults.chatModelProfileId = "";
+    const savedDefaults: string[] = [];
+    vi.spyOn(plugin, "saveSettings").mockImplementation(async () => {
+      savedDefaults.push(settings.newChatDefaults.chatModelProfileId);
+    });
+    container
+      .querySelector<HTMLElement>('[data-attest-row="chat:chat"] [aria-label="Edit Chat"]')!
+      .click();
+    Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent === "Save")!
+      .click();
+    await eventually(() => {
+      expect(savedDefaults).toEqual([""]);
+      expect(document.body.querySelector(".attest-profile-modal")).toBeNull();
+    });
   });
 
   it("renders the category headings in their declared order", () => {

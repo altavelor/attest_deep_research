@@ -104,7 +104,7 @@ export function renderProfileListItem(
   });
 }
 
-function profileListTagLabel(t: Translate, tag: ProfileListTag): string {
+export function profileListTagLabel(t: Translate, tag: ProfileListTag): string {
   switch (tag) {
     case "Agent":
       return t("settings.profileList.tag.agent");

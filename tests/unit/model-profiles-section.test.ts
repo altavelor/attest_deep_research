@@ -4,9 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { ModelProfilesSection } from "@apps/obsidian/ui/settings/ModelProfilesSection";
 import { createTranslator } from "@adapters/i18n";
+import { settle } from "../support/async";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../support/domHarness";
 
 const t = createTranslator("en").t;
+
+function openRowMenu(container: HTMLElement, id: string): HTMLElement[] {
+  container.querySelector<HTMLElement>(`[data-attest-row="${id}"] [aria-haspopup="menu"]`)!.click();
+  const menu = Array.from(document.body.querySelectorAll(".menu")).at(-1)!;
+  return Array.from(menu.querySelectorAll<HTMLElement>(".menu-item"));
+}
 
 describe("ModelProfilesSection", () => {
   beforeEach(installObsidianDomHelpers);
@@ -49,20 +56,30 @@ describe("ModelProfilesSection", () => {
     const container = createContainer();
 
     section.render(container);
-    const defaults = container.querySelectorAll<HTMLButtonElement>(
-      ".attest-settings__default-action",
-    );
-    expect(defaults).toHaveLength(2);
-    expect(defaults[1]!.disabled).toBe(true);
-    defaults[0]!.click();
-    await Promise.resolve();
+    const [suspendedDefault] = openRowMenu(container, "embedding:suspended");
+    expect(suspendedDefault!.getAttribute("aria-disabled")).toBe("true");
+    const [availableDefault] = openRowMenu(container, "embedding:available");
+    expect(availableDefault!.textContent).toBe(t("settings.models.embedding.setDefaultAction"));
+    availableDefault!.click();
+    await settle();
 
     expect(settings.activeEmbeddingModelProfileId).toBe("available");
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(requestRedisplay).toHaveBeenCalledTimes(1);
+
+    container.empty();
+    section.render(container);
+    const [currentDefault] = openRowMenu(container, "embedding:available");
+    expect(currentDefault!.getAttribute("aria-disabled")).toBe("true");
+    expect(currentDefault!.textContent).toContain(t("settings.models.embedding.defaultAction"));
+    const badge = container.querySelector(".attest-setting-row__badge");
+    expect(badge?.closest("[data-attest-row]")?.getAttribute("data-attest-row")).toBe(
+      "embedding:available",
+    );
+    expect(badge?.getAttribute("title")).toBe(t("settings.models.embedding.defaultBadgeTitle"));
   });
 
-  it("runs a forced capability probe from the chat-model action", async () => {
+  it("runs a forced capability probe from the chat-model button or menu", async () => {
     const settings = {
       ...DEFAULT_SETTINGS,
       chatModelProfiles: [
@@ -80,7 +97,7 @@ describe("ModelProfilesSection", () => {
       ],
     };
     const prober = {
-      statusFor: () => ({ tools: "not-tested", agent: "not-tested" }),
+      statusFor: () => ({ tools: "not-verified", agent: "not-tested" }),
       refreshMetadataCapabilities: vi.fn(async () => {}),
       startChatProfileProbes: vi.fn(),
     };
@@ -96,13 +113,28 @@ describe("ModelProfilesSection", () => {
     const container = createContainer();
 
     section.render(container);
-    container
-      .querySelector<HTMLButtonElement>(".attest-settings__test-capabilities-action")!
-      .click();
-    await Promise.resolve();
+    const action = container.querySelector<HTMLButtonElement>(
+      ".attest-settings__test-capabilities-action",
+    )!;
+    expect(action.textContent).toBe("Test");
+    const [testFromMenu] = openRowMenu(container, "chat:chat");
+    expect(testFromMenu!.textContent).toBe("Test capabilities");
 
+    action.click();
+    testFromMenu!.click();
+    await settle();
     expect(prober.refreshMetadataCapabilities).toHaveBeenCalledTimes(1);
-    expect(prober.startChatProfileProbes).toHaveBeenCalledWith("chat", true);
+    expect(prober.startChatProfileProbes).toHaveBeenCalledExactlyOnceWith("chat", true);
+
+    prober.statusFor = () => ({ tools: "verified", agent: "not-tested" });
+    container.empty();
+    section.render(container);
+    expect(container.querySelector(".attest-settings__test-capabilities-action")).toBeNull();
+    const [retest] = openRowMenu(container, "chat:chat");
+    retest!.click();
+    await settle();
+    expect(prober.refreshMetadataCapabilities).toHaveBeenCalledTimes(2);
+    expect(prober.startChatProfileProbes).toHaveBeenNthCalledWith(2, "chat", true);
   });
 
   it("locks the chat-model probe action while a probe is running", async () => {
@@ -144,10 +176,14 @@ describe("ModelProfilesSection", () => {
     )!;
     expect(action.disabled).toBe(true);
     expect(action.hasClass("is-testing")).toBe(true);
+    const [testFromMenu] = openRowMenu(container, "chat:chat");
+    expect(testFromMenu!.getAttribute("aria-disabled")).toBe("true");
 
     action.click();
-    await Promise.resolve();
+    testFromMenu!.click();
+    await settle();
 
+    expect(prober.refreshMetadataCapabilities).not.toHaveBeenCalled();
     expect(prober.startChatProfileProbes).not.toHaveBeenCalled();
   });
 
@@ -199,19 +235,13 @@ describe("ModelProfilesSection", () => {
     const container = createContainer();
 
     section.render(container);
-    const openMenu = (id: string): HTMLElement => {
-      container
-        .querySelector<HTMLElement>(`[data-attest-row="server:${id}"] .clickable-icon`)!
-        .click();
-      return Array.from(document.body.querySelectorAll<HTMLElement>(".menu-item")).at(-1)!;
-    };
-    const usedDelete = openMenu("used");
-    expect(usedDelete.getAttribute("aria-disabled")).toBe("true");
+    const [usedDelete] = openRowMenu(container, "server:used");
+    expect(usedDelete!.getAttribute("aria-disabled")).toBe("true");
 
-    const unusedDelete = openMenu("unused");
-    expect(unusedDelete.textContent).toBe("Delete");
-    unusedDelete.click();
-    await Promise.resolve();
+    const [unusedDelete] = openRowMenu(container, "server:unused");
+    expect(unusedDelete!.textContent).toBe("Delete");
+    unusedDelete!.click();
+    await settle();
     expect(settings.serverProfiles.map((profile) => profile.id)).toEqual(["used"]);
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
