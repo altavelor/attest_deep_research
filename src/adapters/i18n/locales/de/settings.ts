@@ -120,7 +120,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "Externe Quellen",
   "settings.webSources.desc":
-    "Externe, vom Nutzer ausgelöste Websuche über die aktivierten Quellen. Attest sendet nur die eingegebene Frage, niemals abgerufene Vault-Inhalte.",
+    "Websuche über die aktivierten Quellen. Es wird nur die eingegebene Frage gesendet, niemals Vault-Inhalt.",
   "settings.webSources.count": "{enabled} von {total} aktiviert",
   "settings.webSources.column.source": "Quelle",
   "settings.webSources.column.actions": "Aktionen",
@@ -149,6 +149,15 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": "{source}: {current} — klicken, um zu „{next}“ zu wechseln",
   "settings.webSources.meta.required": "{fields} erforderlich",
   "settings.webSources.meta.configured": "konfiguriert",
+  "settings.webSources.manage": "Verwalten…",
+  "settings.webSources.noneEnabled": "Keine aktiviert",
+  "settings.webSources.configureAction": "Konfigurieren…",
+  "settings.webSources.activationShort.off": "Aus",
+  "settings.webSources.activationShort.auto": "Auto",
+  "settings.webSources.activationShort.always": "Immer",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "Problem zurücksetzen",
+  "settings.webSources.managerTitle": "Externe Quellen",
 
   "settings.webSourceModal.title": "{source} konfigurieren",
   "settings.webSourceModal.info": "{note}. ",

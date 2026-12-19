@@ -117,7 +117,7 @@ export const settings = {
 
   "settings.webSources.heading": "External sources",
   "settings.webSources.desc":
-    "External, user-initiated web search across the enabled sources. Attest sends only the typed question, never retrieved vault content.",
+    "Web search over the enabled sources. Only your typed question is sent, never vault content.",
   "settings.webSources.count": "{enabled} of {total} enabled",
   "settings.webSources.column.source": "Source",
   "settings.webSources.column.actions": "Actions",
@@ -145,6 +145,15 @@ export const settings = {
   "settings.webSources.lampTitle": '{source}: {current} — click to switch to "{next}"',
   "settings.webSources.meta.required": "{fields} required",
   "settings.webSources.meta.configured": "configured",
+  "settings.webSources.manage": "Manage…",
+  "settings.webSources.noneEnabled": "None enabled",
+  "settings.webSources.configureAction": "Configure…",
+  "settings.webSources.activationShort.off": "Off",
+  "settings.webSources.activationShort.auto": "Auto",
+  "settings.webSources.activationShort.always": "Always",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.resetIssue": "Reset issue",
+  "settings.webSources.managerTitle": "External sources",
 
   "settings.webSourceModal.title": "Configure {source}",
   "settings.webSourceModal.info": "{note}. ",
