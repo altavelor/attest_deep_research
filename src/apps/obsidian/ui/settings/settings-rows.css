@@ -93,6 +93,9 @@
 
 .attest-setting-group-header > button.attest-setting-group-header__toggle {
   flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  white-space: normal;
   justify-content: flex-start;
   block-size: auto;
   padding: 0;
@@ -104,6 +107,8 @@
 }
 
 .attest-setting-group-header__summary {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-weight: var(--font-normal);
 }
