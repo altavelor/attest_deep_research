@@ -91,10 +91,13 @@ export class RunMetricsView {
     this.setVisible("in", inTarget !== undefined);
     if (inTarget !== undefined) this.inCounter.setTarget(inTarget);
 
+    const hasTotals = metrics !== null || finalUsage !== undefined;
     const outTarget = running
       ? this.liveOutputTarget(metrics, chars)
-      : (metrics?.outputTokens ?? finalUsage?.outputTokens ?? 0);
-    this.setVisible("out", outTarget > 0 || metrics !== null || finalUsage !== undefined);
+      : hasTotals
+        ? (metrics?.outputTokens ?? finalUsage?.outputTokens ?? 0)
+        : this.shownOut;
+    this.setVisible("out", outTarget > 0 || hasTotals);
     this.outCounter.setTarget(outTarget);
 
     this.renderSteps(round);
@@ -145,6 +148,8 @@ export class RunMetricsView {
     this.samples.length = 0;
     this.lastSampleAt = Number.NEGATIVE_INFINITY;
     this.baselineChars = chars;
+    this.inCounter.snap(0);
+    this.outCounter.snap(0);
   }
 
   private liveOutputTarget(metrics: RunMetrics | null, chars: number): number {

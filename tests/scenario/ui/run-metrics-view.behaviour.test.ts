@@ -169,14 +169,39 @@ describe("run metrics view", () => {
     session.runMetrics = null;
     session.status = "running";
     controller.refresh();
+    expect([valueOf("in"), valueOf("out")]).toEqual(["0", "0"]);
     session.messages[1]!.content = "y".repeat(80);
     controller.refresh();
     await advanceTime(2000);
     expect(valueOf("out")).toBe(String(estimateTextTokensFromLength(80)));
 
+    controller.resetForChat();
+    expect([valueOf("in"), valueOf("out")]).toEqual(["0", "0"]);
+
     controller.dispose();
     expect(line().metricsEl.querySelectorAll("[data-metric]")).toHaveLength(0);
     expect(pendingTimerCount()).toBe(0);
+  });
+
+  it("keeps the streamed output estimate when a run is stopped before any totals arrive", async () => {
+    const { session, controller, valueOf } = harness();
+    session.status = "running";
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    controller.refresh();
+    session.messages[0]!.content = "x".repeat(400);
+    controller.refresh();
+    await advanceTime(2000);
+    const estimate = String(estimateTextTokensFromLength(400));
+    expect(valueOf("out")).toBe(estimate);
+
+    session.status = "interrupted";
+    controller.refresh();
+    await advanceTime(2000);
+    expect(valueOf("out")).toBe(estimate);
   });
 
   it("writes the numbers at once when reduced motion is requested", () => {

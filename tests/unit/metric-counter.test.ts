@@ -26,6 +26,12 @@ describe("metric counter", () => {
 
     counter.setTarget(Number.NaN);
     expect(counter.settled()).toBe(true);
+
+    counter.snap(0);
+    expect(text.data).toBe("0");
+    expect(counter.settled()).toBe(true);
+    counter.snap(Number.NaN);
+    expect(text.data).toBe("0");
   });
 
   it("writes the target at once for an instant counter", () => {

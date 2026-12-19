@@ -3,6 +3,7 @@ const SNAP_DISTANCE = 0.5;
 
 export interface MetricCounter {
   setTarget(value: number): void;
+  snap(value: number): void;
   settled(): boolean;
   step(dtMs: number): boolean;
   dispose(): void;
@@ -11,7 +12,7 @@ export interface MetricCounter {
 /**
  * Eases a number shown in a text node toward its target, one step per frame.
  * The node is written only when the rounded value changes; an instant counter
- * writes its target at once.
+ * writes its target at once, and `snap` jumps to a value without easing.
  */
 export function createMetricCounter(
   textNode: Text,
@@ -39,6 +40,12 @@ export function createMetricCounter(
         shown = value;
         write();
       }
+    },
+    snap(value) {
+      if (disposed || !Number.isFinite(value)) return;
+      shown = value;
+      target = value;
+      write();
     },
     settled: () => shown === target,
     step(dtMs) {
