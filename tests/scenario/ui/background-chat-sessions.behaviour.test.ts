@@ -19,6 +19,7 @@ import { createTestSessionManager } from "../../support/chatSessions";
 import {
   advanceTime,
   installObsidianDomHelpers,
+  pendingTimerCount,
   resetDom,
   restoreDomTimers,
   useDomFakeTimers,
@@ -184,6 +185,35 @@ afterEach(() => {
 });
 
 describe("background chat sessions", () => {
+  it("refreshes the run metrics on a metrics-only change and renders them again after the view is reopened", async () => {
+    useDomFakeTimers();
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const metric = (key: string) =>
+      view.contentEl.querySelector<HTMLElement>(`[data-metric="${key}"]`)!;
+    await ask(view, "Question");
+    expect(metric("in").hidden).toBe(true);
+
+    harness.requests[0].onRunMetrics!({
+      inputTokens: 700,
+      outputTokens: 20,
+      cachedInputTokens: 0,
+      requests: 1,
+    });
+    expect(metric("in").hidden).toBe(false);
+    await advanceTime(2000);
+    expect(metric("in").textContent).toBe("700");
+
+    await view.onClose();
+    await advanceTime(5000);
+    expect(pendingTimerCount()).toBe(0);
+    await view.onOpen();
+    expect(view.contentEl.querySelectorAll("[data-metric]")).toHaveLength(5);
+    expect(metric("in").hidden).toBe(false);
+
+    await leaf.detach();
+  });
+
   it("keeps both runs alive across a chat switch and never mixes their output", async () => {
     useDomFakeTimers();
     const harness = createHarness();
