@@ -170,6 +170,14 @@ describe("chat session runtime streaming", () => {
   it("shows a streaming round as the provisional body and demotes it when it is not final", async () => {
     const gate = deferred();
     const harness = createHarness(async function* events() {
+      yield {
+        type: "tool-call-start",
+        id: "search",
+        name: "search_web",
+        label: "Search",
+        round: 1,
+      };
+      yield { type: "tool-call-end", id: "search", ok: true };
       yield { type: "checkpoint-delta", checkpointId: "c1", round: 1, content: "Looking around" };
       await gate.promise;
       yield { type: "checkpoint-complete", checkpointId: "c1", round: 1 };
@@ -187,6 +195,13 @@ describe("chat session runtime streaming", () => {
 
     expect(harness.state.messages.at(-1)?.content).toBe("The answer, cited");
     expect(harness.state.messages.at(-1)?.researchProgress?.chain).toEqual([
+      expect.objectContaining({
+        kind: "tool-call",
+        id: "search",
+        status: "complete",
+        startedAtMs: Date.parse("2026-01-01T00:00:00.000Z"),
+        durationMs: 0,
+      }),
       expect.objectContaining({
         kind: "checkpoint",
         id: "c1",

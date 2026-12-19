@@ -179,9 +179,15 @@ export function finalizeLastAssistantReasoning(
 
 export function interruptLastAssistantProgress(
   messages: ChatDisplayMessage[],
+  nowMs?: number,
 ): ChatDisplayMessage[] {
   const last = messages.at(-1);
   if (last?.role !== "assistant" || !last.researchProgress) return messages;
+  const reasoning = last.researchProgress.reasoning;
+  const completion =
+    nowMs !== undefined && reasoning.completedAt === undefined
+      ? interruptedReasoningTiming(reasoning.startedAt, nowMs)
+      : {};
   const finalizingContent = last.researchProgress.checkpoints.reduce<string | undefined>(
     (content, checkpoint) => (checkpoint.status === "finalizing" ? checkpoint.content : content),
     undefined,
@@ -194,7 +200,7 @@ export function interruptLastAssistantProgress(
       researchProgress: {
         ...last.researchProgress,
         phase: "interrupted",
-        reasoning: { ...last.researchProgress.reasoning, phase: "interrupted" },
+        reasoning: { ...reasoning, ...completion, phase: "interrupted" },
         checkpoints: last.researchProgress.checkpoints.map((checkpoint) =>
           checkpoint.status === "streaming" || checkpoint.status === "finalizing"
             ? { ...checkpoint, status: "interrupted" }
@@ -203,6 +209,17 @@ export function interruptLastAssistantProgress(
       },
     },
   ];
+}
+
+function interruptedReasoningTiming(
+  startedAt: string | undefined,
+  nowMs: number,
+): { completedAt: string; durationMs?: number } {
+  const completedAt = new Date(nowMs).toISOString();
+  const startedAtMs = Date.parse(startedAt ?? "");
+  return Number.isFinite(startedAtMs)
+    ? { completedAt, durationMs: Math.max(0, nowMs - startedAtMs) }
+    : { completedAt };
 }
 
 export function nextChainToolCallStart(
@@ -214,6 +231,7 @@ export function nextChainToolCallStart(
   parentId?: string,
   fetchTargets?: string[],
   searchSources?: string[],
+  nowMs?: number,
 ): ChatDisplayMessage[] {
   const { assistant, existed } = lastAssistant(messages);
   const progress = researchProgressFromMessage(assistant, new Date().toISOString());
@@ -224,6 +242,7 @@ export function nextChainToolCallStart(
     label,
     status: "pending",
     args,
+    ...(nowMs !== undefined ? { startedAtMs: nowMs } : {}),
     ...(fetchTargets?.length ? { fetchTargets } : {}),
     ...(searchSources?.length ? { searchSources } : {}),
   };
@@ -242,12 +261,16 @@ export function nextChainToolCallEnd(
   resultSummary?: string,
   resultJson?: string,
   parentId?: string,
+  nowMs?: number,
 ): ChatDisplayMessage[] {
   const last = messages.at(-1);
   if (last?.role !== "assistant" || !last.researchProgress) return messages;
   const apply = (item: Extract<ChainItem, { kind: "tool-call" }>): ChainItem => ({
     ...item,
     status: ok ? "complete" : "failed",
+    ...(nowMs !== undefined && item.startedAtMs !== undefined
+      ? { durationMs: Math.max(0, nowMs - item.startedAtMs) }
+      : {}),
     ...(resolvedLabel !== undefined ? { label: resolvedLabel } : {}),
     ...(resultSummary !== undefined ? { resultSummary } : {}),
     ...(resultJson !== undefined ? { resultJson } : {}),

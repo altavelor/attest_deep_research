@@ -76,6 +76,8 @@ export type ChainItem =
       name: string;
       label: string;
       status: "pending" | "complete" | "failed";
+      startedAtMs?: number;
+      durationMs?: number;
       resultSummary?: string;
       args?: Record<string, unknown>;
       fetchTargets?: string[];
