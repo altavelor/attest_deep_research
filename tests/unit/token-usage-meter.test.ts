@@ -164,6 +164,33 @@ describe("token usage meter", () => {
     });
   });
 
+  it("bounds cumulative run metrics when valid reports exceed the safe integer range", () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const limit = Number.MAX_SAFE_INTEGER;
+    const start = limit - 1;
+    meter.noteRequest(true);
+    meter.add({ inputTokens: start, outputTokens: start, cachedInputTokens: start });
+    expect(meter.metrics()).toEqual({
+      inputTokens: start,
+      outputTokens: start,
+      cachedInputTokens: start,
+      requests: 1,
+    });
+
+    meter.add({ inputTokens: 4, outputTokens: 4, cachedInputTokens: 4 });
+    expect(meter.metrics()).toEqual({
+      inputTokens: limit,
+      outputTokens: limit,
+      cachedInputTokens: limit,
+      requests: 1,
+    });
+    const legacyUsage = { inputTokens: start + 4, outputTokens: start + 4 };
+    const legacyRequests = { requests: 1, limitedRequests: 1 };
+    expect(meter.total()).toEqual(legacyUsage);
+    expect(meter.requestTotals()).toEqual(legacyRequests);
+    expect(meter.byStage()[0]).toMatchObject({ ...legacyUsage, ...legacyRequests });
+  });
+
   it("counts one request per stream, limited only when a complete event stopped at the length limit", async () => {
     const meter = new TokenUsageMeter(() => FIXED);
     const chat = meter.chatModel(

@@ -117,7 +117,13 @@ export class TokenUsageMeter {
   }
 
   metrics(): RunMetrics {
-    return { ...this.usage, cachedInputTokens: this.cachedInputTokens, requests: this.requests };
+    const limit = Number.MAX_SAFE_INTEGER;
+    return {
+      inputTokens: Math.min(this.usage.inputTokens, limit),
+      outputTokens: Math.min(this.usage.outputTokens, limit),
+      cachedInputTokens: Math.min(this.cachedInputTokens, limit),
+      requests: Math.min(this.requests, limit),
+    };
   }
 
   private notify(): void {

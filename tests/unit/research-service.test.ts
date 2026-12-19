@@ -478,7 +478,7 @@ describe("ResearchService", () => {
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
   });
 
-  it("clears the metrics observer when the run ends or is cancelled", async () => {
+  it("clears the metrics observer before yielding final usage and on cancellation", async () => {
     for (const cancelled of [false, true]) {
       const controller = new AbortController();
       const snapshots: RunMetrics[] = [];
@@ -518,22 +518,31 @@ describe("ResearchService", () => {
         messages: [],
       });
 
-      const run = collectAsync(
-        service.answer({
-          question: "Answer instantly",
-          mode: "instant",
-          searchMode: "none",
-          signal: controller.signal,
-          onRunMetrics: (metrics) => {
-            snapshots.push(metrics);
-            if (cancelled) controller.abort();
-          },
-        }),
-      );
+      const stream = service.answer({
+        question: "Answer instantly",
+        mode: "instant",
+        searchMode: "none",
+        signal: controller.signal,
+        onRunMetrics: (metrics) => {
+          snapshots.push(metrics);
+          if (cancelled) controller.abort();
+        },
+      });
       if (cancelled) {
-        await expect(run).rejects.toMatchObject({ name: "AbortError" });
+        await expect(collectAsync(stream)).rejects.toMatchObject({ name: "AbortError" });
+        finishChild();
+        await child;
       } else {
-        expect((await run).at(-1)?.type).toBe("complete");
+        const eventTypes = [];
+        for await (const event of stream) {
+          eventTypes.push(event.type);
+          if (event.type === "usage") {
+            expect(event).toEqual({ type: "usage", inputTokens: 12, outputTokens: 1 });
+            finishChild();
+            await child;
+          }
+        }
+        expect(eventTypes.slice(-2)).toEqual(["usage", "complete"]);
       }
       expect(snapshots.at(-1)).toEqual({
         inputTokens: 12,
@@ -541,11 +550,6 @@ describe("ResearchService", () => {
         cachedInputTokens: 4,
         requests: 1,
       });
-
-      const beforeLateRound = snapshots.slice();
-      finishChild();
-      await child;
-      expect(snapshots).toEqual(beforeLateRound);
     }
   });
 

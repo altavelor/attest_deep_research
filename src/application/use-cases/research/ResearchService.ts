@@ -298,6 +298,7 @@ export class ResearchService implements ConversationEngine {
           yield event;
           continue;
         }
+        this.usage.observe(undefined);
         const usage = this.usage.total();
         if (usage) yield { type: "usage", ...usage };
         yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
