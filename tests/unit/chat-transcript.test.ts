@@ -272,46 +272,51 @@ describe("ChatTranscript", () => {
   it("titles an answer header with its token usage and duration and skips other messages and counts that are not token counts", () => {
     const transcript = document.createElement("div");
     const at = "2026-01-01T12:34:00.000Z";
-    renderChatTranscript(
-      transcript,
-      options({
-        locale: "en",
-        t: ((key: string, params?: Record<string, unknown>) =>
-          `${key} ${JSON.stringify(params)}`) as never,
-        messages: [
-          {
-            role: "assistant",
-            content: "A",
-            createdAt: at,
-            usage: { inputTokens: 12345, outputTokens: 6 },
-            researchProgress: {
-              phase: "complete",
-              reasoning: { phase: "complete", segments: [], durationMs: 21000 },
-              chain: [],
-            },
-          } as never,
-          {
-            role: "assistant",
-            content: "B",
-            createdAt: at,
-            usage: { inputTokens: -1, outputTokens: 6 },
-          },
-          {
-            role: "user",
-            content: "C",
-            createdAt: at,
-            usage: { inputTokens: 1, outputTokens: 2 },
-          },
-        ],
-      }),
-    );
+    const answer = (inputTokens: number, durationMs?: number) =>
+      ({
+        role: "assistant",
+        content: "A",
+        createdAt: at,
+        usage: { inputTokens, outputTokens: 6 },
+        researchProgress: {
+          phase: "complete",
+          reasoning: { phase: "complete", segments: [], durationMs },
+          chain: [],
+        },
+      }) as never;
+    const transcriptOptions = options({
+      locale: "de",
+      t: ((key: string, params?: Record<string, unknown>) =>
+        `${key} ${JSON.stringify(params)}`) as never,
+      messages: [
+        answer(12345, 21000),
+        answer(12345, -1),
+        answer(-1),
+        answer(1.5),
+        {
+          role: "user",
+          content: "C",
+          createdAt: at,
+          usage: { inputTokens: 1, outputTokens: 2 },
+        },
+        answer(2 ** 53),
+      ],
+    });
+    renderChatTranscript(transcript, transcriptOptions);
     const headers = [...transcript.querySelectorAll(".attest-chat__message-header")];
     expect(headers.map((el) => el.getAttribute("title"))).toEqual([
-      'chat.message.tokens {"input":"12,345","output":"6"} · 21 s',
+      'chat.message.tokens {"input":"12.345","output":"6"} · 21 Sek.',
+      'chat.message.tokens {"input":"12.345","output":"6"}',
+      null,
+      null,
       null,
       null,
     ]);
     expect(transcript.querySelector(".attest-chat__message-usage")).toBeNull();
+
+    headers[5].setAttribute("title", "stale");
+    expect(patchActiveAssistantMessage(transcript, transcriptOptions)).toBe(true);
+    expect(headers[5].getAttribute("title")).toBeNull();
   });
 
   it("renders no diagnostic action for a debug assistant response and preserves its model label", () => {
