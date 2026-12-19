@@ -182,9 +182,14 @@ describe("finished run fold", () => {
     expect(summary()?.textContent).toBe("Worked · Steps: 1");
   });
 
-  it("remembers each run's Thinking block separately, open and closed, when runs share a segment id", () => {
+  it("remembers each run's finished or active Thinking block separately, open and closed, when runs share a segment id", () => {
     const other = createContainer();
-    const second = { ...message, id: "m2" };
+    const second = {
+      ...run([{ kind: "reasoning", segmentId: "s1", content: longThinking }], {
+        phase: "streaming",
+      }),
+      id: "m2",
+    };
     store.setExpanded("m1", true);
     store.setExpanded("m2", true);
     const draw = () => {
