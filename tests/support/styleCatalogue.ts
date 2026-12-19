@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { WebSourceHealthTracker } from "@application/web";
 import { RunMetricsView } from "@apps/obsidian/ui/chat/RunMetricsView";
 import { createRunStatusLine } from "@apps/obsidian/ui/chat/RunStatusLine";
+import { applyTailFade } from "@apps/obsidian/ui/chat/tailFade";
 import { renderWorkflowNodes } from "@apps/obsidian/ui/chat/workflowRenderer";
 import { renderSubAgentEventContent } from "@apps/obsidian/ui/chat/subAgentEvents";
 import type { SubAgentNoticeEntry } from "@core/research";
@@ -306,6 +307,10 @@ function renderSubAgentModalSurfaces(host: HTMLElement): void {
   });
 }
 
+function renderAnswerTailSurface(host: HTMLElement): void {
+  applyTailFade(host.createEl("p", { text: "A streamed answer" }), { tail: 4, offset: 0 });
+}
+
 function renderStatusLineSurfaces(host: HTMLElement): RunMetricsView {
   const t = createTranslator("en").t;
   const line = createRunStatusLine(host.createDiv());
@@ -339,6 +344,7 @@ export function renderStyleCatalogue(): Set<string> {
   renderIndexSearchSurfaces(host);
   renderSavedChatSurfaces(host);
   renderSettingsSurfaces(host);
+  renderAnswerTailSurface(host);
   const metricsView = renderStatusLineSurfaces(host);
 
   const applied = new Set<string>();

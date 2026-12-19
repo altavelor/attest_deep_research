@@ -69,6 +69,7 @@ export interface ChatTranscriptOptions {
   onOpenSubAgentSession?: (sessionId: string) => void;
   research?: ResearchCardContext;
   clarification?: ClarificationCardContext;
+  answerReveal?: (message: ChatDisplayMessage) => { text: string; fadeOffset: number } | undefined;
 }
 
 export function renderChatTranscript(

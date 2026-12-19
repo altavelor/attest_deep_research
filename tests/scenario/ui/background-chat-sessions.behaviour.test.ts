@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
+import { App, MarkdownRenderer, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
 
 import {
@@ -185,6 +185,7 @@ afterEach(() => {
 
 describe("background chat sessions", () => {
   it("keeps both runs alive across a chat switch and never mixes their output", async () => {
+    useDomFakeTimers();
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
 
@@ -196,6 +197,7 @@ describe("background chat sessions", () => {
     harness.gates[0].emit({ type: "delta", content: "Background text" });
     harness.gates[1].emit({ type: "delta", content: "Foreground text" });
     await settle();
+    await advanceTime(500);
 
     expect(view.contentEl.textContent).toContain("Foreground text");
     expect(view.contentEl.textContent).not.toContain("Background text");
@@ -206,6 +208,55 @@ describe("background chat sessions", () => {
     ).toHaveLength(2);
 
     await leaf.detach();
+  });
+
+  it("paces the streamed answer frame by frame and stops once the run completes, is stopped or the view closes", async () => {
+    useDomFakeTimers();
+    const render = vi.spyOn(MarkdownRenderer, "render");
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const text = "word ".repeat(80).trim();
+    const framesIn = async (ms: number) => {
+      const before = render.mock.calls.length;
+      await advanceTime(ms);
+      return render.mock.calls.length - before;
+    };
+    const fadedCount = () => view.contentEl.querySelectorAll(".attest-chat__tail-char").length;
+
+    await ask(view, "Question");
+    harness.gates[0].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(100)).toBeGreaterThan(1);
+    expect(fadedCount()).toBeGreaterThan(0);
+
+    harness.gates[0].emit({ type: "complete", answer: answerFor(text) });
+    harness.gates[0].end();
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(2000)).toBe(0);
+    expect(fadedCount()).toBe(0);
+
+    await ask(view, "Again");
+    harness.gates[1].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(100)).toBeGreaterThan(1);
+    rowFor(await openHistory(view), "Question")
+      .querySelector<HTMLButtonElement>(".attest-chat__session-stop")!
+      .click();
+    harness.gates[1].end();
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(2000)).toBe(0);
+    expect(fadedCount()).toBe(0);
+
+    await ask(view, "Third");
+    harness.gates[2].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    await leaf.detach();
+    expect(await framesIn(2000)).toBe(0);
   });
 
   it("shows a spinner and a Stop control for every non-terminal chat row", async () => {

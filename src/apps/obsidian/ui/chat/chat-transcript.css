@@ -122,3 +122,7 @@
 .attest-chat__message:hover .attest-chat__message-actions {
   opacity: 1;
 }
+
+.attest-chat__tail-char {
+  display: inline;
+}

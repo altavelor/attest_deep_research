@@ -70,6 +70,7 @@ import { RegenerateReportModal } from "./deep-research/RegenerateReportModal";
 import type { RewriteReportRequest } from "./deep-research/researchCardContext";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
+import { AnswerReveal } from "./AnswerReveal";
 import { RunStatusController } from "./RunStatusController";
 import { tickStageClocks } from "./deep-research/researchStageProgress";
 import {
@@ -196,6 +197,7 @@ export class AttestChatView extends ItemView {
   private followUpsEl: HTMLElement | null = null;
   private readonly composer: ChatComposerController;
   private readonly runStatus: RunStatusController;
+  private readonly answerReveal = new AnswerReveal();
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
   private activeMessageRenderFrame: number | null = null;
@@ -427,6 +429,7 @@ export class AttestChatView extends ItemView {
     if (previous !== sessionId) {
       this.researchRegenerate.close();
       this.runStatus.resetForChat();
+      this.answerReveal.clear();
     }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
@@ -525,6 +528,7 @@ export class AttestChatView extends ItemView {
     this.syncStageClock(false);
     this.runStatus.resetForChat();
     this.runStatus.dispose();
+    this.answerReveal.clear();
     if (this.activeMessageRenderFrame !== null) {
       window.cancelAnimationFrame(this.activeMessageRenderFrame);
       this.activeMessageRenderFrame = null;
@@ -844,6 +848,7 @@ export class AttestChatView extends ItemView {
       ) {
         this.renderMessages();
       }
+      if (this.isRunning && this.answerReveal.pending()) this.scheduleActiveMessageRender();
     });
   }
 
@@ -920,6 +925,10 @@ export class AttestChatView extends ItemView {
         requestRedisplay: () => this.renderMessages(),
         onReply: (text, reply) => this.researchController.submitClarificationReply(text, reply),
       },
+      answerReveal: (message) =>
+        this.isRunning && message === this.messages.at(-1)
+          ? this.answerReveal.view(message, performance.now())
+          : undefined,
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
@@ -1159,6 +1168,7 @@ export class AttestChatView extends ItemView {
       return;
     }
 
+    if (change.kind === "status" && !this.isRunning) this.answerReveal.clear();
     if (change.kind === "active-message") this.scheduleActiveMessageRender();
     if (
       change.kind === "active-message" ||
