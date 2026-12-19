@@ -29,7 +29,9 @@ export class AttestSettingTab extends PluginSettingTab {
     this.prober = new SettingsCapabilityProber({
       plugin: this.plugin,
       fetchedModelsByServerId: this.fetchedModelsByServerId,
-      requestRedisplay: () => this.redisplay(),
+      requestRedisplay: () => {
+        if (this.unsubscribeCapabilityProbes !== null) this.redisplay();
+      },
     });
     this.indexProfiles = new IndexProfilesSection(this.app, this.plugin, () => this.redisplay());
   }

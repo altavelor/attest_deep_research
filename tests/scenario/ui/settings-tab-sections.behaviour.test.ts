@@ -22,7 +22,7 @@ import {
   restoreDomTimers,
   useDomFakeTimers,
 } from "../../support/domHarness";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 import { takeNotices } from "../../support/obsidian";
 import { deferred } from "../../support/subAgentSessions";
 
@@ -197,7 +197,7 @@ describe("settings tab sections", () => {
     expect(container.scrollTop).toBe(240);
   });
 
-  it("locks both chat test actions across redraws until refresh and probing finish", async () => {
+  it("keeps chat tests locked across redraws and leaves closed settings closed", async () => {
     const settings = createSettings();
     settings.chatModelProfiles[0]!.reasoning.mode = "off";
     const tab = createTab(settings);
@@ -234,8 +234,13 @@ describe("settings tab sections", () => {
     expect(pendingMenu.getAttribute("aria-disabled")).toBe("true");
     expect(probe).not.toHaveBeenCalled();
 
+    tab.hide();
+    const hiddenDuringRefresh = testButton();
     metadata.resolve({ ok: true, models: [], message: "no models" });
     await eventually(() => expect(probe).toHaveBeenCalledTimes(1));
+    expect(testButton()).toBe(hiddenDuringRefresh);
+
+    tab.display();
     const [tasks] = probe.mock.calls[0]!;
     expect(tasks.probeResponses).toBeDefined();
     expect(testButton().disabled).toBe(true);
@@ -261,11 +266,17 @@ describe("settings tab sections", () => {
     refresh.mockReturnValueOnce(failingMetadata.promise);
     openTestMenu().click();
     expect(testButton().disabled).toBe(true);
+    tab.hide();
+    const hiddenDuringFailure = testButton();
     failingMetadata.reject(new Error("Refresh failed"));
-    await eventually(() => expect(testButton().disabled).toBe(false));
+    await settle();
+    expect(testButton()).toBe(hiddenDuringFailure);
     expect(takeNotices().map((notice) => notice.message)).toContain(
       "Capability detection failed for Chat.",
     );
+
+    tab.display();
+    expect(testButton().disabled).toBe(false);
     expect(openTestMenu().getAttribute("aria-disabled")).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(probe).toHaveBeenCalledTimes(1);
