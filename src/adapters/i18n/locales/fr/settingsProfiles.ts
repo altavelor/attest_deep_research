@@ -21,9 +21,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Échec",
   "settings.capability.phase.notTested": "Non testée",
 
-  "settings.models.heading": "Profils de modèles",
+  "settings.models.heading": "Modèles",
   "settings.models.desc":
-    "Configurer les points d’accès des fournisseurs ainsi que les modèles de chat ou d’embeddings qui les utilisent.",
+    "Points d’accès des fournisseurs et modèles de chat ou d’embeddings qui les utilisent.",
   "settings.models.server.title": "Serveurs",
   "settings.models.server.empty": "Aucun serveur pour l’instant",
   "settings.models.server.addAction": "Ajouter un serveur",

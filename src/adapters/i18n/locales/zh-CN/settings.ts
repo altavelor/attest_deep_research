@@ -1,7 +1,6 @@
 import type { EnSettingsMessages } from "../en/settings";
 
 export const settings: EnSettingsMessages = {
-  "settings.language.heading": "语言",
   "settings.language.name": "界面语言",
   "settings.language.desc": "Attest 界面的语言。无需重启 Obsidian 即可生效。",
   "settings.language.auto": "自动（跟随 Obsidian）",
@@ -18,6 +17,9 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "调试模式",
   "settings.advanced.debugMode.desc": "记录插件请求与响应详情。API 密钥会被隐去。",
 
+  "settings.dataSources.heading": "数据来源",
+  "settings.dataSources.desc": "除模型自身知识外，聊天可以读取的内容。",
+  "settings.general.heading": "通用",
   "settings.retrieval.heading": "检索",
   "settings.retrieval.desc": "Attest 在回答前查找内容的范围。",
   "settings.retrieval.graph.heading": "Obsidian 图谱",

@@ -19,9 +19,8 @@ export const settingsProfiles = {
   "settings.capability.phase.failed": "Failed",
   "settings.capability.phase.notTested": "Not tested",
 
-  "settings.models.heading": "Model profiles",
-  "settings.models.desc":
-    "Configure provider endpoints and the chat or embedding models that use them.",
+  "settings.models.heading": "Models",
+  "settings.models.desc": "Provider endpoints and the chat or embedding models that use them.",
   "settings.models.server.title": "Servers",
   "settings.models.server.empty": "No servers yet",
   "settings.models.server.addAction": "Add server",

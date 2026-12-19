@@ -21,9 +21,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Ошибка",
   "settings.capability.phase.notTested": "Не проверялось",
 
-  "settings.models.heading": "Профили моделей",
-  "settings.models.desc":
-    "Настройте адреса провайдеров и использующие их чат-модели или модели эмбеддингов.",
+  "settings.models.heading": "Модели",
+  "settings.models.desc": "Адреса провайдеров и использующие их чат-модели или модели эмбеддингов.",
   "settings.models.server.title": "Серверы",
   "settings.models.server.empty": "Серверов пока нет",
   "settings.models.server.addAction": "Добавить сервер",

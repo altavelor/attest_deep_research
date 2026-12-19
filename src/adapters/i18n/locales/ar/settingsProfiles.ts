@@ -21,8 +21,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "أخفق",
   "settings.capability.phase.notTested": "لم يُختبر",
 
-  "settings.models.heading": "ملفات النماذج",
-  "settings.models.desc": "تهيئة نقاط نهاية المزوّدين ونماذج المحادثة أو التضمين التي تستخدمها.",
+  "settings.models.heading": "النماذج",
+  "settings.models.desc": "نقاط نهاية المزوّدين ونماذج المحادثة أو التضمين التي تستخدمها.",
   "settings.models.server.title": "الخوادم",
   "settings.models.server.empty": "لا توجد خوادم بعد",
   "settings.models.server.addAction": "إضافة خادم",

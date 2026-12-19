@@ -1,5 +1,4 @@
 export const settings = {
-  "settings.language.heading": "Language",
   "settings.language.name": "Interface language",
   "settings.language.desc":
     "Language of the Attest interface. Applies without restarting Obsidian.",
@@ -20,6 +19,9 @@ export const settings = {
   "settings.advanced.debugMode.desc":
     "Log plugin request and response details. API keys are redacted.",
 
+  "settings.dataSources.heading": "Data sources",
+  "settings.dataSources.desc": "What the chat can read besides the model's own knowledge.",
+  "settings.general.heading": "General",
   "settings.retrieval.heading": "Retrieval",
   "settings.retrieval.desc": "Where Attest looks before it answers.",
   "settings.retrieval.graph.heading": "Obsidian graph",

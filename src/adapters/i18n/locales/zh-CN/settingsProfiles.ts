@@ -21,8 +21,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "失败",
   "settings.capability.phase.notTested": "未测试",
 
-  "settings.models.heading": "模型配置",
-  "settings.models.desc": "配置服务商接入点，以及使用它们的聊天模型或嵌入模型。",
+  "settings.models.heading": "模型",
+  "settings.models.desc": "服务商接入点，以及使用它们的聊天模型或嵌入模型。",
   "settings.models.server.title": "服务器",
   "settings.models.server.empty": "暂无服务器",
   "settings.models.server.addAction": "添加服务器",
