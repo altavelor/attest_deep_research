@@ -26,7 +26,7 @@ export function renderThinkingNode(
       cls: "attest-chat__thinking",
       attr: { "data-thinking-id": id },
     });
-    details.open = uiState?.openThinking.has(id) ?? false;
+    bindThinkingOpen(details, id, scope, uiState);
     const summary = details.createEl("summary", { cls: "attest-chat__thinking-summary" });
     setIcon(summary.createSpan({ cls: "attest-chat__thinking-caret" }), "chevron-right");
     summary.createSpan({
@@ -46,6 +46,26 @@ export function renderThinkingNode(
     );
   }
   scope.resources.renderMarkdown(content, body.createDiv({ cls: "attest-chat__workflow-text" }));
+}
+
+/**
+ * Opens a Thinking block that the caller or the view's store remembers as open and writes the
+ * user's later toggles back to the store under the run's scope, since segment ids repeat across
+ * runs; the listener ends with the timeline render.
+ */
+export function bindThinkingOpen(
+  details: HTMLDetailsElement,
+  id: string,
+  scope: TimelineScope,
+  uiState?: WorkflowUiState,
+): void {
+  const store = scope.context.uiStore;
+  const storeKey = `${scope.scopeId}\u0000${id}`;
+  details.open = Boolean(uiState?.openThinking.has(id) || store?.isThinkingOpen(storeKey));
+  if (!store) return;
+  details.addEventListener("toggle", () => store.setThinkingOpen(storeKey, details.open), {
+    signal: scope.resources.listenerSignal,
+  });
 }
 
 export function renderSummaryNode(

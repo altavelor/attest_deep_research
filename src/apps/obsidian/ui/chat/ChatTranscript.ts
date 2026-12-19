@@ -28,6 +28,7 @@ import { messageDisplayContent } from "./conversationFormatting";
 import { renderMessageTotals } from "./messageTotals";
 import { disposeAnswerArtifacts } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
+import type { WorkflowUiStore } from "./workflow/index";
 import { renderSubAgentTimelineItem, subAgentEventOptions } from "./subAgentEvents";
 import { applyScrollAnchor, captureScrollAnchor } from "./transcriptScroll";
 import { buildChatTimeline } from "@core/chat/subAgentTimeline";
@@ -67,6 +68,9 @@ export interface ChatTranscriptOptions {
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
   subAgentNotices?: readonly SubAgentNoticeEntry[];
   onOpenSubAgentSession?: (sessionId: string) => void;
+  workflowUiStore?: WorkflowUiStore;
+  foldFinishedRuns?: boolean;
+  requestRender?: () => void;
   research?: ResearchCardContext;
   clarification?: ClarificationCardContext;
   answerReveal?: (message: ChatDisplayMessage) => { text: string; fadeOffset: number } | undefined;
@@ -76,8 +80,17 @@ export function renderChatTranscript(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
 ): void {
+  try {
+    renderTranscriptContent(transcriptEl, options);
+  } finally {
+    options.workflowUiStore?.clearToggled();
+  }
+}
+
+function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscriptOptions): void {
   disposeChatTranscript(transcriptEl);
   const scroll = captureScrollAnchor(transcriptEl);
+  if (options.workflowUiStore?.toggledScope() !== undefined) scroll.stickToBottom = false;
   transcriptEl.empty();
   const visibleMessages = options.messages
     .map((message, index) => ({ message, index }))

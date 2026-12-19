@@ -2,6 +2,7 @@ import type { App, Component } from "obsidian";
 
 import type { ChainItem } from "@core/conversation";
 import type { Translate } from "@adapters/i18n";
+import type { WorkflowUiStore } from "./WorkflowUiStore";
 
 export interface WorkflowRenderContext {
   app: App;
@@ -12,6 +13,9 @@ export interface WorkflowRenderContext {
   onOpenToolOutput(item: Extract<ChainItem, { kind: "tool-call" }>): void;
   outputViewerHost?: HTMLElement;
   onOpenSubAgentSession?: (sessionId: string) => void;
+  uiStore?: WorkflowUiStore;
+  foldFinished?: boolean;
+  requestRender?: () => void;
 }
 
 export interface WorkflowUiState {

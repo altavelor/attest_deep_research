@@ -9,3 +9,38 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.attest-chat__workflow-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+.attest-chat__workflow-summary:hover {
+  color: var(--text-normal);
+}
+.attest-chat__workflow-summary-failed {
+  color: var(--text-error);
+}
+.attest-chat__workflow-summary-caret {
+  display: inline-flex;
+  align-items: center;
+  transition: transform 0.15s ease;
+}
+.attest-chat__workflow-summary-caret svg {
+  width: 0.85em;
+  height: 0.85em;
+}
+.attest-chat__workflow-summary[aria-expanded="true"] .attest-chat__workflow-summary-caret {
+  transform: rotate(90deg);
+}
