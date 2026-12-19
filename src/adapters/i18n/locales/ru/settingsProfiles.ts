@@ -2,6 +2,9 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "Приостановлен",
+  "settings.row.more": "Другие действия для {name}",
+  "settings.row.edit": "Редактировать {name}",
+  "settings.row.delete": "Удалить",
 
   "settings.profileList.addAction": "Добавить {title}",
   "settings.profileList.column.profile": "Профиль",
@@ -26,7 +29,11 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.models.heading": "Профили моделей",
   "settings.models.desc":
     "Настройте адреса провайдеров и использующие их чат-модели или модели эмбеддингов.",
-  "settings.models.server.title": "Профили серверов",
+  "settings.models.server.title": "Серверы",
+  "settings.models.server.empty": "Серверов пока нет",
+  "settings.models.server.addAction": "Добавить сервер",
+  "settings.models.server.status.models": "Модели: {count}",
+  "settings.models.server.apiFormat.openai": "Совместим с OpenAI",
   "settings.models.server.deleteTooltip": "Удалить профиль сервера",
   "settings.models.server.deleteBlockedTooltip": "Сначала удалите зависимые профили моделей",
   "settings.models.server.deleteBlockedNotice": "Сначала удалите зависимые профили моделей.",

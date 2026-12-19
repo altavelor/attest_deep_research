@@ -199,13 +199,17 @@ describe("ModelProfilesSection", () => {
     const container = createContainer();
 
     section.render(container);
-    const rows = container.querySelectorAll<HTMLElement>(".attest-settings-profile-list__item");
-    const unusedRow = Array.from(rows).find((row) => row.textContent?.includes("Unused server"))!;
-    const usedRow = Array.from(rows).find((row) => row.textContent?.includes("Used server"))!;
-    const unusedDelete = unusedRow.querySelectorAll<HTMLButtonElement>("button").item(1);
-    const usedDelete = usedRow.querySelectorAll<HTMLButtonElement>("button").item(1);
+    const openMenu = (id: string): HTMLElement => {
+      container
+        .querySelector<HTMLElement>(`[data-attest-row="server:${id}"] .clickable-icon`)!
+        .click();
+      return Array.from(document.body.querySelectorAll<HTMLElement>(".menu-item")).at(-1)!;
+    };
+    const usedDelete = openMenu("used");
+    expect(usedDelete.getAttribute("aria-disabled")).toBe("true");
 
-    expect(usedDelete.disabled).toBe(true);
+    const unusedDelete = openMenu("unused");
+    expect(unusedDelete.textContent).toBe("Delete");
     unusedDelete.click();
     await Promise.resolve();
     expect(settings.serverProfiles.map((profile) => profile.id)).toEqual(["used"]);

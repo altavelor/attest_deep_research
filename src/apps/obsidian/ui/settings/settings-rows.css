@@ -1,0 +1,117 @@
+.attest-settings {
+  container-type: inline-size;
+}
+
+.attest-setting-row .setting-item-info {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.attest-setting-row .setting-item-control {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.attest-setting-row__badge {
+  display: inline-block;
+  margin-inline-start: 0.5em;
+  padding-inline: 0.5em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-setting-row__status {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  color: var(--text-muted);
+}
+
+.attest-status-dot {
+  flex: none;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-radius: 50%;
+  background-color: var(--text-faint);
+}
+
+.attest-status-dot.is-ok {
+  background-color: var(--color-green);
+}
+
+.attest-status-dot.is-warn {
+  background-color: var(--text-warning);
+}
+
+.attest-status-dot.is-error {
+  background-color: var(--text-error);
+}
+
+.attest-status-dot.is-off {
+  background-color: var(--text-faint);
+}
+
+.attest-status-dot.is-animated {
+  animation: attest-status-dot-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes attest-status-dot-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-status-dot.is-animated {
+    animation: none;
+  }
+}
+
+.attest-setting-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block: 0.75rem 0.25rem;
+  font-weight: var(--font-semibold);
+}
+
+.attest-setting-group-header > button,
+.attest-setting-group-header > button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375em;
+}
+
+.attest-setting-group-header > button .svg-icon {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.attest-settings__dependent {
+  padding-inline-start: var(--size-4-4);
+}
+
+[dir="rtl"] .attest-setting-row .extra-setting-button .lucide-chevron-right {
+  transform: scaleX(-1);
+}
+
+@container (max-width: 520px) {
+  .attest-setting-row {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .attest-setting-row .setting-item-info {
+    flex: 1 1 100%;
+    margin-inline: 0;
+  }
+
+  .attest-setting-row .setting-item-control {
+    justify-content: flex-start;
+    max-inline-size: 100%;
+  }
+}

@@ -1,5 +1,8 @@
 export const settingsProfiles = {
   "settings.status.suspended": "Suspended",
+  "settings.row.more": "More actions for {name}",
+  "settings.row.edit": "Edit {name}",
+  "settings.row.delete": "Delete",
 
   "settings.profileList.addAction": "Add {title}",
   "settings.profileList.column.profile": "Profile",
@@ -24,7 +27,11 @@ export const settingsProfiles = {
   "settings.models.heading": "Model profiles",
   "settings.models.desc":
     "Configure provider endpoints and the chat or embedding models that use them.",
-  "settings.models.server.title": "Server profiles",
+  "settings.models.server.title": "Servers",
+  "settings.models.server.empty": "No servers yet",
+  "settings.models.server.addAction": "Add server",
+  "settings.models.server.status.models": "Models: {count}",
+  "settings.models.server.apiFormat.openai": "OpenAI-compatible",
   "settings.models.server.deleteTooltip": "Delete server profile",
   "settings.models.server.deleteBlockedTooltip": "Delete dependent model profiles first",
   "settings.models.server.deleteBlockedNotice": "Delete dependent model profiles first.",

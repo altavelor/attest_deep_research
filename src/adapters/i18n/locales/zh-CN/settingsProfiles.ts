@@ -2,6 +2,9 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "已停用",
+  "settings.row.more": "{name}的更多操作",
+  "settings.row.edit": "编辑{name}",
+  "settings.row.delete": "删除",
 
   "settings.profileList.addAction": "添加{title}",
   "settings.profileList.column.profile": "配置",
@@ -25,7 +28,11 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.models.heading": "模型配置",
   "settings.models.desc": "配置服务商接入点，以及使用它们的聊天模型或嵌入模型。",
-  "settings.models.server.title": "服务器配置",
+  "settings.models.server.title": "服务器",
+  "settings.models.server.empty": "暂无服务器",
+  "settings.models.server.addAction": "添加服务器",
+  "settings.models.server.status.models": "模型数：{count}",
+  "settings.models.server.apiFormat.openai": "兼容 OpenAI",
   "settings.models.server.deleteTooltip": "删除服务器配置",
   "settings.models.server.deleteBlockedTooltip": "请先删除依赖它的模型配置",
   "settings.models.server.deleteBlockedNotice": "请先删除依赖它的模型配置。",

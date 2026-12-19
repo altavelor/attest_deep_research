@@ -2,6 +2,9 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "Suspendido",
+  "settings.row.more": "Más acciones para {name}",
+  "settings.row.edit": "Editar {name}",
+  "settings.row.delete": "Eliminar",
 
   "settings.profileList.addAction": "Añadir {title}",
   "settings.profileList.column.profile": "Perfil",
@@ -26,7 +29,11 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.models.heading": "Perfiles de modelo",
   "settings.models.desc":
     "Configurar los endpoints de los proveedores y los modelos de chat o de embeddings que los usan.",
-  "settings.models.server.title": "Perfiles de servidor",
+  "settings.models.server.title": "Servidores",
+  "settings.models.server.empty": "Aún no hay servidores",
+  "settings.models.server.addAction": "Añadir servidor",
+  "settings.models.server.status.models": "Modelos: {count}",
+  "settings.models.server.apiFormat.openai": "Compatible con OpenAI",
   "settings.models.server.deleteTooltip": "Eliminar el perfil de servidor",
   "settings.models.server.deleteBlockedTooltip":
     "Eliminar primero los perfiles de modelo dependientes",

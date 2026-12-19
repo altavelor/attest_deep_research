@@ -23,6 +23,7 @@ import {
   renderIndexSearchResults,
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
+import { renderGroupHeader, renderSettingRow } from "@apps/obsidian/ui/settings/settingRow";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import {
   finalizeLastAssistantReasoning,
@@ -289,6 +290,17 @@ function renderSavedChatSurfaces(host: HTMLElement): void {
 }
 
 function renderSettingsSurfaces(host: HTMLElement): void {
+  renderGroupHeader(host, {
+    title: "Profiles",
+    action: { label: "Add profile", onClick: () => {} },
+  });
+  renderSettingRow(host, {
+    t,
+    name: "Provider",
+    badge: { label: "Default" },
+    status: { kind: "ok", text: "Reachable" },
+  });
+
   for (const hasActiveChatModel of [false, true]) {
     new RetrievalSettingsSection({
       app: new App(),

@@ -214,6 +214,30 @@ export class ButtonComponent {
   }
 }
 
+export class ExtraButtonComponent {
+  readonly extraSettingsEl: HTMLElement;
+
+  constructor(containerEl: HTMLElement) {
+    this.extraSettingsEl = containerEl.appendChild(document.createElement("div"));
+    this.extraSettingsEl.classList.add("clickable-icon", "extra-setting-button");
+  }
+
+  setIcon(icon: string): this {
+    setIcon(this.extraSettingsEl, icon);
+    return this;
+  }
+
+  setTooltip(tooltip: string): this {
+    this.extraSettingsEl.setAttribute("aria-label", tooltip);
+    return this;
+  }
+
+  onClick(handler: (event: MouseEvent) => void): this {
+    this.extraSettingsEl.addEventListener("click", handler);
+    return this;
+  }
+}
+
 export class Setting {
   settingEl: HTMLElement;
   nameEl: HTMLElement;
@@ -288,6 +312,11 @@ export class Setting {
 
   addButton(callback: (button: ButtonComponent) => unknown): this {
     callback(new ButtonComponent(this.controlEl));
+    return this;
+  }
+
+  addExtraButton(callback: (button: ExtraButtonComponent) => unknown): this {
+    callback(new ExtraButtonComponent(this.controlEl));
     return this;
   }
 
