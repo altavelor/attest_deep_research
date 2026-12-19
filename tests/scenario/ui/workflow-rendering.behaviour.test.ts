@@ -19,6 +19,7 @@ import {
 } from "@apps/obsidian/ui/chat/workflowRenderer";
 import {
   finalizeLastAssistantReasoning,
+  interruptLastAssistantProgress,
   nextChainToolCallStart,
   startAssistantProgress,
 } from "@core/conversation";
@@ -200,6 +201,39 @@ describe("workflow node markers", () => {
 
     expectMarker(container, '[data-tool-id="search"]', "failed", "failed");
     expectMarker(container, '[data-tool-id="fetch"]', "tool", "dot");
+  });
+
+  it("shows a stopped marker with no active effects for interrupted tools", () => {
+    const message = streaming([
+      searchCall,
+      { ...pendingFetch, phase: "Reading", startedAtMs: 1000 },
+    ]);
+    render(container, lastMessage(interruptLastAssistantProgress([message], 2000)));
+
+    const selector = '[data-tool-id="fetch"].attest-chat__workflow-node--stopped';
+    expectMarker(container, selector, "stopped", "stopped");
+    const stopped = container.querySelector(selector);
+    expect(stopped?.matches(".attest-chat__workflow-node--pending")).toBe(false);
+    expect(
+      stopped?.querySelector(
+        ".attest-chat__wave, .attest-chat__tool-fetch-targets, .attest-chat__tool-phase, .attest-chat__tool-duration",
+      ),
+    ).toBeNull();
+  });
+
+  it("shows the duration after the intent for finished tools with a recorded time", () => {
+    const message = streaming([
+      { ...searchCall, durationMs: 1234 },
+      { ...pendingFetch, status: "failed", durationMs: 14_000 },
+      { ...searchCall, id: "old" },
+    ]);
+    render(container, lastMessage(finalizeLastAssistantReasoning([message])));
+
+    expect(
+      [
+        ...container.querySelectorAll(".attest-chat__tool-intent + .attest-chat__tool-duration"),
+      ].map((duration) => duration.textContent),
+    ).toEqual(["1.2 s", "14 s"]);
   });
 
   it("shows the finalizing icon in the done tone", () => {

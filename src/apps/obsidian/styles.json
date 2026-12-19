@@ -11,6 +11,7 @@
   "src/apps/obsidian/ui/diagnostics/view/report.css",
   "src/apps/obsidian/ui/diagnostics/view/chat/chat.css",
   "src/apps/obsidian/ui/chat/workflow.css",
+  "src/apps/obsidian/ui/chat/workflow-summary.css",
   "src/apps/obsidian/ui/chat/workflow-motion.css",
   "src/apps/obsidian/ui/chat/sub-agent-events.css",
   "src/apps/obsidian/ui/chat/sub-agents/sub-agents.css",

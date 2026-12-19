@@ -20,13 +20,17 @@ import {
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
-import type { ChainItem, ChatDisplayMessage } from "@core/conversation";
+import {
+  interruptLastAssistantProgress,
+  type ChainItem,
+  type ChatDisplayMessage,
+} from "@core/conversation";
 import type { ChatSessionStatus } from "@core/chat/chatSession";
 import type { RetrievedChunk } from "@core/model";
 import { createContainer } from "./domHarness";
 import { markdownSource, retrieved } from "./factories";
 
-const searchCall: ChainItem = {
+const searchCall: Extract<ChainItem, { kind: "tool-call" }> = {
   kind: "tool-call",
   id: "search",
   name: "search_web",
@@ -101,6 +105,10 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
     context,
   );
   renderWorkflowNodes(transcript.createDiv(), workflowMessage([searchCall], true), context);
+  const [interrupted] = interruptLastAssistantProgress([
+    workflowMessage([{ ...searchCall, durationMs: 1234 }, pendingFetch], false),
+  ]);
+  renderWorkflowNodes(transcript.createDiv(), interrupted!, context);
 }
 
 function renderSubAgentEventSurfaces(host: HTMLElement): void {
