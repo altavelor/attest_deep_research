@@ -120,6 +120,7 @@ describe("web index settings", () => {
       settings.webIndex.enabled = false;
     });
     expect(NAMES.map((name) => off.control(name).disabled)).toEqual([true, true, true]);
+    expect(off.control("Page reading model").disabled).toBe(false);
     resetDom();
 
     const gone = render((settings) => {
