@@ -5,7 +5,14 @@ import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { WebIndexSettingsSection } from "./WebIndexSettingsSection";
 import { WebSourcesSection } from "./WebSourcesSection";
-import { renderCategoryHeading, renderSubcategoryHeading } from "./shared";
+import { renderCollapsibleGroup } from "./collapsibleGroup";
+import { retrievalGroupSummary } from "./retrievalSummary";
+import { renderCategoryHeading } from "./shared";
+
+export interface RetrievalGroupState {
+  isOpen(id: string, fallback: boolean): boolean;
+  setOpen(id: string, open: boolean): void;
+}
 
 export interface RetrievalSettingsSectionOptions {
   app: App;
@@ -17,20 +24,40 @@ export interface RetrievalSettingsSectionOptions {
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
   webIndexUsedBytes?: () => Promise<number>;
+  groupState?: RetrievalGroupState;
 }
 
 /** Renders all retrieval, graph-context, and web-source settings. */
 export class RetrievalSettingsSection {
-  constructor(private readonly options: RetrievalSettingsSectionOptions) {}
+  private readonly groupState: RetrievalGroupState;
+
+  constructor(private readonly options: RetrievalSettingsSectionOptions) {
+    this.groupState = options.groupState ?? createMemoryGroupState();
+  }
 
   render(containerEl: HTMLElement): void {
     const { t } = this.options;
     const contentEl = this.gateHost(containerEl);
     renderCategoryHeading(contentEl, t("settings.retrieval.heading"), t("settings.retrieval.desc"));
-    this.renderGraphContext(contentEl);
-    this.renderSearch(contentEl);
-    this.renderCalculations(contentEl);
-    this.renderWeb(contentEl);
+    this.renderGraphContext(this.renderGroup(contentEl, "graph", false).contentEl);
+    this.renderSearchAndCalculations(this.renderGroup(contentEl, "searchCalc", false).contentEl);
+    this.renderWeb(this.renderGroup(contentEl, "web", true).contentEl);
+  }
+
+  private renderGroup(containerEl: HTMLElement, id: "graph" | "searchCalc" | "web", open: boolean) {
+    const { t, settings } = this.options;
+    const title = {
+      graph: t("settings.retrieval.graph.heading"),
+      searchCalc: t("settings.retrieval.group.searchCalc.heading"),
+      web: t("settings.retrieval.web.heading"),
+    }[id];
+    return renderCollapsibleGroup(containerEl, {
+      id,
+      title,
+      summary: () => (id === "web" ? "" : retrievalGroupSummary(t, settings, id)),
+      open: this.groupState.isOpen(id, open),
+      onToggle: (next) => this.groupState.setOpen(id, next),
+    });
   }
 
   private gateHost(containerEl: HTMLElement): HTMLElement {
@@ -48,7 +75,6 @@ export class RetrievalSettingsSection {
 
   private renderGraphContext(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.graph.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.useLinkedNotes.name"),
@@ -82,20 +108,14 @@ export class RetrievalSettingsSection {
       );
   }
 
-  private renderSearch(containerEl: HTMLElement): void {
+  private renderSearchAndCalculations(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.search.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.expandSearchQuery.name"),
       t("settings.retrieval.expandSearchQuery.desc"),
       "expandSearchQuery",
     );
-  }
-
-  private renderCalculations(containerEl: HTMLElement): void {
-    const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.calculations.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.scriptCalculations.name"),
@@ -106,7 +126,6 @@ export class RetrievalSettingsSection {
 
   private renderWeb(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.web.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.useWebWhenFreshnessNeeded.name"),
@@ -154,4 +173,12 @@ export class RetrievalSettingsSection {
         }),
       );
   }
+}
+
+function createMemoryGroupState(): RetrievalGroupState {
+  const state = new Map<string, boolean>();
+  return {
+    isOpen: (id, fallback) => state.get(id) ?? fallback,
+    setOpen: (id, open) => void state.set(id, open),
+  };
 }

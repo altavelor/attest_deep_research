@@ -21,40 +21,38 @@ export const settings = {
     "Log plugin request and response details. API keys are redacted.",
 
   "settings.retrieval.heading": "Retrieval",
-  "settings.retrieval.desc":
-    "Controls how Attest finds local, graph, index, document, and web evidence before answering.",
+  "settings.retrieval.desc": "Where Attest looks before it answers.",
   "settings.retrieval.graph.heading": "Obsidian graph",
+  "settings.retrieval.group.graph.summary":
+    "Linked notes {linked} · backlinks {backlinks} · depth {depth}",
+  "settings.retrieval.group.searchCalc.heading": "Search and calculations",
+  "settings.retrieval.group.searchCalc.summary": "Query expansion {expand} · calculations {calc}",
   "settings.retrieval.useLinkedNotes.name": "Use linked notes",
   "settings.retrieval.useLinkedNotes.desc":
-    "Discover linked notes from @mentions, active files, and included attachments before retrieval.",
+    "Follow links from @mentions, the active file and attachments.",
   "settings.retrieval.includeBacklinks.name": "Include backlinks",
-  "settings.retrieval.includeBacklinks.desc":
-    "Use one-hop backlinks as graph candidates. Backlink notes are not traversed further.",
+  "settings.retrieval.includeBacklinks.desc": "Add notes that link to those notes, one hop.",
   "settings.retrieval.expandFilteredContextThroughLinks.name":
     "Expand filtered files through links",
   "settings.retrieval.expandFilteredContextThroughLinks.desc":
-    "When attached files are in Filter mode, also search their linked graph neighbors.",
+    "Also search linked neighbours of files attached in Filter mode.",
   "settings.retrieval.graphDepth.name": "Graph depth",
-  "settings.retrieval.graphDepth.desc":
-    "Depth 1 follows direct links, embeds, and backlinks. Depth 2 is reserved for advanced debugging.",
-  "settings.retrieval.search.heading": "Search",
+  "settings.retrieval.graphDepth.desc": "Depth 1: direct links, embeds and backlinks.",
   "settings.retrieval.expandSearchQuery.name": "Expand search query",
   "settings.retrieval.expandSearchQuery.desc":
-    "Generate cross-language query variants before retrieval so notes written in other languages are found. Uses an extra chat-model call per search.",
-  "settings.retrieval.calculations.heading": "Calculations",
+    "Search in other languages too; one extra model call per search.",
   "settings.retrieval.scriptCalculations.name": "Sandboxed calculations",
   "settings.retrieval.scriptCalculations.desc":
-    "Let the research agent compute derived numbers (percentages, conversions, sums) as JavaScript in an isolated sandbox without network or vault access. The code and result appear in the chain.",
+    "Let the agent run JavaScript in an isolated sandbox (no network, no vault).",
   "settings.retrieval.web.heading": "Web",
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Use web for freshness questions",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
-    "Give web evidence more budget when a question asks for current, latest, price, or release information.",
+    "Give web evidence more budget for current or latest questions.",
   "settings.retrieval.webIndex.enabled.name": "Use the web index",
   "settings.retrieval.webIndex.enabled.desc":
-    "Keep the web pages a chat reads in a per-chat index and search them by meaning. Turn off to read pages directly, in every mode and at every depth.",
+    "Keep pages a chat read in a per-chat index and search them by meaning.",
   "settings.retrieval.webIndex.model.name": "Web index model",
-  "settings.retrieval.webIndex.model.desc":
-    "Embedding model used for web pages. Chunk and batch sizes come from the active index profile.",
+  "settings.retrieval.webIndex.model.desc": "Embedding model for web pages.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "From the active index profile",
   "settings.retrieval.webIndex.model.deletedOption": "Deleted profile",
   "settings.retrieval.webIndex.model.issue.missing":
@@ -69,7 +67,7 @@ export const settings = {
     "The chosen model cannot create embeddings. Pages are read directly.",
   "settings.retrieval.pageReader.name": "Page reading model",
   "settings.retrieval.pageReader.desc":
-    "Chat model that reads loaded pages for the question of a run and returns quotes. A fast model without reasoning cuts cost and time. The text of the pages, the question and the user's previous message go to its server.",
+    "A fast model that reads loaded pages and returns quotes. The page text, your question and your previous message go to its server.",
   "settings.retrieval.pageReader.fromRun": "Same as the chat model",
   "settings.retrieval.pageReader.issue.missing":
     "The chosen page reading model was deleted. The chat model reads pages.",
@@ -81,12 +79,13 @@ export const settings = {
     "The chosen page reading model has no model selected. The chat model reads pages.",
   "settings.retrieval.webIndex.chatLimit.name": "Size limit per chat",
   "settings.retrieval.webIndex.chatLimit.desc":
-    "When a chat index grows past this size, its uncited pages are removed.",
+    "Past this size, a chat's uncited pages are removed.",
   "settings.retrieval.webIndex.totalLimit.name": "Size limit for all chats",
   "settings.retrieval.webIndex.totalLimit.desc":
-    "When all chat indexes together grow past this size, uncited pages leave the least recently used chats first.",
+    "Past this size, uncited pages of the least recently used chats go first.",
   "settings.retrieval.webIndex.totalLimit.used": "Used now: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} MB",
+  "settings.retrieval.webIndex.unit.mb": "MB",
 
   "settings.newChatDefaults.heading": "New chat defaults",
   "settings.newChatDefaults.desc":
