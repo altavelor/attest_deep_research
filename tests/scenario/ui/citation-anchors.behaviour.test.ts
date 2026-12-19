@@ -144,8 +144,9 @@ describe("inline citation anchors", () => {
   it("linkifies url handles while streaming but leaves the final answer text alone", async () => {
     const streaming: ChatDisplayMessage = {
       role: "assistant",
-      content: "Draft [url:https://example.com/unseen]",
+      content: `Draft [url:https://example.com/unseen] [${EVIDENCE_ID}] tail`,
       createdAt: "2026-01-01T00:00:00.000Z",
+      evidence: message().evidence,
     };
     const finalized = message({
       content: "Final [url:https://example.com/unseen]",
@@ -153,13 +154,22 @@ describe("inline citation anchors", () => {
       answer: { ...message().answer!, citations: [] },
     });
 
-    renderAssistantMessageContent(container, streaming, renderOptions);
+    renderAssistantMessageContent(container, streaming, {
+      ...renderOptions,
+      answerReveal: (shown) => ({ text: shown.content, fadeOffset: 0 }),
+    });
     renderAssistantMessageContent(container, finalized, renderOptions);
     await settle();
 
     const answers = container.querySelectorAll(".attest-chat__answer-content");
     expect(answers[0].textContent).toContain("[unseen — example.com](https://example.com/unseen)");
     expect(answers[1].textContent).not.toContain("](https://example.com/unseen)");
+    expect(answers[0].querySelectorAll("button.attest-chat__citation-anchor")).toHaveLength(1);
+    expect(
+      answers[0].querySelector("button.attest-chat__citation-anchor")?.nextElementSibling
+        ?.className,
+    ).toBe("attest-chat__tail-char");
+    expect(answers[1].querySelector(".attest-chat__tail-char")).toBeNull();
   });
 
   it("still appends fallback anchors when no token resolved", () => {
