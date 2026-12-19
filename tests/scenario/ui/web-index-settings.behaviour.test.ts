@@ -4,7 +4,6 @@ import { App } from "obsidian";
 
 import { DEFAULT_SETTINGS, type AttestSettings } from "@adapters/settings";
 import { createTranslator } from "@adapters/i18n";
-import { WebSourceHealthTracker } from "@application/web";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import { createContainer, resetDom } from "../../support/domHarness";
 import { eventually } from "../../support/async";
@@ -30,7 +29,6 @@ function render(change: (settings: AttestSettings) => void = () => {}) {
     app: new App(),
     t: createTranslator("en").t,
     settings,
-    webSourceHealth: new WebSourceHealthTracker(),
     hasActiveChatModel: true,
     saveSettings,
     requestRedisplay: () => {},
@@ -58,9 +56,8 @@ describe("web index settings", () => {
     expect(web.compareDocumentPosition(row("Use the web index"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(host.textContent!.indexOf("Size limit for all chats")).toBeLessThan(
-      host.textContent!.indexOf("External sources"),
-    );
+    expect(host.textContent).toContain("Size limit for all chats");
+    expect(host.textContent).not.toContain("External sources");
     await eventually(() =>
       expect(row("Size limit for all chats").textContent).toContain("Used now: 12.3 MB."),
     );

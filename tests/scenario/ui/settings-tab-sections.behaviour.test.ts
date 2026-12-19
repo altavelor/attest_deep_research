@@ -357,24 +357,47 @@ describe("settings tab sections", () => {
 
     expect(headings).toEqual([
       "Attest",
-      "Model profiles",
+      "Models",
       "New chat defaults",
+      "Data sources",
       "Retrieval",
-      "Language",
+      "General",
     ]);
   });
 
-  it("renders the indexing section before the advanced section", () => {
+  it("renders the indexes group before the retrieval heading and one external sources group", () => {
     const container = renderTab();
-    const indexing = Array.from(container.querySelectorAll(".attest-setting-group-header")).find(
-      (header) => header.firstElementChild?.textContent === "Indexes",
-    );
-    const advanced = container.querySelector(".attest-settings-advanced");
+    const groups = Array.from(container.querySelectorAll(".attest-setting-group-header"));
+    const header = (title: string) =>
+      groups.filter((item) => item.firstElementChild?.textContent === title);
+    const retrieval = Array.from(
+      container.querySelectorAll(".attest-settings__category-heading"),
+    ).find((item) => item.firstElementChild?.textContent === "Retrieval")!;
 
-    expect(indexing).toBeDefined();
-    expect(advanced).not.toBeNull();
+    expect(header("Indexes")).toHaveLength(1);
+    expect(header("External sources")).toHaveLength(1);
     expect(
-      indexing!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      header("Indexes")[0]!.compareDocumentPosition(header("External sources")[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      header("External sources")[0]!.compareDocumentPosition(retrieval) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("puts the gate hint inside the Data sources section when no chat model exists", () => {
+    const settings = createSettings();
+    settings.chatModelProfiles = [];
+    const container = createTab(settings).containerEl;
+    const heading = Array.from(
+      container.querySelectorAll(".attest-settings__category-heading"),
+    ).find((item) => item.firstElementChild?.textContent === "Data sources")!;
+    const section = heading.closest(".attest-settings__gated-section")!;
+
+    expect(section.querySelector(".attest-settings__gate-hint")?.textContent).toContain(
+      "Add a chat model",
+    );
+    expect(section.querySelector("[inert]")?.contains(heading)).toBe(true);
   });
 });

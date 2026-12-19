@@ -1,7 +1,6 @@
 import type { EnSettingsMessages } from "../en/settings";
 
 export const settings: EnSettingsMessages = {
-  "settings.language.heading": "Sprache",
   "settings.language.name": "Oberflächensprache",
   "settings.language.desc":
     "Sprache der Attest-Oberfläche. Wird ohne Neustart von Obsidian übernommen.",
@@ -22,6 +21,9 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.desc":
     "Details zu Anfragen und Antworten des Plugins protokollieren. API-Schlüssel werden unkenntlich gemacht.",
 
+  "settings.dataSources.heading": "Datenquellen",
+  "settings.dataSources.desc": "Was der Chat außer dem eigenen Wissen des Modells lesen kann.",
+  "settings.general.heading": "Allgemein",
   "settings.retrieval.heading": "Abruf",
   "settings.retrieval.desc": "Wo Attest sucht, bevor es antwortet.",
   "settings.retrieval.graph.heading": "Obsidian-Graph",

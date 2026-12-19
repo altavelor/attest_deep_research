@@ -21,9 +21,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Fallida",
   "settings.capability.phase.notTested": "Sin probar",
 
-  "settings.models.heading": "Perfiles de modelo",
+  "settings.models.heading": "Modelos",
   "settings.models.desc":
-    "Configurar los endpoints de los proveedores y los modelos de chat o de embeddings que los usan.",
+    "Endpoints de proveedores y los modelos de chat o de embeddings que los usan.",
   "settings.models.server.title": "Servidores",
   "settings.models.server.empty": "Aún no hay servidores",
   "settings.models.server.addAction": "Añadir servidor",

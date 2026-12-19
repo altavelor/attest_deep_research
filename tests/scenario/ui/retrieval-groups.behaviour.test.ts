@@ -4,7 +4,6 @@ import { App } from "obsidian";
 
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { createTranslator } from "@adapters/i18n";
-import { WebSourceHealthTracker } from "@application/web";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import { createContainer, resetDom } from "../../support/domHarness";
 
@@ -15,7 +14,6 @@ function render(host: HTMLElement, groupState?: Map<string, boolean>) {
     app: new App(),
     t: createTranslator("en").t,
     settings,
-    webSourceHealth: new WebSourceHealthTracker(),
     hasActiveChatModel: true,
     saveSettings,
     requestRedisplay: () => {},

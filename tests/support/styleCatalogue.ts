@@ -22,7 +22,8 @@ import {
   renderIndexSearchPanel,
   renderIndexSearchResults,
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
-import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
+import { WebSourcesSection } from "@apps/obsidian/ui/settings/WebSourcesSection";
+import { GeneralSettingsSection } from "@apps/obsidian/ui/settings/GeneralSettingsSection";
 import { renderGroupHeader, renderSettingRow } from "@apps/obsidian/ui/settings/settingRow";
 import { renderSettingsHealth } from "@apps/obsidian/ui/settings/SettingsHealthSummary";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
@@ -332,14 +333,23 @@ function renderSettingsSurfaces(host: HTMLElement): void {
       app: new App(),
       t,
       settings: structuredClone(DEFAULT_SETTINGS),
-      webSourceHealth: new WebSourceHealthTracker(),
       hasActiveChatModel,
       saveSettings: async () => {},
       requestRedisplay: () => {},
     }).render(host.createDiv());
   }
+  const webHealth = new WebSourceHealthTracker();
+  new WebSourcesSection({
+    app: new App(),
+    t,
+    getSettings: () => structuredClone(DEFAULT_SETTINGS),
+    saveSettings: async () => {},
+    requestRedisplay: () => {},
+    getSourceIssue: (id) => webHealth.getIssue(id),
+    resetSourceIssue: (id) => webHealth.reset(id),
+  }).render(host.createDiv());
   renderWebSourcesManager(host);
-  new AdvancedSettingsSection({
+  new GeneralSettingsSection({
     t,
     isDebugMode: () => true,
     setDebugMode: () => {},

@@ -1,10 +1,8 @@
 import { AttestSettings } from "@adapters/settings";
-import { WebSourceHealthTracker } from "@application/web";
 import { App, Setting, setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { WebIndexSettingsSection } from "./WebIndexSettingsSection";
-import { WebSourcesSection } from "./WebSourcesSection";
 import { renderCollapsibleGroup } from "./collapsibleGroup";
 import { retrievalGroupSummary } from "./retrievalSummary";
 import { renderCategoryHeading } from "./shared";
@@ -19,7 +17,6 @@ export interface RetrievalSettingsSectionOptions {
   t: Translate;
   getDirection?: () => TextDirection;
   settings: AttestSettings;
-  webSourceHealth: WebSourceHealthTracker;
   hasActiveChatModel: boolean;
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
@@ -27,7 +24,7 @@ export interface RetrievalSettingsSectionOptions {
   groupState?: RetrievalGroupState;
 }
 
-/** Renders all retrieval, graph-context, and web-source settings. */
+/** Renders all retrieval, graph-context, and web-search settings. */
 export class RetrievalSettingsSection {
   private readonly groupState: RetrievalGroupState;
 
@@ -138,16 +135,6 @@ export class RetrievalSettingsSection {
       saveSettings: () => this.options.saveSettings(),
       requestRedisplay: () => this.options.requestRedisplay(),
       usedBytes: this.options.webIndexUsedBytes,
-    }).render(containerEl);
-    new WebSourcesSection({
-      app: this.options.app,
-      t: this.options.t,
-      getDirection: this.options.getDirection,
-      getSettings: () => this.options.settings,
-      saveSettings: () => this.options.saveSettings(),
-      requestRedisplay: () => this.options.requestRedisplay(),
-      getSourceIssue: (sourceId) => this.options.webSourceHealth.getIssue(sourceId),
-      resetSourceIssue: (sourceId) => this.options.webSourceHealth.reset(sourceId),
     }).render(containerEl);
   }
 

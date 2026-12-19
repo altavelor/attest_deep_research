@@ -1,7 +1,6 @@
 import type { EnSettingsMessages } from "../en/settings";
 
 export const settings: EnSettingsMessages = {
-  "settings.language.heading": "اللغة",
   "settings.language.name": "لغة الواجهة",
   "settings.language.desc": "لغة واجهة Attest. تُطبَّق دون إعادة تشغيل Obsidian.",
   "settings.language.auto": "تلقائي (تتبع Obsidian)",
@@ -19,6 +18,9 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "وضع التصحيح",
   "settings.advanced.debugMode.desc": "تسجيل تفاصيل طلبات الإضافة واستجاباتها. تُحجب مفاتيح API.",
 
+  "settings.dataSources.heading": "مصادر البيانات",
+  "settings.dataSources.desc": "ما يمكن للمحادثة قراءته إلى جانب معرفة النموذج نفسه.",
+  "settings.general.heading": "عام",
   "settings.retrieval.heading": "الاسترجاع",
   "settings.retrieval.desc": "أين يبحث Attest قبل أن يجيب.",
   "settings.retrieval.graph.heading": "رسم Obsidian البياني",

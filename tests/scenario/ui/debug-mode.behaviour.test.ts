@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component } from "obsidian";
 
-import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
+import { GeneralSettingsSection } from "@apps/obsidian/ui/settings/GeneralSettingsSection";
 import { createTranslator } from "@adapters/i18n";
 import {
   captureWorkflowUiState,
@@ -281,13 +281,13 @@ describe("untrusted sub-agent payloads", () => {
   });
 });
 
-describe("debug-mode toggle in advanced settings", () => {
+describe("debug-mode toggle in general settings", () => {
   function renderToggle(initial: boolean) {
     const state = { debugMode: initial };
     const folders: string[] = [];
     const saveSettings = vi.fn(async () => {});
     const refreshChatViews = vi.fn();
-    new AdvancedSettingsSection({
+    new GeneralSettingsSection({
       t,
       isDebugMode: () => state.debugMode,
       setDebugMode: (value) => {
@@ -340,11 +340,11 @@ describe("debug-mode toggle in advanced settings", () => {
     expect(container.textContent).not.toContain("hidden folder");
   });
 
-  it("keeps the advanced block collapsed by default", () => {
+  it("shows Debug mode and Research export folder as plain rows under the General heading", () => {
     renderToggle(false);
-    const details = container.querySelector<HTMLDetailsElement>("details");
+    const names = [...container.children].map((item) => item.firstElementChild?.textContent);
 
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe("Advanced");
+    expect(container.querySelector("details")).toBeNull();
+    expect(names).toEqual(["General", "Research export folder", "Debug mode"]);
   });
 });
