@@ -47,7 +47,7 @@ const searchCall: Extract<ChainItem, { kind: "tool-call" }> = {
   }),
 };
 
-const pendingFetch: ChainItem = {
+const pendingFetch: Extract<ChainItem, { kind: "tool-call" }> = {
   kind: "tool-call",
   id: "fetch",
   name: "fetch_web_page",
@@ -105,6 +105,21 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
     context,
   );
   renderWorkflowNodes(transcript.createDiv(), workflowMessage([searchCall], true), context);
+  renderWorkflowNodes(
+    transcript.createDiv(),
+    workflowMessage(
+      [
+        {
+          ...pendingFetch,
+          status: "complete",
+          fetchTargets: ["alpha.example", "beta.example"],
+          resultJson: JSON.stringify({ pages: [{ ok: true }, { ok: false }] }),
+        },
+      ],
+      false,
+    ),
+    context,
+  );
   const [interrupted] = interruptLastAssistantProgress([
     workflowMessage([{ ...searchCall, durationMs: 1234 }, pendingFetch], false),
   ]);

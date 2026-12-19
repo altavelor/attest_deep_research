@@ -932,7 +932,14 @@ describe("ThinkingResearchStrategy web source tracing", () => {
                     call: {
                       id: "load-targets",
                       name: "load_web_pages",
-                      arguments: { urls: ["https://docs.example.com/a"] },
+                      arguments: {
+                        resultIds: ["unknown"],
+                        urls: [
+                          "https://docs.example.com/a",
+                          "https://docs.example.com/b",
+                          "https://beta.example.com/c",
+                        ],
+                      },
                     },
                   },
                 ],
@@ -955,7 +962,7 @@ describe("ThinkingResearchStrategy web source tracing", () => {
       expect.objectContaining({
         type: "tool-call-start",
         id: "load-targets",
-        fetchTargets: ["docs.example.com"],
+        fetchTargets: ["", "docs.example.com", "docs.example.com", "beta.example.com"],
       }),
     );
   });

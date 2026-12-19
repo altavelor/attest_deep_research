@@ -38,3 +38,66 @@
     color: var(--text-normal);
   }
 }
+
+.attest-chat__tool-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.3em;
+}
+
+.attest-chat__tool-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 0.12em 0.4em;
+  background-color: var(--background-secondary);
+}
+
+.attest-chat__tool-card > span {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attest-chat__tool-card--ok::before {
+  content: "✓";
+  color: var(--color-green);
+}
+
+.attest-chat__tool-card--failed::before {
+  content: "✕";
+  color: var(--text-error);
+}
+
+.attest-chat__tool-card--stopped {
+  color: var(--text-muted);
+}
+
+@keyframes attest-card-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.attest-chat__tool-card--loading {
+  animation: attest-card-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-chat__tool-card--loading {
+    animation: none;
+    opacity: 0.7;
+  }
+}

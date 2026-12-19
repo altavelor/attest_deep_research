@@ -34,7 +34,7 @@ export function captureWorkflowUiState(hostEl: HTMLElement): WorkflowUiState {
 
 /**
  * Renders one workflow timeline into the host and returns the handle that owns
- * its Markdown components, listeners, timers and inline output viewer. The
+ * its Markdown components, listeners and inline output viewer. The
  * caller disposes the handle before replacing or discarding the host content.
  */
 export function renderWorkflowTimeline(

@@ -37,7 +37,7 @@ describe("tool workflow node renderer", () => {
     resetDom();
   });
 
-  it("renders pending fetch targets, phase, badge, debug payloads, and nested calls", () => {
+  it("renders pending fetch cards, phase, badge, debug payloads, and nested calls", () => {
     const list = createContainer();
     const onOpenToolOutput = vi.fn();
     renderTool(
@@ -65,7 +65,12 @@ describe("tool workflow node renderer", () => {
       onOpenToolOutput,
     );
 
-    expect(list.querySelector(".attest-chat__tool-fetch-target--active")?.textContent).toBe(
+    expect(
+      list.querySelector(
+        ".attest-chat__tool-head + .attest-chat__tool-cards + .attest-chat__tool-cell",
+      ),
+    ).not.toBeNull();
+    expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
       "docs.example.com",
     );
     expect(list.textContent).toContain("downloading");
@@ -91,9 +96,36 @@ describe("tool workflow node renderer", () => {
       vi.fn(),
     );
 
-    expect(list.querySelector(".attest-chat__tool-fetch-target--active")?.textContent).toBe(
+    expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
       "docs.example.com",
     );
+  });
+
+  it("renders loading cards from either partial result shape when no targets were provided", () => {
+    const partial = {
+      pages: [
+        { ok: true, url: "https://docs.example.com/page" },
+        { ok: false, url: "https://failed.example.com/page" },
+      ],
+    };
+    for (const result of [partial, { value: partial }]) {
+      const list = createContainer();
+      renderTool(
+        list,
+        {
+          kind: "tool-call",
+          id: "partial",
+          name: "fetch_web_page",
+          label: "Fetching pages",
+          status: "pending",
+          resultJson: JSON.stringify(result),
+        },
+        vi.fn(),
+      );
+      expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
+        "docs.example.com",
+      );
+    }
   });
 
   it("renders a note-edit diff and opens its full output with the keyboard", () => {
