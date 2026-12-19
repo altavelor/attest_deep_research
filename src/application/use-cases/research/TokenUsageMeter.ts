@@ -1,3 +1,4 @@
+import type { RunMetrics } from "@application/contracts/research";
 import type {
   ChatModelProvider,
   ChatRequest,
@@ -45,6 +46,8 @@ const FIRST_STAGE = "gathering";
 export class TokenUsageMeter {
   private usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
   private reported = false;
+  private cachedInputTokens = 0;
+  private listener: ((metrics: RunMetrics) => void) | undefined;
   private requests = 0;
   private limitedRequests = 0;
   private stage = FIRST_STAGE;
@@ -58,6 +61,7 @@ export class TokenUsageMeter {
   reset(): void {
     this.usage = { inputTokens: 0, outputTokens: 0 };
     this.reported = false;
+    this.cachedInputTokens = 0;
     this.requests = 0;
     this.limitedRequests = 0;
     this.stage = FIRST_STAGE;
@@ -82,21 +86,46 @@ export class TokenUsageMeter {
     record.requests += 1;
     this.requests += 1;
     if (role === "extraction") record.extractionRequests += 1;
-    if (!limited) return;
-    record.limitedRequests += 1;
-    this.limitedRequests += 1;
-    if (role === "extraction") record.limitedExtractionRequests += 1;
+    if (limited) {
+      record.limitedRequests += 1;
+      this.limitedRequests += 1;
+      if (role === "extraction") record.limitedExtractionRequests += 1;
+    }
+    this.notify();
   }
 
-  add(usage: { inputTokens?: unknown; outputTokens?: unknown } | null | undefined): void {
+  add(
+    usage:
+      | { inputTokens?: unknown; outputTokens?: unknown; cachedInputTokens?: unknown }
+      | null
+      | undefined,
+  ): void {
     if (!usage) return;
     const input = count(usage.inputTokens);
     const output = count(usage.outputTokens);
     if (input === null && output === null) return;
     this.reported = true;
     this.usage = sum(this.usage, input, output);
+    this.cachedInputTokens += Math.min(count(usage.cachedInputTokens) ?? 0, input ?? 0);
     const stage = this.stages.get(this.stage) ?? { inputTokens: 0, outputTokens: 0 };
     this.stages.set(this.stage, sum(stage, input, output));
+    if (input || output) this.notify();
+  }
+
+  observe(listener: ((metrics: RunMetrics) => void) | undefined): void {
+    this.listener = listener;
+  }
+
+  metrics(): RunMetrics {
+    return { ...this.usage, cachedInputTokens: this.cachedInputTokens, requests: this.requests };
+  }
+
+  private notify(): void {
+    try {
+      this.listener?.(this.metrics());
+    } catch {
+      return;
+    }
   }
 
   /**
@@ -136,7 +165,7 @@ export class TokenUsageMeter {
 
   /** Wraps a chat model so its calls are counted under the given role, the answer role by default. */
   chatModel(provider: ChatModelProvider, role: RequestRole = "answer"): ChatModelProvider {
-    const add = (usage: TokenUsage): void => this.add(usage);
+    const add = this.add.bind(this);
     const noteRequest = (limited: boolean): void => this.noteRequest(limited, role);
     return {
       listModels: () => provider.listModels(),

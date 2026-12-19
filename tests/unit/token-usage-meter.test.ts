@@ -1,3 +1,4 @@
+import type { RunMetrics } from "@application/contracts/research";
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
@@ -107,6 +108,60 @@ describe("token usage meter", () => {
     ]);
     meter.reset();
     expect(meter.byStage()).toEqual([]);
+  });
+
+  it("reports cumulative metrics to the observer", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const snapshots: RunMetrics[] = [];
+    meter.observe((metrics) => {
+      snapshots.push(metrics);
+      throw new Error("Observer failed");
+    });
+    const chat = meter.chatModel(
+      chatModelOf(
+        ...[
+          { inputTokens: 100, cachedInputTokens: 40 },
+          { inputTokens: 50, cachedInputTokens: 20 },
+        ].map(
+          (usage) =>
+            [
+              { content: "x", isComplete: true, events: [{ type: "usage", ...USAGE, ...usage }] },
+            ] satisfies ChatResponseChunk[],
+        ),
+      ),
+    );
+    const request = { model: "m", messages: [] };
+    await collectAsync(chat.streamChat(request));
+    await collectAsync(chat.streamChat(request));
+    meter.add({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 3 });
+    expect(snapshots).toEqual([
+      { inputTokens: 100, outputTokens: 1, cachedInputTokens: 40, requests: 0 },
+      { inputTokens: 100, outputTokens: 1, cachedInputTokens: 40, requests: 1 },
+      { inputTokens: 150, outputTokens: 2, cachedInputTokens: 60, requests: 1 },
+      { inputTokens: 150, outputTokens: 2, cachedInputTokens: 60, requests: 2 },
+    ]);
+    expect(meter.total()).toEqual({ inputTokens: 150, outputTokens: 2 });
+
+    meter.observe(undefined);
+    const rounds = meter.roundProvider(
+      roundsOf({ usage: { ...USAGE, inputTokens: 2, cachedInputTokens: 10 } }),
+    );
+    await rounds.runRound(request);
+    meter.add({ inputTokens: 1, cachedInputTokens: 0.5 });
+    expect(meter.metrics()).toEqual({
+      inputTokens: 153,
+      outputTokens: 3,
+      cachedInputTokens: 62,
+      requests: 3,
+    });
+    expect(snapshots).toHaveLength(4);
+    meter.reset();
+    expect(meter.metrics()).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedInputTokens: 0,
+      requests: 0,
+    });
   });
 
   it("counts one request per stream, limited only when a complete event stopped at the length limit", async () => {

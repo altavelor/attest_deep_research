@@ -1,3 +1,4 @@
+import type { RunMetrics } from "@application/contracts/research";
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ResearchService } from "@application/use-cases/research";
@@ -475,6 +476,77 @@ describe("ResearchService", () => {
     expect(completion.answer.contextDiagnostics?.capabilityProvenance).toEqual({ calls: "probe" });
     expect(chatModel.requests[0].tools).toBeUndefined();
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
+  });
+
+  it("clears the metrics observer when the run ends or is cancelled", async () => {
+    for (const cancelled of [false, true]) {
+      const controller = new AbortController();
+      const snapshots: RunMetrics[] = [];
+      const childModels: ChatModelProvider[] = [];
+      let finishChild = (): void => {};
+      const childReady = new Promise<void>((resolve) => {
+        finishChild = resolve;
+      });
+      const service = new ResearchService({
+        toolsetFactory: createResearchToolRegistry,
+        runToolLoop,
+        modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+        chatModel: {
+          listModels: async () => [],
+          async *streamChat(request) {
+            yield { content: "Answer.", isComplete: false, events: [usageEvent(12, 4)] };
+            request.signal?.throwIfAborted();
+            yield { content: "", isComplete: true };
+          },
+        },
+        pageReaderChatModel: {
+          listModels: async () => [],
+          async *streamChat() {
+            await childReady;
+            yield { content: "Late", isComplete: true, events: [usageEvent(30, 10)] };
+          },
+        },
+        pageExtractorFactory: (model) => {
+          childModels.push(model);
+          return { extract: async () => ({ passages: [] }) };
+        },
+        chatModelName: "qwen",
+        now: fixedNow,
+      });
+      const child = new ChatCompletionsRoundAdapter(childModels[0]!).runRound({
+        model: "reader",
+        messages: [],
+      });
+
+      const run = collectAsync(
+        service.answer({
+          question: "Answer instantly",
+          mode: "instant",
+          searchMode: "none",
+          signal: controller.signal,
+          onRunMetrics: (metrics) => {
+            snapshots.push(metrics);
+            if (cancelled) controller.abort();
+          },
+        }),
+      );
+      if (cancelled) {
+        await expect(run).rejects.toMatchObject({ name: "AbortError" });
+      } else {
+        expect((await run).at(-1)?.type).toBe("complete");
+      }
+      expect(snapshots.at(-1)).toEqual({
+        inputTokens: 12,
+        outputTokens: 1,
+        cachedInputTokens: 4,
+        requests: 1,
+      });
+
+      const beforeLateRound = snapshots.slice();
+      finishChild();
+      await child;
+      expect(snapshots).toEqual(beforeLateRound);
+    }
   });
 
   it("attaches the sub-agent traces on completion, also an empty list, and keeps the answer when the read fails or is missing", async () => {

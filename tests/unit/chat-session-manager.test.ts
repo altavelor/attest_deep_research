@@ -362,10 +362,16 @@ describe("chat session manager persistence", () => {
     });
     const saveChat = vi.spyOn(repository, "commitChatDocument");
     const session = newSession(manager);
+    const metrics = { inputTokens: 10, outputTokens: 5, cachedInputTokens: 6, requests: 1 };
+    expect(session.runMetrics).toBeNull();
+    session.runMetrics = metrics;
 
     await manager.start(session.sessionId, request("Question?"));
     await settle();
     expect(saveChat).toHaveBeenCalledTimes(1);
+    expect(session.runMetrics).toBeNull();
+
+    gated.requests[0].onRunMetrics?.(metrics);
 
     gated.gates[0].emit({ type: "delta", content: "One" });
     gated.gates[0].emit({ type: "delta", content: "Two" });
@@ -377,6 +383,8 @@ describe("chat session manager persistence", () => {
     gated.gates[0].end();
     await settle();
     expect(saveChat).toHaveBeenCalledTimes(2);
+    expect(session.status).toBe("completed");
+    expect(session.runMetrics).toEqual(metrics);
   });
 
   it("persists an unread completion when no view is attached", async () => {

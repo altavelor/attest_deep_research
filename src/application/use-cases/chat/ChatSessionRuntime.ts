@@ -53,6 +53,7 @@ import { resolveRunInput } from "./chatSessionSnapshots";
 import { finishedReportOf } from "./finishedReportOf";
 import { ChatWriteBuffer } from "./ChatWriteBuffer";
 import { redactToolEvent } from "./toolEventRedaction";
+import { createRunMetricsSink } from "./runMetricsSink";
 import type {
   ChatRunRequest,
   ChatSessionChangeKind,
@@ -257,6 +258,11 @@ export class ChatSessionRuntime {
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
+        onRunMetrics: createRunMetricsSink({
+          state: this.state,
+          isFenced: () => this.isFenced(runId),
+          emit: (kind) => this.emit(runId, kind),
+        }),
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
