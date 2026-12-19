@@ -18,4 +18,15 @@ describe("workflow motion stylesheet", () => {
       /\.attest-chat__tool-card--loading\s*\{[^}]*animation:\s*none\b[^}]*opacity:\s*0\.7\b/,
     );
   });
+
+  it("switches off the summary caret transition and keeps a touch minimum for the summary", () => {
+    const css = readFileSync(resolve("src/apps/obsidian/ui/chat/workflow-summary.css"), "utf8");
+
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.attest-chat__workflow-summary-caret\s*\{[^}]*transition:\s*none\b/,
+    );
+    expect(css).toMatch(
+      /body\.is-mobile\s+\.attest-chat__workflow-summary\s*\{[^}]*min-height:\s*44px/,
+    );
+  });
 });
