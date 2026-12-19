@@ -96,7 +96,10 @@ describe("runStateOf", () => {
         { status: "stopping", hasAnswerText: true },
         { kind: "running", label: "writing", detail: null },
       ],
-      [{ status: "queued" }, { kind: "running", label: "thinking", detail: null }],
+      [
+        { status: "queued", silentMs: 5_000 },
+        { kind: "running", label: "thinking", detail: null },
+      ],
     ];
     for (const [input, expected] of transitions) {
       expect(runStateOf({ ...running, ...input })).toEqual(expected);

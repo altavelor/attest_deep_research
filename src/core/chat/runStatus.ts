@@ -33,6 +33,7 @@ export function runStateOf(input: RunStateInput): RunState {
   const { status, activityText, pendingTool, finalizing, silentMs, lastToolFailed, hasAnswerText } =
     input;
   if (!isNonTerminalChatSessionStatus(status)) return inactiveRunState(status, input.elapsedMs);
+  if (status === "queued") return { kind: "running", label: "thinking", detail: null };
   if (activityText)
     return { kind: "running", label: null, detail: { kind: "text", text: activityText } };
   if (pendingTool) {
