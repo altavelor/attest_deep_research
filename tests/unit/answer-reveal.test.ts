@@ -10,7 +10,7 @@ describe("answer reveal pacing", () => {
     expect(nextRevealFront(10, 100, -50)).toBe(10);
   });
 
-  it("cuts at a word end, outside an open link or bracket and between surrogate halves", () => {
+  it("cuts at a word end within reach, outside an open link or bracket and between surrogate halves", () => {
     expect(revealBoundary("one two three", 9)).toBe(8);
     expect(revealBoundary("one two ", 4)).toBe(4);
     expect(revealBoundary("one two", 99)).toBe(7);
@@ -20,6 +20,10 @@ describe("answer reveal pacing", () => {
     expect(revealBoundary("see [chunk-1] now", 14)).toBe(14);
     expect(revealBoundary("[chunk-1] now", 8)).toBe(0);
     expect(revealBoundary("a [stray bracket\nnext line", 22)).toBe(22);
+    expect(revealBoundary("x".repeat(100), 50)).toBe(50);
+    expect(revealBoundary(`ab ${"x".repeat(40)}`, 27)).toBe(3);
+    expect(revealBoundary(`ab ${"x".repeat(40)}`, 28)).toBe(28);
+    expect(revealBoundary("😀".repeat(40), 31)).toBe(30);
     expect(revealBoundary("😀😀", 1)).toBe(0);
     expect(revealBoundary("ab😀", 3)).toBe(2);
   });
@@ -31,5 +35,6 @@ describe("answer reveal pacing", () => {
     expect(ramp.at(-1)).toBe(1);
     expect(ramp).toEqual([...ramp].sort((a, b) => a - b));
     expect(tailOpacity(TAIL_CHARS * 3, TAIL_CHARS)).toBe(1);
+    expect(tailOpacity(4, TAIL_CHARS)).toBeCloseTo(0.198, 3);
   });
 });
