@@ -2,6 +2,9 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "موقوف",
+  "settings.row.more": "المزيد من الإجراءات لـ {name}",
+  "settings.row.edit": "تعديل {name}",
+  "settings.row.delete": "حذف",
 
   "settings.profileList.addAction": "إضافة {title}",
   "settings.profileList.column.profile": "الملف",
@@ -25,7 +28,11 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.models.heading": "ملفات النماذج",
   "settings.models.desc": "تهيئة نقاط نهاية المزوّدين ونماذج المحادثة أو التضمين التي تستخدمها.",
-  "settings.models.server.title": "ملفات الخوادم",
+  "settings.models.server.title": "الخوادم",
+  "settings.models.server.empty": "لا توجد خوادم بعد",
+  "settings.models.server.addAction": "إضافة خادم",
+  "settings.models.server.status.models": "النماذج: {count}",
+  "settings.models.server.apiFormat.openai": "متوافق مع OpenAI",
   "settings.models.server.deleteTooltip": "حذف ملف الخادم",
   "settings.models.server.deleteBlockedTooltip": "احذف ملفات النماذج التابعة أولًا",
   "settings.models.server.deleteBlockedNotice": "احذف ملفات النماذج التابعة أولًا.",

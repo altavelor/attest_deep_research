@@ -122,6 +122,7 @@
   .attest-index-search__button,
   .attest-lightbox__nav,
   .attest-settings__icon-button,
+  .attest-setting-row .clickable-icon,
   .attest-index-path-picker__expand,
   .attest-context-picker__toggle {
     min-width: 44px;

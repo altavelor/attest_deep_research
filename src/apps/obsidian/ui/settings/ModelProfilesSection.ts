@@ -13,8 +13,10 @@ import { ModelProfileModal } from "./ModelProfileModal";
 import { renderProfileList, renderProfileListItem } from "./ProfileListRenderer";
 import { ServerProfileModal } from "./ServerProfileModal";
 import { SettingsCapabilityProber } from "./SettingsCapabilityProber";
+import { serverRowStatus } from "./rowStatus";
+import { renderGroupHeader, renderSettingRow } from "./settingRow";
 import { renderCategoryHeading, statusForProfile } from "./shared";
-import type { AttestSettings } from "@adapters/settings";
+import type { AttestSettings, ServerProfile } from "@adapters/settings";
 
 export interface ModelProfilesSectionOptions {
   app: App;
@@ -40,52 +42,72 @@ export class ModelProfilesSection {
   }
 
   private renderServers(containerEl: HTMLElement): void {
-    const { settings, t } = this.options;
-    const listEl = renderProfileList(t, containerEl, t("settings.models.server.title"), () => {
-      new ServerProfileModal(this.options.app, {
-        t,
-        getDirection: this.options.getDirection,
-        profiles: settings.serverProfiles,
-        onSave: async (profile) => {
-          settings.serverProfiles.push(profile);
-          await this.saveAndRedisplay();
-        },
-      }).open();
+    const { settings, t, fetchedModelsByServerId } = this.options;
+    const group = containerEl.createEl("section");
+    const addLabel = t("settings.models.server.addAction");
+    const onAdd = () => this.openServerModal();
+    renderGroupHeader(group, {
+      title: t("settings.models.server.title"),
+      action: { label: addLabel, onClick: onAdd },
     });
+
+    if (!settings.serverProfiles.length) {
+      renderSettingRow(group, {
+        t,
+        name: t("settings.models.server.empty"),
+        control: (setting) =>
+          setting.addButton((button) => button.setButtonText(addLabel).setCta().onClick(onAdd)),
+      });
+      return;
+    }
+
     for (const profile of settings.serverProfiles) {
       const canDelete = canDeleteServerProfile(settings, profile.id);
-      renderProfileListItem(listEl, {
+      renderSettingRow(group, {
         t,
+        id: `server:${profile.id}`,
         name: profile.name,
-        status: statusForProfile(t, profile),
-        onEdit: () =>
-          new ServerProfileModal(this.options.app, {
-            t,
-            getDirection: this.options.getDirection,
-            profile,
-            profiles: settings.serverProfiles,
-            onSave: async (updated) => {
-              Object.assign(profile, updated, { updatedAt: new Date().toISOString() });
-              this.options.fetchedModelsByServerId.delete(profile.id);
+        status: serverRowStatus(t, profile, fetchedModelsByServerId.get(profile.id)?.length),
+        onEdit: () => this.openServerModal(profile),
+        menu: [
+          {
+            title: t("settings.row.delete"),
+            icon: "trash-2",
+            destructive: true,
+            disabled: !canDelete,
+            disabledReason: canDelete
+              ? undefined
+              : t("settings.models.server.deleteBlockedTooltip"),
+            onClick: async () => {
+              if (!canDeleteServerProfile(settings, profile.id)) return;
+              settings.serverProfiles = settings.serverProfiles.filter(
+                (candidate) => candidate.id !== profile.id,
+              );
               await this.saveAndRedisplay();
             },
-          }).open(),
-        canDelete,
-        deleteTooltip: canDelete
-          ? t("settings.models.server.deleteTooltip")
-          : t("settings.models.server.deleteBlockedTooltip"),
-        onDelete: async () => {
-          if (!canDeleteServerProfile(settings, profile.id)) {
-            new Notice(t("settings.models.server.deleteBlockedNotice"));
-            return;
-          }
-          settings.serverProfiles = settings.serverProfiles.filter(
-            (candidate) => candidate.id !== profile.id,
-          );
-          await this.saveAndRedisplay();
-        },
+          },
+        ],
       });
     }
+  }
+
+  private openServerModal(profile?: ServerProfile): void {
+    const { app, t, getDirection, settings, fetchedModelsByServerId } = this.options;
+    new ServerProfileModal(app, {
+      t,
+      getDirection,
+      profile,
+      profiles: settings.serverProfiles,
+      onSave: async (saved) => {
+        if (profile) {
+          Object.assign(profile, saved, { updatedAt: new Date().toISOString() });
+          fetchedModelsByServerId.delete(profile.id);
+        } else {
+          settings.serverProfiles.push(saved);
+        }
+        await this.saveAndRedisplay();
+      },
+    }).open();
   }
 
   private renderChatModels(containerEl: HTMLElement): void {
