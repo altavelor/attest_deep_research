@@ -219,8 +219,8 @@ export const chat: EnChatMessages = {
   "chat.fallback.partial": "{reason} Ответ ниже основан на неполных результатах.",
 
   "chat.workflow.thinking": "Размышление",
-  "chat.workflow.thinkingActive": "Размышление…",
-  "chat.workflow.finalizing": "Завершение…",
+  "chat.workflow.thinkingActive": "Размышление",
+  "chat.workflow.finalizing": "Завершение",
   "chat.workflow.tool.in": "Вход",
   "chat.workflow.tool.out": "Выход",
   "chat.workflow.tool.openFullOutput": "Открыть полный вывод",

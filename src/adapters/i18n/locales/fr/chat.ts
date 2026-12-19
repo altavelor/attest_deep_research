@@ -224,8 +224,8 @@ export const chat: EnChatMessages = {
   "chat.fallback.partial": "{reason} La réponse ci-dessous repose sur des résultats partiels.",
 
   "chat.workflow.thinking": "Réflexion",
-  "chat.workflow.thinkingActive": "Réflexion…",
-  "chat.workflow.finalizing": "Finalisation…",
+  "chat.workflow.thinkingActive": "Réflexion",
+  "chat.workflow.finalizing": "Finalisation",
   "chat.workflow.tool.in": "Entrée",
   "chat.workflow.tool.out": "Sortie",
   "chat.workflow.tool.openFullOutput": "Ouvrir la sortie complète",

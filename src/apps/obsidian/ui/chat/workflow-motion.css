@@ -1,0 +1,40 @@
+@keyframes attest-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.attest-chat__workflow-icon--ring {
+  animation: attest-ring-spin 1.25s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes attest-wave {
+  0%,
+  32%,
+  100% {
+    color: var(--text-muted);
+  }
+  12% {
+    color: var(--text-normal);
+  }
+}
+
+.attest-chat__wave > span {
+  color: var(--text-muted);
+  animation: attest-wave 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-chat__workflow-icon--ring,
+  .attest-chat__wave > span {
+    animation: none;
+  }
+
+  .attest-chat__wave > span {
+    color: var(--text-normal);
+  }
+}

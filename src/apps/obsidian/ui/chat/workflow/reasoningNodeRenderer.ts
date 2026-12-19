@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 
 import type { Translate } from "@adapters/i18n";
+import { createWaveLabel } from "./motion";
 import type { WorkflowUiState } from "./renderContext";
 import type { TimelineScope } from "./timelineResources";
 import { workflowMarker } from "./workflowMarker";
@@ -39,10 +40,10 @@ export function renderThinkingNode(
     return;
   }
   if (active) {
-    body.createDiv({
-      cls: "attest-chat__workflow-heading",
-      text: renderContext.t("chat.workflow.thinkingActive"),
-    });
+    createWaveLabel(
+      body.createDiv({ cls: "attest-chat__workflow-heading" }),
+      renderContext.t("chat.workflow.thinkingActive"),
+    );
   }
   scope.resources.renderMarkdown(content, body.createDiv({ cls: "attest-chat__workflow-text" }));
 }
@@ -93,8 +94,8 @@ function renderActiveThinkingNode(
   });
   if (isFinalizing) workflowMarker(node, "finalizing", "done");
   else workflowMarker(node, "ring", "thinking");
-  node.createDiv({
-    cls: "attest-chat__workflow-heading",
-    text: isFinalizing ? t("chat.workflow.finalizing") : t("chat.workflow.thinkingActive"),
-  });
+  createWaveLabel(
+    node.createDiv({ cls: "attest-chat__workflow-heading" }),
+    isFinalizing ? t("chat.workflow.finalizing") : t("chat.workflow.thinkingActive"),
+  );
 }

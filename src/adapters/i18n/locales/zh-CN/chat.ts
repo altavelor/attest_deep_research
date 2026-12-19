@@ -207,8 +207,8 @@ export const chat: EnChatMessages = {
   "chat.fallback.partial": "{reason} 以下回答基于部分结果。",
 
   "chat.workflow.thinking": "深度思考",
-  "chat.workflow.thinkingActive": "思考中…",
-  "chat.workflow.finalizing": "整理答案中…",
+  "chat.workflow.thinkingActive": "思考中",
+  "chat.workflow.finalizing": "整理答案中",
   "chat.workflow.tool.in": "输入",
   "chat.workflow.tool.out": "输出",
   "chat.workflow.tool.openFullOutput": "查看完整输出",

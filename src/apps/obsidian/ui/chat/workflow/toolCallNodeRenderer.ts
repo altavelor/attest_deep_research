@@ -1,6 +1,7 @@
 import { toolIconKey, toolTitle } from "@core/agent";
 import { ChainItem } from "@core/conversation";
 import { describeToolCall, ToolCell } from "../toolCallView";
+import { createWaveLabel } from "./motion";
 import type { TimelineScope } from "./timelineResources";
 import { toolKey } from "./toolKey";
 import { workflowMarker } from "./workflowMarker";
@@ -33,14 +34,17 @@ export function renderToolNode(
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
   const head = body.createDiv({ cls: "attest-chat__tool-head" });
   head.createSpan({ cls: "attest-chat__tool-name", text: toolTitle(item.name) });
+  const pending = item.status === "pending";
   if (view.intent) {
-    if (view.fetchTargets.length > 0) {
-      renderFetchTargets(head, view.intent, view.fetchTargets, item.status === "pending", scope);
-    } else {
-      head.createSpan({ cls: "attest-chat__tool-intent", text: view.intent });
-    }
+    const hasFetchTargets = view.fetchTargets.length > 0;
+    const cls = hasFetchTargets
+      ? "attest-chat__tool-intent attest-chat__tool-intent--fetch"
+      : "attest-chat__tool-intent";
+    if (pending) createWaveLabel(head, view.intent, cls);
+    else head.createSpan({ cls, text: view.intent });
+    if (hasFetchTargets) renderFetchTargets(head, view.fetchTargets, pending, scope);
   }
-  if (item.phase && item.status === "pending") {
+  if (item.phase && pending) {
     head.createSpan({ cls: "attest-chat__tool-phase", text: item.phase });
   }
   const badge = item.badge ?? view.badge;
@@ -98,15 +102,10 @@ function safeCell(item: ToolCallItem, cell: ToolCell): ToolCell {
 
 function renderFetchTargets(
   head: HTMLElement,
-  intent: string,
   targets: string[],
   animate: boolean,
   scope: TimelineScope,
 ): void {
-  head.createSpan({
-    cls: "attest-chat__tool-intent attest-chat__tool-intent--fetch",
-    text: intent,
-  });
   const targetList = head.createSpan({
     cls: "attest-chat__tool-fetch-targets",
     attr: {

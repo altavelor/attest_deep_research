@@ -1,3 +1,11 @@
+export {
+  CARD_PERIOD_MS,
+  RING_PERIOD_MS,
+  WAVE_PERIOD_MS,
+  createWaveLabel,
+  phaseDelay,
+  wavePhaseDelays,
+} from "./motion";
 export type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
 export type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 export { toParentWorkflowModel } from "./timelineModel";

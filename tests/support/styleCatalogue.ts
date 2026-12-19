@@ -86,7 +86,11 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
   renderWorkflowNodes(
     transcript.createDiv(),
     workflowMessage(
-      [{ kind: "reasoning", segmentId: "s1", content: "Planning the search" }, searchCall],
+      [
+        { kind: "reasoning", segmentId: "s1", content: "Planning the search" },
+        searchCall,
+        { kind: "reasoning", segmentId: "s2", content: "Reading the results" },
+      ],
       false,
     ),
     context,

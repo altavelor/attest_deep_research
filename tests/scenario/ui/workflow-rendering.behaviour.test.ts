@@ -6,6 +6,8 @@ import { App, Component, MarkdownRenderer } from "obsidian";
 import { createTranslator } from "@adapters/i18n";
 import {
   createWorkflowIcon,
+  RING_PERIOD_MS,
+  WAVE_PERIOD_MS,
   renderWorkflowTimeline,
   toSubAgentWorkflowModel,
   type WorkflowIconKey,
@@ -83,7 +85,12 @@ function expectMarker(
   const expectedIcon = createWorkflowIcon(document.createElement("div"), key);
 
   expect(marker?.classList.contains(`attest-chat__workflow-marker--${tone}`)).toBe(true);
-  expect(marker?.querySelector("svg")?.isEqualNode(expectedIcon)).toBe(true);
+  const icon = marker?.querySelector("svg")?.cloneNode(true) as SVGElement | undefined;
+  if (key === "ring") {
+    icon?.classList.remove("attest-chat__workflow-icon--ring");
+    icon?.removeAttribute("style");
+  }
+  expect(icon?.isEqualNode(expectedIcon)).toBe(true);
 }
 
 const searchCall: ChainItem = {
@@ -146,13 +153,40 @@ describe("workflow node markers", () => {
       "reasoning",
     );
     expectMarker(container, ".attest-chat__workflow-node--thinking:last-child", "thinking", "ring");
+    expect(
+      container.querySelector(".attest-chat__workflow-heading .attest-chat__wave")?.textContent,
+    ).toBe("Thinking");
   });
 
   it("shows each pending or complete tool's icon in the tool tone", () => {
-    render(container, streaming([searchCall, pendingFetch]));
+    const pendingSearch = {
+      ...searchCall,
+      id: "pending-search",
+      status: "pending",
+      phase: "Searching",
+    } as const;
+    render(container, streaming([searchCall, pendingFetch, pendingSearch]));
 
     expectMarker(container, '[data-tool-id="search"]', "tool", "search");
     expectMarker(container, '[data-tool-id="fetch"]', "tool", "fetch-page");
+    expect(
+      container.querySelector('[data-tool-id="search"] .attest-chat__tool-intent')
+        ?.childElementCount,
+    ).toBe(0);
+    expect(
+      container.querySelector(
+        '[data-tool-id="fetch"] .attest-chat__tool-intent--fetch.attest-chat__wave',
+      ),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(
+        '[data-tool-id="pending-search"] .attest-chat__tool-intent.attest-chat__wave',
+      ),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-tool-id="pending-search"] .attest-chat__tool-phase')
+        ?.childElementCount,
+    ).toBe(0);
   });
 
   it("shows a failed marker for errors and a dot for unknown tools", () => {
@@ -173,7 +207,9 @@ describe("workflow node markers", () => {
 
     const node = container.querySelector<HTMLElement>(".attest-chat__workflow-node--finalizing");
     expect(node?.classList.contains("attest-chat__workflow-node--thinking-active")).toBe(true);
-    expect(node?.textContent).toContain("Finalizing…");
+    expect(
+      node?.querySelector(".attest-chat__workflow-heading .attest-chat__wave")?.textContent,
+    ).toBe("Finalizing");
     expectMarker(container, ".attest-chat__workflow-node--finalizing", "done", "finalizing");
   });
 
@@ -195,7 +231,7 @@ describe("early workflow indicator per research mode", () => {
     expect(render(container, startedIn("instant"))).toBe(false);
 
     expect(container.querySelector(".attest-chat__workflow")).toBeNull();
-    expect(container.textContent).not.toContain("Thinking…");
+    expect(container.textContent).not.toContain("Thinking");
   });
 
   it("renders no workflow block once an Instant run completes", () => {
@@ -205,24 +241,27 @@ describe("early workflow indicator per research mode", () => {
 
     expect(completed.researchProgress?.phase).toBe("complete");
     expect(render(container, completed)).toBe(false);
-    expect(container.textContent).not.toContain("Thinking…");
+    expect(container.textContent).not.toContain("Thinking");
   });
 
   it("shows the Thinking indicator before the first event of a Thinking run", () => {
     expect(render(container, startedIn("thinking"))).toBe(true);
 
     expectMarker(container, ".attest-chat__workflow-node--thinking-active", "thinking", "ring");
-    expect(container.textContent).toContain("Thinking…");
+    expect(container.querySelector("svg.attest-chat__workflow-icon--ring")).not.toBeNull();
+    expect(
+      container.querySelector(".attest-chat__workflow-heading .attest-chat__wave")?.textContent,
+    ).toBe("Thinking");
   });
 
   it("shows the Thinking indicator before the first event of a Deep Research run", () => {
     expect(render(container, startedIn("deep-research"))).toBe(true);
-    expect(container.textContent).toContain("Thinking…");
+    expect(container.textContent).toContain("Thinking");
   });
 
   it("shows the Thinking indicator for chats saved before the mode was recorded", () => {
     expect(render(container, streaming([]))).toBe(true);
-    expect(container.textContent).toContain("Thinking…");
+    expect(container.textContent).toContain("Thinking");
   });
 
   it("keeps the Finalizing indicator of a Thinking run that produced chain nodes", () => {
@@ -251,7 +290,7 @@ describe("early workflow indicator per research mode", () => {
       );
 
     expect(render(container, legacy("finalizing"))).toBe(true);
-    expect(nodeTexts()).toEqual(["Plan A", "Plan B", "Interrupted note", "Finalizing…"]);
+    expect(nodeTexts()).toEqual(["Plan A", "Plan B", "Interrupted note", "Finalizing"]);
 
     container.empty();
     render(container, legacy("streaming"));
@@ -270,7 +309,7 @@ describe("early workflow indicator per research mode", () => {
 
     expect(render(container, fallback)).toBe(true);
     expect(container.querySelector(".attest-chat__workflow-node--tool")).not.toBeNull();
-    expect(container.textContent).toContain("Thinking…");
+    expect(container.textContent).toContain("Thinking");
   });
 });
 
@@ -308,6 +347,30 @@ describe("fetch targets of a pending fetch", () => {
 });
 
 describe("workflow timeline lifecycle", () => {
+  it("continues the ring and character phases when rebuilding the same timeline", async () => {
+    const model = streaming([]);
+    const ringSelector = "svg.attest-chat__workflow-icon--ring";
+    const letterSelector = ".attest-chat__wave > span:nth-child(2)";
+    const delay = (selector: string): number =>
+      Number.parseInt(
+        container.querySelector<HTMLElement | SVGElement>(selector)!.style.animationDelay,
+        10,
+      );
+
+    await advanceTime(RING_PERIOD_MS - 8);
+    render(container, model);
+    const ringBefore = delay(ringSelector);
+    const letterBefore = delay(letterSelector);
+
+    disposeWorkflowNodes(container);
+    container.empty();
+    await advanceTime(16);
+    render(container, model);
+
+    expect((RING_PERIOD_MS + ringBefore - delay(ringSelector)) % RING_PERIOD_MS).toBe(16);
+    expect((WAVE_PERIOD_MS + letterBefore - delay(letterSelector)) % WAVE_PERIOD_MS).toBe(16);
+  });
+
   it("keeps scroll and expansion across an update and releases everything on dispose", async () => {
     const pendingWrites: Array<() => void> = [];
     vi.spyOn(MarkdownRenderer, "render").mockImplementation((_app, markdown, el) => {

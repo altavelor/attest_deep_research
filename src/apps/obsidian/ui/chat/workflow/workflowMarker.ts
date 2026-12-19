@@ -1,3 +1,4 @@
+import { phaseDelay, RING_PERIOD_MS } from "./motion";
 import { createWorkflowIcon, type WorkflowIconKey } from "./workflowIcons";
 
 export type MarkerTone = "thinking" | "tool" | "failed" | "done" | "agent" | "stopped";
@@ -13,6 +14,10 @@ export function workflowMarker(
     attr: { "aria-hidden": "true" },
   });
   if (options?.inline) marker.classList.add("attest-chat__workflow-marker--inline");
-  createWorkflowIcon(marker, key);
+  const icon = createWorkflowIcon(marker, key);
+  if (key === "ring") {
+    icon.classList.add("attest-chat__workflow-icon--ring");
+    icon.style.animationDelay = phaseDelay(RING_PERIOD_MS);
+  }
   return marker;
 }
