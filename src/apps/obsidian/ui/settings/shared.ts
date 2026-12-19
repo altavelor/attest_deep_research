@@ -1,13 +1,7 @@
-import { Setting, setIcon } from "obsidian";
+import { Setting } from "obsidian";
 
 import { EnrichmentProfileState, IndexingState } from "@adapters/indexing";
 import type { Translate } from "@adapters/i18n";
-
-export interface ProfileStatus {
-  kind: "is-default" | "is-suspended";
-  label: string;
-  title: string;
-}
 
 export function renderCategoryHeading(
   containerEl: HTMLElement,
@@ -28,24 +22,6 @@ export function renderSubcategoryHeading(containerEl: HTMLElement, name: string)
     .setName(name)
     .setHeading()
     .settingEl.addClass("attest-settings__subcategory-heading");
-}
-
-export function statusForProfile(
-  t: Translate,
-  profile: {
-    isSuspended?: boolean;
-    suspendedReason?: string;
-  },
-): ProfileStatus | null {
-  if (profile.isSuspended) {
-    return {
-      kind: "is-suspended",
-      label: t("settings.status.suspended"),
-      title: profile.suspendedReason ?? t("settings.status.suspended"),
-    };
-  }
-
-  return null;
 }
 
 export function formatIndexRowProgress(t: Translate, state: IndexingState): string {
@@ -139,35 +115,6 @@ export function renderModalActions(
         .setButtonText(actions.saveLabel ?? actions.t("common.save"))
         .onClick(() => actions.onSave()),
     );
-}
-
-export function createIconButton(
-  containerEl: HTMLElement,
-  options: {
-    icon: string;
-    className?: string;
-    label: string;
-    disabled?: boolean;
-    onClick: () => void;
-  },
-): HTMLButtonElement {
-  const button = containerEl.createEl("button", {
-    cls: ["clickable-icon", "attest-settings__icon-button", options.className]
-      .filter(Boolean)
-      .join(" "),
-    attr: {
-      type: "button",
-      "aria-label": options.label,
-      "aria-disabled": String(options.disabled === true),
-      title: options.label,
-    },
-  });
-  button.disabled = options.disabled === true;
-  setIcon(button, options.icon);
-  if (!button.disabled) {
-    button.addEventListener("click", () => options.onClick());
-  }
-  return button;
 }
 
 export function optionalNumber(value: string): number | undefined {

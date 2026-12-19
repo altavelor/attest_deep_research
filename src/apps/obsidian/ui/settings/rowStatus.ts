@@ -8,7 +8,6 @@ import {
 } from "@adapters/settings";
 import type { ApiFormat } from "@core/agent";
 import { formatCapabilityStatus } from "./capabilityStatusText";
-import { profileListTagLabel } from "./ProfileListRenderer";
 
 export type StatusDotKind = "ok" | "warn" | "error" | "off";
 
@@ -98,4 +97,15 @@ export function embeddingRowStatus(
     kind: "ok",
     text: serverName ? `${serverName} · ${profile.modelName}` : profile.modelName,
   };
+}
+
+function profileListTagLabel(t: Translate, tag: "Agent" | "Tools" | "Instant"): string {
+  switch (tag) {
+    case "Agent":
+      return t("settings.profileList.tag.agent");
+    case "Tools":
+      return t("settings.profileList.tag.tools");
+    default:
+      return t("settings.profileList.tag.instant");
+  }
 }
