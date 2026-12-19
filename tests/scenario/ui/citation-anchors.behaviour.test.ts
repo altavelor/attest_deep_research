@@ -16,6 +16,7 @@ import {
 } from "@apps/obsidian/ui/chat/citations/CitationPopover";
 import { citationEvidence } from "@apps/obsidian/ui/chat/citations/citationEvidence";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
+import { createWorkflowIcon } from "@apps/obsidian/ui/chat/workflow";
 import { createTranslator } from "@adapters/i18n";
 import { createContainer, resetDom } from "../../support/domHarness";
 import { settle } from "../../support/async";
@@ -248,22 +249,25 @@ describe("answer status dot", () => {
     };
   }
 
-  it("omits the timeline dot for an Instant run and keeps it for a Thinking run", () => {
+  it("omits the answer marker for an Instant run and keeps it for a Thinking run", () => {
     renderAssistantMessageContent(container, assistant("instant"), renderOptions);
-    expect(container.querySelector(".attest-chat__answer-status-dot")).toBeNull();
+    expect(container.querySelector(".attest-chat__workflow-marker--inline")).toBeNull();
     expect(container.querySelector(".attest-chat__workflow")).toBeNull();
 
     const thinkingHost = createContainer();
     renderAssistantMessageContent(thinkingHost, assistant("thinking"), renderOptions);
-    expect(thinkingHost.querySelector(".attest-chat__answer-status-dot")).not.toBeNull();
+    const marker = thinkingHost.querySelector(".attest-chat__workflow-marker--inline");
+    const expectedIcon = createWorkflowIcon(document.createElement("div"), "answer");
+    expect(marker?.classList.contains("attest-chat__workflow-marker--done")).toBe(true);
+    expect(marker?.querySelector("svg")?.isEqualNode(expectedIcon)).toBe(true);
   });
 
-  it("omits the dot on the patched render path too", () => {
+  it("omits the answer marker on the patched render path too", () => {
     renderAssistantMessageContent(container, assistant("thinking"), renderOptions);
-    expect(container.querySelector(".attest-chat__answer-status-dot")).not.toBeNull();
+    expect(container.querySelector(".attest-chat__workflow-marker--inline")).not.toBeNull();
 
     expect(patchAssistantMessageContent(container, assistant("instant"), renderOptions)).toBe(true);
-    expect(container.querySelector(".attest-chat__answer-status-dot")).toBeNull();
+    expect(container.querySelector(".attest-chat__workflow-marker--inline")).toBeNull();
   });
 
   it("renders the finalized canonical citation text without another density pass", () => {

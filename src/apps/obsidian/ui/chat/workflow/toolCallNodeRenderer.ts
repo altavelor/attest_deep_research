@@ -1,8 +1,9 @@
-import { toolTitle } from "@core/agent";
+import { toolIconKey, toolTitle } from "@core/agent";
 import { ChainItem } from "@core/conversation";
 import { describeToolCall, ToolCell } from "../toolCallView";
 import type { TimelineScope } from "./timelineResources";
 import { toolKey } from "./toolKey";
+import { workflowMarker } from "./workflowMarker";
 
 type ToolCallItem = Extract<ChainItem, { kind: "tool-call" }>;
 
@@ -27,7 +28,8 @@ export function renderToolNode(
     cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${item.status}`,
     attr: { "data-tool-id": item.id, "data-tool-key": toolKey(scope.scopeId, item) },
   });
-  node.createSpan({ cls: "attest-chat__workflow-dot attest-chat__workflow-dot--tool" });
+  if (item.status === "failed") workflowMarker(node, "failed", "failed");
+  else workflowMarker(node, toolIconKey(item.name) ?? "dot", "tool");
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
   const head = body.createDiv({ cls: "attest-chat__tool-head" });
   head.createSpan({ cls: "attest-chat__tool-name", text: toolTitle(item.name) });

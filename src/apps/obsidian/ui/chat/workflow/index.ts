@@ -4,4 +4,5 @@ export { toParentWorkflowModel } from "./timelineModel";
 export { toSubAgentWorkflowModel } from "./subAgentWorkflowModel";
 export { createSvgIcon, createWorkflowIcon } from "./workflowIcons";
 export type { IconShape, WorkflowIconKey } from "./workflowIcons";
+export { workflowMarker, type MarkerTone } from "./workflowMarker";
 export { captureWorkflowUiState, renderWorkflowTimeline } from "./workflowTimeline";

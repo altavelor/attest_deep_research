@@ -14,7 +14,10 @@ const REPORT_DIRECTORY = "coverage";
 const UNSTYLED_QUERY_HOOKS: Record<string, string> = {
   "attest-chat__workflow-node--complete": "Tool-status marker read by transcript queries.",
   "attest-chat__workflow-node--finalizing": "Finalizing marker read by transcript queries.",
+  "attest-chat__workflow-node--pending": "Pending tool status read by transcript queries.",
   "attest-chat__workflow-node--thinking": "Reasoning marker read by transcript queries.",
+  "attest-chat__workflow-node--thinking-active":
+    "Active Thinking marker read by transcript queries.",
   "attest-chat__workflow-node--tool": "Tool marker read by transcript queries.",
   "attest-settings-advanced__content": "Advanced block anchor with no own styling.",
   "attest-settings-websource-table": "Web-source table anchor with no own styling.",

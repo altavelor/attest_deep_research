@@ -91,9 +91,9 @@
 
 .attest-chat__answer-header {
   position: absolute;
-  top: 0;
+  top: 0.25rem;
   right: 0;
-  left: -1.3rem;
+  left: calc(-1.3rem - 3px);
   z-index: 1;
   display: flex;
   align-items: center;
@@ -106,15 +106,6 @@
 
   min-width: 0;
   max-width: 100%;
-}
-
-.attest-chat__answer-status-dot {
-  flex: 0 0 auto;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-green, #2ea043);
-  box-shadow: 0 0 0 3px var(--background-secondary);
 }
 
 .attest-chat__message-copy,
