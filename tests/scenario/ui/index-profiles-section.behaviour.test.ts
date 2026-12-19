@@ -280,6 +280,11 @@ describe("index profiles section rendering", () => {
     button("Stop metadata extraction").click();
     expect(cancel).toHaveBeenCalledWith("a");
     expect(redisplay).toHaveBeenCalledOnce();
+    enrichmentListeners.forEach((listener) => listener());
+    expect(button("Stop metadata extraction").disabled).toBe(true);
+    enrichment = enrichmentState();
+    enrichmentListeners.forEach((listener) => listener());
+    expect(button("Continue indexing").disabled).toBe(false);
     section.dispose();
     expect(indexingListeners.size + enrichmentListeners.size).toBe(0);
   });

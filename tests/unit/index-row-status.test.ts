@@ -89,6 +89,13 @@ describe("index row status", () => {
       indexRowStatus(t, { ...input, profile: { ...input.profile, lastIndexedAt: undefined } }).text,
     ).not.toContain("updated");
     expect(relativeTimeText("en", time.nowMs, "invalid")).toBeUndefined();
+    const at = (deltaMs: number) =>
+      relativeTimeText("en", time.nowMs, new Date(time.nowMs + deltaMs).toISOString());
+    expect(at(-3 * 86_400_000 - 5 * 3_600_000)).toBe("3 days ago");
+    expect(at(-119 * 60_000)).toBe("1 hr. ago");
+    expect(at(-5 * 60_000)).toBe("5 min. ago");
+    expect(at(2 * 3_600_000)).toBe("in 2 hr.");
+    expect(at(-200)).toBe("now");
     expect(relativeTimeText("ar", time.nowMs, lastIndexedAt)).toBe(
       new Intl.RelativeTimeFormat("ar", { style: "short" }).format(-2, "hour"),
     );
