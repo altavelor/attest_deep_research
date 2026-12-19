@@ -80,6 +80,14 @@ export function renderChatTranscript(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
 ): void {
+  try {
+    renderTranscriptContent(transcriptEl, options);
+  } finally {
+    options.workflowUiStore?.clearToggled();
+  }
+}
+
+function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscriptOptions): void {
   disposeChatTranscript(transcriptEl);
   const scroll = captureScrollAnchor(transcriptEl);
   if (options.workflowUiStore?.toggledScope() !== undefined) scroll.stickToBottom = false;
@@ -88,7 +96,6 @@ export function renderChatTranscript(
     .map((message, index) => ({ message, index }))
     .filter(({ message }) => message.kind !== "compact-summary");
   if (visibleMessages.length === 0) {
-    options.workflowUiStore?.clearToggled();
     options.renderEmptyState(transcriptEl);
     return;
   }
@@ -111,7 +118,6 @@ export function renderChatTranscript(
       renderSubAgentTimelineItem(transcriptEl, item, events);
     }
   }
-  options.workflowUiStore?.clearToggled();
   applyScrollAnchor(transcriptEl, scroll);
 }
 

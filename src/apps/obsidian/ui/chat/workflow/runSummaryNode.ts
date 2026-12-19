@@ -52,8 +52,9 @@ export function renderRunSummary(
       context.uiStore?.setExpanded(model.scopeId, !expanded);
       context.uiStore?.markToggled(model.scopeId);
       context.requestRender?.();
+      context.uiStore?.clearToggled();
     },
     { signal: scope.resources.listenerSignal },
   );
-  if (restoresFocus) button.focus();
+  if (restoresFocus) button.focus({ preventScroll: true });
 }
