@@ -86,6 +86,7 @@ describe("run metrics view", () => {
     controller.refresh();
     await advanceTime(3000);
     expect(valueOf("in")).toBe("1M");
+    expect(pendingTimerCount()).toBe(0);
   });
 
   it("marks steps as warning and critical near the round limit and hides them after a fallback", () => {
