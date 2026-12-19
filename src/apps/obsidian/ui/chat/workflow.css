@@ -91,6 +91,21 @@
   }
 }
 
+.attest-chat__workflow-icon {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.attest-chat__workflow-icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
 .attest-chat__workflow-body {
   min-width: 0;
 }

@@ -3,6 +3,7 @@ export * from "./tool";
 export * from "./toolNames";
 export * from "./toolLimits";
 export * from "./toolPresentation";
+export * from "./toolIcons";
 export * from "./AgentLoop";
 export * from "./modelNames";
 export * from "./serverPresets";
