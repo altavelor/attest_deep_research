@@ -100,6 +100,9 @@ function createWorkflowRenderContext(options: ChatTranscriptOptions): WorkflowRe
     ...(options.onOpenSubAgentSession
       ? { onOpenSubAgentSession: options.onOpenSubAgentSession }
       : {}),
+    ...(options.workflowUiStore ? { uiStore: options.workflowUiStore } : {}),
+    ...(options.foldFinishedRuns ? { foldFinished: true } : {}),
+    ...(options.requestRender ? { requestRender: options.requestRender } : {}),
   };
 }
 

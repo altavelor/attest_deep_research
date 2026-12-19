@@ -1,5 +1,5 @@
 import { interleaveWorkflowEvents, type ParentTimelineEvent } from "@core/chat/subAgentPlacement";
-import { parentDisplayChain, type ChainItem } from "@core/conversation";
+import { countTimelineSteps, parentDisplayChain, type ChainItem } from "@core/conversation";
 import { renderAgentEventNode } from "./agentEventNodeRenderer";
 import { fetchTargetsByResultId, fetchTargetsFor } from "./fetchTargetResolver";
 import {
@@ -8,6 +8,7 @@ import {
   renderWorkflowIndicator,
 } from "./reasoningNodeRenderer";
 import type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
+import { renderRunSummary } from "./runSummaryNode";
 import { TimelineResources, TimelineScope } from "./timelineResources";
 import type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 import { renderToolNode } from "./toolCallNodeRenderer";
@@ -104,6 +105,12 @@ function renderModel(
     cls: "attest-chat__workflow",
     attr: { "data-workflow-scope": model.scopeId },
   });
+  const folded = foldedRunCounts(model, scope.context);
+  if (folded) {
+    const expanded = scope.context.uiStore?.isExpanded(model.scopeId) ?? false;
+    renderRunSummary(listEl, model, folded, scope, expanded);
+    if (!expanded) return true;
+  }
   if (items.length > 0) renderChainNodes(listEl, items, events, scope, state);
   else renderLegacyNodes(listEl, model, scope, state);
 
@@ -112,6 +119,16 @@ function renderModel(
     return false;
   }
   return true;
+}
+
+function foldedRunCounts(
+  model: WorkflowTimelineModel,
+  context: WorkflowRenderContext,
+): { steps: number; failed: number } | undefined {
+  if (!context.foldFinished) return undefined;
+  if (model.phase !== "complete" && model.phase !== "interrupted") return undefined;
+  const counts = countTimelineSteps(model.items);
+  return counts.steps >= 1 ? counts : undefined;
 }
 
 function renderChainNodes(

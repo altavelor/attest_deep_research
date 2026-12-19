@@ -7,6 +7,7 @@ import { RunMetricsView } from "@apps/obsidian/ui/chat/RunMetricsView";
 import { createRunStatusLine } from "@apps/obsidian/ui/chat/RunStatusLine";
 import { applyTailFade } from "@apps/obsidian/ui/chat/tailFade";
 import { renderWorkflowNodes } from "@apps/obsidian/ui/chat/workflowRenderer";
+import { WorkflowUiStore } from "@apps/obsidian/ui/chat/workflow/index";
 import { renderSubAgentEventContent } from "@apps/obsidian/ui/chat/subAgentEvents";
 import type { SubAgentNoticeEntry } from "@core/research";
 import { ModalResizeController } from "@apps/obsidian/ui/chat/sub-agents/ModalResizeController";
@@ -24,6 +25,7 @@ import {
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import {
+  finalizeLastAssistantReasoning,
   interruptLastAssistantProgress,
   type ChainItem,
   type ChatDisplayMessage,
@@ -127,6 +129,24 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
     workflowMessage([{ ...searchCall, durationMs: 1234 }, pendingFetch], false),
   ]);
   renderWorkflowNodes(transcript.createDiv(), interrupted!, context);
+  renderFoldedRunSurfaces(transcript, context);
+}
+
+function renderFoldedRunSurfaces(
+  transcript: HTMLElement,
+  base: Parameters<typeof renderWorkflowNodes>[2],
+): void {
+  const uiStore = new WorkflowUiStore();
+  const context = { ...base, uiStore, foldFinished: true };
+  const [finished] = finalizeLastAssistantReasoning([
+    {
+      ...workflowMessage([searchCall, { ...pendingFetch, status: "failed" }], false),
+      id: "folded",
+    },
+  ]);
+  renderWorkflowNodes(transcript.createDiv(), finished!, context);
+  uiStore.setExpanded("folded", true);
+  renderWorkflowNodes(transcript.createDiv(), finished!, context);
 }
 
 function renderSubAgentEventSurfaces(host: HTMLElement): void {

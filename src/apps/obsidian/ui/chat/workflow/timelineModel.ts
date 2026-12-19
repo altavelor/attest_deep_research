@@ -14,6 +14,7 @@ export interface WorkflowTimelineModel {
   mode?: ResearchMode;
   reasoningSegments: AssistantResearchProgress["reasoning"]["segments"];
   checkpoints: AssistantResearchProgress["checkpoints"];
+  durationMs?: number;
   events?: readonly ParentTimelineEvent[];
 }
 
@@ -39,6 +40,9 @@ export function toParentWorkflowModel(
     ...(progress?.mode ? { mode: progress.mode } : {}),
     reasoningSegments: progress?.reasoning.segments ?? [],
     checkpoints: progress?.checkpoints ?? [],
+    ...(progress?.reasoning.durationMs !== undefined
+      ? { durationMs: progress.reasoning.durationMs }
+      : {}),
     ...(events.length > 0 ? { events } : {}),
   };
 }

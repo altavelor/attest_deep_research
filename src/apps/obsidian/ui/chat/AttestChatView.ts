@@ -71,6 +71,7 @@ import type { RewriteReportRequest } from "./deep-research/researchCardContext";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
 import { AnswerReveal } from "./AnswerReveal";
+import { WorkflowUiStore } from "./workflow/index";
 import { RunStatusController } from "./RunStatusController";
 import { tickStageClocks } from "./deep-research/researchStageProgress";
 import {
@@ -198,6 +199,7 @@ export class AttestChatView extends ItemView {
   private readonly composer: ChatComposerController;
   private readonly runStatus: RunStatusController;
   private readonly answerReveal = new AnswerReveal();
+  private readonly workflowUiStore = new WorkflowUiStore();
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
   private activeMessageRenderFrame: number | null = null;
@@ -430,6 +432,7 @@ export class AttestChatView extends ItemView {
       this.researchRegenerate.close();
       this.runStatus.resetForChat();
       this.answerReveal.clear();
+      this.workflowUiStore.clear();
     }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
@@ -889,6 +892,9 @@ export class AttestChatView extends ItemView {
       onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
       onOpenToolOutput: (item) => void this.openToolOutput(item),
       onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
+      workflowUiStore: this.workflowUiStore,
+      foldFinishedRuns: true,
+      requestRender: () => this.renderMessages(),
       research: {
         view: research,
         t: this.t,
