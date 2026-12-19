@@ -189,7 +189,6 @@ export const chat: EnChatMessages = {
   "chat.status.detail.queries": "Запросы: {count}",
   "chat.status.detail.pages": "Страницы: {count}",
   "chat.status.detail.silent": "Без активности {count} с",
-  "chat.status.detail.seconds": "{count} с",
   "chat.status.group.aria": "Метрики выполнения",
   "chat.status.metric.in": "Входящие токены",
   "chat.status.metric.out": "Исходящие токены",

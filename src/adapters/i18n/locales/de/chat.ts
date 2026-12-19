@@ -190,7 +190,6 @@ export const chat: EnChatMessages = {
   "chat.status.detail.queries": "Suchanfragen: {count}",
   "chat.status.detail.pages": "Seiten: {count}",
   "chat.status.detail.silent": "Seit {count} s inaktiv",
-  "chat.status.detail.seconds": "{count} s",
   "chat.status.group.aria": "Ausführungsmetriken",
   "chat.status.metric.in": "Eingabe-Tokens",
   "chat.status.metric.out": "Ausgabe-Tokens",

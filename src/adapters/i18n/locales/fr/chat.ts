@@ -194,7 +194,6 @@ export const chat: EnChatMessages = {
   "chat.status.detail.queries": "Requêtes : {count}",
   "chat.status.detail.pages": "Pages : {count}",
   "chat.status.detail.silent": "Sans activité depuis {count} s",
-  "chat.status.detail.seconds": "{count} s",
   "chat.status.group.aria": "Mesures de l’exécution",
   "chat.status.metric.in": "Jetons d’entrée",
   "chat.status.metric.out": "Jetons de sortie",

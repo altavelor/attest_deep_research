@@ -17,11 +17,11 @@ const running: RunStateInput = {
 describe("runStateOf", () => {
   it("uses the session outcome even when a tool is still pending", () => {
     const outcomes: Array<[RunStateInput["status"], number | undefined, RunState]> = [
-      ["completed", 20_600, { kind: "done", label: null, detail: { kind: "seconds", count: 21 } }],
+      ["completed", 20_600, { kind: "done", label: null, detail: { kind: "elapsed", ms: 20_600 } }],
       [
         "interrupted",
         4_000,
-        { kind: "stopped", label: null, detail: { kind: "seconds", count: 4 } },
+        { kind: "stopped", label: null, detail: { kind: "elapsed", ms: 4_000 } },
       ],
       ["interrupted", undefined, { kind: "stopped", label: null, detail: null }],
       ["failed", 4_000, { kind: "failed", label: null, detail: null }],

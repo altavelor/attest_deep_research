@@ -186,7 +186,6 @@ export const chat: EnChatMessages = {
   "chat.status.detail.queries": "طلبات البحث: {count}",
   "chat.status.detail.pages": "الصفحات: {count}",
   "chat.status.detail.silent": "دون نشاط لمدة {count} ث",
-  "chat.status.detail.seconds": "{count} ث",
   "chat.status.group.aria": "مقاييس التشغيل",
   "chat.status.metric.in": "رموز الإدخال",
   "chat.status.metric.out": "رموز الإخراج",

@@ -6,7 +6,8 @@ export type RunStateKind =
   "idle" | "running" | "waiting" | "toolFailed" | "failed" | "stopped" | "done";
 export type RunLabel = "thinking" | "searching" | "fetching" | "working" | "finalizing" | "writing";
 export type RunDetail =
-  | { kind: "queries" | "pages" | "seconds" | "silent"; count: number }
+  | { kind: "queries" | "pages" | "silent"; count: number }
+  | { kind: "elapsed"; ms: number }
   | { kind: "text"; text: string };
 
 export interface RunState {
@@ -77,7 +78,7 @@ function inactiveRunState(status: ChatSessionStatus, elapsedMs: number | undefin
   if (status === "completed" || status === "interrupted") {
     const detail: RunDetail | null =
       elapsedMs !== undefined && Number.isFinite(elapsedMs) && elapsedMs >= 0
-        ? { kind: "seconds", count: Math.round(elapsedMs / 1000) }
+        ? { kind: "elapsed", ms: elapsedMs }
         : null;
     return { kind: status === "completed" ? "done" : "stopped", label: null, detail };
   }
