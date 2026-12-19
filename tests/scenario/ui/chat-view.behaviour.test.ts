@@ -1004,6 +1004,51 @@ describe("chat view clarification card", () => {
   });
 });
 
+describe("chat view finished run fold", () => {
+  it("folds a saved run, expands it on click and folds it again after a chat switch", async () => {
+    const finishedChat: SavedChat = {
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        {
+          id: "run-1",
+          role: "assistant",
+          content: "Done",
+          createdAt: summary.updatedAt,
+          researchProgress: {
+            ...streamingAssistant.researchProgress!,
+            phase: "complete",
+            reasoning: { phase: "complete", segments: [], durationMs: 9_000 },
+            chain: [searchWeb],
+          },
+        },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(finishedChat);
+    const { view, leaf } = await openView({ sessions, loadSavedChat: async () => finishedChat });
+    const summaryRow = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__workflow-summary");
+    const openSaved = async () => {
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      await eventually(() => expect(summaryRow()).not.toBeNull());
+    };
+
+    await openSaved();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).toBeNull();
+
+    summaryRow()!.click();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).not.toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(summaryRow()).toBeNull());
+    await openSaved();
+
+    expect(summaryRow()?.getAttribute("aria-expanded")).toBe("false");
+    await leaf.detach();
+  });
+});
+
 /** Opens a saved pending plan with a historical card and the real view lifecycle. */
 async function openPendingPlan(
   options: Parameters<typeof createTestSessionManager>[0] = {},

@@ -9,7 +9,9 @@ import type { WorkflowRenderContext } from "@apps/obsidian/ui/chat/workflow";
 import { disposeWorkflowNodes, renderWorkflowNodes } from "@apps/obsidian/ui/chat/workflowRenderer";
 import type { ChainItem, ChatDisplayMessage } from "@core/conversation";
 import type { ResearchMode } from "@core/research";
+import { renderChatTranscript } from "@apps/obsidian/ui/chat/ChatTranscript";
 import { createContainer, resetDom } from "../../support/domHarness";
+import { transcriptOptions } from "../../support/transcriptOptions";
 
 const t = createTranslator("en").t;
 const duration = formatStepDuration(21_000, "en");
@@ -124,6 +126,7 @@ describe("finished run fold", () => {
     summary()!.click();
 
     expect(renders).toBe(1);
+    expect(document.activeElement).toBe(summary());
     expect(summary()?.getAttribute("aria-expanded")).toBe("true");
     expect(nodes()).toBe(5);
     expect(host.querySelectorAll("[data-tool-id]")).toHaveLength(3);
@@ -179,18 +182,94 @@ describe("finished run fold", () => {
     expect(summary()?.textContent).toBe("Worked · Steps: 1");
   });
 
-  it("keeps an opened Thinking block open through a full re-render", () => {
+  it("remembers each run's Thinking block separately, open and closed, when runs share a segment id", () => {
+    const other = createContainer();
+    const second = { ...message, id: "m2" };
+    store.setExpanded("m1", true);
+    store.setExpanded("m2", true);
+    const draw = () => {
+      for (const [target, shown] of [
+        [host, message],
+        [other, second],
+      ] as const) {
+        disposeWorkflowNodes(target);
+        target.empty();
+        renderWorkflowNodes(target, shown, context());
+      }
+    };
+    const details = (target: HTMLElement) =>
+      target.querySelector<HTMLDetailsElement>("details[data-thinking-id='s1']")!;
+    const toggle = (target: HTMLElement, open: boolean) => {
+      details(target).open = open;
+      details(target).dispatchEvent(new Event("toggle"));
+      draw();
+    };
+    draw();
+    expect(details(host).open).toBe(false);
+
+    toggle(host, true);
+    expect(details(host).open).toBe(true);
+    expect(details(other).open).toBe(false);
+
+    toggle(other, true);
+    toggle(host, false);
+    expect(details(host).open).toBe(false);
+    expect(details(other).open).toBe(true);
+  });
+
+  it("stops writing to the store once the timeline is disposed", () => {
     store.setExpanded("m1", true);
     rerender();
+    const button = summary()!;
     const details = host.querySelector<HTMLDetailsElement>("details[data-thinking-id='s1']")!;
-    expect(details.open).toBe(false);
+    disposeWorkflowNodes(host);
 
     details.open = true;
     details.dispatchEvent(new Event("toggle"));
-    rerender();
+    button.click();
 
-    expect(host.querySelector<HTMLDetailsElement>("details[data-thinking-id='s1']")?.open).toBe(
-      true,
-    );
+    expect(store.isThinkingOpen("m1\u0000s1")).toBe(false);
+    expect(store.isExpanded("m1")).toBe(true);
+    expect(renders).toBe(0);
+  });
+});
+
+describe("transcript wiring of the fold", () => {
+  function transcriptWith(
+    foldFinishedRuns: boolean,
+  ): [HTMLElement, ReturnType<typeof transcriptOptions>] {
+    const transcript = host.createDiv({ cls: "attest-chat__transcript" });
+    const options = {
+      ...transcriptOptions({ messages: [message] }, () => {}),
+      app: new App(),
+      t,
+      isDebugMode: false,
+      foldFinishedRuns,
+      workflowUiStore: store,
+      requestRender: () => renderChatTranscript(transcript, options),
+    };
+    renderChatTranscript(transcript, options);
+    return [transcript, options];
+  }
+
+  it("folds a finished run when the view turns folding on and leaves it unfolded otherwise", () => {
+    const [folded] = transcriptWith(true);
+    expect(folded.querySelectorAll(".attest-chat__workflow-summary")).toHaveLength(1);
+    expect(folded.querySelectorAll("[data-tool-id]")).toHaveLength(0);
+
+    const [open] = transcriptWith(false);
+    expect(open.querySelectorAll(".attest-chat__workflow-summary")).toHaveLength(0);
+  });
+
+  it("keeps the scroll offset of the transcript when a summary is toggled", () => {
+    const [transcript] = transcriptWith(true);
+    Object.defineProperty(transcript, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(transcript, "clientHeight", { configurable: true, value: 400 });
+    transcript.scrollTop = 580;
+
+    transcript.querySelector<HTMLButtonElement>(".attest-chat__workflow-summary")!.click();
+
+    expect(transcript.scrollTop).toBe(580);
+    expect(store.toggledScope()).toBeUndefined();
   });
 });
