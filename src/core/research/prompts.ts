@@ -271,7 +271,11 @@ export function estimateChatMessagesTokens(messages: ChatMessage[]): number {
 }
 
 export function estimateTextTokens(text: string): number {
-  return Math.ceil(text.length / APPROX_CHARS_PER_TOKEN);
+  return estimateTextTokensFromLength(text.length);
+}
+
+export function estimateTextTokensFromLength(chars: number): number {
+  return Math.ceil(chars / APPROX_CHARS_PER_TOKEN);
 }
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
