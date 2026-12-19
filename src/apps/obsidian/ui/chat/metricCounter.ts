@@ -33,7 +33,7 @@ export function createMetricCounter(
 
   return {
     setTarget(value) {
-      if (disposed) return;
+      if (disposed || !Number.isFinite(value)) return;
       target = value;
       if (options.instant) {
         shown = value;

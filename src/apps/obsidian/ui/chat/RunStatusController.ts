@@ -125,8 +125,13 @@ export class RunStatusController {
   }
 
   private metricsViewFor(host: HTMLElement): RunMetricsView {
-    if (this.metricsView && this.metricsHost === host) return this.metricsView;
-    this.metricsView?.dispose();
+    if (this.metricsView) {
+      if (this.metricsHost !== host) {
+        this.metricsView.rehost(host);
+        this.metricsHost = host;
+      }
+      return this.metricsView;
+    }
     const { session, t, locale } = this.options;
     this.metricsHost = host;
     this.metricsView = new RunMetricsView(host, {

@@ -63,7 +63,7 @@ export class RunMetricsView {
   private disposed = false;
 
   constructor(
-    private readonly host: HTMLElement,
+    private host: HTMLElement,
     private readonly options: RunMetricsViewOptions,
   ) {
     this.instant =
@@ -104,6 +104,12 @@ export class RunMetricsView {
     this.renderSpeed(now);
     if (this.running || this.moving()) this.schedule();
     else this.cancelFrame();
+  }
+
+  rehost(host: HTMLElement): void {
+    if (this.disposed || host === this.host) return;
+    this.host = host;
+    for (const key of METRIC_ORDER) host.appendChild(this.items[key].el);
   }
 
   reset(): void {
@@ -157,18 +163,22 @@ export class RunMetricsView {
     if (!round || round.limit <= 0) return;
     const level = metricLevel(round.round / round.limit, STEPS_WARN, STEPS_CRIT);
     this.setLevel("steps", level);
-    this.items.steps.text.data = this.options.t("chat.status.metric.stepsValue", {
-      used: this.formatCount(round.round),
-      limit: this.formatCount(round.limit),
-    });
+    this.setText(
+      "steps",
+      this.options.t("chat.status.metric.stepsValue", {
+        used: this.formatCount(round.round),
+        limit: this.formatCount(round.limit),
+      }),
+    );
   }
 
   private renderCache(metrics: RunMetrics | null): void {
     const percent = cacheHitPercent(metrics);
     this.setVisible("cache", percent !== null);
     if (percent === null) return;
-    this.items.cache.text.data = new Intl.NumberFormat(this.locale(), { style: "percent" }).format(
-      percent / 100,
+    this.setText(
+      "cache",
+      new Intl.NumberFormat(this.locale(), { style: "percent" }).format(percent / 100),
     );
   }
 
@@ -223,6 +233,11 @@ export class RunMetricsView {
     if (this.running || this.moving()) this.schedule();
     else this.lastFrameAt = null;
   };
+
+  private setText(key: MetricKey, text: string): void {
+    const node = this.items[key].text;
+    if (node.data !== text) node.data = text;
+  }
 
   private setVisible(key: MetricKey, visible: boolean): void {
     this.items[key].el.hidden = !visible;
