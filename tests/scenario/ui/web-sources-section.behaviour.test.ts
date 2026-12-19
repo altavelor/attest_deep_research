@@ -6,6 +6,7 @@ import type { App as ObsidianApp } from "obsidian";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import type { AttestSettings } from "@adapters/settings";
 import { createTranslator } from "@adapters/i18n";
+import type { WebSourceIssue } from "@application/web";
 import type { WebSourceActivation } from "@core/web";
 import { WebSourcesSection } from "@apps/obsidian/ui/settings/WebSourcesSection";
 import { WebSourceModal } from "@apps/obsidian/ui/settings/WebSourceModal";
@@ -28,7 +29,14 @@ function settingsWith(activation: WebSourceActivation): AttestSettings {
   };
 }
 
-function render(settings: AttestSettings, save: () => Promise<void> = async () => {}) {
+function render(
+  settings: AttestSettings,
+  save: () => Promise<void> = async () => {},
+  health: {
+    getSourceIssue: (id: string) => WebSourceIssue | undefined;
+    resetSourceIssue: (id: string) => void;
+  } = { getSourceIssue: () => undefined, resetSourceIssue: () => {} },
+) {
   const saveSettings = vi.fn(save);
   const requestRedisplay = vi.fn();
   const section = new WebSourcesSection({
@@ -37,8 +45,7 @@ function render(settings: AttestSettings, save: () => Promise<void> = async () =
     getSettings: () => settings,
     saveSettings,
     requestRedisplay,
-    getSourceIssue: () => undefined,
-    resetSourceIssue: () => {},
+    ...health,
   });
   const container = document.createElement("div");
   section.render(container);
@@ -121,6 +128,64 @@ describe("WebSourcesSection summary and manager", () => {
 
     manager.parentElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(requestRedisplay).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed activation save and puts the dropdown back to the stored value", async () => {
+    const settings = settingsWith("auto");
+    const manager = openManager(
+      render(settings, async () => {
+        throw new Error("disk full");
+      }).container,
+    );
+
+    const select = sourceRow(manager, "duckduckgo").querySelector("select")!;
+    select.value = "always";
+    select.dispatchEvent(new Event("change"));
+
+    await eventually(() => expect(takeNotices()).toHaveLength(1));
+    expect(activationOf(settings)).toBe("auto");
+    expect(sourceRow(manager, "duckduckgo").querySelector("select")!.value).toBe("auto");
+  });
+
+  it("offers Reset issue only for an enabled source with an issue and Configure only with credentials", () => {
+    const settings: AttestSettings = {
+      ...DEFAULT_SETTINGS,
+      webSources: [
+        { sourceId: "brave", activation: "auto", credentials: { apiKey: "k" } },
+        { sourceId: "duckduckgo", activation: "off", credentials: {} },
+      ],
+    };
+    let rejected: WebSourceIssue | undefined = { reason: "unauthorized", until: Date.now() + 1e6 };
+    const resetSourceIssue = vi.fn(() => {
+      rejected = undefined;
+    });
+    const manager = openManager(
+      render(settings, undefined, {
+        getSourceIssue: () => rejected,
+        resetSourceIssue,
+      }).container,
+    );
+    const menuTitles = (sourceId: string) => {
+      sourceRow(manager, sourceId).querySelector<HTMLElement>('[aria-haspopup="menu"]')?.click();
+      const titles = Array.from(document.querySelectorAll(".menu:last-child .menu-item"), (item) =>
+        item.textContent?.trim(),
+      );
+      document.body.click();
+      return titles;
+    };
+
+    expect(menuTitles("brave")).toEqual(["Configure…", "Reset issue"]);
+    expect(sourceRow(manager, "duckduckgo").querySelector('[aria-haspopup="menu"]')).toBeNull();
+    expect(sourceRow(manager, "brave").textContent).toContain("Credentials rejected");
+
+    sourceRow(manager, "brave").querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".menu:last-child .menu-item"))
+      .find((item) => item.textContent?.includes("Reset issue"))!
+      .click();
+
+    expect(resetSourceIssue).toHaveBeenCalledWith("brave");
+    expect(sourceRow(manager, "brave").textContent).not.toContain("Credentials rejected");
+    expect(manager.textContent).toContain("General web search · 1/");
   });
 });
 
