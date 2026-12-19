@@ -6,7 +6,13 @@ import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { ResearchExecutionPolicy } from "@core/research";
 import { Tool } from "@core/agent";
 import { ToolManager } from "@application/tools/ToolManager";
-import { ChatModelProvider, ChatRequest, ChatResponseChunk } from "@core/agent";
+import {
+  ChatModelProvider,
+  ChatRequest,
+  ChatResponseChunk,
+  type ModelRoundResult,
+} from "@core/agent";
+import { scriptedModelRounds } from "../support/researchFakes";
 
 class ScriptedProvider implements ChatModelProvider {
   readonly requests: ChatRequest[] = [];
@@ -74,27 +80,29 @@ function searchRound(id: string, query: string, name = "search_web"): ChatRespon
 describe("Thinking round events", () => {
   it("announces every round with the live limit and its own usage", async () => {
     const report = vi.fn();
-    const reply = (
-      inputTokens: number,
-      outputTokens: number,
-      stopReason: "complete" | "tool_calls" | "length",
-      content: string,
-    ): ChatResponseChunk => ({
-      content: "",
-      isComplete: true,
-      events: [
-        { type: "text-delta", text: content },
-        { type: "usage", inputTokens, outputTokens, reasoningTokens: 2, cachedInputTokens: 1 },
-        { type: "complete", stopReason },
-      ],
+    const usage = (inputTokens: number, outputTokens: number) => ({
+      inputTokens,
+      outputTokens,
+      reasoningTokens: 2,
+      cachedInputTokens: 1,
     });
-    const provider = new ScriptedProvider([
-      [{ ...searchRound("1", "a")[0], ...reply(10, 3, "tool_calls", "") }],
-      [reply(25, 8, "length", "Cut text")],
-      [reply(31, 4, "complete", "Short answer")],
-    ]);
+    const replies: ModelRoundResult[] = [
+      {
+        items: [
+          { type: "toolCall", call: { id: "1", name: "search_web", arguments: { query: "a" } } },
+        ],
+        stopReason: "tool_calls",
+        usage: usage(10, 3),
+      },
+      { items: [{ type: "text", text: "Cut text" }], stopReason: "length", usage: usage(25.5, 8) },
+      {
+        items: [{ type: "text", text: "Short answer" }],
+        stopReason: "complete",
+        usage: usage(31, 1e308),
+      },
+    ];
     const options: ThinkingResearchRunnerOptions = {
-      modelRound: new ChatCompletionsRoundAdapter(provider),
+      modelRound: scriptedModelRounds((_request, index) => replies[index - 1]!),
       model: "m",
       messages: [],
       tools: new ToolManager([evidenceSearch("search_web").handler]),
@@ -111,9 +119,9 @@ describe("Thinking round events", () => {
       ["start", 1, 2],
       ["end", 1, 2, { inputTokens: 10, outputTokens: 3 }],
       ["start", 2, 2],
-      ["end", 2, 2, { inputTokens: 25, outputTokens: 8 }],
+      ["end", 2, 2, { inputTokens: 0, outputTokens: 8 }],
       ["start", 3, 3],
-      ["end", 3, 3, { inputTokens: 31, outputTokens: 4 }],
+      ["end", 3, 3, { inputTokens: 31, outputTokens: 0 }],
     ]);
 
     report.mockClear();

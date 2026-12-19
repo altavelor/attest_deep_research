@@ -8,6 +8,7 @@ import type {
   ModelRoundResult,
 } from "@core/agent";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import { reportedTokenCount } from "./reportedTokenCount";
 
 export interface TokenUsage {
   inputTokens: number;
@@ -101,12 +102,15 @@ export class TokenUsageMeter {
       | undefined,
   ): void {
     if (!usage) return;
-    const input = count(usage.inputTokens);
-    const output = count(usage.outputTokens);
+    const input = reportedTokenCount(usage.inputTokens);
+    const output = reportedTokenCount(usage.outputTokens);
     if (input === null && output === null) return;
     this.reported = true;
     this.usage = sum(this.usage, input, output);
-    this.cachedInputTokens += Math.min(count(usage.cachedInputTokens) ?? 0, input ?? 0);
+    this.cachedInputTokens += Math.min(
+      reportedTokenCount(usage.cachedInputTokens) ?? 0,
+      input ?? 0,
+    );
     const stage = this.stages.get(this.stage) ?? { inputTokens: 0, outputTokens: 0 };
     this.stages.set(this.stage, sum(stage, input, output));
     if (input || output) this.notify();
@@ -226,8 +230,4 @@ function sum(usage: TokenUsage, input: number | null, output: number | null): To
     inputTokens: usage.inputTokens + (input ?? 0),
     outputTokens: usage.outputTokens + (output ?? 0),
   };
-}
-
-function count(value: unknown): number | null {
-  return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 }

@@ -29,6 +29,7 @@ import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
 import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
 import { ThinkingAnswerReview, type AnswerReviewer } from "./thinkingAnswerReview";
+import { reportedTokenCount } from "./reportedTokenCount";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -357,8 +358,8 @@ export class ThinkingResearchRunner {
         usage.reasoningTokens += response.usage.reasoningTokens;
         usage.cachedInputTokens += response.usage.cachedInputTokens;
         this.options.onRoundEnd?.(round, roundLimit, {
-          inputTokens: response.usage.inputTokens,
-          outputTokens: response.usage.outputTokens,
+          inputTokens: reportedTokenCount(response.usage.inputTokens) ?? 0,
+          outputTokens: reportedTokenCount(response.usage.outputTokens) ?? 0,
         });
         toolOutputs = undefined;
         stopReasons.push(response.stopReason);
