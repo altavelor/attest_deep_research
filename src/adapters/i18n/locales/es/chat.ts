@@ -247,6 +247,7 @@ export const chat: EnChatMessages = {
 
   "chat.workflow.thinking": "Reflexionando",
   "chat.workflow.thinkingActive": "Reflexionando",
+  "chat.workflow.thinkingTokens": "{count} tokens",
   "chat.workflow.finalizing": "Finalizando",
   "chat.workflow.tool.in": "Entrada",
   "chat.workflow.tool.out": "Salida",

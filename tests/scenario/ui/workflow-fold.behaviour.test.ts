@@ -182,15 +182,23 @@ describe("finished run fold", () => {
     expect(summary()?.textContent).toBe("Worked · Steps: 1");
   });
 
-  it("remembers each run's Thinking block separately, open and closed, when runs share a segment id", () => {
+  it("remembers each run's finished or active Thinking block separately, open and closed, when runs share a segment id", () => {
     const other = createContainer();
-    const second = { ...message, id: "m2" };
+    const third = createContainer();
+    const second = {
+      ...run([{ kind: "reasoning", segmentId: "s1", content: longThinking }], {
+        phase: "streaming",
+      }),
+      id: "m2",
+    };
     store.setExpanded("m1", true);
     store.setExpanded("m2", true);
+    store.setExpanded("m3", true);
     const draw = () => {
       for (const [target, shown] of [
         [host, message],
         [other, second],
+        [third, { ...message, id: "m3" }],
       ] as const) {
         disposeWorkflowNodes(target);
         target.empty();
@@ -210,11 +218,14 @@ describe("finished run fold", () => {
     toggle(host, true);
     expect(details(host).open).toBe(true);
     expect(details(other).open).toBe(false);
+    expect(details(third).open).toBe(false);
 
     toggle(other, true);
+    toggle(third, true);
     toggle(host, false);
     expect(details(host).open).toBe(false);
     expect(details(other).open).toBe(true);
+    expect(details(third).open).toBe(true);
   });
 
   it("stops writing to the store once the timeline is disposed", () => {

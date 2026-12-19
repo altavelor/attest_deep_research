@@ -157,8 +157,54 @@ describe("workflow node markers", () => {
     );
     expectMarker(container, ".attest-chat__workflow-node--thinking:last-child", "thinking", "ring");
     expect(
-      container.querySelector(".attest-chat__workflow-heading .attest-chat__wave")?.textContent,
+      container.querySelector(".attest-chat__thinking-summary .attest-chat__wave")?.textContent,
     ).toBe("Thinking");
+  });
+
+  it("renders every reasoning node collapsed with its token estimate and the caret last", () => {
+    const chain: ChainItem[] = [
+      { kind: "reasoning", segmentId: "s0", content: "" },
+      { kind: "reasoning", segmentId: "blank", content: " \n " },
+      { kind: "reasoning", segmentId: "s1", content: "x".repeat(6000) },
+      searchCall,
+      { kind: "reasoning", segmentId: "s2", content: "Plan A" },
+    ];
+    const summaryOf = (id: string): HTMLElement =>
+      container.querySelector<HTMLElement>(`details[data-thinking-id='${id}'] > summary`)!;
+    const parts = (id: string): Array<string | undefined> =>
+      Array.from(summaryOf(id).children, (child) => child.textContent ?? undefined);
+    const withLocale = (locale?: string): void => {
+      container.empty();
+      renderWorkflowNodes(container, streaming(chain), {
+        app: new App(),
+        markdownContext: new Component(),
+        isDebugMode: false,
+        t,
+        onOpenToolOutput: () => {},
+        ...(locale ? { locale } : {}),
+      });
+    };
+
+    withLocale();
+
+    expect(
+      Array.from(container.querySelectorAll<HTMLDetailsElement>("details"), (el) => el.open),
+    ).toEqual([false, false, false, false]);
+    expect(parts("s0")).toEqual(["Thinking", ""]);
+    expect(parts("blank")).toEqual(["Thinking", ""]);
+    expect(parts("s1")).toEqual(["Thinking", "1,500 tokens", ""]);
+    expect(parts("s2")).toEqual(["Thinking", "2 tokens", ""]);
+    expect(summaryOf("s1").firstElementChild?.classList.contains("attest-chat__wave")).toBe(false);
+    expect(summaryOf("s2").firstElementChild?.classList.contains("attest-chat__wave")).toBe(true);
+    for (const id of ["s0", "s1", "s2"]) {
+      expect(
+        summaryOf(id).lastElementChild?.classList.contains("attest-chat__thinking-caret"),
+      ).toBe(true);
+    }
+    expect(container.querySelector("details[data-thinking-id='s1']")?.textContent).toContain("xxx");
+
+    withLocale("de");
+    expect(parts("s1")[1]).toBe("1.500 tokens");
   });
 
   it("shows each pending or complete tool's icon in the tool tone", () => {
@@ -336,11 +382,21 @@ describe("early workflow indicator per research mode", () => {
       );
 
     expect(render(container, legacy("finalizing"))).toBe(true);
-    expect(nodeTexts()).toEqual(["Plan A", "Plan B", "Interrupted note", "Finalizing"]);
+    expect(nodeTexts()).toEqual([
+      "Thinking2 tokensPlan A",
+      "Thinking2 tokensPlan B",
+      "Interrupted note",
+      "Finalizing",
+    ]);
 
     container.empty();
     render(container, legacy("streaming"));
-    expect(nodeTexts()).toEqual(["Plan A", "Plan B", "Interrupted note", "Wrapping up"]);
+    expect(nodeTexts()).toEqual([
+      "Thinking2 tokensPlan A",
+      "Thinking2 tokensPlan B",
+      "Interrupted note",
+      "Wrapping up",
+    ]);
   });
 
   it("keeps nodes and indicator when a Thinking run falls back to Instant", () => {

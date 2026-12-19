@@ -44,3 +44,22 @@
 .attest-chat__workflow-summary[aria-expanded="true"] .attest-chat__workflow-summary-caret {
   transform: rotate(90deg);
 }
+
+.attest-chat__thinking-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.attest-chat__thinking-tokens {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-normal);
+  white-space: nowrap;
+}
