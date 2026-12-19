@@ -209,8 +209,8 @@ export const chat = {
   "chat.fallback.partial": "{reason} The answer below is based on partial results.",
 
   "chat.workflow.thinking": "Thinking",
-  "chat.workflow.thinkingActive": "Thinking…",
-  "chat.workflow.finalizing": "Finalizing…",
+  "chat.workflow.thinkingActive": "Thinking",
+  "chat.workflow.finalizing": "Finalizing",
   "chat.workflow.tool.in": "In",
   "chat.workflow.tool.out": "Out",
   "chat.workflow.tool.openFullOutput": "Open full output",

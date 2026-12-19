@@ -220,8 +220,8 @@ export const chat: EnChatMessages = {
   "chat.fallback.partial": "{reason} Die Antwort unten beruht auf Teilergebnissen.",
 
   "chat.workflow.thinking": "Denken",
-  "chat.workflow.thinkingActive": "Denken…",
-  "chat.workflow.finalizing": "Abschluss…",
+  "chat.workflow.thinkingActive": "Denken",
+  "chat.workflow.finalizing": "Abschluss",
   "chat.workflow.tool.in": "Ein",
   "chat.workflow.tool.out": "Aus",
   "chat.workflow.tool.openFullOutput": "Vollständige Ausgabe öffnen",
