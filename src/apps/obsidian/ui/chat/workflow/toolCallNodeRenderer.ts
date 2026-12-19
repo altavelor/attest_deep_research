@@ -1,10 +1,11 @@
-import { toolIconKey, toolTitle } from "@core/agent";
+import { toolCards, toolIconKey, toolTitle } from "@core/agent";
 import { toolDisplayStatus, type ChainItem } from "@core/conversation";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { describeToolCall, ToolCell } from "../toolCallView";
 import { createWaveLabel } from "./motion";
 import { formatStepDuration } from "./stepDuration";
 import type { TimelineScope } from "./timelineResources";
+import { renderToolCards } from "./toolCards";
 import { toolKey } from "./toolKey";
 import { workflowMarker } from "./workflowMarker";
 
@@ -39,13 +40,9 @@ export function renderToolNode(
   head.createSpan({ cls: "attest-chat__tool-name", text: toolTitle(item.name) });
   const pending = status === "pending";
   if (view.intent) {
-    const hasFetchTargets = view.fetchTargets.length > 0;
-    const cls = hasFetchTargets
-      ? "attest-chat__tool-intent attest-chat__tool-intent--fetch"
-      : "attest-chat__tool-intent";
+    const cls = "attest-chat__tool-intent";
     if (pending) createWaveLabel(head, view.intent, cls);
     else head.createSpan({ cls, text: view.intent });
-    if (hasFetchTargets) renderFetchTargets(head, view.fetchTargets, pending, scope);
   }
   const { durationMs } = item;
   if (
@@ -70,6 +67,17 @@ export function renderToolNode(
       ...(badge.tooltip ? { attr: { "aria-label": badge.tooltip, title: badge.tooltip } } : {}),
     });
   }
+  renderToolCards(
+    body,
+    toolCards({
+      name: item.name,
+      args: item.args,
+      status,
+      fetchTargets: fetchTargets ?? item.fetchTargets,
+      resultJson: item.resultJson,
+    }),
+    context.t,
+  );
   if (context.isDebugMode && item.payloadState && item.payloadState !== "captured") {
     body.createDiv({
       cls: "attest-chat__tool-payload-state",
@@ -113,31 +121,6 @@ export function renderToolNode(
 
 function safeCell(item: ToolCallItem, cell: ToolCell): ToolCell {
   return item.untrusted && cell.kind === "text" ? { kind: "code", text: cell.text } : cell;
-}
-
-function renderFetchTargets(
-  head: HTMLElement,
-  targets: string[],
-  animate: boolean,
-  scope: TimelineScope,
-): void {
-  const targetList = head.createSpan({
-    cls: "attest-chat__tool-fetch-targets",
-    attr: {
-      "aria-label": scope.context.t("chat.workflow.tool.fetching.aria", {
-        targets: targets.join(", "),
-      }),
-    },
-  });
-  const targetElements = targets.map((target) =>
-    targetList.createSpan({
-      cls: "attest-chat__tool-fetch-target",
-      text: target,
-      attr: { "aria-hidden": "true" },
-    }),
-  );
-  targetElements[0]?.addClass("attest-chat__tool-fetch-target--active");
-  if (animate) scope.resources.animateFetchTargets(targetList, targetElements);
 }
 
 function renderToolCell(

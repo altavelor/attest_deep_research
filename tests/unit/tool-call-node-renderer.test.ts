@@ -37,7 +37,7 @@ describe("tool workflow node renderer", () => {
     resetDom();
   });
 
-  it("renders pending fetch targets, phase, badge, debug payloads, and nested calls", () => {
+  it("renders pending fetch cards, phase, badge, debug payloads, and nested calls", () => {
     const list = createContainer();
     const onOpenToolOutput = vi.fn();
     renderTool(
@@ -65,7 +65,12 @@ describe("tool workflow node renderer", () => {
       onOpenToolOutput,
     );
 
-    expect(list.querySelector(".attest-chat__tool-fetch-target--active")?.textContent).toBe(
+    expect(
+      list.querySelector(
+        ".attest-chat__tool-head + .attest-chat__tool-cards + .attest-chat__tool-cell",
+      ),
+    ).not.toBeNull();
+    expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
       "docs.example.com",
     );
     expect(list.textContent).toContain("downloading");
@@ -91,7 +96,7 @@ describe("tool workflow node renderer", () => {
       vi.fn(),
     );
 
-    expect(list.querySelector(".attest-chat__tool-fetch-target--active")?.textContent).toBe(
+    expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
       "docs.example.com",
     );
   });

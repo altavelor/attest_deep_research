@@ -52,13 +52,11 @@ describe("describeToolCall detailed intent", () => {
       args: { resultIds: ["a", "b", "c"] },
       resultJson: JSON.stringify({
         ok: true,
-        value: {
-          pages: [
-            { ok: true, finalUrl: "https://recipes.example.com/a", content: "" },
-            { ok: true, finalUrl: "https://food.example.org/b", content: "" },
-            { ok: true, finalUrl: "https://recipes.example.com/c", content: "" },
-          ],
-        },
+        pages: [
+          { ok: true, finalUrl: "https://recipes.example.com/a", content: "" },
+          { ok: true, finalUrl: "https://food.example.org/b", content: "" },
+          { ok: true, finalUrl: "https://recipes.example.com/c", content: "" },
+        ],
       }),
     });
 
@@ -76,7 +74,7 @@ describe("describeToolCall detailed intent", () => {
       fetchTargets: ["recipes.example.com", "food.example.org", "recipes.example.com"],
     });
 
-    expect(view.intent).toBe("Fetching pages 3:");
+    expect(view.intent).toBe("Fetching pages 3");
     expect(view.fetchTargets).toEqual(["recipes.example.com", "food.example.org"]);
 
     const load = (status: "pending" | "complete") =>
@@ -89,7 +87,7 @@ describe("describeToolCall detailed intent", () => {
         fetchTargets: ["docs.example.com"],
       });
     expect(load("pending")).toMatchObject({
-      intent: "Loading pages 2:",
+      intent: "Loading pages 2",
       fetchTargets: ["docs.example.com"],
     });
     expect(load("complete")).toMatchObject({ intent: "Loading pages 2", fetchTargets: [] });
@@ -158,23 +156,24 @@ describe("describeToolCall detailed intent", () => {
   });
 
   it("derives pending fetch hosts from a partial result when explicit targets are unavailable", () => {
-    const view = describeToolCall({
-      t,
-      name: "fetch_web_page",
-      label: "Fetch pages",
-      status: "pending",
-      resultJson: JSON.stringify({
-        value: {
-          pages: [
-            { ok: true, finalUrl: "https://docs.example.com/a" },
-            { ok: true, url: "not-a-url" },
-            { ok: false, url: "https://ignored.example.com" },
-          ],
-        },
-      }),
-    });
+    const payload = {
+      pages: [
+        { ok: true, finalUrl: "https://docs.example.com/a" },
+        { ok: true, url: "not-a-url" },
+        { ok: false, url: "https://ignored.example.com" },
+      ],
+    };
+    for (const result of [payload, { value: payload }]) {
+      const view = describeToolCall({
+        t,
+        name: "fetch_web_page",
+        label: "Fetch pages",
+        status: "pending",
+        resultJson: JSON.stringify(result),
+      });
 
-    expect(view.fetchTargets).toEqual(["docs.example.com", "not-a-url"]);
+      expect(view.fetchTargets).toEqual(["docs.example.com"]);
+    }
   });
 
   it("keeps note reads concise while previewing created text and humanizing unknown tools", () => {

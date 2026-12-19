@@ -640,33 +640,33 @@ describe("chat view transcript disposal", () => {
     });
     opened.view.contentEl.querySelector<HTMLElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
-      if (!opened.view.contentEl.querySelector(".attest-chat__tool-fetch-target")) {
-        throw new Error("The pending fetch targets were not rendered yet.");
+      if (!opened.view.contentEl.querySelector(".attest-chat__tool-card--loading")) {
+        throw new Error("The pending fetch cards were not rendered yet.");
       }
     });
     return opened;
   }
 
-  it("releases the fetch-target timer when the view closes", async () => {
+  it("closes a view with pending fetch cards without leaving a timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
     await leaf.detach();
 
     expect(pendingTimerCount()).toBe(0);
   });
 
-  it("releases the previous transcript timer on every redisplay", async () => {
+  it("redisplays pending cards without creating a transcript timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
     await advanceTime(1_000);
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
     await leaf.detach();
   });

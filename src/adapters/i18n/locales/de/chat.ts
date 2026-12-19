@@ -225,7 +225,8 @@ export const chat: EnChatMessages = {
   "chat.workflow.tool.in": "Ein",
   "chat.workflow.tool.out": "Aus",
   "chat.workflow.tool.openFullOutput": "Vollständige Ausgabe öffnen",
-  "chat.workflow.tool.fetching.aria": "Wird abgerufen: {targets}",
+  "chat.workflow.tool.cards.working": "In Bearbeitung: {labels}",
+  "chat.workflow.tool.cards.summary": "{ok} abgeschlossen, {failed} fehlgeschlagen",
   "chat.workflow.tool.closeOutput": "Schließen",
   "chat.workflow.payload.disabled":
     "Die Erfassung der Nutzdaten war für diesen Aufruf deaktiviert.",

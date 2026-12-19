@@ -180,9 +180,7 @@ describe("workflow node markers", () => {
         ?.childElementCount,
     ).toBe(0);
     expect(
-      container.querySelector(
-        '[data-tool-id="fetch"] .attest-chat__tool-intent--fetch.attest-chat__wave',
-      ),
+      container.querySelector('[data-tool-id="fetch"] .attest-chat__tool-intent.attest-chat__wave'),
     ).not.toBeNull();
     expect(
       container.querySelector(
@@ -221,7 +219,7 @@ describe("workflow node markers", () => {
     expect(stopped?.matches(".attest-chat__workflow-node--pending")).toBe(false);
     expect(
       stopped?.querySelector(
-        ".attest-chat__wave, .attest-chat__tool-fetch-targets, .attest-chat__tool-phase, .attest-chat__tool-duration",
+        ".attest-chat__wave, .attest-chat__tool-card--loading, .attest-chat__tool-phase, .attest-chat__tool-duration",
       ),
     ).toBeNull();
   });
@@ -372,25 +370,17 @@ describe("demoted checkpoint nodes", () => {
   });
 });
 
-describe("fetch targets of a pending fetch", () => {
-  it("puts the active modifier on a single fetch-target item inside the target list", async () => {
+describe("cards of a pending fetch", () => {
+  it("shows each host resolved from the earlier search results", () => {
     render(container, streaming([searchCall, pendingFetch]));
 
-    const list = container.querySelector<HTMLElement>(".attest-chat__tool-fetch-targets");
-    const items = Array.from(
-      list?.querySelectorAll<HTMLElement>(".attest-chat__tool-fetch-target") ?? [],
+    const cards = container.querySelectorAll(
+      '[data-tool-id="fetch"] .attest-chat__tool-card--loading',
     );
-    expect(items).toHaveLength(2);
-
-    const active = Array.from(
-      container.querySelectorAll<HTMLElement>(".attest-chat__tool-fetch-target--active"),
-    );
-    expect(active).toEqual([items[0]]);
-
-    await advanceTime(1_000);
-    expect(
-      Array.from(container.querySelectorAll(".attest-chat__tool-fetch-target--active")),
-    ).toEqual([items[1]]);
+    expect(Array.from(cards, (card) => card.textContent)).toEqual([
+      "alpha.example",
+      "beta.example",
+    ]);
   });
 });
 
@@ -462,7 +452,7 @@ describe("workflow timeline lifecycle", () => {
     expect(container.scrollTop).toBe(40);
     expect(container.contains(host)).toBe(true);
     expect(document.activeElement).toBe(composer);
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
     const staleText = host.querySelector<HTMLElement>(
       ".attest-chat__thinking .attest-chat__workflow-text",
     )!;
