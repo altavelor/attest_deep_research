@@ -44,6 +44,17 @@ it("estimates unreported output from assistant text and top-level reasoning", ()
   expect(streamedChars(undefined)).toBe(0);
   expect(liveOutputTokens({ exact: 20, chars, baselineChars: 5 })).toBe(23);
   expect(liveOutputTokens({ exact: 20, chars, baselineChars: 16 })).toBe(20);
+  expect(liveOutputTokens({ exact: 20, chars: 2_000_000_001, baselineChars: 0 })).toBe(500_000_021);
+  expect(liveOutputTokens({ exact: 20, chars: Number.POSITIVE_INFINITY, baselineChars: 0 })).toBe(
+    20,
+  );
+  expect(liveOutputTokens({ exact: 20, chars, baselineChars: Number.NaN })).toBe(20);
+  expect(liveOutputTokens({ exact: 20, chars, baselineChars: -3 })).toBe(20);
+  expect(liveOutputTokens({ exact: Number.NaN, chars, baselineChars: 5 })).toBe(3);
+  expect(liveOutputTokens({ exact: -5, chars, baselineChars: 5 })).toBe(3);
+  expect(liveOutputTokens({ exact: Number.MAX_SAFE_INTEGER, chars, baselineChars: 5 })).toBe(
+    Number.MAX_SAFE_INTEGER,
+  );
 });
 
 it("requires finite samples and a long enough span with growth inside the rate window", () => {

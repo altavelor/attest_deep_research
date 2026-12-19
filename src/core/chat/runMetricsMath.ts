@@ -1,5 +1,5 @@
 import type { ChatDisplayMessage } from "@core/conversation";
-import { estimateTextTokens } from "@core/research/prompts";
+import { estimateTextTokensFromLength } from "@core/research/prompts";
 import type { RunRound } from "./runRound";
 
 export interface RateSample {
@@ -28,8 +28,13 @@ export function liveOutputTokens(input: {
   chars: number;
   baselineChars: number;
 }): number {
-  const newChars = Math.max(0, input.chars - input.baselineChars);
-  return input.exact + estimateTextTokens(" ".repeat(newChars));
+  const { exact, chars, baselineChars } = input;
+  const reportedTokens = isNonnegativeSafeInteger(exact) ? exact : 0;
+  if (!isNonnegativeSafeInteger(chars) || !isNonnegativeSafeInteger(baselineChars)) {
+    return reportedTokens;
+  }
+  const newChars = Math.max(0, chars - baselineChars);
+  return Math.min(Number.MAX_SAFE_INTEGER, reportedTokens + estimateTextTokensFromLength(newChars));
 }
 
 export function tokensPerSecond(
@@ -75,6 +80,10 @@ export function metricLevel(ratio: number, warnAt: number, critAt: number): Metr
   if (ratio >= critAt) return "crit";
   if (ratio >= warnAt) return "warn";
   return "normal";
+}
+
+function isNonnegativeSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 function clampedPercent(numerator: number, denominator: number): number | null {
