@@ -16,7 +16,13 @@ import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchAnswer } from "@core/answer";
 import type { SavedChat, SavedChatSummary } from "@core/chat/savedChat";
 import { createTestSessionManager } from "../../support/chatSessions";
-import { installObsidianDomHelpers, resetDom, restoreDomTimers } from "../../support/domHarness";
+import {
+  advanceTime,
+  installObsidianDomHelpers,
+  resetDom,
+  restoreDomTimers,
+  useDomFakeTimers,
+} from "../../support/domHarness";
 import { settle } from "../../support/async";
 
 interface Gate {
@@ -520,7 +526,7 @@ describe("background chat sessions", () => {
     await leaf.detach();
   });
 
-  it("shows localized run states and resets the line on a new chat", async () => {
+  it("shows localized run states and clears the line when another chat opens", async () => {
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
     const state = () => view.contentEl.querySelector<HTMLElement>(".attest-chat__status-state")!;
@@ -541,8 +547,6 @@ describe("background chat sessions", () => {
       "Thinking",
     );
 
-    const setInterval = vi.spyOn(window, "setInterval");
-    const clearInterval = vi.spyOn(window, "clearInterval");
     harness.gates[0].emit({
       type: "research-activity",
       activity: {
@@ -558,18 +562,42 @@ describe("background chat sessions", () => {
     expect(state().querySelector(".attest-chat__wave")?.getAttribute("aria-label")).toBe(
       "Writing the report · 12 words",
     );
-    expect(setInterval).toHaveBeenCalledTimes(1);
 
     harness.gates[0].emit({ type: "complete", answer: answerFor("Done") });
     harness.gates[0].end();
     await settle();
 
     expect(state().textContent).toContain("Done");
-    expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]!.value);
 
     newChat(view);
     await settle();
+    await ask(view, "Second question");
+    const popover = await openHistory(view);
+    rowFor(popover, "First question")
+      .querySelector<HTMLButtonElement>(".attest-chat__saved-open")!
+      .click();
+    await settle();
+    expect(view.displayedSession?.status).toBe("completed");
     expect(state().textContent).toBe("");
+    await leaf.detach();
+  });
+
+  it("keeps the line out of the waiting state while stream events keep arriving", async () => {
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const state = () => view.contentEl.querySelector<HTMLElement>(".attest-chat__status-state")!;
+    useDomFakeTimers();
+    await ask(view, "First question");
+
+    for (let tick = 0; tick < 3; tick += 1) {
+      await advanceTime(2000);
+      harness.gates[0].emit({ type: "delta", content: "text" });
+      await settle();
+    }
+    expect(state().dataset.kind).toBe("running");
+
+    await advanceTime(4000);
+    expect(state().dataset.kind).toBe("waiting");
     await leaf.detach();
   });
 

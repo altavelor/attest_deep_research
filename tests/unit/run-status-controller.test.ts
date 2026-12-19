@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@adapters/i18n";
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import { WEB_FETCH_TOOL } from "@core/agent";
+import type { ContextWindowUsage } from "@apps/obsidian/ui/chat/contextWindowUsage";
 import { RunStatusController } from "@apps/obsidian/ui/chat/RunStatusController";
 import type { RunStatusLine, RunStatusView } from "@apps/obsidian/ui/chat/RunStatusLine";
 import {
@@ -14,7 +15,7 @@ import {
   useDomFakeTimers,
 } from "../support/domHarness";
 
-function createController() {
+function createController(usage: () => ContextWindowUsage | null = () => null) {
   const session = createIdleSessionState("chat", { chatModelProfileId: "", searchMode: "none" });
   const line: RunStatusLine = {
     el: document.createElement("div"),
@@ -27,7 +28,7 @@ function createController() {
     session: () => session,
     t: createTranslator("en").t,
     locale: () => "en",
-    getContextWindowUsage: () => null,
+    getContextWindowUsage: usage,
     getLine: () => line,
     registerInterval,
     now: () => performance.now(),
@@ -102,5 +103,46 @@ describe("run status controller", () => {
     controller.resetForChat();
     controller.refresh();
     expect(lastView().texts.label).toBe("");
+
+    session.status = "running";
+    controller.refresh();
+    expect(pendingTimerCount()).toBe(1);
+    controller.resetForChat();
+    expect(pendingTimerCount()).toBe(0);
+  });
+
+  it("shows the last round fill while running and the estimate when the round has no tokens", () => {
+    const usage = { estimatedTokens: 500, limitTokens: 1000 };
+    const { controller, session, lastView } = createController(() => usage);
+    controller.refresh();
+    expect(lastView().context).toMatchObject({ percent: 50, level: "normal" });
+
+    session.status = "running";
+    session.round = { round: 1, limit: 8, lastInputTokens: 900, lastOutputTokens: 50 };
+    controller.refresh();
+    expect(lastView().context).toMatchObject({ percent: 95, level: "crit" });
+    expect(lastView().context?.title).toContain("950");
+
+    session.round = { round: 1, limit: 8, lastInputTokens: 0, lastOutputTokens: 0 };
+    controller.refresh({ forceContext: true });
+    expect(lastView().context).toMatchObject({ percent: 50 });
+    expect(lastView().context?.title).toContain("500");
+  });
+
+  it("recomputes the context estimate at most once a second while running", async () => {
+    const usage = vi.fn(() => ({ estimatedTokens: 500, limitTokens: 1000 }));
+    const { controller, session } = createController(usage);
+    session.status = "running";
+    controller.refresh();
+    controller.refresh();
+    controller.refresh();
+    expect(usage).toHaveBeenCalledTimes(1);
+
+    await advanceTime(1000);
+    expect(usage).toHaveBeenCalledTimes(2);
+    controller.refresh();
+    expect(usage).toHaveBeenCalledTimes(2);
+    controller.refresh({ forceContext: true });
+    expect(usage).toHaveBeenCalledTimes(3);
   });
 });
