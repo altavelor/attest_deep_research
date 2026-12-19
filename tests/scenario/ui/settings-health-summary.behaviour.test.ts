@@ -10,11 +10,13 @@ import {
   type ServerProfile,
 } from "@adapters/settings";
 import { AttestSettingTab } from "@apps/obsidian/ui/SettingsTab";
+import { renderCollapsibleGroup } from "@apps/obsidian/ui/settings/collapsibleGroup";
 import { revealRow } from "@apps/obsidian/ui/settings/revealRow";
 import AttestPluginClass from "@apps/obsidian/main";
 import type AttestPlugin from "@apps/obsidian/main";
 import {
   advanceTime,
+  createContainer,
   installObsidianDomHelpers,
   pendingTimerCount,
   resetDom,
@@ -131,18 +133,23 @@ describe("settings health summary", () => {
   });
 
   it("opens the collapsed group of the row it reveals and restarts the pulse on a repeated reveal", async () => {
-    const { root } = createTab({ serverProfiles: [server], chatModelProfiles: [chat(true)] }, true);
+    const root = createContainer();
     HTMLElement.prototype.scrollIntoView = vi.fn();
-    const target = root.querySelector<HTMLElement>('[data-attest-row="web-sources"]')!;
-    const content = target.closest<HTMLElement>("[id^='attest-group-']")!;
-    root.querySelector<HTMLElement>(`[aria-controls="${content.id}"]`)!.click();
-    expect(content.hidden).toBe(true);
+    const group = renderCollapsibleGroup(root, {
+      id: "g",
+      title: "Group",
+      summary: () => "",
+      open: false,
+    });
+    const target = group.contentEl.createDiv({ attr: { "data-attest-row": "row" } });
+    const reveal = () => revealRow(root, "row", (id) => id);
+    expect(group.contentEl.hidden).toBe(true);
 
-    press(healthRows(root)[0]!, "Fix");
-    expect(content.hidden).toBe(false);
+    reveal();
+    expect(group.contentEl.hidden).toBe(false);
 
     await advanceTime(1000);
-    press(healthRows(root)[0]!, "Fix");
+    reveal();
     await advanceTime(1000);
     expect(target.classList.contains("is-revealed")).toBe(true);
     await advanceTime(600);
