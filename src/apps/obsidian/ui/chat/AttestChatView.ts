@@ -1155,6 +1155,7 @@ export class AttestChatView extends ItemView {
       this.scheduleActiveMessageRender();
       return;
     }
+    if (change.kind === "metrics") return;
     if (change.kind === "progress") {
       this.composer.setProgressStatus(this.progressStatus());
       this.syncStageClock(this.session.researchActivity !== null);

@@ -226,6 +226,34 @@ describe("chat session runtime streaming", () => {
     expect(harness.changes.map((change) => change.kind)).toContain("answer");
   });
 
+  it("publishes metrics while the run is active and ignores metrics after fencing", async () => {
+    const gate = deferred();
+    const harness = createHarness(async function* events() {
+      await gate.promise;
+      yield { type: "delta", content: "Late output" };
+    });
+    await harness.start();
+    await settle();
+
+    const onRunMetrics = harness.requests[0].onRunMetrics!;
+    const first = { inputTokens: 7, outputTokens: 3, cachedInputTokens: 2, requests: 1 };
+    const second = { inputTokens: 11, outputTokens: 8, cachedInputTokens: 2, requests: 2 };
+    onRunMetrics(first);
+    expect(harness.state.runMetrics).toEqual(first);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(1);
+    onRunMetrics(second);
+    expect(harness.state.runMetrics).toEqual(second);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(2);
+
+    harness.manager.stop(harness.state.sessionId);
+    onRunMetrics({ ...second, requests: 3 });
+    gate.resolve();
+    await settle();
+
+    expect(harness.state.runMetrics).toEqual(second);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(2);
+  });
+
   it("reports progress and research activity as progress and keeps the answer's token usage", async () => {
     const gate = deferred();
     const activity = {

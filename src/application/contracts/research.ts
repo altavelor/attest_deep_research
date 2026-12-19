@@ -137,6 +137,13 @@ export interface FinishedReport {
   revision: number;
 }
 
+export interface RunMetrics {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  requests: number;
+}
+
 export interface ResearchRequest {
   question: string;
   includeWebSearch?: boolean;
@@ -156,6 +163,7 @@ export interface ResearchRequest {
   resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
   finishedReport?: (researchId: string) => FinishedReport | null;
   signal?: AbortSignal;
+  onRunMetrics?: (metrics: RunMetrics) => void;
   subAgentDelegator?: SubAgentDelegator;
   subAgentParent?: SubAgentParentRun;
   subAgentResearch?: ResearchSubAgentContext;
