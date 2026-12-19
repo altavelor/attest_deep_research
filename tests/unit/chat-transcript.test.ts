@@ -269,7 +269,7 @@ describe("ChatTranscript", () => {
     ).toEqual([true, true, false, true, false]);
   });
 
-  it("ends an answer with its token usage and skips counts that are not token counts", () => {
+  it("titles an answer header with its token usage and duration and skips other messages and counts that are not token counts", () => {
     const transcript = document.createElement("div");
     const at = "2026-01-01T12:34:00.000Z";
     renderChatTranscript(
@@ -284,21 +284,34 @@ describe("ChatTranscript", () => {
             content: "A",
             createdAt: at,
             usage: { inputTokens: 12345, outputTokens: 6 },
-          },
+            researchProgress: {
+              phase: "complete",
+              reasoning: { phase: "complete", segments: [], durationMs: 21000 },
+              chain: [],
+            },
+          } as never,
           {
             role: "assistant",
             content: "B",
             createdAt: at,
             usage: { inputTokens: -1, outputTokens: 6 },
           },
+          {
+            role: "user",
+            content: "C",
+            createdAt: at,
+            usage: { inputTokens: 1, outputTokens: 2 },
+          },
         ],
       }),
     );
-    const messages = [...transcript.querySelectorAll(".attest-chat__message")];
-    expect(messages.map((el) => el.lastElementChild?.textContent)).toEqual([
-      'chat.message.tokens {"input":"12,345","output":"6"}',
-      expect.not.stringContaining("chat.message.tokens"),
+    const headers = [...transcript.querySelectorAll(".attest-chat__message-header")];
+    expect(headers.map((el) => el.getAttribute("title"))).toEqual([
+      'chat.message.tokens {"input":"12,345","output":"6"} · 21 s',
+      null,
+      null,
     ]);
+    expect(transcript.querySelector(".attest-chat__message-usage")).toBeNull();
   });
 
   it("renders no diagnostic action for a debug assistant response and preserves its model label", () => {
@@ -357,6 +370,7 @@ describe("ChatTranscript", () => {
         phase: "complete",
         reasoning: {
           phase: "complete",
+          durationMs: 0,
           segments: [{ id: "summary-1", kind: "summary", content: "Weighing the plan." }],
         },
         chain: [],
@@ -385,8 +399,8 @@ describe("ChatTranscript", () => {
       transcript.querySelector(".attest-chat__message-header .attest-chat__message-actions"),
     ).toBeNull();
     expect(transcript.querySelectorAll(".attest-chat__message-actions")).toHaveLength(1);
-    expect(transcript.querySelector(".attest-chat__message")?.lastElementChild?.className).toBe(
-      "attest-chat__message-usage",
+    expect(transcript.querySelector(".attest-chat__message-header")?.getAttribute("title")).toBe(
+      "chat.message.tokens · 0.0 s",
     );
   });
 
