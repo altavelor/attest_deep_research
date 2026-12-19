@@ -41,7 +41,7 @@ export function renderToolNode(
   const pending = status === "pending";
   if (view.intent) {
     const cls = "attest-chat__tool-intent";
-    if (pending) createWaveLabel(head, view.intent, cls);
+    if (pending) createWaveLabel(head, view.intent, cls, context.locale);
     else head.createSpan({ cls, text: view.intent });
   }
   const { durationMs } = item;

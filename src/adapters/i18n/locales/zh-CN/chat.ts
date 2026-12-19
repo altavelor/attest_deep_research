@@ -183,7 +183,6 @@ export const chat: EnChatMessages = {
   "chat.status.detail.queries": "{count} 个查询",
   "chat.status.detail.pages": "{count} 个页面",
   "chat.status.detail.silent": "已静默 {count} 秒",
-  "chat.status.detail.seconds": "{count} 秒",
   "chat.status.group.aria": "运行指标",
   "chat.status.metric.in": "输入令牌",
   "chat.status.metric.out": "输出令牌",

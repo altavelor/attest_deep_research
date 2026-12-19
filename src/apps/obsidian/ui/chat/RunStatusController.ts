@@ -9,12 +9,13 @@ import {
   metricLevel,
   streamedChars,
 } from "@core/chat/runMetricsMath";
-import { chainRunSignals, runStateOf, type RunState } from "@core/chat/runStatus";
+import { chainRunSignals, runStateOf, type RunDetail, type RunState } from "@core/chat/runStatus";
 import { contextWindowStatus } from "./chatViewStatus";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 import { researchStepText } from "./deep-research/researchActivityText";
 import { RunMetricsView } from "./RunMetricsView";
 import type { RunStatusLine, RunStatusView } from "./RunStatusLine";
+import { formatStepDuration } from "./workflow/index";
 
 interface RunStatusControllerOptions {
   session: () => ChatSessionState;
@@ -156,17 +157,14 @@ function statusTexts(state: RunState, t: Translate, locale: string): RunStatusVi
     return { label: detail.text, detail: "" };
   }
   const heading = kind === "running" ? (label ?? "thinking") : kind;
-  const count =
-    detail && detail.kind !== "text"
-      ? new Intl.NumberFormat(locale).format(detail.count)
-      : undefined;
-  return {
-    label: t(`chat.status.state.${heading}`),
-    detail:
-      count !== undefined && detail && detail.kind !== "text"
-        ? t(`chat.status.detail.${detail.kind}`, { count })
-        : "",
-  };
+  return { label: t(`chat.status.state.${heading}`), detail: detailText(detail, t, locale) };
+}
+
+function detailText(detail: RunDetail | null, t: Translate, locale: string): string {
+  if (detail === null || detail.kind === "text") return "";
+  if (detail.kind === "elapsed") return formatStepDuration(detail.ms, locale);
+  const count = new Intl.NumberFormat(locale).format(detail.count);
+  return t(`chat.status.detail.${detail.kind}`, { count });
 }
 
 function contextMetric(

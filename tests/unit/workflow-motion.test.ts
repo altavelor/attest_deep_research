@@ -46,5 +46,11 @@ describe("workflow motion", () => {
     expect(characters.every((character) => character.getAttribute("aria-hidden") === "true")).toBe(
       true,
     );
+
+    const plain = createWaveLabel(parent, "بحث", "heading", "ar-SA");
+    expect(plain.querySelector("span")).toBeNull();
+    expect([...plain.classList]).toEqual(["heading"]);
+    expect(plain.textContent).toBe("بحث");
+    expect(plain.getAttribute("dir")).toBe("auto");
   });
 });

@@ -176,6 +176,7 @@ function renderChainNodes(
       state.isFinalizing,
       state.hasStreamingCheckpoint,
       scope.context.t,
+      scope.context.locale,
       activeReasoningId,
     );
   }
@@ -235,6 +236,7 @@ function renderLegacyNodes(
       state.isFinalizing,
       state.hasStreamingCheckpoint,
       scope.context.t,
+      scope.context.locale,
     );
   }
 }

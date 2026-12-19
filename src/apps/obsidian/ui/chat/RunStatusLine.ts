@@ -59,18 +59,23 @@ export function createRunStatusLine(parent: HTMLElement): RunStatusLine {
   let notice: HTMLElement | undefined;
   let kind: RunState["kind"] = "idle";
   let displayedTexts = { label: "", detail: "" };
+  let detail: DetailNode | null = null;
 
   return {
     el,
     metricsEl,
     update({ state, texts, context }) {
-      const key = JSON.stringify([state.kind, texts.label, texts.detail, el.lang]);
-      if (stateKey !== key) {
+      const key = JSON.stringify([state.kind, texts.label, el.lang]);
+      const detailChanged = texts.detail !== displayedTexts.detail;
+      if (stateKey !== key || (detailChanged && notice)) {
         stateKey = key;
         kind = state.kind;
         displayedTexts = texts;
         notice = undefined;
-        renderState(stateEl, kind, texts, el.lang);
+        detail = renderState(stateEl, kind, texts, el.lang);
+      } else if (detailChanged) {
+        displayedTexts = texts;
+        detail = syncDetail(stateEl, kind, detail, texts.detail);
       }
 
       contextEl.hidden = context === null;
@@ -94,10 +99,15 @@ export function createRunStatusLine(parent: HTMLElement): RunStatusLine {
         notice = stateEl.createSpan({ cls: "attest-chat__status-notice", text: message });
       } else if (notice) {
         notice = undefined;
-        renderState(stateEl, kind, displayedTexts, el.lang);
+        detail = renderState(stateEl, kind, displayedTexts, el.lang);
       }
     },
   };
+}
+
+interface DetailNode {
+  el: HTMLElement;
+  text: Text;
 }
 
 function renderState(
@@ -105,11 +115,11 @@ function renderState(
   kind: RunState["kind"],
   texts: RunStatusView["texts"],
   locale: string,
-): void {
+): DetailNode | null {
   parent.empty();
   parent.dataset.kind = kind;
   const iconKey = STATE_ICONS[kind];
-  if (!iconKey) return;
+  if (!iconKey) return null;
   const rotating = kind === "running";
   const icon = createWorkflowIcon(
     parent,
@@ -119,12 +129,36 @@ function renderState(
   if (rotating) icon.style.animationDelay = phaseDelay(RING_PERIOD_MS);
 
   const labelClass = "attest-chat__status-label";
-  if (rotating && !locale.startsWith("ar")) {
-    createWaveLabel(parent, texts.label, labelClass);
+  if (rotating) {
+    createWaveLabel(parent, texts.label, labelClass, locale);
   } else {
     parent.createSpan({ cls: labelClass, text: texts.label, attr: { dir: "auto" } });
   }
-  if (texts.detail) {
-    parent.createSpan({ cls: "attest-chat__status-detail", text: texts.detail });
+  return texts.detail ? createDetail(parent, texts.detail) : null;
+}
+
+function createDetail(parent: HTMLElement, text: string): DetailNode {
+  const el = parent.createSpan({
+    cls: "attest-chat__status-detail",
+    attr: { "aria-hidden": "true" },
+  });
+  const node = parent.ownerDocument.createTextNode(text);
+  el.appendChild(node);
+  return { el, text: node };
+}
+
+function syncDetail(
+  parent: HTMLElement,
+  kind: RunState["kind"],
+  current: DetailNode | null,
+  text: string,
+): DetailNode | null {
+  if (!STATE_ICONS[kind]) return current;
+  if (!text) {
+    current?.el.remove();
+    return null;
   }
+  if (!current) return createDetail(parent, text);
+  current.text.data = text;
+  return current;
 }

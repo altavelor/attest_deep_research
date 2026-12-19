@@ -86,6 +86,7 @@ describe("run metrics view", () => {
     controller.refresh();
     await advanceTime(3000);
     expect(valueOf("in")).toBe("1M");
+    expect(pendingTimerCount()).toBe(0);
   });
 
   it("marks steps as warning and critical near the round limit and hides them after a fallback", () => {
@@ -169,14 +170,59 @@ describe("run metrics view", () => {
     session.runMetrics = null;
     session.status = "running";
     controller.refresh();
+    expect([valueOf("in"), valueOf("out")]).toEqual(["0", "0"]);
     session.messages[1]!.content = "y".repeat(80);
     controller.refresh();
     await advanceTime(2000);
     expect(valueOf("out")).toBe(String(estimateTextTokensFromLength(80)));
 
+    controller.resetForChat();
+    expect([valueOf("in"), valueOf("out")]).toEqual(["0", "0"]);
+
     controller.dispose();
     expect(line().metricsEl.querySelectorAll("[data-metric]")).toHaveLength(0);
     expect(pendingTimerCount()).toBe(0);
+  });
+
+  it("keeps the streamed output estimate when a run stops before its final usage and ends on the exact value when it completes", async () => {
+    const { session, controller, valueOf } = harness();
+    session.status = "running";
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    controller.refresh();
+    session.messages[0]!.content = "x".repeat(400);
+    controller.refresh();
+    await advanceTime(2000);
+    const estimate = String(estimateTextTokensFromLength(400));
+    expect(valueOf("out")).toBe(estimate);
+
+    session.runMetrics = { inputTokens: 10, outputTokens: 5, cachedInputTokens: 0, requests: 1 };
+    session.status = "interrupted";
+    controller.refresh();
+    await advanceTime(2000);
+    expect(valueOf("out")).toBe(estimate);
+
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:01:00.000Z",
+    });
+    session.runMetrics = null;
+    session.status = "running";
+    controller.refresh();
+    session.messages[1]!.content = "y".repeat(400);
+    controller.refresh();
+    await advanceTime(2000);
+    expect(valueOf("out")).toBe(estimate);
+
+    session.messages[1]!.usage = { inputTokens: 10, outputTokens: 3 };
+    session.status = "completed";
+    controller.refresh();
+    await advanceTime(2000);
+    expect(valueOf("out")).toBe("3");
   });
 
   it("writes the numbers at once when reduced motion is requested", () => {

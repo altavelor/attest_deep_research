@@ -185,7 +185,6 @@ export const chat = {
   "chat.status.detail.queries": "{count} queries",
   "chat.status.detail.pages": "{count} pages",
   "chat.status.detail.silent": "Silent for {count} s",
-  "chat.status.detail.seconds": "{count} s",
   "chat.status.group.aria": "Run metrics",
   "chat.status.metric.in": "Input tokens",
   "chat.status.metric.out": "Output tokens",

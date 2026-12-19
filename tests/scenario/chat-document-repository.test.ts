@@ -386,11 +386,10 @@ describe("chat document repository over a vault that refuses replacing renames",
         phase: "interrupted",
         reasoning: {
           phase: "interrupted",
-          completedAt: saved.lastRun.completedAt,
           segments: [],
         },
       });
-      expect(message?.researchProgress?.reasoning).not.toHaveProperty("durationMs");
+      expect(message?.researchProgress?.reasoning).not.toHaveProperty("completedAt");
     }
     expect(saved.subAgents.records[0].runs[0]).toMatchObject({
       status: "interrupted",

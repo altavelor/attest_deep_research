@@ -99,9 +99,22 @@ describe("run status controller", () => {
     controller.refresh();
     expect(registerInterval).toHaveBeenCalledTimes(1);
 
+    session.messages.push({
+      role: "assistant",
+      content: "Answer",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      researchProgress: {
+        phase: "complete",
+        disclosure: "auto",
+        view: "compact",
+        reasoning: { phase: "complete", segments: [], durationMs: 75_000 },
+        checkpoints: [],
+        chain: [],
+      },
+    });
     session.status = "completed";
     controller.refresh();
-    expect(lastView().texts.label).toBe("Done");
+    expect(lastView().texts).toEqual({ label: "Done", detail: "1 min 15 s" });
     expect(pendingTimerCount()).toBe(0);
 
     controller.resetForChat();

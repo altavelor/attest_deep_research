@@ -26,6 +26,9 @@
   text-align: start;
   cursor: pointer;
 }
+body.is-mobile .attest-chat__workflow-summary {
+  min-height: 44px;
+}
 .attest-chat__workflow-summary:hover {
   color: var(--text-normal);
 }
@@ -36,6 +39,11 @@
   display: inline-flex;
   align-items: center;
   transition: transform 0.15s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .attest-chat__workflow-summary-caret {
+    transition: none;
+  }
 }
 .attest-chat__workflow-summary-caret svg {
   width: 0.85em;
