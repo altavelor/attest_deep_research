@@ -24,6 +24,7 @@ export interface SettingRowOptions {
   moreLabel?: string;
   onEdit?: () => void;
   editLabel?: string;
+  editDisabled?: boolean;
 }
 
 export interface SettingRowParts {
@@ -32,7 +33,20 @@ export interface SettingRowParts {
 }
 
 export function renderSettingRow(host: HTMLElement, options: SettingRowOptions): SettingRowParts {
-  const { t, id, name, badge, desc, status, control, menu, moreLabel, onEdit, editLabel } = options;
+  const {
+    t,
+    id,
+    name,
+    badge,
+    desc,
+    status,
+    control,
+    menu,
+    moreLabel,
+    onEdit,
+    editLabel,
+    editDisabled,
+  } = options;
   const setting = new Setting(host).setName(name).setClass("attest-setting-row");
   const rowEl = setting.settingEl;
 
@@ -68,6 +82,7 @@ export function renderSettingRow(host: HTMLElement, options: SettingRowOptions):
         "chevron-right",
         editLabel ?? t("settings.row.edit", { name }),
         onEdit,
+        editDisabled,
       ),
     );
   }
@@ -80,15 +95,18 @@ function configureRowAction(
   icon: string,
   label: string,
   onClick: () => void,
+  disabled = false,
 ): void {
-  button.setIcon(icon).setTooltip(label).onClick(onClick);
+  button.setIcon(icon).setTooltip(label).setDisabled(disabled);
+  if (!disabled) button.onClick(onClick);
   const el = button.extraSettingsEl;
-  el.tabIndex = 0;
+  el.tabIndex = disabled ? -1 : 0;
   el.setAttribute("role", "button");
+  if (disabled) el.setAttribute("aria-disabled", "true");
   el.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    if (!event.repeat) el.click();
+    if (!disabled && !event.repeat) el.click();
   });
 }
 

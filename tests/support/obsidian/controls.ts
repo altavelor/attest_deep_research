@@ -232,6 +232,11 @@ export class ExtraButtonComponent {
     return this;
   }
 
+  setDisabled(disabled: boolean): this {
+    this.extraSettingsEl.classList.toggle("is-disabled", disabled);
+    return this;
+  }
+
   onClick(handler: (event: MouseEvent) => void): this {
     this.extraSettingsEl.addEventListener("click", handler);
     return this;
