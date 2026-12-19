@@ -131,4 +131,25 @@ describe("toolCards", () => {
       { label: "beta.example", state: "ok" },
     ]);
   });
+
+  it("uses the direct URL target for an unmatched generated ID in an aligned mixed batch", () => {
+    const base = {
+      name: "load_web_pages",
+      args: { resultIds: ["a", "b"], urls: ["https://beta.example/page"] },
+      fetchTargets: ["alpha.example", "unavailable.example", "beta.example"],
+      status: "complete",
+    } as const;
+    const unmatched = { ok: false, resultId: "unrequested" };
+    const direct = { ok: false, resultId: "registered-beta", url: "invalid-url" };
+
+    expect(
+      toolCards({ ...base, resultJson: JSON.stringify({ pages: [unmatched, null, direct] }) }),
+    ).toEqual([
+      { label: "#1", state: "failed" },
+      { label: "beta.example", state: "failed" },
+    ]);
+    expect(
+      toolCards({ ...base, resultJson: JSON.stringify({ pages: [null, null, direct, null] }) }),
+    ).toEqual([{ label: "#3", state: "failed" }]);
+  });
 });

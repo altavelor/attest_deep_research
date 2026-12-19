@@ -65,7 +65,8 @@ function pageTargetIndex(
 
   return (resultId, index) => {
     if (resultId && ids.length > 0) {
-      return ids.findIndex((id) => typeof id === "string" && id.trim() === resultId);
+      const namedIndex = ids.findIndex((id) => typeof id === "string" && id.trim() === resultId);
+      if (namedIndex !== -1 || index < ids.length) return namedIndex;
     }
     return pageCount === requested ? index : -1;
   };
