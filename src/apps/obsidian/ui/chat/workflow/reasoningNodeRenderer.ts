@@ -50,7 +50,8 @@ export function renderThinkingNode(
 
 /**
  * Opens a Thinking block that the caller or the view's store remembers as open and writes the
- * user's later toggles back to the store; the listener ends with the timeline render.
+ * user's later toggles back to the store under the run's scope, since segment ids repeat across
+ * runs; the listener ends with the timeline render.
  */
 export function bindThinkingOpen(
   details: HTMLDetailsElement,
@@ -59,9 +60,10 @@ export function bindThinkingOpen(
   uiState?: WorkflowUiState,
 ): void {
   const store = scope.context.uiStore;
-  details.open = Boolean(uiState?.openThinking.has(id) || store?.isThinkingOpen(id));
+  const storeKey = `${scope.scopeId}\u0000${id}`;
+  details.open = Boolean(uiState?.openThinking.has(id) || store?.isThinkingOpen(storeKey));
   if (!store) return;
-  details.addEventListener("toggle", () => store.setThinkingOpen(id, details.open), {
+  details.addEventListener("toggle", () => store.setThinkingOpen(storeKey, details.open), {
     signal: scope.resources.listenerSignal,
   });
 }
