@@ -2,6 +2,7 @@ import { MarkdownRenderer, setIcon } from "obsidian";
 
 import type { ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { ChatDisplayMessage } from "@core/conversation";
+import { TAIL_CHARS } from "@core/chat/answerReveal";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { messageMarkdownContent } from "@core/conversation";
 import { hideBlockFences } from "@core/research/deepResearch";
@@ -17,6 +18,7 @@ import {
 } from "./citationAnchorRenderer";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { RenderVersionTracker } from "./renderVersion";
+import { applyTailFade } from "./tailFade";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
 import { workflowMarker } from "./workflow/index";
 import {
@@ -126,7 +128,9 @@ function renderAssistantAnswer(
   if (message.answer?.clarification && options.clarification) {
     renderClarificationCard(answerEl, message, options.messages, options.clarification);
   }
-  const placement = placeAnswerArtifacts(answerMarkdown(message), message.answer?.artifacts);
+  const reveal = options.answerReveal?.(message);
+  const shown = reveal ? { ...message, content: reveal.text } : message;
+  const placement = placeAnswerArtifacts(answerMarkdown(shown), message.answer?.artifacts);
   const slots: HTMLElement[] = [];
   let rendered: Promise<unknown>;
   if (placement.placed.length === 0) {
@@ -161,6 +165,7 @@ function renderAssistantAnswer(
     });
     renderAnswerArtifacts(answerEl, placement.remaining, artifactOptions);
     bindCitationChips(answerEl, citationRefs, options);
+    if (reveal) applyTailFade(answerEl, { tail: TAIL_CHARS, offset: reveal.fadeOffset });
   });
 }
 

@@ -185,6 +185,7 @@ afterEach(() => {
 
 describe("background chat sessions", () => {
   it("keeps both runs alive across a chat switch and never mixes their output", async () => {
+    useDomFakeTimers();
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
 
@@ -196,6 +197,7 @@ describe("background chat sessions", () => {
     harness.gates[0].emit({ type: "delta", content: "Background text" });
     harness.gates[1].emit({ type: "delta", content: "Foreground text" });
     await settle();
+    await advanceTime(500);
 
     expect(view.contentEl.textContent).toContain("Foreground text");
     expect(view.contentEl.textContent).not.toContain("Background text");
