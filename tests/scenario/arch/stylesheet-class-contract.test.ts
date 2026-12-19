@@ -20,7 +20,6 @@ const UNSTYLED_QUERY_HOOKS: Record<string, string> = {
     "Active Thinking marker read by transcript queries.",
   "attest-chat__workflow-node--tool": "Tool marker read by transcript queries.",
   "attest-settings-advanced__content": "Advanced block anchor with no own styling.",
-  "attest-settings-websource-table": "Web-source table anchor with no own styling.",
   "attest-settings__gated-section": "Gate wrapper whose children carry the styling.",
 };
 

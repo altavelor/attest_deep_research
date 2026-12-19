@@ -25,6 +25,7 @@ import {
 import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
 import { renderGroupHeader, renderSettingRow } from "@apps/obsidian/ui/settings/settingRow";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
+import { WebSourcesManagerModal } from "@apps/obsidian/ui/settings/WebSourcesManagerModal";
 import {
   finalizeLastAssistantReasoning,
   interruptLastAssistantProgress,
@@ -317,6 +318,7 @@ function renderSettingsSurfaces(host: HTMLElement): void {
       requestRedisplay: () => {},
     }).render(host.createDiv());
   }
+  renderWebSourcesManager(host);
   new AdvancedSettingsSection({
     t,
     isDebugMode: () => true,
@@ -326,6 +328,20 @@ function renderSettingsSurfaces(host: HTMLElement): void {
     saveSettings: async () => {},
     refreshChatViews: () => {},
   }).render(host.createDiv());
+}
+
+function renderWebSourcesManager(host: HTMLElement): void {
+  const modal = new WebSourcesManagerModal(new App(), {
+    app: new App(),
+    t,
+    getSettings: () => structuredClone(DEFAULT_SETTINGS),
+    saveSettings: async () => {},
+    requestRedisplay: () => {},
+    getSourceIssue: () => undefined,
+    resetSourceIssue: () => {},
+  });
+  modal.open();
+  host.appendChild(modal.containerEl);
 }
 
 function renderSubAgentModalSurfaces(host: HTMLElement): void {
