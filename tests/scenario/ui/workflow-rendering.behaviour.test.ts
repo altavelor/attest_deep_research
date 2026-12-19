@@ -372,7 +372,8 @@ describe("demoted checkpoint nodes", () => {
 
 describe("cards of a pending fetch", () => {
   it("shows each host resolved from the earlier search results", () => {
-    render(container, streaming([searchCall, pendingFetch]));
+    const fetch = { ...pendingFetch, args: { resultIds: ["unknown", "r1", "r2"] } };
+    render(container, streaming([searchCall, fetch]));
 
     const cards = container.querySelectorAll(
       '[data-tool-id="fetch"] .attest-chat__tool-card--loading',
@@ -381,6 +382,30 @@ describe("cards of a pending fetch", () => {
       "alpha.example",
       "beta.example",
     ]);
+
+    disposeWorkflowNodes(container);
+    container.empty();
+    render(
+      container,
+      streaming([
+        searchCall,
+        {
+          ...fetch,
+          status: "complete",
+          resultJson: JSON.stringify({
+            pages: [
+              { ok: false, resultId: "unknown" },
+              { ok: false, resultId: "r1" },
+              { ok: true, resultId: "r2", url: "https://beta.example/b" },
+            ],
+          }),
+        },
+      ]),
+    );
+    const failures = container.querySelectorAll(
+      '[data-tool-id="fetch"] .attest-chat__tool-card--failed',
+    );
+    expect(Array.from(failures, (card) => card.textContent)).toEqual(["#1", "alpha.example"]);
   });
 });
 

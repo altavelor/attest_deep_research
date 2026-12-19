@@ -73,7 +73,7 @@ export function renderToolNode(
       name: item.name,
       args: item.args,
       status,
-      fetchTargets: fetchTargets ?? item.fetchTargets,
+      fetchTargets: fetchTargets ?? item.fetchTargets ?? view.fetchTargets,
       resultJson: item.resultJson,
     }),
     context.t,

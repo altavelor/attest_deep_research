@@ -582,21 +582,20 @@ function resolveFetchTargets(
   const addresses = [
     ...resultIds.map((resultId) =>
       typeof resultId === "string"
-        ? evidence.resolveWebResult?.(resultId)?.canonicalUrl
+        ? evidence.resolveWebResult?.(resultId.trim())?.canonicalUrl
         : undefined,
     ),
     ...urls,
   ];
-  const sites = new Set<string>();
-  for (const address of addresses) {
-    if (typeof address !== "string") continue;
+  const sites = addresses.map((address) => {
+    if (typeof address !== "string") return "";
     try {
-      sites.add(new URL(address).hostname);
+      return new URL(address).hostname;
     } catch {
-      sites.add(address);
+      return "";
     }
-  }
-  return [...sites];
+  });
+  return sites.some(Boolean) ? sites : [];
 }
 
 function resolveSearchSources(

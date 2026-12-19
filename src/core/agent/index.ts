@@ -10,5 +10,5 @@ export * from "./serverPresets";
 export * from "./unavailableTool";
 export * from "./webFetchAttribution";
 export * from "./toolFailureFields";
-export * from "./pageOutcomes";
+export { parsePageOutcomes, type PageOutcome } from "./pageOutcomes";
 export * from "./toolCards";

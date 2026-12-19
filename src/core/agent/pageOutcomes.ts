@@ -5,6 +5,10 @@ export interface PageOutcome {
 }
 
 export function parsePageOutcomes(resultJson: string | undefined): PageOutcome[] {
+  return parsePageOutcomeSlots(resultJson).filter((page) => page !== undefined);
+}
+
+export function parsePageOutcomeSlots(resultJson: string | undefined): (PageOutcome | undefined)[] {
   if (!resultJson) return [];
   let payload: { pages?: unknown; value?: { pages?: unknown } } | null;
   try {
@@ -16,23 +20,21 @@ export function parsePageOutcomes(resultJson: string | undefined): PageOutcome[]
   const pages: unknown = Array.isArray(payload?.pages) ? payload.pages : payload?.value?.pages;
   if (!Array.isArray(pages)) return [];
 
-  const outcomes: PageOutcome[] = [];
-  for (const page of pages as unknown[]) {
+  return (pages as unknown[]).map((page) => {
     if (typeof page !== "object" || !page || !("ok" in page) || typeof page.ok !== "boolean") {
-      continue;
+      return undefined;
     }
     const host =
       hostname("finalUrl" in page ? page.finalUrl : undefined) ??
       hostname("url" in page ? page.url : undefined);
-    outcomes.push({
+    return {
       ok: page.ok,
       ...(host ? { host } : {}),
       ...("resultId" in page && typeof page.resultId === "string"
         ? { resultId: page.resultId }
         : {}),
-    });
-  }
-  return outcomes;
+    };
+  });
 }
 
 function hostname(value: unknown): string | undefined {

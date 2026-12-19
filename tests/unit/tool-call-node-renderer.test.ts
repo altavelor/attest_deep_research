@@ -101,6 +101,33 @@ describe("tool workflow node renderer", () => {
     );
   });
 
+  it("renders loading cards from either partial result shape when no targets were provided", () => {
+    const partial = {
+      pages: [
+        { ok: true, url: "https://docs.example.com/page" },
+        { ok: false, url: "https://failed.example.com/page" },
+      ],
+    };
+    for (const result of [partial, { value: partial }]) {
+      const list = createContainer();
+      renderTool(
+        list,
+        {
+          kind: "tool-call",
+          id: "partial",
+          name: "fetch_web_page",
+          label: "Fetching pages",
+          status: "pending",
+          resultJson: JSON.stringify(result),
+        },
+        vi.fn(),
+      );
+      expect(list.querySelector(".attest-chat__tool-card--loading")?.textContent).toBe(
+        "docs.example.com",
+      );
+    }
+  });
+
   it("renders a note-edit diff and opens its full output with the keyboard", () => {
     const list = createContainer();
     const onOpenToolOutput = vi.fn();

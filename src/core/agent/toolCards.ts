@@ -1,4 +1,4 @@
-import { parsePageOutcomes } from "./pageOutcomes";
+import { parsePageOutcomeSlots } from "./pageOutcomes";
 import { WEB_FETCH_TOOL, WEB_LOAD_TOOL, WEB_SEARCH_TOOL } from "./toolNames";
 
 export type ToolCardState = "loading" | "ok" | "failed" | "stopped";
@@ -34,15 +34,41 @@ export function toolCards(input: {
   if (name !== WEB_FETCH_TOOL && name !== WEB_LOAD_TOOL) return [];
 
   if (status === "complete" || status === "failed") {
-    const pages = parsePageOutcomes(resultJson);
-    if (pages.length > 0) {
-      return pages.map((page, index) => ({
-        label: page.host || fetchTargets[index] || `#${index + 1}`,
-        state: page.ok ? "ok" : "failed",
-      }));
-    }
+    const pages = parsePageOutcomeSlots(resultJson);
+    const targetIndex = pageTargetIndex(args, fetchTargets.length, pages.length);
+    const cards = pages.flatMap<ToolCard>((page, index) =>
+      page
+        ? [
+            {
+              label:
+                page.host || fetchTargets[targetIndex(page.resultId, index)] || `#${index + 1}`,
+              state: page.ok ? "ok" : "failed",
+            },
+          ]
+        : [],
+    );
+    if (cards.length > 0) return cards;
   }
-  return fetchTargets.map((label) => ({ label, state }));
+  return fetchTargets.filter(Boolean).map((label) => ({ label, state }));
+}
+
+/** Resolves named requests by ID and permits positional fallback only for aligned batches. */
+function pageTargetIndex(
+  args: Record<string, unknown> | undefined,
+  targetCount: number,
+  pageCount: number,
+): (resultId: string | undefined, index: number) => number {
+  const ids: unknown[] = Array.isArray(args?.resultIds) ? args.resultIds : [];
+  const requested = ids.length + (Array.isArray(args?.urls) ? args.urls.length : 0);
+  if (requested === 0) return (_resultId, index) => index;
+  if (targetCount !== requested) return () => -1;
+
+  return (resultId, index) => {
+    if (resultId && ids.length > 0) {
+      return ids.findIndex((id) => typeof id === "string" && id.trim() === resultId);
+    }
+    return pageCount === requested ? index : -1;
+  };
 }
 
 function queryLabels(args?: Record<string, unknown>): string[] {

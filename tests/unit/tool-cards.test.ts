@@ -83,4 +83,52 @@ describe("toolCards", () => {
       toolCards({ name: "load_web_pages", fetchTargets, status: "failed", resultJson: "{}" }),
     ).toEqual(fetchTargets.map((label) => ({ label, state: "failed" })));
   });
+  it("keeps failures attached to their requested page across gaps and malformed rows", () => {
+    const args = { resultIds: ["unknown", "a", "b", "c"] };
+    const fetchTargets = ["", "alpha.example", "alpha.example", "beta.example"];
+    const base = { name: "fetch_web_page", args, fetchTargets, status: "complete" } as const;
+    const resultJson = JSON.stringify({
+      pages: [
+        { ok: false, resultId: "unknown" },
+        { invalid: true },
+        { ok: false, resultId: "b" },
+        { ok: true, resultId: "c", url: "https://beta.example/3" },
+      ],
+    });
+
+    expect(toolCards({ ...base, resultJson })).toEqual([
+      { label: "#1", state: "failed" },
+      { label: "alpha.example", state: "failed" },
+      { label: "beta.example", state: "ok" },
+    ]);
+    expect(
+      toolCards({ ...base, fetchTargets: ["alpha.example", "beta.example"], resultJson }),
+    ).toEqual([
+      { label: "#1", state: "failed" },
+      { label: "#3", state: "failed" },
+      { label: "beta.example", state: "ok" },
+    ]);
+    expect(toolCards({ ...base, status: "pending" })).toEqual([
+      { label: "alpha.example", state: "loading" },
+      { label: "alpha.example", state: "loading" },
+      { label: "beta.example", state: "loading" },
+    ]);
+
+    const reordered = JSON.stringify({
+      pages: [
+        { ok: false, resultId: "b" },
+        { ok: false, resultId: "unrequested" },
+      ],
+    });
+    expect(toolCards({ ...base, resultJson: reordered })).toEqual([
+      { label: "alpha.example", state: "failed" },
+      { label: "#2", state: "failed" },
+    ]);
+    const noIds = JSON.stringify({ pages: [null, { ok: true }, { ok: false }, { ok: true }] });
+    expect(toolCards({ ...base, resultJson: noIds })).toEqual([
+      { label: "alpha.example", state: "ok" },
+      { label: "alpha.example", state: "failed" },
+      { label: "beta.example", state: "ok" },
+    ]);
+  });
 });
