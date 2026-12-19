@@ -5,6 +5,8 @@ export const common: EnCommonMessages = {
   "common.save": "Сохранить",
   "common.close": "Закрыть",
   "common.advanced": "Дополнительно",
+  "common.on": "вкл.",
+  "common.off": "выкл.",
   "common.unknownError": "Неизвестная ошибка",
   "common.copiedToClipboard": "Скопировано в буфер обмена.",
   "common.pdfPage": "стр. {page}",

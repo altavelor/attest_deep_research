@@ -52,8 +52,12 @@ afterEach(() => {
 describe("web index settings", () => {
   it("shows limits and usage before the sources and saves the chosen model and size", async () => {
     const { host, settings, saveSettings, row, control } = render();
-    const names = [...host.querySelectorAll(".setting-item-name")].map((name) => name.textContent);
-    expect(names.indexOf("Use the web index")).toBeGreaterThan(names.indexOf("Web"));
+    const web = [...host.querySelectorAll(".attest-setting-group-header")].find(
+      (header) => header.textContent === "Web",
+    )!;
+    expect(web.compareDocumentPosition(row("Use the web index"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(host.textContent!.indexOf("Size limit for all chats")).toBeLessThan(
       host.textContent!.indexOf("External sources"),
     );
@@ -61,12 +65,11 @@ describe("web index settings", () => {
       expect(row("Size limit for all chats").textContent).toContain("Used now: 12.3 MB."),
     );
 
-    const slider = control("Size limit per chat") as HTMLInputElement;
-    expect(row("Size limit per chat").textContent).toContain("50 MB");
-    slider.value = "120";
-    slider.dispatchEvent(new Event("input"));
-    expect(row("Size limit per chat").textContent).toContain("120 MB");
-    slider.dispatchEvent(new Event("change"));
+    const input = control("Size limit per chat") as HTMLInputElement;
+    expect(input.value).toBe("50");
+    input.value = "124";
+    input.dispatchEvent(new Event("change"));
+    expect(input.value).toBe("120");
     const model = control("Web index model");
     model.value = "embedding:small";
     model.dispatchEvent(new Event("change"));
@@ -117,6 +120,7 @@ describe("web index settings", () => {
       settings.webIndex.enabled = false;
     });
     expect(NAMES.map((name) => off.control(name).disabled)).toEqual([true, true, true]);
+    expect(off.control("Page reading model").disabled).toBe(false);
     resetDom();
 
     const gone = render((settings) => {

@@ -22,41 +22,40 @@ export const settings: EnSettingsMessages = {
     "Journaliser le détail des requêtes et des réponses du plugin. Les clés API sont masquées.",
 
   "settings.retrieval.heading": "Récupération",
-  "settings.retrieval.desc":
-    "Détermine comment Attest trouve des éléments probants locaux, issus du graphe, de l’index, des documents et du web avant de répondre.",
+  "settings.retrieval.desc": "Où Attest cherche avant de répondre.",
   "settings.retrieval.graph.heading": "Graphe Obsidian",
+  "settings.retrieval.group.graph.summary":
+    "Notes liées {linked} · rétroliens {backlinks} · profondeur {depth}",
+  "settings.retrieval.group.searchCalc.heading": "Recherche et calculs",
+  "settings.retrieval.group.searchCalc.summary": "Extension de requête {expand} · calculs {calc}",
   "settings.retrieval.useLinkedNotes.name": "Utiliser les notes liées",
   "settings.retrieval.useLinkedNotes.desc":
-    "Repérer les notes liées à partir des @mentions, des fichiers actifs et des pièces jointes incluses avant la récupération.",
+    "Suivre les liens des @mentions, du fichier actif et des pièces jointes.",
   "settings.retrieval.includeBacklinks.name": "Inclure les rétroliens",
   "settings.retrieval.includeBacklinks.desc":
-    "Utiliser les rétroliens directs comme candidats du graphe. Les notes issues de rétroliens ne sont pas parcourues plus loin.",
+    "Ajouter les notes qui pointent vers celles-ci, sur un saut.",
   "settings.retrieval.expandFilteredContextThroughLinks.name":
     "Étendre les fichiers filtrés via les liens",
   "settings.retrieval.expandFilteredContextThroughLinks.desc":
-    "Lorsque les fichiers joints sont en mode Filtre, explorer aussi leurs voisins liés dans le graphe.",
+    "Chercher aussi chez les voisins liés des fichiers joints en mode Filtre.",
   "settings.retrieval.graphDepth.name": "Profondeur du graphe",
-  "settings.retrieval.graphDepth.desc":
-    "La profondeur 1 suit les liens directs, les intégrations et les rétroliens. La profondeur 2 est réservée au débogage avancé.",
-  "settings.retrieval.search.heading": "Recherche",
+  "settings.retrieval.graphDepth.desc": "Profondeur 1 : liens directs, intégrations et rétroliens.",
   "settings.retrieval.expandSearchQuery.name": "Étendre la requête de recherche",
   "settings.retrieval.expandSearchQuery.desc":
-    "Générer des variantes multilingues de la requête avant la récupération afin de trouver les notes rédigées dans d’autres langues. Consomme un appel supplémentaire au modèle de chat par recherche.",
-  "settings.retrieval.calculations.heading": "Calculs",
+    "Chercher aussi dans d’autres langues ; un appel de modèle de plus par recherche.",
   "settings.retrieval.scriptCalculations.name": "Calculs en bac à sable",
   "settings.retrieval.scriptCalculations.desc":
-    "Permet à l’agent de recherche de calculer les chiffres dérivés (pourcentages, conversions, sommes) en JavaScript dans un bac à sable isolé, sans accès au réseau ni au coffre. Le code et le résultat apparaissent dans la chaîne.",
+    "L’agent exécute du JavaScript dans un bac à sable isolé (sans réseau ni coffre).",
   "settings.retrieval.web.heading": "Web",
   "settings.retrieval.useWebWhenFreshnessNeeded.name":
     "Utiliser le web pour les questions d’actualité",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
-    "Accorder plus de budget aux éléments probants du web lorsqu’une question porte sur des informations actuelles, récentes, tarifaires ou de version.",
+    "Donner plus de budget aux preuves web pour les questions d’actualité ou de dernière heure.",
   "settings.retrieval.webIndex.enabled.name": "Utiliser l’index web",
   "settings.retrieval.webIndex.enabled.desc":
-    "Conserver les pages web lues dans une conversation dans un index propre à celle-ci et les rechercher par le sens. Si l’option est désactivée, les pages sont lues directement, dans tous les modes et à toutes les profondeurs.",
+    "Garder les pages lues par une conversation dans un index par conversation et les chercher par sens.",
   "settings.retrieval.webIndex.model.name": "Modèle de l’index web",
-  "settings.retrieval.webIndex.model.desc":
-    "Modèle d’embeddings utilisé pour les pages web. Les tailles de fragment et de lot viennent du profil d’index actif.",
+  "settings.retrieval.webIndex.model.desc": "Modèle d’embeddings pour les pages web.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Selon le profil d’index actif",
   "settings.retrieval.webIndex.model.deletedOption": "Profil supprimé",
   "settings.retrieval.webIndex.model.issue.missing":
@@ -71,7 +70,7 @@ export const settings: EnSettingsMessages = {
     "Le modèle choisi ne peut pas créer d’embeddings. Les pages sont lues directement.",
   "settings.retrieval.pageReader.name": "Modèle de lecture des pages",
   "settings.retrieval.pageReader.desc":
-    "Modèle de chat qui lit les pages chargées pour la question d’une exécution et renvoie des citations. Un modèle rapide sans raisonnement réduit le coût et le temps. Le texte des pages, la question et le message précédent de l’utilisateur sont envoyés à son serveur.",
+    "Un modèle rapide lit les pages chargées et renvoie des citations. Le texte des pages, votre question et votre message précédent vont à son serveur.",
   "settings.retrieval.pageReader.fromRun": "Identique au modèle de chat",
   "settings.retrieval.pageReader.issue.missing":
     "Le modèle de lecture des pages choisi a été supprimé. Le modèle de chat lit les pages.",
@@ -83,12 +82,13 @@ export const settings: EnSettingsMessages = {
     "Aucun modèle n’est sélectionné pour la lecture des pages choisie. Le modèle de chat lit les pages.",
   "settings.retrieval.webIndex.chatLimit.name": "Limite de taille par conversation",
   "settings.retrieval.webIndex.chatLimit.desc":
-    "Lorsque l’index d’une conversation dépasse cette taille, ses pages non citées sont supprimées.",
+    "Au-delà, les pages non citées d’une conversation sont supprimées.",
   "settings.retrieval.webIndex.totalLimit.name": "Limite de taille pour toutes les conversations",
   "settings.retrieval.webIndex.totalLimit.desc":
-    "Lorsque tous les index de conversation réunis dépassent cette taille, les pages non citées quittent d’abord les conversations les moins récemment utilisées.",
+    "Au-delà, les pages non citées des conversations les moins récemment utilisées partent en premier.",
   "settings.retrieval.webIndex.totalLimit.used": "Actuellement utilisé : {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} Mo",
+  "settings.retrieval.webIndex.unit.mb": "Mo",
 
   "settings.newChatDefaults.heading": "Valeurs par défaut des nouveaux chats",
   "settings.newChatDefaults.desc":

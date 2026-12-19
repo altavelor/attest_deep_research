@@ -91,8 +91,29 @@
   height: var(--icon-s);
 }
 
+.attest-setting-group-header > button.attest-setting-group-header__toggle {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  block-size: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+}
+
+.attest-setting-group-header__summary {
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
+}
+
+[dir="rtl"] .attest-setting-group-header__toggle .lucide-chevron-right {
+  transform: scaleX(-1);
+}
+
 .attest-settings__dependent {
-  padding-inline-start: var(--size-4-4);
+  margin-inline-start: var(--size-4-4);
 }
 
 [dir="rtl"] .attest-setting-row .extra-setting-button .lucide-chevron-right {

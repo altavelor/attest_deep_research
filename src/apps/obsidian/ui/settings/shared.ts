@@ -17,13 +17,6 @@ export function renderCategoryHeading(
   setting.settingEl.addClass("attest-settings__category-heading");
 }
 
-export function renderSubcategoryHeading(containerEl: HTMLElement, name: string): void {
-  new Setting(containerEl)
-    .setName(name)
-    .setHeading()
-    .settingEl.addClass("attest-settings__subcategory-heading");
-}
-
 export function formatIndexRowProgress(t: Translate, state: IndexingState): string {
   if (state.chunksTotal !== undefined && state.chunksTotal > 0) {
     return t("settings.indexStatus.progress.chunks", {

@@ -20,39 +20,37 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.desc": "تسجيل تفاصيل طلبات الإضافة واستجاباتها. تُحجب مفاتيح API.",
 
   "settings.retrieval.heading": "الاسترجاع",
-  "settings.retrieval.desc":
-    "يتحكم في طريقة عثور Attest على الأدلة المحلية والرسومية والفهرسية والمستندية والويب قبل الإجابة.",
+  "settings.retrieval.desc": "أين يبحث Attest قبل أن يجيب.",
   "settings.retrieval.graph.heading": "رسم Obsidian البياني",
+  "settings.retrieval.group.graph.summary":
+    "الملاحظات المرتبطة {linked} · الروابط العكسية {backlinks} · العمق {depth}",
+  "settings.retrieval.group.searchCalc.heading": "البحث والحسابات",
+  "settings.retrieval.group.searchCalc.summary": "توسيع الاستعلام {expand} · الحسابات {calc}",
   "settings.retrieval.useLinkedNotes.name": "استخدام الملاحظات المرتبطة",
-  "settings.retrieval.useLinkedNotes.desc":
-    "اكتشاف الملاحظات المرتبطة من الإشارات بعلامة @ والملفات النشطة والمرفقات المضمّنة قبل الاسترجاع.",
+  "settings.retrieval.useLinkedNotes.desc": "اتبع الروابط من إشارات @ والملف النشط والمرفقات.",
   "settings.retrieval.includeBacklinks.name": "تضمين الروابط العكسية",
   "settings.retrieval.includeBacklinks.desc":
-    "استخدام الروابط العكسية بخطوة واحدة كمرشحات في الرسم البياني. لا يتم تتبع ملاحظات الروابط العكسية أبعد من ذلك.",
+    "أضف الملاحظات التي ترتبط بتلك الملاحظات، بخطوة واحدة.",
   "settings.retrieval.expandFilteredContextThroughLinks.name": "توسيع الملفات المُرشَّحة عبر الروابط",
   "settings.retrieval.expandFilteredContextThroughLinks.desc":
-    "عندما تكون الملفات المرفقة في وضع التصفية، ابحث أيضًا في جيرانها المرتبطين في الرسم البياني.",
+    "ابحث أيضاً في الجيران المرتبطين بالملفات المرفقة في وضع التصفية.",
   "settings.retrieval.graphDepth.name": "عمق الرسم البياني",
-  "settings.retrieval.graphDepth.desc":
-    "العمق 1 يتبع الروابط المباشرة والتضمينات والروابط العكسية. العمق 2 مخصص للتصحيح المتقدم.",
-  "settings.retrieval.search.heading": "البحث",
+  "settings.retrieval.graphDepth.desc": "العمق 1: الروابط المباشرة والتضمينات والروابط العكسية.",
   "settings.retrieval.expandSearchQuery.name": "توسيع استعلام البحث",
   "settings.retrieval.expandSearchQuery.desc":
-    "إنشاء صيغ للاستعلام بلغات مختلفة قبل الاسترجاع للعثور على الملاحظات المكتوبة بلغات أخرى. يستهلك استدعاءً إضافيًا لنموذج المحادثة لكل بحث.",
-  "settings.retrieval.calculations.heading": "الحسابات",
+    "ابحث بلغات أخرى أيضاً؛ استدعاء إضافي للنموذج لكل بحث.",
   "settings.retrieval.scriptCalculations.name": "حسابات في بيئة معزولة",
   "settings.retrieval.scriptCalculations.desc":
-    "يسمح لوكيل البحث بحساب الأرقام المشتقة (النسب المئوية والتحويلات والمجاميع) بلغة JavaScript في بيئة معزولة دون الوصول إلى الشبكة أو الخزنة. يظهر الكود والنتيجة في السلسلة.",
+    "دع الوكيل ينفذ JavaScript في بيئة معزولة (بلا شبكة ولا مخزن).",
   "settings.retrieval.web.heading": "الويب",
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "استخدام الويب لأسئلة الحداثة",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
-    "منح أدلة الويب حصة أكبر عندما يطلب السؤال معلومات حالية أو أحدث أو أسعارًا أو إصدارات.",
+    "امنح أدلة الويب ميزانية أكبر للأسئلة عن الجديد أو الأحدث.",
   "settings.retrieval.webIndex.enabled.name": "استخدام فهرس الويب",
   "settings.retrieval.webIndex.enabled.desc":
-    "حفظ صفحات الويب التي تقرؤها الدردشة في فهرس خاص بها والبحث فيها حسب المعنى. عند إيقافه تُقرأ الصفحات مباشرةً في كل الأوضاع وبجميع مستويات العمق.",
+    "احتفظ بالصفحات التي قرأتها الدردشة في فهرس لكل دردشة وابحث فيها بالمعنى.",
   "settings.retrieval.webIndex.model.name": "نموذج فهرس الويب",
-  "settings.retrieval.webIndex.model.desc":
-    "نموذج التضمين المستخدم لصفحات الويب. تُؤخذ أحجام المقاطع والدفعات من ملف الفهرس النشط.",
+  "settings.retrieval.webIndex.model.desc": "نموذج التضمين لصفحات الويب.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "من ملف الفهرس النشط",
   "settings.retrieval.webIndex.model.deletedOption": "ملف محذوف",
   "settings.retrieval.webIndex.model.issue.missing":
@@ -67,7 +65,7 @@ export const settings: EnSettingsMessages = {
     "النموذج المختار لا يستطيع إنشاء تضمينات. تُقرأ الصفحات مباشرةً.",
   "settings.retrieval.pageReader.name": "نموذج قراءة الصفحات",
   "settings.retrieval.pageReader.desc":
-    "نموذج دردشة يقرأ الصفحات المحمّلة للإجابة عن سؤال التشغيل ويعيد اقتباسات. النموذج السريع بلا استدلال يقلل التكلفة والوقت. يُرسل نص الصفحات والسؤال ورسالة المستخدم السابقة إلى خادمه.",
+    "نموذج سريع يقرأ الصفحات المحمّلة ويعيد اقتباسات. نص الصفحات وسؤالك ورسالتك السابقة تذهب إلى خادمه.",
   "settings.retrieval.pageReader.fromRun": "مثل نموذج الدردشة",
   "settings.retrieval.pageReader.issue.missing":
     "حُذف نموذج قراءة الصفحات المختار. يقرأ نموذج الدردشة الصفحات.",
@@ -79,12 +77,13 @@ export const settings: EnSettingsMessages = {
     "لم يُحدَّد نموذج في ملف قراءة الصفحات المختار. يقرأ نموذج الدردشة الصفحات.",
   "settings.retrieval.webIndex.chatLimit.name": "حد الحجم لكل دردشة",
   "settings.retrieval.webIndex.chatLimit.desc":
-    "عندما يتجاوز فهرس الدردشة هذا الحجم تُحذف صفحاته غير المستشهد بها.",
+    "بعد هذا الحجم تُحذف الصفحات غير المقتبسة من الدردشة.",
   "settings.retrieval.webIndex.totalLimit.name": "حد الحجم لكل الدردشات",
   "settings.retrieval.webIndex.totalLimit.desc":
-    "عندما تتجاوز فهارس الدردشات مجتمعةً هذا الحجم تُحذف الصفحات غير المستشهد بها من الدردشات الأقدم استخدامًا أولًا.",
+    "بعد هذا الحجم تُحذف أولاً الصفحات غير المقتبسة من الدردشات الأقل استخداماً مؤخراً.",
   "settings.retrieval.webIndex.totalLimit.used": "المستخدم حاليًا: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} م.ب",
+  "settings.retrieval.webIndex.unit.mb": "م.ب",
 
   "settings.newChatDefaults.heading": "الإعدادات الافتراضية للمحادثة الجديدة",
   "settings.newChatDefaults.desc":

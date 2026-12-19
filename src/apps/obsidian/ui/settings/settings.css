@@ -102,18 +102,6 @@
   color: var(--text-muted);
 }
 
-.attest-settings__subcategory-heading {
-  margin-top: 1.25rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--interactive-accent);
-}
-
-.attest-settings__subcategory-heading .setting-item-name {
-  color: var(--text-normal);
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold);
-}
-
 .attest-settings__provider-row .setting-item-control,
 .attest-settings__model-row .setting-item-control {
   display: flex;
@@ -430,9 +418,12 @@
   color: var(--text-error);
 }
 
-.attest-settings__slider-value {
-  min-width: 5.5em;
+.attest-settings__unit {
   color: var(--text-muted);
+}
+
+.attest-settings__limit-input {
+  inline-size: 7em;
   font-variant-numeric: tabular-nums;
   text-align: end;
 }

@@ -20,6 +20,7 @@ export class AttestSettingTab extends PluginSettingTab {
   private readonly prober: SettingsCapabilityProber;
   private readonly indexProfiles: IndexProfilesSection;
   private redisplayTimer: number | null = null;
+  private readonly openRetrievalGroups = new Map<string, boolean>();
 
   constructor(
     app: App,
@@ -105,6 +106,10 @@ export class AttestSettingTab extends PluginSettingTab {
       hasActiveChatModel: this.hasActiveChatModel(),
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
+      groupState: {
+        isOpen: (id, fallback) => this.openRetrievalGroups.get(id) ?? fallback,
+        setOpen: (id, open) => void this.openRetrievalGroups.set(id, open),
+      },
     }).render(containerEl);
     this.renderLanguageSettings(containerEl);
     this.renderAdvancedSettings(containerEl);
