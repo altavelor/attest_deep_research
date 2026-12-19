@@ -1,0 +1,78 @@
+import type { ChatDisplayMessage } from "@core/conversation";
+import { estimateTextTokens } from "@core/research/prompts";
+import type { RunRound } from "./runRound";
+
+export interface RateSample {
+  at: number;
+  tokens: number;
+}
+
+export type MetricLevel = "normal" | "warn" | "crit";
+
+export const CONTEXT_WARN = 0.8;
+export const CONTEXT_CRIT = 0.95;
+export const STEPS_WARN = 0.8;
+export const STEPS_CRIT = 0.96;
+
+export function streamedChars(message: ChatDisplayMessage | undefined): number {
+  if (message?.role !== "assistant") return 0;
+  let chars = message.content.length;
+  for (const item of message.researchProgress?.chain ?? []) {
+    if (item.kind === "reasoning") chars += item.content.length;
+  }
+  return chars;
+}
+
+export function liveOutputTokens(input: {
+  exact: number;
+  chars: number;
+  baselineChars: number;
+}): number {
+  const newChars = Math.max(0, input.chars - input.baselineChars);
+  return input.exact + estimateTextTokens(" ".repeat(newChars));
+}
+
+export function tokensPerSecond(
+  samples: readonly RateSample[],
+  now: number,
+  windowMs = 2000,
+): number | null {
+  const cutoff = now - windowMs;
+  let oldest: RateSample | undefined;
+  let newest: RateSample | undefined;
+  for (const sample of samples) {
+    if (sample.at < cutoff || sample.at > now) continue;
+    if (!oldest || sample.at < oldest.at) oldest = sample;
+    if (!newest || sample.at > newest.at) newest = sample;
+  }
+  if (!oldest || !newest) return null;
+  const span = newest.at - oldest.at;
+  const growth = newest.tokens - oldest.tokens;
+  return span >= 250 && growth > 0 ? Math.round((growth / span) * 1000) : null;
+}
+
+export function contextFillPercent(
+  round: RunRound | null,
+  limitTokens: number | null | undefined,
+): number | null {
+  if (!round || !limitTokens || !Number.isFinite(limitTokens) || limitTokens < 0) return null;
+  const tokens = round.lastInputTokens + round.lastOutputTokens;
+  return tokens === 0 ? null : clampedPercent(tokens, limitTokens);
+}
+
+export function cacheHitPercent(
+  metrics: { inputTokens: number; cachedInputTokens: number } | null,
+): number | null {
+  if (!metrics || metrics.inputTokens <= 0 || metrics.cachedInputTokens <= 0) return null;
+  return clampedPercent(metrics.cachedInputTokens, metrics.inputTokens);
+}
+
+export function metricLevel(ratio: number, warnAt: number, critAt: number): MetricLevel {
+  if (ratio >= critAt) return "crit";
+  if (ratio >= warnAt) return "warn";
+  return "normal";
+}
+
+function clampedPercent(numerator: number, denominator: number): number {
+  return Math.min(100, Math.max(0, Math.round((100 * numerator) / denominator)));
+}
