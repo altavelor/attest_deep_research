@@ -23,8 +23,11 @@ interface RunStatusControllerOptions {
   now?: () => number;
 }
 
+const CONTEXT_REFRESH_MS = 900;
+
 export class RunStatusController {
   private readonly now: () => number;
+  private contextCache: { view: RunStatusView["context"]; at: number } | null = null;
   private lastActivityAt: number;
   private sawRun = false;
   private interval: number | null = null;
@@ -38,8 +41,8 @@ export class RunStatusController {
     this.lastActivityAt = this.now();
   }
 
-  refresh(): void {
-    const { getLine, session, t, locale, getContextWindowUsage, registerInterval } = this.options;
+  refresh(options: { forceContext?: boolean } = {}): void {
+    const { getLine, session, t, locale, registerInterval } = this.options;
     const line = getLine();
     if (!line) return;
     const current = session();
@@ -72,15 +75,26 @@ export class RunStatusController {
     line.update({
       state,
       texts: statusTexts(state, t, selectedLocale),
-      context: contextMetric(getContextWindowUsage(), running ? current.round : null, t),
+      context: this.contextView(running, options.forceContext === true),
     });
   }
 
   resetForChat(): void {
     this.clearInterval();
     this.sawRun = false;
+    this.contextCache = null;
     this.noteActivity();
     this.options.getLine()?.setNotice(null);
+  }
+
+  private contextView(running: boolean, force: boolean): RunStatusView["context"] {
+    const { session, getContextWindowUsage, t } = this.options;
+    const now = this.now();
+    const cache = this.contextCache;
+    if (running && !force && cache && now - cache.at < CONTEXT_REFRESH_MS) return cache.view;
+    const view = contextMetric(getContextWindowUsage(), running ? session().round : null, t);
+    this.contextCache = running ? { view, at: now } : null;
+    return view;
   }
 
   private clearInterval(): void {
@@ -117,10 +131,12 @@ function contextMetric(
 ): RunStatusView["context"] {
   if (!usage || !Number.isFinite(usage.limitTokens) || usage.limitTokens <= 0) return null;
   const { limitTokens } = usage;
-  const tokens = round ? round.lastInputTokens + round.lastOutputTokens : usage.estimatedTokens;
+  const roundTokens = round ? round.lastInputTokens + round.lastOutputTokens : 0;
+  const fromRound = roundTokens > 0;
+  const tokens = fromRound ? roundTokens : usage.estimatedTokens;
   if (!Number.isFinite(tokens)) return null;
   const { title, ariaLabel, usedPercent } = contextWindowStatus(tokens, limitTokens, t);
-  const percent = round ? contextFillPercent(round, limitTokens) : usedPercent;
+  const percent = fromRound ? contextFillPercent(round, limitTokens) : usedPercent;
   if (percent === null || !Number.isFinite(percent)) return null;
   return {
     percent,

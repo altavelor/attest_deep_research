@@ -285,7 +285,7 @@ export class AttestChatView extends ItemView {
       isLocked: () => this.isSetupRequired,
       getDraft: () => this.session.draft,
       onDraftChange: (draft) => this.sessions.update(this.session.sessionId, { draft }),
-      onContextWindowChanged: () => this.runStatus.refresh(),
+      onContextWindowChanged: () => this.runStatus.refresh({ forceContext: true }),
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),
       t: this.t,
       onSubmit: () => {
