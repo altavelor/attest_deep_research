@@ -462,6 +462,7 @@ export class ChatSessionManager {
     state.progressLabel = null;
     state.researchActivity = null;
     state.runMetrics = null;
+    state.round = null;
     state.unreadCompletion = false;
     state.interruptionReason = null;
     state.draft = "";

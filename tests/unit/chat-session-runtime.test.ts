@@ -254,6 +254,36 @@ describe("chat session runtime streaming", () => {
     expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(2);
   });
 
+  it("publishes round changes as metrics and retains the round until the next run", async () => {
+    const gate = deferred();
+    let firstRun = true;
+    const harness = createHarness(async function* events() {
+      if (firstRun) {
+        firstRun = false;
+        yield { type: "round", round: 2, limit: 30, inputTokens: 29, outputTokens: 4 };
+        await gate.promise;
+      }
+      yield { type: "complete", answer: answerFor("Done") };
+    });
+
+    expect(harness.state.round).toBeNull();
+    await harness.start();
+    await settle();
+
+    const round = { round: 2, limit: 30, lastInputTokens: 29, lastOutputTokens: 4 };
+    expect(harness.state.round).toEqual(round);
+    expect(harness.changes.filter(({ kind }) => kind === "metrics")).toHaveLength(1);
+
+    gate.resolve();
+    await settle();
+    expect(harness.state.status).toBe("completed");
+    expect(harness.state.round).toEqual(round);
+
+    await harness.start();
+    await settle();
+    expect(harness.state.round).toBeNull();
+  });
+
   it("reports progress and research activity as progress and keeps the answer's token usage", async () => {
     const gate = deferred();
     const activity = {

@@ -7,6 +7,7 @@ import type {
   ConversationRegistryPromptView,
 } from "@core/chat/sourceRegistry";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
+import type { RunRound } from "@core/chat/runRound";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import type {
   ResearchActivity,
@@ -35,6 +36,7 @@ export interface ChatSessionState {
   progressLabel: string | null;
   researchActivity: ResearchActivity | null;
   runMetrics: RunMetrics | null;
+  round: RunRound | null;
   startedAt: string | null;
   completedAt: string | null;
   unreadCompletion: boolean;

@@ -178,8 +178,17 @@ export interface ResearchRequest {
   researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
 }
 
+export interface RoundEvent {
+  type: "round";
+  round: number;
+  limit: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 export type ResearchStreamEvent =
   | { type: "status"; message: string }
+  | RoundEvent
   | { type: "delta"; content: string }
   | { type: "reasoning"; segmentId: string; content: string }
   | { type: "checkpoint-delta"; checkpointId: string; round: number; content: string }
