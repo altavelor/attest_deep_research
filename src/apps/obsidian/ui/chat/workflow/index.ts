@@ -7,6 +7,7 @@ export {
   wavePhaseDelays,
 } from "./motion";
 export type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
+export { formatStepDuration } from "./stepDuration";
 export type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 export { toParentWorkflowModel } from "./timelineModel";
 export { toSubAgentWorkflowModel } from "./subAgentWorkflowModel";
