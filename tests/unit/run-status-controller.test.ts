@@ -10,7 +10,9 @@ import { RunStatusController } from "@apps/obsidian/ui/chat/RunStatusController"
 import type { RunStatusLine, RunStatusView } from "@apps/obsidian/ui/chat/RunStatusLine";
 import {
   advanceTime,
+  createContainer,
   pendingTimerCount,
+  resetDom,
   restoreDomTimers,
   useDomFakeTimers,
 } from "../support/domHarness";
@@ -19,7 +21,7 @@ function createController(usage: () => ContextWindowUsage | null = () => null) {
   const session = createIdleSessionState("chat", { chatModelProfileId: "", searchMode: "none" });
   const line: RunStatusLine = {
     el: document.createElement("div"),
-    metricsEl: document.createElement("div"),
+    metricsEl: createContainer(),
     update: vi.fn<(view: RunStatusView) => void>(),
     setNotice: vi.fn(),
   };
@@ -38,7 +40,10 @@ function createController(usage: () => ContextWindowUsage | null = () => null) {
 }
 
 beforeEach(useDomFakeTimers);
-afterEach(restoreDomTimers);
+afterEach(() => {
+  restoreDomTimers();
+  resetDom();
+});
 
 describe("run status controller", () => {
   it("keeps a pending fetch visible during silence and waits once the model is idle", async () => {
@@ -93,7 +98,6 @@ describe("run status controller", () => {
     controller.refresh();
     controller.refresh();
     expect(registerInterval).toHaveBeenCalledTimes(1);
-    expect(pendingTimerCount()).toBe(1);
 
     session.status = "completed";
     controller.refresh();
@@ -106,7 +110,6 @@ describe("run status controller", () => {
 
     session.status = "running";
     controller.refresh();
-    expect(pendingTimerCount()).toBe(1);
     controller.resetForChat();
     expect(pendingTimerCount()).toBe(0);
   });

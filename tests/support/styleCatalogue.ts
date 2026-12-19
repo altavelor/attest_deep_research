@@ -3,6 +3,8 @@ import { App, Component } from "obsidian";
 import { createTranslator } from "@adapters/i18n";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { WebSourceHealthTracker } from "@application/web";
+import { RunMetricsView } from "@apps/obsidian/ui/chat/RunMetricsView";
+import { createRunStatusLine } from "@apps/obsidian/ui/chat/RunStatusLine";
 import { renderWorkflowNodes } from "@apps/obsidian/ui/chat/workflowRenderer";
 import { renderSubAgentEventContent } from "@apps/obsidian/ui/chat/subAgentEvents";
 import type { SubAgentNoticeEntry } from "@core/research";
@@ -304,6 +306,26 @@ function renderSubAgentModalSurfaces(host: HTMLElement): void {
   });
 }
 
+function renderStatusLineSurfaces(host: HTMLElement): RunMetricsView {
+  const t = createTranslator("en").t;
+  const line = createRunStatusLine(host.createDiv());
+  line.update({
+    state: { kind: "running", label: "thinking", detail: null },
+    texts: { label: "Thinking", detail: "" },
+    context: { percent: 90, level: "crit", title: "Context window" },
+  });
+  line.setNotice(null);
+  const metrics = new RunMetricsView(line.metricsEl, { locale: () => "en", t, getChars: () => 0 });
+  metrics.update({
+    running: false,
+    metrics: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 50, requests: 1 },
+    round: { round: 29, limit: 30, lastInputTokens: 10, lastOutputTokens: 5 },
+    finalUsage: undefined,
+    metricsRevision: 1,
+  });
+  return metrics;
+}
+
 /**
  * Renders the UI surfaces whose stylesheets this repository ships and returns
  * every CSS class the renderers applied. New classes added inside these
@@ -317,10 +339,12 @@ export function renderStyleCatalogue(): Set<string> {
   renderIndexSearchSurfaces(host);
   renderSavedChatSurfaces(host);
   renderSettingsSurfaces(host);
+  const metricsView = renderStatusLineSurfaces(host);
 
   const applied = new Set<string>();
   for (const el of Array.from(host.querySelectorAll("*"))) {
     el.classList.forEach((name) => applied.add(name));
   }
+  metricsView.dispose();
   return applied;
 }

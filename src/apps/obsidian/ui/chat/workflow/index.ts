@@ -10,7 +10,7 @@ export type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
 export type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 export { toParentWorkflowModel } from "./timelineModel";
 export { toSubAgentWorkflowModel } from "./subAgentWorkflowModel";
-export { createSvgIcon, createWorkflowIcon } from "./workflowIcons";
+export { createSvgIcon, createWorkflowIcon, WORKFLOW_ICON_SHAPES } from "./workflowIcons";
 export type { IconShape, WorkflowIconKey } from "./workflowIcons";
 export { workflowMarker, type MarkerTone } from "./workflowMarker";
 export { captureWorkflowUiState, renderWorkflowTimeline } from "./workflowTimeline";

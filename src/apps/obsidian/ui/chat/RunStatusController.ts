@@ -1,4 +1,5 @@
 import type { Translate } from "@adapters/i18n";
+import type { RunMetrics } from "@application/contracts/research";
 import type { ChatSessionState } from "@application/use-cases/chat";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import {
@@ -6,11 +7,13 @@ import {
   CONTEXT_WARN,
   contextFillPercent,
   metricLevel,
+  streamedChars,
 } from "@core/chat/runMetricsMath";
 import { chainRunSignals, runStateOf, type RunState } from "@core/chat/runStatus";
 import { contextWindowStatus } from "./chatViewStatus";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 import { researchStepText } from "./deep-research/researchActivityText";
+import { RunMetricsView } from "./RunMetricsView";
 import type { RunStatusLine, RunStatusView } from "./RunStatusLine";
 
 interface RunStatusControllerOptions {
@@ -31,6 +34,10 @@ export class RunStatusController {
   private lastActivityAt: number;
   private sawRun = false;
   private interval: number | null = null;
+  private metricsView: RunMetricsView | null = null;
+  private metricsHost: HTMLElement | null = null;
+  private metricsRevision = 0;
+  private lastRunMetrics: RunMetrics | null = null;
 
   constructor(private readonly options: RunStatusControllerOptions) {
     this.now = options.now ?? (() => performance.now());
@@ -56,7 +63,8 @@ export class RunStatusController {
     this.sawRun ||= running;
 
     const assistant = current.messages.at(-1);
-    const progress = assistant?.role === "assistant" ? assistant.researchProgress : undefined;
+    const lastAssistant = assistant?.role === "assistant" ? assistant : undefined;
+    const progress = lastAssistant?.researchProgress;
     const activityText = current.researchActivity
       ? researchStepText(current.researchActivity.step, t)
       : undefined;
@@ -64,7 +72,7 @@ export class RunStatusController {
     const state = runStateOf({
       status: this.sawRun ? current.status : "idle",
       ...chainRunSignals(progress),
-      hasAnswerText: assistant?.role === "assistant" && assistant.content.length > 0,
+      hasAnswerText: lastAssistant !== undefined && lastAssistant.content.length > 0,
       silentMs: this.now() - this.lastActivityAt,
       ...(activityText === undefined ? {} : { activityText }),
       ...(elapsedMs === undefined ? {} : { elapsedMs }),
@@ -77,12 +85,24 @@ export class RunStatusController {
       texts: statusTexts(state, t, selectedLocale),
       context: this.contextView(running, options.forceContext === true),
     });
+    if (current.runMetrics !== this.lastRunMetrics) {
+      this.lastRunMetrics = current.runMetrics;
+      this.metricsRevision += 1;
+    }
+    this.metricsViewFor(line.metricsEl).update({
+      running,
+      metrics: current.runMetrics,
+      round: lastAssistant?.isFallback ? null : current.round,
+      finalUsage: lastAssistant?.usage,
+      metricsRevision: this.metricsRevision,
+    });
   }
 
   resetForChat(): void {
     this.clearInterval();
     this.sawRun = false;
     this.contextCache = null;
+    this.metricsView?.reset();
     this.noteActivity();
     this.options.getLine()?.setNotice(null);
   }
@@ -95,6 +115,31 @@ export class RunStatusController {
     const view = contextMetric(getContextWindowUsage(), running ? session().round : null, t);
     this.contextCache = running ? { view, at: now } : null;
     return view;
+  }
+
+  dispose(): void {
+    this.clearInterval();
+    this.metricsView?.dispose();
+    this.metricsView = null;
+    this.metricsHost = null;
+  }
+
+  private metricsViewFor(host: HTMLElement): RunMetricsView {
+    if (this.metricsView) {
+      if (this.metricsHost !== host) {
+        this.metricsView.rehost(host);
+        this.metricsHost = host;
+      }
+      return this.metricsView;
+    }
+    const { session, t, locale } = this.options;
+    this.metricsHost = host;
+    this.metricsView = new RunMetricsView(host, {
+      locale,
+      t,
+      getChars: () => streamedChars(session().messages.at(-1)),
+    });
+    return this.metricsView;
   }
 
   private clearInterval(): void {
