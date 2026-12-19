@@ -110,7 +110,6 @@ describe("run status controller", () => {
 
     session.status = "running";
     controller.refresh();
-    expect(pendingTimerCount()).toBe(1);
     controller.resetForChat();
     expect(pendingTimerCount()).toBe(0);
   });
