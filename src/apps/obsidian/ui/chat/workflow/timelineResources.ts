@@ -1,6 +1,6 @@
 import { Component, MarkdownRenderer } from "obsidian";
 
-import type { ChainItem } from "@core/conversation";
+import type { AssistantResearchProgress, ChainItem } from "@core/conversation";
 import { FetchTargetAnimator } from "../fetchTargetAnimator";
 import type { WorkflowRenderContext } from "./renderContext";
 import { toolKey } from "./toolKey";
@@ -62,6 +62,7 @@ export class TimelineResources {
 }
 
 export interface TimelineScope {
+  phase: AssistantResearchProgress["phase"];
   scopeId: string;
   context: WorkflowRenderContext;
   resources: TimelineResources;

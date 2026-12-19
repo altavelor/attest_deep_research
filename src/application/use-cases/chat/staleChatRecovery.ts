@@ -32,7 +32,7 @@ export async function normalizeStaleChats(repository: ChatRepository, now: Date)
     const section = chat.subAgents?.status === "ready" ? chat.subAgents.snapshot : null;
     const subAgents = section ? recoverSubAgentState(section, completedAt) : null;
     const timeline = {
-      messages: interruptLastAssistantProgress(chat.messages),
+      messages: interruptLastAssistantProgress(chat.messages, now.getTime()),
       subAgentDispatches: chat.subAgentDispatches ?? [],
       subAgentNotices: chat.subAgentNotices ?? [],
       timelineSequence: chat.timelineSequence ?? 0,

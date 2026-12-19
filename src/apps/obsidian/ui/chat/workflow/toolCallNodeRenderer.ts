@@ -1,7 +1,9 @@
 import { toolIconKey, toolTitle } from "@core/agent";
-import { ChainItem } from "@core/conversation";
+import { toolDisplayStatus, type ChainItem } from "@core/conversation";
+import { DEFAULT_LOCALE } from "@core/i18n";
 import { describeToolCall, ToolCell } from "../toolCallView";
 import { createWaveLabel } from "./motion";
+import { formatStepDuration } from "./stepDuration";
 import type { TimelineScope } from "./timelineResources";
 import { toolKey } from "./toolKey";
 import { workflowMarker } from "./workflowMarker";
@@ -15,10 +17,11 @@ export function renderToolNode(
   fetchTargets?: string[],
 ): void {
   const { context } = scope;
+  const status = toolDisplayStatus(item, scope.phase);
   const view = describeToolCall({
     name: item.name,
     label: item.label,
-    status: item.status,
+    status: status === "stopped" ? "complete" : status,
     args: item.args,
     resultJson: item.resultJson,
     fetchTargets,
@@ -26,15 +29,15 @@ export function renderToolNode(
     t: context.t,
   });
   const node = listEl.createDiv({
-    cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${item.status}`,
+    cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${status}`,
     attr: { "data-tool-id": item.id, "data-tool-key": toolKey(scope.scopeId, item) },
   });
-  if (item.status === "failed") workflowMarker(node, "failed", "failed");
+  if (status === "failed" || status === "stopped") workflowMarker(node, status, status);
   else workflowMarker(node, toolIconKey(item.name) ?? "dot", "tool");
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
   const head = body.createDiv({ cls: "attest-chat__tool-head" });
   head.createSpan({ cls: "attest-chat__tool-name", text: toolTitle(item.name) });
-  const pending = item.status === "pending";
+  const pending = status === "pending";
   if (view.intent) {
     const hasFetchTargets = view.fetchTargets.length > 0;
     const cls = hasFetchTargets
@@ -43,6 +46,18 @@ export function renderToolNode(
     if (pending) createWaveLabel(head, view.intent, cls);
     else head.createSpan({ cls, text: view.intent });
     if (hasFetchTargets) renderFetchTargets(head, view.fetchTargets, pending, scope);
+  }
+  const { durationMs } = item;
+  if (
+    (status === "complete" || status === "failed") &&
+    typeof durationMs === "number" &&
+    Number.isFinite(durationMs) &&
+    durationMs >= 0
+  ) {
+    head.createSpan({
+      cls: "attest-chat__tool-duration",
+      text: formatStepDuration(durationMs, context.locale ?? DEFAULT_LOCALE),
+    });
   }
   if (item.phase && pending) {
     head.createSpan({ cls: "attest-chat__tool-phase", text: item.phase });

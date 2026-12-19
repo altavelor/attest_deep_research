@@ -47,7 +47,7 @@ export function renderWorkflowTimeline(
   const rendered = renderModel(
     hostEl,
     model,
-    { scopeId: model.scopeId, context, resources },
+    { scopeId: model.scopeId, phase: model.phase, context, resources },
     uiState,
   );
   const reopened = uiState?.openOutputKey

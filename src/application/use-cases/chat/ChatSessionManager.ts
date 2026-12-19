@@ -514,7 +514,8 @@ export class ChatSessionManager {
     this.disposed = true;
     this.queue = [];
     const writes: Promise<unknown>[] = [];
-    const completedAt = this.options.environment.now().toISOString();
+    const now = this.options.environment.now();
+    const completedAt = now.toISOString();
     const logError = (error: unknown): void => this.options.environment.logError?.(error);
 
     for (const runtime of this.sessions.values()) {
@@ -530,7 +531,7 @@ export class ChatSessionManager {
       state.status = "interrupted";
       state.interruptionReason = "plugin-unload";
       state.completedAt = completedAt;
-      state.messages = interruptLastAssistantProgress(state.messages);
+      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
       state.activeRunId = null;
       const lastRun = runId
         ? {
@@ -602,7 +603,8 @@ export class ChatSessionManager {
     const runId = state.activeRunId;
     if (runId) runtime.fence(runId);
     const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
-    const completedAt = this.options.environment.now().toISOString();
+    const now = this.options.environment.now();
+    const completedAt = now.toISOString();
     let failure: unknown;
 
     if (result.outcome === "completed") {
@@ -613,13 +615,13 @@ export class ChatSessionManager {
       state.status = "failed";
       failure = result.error;
       state.messages = nextAssistantMessage(
-        interruptLastAssistantProgress(state.messages),
+        interruptLastAssistantProgress(state.messages, now.getTime()),
         toUserMessage(result.error),
       );
     } else {
       state.status = "interrupted";
       state.interruptionReason = state.interruptionReason ?? "user";
-      state.messages = interruptLastAssistantProgress(state.messages);
+      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
       state.unreadCompletion = !this.isDisplayed(sessionId);
     }
 

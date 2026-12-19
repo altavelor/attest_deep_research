@@ -442,6 +442,7 @@ export class ChatSessionRuntime {
         event.parentId,
         event.fetchTargets,
         event.searchSources,
+        this.host.environment.now().getTime(),
       );
       this.emit(runId, "active-message");
       return;
@@ -456,6 +457,7 @@ export class ChatSessionRuntime {
         event.resultSummary,
         event.resultJson,
         event.parentId,
+        this.host.environment.now().getTime(),
       );
       this.emit(runId, "active-message");
       return;

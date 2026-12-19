@@ -93,6 +93,7 @@ function createWorkflowRenderContext(options: ChatTranscriptOptions): WorkflowRe
     markdownContext: options.markdownContext,
     isDebugMode: options.isDebugMode,
     t: options.t,
+    locale: options.locale,
     onOpenToolOutput: options.onOpenToolOutput,
     ...(options.onOpenSubAgentSession
       ? { onOpenSubAgentSession: options.onOpenSubAgentSession }

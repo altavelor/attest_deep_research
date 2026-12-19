@@ -8,6 +8,7 @@ export interface WorkflowRenderContext {
   markdownContext: Component;
   isDebugMode: boolean;
   t: Translate;
+  locale?: string;
   onOpenToolOutput(item: Extract<ChainItem, { kind: "tool-call" }>): void;
   outputViewerHost?: HTMLElement;
   onOpenSubAgentSession?: (sessionId: string) => void;
