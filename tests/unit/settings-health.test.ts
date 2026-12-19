@@ -184,6 +184,7 @@ describe("settingsHealth", () => {
     expect(result.issues).toMatchObject([
       { id: "index:stale", kind: "warn", action: { kind: "reveal", rowId: "index:stale" } },
     ]);
+    expect(result.issues[0]!.detail).toContain("Stale index");
   });
 
   it("does not treat an unset default embedding profile as a problem", () => {

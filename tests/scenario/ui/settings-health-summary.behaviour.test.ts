@@ -130,6 +130,25 @@ describe("settings health summary", () => {
     expect(pendingTimerCount()).toBe(0);
   });
 
+  it("opens the collapsed group of the row it reveals and restarts the pulse on a repeated reveal", async () => {
+    const { root } = createTab({ serverProfiles: [server], chatModelProfiles: [chat(true)] }, true);
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    const target = root.querySelector<HTMLElement>('[data-attest-row="web-sources"]')!;
+    const content = target.closest<HTMLElement>("[id^='attest-group-']")!;
+    root.querySelector<HTMLElement>(`[aria-controls="${content.id}"]`)!.click();
+    expect(content.hidden).toBe(true);
+
+    press(healthRows(root)[0]!, "Fix");
+    expect(content.hidden).toBe(false);
+
+    await advanceTime(1000);
+    press(healthRows(root)[0]!, "Fix");
+    await advanceTime(1000);
+    expect(target.classList.contains("is-revealed")).toBe(true);
+    await advanceTime(600);
+    expect(target.classList.contains("is-revealed")).toBe(false);
+  });
+
   it("shows all set without issue rows for a healthy setup and finds no row for an unknown id", () => {
     const { root } = createTab({ serverProfiles: [server], chatModelProfiles: [chat(true)] });
 

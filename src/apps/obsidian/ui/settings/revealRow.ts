@@ -2,6 +2,19 @@ const REVEAL_DURATION_MS = 1600;
 const FOCUS_TARGET = 'button:not(:disabled), [role="button"]:not([aria-disabled="true"])';
 const pendingReveals = new WeakMap<HTMLElement, number>();
 
+/** Opens every collapsed group that contains the row by pressing the toggle that controls it. */
+function expandCollapsedAncestors(containerEl: HTMLElement, row: HTMLElement): void {
+  const toggles = Array.from(containerEl.querySelectorAll<HTMLElement>("[aria-controls]"));
+  for (
+    let hidden = row.closest<HTMLElement>("[hidden]");
+    hidden;
+    hidden = hidden.parentElement?.closest<HTMLElement>("[hidden]") ?? null
+  ) {
+    const id = hidden.id;
+    toggles.find((toggle) => id !== "" && toggle.getAttribute("aria-controls") === id)?.click();
+  }
+}
+
 /**
  * Scrolls the settings row with the given id into view, focuses its first control and marks it with
  * a short outline pulse. Returns false when no such row is rendered; the timer that clears the mark
@@ -16,6 +29,7 @@ export function revealRow(
   const row = Array.from(rows).find((candidate) => candidate.dataset.attestRow === rowId);
   if (!row) return false;
 
+  expandCollapsedAncestors(containerEl, row);
   row.scrollIntoView({ block: "center" });
   row.querySelector<HTMLElement>(FOCUS_TARGET)?.focus({ preventScroll: true });
 

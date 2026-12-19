@@ -126,7 +126,12 @@ function collectIssues(t: Translate, input: SettingsHealthInput): HealthIssue[] 
       nowMs: input.nowMs,
     });
     if (status.kind === "warn")
-      reveal(`index:${profile.id}`, profile.name, status, `index:${profile.id}`);
+      reveal(
+        `index:${profile.id}`,
+        profile.name,
+        { ...status, title: undefined },
+        `index:${profile.id}`,
+      );
   }
   for (const descriptor of WEB_SOURCE_CATALOG) {
     const status = webSourceRowStatus(t, {
