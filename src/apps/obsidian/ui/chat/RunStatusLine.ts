@@ -119,8 +119,8 @@ function renderState(
   if (rotating) icon.style.animationDelay = phaseDelay(RING_PERIOD_MS);
 
   const labelClass = "attest-chat__status-label";
-  if (rotating && !locale.startsWith("ar")) {
-    createWaveLabel(parent, texts.label, labelClass);
+  if (rotating) {
+    createWaveLabel(parent, texts.label, labelClass, locale);
   } else {
     parent.createSpan({ cls: labelClass, text: texts.label, attr: { dir: "auto" } });
   }

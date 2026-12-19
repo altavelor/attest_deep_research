@@ -40,6 +40,13 @@ describe("run status line", () => {
     );
     line.setNotice(null);
     expect(state.textContent).toBe("");
+
+    line.update(view("running", "Thinking"));
+    expect(state.querySelector(".attest-chat__wave")).not.toBeNull();
+    line.el.lang = "ar";
+    line.update(view("running", "Thinking"));
+    expect(state.querySelector(".attest-chat__wave")).toBeNull();
+    expect(state.querySelector(".attest-chat__status-label")?.textContent).toBe("Thinking");
   });
 
   it("shows a notice only while no run is active", () => {

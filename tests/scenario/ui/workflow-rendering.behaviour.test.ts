@@ -68,13 +68,14 @@ function lastMessage(messages: ChatDisplayMessage[]): ChatDisplayMessage {
   return message;
 }
 
-function render(host: HTMLElement, message: ChatDisplayMessage): boolean {
+function render(host: HTMLElement, message: ChatDisplayMessage, locale?: string): boolean {
   return renderWorkflowNodes(host, message, {
     app: new App(),
     markdownContext: new Component(),
     isDebugMode: false,
     t,
     onOpenToolOutput: () => {},
+    ...(locale ? { locale } : {}),
   });
 }
 
@@ -237,6 +238,27 @@ describe("workflow node markers", () => {
       container.querySelector('[data-tool-id="pending-search"] .attest-chat__tool-phase')
         ?.childElementCount,
     ).toBe(0);
+  });
+
+  it("keeps every animated timeline label plain for Arabic", () => {
+    const pendingSearch = { ...searchCall, id: "pending", status: "pending" } as const;
+    render(
+      container,
+      streaming([pendingSearch, { kind: "reasoning", segmentId: "s1", content: "Plan" }]),
+      "ar",
+    );
+    expect(container.querySelector(".attest-chat__thinking-summary")?.textContent).toContain(
+      "Thinking",
+    );
+    expect(
+      container.querySelector("[data-tool-id='pending'] .attest-chat__tool-intent"),
+    ).not.toBeNull();
+    expect(container.querySelector(".attest-chat__wave")).toBeNull();
+
+    container.empty();
+    render(container, streaming([]), "ar");
+    expect(container.querySelector(".attest-chat__workflow-node--thinking-active")).not.toBeNull();
+    expect(container.querySelector(".attest-chat__wave")).toBeNull();
   });
 
   it("shows a failed marker for errors and a dot for unknown tools", () => {

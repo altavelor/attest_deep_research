@@ -12,7 +12,19 @@ export function wavePhaseDelays(length: number, now = performance.now()): string
   return Array.from({ length }, (_, index) => phaseDelay(WAVE_PERIOD_MS, now, index * staggerMs));
 }
 
-export function createWaveLabel(parent: HTMLElement, text: string, cls?: string): HTMLElement {
+/**
+ * Creates a label whose letters pulse in a travelling wave. A language that joins
+ * letters (Arabic) gets a plain label because per-letter spans break its shaping.
+ */
+export function createWaveLabel(
+  parent: HTMLElement,
+  text: string,
+  cls?: string,
+  locale?: string,
+): HTMLElement {
+  if (locale?.startsWith("ar")) {
+    return parent.createSpan({ ...(cls ? { cls } : {}), text, attr: { dir: "auto" } });
+  }
   const label = parent.createSpan({
     cls: cls ? `attest-chat__wave ${cls}` : "attest-chat__wave",
     attr: { "aria-label": text, role: "img", dir: "auto" },

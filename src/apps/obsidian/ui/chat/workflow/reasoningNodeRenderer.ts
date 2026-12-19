@@ -32,7 +32,7 @@ export function renderThinkingNode(
   bindThinkingOpen(details, id, scope, uiState);
   const summary = details.createEl("summary", { cls: "attest-chat__thinking-summary" });
   const label = renderContext.t("chat.workflow.thinking");
-  if (active) createWaveLabel(summary, label);
+  if (active) createWaveLabel(summary, label, undefined, renderContext.locale);
   else summary.createSpan({ text: label });
   if (content.trim()) {
     const count = new Intl.NumberFormat(renderContext.locale ?? DEFAULT_LOCALE).format(
@@ -90,11 +90,12 @@ export function renderWorkflowIndicator(
   isFinalizing: boolean,
   hasStreamingCheckpoint: boolean,
   t: Translate,
+  locale: string | undefined,
   activeReasoningId?: string,
 ): void {
-  if (isFinalizing) renderActiveThinkingNode(listEl, "finalizing", t);
+  if (isFinalizing) renderActiveThinkingNode(listEl, "finalizing", t, locale);
   else if (isStreaming && !hasStreamingCheckpoint && !activeReasoningId) {
-    renderActiveThinkingNode(listEl, "thinking", t);
+    renderActiveThinkingNode(listEl, "thinking", t, locale);
   }
 }
 
@@ -102,6 +103,7 @@ function renderActiveThinkingNode(
   listEl: HTMLElement,
   phase: "thinking" | "finalizing",
   t: Translate,
+  locale: string | undefined,
 ): void {
   const isFinalizing = phase === "finalizing";
   const node = listEl.createDiv({
@@ -112,5 +114,7 @@ function renderActiveThinkingNode(
   createWaveLabel(
     node.createDiv({ cls: "attest-chat__workflow-heading" }),
     isFinalizing ? t("chat.workflow.finalizing") : t("chat.workflow.thinkingActive"),
+    undefined,
+    locale,
   );
 }
