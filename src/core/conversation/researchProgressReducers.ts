@@ -185,8 +185,8 @@ export function interruptLastAssistantProgress(
   if (last?.role !== "assistant" || !last.researchProgress) return messages;
   const reasoning = last.researchProgress.reasoning;
   const completion =
-    nowMs !== undefined && reasoning.completedAt === undefined
-      ? interruptedReasoningTiming(reasoning.startedAt, nowMs)
+    nowMs !== undefined && reasoning?.completedAt === undefined
+      ? interruptedReasoningTiming(reasoning?.startedAt, nowMs)
       : {};
   const finalizingContent = last.researchProgress.checkpoints.reduce<string | undefined>(
     (content, checkpoint) => (checkpoint.status === "finalizing" ? checkpoint.content : content),
@@ -200,7 +200,12 @@ export function interruptLastAssistantProgress(
       researchProgress: {
         ...last.researchProgress,
         phase: "interrupted",
-        reasoning: { ...reasoning, ...completion, phase: "interrupted" },
+        reasoning: {
+          ...reasoning,
+          ...completion,
+          phase: "interrupted",
+          segments: reasoning?.segments ?? [],
+        },
         checkpoints: last.researchProgress.checkpoints.map((checkpoint) =>
           checkpoint.status === "streaming" || checkpoint.status === "finalizing"
             ? { ...checkpoint, status: "interrupted" }
@@ -212,11 +217,12 @@ export function interruptLastAssistantProgress(
 }
 
 function interruptedReasoningTiming(
-  startedAt: string | undefined,
+  startedAt: unknown,
   nowMs: number,
 ): { completedAt: string; durationMs?: number } {
   const completedAt = new Date(nowMs).toISOString();
-  const startedAtMs = Date.parse(startedAt ?? "");
+  if (typeof startedAt !== "string") return { completedAt };
+  const startedAtMs = Date.parse(startedAt);
   return Number.isFinite(startedAtMs)
     ? { completedAt, durationMs: Math.max(0, nowMs - startedAtMs) }
     : { completedAt };

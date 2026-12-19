@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component, MarkdownRenderer } from "obsidian";
 
 import { createTranslator } from "@adapters/i18n";
+import { disposeChatTranscript, renderChatTranscript } from "@apps/obsidian/ui/chat/ChatTranscript";
 import {
   createWorkflowIcon,
   RING_PERIOD_MS,
@@ -34,6 +35,7 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import type { Component as StubComponent } from "../../support/obsidian";
+import { transcriptOptions } from "../../support/transcriptOptions";
 
 const t = createTranslator("en").t;
 
@@ -166,10 +168,13 @@ describe("workflow node markers", () => {
       status: "pending",
       phase: "Searching",
     } as const;
-    render(container, streaming([searchCall, pendingFetch, pendingSearch]));
+    render(container, streaming([searchCall, { ...pendingFetch, durationMs: 900 }, pendingSearch]));
 
     expectMarker(container, '[data-tool-id="search"]', "tool", "search");
     expectMarker(container, '[data-tool-id="fetch"]', "tool", "fetch-page");
+    expect(
+      container.querySelector('[data-tool-id="fetch"] .attest-chat__tool-duration'),
+    ).toBeNull();
     expect(
       container.querySelector('[data-tool-id="search"] .attest-chat__tool-intent')
         ?.childElementCount,
@@ -206,7 +211,7 @@ describe("workflow node markers", () => {
   it("shows a stopped marker with no active effects for interrupted tools", () => {
     const message = streaming([
       searchCall,
-      { ...pendingFetch, phase: "Reading", startedAtMs: 1000 },
+      { ...pendingFetch, phase: "Reading", startedAtMs: 1000, durationMs: 900 },
     ]);
     render(container, lastMessage(interruptLastAssistantProgress([message], 2000)));
 
@@ -227,13 +232,22 @@ describe("workflow node markers", () => {
       { ...pendingFetch, status: "failed", durationMs: 14_000 },
       { ...searchCall, id: "old" },
     ]);
-    render(container, lastMessage(finalizeLastAssistantReasoning([message])));
-
-    expect(
-      [
-        ...container.querySelectorAll(".attest-chat__tool-intent + .attest-chat__tool-duration"),
-      ].map((duration) => duration.textContent),
-    ).toEqual(["1.2 s", "14 s"]);
+    const options = transcriptOptions(
+      { messages: finalizeLastAssistantReasoning([message]) },
+      () => {},
+    );
+    for (const [locale, expected] of [
+      [undefined, ["1.2 s", "14 s"]],
+      ["ru", ["1,2 с", "14 с"]],
+    ] as const) {
+      renderChatTranscript(container, { ...options, locale });
+      expect(
+        [
+          ...container.querySelectorAll(".attest-chat__tool-intent + .attest-chat__tool-duration"),
+        ].map((duration) => duration.textContent),
+      ).toEqual(expected);
+    }
+    disposeChatTranscript(container);
   });
 
   it("shows the finalizing icon in the done tone", () => {

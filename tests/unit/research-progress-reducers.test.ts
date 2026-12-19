@@ -212,6 +212,11 @@ describe("research progress reducers edge cases", () => {
     expect(
       interruptLastAssistantProgress(interrupted, 4000)[0]?.researchProgress?.reasoning,
     ).toEqual(reasoning);
+
+    started[0]!.researchProgress!.reasoning.startedAt = "invalid timestamp";
+    const recovered = interruptLastAssistantProgress(started, 2500)[0]?.researchProgress?.reasoning;
+    expect(recovered?.completedAt).toBe("1970-01-01T00:00:02.500Z");
+    expect(recovered).not.toHaveProperty("durationMs");
   });
 
   it("leaves non-progress messages unchanged when finalizing or interrupting", () => {
