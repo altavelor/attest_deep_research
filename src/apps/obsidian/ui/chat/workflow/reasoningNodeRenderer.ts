@@ -34,7 +34,7 @@ export function renderThinkingNode(
   const label = renderContext.t("chat.workflow.thinking");
   if (active) createWaveLabel(summary, label);
   else summary.createSpan({ text: label });
-  if (content) {
+  if (content.trim()) {
     const count = new Intl.NumberFormat(renderContext.locale ?? DEFAULT_LOCALE).format(
       estimateTextTokens(content),
     );

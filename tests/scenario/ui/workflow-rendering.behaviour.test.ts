@@ -164,6 +164,7 @@ describe("workflow node markers", () => {
   it("renders every reasoning node collapsed with its token estimate and the caret last", () => {
     const chain: ChainItem[] = [
       { kind: "reasoning", segmentId: "s0", content: "" },
+      { kind: "reasoning", segmentId: "blank", content: " \n " },
       { kind: "reasoning", segmentId: "s1", content: "x".repeat(6000) },
       searchCall,
       { kind: "reasoning", segmentId: "s2", content: "Plan A" },
@@ -188,8 +189,9 @@ describe("workflow node markers", () => {
 
     expect(
       Array.from(container.querySelectorAll<HTMLDetailsElement>("details"), (el) => el.open),
-    ).toEqual([false, false, false]);
+    ).toEqual([false, false, false, false]);
     expect(parts("s0")).toEqual(["Thinking", ""]);
+    expect(parts("blank")).toEqual(["Thinking", ""]);
     expect(parts("s1")).toEqual(["Thinking", "1,500 tokens", ""]);
     expect(parts("s2")).toEqual(["Thinking", "2 tokens", ""]);
     expect(summaryOf("s1").firstElementChild?.classList.contains("attest-chat__wave")).toBe(false);
