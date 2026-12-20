@@ -5,6 +5,7 @@ import {
   subAgentEventKind,
   subAgentEventOptions,
 } from "../subAgentEvents";
+import { enterNode } from "./nodeMotion";
 import type { TimelineScope } from "./timelineResources";
 import type { WorkflowIconKey } from "./workflowIcons";
 import { workflowMarker } from "./workflowMarker";
@@ -33,6 +34,7 @@ export function renderAgentEventNode(
     cls: `attest-chat__workflow-node attest-chat__workflow-node--agent attest-chat__workflow-agent--${kind}`,
     attr: { "data-event-key": key },
   });
+  enterNode(node, scope.motion.entrance(`event:${key}`));
   const marker = workflowMarker(node, agentEventIconKey(event), "agent");
   marker.dataset.icon = subAgentEventIcon(event);
   const body = node.createDiv({ cls: "attest-chat__workflow-body attest-chat__workflow-agent" });

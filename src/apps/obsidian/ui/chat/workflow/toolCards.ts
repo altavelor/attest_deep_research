@@ -1,11 +1,13 @@
 import type { Translate } from "@adapters/i18n";
 import type { ToolCard } from "@core/agent";
 import { CARD_PERIOD_MS, phaseDelay } from "./motion";
+import type { Entrance } from "./nodeMotion";
 
 export function renderToolCards(
   parent: HTMLElement,
   cards: readonly ToolCard[],
   t: Translate,
+  entrance?: (index: number) => Entrance | null,
 ): HTMLElement | undefined {
   if (cards.length === 0) return undefined;
   const label = cards.some((card) => card.state === "loading")
@@ -24,8 +26,16 @@ export function renderToolCards(
       cls: `attest-chat__tool-card attest-chat__tool-card--${card.state}`,
     });
     el.createSpan({ text: card.label, attr: { dir: "auto" } });
-    if (card.state === "loading")
-      el.style.animationDelay = phaseDelay(CARD_PERIOD_MS, undefined, index * 150);
+    const entering = entrance?.(index) ?? null;
+    const phase =
+      card.state === "loading" ? phaseDelay(CARD_PERIOD_MS, undefined, index * 150) : undefined;
+    if (entering) {
+      el.classList.add("attest-chat__tool-card--enter");
+      const enterDelay = `${-Math.round(entering.elapsedMs)}ms`;
+      el.style.animationDelay = phase === undefined ? enterDelay : `${enterDelay}, ${phase}`;
+    } else if (phase !== undefined) {
+      el.style.animationDelay = phase;
+    }
   });
   return row;
 }

@@ -2,6 +2,7 @@ import { Component, MarkdownRenderer } from "obsidian";
 
 import type { AssistantResearchProgress, ChainItem } from "@core/conversation";
 import type { WorkflowRenderContext } from "./renderContext";
+import type { NodeMotion } from "./nodeMotion";
 import { toolKey } from "./toolKey";
 import { ToolOutputTextViewer } from "./toolOutputTextViewer";
 
@@ -59,4 +60,5 @@ export interface TimelineScope {
   scopeId: string;
   context: WorkflowRenderContext;
   resources: TimelineResources;
+  motion: NodeMotion;
 }

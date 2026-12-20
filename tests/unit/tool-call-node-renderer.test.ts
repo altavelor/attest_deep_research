@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component } from "obsidian";
 
 import { createTranslator } from "@adapters/i18n";
-import { renderWorkflowTimeline, WorkflowTimelineHandle } from "@apps/obsidian/ui/chat/workflow";
+import {
+  renderWorkflowTimeline,
+  WorkflowTimelineHandle,
+  WorkflowUiStore,
+} from "@apps/obsidian/ui/chat/workflow";
 import type { ChainItem } from "@core/conversation";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../support/domHarness";
 
@@ -183,5 +187,54 @@ describe("tool workflow node renderer", () => {
     expect(
       [...shown.querySelectorAll(".attest-chat__tool-cell-code")].map((cell) => cell.textContent),
     ).toEqual(["1 + 1", "2"]);
+  });
+
+  it("lets a tool step that appears during a live run enter with its description letters, and resumes it after a rebuild", () => {
+    const store = new WorkflowUiStore();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5000);
+    const tool = (id: string): ChainItem => ({
+      kind: "tool-call",
+      id,
+      name: "search_index",
+      label: "Searching notes",
+      status: "pending",
+      args: { query: "m4" },
+    });
+    const render = (items: ChainItem[], phase: "streaming" | "complete" = "streaming") => {
+      const list = createContainer();
+      handles.push(
+        renderWorkflowTimeline(
+          list,
+          { scopeId: "live", items, phase, reasoningSegments: [], checkpoints: [] },
+          {
+            t,
+            isDebugMode: false,
+            onOpenToolOutput: vi.fn(),
+            app: new App(),
+            markdownContext: new Component(),
+            uiStore: store,
+          },
+        ),
+      );
+      return [...list.querySelectorAll<HTMLElement>("[data-tool-id]")];
+    };
+
+    expect(render([tool("a")])[0]!.classList.contains("attest-chat__workflow-node--enter")).toBe(
+      false,
+    );
+    clock.mockReturnValue(5200);
+    const [first, second] = render([tool("a"), tool("b")]);
+    expect(first!.classList.contains("attest-chat__workflow-node--enter")).toBe(false);
+    expect(second!.classList.contains("attest-chat__workflow-node--enter")).toBe(true);
+    expect(second!.style.getPropertyValue("--attest-enter-elapsed")).toBe("0ms");
+    const letters = second!.querySelectorAll<HTMLElement>(".attest-chat__wave--enter > span");
+    expect(letters[0]!.style.animationDelay).toMatch(/^200ms, -?\d+ms$/);
+
+    clock.mockReturnValue(5500);
+    const rebuilt = render([tool("a"), tool("b")])[1]!;
+    expect(rebuilt.style.getPropertyValue("--attest-enter-elapsed")).toBe("300ms");
+    expect(
+      rebuilt.querySelector<HTMLElement>(".attest-chat__wave--enter > span")!.style.animationDelay,
+    ).toMatch(/^-100ms, /);
   });
 });

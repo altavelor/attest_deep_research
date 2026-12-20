@@ -4,6 +4,7 @@ import type { Translate } from "@adapters/i18n";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { estimateTextTokens } from "@core/research";
 import { createWaveLabel } from "./motion";
+import { enterNode } from "./nodeMotion";
 import type { WorkflowUiState } from "./renderContext";
 import type { TimelineScope } from "./timelineResources";
 import { workflowMarker } from "./workflowMarker";
@@ -24,6 +25,7 @@ export function renderThinkingNode(
   const node = listEl.createDiv({
     cls: "attest-chat__workflow-node attest-chat__workflow-node--thinking",
   });
+  const entrance = enterNode(node, scope.motion.entrance(`thinking:${id}`));
   workflowMarker(node, active ? "ring" : "reasoning", "thinking");
   const details = node.createDiv({ cls: "attest-chat__workflow-body" }).createEl("details", {
     cls: "attest-chat__thinking",
@@ -32,7 +34,7 @@ export function renderThinkingNode(
   bindThinkingOpen(details, id, scope, uiState);
   const summary = details.createEl("summary", { cls: "attest-chat__thinking-summary" });
   const label = renderContext.t("chat.workflow.thinking");
-  if (active) createWaveLabel(summary, label, undefined, renderContext.locale);
+  if (active) createWaveLabel(summary, label, undefined, renderContext.locale, entrance);
   else summary.createSpan({ text: label });
   if (content.trim()) {
     const count = new Intl.NumberFormat(renderContext.locale ?? DEFAULT_LOCALE).format(
@@ -71,10 +73,12 @@ export function renderSummaryNode(
   listEl: HTMLElement,
   content: string,
   scope: TimelineScope,
+  key: string,
 ): void {
   const node = listEl.createDiv({
     cls: "attest-chat__workflow-node attest-chat__workflow-node--summary",
   });
+  enterNode(node, scope.motion.entrance(`checkpoint:${key}`));
   workflowMarker(node, "checkpoint", "thinking");
   scope.resources.renderMarkdown(
     content,

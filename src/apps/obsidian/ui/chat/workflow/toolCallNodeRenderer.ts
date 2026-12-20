@@ -3,6 +3,7 @@ import { toolDisplayStatus, type ChainItem } from "@core/conversation";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { describeToolCall, ToolCell } from "../toolCallView";
 import { createWaveLabel } from "./motion";
+import { DETAIL_ENTER_MS, enterNode } from "./nodeMotion";
 import { formatStepDuration } from "./stepDuration";
 import type { TimelineScope } from "./timelineResources";
 import { renderToolCards } from "./toolCards";
@@ -33,6 +34,7 @@ export function renderToolNode(
     cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${status}`,
     attr: { "data-tool-id": item.id, "data-tool-key": toolKey(scope.scopeId, item) },
   });
+  const entrance = enterNode(node, scope.motion.entrance(`tool:${item.id}`));
   if (status === "failed" || status === "stopped") workflowMarker(node, status, status);
   else workflowMarker(node, toolIconKey(item.name) ?? "dot", "tool");
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
@@ -41,7 +43,7 @@ export function renderToolNode(
   const pending = status === "pending";
   if (view.intent) {
     const cls = "attest-chat__tool-intent";
-    if (pending) createWaveLabel(head, view.intent, cls, context.locale);
+    if (pending) createWaveLabel(head, view.intent, cls, context.locale, entrance);
     else head.createSpan({ cls, text: view.intent });
   }
   const { durationMs } = item;
@@ -51,10 +53,15 @@ export function renderToolNode(
     Number.isFinite(durationMs) &&
     durationMs >= 0
   ) {
-    head.createSpan({
+    const durationEl = head.createSpan({
       cls: "attest-chat__tool-duration",
       text: formatStepDuration(durationMs, context.locale ?? DEFAULT_LOCALE),
     });
+    const settling = scope.motion.entrance(`tool:${item.id}:duration`, DETAIL_ENTER_MS);
+    if (settling) {
+      durationEl.classList.add("attest-chat__tool-duration--enter");
+      durationEl.style.setProperty("--attest-enter-elapsed", `${Math.round(settling.elapsedMs)}ms`);
+    }
   }
   if (item.phase && pending) {
     head.createSpan({ cls: "attest-chat__tool-phase", text: item.phase });
@@ -77,6 +84,7 @@ export function renderToolNode(
       resultJson: item.resultJson,
     }),
     context.t,
+    (index) => scope.motion.entrance(`tool:${item.id}:card:${index}`, DETAIL_ENTER_MS),
   );
   if (context.isDebugMode && item.payloadState && item.payloadState !== "captured") {
     body.createDiv({

@@ -28,10 +28,103 @@
   animation: attest-wave 1.3s ease-in-out infinite;
 }
 
+@keyframes attest-enter-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes attest-enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes attest-enter-chip {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes attest-enter-rail {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+.attest-chat__workflow-node--enter {
+  --attest-enter-delay: calc(0ms - var(--attest-enter-elapsed, 0ms));
+}
+
+.attest-chat__workflow-node--enter::before {
+  content: "";
+  position: absolute;
+  left: calc(4px - 1.3rem - 1px);
+  top: 1.25rem;
+  bottom: -0.85rem;
+  width: 4px;
+  background: var(--background-secondary);
+  transform-origin: bottom;
+  animation: attest-enter-rail 450ms ease-out both;
+  animation-delay: calc(300ms + var(--attest-enter-delay));
+}
+
+.attest-chat__workflow-node--enter > .attest-chat__workflow-marker {
+  animation: attest-enter-pop 260ms ease-out backwards;
+  animation-delay: var(--attest-enter-delay);
+}
+
+.attest-chat__workflow-node--enter > .attest-chat__workflow-body {
+  animation: attest-enter-fade 220ms ease-out backwards;
+  animation-delay: calc(100ms + var(--attest-enter-delay));
+}
+
+.attest-chat__wave--enter > span {
+  animation:
+    attest-enter-fade 180ms ease-out backwards,
+    attest-wave 1.3s ease-in-out infinite;
+}
+
+.attest-chat__tool-card--enter {
+  animation: attest-enter-chip 220ms ease-out backwards;
+}
+
+.attest-chat__tool-card--enter.attest-chat__tool-card--loading {
+  animation:
+    attest-enter-chip 220ms ease-out backwards,
+    attest-card-pulse 1s ease-in-out infinite;
+}
+
+.attest-chat__tool-duration--enter {
+  animation: attest-enter-fade 200ms ease-out backwards;
+  animation-delay: calc(0ms - var(--attest-enter-elapsed, 0ms));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .attest-chat__workflow-icon--ring,
   .attest-chat__wave > span {
     animation: none;
+  }
+
+  .attest-chat__workflow-node--enter::before,
+  .attest-chat__workflow-node--enter > .attest-chat__workflow-marker,
+  .attest-chat__workflow-node--enter > .attest-chat__workflow-body,
+  .attest-chat__tool-card--enter,
+  .attest-chat__tool-card--enter.attest-chat__tool-card--loading,
+  .attest-chat__tool-duration--enter {
+    animation: none;
+  }
+
+  .attest-chat__workflow-node--enter::before {
+    display: none;
   }
 
   .attest-chat__wave > span {

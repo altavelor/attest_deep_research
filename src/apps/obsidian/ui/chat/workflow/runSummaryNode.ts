@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 
 import { DEFAULT_LOCALE } from "@core/i18n";
+import { enterNode } from "./nodeMotion";
 import { formatStepDuration } from "./stepDuration";
 import type { TimelineScope } from "./timelineResources";
 import type { WorkflowTimelineModel } from "./timelineModel";
@@ -20,6 +21,7 @@ export function renderRunSummary(
   const { context } = scope;
   const { t } = context;
   const node = listEl.createDiv({ cls: "attest-chat__workflow-node" });
+  enterNode(node, scope.motion.entrance("run-summary"));
   workflowMarker(node, "checkpoint", "thinking");
   const button = node.createEl("button", {
     cls: "attest-chat__workflow-summary",

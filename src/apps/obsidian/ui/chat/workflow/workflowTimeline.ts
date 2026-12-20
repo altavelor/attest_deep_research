@@ -1,5 +1,6 @@
 import { interleaveWorkflowEvents, type ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { countTimelineSteps, parentDisplayChain, type ChainItem } from "@core/conversation";
+import { createNodeMotion } from "./nodeMotion";
 import { renderAgentEventNode } from "./agentEventNodeRenderer";
 import { fetchTargetsByResultId, fetchTargetsFor } from "./fetchTargetResolver";
 import {
@@ -48,7 +49,13 @@ export function renderWorkflowTimeline(
   const rendered = renderModel(
     hostEl,
     model,
-    { scopeId: model.scopeId, phase: model.phase, context, resources },
+    {
+      scopeId: model.scopeId,
+      phase: model.phase,
+      context,
+      resources,
+      motion: createNodeMotion(context.uiStore, model.scopeId, model.phase),
+    },
     uiState,
   );
   const reopened = uiState?.openOutputKey
@@ -163,7 +170,7 @@ function renderChainNodes(
         uiState: state.uiState,
       });
     } else if (item.kind === "checkpoint") {
-      renderSummaryNode(listEl, item.content, scope);
+      renderSummaryNode(listEl, item.content, scope, item.id);
     } else if (item.kind === "tool-call") {
       separators.before(listEl, item);
       renderToolNode(listEl, item, scope, item.fetchTargets ?? fetchTargetsFor(item, fetchTargets));
@@ -226,7 +233,9 @@ function renderLegacyNodes(
     });
   });
   for (const checkpoint of model.checkpoints) {
-    if (checkpoint.status !== "finalizing") renderSummaryNode(listEl, checkpoint.content, scope);
+    if (checkpoint.status !== "finalizing") {
+      renderSummaryNode(listEl, checkpoint.content, scope, checkpoint.id);
+    }
   }
   for (const event of model.events ?? []) renderAgentEventNode(listEl, event, scope);
   if (state.showsPendingIndicator) {
