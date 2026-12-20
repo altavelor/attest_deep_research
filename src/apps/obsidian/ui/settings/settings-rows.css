@@ -123,7 +123,22 @@
   transform: scaleX(-1);
 }
 
-.attest-settings__dependent {
+.attest-settings .setting-item.attest-settings__category-heading {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.attest-settings > .setting-item:not(.setting-item-heading),
+.attest-settings > section > .setting-item,
+.attest-settings > div:not(.attest-index-run__section) > .setting-item {
+  margin-inline: 0;
+  padding-inline: var(--size-4-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background-color: var(--background-secondary);
+}
+
+.attest-settings .attest-settings__dependent.setting-item:not(.setting-item-heading) {
   margin-inline-start: var(--size-4-4);
 }
 

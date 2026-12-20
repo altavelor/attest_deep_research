@@ -80,16 +80,26 @@
 }
 
 .attest-settings__category-heading {
+  display: block;
   margin-top: 2.5rem;
-  padding: 1.5rem 0 0.5rem;
+  padding: 0 0 0.5rem;
   border-top: 2px solid var(--background-modifier-border);
   border-radius: 0;
 }
 
+.attest-settings__category-heading::before {
+  content: "";
+  display: block;
+  block-size: 1.75rem;
+}
+
 .attest-settings__category-heading:first-child {
   margin-top: 0;
-  padding-top: 0;
   border-top: 0;
+}
+
+.attest-settings__category-heading:first-child::before {
+  display: none;
 }
 
 .attest-settings__category-heading .setting-item-name {
