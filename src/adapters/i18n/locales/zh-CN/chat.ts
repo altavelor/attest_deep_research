@@ -187,7 +187,7 @@ export const chat: EnChatMessages = {
   "chat.status.metric.in": "输入令牌",
   "chat.status.metric.out": "输出令牌",
   "chat.status.metric.speed": "输出速度",
-  "chat.status.metric.steps": "已用步数",
+  "chat.status.metric.steps": "已用模型轮数",
   "chat.status.metric.cache": "缓存命中率",
   "chat.status.metric.speedValue": "{value}/秒",
   "chat.status.metric.stepsValue": "{used} / {limit}",

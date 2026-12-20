@@ -261,6 +261,10 @@ export class AttestSettingTab extends PluginSettingTab {
       },
       saveSettings: () => this.saveSettings(),
       refreshChatViews: () => this.plugin.refreshChatViews(),
+      groupState: {
+        isOpen: (id, fallback) => this.openRetrievalGroups.get(id) ?? fallback,
+        setOpen: (id, open) => void this.openRetrievalGroups.set(id, open),
+      },
     }).render(containerEl);
   }
 }

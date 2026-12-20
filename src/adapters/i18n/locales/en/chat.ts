@@ -189,7 +189,7 @@ export const chat = {
   "chat.status.metric.in": "Input tokens",
   "chat.status.metric.out": "Output tokens",
   "chat.status.metric.speed": "Output speed",
-  "chat.status.metric.steps": "Steps used",
+  "chat.status.metric.steps": "Model rounds used",
   "chat.status.metric.cache": "Cache hit rate",
   "chat.status.metric.speedValue": "{value}/s",
   "chat.status.metric.stepsValue": "{used} / {limit}",

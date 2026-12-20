@@ -190,7 +190,7 @@ export const chat: EnChatMessages = {
   "chat.status.metric.in": "رموز الإدخال",
   "chat.status.metric.out": "رموز الإخراج",
   "chat.status.metric.speed": "سرعة الإخراج",
-  "chat.status.metric.steps": "الخطوات المستخدمة",
+  "chat.status.metric.steps": "جولات النموذج المستخدمة",
   "chat.status.metric.cache": "نسبة إصابة الذاكرة المؤقتة",
   "chat.status.metric.speedValue": "{value}/ث",
   "chat.status.metric.stepsValue": "{used} / {limit}",

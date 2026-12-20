@@ -42,9 +42,10 @@ const COMPACT_ABOVE = 999_999;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /**
- * Renders the five icon metrics after the context item of the run status line:
- * input, output, speed, steps and cache. Numbers ease toward their targets in
- * one animation frame loop that runs only while a run is active or a counter moves.
+ * Renders the icon metrics after the context item of the run status line. Input and output
+ * tokens are always shown, starting at zero; cache follows once a run reports totals; speed and
+ * model rounds appear only while a run is active. Numbers ease toward their targets in one
+ * animation frame loop that runs only while a run is active or a counter moves.
  */
 export class RunMetricsView {
   private readonly items: Record<MetricKey, MetricItem>;
@@ -87,17 +88,13 @@ export class RunMetricsView {
     }
     this.running = running;
 
-    const inTarget = metrics?.inputTokens ?? finalUsage?.inputTokens;
-    this.setVisible("in", inTarget !== undefined);
-    if (inTarget !== undefined) this.inCounter.setTarget(inTarget);
+    this.inCounter.setTarget(metrics?.inputTokens ?? finalUsage?.inputTokens ?? 0);
 
-    const hasTotals = metrics !== null || finalUsage !== undefined;
     const outTarget = running
       ? this.liveOutputTarget(metrics, chars)
       : finalUsage === undefined
         ? Math.max(metrics?.outputTokens ?? 0, this.shownOut)
         : (metrics?.outputTokens ?? finalUsage.outputTokens);
-    this.setVisible("out", outTarget > 0 || hasTotals);
     this.outCounter.setTarget(outTarget);
 
     this.renderSteps(round);
@@ -136,6 +133,7 @@ export class RunMetricsView {
       cls: "attest-chat__metric",
       attr: { "data-metric": key, title: this.options.t(`chat.status.metric.${key}`) },
     });
+    el.hidden = key !== "in" && key !== "out";
     createSvgIcon(el, METRIC_ICON_SHAPES[key], "attest-chat__metric-icon");
     const valueEl = el.createSpan({ cls: "attest-chat__metric-value" });
     const text = valueEl.ownerDocument.createTextNode("");
@@ -163,9 +161,9 @@ export class RunMetricsView {
   }
 
   private renderSteps(round: RunRound | null): void {
-    const visible = round !== null && round.limit > 0;
+    const visible = this.running && round !== null && round.limit > 0;
     this.setVisible("steps", visible);
-    if (!round || round.limit <= 0) return;
+    if (!visible || !round) return;
     const level = metricLevel(round.round / round.limit, STEPS_WARN, STEPS_CRIT);
     this.setLevel("steps", level);
     this.setText(
@@ -178,12 +176,13 @@ export class RunMetricsView {
   }
 
   private renderCache(metrics: RunMetrics | null): void {
-    const percent = cacheHitPercent(metrics);
-    this.setVisible("cache", percent !== null);
-    if (percent === null) return;
+    this.setVisible("cache", metrics !== null);
+    if (metrics === null) return;
     this.setText(
       "cache",
-      new Intl.NumberFormat(this.locale(), { style: "percent" }).format(percent / 100),
+      new Intl.NumberFormat(this.locale(), { style: "percent" }).format(
+        (cacheHitPercent(metrics) ?? 0) / 100,
+      ),
     );
   }
 
@@ -199,11 +198,11 @@ export class RunMetricsView {
   }
 
   private renderSpeed(now: number): void {
-    const rate = this.running ? tokensPerSecond(this.samples, now) : null;
-    const text =
-      rate === null
-        ? "—"
-        : this.options.t("chat.status.metric.speedValue", { value: this.formatCount(rate) });
+    this.setVisible("speed", this.running);
+    if (!this.running) return;
+    const text = this.options.t("chat.status.metric.speedValue", {
+      value: this.formatCount(tokensPerSecond(this.samples, now) ?? 0),
+    });
     if (text === this.speedText) return;
     this.speedText = text;
     this.items.speed.text.data = text;

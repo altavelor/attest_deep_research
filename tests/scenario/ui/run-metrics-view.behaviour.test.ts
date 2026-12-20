@@ -75,7 +75,9 @@ describe("run metrics view", () => {
 
     session.status = "completed";
     controller.refresh();
-    expect(valueOf("speed")).toBe("—");
+    expect(item("speed").hidden).toBe(true);
+    expect(item("steps").hidden).toBe(true);
+    expect(valueOf("cache")).toBe("97%");
 
     session.runMetrics = { ...session.runMetrics, inputTokens: 999_999 };
     controller.refresh();
@@ -89,8 +91,8 @@ describe("run metrics view", () => {
     expect(pendingTimerCount()).toBe(0);
   });
 
-  it("marks steps as warning and critical near the round limit and hides them after a fallback", () => {
-    const { session, controller, item } = harness();
+  it("marks steps as warning and critical near the round limit, hides them after a fallback, and shows a zero cache rate once totals exist", () => {
+    const { session, controller, item, valueOf } = harness();
     session.status = "completed";
     session.messages.push({
       role: "assistant",
@@ -105,6 +107,11 @@ describe("run metrics view", () => {
 
     session.runMetrics = { inputTokens: 100, outputTokens: 5, cachedInputTokens: 0, requests: 1 };
     session.round = { round: 24, limit: 30, lastInputTokens: 0, lastOutputTokens: 0 };
+    controller.refresh();
+    expect(item("steps").hidden).toBe(true);
+    expect(valueOf("cache")).toBe("0%");
+
+    session.status = "running";
     controller.refresh();
     expect(item("steps").classList.contains("is-warn")).toBe(true);
 
@@ -132,8 +139,8 @@ describe("run metrics view", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     });
     controller.refresh();
-    expect(item("in").hidden).toBe(true);
-    expect(item("out").hidden).toBe(true);
+    expect([valueOf("in"), valueOf("out"), valueOf("speed")]).toEqual(["0", "0", "0/s"]);
+    expect(item("cache").hidden).toBe(true);
 
     const streamed = 400;
     session.messages[0]!.content = "x".repeat(streamed);

@@ -2,8 +2,10 @@ import { Setting } from "obsidian";
 
 import type { Translate } from "@adapters/i18n";
 import { checkExportFolder } from "@core/research/deepResearch";
+import { renderCollapsibleGroup } from "./collapsibleGroup";
 import { LanguageSettingsSection } from "./LanguageSettingsSection";
 import type { LanguageSettingsSectionOptions } from "./LanguageSettingsSection";
+import type { RetrievalGroupState } from "./RetrievalSettingsSection";
 import { renderCategoryHeading } from "./shared";
 
 export interface GeneralSettingsSectionOptions {
@@ -16,12 +18,13 @@ export interface GeneralSettingsSectionOptions {
   setResearchExportFolder(value: string): void;
   saveSettings(): Promise<void>;
   refreshChatViews(): void;
+  groupState?: RetrievalGroupState;
 }
 
 /**
- * Renders the General block of plain rows: interface language, research export folder, debug
- * mode, and the setup wizard entry. Changing Debug mode persists the setting and redisplays open
- * chat views so debug-only cells appear or disappear without reopening the view.
+ * Renders the General block: interface language and the setup wizard entry as plain rows, and a
+ * collapsed Advanced group holding the research export folder and debug mode. Changing Debug mode
+ * persists the setting and redisplays open chat views so debug-only cells appear or disappear.
  */
 export class GeneralSettingsSection {
   constructor(private readonly options: GeneralSettingsSectionOptions) {}
@@ -31,9 +34,17 @@ export class GeneralSettingsSection {
     renderCategoryHeading(containerEl, t("settings.general.heading"));
     if (this.options.language)
       new LanguageSettingsSection(this.options.language).render(containerEl);
-    this.renderExportFolder(containerEl);
-    this.renderDebugMode(containerEl);
     this.renderSetup(containerEl);
+    const { groupState } = this.options;
+    const advanced = renderCollapsibleGroup(containerEl, {
+      id: "advanced",
+      title: t("common.advanced"),
+      summary: () => (this.options.isDebugMode() ? t("settings.advanced.debugMode.name") : ""),
+      open: groupState?.isOpen("advanced", false) ?? false,
+      onToggle: (open) => groupState?.setOpen("advanced", open),
+    });
+    this.renderExportFolder(advanced.contentEl);
+    this.renderDebugMode(advanced.contentEl, advanced.refreshSummary);
   }
 
   private renderExportFolder(containerEl: HTMLElement): void {
@@ -53,7 +64,7 @@ export class GeneralSettingsSection {
     );
   }
 
-  private renderDebugMode(containerEl: HTMLElement): void {
+  private renderDebugMode(containerEl: HTMLElement, onChanged: () => void): void {
     const { t } = this.options;
     new Setting(containerEl)
       .setName(t("settings.advanced.debugMode.name"))
@@ -61,6 +72,7 @@ export class GeneralSettingsSection {
       .addToggle((toggle) =>
         toggle.setValue(this.options.isDebugMode()).onChange(async (value) => {
           this.options.setDebugMode(value);
+          onChanged();
           await this.options.saveSettings();
           this.options.refreshChatViews();
         }),

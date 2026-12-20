@@ -340,11 +340,26 @@ describe("debug-mode toggle in general settings", () => {
     expect(container.textContent).not.toContain("hidden folder");
   });
 
-  it("shows Debug mode and Research export folder as plain rows under the General heading", () => {
+  it("keeps Research export folder and Debug mode in a collapsed Advanced group that names Debug mode while it is on", () => {
+    const groupToggle = () =>
+      container.querySelector<HTMLElement>(".attest-setting-group-header__toggle")!;
     renderToggle(false);
-    const names = [...container.children].map((item) => item.firstElementChild?.textContent);
+    const content = container.querySelector<HTMLElement>(
+      `#${groupToggle().getAttribute("aria-controls")}`,
+    )!;
 
     expect(container.querySelector("details")).toBeNull();
-    expect(names).toEqual(["General", "Research export folder", "Debug mode"]);
+    expect(groupToggle().textContent).toBe("Advanced");
+    expect(groupToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(content.hidden).toBe(true);
+    expect([...content.querySelectorAll(".setting-item-name")].map((n) => n.textContent)).toEqual([
+      "Research export folder",
+      "Debug mode",
+    ]);
+
+    content.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+    expect(groupToggle().textContent).toBe("AdvancedDebug mode");
+    groupToggle().click();
+    expect(content.hidden).toBe(false);
   });
 });

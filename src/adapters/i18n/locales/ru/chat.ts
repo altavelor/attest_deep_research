@@ -193,7 +193,7 @@ export const chat: EnChatMessages = {
   "chat.status.metric.in": "Входящие токены",
   "chat.status.metric.out": "Исходящие токены",
   "chat.status.metric.speed": "Скорость вывода",
-  "chat.status.metric.steps": "Использовано шагов",
+  "chat.status.metric.steps": "Использовано раундов модели",
   "chat.status.metric.cache": "Попадания в кэш",
   "chat.status.metric.speedValue": "{value}/с",
   "chat.status.metric.stepsValue": "{used} / {limit}",
