@@ -1,5 +1,6 @@
 import { chartDataTable, isDumbbellShaped, type ChartArtifact } from "@core/media";
 import type { Translate } from "@adapters/i18n";
+import { indexMotionParts } from "./artifactMotion";
 import { drawBarChart } from "./chartBars";
 import { copyChart } from "./chartCopy";
 import { drawDumbbell } from "./chartDumbbell";
@@ -41,6 +42,7 @@ export function renderChartArtifact(
     svg.replaceChildren();
     const height = drawChart(svg, chart, { width, locale });
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    indexMotionParts(svg);
   };
   draw(CHART_WIDTH.unmeasured);
   redrawOnResize(probe, draw);

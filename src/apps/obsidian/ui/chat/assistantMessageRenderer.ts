@@ -22,7 +22,8 @@ import { RenderVersionTracker } from "./renderVersion";
 import { renderStreamedAnswer } from "./streamedAnswer";
 import { applyTailFade } from "./tailFade";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
-import { workflowMarker } from "./workflow/index";
+import { createNodeMotion, openLiveLog, workflowMarker, workflowScopeId } from "./workflow/index";
+import { ARTIFACT_ENTER_MS } from "./artifacts/artifactMotion";
 import {
   captureWorkflowUiState,
   disposeWorkflowNodes,
@@ -167,6 +168,7 @@ function renderAssistantAnswer(
       placement.segments.map((segment, index) => renderMarkdown(segment, blocks[index], options)),
     );
   }
+  const motion = createNodeMotion(options.workflowUiStore, workflowScopeId(message), "complete");
   void rendered.then(() => {
     if (!versionTracker.isCurrent(renderVersion)) return;
     renderInlineCitationAnchors(answerEl, citationRefs, options);
@@ -178,6 +180,7 @@ function renderAssistantAnswer(
       citation: (id: string) => citationRefs.find((ref) => ref.chunkIds.has(id)),
       openCitation: (ref: ChatCitationRef) => openCitationRef(ref, options),
       getDirection: options.getDirection,
+      entrance: (id: string) => motion.entrance(`artifact:${id}`, ARTIFACT_ENTER_MS),
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
     };
     placement.placed.forEach((artifact, index) => {
@@ -198,6 +201,7 @@ function renderStreamingAnswer(
   const existing = Array.from(answerEl.children).find((child) =>
     child.classList.contains(STREAM_CLASS),
   );
+  openLiveLog(options.workflowUiStore, workflowScopeId(message));
   const streamEl =
     (existing as HTMLElement | undefined) ?? answerEl.createDiv({ cls: STREAM_CLASS });
   answerEl.appendChild(streamEl);

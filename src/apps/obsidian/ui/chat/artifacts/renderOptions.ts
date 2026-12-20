@@ -4,6 +4,7 @@ import type { DocumentImageResolver } from "@application/ports";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import type { ChatCitationRef } from "../citations/CitationPopover";
+import type { Entrance } from "../workflow/index";
 
 export interface ArtifactRenderOptions {
   app: App;
@@ -14,4 +15,5 @@ export interface ArtifactRenderOptions {
   openCitation(ref: ChatCitationRef): void;
   getDirection?(): TextDirection;
   documentImages?: DocumentImageResolver;
+  entrance?(artifactId: string): Entrance | null;
 }

@@ -43,6 +43,11 @@ export function createNodeMotion(
   return new NodeMotion(store.openEntranceLog(scopeId), true);
 }
 
+/** Starts the entrance log of a run that is being watched live, unless one exists, so parts that appear later may enter. */
+export function openLiveLog(store: WorkflowUiStore | undefined, scopeId: string): void {
+  if (store && !store.entranceLog(scopeId)) store.openEntranceLog(scopeId);
+}
+
 /** Marks a rebuilt node as entering and returns its entrance so labels inside it can continue the same animation. */
 export function enterNode(node: HTMLElement, entrance: Entrance | null): Entrance | null {
   if (!entrance) return null;

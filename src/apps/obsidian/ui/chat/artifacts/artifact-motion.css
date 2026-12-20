@@ -1,0 +1,108 @@
+@keyframes attest-art-window {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes attest-art-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes attest-art-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes attest-art-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes attest-art-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes attest-art-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.2);
+  }
+}
+
+.attest-artifact--enter {
+  --attest-enter-base: calc(var(--attest-art-i, 0) * 220ms - var(--attest-enter-elapsed, 0ms));
+  animation:
+    attest-art-in 380ms ease-out backwards,
+    attest-art-window 3200ms linear;
+  animation-delay: var(--attest-enter-base);
+}
+
+.attest-artifact--enter .attest-block__card,
+.attest-artifact--enter .attest-block__event,
+.attest-artifact--enter .attest-block__table tbody tr {
+  animation: attest-art-in 320ms ease-out backwards;
+  animation-delay: calc(250ms + var(--attest-i, 0) * 90ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-block__event {
+  animation-delay: calc(300ms + var(--attest-i, 0) * 200ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-block__delta,
+.attest-artifact--enter .attest-block__note {
+  animation: attest-art-fade 300ms ease-out backwards;
+  animation-delay: calc(1100ms + var(--attest-i, 0) * 90ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-block__bar,
+.attest-artifact--enter .attest-chart__bar,
+.attest-artifact--enter .attest-chart__connector {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: attest-art-grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(350ms + var(--attest-i, 0) * 90ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-chart__value {
+  animation: attest-art-fade 300ms ease-out backwards;
+  animation-delay: calc(900ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-chart__line {
+  animation: attest-art-fade 600ms ease-out backwards;
+  animation-delay: calc(350ms + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-chart__line[stroke-dasharray=""] {
+  stroke-dasharray: 1;
+  animation: attest-art-draw 1100ms cubic-bezier(0.4, 0.1, 0.3, 1) backwards;
+}
+
+.attest-artifact--enter .attest-chart__marker {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: attest-art-pop 260ms ease-out backwards;
+  animation-delay: calc(350ms + min(var(--attest-i, 0) * 120ms, 1100ms) + var(--attest-enter-base));
+}
+
+.attest-artifact--enter .attest-chart__segment {
+  animation: attest-art-fade 400ms ease-out backwards;
+  animation-delay: calc(350ms + var(--attest-i, 0) * 120ms + var(--attest-enter-base));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-artifact--enter,
+  .attest-artifact--enter * {
+    animation: none;
+  }
+}

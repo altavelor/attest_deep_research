@@ -34,7 +34,7 @@ export async function renderStreamedAnswer(
   const state = stateOf(host);
   const { settled, tail } = splitStreamBlocks(options.markdown);
   let keep = 0;
-  while (keep < state.blocks.length && state.blocks[keep]!.text === settled[keep]) keep += 1;
+  while (keep < state.blocks.length && state.blocks[keep].text === settled[keep]) keep += 1;
   const fresh: Block[] = settled
     .slice(keep)
     .map((text) => ({ text, el: createDiv({ cls: BLOCK_CLASS }) }));

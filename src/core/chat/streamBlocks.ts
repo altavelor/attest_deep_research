@@ -44,5 +44,5 @@ export function splitStreamBlocks(markdown: string): StreamBlocks {
 
 function closesFence(line: string, fence: string): boolean {
   const trimmed = line.trim();
-  return trimmed.length >= fence.length && trimmed === fence[0]!.repeat(trimmed.length);
+  return trimmed.length >= fence.length && trimmed === fence[0].repeat(trimmed.length);
 }
