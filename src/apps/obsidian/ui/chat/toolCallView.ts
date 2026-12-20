@@ -26,8 +26,6 @@ export interface ToolCallView {
   outCell?: ToolCell;
 
   badge?: { text: string; tooltip?: string };
-
-  cellsAlwaysVisible?: boolean;
 }
 
 export interface ToolCallViewInput {
@@ -101,11 +99,7 @@ export function describeToolCall(input: ToolCallViewInput): ToolCallView {
   }
 }
 
-/**
- * Shows a sandboxed calculation to every user, not only in debug mode: the inputs and
- * code go in, the result or the failure code comes out, so a derived figure can be
- * checked against its source figures.
- */
+/** Describes a sandboxed calculation: the inputs and code go in, the result or the failure code comes out. */
 function describeCalculation(
   intent: string,
   args: Record<string, unknown>,
@@ -118,7 +112,6 @@ function describeCalculation(
   return {
     intent,
     fetchTargets: [],
-    cellsAlwaysVisible: true,
     ...(source ? { inCell: { kind: "code", text: source } } : { inCell: argsCell(args) }),
     ...(outText ? { outCell: { kind: "code", text: outText } } : {}),
   };

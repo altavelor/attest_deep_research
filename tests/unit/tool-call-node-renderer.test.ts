@@ -153,22 +153,35 @@ describe("tool workflow node renderer", () => {
     expect(onOpenToolOutput).toHaveBeenCalledWith(expect.objectContaining({ id: "update" }));
   });
 
-  it("shows calculation cells outside debug mode and hides other tool payloads", () => {
-    const list = createContainer();
+  it("hides the in and out cells of every tool outside debug mode and shows a calculation's in debug mode", () => {
+    const base = { kind: "tool-call", label: "Tool", status: "complete" } as const;
     const calculation: ChainItem = {
-      kind: "tool-call",
+      ...base,
       id: "calc",
       name: "run_js",
-      label: "Calculation",
-      status: "complete",
       args: { code: "1 + 1" },
       resultJson: JSON.stringify({ ok: true, computationId: "calc_1", result: 2, logs: [] }),
     };
-    renderTool(list, calculation, vi.fn(), false);
-    renderTool(list, { ...calculation, id: "search", name: "search_index" }, vi.fn(), false);
+    const others: ChainItem[] = [
+      { ...base, id: "search", name: "search_index", args: { query: "q" }, resultJson: "{}" },
+      { ...base, id: "failed", name: "search_index", status: "failed", args: { query: "q" } },
+      { ...base, id: "create", name: "create_note", args: { content: "Body" } },
+      {
+        ...base,
+        id: "update",
+        name: "update_note",
+        resultJson: JSON.stringify({ before: "Old line", after: "New line" }),
+      },
+      { ...calculation, id: "calc-failed", status: "failed" },
+    ];
+    const hidden = createContainer();
+    for (const item of [calculation, ...others]) renderTool(hidden, item, vi.fn(), false);
+    expect(hidden.querySelector(".attest-chat__tool-cell")).toBeNull();
 
+    const shown = createContainer();
+    renderTool(shown, calculation, vi.fn(), true);
     expect(
-      [...list.querySelectorAll(".attest-chat__tool-cell-code")].map((cell) => cell.textContent),
+      [...shown.querySelectorAll(".attest-chat__tool-cell-code")].map((cell) => cell.textContent),
     ).toEqual(["1 + 1", "2"]);
   });
 });

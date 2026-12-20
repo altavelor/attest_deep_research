@@ -85,8 +85,7 @@ export function renderToolNode(
     });
   }
   const onOpen = (): void => scope.resources.openToolOutput(item);
-  const showCells = context.isDebugMode || view.cellsAlwaysVisible === true;
-  if (showCells && view.inCell) {
+  if (context.isDebugMode && view.inCell) {
     renderToolCell(
       body,
       `${item.id}:in`,
@@ -99,7 +98,7 @@ export function renderToolNode(
       },
     );
   }
-  if (showCells && view.outCell) {
+  if (context.isDebugMode && view.outCell) {
     renderToolCell(
       body,
       `${item.id}:out`,

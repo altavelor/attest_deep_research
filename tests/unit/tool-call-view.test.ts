@@ -209,7 +209,7 @@ describe("describeToolCall detailed intent", () => {
 describe("describeToolCall calculation", () => {
   const code = "({ change: (inputs.b - inputs.a) / inputs.a * 100 })";
 
-  it("shows the inputs with the code and the result with its logs to every user", () => {
+  it("describes the inputs with the code and the result with its logs", () => {
     const view = describeToolCall({
       t,
       name: "run_js",
@@ -227,7 +227,6 @@ describe("describeToolCall calculation", () => {
     expect(view).toEqual({
       intent: "Calculating “revenue change”",
       fetchTargets: [],
-      cellsAlwaysVisible: true,
       inCell: { kind: "code", text: `const inputs = {\n  "a": 80,\n  "b": 92\n};\n\n${code}` },
       outCell: { kind: "code", text: '{\n  "change": 15\n}\n// rows' },
     });
