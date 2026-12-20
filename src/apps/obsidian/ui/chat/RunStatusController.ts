@@ -62,6 +62,7 @@ export class RunStatusController {
       this.clearInterval();
     }
     this.sawRun ||= running;
+    line.setAsked(running || current.messages.some((message) => message.role === "user"));
 
     const assistant = current.messages.at(-1);
     const lastAssistant = assistant?.role === "assistant" ? assistant : undefined;

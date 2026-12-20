@@ -20,6 +20,7 @@ export interface RunStatusLine {
   metricsEl: HTMLElement;
   update(view: RunStatusView): void;
   setNotice(message: string | null): void;
+  setAsked(asked: boolean): void;
 }
 
 const STATE_ICONS: Partial<Record<RunState["kind"], WorkflowIconKey>> = {
@@ -60,6 +61,11 @@ export function createRunStatusLine(parent: HTMLElement): RunStatusLine {
   let kind: RunState["kind"] = "idle";
   let displayedTexts = { label: "", detail: "" };
   let detail: DetailNode | null = null;
+  let asked = false;
+  const syncHidden = (): void => {
+    el.hidden = !asked && notice === undefined;
+  };
+  syncHidden();
 
   return {
     el,
@@ -101,6 +107,11 @@ export function createRunStatusLine(parent: HTMLElement): RunStatusLine {
         notice = undefined;
         detail = renderState(stateEl, kind, displayedTexts, el.lang);
       }
+      syncHidden();
+    },
+    setAsked(value) {
+      asked = value;
+      syncHidden();
     },
   };
 }

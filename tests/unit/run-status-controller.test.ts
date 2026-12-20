@@ -24,6 +24,7 @@ function createController(usage: () => ContextWindowUsage | null = () => null) {
     metricsEl: createContainer(),
     update: vi.fn<(view: RunStatusView) => void>(),
     setNotice: vi.fn(),
+    setAsked: vi.fn(),
   };
   const registerInterval = vi.fn((id: number) => id);
   const controller = new RunStatusController({

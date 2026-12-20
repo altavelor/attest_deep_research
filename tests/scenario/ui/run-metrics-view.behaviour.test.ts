@@ -284,6 +284,21 @@ describe("run metrics view", () => {
     expect(pendingTimerCount()).toBe(0);
   });
 
+  it("hides the status row in a new chat until the first question, but shows it for a notice", () => {
+    const { session, controller, line } = harness();
+    controller.refresh();
+    expect(line().el.hidden).toBe(true);
+
+    line().setNotice("Indexing");
+    expect(line().el.hidden).toBe(false);
+    line().setNotice(null);
+    expect(line().el.hidden).toBe(true);
+
+    session.messages.push({ role: "user", content: "Hi", createdAt: "2026-01-01T00:00:00.000Z" });
+    controller.refresh();
+    expect(line().el.hidden).toBe(false);
+  });
+
   it("writes the numbers at once when reduced motion is requested", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     const { session, controller, valueOf } = harness();

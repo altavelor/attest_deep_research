@@ -10,6 +10,10 @@
   font-size: var(--font-ui-smaller);
 }
 
+.attest-chat__status-row[hidden] {
+  display: none;
+}
+
 .attest-chat__status-state {
   display: flex;
   flex: 1 1 0;
