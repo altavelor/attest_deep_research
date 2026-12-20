@@ -45,7 +45,8 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
  * Renders the icon metrics after the context item of the run status line. Input and output
  * tokens are always shown, starting at zero; cache follows once a run reports totals; speed and
  * model rounds appear only while a run is active. Numbers ease toward their targets in one
- * animation frame loop that runs only while a run is active or a counter moves.
+ * animation frame loop that runs only while a run is active or a counter moves. The first update
+ * after the view opens or the chat changes writes the numbers at once instead of counting up.
  */
 export class RunMetricsView {
   private readonly items: Record<MetricKey, MetricItem>;
@@ -57,6 +58,7 @@ export class RunMetricsView {
   private baselineChars = 0;
   private shownOut = 0;
   private running = false;
+  private snapNext = true;
   private lastSampleAt = Number.NEGATIVE_INFINITY;
   private frame: number | null = null;
   private lastFrameAt: number | null = null;
@@ -88,14 +90,15 @@ export class RunMetricsView {
     }
     this.running = running;
 
-    this.inCounter.setTarget(metrics?.inputTokens ?? finalUsage?.inputTokens ?? 0);
+    this.setCounter(this.inCounter, metrics?.inputTokens ?? finalUsage?.inputTokens ?? 0);
 
     const outTarget = running
       ? this.liveOutputTarget(metrics, chars)
       : finalUsage === undefined
         ? Math.max(metrics?.outputTokens ?? 0, this.shownOut)
         : (metrics?.outputTokens ?? finalUsage.outputTokens);
-    this.outCounter.setTarget(outTarget);
+    this.setCounter(this.outCounter, outTarget);
+    this.snapNext = false;
 
     this.renderSteps(round);
     this.renderCache(metrics);
@@ -116,6 +119,7 @@ export class RunMetricsView {
     this.cancelFrame();
     this.running = false;
     this.revision = Number.NaN;
+    this.snapNext = true;
     this.startRun(0);
   }
 
@@ -139,6 +143,11 @@ export class RunMetricsView {
     const text = valueEl.ownerDocument.createTextNode("");
     valueEl.appendChild(text);
     return { el, text };
+  }
+
+  private setCounter(counter: MetricCounter, target: number): void {
+    if (this.snapNext) counter.snap(target);
+    else counter.setTarget(target);
   }
 
   private startRun(chars: number): void {

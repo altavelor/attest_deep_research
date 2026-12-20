@@ -232,6 +232,33 @@ describe("run metrics view", () => {
     expect(valueOf("out")).toBe("3");
   });
 
+  it("writes the totals at once when a chat opens and counts up only for later changes", async () => {
+    const { session, controller, valueOf } = harness();
+    const totals = (inputTokens: number) => ({
+      inputTokens,
+      outputTokens: 540,
+      cachedInputTokens: 0,
+      requests: 1,
+    });
+    session.status = "completed";
+    session.runMetrics = totals(36200);
+    controller.refresh();
+    expect(valueOf("in")).toBe("36,200");
+    expect(pendingTimerCount()).toBe(0);
+
+    session.runMetrics = totals(50000);
+    controller.refresh();
+    expect(valueOf("in")).not.toBe("50,000");
+    await advanceTime(3000);
+    expect(valueOf("in")).toBe("50,000");
+
+    controller.resetForChat();
+    session.runMetrics = totals(90000);
+    controller.refresh();
+    expect(valueOf("in")).toBe("90,000");
+    expect(pendingTimerCount()).toBe(0);
+  });
+
   it("writes the numbers at once when reduced motion is requested", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     const { session, controller, valueOf } = harness();
