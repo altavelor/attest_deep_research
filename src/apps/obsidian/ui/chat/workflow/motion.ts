@@ -9,10 +9,14 @@ export function phaseDelay(periodMs: number, now = performance.now(), offsetMs =
   return `-${Math.round(phase)}ms`;
 }
 
-export const WAVE_ENTER_DELAY_MS = 200;
+export const WAVE_ENTER_DELAY_MS = 100;
 
 export function waveStaggerMs(length: number): number {
   return Math.min(110, 950 / length);
+}
+
+export function waveRevealStaggerMs(length: number): number {
+  return Math.min(25, 300 / length);
 }
 
 export function wavePhaseDelays(length: number, now = performance.now()): string[] {
@@ -22,7 +26,7 @@ export function wavePhaseDelays(length: number, now = performance.now()): string
 
 /**
  * Creates a label whose letters pulse in a travelling wave. An entering label also shows its
- * letters one by one at the wave's own stagger, resuming from the entrance's elapsed time. A
+ * letters one by one at a short stagger, resuming from the entrance's elapsed time. A
  * language that joins letters (Arabic) gets a plain label because per-letter spans break its shaping.
  */
 export function createWaveLabel(
@@ -46,14 +50,14 @@ export function createWaveLabel(
   });
   const characters = Array.from(text);
   const delays = wavePhaseDelays(characters.length);
-  const staggerMs = waveStaggerMs(characters.length);
+  const revealMs = waveRevealStaggerMs(characters.length);
   characters.forEach((character, index) => {
     const letter = label.createSpan({
       text: character === " " ? "\u00a0" : character,
       attr: { "aria-hidden": "true" },
     });
     letter.style.animationDelay = entrance
-      ? `${Math.round(WAVE_ENTER_DELAY_MS + index * staggerMs - entrance.elapsedMs)}ms, ${delays[index]}`
+      ? `${Math.round(WAVE_ENTER_DELAY_MS + index * revealMs - entrance.elapsedMs)}ms, ${delays[index]}`
       : delays[index];
   });
   return label;

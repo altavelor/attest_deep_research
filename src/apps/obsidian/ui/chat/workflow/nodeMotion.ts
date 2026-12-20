@@ -1,7 +1,7 @@
 import type { WorkflowUiStore } from "./WorkflowUiStore";
 
-export const NODE_ENTER_MS = 1700;
-export const DETAIL_ENTER_MS = 500;
+export const NODE_ENTER_MS = 900;
+export const DETAIL_ENTER_MS = 400;
 
 export interface Entrance {
   elapsedMs: number;

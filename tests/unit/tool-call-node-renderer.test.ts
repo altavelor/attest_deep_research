@@ -228,13 +228,16 @@ describe("tool workflow node renderer", () => {
     expect(second!.classList.contains("attest-chat__workflow-node--enter")).toBe(true);
     expect(second!.style.getPropertyValue("--attest-enter-elapsed")).toBe("0ms");
     const letters = second!.querySelectorAll<HTMLElement>(".attest-chat__wave--enter > span");
-    expect(letters[0]!.style.animationDelay).toMatch(/^200ms, -?\d+ms$/);
+    expect(letters[0]!.style.animationDelay).toMatch(/^100ms, -?\d+ms$/);
+    expect(parseInt(letters[letters.length - 1]!.style.animationDelay, 10)).toBeLessThanOrEqual(
+      400,
+    );
 
     clock.mockReturnValue(5500);
     const rebuilt = render([tool("a"), tool("b")])[1]!;
     expect(rebuilt.style.getPropertyValue("--attest-enter-elapsed")).toBe("300ms");
     expect(
       rebuilt.querySelector<HTMLElement>(".attest-chat__wave--enter > span")!.style.animationDelay,
-    ).toMatch(/^-100ms, /);
+    ).toMatch(/^-200ms, /);
   });
 });

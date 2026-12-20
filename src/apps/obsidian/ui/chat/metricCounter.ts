@@ -17,7 +17,7 @@ export interface MetricCounter {
 export function createMetricCounter(
   textNode: Text,
   format: (value: number) => string,
-  options: { instant?: boolean } = {},
+  options: { instant?: boolean; easeMs?: number } = {},
 ): MetricCounter {
   let shown = 0;
   let target = 0;
@@ -50,7 +50,7 @@ export function createMetricCounter(
     settled: () => shown === target,
     step(dtMs) {
       if (disposed || shown === target) return false;
-      const factor = 1 - Math.exp(-Math.max(0, dtMs) / EASE_MS);
+      const factor = 1 - Math.exp(-Math.max(0, dtMs) / (options.easeMs ?? EASE_MS));
       shown += (target - shown) * factor;
       if (Math.abs(target - shown) < SNAP_DISTANCE) shown = target;
       write();

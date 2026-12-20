@@ -35,6 +35,7 @@ interface MetricItem {
 }
 
 const METRIC_ORDER: readonly MetricKey[] = ["in", "out", "speed", "steps", "cache"];
+const SPEED_EASE_MS = 700;
 const SAMPLE_INTERVAL_MS = 100;
 const SAMPLE_KEEP_MS = 5000;
 const FIRST_FRAME_MS = 16;
@@ -52,6 +53,7 @@ export class RunMetricsView {
   private readonly items: Record<MetricKey, MetricItem>;
   private readonly inCounter: MetricCounter;
   private readonly outCounter: MetricCounter;
+  private readonly speedCounter: MetricCounter;
   private readonly samples: RateSample[] = [];
   private readonly instant: boolean;
   private revision = Number.NaN;
@@ -62,7 +64,6 @@ export class RunMetricsView {
   private lastSampleAt = Number.NEGATIVE_INFINITY;
   private frame: number | null = null;
   private lastFrameAt: number | null = null;
-  private speedText = "";
   private disposed = false;
 
   constructor(
@@ -77,6 +78,12 @@ export class RunMetricsView {
     const format = (value: number) => this.formatCount(value);
     this.inCounter = createMetricCounter(this.items.in.text, format, { instant: this.instant });
     this.outCounter = createMetricCounter(this.items.out.text, format, { instant: this.instant });
+    this.speedCounter = createMetricCounter(
+      this.items.speed.text,
+      (value) =>
+        this.options.t("chat.status.metric.speedValue", { value: this.formatCount(value) }),
+      { instant: this.instant, easeMs: SPEED_EASE_MS },
+    );
   }
 
   update(input: RunMetricsInput): void {
@@ -129,6 +136,7 @@ export class RunMetricsView {
     this.cancelFrame();
     this.inCounter.dispose();
     this.outCounter.dispose();
+    this.speedCounter.dispose();
     for (const key of METRIC_ORDER) this.items[key].el.remove();
   }
 
@@ -157,6 +165,7 @@ export class RunMetricsView {
     this.baselineChars = chars;
     this.inCounter.snap(0);
     this.outCounter.snap(0);
+    this.speedCounter.snap(0);
   }
 
   private liveOutputTarget(metrics: RunMetrics | null, chars: number): number {
@@ -208,17 +217,14 @@ export class RunMetricsView {
 
   private renderSpeed(now: number): void {
     this.setVisible("speed", this.running);
-    if (!this.running) return;
-    const text = this.options.t("chat.status.metric.speedValue", {
-      value: this.formatCount(tokensPerSecond(this.samples, now) ?? 0),
-    });
-    if (text === this.speedText) return;
-    this.speedText = text;
-    this.items.speed.text.data = text;
+    this.setCounter(
+      this.speedCounter,
+      this.running ? (tokensPerSecond(this.samples, now) ?? 0) : 0,
+    );
   }
 
   private moving(): boolean {
-    return !this.inCounter.settled() || !this.outCounter.settled();
+    return !this.inCounter.settled() || !this.outCounter.settled() || !this.speedCounter.settled();
   }
 
   private schedule(): void {
@@ -241,6 +247,7 @@ export class RunMetricsView {
     this.lastFrameAt = now;
     this.inCounter.step(dt);
     this.outCounter.step(dt);
+    this.speedCounter.step(dt);
     this.recordSample(now);
     this.renderSpeed(now);
     if (this.running || this.moving()) this.schedule();

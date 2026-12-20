@@ -232,6 +232,31 @@ describe("run metrics view", () => {
     expect(valueOf("out")).toBe("3");
   });
 
+  it("eases the output speed toward a steady rate instead of jumping to it", async () => {
+    const { session, controller, valueOf } = harness();
+    session.status = "running";
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    controller.refresh();
+    const readings: number[] = [];
+    for (let step = 0; step < 40; step += 1) {
+      session.messages[0]!.content += "x".repeat(40);
+      controller.refresh();
+      await advanceTime(100);
+      readings.push(Number.parseInt(valueOf("speed").replace(/\D/g, ""), 10));
+    }
+
+    const steady = readings.at(-1)!;
+    const firstRise = readings.find((reading) => reading > 0)!;
+    expect(steady).toBeGreaterThan(0);
+    expect(firstRise).toBeLessThan(steady * 0.6);
+    const steps = readings.map((reading, index) => Math.abs(reading - (readings[index - 1] ?? 0)));
+    expect(Math.max(...steps)).toBeLessThan(steady * 0.4);
+  });
+
   it("writes the totals at once when a chat opens and counts up only for later changes", async () => {
     const { session, controller, valueOf } = harness();
     const totals = (inputTokens: number) => ({
