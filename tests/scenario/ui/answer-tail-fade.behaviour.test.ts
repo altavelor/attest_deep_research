@@ -114,7 +114,29 @@ describe("answer tail fade", () => {
     expect(reveal.pending()).toBe(true);
 
     const done = streaming(content, { answer: {} as never });
-    expect(reveal.view(done, 10)).toBeUndefined();
+    expect(reveal.view(done, 10)?.text).toBe(content);
+    expect(reveal.draining()).toBe(true);
+    expect(reveal.settleDrain()).toBe(false);
+    expect(reveal.view(done, 500)).toEqual({ text: content, fadeOffset: TAIL_CHARS });
+    expect(reveal.draining()).toBe(false);
+    expect(reveal.settleDrain()).toBe(true);
+    expect(reveal.view(done, 600)).toBeUndefined();
+    expect(reveal.pending()).toBe(false);
+  });
+
+  it("drains an unfinished reveal faster when the run ends and clears at once when nothing is left", () => {
+    const reveal = new AnswerReveal({ reducedMotion: () => false });
+    const content = "abcd ".repeat(400).trim();
+    reveal.view(streaming("abcd"), 0);
+    expect(reveal.view(streaming(content), 0)?.text.length).toBeLessThan(content.length);
+
+    reveal.beginDrain();
+    const early = reveal.view(streaming(content), 100)!;
+    expect(early.text.length).toBeGreaterThan(80);
+    expect(reveal.view(streaming(content), 400)?.fadeOffset).toBe(TAIL_CHARS);
+
+    reveal.beginDrain();
+    expect(reveal.draining()).toBe(false);
     expect(reveal.pending()).toBe(false);
   });
 });

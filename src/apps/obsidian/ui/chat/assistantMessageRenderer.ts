@@ -15,9 +15,11 @@ import {
   bindCitationChips,
   openCitationRef,
   renderInlineCitationAnchors,
+  renderInlineCitationReplacements,
 } from "./citationAnchorRenderer";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { RenderVersionTracker } from "./renderVersion";
+import { renderStreamedAnswer } from "./streamedAnswer";
 import { applyTailFade } from "./tailFade";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
 import { workflowMarker } from "./workflow/index";
@@ -33,6 +35,7 @@ import { disposePlanObservers } from "./deep-research/researchPlanObservers";
 import { disposePlanEditors } from "./deep-research/researchPlanEditor";
 import { renderClarificationCard } from "./clarificationCard";
 
+const STREAM_CLASS = "attest-chat__answer-stream";
 const renderVersionsByAnswer = new WeakMap<HTMLElement, RenderVersionTracker>();
 
 export function renderAssistantMessageContent(
@@ -53,7 +56,7 @@ export function renderAssistantMessageContent(
     renderFallbackBanner(contentEl, options.t, message.fallbackReason);
   }
   const answerEl = contentEl.createDiv({ cls: "attest-chat__answer-content markdown-rendered" });
-  renderAssistantAnswer(answerEl, message, options, hasWorkflow);
+  renderAssistantAnswer(answerEl, message, options, hasWorkflow, options.answerReveal?.(message));
 }
 
 export function patchAssistantMessageContent(
@@ -81,12 +84,20 @@ export function patchAssistantMessageContent(
   if (message.isFallback && answerEl.parentElement) {
     renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
   }
+  const reveal = options.answerReveal?.(message);
   disposeAnswerArtifacts(answerEl);
   disposePlanObservers(answerEl);
   disposePlanEditors(answerEl);
-  answerEl.empty();
-  renderAssistantAnswer(answerEl, message, options, hasWorkflow);
+  if (reveal) removeAllButStream(answerEl);
+  else answerEl.empty();
+  renderAssistantAnswer(answerEl, message, options, hasWorkflow, reveal);
   return true;
+}
+
+function removeAllButStream(answerEl: HTMLElement): void {
+  for (const child of Array.from(answerEl.children)) {
+    if (!child.classList.contains(STREAM_CLASS)) child.remove();
+  }
 }
 
 function createWorkflowRenderContext(options: ChatTranscriptOptions): WorkflowRenderContext {
@@ -119,6 +130,7 @@ function renderAssistantAnswer(
   message: ChatDisplayMessage,
   options: ChatTranscriptOptions,
   hasWorkflow: boolean,
+  reveal: { text: string; fadeOffset: number } | undefined,
 ): void {
   const citationRefs = buildCitationRefs(citationEvidence(message));
   const versionTracker = renderVersionsByAnswer.get(answerEl) ?? new RenderVersionTracker();
@@ -131,9 +143,14 @@ function renderAssistantAnswer(
   if (message.answer?.clarification && options.clarification) {
     renderClarificationCard(answerEl, message, options.messages, options.clarification);
   }
-  const reveal = options.answerReveal?.(message);
-  const shown = reveal ? { ...message, content: reveal.text } : message;
-  const placement = placeAnswerArtifacts(answerMarkdown(shown), message.answer?.artifacts);
+  if (reveal) {
+    renderStreamingAnswer(answerEl, message, options, reveal, {
+      refs: citationRefs,
+      isCurrent: () => versionTracker.isCurrent(renderVersion),
+    });
+    return;
+  }
+  const placement = placeAnswerArtifacts(answerMarkdown(message), message.answer?.artifacts);
   const slots: HTMLElement[] = [];
   let rendered: Promise<unknown>;
   if (placement.placed.length === 0) {
@@ -168,7 +185,29 @@ function renderAssistantAnswer(
     });
     renderAnswerArtifacts(answerEl, placement.remaining, artifactOptions);
     bindCitationChips(answerEl, citationRefs, options);
-    if (reveal) applyTailFade(answerEl, { tail: TAIL_CHARS, offset: reveal.fadeOffset });
+  });
+}
+
+function renderStreamingAnswer(
+  answerEl: HTMLElement,
+  message: ChatDisplayMessage,
+  options: ChatTranscriptOptions,
+  reveal: { text: string; fadeOffset: number },
+  context: { refs: ChatCitationRef[]; isCurrent: () => boolean },
+): void {
+  const existing = Array.from(answerEl.children).find((child) =>
+    child.classList.contains(STREAM_CLASS),
+  );
+  const streamEl =
+    (existing as HTMLElement | undefined) ?? answerEl.createDiv({ cls: STREAM_CLASS });
+  answerEl.appendChild(streamEl);
+  const visible = answerMarkdown({ ...message, content: reveal.text });
+  void renderStreamedAnswer(streamEl, {
+    markdown: splitArtifactMarkers(visible).segments.join("\n\n"),
+    render: (markdown, target) => renderMarkdown(markdown, target, options),
+    decorate: (root) => renderInlineCitationReplacements(root, context.refs, options),
+    afterTail: (tail) => applyTailFade(tail, { tail: TAIL_CHARS, offset: reveal.fadeOffset }),
+    isCurrent: context.isCurrent,
   });
 }
 

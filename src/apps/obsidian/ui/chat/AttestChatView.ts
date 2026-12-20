@@ -851,7 +851,11 @@ export class AttestChatView extends ItemView {
       ) {
         this.renderMessages();
       }
-      if (this.isRunning && this.answerReveal.pending()) this.scheduleActiveMessageRender();
+      if (this.answerReveal.pending() && (this.isRunning || this.answerReveal.draining())) {
+        this.scheduleActiveMessageRender();
+      } else if (this.answerReveal.settleDrain()) {
+        this.renderMessages();
+      }
     });
   }
 
@@ -932,7 +936,7 @@ export class AttestChatView extends ItemView {
         onReply: (text, reply) => this.researchController.submitClarificationReply(text, reply),
       },
       answerReveal: (message) =>
-        this.isRunning && message === this.messages.at(-1)
+        (this.isRunning || this.answerReveal.draining()) && message === this.messages.at(-1)
           ? this.answerReveal.view(message, performance.now())
           : undefined,
       onHighlightCitation: (key, highlighted) =>
@@ -1174,7 +1178,10 @@ export class AttestChatView extends ItemView {
       return;
     }
 
-    if (change.kind === "status" && !this.isRunning) this.answerReveal.clear();
+    if (change.kind === "status" && !this.isRunning) {
+      this.answerReveal.beginDrain();
+      if (this.answerReveal.draining()) this.scheduleActiveMessageRender();
+    }
     if (change.kind === "active-message") this.scheduleActiveMessageRender();
     if (
       change.kind === "active-message" ||
@@ -1198,7 +1205,9 @@ export class AttestChatView extends ItemView {
     }
     if (change.kind === "messages" || change.kind === "sub-agents") {
       if (change.kind === "sub-agents") this.subAgents.select(change.sessionId);
-      this.renderMessagesAfterFinalizingFrame();
+      if (this.messages.at(-1)?.answer) this.answerReveal.beginDrain();
+      if (this.answerReveal.draining()) this.scheduleActiveMessageRender();
+      else this.renderMessagesAfterFinalizingFrame();
       return;
     }
     this.composer.setFormRunning(this.isRunning);

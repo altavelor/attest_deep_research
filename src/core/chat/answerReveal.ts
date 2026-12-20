@@ -1,17 +1,24 @@
 export const REVEAL_BASE_CPS = 80;
 export const REVEAL_MAX_LAG_MS = 1500;
+export const REVEAL_DRAIN_MS = 350;
 export const TAIL_CHARS = 16;
 
 const TAIL_FLOOR_OPACITY = 0.05;
 const OPEN_BRACKET_REACH = 200;
 const WORD_REACH = 24;
 
+/** The speed at which a reveal that still has `remaining` characters to show ends within the drain time. */
+export function drainSpeed(remaining: number): number {
+  return (Math.max(0, remaining) * 1000) / REVEAL_DRAIN_MS;
+}
+
 /**
  * Moves the reveal front by the elapsed time at the base speed, or faster when the backlog would
- * take longer than the lag cap. The front may run `TAIL_CHARS` past the text so the tail settles.
+ * take longer than the lag cap, or at the drain speed once the text is complete. The front may
+ * run `TAIL_CHARS` past the text so the tail settles.
  */
-export function nextRevealFront(front: number, total: number, dtMs: number): number {
-  const rate = Math.max(REVEAL_BASE_CPS, (total - front) / (REVEAL_MAX_LAG_MS / 1000));
+export function nextRevealFront(front: number, total: number, dtMs: number, drainCps = 0): number {
+  const rate = Math.max(REVEAL_BASE_CPS, (total - front) / (REVEAL_MAX_LAG_MS / 1000), drainCps);
   return Math.min(front + (rate * Math.max(0, dtMs)) / 1000, total + TAIL_CHARS);
 }
 

@@ -8,12 +8,37 @@ export function renderInlineCitationAnchors(
   refs: ChatCitationRef[],
   options: ChatTranscriptOptions,
 ): void {
+  const createAnchor = makeAnchorFactory(containerEl, options);
+  const replacementCount = replaceCitationTextNodes(containerEl, refsByChunkId(refs), createAnchor);
+  if (replacementCount === 0) appendFallbackCitationAnchors(containerEl, refs, createAnchor);
+}
+
+/** Replaces the citation tokens of one rendered block with anchors and reports how many it replaced; it adds no fallback anchors. */
+export function renderInlineCitationReplacements(
+  containerEl: HTMLElement,
+  refs: ChatCitationRef[],
+  options: ChatTranscriptOptions,
+): number {
+  return replaceCitationTextNodes(
+    containerEl,
+    refsByChunkId(refs),
+    makeAnchorFactory(containerEl, options),
+  );
+}
+
+function refsByChunkId(refs: ChatCitationRef[]): Map<string, ChatCitationRef> {
   const refByChunkId = new Map<string, ChatCitationRef>();
   for (const ref of refs) {
     for (const chunkId of ref.chunkIds) refByChunkId.set(chunkId, ref);
   }
+  return refByChunkId;
+}
 
-  const createAnchor = (parent: Node, ref: ChatCitationRef): HTMLElement => {
+function makeAnchorFactory(
+  containerEl: HTMLElement,
+  options: ChatTranscriptOptions,
+): (parent: Node, ref: ChatCitationRef) => HTMLElement {
+  return (parent, ref) => {
     const button = containerEl.createEl("button", {
       cls: "attest-chat__citation-anchor",
       text: `[${ref.number}]`,
@@ -26,8 +51,6 @@ export function renderInlineCitationAnchors(
     button.addEventListener("click", () => openCitationRef(ref, options));
     return button;
   };
-  const replacementCount = replaceCitationTextNodes(containerEl, refByChunkId, createAnchor);
-  if (replacementCount === 0) appendFallbackCitationAnchors(containerEl, refs, createAnchor);
 }
 
 /** Does what a click on a citation does: opens the source revision, or scrolls to its card. */

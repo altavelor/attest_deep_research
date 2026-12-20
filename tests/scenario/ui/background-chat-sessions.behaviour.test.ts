@@ -264,8 +264,10 @@ describe("background chat sessions", () => {
     harness.gates[0].end();
     await settle();
     await advanceTime(100);
+    expect(await framesIn(1000)).toBeGreaterThan(0);
     expect(await framesIn(2000)).toBe(0);
     expect(fadedCount()).toBe(0);
+    expect(view.contentEl.querySelector(".attest-chat__answer-content")!.textContent).toBe(text);
 
     await ask(view, "Again");
     harness.gates[1].emit({ type: "delta", content: text });
@@ -278,6 +280,7 @@ describe("background chat sessions", () => {
     harness.gates[1].end();
     await settle();
     await advanceTime(100);
+    expect(await framesIn(1000)).toBeGreaterThan(0);
     expect(await framesIn(2000)).toBe(0);
     expect(fadedCount()).toBe(0);
 
