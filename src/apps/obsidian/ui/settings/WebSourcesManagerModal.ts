@@ -1,20 +1,19 @@
 import { App, Modal, Notice } from "obsidian";
 
 import { getWebSourceProfile, upsertWebSourceProfile } from "@adapters/settings";
-import type { MessageKey } from "@adapters/i18n";
+import type { MessageKey, Translate } from "@adapters/i18n";
 import { toUserMessage } from "@core/errors";
 import {
   areCredentialsComplete,
-  isWebSourceActivation,
   isWebSourceActive,
   WEB_SOURCE_CATALOG,
   type WebSourceActivation,
   type WebSourceCategory,
   type WebSourceDescriptor,
 } from "@core/web";
-import { renderGroupHeader, renderSettingRow, type RowMenuItem } from "./settingRow";
+import { createIconButton } from "./shared";
 import { WebSourceActivationWriter } from "./webSourceActivation";
-import { webSourceRowStatus } from "./webSourceStatus";
+import { ISSUE_MESSAGE_KEYS } from "./webSourceStatus";
 import type { WebSourcesSectionContext } from "./webSourcesContext";
 import { WebSourceModal } from "./WebSourceModal";
 
@@ -29,26 +28,21 @@ const CATEGORY_MESSAGE_KEYS: Record<WebSourceCategory, MessageKey> = {
   image: "settings.webSources.category.image",
 };
 
-const ACTIVATION_SHORT_KEYS: Record<WebSourceActivation, MessageKey> = {
-  off: "settings.webSources.activationShort.off",
-  auto: "settings.webSources.activationShort.auto",
-  always: "settings.webSources.activationShort.always",
-};
-
-const ACTIVATION_LONG_KEYS: Record<WebSourceActivation, MessageKey> = {
+const ACTIVATION_MESSAGE_KEYS: Record<WebSourceActivation, MessageKey> = {
   off: "settings.webSources.activation.off",
   auto: "settings.webSources.activation.auto",
   always: "settings.webSources.activation.always",
 };
 
 /**
- * Dialog listing every catalog source by category with its status, an Off / Auto / Always
- * dropdown for configured sources and a Set up button for the others. Closing it refreshes the
- * summary row.
+ * Dialog with the table of every catalog source, grouped by category. Unconfigured sources show a
+ * "Set up…" action; configured ones show a pencil and a status lamp that cycles off → auto → always
+ * (grey — off, green — auto, ringed green — always, yellow — a runtime problem). Closing it
+ * refreshes the summary row.
  */
 export class WebSourcesManagerModal extends Modal {
   private readonly writer: WebSourceActivationWriter;
-  private listEl: HTMLElement | null = null;
+  private tableHost: HTMLElement | null = null;
 
   constructor(
     app: App,
@@ -71,96 +65,151 @@ export class WebSourcesManagerModal extends Modal {
     this.modalEl.addClass("attest-profile-modal-host");
     contentEl.empty();
     contentEl.addClass("attest-profile-modal");
-    contentEl.addClass("attest-websources-manager");
+    contentEl.dataset.attestModal = "web-sources";
     contentEl.createEl("h2", { text: t("settings.webSources.managerTitle") });
-    contentEl.createEl("p", {
-      cls: "attest-websources-manager__desc",
-      text: t("settings.webSources.desc"),
-    });
-    this.listEl = contentEl.createDiv();
-    this.renderRows();
+    this.tableHost = contentEl.createDiv();
+    this.renderTable();
   }
 
   onClose(): void {
-    this.listEl = null;
+    this.tableHost = null;
     this.contentEl.empty();
     this.ctx.requestRedisplay();
   }
 
-  private renderRows(): void {
-    const { listEl } = this;
-    if (!listEl) return;
+  private renderTable(): void {
+    const { tableHost } = this;
+    if (!tableHost) return;
     const { t } = this.ctx;
-    listEl.empty();
+    tableHost.empty();
     const settings = this.ctx.getSettings();
+    const enabledTotal = WEB_SOURCE_CATALOG.filter((descriptor) =>
+      isWebSourceActive(getWebSourceProfile(settings, descriptor.id)),
+    ).length;
+
+    const section = tableHost.createDiv({ cls: "attest-settings-profile-section" });
+    const header = section.createDiv({ cls: "attest-settings-profile-section__header" });
+    header.createSpan({
+      cls: "attest-settings-websource-section__count",
+      text: t("settings.webSources.count", {
+        enabled: enabledTotal,
+        total: WEB_SOURCE_CATALOG.length,
+      }),
+    });
+    section.createEl("p", {
+      cls: "attest-settings-websource-section__desc",
+      text: t("settings.webSources.desc"),
+    });
+
+    const table = section.createDiv({
+      cls: "attest-settings-profile-table",
+    });
+    const tableHeader = table.createDiv({
+      cls: "attest-settings-profile-table__header attest-settings-websource-table__header",
+      attr: { role: "row" },
+    });
+    tableHeader.createSpan({ text: t("settings.webSources.column.source") });
+    tableHeader.createSpan({ text: t("settings.webSources.column.actions") });
+    tableHeader.createSpan({ text: t("settings.webSources.column.state") });
+    const listEl = table.createDiv({ cls: "attest-settings-profile-list" });
+
     for (const category of categoriesInCatalogOrder()) {
       const descriptors = WEB_SOURCE_CATALOG.filter((entry) => entry.category === category);
-      const enabled = descriptors.filter((entry) =>
+      const enabledCount = descriptors.filter((entry) =>
         isWebSourceActive(getWebSourceProfile(settings, entry.id)),
       ).length;
-      renderGroupHeader(listEl, {
-        title: t("settings.webSources.categoryCount", {
+      listEl.createDiv({
+        cls: "attest-settings-websource-list__category",
+        text: t("settings.webSources.categoryCount", {
           category: t(CATEGORY_MESSAGE_KEYS[category]),
-          enabled,
+          enabled: enabledCount,
           total: descriptors.length,
         }),
       });
-      for (const descriptor of descriptors) this.renderSource(listEl, descriptor);
+      for (const descriptor of descriptors) this.renderSourceRow(listEl, descriptor);
     }
   }
 
-  private renderSource(host: HTMLElement, descriptor: WebSourceDescriptor): void {
-    const { t } = this.ctx;
+  private renderSourceRow(host: HTMLElement, descriptor: WebSourceDescriptor): void {
     const profile = getWebSourceProfile(this.ctx.getSettings(), descriptor.id);
     const configured = areCredentialsComplete(descriptor, profile.credentials);
-    const issue = profile.activation === "off" ? undefined : this.ctx.getSourceIssue(descriptor.id);
-    const menu: RowMenuItem[] = [];
-    if (configured && descriptor.credentials.length > 0) {
-      menu.push({
-        title: t("settings.webSources.configureAction"),
-        icon: "settings",
-        onClick: () => this.openConfigModal(descriptor),
-      });
-    }
-    if (issue) {
-      menu.push({
-        title: t("settings.webSources.resetIssue"),
-        icon: "rotate-ccw",
-        onClick: () => {
-          this.ctx.resetSourceIssue(descriptor.id);
-          this.renderRows();
+
+    const row = host.createDiv({
+      cls: "attest-settings-profile-list__item attest-settings-websource-list__item",
+      attr: { "data-attest-row": `web-source:${descriptor.id}` },
+    });
+    const nameEl = row.createDiv({ cls: "attest-settings-profile-list__name" });
+    nameEl.createDiv({ text: descriptor.label });
+    nameEl.createDiv({
+      cls: "attest-settings-index-list__meta",
+      text: rowMeta(this.ctx.t, descriptor, configured),
+    });
+
+    this.renderActionsCell(row, descriptor, configured);
+    this.renderLampCell(row, descriptor, profile.activation, configured);
+  }
+
+  private renderActionsCell(
+    row: HTMLElement,
+    descriptor: WebSourceDescriptor,
+    configured: boolean,
+  ): void {
+    const { t } = this.ctx;
+    const actions = row.createDiv({ cls: "attest-settings-websource-list__actions" });
+
+    if (!configured) {
+      const setup = actions.createEl("button", {
+        cls: "attest-settings-websource-setup",
+        text: t("settings.webSources.setUp"),
+        attr: {
+          type: "button",
+          "aria-label": t("settings.webSources.setUpAria", { source: descriptor.label }),
         },
       });
+      setup.addEventListener("click", () => this.openConfigModal(descriptor));
+      return;
     }
 
-    renderSettingRow(host, {
-      t,
-      id: `web-source:${descriptor.id}`,
-      name: descriptor.label,
-      status: webSourceRowStatus(t, { descriptor, profile, issue }),
-      menu,
-      moreLabel: t("settings.webSources.configure", { source: descriptor.label }),
-      control: (setting) => {
-        if (!configured) {
-          setting.addButton((button) =>
-            button
-              .setButtonText(t("settings.webSources.setUp"))
-              .setTooltip(t("settings.webSources.setUpAria", { source: descriptor.label }))
-              .onClick(() => this.openConfigModal(descriptor)),
-          );
-          return;
-        }
-        setting.addDropdown((dropdown) => {
-          for (const activation of Object.keys(ACTIVATION_SHORT_KEYS) as WebSourceActivation[]) {
-            dropdown.addOption(activation, t(ACTIVATION_SHORT_KEYS[activation]));
-          }
-          dropdown.setValue(profile.activation).onChange((value) => {
-            if (!isWebSourceActivation(value)) return;
-            void this.writer.set(descriptor.id, value).then(() => this.renderRows());
-          });
-          dropdown.selectEl.title = t(ACTIVATION_LONG_KEYS[profile.activation]);
+    createIconButton(actions, {
+      icon: "pencil",
+      label: t("settings.webSources.configure", { source: descriptor.label }),
+      onClick: () => this.openConfigModal(descriptor),
+    });
+  }
+
+  private renderLampCell(
+    row: HTMLElement,
+    descriptor: WebSourceDescriptor,
+    activation: WebSourceActivation,
+    configured: boolean,
+  ): void {
+    const { t } = this.ctx;
+    const cell = row.createDiv({ cls: "attest-settings-websource-list__state" });
+    if (!configured) {
+      cell.createSpan({ cls: "attest-settings-websource-lamp is-unavailable" });
+      return;
+    }
+
+    const issue = activation === "off" ? undefined : this.ctx.getSourceIssue(descriptor.id);
+    const state = activation === "off" ? "off" : issue ? "warning" : "on";
+    const next = nextActivation(activation);
+    const title = issue
+      ? t("settings.webSources.lampIssueTitle", {
+          issue: t(ISSUE_MESSAGE_KEYS[issue.reason]),
+          next: t(ACTIVATION_MESSAGE_KEYS[next]),
+        })
+      : t("settings.webSources.lampTitle", {
+          source: descriptor.label,
+          current: t(ACTIVATION_MESSAGE_KEYS[activation]),
+          next: t(ACTIVATION_MESSAGE_KEYS[next]),
         });
-      },
+
+    const lamp = cell.createEl("button", {
+      cls: `attest-settings-websource-lamp is-${state}${activation === "always" ? " is-always" : ""}`,
+      attr: { type: "button", "aria-label": title, title },
+    });
+    lamp.addEventListener("click", () => {
+      void this.writer.set(descriptor.id, next).then(() => this.renderTable());
     });
   }
 
@@ -174,7 +223,7 @@ export class WebSourcesManagerModal extends Modal {
         upsertWebSourceProfile(this.ctx.getSettings(), updated);
         this.ctx.resetSourceIssue(descriptor.id);
         await this.ctx.saveSettings();
-        this.renderRows();
+        this.renderTable();
       },
     }).open();
   }
@@ -186,4 +235,24 @@ function categoriesInCatalogOrder(): WebSourceCategory[] {
     if (!seen.includes(descriptor.category)) seen.push(descriptor.category);
   }
   return seen;
+}
+
+function nextActivation(activation: WebSourceActivation): WebSourceActivation {
+  if (activation === "off") return "auto";
+  return activation === "auto" ? "always" : "off";
+}
+
+function rowMeta(t: Translate, descriptor: WebSourceDescriptor, configured: boolean): string {
+  const parts = [descriptor.freeTierNote];
+  const required = descriptor.credentials.filter((field) => field.optional !== true);
+  if (!configured && required.length > 0) {
+    parts.push(
+      t("settings.webSources.meta.required", {
+        fields: required.map((field) => field.label).join(", "),
+      }),
+    );
+  } else if (descriptor.credentials.length > 0 && configured) {
+    parts.push(t("settings.webSources.meta.configured"));
+  }
+  return parts.join(" · ");
 }

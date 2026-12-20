@@ -203,7 +203,7 @@ describe("settings tab sections", () => {
       .querySelector<HTMLElement>('[data-attest-row="web-sources"]')!
       .querySelector("button")!
       .click();
-    const dialog = document.body.querySelector<HTMLElement>(".attest-websources-manager")!;
+    const dialog = document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
     tab.hide();
     const marker = tab.containerEl.createDiv({ cls: "hidden-marker" });
 

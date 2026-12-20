@@ -64,11 +64,17 @@ function openManager(container: HTMLElement): HTMLElement {
   Array.from(summaryRow(container).querySelectorAll("button"))
     .find((button) => button.textContent === "Manage…")!
     .click();
-  return document.body.querySelector<HTMLElement>(".attest-websources-manager")!;
+  return document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
 }
 
 function sourceRow(manager: HTMLElement, sourceId: string): HTMLElement {
   return manager.querySelector<HTMLElement>(`[data-attest-row="web-source:${sourceId}"]`)!;
+}
+
+function lampOf(manager: HTMLElement, sourceId: string): HTMLButtonElement {
+  return sourceRow(manager, sourceId).querySelector<HTMLButtonElement>(
+    ".attest-settings-websource-lamp",
+  )!;
 }
 
 describe("WebSourcesSection summary and manager", () => {
@@ -96,33 +102,31 @@ describe("WebSourcesSection summary and manager", () => {
     expect(summary(settingsWith("always"))[1]).toContain("DuckDuckGo");
   });
 
-  it("shows the activation as the dropdown value of a configured source", () => {
+  it("shows the activation as the lamp of a configured source", () => {
+    const expected = { off: "is-off", auto: "is-on", always: "is-on is-always" } as const;
     for (const activation of ["off", "auto", "always"] as const) {
       const manager = openManager(render(settingsWith(activation)).container);
-      const select = sourceRow(manager, "duckduckgo").querySelector("select")!;
+      const lamp = lampOf(manager, "duckduckgo");
 
-      expect(select.value).toBe(activation);
-      expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
-        "Off",
-        "Auto",
-        "Always",
-      ]);
+      expect(lamp.className).toBe(`attest-settings-websource-lamp ${expected[activation]}`);
+      expect(lamp.title).toContain(`: ${t(`settings.webSources.activation.${activation}`)} —`);
       resetDom();
     }
   });
 
-  it("offers Set up for a source without credentials and refreshes the summary on close", async () => {
+  it("offers Set up for a source without credentials, cycles the lamp and refreshes the summary on close", async () => {
     const settings = settingsWith("off");
     const { container, saveSettings, requestRedisplay } = render(settings);
     const manager = openManager(container);
 
-    expect(sourceRow(manager, "brave").querySelector("select")).toBeNull();
-    expect(sourceRow(manager, "brave").querySelector("button")?.textContent).toBe("Set up…");
+    const brave = sourceRow(manager, "brave");
+    expect(brave.querySelector("button")?.textContent).toBe("Set up…");
+    expect(brave.querySelector(".attest-settings-websource-lamp.is-unavailable")).not.toBeNull();
+    expect(manager.textContent).toContain("Source");
 
-    const select = sourceRow(manager, "duckduckgo").querySelector("select")!;
-    select.value = "always";
-    select.dispatchEvent(new Event("change"));
-    await eventually(() => expect(activationOf(settings)).toBe("always"));
+    lampOf(manager, "duckduckgo").click();
+    await eventually(() => expect(activationOf(settings)).toBe("auto"));
+    await eventually(() => expect(lampOf(manager, "duckduckgo").classList).toContain("is-on"));
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(requestRedisplay).not.toHaveBeenCalled();
 
@@ -130,7 +134,7 @@ describe("WebSourcesSection summary and manager", () => {
     expect(requestRedisplay).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a failed activation save and puts the dropdown back to the stored value", async () => {
+  it("reports a failed activation save and keeps the lamp on the stored value", async () => {
     const settings = settingsWith("auto");
     const manager = openManager(
       render(settings, async () => {
@@ -138,16 +142,14 @@ describe("WebSourcesSection summary and manager", () => {
       }).container,
     );
 
-    const select = sourceRow(manager, "duckduckgo").querySelector("select")!;
-    select.value = "always";
-    select.dispatchEvent(new Event("change"));
+    lampOf(manager, "duckduckgo").click();
 
     await eventually(() => expect(takeNotices()).toHaveLength(1));
     expect(activationOf(settings)).toBe("auto");
-    expect(sourceRow(manager, "duckduckgo").querySelector("select")!.value).toBe("auto");
+    await eventually(() => expect(lampOf(manager, "duckduckgo").classList).toContain("is-on"));
   });
 
-  it("offers Reset issue only for an enabled source with an issue and Configure only with credentials", () => {
+  it("shows a pencil for configured sources and a yellow lamp naming the issue of an enabled one", () => {
     const settings: AttestSettings = {
       ...DEFAULT_SETTINGS,
       webSources: [
@@ -155,36 +157,21 @@ describe("WebSourcesSection summary and manager", () => {
         { sourceId: "duckduckgo", activation: "off", credentials: {} },
       ],
     };
-    let rejected: WebSourceIssue | undefined = { reason: "unauthorized", until: Date.now() + 1e6 };
-    const resetSourceIssue = vi.fn(() => {
-      rejected = undefined;
-    });
+    const rejected: WebSourceIssue = { reason: "unauthorized", until: Date.now() + 1e6 };
     const manager = openManager(
       render(settings, undefined, {
-        getSourceIssue: () => rejected,
-        resetSourceIssue,
+        getSourceIssue: (id) => (id === "brave" ? rejected : undefined),
+        resetSourceIssue: () => {},
       }).container,
     );
-    const menuTitles = (sourceId: string) => {
-      sourceRow(manager, sourceId).querySelector<HTMLElement>('[aria-haspopup="menu"]')?.click();
-      const titles = Array.from(document.querySelectorAll(".menu:last-child .menu-item"), (item) =>
-        item.textContent?.trim(),
-      );
-      document.body.click();
-      return titles;
-    };
 
-    expect(menuTitles("brave")).toEqual(["Configure…", "Reset issue"]);
-    expect(sourceRow(manager, "duckduckgo").querySelector('[aria-haspopup="menu"]')).toBeNull();
-    expect(sourceRow(manager, "brave").textContent).toContain("Credentials rejected");
-
-    sourceRow(manager, "brave").querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
-    Array.from(document.querySelectorAll<HTMLElement>(".menu:last-child .menu-item"))
-      .find((item) => item.textContent?.includes("Reset issue"))!
-      .click();
-
-    expect(resetSourceIssue).toHaveBeenCalledWith("brave");
-    expect(sourceRow(manager, "brave").textContent).not.toContain("Credentials rejected");
+    const lamp = lampOf(manager, "brave");
+    expect(lamp.classList).toContain("is-warning");
+    expect(lamp.title).toContain("Credentials rejected");
+    expect(
+      sourceRow(manager, "brave").querySelector(".attest-settings__icon-button"),
+    ).not.toBeNull();
+    expect(lampOf(manager, "duckduckgo").classList).toContain("is-off");
     expect(manager.textContent).toContain("General web search · 1/");
   });
 });

@@ -16,6 +16,10 @@ describe("mobile stylesheet contract", () => {
 
   it("declares the narrow-screen, coarse-pointer, viewport and wrapping rules", () => {
     expect(styles).toContain("@media (max-width: 600px)");
+    expect(styles).toMatch(
+      /\.attest-settings-profile-list__item,[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/s,
+    );
+    expect(styles).toMatch(/\.attest-settings-profile-table__header\s*\{[^}]*display:\s*none/s);
 
     expect(styles).toContain("@media (hover: none), (pointer: coarse)");
     expect(styles).toMatch(
@@ -29,7 +33,8 @@ describe("mobile stylesheet contract", () => {
     expect(styles).toContain("env(safe-area-inset-bottom)");
 
     expect(styles).toMatch(
-      /\.attest-chat__citation-block-source\s*\{[^}]*overflow-wrap:\s*anywhere/s,
+      /\.attest-chat__citation-block-source,[\s\S]*?overflow-wrap:\s*anywhere/s,
     );
+    expect(styles).toMatch(/\.attest-settings-index-list__meta,[\s\S]*?overflow-wrap:\s*anywhere/s);
   });
 });

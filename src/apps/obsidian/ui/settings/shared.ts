@@ -1,4 +1,4 @@
-import { Setting } from "obsidian";
+import { Setting, setIcon } from "obsidian";
 
 import { EnrichmentProfileState, IndexingState } from "@adapters/indexing";
 import type { Translate } from "@adapters/i18n";
@@ -119,4 +119,33 @@ export function optionalNumber(value: string): number | undefined {
 
   const parsed = Number.parseFloat(value.replace(",", "."));
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function createIconButton(
+  containerEl: HTMLElement,
+  options: {
+    icon: string;
+    className?: string;
+    label: string;
+    disabled?: boolean;
+    onClick: () => void;
+  },
+): HTMLButtonElement {
+  const button = containerEl.createEl("button", {
+    cls: ["clickable-icon", "attest-settings__icon-button", options.className]
+      .filter(Boolean)
+      .join(" "),
+    attr: {
+      type: "button",
+      "aria-label": options.label,
+      "aria-disabled": String(options.disabled === true),
+      title: options.label,
+    },
+  });
+  button.disabled = options.disabled === true;
+  setIcon(button, options.icon);
+  if (!button.disabled) {
+    button.addEventListener("click", () => options.onClick());
+  }
+  return button;
 }
