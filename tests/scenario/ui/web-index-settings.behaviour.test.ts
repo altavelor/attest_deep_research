@@ -64,9 +64,11 @@ describe("web index settings", () => {
 
     const input = control("Size limit per chat") as HTMLInputElement;
     expect(input.value).toBe("50");
-    input.value = "124";
+    expect(input.type).toBe("range");
+    input.value = "120";
+    input.dispatchEvent(new Event("input"));
+    expect(row("Size limit per chat").textContent).toContain("120 MB");
     input.dispatchEvent(new Event("change"));
-    expect(input.value).toBe("120");
     const model = control("Web index model");
     model.value = "embedding:small";
     model.dispatchEvent(new Event("change"));

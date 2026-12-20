@@ -14,8 +14,6 @@ import {
   type WebIndexModelIssue,
 } from "@adapters/settings";
 
-import { optionalNumber } from "./shared";
-
 export interface WebIndexSettingsSectionOptions {
   t: Translate;
   settings: AttestSettings;
@@ -170,35 +168,37 @@ export class WebIndexSettingsSection {
       .setDesc(labels.desc)
       .setDisabled(!enabled);
     setting.settingEl.addClass("attest-settings__dependent");
-    setting.addText((text) => {
-      const { inputEl } = text;
-      inputEl.type = "number";
-      inputEl.min = String(range.min);
-      inputEl.max = String(range.max);
-      inputEl.step = String(range.step);
-      inputEl.addClass("attest-settings__limit-input");
-      inputEl.setAttribute("aria-label", labels.name);
-      text.setValue(String(this.options.settings.webIndex[key])).setDisabled(!enabled);
-      inputEl.addEventListener("change", () => void this.commitLimit(inputEl, key, range));
+    const { t } = this.options;
+    const label = (value: number | string) =>
+      t("settings.retrieval.webIndex.megabytes", { value: String(value) });
+    setting.addSlider((slider) => {
+      const { sliderEl } = slider;
+      slider
+        .setLimits(range.min, range.max, range.step)
+        .setValue(this.options.settings.webIndex[key])
+        .setDisabled(!enabled);
+      sliderEl.addClass("attest-settings__limit-slider");
+      sliderEl.setAttribute("aria-label", labels.name);
+      sliderEl.addEventListener("input", () => value.setText(label(sliderEl.value)));
+      sliderEl.addEventListener("change", () => void this.commitLimit(sliderEl, key, range, value));
     });
-    setting.controlEl.createSpan({
-      cls: "attest-settings__unit",
-      text: this.options.t("settings.retrieval.webIndex.unit.mb"),
+    const value = setting.controlEl.createSpan({
+      cls: "attest-settings__limit-value",
+      text: label(this.options.settings.webIndex[key]),
     });
     return setting;
   }
 
   private async commitLimit(
-    inputEl: HTMLInputElement,
+    sliderEl: HTMLInputElement,
     key: "chatLimitMb" | "totalLimitMb",
     range: WebIndexLimitRange,
+    valueEl: HTMLElement,
   ): Promise<void> {
-    const { webIndex } = this.options.settings;
-    const parsed = optionalNumber(inputEl.value);
-    const next = parsed === undefined ? undefined : clampWebIndexLimit(parsed, range);
-    inputEl.value = String(next ?? webIndex[key]);
-    if (next === undefined) return;
-    webIndex[key] = next;
+    const next = clampWebIndexLimit(Number(sliderEl.value), range) ?? range.fallback;
+    sliderEl.value = String(next);
+    valueEl.setText(this.options.t("settings.retrieval.webIndex.megabytes", { value: next }));
+    this.options.settings.webIndex[key] = next;
     await this.options.saveSettings();
   }
 

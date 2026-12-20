@@ -385,12 +385,14 @@
   color: var(--text-error);
 }
 
-.attest-settings__unit {
-  color: var(--text-muted);
+.setting-item-control .attest-settings__limit-slider {
+  inline-size: 12rem;
+  max-inline-size: 100%;
 }
 
-.attest-settings__limit-input {
-  inline-size: 7em;
+.attest-settings__limit-value {
+  inline-size: 5.5em;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }

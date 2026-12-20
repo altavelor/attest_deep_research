@@ -7,9 +7,15 @@
   overflow-wrap: anywhere;
 }
 
+.attest-setting-row {
+  align-items: center;
+}
+
 .attest-setting-row .setting-item-control {
   flex: 0 0 auto;
   flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
 }
 
 .attest-setting-row__badge {

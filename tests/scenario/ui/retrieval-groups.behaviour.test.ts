@@ -54,19 +54,6 @@ describe("retrieval groups", () => {
     expect(again.toggle("Obsidian graph").getAttribute("aria-expanded")).toBe("true");
     expect(again.toggle("Search and calculations").getAttribute("aria-expanded")).toBe("false");
   });
-
-  it("restores the stored size limit when the entry is not a number", () => {
-    const { settings, saveSettings } = render(createContainer());
-    const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Size limit per chat"]',
-    )!;
-    expect(input.type).toBe("number");
-    input.value = "";
-    input.dispatchEvent(new Event("change"));
-    expect(input.value).toBe("50");
-    expect(settings.webIndex.chatLimitMb).toBe(50);
-    expect(saveSettings).not.toHaveBeenCalled();
-  });
 });
 
 function host(button: HTMLElement): HTMLElement {
