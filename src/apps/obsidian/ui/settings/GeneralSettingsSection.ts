@@ -44,7 +44,7 @@ export class GeneralSettingsSection {
       onToggle: (open) => groupState?.setOpen("advanced", open),
     });
     this.renderExportFolder(advanced.contentEl);
-    this.renderDebugMode(advanced.contentEl, advanced.refreshSummary);
+    this.renderDebugMode(advanced.contentEl, () => advanced.refreshSummary());
   }
 
   private renderExportFolder(containerEl: HTMLElement): void {

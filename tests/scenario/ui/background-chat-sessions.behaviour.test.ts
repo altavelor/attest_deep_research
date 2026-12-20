@@ -192,7 +192,7 @@ describe("background chat sessions", () => {
     const metric = (key: string) =>
       view.contentEl.querySelector<HTMLElement>(`[data-metric="${key}"]`)!;
     await ask(view, "Question");
-    expect(metric("in").hidden).toBe(true);
+    expect(metric("in").textContent).toBe("0");
 
     harness.requests[0].onRunMetrics!({
       inputTokens: 700,
