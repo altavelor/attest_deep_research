@@ -53,8 +53,8 @@ export function createWaveLabel(
       attr: { "aria-hidden": "true" },
     });
     letter.style.animationDelay = entrance
-      ? `${Math.round(WAVE_ENTER_DELAY_MS + index * staggerMs - entrance.elapsedMs)}ms, ${delays[index]!}`
-      : delays[index]!;
+      ? `${Math.round(WAVE_ENTER_DELAY_MS + index * staggerMs - entrance.elapsedMs)}ms, ${delays[index]}`
+      : delays[index];
   });
   return label;
 }
