@@ -18,6 +18,17 @@ export const settings = {
   "settings.advanced.debugMode.name": "Debug mode",
   "settings.advanced.debugMode.desc":
     "Log plugin request and response details. API keys are redacted.",
+  "settings.advanced.deleteChats.name": "Delete all chats",
+  "settings.advanced.deleteChats.desc":
+    "Permanently removes every saved chat and its saved web pages. Running chats are kept. This cannot be undone.",
+  "settings.advanced.deleteChats.action": "Delete all chats",
+  "settings.advanced.deleteChats.confirmTitle": "Delete all chats?",
+  "settings.advanced.deleteChats.confirmText":
+    "Every saved chat will be deleted permanently. Chats that are running are kept.",
+  "settings.advanced.deleteChats.confirm": "Delete",
+  "settings.advanced.deleteChats.done": "Deleted chats: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Deleted chats: {deleted}. Not deleted: {rest} (running or could not be removed).",
 
   "settings.dataSources.heading": "Data sources",
   "settings.dataSources.desc": "What the chat can read besides the model's own knowledge.",

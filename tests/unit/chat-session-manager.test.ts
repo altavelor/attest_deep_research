@@ -581,6 +581,45 @@ describe("chat session manager deletion guard", () => {
     expect(logError).toHaveBeenCalledWith(storageError);
   });
 
+  it("deletes every saved chat except a running one and counts storage failures", async () => {
+    const gated = createGatedService();
+    const logError = vi.fn();
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: gated.service,
+      logError,
+    });
+    const running = newSession(manager);
+    await manager.start(running.sessionId, request("Question?"));
+    await settle();
+    const idle = ["idle-a", "idle-b", "idle-c"];
+    for (const id of idle) {
+      await repository.saveChat({
+        id,
+        title: id,
+        createdAt: "2026-06-01T09:00:00.000Z",
+        updatedAt: "2026-06-01T10:00:00.000Z",
+        messages: [],
+        lastAnswer: null,
+        attachedContextPaths: [],
+        chatSettings: settings,
+        unreadCompletion: false,
+      });
+    }
+    const deleteChat = repository.deleteChat.bind(repository);
+    vi.spyOn(repository, "deleteChat").mockImplementation(async (id) => {
+      if (id === "idle-b") throw new Error("Vault is read-only.");
+      await deleteChat(id);
+    });
+
+    const result = await manager.deleteAllChats();
+
+    expect(result).toEqual({ deleted: 2, kept: 1, failed: 1 });
+    expect((await repository.listChats()).map((chat) => chat.id).sort()).toEqual(
+      ["idle-b", running.chatId!].sort(),
+    );
+    expect(logError).toHaveBeenCalledOnce();
+  });
+
   it("skips an ordinary save while the run-start save of the same chat is in flight", async () => {
     const gated = createGatedService();
     const repository = createUnorderedRepository();

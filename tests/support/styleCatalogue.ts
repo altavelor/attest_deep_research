@@ -351,6 +351,7 @@ function renderSettingsSurfaces(host: HTMLElement): void {
   renderWebSourcesManager(host);
   new GeneralSettingsSection({
     t,
+    deleteAllChats: () => {},
     isDebugMode: () => true,
     setDebugMode: () => {},
     getResearchExportFolder: () => "Attest/Research",

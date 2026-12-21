@@ -289,6 +289,7 @@ describe("debug-mode toggle in general settings", () => {
     const refreshChatViews = vi.fn();
     new GeneralSettingsSection({
       t,
+      deleteAllChats: () => {},
       isDebugMode: () => state.debugMode,
       setDebugMode: (value) => {
         state.debugMode = value;
@@ -355,6 +356,7 @@ describe("debug-mode toggle in general settings", () => {
     expect([...content.querySelectorAll(".setting-item-name")].map((n) => n.textContent)).toEqual([
       "Research export folder",
       "Debug mode",
+      "Delete all chats",
     ]);
 
     content.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();

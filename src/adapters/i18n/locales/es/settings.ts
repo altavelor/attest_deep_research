@@ -19,6 +19,17 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "Modo de depuración",
   "settings.advanced.debugMode.desc":
     "Registrar los detalles de las peticiones y respuestas del plugin. Las claves de API se ocultan.",
+  "settings.advanced.deleteChats.name": "Eliminar todos los chats",
+  "settings.advanced.deleteChats.desc":
+    "Elimina de forma permanente todos los chats guardados y sus páginas web guardadas. Los chats en ejecución se conservan. No se puede deshacer.",
+  "settings.advanced.deleteChats.action": "Eliminar todos los chats",
+  "settings.advanced.deleteChats.confirmTitle": "¿Eliminar todos los chats?",
+  "settings.advanced.deleteChats.confirmText":
+    "Todos los chats guardados se eliminarán de forma permanente. Los chats en ejecución se conservan.",
+  "settings.advanced.deleteChats.confirm": "Eliminar",
+  "settings.advanced.deleteChats.done": "Chats eliminados: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Chats eliminados: {deleted}. No eliminados: {rest} (en ejecución o no se pudieron eliminar).",
 
   "settings.dataSources.heading": "Fuentes de datos",
   "settings.dataSources.desc":

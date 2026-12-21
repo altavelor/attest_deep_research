@@ -19,6 +19,17 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "Mode débogage",
   "settings.advanced.debugMode.desc":
     "Journaliser le détail des requêtes et des réponses du plugin. Les clés API sont masquées.",
+  "settings.advanced.deleteChats.name": "Supprimer tous les chats",
+  "settings.advanced.deleteChats.desc":
+    "Supprime définitivement tous les chats enregistrés et leurs pages web enregistrées. Les chats en cours sont conservés. Cette action est irréversible.",
+  "settings.advanced.deleteChats.action": "Supprimer tous les chats",
+  "settings.advanced.deleteChats.confirmTitle": "Supprimer tous les chats ?",
+  "settings.advanced.deleteChats.confirmText":
+    "Tous les chats enregistrés seront supprimés définitivement. Les chats en cours sont conservés.",
+  "settings.advanced.deleteChats.confirm": "Supprimer",
+  "settings.advanced.deleteChats.done": "Chats supprimés : {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Chats supprimés : {deleted}. Non supprimés : {rest} (en cours ou impossibles à supprimer).",
 
   "settings.dataSources.heading": "Sources de données",
   "settings.dataSources.desc":

@@ -561,6 +561,13 @@ export class AttestChatView extends ItemView {
     this.contentEl.empty();
   }
 
+  async reloadAfterChatsDeleted(): Promise<void> {
+    const selected = this.selectedSessionId;
+    await this.savedChatSession.refresh();
+    if (selected && !this.sessions.getSession(selected)) this.subAgents.closeForChat(selected);
+    this.render();
+  }
+
   redisplay(): void {
     this.render();
     this.sourcesModal?.refreshStatus();

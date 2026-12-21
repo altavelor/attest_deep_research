@@ -12,6 +12,7 @@ export interface GeneralSettingsSectionOptions {
   t: Translate;
   language?: LanguageSettingsSectionOptions;
   setup?: { onRun: () => void };
+  deleteAllChats(): void;
   isDebugMode(): boolean;
   setDebugMode(value: boolean): void;
   getResearchExportFolder(): string;
@@ -23,7 +24,8 @@ export interface GeneralSettingsSectionOptions {
 
 /**
  * Renders the General block: interface language and the setup wizard entry as plain rows, and a
- * collapsed Advanced group holding the research export folder and debug mode. Changing Debug mode
+ * collapsed Advanced group holding the research export folder, debug mode and the delete-all-chats
+ * button. Changing Debug mode
  * persists the setting and redisplays open chat views so debug-only cells appear or disappear.
  */
 export class GeneralSettingsSection {
@@ -45,6 +47,20 @@ export class GeneralSettingsSection {
     });
     this.renderExportFolder(advanced.contentEl);
     this.renderDebugMode(advanced.contentEl, () => advanced.refreshSummary());
+    this.renderDeleteChats(advanced.contentEl);
+  }
+
+  private renderDeleteChats(containerEl: HTMLElement): void {
+    const { t } = this.options;
+    new Setting(containerEl)
+      .setName(t("settings.advanced.deleteChats.name"))
+      .setDesc(t("settings.advanced.deleteChats.desc"))
+      .addButton((button) => {
+        button.buttonEl.addClass("mod-warning");
+        button
+          .setButtonText(t("settings.advanced.deleteChats.action"))
+          .onClick(() => this.options.deleteAllChats());
+      });
   }
 
   private renderExportFolder(containerEl: HTMLElement): void {

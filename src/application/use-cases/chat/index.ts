@@ -1,6 +1,7 @@
 export * from "./ChatCompaction";
 export * from "./ContextAssembler";
 export * from "./ChatSessionManager";
+export type { DeleteAllChatsResult } from "./deleteAllChats";
 export * from "./ChatSessionRuntime";
 export * from "./ChatSubAgentEvidenceBridge";
 export * from "./chatSessionSnapshots";

@@ -1,9 +1,10 @@
-import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { SettingDefinitionItem, SettingGroup } from "obsidian";
 
 import type AttestPlugin from "@apps/obsidian/main";
 import { DiscoveredModel, normalizeSettingsState } from "@adapters/settings";
 import { DataSourcesSection } from "./settings/DataSourcesSection";
+import { DeleteAllChatsController } from "./settings/DeleteAllChatsController";
 import { GeneralSettingsSection } from "./settings/GeneralSettingsSection";
 import { SettingsCapabilityProber } from "./settings/SettingsCapabilityProber";
 import { IndexProfilesSection } from "./settings/IndexProfilesSection";
@@ -27,6 +28,7 @@ export class AttestSettingTab extends PluginSettingTab {
   private metadataRefreshStarted = false;
   private readonly prober: SettingsCapabilityProber;
   private readonly indexProfiles: IndexProfilesSection;
+  private readonly chatDeletion: DeleteAllChatsController;
   private redisplayTimer: number | null = null;
   private readonly openRetrievalGroups = new Map<string, boolean>();
   private readonly revealTimers = new Set<number>();
@@ -42,6 +44,14 @@ export class AttestSettingTab extends PluginSettingTab {
       requestRedisplay: () => {
         if (this.unsubscribeCapabilityProbes !== null) this.redisplay();
       },
+    });
+    this.chatDeletion = new DeleteAllChatsController({
+      app: this.app,
+      t: this.plugin.translate,
+      getDirection: () => this.plugin.getTranslator().direction,
+      deleteAll: () => this.plugin.chatSessions.deleteAllChats(),
+      afterDelete: () => this.plugin.reloadChatViewsAfterDeletion(),
+      notify: (message) => void new Notice(message),
     });
     this.indexProfiles = new IndexProfilesSection(this.app, this.plugin, () => this.redisplay());
   }
@@ -251,6 +261,7 @@ export class AttestSettingTab extends PluginSettingTab {
         this.plugin.settings.serverProfiles.length === 0
           ? undefined
           : { onRun: () => this.plugin.openOnboarding(() => this.redisplay()) },
+      deleteAllChats: () => this.chatDeletion.request(),
       isDebugMode: () => this.plugin.settings.debugMode,
       setDebugMode: (value) => {
         this.plugin.settings.debugMode = value;

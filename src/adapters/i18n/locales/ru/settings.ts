@@ -19,6 +19,17 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "Режим отладки",
   "settings.advanced.debugMode.desc":
     "Записывать в журнал детали запросов и ответов плагина. Ключи API скрываются.",
+  "settings.advanced.deleteChats.name": "Удалить все чаты",
+  "settings.advanced.deleteChats.desc":
+    "Безвозвратно удаляет все сохранённые чаты и их сохранённые веб-страницы. Выполняющиеся чаты остаются. Действие нельзя отменить.",
+  "settings.advanced.deleteChats.action": "Удалить все чаты",
+  "settings.advanced.deleteChats.confirmTitle": "Удалить все чаты?",
+  "settings.advanced.deleteChats.confirmText":
+    "Все сохранённые чаты будут удалены безвозвратно. Выполняющиеся чаты останутся.",
+  "settings.advanced.deleteChats.confirm": "Удалить",
+  "settings.advanced.deleteChats.done": "Удалено чатов: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Удалено чатов: {deleted}. Не удалено: {rest} (выполняются или не удалось удалить).",
 
   "settings.dataSources.heading": "Источники данных",
   "settings.dataSources.desc": "Что чат может читать помимо собственных знаний модели.",

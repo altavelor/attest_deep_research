@@ -26,6 +26,7 @@ import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
+import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
@@ -336,6 +337,16 @@ export class ChatSessionManager {
     }
     if (session) this.sessions.delete(session.sessionId);
     await runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+  }
+
+  /** Deletes every saved chat that is not running; see deleteAllChats for the result. */
+  deleteAllChats(): Promise<DeleteAllChatsResult> {
+    return deleteAllChats({
+      repository: this.options.repository,
+      canDeleteChat: (chatId) => this.canDeleteChat(chatId),
+      deleteChat: (chatId) => this.deleteChat(chatId),
+      logError: (error) => this.options.environment.logError?.(error),
+    });
   }
 
   private async awaitPendingWrites(chatId: string): Promise<void> {

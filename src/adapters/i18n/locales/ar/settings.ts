@@ -17,6 +17,17 @@ export const settings: EnSettingsMessages = {
 
   "settings.advanced.debugMode.name": "وضع التصحيح",
   "settings.advanced.debugMode.desc": "تسجيل تفاصيل طلبات الإضافة واستجاباتها. تُحجب مفاتيح API.",
+  "settings.advanced.deleteChats.name": "حذف كل المحادثات",
+  "settings.advanced.deleteChats.desc":
+    "يحذف نهائيًا كل المحادثات المحفوظة وصفحات الويب المحفوظة معها. تبقى المحادثات الجارية. لا يمكن التراجع عن ذلك.",
+  "settings.advanced.deleteChats.action": "حذف كل المحادثات",
+  "settings.advanced.deleteChats.confirmTitle": "حذف كل المحادثات؟",
+  "settings.advanced.deleteChats.confirmText":
+    "ستُحذف كل المحادثات المحفوظة نهائيًا. تبقى المحادثات الجارية.",
+  "settings.advanced.deleteChats.confirm": "حذف",
+  "settings.advanced.deleteChats.done": "المحادثات المحذوفة: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "المحادثات المحذوفة: {deleted}. غير المحذوفة: {rest} (جارية أو تعذّر حذفها).",
 
   "settings.dataSources.heading": "مصادر البيانات",
   "settings.dataSources.desc": "ما يمكن للمحادثة قراءته إلى جانب معرفة النموذج نفسه.",

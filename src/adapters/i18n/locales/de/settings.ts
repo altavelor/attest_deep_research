@@ -20,6 +20,17 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "Debug-Modus",
   "settings.advanced.debugMode.desc":
     "Details zu Anfragen und Antworten des Plugins protokollieren. API-Schlüssel werden unkenntlich gemacht.",
+  "settings.advanced.deleteChats.name": "Alle Chats löschen",
+  "settings.advanced.deleteChats.desc":
+    "Entfernt dauerhaft alle gespeicherten Chats und ihre gespeicherten Webseiten. Laufende Chats bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+  "settings.advanced.deleteChats.action": "Alle Chats löschen",
+  "settings.advanced.deleteChats.confirmTitle": "Alle Chats löschen?",
+  "settings.advanced.deleteChats.confirmText":
+    "Alle gespeicherten Chats werden dauerhaft gelöscht. Laufende Chats bleiben erhalten.",
+  "settings.advanced.deleteChats.confirm": "Löschen",
+  "settings.advanced.deleteChats.done": "Gelöschte Chats: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Gelöschte Chats: {deleted}. Nicht gelöscht: {rest} (laufen noch oder konnten nicht entfernt werden).",
 
   "settings.dataSources.heading": "Datenquellen",
   "settings.dataSources.desc": "Was der Chat außer dem eigenen Wissen des Modells lesen kann.",
