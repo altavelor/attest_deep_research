@@ -86,3 +86,5 @@ declare const TextDecoder: {
   prototype: TextDecoder;
   new (label?: string, options?: { fatal?: boolean; ignoreBOM?: boolean }): TextDecoder;
 };
+
+declare function structuredClone<T>(value: T): T;
