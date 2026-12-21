@@ -5,7 +5,8 @@ import {
   MAX_DESCRIPTION_CHARS,
 } from "@core/media";
 import { fileNameFromPath } from "../common";
-import { DocxImageExtractor, EpubImageExtractor } from "./archiveImages";
+import { DocxImageExtractor } from "./docxImages";
+import { EpubImageExtractor } from "./epubImages";
 import { Fb2ImageExtractor } from "./fb2Images";
 import { MarkdownImageExtractor, TextImageExtractor } from "./markdownImages";
 import { PdfImageExtractor } from "./pdfImages";

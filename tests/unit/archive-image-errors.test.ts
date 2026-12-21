@@ -3,52 +3,7 @@ import { deflateRawSync } from "zlib";
 import { extractDocumentImages } from "@adapters/extractors";
 import { ZipArchive } from "@adapters/extractors/common";
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
-
-function zip(entries: Record<string, Buffer | string>, method: 0 | 8 = 8): ArrayBuffer {
-  const files = Object.entries(entries).map(([name, content]) => {
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
-    const compressed = method === 8 ? deflateRawSync(data) : data;
-    return { name: Buffer.from(name, "utf8"), data, compressed };
-  });
-
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-
-  for (const file of files) {
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(file.compressed.length, 18);
-    local.writeUInt32LE(file.data.length, 22);
-    local.writeUInt16LE(file.name.length, 26);
-    locals.push(local, file.name, file.compressed);
-
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt32LE(file.compressed.length, 20);
-    central.writeUInt32LE(file.data.length, 24);
-    central.writeUInt16LE(file.name.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, file.name);
-
-    offset += 30 + file.name.length + file.compressed.length;
-  }
-
-  const centralBuffer = Buffer.concat(centrals);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(files.length, 8);
-  eocd.writeUInt16LE(files.length, 10);
-  eocd.writeUInt32LE(centralBuffer.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  const zipped = Buffer.concat([...locals, centralBuffer, eocd]);
-  return zipped.buffer.slice(
-    zipped.byteOffset,
-    zipped.byteOffset + zipped.byteLength,
-  ) as ArrayBuffer;
-}
+import { zip } from "../support/zipArchive";
 
 function truncate(archive: ArrayBuffer, bytes: number): ArrayBuffer {
   return archive.slice(0, archive.byteLength - bytes);
@@ -161,16 +116,16 @@ describe("docx image extraction rejects untrusted archive entries", () => {
     expect(locators("docs/report.docx", archive)).toEqual(["zip:word/media/image1.png"]);
   });
 
-  it("stops after the per-source candidate limit", () => {
+  it("lists every media image of a document, with no ceiling per source", () => {
     const entries: Record<string, Buffer> = {};
     for (let index = 0; index < 12; index += 1) {
       entries[`word/media/image${String(index).padStart(2, "0")}.png`] = pngBytes;
     }
 
-    expect(locators("docs/many.docx", zip(entries))).toHaveLength(8);
+    expect(locators("docs/many.docx", zip(entries))).toHaveLength(12);
   });
 
-  it("stops once the total decoded byte budget is exceeded", () => {
+  it("counts the total decoded byte budget only when bytes are read", () => {
     const image = Buffer.alloc(IMAGE_EXTRACTION_LIMITS.maxEncodedBytes, 0);
     png(64, 64, 0).copy(image);
     const entries: Record<string, Buffer> = {};
@@ -179,15 +134,15 @@ describe("docx image extraction rejects untrusted archive entries", () => {
     }
     entries["word/media/image4.png"] = pngBytes;
 
-    const refs = extractDocumentImages({
-      path: "docs/heavy.docx",
-      data: zip(entries, 0),
-      metadataOnly: true,
-    });
+    const read = (metadataOnly: boolean) =>
+      extractDocumentImages({
+        path: "docs/heavy.docx",
+        data: zip(entries, 0),
+        metadataOnly,
+      }).map((ref) => ref.locator);
 
-    expect(refs.map((ref) => ref.locator)).toEqual(
-      [0, 1, 2, 3].map((index) => `zip:word/media/image${index}.png`),
-    );
+    expect(read(false)).toEqual([0, 1, 2, 3].map((index) => `zip:word/media/image${index}.png`));
+    expect(read(true)).toHaveLength(5);
   });
 
   it("keeps the image but drops alt text when the drawing metadata is unusable", () => {

@@ -3,8 +3,6 @@ export const ELIGIBLE_IMAGE_FORMATS = ["png", "jpeg", "webp", "gif", "avif"] as 
 export type EligibleImageFormat = (typeof ELIGIBLE_IMAGE_FORMATS)[number];
 
 export const IMAGE_EXTRACTION_LIMITS = {
-  candidatesPerSource: 8,
-
   maxEncodedBytes: 8 * 1024 * 1024,
 
   maxTotalEncodedBytes: 32 * 1024 * 1024,

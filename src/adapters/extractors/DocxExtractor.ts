@@ -2,7 +2,6 @@ import { Extractor, ExtractorInput } from "@application/ports";
 import { ExtractedChunk } from "@core/model";
 import {
   createDocumentChunks,
-  decodeXmlEntities,
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_LENGTH,
   DocumentExtractorOptions,
@@ -10,6 +9,7 @@ import {
   normalizePath,
   ZipArchive,
 } from "./common";
+import { docxTextWithAnchors } from "./documentAnchors";
 
 export class DocxExtractor implements Extractor {
   private readonly maxChunkLength: number;
@@ -39,7 +39,7 @@ export class DocxExtractor implements Extractor {
       return createDocumentChunks({
         path: normalizePath(input.path),
         format: "docx",
-        text: extractDocxText(documentXml),
+        text: docxTextWithAnchors(documentXml).text,
         maxChunkLength: this.maxChunkLength,
         chunkOverlap: this.chunkOverlap,
       });
@@ -47,15 +47,4 @@ export class DocxExtractor implements Extractor {
       throw extractionFailed("docx", input.path, error);
     }
   }
-}
-
-function extractDocxText(documentXml: string): string {
-  return [...documentXml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi)]
-    .map((paragraph) =>
-      [...paragraph[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi)]
-        .map((text) => decodeXmlEntities(text[1]))
-        .join(""),
-    )
-    .filter(Boolean)
-    .join("\n\n");
 }
