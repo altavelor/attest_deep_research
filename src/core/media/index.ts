@@ -82,6 +82,8 @@ export { describeImage, isJunkAlt, MAX_DESCRIPTION_CHARS } from "./imageDescript
 export type { ImageDescriptionInput, ImageDescriptionSource } from "./imageDescriptionTypes";
 export { imagesInRange } from "./imageRange";
 export type { ImagePosition, ImageRange } from "./imageRange";
+export { IMAGE_LISTING_NOTE, MAX_IMAGE_MENTIONS, toImageMention } from "./imageMention";
+export type { ImageMention } from "./imageMention";
 export { clampText, toAnswerImage } from "./imageCandidate";
 export type { ImageCandidate, ImageCandidateOrigin } from "./imageCandidate";
 
