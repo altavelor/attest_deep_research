@@ -94,18 +94,21 @@ describe("WebFetchUrlTool", () => {
     expect(evidence.snapshot().evidence[0]?.text).toBe("Snippet");
   });
 
-  it("returns the handles of images the fetched page referenced", async () => {
+  it("returns the handles of at most eight images, those with a position first", async () => {
+    const image = (name: string, extra = {}) => ({
+      id: `page:https://example.com/${name}.jpg`,
+      origin: "page" as const,
+      fullUrl: `https://example.com/${name}.jpg`,
+      alt: "A photo",
+      sourceUrl: "https://example.com/article",
+      sourceLabel: "example.com",
+      ...extra,
+    });
     const response = {
       ...pageResponse("Body with a picture."),
       pageImages: [
-        {
-          id: "page:https://example.com/photo.jpg",
-          origin: "page" as const,
-          fullUrl: "https://example.com/photo.jpg",
-          alt: "A photo",
-          sourceUrl: "https://example.com/article",
-          sourceLabel: "example.com",
-        },
+        ...Array.from({ length: 9 }, (_, index) => image(`plain-${index}`)),
+        image("placed", { position: { kind: "offset", at: 3 } }),
       ],
     };
     const provider: SearchProvider = {
@@ -125,7 +128,8 @@ describe("WebFetchUrlTool", () => {
       arguments: { url: "https://example.com/article" },
     })) as any;
 
-    expect(execution.value.imageIds).toEqual(["img_1"]);
+    expect(execution.value.imageIds).toHaveLength(8);
+    expect(artifacts.resolve("img_1")?.fullUrl).toBe("https://example.com/placed.jpg");
     expect(artifacts.resolve("img_1")?.origin).toBe("page");
   });
 

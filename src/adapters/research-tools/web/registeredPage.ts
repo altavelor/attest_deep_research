@@ -45,15 +45,26 @@ export function registerRequestedPage(
   }
 }
 
-/** Keeps the images of a page for the answer and returns their handles. */
+const MAX_REGISTERED_PAGE_IMAGES = 8;
+
+/** Puts the images with a position or description first and keeps the first eight. */
+function leadingImages(images: readonly ImageCandidate[]): ImageCandidate[] {
+  const described = (image: ImageCandidate) => (image.position || image.description ? 0 : 1);
+  return [...images]
+    .sort((a, b) => described(a) - described(b))
+    .slice(0, MAX_REGISTERED_PAGE_IMAGES);
+}
+
+/**
+ * Keeps up to eight images of a page for the answer, those with a position or description first,
+ * and returns their handles. The full list stays in the page result and the stored record.
+ */
 export function registerPageImages(
   artifacts: PageImageRegistrar | undefined,
   images: readonly ImageCandidate[] | undefined,
 ): { imageIds?: string[] } {
-  const imageIds =
-    artifacts && Array.isArray(images)
-      ? artifacts.register(images).map((entry) => entry.handle)
-      : [];
+  const chosen = Array.isArray(images) ? leadingImages(images) : [];
+  const imageIds = artifacts ? artifacts.register(chosen).map((entry) => entry.handle) : [];
   return imageIds.length > 0 ? { imageIds } : {};
 }
 
