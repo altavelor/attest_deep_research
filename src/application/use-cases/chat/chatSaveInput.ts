@@ -14,7 +14,7 @@ export function chatSaveInput(state: ChatSessionState, persistDiagnostics: boole
   const displayFree = stripChainDisplayFields(timeline.messages);
   return {
     id: state.chatId ?? undefined,
-    title: inferChatTitle(state.messages),
+    ...(state.chatId === null ? { title: inferChatTitle(state.messages) } : {}),
     messages: persistDiagnostics ? displayFree : stripMessageDiagnostics(displayFree),
     lastAnswer: persistDiagnostics
       ? state.lastAnswer
