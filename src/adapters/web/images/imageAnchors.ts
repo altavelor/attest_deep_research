@@ -3,6 +3,7 @@ import { normalizeInlineWhitespace } from "@shared";
 
 const START = "\uE000";
 const END = "\uE001";
+const FORGEABLE = /[\uE000\uE001]|&#(?:[xX]0*[eE]00[01]|0*5734[45])(?![\dA-Za-z])/;
 const ANCHOR = /\uE000(\d*)(?:\uE001|$)/g;
 
 export interface PageImageTag {
@@ -27,6 +28,11 @@ export class ImageTagList implements ImageTagSink {
     if (this.tags.length >= MAX_PAGE_IMAGE_TAGS) return -1;
     return this.tags.push(tag) - 1;
   }
+}
+
+/** Tells whether a page already holds an anchor character, written out or as a numeric reference. */
+export function hasForgeableAnchor(html: string): boolean {
+  return FORGEABLE.test(html);
 }
 
 export function anchorFor(index: number): string {

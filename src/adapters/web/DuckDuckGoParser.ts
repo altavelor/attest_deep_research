@@ -126,21 +126,23 @@ export interface ReadablePage {
  * Anchors are removed before the text is cut, so the offsets stay valid for what is kept.
  */
 export function extractReadablePage(html: string, maxLength: number): ReadablePage {
-  const { text: main, tags } = readableMainContent(html);
+  const { text: anchored, tags } = readableMainContent(html);
   const series = embeddedSeries(html);
-  if (!main) return { text: series.slice(0, maxLength), images: [] };
-  const joined = [declaredPageDates(html), main, series].filter(Boolean).join("\n\n");
-  const stripped = stripImageAnchors(joined);
-  const text = stripped.text.slice(0, maxLength);
-  const complete = text.length === stripped.text.length;
+  if (!anchored) return { text: series.slice(0, maxLength), images: [] };
+  const main = tags.length ? stripImageAnchors(anchored) : { text: anchored, anchors: [] };
+  const dates = declaredPageDates(html);
+  const full = [dates, main.text, series].filter(Boolean).join("\n\n");
+  const text = full.slice(0, maxLength);
+  const shift = dates ? dates.length + 2 : 0;
   const placed = new Set<number>();
   const images: ReadablePage["images"] = [];
-  for (const { index, offset } of stripped.anchors) {
-    if (offset > text.length || (offset === text.length && !complete)) break;
+  for (const { index, offset } of main.anchors) {
+    const at = offset + shift;
+    if (at > text.length || (at === text.length && text.length < full.length)) break;
     const tag = tags[index];
     if (!tag || placed.has(index)) continue;
     placed.add(index);
-    images.push({ tag, offset });
+    images.push({ tag, offset: at });
   }
   return { text, images };
 }

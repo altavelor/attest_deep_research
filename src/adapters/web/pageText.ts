@@ -1,3 +1,5 @@
+import { normalizeInlineWhitespace } from "@shared";
+
 import { decodeHtmlEntities, PageTagReader, VOID_TAG } from "./htmlText";
 import { normalizeWithAnchors, type ImageTagSink } from "./images/imageAnchors";
 import { markInlineMeaning } from "./inlineMarks";
@@ -47,6 +49,11 @@ function lastCodeEnd(html: string): number {
   return last;
 }
 
+function plainText(raw: string): { text: string; visible: boolean } {
+  const text = normalizeInlineWhitespace(raw);
+  return { text, visible: text.length > 0 };
+}
+
 function renderText(html: string, open?: OpenTags, sink?: ImageTagSink): string {
   const blocks: string[] = [];
   let fragments: string[] = [];
@@ -62,7 +69,8 @@ function renderText(html: string, open?: OpenTags, sink?: ImageTagSink): string 
   };
   const boundary = (lines: number) => {
     if (fragments.length) {
-      const { text, visible } = normalizeWithAnchors(fragments.join(""));
+      const raw = fragments.join("");
+      const { text, visible } = sink ? normalizeWithAnchors(raw) : plainText(raw);
       if (visible) emit(heading + text);
       else waiting += text;
       fragments = [];

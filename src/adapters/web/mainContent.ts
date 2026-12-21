@@ -1,7 +1,12 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, hasSelfClosingSlash, PageTagReader, VOID_TAG } from "./htmlText";
-import { ImageTagList, visibleLength, type PageImageTag } from "./images/imageAnchors";
+import {
+  hasForgeableAnchor,
+  ImageTagList,
+  visibleLength,
+  type PageImageTag,
+} from "./images/imageAnchors";
 import { OpenTags } from "./openTags";
 import {
   CHROME_TAG,
@@ -289,25 +294,42 @@ export interface ReadableMain {
   tags: PageImageTag[];
 }
 
-function rendered(render: (sink: ImageTagList) => string): ReadableMain {
-  const sink = new ImageTagList();
-  return { text: render(sink), tags: sink.tags };
+function rendered(
+  render: (sink: ImageTagList | undefined) => string,
+  anchored: boolean,
+): ReadableMain {
+  const sink = anchored ? new ImageTagList() : undefined;
+  return { text: render(sink), tags: sink?.tags ?? [] };
 }
 
-/** Renders the main content with an anchor in the text for each visible image, listed in `tags`. */
+function visibleChars({ text, tags }: ReadableMain): number {
+  return tags.length ? visibleLength(text) : text.length;
+}
+
+/**
+ * Renders the main content with an anchor in the text for each visible image, listed in `tags`. A
+ * page that already holds an anchor character is rendered without anchors, so its text is untouched.
+ */
 export function readableMainContent(html: string): ReadableMain {
-  if (!CONTENT_SCAN.test(html)) return rendered((sink) => textWithoutTables(html, sink));
+  const anchored = !hasForgeableAnchor(html);
+  if (!CONTENT_SCAN.test(html)) {
+    return rendered((sink) => textWithoutTables(html, sink), anchored);
+  }
   const { root, nodes, hardJunk, useHeuristics } = scanElements(html);
   if (!useHeuristics) {
-    return rendered((sink) =>
-      textWithTables(hardJunk ? projectHtml(html, nodes, true) : html, sink),
+    return rendered(
+      (sink) => textWithTables(hardJunk ? projectHtml(html, nodes, true) : html, sink),
+      anchored,
     );
   }
   markJunk(root, nodes);
   const main = findMain(root, nodes);
-  const first = rendered((sink) => textWithTables(projectHtml(html, nodes, false, main), sink));
+  const first = rendered(
+    (sink) => textWithTables(projectHtml(html, nodes, false, main), sink),
+    anchored,
+  );
   if (
-    visibleLength(first.text) >= MIN_CLEAN_TEXT_LENGTH ||
+    visibleChars(first) >= MIN_CLEAN_TEXT_LENGTH ||
     (!main &&
       !nodes.some(
         (node) => "name" in node && (node.dropped === "chrome" || node.dropped === "links"),
@@ -315,8 +337,11 @@ export function readableMainContent(html: string): ReadableMain {
   ) {
     return first;
   }
-  const fallback = rendered((sink) => textWithTables(projectHtml(html, nodes, true), sink));
-  return visibleLength(fallback.text) > visibleLength(first.text) ? fallback : first;
+  const fallback = rendered(
+    (sink) => textWithTables(projectHtml(html, nodes, true), sink),
+    anchored,
+  );
+  return visibleChars(fallback) > visibleChars(first) ? fallback : first;
 }
 
 export { cleanMarkdown } from "./markdownContent";
