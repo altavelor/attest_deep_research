@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "Агент",
   "settings.profileList.tag.tools": "Инструменты",
+  "settings.profileList.tag.vision": "Зрение",
   "settings.profileList.tag.instant": "Мгновенный",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Поддержка инструментов",
   "settings.capability.subject.agent": "Поддержка агентного режима",
+  "settings.capability.subject.vision": "Поддержка изображений",
   "settings.capability.phase.testing": "Проверка…",
   "settings.capability.phase.verified": "Подтверждено",
   "settings.capability.phase.advertised": "Заявлено провайдером",
@@ -50,6 +52,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Не удалось определить возможности профиля {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Не удалось определить поддержку инструментов у профиля {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Не удалось определить поддержку изображений у профиля {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Не удалось определить поддержку режима агента у профиля {profile}.",
 
@@ -121,6 +125,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.tools.name": "Инструменты",
   "settings.capabilityControls.tools.desc":
     "Разрешить этой модели вызывать инструменты заметок — читать, искать и (при доступе на запись) изменять заметки хранилища. Инструменты индекса и веб-исследования в режиме «Размышление» управляются отдельно.",
+  "settings.capabilityControls.images.name": "Изображения",
+  "settings.capabilityControls.images.desc":
+    "Разрешить этой модели получать изображения — вложенные картинки, картинки со страниц и из документов, а также страницы PDF. Выключите, чтобы изображения не отправлялись этому провайдеру.",
   "settings.capabilityControls.notVerified": "Не подтверждено проверкой возможностей.",
   "settings.capabilityControls.notTested": "Ещё не проверялось.",
 

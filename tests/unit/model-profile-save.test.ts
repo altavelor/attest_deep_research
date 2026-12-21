@@ -1,5 +1,9 @@
 import { mergeChatProfileSettingsPreservingProbe } from "@adapters/settings";
-import { createToolCapabilitySettings, withProbeResults } from "@adapters/settings";
+import {
+  createToolCapabilitySettings,
+  createVisionCapabilitySettings,
+  withProbeResults,
+} from "@adapters/settings";
 
 describe("chat model profile save", () => {
   it("preserves probe-owned capabilities when saving edited form fields", () => {
@@ -23,6 +27,7 @@ describe("chat model profile save", () => {
         embeddings: false,
         tools: true,
         toolCalling: withProbeResults(createToolCapabilitySettings(), { calls: true }),
+        vision: { formatDefault: false, probe: true },
         detectionSource: "probe" as const,
       },
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -31,13 +36,21 @@ describe("chat model profile save", () => {
     const updated = {
       ...current,
       name: "Renamed",
-      capabilities: { ...current.capabilities, tools: false },
+      capabilities: {
+        ...current.capabilities,
+        tools: false,
+        vision: createVisionCapabilitySettings(),
+      },
       reasoningCapabilities: undefined,
     };
 
     expect(mergeChatProfileSettingsPreservingProbe(current, updated)).toMatchObject({
       name: "Renamed",
-      capabilities: { tools: true, toolCalling: current.capabilities.toolCalling },
+      capabilities: {
+        tools: true,
+        toolCalling: current.capabilities.toolCalling,
+        vision: { probe: true },
+      },
       reasoningCapabilities: current.reasoningCapabilities,
     });
   });
@@ -101,6 +114,7 @@ describe("chat model profile save", () => {
         embeddings: false,
         tools: true,
         toolCalling: withProbeResults(createToolCapabilitySettings(), { calls: true }),
+        vision: { formatDefault: false, probe: true },
         detectionSource: "probe" as const,
       },
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -116,6 +130,7 @@ describe("chat model profile save", () => {
     const merged = mergeChatProfileSettingsPreservingProbe(current, updated);
     expect(merged.capabilities?.tools).toBeUndefined();
     expect(merged.capabilities?.toolCalling?.probe).toBeUndefined();
+    expect(merged.capabilities?.vision).toEqual({ formatDefault: false });
     expect(merged.reasoningCapabilities).toBeUndefined();
   });
 });

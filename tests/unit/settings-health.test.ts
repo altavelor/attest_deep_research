@@ -54,7 +54,11 @@ const embedding: EmbeddingModelProfile = {
 };
 
 function health(patch: Partial<AttestSettings> = {}, overrides: Partial<SettingsHealthInput> = {}) {
-  const verified: CapabilityVerificationState = { tools: "verified", agent: "verified" };
+  const verified: CapabilityVerificationState = {
+    tools: "verified",
+    agent: "verified",
+    vision: "not-tested",
+  };
   return settingsHealth(t, {
     settings: {
       ...structuredClone(DEFAULT_SETTINGS),
@@ -76,7 +80,11 @@ function health(patch: Partial<AttestSettings> = {}, overrides: Partial<Settings
 
 const capabilityByModel =
   (tools: Record<string, CapabilityVerificationState["tools"]>) => (profile: ChatModelProfile) =>
-    ({ tools: tools[profile.id] ?? "verified", agent: "not-tested" }) as const;
+    ({
+      tools: tools[profile.id] ?? "verified",
+      agent: "not-tested",
+      vision: "not-tested",
+    }) as const;
 
 describe("settingsHealth", () => {
   it("reports a healthy setup as all set and counts what is configured", () => {

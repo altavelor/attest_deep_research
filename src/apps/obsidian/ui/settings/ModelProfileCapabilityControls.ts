@@ -2,6 +2,7 @@ import {
   CapabilityVerificationState,
   ChatModelProfile,
   ToolCapabilitySettings,
+  VisionCapabilitySettings,
   deriveCapabilityVerificationState,
   formatEffortLabel,
   reasoningVerified,
@@ -22,15 +23,18 @@ export interface ModelProfileCapabilityControlsOptions {
   getCapabilityStatus?: (profileId: string) => CapabilityVerificationState;
   reasoningCapabilities: ReasoningCapabilities;
   toolCapabilities: ToolCapabilitySettings;
+  visionCapabilities: VisionCapabilitySettings;
   reasoningMode: "off" | "on" | "auto";
   reasoningEffort: string;
   toolsEnabled: boolean;
+  imagesEnabled: boolean;
   agentVerifiedSeen: boolean;
   toolsVerifiedSeen: boolean;
   onCapabilityTest: () => void;
   onReasoningModeChange: (mode: "off" | "on" | "auto") => void;
   onReasoningEffortChange: (effort: string) => void;
   onToolsEnabledChange: (enabled: boolean) => void;
+  onImagesEnabledChange: (enabled: boolean) => void;
   onAgentVerifiedSeenChange: (verified: boolean) => void;
   onToolsVerifiedSeenChange: (verified: boolean) => void;
   onRequestRerender: () => void;
@@ -153,7 +157,7 @@ export function renderModelProfileToolsControl(
   applyDisabledState(toolsSetting, !verified, reason);
 }
 
-function blockReason(t: Translate, verified: boolean, tested: boolean): string | undefined {
+export function blockReason(t: Translate, verified: boolean, tested: boolean): string | undefined {
   if (verified) return undefined;
   return tested
     ? t("settings.capabilityControls.notVerified")
@@ -165,7 +169,7 @@ function isCapabilityTestRunning(options: ModelProfileCapabilityControlsOptions)
     options.savedProfileId && options.savedStatusApplies
       ? options.getCapabilityStatus?.(options.savedProfileId)
       : undefined;
-  return status?.tools === "testing" || status?.agent === "testing";
+  return status?.tools === "testing" || status?.agent === "testing" || status?.vision === "testing";
 }
 
 function capabilityVerificationState(
@@ -183,6 +187,7 @@ function capabilityVerificationState(
         embeddings: false,
         detectionSource: "format-default",
         toolCalling: options.toolCapabilities,
+        vision: options.visionCapabilities,
       },
       reasoningCapabilities: options.reasoningCapabilities,
     })
@@ -195,11 +200,17 @@ function resolveCapabilityStatus(options: ModelProfileCapabilityControlsOptions)
 
 function hasCapabilityTestResult(options: ModelProfileCapabilityControlsOptions): boolean {
   return Boolean(
-    options.toolCapabilities.probe || options.reasoningCapabilities?.source === "probe",
+    options.toolCapabilities.probe ||
+    options.reasoningCapabilities?.source === "probe" ||
+    options.visionCapabilities.probe !== undefined,
   );
 }
 
-function applyDisabledState(setting: Setting, disabled: boolean, reason: string | undefined): void {
+export function applyDisabledState(
+  setting: Setting,
+  disabled: boolean,
+  reason: string | undefined,
+): void {
   if (!disabled) return;
   setting.settingEl.addClass("attest-profile-modal__setting--disabled");
   if (reason) {

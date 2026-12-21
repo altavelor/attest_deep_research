@@ -201,6 +201,39 @@ describe("settings capability prober subscriptions", () => {
     expect(saves).toBe(1);
   });
 
+  it("asks Ollama about image support only for configured models and caches the answer", async () => {
+    const settings = createSettings();
+    const models = new Map<string, settingsApi.DiscoveredModel[]>();
+    const prober = new SettingsCapabilityProber({
+      plugin: createProberHost(settings),
+      fetchedModelsByServerId: models,
+      requestRedisplay: () => {},
+    });
+    const ask = vi.spyOn(settingsApi, "fetchOllamaVision").mockResolvedValue(true);
+    const entry = (id: string) => ({
+      id,
+      name: id,
+      capabilities: { chat: true, embeddings: false, detectionSource: "metadata" as const },
+    });
+    vi.mocked(fetchAvailableModels).mockResolvedValueOnce({
+      models: [entry("model"), entry("unconfigured")],
+      ok: true,
+      message: "ok",
+    });
+
+    await prober.refreshMetadataCapabilities();
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledWith(expect.anything(), "model", expect.anything());
+    const [configured, unconfigured] = models.get("server")!;
+    expect(configured.capabilitySnapshot?.vision).toBe("supported");
+    expect(unconfigured.capabilitySnapshot).toBeUndefined();
+    const cachedVision = Object.entries(settings.modelCapabilityCache)
+      .filter(([key]) => key.includes("|model|"))
+      .map(([, snapshot]) => snapshot.vision);
+    expect(cachedVision).toEqual(["supported", "supported"]);
+  });
+
   it("restores an embedding profile after its capability probe succeeds", async () => {
     const settings = createSettings();
     settings.embeddingModelProfiles = [
