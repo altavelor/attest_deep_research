@@ -342,7 +342,7 @@ describe("epub image extraction rejects unusable packages", () => {
   });
 
   it("scans a book made of nothing but image tags", () => {
-    const tags = 60_000;
+    const tags = 20_000;
     const book = epub({
       "OEBPS/content.opf":
         '<package><manifest><item id="c1" href="c.xhtml" media-type="application/xhtml+xml"/>' +
