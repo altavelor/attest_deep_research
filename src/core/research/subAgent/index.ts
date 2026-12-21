@@ -97,6 +97,7 @@ export {
   type SubAgentStateValidationCode,
 } from "./stateValidation";
 export { recoverSubAgentState } from "./recovery";
+export { removeSubAgentSessions, splitSessionsByParentRuns } from "./removeRuns";
 export { evictSubAgentDetails, type SubAgentDetailsEviction } from "./detailsRetention";
 export { applySubAgentDelta, checkSubAgentDelta } from "./stateDeltas";
 export {
