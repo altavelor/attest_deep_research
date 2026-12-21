@@ -149,6 +149,7 @@ describe("search_images", () => {
     const result = (await run(tool, { query: "cats", limit: 6 })) as any;
     expect(result.ok).toBe(false);
     expect(result.error.code).toBe("no-image-sources");
+    expect(result.error.message).not.toMatch(/fetch a page/);
   });
 
   it("distinguishes a broken provider from a genuine no-match", async () => {
@@ -215,7 +216,7 @@ describe("image handle capacity", () => {
   const many = (count: number, from = 1) =>
     Array.from({ length: count }, (_, i) => candidate(`c${from + i}`));
 
-  it("drops the least recently returned handle when full and never one an answer shows", () => {
+  it("drops the least recently returned handle when full and never one an answer shows", async () => {
     const artifacts = new AnswerArtifactRegistry();
     artifacts.register(many(60));
     artifacts.pin("img_1");
@@ -229,6 +230,16 @@ describe("image handle capacity", () => {
     expect(artifacts.resolve("img_3")).toBeUndefined();
     expect(artifacts.resolve("img_4")).toBeUndefined();
     expect(artifacts.register([candidate("c3")])[0].handle).toBe("img_63");
+    expect(artifacts.figure({ imageId: "img_3" })).toBeUndefined();
+    expect(
+      await run(new PresentImageGalleryTool({ artifacts }), { imageIds: ["img_3"] }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "unknown-image-id",
+        message: "img_3 is not an image discovered in this answer.",
+      },
+    });
   });
 
   it("pins the handles of a figure and of a gallery", async () => {

@@ -157,7 +157,7 @@ function imageSearchFailure(
   if (sourceCount === 0 && localCount === 0) {
     return toolFailure(
       "no-image-sources",
-      "No image resource is enabled, and no read document contains images. Enable Wikimedia Commons or Openverse under External sources, or fetch a page that carries images.",
+      "No image resource is enabled, and no read document contains images. Enable Wikimedia Commons or Openverse under External sources.",
     );
   }
   if (failedSources.length > 0 && failedSources.length === sourceCount) {
