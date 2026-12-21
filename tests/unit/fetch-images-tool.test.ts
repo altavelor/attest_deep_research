@@ -9,6 +9,7 @@ import type { ToolExecution } from "@core/agent";
 import type { ImageCandidate } from "@core/media";
 import type { PictureLoadResult, PictureServices } from "@application/ports";
 import { ImageDeliveryQueue } from "@application/research";
+import { fakePictureServices } from "../support/pictureServices";
 
 const candidate = (id: string, overrides: Partial<ImageCandidate> = {}): ImageCandidate => ({
   id,
@@ -30,29 +31,7 @@ function setup(
 ) {
   const artifacts = new AnswerArtifactRegistry();
   const queue = new ImageDeliveryQueue(options.limit ?? 12);
-  const loader = {
-    load: vi.fn(async (picked: ImageCandidate): Promise<PictureLoadResult> => {
-      return (
-        options.failing?.[picked.id] ?? {
-          ok: true,
-          bytes: new Uint8Array([1]),
-          format: "png",
-        }
-      );
-    }),
-  };
-  const normalizer = {
-    prepare: vi.fn(async () => ({
-      ok: true as const,
-      image: {
-        mimeType: "image/png" as const,
-        base64: "AAAA",
-        width: 40,
-        height: 30,
-        byteLength: 3,
-      },
-    })),
-  };
+  const { loader, normalizer } = fakePictureServices(options.failing);
   const pictures: PictureServices & { queue: ImageDeliveryQueue } = {
     queue,
     loader,

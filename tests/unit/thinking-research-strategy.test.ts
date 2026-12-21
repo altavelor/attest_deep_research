@@ -16,6 +16,8 @@ import type {
 } from "@core/agent";
 import type { ResearchExecutionPolicy } from "@core/research";
 import { researchModeRetrievalParameters } from "@core/research";
+import { NO_PICTURES_IN_VIEW } from "@application/use-cases/research/strategies/thinkingImages";
+import { fakePictureServices } from "../support/pictureServices";
 import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
@@ -1186,6 +1188,47 @@ describe("ThinkingResearchStrategy clean answer", () => {
       { type: "round", round: 2, limit: 30 },
       { type: "round", round: 2, limit: 30, inputTokens: 0, outputTokens: 0 },
     ]);
+  });
+
+  it("tells a clean-context answer that no picture is in view and drops the crop it writes", async () => {
+    const fence = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.1, 0.5, 0.5]}\n```';
+    const modelRound = scriptedRounds((_request, index) => {
+      if (index === 1) {
+        return {
+          items: [
+            ...toolRound(1).items,
+            {
+              type: "toolCall" as const,
+              call: {
+                id: "v",
+                name: "fetch_images",
+                arguments: { urls: ["https://i.example.org/a.png"] },
+              },
+            },
+          ],
+          stopReason: "tool_calls" as const,
+        };
+      }
+      return index === 2
+        ? { items: [], stopReason: "error" }
+        : textRound(`Clean answer [c1].\n\n${fence}`);
+    });
+
+    const { events } = await drain(
+      strategy(modelRound, { search: async () => [] } as unknown as SearchProvider, {
+        retriever: factRetriever(),
+        pictures: fakePictureServices(),
+      }).execute(context({ searchMode: "indexAndWeb" })),
+    );
+
+    const clean = modelRound.requests[2]!;
+    const complete = events.find((event) => event.type === "complete");
+    if (complete?.type !== "complete") throw new Error("no completion");
+    expect(clean.messages.some((message) => message.content === NO_PICTURES_IN_VIEW)).toBe(true);
+    const [gallery] = complete.answer.artifacts ?? [];
+    const image = gallery?.type === "image-gallery" ? gallery.images[0] : undefined;
+    expect(image).toMatchObject({ fullUrl: "https://i.example.org/a.png" });
+    expect(image).not.toHaveProperty("crop");
   });
 
   it("answers from a tool-less request when the model calls tools in the reserved round", async () => {

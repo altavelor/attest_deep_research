@@ -7,6 +7,7 @@ import type { ChatToolDefinition } from "@core/agent";
 import { ImageDeliveryQueue } from "@application/research";
 import { mapSourcesContext } from "../../support/mapSourcesFakes";
 import { fakeParentRun } from "../../support/subAgentSessions";
+import { fakePictureServices } from "../../support/pictureServices";
 
 /**
  * Every tool the model can see, with every capability switched on. A tool that
@@ -41,12 +42,7 @@ function allToolDefinitions(): ChatToolDefinition[] {
       vaultWriter: { write: async () => {} },
       imageSearch: { enabledImageSources: () => [{}] },
       documentImages: async () => [],
-      images: {
-        queue: new ImageDeliveryQueue(1),
-        loader: { load: async () => ({ ok: false, code: "image-download-failed" }) },
-        normalizer: { prepare: async () => ({ ok: false, code: "image-undecodable" }) },
-        downloader: { download: async () => ({ ok: false, code: "image-download-failed" }) },
-      },
+      images: { queue: new ImageDeliveryQueue(1), ...fakePictureServices() },
       availability: {
         searchMode: "indexAndWeb",
         noteAccess: true,

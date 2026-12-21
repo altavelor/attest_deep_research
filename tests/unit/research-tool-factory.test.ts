@@ -5,21 +5,19 @@ import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
 import { ImageDeliveryQueue } from "@application/research";
+import { fakePictureServices } from "../support/pictureServices";
 
 function picturesFake() {
-  const loader = {
-    load: vi.fn(async () => ({
-      ok: false as const,
-      code: "image-download-failed" as const,
-      message: "no",
-      retryable: false,
-    })),
-  };
   return {
     queue: new ImageDeliveryQueue(4),
-    loader,
-    normalizer: { prepare: vi.fn() },
-    downloader: { download: vi.fn() },
+    ...fakePictureServices({
+      "url:https://images.example.org/a.png": {
+        ok: false,
+        code: "image-download-failed",
+        message: "no",
+        retryable: false,
+      },
+    }),
   };
 }
 
