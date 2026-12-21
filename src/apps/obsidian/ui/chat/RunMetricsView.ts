@@ -55,6 +55,7 @@ export class RunMetricsView {
   private readonly outCounter: MetricCounter;
   private readonly speedCounter: MetricCounter;
   private readonly samples: RateSample[] = [];
+  private lastRate = 0;
   private readonly instant: boolean;
   private revision = Number.NaN;
   private baselineChars = 0;
@@ -161,6 +162,7 @@ export class RunMetricsView {
   private startRun(chars: number): void {
     this.shownOut = 0;
     this.samples.length = 0;
+    this.lastRate = 0;
     this.lastSampleAt = Number.NEGATIVE_INFINITY;
     this.baselineChars = chars;
     this.inCounter.snap(0);
@@ -217,10 +219,8 @@ export class RunMetricsView {
 
   private renderSpeed(now: number): void {
     this.setVisible("speed", this.running);
-    this.setCounter(
-      this.speedCounter,
-      this.running ? (tokensPerSecond(this.samples, now) ?? 0) : 0,
-    );
+    if (this.running) this.lastRate = tokensPerSecond(this.samples, now) ?? this.lastRate;
+    this.setCounter(this.speedCounter, this.running ? this.lastRate : 0);
   }
 
   private moving(): boolean {

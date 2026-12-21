@@ -37,6 +37,12 @@ export function liveOutputTokens(input: {
   return Math.min(Number.MAX_SAFE_INTEGER, reportedTokens + estimateTextTokensFromLength(newChars));
 }
 
+/**
+ * Returns the generation speed over the recent window, measured only from the sample before the
+ * first token growth to the last sample that grew. Idle time before and after the growth, such as
+ * a tool call or a wait for the model, is left out, so a pause does not lower the rate. Returns
+ * null when no span of at least 250 ms with growth is available.
+ */
 export function tokensPerSecond(
   samples: readonly RateSample[],
   now: number,
@@ -44,17 +50,26 @@ export function tokensPerSecond(
 ): number | null {
   if (!Number.isFinite(now) || !Number.isFinite(windowMs)) return null;
   const cutoff = now - windowMs;
-  let oldest: RateSample | undefined;
-  let newest: RateSample | undefined;
+  const inWindow: RateSample[] = [];
   for (const sample of samples) {
     if (!Number.isFinite(sample.at) || !Number.isFinite(sample.tokens)) return null;
-    if (sample.at < cutoff || sample.at > now) continue;
-    if (!oldest || sample.at < oldest.at) oldest = sample;
-    if (!newest || sample.at > newest.at) newest = sample;
+    if (sample.at >= cutoff && sample.at <= now) inWindow.push(sample);
   }
-  if (!oldest || !newest) return null;
-  const span = newest.at - oldest.at;
-  const growth = newest.tokens - oldest.tokens;
+  inWindow.sort((a, b) => a.at - b.at);
+  let first = -1;
+  let last = -1;
+  for (let index = 1; index < inWindow.length; index++) {
+    const previous = inWindow[index - 1];
+    const current = inWindow[index];
+    if (!previous || !current || current.tokens <= previous.tokens) continue;
+    if (first < 0) first = index;
+    last = index;
+  }
+  const start = inWindow[first - 1];
+  const end = inWindow[last];
+  if (first < 0 || !start || !end) return null;
+  const span = end.at - start.at;
+  const growth = end.tokens - start.tokens;
   if (!Number.isFinite(span) || span < 250 || growth <= 0) return null;
   const rate = Math.round((growth / span) * 1000);
   return Number.isFinite(rate) ? rate : null;

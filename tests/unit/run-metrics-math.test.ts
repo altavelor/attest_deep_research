@@ -111,6 +111,20 @@ it("requires finite samples and a long enough span with growth inside the rate w
   ).toBeNull();
 });
 
+it("leaves idle time before and after the growth out of the rate", () => {
+  const history = [
+    { at: 1_000, tokens: 5 },
+    { at: 1_500, tokens: 5 },
+    { at: 1_600, tokens: 5 },
+    { at: 1_700, tokens: 15 },
+    { at: 1_800, tokens: 25 },
+    { at: 1_900, tokens: 35 },
+    { at: 2_000, tokens: 35 },
+    { at: 2_900, tokens: 35 },
+  ];
+  expect(tokensPerSecond(history, 3_000)).toBe(100);
+});
+
 it("rounds and clamps context and cache percentages while hiding unavailable usage", () => {
   const round = { round: 2, limit: 30, lastInputTokens: 55, lastOutputTokens: 20 };
   expect(contextFillPercent(round, 110)).toBe(68);

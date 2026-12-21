@@ -257,6 +257,30 @@ describe("run metrics view", () => {
     expect(Math.max(...steps)).toBeLessThan(steady * 0.4);
   });
 
+  it("keeps the last speed while the model produces no tokens", async () => {
+    const { session, controller, valueOf } = harness();
+    session.status = "running";
+    session.messages.push({
+      role: "assistant",
+      content: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    controller.refresh();
+    for (let step = 0; step < 30; step += 1) {
+      session.messages[0]!.content += "x".repeat(40);
+      controller.refresh();
+      await advanceTime(100);
+    }
+    await advanceTime(300);
+    const streaming = Number.parseInt(valueOf("speed"), 10);
+    expect(streaming).toBeGreaterThan(0);
+
+    await advanceTime(6000);
+    controller.refresh();
+    await advanceTime(2000);
+    expect(Number.parseInt(valueOf("speed"), 10)).toBeGreaterThan(streaming * 0.9);
+  });
+
   it("writes the totals at once when a chat opens and counts up only for later changes", async () => {
     const { session, controller, valueOf } = harness();
     const totals = (inputTokens: number) => ({
