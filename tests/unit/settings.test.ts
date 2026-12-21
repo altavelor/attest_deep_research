@@ -318,7 +318,7 @@ describe("Attest settings", () => {
       reply: "red, green, blue, white",
     };
     const vision = { formatDefault: false, advertised: false, probe: true, probeAudit: audit };
-    const [legacy, current, malformed] = readSettings(
+    const profiles = readSettings(
       currentSettings({
         chatModelProfiles: [
           {
@@ -334,26 +334,73 @@ describe("Attest settings", () => {
             imagesEnabled: false,
             capabilities: { chat: true, embeddings: false, vision, detectionSource: "probe" },
           },
-          {
+          ...[
+            { ...audit, expected: "red" },
+            { ...audit, outcome: "bogus" },
+            { ...audit, apiFormat: "other" },
+            { ...audit, reply: 5 },
+          ].map((probeAudit, index) => ({
             ...base,
-            id: "malformed",
-            name: "Malformed",
+            id: `malformed-${index}`,
+            name: `Malformed ${index}`,
             capabilities: {
               chat: true,
               embeddings: false,
-              vision: { probe: false, probeAudit: { expected: "red" } },
+              vision: { probe: false, probeAudit },
+              detectionSource: "probe",
+            },
+          })),
+          {
+            ...base,
+            id: "hostile",
+            name: "Hostile",
+            imagesEnabled: "false",
+            capabilities: {
+              chat: true,
+              embeddings: false,
+              vision: {
+                formatDefault: "yes",
+                advertised: "true",
+                probe: true,
+                injected: "x",
+                probeAudit: {
+                  ...audit,
+                  injected: "secret",
+                  ranAt: "t".repeat(1000),
+                  modelName: "m".repeat(1000),
+                  reply: "r".repeat(1000),
+                  expected: ["red", 5, "w".repeat(100), "a", "b", "c"],
+                },
+              },
               detectionSource: "probe",
             },
           },
         ] as unknown as ChatModelProfile[],
       }),
     ).chatModelProfiles;
+    const [legacy, current] = profiles;
+    const hostile = profiles.at(-1)!;
+    const malformed = profiles.slice(2, -1);
 
     expect(legacy.capabilities?.vision).toBeUndefined();
     expect(current.capabilities?.vision).toEqual(vision);
     expect(current.capabilities?.vision?.probeAudit?.expected).not.toBe(audit.expected);
     expect(current.imagesEnabled).toBe(false);
-    expect(malformed.capabilities?.vision).toEqual({ formatDefault: false, probe: false });
+    expect(malformed.map((profile) => profile.capabilities?.vision)).toEqual(
+      Array(4).fill({ formatDefault: false, probe: false }),
+    );
+    expect(hostile.imagesEnabled).toBeUndefined();
+    expect(hostile.capabilities?.vision).toEqual({
+      formatDefault: false,
+      probe: true,
+      probeAudit: {
+        ...audit,
+        ranAt: "t".repeat(200),
+        modelName: "m".repeat(200),
+        reply: "r".repeat(300),
+        expected: ["red", "w".repeat(32), "a", "b"],
+      },
+    });
   });
 
   it("normalizes active index updates and validates index names", () => {

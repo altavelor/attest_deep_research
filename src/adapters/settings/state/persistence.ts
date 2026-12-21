@@ -9,7 +9,7 @@ import { normalizeSettingsState } from "./normalization";
 import { readUiLanguage } from "./uiLanguage";
 import { readPageReaderModel } from "./pageReaderModel";
 import { readWebIndexSettings } from "./webIndex";
-import { cloneVisionCapability } from "../capabilities";
+import { cloneVisionCapability, readImagesEnabled } from "../capabilities";
 import { AttestSettings, OnboardingProfileIds } from "../types";
 
 export function readSettings(savedData: unknown): AttestSettings {
@@ -33,6 +33,7 @@ function cloneSettings(settings: AttestSettings): AttestSettings {
       : [],
     chatModelProfiles: settings.chatModelProfiles.map((profile) => ({
       ...profile,
+      imagesEnabled: readImagesEnabled(profile.imagesEnabled),
       reasoning: { ...profile.reasoning },
       reasoningCapabilities: profile.reasoningCapabilities
         ? {
@@ -75,6 +76,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     serverProfiles: settings.serverProfiles.map((profile) => ({ ...profile })),
     chatModelProfiles: settings.chatModelProfiles.map((profile) => ({
       ...profile,
+      imagesEnabled: readImagesEnabled(profile.imagesEnabled),
       reasoning: { ...profile.reasoning },
       reasoningCapabilities: profile.reasoningCapabilities
         ? {
