@@ -107,12 +107,18 @@ export function chatDocumentChange(
   baseline: ChatFileBaseline | null,
   chat: ChatSnapshotEntry | null,
   subAgents: SubAgentStateSnapshot | undefined,
+  titleOnCreateOnly = false,
 ): ChatDocumentChange {
   if (chatId === null) return { chatId: null, chat: chat!.input };
+  let input = chat?.input;
+  if (titleOnCreateOnly && input?.title !== undefined) {
+    const { title: _title, ...content } = input;
+    input = content;
+  }
   return {
     chatId,
     ...(baseline ? { base: baseline } : {}),
-    ...(chat ? { chat: chat.input } : {}),
+    ...(input ? { chat: input } : {}),
     ...(subAgents ? { subAgents } : {}),
   };
 }

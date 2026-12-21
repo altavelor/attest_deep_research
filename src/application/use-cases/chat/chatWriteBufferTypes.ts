@@ -19,6 +19,7 @@ export interface ChatWriteBufferOptions {
   onChatBound(id: string): void;
   base: SubAgentStateSnapshot | null;
   baseline: ChatFileBaseline | null;
+  titleOnCreateOnly?: boolean;
   now(): Date;
   scheduleTimeout(callback: () => void, delayMs: number): { cancel(): void };
   limits?: Partial<ChatWriteBufferLimits>;

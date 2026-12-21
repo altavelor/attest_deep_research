@@ -246,7 +246,7 @@ export class FileChatRepository implements ChatRepository {
     return {
       schemaVersion: CHAT_SCHEMA_VERSION,
       id,
-      title: normalizeTitle(input.title ?? inferChatTitle(input.messages)),
+      title: normalizeTitle(input.title ?? existing?.title ?? inferChatTitle(input.messages)),
       createdAt: input.createdAt ?? existing?.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
       messages: input.messages,
