@@ -115,6 +115,8 @@ export class FileVectorIndexPersistence {
    * drops rows of documents the index no longer holds, so deleted and renamed
    * sources cannot linger. Only an index that already carries a manifest is
    * merged into, otherwise a partial manifest would claim an unearned version.
+   * Rows of the touched documents come first, so at the manifest cap the older kept rows are
+   * dropped and never those of a new or edited document.
    */
   private async resolveImageManifest(
     state: FileVectorIndexState,
@@ -131,7 +133,7 @@ export class FileVectorIndexPersistence {
     const kept = (await this.readImageManifest()).filter(
       (entry) => !touched.has(entry.documentPath) && indexed.has(entry.documentPath),
     );
-    return { mode: "merge", entries: [...kept, ...images.entries] };
+    return { mode: "merge", entries: [...images.entries, ...kept] };
   }
 
   /** Image manifest of the last full rebuild; empty when the index predates it. */

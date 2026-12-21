@@ -789,6 +789,76 @@ describe("FileVectorIndexStore", () => {
     expect(JSON.parse(await fileSystem.readText(manifestPath)).indexVersion).toBe(1);
   });
 
+  it("reads stored rows by their known fields and drops a malformed description or position", async () => {
+    const store = new FileVectorIndexStore({
+      fileSystem,
+      folder,
+      profileId: "default",
+      now: fixedNow,
+    });
+    await store.initialize({ embeddingModel: "nomic", embeddingDimensions: 2 });
+    const rebuild = await store.beginWrite();
+    await rebuild.upsert([chunk("chunk-a", "Research/a.md", "note", [1, 0], "hash-a")]);
+    await rebuild.recordDocumentImages!([], { mode: "replace" });
+    await rebuild.commit();
+    const row = { documentPath: "Research/a.md", contentHash: "h", format: "png" };
+    await fileSystem.writeText(
+      `${folder}/images.jsonl`,
+      [
+        { ...row, locator: "a", description: "x".repeat(400), descriptionSource: "alt" },
+        { ...row, locator: "b", description: "Shown", descriptionSource: "guess" },
+        {
+          ...row,
+          locator: "c",
+          description: "Shown",
+          descriptionSource: "alt",
+          position: { kind: "offset", at: -1 },
+        },
+        { ...row, locator: "d", description: "   \u202e\u0007 ", descriptionSource: "alt" },
+        {
+          ...row,
+          locator: "e",
+          description: "Ok\u202e text",
+          descriptionSource: "context",
+          position: { kind: "offset", at: 7 },
+          extra: "kept?",
+        },
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n"),
+    );
+
+    const reopened = new FileVectorIndexStore({ fileSystem, folder, profileId: "default" });
+    await reopened.initialize({ embeddingModel: "nomic", embeddingDimensions: 2 });
+    const rows = await reopened.listDocumentImages();
+
+    expect(
+      rows.map(({ locator, description, descriptionSource, position }) => ({
+        locator,
+        description,
+        descriptionSource,
+        position,
+      })),
+    ).toEqual([
+      {
+        locator: "a",
+        description: `${"x".repeat(299)}…`,
+        descriptionSource: "alt",
+        position: undefined,
+      },
+      { locator: "b", description: undefined, descriptionSource: undefined, position: undefined },
+      { locator: "c", description: "Shown", descriptionSource: "alt", position: undefined },
+      { locator: "d", description: undefined, descriptionSource: undefined, position: undefined },
+      {
+        locator: "e",
+        description: "Ok text",
+        descriptionSource: "context",
+        position: { kind: "offset", at: 7 },
+      },
+    ]);
+    expect(rows[4]).not.toHaveProperty("extra");
+  });
+
   it("reports no document images for an index below the required version", async () => {
     const store = new FileVectorIndexStore({
       fileSystem,

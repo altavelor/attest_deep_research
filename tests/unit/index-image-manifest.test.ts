@@ -38,27 +38,6 @@ describe("image manifest format", () => {
     ]);
   });
 
-  it("drops a malformed description or position without dropping the row", () => {
-    const stored = {
-      ...entry,
-      description: "x".repeat(400),
-      descriptionSource: "guess",
-      position: { kind: "offset", at: -1 },
-    };
-    const content = [
-      JSON.stringify(stored),
-      JSON.stringify({ ...entry, locator: "b", description: "Kept", descriptionSource: "alt" }),
-    ].join("\n");
-
-    expect(parseImageManifest(content)).toEqual([
-      entry,
-      { ...entry, locator: "b", description: "Kept", descriptionSource: "alt" },
-    ]);
-    expect(parseImageManifest(JSON.stringify({ ...stored, descriptionSource: "alt" }))).toEqual([
-      { ...entry, description: "x".repeat(300), descriptionSource: "alt" },
-    ]);
-  });
-
   it("skips corrupt or invalid lines instead of failing the read", () => {
     const content = [
       JSON.stringify(entry),

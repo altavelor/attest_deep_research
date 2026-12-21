@@ -1,6 +1,7 @@
 import { isRecord } from "@shared";
 import { isNonNegativeInteger } from "@shared";
 import {
+  cleanDescription,
   ELIGIBLE_IMAGE_FORMATS,
   MAX_DESCRIPTION_CHARS,
   type EligibleImageFormat,
@@ -48,12 +49,10 @@ function readDescriptionFields(
   value: Partial<Record<keyof ImageManifestEntry, unknown>>,
 ): Pick<ImageManifestEntry, "description" | "descriptionSource" | "position"> {
   const { description, descriptionSource, position } = value;
+  const text = typeof description === "string" ? cleanDescription(description) : undefined;
   return {
-    ...(typeof description === "string" && description && isDescriptionSource(descriptionSource)
-      ? {
-          description: description.slice(0, IMAGE_MANIFEST_LIMITS.maxDescriptionLength),
-          descriptionSource,
-        }
+    ...(text && isDescriptionSource(descriptionSource)
+      ? { description: text, descriptionSource }
       : {}),
     ...(isImagePosition(position)
       ? { position: { kind: "offset" as const, at: position.at } }
@@ -61,13 +60,21 @@ function readDescriptionFields(
   };
 }
 
-/** Rebuilds a stored row from its known fields, dropping a description or position that is malformed. */
+/** Rebuilds a row from its known fields only, bounding the text and dropping a malformed description or position. */
 export function sanitizeImageManifestEntry(entry: ImageManifestEntry): ImageManifestEntry {
-  const clean = { ...entry };
-  delete clean.description;
-  delete clean.descriptionSource;
-  delete clean.position;
-  return { ...clean, ...readDescriptionFields(entry) };
+  return {
+    documentPath: entry.documentPath,
+    contentHash: entry.contentHash,
+    format: entry.format,
+    locator: entry.locator,
+    ...(entry.alt ? { alt: entry.alt.slice(0, IMAGE_MANIFEST_LIMITS.maxAltLength) } : {}),
+    ...(entry.caption
+      ? { caption: entry.caption.slice(0, IMAGE_MANIFEST_LIMITS.maxCaptionLength) }
+      : {}),
+    ...(entry.width ? { width: Math.floor(entry.width) } : {}),
+    ...(entry.height ? { height: Math.floor(entry.height) } : {}),
+    ...readDescriptionFields(entry),
+  };
 }
 
 export function isImageManifestEntry(value: unknown): value is ImageManifestEntry {
@@ -96,19 +103,7 @@ export function normalizeImageManifestEntries(
 
   for (const entry of entries) {
     if (normalized.length >= IMAGE_MANIFEST_LIMITS.maxEntries) break;
-    const candidate: ImageManifestEntry = {
-      documentPath: entry.documentPath,
-      contentHash: entry.contentHash,
-      format: entry.format,
-      locator: entry.locator,
-      ...(entry.alt ? { alt: entry.alt.slice(0, IMAGE_MANIFEST_LIMITS.maxAltLength) } : {}),
-      ...(entry.caption
-        ? { caption: entry.caption.slice(0, IMAGE_MANIFEST_LIMITS.maxCaptionLength) }
-        : {}),
-      ...(entry.width ? { width: Math.floor(entry.width) } : {}),
-      ...(entry.height ? { height: Math.floor(entry.height) } : {}),
-      ...readDescriptionFields(entry),
-    };
+    const candidate = sanitizeImageManifestEntry(entry);
     if (!isImageManifestEntry(candidate)) continue;
     const key = `${candidate.documentPath}#${candidate.locator}`;
     if (seen.has(key)) continue;

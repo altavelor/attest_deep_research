@@ -22,12 +22,13 @@ export function isJunkAlt(alt: string, pageTitle?: string): boolean {
   );
 }
 
-function clean(text: string | undefined): string | undefined {
+/** Strips control and bidirectional characters, collapses whitespace and clamps to the description limit. */
+export function cleanDescription(text: string | undefined): string | undefined {
   return clampText(text?.replace(UNSAFE_CHARS, " "), MAX_DESCRIPTION_CHARS);
 }
 
 function usable(text: string | undefined, pageTitle?: string): string | undefined {
-  const clamped = clean(text);
+  const clamped = cleanDescription(text);
   return clamped && !isJunkAlt(clamped, pageTitle) ? clamped : undefined;
 }
 
@@ -40,12 +41,14 @@ export function describeImage(
 ): { text: string; source: ImageDescriptionSource } | undefined {
   const alt = usable(input.alt, input.pageTitle);
   if (alt) return { text: alt, source: "alt" };
-  const caption = clean(input.caption);
+  const caption = cleanDescription(input.caption);
   if (caption) return { text: caption, source: "caption" };
   for (const value of [input.title, input.ariaLabel, input.jsonLd]) {
     const attribute = usable(value, input.pageTitle);
     if (attribute) return { text: attribute, source: "attribute" };
   }
-  const context = clean([input.before, input.after].filter((part) => part?.trim()).join(" "));
+  const context = cleanDescription(
+    [input.before, input.after].filter((part) => part?.trim()).join(" "),
+  );
   return context ? { text: context, source: "context" } : undefined;
 }
