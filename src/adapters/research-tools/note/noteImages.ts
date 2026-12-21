@@ -1,9 +1,9 @@
 import { imagesInRange, MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
 import type { ExtractedChunk } from "@core/model";
 
-/** Only Markdown notes carry positioned images today, so other formats are never scanned for them. */
+/** Markdown notes and word-processor and book files place their images in the text; other formats are never scanned. */
 export function hasPositionedImages(path: string): boolean {
-  return /\.(md|markdown)$/i.test(path);
+  return /\.(md|markdown|docx|epub|fb2)$/i.test(path);
 }
 
 function offsetRange(chunk: ExtractedChunk, returnedChars: number) {

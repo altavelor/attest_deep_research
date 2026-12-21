@@ -96,8 +96,10 @@ describe("NoteToolService", () => {
     documentImages.mockClear();
     expect(await read("Docs/Scan.pdf")).toMatchObject({ ok: true });
     expect(documentImages).not.toHaveBeenCalled();
-    expect(["a.md", "a.markdown", "A.MD", "A.MARKDOWN"].every(hasPositionedImages)).toBe(true);
-    expect(hasPositionedImages("a.pdf")).toBe(false);
+    expect(
+      ["a.md", "a.markdown", "A.MD", "a.docx", "B.EPUB", "c.fb2"].every(hasPositionedImages),
+    ).toBe(true);
+    expect(["a.pdf", "a.txt"].some(hasPositionedImages)).toBe(false);
   });
 
   it("searches notes by path keyword and returns editingOnly marker", async () => {
