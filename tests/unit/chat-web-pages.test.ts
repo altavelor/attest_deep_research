@@ -276,6 +276,43 @@ describe("chat web pages", () => {
     expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
   });
 
+  it("keeps at most 500 images of a page and reads their descriptions and positions tolerantly", async () => {
+    const { pages, reopen, fileSystem } = setup();
+    const images = Array.from({ length: 600 }, (_, index) => ({
+      id: `page:${index}`,
+      origin: "page" as const,
+      alt: "Alt",
+      sourceUrl: "https://example.org/",
+      sourceLabel: "Page",
+      description: `Image ${index}`,
+      descriptionSource: "context" as const,
+      position: { kind: "offset" as const, at: index },
+    }));
+    await pages.save(page("pictured", { images }));
+    const manifest = `${folder}/pages.json`;
+    const current = JSON.parse(await fileSystem.readText(manifest));
+    expect(current.pages[0].images).toHaveLength(500);
+
+    const [valid, badKind, badOffset, badSource, badText] = current.pages[0].images;
+    badKind.position = { kind: "line", at: 1 };
+    badOffset.position = { kind: "offset", at: -1 };
+    badSource.descriptionSource = "guess";
+    badText.description = 7;
+    await fileSystem.writeText(manifest, JSON.stringify(current));
+    const stored = (await reopen().open(chatId).get("pictured"))?.images ?? [];
+    expect(stored[0]).toEqual(valid);
+    expect(stored.slice(1, 5).map((image) => [image.description, image.descriptionSource])).toEqual(
+      [
+        ["Image 1", "context"],
+        ["Image 2", "context"],
+        [undefined, undefined],
+        [undefined, undefined],
+      ],
+    );
+    expect(stored.slice(1, 3).map((image) => image.position)).toEqual([undefined, undefined]);
+    expect(stored[3]?.position).toEqual({ kind: "offset", at: 3 });
+  });
+
   it("counts an orphaned text file and preserves it while its manifest is missing", async () => {
     const { pages, fileSystem } = setup();
     const orphan = `${folder}/pages/6f727068616e.txt`;
