@@ -4,8 +4,10 @@ import type AttestPlugin from "@apps/obsidian/main";
 import { ChatModelClient } from "@adapters/model-provider";
 import {
   type CapabilityVerificationState,
+  type CapabilityState,
   type ChatModelProfile,
   type DiscoveredModel,
+  type ModelCapabilitySnapshot,
   type ServerProfile,
   type VisionProbeResult,
   fetchOllamaVision,
@@ -66,6 +68,13 @@ export function startVisionProbe(context: VisionProbeContext) {
       });
     },
     onVisionError: () => {
+      const current = plugin.settings.chatModelProfiles.find(
+        (profile) =>
+          profile.id === target.profileId &&
+          profile.serverProfileId === target.serverProfileId &&
+          profile.modelName === target.modelName,
+      );
+      if (!current) return;
       context.publish({ vision: "failed" });
       new Notice(
         plugin.translate("settings.prober.visionCapabilityDetectionFailed", {
@@ -76,39 +85,71 @@ export function startVisionProbe(context: VisionProbeContext) {
   };
 }
 
+export const OLLAMA_VISION_TIMEOUT_MS = 5_000;
+
+export interface OllamaVisionLookup {
+  models: DiscoveredModel[];
+  answers: Map<string, CapabilityState>;
+}
+
 /**
  * Asks an Ollama server, which lists no capabilities in its OpenAI-compatible
- * model list, whether each configured chat profile's model accepts images, and
- * merges the answer into that model's snapshot. Other servers and failed or
+ * model list, whether each configured chat profile's model accepts images. The
+ * lookups run together under a short deadline each. Other servers and failed or
  * unreadable answers leave the listing untouched.
  */
 export async function fetchOllamaVisionFor(
   context: { plugin: AttestPlugin; server: ServerProfile; fetch: typeof fetch },
   models: DiscoveredModel[],
-): Promise<DiscoveredModel[]> {
+): Promise<OllamaVisionLookup> {
   const { plugin, server } = context;
-  if (resolveProviderDialect(server.baseUrl).id !== "openai-compatible") return models;
+  const answers = new Map<string, CapabilityState>();
+  if (resolveProviderDialect(server.baseUrl).id !== "openai-compatible") return { models, answers };
   const configured = new Set(
     plugin.settings.chatModelProfiles
       .filter((profile) => profile.serverProfileId === server.id)
       .map((profile) => profile.modelName),
   );
-  const merged: DiscoveredModel[] = [];
-  for (const model of models) {
-    const vision = configured.has(model.id)
-      ? await fetchOllamaVision(server, model.id, { logger: plugin.logger, fetch: context.fetch })
-      : undefined;
-    merged.push(
-      vision === undefined
+  await Promise.all(
+    models
+      .filter((model) => configured.has(model.id))
+      .map(async (model) => {
+        const vision = await fetchOllamaVision(server, model.id, {
+          logger: plugin.logger,
+          fetch: context.fetch,
+          timeoutMs: OLLAMA_VISION_TIMEOUT_MS,
+        });
+        if (vision !== undefined) answers.set(model.id, vision ? "supported" : "unsupported");
+      }),
+  );
+  return {
+    models: models.map((model) => {
+      const vision = answers.get(model.id);
+      return vision === undefined
         ? model
         : {
             ...model,
             capabilitySnapshot: {
               ...(model.capabilitySnapshot ?? unknownSnapshot(new Date().toISOString())),
-              vision: vision ? "supported" : "unsupported",
+              vision,
             },
-          },
-    );
-  }
-  return merged;
+          };
+    }),
+    answers,
+  };
+}
+
+/**
+ * Chooses what to cache for a listed model. A listing snapshot replaces the entry as before;
+ * an Ollama answer alone only sets `vision` on what is already cached, so observed and probed
+ * reasoning data survives.
+ */
+export function snapshotForCache(
+  existing: ModelCapabilitySnapshot | undefined,
+  listed: ModelCapabilitySnapshot | undefined,
+  answer: CapabilityState | undefined,
+): ModelCapabilitySnapshot | undefined {
+  if (listed) return answer === undefined ? listed : { ...listed, vision: answer };
+  if (answer === undefined) return undefined;
+  return { ...(existing ?? unknownSnapshot(new Date().toISOString())), vision: answer };
 }

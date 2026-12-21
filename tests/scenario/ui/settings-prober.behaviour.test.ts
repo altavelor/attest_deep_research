@@ -13,6 +13,7 @@ import type { ChatModelProfile, AttestSettings, ServerProfile } from "@adapters/
 import { PluginDebugLogger } from "@adapters/settings";
 import * as settingsApi from "@adapters/settings";
 import { SettingsCapabilityProber } from "@apps/obsidian/ui/settings/SettingsCapabilityProber";
+import { OLLAMA_VISION_TIMEOUT_MS } from "@apps/obsidian/ui/settings/visionProbeWiring";
 import { AttestSettingTab } from "@apps/obsidian/ui/SettingsTab";
 import AttestPluginClass from "@apps/obsidian/main";
 import type AttestPlugin from "@apps/obsidian/main";
@@ -201,37 +202,78 @@ describe("settings capability prober subscriptions", () => {
     expect(saves).toBe(1);
   });
 
-  it("asks Ollama about image support only for configured models and caches the answer", async () => {
+  it("asks Ollama about image support together and only for configured models, keeping cached reasoning data", async () => {
     const settings = createSettings();
+    settings.modelCapabilityCache = {};
+    settings.chatModelProfiles.push({ ...chatProfile(), id: "chat-b", modelName: "model-b" });
     const models = new Map<string, settingsApi.DiscoveredModel[]>();
     const prober = new SettingsCapabilityProber({
       plugin: createProberHost(settings),
       fetchedModelsByServerId: models,
       requestRedisplay: () => {},
     });
-    const ask = vi.spyOn(settingsApi, "fetchOllamaVision").mockResolvedValue(true);
+    const server = settings.serverProfiles[0];
+    const keyFor = (model: string, protocol: "chat-completions" | "responses") =>
+      settingsApi.capabilityCacheKey({ baseUrl: server.baseUrl, model, protocol });
+    const observed = {
+      ...settingsApi.unknownSnapshot("2026-01-01T00:00:00.000Z"),
+      reasoning: { responseFormats: ["thinking" as const], visibleOutput: "supported" as const },
+      source: "observed" as const,
+    };
+    settings.modelCapabilityCache[keyFor("model", "chat-completions")] = observed;
+    let answerSlowModel!: (value: boolean) => void;
+    const ask = vi.spyOn(settingsApi, "fetchOllamaVision").mockImplementation((_s, model) =>
+      model === "model"
+        ? new Promise<boolean>((resolve) => {
+            answerSlowModel = resolve;
+          })
+        : Promise.resolve(false),
+    );
     const entry = (id: string) => ({
       id,
       name: id,
       capabilities: { chat: true, embeddings: false, detectionSource: "metadata" as const },
     });
     vi.mocked(fetchAvailableModels).mockResolvedValueOnce({
-      models: [entry("model"), entry("unconfigured")],
+      models: [entry("model"), entry("model-b"), entry("unconfigured")],
       ok: true,
       message: "ok",
     });
 
-    await prober.refreshMetadataCapabilities();
+    const refresh = prober.refreshMetadataCapabilities();
+    await eventually(() => expect(ask).toHaveBeenCalledTimes(2));
+    expect(ask).toHaveBeenCalledWith(
+      expect.anything(),
+      "model-b",
+      expect.objectContaining({ timeoutMs: OLLAMA_VISION_TIMEOUT_MS }),
+    );
+    answerSlowModel(true);
+    await refresh;
 
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask).toHaveBeenCalledWith(expect.anything(), "model", expect.anything());
-    const [configured, unconfigured] = models.get("server")!;
-    expect(configured.capabilitySnapshot?.vision).toBe("supported");
-    expect(unconfigured.capabilitySnapshot).toBeUndefined();
-    const cachedVision = Object.entries(settings.modelCapabilityCache)
-      .filter(([key]) => key.includes("|model|"))
-      .map(([, snapshot]) => snapshot.vision);
-    expect(cachedVision).toEqual(["supported", "supported"]);
+    const [configured, second, unconfigured] = models.get("server")!;
+    expect([
+      configured.capabilitySnapshot?.vision,
+      second.capabilitySnapshot?.vision,
+      unconfigured.capabilitySnapshot,
+    ]).toEqual(["supported", "unsupported", undefined]);
+    const kept = settings.modelCapabilityCache[keyFor("model", "chat-completions")];
+    expect(kept).toMatchObject({ source: "observed", vision: "supported" });
+    expect(kept.reasoning).toEqual(observed.reasoning);
+    expect(settings.modelCapabilityCache[keyFor("model", "responses")]?.vision).toBe("supported");
+    expect(settings.modelCapabilityCache[keyFor("model-b", "responses")]?.vision).toBe(
+      "unsupported",
+    );
+    expect(settings.modelCapabilityCache[keyFor("unconfigured", "responses")]).toBeUndefined();
+
+    ask.mockClear();
+    server.baseUrl = "https://openrouter.ai/api/v1";
+    vi.mocked(fetchAvailableModels).mockResolvedValueOnce({
+      models: [entry("model")],
+      ok: true,
+      message: "ok",
+    });
+    await prober.refreshMetadataCapabilities();
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("restores an embedding profile after its capability probe succeeds", async () => {

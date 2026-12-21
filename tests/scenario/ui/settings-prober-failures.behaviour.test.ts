@@ -195,7 +195,10 @@ describe("settings capability prober failure and race handling", () => {
     probeToolControlCapabilities.mockRejectedValue(new Error("probe exploded"));
 
     harness.prober.startChatProfileProbes("chat");
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe("testing");
+    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+      tools: "testing",
+      vision: "testing",
+    });
 
     await settle();
 
@@ -218,37 +221,66 @@ describe("settings capability prober failure and race handling", () => {
     harness.release();
   });
 
-  it("discards a probe result superseded by a model change while it was in flight", async () => {
-    const harness = createHarness();
-    const pending = deferred<ToolCapabilityProbeResult>();
-    const pendingVision = deferred<VisionProbeResult>();
-    probeToolControlCapabilities.mockReturnValue(pending.promise);
-    probeVisionCapability.mockReturnValue(pendingVision.promise);
+  it.each([
+    [
+      "result",
+      (pending: ReturnType<typeof deferred<VisionProbeResult>>) =>
+        pending.resolve(visionProbeResult(true)),
+    ],
+    [
+      "failure",
+      (pending: ReturnType<typeof deferred<VisionProbeResult>>) =>
+        pending.reject(new Error("late")),
+    ],
+  ])(
+    "discards a probe %s superseded by a model change while it was in flight",
+    async (_name, settleVision) => {
+      const harness = createHarness();
+      const pending = deferred<ToolCapabilityProbeResult>();
+      const pendingVision = deferred<VisionProbeResult>();
+      probeToolControlCapabilities.mockReturnValue(pending.promise);
+      probeVisionCapability.mockReturnValue(pendingVision.promise);
 
-    harness.prober.startChatProfileProbes("chat");
-    harness.settings.chatModelProfiles[0].modelName = "another-model";
+      harness.prober.startChatProfileProbes("chat");
+      harness.settings.chatModelProfiles[0].modelName = "another-model";
 
-    pending.resolve(toolProbeResult(true));
-    pendingVision.resolve(visionProbeResult(true));
-    await settle();
+      pending.resolve(toolProbeResult(true));
+      settleVision(pendingVision);
+      await settle();
 
-    expect(harness.settings.chatModelProfiles[0].capabilities).toBeUndefined();
-    expect(harness.savedCount()).toBe(0);
-    expect(harness.redisplayCount()).toBe(0);
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe(
-      "not-tested",
-    );
-    expectNoProbeInFlight();
-    harness.release();
-  });
+      expect(harness.settings.chatModelProfiles[0].capabilities).toBeUndefined();
+      expect(harness.savedCount()).toBe(0);
+      expect(harness.redisplayCount()).toBe(0);
+      expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+        tools: "not-tested",
+        vision: "not-tested",
+      });
+      expect(takeNotices().map((notice) => notice.message)).not.toContain(
+        "Vision capability detection failed for Chat.",
+      );
+      expectNoProbeInFlight();
+      harness.release();
+    },
+  );
 
   it("applies the probe result when the profile is unchanged", async () => {
     const harness = createHarness();
+    const pendingVision = deferred<VisionProbeResult>();
     probeToolControlCapabilities.mockResolvedValue(toolProbeResult(true));
-    probeVisionCapability.mockResolvedValue(visionProbeResult(false));
+    probeVisionCapability.mockReturnValue(pendingVision.promise);
 
     harness.prober.startChatProfileProbes("chat");
     await settle();
+
+    expect(harness.prober.isChatProfileTestRunning(harness.settings.chatModelProfiles[0])).toBe(
+      true,
+    );
+    pendingVision.resolve(visionProbeResult(false));
+    await settle();
+
+    expect(harness.prober.isChatProfileTestRunning(harness.settings.chatModelProfiles[0])).toBe(
+      false,
+    );
 
     expect(harness.settings.chatModelProfiles[0].capabilities?.tools).toBe(true);
     expect(harness.settings.chatModelProfiles[0].capabilities?.vision).toMatchObject({

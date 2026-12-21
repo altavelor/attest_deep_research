@@ -17,7 +17,7 @@ import { createToolCapabilitySettings } from "@adapters/settings";
 import { UNVERIFIED_EMBEDDING_SUSPENSION_REASON } from "@adapters/settings";
 import { capabilityCacheKey, ModelCapabilitySnapshot, unknownSnapshot } from "@adapters/settings";
 import { probeReasoningVisibility } from "@adapters/settings";
-import { fetchOllamaVisionFor, startVisionProbe } from "./visionProbeWiring";
+import { fetchOllamaVisionFor, snapshotForCache, startVisionProbe } from "./visionProbeWiring";
 import { ChatModelProfile, ServerProfile } from "@adapters/settings";
 import {
   applyCapabilityVerificationState,
@@ -103,13 +103,12 @@ export class SettingsCapabilityProber {
       if (!currentServer || `${currentServer.baseUrl}|${currentServer.updatedAt}` !== identity) {
         continue;
       }
-      const models = await fetchOllamaVisionFor(
+      const { models, answers } = await fetchOllamaVisionFor(
         { plugin: this.plugin, server, fetch: this.providerFetch(server, "buffered") },
         result.models,
       );
       this.fetchedModelsByServerId.set(server.id, models);
-      for (const model of models) {
-        if (!model.capabilitySnapshot) continue;
+      for (const model of result.models) {
         for (const protocol of ["chat-completions", "responses"] as const) {
           const key = capabilityCacheKey({
             baseUrl: server.baseUrl,
@@ -117,7 +116,13 @@ export class SettingsCapabilityProber {
             model: model.id,
             protocol,
           });
-          this.plugin.settings.modelCapabilityCache[key] = model.capabilitySnapshot;
+          const snapshot = snapshotForCache(
+            this.plugin.settings.modelCapabilityCache[key],
+            model.capabilitySnapshot,
+            answers.get(model.id),
+          );
+          if (!snapshot) continue;
+          this.plugin.settings.modelCapabilityCache[key] = snapshot;
           changed = true;
         }
       }
