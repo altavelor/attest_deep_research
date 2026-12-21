@@ -8,7 +8,9 @@ export {
   isAnswerImage,
   isDrawablePie,
   isDumbbellShaped,
+  isChatImageId,
   isImageCrop,
+  MAX_CHAT_IMAGE_ID_CHARS,
   MIN_CROP_SIDE,
   removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
@@ -83,10 +85,18 @@ export {
   MAX_LISTED_PAGES,
   MAX_PAGE_HANDLES_PER_RUN,
   PAGE_SIGN_LIMITS,
+  PAGE_SIGN_REASONS,
   replacementRatio,
 } from "./pageSigns";
 export type { PageFacts, PageSignReason } from "./pageSigns";
-export { pageCandidateId, pageRenderLocator, parsePageRenderLocator } from "./pageLocator";
+export {
+  isPageRenderSource,
+  pageCandidateId,
+  pageRenderLocator,
+  parsePageRenderLocator,
+  webPageCandidateId,
+} from "./pageLocator";
+export type { PageRenderSource } from "./pageLocator";
 export { fitPageToEdge } from "./pageRenderSize";
 
 export { imageQueryVariants, MAX_IMAGE_QUERY_CHARS } from "./imageQuery";

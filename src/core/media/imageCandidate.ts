@@ -2,6 +2,7 @@ import { AnswerImage, ARTIFACT_LIMITS } from "./artifacts";
 import type { ImageDescriptionSource } from "./imageDescriptionTypes";
 import { EligibleImageFormat, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 import type { ImagePosition } from "./imageRange";
+import { isPageRenderSource, type PageRenderSource } from "./pageLocator";
 
 export type ImageCandidateOrigin = "provider" | "page" | "document";
 
@@ -12,6 +13,8 @@ export interface ImageCandidate {
   thumbnailUrl?: string;
   fullUrl?: string;
   vaultSource?: { documentPath: string; locator: string; contentHash?: string };
+  /** A page of a web PDF, drawn again from the downloaded file when it is needed. */
+  pageRender?: PageRenderSource;
   alt: string;
   caption?: string;
 
@@ -36,8 +39,8 @@ export function clampText(value: string | undefined, maxLength: number): string 
 
 /**
  * Converts a candidate into the persisted answer image, dropping anything the
- * artifact contract forbids. Returns undefined when the candidate has neither a
- * hotlinkable URL nor a contained vault source.
+ * artifact contract forbids. Returns undefined when the candidate has no hotlinkable URL,
+ * contained vault source or web PDF page to draw.
  */
 export function toAnswerImage(candidate: ImageCandidate): AnswerImage | undefined {
   const thumbnailUrl = safeUrl(candidate.thumbnailUrl);
@@ -52,7 +55,8 @@ export function toAnswerImage(candidate: ImageCandidate): AnswerImage | undefine
             : {}),
         }
       : undefined;
-  if (!thumbnailUrl && !fullUrl && !vaultSource) return undefined;
+  const pageRender = isPageRenderSource(candidate.pageRender) ? candidate.pageRender : undefined;
+  if (!thumbnailUrl && !fullUrl && !vaultSource && !pageRender) return undefined;
 
   const sourceUrl = safeUrlOrVaultLink(candidate.sourceUrl, vaultSource?.documentPath);
   if (!sourceUrl) return undefined;

@@ -27,3 +27,17 @@ export function isImageCrop(value: unknown): value is ImageCrop {
     top + down <= 1
   );
 }
+
+export const MAX_CHAT_IMAGE_ID_CHARS = 64;
+
+const CHAT_IMAGE_ID = /^[A-Za-z0-9_-]+$/;
+
+/** Tells whether a value can name a stored chat picture: a short run of letters, digits, `_` and `-`. */
+export function isChatImageId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_CHAT_IMAGE_ID_CHARS &&
+    CHAT_IMAGE_ID.test(value)
+  );
+}
