@@ -1,5 +1,5 @@
 import { imageFormatFromMimeType } from "@core/media";
-import { attribute, joinArchivePath, xmlTags } from "./archiveXml";
+import { attribute, joinArchivePath, safeDecodeXml, xmlTags } from "./archiveXml";
 import { decodeXmlEntities, ZipArchive } from "./common";
 
 export interface EpubPackage {
@@ -12,30 +12,42 @@ interface ManifestItem {
   mediaType: string;
 }
 
+export const MAX_LENIENT_CHAPTERS = 200;
+
 /**
  * Reads the spine chapters and the image entries of an EPUB package. The strict form requires every
- * chapter and joins paths as the text extractor always has; the lenient form resolves `..` segments
- * and skips chapters the archive lacks.
+ * chapter and joins paths as the text extractor always has. The lenient form, for image scans,
+ * takes the strict path when the archive has it and otherwise resolves `..` segments, skips
+ * chapters the archive lacks, reads each chapter once and stops at a bounded number of chapters.
  */
 export function readEpubPackage(archive: ZipArchive, lenient: boolean): EpubPackage {
   const packagePath = readRootfilePath(requireEntry(archive, "META-INF/container.xml"));
   const packageXml = requireEntry(archive, packagePath);
   const manifest = readManifest(packageXml);
   const directory = packagePath.split("/").slice(0, -1).join("/");
-  const resolve = (href: string): string =>
-    lenient ? joinArchivePath(directory, href) : joinZipPath(directory, href);
 
-  const chapters = readSpineIds(packageXml)
+  const hrefs = readSpineIds(packageXml)
     .map((id) => manifest.get(id))
     .filter((item): item is ManifestItem => item !== undefined)
-    .map((item) => resolve(decodeXmlEntities(item.href)))
-    .filter((path) => !lenient || archive.text(path) !== undefined);
+    .map((item) => safeDecodeXml(item.href));
+  if (!lenient) {
+    return { chapters: hrefs.map((href) => joinZipPath(directory, href)), imagePaths: new Set() };
+  }
+
+  const chapters = new Set<string>();
+  for (const href of hrefs) {
+    if (chapters.size >= MAX_LENIENT_CHAPTERS) break;
+    const path = [joinZipPath(directory, href), joinArchivePath(directory, href)].find(
+      (candidate) => archive.bytes(candidate) !== undefined,
+    );
+    if (path !== undefined) chapters.add(path);
+  }
   const imagePaths = new Set(
     [...manifest.values()]
       .filter((item) => imageFormatFromMimeType(item.mediaType) !== undefined)
-      .map((item) => joinArchivePath(directory, decodeXmlEntities(item.href))),
+      .map((item) => joinArchivePath(directory, safeDecodeXml(item.href))),
   );
-  return { chapters, imagePaths };
+  return { chapters: [...chapters], imagePaths };
 }
 
 export function requireEntry(archive: ZipArchive, path: string): string {

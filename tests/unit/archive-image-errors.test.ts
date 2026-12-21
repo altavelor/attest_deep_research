@@ -1,7 +1,10 @@
 import { deflateRawSync } from "zlib";
 
-import { extractDocumentImages } from "@adapters/extractors";
+import { EpubExtractor, extractDocumentImages, extractFb2ImageRefs } from "@adapters/extractors";
 import { ZipArchive } from "@adapters/extractors/common";
+import { epubTextWithAnchors } from "@adapters/extractors/documentAnchors";
+import { MAX_LENIENT_CHAPTERS } from "@adapters/extractors/epubPackage";
+import { collectArchiveImages } from "@adapters/extractors/images/archiveImages";
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
 import { zip } from "../support/zipArchive";
 
@@ -103,6 +106,11 @@ describe("docx image extraction rejects untrusted archive entries", () => {
     const archive = zip({ "word/media/huge.png": oversized, "word/media/small.png": pngBytes }, 0);
 
     expect(locators("docs/report.docx", archive)).toEqual(["zip:word/media/small.png"]);
+    expect(
+      extractDocumentImages({ path: "docs/report.docx", data: archive, metadataOnly: true }).map(
+        (ref) => ref.locator,
+      ),
+    ).toEqual(["zip:word/media/huge.png", "zip:word/media/small.png"]);
   });
 
   it("skips empty entries and entries whose extension is not an eligible image", () => {
@@ -227,9 +235,11 @@ describe("epub image extraction rejects unusable packages", () => {
         '<item id="i2" href="images/cover.png" media-type="image/png"/>' +
         '</manifest><spine><itemref idref="c1"/></spine></package>',
       "OEBPS/chapter1.xhtml":
-        '<html><body><image xlink:href="images/cover.svg"/><img src="images/cover.png?v=2"/></body></html>',
+        '<html><body><image xlink:href="images/cover.svg"/><img src="images/cover.png?v=2"/>' +
+        '<img src="images/ghost.png"/></body></html>',
       "OEBPS/images/cover.svg": "<svg/>",
       "OEBPS/images/cover.png": pngBytes,
+      "OEBPS/images/ghost.png": pngBytes,
     });
 
     expect(locators("books/story.epub", archive)).toEqual(["zip:OEBPS/images/cover.png"]);
@@ -251,6 +261,103 @@ describe("epub image extraction rejects unusable packages", () => {
     expect(locators("books/nested.epub", archive)).toEqual(["zip:OEBPS/images/cover.png"]);
   });
 
+  it("lists images of a package its text extractor rejects, skipping a chapter the archive lacks", async () => {
+    const nested = zip({
+      "META-INF/container.xml":
+        '<container><rootfile full-path="OEBPS/text/content.opf"/></container>',
+      "OEBPS/text/content.opf":
+        '<package><manifest><item id="c1" href="../pages/chapter1.xhtml" media-type="application/xhtml+xml"/>' +
+        '<item id="c2" href="../pages/gone.xhtml" media-type="application/xhtml+xml"/>' +
+        '<item id="i1" href="../images/cover.png" media-type="image/png"/>' +
+        '</manifest><spine><itemref idref="c2"/><itemref idref="c1"/></spine></package>',
+      "OEBPS/pages/chapter1.xhtml": '<p>Text</p><img src="../images/cover.png"/>',
+      "OEBPS/images/cover.png": pngBytes,
+    });
+
+    expect(locators("books/nested.epub", nested)).toEqual(["zip:OEBPS/images/cover.png"]);
+    await expect(
+      new EpubExtractor().extract({ path: "books/nested.epub", data: nested, modifiedTime: 1 }),
+    ).rejects.toMatchObject({ code: "EXTRACTION_FAILED" });
+  });
+
+  it("scans the first spine chapters only and reads a repeated chapter once", () => {
+    const count = MAX_LENIENT_CHAPTERS + 50;
+    const ids = Array.from({ length: count }, (_, index) => index);
+    const entries: Record<string, Buffer | string> = {
+      "OEBPS/content.opf":
+        `<package><manifest>${ids.map((id) => `<item id="c${id}" href="c${id}.xhtml" media-type="application/xhtml+xml"/><item id="i${id}" href="i${id}.png" media-type="image/png"/>`).join("")}</manifest>` +
+        `<spine>${ids.map((id) => `<itemref idref="c${id}"/>`).join("")}</spine></package>`,
+    };
+    for (const id of ids) {
+      entries[`OEBPS/c${id}.xhtml`] = `<img src="i${id}.png"/>`;
+      entries[`OEBPS/i${id}.png`] = pngBytes;
+    }
+    const repeated = epub({
+      "OEBPS/content.opf":
+        '<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest>' +
+        `<spine>${'<itemref idref="c"/>'.repeat(2000)}</spine></package>`,
+      "OEBPS/c.xhtml": "<p>Once</p>",
+    });
+
+    const refs = locators("books/long.epub", epub(entries));
+    const text = epubTextWithAnchors(ZipArchive.read(repeated), true).text;
+
+    expect(refs).toHaveLength(MAX_LENIENT_CHAPTERS);
+    expect(refs.at(-1)).toBe(`zip:OEBPS/i${MAX_LENIENT_CHAPTERS - 1}.png`);
+    expect(text.match(/Once/g)).toHaveLength(1);
+  });
+
+  it("reads a leading-slash chapter where the text extractor does, else from the archive root", () => {
+    const book = (entries: Record<string, string>) =>
+      epub({
+        "OEBPS/content.opf":
+          '<package><manifest><item id="c" href="/ch.xhtml" media-type="application/xhtml+xml"/></manifest>' +
+          '<spine><itemref idref="c"/></spine></package>',
+        ...entries,
+      });
+    const read = (data: ArrayBuffer) => epubTextWithAnchors(ZipArchive.read(data), true).text;
+
+    expect(read(book({ "OEBPS/ch.xhtml": "<p>Inside</p>", "ch.xhtml": "<p>Root</p>" }))).toContain(
+      "Inside",
+    );
+    expect(read(book({ "ch.xhtml": "<p>Root</p>" }))).toContain("Root");
+  });
+
+  it("counts only tags of manifest images toward the guard and survives an invalid entity in alt", () => {
+    const archive = epub({
+      "OEBPS/content.opf":
+        '<package><manifest><item id="c1" href="c.xhtml" media-type="application/xhtml+xml"/>' +
+        '<item id="i1" href="real.png" media-type="image/png"/></manifest>' +
+        '<spine><itemref idref="c1"/></spine></package>',
+      "OEBPS/c.xhtml":
+        '<img src="junk.png"/>'.repeat(IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument + 1) +
+        '<img src="real.png" alt="Bad &#x110000; chart"/>',
+      "OEBPS/real.png": pngBytes,
+    });
+
+    const refs = extractDocumentImages({ path: "books/junk.epub", data: archive });
+
+    expect(refs.map((ref) => ref.locator)).toEqual(["zip:OEBPS/real.png"]);
+    expect(refs[0]!.description).toContain("Bad");
+  });
+
+  it("scans a book made of nothing but image tags", () => {
+    const tags = 60_000;
+    const book = epub({
+      "OEBPS/content.opf":
+        '<package><manifest><item id="c1" href="c.xhtml" media-type="application/xhtml+xml"/>' +
+        '<item id="i1" href="a.png" media-type="image/png"/></manifest>' +
+        '<spine><itemref idref="c1"/></spine></package>',
+      "OEBPS/c.xhtml": '<img src="a.png"/>'.repeat(tags),
+      "OEBPS/a.png": pngBytes,
+    });
+    const binary = `<binary id="a" content-type="image/png">${pngBytes.toString("base64")}</binary>`;
+    const fb2 = `<body>${'<image l:href="#a"/>'.repeat(tags)}</body>${binary}`;
+
+    expect(locators("books/blank.epub", book)).toEqual(["zip:OEBPS/a.png"]);
+    expect(extractFb2ImageRefs(fb2, true).map((ref) => ref.locator)).toEqual(["binary:a"]);
+  });
+
   it("yields nothing for a truncated epub archive", () => {
     const archive = epub({
       "OEBPS/content.opf":
@@ -260,5 +367,29 @@ describe("epub image extraction rejects unusable packages", () => {
     });
 
     expect(locators("books/truncated.epub", truncate(archive, 8))).toEqual([]);
+  });
+});
+
+describe("the per-document guard on image references", () => {
+  const limit = IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument;
+
+  it("keeps up to the limit of archive entries and no more", () => {
+    const archive = { bytes: () => pngBytes } as unknown as ZipArchive;
+    const placements = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ entry: `word/media/i${index}.png` }));
+
+    expect(collectArchiveImages(archive, placements(limit), true)).toHaveLength(limit);
+    expect(collectArchiveImages(archive, placements(limit + 1), true)).toHaveLength(limit);
+  });
+
+  it("keeps up to the limit of FB2 binaries and no more", () => {
+    const binaries = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) => `<binary id="b${index}" content-type="image/png">AAAA</binary>`,
+      ).join("");
+
+    expect(extractFb2ImageRefs(binaries(limit), true)).toHaveLength(limit);
+    expect(extractFb2ImageRefs(binaries(limit + 1), true)).toHaveLength(limit);
   });
 });

@@ -1,5 +1,5 @@
-import { ZipArchive, decodeXmlEntities, normalizeText } from "../common";
-import { attribute, joinArchivePath, xmlTags } from "../archiveXml";
+import { ZipArchive, normalizeText } from "../common";
+import { attribute, joinArchivePath, safeDecodeXml, xmlTags } from "../archiveXml";
 import { docxTextWithAnchors } from "../documentAnchors";
 import { boundedNames, collectArchiveImages, type ArchivePlacement } from "./archiveImages";
 import { placementContext } from "./placedDescription";
@@ -47,7 +47,7 @@ function docxPlacements(archive: ZipArchive, documentXml: string, media: Readonl
   for (const relationship of xmlTags(rels, "Relationship")) {
     const id = attribute(relationship, "Id");
     const target = attribute(relationship, "Target");
-    if (id && target) targetById.set(id, joinArchivePath("word", decodeXmlEntities(target)));
+    if (id && target) targetById.set(id, joinArchivePath("word", safeDecodeXml(target)));
   }
 
   const anchored = docxTextWithAnchors(documentXml);
@@ -62,7 +62,7 @@ function docxPlacements(archive: ZipArchive, documentXml: string, media: Readonl
     const offset = offsetByOrdinal.get(ordinal);
     placements.push({
       entry,
-      ...(authored ? { alt: decodeXmlEntities(authored).slice(0, 300) } : {}),
+      ...(authored ? { alt: safeDecodeXml(authored).slice(0, 300) } : {}),
       ...(offset !== undefined ? { offset } : {}),
     });
   }

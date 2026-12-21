@@ -1,5 +1,5 @@
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
-import { attribute, joinArchivePath, xmlBlocks } from "./archiveXml";
+import { attribute, joinArchivePath, safeDecodeXml, xmlBlocks } from "./archiveXml";
 import { decodeXmlEntities, normalizeText, ZipArchive } from "./common";
 import { readEpubPackage, requireEntry } from "./epubPackage";
 
@@ -176,21 +176,20 @@ export function epubTextWithAnchors(archive: ZipArchive, lenient = false): EpubA
   for (const [index, path] of chapters.entries()) {
     const base = length + (index > 0 ? 2 : 0);
     const directory = path.split("/").slice(0, -1).join("/");
+    const placed = new Map<string, PlacedImageTag>();
     const stripped = stripXmlTagsWithMarks(
       requireEntry(archive, path),
-      (tag) => IMAGE_TAG.test(tag),
+      (tag) => {
+        if (!IMAGE_TAG.test(tag)) return false;
+        const image = placedImageTag(tag, directory);
+        if (lenient && !(image.path !== undefined && imagePaths.has(image.path))) return false;
+        placed.set(tag, image);
+        return true;
+      },
       IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument - images.length,
     );
     for (const mark of stripped.marks) {
-      const src =
-        attribute(mark.tag, "src") ??
-        attribute(mark.tag, "xlink:href") ??
-        attribute(mark.tag, "href");
-      const alt = attribute(mark.tag, "alt");
-      images.push({
-        ...(src ? { path: joinArchivePath(directory, decodeXmlEntities(src)) } : {}),
-        ...(alt ? { alt: decodeXmlEntities(alt) } : {}),
-      });
+      images.push(placed.get(mark.tag)!);
       rawOffsets.push(base + mark.offset);
     }
     parts.push(stripped.text);
@@ -204,6 +203,15 @@ export function epubTextWithAnchors(archive: ZipArchive, lenient = false): EpubA
     anchors: offsets.map((offset, ordinal) => ({ ordinal, offset })),
     images,
     imagePaths,
+  };
+}
+
+function placedImageTag(tag: string, directory: string): PlacedImageTag {
+  const src = attribute(tag, "src") ?? attribute(tag, "xlink:href") ?? attribute(tag, "href");
+  const alt = attribute(tag, "alt");
+  return {
+    ...(src ? { path: joinArchivePath(directory, safeDecodeXml(src)) } : {}),
+    ...(alt ? { alt: safeDecodeXml(alt) } : {}),
   };
 }
 

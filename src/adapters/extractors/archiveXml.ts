@@ -1,3 +1,5 @@
+import { decodeXmlEntities } from "./common";
+
 export interface XmlBlock {
   tag: string;
   inner: string;
@@ -50,6 +52,15 @@ export function* xmlTags(xml: string, tag: string): Generator<string> {
       if (tagEnd === -1) return;
     }
     yield xml.slice(match.index, tagEnd + 1);
+  }
+}
+
+/** Decodes XML entities, keeping the text as it is when one names no valid character. */
+export function safeDecodeXml(value: string): string {
+  try {
+    return decodeXmlEntities(value);
+  } catch {
+    return value;
   }
 }
 

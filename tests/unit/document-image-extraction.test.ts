@@ -234,13 +234,17 @@ describe("docx image extraction", () => {
     const data = zip({
       "word/document.xml":
         "<w:document>" +
+        '<w:p><w:drawing><wp:docPr id="9" descr="Logo"/><a:blip r:embed="rId9"/></w:drawing></w:p>' +
         "<w:p><w:r><w:t>Sales rose in March.</w:t></w:r></w:p>" +
         '<w:p><w:drawing><wp:docPr id="1" name="Picture 1" descr="Sales chart"/><a:blip r:embed="rId7"/></w:drawing></w:p>' +
         '<w:p><w:r><w:t>Costs fell in April.</w:t></w:r><w:drawing><wp:docPr id="2" name="Picture 2"/><a:blip r:embed="rId3"/></w:drawing></w:p>' +
+        '<w:p><w:drawing><wp:docPr id="3" descr="Sales again"/><a:blip r:embed="rId7"/></w:drawing></w:p>' +
         "</w:document>",
       "word/_rels/document.xml.rels":
         '<Relationships><Relationship Id="rId7" Target="media/image2.png"/>' +
-        '<Relationship Id="rId3" Target="media/image1.png"/></Relationships>',
+        '<Relationship Id="rId3" Target="media/image1.png"/>' +
+        '<Relationship Id="rId9" Target="media/logo.png"/></Relationships>',
+      "word/media/logo.png": pngBytes,
       "word/media/image0.png": pngBytes,
       "word/media/image1.png": pngBytes,
       "word/media/image2.png": pngBytes,
@@ -255,6 +259,13 @@ describe("docx image extraction", () => {
         at: position?.at,
       })),
     ).toEqual([
+      {
+        locator: "zip:word/media/logo.png",
+        alt: "Logo",
+        description: "Logo",
+        descriptionSource: "alt",
+        at: 0,
+      },
       {
         locator: "zip:word/media/image2.png",
         alt: "Sales chart",
@@ -321,7 +332,7 @@ describe("epub image extraction", () => {
         "<html><body><p>The harbour at dawn.</p>" +
         '<img src="images/cover.png" alt="Harbour chart"/>' +
         "<p>Boats leave early.</p>" +
-        '<img src="images/second.png"/><p>End.</p></body></html>',
+        '<img src="images/second.png"/><p>End.</p><img src="images/cover.png" alt="Again"/></body></html>',
       "OEBPS/images/cover.png": pngBytes,
       "OEBPS/images/unused.png": pngBytes,
       "OEBPS/images/second.png": pngBytes,
@@ -370,7 +381,7 @@ describe("fb2 image extraction", () => {
       `<binary id="${id}" content-type="${type}">${base64}</binary>`;
     const body =
       '<body><section><p>The old lighthouse stood alone.</p><image l:href="#cover.jpg"/>' +
-      "<p>Waves rose.</p></section></body>";
+      '<p>Waves rose.</p><image l:href="#cover.jpg"/></section></body>';
     const source =
       "<FictionBook>" +
       body +
