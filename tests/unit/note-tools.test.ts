@@ -1,4 +1,8 @@
-import { MarkdownExtractor } from "@adapters/extractors";
+import {
+  documentImageCandidates,
+  extractDocumentImages,
+  MarkdownExtractor,
+} from "@adapters/extractors";
 import { VaultWriter } from "@application/ports";
 import {
   AUTO_CONFIRM,
@@ -9,7 +13,6 @@ import {
 import { createNoteTools, NOTE_PERMISSIONS } from "@adapters/research-tools/note/createNoteTools";
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { ToolManager } from "@application/tools/ToolManager";
-import type { ImageCandidate } from "@core/media";
 import { MemoryContextFiles } from "../support/noteFakes";
 
 describe("NoteToolService", () => {
@@ -45,51 +48,53 @@ describe("NoteToolService", () => {
     expect(parsed.chunks.length).toBeGreaterThan(0);
   });
 
-  it("lists the images that sit inside the returned text of a note and none for a note without any", async () => {
-    const note = "# Flow\n\nIntro before the diagram.\n\n![[diagram.png]]\n\nText after it.";
-    const figure = (id: string, at: number): ImageCandidate => ({
-      id,
-      origin: "document",
-      vaultSource: { documentPath: "Notes/diagram.png", locator: "file" },
-      alt: id,
-      sourceUrl: "Notes/Flow.md",
-      sourceLabel: "Flow.md",
-      description: `Picture ${id}`,
-      descriptionSource: "alt",
-      position: { kind: "offset", at },
+  it("lists the images inside the returned text of a Markdown note only", async () => {
+    const front = "---\ntitle: T\n---\n\nIntro text.\n\n![Diagram of flow](d.png)\n\nOutro.";
+    const cut = `![a](a.png)${"x".repeat(89)}![b](b.png)`;
+    const files = {
+      "Notes/Front.md": front,
+      "Notes/Plain.md": "# Plain\n\nText.",
+      "Notes/Cut.md": cut,
+      "Notes/Boom.md": front,
+      "Docs/Scan.pdf": "pdf text",
+    };
+    const documentImages = vi.fn((path: string, data: ArrayBuffer | string) => {
+      if (path === "Notes/Boom.md") throw new Error("scan failed");
+      return documentImageCandidates(path, extractDocumentImages({ path, data }));
     });
+    const pdfExtractor = {
+      supports: (path: string) => path.endsWith(".pdf"),
+      extract: async () => [],
+    };
     const service = new NoteToolService({
-      files: new MemoryContextFiles({
-        "Notes/Flow.md": note,
-        "Notes/Plain.md": "# Plain\n\nText.",
-      }),
-      extractors: [new MarkdownExtractor({ maxChunkLength: 400, chunkOverlap: 0 })],
-      documentImages: (path) =>
-        path === "Notes/Flow.md"
-          ? [figure("inside", note.indexOf("![[")), figure("outside", note.length + 50)]
-          : [],
+      files: new MemoryContextFiles(files),
+      extractors: [new MarkdownExtractor({ maxChunkLength: 400, chunkOverlap: 0 }), pdfExtractor],
+      documentImages,
     });
     const tools = new ToolManager(
       createNoteTools(service, undefined, new AnswerArtifactRegistry()),
       new Set([NOTE_PERMISSIONS.read]),
     );
+    const read = async (path: string, maxChars?: number) => {
+      const result = await tools.execute({
+        id: path,
+        name: "read_note",
+        arguments: { path, ...(maxChars ? { maxChars } : {}) },
+      });
+      return result.ok ? (result.value as { images?: Array<{ description: string }> }) : undefined;
+    };
 
-    const flow = await tools.execute({
-      id: "1",
-      name: "read_note",
-      arguments: { path: "Notes/Flow.md" },
-    });
-    const plain = await tools.execute({
-      id: "2",
-      name: "read_note",
-      arguments: { path: "Notes/Plain.md" },
-    });
-
-    expect(flow).toMatchObject({
-      ok: true,
-      value: { images: [{ imageId: "img_1", description: "Picture inside" }] },
-    });
-    expect(plain.ok && plain.value).not.toHaveProperty("images");
+    expect((await read("Notes/Front.md"))?.images?.map((image) => image.description)).toEqual([
+      "Diagram of flow",
+    ]);
+    expect((await read("Notes/Cut.md", 100))?.images?.map((image) => image.description)).toEqual([
+      "a",
+    ]);
+    expect(await read("Notes/Plain.md")).not.toHaveProperty("images");
+    expect(await read("Notes/Boom.md")).toMatchObject({ ok: true });
+    documentImages.mockClear();
+    expect(await read("Docs/Scan.pdf")).toMatchObject({ ok: true });
+    expect(documentImages).not.toHaveBeenCalled();
   });
 
   it("searches notes by path keyword and returns editingOnly marker", async () => {

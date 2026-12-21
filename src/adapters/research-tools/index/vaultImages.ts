@@ -22,7 +22,7 @@ export function vaultSpanOf(
 ): VaultSpan | undefined {
   if (source.kind !== "markdown") return undefined;
   const { startOffset, endOffset } = source;
-  if (startOffset === undefined || endOffset === undefined || endOffset < startOffset) {
+  if (startOffset === undefined || endOffset === undefined || endOffset <= startOffset) {
     return undefined;
   }
   const end =
@@ -52,9 +52,9 @@ export async function vaultFragmentImages(
   for (const { path, start, end } of spans) {
     if (mentions.length >= MAX_IMAGE_MENTIONS) break;
     if (!lookups.has(path)) lookups.set(path, lookup(path));
-    const room = MAX_IMAGE_MENTIONS - mentions.length;
     const range = { kind: "offset" as const, start, end };
-    for (const mention of mentionImages(artifacts, (await lookups.get(path))!, range, room)) {
+    for (const mention of mentionImages(artifacts, (await lookups.get(path))!, range)) {
+      if (mentions.length >= MAX_IMAGE_MENTIONS) break;
       if (!mentions.some((entry) => entry.imageId === mention.imageId)) mentions.push(mention);
     }
   }

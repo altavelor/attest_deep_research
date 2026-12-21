@@ -1,6 +1,11 @@
 import { imagesInRange, MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
 import type { ExtractedChunk } from "@core/model";
 
+/** Only Markdown notes carry positioned images today, so other formats are never scanned for them. */
+export function hasPositionedImages(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
+}
+
 function offsetRange(chunk: ExtractedChunk, returnedChars: number) {
   const { source } = chunk;
   if (!("startOffset" in source) || source.startOffset === undefined) return undefined;

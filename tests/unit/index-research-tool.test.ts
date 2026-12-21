@@ -82,9 +82,9 @@ describe("IndexResearchTool", () => {
             {
               ...(markdownSource("Notes/A.md") as MarkdownSourceReference),
               startOffset: 100,
-              endOffset: 160,
+              endOffset: 1300,
             },
-            "bridge in the vault",
+            `bridge in the vault${"x".repeat(1_181)}`,
           ),
         ],
         citations: [],
@@ -104,7 +104,9 @@ describe("IndexResearchTool", () => {
     });
     const documentImages = vi.fn(async () => [
       noteFigure("inside", 100),
-      noteFigure("outside", 160),
+      noteFigure("edge", 1099),
+      noteFigure("cut", 1100),
+      noteFigure("outside", 1300),
     ]);
     const artifacts = new AnswerArtifactRegistry();
     const tool = new IndexResearchTool({
@@ -123,7 +125,13 @@ describe("IndexResearchTool", () => {
 
     expect(execution).toMatchObject({
       ok: true,
-      value: { images: [{ description: "Picture bridge" }, { description: "Picture inside" }] },
+      value: {
+        images: [
+          { description: "Picture bridge" },
+          { description: "Picture inside" },
+          { description: "Picture edge" },
+        ],
+      },
     });
     expect(documentImages).toHaveBeenCalledExactlyOnceWith("Notes/A.md");
     expect(execution.ok && execution.value.results.map((result) => result.path)).toContain(

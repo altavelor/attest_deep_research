@@ -110,17 +110,17 @@ function vaultTools(retriever: Partial<ResearchRetriever>, images?: ImageCandida
   return { evidence, tools };
 }
 
-const vaultRead = (text: string) => ({
+const vaultRead = (text: string, truncated = false, endOffset = 20) => ({
   chunkId: "Notes/A.md#1",
   sourcePath: "Notes/A.md",
   chunkIndex: 1,
   text,
   charCount: 20,
-  truncated: false,
+  truncated,
   source: {
     ...(markdownSource("Notes/A.md") as MarkdownSourceReference),
     startOffset: 10,
-    endOffset: 20,
+    endOffset,
   },
   contentHash: "file-hash",
 });
@@ -129,6 +129,7 @@ describe("index tools over the vault", () => {
   it.each([
     ["read_index_chunk", { chunks: [vaultRead("Read text.")] }],
     ["read_index_section", { headingPath: [], chunks: [vaultRead("Read text.")] }],
+    ["read_index_chunk", { chunks: [vaultRead("Read text.", true, 40)] }],
   ])("registers the fragment %s returns, so it can be cited", async (name, read) => {
     const noteFigure = (id: string, at: number): ImageCandidate => ({
       ...figure(id, at),
@@ -142,7 +143,7 @@ describe("index tools over the vault", () => {
         readIndexChunk: async () => read as never,
         readIndexSection: async () => read as never,
       },
-      [noteFigure("inside", 10), noteFigure("outside", 20)],
+      [noteFigure("inside", 10), noteFigure("cut", 25), noteFigure("outside", 40)],
     );
 
     const result = await runTool(tools, name, { chunkId: "Notes/A.md#1" });

@@ -38,6 +38,7 @@ describe("createDocumentImageLookup", () => {
           position: { kind: "offset", at: 42 },
         }),
         entry({ locator: "link:Assets/chart.png", alt: "Vision chart" }),
+        entry({ locator: "zip:word/media/image1.png", alt: "Embedded" }),
         entry({ format: "svg", locator: "image:1" }),
         entry({ locator: "link:../secret.png" }),
       ]),
@@ -59,6 +60,14 @@ describe("createDocumentImageLookup", () => {
       expect.objectContaining({
         id: "vault:Research/vision-notes.md#link:Assets/chart.png",
         vaultSource: expect.objectContaining({ documentPath: "Assets/chart.png", locator: "file" }),
+      }),
+      expect.objectContaining({
+        id: "vault:Research/vision-notes.md#zip:word/media/image1.png",
+        vaultSource: {
+          documentPath: "Research/vision-notes.md",
+          locator: "zip:word/media/image1.png",
+          contentHash: "content-hash",
+        },
       }),
     ]);
   });

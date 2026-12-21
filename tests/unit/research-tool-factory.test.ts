@@ -1,5 +1,6 @@
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import { ResearchRetriever } from "@application/contracts";
+import type { ImageCandidate } from "@core/media";
 import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
@@ -234,6 +235,81 @@ describe("createResearchToolRegistry", () => {
 
     expect(names([])).not.toContain("search_images");
     expect(names([{}])).toContain("search_images");
+  });
+
+  it("lists vault images in note and index results only while answer media is on", async () => {
+    const candidate: ImageCandidate = {
+      id: "vault:Notes/A.md#link:d.png",
+      origin: "document",
+      vaultSource: { documentPath: "d.png", locator: "file" },
+      alt: "d",
+      sourceUrl: "Notes/A.md",
+      sourceLabel: "A.md",
+      description: "A diagram",
+      descriptionSource: "alt",
+      position: { kind: "offset", at: 5 },
+    };
+    const outputs = async (answerMedia: boolean) => {
+      const created = createResearchToolRegistry({
+        answerMedia,
+        availability: {
+          searchMode: "indexOnly",
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: true,
+          webProviderAvailable: false,
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: async () => ({
+            ok: true,
+            result: JSON.stringify({ ok: true }),
+            images: [candidate],
+          }),
+        },
+        retriever: {
+          search: async () => ({
+            chunks: [
+              {
+                id: "c1",
+                source: {
+                  id: "s1",
+                  kind: "markdown",
+                  title: "A",
+                  path: "Notes/A.md",
+                  headingPath: [],
+                  startOffset: 0,
+                  endOffset: 20,
+                },
+                text: "text",
+                score: 1,
+                contentHash: "h",
+              },
+            ],
+            citations: [],
+            usedFallback: false,
+          }),
+        } as never,
+        documentImages: async () => [candidate],
+      });
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await created.tools.execute({ id: name, name, arguments: args });
+        return result.ok ? (result.value as { images?: unknown[] }).images : undefined;
+      };
+      return [
+        await call("read_note", { path: "Notes/A.md" }),
+        await call("search_index", { query: "text" }),
+      ];
+    };
+
+    expect(await outputs(true)).toEqual([
+      [expect.objectContaining({ description: "A diagram" })],
+      [expect.objectContaining({ description: "A diagram" })],
+    ]);
+    expect(await outputs(false)).toEqual([undefined, undefined]);
   });
 
   it("does not expose or report index and web tools when dependencies are absent", () => {

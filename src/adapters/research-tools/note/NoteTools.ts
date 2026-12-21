@@ -8,7 +8,7 @@ import type { ImageCandidate } from "@core/media";
 import { Citation } from "@core/model";
 import { ExtractedChunk, RetrievedChunk } from "@core/model";
 import { estimateTextTokens } from "@core/research";
-import { noteChunkImages } from "./noteImages";
+import { hasPositionedImages, noteChunkImages } from "./noteImages";
 import { applyNoteCitations, maxFootnoteNumber } from "./noteCitations";
 import { NOTE_MUTATION_TOOL_DEFINITIONS, NOTE_TOOL_DEFINITIONS } from "./noteToolDefinitions";
 
@@ -371,7 +371,7 @@ export class NoteToolService {
     chunks: ExtractedChunk[],
     returned: RetrievedChunk[],
   ): ImageCandidate[] {
-    if (!this.documentImages) return [];
+    if (!this.documentImages || !hasPositionedImages(path)) return [];
     try {
       return noteChunkImages(
         this.documentImages(path, data),
