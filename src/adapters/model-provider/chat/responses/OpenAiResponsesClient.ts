@@ -310,7 +310,7 @@ function mapMessages(messages: ChatMessage[]): unknown[] {
           ? [{ type: "output_text", text: message.content, annotations: [] }]
           : [
               { type: "input_text", text: message.content },
-              ...(message.role === "user" ? (message.images ?? []) : []).map((image) => ({
+              ...(message.images ?? []).map((image) => ({
                 type: "input_image",
                 image_url: imageDataUrl(image),
               })),
