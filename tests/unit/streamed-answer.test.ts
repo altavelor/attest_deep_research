@@ -44,4 +44,45 @@ describe("streamed answer", () => {
     await run("A2\n\nB more\n\nC text");
     expect(shown()).toEqual(["A2", "B more", "C text"]);
   });
+
+  it("runs one render at a time, publishes each finished one and collapses waiting requests into the newest", async () => {
+    const gates: Array<() => void> = [];
+    let active = 0;
+    let overlap = 0;
+    const render = vi.fn(async (markdown: string, target: HTMLElement) => {
+      active += 1;
+      overlap = Math.max(overlap, active);
+      await new Promise<void>((resolve) => gates.push(resolve));
+      target.textContent = markdown;
+      active -= 1;
+    });
+    const host = createContainer();
+    const run = (markdown: string) =>
+      renderStreamedAnswer(host, {
+        markdown,
+        render,
+        decorate: vi.fn(),
+        afterTail: vi.fn(),
+        isCurrent: () => true,
+      });
+    const shown = () => Array.from(host.children).map((child) => child.textContent);
+    const release = async () => {
+      gates.shift()?.();
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    };
+
+    const first = run("one");
+    await run("two");
+    await run("three");
+    expect(render).toHaveBeenCalledTimes(1);
+
+    await release();
+    expect(shown()).toEqual(["one"]);
+    expect(render.mock.calls.map(([markdown]) => markdown)).toEqual(["one", "three"]);
+
+    await release();
+    await first;
+    expect(shown()).toEqual(["three"]);
+    expect(overlap).toBe(1);
+  });
 });

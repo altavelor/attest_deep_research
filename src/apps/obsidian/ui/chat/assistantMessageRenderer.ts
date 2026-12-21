@@ -160,10 +160,7 @@ function renderAssistantAnswer(
     renderClarificationCard(answerEl, message, options.messages, options.clarification);
   }
   if (reveal) {
-    renderStreamingAnswer(answerEl, message, options, reveal, {
-      refs: citationRefs,
-      isCurrent: () => versionTracker.isCurrent(renderVersion),
-    });
+    renderStreamingAnswer(answerEl, message, options, reveal, citationRefs);
     return;
   }
   const placement = placeAnswerArtifacts(answerMarkdown(message), message.answer?.artifacts);
@@ -211,7 +208,7 @@ function renderStreamingAnswer(
   message: ChatDisplayMessage,
   options: ChatTranscriptOptions,
   reveal: { text: string; fadeOffset: number },
-  context: { refs: ChatCitationRef[]; isCurrent: () => boolean },
+  refs: ChatCitationRef[],
 ): void {
   const existing = Array.from(answerEl.children).find((child) =>
     child.classList.contains(STREAM_CLASS),
@@ -224,9 +221,9 @@ function renderStreamingAnswer(
   void renderStreamedAnswer(streamEl, {
     markdown: splitArtifactMarkers(visible).segments.join("\n\n"),
     render: (markdown, target) => renderMarkdown(markdown, target, options),
-    decorate: (root) => renderInlineCitationReplacements(root, context.refs, options),
+    decorate: (root) => renderInlineCitationReplacements(root, refs, options),
     afterTail: (tail) => applyTailFade(tail, { tail: TAIL_CHARS, offset: reveal.fadeOffset }),
-    isCurrent: context.isCurrent,
+    isCurrent: () => streamEl.isConnected,
   });
 }
 
