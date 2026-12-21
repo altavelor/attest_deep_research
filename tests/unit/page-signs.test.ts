@@ -41,6 +41,22 @@ describe("flagPages", () => {
     ]);
   });
 
+  it("applies the gap share only from a median of 200, takes the middle of an even count and the private-use bounds", () => {
+    const of = (...chars: number[]) => chars.map((count, index) => fact(index + 1, count));
+    const gaps = (facts: PageFacts[]) => flagPages(facts).map(({ page }) => page);
+
+    expect(gaps(of(200, 200, 200, 39))).toEqual([4]);
+    expect(gaps(of(199, 199, 199, 39))).toEqual([]);
+    expect(gaps(of(100, 1000))).toEqual([1]);
+    expect(gaps(of(500, 1500))).toEqual([]);
+    expect(gaps(of(150, 1000))).toEqual([]);
+    const garbled = (text: string) =>
+      flagPages([{ page: 1, chars: 500, replacementRatio: replacementRatio(text) }]).length;
+    expect(
+      [0xdfff, 0xe000, 0xf8ff, 0xf900].map((code) => garbled(String.fromCharCode(code))),
+    ).toEqual([0, 1, 1, 0]);
+  });
+
   it("does not flag short pages by length, flags an empty page, ignores pages past the bound", () => {
     expect(flagPages([fact(1, 150), fact(2, 20), fact(3, 150)])).toEqual([]);
     expect(flagPages([fact(1, 150), fact(2, 0)])).toEqual([{ page: 2, reasons: ["text-gap"] }]);
@@ -68,6 +84,8 @@ describe("page render rules", () => {
     expect(fitPageToEdge({ width: 1e6, height: 1 }, 1600)).toBeUndefined();
     expect(fitPageToEdge({ width: 600, height: 800 }, 10_000)).toBeUndefined();
     expect(parsePageRenderLocator("render:12")).toBe(12);
+    expect(parsePageRenderLocator("render:99999")).toBe(99_999);
+    expect(parsePageRenderLocator("render:100000")).toBeUndefined();
     expect(parsePageRenderLocator("render:0")).toBeUndefined();
     expect(parsePageRenderLocator("render:1x")).toBeUndefined();
     expect(parsePageRenderLocator("page:1:0")).toBeUndefined();
