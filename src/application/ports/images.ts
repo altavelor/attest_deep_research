@@ -1,5 +1,11 @@
 import type { ImageWireType } from "@core/agent";
-import type { AnswerArtifact, AnswerImage, EligibleImageFormat, ImageCandidate } from "@core/media";
+import type {
+  AnswerArtifact,
+  AnswerImage,
+  EligibleImageFormat,
+  ImageCandidate,
+  PageFacts,
+} from "@core/media";
 import type { FigureRequest } from "@core/research/deepResearch";
 import type { WebSourceDescriptor } from "@core/web";
 import type { DocumentImageManifestEntry } from "./indexing";
@@ -98,8 +104,42 @@ export interface PictureLoader {
   load(candidate: ImageCandidate, options?: { signal?: AbortSignal }): Promise<PictureLoadResult>;
 }
 
+export type PdfPageSource =
+  | { kind: "vault"; path: string; contentHash?: string }
+  | { kind: "web"; url: string; fileBytes: number };
+
+export type PageRenderResult =
+  | { ok: true; bytes: Uint8Array; format: "jpeg" | "png"; width: number; height: number }
+  | {
+      ok: false;
+      code: "page-render-failed" | "page-out-of-range" | "document-changed";
+      message: string;
+    };
+
+/** Draws one page of a PDF as a picture; a cancelled render is a failure, not a throw. */
+export interface PageRenderer {
+  render(
+    source: PdfPageSource,
+    page: number,
+    options?: { maxEdge?: number; signal?: AbortSignal },
+  ): Promise<PageRenderResult>;
+}
+
+/** `contentHash` is the fingerprint the pages were read at, which a render of them must match. */
+export interface PdfPageInspector {
+  inspect(
+    path: string,
+  ): Promise<{ pages: number; facts: PageFacts[]; contentHash?: string } | undefined>;
+}
+
+export interface PdfPageServices {
+  renderer: PageRenderer;
+  inspector: PdfPageInspector;
+}
+
 export interface PictureServices {
   loader: PictureLoader;
   normalizer: ImageNormalizer;
   downloader: ImageDownloader;
+  pages?: PdfPageServices;
 }
