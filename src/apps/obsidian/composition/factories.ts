@@ -235,6 +235,7 @@ export function createResearchService(
     ...(ctx.pictures && resolveEffectiveImages(chatProfile)
       ? { picturesAvailable: true, pictureServices: ctx.pictures }
       : {}),
+    ...(ctx.pictures?.pages ? { pdfPages: ctx.pictures.pages } : {}),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
       ? {

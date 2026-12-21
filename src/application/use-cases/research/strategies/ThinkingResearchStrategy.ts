@@ -196,6 +196,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         : {}),
       ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
       ...(pictures ? { images: pictures.images } : {}),
+      ...(this.deps.pdfPages ? { pdfPages: this.deps.pdfPages } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),
