@@ -1190,6 +1190,25 @@ describe("ThinkingResearchStrategy clean answer", () => {
     ]);
   });
 
+  it("limits the pictures of a run by its thinking level, balanced when it has none", async () => {
+    const limits: number[] = [];
+    for (const thinkingLevel of ["conservative", "thorough", undefined] as const) {
+      const modelRound = scriptedRounds(() => textRound("Answer."));
+      await drain(
+        strategy(modelRound, undefined, {
+          retriever: factRetriever(),
+          pictures: fakePictureServices(),
+          toolsetFactory: (options) => {
+            limits.push(options.images?.queue.remaining ?? -1);
+            return createResearchToolRegistry(options);
+          },
+        }).execute(context({ ...(thinkingLevel ? { thinkingLevel } : {}) })),
+      );
+    }
+
+    expect(limits).toEqual([6, 24, 12]);
+  });
+
   it("tells a clean-context answer that no picture is in view and drops the crop it writes", async () => {
     const fence = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.1, 0.5, 0.5]}\n```';
     const modelRound = scriptedRounds((_request, index) => {
