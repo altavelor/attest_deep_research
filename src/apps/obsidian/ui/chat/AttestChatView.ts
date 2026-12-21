@@ -203,6 +203,7 @@ export class AttestChatView extends ItemView {
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
   private activeMessageRenderFrame: number | null = null;
+  private workflowStale = false;
   private finalizingRenderFrame: number | null = null;
   private highlightTimer: number | null = null;
   private commandActionQueue: Promise<void> = Promise.resolve();
@@ -843,7 +844,12 @@ export class AttestChatView extends ItemView {
     }
   }
 
-  private scheduleActiveMessageRender(): void {
+  /**
+   * Schedules one patch of the active message. Only a frame that follows an update of the session
+   * rebuilds the timeline; the frames that keep the answer reveal going patch the answer alone.
+   */
+  private scheduleActiveMessageRender(source: "data" | "reveal" = "data"): void {
+    if (source === "data") this.workflowStale = true;
     const sessionId = this.session.sessionId;
     if (this.activeMessageRenderFrame !== null) {
       this.sessions.recordRender(sessionId, "coalesced");
@@ -852,14 +858,16 @@ export class AttestChatView extends ItemView {
     this.activeMessageRenderFrame = window.requestAnimationFrame(() => {
       this.activeMessageRenderFrame = null;
       this.sessions.recordRender(sessionId, "markdown");
+      const workflow = this.workflowStale;
+      this.workflowStale = false;
       if (
         !this.transcriptEl ||
-        !patchActiveAssistantMessage(this.transcriptEl, this.transcriptOptions())
+        !patchActiveAssistantMessage(this.transcriptEl, this.transcriptOptions(), { workflow })
       ) {
         this.renderMessages();
       }
       if (this.answerReveal.pending() && (this.isRunning || this.answerReveal.draining())) {
-        this.scheduleActiveMessageRender();
+        this.scheduleActiveMessageRender("reveal");
       } else if (this.answerReveal.settleDrain()) {
         this.renderMessages();
       }

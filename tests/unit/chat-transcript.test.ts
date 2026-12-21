@@ -409,6 +409,37 @@ describe("ChatTranscript", () => {
     );
   });
 
+  it("leaves the timeline untouched when a patch is limited to the answer and rebuilds it otherwise", () => {
+    const transcript = document.createElement("div");
+    const message = (content: string) =>
+      ({
+        role: "assistant",
+        content,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        researchProgress: {
+          phase: "streaming",
+          reasoning: {
+            phase: "streaming",
+            segments: [{ id: "thinking-1", kind: "summary", content: "Weighing the plan." }],
+          },
+          chain: [],
+        },
+      }) as never;
+    renderChatTranscript(transcript, options({ messages: [message("A")] }));
+    const timeline = transcript.querySelector(".attest-chat__research-progress-host")!;
+    const node = timeline.firstElementChild;
+    expect(node).not.toBeNull();
+
+    patchActiveAssistantMessage(transcript, options({ messages: [message("AB")] }), {
+      workflow: false,
+    });
+    expect(timeline.firstElementChild).toBe(node);
+    expect(transcript.querySelector(".attest-chat__answer-content")?.textContent).toContain("AB");
+
+    patchActiveAssistantMessage(transcript, options({ messages: [message("ABC")] }));
+    expect(timeline.firstElementChild).not.toBe(node);
+  });
+
   it("keeps readers at their position unless they are already near the transcript bottom", () => {
     const transcript = document.createElement("div");
     const message = { role: "user" as const, content: "Question", createdAt: "invalid" };

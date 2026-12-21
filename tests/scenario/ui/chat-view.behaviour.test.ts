@@ -671,6 +671,39 @@ describe("chat view transcript disposal", () => {
     await leaf.detach();
   });
 
+  it("keeps the timeline in place while the answer reveal advances over several frames", async () => {
+    const release = deferred<void>();
+    const { view } = await openView({
+      createResearchService: () =>
+        ({
+          answer: () =>
+            (async function* streamingAnswer() {
+              yield { type: "reasoning", segmentId: "r1", content: "Weighing the plan." };
+              yield { type: "delta", content: "word ".repeat(400) };
+              await release.promise;
+            })(),
+        }) as unknown as ResearchService,
+    });
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input");
+    input!.value = "Stream a long answer";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    view.contentEl
+      .querySelector<HTMLFormElement>(".attest-chat__form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const timeline = () =>
+      view.contentEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
+    const shown = () => view.contentEl.querySelector(".attest-chat__answer-content")?.textContent;
+    await eventually(() => expect(shown()?.length).toBeGreaterThan(0));
+    const node = timeline()?.firstElementChild;
+    expect(node).toBeTruthy();
+    const before = shown()!.length;
+
+    await eventually(() => expect(shown()!.length).toBeGreaterThan(before + 100));
+
+    expect(timeline()?.firstElementChild).toBe(node);
+    release.resolve();
+  });
+
   it("keeps an active research request alive when the view closes", async () => {
     let request: ResearchRequest | undefined;
     const { view, leaf } = await openView({

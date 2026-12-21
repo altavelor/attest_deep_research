@@ -15,6 +15,7 @@ import type { LocaleCode } from "@core/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
 import {
+  type AssistantPatchOptions,
   patchAssistantMessageContent,
   renderAssistantMessageContent,
 } from "./assistantMessageRenderer";
@@ -323,6 +324,7 @@ function createMessageIconButton(
 export function patchActiveAssistantMessage(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
+  patch: AssistantPatchOptions = {},
 ): boolean {
   const scroll = captureScrollAnchor(transcriptEl);
   const index = lastVisibleMessageIndex(options.messages);
@@ -331,7 +333,7 @@ export function patchActiveAssistantMessage(
   const messageElements = transcriptEl.querySelectorAll<HTMLElement>(".attest-chat__message");
   const messageEl = messageElements.item(messageElements.length - 1);
   if (!messageEl?.classList.contains("attest-chat__message--assistant")) return false;
-  if (!patchAssistantMessageContent(messageEl, message, options)) return false;
+  if (!patchAssistantMessageContent(messageEl, message, options, patch)) return false;
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
   renderMessageTotals(messageEl, message, options);

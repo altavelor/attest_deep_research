@@ -60,30 +60,45 @@ export function renderAssistantMessageContent(
   renderAssistantAnswer(answerEl, message, options, hasWorkflow, options.answerReveal?.(message));
 }
 
+export interface AssistantPatchOptions {
+  workflow?: boolean;
+}
+
+/**
+ * Updates the content of an assistant message in place. With `workflow: false` the timeline and
+ * the fallback banner are left as they are, so a frame that only advances the answer reveal does
+ * not rebuild them or render their Markdown again.
+ */
 export function patchAssistantMessageContent(
   messageEl: HTMLElement,
   message: ChatDisplayMessage,
   options: ChatTranscriptOptions,
+  patch: AssistantPatchOptions = {},
 ): boolean {
   const progressEl = messageEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
   const answerEl = messageEl.querySelector<HTMLElement>(".attest-chat__answer-content");
   if (!progressEl || !answerEl) return false;
 
   const contentEl = progressEl.parentElement;
-  const uiState = captureWorkflowUiState(progressEl);
-  disposeWorkflowNodes(progressEl);
-  progressEl.empty();
-  const hasWorkflow = renderWorkflowNodes(
-    progressEl,
-    message,
-    createWorkflowRenderContext(options),
-    uiState,
-    messageEvents(message, options),
-  );
-  contentEl?.toggleClass("attest-chat__message-content--workflow", hasWorkflow);
-  messageEl.querySelector<HTMLElement>(".attest-chat__fallback-notice")?.remove();
-  if (message.isFallback && answerEl.parentElement) {
-    renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
+  let hasWorkflow: boolean;
+  if (patch.workflow === false) {
+    hasWorkflow = contentEl?.classList.contains("attest-chat__message-content--workflow") ?? false;
+  } else {
+    const uiState = captureWorkflowUiState(progressEl);
+    disposeWorkflowNodes(progressEl);
+    progressEl.empty();
+    hasWorkflow = renderWorkflowNodes(
+      progressEl,
+      message,
+      createWorkflowRenderContext(options),
+      uiState,
+      messageEvents(message, options),
+    );
+    contentEl?.toggleClass("attest-chat__message-content--workflow", hasWorkflow);
+    messageEl.querySelector<HTMLElement>(".attest-chat__fallback-notice")?.remove();
+    if (message.isFallback && answerEl.parentElement) {
+      renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
+    }
   }
   const reveal = options.answerReveal?.(message);
   disposeAnswerArtifacts(answerEl);
