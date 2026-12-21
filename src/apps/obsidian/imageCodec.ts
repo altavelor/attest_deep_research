@@ -5,6 +5,7 @@ import {
   mimeTypeForFormat,
   planImagePreparation,
   readImageDimensions,
+  sniffImageFormat,
   WIRE_IMAGE_MAX_BYTES,
 } from "@core/media";
 
@@ -16,8 +17,10 @@ export interface ImageCodec {
     width: number;
     height: number;
     draw(width: number, height: number): Promise<unknown>;
+    close?(): void;
   }>;
   encode(drawn: unknown, mimeType: ImageWireType, quality: number): Promise<Uint8Array>;
+  release?(drawn: unknown): void;
 }
 
 const FIRST_PASS_QUALITY = 0.85;
@@ -54,15 +57,27 @@ async function surfaceBlob(surface: Surface, mimeType: string, quality: number):
   });
 }
 
+function shrinkSurface(surface: Surface): void {
+  surface.width = 0;
+  surface.height = 0;
+}
+
 /**
  * Decodes with `createImageBitmap` and redraws on a canvas capped to the
- * requested size, closing the bitmap once drawn. JPEG output is composited on
- * white so transparent pixels do not turn black.
+ * requested size, closing the bitmap once drawn or on request. JPEG output is
+ * composited on white so transparent pixels do not turn black, and canvases are
+ * shrunk once they are no longer needed.
  */
 export function createCanvasImageCodec(): ImageCodec {
   return {
     async decode(bytes, mimeType) {
       const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mimeType }));
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        bitmap.close();
+      };
       return {
         width: bitmap.width,
         height: bitmap.height,
@@ -72,9 +87,10 @@ export function createCanvasImageCodec(): ImageCodec {
             contextOf(surface).drawImage(bitmap, 0, 0, width, height);
             return surface;
           } finally {
-            bitmap.close();
+            close();
           }
         },
+        close,
       };
     },
     async encode(drawn, mimeType, quality) {
@@ -87,9 +103,16 @@ export function createCanvasImageCodec(): ImageCodec {
         context.fillRect(0, 0, source.width, source.height);
         context.drawImage(source, 0, 0);
       }
-      const blob = await surfaceBlob(surface, mimeType, quality);
-      if (blob.type !== mimeType) throw new Error("The canvas could not encode this format.");
-      return new Uint8Array(await blob.arrayBuffer());
+      try {
+        const blob = await surfaceBlob(surface, mimeType, quality);
+        if (blob.type !== mimeType) throw new Error("The canvas could not encode this format.");
+        return new Uint8Array(await blob.arrayBuffer());
+      } finally {
+        if (surface !== source) shrinkSurface(surface);
+      }
+    },
+    release(drawn) {
+      shrinkSurface(drawn as Surface);
     },
   };
 }
@@ -103,7 +126,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 function refusal(
-  code: "image-too-large" | "image-undecodable",
+  code: "image-too-large" | "image-undecodable" | "image-unsupported-format",
   message: string,
 ): ImagePrepareResult {
   return { ok: false, code, message };
@@ -122,10 +145,12 @@ export class CanvasImageNormalizer implements ImageNormalizer {
     options?: { signal?: AbortSignal },
   ): Promise<ImagePrepareResult> {
     options?.signal?.throwIfAborted();
-    const header =
-      source.width && source.height
-        ? { width: source.width, height: source.height }
-        : readImageDimensions(source.bytes, source.format);
+    if (sniffImageFormat(source.bytes) !== source.format) {
+      return refusal("image-unsupported-format", "The image bytes do not match the stated format.");
+    }
+    const hint =
+      source.width && source.height ? { width: source.width, height: source.height } : undefined;
+    const header = readImageDimensions(source.bytes, source.format) ?? hint;
     if (!header) return refusal("image-undecodable", "The image header does not state a size.");
 
     const byteLength = source.bytes.byteLength;
@@ -138,8 +163,10 @@ export class CanvasImageNormalizer implements ImageNormalizer {
       };
     }
 
+    let decoded: Awaited<ReturnType<ImageCodec["decode"]>> | undefined;
+    let drawn: unknown;
     try {
-      const decoded = await this.codec.decode(source.bytes, mimeTypeForFormat(source.format));
+      decoded = await this.codec.decode(source.bytes, mimeTypeForFormat(source.format));
       const actual = planImagePreparation({
         format: source.format,
         width: decoded.width,
@@ -148,7 +175,8 @@ export class CanvasImageNormalizer implements ImageNormalizer {
       });
       if ("reject" in actual)
         return refusal(actual.reject, "The image has more pixels than allowed.");
-      const drawn = await decoded.draw(actual.width, actual.height);
+      options?.signal?.throwIfAborted();
+      drawn = await decoded.draw(actual.width, actual.height);
       options?.signal?.throwIfAborted();
 
       let mimeType = plan.mimeType;
@@ -173,6 +201,9 @@ export class CanvasImageNormalizer implements ImageNormalizer {
     } catch (error) {
       if (options?.signal?.aborted) throw error;
       return refusal("image-undecodable", "The image could not be decoded.");
+    } finally {
+      decoded?.close?.();
+      if (drawn !== undefined) this.codec.release?.(drawn);
     }
   }
 }
