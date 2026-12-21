@@ -4,7 +4,7 @@ import {
   modelNamesFromOllamaTags,
 } from "@adapters/model-provider/common/models";
 import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
-import { scheduleTimeout } from "@shared";
+import { isRecord, scheduleTimeout } from "@shared";
 import { ServerProfile } from "../types";
 import { createDiscoveryHttp, ModelDiscoveryOptions } from "./discoveryHttp";
 
@@ -47,13 +47,37 @@ export async function fetchOllamaContextLength(
   modelName: string,
   options: ModelDiscoveryOptions,
 ): Promise<number | undefined> {
+  const body = await requestOllamaShow(serverProfile, modelName, options);
+  return body === undefined ? undefined : contextLengthFromModelMetadata(body);
+}
+
+/**
+ * Reads whether a model accepts images from the `capabilities` list of the Ollama
+ * native `/show` endpoint. A list that is absent or malformed, and any failure,
+ * yields `undefined` rather than a negative.
+ */
+export async function fetchOllamaVision(
+  serverProfile: ServerProfile,
+  modelName: string,
+  options: ModelDiscoveryOptions,
+): Promise<boolean | undefined> {
+  const body = await requestOllamaShow(serverProfile, modelName, options);
+  const capabilities = isRecord(body) ? body.capabilities : undefined;
+  return Array.isArray(capabilities) ? capabilities.includes("vision") : undefined;
+}
+
+async function requestOllamaShow(
+  serverProfile: ServerProfile,
+  modelName: string,
+  options: ModelDiscoveryOptions,
+): Promise<unknown> {
   const nativeBaseUrl = ollamaNativeBaseUrl(serverProfile.baseUrl);
   if (!nativeBaseUrl) {
     return undefined;
   }
 
   try {
-    const body = await requestOllamaJson(
+    return await requestOllamaJson(
       { ...serverProfile, baseUrl: nativeBaseUrl },
       "/show",
       {
@@ -63,7 +87,6 @@ export async function fetchOllamaContextLength(
       },
       options,
     );
-    return contextLengthFromModelMetadata(body);
   } catch {
     return undefined;
   }

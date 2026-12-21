@@ -3,7 +3,7 @@ import {
   ReasoningResponseFormat,
   reasoningEffortCandidates,
 } from "./modelCapabilityCache";
-import type { ToolControlSupport } from "./contracts";
+import type { CapabilityState, ToolControlSupport } from "./contracts";
 import type { ReasoningCapabilitySettings } from "../types";
 
 export interface CapabilityMetadataResolver {
@@ -38,7 +38,9 @@ export function resolveCapabilityMetadata(
   });
   const efforts = extractReasoningEfforts(metadata);
   const defaultEffort = extractDefaultEffort(metadata);
+  const vision = visionSupport(metadata);
   if (
+    vision === "unknown" &&
     endpoints.length === 0 &&
     parameters.length === 0 &&
     formats.length === 0 &&
@@ -65,6 +67,7 @@ export function resolveCapabilityMetadata(
       ...(defaultEffort ? { defaultEffort } : {}),
     },
     tools: toolsSupported(metadata, parameters) ? "supported" : "unknown",
+    vision,
     toolControls,
     continuation: supportsResponses ? "supported" : "unknown",
     summary: parameters.some((parameter) => parameter.includes("summary"))
@@ -93,6 +96,28 @@ export function toolsSupported(metadata: unknown, parameters: string[]): boolean
     capabilities?.tools,
     capabilities?.tool_calling,
   ].some((value) => value === true);
+}
+
+/**
+ * Reads image input from the signals providers publish: input modalities
+ * (OpenRouter), a `vision` flag (LM Studio, Mistral), `image_input.supported`
+ * (Anthropic), a `vlm` type or a capability list naming vision (LM Studio, Ollama).
+ * A missing key is unknown, never unsupported; only an explicit false or a
+ * modality list without `image` is a negative.
+ */
+export function visionSupport(metadata: unknown): CapabilityState {
+  if (!isRecord(metadata)) return "unknown";
+  const architecture = isRecord(metadata.architecture) ? metadata.architecture : undefined;
+  const capabilities = isRecord(metadata.capabilities) ? metadata.capabilities : undefined;
+  const imageInput = isRecord(capabilities?.image_input) ? capabilities.image_input : undefined;
+  const modalities = stringArray(architecture?.input_modalities).map((item) => item.toLowerCase());
+  const listed = Array.isArray(metadata.capabilities) ? stringArray(metadata.capabilities) : [];
+  if (modalities.includes("image") || listed.includes("vision") || metadata.type === "vlm") {
+    return "supported";
+  }
+  if (capabilities?.vision === true || imageInput?.supported === true) return "supported";
+  if (capabilities?.vision === false || imageInput?.supported === false) return "unsupported";
+  return modalities.length > 0 ? "unsupported" : "unknown";
 }
 
 /** Reads which tool-choice controls the provider advertises for a model. */
