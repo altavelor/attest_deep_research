@@ -39,7 +39,6 @@ export function extractPdfImageRefs(buffer: Uint8Array, metadataOnly: boolean): 
   let totalBytes = 0;
 
   for (const object of objects) {
-    if (refs.length >= IMAGE_EXTRACTION_LIMITS.candidatesPerSource) break;
     const header = decodeLatin1(
       buffer,
       object.headerEnd,
@@ -59,6 +58,13 @@ export function extractPdfImageRefs(buffer: Uint8Array, metadataOnly: boolean): 
       ) {
         continue;
       }
+    }
+
+    const page = pageByObject.get(object.number) ?? 0;
+    if (metadataOnly) {
+      if (width === undefined || height === undefined) continue;
+      refs.push(pdfImageRef(page, ordinalByPage, encoding, { width, height }));
+      continue;
     }
 
     const stream = readStream(buffer, object);
@@ -81,19 +87,28 @@ export function extractPdfImageRefs(buffer: Uint8Array, metadataOnly: boolean): 
     totalBytes += data.length;
     if (totalBytes > IMAGE_EXTRACTION_LIMITS.maxTotalEncodedBytes) break;
 
-    const page = pageByObject.get(object.number) ?? 0;
-    const ordinal = ordinalByPage.get(page) ?? 0;
-    ordinalByPage.set(page, ordinal + 1);
-
     refs.push({
-      locator: `page:${page}:${ordinal}`,
-      format: encoding === "flate" ? "png" : "jpeg",
-      ...(width ? { width } : {}),
-      ...(height ? { height } : {}),
-      ...(metadataOnly ? {} : { data }),
+      ...pdfImageRef(page, ordinalByPage, encoding, { width, height }),
+      data,
     });
   }
   return refs;
+}
+
+function pdfImageRef(
+  page: number,
+  ordinalByPage: Map<number, number>,
+  encoding: "jpeg" | "flate",
+  { width, height }: { width?: number; height?: number },
+): DocumentImageRef {
+  const ordinal = ordinalByPage.get(page) ?? 0;
+  ordinalByPage.set(page, ordinal + 1);
+  return {
+    locator: `page:${page}:${ordinal}`,
+    format: encoding === "flate" ? "png" : "jpeg",
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  };
 }
 
 function indexObjects(buffer: Uint8Array): PdfObject[] {

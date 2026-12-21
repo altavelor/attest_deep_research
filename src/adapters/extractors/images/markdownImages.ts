@@ -1,6 +1,6 @@
-import { imageFormatFromPath, isSafeVaultImagePath } from "@core/media";
-import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
+import { describeImage, imageFormatFromPath, isSafeVaultImagePath } from "@core/media";
 import { readInputText } from "../common";
+import { markdownImageNeighbours } from "./markdownImageContext";
 import type {
   DocumentImageExtractor,
   DocumentImageInput,
@@ -54,8 +54,10 @@ export function extractMarkdownImageRefs(
   const seen = new Set<string>();
   const documentPath = options.documentPath ?? "";
 
-  const push = (rawTarget: string, alt: string | undefined, wikiEmbed: boolean): void => {
-    if (refs.length >= IMAGE_EXTRACTION_LIMITS.candidatesPerSource) return;
+  const push = (match: RegExpMatchArray, wikiEmbed: boolean): void => {
+    const rawTarget = (wikiEmbed ? match[1] : match[2]) ?? "";
+    const alt = wikiEmbed ? match[2] : match[1];
+    const at = match.index ?? 0;
     const target = decodeTarget(rawTarget);
     if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return;
     const cleaned = target.split(/[?#]/)[0]?.trim() ?? "";
@@ -69,20 +71,27 @@ export function extractMarkdownImageRefs(
     if (!linkedPath || !isSafeVaultImagePath(linkedPath)) return;
     if (seen.has(linkedPath)) return;
     seen.add(linkedPath);
+    const description = describeImage({
+      ...(alt ? { alt } : {}),
+      ...markdownImageNeighbours(source, at, at + match[0].length),
+    });
     refs.push({
       locator: `link:${linkedPath}`,
       format,
       linkedPath,
       ...(alt?.trim() ? { alt: alt.trim().slice(0, 300) } : {}),
+      ...(description
+        ? { description: description.text, descriptionSource: description.source }
+        : {}),
+      position: { kind: "offset", at },
     });
   };
 
-  for (const match of source.matchAll(WIKI_EMBED)) {
-    push(match[1] ?? "", match[2], true);
-  }
-  for (const match of source.matchAll(MARKDOWN_IMAGE)) {
-    push(match[2] ?? "", match[1], false);
-  }
+  const embeds = [
+    ...Array.from(source.matchAll(WIKI_EMBED), (match) => ({ match, wikiEmbed: true })),
+    ...Array.from(source.matchAll(MARKDOWN_IMAGE), (match) => ({ match, wikiEmbed: false })),
+  ].sort((first, second) => (first.match.index ?? 0) - (second.match.index ?? 0));
+  for (const { match, wikiEmbed } of embeds) push(match, wikiEmbed);
   return refs;
 }
 

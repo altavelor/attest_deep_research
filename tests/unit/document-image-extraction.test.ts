@@ -140,6 +140,57 @@ describe("markdown and text image extraction", () => {
     expect(refs.map((ref) => ref.linkedPath)).toEqual(["attachments/photo.png"]);
   });
 
+  it("gives every embed its file offset and a description from its alt, alias or neighbours", () => {
+    const source = [
+      "# Flow",
+      "",
+      "Intro before the diagram.",
+      "",
+      "![[assets/diagram.png|Diagram of the flow]]",
+      "",
+      "Text after the diagram.",
+      "",
+      "![](assets/photo.png)",
+      "",
+      "Caption below the photo.",
+      "",
+      "## Next",
+      "",
+      "![[assets/plain.png]]",
+    ].join("\n");
+    const refs = extractDocumentImages({ path: "notes/topic.md", data: source });
+
+    expect(
+      refs.map(({ position, description, descriptionSource }) => ({
+        at: position?.at,
+        description,
+        descriptionSource,
+      })),
+    ).toEqual([
+      {
+        at: source.indexOf("![[assets/diagram.png"),
+        description: "Diagram of the flow",
+        descriptionSource: "alt",
+      },
+      {
+        at: source.indexOf("![](assets/photo.png)"),
+        description: "Text after the diagram. Caption below the photo.",
+        descriptionSource: "context",
+      },
+      {
+        at: source.indexOf("![[assets/plain.png]]"),
+        description: undefined,
+        descriptionSource: undefined,
+      },
+    ]);
+  });
+
+  it("keeps every embed of a long document", () => {
+    const data = Array.from({ length: 30 }, (_, index) => `![](img/${index}.png)`).join("\n\n");
+
+    expect(extractDocumentImages({ path: "notes/long.md", data })).toHaveLength(30);
+  });
+
   it("returns no images for plain text", () => {
     expect(supportsDocumentImages("notes/plain.txt")).toBe(true);
     expect(extractDocumentImages({ path: "notes/plain.txt", data: "![x](a.png)" })).toEqual([]);
@@ -253,6 +304,21 @@ describe("pdf image extraction", () => {
     });
     expect(refs).toHaveLength(1);
     expect(refs[0]).toMatchObject({ locator: "page:1:0", format: "jpeg", width: 800, height: 600 });
+  });
+
+  it("reads only the image dictionary in metadata-only mode", () => {
+    const pdf = Buffer.from(
+      "%PDF-1.4\n1 0 obj\n<< /Type /Page /Resources << /XObject << /Im0 2 0 R >> >> >>\nendobj\n" +
+        "2 0 obj\n<< /Subtype /Image /Filter /FlateDecode /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 64 /Height 64 >>\n" +
+        "stream\nnot a flate stream\nendstream\nendobj\n",
+      "latin1",
+    );
+    const data = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
+
+    expect(extractDocumentImages({ path: "docs/scan.pdf", data })).toEqual([]);
+    expect(extractDocumentImages({ path: "docs/scan.pdf", data, metadataOnly: true })).toEqual([
+      { locator: "page:1:0", format: "png", width: 64, height: 64 },
+    ]);
   });
 
   it("re-encodes flate rasters as png so non-jpeg pdfs still yield images", () => {
@@ -412,7 +478,14 @@ describe("candidate mapping", () => {
 
   it("attributes embedded images to the document and linked ones to the file", () => {
     const candidates = documentImageCandidates("docs/report.docx", [
-      { locator: "zip:word/media/image1.png", format: "png", alt: "Sales chart" },
+      {
+        locator: "zip:word/media/image1.png",
+        format: "png",
+        alt: "Sales chart",
+        description: "Sales chart for the year",
+        descriptionSource: "context",
+        position: { kind: "offset", at: 12 },
+      },
       { locator: "link:assets/photo.jpg", format: "jpeg", linkedPath: "assets/photo.jpg" },
     ]);
     expect(candidates[0]).toMatchObject({
@@ -420,6 +493,9 @@ describe("candidate mapping", () => {
       vaultSource: { documentPath: "docs/report.docx", locator: "zip:word/media/image1.png" },
       sourceLabel: "report.docx",
       alt: "Sales chart",
+      description: "Sales chart for the year",
+      descriptionSource: "context",
+      position: { kind: "offset", at: 12 },
     });
     expect(candidates[1]!.vaultSource).toEqual({
       documentPath: "assets/photo.jpg",
