@@ -11,6 +11,14 @@ const KEPT_INSPECTIONS = 8;
 
 type Inspection = NonNullable<Awaited<ReturnType<PdfPageInspector["inspect"]>>>;
 
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(undefined);
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /**
  * Reads the signs of every page of a vault PDF through the extractor that already parses and
  * caches its text, and keeps the last few results by file fingerprint. A file that is not a PDF in
@@ -66,7 +74,7 @@ export function createPdfPageInspector(ctx: CompositionContext): PdfPageInspecto
         pending = read(path, file, fingerprint).finally(() => inFlight.delete(key));
         inFlight.set(key, pending);
       }
-      return pending;
+      return options?.signal ? untilAborted(pending, options.signal) : pending;
     },
   };
 }

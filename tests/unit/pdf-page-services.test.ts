@@ -6,6 +6,7 @@ import type { CompositionContext } from "@apps/obsidian/composition/CompositionC
 import { createPdfPageInspector } from "@apps/obsidian/composition/pdfPageServices";
 import { createPdfPageRenderer, PDF_RENDER_LIMITS } from "@apps/obsidian/pdfPageRenderer";
 import { vaultFileFingerprint } from "@core/media";
+import { settle } from "../support/async";
 import { pageFactsOf } from "../support/pdfPages";
 
 const extractor = vi.hoisted(() => ({ inspectPages: vi.fn() }));
@@ -90,6 +91,27 @@ describe("createPdfPageInspector", () => {
     expect(readBinary).toHaveBeenCalledTimes(11);
     expect(await inspector.inspect("Docs/2.pdf", { signal: AbortSignal.abort() })).toBeUndefined();
     expect(readBinary).toHaveBeenCalledTimes(11);
+  });
+
+  it("lets a cancelled caller stop waiting without cancelling the read the others share", async () => {
+    extractor.inspectPages.mockResolvedValue(pageFactsOf(1));
+    const { ctx, readBinary } = vault({ "Docs/a.pdf": file("Docs/a.pdf", 10, 5) });
+    let finish!: (data: ArrayBuffer) => void;
+    readBinary.mockImplementationOnce(
+      () => new Promise<ArrayBuffer>((resolve) => (finish = resolve)),
+    );
+    const inspector = createPdfPageInspector(ctx);
+    const controller = new AbortController();
+
+    const waiting = inspector.inspect("Docs/a.pdf", { signal: controller.signal });
+    const other = inspector.inspect("Docs/a.pdf");
+    await settle();
+    controller.abort();
+
+    expect(await waiting).toBeUndefined();
+    finish({ byteLength: 10 } as ArrayBuffer);
+    expect(await other).toMatchObject({ pages: 1 });
+    expect(readBinary).toHaveBeenCalledTimes(1);
   });
 
   it("returns nothing when the read fails, the extractor fails or the bytes are not the size of the file", async () => {
