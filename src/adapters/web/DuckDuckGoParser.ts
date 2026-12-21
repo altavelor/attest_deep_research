@@ -1,6 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, stripHtml } from "./htmlText";
+import { stripImageAnchors, type PageImageTag } from "./images/imageAnchors";
 import { readableMainContent } from "./mainContent";
 import { declaredPageDates } from "./pageDates";
 import { embeddedSeries } from "./scriptData";
@@ -115,11 +116,37 @@ function parseCanonicalLink(html: string): string | undefined {
   return undefined;
 }
 
-export function extractReadableText(html: string, maxLength: number): string {
-  const main = readableMainContent(html);
+export interface ReadablePage {
+  text: string;
+  images: Array<{ tag: PageImageTag; offset: number }>;
+}
+
+/**
+ * Reads the text of a page and the image tags that sat in it, each with its offset in that text.
+ * Anchors are removed before the text is cut, so the offsets stay valid for what is kept.
+ */
+export function extractReadablePage(html: string, maxLength: number): ReadablePage {
+  const { text: main, tags } = readableMainContent(html);
   const series = embeddedSeries(html);
-  if (!main) return series.slice(0, maxLength);
-  return [declaredPageDates(html), main, series].filter(Boolean).join("\n\n").slice(0, maxLength);
+  if (!main) return { text: series.slice(0, maxLength), images: [] };
+  const joined = [declaredPageDates(html), main, series].filter(Boolean).join("\n\n");
+  const stripped = stripImageAnchors(joined);
+  const text = stripped.text.slice(0, maxLength);
+  const complete = text.length === stripped.text.length;
+  const placed = new Set<number>();
+  const images: ReadablePage["images"] = [];
+  for (const { index, offset } of stripped.anchors) {
+    if (offset > text.length || (offset === text.length && !complete)) break;
+    const tag = tags[index];
+    if (!tag || placed.has(index)) continue;
+    placed.add(index);
+    images.push({ tag, offset });
+  }
+  return { text, images };
+}
+
+export function extractReadableText(html: string, maxLength: number): string {
+  return extractReadablePage(html, maxLength).text;
 }
 
 function parseDuckDuckGoResultBlock(html: string): DuckDuckGoResult | null {

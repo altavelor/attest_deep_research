@@ -456,9 +456,71 @@ describe("fetched page image extraction", () => {
     expect(candidates.every((candidate) => candidate.licensed !== true)).toBe(true);
   });
 
-  it("bounds the candidate count", () => {
-    const many = Array.from({ length: 30 }, (_, index) => `<img src="/i/${index}.png"/>`).join("");
-    expect(extractPageImages({ html: many, baseUrl: "https://example.com/" })).toHaveLength(8);
+  it("keeps every image of a page, reading lazy-loaded and picture sources", () => {
+    const many = Array.from({ length: 12 }, (_, index) => `<img src="/i/${index}.png"/>`).join("");
+    const lazy = '<img data-src="/i/lazy.png" src="data:image/gif;base64,R0lGODlh" alt="Lazy">';
+    const picture =
+      '<picture><source srcset="/i/wide.webp 2x, /i/small.webp 1x"><img alt="Pictured"></picture>';
+    const urls = extractPageImages({
+      html: many + lazy + picture,
+      baseUrl: "https://example.com/",
+    }).map((candidate) => candidate.fullUrl);
+    expect(urls).toHaveLength(14);
+    expect(urls.slice(12)).toEqual([
+      "https://example.com/i/lazy.png",
+      "https://example.com/i/wide.webp",
+    ]);
+  });
+
+  it("describes a positioned image from its figure, structured data or surrounding text", () => {
+    const html = `<meta property="og:image" content="/i/hero.jpg">
+      <script type="application/ld+json">{"@graph":[{"@type":["ImageObject"],"contentUrl":"/i/data.jpg","caption":"Described by data"}]}</script>
+      <figure><img src="/i/figure.jpg" alt="DSC_0412"><figcaption>The <b>old</b> harbour</figcaption></figure>
+      <img src="/i/data.jpg"><img src="/i/hero.jpg"><img src="/i/bare.jpg" alt="IMG_1234"><img src="/i/late.jpg">`;
+    const text = "## Harbour\n\nIntro paragraph.\n\nOutro paragraph.";
+    const at = text.indexOf("Outro");
+    const tag = (name: string) => ({
+      src: `/i/${name}.jpg`,
+      alt: name === "bare" ? "IMG_1234" : undefined,
+    });
+    const candidates = extractPageImages({
+      html,
+      baseUrl: "https://example.com/",
+      text,
+      positioned: [
+        { tag: tag("figure"), offset: 3 },
+        { tag: tag("data"), offset: 4 },
+        { tag: tag("hero"), offset: 5 },
+        { tag: tag("bare"), offset: at },
+        { tag: tag("late"), offset: text.length + 1 },
+      ],
+    });
+    const byName = Object.fromEntries(
+      candidates.map((candidate) => [candidate.fullUrl!.split("/").pop(), candidate]),
+    );
+    expect(byName["figure.jpg"]).toMatchObject({
+      description: "The old harbour",
+      descriptionSource: "caption",
+      position: { kind: "offset", at: 3 },
+    });
+    expect(byName["data.jpg"]).toMatchObject({
+      description: "Described by data",
+      descriptionSource: "attribute",
+    });
+    expect(byName["bare.jpg"]).toMatchObject({
+      description: "Intro paragraph. Outro paragraph.",
+      descriptionSource: "context",
+      position: { kind: "offset", at },
+    });
+    expect(candidates.map((candidate) => candidate.fullUrl?.split("/").pop())).toEqual([
+      "hero.jpg",
+      "figure.jpg",
+      "data.jpg",
+      "bare.jpg",
+      "late.jpg",
+    ]);
+    expect(byName["hero.jpg"]?.position).toEqual({ kind: "offset", at: 5 });
+    expect(byName["late.jpg"]).not.toHaveProperty("position");
   });
 
   it("survives out-of-range numeric entities in page metadata", () => {

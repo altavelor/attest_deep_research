@@ -1,6 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, hasSelfClosingSlash, PageTagReader, VOID_TAG } from "./htmlText";
+import { ImageTagList, visibleLength, type PageImageTag } from "./images/imageAnchors";
 import { OpenTags } from "./openTags";
 import {
   CHROME_TAG,
@@ -283,24 +284,39 @@ function projectHtml(
   return pieces.join("");
 }
 
-export function readableMainContent(html: string): string {
-  if (!CONTENT_SCAN.test(html)) return textWithoutTables(html);
+export interface ReadableMain {
+  text: string;
+  tags: PageImageTag[];
+}
+
+function rendered(render: (sink: ImageTagList) => string): ReadableMain {
+  const sink = new ImageTagList();
+  return { text: render(sink), tags: sink.tags };
+}
+
+/** Renders the main content with an anchor in the text for each visible image, listed in `tags`. */
+export function readableMainContent(html: string): ReadableMain {
+  if (!CONTENT_SCAN.test(html)) return rendered((sink) => textWithoutTables(html, sink));
   const { root, nodes, hardJunk, useHeuristics } = scanElements(html);
-  if (!useHeuristics) return textWithTables(hardJunk ? projectHtml(html, nodes, true) : html);
+  if (!useHeuristics) {
+    return rendered((sink) =>
+      textWithTables(hardJunk ? projectHtml(html, nodes, true) : html, sink),
+    );
+  }
   markJunk(root, nodes);
   const main = findMain(root, nodes);
-  const text = textWithTables(projectHtml(html, nodes, false, main));
+  const first = rendered((sink) => textWithTables(projectHtml(html, nodes, false, main), sink));
   if (
-    text.length >= MIN_CLEAN_TEXT_LENGTH ||
+    visibleLength(first.text) >= MIN_CLEAN_TEXT_LENGTH ||
     (!main &&
       !nodes.some(
         (node) => "name" in node && (node.dropped === "chrome" || node.dropped === "links"),
       ))
   ) {
-    return text;
+    return first;
   }
-  const fallback = textWithTables(projectHtml(html, nodes, true));
-  return fallback.length > text.length ? fallback : text;
+  const fallback = rendered((sink) => textWithTables(projectHtml(html, nodes, true), sink));
+  return visibleLength(fallback.text) > visibleLength(first.text) ? fallback : first;
 }
 
 export { cleanMarkdown } from "./markdownContent";

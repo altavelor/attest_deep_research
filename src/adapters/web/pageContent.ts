@@ -1,5 +1,5 @@
 import type { WebPageFetchResult } from "@application/ports";
-import { extractReadableText } from "./DuckDuckGoParser";
+import { extractReadablePage } from "./DuckDuckGoParser";
 import { extractPageImages } from "./images/pageImages";
 import { extractPageLinks } from "./pageLinks";
 import { SCRIPT_DATA_HEADING } from "./scriptData";
@@ -22,15 +22,19 @@ export function readTextPage(
   raw: Extract<RawPageResult, { ok: true }>,
   maxContentChars: number,
 ): WebPageFetchResult {
-  const extracted =
+  const page =
     raw.contentType === "text/plain"
+      ? undefined
+      : extractReadablePage(raw.rawText, maxContentChars + 1);
+  const extracted =
+    page === undefined
       ? raw.rawText
           .replace(/\r\n?/g, "\n")
           .replace(/[ \t]+/g, " ")
           .replace(/^ | $/gm, "")
           .replace(/\n{3,}/g, "\n\n")
           .replace(/^\n+|\n+$/g, "")
-      : extractReadableText(raw.rawText, maxContentChars + 1);
+      : page.text;
   const shell = raw.contentType !== "text/plain" && isClientRenderedShell(raw.rawText, extracted);
   if (!extracted || shell) {
     return {
@@ -45,11 +49,12 @@ export function readTextPage(
     };
   }
 
+  const content = extracted.slice(0, maxContentChars);
   return {
     ok: true,
     url: raw.url,
     finalUrl: raw.finalUrl,
-    content: extracted.slice(0, maxContentChars),
+    content,
     contentType: raw.contentType,
     bytes: raw.byteLength,
     truncated: raw.truncated || extracted.length > maxContentChars,
@@ -57,7 +62,12 @@ export function readTextPage(
     ...(raw.contentType === "text/plain"
       ? {}
       : {
-          pageImages: extractPageImages({ html: raw.rawText, baseUrl: raw.finalUrl }),
+          pageImages: extractPageImages({
+            html: raw.rawText,
+            baseUrl: raw.finalUrl,
+            positioned: page?.images,
+            text: content,
+          }),
           pageLinks: extractPageLinks(raw.rawText, raw.finalUrl),
         }),
   };
