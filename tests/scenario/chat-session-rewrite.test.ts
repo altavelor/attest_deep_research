@@ -144,6 +144,41 @@ describe("session rewrite", () => {
     expect(after).not.toHaveBeenCalled();
   });
 
+  it("runs the hook after a dispatched commit completes during disposal", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const commit = repository.commitChatDocument.bind(repository);
+    const after = vi.fn();
+
+    const rewriting = manager.rewriteSession(
+      sessionId,
+      ({ chat, base }) => {
+        vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+          entered.resolve();
+          await release.promise;
+          return commit(change);
+        });
+        return { chatId: chat.id, base, chat: { ...chat, messages: [] } };
+      },
+      after,
+    );
+
+    await entered.promise;
+    await manager.dispose();
+    release.resolve();
+
+    const outcome = await rewriting;
+    expect(outcome).toMatchObject({ ok: true, chat: { id: saved.id, messages: [] } });
+    expect((await repository.loadChat(saved.id))?.messages).toEqual([]);
+    expect(after).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: saved.id, messages: [] }),
+    );
+    expect(manager.getSession(sessionId)).toBeUndefined();
+  });
+
   it("preserves concurrent rename and read changes when the rewrite carries the old values", async () => {
     const { manager, repository } = createTestSessionManager();
     const saved = await repository.saveChat(chatInput({ unreadCompletion: true }));

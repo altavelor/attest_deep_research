@@ -78,11 +78,12 @@ export async function rewriteSession(
       outcome = { ok: false, error };
     }
 
-    if (context.isDisposed()) return outcome;
-    const reloaded = await rebuildRuntime(context, sessionId, chatId, state, committed);
+    const reloaded = context.isDisposed()
+      ? null
+      : await rebuildRuntime(context, sessionId, chatId, state, committed);
     if (!outcome.ok) return outcome;
-    const chat = reloaded ?? outcome.chat;
-    if (committed && after && !context.isDisposed()) {
+    const chat = !context.isDisposed() && reloaded ? reloaded : outcome.chat;
+    if (committed && after) {
       try {
         await after(chat);
       } catch (error) {
