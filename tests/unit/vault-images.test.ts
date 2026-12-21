@@ -9,7 +9,7 @@ import {
 } from "@adapters/research-tools/index/vaultImages";
 import type { ImageCandidate, ImageMention } from "@core/media";
 import type { ExtractedChunk, SourceReference } from "@core/model";
-import { markdownSource, pdfSource } from "../support/factories";
+import { documentSource, markdownSource, pdfSource } from "../support/factories";
 
 const figure = (index: number): ImageCandidate => ({
   id: `f${index}`,
@@ -30,12 +30,19 @@ const markdown = (startOffset?: number, endOffset?: number): SourceReference => 
 });
 
 describe("vault image listing", () => {
-  it("builds a span only for a Markdown range that holds characters", () => {
+  it("builds a span only for a Markdown or book range that holds characters", () => {
     expect(vaultSpanOf(markdown(5, 50))).toEqual({ path: "N.md", start: 5, end: 50 });
     expect(vaultSpanOf(markdown(5, 50), 10)).toEqual({ path: "N.md", start: 5, end: 15 });
     expect(vaultSpanOf(markdown(5, 8), 10)).toEqual({ path: "N.md", start: 5, end: 8 });
     expect(vaultSpanOf(markdown(5, 5))).toBeUndefined();
     expect(vaultSpanOf(markdown(5))).toBeUndefined();
+    const document = (format: "docx" | "txt"): SourceReference => ({
+      ...(documentSource(`N.${format}`, format) as Extract<SourceReference, { kind: "document" }>),
+      startOffset: 5,
+      endOffset: 50,
+    });
+    expect(vaultSpanOf(document("docx"))).toEqual({ path: "N.docx", start: 5, end: 50 });
+    expect(vaultSpanOf(document("txt"))).toBeUndefined();
     expect(
       vaultSpanOf({
         ...(pdfSource("N.pdf", 1) as Extract<SourceReference, { kind: "pdf" }>),

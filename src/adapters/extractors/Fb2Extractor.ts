@@ -8,8 +8,8 @@ import {
   extractionFailed,
   normalizePath,
   readInputText,
-  stripXmlTags,
 } from "./common";
+import { fb2TextWithAnchors } from "./documentAnchors";
 
 export class Fb2Extractor implements Extractor {
   private readonly maxChunkLength: number;
@@ -31,16 +31,10 @@ export class Fb2Extractor implements Extractor {
 
     try {
       const source = readInputText(input.data);
-      const body = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(source)?.[1];
-
-      if (!body) {
-        throw new Error("FB2 body was not found.");
-      }
-
       return createDocumentChunks({
         path: normalizePath(input.path),
         format: "fb2",
-        text: stripXmlTags(body),
+        text: fb2TextWithAnchors(source).text,
         maxChunkLength: this.maxChunkLength,
         chunkOverlap: this.chunkOverlap,
       });

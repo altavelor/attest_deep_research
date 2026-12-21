@@ -15,12 +15,14 @@ export interface VaultSpan {
   end: number;
 }
 
-/** The file range a vault Markdown fragment covers, or undefined for any other source. */
+/** The text range a vault Markdown, DOCX, EPUB or FB2 fragment covers, or undefined for any other source. */
 export function vaultSpanOf(
   source: SourceReference,
   returnedChars?: number,
 ): VaultSpan | undefined {
-  if (source.kind !== "markdown") return undefined;
+  const positioned =
+    source.kind === "markdown" || (source.kind === "document" && source.format !== "txt");
+  if (!positioned) return undefined;
   const { startOffset, endOffset } = source;
   if (startOffset === undefined || endOffset === undefined || endOffset <= startOffset) {
     return undefined;

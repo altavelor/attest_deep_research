@@ -1,4 +1,4 @@
-import { deflateRawSync, deflateSync } from "zlib";
+import { deflateSync } from "zlib";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,51 +8,7 @@ import {
 } from "@adapters/extractors";
 import { extractPageImages } from "@adapters/web";
 import { IMAGE_EXTRACTION_LIMITS, MAX_PAGE_IMAGE_TAGS } from "@core/media";
-
-function zip(entries: Record<string, Buffer | string>): ArrayBuffer {
-  const files = Object.entries(entries).map(([name, content]) => {
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
-    return { name: Buffer.from(name, "utf8"), data, compressed: deflateRawSync(data) };
-  });
-
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-
-  for (const file of files) {
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(file.compressed.length, 18);
-    local.writeUInt32LE(file.data.length, 22);
-    local.writeUInt16LE(file.name.length, 26);
-    locals.push(local, file.name, file.compressed);
-
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(8, 10);
-    central.writeUInt32LE(file.compressed.length, 20);
-    central.writeUInt32LE(file.data.length, 24);
-    central.writeUInt16LE(file.name.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, file.name);
-
-    offset += 30 + file.name.length + file.compressed.length;
-  }
-
-  const centralBuffer = Buffer.concat(centrals);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(files.length, 8);
-  eocd.writeUInt16LE(files.length, 10);
-  eocd.writeUInt32LE(centralBuffer.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  const zipped = Buffer.concat([Buffer.concat(locals), centralBuffer, eocd]);
-  return zipped.buffer.slice(
-    zipped.byteOffset,
-    zipped.byteOffset + zipped.byteLength,
-  ) as ArrayBuffer;
-}
+import { zip } from "../support/zipArchive";
 
 function png(width: number, height: number): Buffer {
   const header = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
@@ -274,21 +230,64 @@ describe("markdown and text image extraction", () => {
 });
 
 describe("docx image extraction", () => {
-  it("extracts word/media entries with relationship alt text", () => {
+  it("lists pictures in document order, with the drawing alt and the place in the text", () => {
     const data = zip({
       "word/document.xml":
-        '<w:document><w:p><w:drawing><wp:docPr id="1" name="Picture 1" descr="Sales chart"/><a:blip r:embed="rId7"/></w:drawing></w:p></w:document>',
+        "<w:document>" +
+        '<w:p><w:drawing><wp:docPr id="9" descr="Logo"/><a:blip r:embed="rId9"/></w:drawing></w:p>' +
+        "<w:p><w:r><w:t>Sales rose in March.</w:t></w:r></w:p>" +
+        '<w:p><w:drawing><wp:docPr id="1" name="Picture 1" descr="Sales chart"/><a:blip r:embed="rId7"/></w:drawing></w:p>' +
+        '<w:p><w:r><w:t>Costs fell in April.</w:t></w:r><w:drawing><wp:docPr id="2" name="Picture 2"/><a:blip r:embed="rId3"/></w:drawing></w:p>' +
+        '<w:p><w:drawing><wp:docPr id="3" descr="Sales again"/><a:blip r:embed="rId7"/></w:drawing></w:p>' +
+        "</w:document>",
       "word/_rels/document.xml.rels":
-        '<Relationships><Relationship Id="rId7" Target="media/image1.png"/></Relationships>',
+        '<Relationships><Relationship Id="rId7" Target="media/image2.png"/>' +
+        '<Relationship Id="rId3" Target="media/image1.png"/>' +
+        '<Relationship Id="rId9" Target="media/logo.png"/></Relationships>',
+      "word/media/logo.png": pngBytes,
+      "word/media/image0.png": pngBytes,
       "word/media/image1.png": pngBytes,
+      "word/media/image2.png": pngBytes,
     });
     const refs = extractDocumentImages({ path: "docs/report.docx", data });
-    expect(refs).toHaveLength(1);
-    expect(refs[0]).toMatchObject({
-      locator: "zip:word/media/image1.png",
-      format: "png",
-      alt: "Sales chart",
-    });
+    expect(
+      refs.map(({ locator, alt, description, descriptionSource, position }) => ({
+        locator,
+        alt,
+        description,
+        descriptionSource,
+        at: position?.at,
+      })),
+    ).toEqual([
+      {
+        locator: "zip:word/media/logo.png",
+        alt: "Logo",
+        description: "Logo",
+        descriptionSource: "alt",
+        at: 0,
+      },
+      {
+        locator: "zip:word/media/image2.png",
+        alt: "Sales chart",
+        description: "Sales chart",
+        descriptionSource: "alt",
+        at: "Sales rose in March.".length - 1,
+      },
+      {
+        locator: "zip:word/media/image1.png",
+        alt: "Picture 2",
+        description: "Costs fell in April.",
+        descriptionSource: "context",
+        at: "Sales rose in March.\n\nCosts fell in April.".length - 1,
+      },
+      {
+        locator: "zip:word/media/image0.png",
+        alt: undefined,
+        description: undefined,
+        descriptionSource: undefined,
+        at: undefined,
+      },
+    ]);
     expect(refs[0]!.data).toBeInstanceOf(Uint8Array);
   });
 
@@ -320,20 +319,46 @@ describe("docx image extraction", () => {
 });
 
 describe("epub image extraction", () => {
-  it("extracts manifest images referenced from the spine", () => {
+  it("lists manifest images the spine shows, in reading order, with alt or neighbouring text", () => {
     const data = zip({
       "META-INF/container.xml": '<container><rootfile full-path="OEBPS/content.opf"/></container>',
       "OEBPS/content.opf":
         '<package><manifest><item id="c1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>' +
         '<item id="i1" href="images/cover.png" media-type="image/png"/>' +
         '<item id="i2" href="images/unused.png" media-type="image/png"/>' +
+        '<item id="i3" href="images/second.png" media-type="image/png"/>' +
         '</manifest><spine><itemref idref="c1"/></spine></package>',
-      "OEBPS/chapter1.xhtml": '<html><body><img src="images/cover.png" alt="Cover"/></body></html>',
+      "OEBPS/chapter1.xhtml":
+        "<html><body><p>The harbour at dawn.</p>" +
+        '<img src="images/cover.png" alt="Harbour chart"/>' +
+        "<p>Boats leave early.</p>" +
+        '<img src="images/second.png"/><p>End.</p><img src="images/cover.png" alt="Again"/></body></html>',
       "OEBPS/images/cover.png": pngBytes,
       "OEBPS/images/unused.png": pngBytes,
+      "OEBPS/images/second.png": pngBytes,
     });
     const refs = extractDocumentImages({ path: "books/story.epub", data });
-    expect(refs.map((ref) => ref.locator)).toEqual(["zip:OEBPS/images/cover.png"]);
+    expect(
+      refs.map(({ locator, description, descriptionSource, position }) => ({
+        locator,
+        description,
+        descriptionSource,
+        at: position?.at,
+      })),
+    ).toEqual([
+      {
+        locator: "zip:OEBPS/images/cover.png",
+        description: "Harbour chart",
+        descriptionSource: "alt",
+        at: "The harbour at dawn.".length - 1,
+      },
+      {
+        locator: "zip:OEBPS/images/second.png",
+        description: "The harbour at dawn. Boats leave early. End.",
+        descriptionSource: "context",
+        at: "The harbour at dawn.   Boats leave early.".length - 1,
+      },
+    ]);
   });
 
   it("yields nothing when the spine references no image", () => {
@@ -351,11 +376,42 @@ describe("epub image extraction", () => {
 });
 
 describe("fb2 image extraction", () => {
-  it("decodes referenced base64 binaries", () => {
-    const source = `<FictionBook><body><p>text</p></body><binary id="cover.jpg" content-type="image/jpeg">${jpegBytes.toString("base64")}</binary><binary id="bad.svg" content-type="image/svg+xml">AAAA</binary></FictionBook>`;
+  it("decodes binaries, placing those the body shows before the others", () => {
+    const binary = (id: string, type: string, base64: string) =>
+      `<binary id="${id}" content-type="${type}">${base64}</binary>`;
+    const body =
+      '<body><section><p>The old lighthouse stood alone.</p><image l:href="#cover.jpg"/>' +
+      '<p>Waves rose.</p><image l:href="#cover.jpg"/></section></body>';
+    const source =
+      "<FictionBook>" +
+      body +
+      binary("spare.jpg", "image/jpeg", jpegBytes.toString("base64")) +
+      binary("cover.jpg", "image/jpeg", jpegBytes.toString("base64")) +
+      binary("bad.svg", "image/svg+xml", "AAAA") +
+      "</FictionBook>";
     const refs = extractDocumentImages({ path: "books/tale.fb2", data: source });
-    expect(refs).toHaveLength(1);
-    expect(refs[0]).toMatchObject({ locator: "binary:cover.jpg", format: "jpeg" });
+    expect(
+      refs.map(({ locator, description, descriptionSource, position }) => ({
+        locator,
+        description,
+        descriptionSource,
+        at: position?.at,
+      })),
+    ).toEqual([
+      {
+        locator: "binary:cover.jpg",
+        description: "The old lighthouse stood alone. Waves rose.",
+        descriptionSource: "context",
+        at: "The old lighthouse stood alone.".length - 1,
+      },
+      {
+        locator: "binary:spare.jpg",
+        description: undefined,
+        descriptionSource: undefined,
+        at: undefined,
+      },
+    ]);
+    expect(refs[0]).toMatchObject({ format: "jpeg" });
     expect(refs[0]!.data!.length).toBe(jpegBytes.length);
   });
 });
