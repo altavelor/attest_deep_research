@@ -14,7 +14,15 @@ import type { ChatDisplayMessage } from "@core/conversation";
 import type { AnswerArtifact, ChartArtifact } from "@core/media";
 import type { DocumentImageResolver } from "@application/ports";
 import { createTranslator } from "@adapters/i18n";
-import { createContainer, installResizeObserverMock, resetDom } from "../../support/domHarness";
+import {
+  advanceTime,
+  createContainer,
+  installResizeObserverMock,
+  resetDom,
+  restoreDomTimers,
+  useDomFakeTimers,
+} from "../../support/domHarness";
+import { WorkflowUiStore } from "@apps/obsidian/ui/chat/workflow/index";
 
 const t = createTranslator("en").t;
 import { trackObjectUrls, type ObjectUrlTracker } from "../../support/objectUrls";
@@ -474,5 +482,119 @@ describe("answer artifact placement", () => {
     ]);
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
     expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
+  });
+});
+
+describe("entrance of answer artifacts", () => {
+  beforeEach(useDomFakeTimers);
+  afterEach(restoreDomTimers);
+
+  const metrics: AnswerArtifact = {
+    type: "metrics",
+    id: "m1",
+    title: "Scores",
+    items: [
+      { label: "Single", value: 3899 },
+      { label: "Multi", value: 22639 },
+    ],
+  };
+  const bars: AnswerArtifact = {
+    type: "chart",
+    id: "c1",
+    title: "Gain",
+    chartType: "bar",
+    series: [
+      {
+        name: "Gain",
+        points: [
+          { x: "A", y: 1.5 },
+          { x: "B", y: 2 },
+        ],
+      },
+    ],
+  };
+
+  it("marks each block as entering in order, indexes its parts, counts figures up and drops the mark when the window ends", async () => {
+    const elapsed = new Map([
+      ["m1", 0],
+      ["c1", 400],
+    ]);
+    renderAnswerArtifacts(
+      container,
+      [metrics, bars],
+      renderOptions({ entrance: (id) => ({ elapsedMs: elapsed.get(id)! }) }),
+    );
+    const [first, second] = Array.from(container.querySelectorAll<HTMLElement>(".attest-artifact"));
+
+    expect(first!.classList.contains("attest-artifact--enter")).toBe(true);
+    expect(
+      [first!, second!].map((figure) => figure.style.getPropertyValue("--attest-art-i")),
+    ).toEqual(["0", "1"]);
+    expect(second!.style.getPropertyValue("--attest-enter-elapsed")).toBe("400ms");
+    const values = Array.from(
+      first!.querySelectorAll(".attest-block__value"),
+      (el) => el.textContent,
+    );
+    expect(values).toEqual(["0", "0"]);
+    expect(
+      Array.from(first!.querySelectorAll<HTMLElement>(".attest-block__card"), (card) =>
+        card.style.getPropertyValue("--attest-i"),
+      ),
+    ).toEqual(["0", "1"]);
+    expect(
+      second!
+        .querySelector<HTMLElement>(".attest-chart__bar")!
+        .style.getPropertyValue("--attest-i"),
+    ).toBe("0");
+
+    await advanceTime(2000);
+    expect(
+      Array.from(first!.querySelectorAll(".attest-block__value"), (el) => el.textContent),
+    ).toEqual(["3,899", "22,639"]);
+
+    const done = Object.assign(new Event("animationend"), { animationName: "attest-art-window" });
+    first!.dispatchEvent(done);
+    expect(first!.classList.contains("attest-artifact--enter")).toBe(false);
+    expect(second!.classList.contains("attest-artifact--enter")).toBe(true);
+  });
+
+  it("animates a finished answer's blocks only for a run that was watched live", () => {
+    const message: ChatDisplayMessage = {
+      role: "assistant",
+      content: "Scores.\n\n%%attest-artifact m1%%",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      answer: {
+        question: "Scores?",
+        answer: "Scores.",
+        citations: [],
+        followUpQuestions: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        artifacts: [metrics],
+      },
+    };
+    const store = new WorkflowUiStore();
+    const draw = async () => {
+      const host = createContainer();
+      renderAssistantMessageContent(host, message, {
+        app: new App(),
+        t,
+        locale: "en",
+        markdownContext: new Component(),
+        isDebugMode: false,
+        workflowUiStore: store,
+        onOpenToolOutput: () => {},
+        onOpenCitationPopover: () => {},
+        onScheduleCitationPopoverClose: () => {},
+        onScrollCitationBlockIntoView: () => {},
+      } as unknown as ChatTranscriptOptions);
+      await settle();
+      return host.querySelector(".attest-artifact");
+    };
+
+    return draw().then(async (history) => {
+      expect(history!.classList.contains("attest-artifact--enter")).toBe(false);
+      store.openEntranceLog("message:2026-01-01T00:00:00.000Z");
+      expect((await draw())!.classList.contains("attest-artifact--enter")).toBe(true);
+    });
   });
 });

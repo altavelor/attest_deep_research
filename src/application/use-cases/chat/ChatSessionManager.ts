@@ -26,6 +26,7 @@ import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
+import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
@@ -45,6 +46,10 @@ import type {
   ChatSessionState,
   ChatSessionViewProbe,
 } from "./chatSessionTypes";
+
+export interface DeleteChatOutcome {
+  pagesKept: boolean;
+}
 
 const RUN_ACTIVE = "The plan cannot be edited while this chat is running.";
 
@@ -80,6 +85,7 @@ export class ChatSessionManager {
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
   private readonly deleting = new Set<string>();
+  private readonly orphanedPages = new Set<string>();
   private readonly editingPlans = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
@@ -313,7 +319,7 @@ export class ChatSessionManager {
    * waits for a start already in flight, refuses once that run owns the chat,
    * and blocks a start from resurrecting the file while the deletion runs.
    */
-  async deleteChat(chatId: string): Promise<void> {
+  async deleteChat(chatId: string): Promise<DeleteChatOutcome> {
     await this.awaitPendingWrites(chatId);
     if (!this.canDeleteChat(chatId)) {
       throw new Error(`Chat ${chatId} is running and cannot be deleted.`);
@@ -322,12 +328,11 @@ export class ChatSessionManager {
     this.deleting.add(chatId);
     const session = this.getSessionByChatId(chatId);
     const runtime = session ? this.sessions.get(session.sessionId) : undefined;
+    let pagesKept = false;
     try {
       await runtime?.discardWrites();
       await this.options.repository.deleteChat(chatId);
-      await this.options.environment.webPages
-        ?.delete(chatId)
-        .catch((error: unknown) => this.options.environment.logError?.(error));
+      pagesKept = !(await this.deleteWebPages(chatId));
     } catch (error) {
       runtime?.reopenWrites();
       throw error;
@@ -336,6 +341,34 @@ export class ChatSessionManager {
     }
     if (session) this.sessions.delete(session.sessionId);
     await runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+    return { pagesKept };
+  }
+
+  private async deleteWebPages(chatId: string): Promise<boolean> {
+    try {
+      await this.options.environment.webPages?.delete(chatId);
+      this.orphanedPages.delete(chatId);
+      return true;
+    } catch (error) {
+      this.orphanedPages.add(chatId);
+      this.options.environment.logError?.(error);
+      return false;
+    }
+  }
+
+  /**
+   * Deletes every saved chat that is not running; see deleteAllChats for the result. It first
+   * retries the saved web pages of chats deleted earlier whose pages could not be removed.
+   */
+  deleteAllChats(): Promise<DeleteAllChatsResult> {
+    return deleteAllChats({
+      repository: this.options.repository,
+      orphanedPages: [...this.orphanedPages],
+      deleteWebPages: (chatId) => this.deleteWebPages(chatId),
+      canDeleteChat: (chatId) => this.canDeleteChat(chatId),
+      deleteChat: (chatId) => this.deleteChat(chatId),
+      logError: (error) => this.options.environment.logError?.(error),
+    });
   }
 
   private async awaitPendingWrites(chatId: string): Promise<void> {
@@ -461,6 +494,8 @@ export class ChatSessionManager {
     state.lastAnswer = null;
     state.progressLabel = null;
     state.researchActivity = null;
+    state.runMetrics = null;
+    state.round = null;
     state.unreadCompletion = false;
     state.interruptionReason = null;
     state.draft = "";
@@ -514,7 +549,8 @@ export class ChatSessionManager {
     this.disposed = true;
     this.queue = [];
     const writes: Promise<unknown>[] = [];
-    const completedAt = this.options.environment.now().toISOString();
+    const now = this.options.environment.now();
+    const completedAt = now.toISOString();
     const logError = (error: unknown): void => this.options.environment.logError?.(error);
 
     for (const runtime of this.sessions.values()) {
@@ -530,7 +566,7 @@ export class ChatSessionManager {
       state.status = "interrupted";
       state.interruptionReason = "plugin-unload";
       state.completedAt = completedAt;
-      state.messages = interruptLastAssistantProgress(state.messages);
+      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
       state.activeRunId = null;
       const lastRun = runId
         ? {
@@ -602,7 +638,8 @@ export class ChatSessionManager {
     const runId = state.activeRunId;
     if (runId) runtime.fence(runId);
     const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
-    const completedAt = this.options.environment.now().toISOString();
+    const now = this.options.environment.now();
+    const completedAt = now.toISOString();
     let failure: unknown;
 
     if (result.outcome === "completed") {
@@ -613,13 +650,13 @@ export class ChatSessionManager {
       state.status = "failed";
       failure = result.error;
       state.messages = nextAssistantMessage(
-        interruptLastAssistantProgress(state.messages),
+        interruptLastAssistantProgress(state.messages, now.getTime()),
         toUserMessage(result.error),
       );
     } else {
       state.status = "interrupted";
       state.interruptionReason = state.interruptionReason ?? "user";
-      state.messages = interruptLastAssistantProgress(state.messages);
+      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
       state.unreadCompletion = !this.isDisplayed(sessionId);
     }
 

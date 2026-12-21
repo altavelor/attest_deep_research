@@ -7,6 +7,7 @@ import { ResearchAnswer } from "@core/answer";
 import type { ContextDiagnostics } from "@core/diagnostics";
 import type { RunSettingsSnapshot } from "@core/diagnosticsSettingsTypes";
 import { runSettingsSnapshot } from "@core/chat/diagnosticsSettings";
+import { nextRunRound } from "@core/chat/runRound";
 import { isAttestError, toUserMessage } from "@core/errors";
 import {
   DEFAULT_RESEARCH_PRESET,
@@ -53,6 +54,7 @@ import { resolveRunInput } from "./chatSessionSnapshots";
 import { finishedReportOf } from "./finishedReportOf";
 import { ChatWriteBuffer } from "./ChatWriteBuffer";
 import { redactToolEvent } from "./toolEventRedaction";
+import { createRunMetricsSink } from "./runMetricsSink";
 import type {
   ChatRunRequest,
   ChatSessionChangeKind,
@@ -257,6 +259,11 @@ export class ChatSessionRuntime {
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
+        onRunMetrics: createRunMetricsSink({
+          state: this.state,
+          isFenced: () => this.isFenced(runId),
+          emit: (kind) => this.emit(runId, kind),
+        }),
         ...(mode === "deep-research"
           ? {
               researchState: this.research,
@@ -405,6 +412,12 @@ export class ChatSessionRuntime {
       return;
     }
 
+    if (event.type === "round") {
+      this.state.round = nextRunRound(this.state.round, event);
+      this.emit(runId, "metrics");
+      return;
+    }
+
     if (event.type === "research-activity") {
       this.state.researchActivity = event.activity;
       this.emit(runId, "progress");
@@ -413,7 +426,7 @@ export class ChatSessionRuntime {
 
     if (event.type === "delta") {
       this.state.messages = nextAssistantMessage(this.state.messages, event.content);
-      this.emit(runId, "active-message");
+      this.emit(runId, "answer-text");
       return;
     }
 
@@ -442,6 +455,7 @@ export class ChatSessionRuntime {
         event.parentId,
         event.fetchTargets,
         event.searchSources,
+        this.host.environment.now().getTime(),
       );
       this.emit(runId, "active-message");
       return;
@@ -456,6 +470,7 @@ export class ChatSessionRuntime {
         event.resultSummary,
         event.resultJson,
         event.parentId,
+        this.host.environment.now().getTime(),
       );
       this.emit(runId, "active-message");
       return;

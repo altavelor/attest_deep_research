@@ -1,0 +1,196 @@
+@keyframes attest-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.attest-chat__workflow-icon--ring {
+  animation: attest-ring-spin 1.25s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes attest-wave {
+  0%,
+  32%,
+  100% {
+    color: var(--text-muted);
+  }
+  12% {
+    color: var(--text-normal);
+  }
+}
+
+.attest-chat__wave > span {
+  color: var(--text-muted);
+  animation: attest-wave 1.3s ease-in-out infinite;
+}
+
+@keyframes attest-enter-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes attest-enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes attest-enter-chip {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes attest-enter-rail {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+.attest-chat__workflow-node--enter {
+  --attest-enter-delay: calc(0ms - var(--attest-enter-elapsed, 0ms));
+}
+
+.attest-chat__workflow-node--enter::before {
+  content: "";
+  position: absolute;
+  left: calc(4px - 1.3rem - 1px);
+  top: 1.25rem;
+  bottom: -0.85rem;
+  width: 4px;
+  background: var(--background-secondary);
+  transform-origin: bottom;
+  animation: attest-enter-rail 300ms ease-out both;
+  animation-delay: calc(150ms + var(--attest-enter-delay));
+}
+
+.attest-chat__workflow-node--enter > .attest-chat__workflow-marker {
+  animation: attest-enter-pop 200ms ease-out backwards;
+  animation-delay: var(--attest-enter-delay);
+}
+
+.attest-chat__workflow-node--enter > .attest-chat__workflow-body {
+  animation: attest-enter-fade 160ms ease-out backwards;
+  animation-delay: calc(50ms + var(--attest-enter-delay));
+}
+
+.attest-chat__wave--enter > span {
+  animation:
+    attest-enter-fade 120ms ease-out backwards,
+    attest-wave 1.3s ease-in-out infinite;
+}
+
+.attest-chat__tool-card--enter {
+  animation: attest-enter-chip 220ms ease-out backwards;
+}
+
+.attest-chat__tool-card--enter.attest-chat__tool-card--loading {
+  animation:
+    attest-enter-chip 220ms ease-out backwards,
+    attest-card-pulse 1s ease-in-out infinite;
+}
+
+.attest-chat__tool-duration--enter {
+  animation: attest-enter-fade 200ms ease-out backwards;
+  animation-delay: calc(0ms - var(--attest-enter-elapsed, 0ms));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-chat__workflow-icon--ring,
+  .attest-chat__wave > span {
+    animation: none;
+  }
+
+  .attest-chat__workflow-node--enter::before,
+  .attest-chat__workflow-node--enter > .attest-chat__workflow-marker,
+  .attest-chat__workflow-node--enter > .attest-chat__workflow-body,
+  .attest-chat__tool-card--enter,
+  .attest-chat__tool-card--enter.attest-chat__tool-card--loading,
+  .attest-chat__tool-duration--enter {
+    animation: none;
+  }
+
+  .attest-chat__workflow-node--enter::before {
+    display: none;
+  }
+
+  .attest-chat__wave > span {
+    color: var(--text-normal);
+  }
+}
+
+.attest-chat__tool-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.3em;
+}
+
+.attest-chat__tool-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 0.12em 0.4em;
+  background-color: var(--background-secondary);
+}
+
+.attest-chat__tool-card > span {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attest-chat__tool-card--ok::before {
+  content: "✓";
+  color: var(--color-green);
+}
+
+.attest-chat__tool-card--failed::before {
+  content: "✕";
+  color: var(--text-error);
+}
+
+.attest-chat__tool-card--stopped {
+  color: var(--text-muted);
+}
+
+@keyframes attest-card-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.attest-chat__tool-card--loading {
+  animation: attest-card-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attest-chat__tool-card--loading {
+    animation: none;
+    opacity: 0.7;
+  }
+}

@@ -291,14 +291,20 @@ export class ResearchService implements ConversationEngine {
    */
   async *answer(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     this.usage.reset();
-    for await (const event of this.route(request)) {
-      if (event.type !== "complete") {
-        yield event;
-        continue;
+    this.usage.observe(request.onRunMetrics);
+    try {
+      for await (const event of this.route(request)) {
+        if (event.type !== "complete") {
+          yield event;
+          continue;
+        }
+        this.usage.observe(undefined);
+        const usage = this.usage.total();
+        if (usage) yield { type: "usage", ...usage };
+        yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
       }
-      const usage = this.usage.total();
-      if (usage) yield { type: "usage", ...usage };
-      yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
+    } finally {
+      this.usage.observe(undefined);
     }
   }
 

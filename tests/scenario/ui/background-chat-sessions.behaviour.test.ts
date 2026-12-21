@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
+import { App, MarkdownRenderer, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
 
 import {
@@ -16,7 +16,14 @@ import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchAnswer } from "@core/answer";
 import type { SavedChat, SavedChatSummary } from "@core/chat/savedChat";
 import { createTestSessionManager } from "../../support/chatSessions";
-import { installObsidianDomHelpers, resetDom, restoreDomTimers } from "../../support/domHarness";
+import {
+  advanceTime,
+  installObsidianDomHelpers,
+  pendingTimerCount,
+  resetDom,
+  restoreDomTimers,
+  useDomFakeTimers,
+} from "../../support/domHarness";
 import { settle } from "../../support/async";
 
 interface Gate {
@@ -178,7 +185,37 @@ afterEach(() => {
 });
 
 describe("background chat sessions", () => {
+  it("refreshes the run metrics on a metrics-only change and renders them again after the view is reopened", async () => {
+    useDomFakeTimers();
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const metric = (key: string) =>
+      view.contentEl.querySelector<HTMLElement>(`[data-metric="${key}"]`)!;
+    await ask(view, "Question");
+    expect(metric("in").textContent).toBe("0");
+
+    harness.requests[0].onRunMetrics!({
+      inputTokens: 700,
+      outputTokens: 20,
+      cachedInputTokens: 0,
+      requests: 1,
+    });
+    expect(metric("in").hidden).toBe(false);
+    await advanceTime(2000);
+    expect(metric("in").textContent).toBe("700");
+
+    await view.onClose();
+    await advanceTime(5000);
+    expect(pendingTimerCount()).toBe(0);
+    await view.onOpen();
+    expect(view.contentEl.querySelectorAll("[data-metric]")).toHaveLength(5);
+    expect(metric("in").hidden).toBe(false);
+
+    await leaf.detach();
+  });
+
   it("keeps both runs alive across a chat switch and never mixes their output", async () => {
+    useDomFakeTimers();
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
 
@@ -190,6 +227,7 @@ describe("background chat sessions", () => {
     harness.gates[0].emit({ type: "delta", content: "Background text" });
     harness.gates[1].emit({ type: "delta", content: "Foreground text" });
     await settle();
+    await advanceTime(500);
 
     expect(view.contentEl.textContent).toContain("Foreground text");
     expect(view.contentEl.textContent).not.toContain("Background text");
@@ -200,6 +238,58 @@ describe("background chat sessions", () => {
     ).toHaveLength(2);
 
     await leaf.detach();
+  });
+
+  it("paces the streamed answer frame by frame and stops once the run completes, is stopped or the view closes", async () => {
+    useDomFakeTimers();
+    const render = vi.spyOn(MarkdownRenderer, "render");
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const text = "word ".repeat(80).trim();
+    const framesIn = async (ms: number) => {
+      const before = render.mock.calls.length;
+      await advanceTime(ms);
+      return render.mock.calls.length - before;
+    };
+    const fadedCount = () => view.contentEl.querySelectorAll(".attest-chat__tail-char").length;
+
+    await ask(view, "Question");
+    harness.gates[0].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(100)).toBeGreaterThan(1);
+    expect(fadedCount()).toBeGreaterThan(0);
+
+    harness.gates[0].emit({ type: "complete", answer: answerFor(text) });
+    harness.gates[0].end();
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(1000)).toBeGreaterThan(0);
+    expect(await framesIn(2000)).toBe(0);
+    expect(fadedCount()).toBe(0);
+    expect(view.contentEl.querySelector(".attest-chat__answer-content")!.textContent).toBe(text);
+
+    await ask(view, "Again");
+    harness.gates[1].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(100)).toBeGreaterThan(1);
+    rowFor(await openHistory(view), "Question")
+      .querySelector<HTMLButtonElement>(".attest-chat__session-stop")!
+      .click();
+    harness.gates[1].end();
+    await settle();
+    await advanceTime(100);
+    expect(await framesIn(1000)).toBeGreaterThan(0);
+    expect(await framesIn(2000)).toBe(0);
+    expect(fadedCount()).toBe(0);
+
+    await ask(view, "Third");
+    harness.gates[2].emit({ type: "delta", content: text });
+    await settle();
+    await advanceTime(100);
+    await leaf.detach();
+    expect(await framesIn(2000)).toBe(0);
   });
 
   it("shows a spinner and a Stop control for every non-terminal chat row", async () => {
@@ -520,17 +610,27 @@ describe("background chat sessions", () => {
     await leaf.detach();
   });
 
-  it("shows research steps in the interface language and clears the progress once the run ends", async () => {
+  it("shows localized run states and clears the line when another chat opens", async () => {
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
-    await ask(view, "First question");
+    const state = () => view.contentEl.querySelector<HTMLElement>(".attest-chat__status-state")!;
+    const metrics = () =>
+      view.contentEl.querySelector<HTMLElement>(".attest-chat__status-metrics")!;
+    expect(state().textContent).toBe("");
+    expect(metrics().getAttribute("aria-label")).toBe("Run metrics");
 
+    harness.services.getTranslator = () => createTranslator("fr");
+    view.redisplay();
+    expect(metrics().getAttribute("aria-label")).toBe("Mesures de l’exécution");
+    harness.services.getTranslator = () => createTranslator("en");
+
+    await ask(view, "First question");
     harness.gates[0].emit({ type: "status", message: "Searching the index" });
     await settle();
-    const progress = view.contentEl.querySelector<HTMLElement>(".attest-chat__progress-status")!;
-    expect(progress.textContent).toBe("Searching the index");
-    const setInterval = vi.spyOn(window, "setInterval");
-    const clearInterval = vi.spyOn(window, "clearInterval");
+    expect(state().querySelector(".attest-chat__wave")?.getAttribute("aria-label")).toBe(
+      "Thinking",
+    );
+
     harness.gates[0].emit({
       type: "research-activity",
       activity: {
@@ -543,18 +643,45 @@ describe("background chat sessions", () => {
       },
     });
     await settle();
-    expect(progress.textContent).toBe("Writing the report · 12 words");
-    expect(setInterval).toHaveBeenCalledTimes(1);
+    expect(state().querySelector(".attest-chat__wave")?.getAttribute("aria-label")).toBe(
+      "Writing the report · 12 words",
+    );
 
     harness.gates[0].emit({ type: "complete", answer: answerFor("Done") });
     harness.gates[0].end();
     await settle();
 
-    expect(
-      view.contentEl.querySelector<HTMLElement>(".attest-chat__progress-status")!.textContent,
-    ).toBe("");
-    expect(clearInterval).toHaveBeenCalledWith(setInterval.mock.results[0]!.value);
+    expect(state().textContent).toContain("Done");
 
+    newChat(view);
+    await settle();
+    await ask(view, "Second question");
+    const popover = await openHistory(view);
+    rowFor(popover, "First question")
+      .querySelector<HTMLButtonElement>(".attest-chat__saved-open")!
+      .click();
+    await settle();
+    expect(view.displayedSession?.status).toBe("completed");
+    expect(state().textContent).toBe("");
+    await leaf.detach();
+  });
+
+  it("keeps the line out of the waiting state while stream events keep arriving", async () => {
+    const harness = createHarness();
+    const { leaf, view } = await openLeaf(harness.app);
+    const state = () => view.contentEl.querySelector<HTMLElement>(".attest-chat__status-state")!;
+    useDomFakeTimers();
+    await ask(view, "First question");
+
+    for (let tick = 0; tick < 3; tick += 1) {
+      await advanceTime(2000);
+      harness.gates[0].emit({ type: "delta", content: "text" });
+      await settle();
+    }
+    expect(state().dataset.kind).toBe("running");
+
+    await advanceTime(4000);
+    expect(state().dataset.kind).toBe("waiting");
     await leaf.detach();
   });
 

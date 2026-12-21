@@ -168,6 +168,57 @@ describe("research progress reducers edge cases", () => {
     ]);
   });
 
+  it("records the duration of a tool call", () => {
+    const messages = startAssistantProgress([], "thinking");
+    const started = nextChainToolCallStart(
+      messages,
+      "fetch",
+      "fetch_web_page",
+      "Fetch",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      1000,
+    );
+    const finish = (chain: typeof started, nowMs: number) =>
+      nextChainToolCallEnd(chain, "fetch", true, undefined, undefined, undefined, undefined, nowMs);
+
+    expect(finish(started, 2500).at(-1)?.researchProgress?.chain[0]).toMatchObject({
+      status: "complete",
+      startedAtMs: 1000,
+      durationMs: 1500,
+    });
+    expect(finish(started, 999).at(-1)?.researchProgress?.chain[0]).toMatchObject({
+      durationMs: 0,
+    });
+    const legacy = nextChainToolCallStart(messages, "fetch", "fetch_web_page", "Fetch");
+    expect(finish(legacy, 2500).at(-1)?.researchProgress?.chain[0]).not.toHaveProperty(
+      "durationMs",
+    );
+  });
+
+  it("stamps the end of an interrupted run", () => {
+    const started = startAssistantProgress([], "thinking");
+    started[0]!.researchProgress!.reasoning.startedAt = "1970-01-01T00:00:01.000Z";
+
+    const interrupted = interruptLastAssistantProgress(started, 2500);
+    const reasoning = interrupted[0]?.researchProgress?.reasoning;
+    expect(reasoning).toMatchObject({
+      phase: "interrupted",
+      completedAt: "1970-01-01T00:00:02.500Z",
+      durationMs: 1500,
+    });
+    expect(
+      interruptLastAssistantProgress(interrupted, 4000)[0]?.researchProgress?.reasoning,
+    ).toEqual(reasoning);
+
+    started[0]!.researchProgress!.reasoning.startedAt = "invalid timestamp";
+    const recovered = interruptLastAssistantProgress(started, 2500)[0]?.researchProgress?.reasoning;
+    expect(recovered?.completedAt).toBe("1970-01-01T00:00:02.500Z");
+    expect(recovered).not.toHaveProperty("durationMs");
+  });
+
   it("leaves non-progress messages unchanged when finalizing or interrupting", () => {
     const messages = [{ role: "assistant" as const, content: "Plain answer", createdAt: "now" }];
 

@@ -2,12 +2,12 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "Indexación",
-  "settings.indexProfiles.title": "Perfiles de índice",
-  "settings.indexProfiles.addAction": "Añadir un perfil de índice",
-  "settings.indexProfiles.column.index": "Índice",
-  "settings.indexProfiles.column.size": "Tamaño",
-  "settings.indexProfiles.column.status": "Estado",
-  "settings.indexProfiles.column.actions": "Acciones",
+  "settings.indexProfiles.updatedAgo": "actualizado {when}",
+  "settings.indexProfiles.group": "Índices",
+  "settings.indexProfiles.menuReport": "Mostrar informe",
+  "settings.indexProfiles.add": "Añadir índice",
+  "settings.indexProfiles.pause": "Pausar",
+  "settings.indexProfiles.continue": "Continuar",
   "settings.indexProfiles.mode.wholeVault": "Bóveda completa",
   "settings.indexProfiles.mode.selected": "Selección",
   "settings.indexProfiles.meta": "{mode} · {paths} rutas",
@@ -17,9 +17,6 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexProfiles.action.stopMetadata": "Detener la extracción de metadatos",
   "settings.indexProfiles.action.updateIndex": "Actualizar el índice",
   "settings.indexProfiles.action.startIndexing": "Iniciar la indexación",
-  "settings.indexProfiles.action.showReport": "Ver el informe del índice",
-  "settings.indexProfiles.action.edit": "Editar el perfil de índice",
-  "settings.indexProfiles.action.delete": "Eliminar el perfil de índice",
   "settings.indexProfiles.notice.maxProfiles": "Se pueden crear hasta {max} perfiles de índice.",
   "settings.indexProfiles.notice.embeddingRequired":
     "Crear un modelo de embeddings activo antes de añadir un índice.",

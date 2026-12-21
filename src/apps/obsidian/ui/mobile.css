@@ -122,6 +122,7 @@
   .attest-index-search__button,
   .attest-lightbox__nav,
   .attest-settings__icon-button,
+  .attest-setting-row .clickable-icon,
   .attest-index-path-picker__expand,
   .attest-context-picker__toggle {
     min-width: 44px;
@@ -133,6 +134,7 @@
   .attest-chat__saved-row .attest-chat__saved-open,
   .attest-chat__saved-view-all,
   .attest-chat__history-tab,
+  .attest-setting-group-header__toggle,
   .attest-context-picker__item {
     min-height: 44px;
   }

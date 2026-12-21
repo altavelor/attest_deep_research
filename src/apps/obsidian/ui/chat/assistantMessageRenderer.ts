@@ -2,6 +2,7 @@ import { MarkdownRenderer, setIcon } from "obsidian";
 
 import type { ParentTimelineEvent } from "@core/chat/subAgentPlacement";
 import { ChatDisplayMessage } from "@core/conversation";
+import { TAIL_CHARS } from "@core/chat/answerReveal";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import { messageMarkdownContent } from "@core/conversation";
 import { hideBlockFences } from "@core/research/deepResearch";
@@ -14,10 +15,15 @@ import {
   bindCitationChips,
   openCitationRef,
   renderInlineCitationAnchors,
+  renderInlineCitationReplacements,
 } from "./citationAnchorRenderer";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { RenderVersionTracker } from "./renderVersion";
+import { renderStreamedAnswer } from "./streamedAnswer";
+import { applyTailFade } from "./tailFade";
 import { transcriptEventPlacement } from "./subAgentEventPlacement";
+import { createNodeMotion, openLiveLog, workflowMarker, workflowScopeId } from "./workflow/index";
+import { ARTIFACT_ENTER_MS } from "./artifacts/artifactMotion";
 import {
   captureWorkflowUiState,
   disposeWorkflowNodes,
@@ -30,6 +36,7 @@ import { disposePlanObservers } from "./deep-research/researchPlanObservers";
 import { disposePlanEditors } from "./deep-research/researchPlanEditor";
 import { renderClarificationCard } from "./clarificationCard";
 
+const STREAM_CLASS = "attest-chat__answer-stream";
 const renderVersionsByAnswer = new WeakMap<HTMLElement, RenderVersionTracker>();
 
 export function renderAssistantMessageContent(
@@ -50,40 +57,63 @@ export function renderAssistantMessageContent(
     renderFallbackBanner(contentEl, options.t, message.fallbackReason);
   }
   const answerEl = contentEl.createDiv({ cls: "attest-chat__answer-content markdown-rendered" });
-  renderAssistantAnswer(answerEl, message, options, hasWorkflow);
+  renderAssistantAnswer(answerEl, message, options, hasWorkflow, options.answerReveal?.(message));
 }
 
+export interface AssistantPatchOptions {
+  workflow?: boolean;
+}
+
+/**
+ * Updates the content of an assistant message in place. With `workflow: false` the timeline and
+ * the fallback banner are left as they are, so a frame that only advances the answer reveal does
+ * not rebuild them or render their Markdown again.
+ */
 export function patchAssistantMessageContent(
   messageEl: HTMLElement,
   message: ChatDisplayMessage,
   options: ChatTranscriptOptions,
+  patch: AssistantPatchOptions = {},
 ): boolean {
   const progressEl = messageEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
   const answerEl = messageEl.querySelector<HTMLElement>(".attest-chat__answer-content");
   if (!progressEl || !answerEl) return false;
 
   const contentEl = progressEl.parentElement;
-  const uiState = captureWorkflowUiState(progressEl);
-  disposeWorkflowNodes(progressEl);
-  progressEl.empty();
-  const hasWorkflow = renderWorkflowNodes(
-    progressEl,
-    message,
-    createWorkflowRenderContext(options),
-    uiState,
-    messageEvents(message, options),
-  );
-  contentEl?.toggleClass("attest-chat__message-content--workflow", hasWorkflow);
-  messageEl.querySelector<HTMLElement>(".attest-chat__fallback-notice")?.remove();
-  if (message.isFallback && answerEl.parentElement) {
-    renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
+  let hasWorkflow: boolean;
+  if (patch.workflow === false) {
+    hasWorkflow = contentEl?.classList.contains("attest-chat__message-content--workflow") ?? false;
+  } else {
+    const uiState = captureWorkflowUiState(progressEl);
+    disposeWorkflowNodes(progressEl);
+    progressEl.empty();
+    hasWorkflow = renderWorkflowNodes(
+      progressEl,
+      message,
+      createWorkflowRenderContext(options),
+      uiState,
+      messageEvents(message, options),
+    );
+    contentEl?.toggleClass("attest-chat__message-content--workflow", hasWorkflow);
+    messageEl.querySelector<HTMLElement>(".attest-chat__fallback-notice")?.remove();
+    if (message.isFallback && answerEl.parentElement) {
+      renderFallbackBanner(answerEl.parentElement, options.t, message.fallbackReason);
+    }
   }
+  const reveal = options.answerReveal?.(message);
   disposeAnswerArtifacts(answerEl);
   disposePlanObservers(answerEl);
   disposePlanEditors(answerEl);
-  answerEl.empty();
-  renderAssistantAnswer(answerEl, message, options, hasWorkflow);
+  if (reveal) removeAllButStream(answerEl);
+  else answerEl.empty();
+  renderAssistantAnswer(answerEl, message, options, hasWorkflow, reveal);
   return true;
+}
+
+function removeAllButStream(answerEl: HTMLElement): void {
+  for (const child of Array.from(answerEl.children)) {
+    if (!child.classList.contains(STREAM_CLASS)) child.remove();
+  }
 }
 
 function createWorkflowRenderContext(options: ChatTranscriptOptions): WorkflowRenderContext {
@@ -92,10 +122,14 @@ function createWorkflowRenderContext(options: ChatTranscriptOptions): WorkflowRe
     markdownContext: options.markdownContext,
     isDebugMode: options.isDebugMode,
     t: options.t,
+    locale: options.locale,
     onOpenToolOutput: options.onOpenToolOutput,
     ...(options.onOpenSubAgentSession
       ? { onOpenSubAgentSession: options.onOpenSubAgentSession }
       : {}),
+    ...(options.workflowUiStore ? { uiStore: options.workflowUiStore } : {}),
+    ...(options.foldFinishedRuns ? { foldFinished: true } : {}),
+    ...(options.requestRender ? { requestRender: options.requestRender } : {}),
   };
 }
 
@@ -112,6 +146,7 @@ function renderAssistantAnswer(
   message: ChatDisplayMessage,
   options: ChatTranscriptOptions,
   hasWorkflow: boolean,
+  reveal: { text: string; fadeOffset: number } | undefined,
 ): void {
   const citationRefs = buildCitationRefs(citationEvidence(message));
   const versionTracker = renderVersionsByAnswer.get(answerEl) ?? new RenderVersionTracker();
@@ -123,6 +158,10 @@ function renderAssistantAnswer(
   }
   if (message.answer?.clarification && options.clarification) {
     renderClarificationCard(answerEl, message, options.messages, options.clarification);
+  }
+  if (reveal) {
+    renderStreamingAnswer(answerEl, message, options, reveal, citationRefs);
+    return;
   }
   const placement = placeAnswerArtifacts(answerMarkdown(message), message.answer?.artifacts);
   const slots: HTMLElement[] = [];
@@ -141,6 +180,7 @@ function renderAssistantAnswer(
       placement.segments.map((segment, index) => renderMarkdown(segment, blocks[index], options)),
     );
   }
+  const motion = createNodeMotion(options.workflowUiStore, workflowScopeId(message), "complete");
   void rendered.then(() => {
     if (!versionTracker.isCurrent(renderVersion)) return;
     renderInlineCitationAnchors(answerEl, citationRefs, options);
@@ -152,6 +192,7 @@ function renderAssistantAnswer(
       citation: (id: string) => citationRefs.find((ref) => ref.chunkIds.has(id)),
       openCitation: (ref: ChatCitationRef) => openCitationRef(ref, options),
       getDirection: options.getDirection,
+      entrance: (id: string) => motion.entrance(`artifact:${id}`, ARTIFACT_ENTER_MS),
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
     };
     placement.placed.forEach((artifact, index) => {
@@ -159,6 +200,30 @@ function renderAssistantAnswer(
     });
     renderAnswerArtifacts(answerEl, placement.remaining, artifactOptions);
     bindCitationChips(answerEl, citationRefs, options);
+  });
+}
+
+function renderStreamingAnswer(
+  answerEl: HTMLElement,
+  message: ChatDisplayMessage,
+  options: ChatTranscriptOptions,
+  reveal: { text: string; fadeOffset: number },
+  refs: ChatCitationRef[],
+): void {
+  const existing = Array.from(answerEl.children).find((child) =>
+    child.classList.contains(STREAM_CLASS),
+  );
+  openLiveLog(options.workflowUiStore, workflowScopeId(message));
+  const streamEl =
+    (existing as HTMLElement | undefined) ?? answerEl.createDiv({ cls: STREAM_CLASS });
+  answerEl.appendChild(streamEl);
+  const visible = answerMarkdown({ ...message, content: reveal.text });
+  void renderStreamedAnswer(streamEl, {
+    markdown: splitArtifactMarkers(visible).segments.join("\n\n"),
+    render: (markdown, target) => renderMarkdown(markdown, target, options),
+    decorate: (root) => renderInlineCitationReplacements(root, refs, options),
+    afterTail: (tail) => applyTailFade(tail, { tail: TAIL_CHARS, offset: reveal.fadeOffset }),
+    isCurrent: () => streamEl.isConnected,
   });
 }
 
@@ -232,10 +297,7 @@ function renderAssistantAnswerHeader(
   if (!hasWorkflow || !hasFinalAnswerText) return;
 
   const header = answerEl.createDiv({ cls: "attest-chat__answer-header" });
-  header.createSpan({
-    cls: "attest-chat__answer-status-dot",
-    attr: { "aria-hidden": "true" },
-  });
+  workflowMarker(header, "answer", "done", { inline: true });
 }
 
 function renderFallbackBanner(containerEl: HTMLElement, t: Translate, reason?: string): void {

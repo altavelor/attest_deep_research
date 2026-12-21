@@ -1,20 +1,23 @@
-import { DiscoveredModel } from "@adapters/settings";
 import {
-  capabilityTags,
   canDeleteEmbeddingModelProfile,
   canDeleteServerProfile,
   mergeChatProfileSettingsPreservingProbe,
 } from "@adapters/settings";
-import { App, Notice } from "obsidian";
+import type { App } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
-import { formatCapabilityStatus } from "./capabilityStatusText";
 import { ModelProfileModal } from "./ModelProfileModal";
-import { renderProfileList, renderProfileListItem } from "./ProfileListRenderer";
 import { ServerProfileModal } from "./ServerProfileModal";
 import { SettingsCapabilityProber } from "./SettingsCapabilityProber";
-import { renderCategoryHeading, statusForProfile } from "./shared";
-import type { AttestSettings } from "@adapters/settings";
+import { chatModelRowStatus, embeddingRowStatus, serverRowStatus } from "./rowStatus";
+import { renderGroupHeader, renderSettingRow } from "./settingRow";
+import { renderCategoryHeading } from "./shared";
+import type {
+  AttestSettings,
+  ChatModelProfile,
+  DiscoveredModel,
+  ServerProfile,
+} from "@adapters/settings";
 
 export interface ModelProfilesSectionOptions {
   app: App;
@@ -33,104 +36,150 @@ export class ModelProfilesSection {
 
   render(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderCategoryHeading(containerEl, t("settings.models.heading"), t("settings.models.desc"));
+    renderCategoryHeading(
+      containerEl,
+      t("settings.models.heading"),
+      t("settings.models.desc"),
+      "models",
+    );
     this.renderServers(containerEl);
     this.renderChatModels(containerEl);
     this.renderEmbeddingModels(containerEl);
   }
 
   private renderServers(containerEl: HTMLElement): void {
-    const { settings, t } = this.options;
-    const listEl = renderProfileList(t, containerEl, t("settings.models.server.title"), () => {
-      new ServerProfileModal(this.options.app, {
-        t,
-        getDirection: this.options.getDirection,
-        profiles: settings.serverProfiles,
-        onSave: async (profile) => {
-          settings.serverProfiles.push(profile);
-          await this.saveAndRedisplay();
-        },
-      }).open();
+    const { settings, t, fetchedModelsByServerId } = this.options;
+    const group = containerEl.createEl("section");
+    const addLabel = t("settings.models.server.addAction");
+    const onAdd = () => this.openServerModal();
+    renderGroupHeader(group, {
+      title: t("settings.models.server.title"),
+      action: { label: addLabel, onClick: onAdd },
     });
+
+    if (!settings.serverProfiles.length) {
+      renderSettingRow(group, {
+        t,
+        name: t("settings.models.server.empty"),
+        control: (setting) =>
+          setting.addButton((button) => button.setButtonText(addLabel).setCta().onClick(onAdd)),
+      });
+      return;
+    }
+
     for (const profile of settings.serverProfiles) {
       const canDelete = canDeleteServerProfile(settings, profile.id);
-      renderProfileListItem(listEl, {
+      renderSettingRow(group, {
         t,
+        id: `server:${profile.id}`,
         name: profile.name,
-        status: statusForProfile(t, profile),
-        onEdit: () =>
-          new ServerProfileModal(this.options.app, {
-            t,
-            getDirection: this.options.getDirection,
-            profile,
-            profiles: settings.serverProfiles,
-            onSave: async (updated) => {
-              Object.assign(profile, updated, { updatedAt: new Date().toISOString() });
-              this.options.fetchedModelsByServerId.delete(profile.id);
-              await this.saveAndRedisplay();
-            },
-          }).open(),
-        canDelete,
-        deleteTooltip: canDelete
-          ? t("settings.models.server.deleteTooltip")
-          : t("settings.models.server.deleteBlockedTooltip"),
-        onDelete: async () => {
-          if (!canDeleteServerProfile(settings, profile.id)) {
-            new Notice(t("settings.models.server.deleteBlockedNotice"));
-            return;
-          }
-          settings.serverProfiles = settings.serverProfiles.filter(
-            (candidate) => candidate.id !== profile.id,
-          );
-          await this.saveAndRedisplay();
-        },
-      });
-    }
-  }
-
-  private renderChatModels(containerEl: HTMLElement): void {
-    const { settings, t } = this.options;
-    const listEl = renderProfileList(t, containerEl, t("settings.models.chat.title"), () =>
-      this.openChatModal(),
-    );
-    for (const profile of settings.chatModelProfiles) {
-      const capability = this.options.prober.statusFor(profile);
-      const isTesting = capability.tools === "testing" || capability.agent === "testing";
-      renderProfileListItem(listEl, {
-        t,
-        name: profile.name,
-        tags: capabilityTags(profile),
-        status: statusForProfile(t, profile),
-        onEdit: () => this.openChatModal(profile),
-        extraActions: [
+        status: serverRowStatus(t, profile, fetchedModelsByServerId.get(profile.id)?.length),
+        onEdit: () => this.openServerModal(profile),
+        menu: [
           {
-            icon: "flask-conical",
-            className: `attest-settings__test-capabilities-action${isTesting ? " is-testing" : ""}`,
-            label: isTesting
-              ? t("settings.models.chat.testingLabel")
-              : formatCapabilityStatus(t, capability),
-            disabled: isTesting,
+            title: t("settings.row.delete"),
+            icon: "trash-2",
+            destructive: true,
+            disabled: !canDelete,
+            disabledReason: canDelete
+              ? undefined
+              : t("settings.models.server.deleteBlockedTooltip"),
             onClick: async () => {
-              if (isTesting) return;
-              await this.options.prober.refreshMetadataCapabilities();
-              this.options.prober.startChatProfileProbes(profile.id, true);
-              new Notice(t("settings.models.chat.testingNotice", { profile: profile.name }));
+              if (!canDeleteServerProfile(settings, profile.id)) return;
+              settings.serverProfiles = settings.serverProfiles.filter(
+                (candidate) => candidate.id !== profile.id,
+              );
+              await this.saveAndRedisplay();
             },
           },
         ],
-        canDelete: true,
-        deleteTooltip: t("settings.models.chat.deleteTooltip"),
-        onDelete: async () => {
-          settings.chatModelProfiles = settings.chatModelProfiles.filter(
-            (candidate) => candidate.id !== profile.id,
-          );
-          await this.saveAndRedisplay();
-        },
       });
     }
   }
 
-  private openChatModal(profile?: AttestSettings["chatModelProfiles"][number]): void {
+  private openServerModal(profile?: ServerProfile): void {
+    const { app, t, getDirection, settings, fetchedModelsByServerId } = this.options;
+    new ServerProfileModal(app, {
+      t,
+      getDirection,
+      profile,
+      profiles: settings.serverProfiles,
+      onSave: async (saved) => {
+        if (profile) {
+          Object.assign(profile, saved, { updatedAt: new Date().toISOString() });
+          fetchedModelsByServerId.delete(profile.id);
+        } else {
+          settings.serverProfiles.push(saved);
+        }
+        await this.saveAndRedisplay();
+      },
+    }).open();
+  }
+
+  private renderChatModels(containerEl: HTMLElement): void {
+    const { settings, prober, t } = this.options;
+    const group = containerEl.createEl("section");
+    renderGroupHeader(group, {
+      title: t("settings.models.chat.title"),
+      action: { label: t("settings.models.chat.addAction"), onClick: () => this.openChatModal() },
+    });
+
+    for (const profile of settings.chatModelProfiles) {
+      const capability = prober.statusFor(profile);
+      const testing = prober.isChatProfileTestRunning(profile);
+      const showTest = capability.tools !== "verified" && capability.tools !== "advertised";
+      const testCapabilities = () => prober.testChatProfile(profile.id);
+      const testLabel = t("settings.models.chat.menuTest");
+      const serverName = settings.serverProfiles.find(
+        (server) => server.id === profile.serverProfileId,
+      )?.name;
+
+      renderSettingRow(group, {
+        t,
+        id: `chat:${profile.id}`,
+        name: profile.name,
+        badge:
+          settings.newChatDefaults.chatModelProfileId === profile.id
+            ? { label: t("settings.models.chat.defaultBadge") }
+            : undefined,
+        status: chatModelRowStatus(t, { profile, serverName, capability }),
+        control: showTest
+          ? (setting) =>
+              setting.addButton((button) => {
+                button
+                  .setButtonText(t("settings.models.chat.testAction"))
+                  .setTooltip(testing ? t("settings.models.chat.testingLabel") : testLabel)
+                  .setDisabled(testing)
+                  .onClick(testCapabilities);
+                button.buttonEl.addClass("attest-settings__test-capabilities-action");
+                if (testing) button.buttonEl.addClass("is-testing");
+              })
+          : undefined,
+        menu: [
+          {
+            title: testLabel,
+            icon: "flask-conical",
+            disabled: testing,
+            onClick: testCapabilities,
+          },
+          {
+            title: t("settings.row.delete"),
+            icon: "trash-2",
+            destructive: true,
+            onClick: async () => {
+              settings.chatModelProfiles = settings.chatModelProfiles.filter(
+                (candidate) => candidate.id !== profile.id,
+              );
+              await this.saveAndRedisplay();
+            },
+          },
+        ],
+        onEdit: () => this.openChatModal(profile),
+      });
+    }
+  }
+
+  private openChatModal(profile?: ChatModelProfile): void {
     const { settings } = this.options;
     new ModelProfileModal(this.options.app, {
       t: this.options.t,
@@ -154,8 +203,6 @@ export class ModelProfilesSection {
             profile ? mergeChatProfileSettingsPreservingProbe(profile, saved) : saved,
             { updatedAt: new Date().toISOString() },
           );
-        if (settings.chatModelProfiles.length === 1)
-          settings.newChatDefaults.chatModelProfileId = saved.id;
         await this.saveAndRedisplay();
       },
       onTest: async (saved) => this.options.prober.startChatProfileProbes(saved.id, true),
@@ -170,53 +217,81 @@ export class ModelProfilesSection {
 
   private renderEmbeddingModels(containerEl: HTMLElement): void {
     const { settings, t } = this.options;
-    const listEl = renderProfileList(t, containerEl, t("settings.models.embedding.title"), () =>
-      this.openEmbeddingModal(),
-    );
-    for (const profile of settings.embeddingModelProfiles) {
-      const canDelete = canDeleteEmbeddingModelProfile(settings, profile.id);
-      renderProfileListItem(listEl, {
+    const group = containerEl.createEl("section");
+    const addLabel = t("settings.models.embedding.addAction");
+    const onAdd = () => this.openEmbeddingModal();
+    renderGroupHeader(group, {
+      title: t("settings.models.embedding.title"),
+      action: { label: addLabel, onClick: onAdd },
+    });
+
+    if (!settings.embeddingModelProfiles.length) {
+      renderSettingRow(group, {
         t,
+        name: t("settings.models.embedding.empty"),
+        control: (setting) =>
+          setting.addButton((button) => button.setButtonText(addLabel).setCta().onClick(onAdd)),
+      });
+      return;
+    }
+
+    for (const profile of settings.embeddingModelProfiles) {
+      const isDefault = settings.activeEmbeddingModelProfileId === profile.id;
+      const canDelete = canDeleteEmbeddingModelProfile(settings, profile.id);
+      const serverName = settings.serverProfiles.find(
+        (server) => server.id === profile.serverProfileId,
+      )?.name;
+
+      renderSettingRow(group, {
+        t,
+        id: `embedding:${profile.id}`,
         name: profile.name,
-        status:
-          settings.activeEmbeddingModelProfileId === profile.id && !profile.isSuspended
-            ? {
-                kind: "is-default",
-                label: t("settings.models.embedding.defaultBadge"),
-                title: t("settings.models.embedding.defaultBadgeTitle"),
-              }
-            : statusForProfile(t, profile),
-        onEdit: () => this.openEmbeddingModal(profile),
-        extraActions: [
+        badge: isDefault
+          ? {
+              label: t("settings.models.embedding.defaultBadge"),
+              title: t("settings.models.embedding.defaultBadgeTitle"),
+            }
+          : undefined,
+        status: embeddingRowStatus(t, { profile, serverName }),
+        menu: [
           {
+            title: t("settings.models.embedding.setDefaultAction"),
             icon: "star",
-            className: "attest-settings__default-action",
-            label:
-              settings.activeEmbeddingModelProfileId === profile.id
-                ? t("settings.models.embedding.defaultAction")
-                : t("settings.models.embedding.setDefaultAction"),
-            disabled:
-              profile.isSuspended === true || settings.activeEmbeddingModelProfileId === profile.id,
+            disabled: profile.isSuspended || isDefault,
+            disabledReason: isDefault ? t("settings.models.embedding.defaultAction") : undefined,
             onClick: async () => {
-              settings.activeEmbeddingModelProfileId = profile.id;
+              const current = settings.embeddingModelProfiles.find(
+                (candidate) => candidate.id === profile.id,
+              );
+              if (
+                !current ||
+                current.isSuspended ||
+                settings.activeEmbeddingModelProfileId === current.id
+              ) {
+                return;
+              }
+              settings.activeEmbeddingModelProfileId = current.id;
+              await this.saveAndRedisplay();
+            },
+          },
+          {
+            title: t("settings.row.delete"),
+            icon: "trash-2",
+            destructive: true,
+            disabled: !canDelete,
+            disabledReason: canDelete
+              ? undefined
+              : t("settings.models.embedding.deleteBlockedTooltip"),
+            onClick: async () => {
+              if (!canDeleteEmbeddingModelProfile(settings, profile.id)) return;
+              settings.embeddingModelProfiles = settings.embeddingModelProfiles.filter(
+                (candidate) => candidate.id !== profile.id,
+              );
               await this.saveAndRedisplay();
             },
           },
         ],
-        canDelete,
-        deleteTooltip: canDelete
-          ? t("settings.models.embedding.deleteTooltip")
-          : t("settings.models.embedding.deleteBlockedTooltip"),
-        onDelete: async () => {
-          if (!canDeleteEmbeddingModelProfile(settings, profile.id)) {
-            new Notice(t("settings.models.embedding.deleteBlockedNotice"));
-            return;
-          }
-          settings.embeddingModelProfiles = settings.embeddingModelProfiles.filter(
-            (candidate) => candidate.id !== profile.id,
-          );
-          await this.saveAndRedisplay();
-        },
+        onEdit: () => this.openEmbeddingModal(profile),
       });
     }
   }

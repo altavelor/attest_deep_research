@@ -213,6 +213,7 @@ function openCitation(view: AttestChatView, citation: Citation): Promise<void> {
 
 beforeEach(() => {
   installObsidianDomHelpers();
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
 });
 
 afterEach(() => {
@@ -640,34 +641,76 @@ describe("chat view transcript disposal", () => {
     });
     opened.view.contentEl.querySelector<HTMLElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
-      if (!opened.view.contentEl.querySelector(".attest-chat__tool-fetch-target")) {
-        throw new Error("The pending fetch targets were not rendered yet.");
+      if (!opened.view.contentEl.querySelector(".attest-chat__tool-card--loading")) {
+        throw new Error("The pending fetch cards were not rendered yet.");
       }
     });
     return opened;
   }
 
-  it("releases the fetch-target timer when the view closes", async () => {
+  it("closes a view with pending fetch cards without leaving a timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
     await leaf.detach();
 
     expect(pendingTimerCount()).toBe(0);
   });
 
-  it("releases the previous transcript timer on every redisplay", async () => {
+  it("redisplays pending cards without creating a transcript timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
     await advanceTime(1_000);
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
+    await leaf.detach();
+  });
+
+  it("keeps the timeline in place while answer text arrives in separate frames", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+    const gates = [deferred<void>(), deferred<void>()];
+    const end = deferred<void>();
+    const { view, leaf } = await openView({
+      createResearchService: () =>
+        ({
+          answer: () =>
+            (async function* streamingAnswer() {
+              yield { type: "reasoning", segmentId: "r1", content: "Weighing the plan." };
+              for (const gate of gates) {
+                yield { type: "delta", content: "word ".repeat(60) };
+                await gate.promise;
+              }
+              await end.promise;
+            })(),
+        }) as unknown as ResearchService,
+    });
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input");
+    input!.value = "Stream a long answer";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    view.contentEl
+      .querySelector<HTMLFormElement>(".attest-chat__form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const timeline = () =>
+      view.contentEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
+    const shown = () =>
+      view.contentEl.querySelector(".attest-chat__answer-content")?.textContent?.length ?? 0;
+    await eventually(() => expect(shown()).toBeGreaterThan(0));
+    const node = timeline()?.firstElementChild;
+    expect(node).toBeTruthy();
+
+    for (const gate of gates) {
+      const before = shown();
+      gate.resolve();
+      await eventually(() => expect(shown()).toBeGreaterThan(before + 20));
+      expect(timeline()?.firstElementChild).toBe(node);
+    }
+    end.resolve();
     await leaf.detach();
   });
 
@@ -1000,6 +1043,51 @@ describe("chat view clarification card", () => {
     expect(card().querySelector("textarea")!.value).toBe("Postgres");
     send().click();
     await eventually(() => expect(start).toHaveBeenCalledTimes(2));
+    await leaf.detach();
+  });
+});
+
+describe("chat view finished run fold", () => {
+  it("folds a saved run, expands it on click and folds it again after a chat switch", async () => {
+    const finishedChat: SavedChat = {
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        {
+          id: "run-1",
+          role: "assistant",
+          content: "Done",
+          createdAt: summary.updatedAt,
+          researchProgress: {
+            ...streamingAssistant.researchProgress!,
+            phase: "complete",
+            reasoning: { phase: "complete", segments: [], durationMs: 9_000 },
+            chain: [searchWeb],
+          },
+        },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(finishedChat);
+    const { view, leaf } = await openView({ sessions, loadSavedChat: async () => finishedChat });
+    const summaryRow = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__workflow-summary");
+    const openSaved = async () => {
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      await eventually(() => expect(summaryRow()).not.toBeNull());
+    };
+
+    await openSaved();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).toBeNull();
+
+    summaryRow()!.click();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).not.toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(summaryRow()).toBeNull());
+    await openSaved();
+
+    expect(summaryRow()?.getAttribute("aria-expanded")).toBe("false");
     await leaf.detach();
   });
 });

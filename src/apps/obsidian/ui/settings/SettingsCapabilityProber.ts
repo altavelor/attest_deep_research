@@ -50,6 +50,7 @@ export class SettingsCapabilityProber {
     { identity: string; state: CapabilityVerificationState }
   >();
   private readonly subscribers = new Set<() => void>();
+  private readonly pendingChatTests = new Set<string>();
 
   constructor(host: CapabilityProberHost) {
     this.plugin = host.plugin;
@@ -191,6 +192,43 @@ export class SettingsCapabilityProber {
             }),
           ),
       );
+  }
+
+  isChatProfileTestRunning(profile: ChatModelProfile): boolean {
+    return this.pendingChatTests.has(profile.id) || this.isChatProfileProbeRunning(profile);
+  }
+
+  async testChatProfile(profileId: string): Promise<void> {
+    const findProfile = () =>
+      this.plugin.settings.chatModelProfiles.find((profile) => profile.id === profileId);
+    const profile = findProfile();
+    if (!profile || this.isChatProfileTestRunning(profile)) return;
+
+    this.pendingChatTests.add(profileId);
+    try {
+      this.requestRedisplay();
+      await this.refreshMetadataCapabilities();
+      const current = findProfile();
+      if (!current || this.isChatProfileProbeRunning(current)) return;
+      this.startChatProfileProbes(profileId, true);
+      new Notice(
+        this.plugin.translate("settings.models.chat.testingNotice", { profile: current.name }),
+      );
+    } catch {
+      new Notice(
+        this.plugin.translate("settings.prober.capabilityDetectionFailed", {
+          profile: profile.name,
+        }),
+      );
+    } finally {
+      this.pendingChatTests.delete(profileId);
+      this.requestRedisplay();
+    }
+  }
+
+  private isChatProfileProbeRunning(profile: ChatModelProfile): boolean {
+    const { tools, agent } = this.statusFor(profile);
+    return tools === "testing" || agent === "testing";
   }
 
   startChatProfileProbes(profileId: string, force = false): void {

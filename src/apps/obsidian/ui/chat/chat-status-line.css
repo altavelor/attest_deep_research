@@ -1,0 +1,172 @@
+.attest-chat__status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 1.5rem;
+  padding-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-chat__status-row[hidden] {
+  display: none;
+}
+
+.attest-chat__status-state {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.attest-chat__status-state:empty {
+  display: none;
+}
+
+.attest-chat__status-state > .attest-chat__workflow-icon {
+  flex: 0 0 auto;
+}
+
+.attest-chat__status-state[data-kind="waiting"] {
+  color: var(--text-warning);
+}
+
+.attest-chat__status-state[data-kind="toolFailed"],
+.attest-chat__status-state[data-kind="failed"] {
+  color: var(--text-error);
+}
+
+.attest-chat__status-state[data-kind="done"] > .attest-chat__workflow-icon {
+  color: var(--color-green);
+}
+
+.attest-chat__status-label,
+.attest-chat__status-notice {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.attest-chat__status-notice {
+  color: var(--text-muted);
+}
+
+.attest-chat__status-detail {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.attest-chat__status-metrics {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-inline-start: auto;
+}
+
+.attest-chat__status-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline-end: 1rem;
+  border-inline-end: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.attest-chat__status-context.is-warn {
+  color: var(--text-warning);
+}
+
+.attest-chat__status-context.is-crit {
+  color: var(--text-error);
+}
+
+.attest-chat__status-context[hidden] {
+  display: none;
+}
+
+.attest-chat__status-context-donut {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.5;
+  stroke-linecap: butt;
+  transform: rotate(-90deg);
+}
+
+.attest-chat__status-context-donut > circle:first-child {
+  stroke: var(--background-modifier-border-hover);
+}
+
+.attest-chat__status-context-donut > circle:last-child {
+  stroke: var(--interactive-accent);
+}
+
+.attest-chat__status-context.is-warn .attest-chat__status-context-donut > circle:last-child,
+.attest-chat__status-context.is-crit .attest-chat__status-context-donut > circle:last-child {
+  stroke: currentColor;
+}
+
+.attest-chat__model-row-spacer {
+  flex: 0 0 0;
+  margin-inline-start: auto;
+}
+
+@container attest-chat-composer (width < 28rem) {
+  .attest-chat__status-metrics {
+    flex-basis: 100%;
+  }
+}
+
+.attest-chat__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.attest-chat__metric[hidden] {
+  display: none;
+}
+
+.attest-chat__metric-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.attest-chat__metric-value {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: start;
+}
+
+.attest-chat__metric[data-metric="in"] .attest-chat__metric-value,
+.attest-chat__metric[data-metric="out"] .attest-chat__metric-value {
+  min-width: 7ch;
+}
+
+.attest-chat__metric[data-metric="speed"] .attest-chat__metric-value,
+.attest-chat__metric[data-metric="steps"] .attest-chat__metric-value {
+  min-width: 6ch;
+}
+
+.attest-chat__metric.is-warn {
+  color: var(--text-warning);
+}
+
+.attest-chat__metric.is-crit {
+  color: var(--text-error);
+}
+
+.attest-chat__metric.is-warn .attest-chat__metric-icon,
+.attest-chat__metric.is-crit .attest-chat__metric-icon {
+  color: inherit;
+}

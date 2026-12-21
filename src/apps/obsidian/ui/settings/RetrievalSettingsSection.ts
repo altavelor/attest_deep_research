@@ -1,25 +1,23 @@
 import { AttestSettings } from "@adapters/settings";
-import { WebSourceHealthTracker } from "@application/web";
 import { App, Setting, setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { WebIndexSettingsSection } from "./WebIndexSettingsSection";
-import { WebSourcesSection } from "./WebSourcesSection";
-import { renderCategoryHeading, renderSubcategoryHeading } from "./shared";
+import { renderGroupHeader } from "./settingRow";
+import { renderCategoryHeading } from "./shared";
 
 export interface RetrievalSettingsSectionOptions {
   app: App;
   t: Translate;
   getDirection?: () => TextDirection;
   settings: AttestSettings;
-  webSourceHealth: WebSourceHealthTracker;
   hasActiveChatModel: boolean;
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
   webIndexUsedBytes?: () => Promise<number>;
 }
 
-/** Renders all retrieval, graph-context, and web-source settings. */
+/** Renders all retrieval, graph-context, and web-search settings. */
 export class RetrievalSettingsSection {
   constructor(private readonly options: RetrievalSettingsSectionOptions) {}
 
@@ -27,9 +25,11 @@ export class RetrievalSettingsSection {
     const { t } = this.options;
     const contentEl = this.gateHost(containerEl);
     renderCategoryHeading(contentEl, t("settings.retrieval.heading"), t("settings.retrieval.desc"));
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.graph.heading") });
     this.renderGraphContext(contentEl);
-    this.renderSearch(contentEl);
-    this.renderCalculations(contentEl);
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.group.searchCalc.heading") });
+    this.renderSearchAndCalculations(contentEl);
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.web.heading") });
     this.renderWeb(contentEl);
   }
 
@@ -48,7 +48,6 @@ export class RetrievalSettingsSection {
 
   private renderGraphContext(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.graph.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.useLinkedNotes.name"),
@@ -82,20 +81,14 @@ export class RetrievalSettingsSection {
       );
   }
 
-  private renderSearch(containerEl: HTMLElement): void {
+  private renderSearchAndCalculations(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.search.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.expandSearchQuery.name"),
       t("settings.retrieval.expandSearchQuery.desc"),
       "expandSearchQuery",
     );
-  }
-
-  private renderCalculations(containerEl: HTMLElement): void {
-    const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.calculations.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.scriptCalculations.name"),
@@ -106,7 +99,6 @@ export class RetrievalSettingsSection {
 
   private renderWeb(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderSubcategoryHeading(containerEl, t("settings.retrieval.web.heading"));
     this.addToggle(
       containerEl,
       t("settings.retrieval.useWebWhenFreshnessNeeded.name"),
@@ -119,16 +111,6 @@ export class RetrievalSettingsSection {
       saveSettings: () => this.options.saveSettings(),
       requestRedisplay: () => this.options.requestRedisplay(),
       usedBytes: this.options.webIndexUsedBytes,
-    }).render(containerEl);
-    new WebSourcesSection({
-      app: this.options.app,
-      t: this.options.t,
-      getDirection: this.options.getDirection,
-      getSettings: () => this.options.settings,
-      saveSettings: () => this.options.saveSettings(),
-      requestRedisplay: () => this.options.requestRedisplay(),
-      getSourceIssue: (sourceId) => this.options.webSourceHealth.getIssue(sourceId),
-      resetSourceIssue: (sourceId) => this.options.webSourceHealth.reset(sourceId),
     }).render(containerEl);
   }
 

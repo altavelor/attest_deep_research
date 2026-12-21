@@ -11,6 +11,8 @@ import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedC
 import type { ResearchMode } from "@core/research";
 import { nextResearchSection } from "@core/research/deepResearch";
 import { pendingResearch, researchPlan } from "../../support/deepResearch";
+import { RunStatusController } from "@apps/obsidian/ui/chat/RunStatusController";
+import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import type { ContextWindowUsage } from "@apps/obsidian/ui/chat/contextWindowUsage";
 import { createContainer, resetDom } from "../../support/domHarness";
 
@@ -27,7 +29,7 @@ interface ComposerHarness {
   submitButton(): HTMLButtonElement;
   modelButton(): HTMLButtonElement;
   attachButton(): HTMLButtonElement;
-  contextIndicator(): HTMLElement;
+  contextMetric(): HTMLElement;
 }
 
 const t = createTranslator("en").t;
@@ -43,6 +45,18 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     draft: "",
   };
 
+  const session = createIdleSessionState("session-1", {
+    chatModelProfileId: "model-a",
+    searchMode: "indexOnly",
+  });
+  const status = new RunStatusController({
+    session: () => session,
+    t,
+    locale: () => "en",
+    getContextWindowUsage: () => state.contextWindowUsage,
+    getLine: () => controller.statusLine,
+    registerInterval: (id) => id,
+  });
   const controller = new ChatComposerController({
     getSettings: () => ({ chatModelProfileId: "model-a", searchMode: "indexOnly" }),
     getAvailableModels: () => [
@@ -61,7 +75,9 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     getActiveFilePath: () => undefined,
     shouldIncludeActiveFileContext: () => false,
     isRunning: () => state.running,
-    getContextWindowUsage: () => state.contextWindowUsage,
+    onContextWindowChanged: () => {
+      status.refresh();
+    },
     getSearchUnavailableMessage: () => state.searchUnavailableMessage,
     t,
     onSubmit: () => {},
@@ -102,7 +118,7 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     submitButton: () => query<HTMLButtonElement>("button.attest-chat__submit"),
     modelButton: () => query<HTMLButtonElement>("button.attest-chat__dropdown--model"),
     attachButton: () => query<HTMLButtonElement>("button.attest-chat__icon-button"),
-    contextIndicator: () => query(".attest-chat__context-indicator"),
+    contextMetric: () => query(".attest-chat__status-context"),
   };
 }
 
@@ -302,21 +318,52 @@ describe("chat composer run state", () => {
     expect(harness.submitButton().getAttribute("aria-label")).toBe("Ask");
   });
 
-  it("reports the context-window usage on the indicator", () => {
+  it("shows the context fill in the status line", () => {
     const harness = createComposer();
     harness.state.contextWindowUsage = { estimatedTokens: 950, limitTokens: 1000 };
-
     harness.controller.updateSubmitAvailability();
 
-    const indicator = harness.contextIndicator();
-    expect(indicator.style.getPropertyValue("--attest-context-used")).toBe("95%");
-    expect(indicator.classList.contains("is-warning")).toBe(true);
+    const metric = harness.contextMetric();
+    expect(metric.textContent).toBe("95%");
+    expect(metric.classList.contains("is-crit")).toBe(true);
+    expect(metric.getAttribute("aria-label")).toContain("95% used");
+
+    harness.state.contextWindowUsage = { estimatedTokens: 850, limitTokens: 1000 };
+    harness.controller.updateSubmitAvailability();
+
+    expect(metric.textContent).toBe("85%");
+    expect(metric.classList.contains("is-warn")).toBe(true);
+    expect(metric.classList.contains("is-crit")).toBe(false);
 
     harness.state.contextWindowUsage = null;
     harness.controller.updateSubmitAvailability();
+    expect(metric.hidden).toBe(true);
+  });
 
-    expect(indicator.style.getPropertyValue("--attest-context-used")).toBe("0%");
-    expect(indicator.getAttribute("title")).toBe("Unknown model context window size");
+  it("shows a composer notice only while no run is active", () => {
+    const harness = createComposer();
+    const notice = () => container.querySelector(".attest-chat__status-notice");
+    const line = harness.controller.statusLine!;
+    harness.controller.setProgressStatus("Nothing to compact");
+    expect(notice()?.textContent).toBe("Nothing to compact");
+
+    line.update({
+      state: { kind: "running", label: "thinking", detail: null },
+      texts: { label: "Thinking", detail: "" },
+      context: null,
+    });
+    harness.controller.setProgressStatus("Ignored during a run");
+    expect(notice()).toBeNull();
+
+    line.update({
+      state: { kind: "idle", label: null, detail: null },
+      texts: { label: "", detail: "" },
+      context: null,
+    });
+    expect(notice()).toBeNull();
+    harness.controller.setProgressStatus("Another notice");
+    harness.controller.setProgressStatus(null);
+    expect(notice()).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   ASK_CLARIFICATION_TOOL,
   humanizeToolName,
+  parsePageOutcomes,
   RUN_JS_TOOL,
   TOOL_UNAVAILABLE_CODE,
   toolIntent,
@@ -25,8 +26,6 @@ export interface ToolCallView {
   outCell?: ToolCell;
 
   badge?: { text: string; tooltip?: string };
-
-  cellsAlwaysVisible?: boolean;
 }
 
 export interface ToolCallViewInput {
@@ -49,7 +48,7 @@ export function describeToolCall(input: ToolCallViewInput): ToolCallView {
     (name === WEB_FETCH_TOOL || name === WEB_LOAD_TOOL) && status === "pending"
       ? unique(input.fetchTargets ?? fetchedPageHosts(resultJson))
       : [];
-  const intent = describeIntent(name, args, input.label, fetchTargets.length, input.searchSources);
+  const intent = describeIntent(name, args, input.label, input.searchSources);
 
   if (name === RUN_JS_TOOL) return describeCalculation(intent, args, resultJson);
 
@@ -100,11 +99,7 @@ export function describeToolCall(input: ToolCallViewInput): ToolCallView {
   }
 }
 
-/**
- * Shows a sandboxed calculation to every user, not only in debug mode: the inputs and
- * code go in, the result or the failure code comes out, so a derived figure can be
- * checked against its source figures.
- */
+/** Describes a sandboxed calculation: the inputs and code go in, the result or the failure code comes out. */
 function describeCalculation(
   intent: string,
   args: Record<string, unknown>,
@@ -117,7 +112,6 @@ function describeCalculation(
   return {
     intent,
     fetchTargets: [],
-    cellsAlwaysVisible: true,
     ...(source ? { inCell: { kind: "code", text: source } } : { inCell: argsCell(args) }),
     ...(outText ? { outCell: { kind: "code", text: outText } } : {}),
   };
@@ -225,12 +219,10 @@ function describeIntent(
   name: string,
   args: Record<string, unknown>,
   label: string,
-  fetchTargetCount: number,
   searchSources?: string[],
 ): string {
   const intent = toolIntent(name, {
     args,
-    fetchTargetCount,
     ...(searchSources ? { searchSources } : {}),
   });
   if (intent) return intent;
@@ -242,29 +234,7 @@ function unique(values: string[]): string[] {
 }
 
 function fetchedPageHosts(resultJson?: string): string[] {
-  if (!resultJson) return [];
-  try {
-    const parsed = JSON.parse(resultJson) as { value?: { pages?: unknown } };
-    if (!Array.isArray(parsed.value?.pages)) return [];
-    const hosts = new Set<string>();
-    for (const page of parsed.value.pages) {
-      if (typeof page !== "object" || page === null) continue;
-      const entry = page as { ok?: unknown; finalUrl?: unknown; url?: unknown };
-      const target = typeof entry.finalUrl === "string" ? entry.finalUrl : entry.url;
-      if (entry.ok === true && typeof target === "string") hosts.add(hostOf(target));
-    }
-    return [...hosts];
-  } catch {
-    return [];
-  }
-}
-
-function hostOf(target: string): string {
-  try {
-    return new URL(target).hostname || target;
-  } catch {
-    return target;
-  }
+  return parsePageOutcomes(resultJson).flatMap(({ ok, host }) => (ok && host ? [host] : []));
 }
 
 function noteEditDiff(resultJson?: string): DiffHunk[] | undefined {

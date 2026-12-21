@@ -1,3 +1,4 @@
+import type { RunMetrics } from "@application/contracts/research";
 import type { ChatWebPagesStore } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
@@ -6,6 +7,7 @@ import type {
   ConversationRegistryPromptView,
 } from "@core/chat/sourceRegistry";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
+import type { RunRound } from "@core/chat/runRound";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import type {
   ResearchActivity,
@@ -33,6 +35,8 @@ export interface ChatSessionState {
   draft: string;
   progressLabel: string | null;
   researchActivity: ResearchActivity | null;
+  runMetrics: RunMetrics | null;
+  round: RunRound | null;
   startedAt: string | null;
   completedAt: string | null;
   unreadCompletion: boolean;
@@ -46,7 +50,15 @@ export interface ChatSessionState {
 }
 
 export type ChatSessionChangeKind =
-  "status" | "messages" | "active-message" | "progress" | "answer" | "error" | "sub-agents";
+  | "status"
+  | "messages"
+  | "active-message"
+  | "answer-text"
+  | "progress"
+  | "metrics"
+  | "answer"
+  | "error"
+  | "sub-agents";
 
 export interface ChatSessionChange {
   sessionId: string;

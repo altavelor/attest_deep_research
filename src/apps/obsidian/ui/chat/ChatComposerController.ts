@@ -15,8 +15,7 @@ import {
   renderChatComposer,
 } from "./ChatComposer";
 import { composerDepth } from "./chatResearchDepthDropdown";
-import { contextWindowStatus } from "./chatViewStatus";
-import type { ContextWindowUsage } from "./contextWindowUsage";
+import type { RunStatusLine } from "./RunStatusLine";
 
 export interface ChatComposerControllerOptions {
   getSettings: () => SavedChatSettings;
@@ -34,7 +33,7 @@ export interface ChatComposerControllerOptions {
   isLocked?: () => boolean;
   getDraft: () => string;
   onDraftChange: (draft: string) => void;
-  getContextWindowUsage: () => ContextWindowUsage | null;
+  onContextWindowChanged: () => void;
   getSearchUnavailableMessage: () => string | null;
   t: Translate;
   onSubmit: () => void;
@@ -56,6 +55,10 @@ export class ChatComposerController {
   private refs: ChatComposerRefs | null = null;
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
+
+  get statusLine(): RunStatusLine | undefined {
+    return this.refs?.statusLine;
+  }
 
   render(containerEl: HTMLElement, sessionId: string): void {
     const draft = this.options.getDraft();
@@ -103,8 +106,8 @@ export class ChatComposerController {
       return;
     }
     refs.updateSubAgentCount(this.options.getActiveSubAgentCount());
-    if (buttonEl.nextElementSibling !== refs.contextIndicatorEl) {
-      refs.contextIndicatorEl.before(buttonEl);
+    if (buttonEl.nextElementSibling !== refs.modelRowSpacerEl) {
+      refs.modelRowSpacerEl.before(buttonEl);
     }
   }
 
@@ -183,7 +186,7 @@ export class ChatComposerController {
   }
 
   setProgressStatus(message: string | null): void {
-    this.refs?.progressStatusEl.setText(message ?? "");
+    this.refs?.statusLine.setNotice(message);
   }
 
   setFormRunning(running: boolean): void {
@@ -259,7 +262,7 @@ export class ChatComposerController {
       return;
     }
 
-    this.updateContextWindowIndicator();
+    this.options.onContextWindowChanged();
 
     if (this.options.isRunning()) {
       this.setSubmitButtonAvailability(this.options.t("chat.composer.submit.stop"), false, "stop");
@@ -273,28 +276,6 @@ export class ChatComposerController {
     }
 
     this.setSubmitButtonAvailability(this.options.t("chat.composer.submit.ask"), false, "ask");
-  }
-
-  private updateContextWindowIndicator(): void {
-    const contextIndicatorEl = this.refs?.contextIndicatorEl;
-    if (!contextIndicatorEl) {
-      return;
-    }
-
-    const usage = this.options.getContextWindowUsage();
-    if (!usage) {
-      const unknown = this.options.t("chat.status.contextWindow.unknown");
-      contextIndicatorEl.setCssProps({ "--attest-context-used": "0%" });
-      contextIndicatorEl.setAttr("title", unknown);
-      contextIndicatorEl.setAttr("aria-label", unknown);
-      return;
-    }
-
-    const status = contextWindowStatus(usage.estimatedTokens, usage.limitTokens, this.options.t);
-    contextIndicatorEl.setCssProps({ "--attest-context-used": `${status.usedPercent}%` });
-    contextIndicatorEl.toggleClass("is-warning", status.isWarning);
-    contextIndicatorEl.setAttr("title", status.title);
-    contextIndicatorEl.setAttr("aria-label", status.ariaLabel);
   }
 
   private setSubmitButtonAvailability(

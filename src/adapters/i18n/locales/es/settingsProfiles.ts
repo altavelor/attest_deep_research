@@ -2,12 +2,10 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "Suspendido",
+  "settings.row.more": "Más acciones para {name}",
+  "settings.row.edit": "Editar {name}",
+  "settings.row.delete": "Eliminar",
 
-  "settings.profileList.addAction": "Añadir {title}",
-  "settings.profileList.column.profile": "Perfil",
-  "settings.profileList.column.status": "Estado",
-  "settings.profileList.column.actions": "Acciones",
-  "settings.profileList.editAction": "Editar perfil",
   "settings.profileList.tag.agent": "Agente",
   "settings.profileList.tag.tools": "Herramientas",
   "settings.profileList.tag.instant": "Instantáneo",
@@ -23,25 +21,28 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Fallida",
   "settings.capability.phase.notTested": "Sin probar",
 
-  "settings.models.heading": "Perfiles de modelo",
+  "settings.models.heading": "Modelos",
   "settings.models.desc":
-    "Configurar los endpoints de los proveedores y los modelos de chat o de embeddings que los usan.",
-  "settings.models.server.title": "Perfiles de servidor",
-  "settings.models.server.deleteTooltip": "Eliminar el perfil de servidor",
+    "Endpoints de proveedores y los modelos de chat o de embeddings que los usan.",
+  "settings.models.server.title": "Servidores",
+  "settings.models.server.empty": "Aún no hay servidores",
+  "settings.models.server.addAction": "Añadir servidor",
+  "settings.models.server.status.models": "Modelos: {count}",
+  "settings.models.server.apiFormat.openai": "Compatible con OpenAI",
   "settings.models.server.deleteBlockedTooltip":
     "Eliminar primero los perfiles de modelo dependientes",
-  "settings.models.server.deleteBlockedNotice":
-    "Eliminar primero los perfiles de modelo dependientes.",
-  "settings.models.chat.title": "Perfiles de modelo de chat",
-  "settings.models.chat.deleteTooltip": "Eliminar el perfil de modelo de chat",
+  "settings.models.chat.title": "Modelos de chat",
+  "settings.models.chat.defaultBadge": "Por defecto",
+  "settings.models.chat.addAction": "Añadir modelo",
+  "settings.models.chat.testAction": "Probar",
+  "settings.models.chat.menuTest": "Probar capacidades",
   "settings.models.chat.testingLabel": "Probando capacidades…",
   "settings.models.chat.testingNotice": "Probando las capacidades de {profile}.",
-  "settings.models.embedding.title": "Perfiles de modelo de embeddings",
-  "settings.models.embedding.deleteTooltip": "Eliminar el perfil de modelo de embeddings",
+  "settings.models.embedding.title": "Modelos de embeddings",
+  "settings.models.embedding.addAction": "Añadir modelo de embeddings",
+  "settings.models.embedding.empty": "Aún no hay modelos de embeddings",
   "settings.models.embedding.deleteBlockedTooltip":
     "Este modelo de embeddings lo usa un perfil de índice",
-  "settings.models.embedding.deleteBlockedNotice":
-    "Este modelo de embeddings lo usa un perfil de índice.",
   "settings.models.embedding.defaultBadge": "Por defecto",
   "settings.models.embedding.defaultBadgeTitle": "Modelo de embeddings por defecto",
   "settings.models.embedding.defaultAction": "Modelo por defecto",
@@ -125,4 +126,15 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Permitir que este modelo llame a las herramientas de notas: leer, buscar y, con permiso de edición, modificar notas de la bóveda. Las herramientas de investigación de índice y web del modo Reflexivo se controlan aparte.",
   "settings.capabilityControls.notVerified": "No verificada por la prueba de capacidades.",
   "settings.capabilityControls.notTested": "Todavía sin probar.",
+
+  "settings.health.attention": "Requiere atención: {count}",
+  "settings.health.ok": "Todo listo",
+  "settings.health.count.servers": "Servidores: {count}",
+  "settings.health.count.chat": "Modelos de chat: {count}",
+  "settings.health.count.embedding": "Modelos de embeddings: {count}",
+  "settings.health.count.indexes": "Índices: {count}",
+  "settings.health.lastIndexed": "última indexación {when}",
+  "settings.health.noChatModel": "Sin modelo de chat",
+  "settings.health.action.test": "Probar",
+  "settings.health.action.fix": "Corregir",
 };

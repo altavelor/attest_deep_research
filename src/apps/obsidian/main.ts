@@ -654,6 +654,12 @@ export default class AttestPlugin extends Plugin {
     }
   }
 
+  async reloadChatViewsAfterDeletion(): Promise<void> {
+    for (const leaf of this.app.workspace.getLeavesOfType(ATTEST_CHAT_VIEW_TYPE)) {
+      if (leaf.view instanceof AttestChatView) await leaf.view.reloadAfterChatsDeleted();
+    }
+  }
+
   private createChatStore(): FileChatStore {
     return new FileChatStore({
       fileSystem: this.fileSystem,

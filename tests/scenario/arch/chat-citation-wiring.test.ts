@@ -6,5 +6,6 @@ describe("chat rendering wiring", () => {
     expect(source).toContain("linkifyUrlCitations");
     expect(source).toContain("shortUrlCitationLabel");
     expect(source).toContain("answerMarkdown(message)");
+    expect(source).toContain("answerMarkdown({ ...message, content: reveal.text })");
   });
 });

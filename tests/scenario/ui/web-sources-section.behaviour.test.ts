@@ -6,6 +6,7 @@ import type { App as ObsidianApp } from "obsidian";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import type { AttestSettings } from "@adapters/settings";
 import { createTranslator } from "@adapters/i18n";
+import type { WebSourceIssue } from "@application/web";
 import type { WebSourceActivation } from "@core/web";
 import { WebSourcesSection } from "@apps/obsidian/ui/settings/WebSourcesSection";
 import { WebSourceModal } from "@apps/obsidian/ui/settings/WebSourceModal";
@@ -28,7 +29,14 @@ function settingsWith(activation: WebSourceActivation): AttestSettings {
   };
 }
 
-function render(settings: AttestSettings, save: () => Promise<void> = async () => {}) {
+function render(
+  settings: AttestSettings,
+  save: () => Promise<void> = async () => {},
+  health: {
+    getSourceIssue: (id: string) => WebSourceIssue | undefined;
+    resetSourceIssue: (id: string) => void;
+  } = { getSourceIssue: () => undefined, resetSourceIssue: () => {} },
+) {
   const saveSettings = vi.fn(save);
   const requestRedisplay = vi.fn();
   const section = new WebSourcesSection({
@@ -37,28 +45,39 @@ function render(settings: AttestSettings, save: () => Promise<void> = async () =
     getSettings: () => settings,
     saveSettings,
     requestRedisplay,
-    getSourceIssue: () => undefined,
-    resetSourceIssue: () => {},
+    ...health,
   });
   const container = document.createElement("div");
   section.render(container);
   return { container, saveSettings, requestRedisplay };
 }
 
-function lampFor(container: HTMLElement, sourceId: string): HTMLElement {
-  const rows = Array.from(container.querySelectorAll(".attest-settings-websource-list__item"));
-  const row = rows.find((candidate) => candidate.textContent?.includes("DuckDuckGo"));
-  expect(row, `no row for ${sourceId}`).toBeDefined();
-  const lamp = row!.querySelector<HTMLElement>(".attest-settings-websource-lamp");
-  expect(lamp).not.toBeNull();
-  return lamp!;
-}
-
 function activationOf(settings: AttestSettings): WebSourceActivation | undefined {
   return settings.webSources.find((profile) => profile.sourceId === "duckduckgo")?.activation;
 }
 
-describe("WebSourcesSection activation lamp", () => {
+function summaryRow(container: HTMLElement): HTMLElement {
+  return container.querySelector<HTMLElement>('[data-attest-row="web-sources"]')!;
+}
+
+function openManager(container: HTMLElement): HTMLElement {
+  Array.from(summaryRow(container).querySelectorAll("button"))
+    .find((button) => button.textContent === "Manage…")!
+    .click();
+  return document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
+}
+
+function sourceRow(manager: HTMLElement, sourceId: string): HTMLElement {
+  return manager.querySelector<HTMLElement>(`[data-attest-row="web-source:${sourceId}"]`)!;
+}
+
+function lampOf(manager: HTMLElement, sourceId: string): HTMLButtonElement {
+  return sourceRow(manager, sourceId).querySelector<HTMLButtonElement>(
+    ".attest-settings-websource-lamp",
+  )!;
+}
+
+describe("WebSourcesSection summary and manager", () => {
   beforeEach(() => {
     installObsidianDomHelpers();
     useDomFakeTimers();
@@ -71,83 +90,89 @@ describe("WebSourcesSection activation lamp", () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    ["off", "auto"],
-    ["auto", "always"],
-    ["always", "off"],
-  ] as const)("cycles %s → %s on click and persists", async (from, to) => {
-    const settings = settingsWith(from);
+  it("counts every non-off source as enabled in the summary row", () => {
+    const summary = (settings: AttestSettings) => {
+      const row = summaryRow(render(settings).container);
+      return [row.querySelector(".setting-item-name")?.textContent, row.textContent];
+    };
+
+    expect(summary(settingsWith("off"))[0]).toBe("0 of 20 enabled");
+    expect(summary(settingsWith("off"))[1]).toContain("None enabled");
+    expect(summary(settingsWith("auto"))[0]).toBe("1 of 20 enabled");
+    expect(summary(settingsWith("always"))[1]).toContain("DuckDuckGo");
+  });
+
+  it("shows the activation as the lamp of a configured source", () => {
+    const expected = { off: "is-off", auto: "is-on", always: "is-on is-always" } as const;
+    for (const activation of ["off", "auto", "always"] as const) {
+      const manager = openManager(render(settingsWith(activation)).container);
+      const lamp = lampOf(manager, "duckduckgo");
+
+      expect(lamp.className).toBe(`attest-settings-websource-lamp ${expected[activation]}`);
+      expect(lamp.title).toContain(`: ${t(`settings.webSources.activation.${activation}`)} —`);
+      resetDom();
+    }
+  });
+
+  it("offers Set up for a source without credentials, cycles the lamp and refreshes the summary on close", async () => {
+    const settings = settingsWith("off");
     const { container, saveSettings, requestRedisplay } = render(settings);
+    const manager = openManager(container);
 
-    lampFor(container, "duckduckgo").click();
-    await eventually(() => {
-      expect(activationOf(settings)).toBe(to);
-      expect(requestRedisplay).toHaveBeenCalledTimes(1);
-    });
+    const brave = sourceRow(manager, "brave");
+    expect(brave.querySelector("button")?.textContent).toBe("Set up…");
+    expect(brave.querySelector(".attest-settings-websource-lamp.is-unavailable")).not.toBeNull();
+    expect(manager.textContent).toContain("Source");
 
+    lampOf(manager, "duckduckgo").click();
+    await eventually(() => expect(activationOf(settings)).toBe("auto"));
+    await eventually(() => expect(lampOf(manager, "duckduckgo").classList).toContain("is-on"));
     expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(requestRedisplay).not.toHaveBeenCalled();
+
+    manager.parentElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(requestRedisplay).toHaveBeenCalledTimes(1);
   });
 
-  it("rolls back the activation and reports a failed save", async () => {
-    const settings = settingsWith("off");
-    const { container, requestRedisplay } = render(settings, async () => {
-      throw new Error("disk full");
-    });
+  it("reports a failed activation save and keeps the lamp on the stored value", async () => {
+    const settings = settingsWith("auto");
+    const manager = openManager(
+      render(settings, async () => {
+        throw new Error("disk full");
+      }).container,
+    );
 
-    lampFor(container, "duckduckgo").click();
-    await eventually(() => expect(requestRedisplay).toHaveBeenCalledTimes(1));
+    lampOf(manager, "duckduckgo").click();
 
-    expect(activationOf(settings)).toBe("off");
-    expect(takeNotices()).toHaveLength(1);
-  });
-
-  it("serializes rapid activation changes so a failed save cannot restore stale state", async () => {
-    const settings = settingsWith("off");
-    let rejectFirst: ((reason: Error) => void) | undefined;
-    const save = vi
-      .fn<() => Promise<void>>()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((_resolve, reject) => {
-            rejectFirst = reject;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const { container } = render(settings, save);
-    const lamp = lampFor(container, "duckduckgo");
-
-    lamp.click();
-    lamp.click();
-    await eventually(() => expect(save).toHaveBeenCalledTimes(1));
-    rejectFirst!(new Error("first save failed"));
-    await eventually(() => expect(save).toHaveBeenCalledTimes(2));
-
+    await eventually(() => expect(takeNotices()).toHaveLength(1));
     expect(activationOf(settings)).toBe("auto");
+    await eventually(() => expect(lampOf(manager, "duckduckgo").classList).toContain("is-on"));
   });
 
-  it("marks each state distinctly and names the next one in the label", () => {
-    const off = lampFor(render(settingsWith("off")).container, "duckduckgo");
-    const auto = lampFor(render(settingsWith("auto")).container, "duckduckgo");
-    const always = lampFor(render(settingsWith("always")).container, "duckduckgo");
+  it("shows a pencil for configured sources and a yellow lamp naming the issue of an enabled one", () => {
+    const settings: AttestSettings = {
+      ...DEFAULT_SETTINGS,
+      webSources: [
+        { sourceId: "brave", activation: "auto", credentials: { apiKey: "k" } },
+        { sourceId: "duckduckgo", activation: "off", credentials: {} },
+      ],
+    };
+    const rejected: WebSourceIssue = { reason: "unauthorized", until: Date.now() + 1e6 };
+    const manager = openManager(
+      render(settings, undefined, {
+        getSourceIssue: (id) => (id === "brave" ? rejected : undefined),
+        resetSourceIssue: () => {},
+      }).container,
+    );
 
-    expect(off.className).toContain("is-off");
-    expect(auto.className).toContain("is-on");
-    expect(auto.className).not.toContain("is-always");
-    expect(always.className).toContain("is-always");
-
-    expect(off.getAttribute("aria-label")).toContain("Auto");
-    expect(auto.getAttribute("aria-label")).toContain("Always");
-    expect(always.getAttribute("aria-label")).toContain("Off");
-  });
-
-  it("counts every non-off source as enabled in the section header", () => {
-    const enabled = (settings: AttestSettings) =>
-      render(settings).container.textContent?.match(/(\d+) of \d+ enabled/)?.[1] ??
-      render(settings).container.textContent;
-
-    expect(enabled(settingsWith("off"))).toBe("0");
-    expect(enabled(settingsWith("auto"))).toBe("1");
-    expect(enabled(settingsWith("always"))).toBe("1");
+    const lamp = lampOf(manager, "brave");
+    expect(lamp.classList).toContain("is-warning");
+    expect(lamp.title).toContain("Credentials rejected");
+    expect(
+      sourceRow(manager, "brave").querySelector(".attest-settings__icon-button"),
+    ).not.toBeNull();
+    expect(lampOf(manager, "duckduckgo").classList).toContain("is-off");
+    expect(manager.textContent).toContain("General web search · 1/");
   });
 });
 

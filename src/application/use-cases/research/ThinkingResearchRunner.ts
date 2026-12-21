@@ -29,6 +29,7 @@ import type { ThinkingRoundHooks } from "./subAgentRoundHooks";
 import { unusableAnswerText } from "./forcedAnswerSynthesis";
 import { canRetryCutRound, cutRoundMessage } from "./thinkingCutRound";
 import { ThinkingAnswerReview, type AnswerReviewer } from "./thinkingAnswerReview";
+import { reportedTokenCount } from "./reportedTokenCount";
 
 export type ThinkingFallbackReason =
   | "multiple-mandatory-tools-unresolved"
@@ -62,6 +63,12 @@ export interface ThinkingResearchRunnerOptions {
   onDelta?: (delta: ModelRoundDelta, round: number) => void;
   onAnswerReset?: () => void;
   onRoundClassified?: (round: number, classification: "intermediate" | "final") => void;
+  onRoundStart?: (round: number, limit: number) => void;
+  onRoundEnd?: (
+    round: number,
+    limit: number,
+    usage: { inputTokens: number; outputTokens: number },
+  ) => void;
   onToolCall?: (
     id: string,
     name: string,
@@ -264,6 +271,7 @@ export class ThinkingResearchRunner {
         const roundPhase = phase;
         phases.push(phase);
         if (this.options.signal?.aborted) return failure("cancelled");
+        this.options.onRoundStart?.(round, roundLimit);
         const stage = this.options.finalAnswerRound
           ? roundStage(round - (roundLimit - maxRounds), maxRounds)
           : "work";
@@ -349,6 +357,10 @@ export class ThinkingResearchRunner {
         usage.outputTokens += response.usage.outputTokens;
         usage.reasoningTokens += response.usage.reasoningTokens;
         usage.cachedInputTokens += response.usage.cachedInputTokens;
+        this.options.onRoundEnd?.(round, roundLimit, {
+          inputTokens: reportedTokenCount(response.usage.inputTokens) ?? 0,
+          outputTokens: reportedTokenCount(response.usage.outputTokens) ?? 0,
+        });
         toolOutputs = undefined;
         stopReasons.push(response.stopReason);
         if (response.stopReason === "error") return failure("provider-error");

@@ -3,47 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { App } from "obsidian";
 import type { IndexProfile } from "@adapters/indexing";
-import { DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS, cloneIndexProfile } from "@adapters/settings";
+import { DEFAULT_SETTINGS, MAX_INDEX_PROFILE_COUNT } from "@adapters/settings";
 import type { AttestSettings } from "@adapters/settings";
 import type AttestPlugin from "@apps/obsidian/main";
 import { createTranslator } from "@adapters/i18n";
 import { IndexProfilesSection } from "@apps/obsidian/ui/settings/IndexProfilesSection";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 
-function indexProfile(overrides: Partial<IndexProfile>): IndexProfile {
-  return { ...cloneIndexProfile(DEFAULT_INDEX_PROFILE), isSuspended: false, ...overrides };
-}
-
-function indexingState() {
-  return {
-    status: "idle" as const,
-    scannedFiles: 0,
-    totalFiles: 0,
-    progress: 0,
-    indexedFiles: 0,
-    skippedFiles: 0,
-    embeddedChunks: 0,
-    deferredFiles: 0,
-    failedFiles: 0,
-    isStale: false,
-  };
-}
-
-function enrichmentState() {
-  return {
-    status: "idle" as const,
-    processed: 0,
-    total: 0,
-    extracted: 0,
-    skipped: 0,
-    failed: 0,
-  };
-}
+import { enrichmentState, indexProfile, indexingState } from "../../support/indexProfileFixtures";
+import { takeNotices } from "../../support/obsidian";
+import { eventually, settle } from "../../support/async";
 
 function createPlugin(settings: AttestSettings): AttestPlugin {
   return {
     settings,
     translate: createTranslator("en").t,
+    getTranslator: () => createTranslator("en"),
     indexing: {
       getBusyProfileId: () => undefined,
       getState: () => indexingState(),
@@ -51,10 +26,13 @@ function createPlugin(settings: AttestSettings): AttestPlugin {
     },
     enrichment: {
       getState: () => enrichmentState(),
-      isRunning: () => false,
+
       subscribeAll: () => () => {},
     },
     saveSettings: async () => {},
+    loadIndexReport: async () => {
+      throw new Error("Report unavailable");
+    },
   } as unknown as AttestPlugin;
 }
 
@@ -70,7 +48,7 @@ function render(settings: AttestSettings): {
 }
 
 function rows(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(".attest-settings-index-list__item"));
+  return Array.from(container.querySelectorAll<HTMLElement>('[data-attest-row^="index:"]'));
 }
 
 function settingsWith(profiles: IndexProfile[], defaultIndexProfileId: string): AttestSettings {
@@ -111,7 +89,11 @@ describe("index profiles section rendering", () => {
 
     const [row] = rows(container);
     expect(rows(container)).toHaveLength(1);
-    expect(row.querySelector(".attest-settings-profile-list__status")).toBeNull();
+    expect(row.querySelector(".attest-status-dot")?.classList).toContain("is-ok");
+    expect(row.querySelector(".attest-setting-row__badge")).toBeNull();
+    expect(
+      row.querySelector<HTMLButtonElement>('button[aria-label="Update index"]')?.textContent,
+    ).toBe("Update");
     expect(row.querySelector('button[aria-label="Set as default index"]')).toBeNull();
     section.dispose();
   });
@@ -134,8 +116,9 @@ describe("index profiles section rendering", () => {
     );
 
     const [row] = rows(container);
-    const status = row.querySelector(".attest-settings-profile-list__status");
-    expect(status?.textContent).toBe("Suspended");
+    const status = row.querySelector(".attest-setting-row__status");
+    expect(status?.textContent).toContain("Suspended ·");
+    expect(status?.querySelector(".attest-status-dot")?.classList).toContain("is-warn");
     expect(status?.getAttribute("title")).toBe("Select an embedding model profile.");
     expect(
       row.querySelector<HTMLButtonElement>('button[aria-label="Update index"]')?.disabled,
@@ -143,27 +126,70 @@ describe("index profiles section rendering", () => {
     section.dispose();
   });
 
-  it("offers the start action for a profile that was never indexed", () => {
+  it("offers Start and reports report-loading failures from the actions menu", async () => {
     const { container, section } = render(
       settingsWith([indexProfile({ id: "a", name: "Alpha" })], "other"),
     );
 
     const [row] = rows(container);
-    expect(row.querySelector('button[aria-label="Start indexing"]')).not.toBeNull();
+    const controls = row.querySelector(".setting-item-control")!.children;
+    expect(Array.from(controls, (control) => control.getAttribute("aria-label"))).toEqual([
+      "Start indexing",
+      "More actions for Alpha",
+      "Edit Alpha",
+    ]);
+    expect(controls[0]!.textContent).toBe("Start");
+    (controls[1] as HTMLElement).click();
+    const items = document.querySelectorAll<HTMLElement>(".menu-item");
+    expect(Array.from(items, (item) => item.textContent)).toEqual(["Show report", "Delete"]);
+    expect(items[1]?.classList).toContain("is-warning");
+    items[0]!.click();
+    await settle();
+    expect(takeNotices().map(({ message }) => message)).toContain("Report unavailable");
     section.dispose();
   });
 
-  it("renders the table header but no rows when there is no profile at all", () => {
-    const { container, section } = render(settingsWith([], "a"));
+  it("deletes a profile from the actions menu and saves the remaining list", async () => {
+    const settings = settingsWith([indexProfile({ id: "a", name: "Alpha" })], "other");
+    const plugin = createPlugin(settings);
+    const saveSettings = vi.spyOn(plugin, "saveSettings");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const section = new IndexProfilesSection({} as unknown as App, plugin, () => {});
+    section.render(container);
+
+    container.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".menu-item"))
+      .find((item) => item.textContent === "Delete")!
+      .click();
+
+    await eventually(() => expect(settings.indexProfiles).toEqual([]));
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    section.dispose();
+  });
+
+  it("shows Add index in an empty group and disables it at the limit", () => {
+    const settings = settingsWith([], "a");
+    const { container, section } = render(settings);
 
     expect(rows(container)).toHaveLength(0);
-    expect(
-      container.querySelector(".attest-settings-profile-table__header")?.textContent,
-    ).toContain("Status");
-    expect(
-      container.querySelector<HTMLButtonElement>('button[aria-label="Add index profile"]')
-        ?.disabled,
-    ).toBe(false);
+    expect(container.querySelector(".setting-item-heading")?.textContent).toContain("Indexing");
+    const addButton = () =>
+      container.querySelector<HTMLButtonElement>(".attest-setting-group-header button")!;
+    expect(addButton().textContent).toBe("Add index");
+    expect(addButton().disabled).toBe(false);
+    addButton().click();
+    expect(takeNotices().map(({ message }) => message)).toContain(
+      "Create an active embedding model before adding an index.",
+    );
+
+    settings.indexProfiles = Array.from({ length: MAX_INDEX_PROFILE_COUNT }, (_, i) =>
+      indexProfile({ id: String(i), name: String(i) }),
+    );
+    container.empty();
+    section.render(container, { heading: false });
+    expect(container.querySelector(".setting-item-heading")).toBeNull();
+    expect(addButton().disabled).toBe(true);
     section.dispose();
   });
 
@@ -188,59 +214,97 @@ describe("index profiles section rendering", () => {
       ),
     );
 
-    const statuses = rows(container).map(
-      (row) => row.querySelector(".attest-settings-profile-list__status")?.textContent ?? null,
-    );
-    expect(statuses).toEqual([null, null]);
+    for (const row of rows(container)) {
+      expect(row.querySelector(".attest-status-dot")?.classList).toContain("is-ok");
+      expect(row.querySelector(".attest-setting-row__badge")).toBeNull();
+    }
     section.dispose();
   });
 
-  it("wires pause, resume, and metadata-stop actions to the active profile", () => {
+  it("updates progress in place, blocks pending actions, and stops responding after disposal", () => {
     const settings = settingsWith([indexProfile({ id: "a", name: "Alpha" })], "a");
     const pause = vi.fn();
     const resume = vi.fn(async () => {});
     const cancel = vi.fn();
+    const redisplay = vi.fn();
     const plugin = createPlugin(settings);
+    let indexing = indexingState({ status: "indexing", scannedFiles: 4, totalFiles: 6 });
+    let enrichment = enrichmentState();
+    const indexingListeners = new Set<() => void>();
+    const enrichmentListeners = new Set<() => void>();
     const mutablePlugin = plugin as unknown as { indexing: unknown; enrichment: unknown };
-    let mode: "indexing" | "paused" | "enrichment" = "indexing";
     mutablePlugin.indexing = {
       getBusyProfileId: () => "a",
-      getState: () => ({
-        ...indexingState(),
-        status: mode === "paused" ? "paused" : mode === "indexing" ? "indexing" : "idle",
-      }),
-      subscribeAll: () => () => {},
+      getState: () => indexing,
+      subscribeAll: (listener: () => void) => {
+        indexingListeners.add(listener);
+        return () => indexingListeners.delete(listener);
+      },
       pause,
       resume,
-    } as never;
+    };
     mutablePlugin.enrichment = {
-      getState: () => ({
-        ...enrichmentState(),
-        status: mode === "enrichment" ? "running" : "idle",
-      }),
-      isRunning: () => mode === "enrichment",
-      subscribeAll: () => () => {},
+      getState: () => enrichment,
+      subscribeAll: (listener: () => void) => {
+        enrichmentListeners.add(listener);
+        return () => enrichmentListeners.delete(listener);
+      },
       cancel,
-    } as never;
+    };
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const section = new IndexProfilesSection({} as App, plugin, () => {});
-
+    const section = new IndexProfilesSection({} as App, plugin, redisplay);
+    const button = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    const status = () => container.querySelector(".attest-setting-row__status")!.textContent;
     section.render(container);
-    container.querySelector<HTMLButtonElement>('button[aria-label="Pause indexing"]')!.click();
+    const group = container.querySelector(".attest-setting-group-header");
+    expect(status()).toContain("4/6 files");
+    expect(button("Pause indexing").textContent).toBe("Pause");
+    container.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    const earlierDelete = document.querySelectorAll<HTMLElement>(".menu-item")[1]!;
+    button("Pause indexing").click();
     expect(pause).toHaveBeenCalledWith("a");
 
-    mode = "paused";
-    section.render(container);
-    container.querySelector<HTMLButtonElement>('button[aria-label="Continue indexing"]')!.click();
-    expect(resume).toHaveBeenCalledWith("a");
+    indexing = { ...indexing, status: "paused", activeOperation: "indexing" };
+    indexingListeners.forEach((listener) => listener());
+    expect(status()).toContain("Pausing");
+    expect(button("Continue indexing").disabled).toBe(true);
+    earlierDelete.click();
+    expect(settings.indexProfiles).toHaveLength(1);
+    container.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    expect(
+      Array.from(document.querySelectorAll(".menu:last-child .menu-item"), (item) =>
+        item.getAttribute("aria-disabled"),
+      ),
+    ).toEqual(["true", "true"]);
+    const edit = container.querySelector<HTMLElement>('[aria-label="Edit Alpha"]')!;
+    expect(edit.getAttribute("aria-disabled")).toBe("true");
+    expect(edit.tabIndex).toBe(-1);
+    const editClick = vi.fn();
+    edit.addEventListener("click", editClick);
+    edit.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(editClick).not.toHaveBeenCalled();
 
-    mode = "enrichment";
-    section.render(container);
-    container
-      .querySelector<HTMLButtonElement>('button[aria-label="Stop metadata extraction"]')!
-      .click();
+    indexing = { ...indexing, activeOperation: undefined };
+    indexingListeners.forEach((listener) => listener());
+    expect(button("Continue indexing").textContent).toBe("Continue");
+    button("Continue indexing").click();
+    expect(resume).toHaveBeenCalledWith("a");
+    expect(redisplay).not.toHaveBeenCalled();
+    expect(container.querySelector(".attest-setting-group-header")).toBe(group);
+
+    enrichment = enrichmentState({ status: "running" });
+    enrichmentListeners.forEach((listener) => listener());
+    button("Stop metadata extraction").click();
     expect(cancel).toHaveBeenCalledWith("a");
+    expect(redisplay).toHaveBeenCalledOnce();
+    enrichmentListeners.forEach((listener) => listener());
+    expect(button("Stop metadata extraction").disabled).toBe(true);
+    enrichment = enrichmentState();
+    enrichmentListeners.forEach((listener) => listener());
+    expect(button("Continue indexing").disabled).toBe(false);
     section.dispose();
+    expect(indexingListeners.size + enrichmentListeners.size).toBe(0);
   });
 });

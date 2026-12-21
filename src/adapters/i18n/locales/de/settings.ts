@@ -1,7 +1,6 @@
 import type { EnSettingsMessages } from "../en/settings";
 
 export const settings: EnSettingsMessages = {
-  "settings.language.heading": "Sprache",
   "settings.language.name": "Oberflächensprache",
   "settings.language.desc":
     "Sprache der Attest-Oberfläche. Wird ohne Neustart von Obsidian übernommen.",
@@ -21,42 +20,54 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.debugMode.name": "Debug-Modus",
   "settings.advanced.debugMode.desc":
     "Details zu Anfragen und Antworten des Plugins protokollieren. API-Schlüssel werden unkenntlich gemacht.",
+  "settings.advanced.deleteChats.name": "Alle Chats löschen",
+  "settings.advanced.deleteChats.desc":
+    "Entfernt dauerhaft alle gespeicherten Chats und ihre gespeicherten Webseiten. Laufende Chats bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+  "settings.advanced.deleteChats.action": "Löschen",
+  "settings.advanced.deleteChats.confirmTitle": "Alle Chats löschen?",
+  "settings.advanced.deleteChats.confirmText":
+    "Alle gespeicherten Chats werden dauerhaft gelöscht. Laufende Chats bleiben erhalten.",
+  "settings.advanced.deleteChats.confirm": "Löschen",
+  "settings.advanced.deleteChats.done": "Gelöschte Chats: {count}.",
+  "settings.advanced.deleteChats.incomplete":
+    "Gelöschte Chats: {deleted}. Nicht gelöscht: {rest} (laufen noch oder konnten nicht entfernt werden).",
+  "settings.advanced.deleteChats.pagesKept":
+    "Gespeicherte Webseiten von {count} gelöschten Chats konnten nicht entfernt werden. Zum Wiederholen erneut „Löschen“ ausführen.",
 
+  "settings.dataSources.heading": "Datenquellen",
+  "settings.dataSources.desc": "Was der Chat außer dem eigenen Wissen des Modells lesen kann.",
+  "settings.general.heading": "Allgemein",
   "settings.retrieval.heading": "Abruf",
-  "settings.retrieval.desc":
-    "Steuert, wie Attest vor der Antwort lokale Belege sowie Graph-, Index-, Dokument- und Web-Belege findet.",
+  "settings.retrieval.desc": "Wo Attest sucht, bevor es antwortet.",
   "settings.retrieval.graph.heading": "Obsidian-Graph",
+  "settings.retrieval.group.searchCalc.heading": "Suche und Berechnungen",
   "settings.retrieval.useLinkedNotes.name": "Verlinkte Notizen verwenden",
   "settings.retrieval.useLinkedNotes.desc":
-    "Vor dem Abruf verlinkte Notizen aus @Erwähnungen, aktiven Dateien und eingebundenen Anhängen ermitteln.",
+    "Links aus @-Erwähnungen, der aktiven Datei und Anhängen folgen.",
   "settings.retrieval.includeBacklinks.name": "Backlinks einbeziehen",
   "settings.retrieval.includeBacklinks.desc":
-    "Backlinks mit einem Schritt Abstand als Graph-Kandidaten nutzen. Backlink-Notizen werden nicht weiter verfolgt.",
+    "Notizen hinzufügen, die auf diese Notizen verlinken, einen Schritt weit.",
   "settings.retrieval.expandFilteredContextThroughLinks.name":
     "Gefilterte Dateien über Links erweitern",
   "settings.retrieval.expandFilteredContextThroughLinks.desc":
-    "Wenn angehängte Dateien im Filter-Modus sind, auch deren verlinkte Graph-Nachbarn durchsuchen.",
+    "Auch verlinkte Nachbarn von Dateien durchsuchen, die im Filtermodus angehängt sind.",
   "settings.retrieval.graphDepth.name": "Graph-Tiefe",
-  "settings.retrieval.graphDepth.desc":
-    "Tiefe 1 folgt direkten Links, Einbettungen und Backlinks. Tiefe 2 ist der erweiterten Fehlersuche vorbehalten.",
-  "settings.retrieval.search.heading": "Suche",
+  "settings.retrieval.graphDepth.desc": "Tiefe 1: direkte Links, Einbettungen und Backlinks.",
   "settings.retrieval.expandSearchQuery.name": "Suchanfrage erweitern",
   "settings.retrieval.expandSearchQuery.desc":
-    "Vor dem Abruf sprachübergreifende Anfragevarianten erzeugen, damit auch Notizen in anderen Sprachen gefunden werden. Kostet pro Suche einen zusätzlichen Aufruf des Chat-Modells.",
-  "settings.retrieval.calculations.heading": "Berechnungen",
+    "Auch in anderen Sprachen suchen; ein zusätzlicher Modellaufruf pro Suche.",
   "settings.retrieval.scriptCalculations.name": "Berechnungen in der Sandbox",
   "settings.retrieval.scriptCalculations.desc":
-    "Lässt den Recherche-Agenten abgeleitete Zahlen (Prozente, Umrechnungen, Summen) als JavaScript in einer isolierten Sandbox ohne Netzwerk- oder Vault-Zugriff berechnen. Code und Ergebnis erscheinen in der Kette.",
+    "Der Agent führt JavaScript in einer isolierten Sandbox aus (kein Netzwerk, kein Vault).",
   "settings.retrieval.web.heading": "Web",
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Web für Aktualitätsfragen nutzen",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
-    "Web-Belegen mehr Budget geben, wenn eine Frage nach aktuellen Informationen, Neuerscheinungen oder Preisen verlangt.",
+    "Webbelegen bei Fragen zu Aktuellem oder Neuestem mehr Budget geben.",
   "settings.retrieval.webIndex.enabled.name": "Web-Index verwenden",
   "settings.retrieval.webIndex.enabled.desc":
-    "Die in einem Chat gelesenen Webseiten in einem Index dieses Chats speichern und nach Bedeutung durchsuchen. Ausgeschaltet werden Seiten direkt gelesen, in jedem Modus und in jeder Tiefe.",
+    "Von einem Chat gelesene Seiten in einem Index pro Chat halten und nach Bedeutung durchsuchen.",
   "settings.retrieval.webIndex.model.name": "Modell des Web-Index",
-  "settings.retrieval.webIndex.model.desc":
-    "Embedding-Modell für Webseiten. Abschnitts- und Stapelgrößen stammen aus dem aktiven Indexprofil.",
+  "settings.retrieval.webIndex.model.desc": "Embedding-Modell für Webseiten.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Aus dem aktiven Indexprofil",
   "settings.retrieval.webIndex.model.deletedOption": "Gelöschtes Profil",
   "settings.retrieval.webIndex.model.issue.missing":
@@ -71,7 +82,7 @@ export const settings: EnSettingsMessages = {
     "Das gewählte Modell kann keine Embeddings erzeugen. Seiten werden direkt gelesen.",
   "settings.retrieval.pageReader.name": "Modell zum Lesen von Seiten",
   "settings.retrieval.pageReader.desc":
-    "Chatmodell, das geladene Seiten für die Frage eines Laufs liest und Zitate zurückgibt. Ein schnelles Modell ohne Reasoning senkt Kosten und Zeit. Der Text der Seiten, die Frage und die vorherige Nachricht des Nutzers gehen an dessen Server.",
+    "Ein schnelles Modell liest geladene Seiten und liefert Zitate. Der Seitentext, Ihre Frage und Ihre vorherige Nachricht gehen an seinen Server.",
   "settings.retrieval.pageReader.fromRun": "Wie das Chatmodell",
   "settings.retrieval.pageReader.issue.missing":
     "Das gewählte Modell zum Lesen von Seiten wurde gelöscht. Das Chatmodell liest die Seiten.",
@@ -83,12 +94,13 @@ export const settings: EnSettingsMessages = {
     "Beim gewählten Modell zum Lesen von Seiten ist kein Modell ausgewählt. Das Chatmodell liest die Seiten.",
   "settings.retrieval.webIndex.chatLimit.name": "Größenlimit pro Chat",
   "settings.retrieval.webIndex.chatLimit.desc":
-    "Wird der Index eines Chats größer, werden seine nicht zitierten Seiten entfernt.",
+    "Darüber werden nicht zitierte Seiten eines Chats entfernt.",
   "settings.retrieval.webIndex.totalLimit.name": "Größenlimit für alle Chats",
   "settings.retrieval.webIndex.totalLimit.desc":
-    "Werden alle Chat-Indizes zusammen größer, werden nicht zitierte Seiten zuerst aus den am längsten ungenutzten Chats entfernt.",
+    "Darüber gehen nicht zitierte Seiten der am längsten ungenutzten Chats zuerst.",
   "settings.retrieval.webIndex.totalLimit.used": "Derzeit belegt: {size}.",
   "settings.retrieval.webIndex.megabytes": "{value} MB",
+  "settings.retrieval.webIndex.unit.mb": "MB",
 
   "settings.newChatDefaults.heading": "Vorgaben für neue Chats",
   "settings.newChatDefaults.desc":
@@ -120,7 +132,7 @@ export const settings: EnSettingsMessages = {
 
   "settings.webSources.heading": "Externe Quellen",
   "settings.webSources.desc":
-    "Externe, vom Nutzer ausgelöste Websuche über die aktivierten Quellen. Attest sendet nur die eingegebene Frage, niemals abgerufene Vault-Inhalte.",
+    "Websuche über die aktivierten Quellen. Es wird nur die eingegebene Frage gesendet, niemals Vault-Inhalt.",
   "settings.webSources.count": "{enabled} von {total} aktiviert",
   "settings.webSources.column.source": "Quelle",
   "settings.webSources.column.actions": "Aktionen",
@@ -149,6 +161,10 @@ export const settings: EnSettingsMessages = {
   "settings.webSources.lampTitle": "{source}: {current} — klicken, um zu „{next}“ zu wechseln",
   "settings.webSources.meta.required": "{fields} erforderlich",
   "settings.webSources.meta.configured": "konfiguriert",
+  "settings.webSources.manage": "Verwalten…",
+  "settings.webSources.noneEnabled": "Keine aktiviert",
+  "settings.webSources.summaryMore": "+{count}",
+  "settings.webSources.managerTitle": "Externe Quellen",
 
   "settings.webSourceModal.title": "{source} konfigurieren",
   "settings.webSourceModal.info": "{note}. ",

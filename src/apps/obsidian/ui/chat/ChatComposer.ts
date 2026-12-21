@@ -12,6 +12,7 @@ import { createMenuDropdown, DropdownItem, showDropdownMenu } from "./chatDropdo
 import { createResearchDepthDropdown, type ComposerDepth } from "./chatResearchDepthDropdown";
 import { createThinkingLevelDropdown } from "./chatThinkingLevelDropdown";
 import { createSubAgentsButton } from "./sub-agents/index";
+import { createRunStatusLine, type RunStatusLine } from "./RunStatusLine";
 
 export interface ChatModelSelectOption {
   id: string;
@@ -49,8 +50,8 @@ export interface ComposerControls {
 
 export interface ChatComposerRefs {
   formEl: HTMLFormElement;
-  progressStatusEl: HTMLElement;
-  contextIndicatorEl: HTMLElement;
+  statusLine: RunStatusLine;
+  modelRowSpacerEl: HTMLElement;
   textareaEl: HTMLTextAreaElement;
   submitButtonEl: HTMLButtonElement;
   attachedContextEl: HTMLElement;
@@ -120,11 +121,6 @@ export function renderChatComposer(
   formEl.addEventListener("submit", (event) => {
     event.preventDefault();
     options.onSubmit();
-  });
-
-  const progressStatusEl = formEl.createDiv({
-    cls: "attest-chat__progress-status",
-    attr: { "aria-live": "polite" },
   });
 
   const composerPanelEl = formEl.createDiv({ cls: "attest-chat__composer-panel" });
@@ -281,14 +277,7 @@ export function renderChatComposer(
 
   const subAgentsButton = createSubAgentsButton(t, options.onOpenSubAgents);
 
-  const contextIndicatorEl = modelRow.createSpan({
-    cls: "attest-chat__context-indicator",
-    attr: {
-      role: "status",
-      "aria-label": t("chat.status.contextWindow.unknown"),
-      title: t("chat.status.contextWindow.unknown"),
-    },
-  });
+  const modelRowSpacerEl = modelRow.createSpan({ cls: "attest-chat__model-row-spacer" });
 
   let currentModel = options.settings.chatModelProfileId;
   const modelDropdown = createMenuDropdown(modelRow, {
@@ -373,8 +362,8 @@ export function renderChatComposer(
 
   return {
     formEl,
-    progressStatusEl,
-    contextIndicatorEl,
+    statusLine: createRunStatusLine(composerPanelEl),
+    modelRowSpacerEl,
     textareaEl,
     submitButtonEl,
     attachedContextEl,

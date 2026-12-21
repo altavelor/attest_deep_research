@@ -362,21 +362,32 @@ describe("chat session manager persistence", () => {
     });
     const saveChat = vi.spyOn(repository, "commitChatDocument");
     const session = newSession(manager);
+    const metrics = { inputTokens: 10, outputTokens: 5, cachedInputTokens: 6, requests: 1 };
+    expect(session.runMetrics).toBeNull();
+    session.runMetrics = metrics;
 
     await manager.start(session.sessionId, request("Question?"));
     await settle();
     expect(saveChat).toHaveBeenCalledTimes(1);
+    expect(session.runMetrics).toBeNull();
 
+    gated.requests[0].onRunMetrics?.(metrics);
+
+    const kinds: string[] = [];
+    manager.subscribe((change) => kinds.push(change.kind));
     gated.gates[0].emit({ type: "delta", content: "One" });
     gated.gates[0].emit({ type: "delta", content: "Two" });
     gated.gates[0].emit({ type: "reasoning", segmentId: "r1", content: "Thinking" });
     await settle();
+    expect(kinds).toEqual(["answer-text", "answer-text", "active-message"]);
     expect(saveChat).toHaveBeenCalledTimes(1);
 
     gated.gates[0].emit({ type: "complete", answer: answerFor("Done") });
     gated.gates[0].end();
     await settle();
     expect(saveChat).toHaveBeenCalledTimes(2);
+    expect(session.status).toBe("completed");
+    expect(session.runMetrics).toEqual(metrics);
   });
 
   it("persists an unread completion when no view is attached", async () => {
@@ -571,6 +582,90 @@ describe("chat session manager deletion guard", () => {
     expect(await repository.loadChat(chatId)).toBeNull();
     expect(deletePages).toHaveBeenCalledExactlyOnceWith(chatId);
     expect(logError).toHaveBeenCalledWith(storageError);
+  });
+
+  it("deletes every saved chat except a running one and counts storage failures", async () => {
+    const gated = createGatedService();
+    const logError = vi.fn();
+    const { manager, repository } = createTestSessionManager({
+      createResearchService: gated.service,
+      logError,
+    });
+    const running = newSession(manager);
+    await manager.start(running.sessionId, request("Question?"));
+    await settle();
+    const idle = ["idle-a", "idle-b", "idle-c"];
+    for (const id of idle) {
+      await repository.saveChat({
+        id,
+        title: id,
+        createdAt: "2026-06-01T09:00:00.000Z",
+        updatedAt: "2026-06-01T10:00:00.000Z",
+        messages: [],
+        lastAnswer: null,
+        attachedContextPaths: [],
+        chatSettings: settings,
+        unreadCompletion: false,
+      });
+    }
+    const deleteChat = repository.deleteChat.bind(repository);
+    vi.spyOn(repository, "deleteChat").mockImplementation(async (id) => {
+      if (id === "idle-b") throw new Error("Vault is read-only.");
+      await deleteChat(id);
+    });
+
+    const result = await manager.deleteAllChats();
+
+    expect(result).toEqual({ deleted: 2, kept: 1, failed: 1, pagesKept: 0 });
+    expect((await repository.listChats()).map((chat) => chat.id).sort()).toEqual(
+      ["idle-b", running.chatId!].sort(),
+    );
+    expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("counts the saved web pages that stay behind and retries them on the next delete all", async () => {
+    const deletePages = vi
+      .fn<(id: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("Cannot delete the web index."))
+      .mockResolvedValue(undefined);
+    const logError = vi.fn();
+    const { manager, repository } = createTestSessionManager({
+      logError,
+      webPages: {
+        open: () => {
+          throw new Error("The test only deletes the web index.");
+        },
+        delete: deletePages,
+        dispose: () => undefined,
+      },
+    });
+    await repository.saveChat({
+      id: "idle-a",
+      title: "idle-a",
+      createdAt: "2026-06-01T09:00:00.000Z",
+      updatedAt: "2026-06-01T10:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+      unreadCompletion: false,
+    });
+
+    expect(await manager.deleteAllChats()).toEqual({
+      deleted: 1,
+      kept: 0,
+      failed: 0,
+      pagesKept: 1,
+    });
+    expect(logError).toHaveBeenCalledOnce();
+
+    expect(await manager.deleteAllChats()).toEqual({
+      deleted: 0,
+      kept: 0,
+      failed: 0,
+      pagesKept: 0,
+    });
+    expect(deletePages.mock.calls.map(([id]) => id)).toEqual(["idle-a", "idle-a"]);
   });
 
   it("skips an ordinary save while the run-start save of the same chat is in flight", async () => {
@@ -1032,7 +1127,9 @@ describe("chat session manager lifecycle", () => {
       interruptionReason: "crash-recovery",
     });
     expect(recovered?.updatedAt).toBe("2026-06-01T10:00:00.000Z");
-    expect(recovered?.messages.at(-1)?.researchProgress?.phase).toBe("interrupted");
+    const progress = recovered?.messages.at(-1)?.researchProgress;
+    expect(progress?.phase).toBe("interrupted");
+    expect(progress?.reasoning).not.toHaveProperty("durationMs");
   });
 
   it("adopts a recovered chat as an interrupted session rather than a live run", async () => {
@@ -1158,7 +1255,11 @@ async function seedStaleChat(repository: ChatRepository): Promise<void> {
           phase: "streaming",
           disclosure: "auto",
           view: "expanded",
-          reasoning: { phase: "complete", segments: [] },
+          reasoning: {
+            phase: "streaming",
+            segments: [],
+            startedAt: "2025-12-31T00:00:00.000Z",
+          },
           checkpoints: [],
           chain: [],
         },

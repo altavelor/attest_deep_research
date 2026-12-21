@@ -3,7 +3,11 @@ import { App, Component } from "obsidian";
 import { createTranslator } from "@adapters/i18n";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { WebSourceHealthTracker } from "@application/web";
+import { RunMetricsView } from "@apps/obsidian/ui/chat/RunMetricsView";
+import { createRunStatusLine } from "@apps/obsidian/ui/chat/RunStatusLine";
+import { applyTailFade } from "@apps/obsidian/ui/chat/tailFade";
 import { renderWorkflowNodes } from "@apps/obsidian/ui/chat/workflowRenderer";
+import { WorkflowUiStore } from "@apps/obsidian/ui/chat/workflow/index";
 import { renderSubAgentEventContent } from "@apps/obsidian/ui/chat/subAgentEvents";
 import type { SubAgentNoticeEntry } from "@core/research";
 import { ModalResizeController } from "@apps/obsidian/ui/chat/sub-agents/ModalResizeController";
@@ -18,15 +22,24 @@ import {
   renderIndexSearchPanel,
   renderIndexSearchResults,
 } from "@apps/obsidian/ui/index/IndexSearchPanel";
-import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
+import { WebSourcesSection } from "@apps/obsidian/ui/settings/WebSourcesSection";
+import { GeneralSettingsSection } from "@apps/obsidian/ui/settings/GeneralSettingsSection";
+import { renderGroupHeader, renderSettingRow } from "@apps/obsidian/ui/settings/settingRow";
+import { renderSettingsHealth } from "@apps/obsidian/ui/settings/SettingsHealthSummary";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
-import type { ChainItem, ChatDisplayMessage } from "@core/conversation";
+import { WebSourcesManagerModal } from "@apps/obsidian/ui/settings/WebSourcesManagerModal";
+import {
+  finalizeLastAssistantReasoning,
+  interruptLastAssistantProgress,
+  type ChainItem,
+  type ChatDisplayMessage,
+} from "@core/conversation";
 import type { ChatSessionStatus } from "@core/chat/chatSession";
 import type { RetrievedChunk } from "@core/model";
 import { createContainer } from "./domHarness";
 import { markdownSource, retrieved } from "./factories";
 
-const searchCall: ChainItem = {
+const searchCall: Extract<ChainItem, { kind: "tool-call" }> = {
   kind: "tool-call",
   id: "search",
   name: "search_web",
@@ -43,7 +56,7 @@ const searchCall: ChainItem = {
   }),
 };
 
-const pendingFetch: ChainItem = {
+const pendingFetch: Extract<ChainItem, { kind: "tool-call" }> = {
   kind: "tool-call",
   id: "fetch",
   name: "fetch_web_page",
@@ -86,7 +99,11 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
   renderWorkflowNodes(
     transcript.createDiv(),
     workflowMessage(
-      [{ kind: "reasoning", segmentId: "s1", content: "Planning the search" }, searchCall],
+      [
+        { kind: "reasoning", segmentId: "s1", content: "Planning the search" },
+        searchCall,
+        { kind: "reasoning", segmentId: "s2", content: "Reading the results" },
+      ],
       false,
     ),
     context,
@@ -97,6 +114,43 @@ function renderWorkflowSurfaces(host: HTMLElement): void {
     context,
   );
   renderWorkflowNodes(transcript.createDiv(), workflowMessage([searchCall], true), context);
+  renderWorkflowNodes(
+    transcript.createDiv(),
+    workflowMessage(
+      [
+        {
+          ...pendingFetch,
+          status: "complete",
+          fetchTargets: ["alpha.example", "beta.example"],
+          resultJson: JSON.stringify({ pages: [{ ok: true }, { ok: false }] }),
+        },
+      ],
+      false,
+    ),
+    context,
+  );
+  const [interrupted] = interruptLastAssistantProgress([
+    workflowMessage([{ ...searchCall, durationMs: 1234 }, pendingFetch], false),
+  ]);
+  renderWorkflowNodes(transcript.createDiv(), interrupted!, context);
+  renderFoldedRunSurfaces(transcript, context);
+}
+
+function renderFoldedRunSurfaces(
+  transcript: HTMLElement,
+  base: Parameters<typeof renderWorkflowNodes>[2],
+): void {
+  const uiStore = new WorkflowUiStore();
+  const context = { ...base, uiStore, foldFinished: true };
+  const [finished] = finalizeLastAssistantReasoning([
+    {
+      ...workflowMessage([searchCall, { ...pendingFetch, status: "failed" }], false),
+      id: "folded",
+    },
+  ]);
+  renderWorkflowNodes(transcript.createDiv(), finished!, context);
+  uiStore.setExpanded("folded", true);
+  renderWorkflowNodes(transcript.createDiv(), finished!, context);
 }
 
 function renderSubAgentEventSurfaces(host: HTMLElement): void {
@@ -239,19 +293,65 @@ function renderSavedChatSurfaces(host: HTMLElement): void {
 }
 
 function renderSettingsSurfaces(host: HTMLElement): void {
+  renderGroupHeader(host, {
+    title: "Profiles",
+    action: { label: "Add profile", onClick: () => {} },
+  });
+  renderSettingRow(host, {
+    t,
+    name: "Provider",
+    badge: { label: "Default" },
+    status: { kind: "ok", text: "Reachable" },
+  });
+  renderSettingRow(host, {
+    t,
+    name: "Index",
+    status: { kind: "ok", text: "Indexing · 12/40 files", animated: true },
+  });
+
+  renderSettingsHealth(
+    host,
+    {
+      headline: { kind: "warn", text: "Needs attention: 1" },
+      counts: "Servers: 1 · Chat models: 1",
+      issues: [
+        {
+          id: "chat:a",
+          kind: "warn",
+          title: "Chat",
+          detail: "Tools support: Not tested",
+          actionLabel: "Test",
+          action: { kind: "test-model", profileId: "a" },
+        },
+      ],
+    },
+    { t, onAction: () => {} },
+  );
+
   for (const hasActiveChatModel of [false, true]) {
     new RetrievalSettingsSection({
       app: new App(),
       t,
       settings: structuredClone(DEFAULT_SETTINGS),
-      webSourceHealth: new WebSourceHealthTracker(),
       hasActiveChatModel,
       saveSettings: async () => {},
       requestRedisplay: () => {},
     }).render(host.createDiv());
   }
-  new AdvancedSettingsSection({
+  const webHealth = new WebSourceHealthTracker();
+  new WebSourcesSection({
+    app: new App(),
     t,
+    getSettings: () => structuredClone(DEFAULT_SETTINGS),
+    saveSettings: async () => {},
+    requestRedisplay: () => {},
+    getSourceIssue: (id) => webHealth.getIssue(id),
+    resetSourceIssue: (id) => webHealth.reset(id),
+  }).render(host.createDiv());
+  renderWebSourcesManager(host);
+  new GeneralSettingsSection({
+    t,
+    deleteAllChats: () => {},
     isDebugMode: () => true,
     setDebugMode: () => {},
     getResearchExportFolder: () => "Attest/Research",
@@ -259,6 +359,20 @@ function renderSettingsSurfaces(host: HTMLElement): void {
     saveSettings: async () => {},
     refreshChatViews: () => {},
   }).render(host.createDiv());
+}
+
+function renderWebSourcesManager(host: HTMLElement): void {
+  const modal = new WebSourcesManagerModal(new App(), {
+    app: new App(),
+    t,
+    getSettings: () => structuredClone(DEFAULT_SETTINGS),
+    saveSettings: async () => {},
+    requestRedisplay: () => {},
+    getSourceIssue: () => undefined,
+    resetSourceIssue: () => {},
+  });
+  modal.open();
+  host.appendChild(modal.containerEl);
 }
 
 function renderSubAgentModalSurfaces(host: HTMLElement): void {
@@ -277,6 +391,30 @@ function renderSubAgentModalSurfaces(host: HTMLElement): void {
   });
 }
 
+function renderAnswerTailSurface(host: HTMLElement): void {
+  applyTailFade(host.createEl("p", { text: "A streamed answer" }), { tail: 4, offset: 0 });
+}
+
+function renderStatusLineSurfaces(host: HTMLElement): RunMetricsView {
+  const t = createTranslator("en").t;
+  const line = createRunStatusLine(host.createDiv());
+  line.update({
+    state: { kind: "running", label: "thinking", detail: null },
+    texts: { label: "Thinking", detail: "" },
+    context: { percent: 90, level: "crit", title: "Context window" },
+  });
+  line.setNotice(null);
+  const metrics = new RunMetricsView(line.metricsEl, { locale: () => "en", t, getChars: () => 0 });
+  metrics.update({
+    running: false,
+    metrics: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 50, requests: 1 },
+    round: { round: 29, limit: 30, lastInputTokens: 10, lastOutputTokens: 5 },
+    finalUsage: undefined,
+    metricsRevision: 1,
+  });
+  return metrics;
+}
+
 /**
  * Renders the UI surfaces whose stylesheets this repository ships and returns
  * every CSS class the renderers applied. New classes added inside these
@@ -290,10 +428,13 @@ export function renderStyleCatalogue(): Set<string> {
   renderIndexSearchSurfaces(host);
   renderSavedChatSurfaces(host);
   renderSettingsSurfaces(host);
+  renderAnswerTailSurface(host);
+  const metricsView = renderStatusLineSurfaces(host);
 
   const applied = new Set<string>();
   for (const el of Array.from(host.querySelectorAll("*"))) {
     el.classList.forEach((name) => applied.add(name));
   }
+  metricsView.dispose();
   return applied;
 }

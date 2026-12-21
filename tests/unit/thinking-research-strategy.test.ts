@@ -932,7 +932,14 @@ describe("ThinkingResearchStrategy web source tracing", () => {
                     call: {
                       id: "load-targets",
                       name: "load_web_pages",
-                      arguments: { urls: ["https://docs.example.com/a"] },
+                      arguments: {
+                        resultIds: ["unknown"],
+                        urls: [
+                          "https://docs.example.com/a",
+                          "https://docs.example.com/b",
+                          "https://beta.example.com/c",
+                        ],
+                      },
                     },
                   },
                 ],
@@ -955,7 +962,7 @@ describe("ThinkingResearchStrategy web source tracing", () => {
       expect.objectContaining({
         type: "tool-call-start",
         id: "load-targets",
-        fetchTargets: ["docs.example.com"],
+        fetchTargets: ["", "docs.example.com", "docs.example.com", "beta.example.com"],
       }),
     );
   });
@@ -1160,6 +1167,32 @@ describe("ThinkingResearchStrategy clean answer", () => {
   function textRound(text: string): ModelRoundResult {
     return { items: [{ type: "text" as const, text }], stopReason: "complete" as const };
   }
+
+  it("streams the main round events in order through a clean-context answer", async () => {
+    const modelRound = scriptedRounds((_request, index) => {
+      if (index === 1) {
+        return {
+          ...toolRound(index),
+          usage: { inputTokens: 28, outputTokens: 9, cachedInputTokens: 7, reasoningTokens: 3 },
+        };
+      }
+      if (index === 2) return { items: [], stopReason: "error" };
+      return textRound("Clean answer [c1].");
+    });
+
+    const { events, outcome } = await drain(
+      strategy(modelRound, undefined, { retriever: factRetriever() }).execute(context()),
+    );
+
+    expect(outcome).toEqual({ kind: "completed" });
+    expect(modelRound.requests).toHaveLength(3);
+    expect(events.filter((event) => event.type === "round")).toEqual([
+      { type: "round", round: 1, limit: 30 },
+      { type: "round", round: 1, limit: 30, inputTokens: 28, outputTokens: 9 },
+      { type: "round", round: 2, limit: 30 },
+      { type: "round", round: 2, limit: 30, inputTokens: 0, outputTokens: 0 },
+    ]);
+  });
 
   it("answers from a tool-less request when the model calls tools in the reserved round", async () => {
     const modelRound = scriptedRounds((request, index) => {

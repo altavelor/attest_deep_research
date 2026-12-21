@@ -15,6 +15,7 @@ import type { LocaleCode } from "@core/i18n";
 import type { TextDirection } from "@core/i18n";
 import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
 import {
+  type AssistantPatchOptions,
   patchAssistantMessageContent,
   renderAssistantMessageContent,
 } from "./assistantMessageRenderer";
@@ -25,8 +26,10 @@ import {
 } from "./citations/CitationPopover";
 import { citationEvidence } from "./citations/citationEvidence";
 import { messageDisplayContent } from "./conversationFormatting";
+import { renderMessageTotals } from "./messageTotals";
 import { disposeAnswerArtifacts } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
+import type { WorkflowUiStore } from "./workflow/index";
 import { renderSubAgentTimelineItem, subAgentEventOptions } from "./subAgentEvents";
 import { applyScrollAnchor, captureScrollAnchor } from "./transcriptScroll";
 import { buildChatTimeline } from "@core/chat/subAgentTimeline";
@@ -66,16 +69,29 @@ export interface ChatTranscriptOptions {
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
   subAgentNotices?: readonly SubAgentNoticeEntry[];
   onOpenSubAgentSession?: (sessionId: string) => void;
+  workflowUiStore?: WorkflowUiStore;
+  foldFinishedRuns?: boolean;
+  requestRender?: () => void;
   research?: ResearchCardContext;
   clarification?: ClarificationCardContext;
+  answerReveal?: (message: ChatDisplayMessage) => { text: string; fadeOffset: number } | undefined;
 }
 
 export function renderChatTranscript(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
 ): void {
+  try {
+    renderTranscriptContent(transcriptEl, options);
+  } finally {
+    options.workflowUiStore?.clearToggled();
+  }
+}
+
+function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscriptOptions): void {
   disposeChatTranscript(transcriptEl);
   const scroll = captureScrollAnchor(transcriptEl);
+  if (options.workflowUiStore?.toggledScope() !== undefined) scroll.stickToBottom = false;
   transcriptEl.empty();
   const visibleMessages = options.messages
     .map((message, index) => ({ message, index }))
@@ -129,35 +145,7 @@ function renderMessage(
   }
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
-  renderMessageUsage(messageEl, message, options);
-}
-
-/**
- * Renders the tokens an answer used as a faint line at the end of its message, replacing an
- * earlier one; stored counts that are not non-negative integers are not shown.
- */
-function renderMessageUsage(
-  messageEl: HTMLElement,
-  message: ChatDisplayMessage,
-  options: ChatTranscriptOptions,
-): void {
-  messageEl.querySelector(".attest-chat__message-usage")?.remove();
-  const usage: unknown = message.role === "assistant" ? message.usage : undefined;
-  if (typeof usage !== "object" || usage === null) return;
-  const { inputTokens, outputTokens } = usage as Record<string, unknown>;
-  if (!isTokenCount(inputTokens) || !isTokenCount(outputTokens)) return;
-  const format = new Intl.NumberFormat(options.locale);
-  messageEl.createDiv({
-    cls: "attest-chat__message-usage",
-    text: options.t("chat.message.tokens", {
-      input: format.format(inputTokens),
-      output: format.format(outputTokens),
-    }),
-  });
-}
-
-function isTokenCount(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
+  renderMessageTotals(messageEl, message, options);
 }
 
 function renderMessageHeader(
@@ -336,6 +324,7 @@ function createMessageIconButton(
 export function patchActiveAssistantMessage(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
+  patch: AssistantPatchOptions = {},
 ): boolean {
   const scroll = captureScrollAnchor(transcriptEl);
   const index = lastVisibleMessageIndex(options.messages);
@@ -344,10 +333,10 @@ export function patchActiveAssistantMessage(
   const messageElements = transcriptEl.querySelectorAll<HTMLElement>(".attest-chat__message");
   const messageEl = messageElements.item(messageElements.length - 1);
   if (!messageEl?.classList.contains("attest-chat__message--assistant")) return false;
-  if (!patchAssistantMessageContent(messageEl, message, options)) return false;
+  if (!patchAssistantMessageContent(messageEl, message, options, patch)) return false;
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
-  renderMessageUsage(messageEl, message, options);
+  renderMessageTotals(messageEl, message, options);
   applyScrollAnchor(transcriptEl, scroll);
   return true;
 }
