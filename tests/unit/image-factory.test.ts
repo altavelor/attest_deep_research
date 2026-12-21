@@ -242,4 +242,56 @@ describe("createPictureLoader", () => {
     expect(embedded).toHaveBeenCalledWith("Notes/a.md", "embedded:1", "h");
     expect(found).toEqual({ ok: true, bytes: new Uint8Array([9]), format: "jpeg" });
   });
+  it("renders a PDF page through the page renderer with its fingerprint and reports a refusal", async () => {
+    const render = vi.fn(async (_source: unknown, page: number) =>
+      page === 2
+        ? {
+            ok: true as const,
+            bytes: new Uint8Array([5]),
+            format: "jpeg" as const,
+            width: 600,
+            height: 800,
+          }
+        : {
+            ok: false as const,
+            code: "document-changed" as const,
+            message: "The PDF changed after its pages were listed.",
+          },
+    );
+    const loader = createPictureLoader(vault({}), downloader(), { render });
+    const page = (path: string, number: number) =>
+      candidate({
+        vaultSource: { documentPath: path, locator: `render:${number}`, contentHash: "stat:9:1" },
+      });
+    const signal = new AbortController().signal;
+
+    const drawn = await loader.load(page("Docs/scan.pdf", 2), { signal });
+    const changed = await loader.load(page("Docs/scan.pdf", 3));
+    const unsafe = await loader.load(page("../scan.pdf", 2));
+    const unbuilt = await createPictureLoader(vault({}), downloader()).load(page("Docs/a.pdf", 2));
+
+    expect(render).toHaveBeenNthCalledWith(
+      1,
+      { kind: "vault", path: "Docs/scan.pdf", contentHash: "stat:9:1" },
+      2,
+      { signal },
+    );
+    expect(drawn).toEqual({
+      ok: true,
+      bytes: new Uint8Array([5]),
+      format: "jpeg",
+      width: 600,
+      height: 800,
+    });
+    expect(changed).toEqual({
+      ok: false,
+      code: "image-download-failed",
+      message: "The PDF changed after its pages were listed.",
+      retryable: false,
+    });
+    expect(render).toHaveBeenCalledTimes(2);
+    for (const refused of [unsafe, unbuilt]) {
+      expect(refused).toMatchObject({ ok: false, code: "image-download-failed" });
+    }
+  });
 });

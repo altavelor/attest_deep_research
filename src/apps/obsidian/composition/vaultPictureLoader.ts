@@ -1,12 +1,13 @@
 import { TFile } from "obsidian";
 
-import type { DocumentImageResolver, PictureLoadResult } from "@application/ports";
+import type { DocumentImageResolver, PageRenderer, PictureLoadResult } from "@application/ports";
 import type { ImageCandidate } from "@core/media";
 import {
   IMAGE_EXTRACTION_LIMITS,
   imageFormatFromPath,
   isSafeVaultImagePath,
   isVaultFileFingerprint,
+  parsePageRenderLocator,
   vaultFileFingerprint,
 } from "@core/media";
 import type { CompositionContext } from "./CompositionContext";
@@ -57,16 +58,49 @@ async function readLinkedFile(
   }
 }
 
+async function renderPage(
+  renderer: PageRenderer | undefined,
+  source: NonNullable<ImageCandidate["vaultSource"]>,
+  page: number,
+  signal: AbortSignal | undefined,
+): Promise<PictureLoadResult> {
+  if (!renderer) return unavailable();
+  const rendered = await renderer.render(
+    {
+      kind: "vault",
+      path: source.documentPath,
+      ...(source.contentHash ? { contentHash: source.contentHash } : {}),
+    },
+    page,
+    { signal },
+  );
+  if (signal?.aborted) throw signal.reason;
+  if (rendered.ok) {
+    const { bytes, format, width, height } = rendered;
+    return { ok: true, bytes, format, width, height };
+  }
+  return {
+    ok: false,
+    code: "image-download-failed",
+    message: rendered.message,
+    retryable: rendered.code === "page-render-failed",
+  };
+}
+
 /**
- * Reads the bytes of a vault image: a linked file as it is, an embedded image from its document.
- * A path outside the vault and a linked file without a matching fingerprint are refused.
+ * Reads the bytes of a vault image: a linked file as it is, a rendered PDF page through the page
+ * renderer, an embedded image from its document. A path outside the vault and a linked file or
+ * page without a matching fingerprint are refused.
  */
 export async function loadVaultPicture(
   ctx: CompositionContext,
   documents: DocumentImageResolver,
   source: NonNullable<ImageCandidate["vaultSource"]>,
+  options: { renderer?: PageRenderer; signal?: AbortSignal } = {},
 ): Promise<PictureLoadResult> {
   if (!isSafeVaultImagePath(source.documentPath)) return unavailable();
+  const page = parsePageRenderLocator(source.locator);
+  if (page !== undefined) return renderPage(options.renderer, source, page, options.signal);
   if (source.locator === "file")
     return readLinkedFile(ctx, source.documentPath, source.contentHash);
   const resolved = await documents.resolve(source.documentPath, source.locator, source.contentHash);

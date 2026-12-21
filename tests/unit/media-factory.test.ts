@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createDocumentImageLookup,
+  createDocumentImageResolver,
   createImageSearchRegistry,
 } from "@apps/obsidian/composition/mediaFactory";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
@@ -116,5 +117,45 @@ describe("createImageSearchRegistry", () => {
         ?.enabledImageSources()
         .map((source) => source.descriptor.id),
     ).toEqual(["wikimedia-commons", "openverse", "brave"]);
+  });
+});
+
+describe("createDocumentImageResolver", () => {
+  it("draws a page locator through the renderer with the file fingerprint and never reads the PDF itself", async () => {
+    const render = vi.fn(async (_source: unknown, page: number) =>
+      page === 1
+        ? {
+            ok: true as const,
+            bytes: new Uint8Array([4]),
+            format: "jpeg" as const,
+            width: 600,
+            height: 800,
+          }
+        : {
+            ok: false as const,
+            code: "document-changed" as const,
+            message: "The PDF changed after its pages were listed.",
+          },
+    );
+    const ctx = context();
+    const resolver = createDocumentImageResolver(ctx, { render });
+
+    const drawn = await resolver.resolve("Docs/scan.pdf", "render:1", "stat:9:1");
+    const changed = await resolver.resolve("Docs/scan.pdf", "render:2", "stat:9:1");
+    const unsafe = await resolver.resolve("../scan.pdf", "render:1", "stat:9:1");
+    const unbuilt = await createDocumentImageResolver(ctx, undefined).resolve(
+      "Docs/scan.pdf",
+      "render:1",
+    );
+
+    expect(render).toHaveBeenNthCalledWith(
+      1,
+      { kind: "vault", path: "Docs/scan.pdf", contentHash: "stat:9:1" },
+      1,
+    );
+    expect(drawn).toEqual({ format: "jpeg", data: new Uint8Array([4]) });
+    expect([changed, unsafe, unbuilt]).toEqual([undefined, undefined, undefined]);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(ctx.app.vault.getAbstractFileByPath).not.toHaveBeenCalled();
   });
 });

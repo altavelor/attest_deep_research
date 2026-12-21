@@ -11,10 +11,16 @@ import type {
   DocumentImageLookup,
   DocumentImageResolver,
   ImageSearchRegistry,
+  PageRenderer,
   ResolvedDocumentImage,
 } from "@application/ports";
 import type { EligibleImageFormat, ImageCandidate } from "@core/media";
-import { ELIGIBLE_IMAGE_FORMATS, isSafeVaultImagePath, vaultFileFingerprint } from "@core/media";
+import {
+  ELIGIBLE_IMAGE_FORMATS,
+  isSafeVaultImagePath,
+  parsePageRenderLocator,
+  vaultFileFingerprint,
+} from "@core/media";
 import type { CompositionContext } from "./CompositionContext";
 
 /** Undefined when the user enabled no image resource. */
@@ -96,12 +102,25 @@ function toDocumentImageRef(entry: DocumentImageManifestEntry): DocumentImageRef
 }
 
 /**
- * Re-reads an embedded image at render time. Missing, moved, or changed
- * documents resolve to undefined so the UI shows the unavailable fallback.
+ * Re-reads an embedded image at render time, or draws a PDF page through the page renderer.
+ * Missing, moved, or changed documents resolve to undefined so the UI shows the unavailable
+ * fallback.
  */
-export function createDocumentImageResolver(ctx: CompositionContext): DocumentImageResolver {
+export function createDocumentImageResolver(
+  ctx: CompositionContext,
+  renderer: PageRenderer | undefined = ctx.pictures?.pages?.renderer,
+): DocumentImageResolver {
   return {
     async resolve(documentPath, locator, contentHash): Promise<ResolvedDocumentImage | undefined> {
+      const page = parsePageRenderLocator(locator);
+      if (page !== undefined) {
+        if (!renderer || !isSafeVaultImagePath(documentPath)) return undefined;
+        const rendered = await renderer.render(
+          { kind: "vault", path: documentPath, ...(contentHash ? { contentHash } : {}) },
+          page,
+        );
+        return rendered.ok ? { format: rendered.format, data: rendered.bytes } : undefined;
+      }
       const data = await readVaultDocument(ctx, documentPath);
       if (!data) return undefined;
       if (contentHash && hashFileData(data) !== contentHash) return undefined;
