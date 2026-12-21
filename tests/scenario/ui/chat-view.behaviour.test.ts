@@ -213,6 +213,7 @@ function openCitation(view: AttestChatView, citation: Citation): Promise<void> {
 
 beforeEach(() => {
   installObsidianDomHelpers();
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
 });
 
 afterEach(() => {
