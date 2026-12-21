@@ -53,6 +53,7 @@ export type ChatSessionChangeKind =
   | "status"
   | "messages"
   | "active-message"
+  | "answer-text"
   | "progress"
   | "metrics"
   | "answer"

@@ -373,10 +373,13 @@ describe("chat session manager persistence", () => {
 
     gated.requests[0].onRunMetrics?.(metrics);
 
+    const kinds: string[] = [];
+    manager.subscribe((change) => kinds.push(change.kind));
     gated.gates[0].emit({ type: "delta", content: "One" });
     gated.gates[0].emit({ type: "delta", content: "Two" });
     gated.gates[0].emit({ type: "reasoning", segmentId: "r1", content: "Thinking" });
     await settle();
+    expect(kinds).toEqual(["answer-text", "answer-text", "active-message"]);
     expect(saveChat).toHaveBeenCalledTimes(1);
 
     gated.gates[0].emit({ type: "complete", answer: answerFor("Done") });

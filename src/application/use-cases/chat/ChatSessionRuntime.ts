@@ -426,7 +426,7 @@ export class ChatSessionRuntime {
 
     if (event.type === "delta") {
       this.state.messages = nextAssistantMessage(this.state.messages, event.content);
-      this.emit(runId, "active-message");
+      this.emit(runId, "answer-text");
       return;
     }
 

@@ -845,10 +845,11 @@ export class AttestChatView extends ItemView {
   }
 
   /**
-   * Schedules one patch of the active message. Only a frame that follows an update of the session
-   * rebuilds the timeline; the frames that keep the answer reveal going patch the answer alone.
+   * Schedules one patch of the active message. Only a frame that follows a change of the timeline
+   * data rebuilds the timeline; answer text and the frames that keep the reveal going patch the
+   * answer alone.
    */
-  private scheduleActiveMessageRender(source: "data" | "reveal" = "data"): void {
+  private scheduleActiveMessageRender(source: "data" | "text" | "reveal" = "data"): void {
     if (source === "data") this.workflowStale = true;
     const sessionId = this.session.sessionId;
     if (this.activeMessageRenderFrame !== null) {
@@ -1198,8 +1199,10 @@ export class AttestChatView extends ItemView {
       if (this.answerReveal.draining()) this.scheduleActiveMessageRender();
     }
     if (change.kind === "active-message") this.scheduleActiveMessageRender();
+    if (change.kind === "answer-text") this.scheduleActiveMessageRender("text");
     if (
       change.kind === "active-message" ||
+      change.kind === "answer-text" ||
       change.kind === "metrics" ||
       change.kind === "progress" ||
       change.kind === "messages" ||
@@ -1208,7 +1211,13 @@ export class AttestChatView extends ItemView {
       this.runStatus.noteActivity();
       this.runStatus.refresh();
     }
-    if (change.kind === "active-message" || change.kind === "metrics") return;
+    if (
+      change.kind === "active-message" ||
+      change.kind === "answer-text" ||
+      change.kind === "metrics"
+    ) {
+      return;
+    }
     if (change.kind === "progress") {
       this.syncStageClock(this.session.researchActivity !== null);
       if (this.session.researchActivity) this.scheduleActiveMessageRender();

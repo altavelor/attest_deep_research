@@ -672,16 +672,21 @@ describe("chat view transcript disposal", () => {
     await leaf.detach();
   });
 
-  it("keeps the timeline in place while the answer reveal advances over several frames", async () => {
-    const release = deferred<void>();
-    const { view } = await openView({
+  it("keeps the timeline in place while answer text arrives in separate frames", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+    const gates = [deferred<void>(), deferred<void>()];
+    const end = deferred<void>();
+    const { view, leaf } = await openView({
       createResearchService: () =>
         ({
           answer: () =>
             (async function* streamingAnswer() {
               yield { type: "reasoning", segmentId: "r1", content: "Weighing the plan." };
-              yield { type: "delta", content: "word ".repeat(400) };
-              await release.promise;
+              for (const gate of gates) {
+                yield { type: "delta", content: "word ".repeat(60) };
+                await gate.promise;
+              }
+              await end.promise;
             })(),
         }) as unknown as ResearchService,
     });
@@ -693,16 +698,20 @@ describe("chat view transcript disposal", () => {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     const timeline = () =>
       view.contentEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
-    const shown = () => view.contentEl.querySelector(".attest-chat__answer-content")?.textContent;
-    await eventually(() => expect(shown()?.length).toBeGreaterThan(0));
+    const shown = () =>
+      view.contentEl.querySelector(".attest-chat__answer-content")?.textContent?.length ?? 0;
+    await eventually(() => expect(shown()).toBeGreaterThan(0));
     const node = timeline()?.firstElementChild;
     expect(node).toBeTruthy();
-    const before = shown()!.length;
 
-    await eventually(() => expect(shown()!.length).toBeGreaterThan(before + 100));
-
-    expect(timeline()?.firstElementChild).toBe(node);
-    release.resolve();
+    for (const gate of gates) {
+      const before = shown();
+      gate.resolve();
+      await eventually(() => expect(shown()).toBeGreaterThan(before + 20));
+      expect(timeline()?.firstElementChild).toBe(node);
+    }
+    end.resolve();
+    await leaf.detach();
   });
 
   it("keeps an active research request alive when the view closes", async () => {
