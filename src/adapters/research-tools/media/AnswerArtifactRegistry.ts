@@ -6,6 +6,9 @@ import {
   ARTIFACT_LIMITS,
   ImageCandidate,
   isAnswerArtifact,
+  isSafeVaultImagePath,
+  mentionableSource,
+  pageRenderLocator,
   toAnswerImage,
 } from "@core/media";
 
@@ -45,6 +48,37 @@ export class AnswerArtifactRegistry implements FigureRegistry {
       registered.push({ handle, candidate });
     }
     return registered;
+  }
+
+  /**
+   * Registers a rendered page of a vault PDF as an image and returns its handle, or an empty
+   * string when the path or page is not one an answer may show or the registry is full of pinned
+   * handles. The candidate names the file by its vault path only.
+   */
+  registerPage(
+    source: { documentPath: string; contentHash?: string },
+    page: number,
+    label: string,
+  ): string {
+    const { documentPath, contentHash } = source;
+    if (!Number.isInteger(page) || page < 1 || !isSafeVaultImagePath(documentPath)) return "";
+    const locator = pageRenderLocator(page);
+    const candidate: ImageCandidate = {
+      id: `vault:${documentPath}#${locator}`,
+      origin: "document",
+      vaultSource: { documentPath, locator, ...(contentHash ? { contentHash } : {}) },
+      alt: `Page ${page} of ${label}`,
+      description: `Page ${page}`,
+      descriptionSource: "context",
+      sourceUrl: documentPath,
+      sourceLabel: label,
+    };
+    if (!mentionableSource(candidate)) return "";
+    const known = this.handleByCandidateId.get(candidate.id);
+    if (known && this.candidates.get(known)?.vaultSource?.contentHash !== contentHash) {
+      this.candidates.set(known, candidate);
+    }
+    return this.register([candidate])[0]?.handle ?? "";
   }
 
   handleFor(candidateId: string): string | undefined {

@@ -175,6 +175,46 @@ describe("figure registry", () => {
   });
 });
 
+describe("page handles", () => {
+  it("registers a page of a vault PDF by its relative path, refuses an unsafe one and follows a changed file", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const first = artifacts.registerPage(
+      { documentPath: "Docs/scan.pdf", contentHash: "stat:9:1" },
+      3,
+      "scan.pdf",
+    );
+
+    expect(artifacts.resolve(first)).toMatchObject({
+      id: "vault:Docs/scan.pdf#render:3",
+      origin: "document",
+      vaultSource: { documentPath: "Docs/scan.pdf", locator: "render:3", contentHash: "stat:9:1" },
+      alt: "Page 3 of scan.pdf",
+      description: "Page 3",
+      sourceUrl: "Docs/scan.pdf",
+      sourceLabel: "scan.pdf",
+    });
+    expect(
+      artifacts.figure({ imageId: first, crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }),
+    ).toMatchObject({ sourceUrl: "Docs/scan.pdf", crop: { width: 0.5 } });
+    const again = artifacts.registerPage(
+      { documentPath: "Docs/scan.pdf", contentHash: "stat:9:2" },
+      3,
+      "scan.pdf",
+    );
+    expect(again).toBe(first);
+    expect(artifacts.resolve(first)?.vaultSource?.contentHash).toBe("stat:9:2");
+    for (const [path, page] of [
+      ["../scan.pdf", 1],
+      ["/Users/me/scan.pdf", 1],
+      [".attest/scan.pdf", 1],
+      ["Docs/scan.pdf", 0],
+    ] as const) {
+      expect(artifacts.registerPage({ documentPath: path }, page, "scan.pdf")).toBe("");
+    }
+    expect(artifacts.registerPage({ documentPath: "Docs/b.pdf" }, 1, "b.pdf")).toBe("img_2");
+  });
+});
+
 describe("image handle capacity", () => {
   const many = (count: number, from = 1) =>
     Array.from({ length: count }, (_, i) => candidate(`c${from + i}`));
