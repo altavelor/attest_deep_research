@@ -3,6 +3,7 @@ import { loadPdfJs, TFile } from "obsidian";
 import type { PageRenderer, PageRenderResult, PdfPageSource } from "@application/ports";
 import {
   fitPageToEdge,
+  IMAGE_EXTRACTION_LIMITS,
   isSafeVaultImagePath,
   vaultFileFingerprint,
   WIRE_IMAGE_MAX_EDGE,
@@ -21,7 +22,12 @@ export const PDF_RENDER_LIMITS = {
 
 export interface PdfRenderPage {
   getViewport(options: { scale: number }): { width: number; height: number };
-  render(parameters: { canvasContext: unknown; viewport: unknown; canvas?: unknown }): {
+  render(parameters: {
+    canvasContext: unknown;
+    viewport: unknown;
+    canvas?: unknown;
+    intent?: string;
+  }): {
     promise: Promise<unknown>;
     cancel?(): void;
   };
@@ -111,6 +117,10 @@ export class PdfPageRenderer implements PageRenderer {
     return run;
   }
 
+  release(): void {
+    this.cache.clear();
+  }
+
   private async renderQueued(
     source: Extract<PdfPageSource, { kind: "vault" }>,
     page: number,
@@ -132,9 +142,9 @@ export class PdfPageRenderer implements PageRenderer {
         this.cache.set(key, kept);
         return kept;
       }
-      const data = await this.runtime.read(source.path, stat.fingerprint);
-      if (!data) return failure("document-changed", "The PDF changed while it was read.");
-      const drawn = await this.draw(data, page, maxEdge, signal);
+      const holder = { data: await this.runtime.read(source.path, stat.fingerprint) };
+      if (!holder.data) return failure("document-changed", "The PDF changed while it was read.");
+      const drawn = await this.draw(holder, page, maxEdge, signal);
       if (drawn.ok) this.remember(key, drawn);
       return drawn;
     } catch {
@@ -149,68 +159,102 @@ export class PdfPageRenderer implements PageRenderer {
     }
   }
 
-  private async draw(
-    data: ArrayBuffer,
+  /**
+   * Draws one page and settles at the deadline or on abort whatever pdf.js is doing: the work is
+   * raced against a stop, and every resource is released without waiting for the worker.
+   */
+  private draw(
+    holder: { data: ArrayBuffer | undefined },
     page: number,
     maxEdge: number,
     signal: AbortSignal | undefined,
   ): Promise<PageRenderResult> {
-    let loading: PdfRenderLoadingTask | undefined;
-    let pdfPage: PdfRenderPage | undefined;
-    let surface: PageSurface | undefined;
-    let drawing: ReturnType<PdfRenderPage["render"]> | undefined;
-    let stopped = false;
-    const stop = () => {
-      stopped = true;
-      void quietly(() => drawing?.cancel?.());
-      void quietly(() => loading?.destroy());
-    };
-    const deadline = scheduleTimeout(stop, PDF_RENDER_LIMITS.timeoutMs);
-    signal?.addEventListener("abort", stop, { once: true });
-    try {
-      const library = await this.runtime.loadLibrary();
-      loading = library.getDocument({
-        data: new Uint8Array(data),
-        isEvalSupported: false,
-        useSystemFonts: true,
-      });
-      const pdf = await loading.promise;
-      if (!Number.isInteger(pdf.numPages) || page > pdf.numPages) {
-        return failure("page-out-of-range", `The PDF has ${pdf.numPages} pages.`);
-      }
-      pdfPage = await pdf.getPage(page);
-      const fit = fitPageToEdge(pdfPage.getViewport({ scale: 1 }), maxEdge);
-      if (!fit) {
-        return failure("page-render-failed", "The page cannot be drawn within the size limits.");
-      }
-      surface = this.runtime.createSurface(fit.width, fit.height);
-      drawing = pdfPage.render({
-        canvasContext: surface.context,
-        viewport: pdfPage.getViewport({ scale: fit.scale }),
-        canvas: surface.canvas,
-      });
-      await drawing.promise;
-      if (stopped) throw new Error(CANCELLED);
-      const bytes = await surface.encode(PDF_RENDER_LIMITS.jpegQuality);
-      if (stopped || bytes.byteLength === 0) throw new Error(CANCELLED);
-      return { ok: true, bytes, format: "jpeg", width: fit.width, height: fit.height };
-    } catch {
-      return failure("page-render-failed", stopped ? CANCELLED : "The page could not be rendered.");
-    } finally {
-      deadline.cancel();
-      signal?.removeEventListener("abort", stop);
-      surface?.release();
-      await quietly(() => pdfPage?.cleanup?.());
-      await quietly(() => loading?.destroy());
-    }
+    return new Promise<PageRenderResult>((resolve) => {
+      let loading: PdfRenderLoadingTask | undefined;
+      let pdfPage: PdfRenderPage | undefined;
+      let surface: PageSurface | undefined;
+      let drawing: ReturnType<PdfRenderPage["render"]> | undefined;
+      let settled = false;
+      const release = () => {
+        const owned = { loading, pdfPage, surface, drawing };
+        loading = pdfPage = surface = drawing = undefined;
+        void quietly(() => owned.surface?.release());
+        void quietly(() => owned.drawing?.cancel?.());
+        void quietly(() => owned.pdfPage?.cleanup?.());
+        void quietly(() => owned.loading?.destroy());
+      };
+      const finish = (result: PageRenderResult) => {
+        if (settled) return;
+        settled = true;
+        deadline.cancel();
+        signal?.removeEventListener("abort", stop);
+        holder.data = undefined;
+        release();
+        resolve(result);
+      };
+      const stop = () => finish(failure("page-render-failed", CANCELLED));
+      const deadline = scheduleTimeout(stop, PDF_RENDER_LIMITS.timeoutMs);
+      signal?.addEventListener("abort", stop, { once: true });
+      const work = async (): Promise<PageRenderResult> => {
+        const library = await this.runtime.loadLibrary();
+        if (settled || !holder.data) return failure("page-render-failed", CANCELLED);
+        loading = library.getDocument({
+          data: new Uint8Array(holder.data),
+          isEvalSupported: false,
+          useSystemFonts: true,
+          maxImageSize: IMAGE_EXTRACTION_LIMITS.maxPixels,
+          canvasMaxAreaInBytes: IMAGE_EXTRACTION_LIMITS.maxPixels * 4,
+        });
+        holder.data = undefined;
+        const pdf = await loading.promise;
+        if (settled) return failure("page-render-failed", CANCELLED);
+        if (!Number.isInteger(pdf.numPages) || page > pdf.numPages) {
+          return failure("page-out-of-range", `The PDF has ${pdf.numPages} pages.`);
+        }
+        pdfPage = await pdf.getPage(page);
+        if (settled) return failure("page-render-failed", CANCELLED);
+        const fit = fitPageToEdge(pdfPage.getViewport({ scale: 1 }), maxEdge);
+        if (!fit) {
+          return failure("page-render-failed", "The page cannot be drawn within the size limits.");
+        }
+        surface = this.runtime.createSurface(fit.width, fit.height);
+        drawing = pdfPage.render({
+          canvasContext: surface.context,
+          viewport: pdfPage.getViewport({ scale: fit.scale }),
+          canvas: surface.canvas,
+          intent: "print",
+        });
+        await drawing.promise;
+        if (settled) return failure("page-render-failed", CANCELLED);
+        const bytes = await surface.encode(PDF_RENDER_LIMITS.jpegQuality);
+        if (settled || bytes.byteLength === 0) {
+          return failure("page-render-failed", "The page could not be rendered.");
+        }
+        return { ok: true, bytes, format: "jpeg", width: fit.width, height: fit.height };
+      };
+      if (signal?.aborted) return stop();
+      const done = (result: PageRenderResult) => {
+        if (settled) release();
+        finish(result);
+      };
+      work().then(done, () =>
+        done(failure("page-render-failed", "The page could not be rendered.")),
+      );
+    });
   }
 }
 
-function createPageSurface(width: number, height: number): PageSurface {
+export function createPageSurface(width: number, height: number): PageSurface {
   const canvas = createSurface(width, height);
-  const context = contextOf(canvas);
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
+  let context: ReturnType<typeof contextOf>;
+  try {
+    context = contextOf(canvas);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+  } catch (error) {
+    shrinkSurface(canvas);
+    throw error;
+  }
   return {
     canvas,
     context,
