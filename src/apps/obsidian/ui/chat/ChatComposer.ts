@@ -21,6 +21,7 @@ export interface ChatModelSelectOption {
   maxTokens?: number;
   isSuspended?: boolean;
   supportsAgentMode?: boolean;
+  supportsImages?: boolean;
 }
 
 export interface IndexProfileSelectOption {

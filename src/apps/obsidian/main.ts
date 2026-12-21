@@ -12,7 +12,7 @@ import { AttestSettingTab } from "./ui/SettingsTab";
 import { PluginDebugLogger } from "@adapters/settings";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { normalizeSettingsState } from "@adapters/settings";
-import { reasoningVerified, toolsVerified } from "@adapters/settings";
+import { reasoningVerified, resolveEffectiveImages, toolsVerified } from "@adapters/settings";
 import { readSettings } from "@adapters/settings";
 import {
   getActiveIndexProfile,
@@ -273,6 +273,7 @@ export default class AttestPlugin extends Plugin {
               isSuspended: profile.isSuspended === true,
               supportsAgentMode:
                 reasoningVerified(profile.reasoningCapabilities) && toolsVerified(profile),
+              supportsImages: resolveEffectiveImages(profile),
             })),
           getDefaultChatModelProfileId: () => this.settings.newChatDefaults.chatModelProfileId,
           getDefaultIndexProfileId: () => this.settings.newChatDefaults.indexProfileId,
