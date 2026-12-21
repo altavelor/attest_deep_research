@@ -10,24 +10,10 @@ import {
 import { subAgentSection } from "../support/chatDocuments";
 import {
   AT,
-  applyAll,
   batchRecord,
   readySubAgentRecord,
-  runToImport,
+  subAgentSessionWithRun,
 } from "../support/subAgentSessions";
-
-function readySession(sessionId: string, parentRunId: string): SubAgentSessionRecord {
-  const record = readySubAgentRecord(sessionId);
-  return { ...record, session: { ...record.session, parentRunId } };
-}
-
-function sessionWithRun(
-  sessionId: string,
-  parentRunId: string,
-  runId: string,
-): SubAgentSessionRecord {
-  return applyAll(readySession(sessionId, parentRunId), runToImport(runId));
-}
 
 function dependentRows(record: SubAgentSessionRecord, runId: string) {
   const {
@@ -97,21 +83,25 @@ function dependentRows(record: SubAgentSessionRecord, runId: string) {
 
 describe("splitSessionsByParentRuns", () => {
   it("classifies sessions by all their runs and uses the session parent when there are no runs", () => {
-    const removed = sessionWithRun("session-removed", "parent-last", "run-removed");
-    const continued = sessionWithRun("session-continued", "parent-last", "run-last");
+    const removed = subAgentSessionWithRun("session-removed", "parent-last", "run-removed");
+    const continued = subAgentSessionWithRun("session-continued", "parent-last", "run-last");
     const [latest] = continued.runs;
     const previous = {
       ...latest,
       subAgentRunId: "run-previous",
       parentRunId: "parent-earlier",
     };
-    const untouched = sessionWithRun("session-untouched", "parent-earlier", "run-untouched");
+    const untouched = subAgentSessionWithRun(
+      "session-untouched",
+      "parent-earlier",
+      "run-untouched",
+    );
     const snapshot = subAgentSection([
-      readySession("session-ready", "parent-last"),
+      readySubAgentRecord("session-ready", "parent-last"),
       { ...continued, runs: [previous, latest], session: { ...continued.session, runCount: 2 } },
       untouched,
       removed,
-      readySession("session-ready-earlier", "parent-earlier"),
+      readySubAgentRecord("session-ready-earlier", "parent-earlier"),
     ]);
 
     expect(splitSessionsByParentRuns(snapshot, new Set(["parent-last"]))).toEqual({
@@ -123,8 +113,8 @@ describe("splitSessionsByParentRuns", () => {
 
 describe("removeSubAgentSessions", () => {
   it("removes the session and its dependants, returning the removed import and a valid new revision", () => {
-    const removed = sessionWithRun("session-1", "parent-last", "run-1");
-    const kept = sessionWithRun("session-2", "parent-earlier", "run-2");
+    const removed = subAgentSessionWithRun("session-1", "parent-last", "run-1");
+    const kept = subAgentSessionWithRun("session-2", "parent-earlier", "run-2");
     const removedRows = dependentRows(removed, "run-1");
     const keptRows = dependentRows(kept, "run-2");
     const unfinishedCreate = {
@@ -176,7 +166,7 @@ describe("removeSubAgentSessions", () => {
   });
 
   it("removes a batch owned by a removed parent run even when it has no refs", () => {
-    const kept = sessionWithRun("session-1", "parent-1", "run-1");
+    const kept = subAgentSessionWithRun("session-1", "parent-1", "run-1");
     const keptBatch = batchRecord();
     const removedBatch = batchRecord({ batchId: "batch-2", parentRunId: "parent-last", refs: [] });
     const snapshot = subAgentSection([kept], { batches: [removedBatch, keptBatch] });

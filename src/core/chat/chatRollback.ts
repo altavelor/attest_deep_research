@@ -57,7 +57,13 @@ export function rollbackLastTurn(source: RollbackSource): RollbackResult {
     (previous, message) => message.answer ?? previous,
     null,
   );
-  let sourceRegistry = withoutMessageUsages(source.sourceRegistry, new Set(turn.messageIds));
+  const removed = source.messages.slice(turn.startIndex);
+  const removedUsageKeys = new Set(removed.map(messageUsageKey).filter((key) => key !== undefined));
+  for (const message of messages) {
+    const key = messageUsageKey(message);
+    if (key !== undefined) removedUsageKeys.delete(key);
+  }
+  let sourceRegistry = withoutMessageUsages(source.sourceRegistry, removedUsageKeys);
   let subAgents = source.subAgents;
   if (subAgents && split && split.removable.length > 0) {
     const { snapshot, removedImports } = removeSubAgentSessions(
@@ -87,9 +93,13 @@ export function rollbackLastTurn(source: RollbackSource): RollbackResult {
       contextPaths: turn.contextPaths,
       startedAt: turn.startedAt,
       counts: {
-        messages: source.messages.length - turn.startIndex,
+        messages: removed.length,
         subAgentSessions: split?.removable.length ?? 0,
       },
     },
   };
+}
+
+function messageUsageKey(message: ChatDisplayMessage): string | undefined {
+  return message.id ?? (message.role === "assistant" ? message.createdAt : undefined);
 }

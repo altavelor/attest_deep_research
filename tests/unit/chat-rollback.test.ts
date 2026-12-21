@@ -14,7 +14,7 @@ import type {
 } from "@core/research/subAgent";
 import { subAgentSection } from "../support/chatDocuments";
 import { markdownChunk } from "../support/indexingFakes";
-import { AT, applyAll, readySubAgentRecord, runToImport } from "../support/subAgentSessions";
+import { AT, subAgentSessionWithRun } from "../support/subAgentSessions";
 
 const previousQuestion: ChatDisplayMessage = {
   role: "user",
@@ -57,11 +57,6 @@ const source: RollbackSource = {
   researchUpdatedAt: null,
 };
 
-function sessionWithRun(sessionId: string, parentRunId: string, runId: string) {
-  const record = readySubAgentRecord(sessionId);
-  return applyAll({ ...record, session: { ...record.session, parentRunId } }, runToImport(runId));
-}
-
 it("restores the preceding chat and returns the latest question and context", () => {
   const keptNotice: SubAgentNoticeEntry = {
     eventKey: "notice-earlier",
@@ -103,7 +98,7 @@ it("restores the preceding chat and returns the latest question and context", ()
     { ...trailingNotice, createdAt: previousMessage.createdAt },
   ];
   const retainedSection = subAgentSection([
-    sessionWithRun("earlier-session", "parent-earlier", "earlier-run"),
+    subAgentSessionWithRun("earlier-session", "parent-earlier", "earlier-run"),
   ]);
 
   const result = rollbackLastTurn({
@@ -144,7 +139,7 @@ it("restores the preceding chat and returns the latest question and context", ()
 });
 
 it("returns the turn refusal before checking for a continued sub-agent session", () => {
-  const continued = sessionWithRun("session-last", "parent-last", "child-last");
+  const continued = subAgentSessionWithRun("session-last", "parent-last", "child-last");
   const [lastRun] = continued.runs;
   const subAgents = subAgentSection([
     {
@@ -181,9 +176,9 @@ it("returns the turn refusal before checking for a continued sub-agent session",
   }
 });
 
-it("drops removed sessions and newly uncited aliases while preserving older citations", () => {
-  const earlier = sessionWithRun("session-earlier", "parent-earlier", "child-earlier");
-  const latest = sessionWithRun("session-last", "parent-last", "child-last");
+it("drops removed sessions and newly uncited aliases while preserving shared legacy citation keys", () => {
+  const earlier = subAgentSessionWithRun("session-earlier", "parent-earlier", "child-earlier");
+  const latest = subAgentSessionWithRun("session-last", "parent-last", "child-last");
   const removedImport: SubAgentImportRecord = {
     state: "committed",
     importId: "latest-import",
@@ -197,6 +192,13 @@ it("drops removed sessions and newly uncited aliases while preserving older cita
     answerText: "",
     createdAt: AT,
   };
+  const { id: _previousId, ...legacyKept } = { ...previousMessage, createdAt: AT };
+  const legacyRemoved: ChatDisplayMessage = {
+    role: "assistant",
+    content: "Legacy reply",
+    createdAt: "2026-10-26T10:00:02.000Z",
+  };
+  const legacyRemovedWithSharedKey = { ...legacyRemoved, createdAt: legacyKept.createdAt };
   const keptAlias = "subagent:latest-import:1";
   const removedAlias = "subagent:latest-import:2";
   const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
@@ -209,25 +211,44 @@ it("drops removed sessions and newly uncited aliases while preserving older cita
   );
   const citedByEarlier = recordConversationCitationUsages(
     registry,
-    "answer-parent-earlier",
+    legacyKept.createdAt,
     "",
     new Map(),
     [revisionIdByEvidenceId.get(keptAlias)!],
   );
-  const sourceRegistry = recordConversationCitationUsages(
+  const modernCitation = recordConversationCitationUsages(
     citedByEarlier,
-    "answer-parent-last",
+    latestMessage.id!,
+    "",
+    new Map(),
+    [revisionIdByEvidenceId.get(removedAlias)!],
+  );
+  const sourceRegistry = recordConversationCitationUsages(
+    modernCitation,
+    legacyRemoved.createdAt,
     "",
     new Map(),
     [revisionIdByEvidenceId.get(removedAlias)!],
   );
   const subAgents = subAgentSection([earlier, latest], { imports: [removedImport] });
 
-  const result = rollbackLastTurn({ ...source, sourceRegistry, subAgents });
+  const result = rollbackLastTurn({
+    ...source,
+    messages: [
+      previousQuestion,
+      legacyKept,
+      latestQuestion,
+      latestMessage,
+      legacyRemovedWithSharedKey,
+      legacyRemoved,
+    ],
+    sourceRegistry,
+    subAgents,
+  });
   expect(result).toMatchObject({
     ok: true,
     chat: {
-      counts: { messages: 2, subAgentSessions: 1 },
+      counts: { messages: 4, subAgentSessions: 1 },
       subAgents: { records: [earlier], imports: [], revision: subAgents.revision + 1 },
     },
   });
