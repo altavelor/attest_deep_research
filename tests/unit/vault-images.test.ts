@@ -36,7 +36,9 @@ describe("vault image listing", () => {
     expect(vaultSpanOf(markdown(5, 8), 10)).toEqual({ path: "N.md", start: 5, end: 8 });
     expect(vaultSpanOf(markdown(5, 5))).toBeUndefined();
     expect(vaultSpanOf(markdown(5))).toBeUndefined();
-    expect(vaultSpanOf(pdfSource("N.pdf", 1))).toBeUndefined();
+    expect(
+      vaultSpanOf({ ...pdfSource("N.pdf", 1), startOffset: 5, endOffset: 50 }),
+    ).toBeUndefined();
   });
 
   it("lists each image once across overlapping spans, at most eight, reading a document once", async () => {
