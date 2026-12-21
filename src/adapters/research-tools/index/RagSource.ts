@@ -11,8 +11,10 @@ import type { PageSearchDeps } from "../web/recordPagePassages";
 import { citingFinder, citingReader } from "./citingReaders";
 import { forPages, reachesPages, vaultBelowDepth, vaultOnly } from "./pageTools";
 import type { VaultImageDeps } from "./vaultImages";
+import type { PdfPageListingDeps } from "../media/pdfPageListing";
 
 export interface RagSourceOptions extends VaultImageDeps {
+  pdfPages?: PdfPageListingDeps;
   retriever: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
   indexSourcePaths?: readonly string[];
@@ -32,6 +34,7 @@ export class RagSource implements DataSource {
   private readonly evidence: EvidenceRegistry;
   private readonly pages?: RagSourceOptions["pages"];
   private readonly images: VaultImageDeps;
+  private readonly pdfPages?: PdfPageListingDeps;
 
   constructor(options: RagSourceOptions) {
     this.retriever = options.retriever;
@@ -39,6 +42,7 @@ export class RagSource implements DataSource {
     this.indexSourcePaths = options.indexSourcePaths ?? [];
     this.evidence = options.evidence;
     this.pages = options.pages;
+    this.pdfPages = options.pdfPages;
     this.images = {
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
       ...(options.artifacts ? { artifacts: options.artifacts } : {}),
@@ -86,6 +90,7 @@ export class RagSource implements DataSource {
         evidence: this.evidence,
         ...(pages ? { pages } : {}),
         ...this.images,
+        ...(this.pdfPages ? { pdfPages: this.pdfPages } : {}),
       });
     }
     return name === FIND_IN_INDEX_TOOL && pages ? citingFinder(tool, pages) : tool;

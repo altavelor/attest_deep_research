@@ -16,6 +16,7 @@ import { DownloadSource } from "./download/DownloadSource";
 import { DOWNLOAD_PERMISSIONS } from "./download/documentDownload";
 import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
+import type { PdfPageListingDeps } from "./media/pdfPageListing";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
 import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/web";
@@ -68,6 +69,16 @@ export function createResearchToolRegistry(
       ? { maxOpenedWebPages: limits.openedPages, maxPageEvidenceChars: limits.evidenceChars }
       : {}),
   });
+  const pdfPages: PdfPageListingDeps | undefined =
+    answerMedia && options.pdfPages
+      ? {
+          ...options.pdfPages,
+          artifacts,
+          ...(options.images
+            ? { pictures: { normalizer: options.images.normalizer, queue: options.images.queue } }
+            : {}),
+        }
+      : undefined;
   const sources = new SourceManager();
   const permissions = grantedPermissions(availability);
 
@@ -75,7 +86,12 @@ export function createResearchToolRegistry(
     options.noteTools.setCitationProvider(() => evidence.snapshot().citations);
     sources.register(
       new AttachmentSource({
-        tools: createNoteTools(options.noteTools, evidence, answerMedia ? artifacts : undefined),
+        tools: createNoteTools(
+          options.noteTools,
+          evidence,
+          answerMedia ? artifacts : undefined,
+          pdfPages,
+        ),
       }),
     );
   }
@@ -107,6 +123,7 @@ export function createResearchToolRegistry(
         indexSourcePaths: options.indexSourcePaths,
         evidence,
         ...(pages ? { pages } : {}),
+        ...(pdfPages ? { pdfPages } : {}),
         ...(answerMedia && options.documentImages
           ? { documentImages: options.documentImages, artifacts }
           : {}),

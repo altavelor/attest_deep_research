@@ -5,6 +5,7 @@ import type {
   DocumentImageLookup,
   FigureRegistry,
   ImageSearchRegistry,
+  PdfPageServices,
   PictureServices,
 } from "@application/ports/images";
 import type { ImageDeliveryQueue } from "./ImageDeliveryQueue";
@@ -95,6 +96,8 @@ export interface ResearchToolsetOptions {
   documentImages?: DocumentImageLookup;
 
   images?: PictureServices & { queue: ImageDeliveryQueue };
+
+  pdfPages?: PdfPageServices;
 }
 
 export type { ArtifactSnapshotProvider } from "@application/ports/images";
