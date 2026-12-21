@@ -3,8 +3,8 @@ import { type IconShape, WORKFLOW_ICON_SHAPES } from "./workflow/index";
 export type MetricKey = "in" | "out" | "speed" | "steps" | "cache";
 
 export const METRIC_ICON_SHAPES: Readonly<Record<MetricKey, readonly IconShape[]>> = {
-  in: [{ d: "M8 2.5v8M5 7.5l3 3 3-3M3.5 13.5h9" }],
-  out: [{ d: "M8 13.5v-8M5 8.5l3-3 3 3M3.5 2.5h9" }],
+  in: [{ d: "M8 13.5v-8M5 8.5l3-3 3 3M3.5 2.5h9" }],
+  out: [{ d: "M8 2.5v8M5 7.5l3 3 3-3M3.5 13.5h9" }],
   speed: [{ d: "M9 1.8 4 9h4l-1 5.2 5-7.2H8z" }],
   steps: [
     { circle: [3.5, 12.5, 1.5] },
