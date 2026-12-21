@@ -11,6 +11,7 @@ import type {
   ChatWebPages,
   DocumentImageLookup,
   ImageSearchRegistry,
+  PdfPageServices,
   PictureServices,
 } from "@application/ports";
 import {
@@ -75,6 +76,7 @@ export interface ResearchServiceOptions {
   documentImages?: DocumentImageLookup;
   picturesAvailable?: boolean;
   pictureServices?: PictureServices;
+  pdfPages?: PdfPageServices;
   urlStatusChecker?: UrlStatusChecker;
   queryExpansion?: QueryExpansion;
   contextAssembler?: ContextAssembler;
@@ -256,6 +258,7 @@ export class ResearchService implements ConversationEngine {
       ...(options.picturesAvailable && options.pictureServices
         ? { pictures: options.pictureServices }
         : {}),
+      ...(options.pdfPages ? { pdfPages: options.pdfPages } : {}),
       noteTools: options.noteTools,
       vaultWriter: options.vaultWriter,
       downloadFolder: options.downloadFolder,

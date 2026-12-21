@@ -87,9 +87,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   ): AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome> {
     yield { type: "status", message: "Synthesizing answer..." };
     const liveEvents = createAsyncEventChannel<ResearchStreamEvent>();
-    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() =>
-      liveEvents.close(),
-    );
+    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() => {
+      liveEvents.close();
+      this.deps.pdfPages?.renderer.release?.();
+    });
     for await (const event of liveEvents) yield event;
     const thinking = await thinkingPromise;
     if (thinking.result.ok) {
@@ -196,6 +197,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         : {}),
       ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
       ...(pictures ? { images: pictures.images } : {}),
+      ...(this.deps.pdfPages ? { pdfPages: this.deps.pdfPages } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),

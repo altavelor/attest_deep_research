@@ -175,6 +175,61 @@ describe("figure registry", () => {
   });
 });
 
+describe("page handles", () => {
+  it("registers a page of a vault PDF by its relative path, refuses an unsafe one and gives a changed file a new handle", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const first = artifacts.registerPage(
+      { documentPath: "Docs/scan.pdf", contentHash: "stat:9:1" },
+      3,
+      "scan.pdf",
+    );
+
+    expect(artifacts.resolve(first)).toMatchObject({
+      id: "vault:Docs/scan.pdf#render:3",
+      origin: "document",
+      vaultSource: { documentPath: "Docs/scan.pdf", locator: "render:3", contentHash: "stat:9:1" },
+      alt: "Page 3 of scan.pdf",
+      description: "Page 3",
+      sourceUrl: "Docs/scan.pdf",
+      sourceLabel: "scan.pdf",
+    });
+    expect(
+      artifacts.registerPage(
+        { documentPath: "Docs/scan.pdf", contentHash: "stat:9:1" },
+        3,
+        "scan.pdf",
+      ),
+    ).toBe(first);
+    const again = artifacts.registerPage(
+      { documentPath: "Docs/scan.pdf", contentHash: "stat:9:2" },
+      3,
+      "scan.pdf",
+    );
+    expect(again).not.toBe(first);
+    expect(artifacts.handleFor("vault:Docs/scan.pdf#render:3")).toBe(again);
+    expect(artifacts.resolve(first)?.vaultSource?.contentHash).toBe("stat:9:1");
+    expect(artifacts.resolve(again)?.vaultSource?.contentHash).toBe("stat:9:2");
+    for (let index = 0; index < 58; index += 1) {
+      artifacts.register([candidate(`fill${index}`)]);
+    }
+    artifacts.register([candidate("overflow")]);
+    expect(artifacts.resolve(first)).toBeUndefined();
+    expect(artifacts.handleFor("vault:Docs/scan.pdf#render:3")).toBe(again);
+    expect(
+      artifacts.figure({ imageId: again, crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }),
+    ).toMatchObject({ sourceUrl: "Docs/scan.pdf", crop: { width: 0.5 } });
+    for (const [path, page] of [
+      ["../scan.pdf", 1],
+      ["/Users/me/scan.pdf", 1],
+      [".attest/scan.pdf", 1],
+      ["Docs/scan.pdf", 0],
+    ] as const) {
+      expect(artifacts.registerPage({ documentPath: path }, page, "scan.pdf")).toBe("");
+    }
+    expect(artifacts.registerPage({ documentPath: "Docs/b.pdf" }, 1, "b.pdf")).toMatch(/^img_\d+$/);
+  });
+});
+
 describe("image handle capacity", () => {
   const many = (count: number, from = 1) =>
     Array.from({ length: count }, (_, i) => candidate(`c${from + i}`));

@@ -5,6 +5,7 @@ import type {
   ChatWebPages,
   DocumentImageLookup,
   ImageSearchRegistry,
+  PdfPageServices,
   PictureServices,
 } from "@application/ports";
 import {
@@ -64,6 +65,8 @@ export interface ResearchStrategyDeps {
   documentImages?: DocumentImageLookup;
 
   pictures?: PictureServices;
+
+  pdfPages?: PdfPageServices;
   noteTools?: NoteToolService;
   vaultWriter?: VaultWriter;
   downloadFolder?: string;

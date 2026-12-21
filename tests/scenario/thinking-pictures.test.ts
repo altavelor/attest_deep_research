@@ -4,12 +4,17 @@ import type {
   ResearchStrategyDeps,
 } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
+import { NoteToolService } from "@adapters/research-tools";
+import { createDocumentImageResolver } from "@apps/obsidian/composition/mediaFactory";
+import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import type { ModelRoundResult } from "@core/agent";
 import { researchModeRetrievalParameters } from "@core/research";
 import { collectAsync } from "../support/async";
 import { fixedNow } from "../support/factories";
 import { fakePictureServices, PICTURE_BASE64 } from "../support/pictureServices";
 import { FakeRetriever, scriptedModelRounds } from "../support/researchFakes";
+import { MemoryContextFiles } from "../support/noteFakes";
+import { fakePdfPages, pageFactsOf, PAGE_FINGERPRINT } from "../support/pdfPages";
 
 const URL = "https://images.example.org/bridge.png";
 const FENCE = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.2, 0.5, 0.4]}\n```';
@@ -25,6 +30,50 @@ function text(value: string): ModelRoundResult {
   return { items: [{ type: "text", text: value }], stopReason: "complete" };
 }
 
+function setup(modelRound: ReturnType<typeof scriptedModelRounds>, extra: object = {}) {
+  const question = "What does the bridge look like?";
+  const deps = {
+    chatModelName: "m",
+    chatOptions: {},
+    modelRound,
+    modelRoundFactory: () => modelRound,
+    searchProvider: { search: async () => [] },
+    retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
+    evidenceLimit: 5,
+    toolsetFactory: createResearchToolRegistry,
+    toolsEnabled: true,
+    toolCapabilities: {
+      calls: true,
+      choiceRequired: true,
+      choiceSpecific: true,
+      parallelCalls: true,
+    },
+    now: fixedNow,
+    pictures: fakePictureServices(),
+    ...extra,
+  } as unknown as ResearchStrategyDeps;
+  const ctx: ResearchExecutionContext = {
+    request: {
+      question,
+      mode: "thinking",
+      searchMode: "webOnly",
+      includeContextDiagnostics: true,
+    },
+    question,
+    searchMode: "webOnly",
+    retrieval: researchModeRetrievalParameters("thinking"),
+    policy: {
+      strategy: "thinking",
+      reason: "thinking-eligible",
+      requiredTools: [],
+      bootstrapChoice: { type: "auto" },
+      parallelToolCalls: true,
+      supportsSpecificChoice: true,
+    },
+  };
+  return { deps, ctx };
+}
+
 describe("Thinking run with pictures", () => {
   it("delivers a viewed picture in the next message and places the figure with its crop", async () => {
     const modelRound = scriptedModelRounds((_request, index) =>
@@ -32,44 +81,7 @@ describe("Thinking run with pictures", () => {
         ? toolCall("fetch_images", { urls: [URL], question: "What spans the river?" })
         : text(`The bridge:\n\n${FENCE}\n\nIt spans the river.`),
     );
-    const deps = {
-      chatModelName: "m",
-      chatOptions: {},
-      modelRound,
-      modelRoundFactory: () => modelRound,
-      searchProvider: { search: async () => [] },
-      retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
-      evidenceLimit: 5,
-      toolsetFactory: createResearchToolRegistry,
-      toolsEnabled: true,
-      toolCapabilities: {
-        calls: true,
-        choiceRequired: true,
-        choiceSpecific: true,
-        parallelCalls: true,
-      },
-      now: fixedNow,
-      pictures: fakePictureServices(),
-    } as unknown as ResearchStrategyDeps;
-    const ctx: ResearchExecutionContext = {
-      request: {
-        question: "What does the bridge look like?",
-        mode: "thinking",
-        searchMode: "webOnly",
-        includeContextDiagnostics: true,
-      },
-      question: "What does the bridge look like?",
-      searchMode: "webOnly",
-      retrieval: researchModeRetrievalParameters("thinking"),
-      policy: {
-        strategy: "thinking",
-        reason: "thinking-eligible",
-        requiredTools: [],
-        bootstrapChoice: { type: "auto" },
-        parallelToolCalls: true,
-        supportsSpecificChoice: true,
-      },
-    };
+    const { deps, ctx } = setup(modelRound);
 
     const events = await collectAsync(new ThinkingResearchStrategy(deps).execute(ctx));
     const complete = events.find((event) => event.type === "complete");
@@ -103,5 +115,55 @@ describe("Thinking run with pictures", () => {
         JSON.stringify(round).includes('"images":1'),
       ),
     ).toBe(true);
+  });
+  it("delivers the first pages of a scanned PDF without a request and places a cropped page that resolves", async () => {
+    const fence = '```attest-figure\n{"imageId": "img_2", "crop": [0.1, 0.2, 0.5, 0.4]}\n```';
+    const modelRound = scriptedModelRounds((_request, index) =>
+      index === 1
+        ? toolCall("read_note", { path: "Docs/scan.pdf" })
+        : text(`Page two shows the plan:\n\n${fence}\n\nIt has two wings.`),
+    );
+    const pdf = fakePdfPages(pageFactsOf(3, [1, 2, 3]));
+    const noteTools = new NoteToolService({
+      files: new MemoryContextFiles({ "Docs/scan.pdf": "" }),
+      extractors: [{ supports: (path: string) => path.endsWith(".pdf"), extract: async () => [] }],
+    });
+    const { deps, ctx } = setup(modelRound, { noteTools, pdfPages: pdf });
+
+    const events = await collectAsync(new ThinkingResearchStrategy(deps).execute(ctx));
+    const complete = events.find((event) => event.type === "complete");
+    if (complete?.type !== "complete") throw new Error("no completion");
+
+    const delivery = modelRound.requests[1]!.messages.at(-1)!;
+    expect(delivery.images?.map((image) => image.handle)).toEqual(["img_1", "img_2", "img_3"]);
+    expect(delivery.content).toContain("img_2: Page 2, text-gap");
+    const read = modelRound.requests[1]!.messages.find((message) => message.role === "tool")!;
+    expect(JSON.parse(read.content as string).pagesNeedingPicture).toHaveLength(3);
+    const [gallery] = complete.answer.artifacts ?? [];
+    if (gallery?.type !== "image-gallery") throw new Error("no gallery");
+    expect(gallery).toMatchObject({
+      type: "image-gallery",
+      images: [
+        {
+          vaultSource: {
+            documentPath: "Docs/scan.pdf",
+            locator: "render:2",
+            contentHash: PAGE_FINGERPRINT,
+          },
+          crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.4 },
+        },
+      ],
+    });
+    const vaultSource = gallery.images[0]!.vaultSource!;
+    const resolver = createDocumentImageResolver({} as CompositionContext, pdf.renderer);
+    expect(
+      await resolver.resolve(
+        vaultSource.documentPath!,
+        vaultSource.locator!,
+        vaultSource.contentHash,
+      ),
+    ).toEqual({ format: "jpeg", data: new Uint8Array([2]) });
+    expect(JSON.stringify([complete.answer, events])).not.toContain(PICTURE_BASE64);
+    expect(pdf.renderer.release).toHaveBeenCalledOnce();
   });
 });

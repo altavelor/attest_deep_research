@@ -14,6 +14,8 @@ import { SourceReference } from "@core/model";
 import { MAX_IMAGE_MENTIONS } from "@core/media";
 import type { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
 import { mentionImages } from "../media/mentionImages";
+import type { PdfPageListingDeps } from "../media/pdfPageListing";
+import { readingPdfPages } from "./notePdfPages";
 import { bool, defineTool, enumOf, FieldSchema, num, str, text } from "@application/sources/tools";
 
 export const NOTE_PERMISSIONS = {
@@ -311,6 +313,7 @@ export function createNoteTools(
   service: NoteToolService,
   evidence?: EvidenceRegistry,
   artifacts?: AnswerArtifactRegistry,
+  pdfPages?: PdfPageListingDeps,
 ): Tool[] {
   const deps: NoteToolDeps = {
     service,
@@ -325,5 +328,10 @@ export function createNoteTools(
         }
       : {}),
   };
-  return NOTE_TOOLS.map((NoteTool) => new NoteTool(deps));
+  return NOTE_TOOLS.map((NoteTool) => {
+    const tool = new NoteTool(deps);
+    return pdfPages && tool.definition.function.name === READ_NOTE_TOOL
+      ? readingPdfPages(tool, pdfPages)
+      : tool;
+  });
 }

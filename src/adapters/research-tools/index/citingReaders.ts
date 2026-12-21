@@ -10,6 +10,7 @@ import {
 } from "../web/recordPagePassages";
 import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
 import { passageImages, type PassageSpan } from "../web/pageSearchImages";
+import { listPdfPages, type PdfPageListingDeps } from "../media/pdfPageListing";
 import { decorateTool } from "./decorateTool";
 import {
   listedImages,
@@ -46,6 +47,7 @@ export const PASSAGE_REFUSALS: Readonly<Record<PassageRefusal, string>> = {
 export interface ReadingEvidence extends VaultImageDeps {
   evidence: EvidenceRegistry;
   pages?: PageSearchDeps;
+  pdfPages?: PdfPageListingDeps;
 }
 
 interface CitedItems {
@@ -126,6 +128,23 @@ function refusedOutright({ items, refused }: CitedItems) {
     : undefined;
 }
 
+/** Lists the unreadable pages of the first PDF among the chunks read, up to the last page read. */
+async function readPdfPages(
+  deps: PdfPageListingDeps | undefined,
+  chunks: readonly ReadChunk[],
+  context: ToolContext,
+): Promise<Awaited<ReturnType<typeof listPdfPages>>> {
+  if (!deps) return {};
+  let path: string | undefined;
+  let last = 0;
+  for (const { source } of chunks) {
+    if (source.kind !== "pdf" || (path !== undefined && source.path !== path)) continue;
+    path = source.path;
+    last = Math.max(last, source.pageNumber);
+  }
+  return path === undefined ? {} : listPdfPages(deps, path, last, context.signal);
+}
+
 /** Registers as evidence the text a fragment or section read returns. */
 export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
   const name = tool.definition.function.name;
@@ -151,11 +170,12 @@ export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
         (await passageImages(deps.pages, cited.spans)).images,
         await vaultFragmentImages(deps, cited.vaultSpans),
       );
-      if (!value.section) return { ok: true, value: { ...value, ...read, ...images } };
+      const pdf = await readPdfPages(deps.pdfPages, chunks, context);
+      if (!value.section) return { ok: true, value: { ...value, ...read, ...images, ...pdf } };
       const resume = cited.resume ? { nextCursor: cited.resume } : {};
       return {
         ok: true,
-        value: { ...value, ...images, section: { ...value.section, ...read, ...resume } },
+        value: { ...value, ...images, ...pdf, section: { ...value.section, ...read, ...resume } },
       };
     },
   });
