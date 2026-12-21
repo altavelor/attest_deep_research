@@ -183,7 +183,12 @@ export {
   objectiveCoverage,
 } from "./verification";
 export { distinctCitedSources, readReportStats, sourcesFound } from "./reportStats";
-export { ANSWER_FIGURE_FENCE, MAX_ANSWER_FIGURES, readFigureRequest } from "./answerFigures";
+export {
+  ANSWER_FIGURE_FENCE,
+  collectFigureRequests,
+  MAX_ANSWER_FIGURES,
+  readFigureRequest,
+} from "./answerFigures";
 export type { FigureRequest, FigureResolver } from "./answerFigures";
 export {
   extractReportBlocks,

@@ -7,7 +7,7 @@ import {
   type AnswerImage,
   type ImageCrop,
 } from "@core/media";
-import type { ReportFenceReader } from "./reportFences";
+import { MAX_REPORT_BLOCK_CHARS, stripReportFences, type ReportFenceReader } from "./reportFences";
 
 export const ANSWER_FIGURE_FENCE = "attest-figure";
 export const MAX_ANSWER_FIGURES = 6;
@@ -81,4 +81,24 @@ export function figureReader(resolve: FigureResolver, state: FigureState): Repor
       return `\n${artifactMarker(id)}\n\n`;
     },
   };
+}
+
+export const MAX_FIGURE_REQUESTS = 100;
+
+/**
+ * Lists the figure requests an answer text holds, in order, by the same fences and bounds that
+ * `extractAnswerBlocks` reads, without changing the text. A fence that is unclosed, too long or
+ * malformed is skipped, and the list stops at `MAX_FIGURE_REQUESTS`.
+ */
+export function collectFigureRequests(markdown: string): FigureRequest[] {
+  const found: FigureRequest[] = [];
+  const reader: ReportFenceReader = {
+    maxBodyChars: MAX_REPORT_BLOCK_CHARS,
+    read(body) {
+      const request = body === undefined ? undefined : readFigureRequest(body);
+      if (request && found.length < MAX_FIGURE_REQUESTS) found.push(request);
+    },
+  };
+  stripReportFences(markdown, new Map([[ANSWER_FIGURE_FENCE, reader]]));
+  return found;
 }

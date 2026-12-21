@@ -2,9 +2,12 @@ import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@
 import { ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type {
+  ChatImageOwner,
+  ChatImageStore,
   ChatWebPages,
   DocumentImageLookup,
   ImageSearchRegistry,
+  PageRenderer,
   PdfPageServices,
   PictureServices,
 } from "@application/ports";
@@ -67,6 +70,12 @@ export interface ResearchStrategyDeps {
   pictures?: PictureServices;
 
   pdfPages?: PdfPageServices;
+
+  pdfResponseBytes?: number;
+
+  pageRenderer?: PageRenderer;
+
+  chatImages?: { store: ChatImageStore; owner: ChatImageOwner };
   noteTools?: NoteToolService;
   vaultWriter?: VaultWriter;
   downloadFolder?: string;

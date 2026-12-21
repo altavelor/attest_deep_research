@@ -15,13 +15,14 @@ import {
 } from "./answerFigures";
 import { answerBlockFallback } from "./answerBlockFallback";
 import { readReportBlock, type ReportBlockChecks } from "./reportBlockContent";
-import { stripReportFences, type ReportFenceReader } from "./reportFences";
+import { MAX_REPORT_BLOCK_CHARS, stripReportFences, type ReportFenceReader } from "./reportFences";
+
+export { MAX_REPORT_BLOCK_CHARS };
 import { groundingOf, UNCHECKED_FIGURES } from "./reportGrounding";
 
 export const REPORT_CHART_FENCE = "attest-chart";
 export const REPORT_BLOCK_FENCE = "attest-block";
 export const MAX_REPORT_BLOCKS = 6;
-export const MAX_REPORT_BLOCK_CHARS = 8_000;
 
 const PLAIN_JSON_FENCE = "json";
 const BLOCK_TYPES: readonly unknown[] = ["metrics", "timeline", "table"];

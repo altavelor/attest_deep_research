@@ -1,5 +1,6 @@
 import {
   ANSWER_FIGURE_FENCE,
+  collectFigureRequests,
   extractAnswerBlocks,
   hideBlockFences,
   MAX_ANSWER_FIGURES,
@@ -124,6 +125,31 @@ describe("answer figure fence", () => {
     ]);
     expect(past.blocks.at(-1)?.id).toBe(`report-chart-${MAX_ANSWER_FIGURES + 1}`);
     expect(past.markdown).not.toContain(ANSWER_FIGURE_FENCE);
+  });
+
+  it("lists the requests of the closed figure fences in order, reading what extraction reads and nothing else", () => {
+    const crop = [0.1, 0.1, 0.5, 0.5];
+    const text = [
+      "Intro.",
+      fence({ imageId: "img_1", crop, caption: "One" }),
+      chartFence,
+      fence({ imageId: "img_2", extra: true }),
+      fence({ imageId: "img_3", caption: "x".repeat(MAX_REPORT_BLOCK_CHARS) }),
+      fence("{not json"),
+      "- item\n\n  " + fence({ imageId: "img_4" }).replaceAll("\n", "\n  "),
+      `\`\`\`${ANSWER_FIGURE_FENCE}\n{"imageId": "img_5"}`,
+    ].join("\n\n");
+
+    expect(collectFigureRequests(text)).toEqual([
+      { imageId: "img_1", crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, caption: "One" },
+      { imageId: "img_4" },
+    ]);
+    expect(collectFigureRequests("No fences here.")).toEqual([]);
+    expect(
+      collectFigureRequests(
+        Array.from({ length: 150 }, () => fence({ imageId: "img_1" })).join("\n\n"),
+      ),
+    ).toHaveLength(100);
   });
 
   it("hides a figure fence while it is streaming, closed or not", () => {
