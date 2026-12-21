@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { imagesOfPassages } from "@adapters/research-tools/web/pageSearchImages";
 import { mentionImages } from "@adapters/research-tools/media/mentionImages";
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { toImageMention, type ImageCandidate } from "@core/media";
@@ -30,6 +31,54 @@ describe("image mentions", () => {
       width: 640,
       height: 480,
     });
+  });
+
+  it("repeats only a public source address, without its fragment and within the bound", () => {
+    const mentioned = (sourceUrl: string) =>
+      toImageMention("img_1", candidate("a", { sourceUrl }))?.sourceUrl;
+
+    const long = mentioned(`https://example.com/page?q=${"x".repeat(5_000)}#${"y".repeat(5_000)}`);
+
+    expect(long).toHaveLength(2_048);
+    expect(long).not.toContain("#");
+    expect(mentioned("https://example.com/page#top")).toBe("https://example.com/page");
+    expect(mentioned("http://localhost:8080/page")).toBeUndefined();
+    expect(mentioned("https://user:secret@example.com/page")).toBeUndefined();
+  });
+
+  it("lists the images of passages once per image, in all at most eight, and none without a record", async () => {
+    const images = (prefix: string, from: number) =>
+      Array.from({ length: 5 }, (_, index) => candidate(`${prefix}${index}`, at(from + index)));
+    const records: Record<string, unknown> = {
+      shared: { images: images("s", 0) },
+      other: { images: images("o", 100) },
+      bare: {},
+    };
+    const get = vi.fn(async (id: string) => {
+      if (id === "broken") throw new Error("storage");
+      return records[id];
+    });
+    const deps = { webPages: { get } as never, artifacts: new AnswerArtifactRegistry() };
+    const span = (evidenceId: string, offset: number, length: number) => ({
+      evidenceId,
+      offset,
+      length,
+    });
+    const ids = async (...spans: ReturnType<typeof span>[]) =>
+      (await imagesOfPassages(deps, spans)).map(({ description }) => description);
+
+    expect(await ids(span("shared", 0, 4), span("shared", 2, 3))).toEqual([
+      "Description of s0",
+      "Description of s1",
+      "Description of s2",
+      "Description of s3",
+      "Description of s4",
+    ]);
+    expect(await ids(span("shared", 0, 10), span("other", 100, 10))).toHaveLength(8);
+    expect(await ids(span("bare", 0, 10), span("broken", 0, 10), span("missing", 0, 10))).toEqual(
+      [],
+    );
+    expect(get).toHaveBeenCalledTimes(6);
   });
 
   it("lists the described images of a range up to the limit, registering only those", () => {
