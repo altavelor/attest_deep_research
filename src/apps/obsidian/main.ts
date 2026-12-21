@@ -28,7 +28,7 @@ import type { Translate, UiTranslator } from "@adapters/i18n";
 import { readObsidianLanguage } from "@adapters/obsidian/ObsidianLanguageProbe";
 import { isWebSourceActive } from "@core/web";
 import { WebSearchCache, WebSourceHealthTracker } from "@application/web";
-import type { FileSystemPort } from "@application/ports";
+import type { FileSystemPort, PictureServices } from "@application/ports";
 import { ObsidianContextFileProvider } from "@adapters/obsidian/ObsidianContextFileProvider";
 import { VaultFileSystem } from "@adapters/obsidian/VaultFileSystem";
 import { VaultWarmCaches } from "./composition/VaultWarmCaches";
@@ -54,6 +54,7 @@ import { chatSourcesStatus } from "./composition/chatSourcesStatus";
 import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
+import { createPictureServices } from "./composition/imageFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
 import type { IndexRunPlan } from "./ui/settings/IndexRunModal";
@@ -152,6 +153,7 @@ export default class AttestPlugin extends Plugin {
   private webPages?: FileChatWebPagesStore;
   private warmCaches?: VaultWarmCaches;
   private vaultFileSystem?: FileSystemPort;
+  private pictureServices?: PictureServices;
   private mobileIndexingLifecycle?: MobileIndexingLifecycle;
   private ribbonIcon?: HTMLElement;
   private chatActivation?: Promise<AttestChatView>;
@@ -167,7 +169,7 @@ export default class AttestPlugin extends Plugin {
 
   /** Collaborators the composition factories need from this plugin host. */
   private get composition(): CompositionContext {
-    return {
+    const context: CompositionContext = {
       app: this.app,
       logger: this.logger,
       translator: this.translator,
@@ -182,6 +184,8 @@ export default class AttestPlugin extends Plugin {
       saveSettings: () => this.saveSettings(),
       getIndexingState: (profileId) => this.indexing.getState(profileId),
     };
+    this.pictureServices ??= createPictureServices(context);
+    return { ...context, pictures: this.pictureServices };
   }
 
   /** Chat sessions outlive every chat view, so the plugin owns their manager. */

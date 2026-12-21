@@ -1,13 +1,26 @@
 import { vi } from "vitest";
 
-import { createImageDownloader } from "@apps/obsidian/composition/imageFactory";
+import { TFile } from "obsidian";
+
+import {
+  createImageDownloader,
+  createPictureLoader,
+  createPictureServices,
+} from "@apps/obsidian/composition/imageFactory";
+import { IMAGE_EXTRACTION_LIMITS, vaultFileFingerprint, type ImageCandidate } from "@core/media";
+import type { ImageDownloader } from "@application/ports";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { pngBytes } from "../support/imageBytes";
 import { settle } from "../support/async";
 
 const transport = vi.hoisted(() => vi.fn());
 
+const embedded = vi.hoisted(() => vi.fn());
+
 vi.mock("@apps/obsidian/obsidianFetch", () => ({ obsidianRequestFetch: transport }));
+vi.mock("@apps/obsidian/composition/mediaFactory", () => ({
+  createDocumentImageResolver: () => ({ resolve: embedded }),
+}));
 
 describe("createImageDownloader", () => {
   it("sends every download through the Obsidian transport under one shared concurrency limit", async () => {
@@ -44,6 +57,164 @@ describe("createImageDownloader", () => {
     expect(transport.mock.calls[0]?.[1]).toMatchObject({
       headers: { accept: expect.stringContaining("image/avif") },
       redirect: "manual",
+    });
+  });
+});
+
+describe("createPictureServices", () => {
+  it("shares one throttle between the loader and the downloader it returns", async () => {
+    const pending: Array<() => void> = [];
+    transport.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          pending.push(() =>
+            resolve(new Response(pngBytes(64, 64), { headers: { "content-type": "image/png" } })),
+          );
+        }),
+    );
+    const { loader, downloader } = createPictureServices({} as CompositionContext);
+    const candidate = (id: number): ImageCandidate => ({
+      id: `c${id}`,
+      origin: "page",
+      fullUrl: `https://host${id}.example.com/a.png`,
+      alt: "",
+      sourceUrl: "https://example.com/",
+      sourceLabel: "Example",
+    });
+
+    const loads = [0, 1, 2].map((id) => loader.load(candidate(id)));
+    const downloads = [3, 4, 5].map((id) => downloader.download(candidate(id).fullUrl!));
+    await settle();
+    expect(pending).toHaveLength(4);
+    while (pending.length > 0) {
+      pending.shift()?.();
+      await settle();
+    }
+
+    expect((await Promise.all([...loads, ...downloads])).every((result) => result.ok)).toBe(true);
+  });
+});
+
+describe("createPictureLoader", () => {
+  const linked = (path: string, size: number, mtime: number): TFile =>
+    Object.assign(Object.create(TFile.prototype) as TFile, {
+      path,
+      stat: { size, mtime, ctime: 0 },
+    });
+  const candidate = (overrides: Partial<ImageCandidate>): ImageCandidate => ({
+    id: "c",
+    origin: "document",
+    alt: "",
+    sourceUrl: "Notes/a.md",
+    sourceLabel: "a",
+    ...overrides,
+  });
+  const vault = (files: Record<string, TFile>) =>
+    ({
+      app: {
+        vault: {
+          getAbstractFileByPath: (path: string) => files[path],
+          readBinary: async () => new Uint8Array([7, 8]).buffer,
+        },
+      },
+    }) as unknown as CompositionContext;
+  const downloader = (): ImageDownloader => ({
+    download: vi.fn(async (url: string) =>
+      url.includes("missing")
+        ? {
+            ok: false as const,
+            code: "image-download-failed" as const,
+            message: "gone",
+            retryable: true,
+          }
+        : {
+            ok: true as const,
+            image: {
+              bytes: new Uint8Array([1]),
+              format: "png" as const,
+              width: 3,
+              height: 2,
+              finalUrl: url,
+            },
+          },
+    ),
+  });
+
+  it("downloads a web candidate by its full address and passes a failure through", async () => {
+    const web = downloader();
+    const loader = createPictureLoader(vault({}), web);
+    const signal = new AbortController().signal;
+
+    const loaded = await loader.load(
+      candidate({
+        fullUrl: "https://a.example.org/full.png",
+        thumbnailUrl: "https://a.example.org/t.png",
+      }),
+      { signal },
+    );
+    const failed = await loader.load(
+      candidate({ thumbnailUrl: "https://a.example.org/missing.png" }),
+    );
+    const none = await loader.load(candidate({}));
+
+    expect(web.download).toHaveBeenNthCalledWith(1, "https://a.example.org/full.png", { signal });
+    expect(loaded).toEqual({
+      ok: true,
+      bytes: new Uint8Array([1]),
+      format: "png",
+      width: 3,
+      height: 2,
+    });
+    expect(failed).toEqual({
+      ok: false,
+      code: "image-download-failed",
+      message: "gone",
+      retryable: true,
+    });
+    expect(none).toMatchObject({ ok: false, code: "image-url-not-allowed" });
+  });
+
+  it("reads a linked vault file with its extension as format and refuses a changed or non-image file", async () => {
+    const files = {
+      "Pics/a.PNG": linked("Pics/a.PNG", 2, 5),
+      "Pics/b.txt": linked("Pics/b.txt", 2, 5),
+      "Pics/big.png": linked("Pics/big.png", IMAGE_EXTRACTION_LIMITS.maxTotalEncodedBytes + 1, 5),
+    };
+    const loader = createPictureLoader(vault(files), downloader());
+    const source = (documentPath: string, contentHash?: string) =>
+      candidate({
+        vaultSource: { documentPath, locator: "file", ...(contentHash ? { contentHash } : {}) },
+      });
+
+    const read = await loader.load(source("Pics/a.PNG", vaultFileFingerprint(2, 5)));
+    const changed = await loader.load(source("Pics/a.PNG", vaultFileFingerprint(2, 6)));
+    const text = await loader.load(source("Pics/b.txt"));
+    const missing = await loader.load(source("Pics/none.png"));
+    const big = await loader.load(source("Pics/big.png"));
+
+    expect(read).toEqual({ ok: true, bytes: new Uint8Array([7, 8]), format: "png" });
+    expect(changed).toMatchObject({ ok: false, code: "image-download-failed" });
+    expect(text).toMatchObject({ ok: false, code: "image-unsupported-format" });
+    expect(missing).toMatchObject({ ok: false, code: "image-download-failed" });
+    expect(big).toMatchObject({ ok: false, code: "image-too-large" });
+  });
+
+  it("re-reads an embedded image from its document and fails when the document no longer has it", async () => {
+    const loader = createPictureLoader(vault({}), downloader());
+    const source = candidate({
+      vaultSource: { documentPath: "Notes/a.md", locator: "embedded:1", contentHash: "h" },
+    });
+    embedded.mockResolvedValueOnce({ format: "jpeg", data: new Uint8Array([9]) });
+    embedded.mockResolvedValueOnce(undefined);
+
+    const found = await loader.load(source);
+    const gone = await loader.load(source);
+
+    expect(embedded).toHaveBeenCalledWith("Notes/a.md", "embedded:1", "h");
+    expect(found).toEqual({ ok: true, bytes: new Uint8Array([9]), format: "jpeg" });
+    expect(gone).toMatchObject({
+      ok: false,
+      message: "The image is no longer available in the vault.",
     });
   });
 });
