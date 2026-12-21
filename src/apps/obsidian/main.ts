@@ -317,7 +317,7 @@ export default class AttestPlugin extends Plugin {
           openChatWebPages: (chatId, registry) => {
             const pages = this.webPages?.open(chatId);
             return pages
-              ? openChatWebSources(this.settings, this.logger, pages, registry)
+              ? openChatWebSources(this.settings, this.logger, pages, registry, Platform.isMobile)
               : undefined;
           },
           listSavedChats: () => this.createChatStore().listChats(),

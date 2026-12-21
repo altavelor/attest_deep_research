@@ -370,7 +370,8 @@ export function createPdfPageRenderer(
   documents?: PdfDocumentSource,
   runtime: PdfRenderRuntime = vaultRuntime(ctx),
 ): PageRenderer {
-  let gate = gates.get(ctx);
-  if (!gate) gates.set(ctx, (gate = new RenderGate()));
+  const owner = ctx.app ?? ctx;
+  let gate = gates.get(owner);
+  if (!gate) gates.set(owner, (gate = new RenderGate()));
   return new PdfPageRenderer(runtime, { ...(documents ? { documents } : {}), gate });
 }

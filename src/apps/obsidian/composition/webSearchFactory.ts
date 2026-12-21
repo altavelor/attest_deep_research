@@ -23,7 +23,12 @@ import {
   WebSourceHealthTracker,
 } from "@application/web";
 import { createObsidianRequestFetch, obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
-import { DUCKDUCKGO_DESCRIPTOR, isWebSourceActive } from "@core/web";
+import {
+  DUCKDUCKGO_DESCRIPTOR,
+  isWebSourceActive,
+  MOBILE_PDF_RESPONSE_BYTES,
+  PDF_RESPONSE_BYTES,
+} from "@core/web";
 import { AttestSettings } from "@adapters/settings";
 import { ConcurrencyLimiter } from "@shared";
 
@@ -131,6 +136,7 @@ export function createChatPageReader(
   logger: PluginDebugLogger,
   pages: ChatWebPages,
   registry: ConversationSourceRegistry,
+  isMobile = false,
 ): ChatPageReader {
   const runtime = { fetch: foregroundPageFetch, logger };
   const primary = new DuckDuckGoSearchProvider({
@@ -156,6 +162,7 @@ export function createChatPageReader(
           evidenceId,
           signal: read.signal,
           cited: citedUrls.has(chatSourceWebKey(safe.url)),
+          maxPdfResponseBytes: isMobile ? MOBILE_PDF_RESPONSE_BYTES : PDF_RESPONSE_BYTES,
         }),
     };
   }, foregroundPageReads);
@@ -167,11 +174,12 @@ export function openChatWebSources(
   logger: PluginDebugLogger,
   pages: ChatWebPages,
   registry: ConversationSourceRegistry,
+  isMobile = false,
 ): { pages: ChatWebPages; limitMb: number; reader: ChatPageReader } {
   return {
     pages,
     limitMb: settings.webIndex.chatLimitMb,
-    reader: createChatPageReader(settings, logger, pages, registry),
+    reader: createChatPageReader(settings, logger, pages, registry, isMobile),
   };
 }
 

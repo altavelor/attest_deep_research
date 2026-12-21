@@ -87,6 +87,13 @@ describe("settlePageFigures", () => {
     await settlePageFigures(text, deps);
 
     expect(render).toHaveBeenCalledTimes(MAX_ANSWER_FIGURES);
+
+    const failing = setup({ failing: [1, 2, 3, 4, 5, 6, 7, 8, 9] });
+    await settlePageFigures(
+      failing.handles.map((handle) => fence(handle)).join("\n\n"),
+      failing.deps,
+    );
+    expect(failing.render).toHaveBeenCalledTimes(MAX_ANSWER_FIGURES);
   });
 
   it("leaves a page unsettled when it cannot be rendered or stored, and does not try it twice", async () => {

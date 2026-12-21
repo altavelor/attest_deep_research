@@ -42,7 +42,7 @@ async function storePage(
  * Stores the pages of web PDFs that an answer places, so a saved chat shows them without a
  * download. Only the first pages that a figure fence names are rendered, at most as many as an
  * answer may place, each once whatever the number of fences, and a page that cannot be stored stays
- * unsettled, so its fence leaves nothing.
+ * unsettled, so its fence leaves nothing. It gives up after as many failed pages as it may place.
  */
 export async function settlePageFigures(
   markdown: string,
@@ -51,7 +51,8 @@ export async function settlePageFigures(
   const failed = new Set<string>();
   let placed = 0;
   for (const request of collectFigureRequests(markdown)) {
-    if (placed >= MAX_ANSWER_FIGURES || deps.signal?.aborted) return;
+    if (placed >= MAX_ANSWER_FIGURES || failed.size >= MAX_ANSWER_FIGURES) return;
+    if (deps.signal?.aborted) return;
     if (deps.registry.figure(request)) {
       placed += 1;
       continue;

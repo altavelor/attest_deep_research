@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import {
   createPageSurface,
+  createPdfPageRenderer,
   PDF_RENDER_LIMITS,
   PdfPageRenderer,
   type PageSurface,
@@ -197,6 +199,52 @@ describe("PdfPageRenderer", () => {
     expect(dispose).toHaveBeenCalledTimes(1);
     await renderer.render({ ...web, fileBytes: 5 }, 1);
     expect(load).toHaveBeenCalledTimes(5);
+  });
+
+  it("keeps the renders of every renderer built for one plugin in one queue", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const stat = vi.fn(() => ({ ok: true as const, fingerprint: "stat:10:1" }));
+    const runtime = (read: PdfRenderRuntime["read"]): PdfRenderRuntime => ({
+      loadLibrary: async () => {
+        throw new Error("no pdf.js");
+      },
+      createSurface: () => {
+        throw new Error("no canvas");
+      },
+      stat,
+      read,
+    });
+    const plugin = { app: {} } as unknown as CompositionContext;
+    const first = createPdfPageRenderer(
+      plugin,
+      undefined,
+      runtime(async () => {
+        await held;
+        return undefined;
+      }),
+    );
+    const second = createPdfPageRenderer(
+      plugin,
+      undefined,
+      runtime(async () => undefined),
+    );
+    const other = createPdfPageRenderer(
+      { app: {} } as unknown as CompositionContext,
+      undefined,
+      runtime(async () => undefined),
+    );
+
+    const drawing = first.render(SOURCE, 1);
+    await settle();
+    const queued = second.render(SOURCE, 1);
+    await other.render(SOURCE, 1);
+    await settle();
+    expect(stat).toHaveBeenCalledTimes(2);
+
+    release();
+    await Promise.all([drawing, queued]);
+    expect(stat).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the three most recently used pages and drops them all on release", async () => {
