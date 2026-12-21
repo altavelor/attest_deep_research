@@ -43,6 +43,11 @@ export type { ImageSourceHttpOptions } from "./images/imageSourceHttp";
 export { extractPageImages } from "./images/pageImages";
 export type { PageImageExtractionInput } from "./images/pageImages";
 
+export { WebImageDownloader } from "./images/WebImageDownloader";
+export type { WebImageDownloaderOptions } from "./images/WebImageDownloader";
+export { createImageFetcher } from "./images/imageFetcher";
+export type { ImageTransport } from "./images/imageFetcher";
+
 export { createFetchFallbackProviders } from "./fetch/fallbacks";
 export { JinaReaderFetchProvider } from "./fetch/JinaReaderFetchProvider";
 export { ZyteFetchProvider } from "./fetch/ZyteFetchProvider";

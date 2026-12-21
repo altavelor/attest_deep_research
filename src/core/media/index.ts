@@ -64,6 +64,14 @@ export {
 } from "./imagePolicy";
 export type { EligibleImageFormat, ImageUrlCheck } from "./imagePolicy";
 
+export {
+  planImagePreparation,
+  sniffImageFormat,
+  WIRE_IMAGE_MAX_BYTES,
+  WIRE_IMAGE_MAX_EDGE,
+} from "./imagePreparation";
+export type { PreparationPlan } from "./imagePreparation";
+
 export { hasDecodableDimensions, readImageDimensions } from "./imageHeader";
 export type { ImageDimensions } from "./imageHeader";
 
