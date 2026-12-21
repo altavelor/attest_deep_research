@@ -43,6 +43,7 @@ export type { ImageSourceHttpOptions } from "./images/imageSourceHttp";
 export { extractPageImages } from "./images/pageImages";
 export type { PageImageExtractionInput } from "./images/pageImages";
 
+export { createPdfDocumentFetcher, WebPdfDocumentSource } from "./WebPdfDocumentSource";
 export { WebImageDownloader } from "./images/WebImageDownloader";
 export type { WebImageDownloaderOptions } from "./images/WebImageDownloader";
 export { createImageFetcher } from "./images/imageFetcher";

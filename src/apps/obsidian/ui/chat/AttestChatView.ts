@@ -962,6 +962,7 @@ export class AttestChatView extends ItemView {
       ...(this.services.resolveDocumentImage
         ? { documentImages: { resolve: this.services.resolveDocumentImage } }
         : {}),
+      chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
     };
   }
 

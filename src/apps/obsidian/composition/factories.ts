@@ -87,6 +87,7 @@ export {
   createVectorIndexStoreForProfile,
 } from "./indexingFactory";
 import type { CompositionContext } from "./CompositionContext";
+import { createRunPictureOptions } from "./imageFactory";
 
 const UNTIMED_GENERATION = { generationTimeoutMs: null };
 
@@ -232,10 +233,10 @@ export function createResearchService(
         model: chatProfile.modelName,
       }),
     ),
-    ...(ctx.pictures && resolveEffectiveImages(chatProfile)
-      ? { picturesAvailable: true, pictureServices: ctx.pictures }
+    ...createRunPictureOptions(ctx, resolveEffectiveImages(chatProfile)),
+    ...(ctx.chatImages && chatId
+      ? { chatImages: { store: ctx.chatImages, owner: { kind: "chat" as const, id: chatId } } }
       : {}),
-    ...(ctx.pictures?.pages ? { pdfPages: ctx.pictures.pages } : {}),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
       ? {
