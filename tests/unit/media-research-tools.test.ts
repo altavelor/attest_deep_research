@@ -183,7 +183,7 @@ describe("search_images", () => {
     expect(result.value.diagnostics.effectiveQuery).toBe("солнечной системы планеты");
   });
 
-  it("surfaces images from pages already fetched in this run", async () => {
+  it("does not list images that pages registered in this run", async () => {
     const artifacts = new AnswerArtifactRegistry();
     artifacts.register([candidate("page-1", { origin: "page" })]);
     const tool = new ImageSearchTool({
@@ -191,10 +191,7 @@ describe("search_images", () => {
       artifacts,
     });
     const result = (await run(tool, { query: "solar system", limit: 6 })) as any;
-    expect(result.ok).toBe(true);
-    expect(result.value.images).toHaveLength(1);
-    expect(result.value.images[0].origin).toBe("page");
-    expect(result.value.diagnostics.sourcesQueried).toContain("fetched pages");
+    expect(result.error.code).toBe("no-image-candidates");
   });
 });
 
@@ -211,6 +208,40 @@ describe("figure registry", () => {
     });
     expect(artifacts.figure({ imageId: "img_1" })).not.toHaveProperty("crop");
     expect(artifacts.figure({ imageId: "img_9" })).toBeUndefined();
+  });
+});
+
+describe("image handle capacity", () => {
+  const many = (count: number, from = 1) =>
+    Array.from({ length: count }, (_, i) => candidate(`c${from + i}`));
+
+  it("drops the least recently returned handle when full and never one an answer shows", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    artifacts.register(many(60));
+    artifacts.pin("img_1");
+    artifacts.register([candidate("c2")]);
+
+    const added = artifacts.register(many(2, 61));
+
+    expect(added.map((entry) => entry.handle)).toEqual(["img_61", "img_62"]);
+    expect(artifacts.resolve("img_1")?.id).toBe("c1");
+    expect(artifacts.resolve("img_2")?.id).toBe("c2");
+    expect(artifacts.resolve("img_3")).toBeUndefined();
+    expect(artifacts.resolve("img_4")).toBeUndefined();
+    expect(artifacts.register([candidate("c3")])[0].handle).toBe("img_63");
+  });
+
+  it("pins the handles of a figure and of a gallery", async () => {
+    const artifacts = new AnswerArtifactRegistry();
+    artifacts.register(many(60));
+    artifacts.figure({ imageId: "img_1" });
+    await run(new PresentImageGalleryTool({ artifacts }), { imageIds: ["img_2"] });
+
+    artifacts.register(many(60, 61));
+
+    expect(artifacts.resolve("img_1")?.id).toBe("c1");
+    expect(artifacts.resolve("img_2")?.id).toBe("c2");
+    expect(artifacts.resolve("img_3")).toBeUndefined();
   });
 });
 
