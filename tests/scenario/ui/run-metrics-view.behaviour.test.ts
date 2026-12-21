@@ -275,7 +275,11 @@ describe("run metrics view", () => {
     const streaming = Number.parseInt(valueOf("speed"), 10);
     expect(streaming).toBeGreaterThan(0);
 
+    const frames = vi.spyOn(window, "requestAnimationFrame");
     await advanceTime(6000);
+    frames.mockClear();
+    await advanceTime(1000);
+    expect(frames).not.toHaveBeenCalled();
     controller.refresh();
     await advanceTime(2000);
     expect(Number.parseInt(valueOf("speed"), 10)).toBeGreaterThan(streaming * 0.9);

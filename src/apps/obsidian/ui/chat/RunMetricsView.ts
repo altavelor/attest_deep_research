@@ -38,6 +38,7 @@ const METRIC_ORDER: readonly MetricKey[] = ["in", "out", "speed", "steps", "cach
 const SPEED_EASE_MS = 700;
 const SAMPLE_INTERVAL_MS = 100;
 const SAMPLE_KEEP_MS = 5000;
+const RATE_SETTLE_MS = 2500;
 const FIRST_FRAME_MS = 16;
 const COMPACT_ABOVE = 999_999;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -56,6 +57,7 @@ export class RunMetricsView {
   private readonly speedCounter: MetricCounter;
   private readonly samples: RateSample[] = [];
   private lastRate = 0;
+  private activeUntil = 0;
   private readonly instant: boolean;
   private revision = Number.NaN;
   private baselineChars = 0;
@@ -113,7 +115,7 @@ export class RunMetricsView {
     const now = performance.now();
     this.recordSample(now);
     this.renderSpeed(now);
-    if (this.running || this.moving()) this.schedule();
+    if (this.animating(now)) this.schedule();
     else this.cancelFrame();
   }
 
@@ -163,6 +165,7 @@ export class RunMetricsView {
     this.shownOut = 0;
     this.samples.length = 0;
     this.lastRate = 0;
+    this.activeUntil = 0;
     this.lastSampleAt = Number.NEGATIVE_INFINITY;
     this.baselineChars = chars;
     this.inCounter.snap(0);
@@ -176,6 +179,7 @@ export class RunMetricsView {
       chars,
       baselineChars: this.baselineChars,
     });
+    if (live > this.shownOut) this.activeUntil = performance.now() + RATE_SETTLE_MS;
     this.shownOut = Math.max(this.shownOut, live);
     return this.shownOut;
   }
@@ -223,6 +227,10 @@ export class RunMetricsView {
     this.setCounter(this.speedCounter, this.running ? this.lastRate : 0);
   }
 
+  private animating(now: number): boolean {
+    return this.moving() || (this.running && now < this.activeUntil);
+  }
+
   private moving(): boolean {
     return !this.inCounter.settled() || !this.outCounter.settled() || !this.speedCounter.settled();
   }
@@ -250,7 +258,7 @@ export class RunMetricsView {
     this.speedCounter.step(dt);
     this.recordSample(now);
     this.renderSpeed(now);
-    if (this.running || this.moving()) this.schedule();
+    if (this.animating(now)) this.schedule();
     else this.lastFrameAt = null;
   };
 
