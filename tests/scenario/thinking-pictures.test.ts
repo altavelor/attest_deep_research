@@ -83,7 +83,9 @@ describe("Thinking run with pictures", () => {
       images: [{ handle: "img_1", mimeType: "image/png", base64: PICTURE_BASE64 }],
     });
     expect(delivery.content).toContain("not from the user");
-    expect(delivery.content).toContain("Question: What spans the river?");
+    expect(delivery.content).toContain(
+      "Your note about these pictures (not from the user): What spans the river?",
+    );
     expect(complete.answer.answer).toContain("%%attest-artifact report-chart-1%%");
     expect(complete.answer.artifacts).toMatchObject([
       {
