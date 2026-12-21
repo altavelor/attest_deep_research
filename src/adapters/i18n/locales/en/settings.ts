@@ -36,10 +36,7 @@ export const settings = {
   "settings.retrieval.heading": "Retrieval",
   "settings.retrieval.desc": "Where Attest looks before it answers.",
   "settings.retrieval.graph.heading": "Obsidian graph",
-  "settings.retrieval.group.graph.summary":
-    "Linked notes {linked} · backlinks {backlinks} · depth {depth}",
   "settings.retrieval.group.searchCalc.heading": "Search and calculations",
-  "settings.retrieval.group.searchCalc.summary": "Query expansion {expand} · calculations {calc}",
   "settings.retrieval.useLinkedNotes.name": "Use linked notes",
   "settings.retrieval.useLinkedNotes.desc":
     "Follow links from @mentions, the active file and attachments.",

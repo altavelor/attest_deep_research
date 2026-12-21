@@ -35,10 +35,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.heading": "الاسترجاع",
   "settings.retrieval.desc": "أين يبحث Attest قبل أن يجيب.",
   "settings.retrieval.graph.heading": "رسم Obsidian البياني",
-  "settings.retrieval.group.graph.summary":
-    "الملاحظات المرتبطة {linked} · الروابط العكسية {backlinks} · العمق {depth}",
   "settings.retrieval.group.searchCalc.heading": "البحث والحسابات",
-  "settings.retrieval.group.searchCalc.summary": "توسيع الاستعلام {expand} · الحسابات {calc}",
   "settings.retrieval.useLinkedNotes.name": "استخدام الملاحظات المرتبطة",
   "settings.retrieval.useLinkedNotes.desc": "اتبع الروابط من إشارات @ والملف النشط والمرفقات.",
   "settings.retrieval.includeBacklinks.name": "تضمين الروابط العكسية",

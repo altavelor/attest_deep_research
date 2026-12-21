@@ -37,11 +37,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.heading": "Поиск свидетельств",
   "settings.retrieval.desc": "Где Attest ищет, прежде чем ответить.",
   "settings.retrieval.graph.heading": "Граф Obsidian",
-  "settings.retrieval.group.graph.summary":
-    "Связанные заметки: {linked} · обратные ссылки: {backlinks} · глубина {depth}",
   "settings.retrieval.group.searchCalc.heading": "Поиск и вычисления",
-  "settings.retrieval.group.searchCalc.summary":
-    "Расширение запроса: {expand} · вычисления: {calc}",
   "settings.retrieval.useLinkedNotes.name": "Использовать связанные заметки",
   "settings.retrieval.useLinkedNotes.desc":
     "Идти по ссылкам из @-упоминаний, активного файла и вложений.",

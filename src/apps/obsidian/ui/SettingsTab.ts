@@ -124,10 +124,6 @@ export class AttestSettingTab extends PluginSettingTab {
       hasActiveChatModel: this.hasActiveChatModel(),
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
-      groupState: {
-        isOpen: (id, fallback) => this.openRetrievalGroups.get(id) ?? fallback,
-        setOpen: (id, open) => void this.openRetrievalGroups.set(id, open),
-      },
     }).render(containerEl);
     this.renderGeneralSettings(containerEl);
     this.containerEl.scrollTop = scrollTop;

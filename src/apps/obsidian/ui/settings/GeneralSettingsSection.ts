@@ -5,8 +5,12 @@ import { checkExportFolder } from "@core/research/deepResearch";
 import { renderCollapsibleGroup } from "./collapsibleGroup";
 import { LanguageSettingsSection } from "./LanguageSettingsSection";
 import type { LanguageSettingsSectionOptions } from "./LanguageSettingsSection";
-import type { RetrievalGroupState } from "./RetrievalSettingsSection";
 import { renderCategoryHeading } from "./shared";
+
+export interface GroupOpenState {
+  isOpen(id: string, fallback: boolean): boolean;
+  setOpen(id: string, open: boolean): void;
+}
 
 export interface GeneralSettingsSectionOptions {
   t: Translate;
@@ -19,7 +23,7 @@ export interface GeneralSettingsSectionOptions {
   setResearchExportFolder(value: string): void;
   saveSettings(): Promise<void>;
   refreshChatViews(): void;
-  groupState?: RetrievalGroupState;
+  groupState?: GroupOpenState;
 }
 
 /**

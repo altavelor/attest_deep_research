@@ -38,10 +38,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.heading": "Récupération",
   "settings.retrieval.desc": "Où Attest cherche avant de répondre.",
   "settings.retrieval.graph.heading": "Graphe Obsidian",
-  "settings.retrieval.group.graph.summary":
-    "Notes liées {linked} · rétroliens {backlinks} · profondeur {depth}",
   "settings.retrieval.group.searchCalc.heading": "Recherche et calculs",
-  "settings.retrieval.group.searchCalc.summary": "Extension de requête {expand} · calculs {calc}",
   "settings.retrieval.useLinkedNotes.name": "Utiliser les notes liées",
   "settings.retrieval.useLinkedNotes.desc":
     "Suivre les liens des @mentions, du fichier actif et des pièces jointes.",

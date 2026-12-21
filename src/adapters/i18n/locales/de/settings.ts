@@ -38,11 +38,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.heading": "Abruf",
   "settings.retrieval.desc": "Wo Attest sucht, bevor es antwortet.",
   "settings.retrieval.graph.heading": "Obsidian-Graph",
-  "settings.retrieval.group.graph.summary":
-    "Verlinkte Notizen {linked} · Backlinks {backlinks} · Tiefe {depth}",
   "settings.retrieval.group.searchCalc.heading": "Suche und Berechnungen",
-  "settings.retrieval.group.searchCalc.summary":
-    "Anfrageerweiterung {expand} · Berechnungen {calc}",
   "settings.retrieval.useLinkedNotes.name": "Verlinkte Notizen verwenden",
   "settings.retrieval.useLinkedNotes.desc":
     "Links aus @-Erwähnungen, der aktiven Datei und Anhängen folgen.",

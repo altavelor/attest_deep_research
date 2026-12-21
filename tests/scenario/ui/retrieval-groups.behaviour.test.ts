@@ -7,55 +7,30 @@ import { createTranslator } from "@adapters/i18n";
 import { RetrievalSettingsSection } from "@apps/obsidian/ui/settings/RetrievalSettingsSection";
 import { createContainer, resetDom } from "../../support/domHarness";
 
-function render(host: HTMLElement, groupState?: Map<string, boolean>) {
-  const settings = structuredClone(DEFAULT_SETTINGS);
-  const saveSettings = vi.fn(async () => {});
-  new RetrievalSettingsSection({
-    app: new App(),
-    t: createTranslator("en").t,
-    settings,
-    hasActiveChatModel: true,
-    saveSettings,
-    requestRedisplay: () => {},
-    groupState: groupState && {
-      isOpen: (id, fallback) => groupState.get(id) ?? fallback,
-      setOpen: (id, open) => void groupState.set(id, open),
-    },
-  }).render(host);
-  const toggle = (title: string) =>
-    [...host.querySelectorAll<HTMLButtonElement>(".attest-setting-group-header button")].find(
-      (button) => button.textContent?.startsWith(title),
-    )!;
-  return { settings, saveSettings, toggle };
-}
-
 afterEach(() => {
   resetDom();
 });
 
 describe("retrieval groups", () => {
-  it("opens a closed group with its button, hides its content, and keeps it open after a re-render", () => {
-    const state = new Map<string, boolean>();
-    const first = render(createContainer(), state);
-    const graph = first.toggle("Obsidian graph");
-    const content = host(graph);
-    expect(graph.getAttribute("aria-expanded")).toBe("false");
-    expect(content.hidden).toBe(true);
-    expect(graph.textContent).toContain("Linked notes on · backlinks on · depth 1");
-    expect(first.toggle("Web").getAttribute("aria-expanded")).toBe("true");
+  it("shows every group with its rows at all times and offers no way to collapse one", () => {
+    const host = createContainer();
+    new RetrievalSettingsSection({
+      app: new App(),
+      t: createTranslator("en").t,
+      settings: structuredClone(DEFAULT_SETTINGS),
+      hasActiveChatModel: true,
+      saveSettings: vi.fn(async () => {}),
+      requestRedisplay: () => {},
+    }).render(host);
 
-    graph.click();
-    expect(graph.getAttribute("aria-expanded")).toBe("true");
-    expect(content.hidden).toBe(false);
-    expect(graph.textContent).not.toContain("Linked notes on");
-    resetDom();
-
-    const again = render(createContainer(), state);
-    expect(again.toggle("Obsidian graph").getAttribute("aria-expanded")).toBe("true");
-    expect(again.toggle("Search and calculations").getAttribute("aria-expanded")).toBe("false");
+    const headers = [...host.querySelectorAll(".attest-setting-group-header")];
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Obsidian graph",
+      "Search and calculations",
+      "Web",
+    ]);
+    expect(host.querySelector("button, [aria-expanded], [hidden]")).toBeNull();
+    expect(host.textContent).toContain("Use linked notes");
+    expect(host.textContent).toContain("Use web for freshness questions");
   });
 });
-
-function host(button: HTMLElement): HTMLElement {
-  return document.getElementById(button.getAttribute("aria-controls")!)!;
-}

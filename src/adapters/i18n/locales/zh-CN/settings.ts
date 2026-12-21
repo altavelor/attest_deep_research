@@ -34,10 +34,7 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.heading": "检索",
   "settings.retrieval.desc": "Attest 在回答前查找内容的范围。",
   "settings.retrieval.graph.heading": "Obsidian 图谱",
-  "settings.retrieval.group.graph.summary":
-    "关联笔记 {linked} · 反向链接 {backlinks} · 深度 {depth}",
   "settings.retrieval.group.searchCalc.heading": "搜索与计算",
-  "settings.retrieval.group.searchCalc.summary": "查询扩展 {expand} · 计算 {calc}",
   "settings.retrieval.useLinkedNotes.name": "使用关联笔记",
   "settings.retrieval.useLinkedNotes.desc": "沿 @提及、当前文件和附件中的链接查找。",
   "settings.retrieval.includeBacklinks.name": "包含反向链接",

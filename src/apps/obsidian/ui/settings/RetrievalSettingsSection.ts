@@ -3,14 +3,8 @@ import { App, Setting, setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { WebIndexSettingsSection } from "./WebIndexSettingsSection";
-import { renderCollapsibleGroup } from "./collapsibleGroup";
-import { retrievalGroupSummary } from "./retrievalSummary";
+import { renderGroupHeader } from "./settingRow";
 import { renderCategoryHeading } from "./shared";
-
-export interface RetrievalGroupState {
-  isOpen(id: string, fallback: boolean): boolean;
-  setOpen(id: string, open: boolean): void;
-}
 
 export interface RetrievalSettingsSectionOptions {
   app: App;
@@ -21,40 +15,22 @@ export interface RetrievalSettingsSectionOptions {
   saveSettings: () => Promise<void>;
   requestRedisplay: () => void;
   webIndexUsedBytes?: () => Promise<number>;
-  groupState?: RetrievalGroupState;
 }
 
 /** Renders all retrieval, graph-context, and web-search settings. */
 export class RetrievalSettingsSection {
-  private readonly groupState: RetrievalGroupState;
-
-  constructor(private readonly options: RetrievalSettingsSectionOptions) {
-    this.groupState = options.groupState ?? createMemoryGroupState();
-  }
+  constructor(private readonly options: RetrievalSettingsSectionOptions) {}
 
   render(containerEl: HTMLElement): void {
     const { t } = this.options;
     const contentEl = this.gateHost(containerEl);
     renderCategoryHeading(contentEl, t("settings.retrieval.heading"), t("settings.retrieval.desc"));
-    this.renderGraphContext(this.renderGroup(contentEl, "graph", false).contentEl);
-    this.renderSearchAndCalculations(this.renderGroup(contentEl, "searchCalc", false).contentEl);
-    this.renderWeb(this.renderGroup(contentEl, "web", true).contentEl);
-  }
-
-  private renderGroup(containerEl: HTMLElement, id: "graph" | "searchCalc" | "web", open: boolean) {
-    const { t, settings } = this.options;
-    const title = {
-      graph: t("settings.retrieval.graph.heading"),
-      searchCalc: t("settings.retrieval.group.searchCalc.heading"),
-      web: t("settings.retrieval.web.heading"),
-    }[id];
-    return renderCollapsibleGroup(containerEl, {
-      id,
-      title,
-      summary: () => (id === "web" ? "" : retrievalGroupSummary(t, settings, id)),
-      open: this.groupState.isOpen(id, open),
-      onToggle: (next) => this.groupState.setOpen(id, next),
-    });
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.graph.heading") });
+    this.renderGraphContext(contentEl);
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.group.searchCalc.heading") });
+    this.renderSearchAndCalculations(contentEl);
+    renderGroupHeader(contentEl, { title: t("settings.retrieval.web.heading") });
+    this.renderWeb(contentEl);
   }
 
   private gateHost(containerEl: HTMLElement): HTMLElement {
@@ -160,12 +136,4 @@ export class RetrievalSettingsSection {
         }),
       );
   }
-}
-
-function createMemoryGroupState(): RetrievalGroupState {
-  const state = new Map<string, boolean>();
-  return {
-    isOpen: (id, fallback) => state.get(id) ?? fallback,
-    setOpen: (id, open) => void state.set(id, open),
-  };
 }
