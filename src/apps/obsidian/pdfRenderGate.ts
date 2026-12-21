@@ -53,7 +53,7 @@ export async function loadWebDocument(
   signal: AbortSignal | undefined,
 ): Promise<ArrayBuffer | Failure> {
   const loaded = await documents.load(source, signal ? { signal } : undefined);
-  if (loaded.ok) return loaded.bytes.slice().buffer as ArrayBuffer;
+  if (loaded.ok) return loaded.bytes.slice().buffer;
   return renderFailure(
     loaded.code === "document-changed" ? "document-changed" : "page-render-failed",
     loaded.message,

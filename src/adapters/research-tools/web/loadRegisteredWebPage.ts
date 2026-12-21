@@ -16,6 +16,7 @@ import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { safeWebFetchError } from "@core/agent";
 import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS, type PageLink } from "@core/web";
 import { scheduleTimeout } from "@shared";
+import type { PdfFetchPolicy } from "./pdfFetchOptions";
 
 const PENDING_DOWNLOAD_TIMEOUT_MS = 15_000;
 
@@ -31,6 +32,7 @@ export interface RegisteredPageDeps {
   evidence: EvidenceRegistry;
   webPages?: ChatWebPages;
   pageHosts?: readonly string[];
+  pdfFetch?: PdfFetchPolicy;
 }
 
 export type PageUse = "read" | "load";

@@ -98,6 +98,8 @@ export interface ResearchToolsetOptions {
   images?: PictureServices & { queue: ImageDeliveryQueue };
 
   pdfPages?: PdfPageServices;
+
+  pdfResponseBytes?: number;
 }
 
 export type { ArtifactSnapshotProvider } from "@application/ports/images";
