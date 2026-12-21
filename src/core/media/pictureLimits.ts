@@ -2,6 +2,10 @@ import type { ResearchPreset } from "@core/research/deepResearch/types";
 
 export const MAX_PICTURES_PER_CALL = 4;
 
+export const MAX_PICTURE_BYTES_PER_RUN = 24 * 1024 * 1024;
+
+export const MAX_PICTURE_QUESTION_CHARS = 300;
+
 export const PICTURE_LIMITS: Readonly<Record<ResearchPreset, { perCall: number; perRun: number }>> =
   {
     conservative: { perCall: MAX_PICTURES_PER_CALL, perRun: 6 },
