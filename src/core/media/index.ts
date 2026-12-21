@@ -53,6 +53,8 @@ export {
   imageFormatFromPath,
   isPublicHttpsUrl,
   isSafeVaultImagePath,
+  MAX_PAGE_IMAGE_TAGS,
+  MAX_STORED_PAGE_IMAGES,
   mimeTypeForFormat,
   validateImageUrl,
   validatePublicHttpsUrl,
@@ -73,6 +75,10 @@ export {
   sharesQueryTerm,
 } from "./imageRanking";
 export type { ScoredImageCandidate } from "./imageRanking";
+export { describeImage, isJunkAlt, MAX_DESCRIPTION_CHARS } from "./imageDescription";
+export type { ImageDescriptionInput, ImageDescriptionSource } from "./imageDescriptionTypes";
+export { imagesInRange } from "./imageRange";
+export type { ImagePosition, ImageRange } from "./imageRange";
 export { clampText, toAnswerImage } from "./imageCandidate";
 export type { ImageCandidate, ImageCandidateOrigin } from "./imageCandidate";
 

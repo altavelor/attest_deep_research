@@ -1,5 +1,7 @@
 import { AnswerImage, ARTIFACT_LIMITS } from "./artifacts";
+import type { ImageDescriptionSource } from "./imageDescriptionTypes";
 import { EligibleImageFormat, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
+import type { ImagePosition } from "./imageRange";
 
 export type ImageCandidateOrigin = "provider" | "page" | "document";
 
@@ -21,6 +23,9 @@ export interface ImageCandidate {
   licensed?: boolean;
   width?: number;
   height?: number;
+  description?: string;
+  descriptionSource?: ImageDescriptionSource;
+  position?: ImagePosition;
 }
 
 export function clampText(value: string | undefined, maxLength: number): string | undefined {
