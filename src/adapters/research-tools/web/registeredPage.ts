@@ -7,17 +7,17 @@ import {
   type WebHandleEntry,
 } from "@application/sources";
 import { ToolExecution, toolFailure } from "@core/agent";
-import type { ImageCandidate } from "@core/media";
+import { MAX_IMAGE_MENTIONS, type ImageCandidate, type ImageMention } from "@core/media";
 import { hostAllowed } from "@core/web";
+import type { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
+import { mentionImages } from "../media/mentionImages";
 import {
   restrictedPageFailure,
   webPageCancelledFailure,
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
 
-export interface PageImageRegistrar {
-  register(candidates: readonly ImageCandidate[]): ReadonlyArray<{ handle: string }>;
-}
+export type PageImageRegistrar = Pick<AnswerArtifactRegistry, "register">;
 
 export function webPageCapacityFailure() {
   return toolFailure(
@@ -45,19 +45,15 @@ export function registerRequestedPage(
   }
 }
 
-const MAX_REGISTERED_PAGE_IMAGES = 8;
-
 /** Puts the images with a position or description first and keeps the first eight. */
 function leadingImages(images: readonly ImageCandidate[]): ImageCandidate[] {
   const described = (image: ImageCandidate) => (image.position || image.description ? 0 : 1);
-  return [...images]
-    .sort((a, b) => described(a) - described(b))
-    .slice(0, MAX_REGISTERED_PAGE_IMAGES);
+  return [...images].sort((a, b) => described(a) - described(b)).slice(0, MAX_IMAGE_MENTIONS);
 }
 
 /**
  * Keeps up to eight images of a page for the answer, those with a position or description first,
- * and returns their handles. The full list stays in the page result and the stored record.
+ * and returns their handles. The full list stays in the stored record.
  */
 export function registerPageImages(
   artifacts: PageImageRegistrar | undefined,
@@ -105,4 +101,27 @@ export async function withRegisteredPage<T>(
     linked?.dispose();
     release?.();
   }
+}
+
+/**
+ * Registers up to eight images of a page once each: the described ones first, listed with their
+ * descriptions, then the positioned or leading rest. `imageIds` holds the handles of both.
+ */
+export function registerFetchedPageImages(
+  artifacts: PageImageRegistrar | undefined,
+  images: readonly ImageCandidate[] | undefined,
+): { imageIds?: string[]; images?: ImageMention[] } {
+  if (!artifacts || !Array.isArray(images)) return {};
+  const mentions = mentionImages(artifacts, images, undefined);
+  const imageIds = mentions.map((mention) => mention.imageId);
+  for (const candidate of leadingImages(images)) {
+    if (imageIds.length >= MAX_IMAGE_MENTIONS) break;
+    for (const { handle } of artifacts.register([candidate])) {
+      if (!imageIds.includes(handle)) imageIds.push(handle);
+    }
+  }
+  return {
+    ...(imageIds.length > 0 ? { imageIds } : {}),
+    ...(mentions.length > 0 ? { images: mentions } : {}),
+  };
 }

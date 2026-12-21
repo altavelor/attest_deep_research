@@ -1,9 +1,13 @@
 import { IndexResearchTool } from "@adapters/research-tools/index/IndexResearchTool";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { compositeRetriever } from "@application/research";
 import { executeTool } from "@core/agent";
+import type { ImageCandidate } from "@core/media";
 import { AttestError } from "@core/errors";
 import { ResearchRetriever } from "@application/contracts";
 import { markdownSource, retrieved } from "../support/factories";
+import { indexedPages } from "../support/indexedPages";
 
 describe("IndexResearchTool", () => {
   it("searches the selected retriever without web or query expansion and registers visible chunks", async () => {
@@ -44,6 +48,97 @@ describe("IndexResearchTool", () => {
       expect(execution.value.results[1]?.snippet.length).toBe(1_000);
     }
     expect(registry.snapshot().evidence.map((item) => item.id)).toEqual(["chunk-a", "chunk-b"]);
+  });
+
+  it("lists the images inside the passage of a page hit and none for a vault hit", async () => {
+    const url = "https://example.com/bridge";
+    const filler = "filler ".repeat(200);
+    const text = `Alpha opens the guide.\n\n${filler}\n\nThe bridge spans the river.\n\n${filler}\n\nGamma closes it.`;
+    const figure = (id: string, at: number): ImageCandidate => ({
+      id,
+      origin: "page",
+      fullUrl: `https://example.com/${id}.png`,
+      alt: id,
+      sourceUrl: url,
+      sourceLabel: "Page",
+      description: `Picture ${id}`,
+      descriptionSource: "alt",
+      position: { kind: "offset", at },
+    });
+    const run = await indexedPages({ [url]: text }, {});
+    await run.save(url, text, {
+      images: [
+        figure("alpha", 3),
+        figure("bridge", text.indexOf("bridge")),
+        figure("gamma", text.indexOf("Gamma")),
+      ],
+    });
+    const vault: ResearchRetriever = {
+      search: async () => ({
+        chunks: [retrieved("note", markdownSource("Notes/A.md"), "bridge in the vault")],
+        citations: [],
+        usedFallback: false,
+      }),
+    };
+    const tool = new IndexResearchTool({
+      retriever: compositeRetriever(run.retriever, vault),
+      evidence: run.evidence,
+      pages: { ...run.pages, artifacts: new AnswerArtifactRegistry() },
+    });
+
+    const execution = await executeTool(tool, {
+      id: "call-1",
+      name: "search_index",
+      arguments: { query: "bridge" },
+    });
+
+    expect(execution).toMatchObject({
+      ok: true,
+      value: { images: [{ description: "Picture bridge" }] },
+    });
+    expect(execution.ok && execution.value.results.map((result) => result.path)).toContain(
+      "Notes/A.md",
+    );
+  });
+
+  it("lists only the images inside the part of a passage that the snippet kept", async () => {
+    const url = "https://example.com/bridge";
+    const text = `${"filler ".repeat(200)}\n\nThe bridge spans the river.\n\n${"filler ".repeat(200)}`;
+    const run = await indexedPages({ [url]: text });
+    const [hit] = (await run.webPages.search("bridge", { limit: 5 })).hits;
+    const figure = (name: string, at: number): ImageCandidate => ({
+      id: name,
+      origin: "page",
+      fullUrl: `https://example.com/${name}.png`,
+      alt: name,
+      sourceUrl: url,
+      sourceLabel: "Page",
+      description: `Picture ${name}`,
+      descriptionSource: "alt",
+      position: { kind: "offset", at },
+    });
+    await run.save(url, text, {
+      images: [figure("kept", hit.offset + 10), figure("cut", hit.offset + 300)],
+    });
+    const tool = new IndexResearchTool({
+      retriever: run.retriever,
+      evidence: run.evidence,
+      pageSearchChars: 500,
+      pages: { ...run.pages, artifacts: new AnswerArtifactRegistry() },
+    });
+
+    const execution = await executeTool(tool, {
+      id: "call-1",
+      name: "search_index",
+      arguments: { query: "bridge" },
+    });
+
+    expect(hit.text.length).toBeGreaterThan(300);
+    expect(execution).toMatchObject({
+      ok: true,
+      value: { images: [{ description: "Picture kept" }] },
+    });
+    expect(execution.ok && execution.value.results[0].snippet).toHaveLength(100);
   });
 
   it("returns successful empty results", async () => {

@@ -392,7 +392,7 @@ describe("rich media prompt guidance", () => {
           {
             block: content.includes(ANSWER_BLOCK_RULE),
             search: content.includes(PROACTIVE_IMAGE_RULE),
-            fetched: content.includes("from fetched pages"),
+            fetched: content.includes("from pages the run read"),
             asked: content.includes(ASKED_VISUAL_RULE),
             figure: content.includes(FIGURE_RULE),
           },

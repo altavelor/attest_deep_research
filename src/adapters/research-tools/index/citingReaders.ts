@@ -9,6 +9,7 @@ import {
   type PassageRefusal,
 } from "../web/recordPagePassages";
 import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
+import { passageImages, type PassageSpan } from "../web/pageSearchImages";
 import { decorateTool } from "./decorateTool";
 
 type ReadChunk = IndexChunkReadResult["chunks"][number];
@@ -43,6 +44,7 @@ export interface ReadingEvidence {
 interface CitedItems {
   items: object[];
   refused: Array<{ chunkId: string; reason: PassageRefusal }>;
+  spans: PassageSpan[];
   resume?: string;
 }
 
@@ -57,7 +59,7 @@ async function citeChunks(
   tool: string,
   context: ToolContext,
 ): Promise<CitedItems> {
-  const cited: CitedItems = { items: [], refused: [] };
+  const cited: CitedItems = { items: [], refused: [], spans: [] };
   for (const { contentHash, page, source, ...chunk } of chunks) {
     if (!page || source.kind !== "web" || !deps.pages) {
       const evidenceId = deps.evidence.registerIndexChunk(
@@ -85,6 +87,11 @@ async function citeChunks(
     }
     const end = passage.offset + passage.text.length;
     const held = spans.filter((span) => span.end > passage.offset && span.start < end);
+    cited.spans.push({
+      evidenceId: source.id,
+      offset: passage.offset,
+      length: passage.text.length,
+    });
     const cut = passage.text.length < chunk.text.length;
     if (cut && cursorTag) cited.resume = sectionCursor(end, cursorTag);
     cited.items.push({
@@ -130,11 +137,12 @@ export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
         chunks: cited.items,
         ...(cited.refused.length ? { refused: cited.refused } : {}),
       };
-      if (!value.section) return { ok: true, value: { ...value, ...read } };
+      const images = await passageImages(deps.pages, cited.spans);
+      if (!value.section) return { ok: true, value: { ...value, ...read, ...images } };
       const resume = cited.resume ? { nextCursor: cited.resume } : {};
       return {
         ok: true,
-        value: { ...value, section: { ...value.section, ...read, ...resume } },
+        value: { ...value, ...images, section: { ...value.section, ...read, ...resume } },
       };
     },
   });
@@ -167,6 +175,7 @@ export function citingFinder(tool: Tool, pages: PageSearchDeps): Tool {
       if (isCancelled(pages, context)) return webPageCancelledFailure();
       const items: object[] = [];
       const refused: CitedItems["refused"] = [];
+      const spans: PassageSpan[] = [];
       const outcomes = cited.values();
       for (const item of value.items) {
         if (!isPageMatch(item)) {
@@ -178,6 +187,11 @@ export function citingFinder(tool: Tool, pages: PageSearchDeps): Tool {
           refused.push({ chunkId: item.chunkId, reason: passage.refused });
           continue;
         }
+        spans.push({
+          evidenceId: item.source.id,
+          offset: passage.offset,
+          length: passage.text.length,
+        });
         const { passage: _read, source, ...match } = item;
         items.push({
           ...match,
@@ -189,7 +203,12 @@ export function citingFinder(tool: Tool, pages: PageSearchDeps): Tool {
       }
       return {
         ok: true,
-        value: { ...value, items, ...(refused.length ? { refused } : {}) },
+        value: {
+          ...value,
+          items,
+          ...(refused.length ? { refused } : {}),
+          ...(await passageImages(pages, spans)),
+        },
       };
     },
   });

@@ -1,5 +1,6 @@
 import type { PageExtractor, WebPageFetchOptions } from "@application/ports";
 import { ToolExecution } from "@core/agent";
+import type { ImageMention } from "@core/media";
 import {
   PAGE_EVIDENCE_HEAD_CHARS,
   PAGE_INLINE_CHARS,
@@ -14,7 +15,11 @@ import {
   webPageCancelledFailure,
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
-import { registerPageImages, withRegisteredPage, type PageImageRegistrar } from "./registeredPage";
+import {
+  registerFetchedPageImages,
+  withRegisteredPage,
+  type PageImageRegistrar,
+} from "./registeredPage";
 
 export { webPageCancelledFailure };
 
@@ -38,6 +43,7 @@ export interface FetchWebPageOutput {
   directFetchError?: string;
 
   imageIds?: string[];
+  images?: ImageMention[];
   untrustedEvidence: true;
 }
 
@@ -208,7 +214,7 @@ export async function fetchRegisteredWebPage(
         };
       }
 
-      const media = registerPageImages(deps.artifacts, result.pageImages);
+      const media = registerFetchedPageImages(deps.artifacts, result.pageImages);
       const taskField = returnedWhole
         ? { taskRead: "whole" as const }
         : extraction?.kind === "fallback"
