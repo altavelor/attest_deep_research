@@ -256,7 +256,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeDefined();
     expect(options.queryExpansion).toBeDefined();
-    expect(options.documentImageCandidates).toBeDefined();
+    expect(options.documentImages).toBeDefined();
     expect(options.indexDescription).toBeDefined();
     expect(options.contextAssembler).toBeDefined();
   });
@@ -291,7 +291,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeUndefined();
     expect(options.queryExpansion).toBeUndefined();
-    expect(options.documentImageCandidates).toBeUndefined();
+    expect(options.documentImages).toBeUndefined();
     expect(options.indexDescription).toBeUndefined();
     expect(options.contextAssembler).toBeDefined();
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({

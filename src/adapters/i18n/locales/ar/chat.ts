@@ -171,7 +171,7 @@ export const chat: EnChatMessages = {
   "chat.status.noIndex": "أنشئ واختر فهرسًا نشطًا في إعدادات Attest.",
   "chat.status.webSearchDisabled": "فعّل البحث على الويب في إعدادات Attest لاستخدام وضع البحث هذا.",
   "chat.status.legacyIndexImages":
-    "يعمل البحث النصي مع هذا الفهرس، لكن اكتشاف الصور في مستنداتك يتطلب إعادة بناء كاملة.",
+    "يعمل البحث النصي مع هذا الفهرس، لكن عرض صور مستنداتك مع وصفها وموضعها في النص يتطلب إعادة بناء كاملة.",
   "chat.status.state.thinking": "التفكير",
   "chat.status.state.searching": "البحث في الويب",
   "chat.status.state.fetching": "جلب الصفحات",

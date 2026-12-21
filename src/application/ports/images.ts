@@ -20,22 +20,10 @@ export interface ImageSearchRegistry {
 }
 
 export interface DocumentImageManifestReader {
-  listDocumentImages(): Promise<DocumentImageManifestEntry[]>;
+  listDocumentImages(documentPath?: string): Promise<DocumentImageManifestEntry[]>;
 }
 
-export interface ToolDocumentImageQuery {
-  query: string;
-  signal?: AbortSignal;
-  readPaths?: readonly string[];
-}
-
-export interface DocumentImageQuery extends ToolDocumentImageQuery {
-  contextPaths: readonly string[];
-}
-
-export type DocumentImageDiscovery = (
-  request: DocumentImageQuery,
-) => Promise<ImageCandidate[]> | ImageCandidate[];
+export type DocumentImageLookup = (documentPath: string) => Promise<ImageCandidate[]>;
 
 export interface ResolvedDocumentImage {
   format: EligibleImageFormat;

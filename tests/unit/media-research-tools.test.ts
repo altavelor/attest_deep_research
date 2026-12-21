@@ -65,11 +65,9 @@ describe("search_images", () => {
   it("passes the cancellation signal to providers and stops on abort", async () => {
     const controller = new AbortController();
     const source = fakeSource([candidate("a")]);
-    const documentCandidates = vi.fn().mockReturnValue([]);
     const tool = new ImageSearchTool({
       registry: { enabledImageSources: () => [source] },
       artifacts: new AnswerArtifactRegistry(),
-      documentCandidates,
     });
 
     const result = (await tool.execute(
@@ -80,26 +78,8 @@ describe("search_images", () => {
     )) as any;
 
     expect(result.ok).toBe(true);
-    expect(documentCandidates).toHaveBeenCalledWith({ query: "cats", signal: controller.signal });
     expect((source.searchImages as any).mock.calls[0]![1]).toMatchObject({
       signal: controller.signal,
-    });
-  });
-
-  it("tells the candidate provider which documents the run already read", async () => {
-    const documentCandidates = vi.fn().mockReturnValue([]);
-    const tool = new ImageSearchTool({
-      registry: { enabledImageSources: () => [fakeSource([candidate("a")])] },
-      artifacts: new AnswerArtifactRegistry(),
-      documentCandidates,
-      readDocumentPaths: () => ["Reports/annual.pdf"],
-    });
-
-    await run(tool, { query: "climate", limit: 6 });
-
-    expect(documentCandidates).toHaveBeenCalledWith({
-      query: "climate",
-      readPaths: ["Reports/annual.pdf"],
     });
   });
 
@@ -122,23 +102,6 @@ describe("search_images", () => {
     expect(result.ok).toBe(false);
     expect(result.error.code).toBe("image-search-cancelled");
     expect(source.searchImages).not.toHaveBeenCalled();
-  });
-
-  it("includes candidates from documents already read in the run", async () => {
-    const tool = new ImageSearchTool({
-      registry: { enabledImageSources: () => [] },
-      artifacts: new AnswerArtifactRegistry(),
-      documentCandidates: () => [
-        candidate("doc", {
-          origin: "document",
-          fullUrl: undefined,
-          vaultSource: { documentPath: "docs/a.pdf", locator: "page:1:0" },
-          sourceUrl: "docs/a.pdf",
-        }),
-      ],
-    });
-    const result = (await run(tool, { query: "figure", limit: 6 })) as any;
-    expect(result.value.diagnostics.sourcesQueried).toEqual(["vault documents"]);
   });
 
   it("reports that no image resource is enabled instead of a bare no-match", async () => {

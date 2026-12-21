@@ -11,6 +11,13 @@ import {
 import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
 import { passageImages, type PassageSpan } from "../web/pageSearchImages";
 import { decorateTool } from "./decorateTool";
+import {
+  listedImages,
+  vaultFragmentImages,
+  vaultSpanOf,
+  type VaultImageDeps,
+  type VaultSpan,
+} from "./vaultImages";
 
 type ReadChunk = IndexChunkReadResult["chunks"][number];
 type PageMatch = FindInIndexMatch &
@@ -36,7 +43,7 @@ export const PASSAGE_REFUSALS: Readonly<Record<PassageRefusal, string>> = {
   "web-result-capacity": "Too many web results registered for this answer.",
 };
 
-export interface ReadingEvidence {
+export interface ReadingEvidence extends VaultImageDeps {
   evidence: EvidenceRegistry;
   pages?: PageSearchDeps;
 }
@@ -45,6 +52,7 @@ interface CitedItems {
   items: object[];
   refused: Array<{ chunkId: string; reason: PassageRefusal }>;
   spans: PassageSpan[];
+  vaultSpans: VaultSpan[];
   resume?: string;
 }
 
@@ -59,7 +67,7 @@ async function citeChunks(
   tool: string,
   context: ToolContext,
 ): Promise<CitedItems> {
-  const cited: CitedItems = { items: [], refused: [], spans: [] };
+  const cited: CitedItems = { items: [], refused: [], spans: [], vaultSpans: [] };
   for (const { contentHash, page, source, ...chunk } of chunks) {
     if (!page || source.kind !== "web" || !deps.pages) {
       const evidenceId = deps.evidence.registerIndexChunk(
@@ -72,6 +80,8 @@ async function citeChunks(
         },
         { callId: context.callId, query: tool },
       );
+      const span = vaultSpanOf(source, chunk.truncated ? chunk.text.length : undefined);
+      if (span) cited.vaultSpans.push(span);
       cited.items.push({ ...chunk, source, evidenceId });
       continue;
     }
@@ -137,7 +147,10 @@ export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
         chunks: cited.items,
         ...(cited.refused.length ? { refused: cited.refused } : {}),
       };
-      const images = await passageImages(deps.pages, cited.spans);
+      const images = listedImages(
+        (await passageImages(deps.pages, cited.spans)).images,
+        await vaultFragmentImages(deps, cited.vaultSpans),
+      );
       if (!value.section) return { ok: true, value: { ...value, ...read, ...images } };
       const resume = cited.resume ? { nextCursor: cited.resume } : {};
       return {

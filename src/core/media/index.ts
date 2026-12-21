@@ -86,7 +86,12 @@ export {
   sharesQueryTerm,
 } from "./imageRanking";
 export type { ScoredImageCandidate } from "./imageRanking";
-export { describeImage, isJunkAlt, MAX_DESCRIPTION_CHARS } from "./imageDescription";
+export {
+  cleanDescription,
+  describeImage,
+  isJunkAlt,
+  MAX_DESCRIPTION_CHARS,
+} from "./imageDescription";
 export type { ImageDescriptionInput, ImageDescriptionSource } from "./imageDescriptionTypes";
 export { imagesInRange } from "./imageRange";
 export type { ImagePosition, ImageRange } from "./imageRange";

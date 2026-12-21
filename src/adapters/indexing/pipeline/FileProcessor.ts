@@ -159,7 +159,7 @@ export class FileProcessor {
     data: ArrayBuffer | string,
     contentHash: string,
   ): DocumentImageManifestEntry[] | undefined {
-    if (!supportsDocumentImages(path)) return undefined;
+    if (!supportsDocumentImages(path) || /\.pdf$/i.test(path)) return undefined;
     return extractDocumentImages({
       path,
       data,
@@ -176,6 +176,10 @@ export class FileProcessor {
       ...(ref.caption ? { caption: ref.caption } : {}),
       ...(ref.width ? { width: ref.width } : {}),
       ...(ref.height ? { height: ref.height } : {}),
+      ...(ref.description && ref.descriptionSource
+        ? { description: ref.description, descriptionSource: ref.descriptionSource }
+        : {}),
+      ...(ref.position ? { position: ref.position } : {}),
     }));
   }
 

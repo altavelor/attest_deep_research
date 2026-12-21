@@ -46,7 +46,11 @@ import {
   requireIndexProfile,
 } from "./profileResolvers";
 import { createWebSearchProvider } from "./webSearchFactory";
-import { createDocumentImageCandidates, createImageSearchRegistry } from "./mediaFactory";
+import {
+  createDocumentImageLookup,
+  createImageSearchRegistry,
+  createNoteImageExtractor,
+} from "./mediaFactory";
 import type { WebQueryIntentClassifier } from "@application/web";
 import { ModelWebQueryIntentClassifier } from "@application/web";
 import {
@@ -230,7 +234,7 @@ export function createResearchService(
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
       ? {
-          documentImageCandidates: createDocumentImageCandidates(
+          documentImages: createDocumentImageLookup(
             ctx,
             createVectorIndexStoreForProfile(ctx, indexProfile),
           ),
@@ -260,6 +264,7 @@ export function createResearchService(
           getActiveFilePath: () => ctx.app.workspace.getActiveFile()?.path,
           writer: vaultWriter,
           noteMutationAccess: chatProfile.noteMutationAccess,
+          documentImages: createNoteImageExtractor(ctx),
         })
       : undefined,
     vaultWriter,

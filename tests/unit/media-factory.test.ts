@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  createDocumentImageCandidates,
+  createDocumentImageLookup,
   createImageSearchRegistry,
 } from "@apps/obsidian/composition/mediaFactory";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
@@ -28,77 +28,59 @@ function entry(overrides: Partial<DocumentImageManifestEntry>): DocumentImageMan
   };
 }
 
-describe("createDocumentImageCandidates", () => {
-  it("uses relevant indexed images while rejecting unsafe documents, formats, and linked paths", async () => {
+describe("createDocumentImageLookup", () => {
+  it("lists the described, positioned images of one document and rejects unsafe formats and linked paths", async () => {
     const indexImages = {
       listDocumentImages: vi.fn(async () => [
-        entry({}),
         entry({
-          documentPath: "Research/other.md",
-          locator: "link:Assets/chart.png",
-          alt: "Vision chart",
+          description: "Vision diagram near the intro",
+          descriptionSource: "context",
+          position: { kind: "offset", at: 42 },
         }),
-        entry({ documentPath: "../outside.md", locator: "image:1" }),
-        entry({ documentPath: "Research/unsupported.md", format: "svg", locator: "image:1" }),
-        entry({ documentPath: "Research/bad-link.md", locator: "link:../secret.png" }),
+        entry({ locator: "link:Assets/chart.png", alt: "Vision chart" }),
+        entry({ locator: "zip:word/media/image1.png", alt: "Embedded" }),
+        entry({ format: "svg", locator: "image:1" }),
+        entry({ locator: "link:../secret.png" }),
       ]),
     };
 
-    const candidates = await createDocumentImageCandidates(
+    const candidates = await createDocumentImageLookup(
       context(),
       indexImages,
-    )({
-      query: "vision",
-      contextPaths: [],
-    });
+    )("Research/vision-notes.md");
 
+    expect(indexImages.listDocumentImages).toHaveBeenCalledWith("Research/vision-notes.md");
     expect(candidates).toEqual([
       expect.objectContaining({
         id: "vault:Research/vision-notes.md#image:0",
-        format: "png",
-        alt: "Vision diagram",
+        description: "Vision diagram near the intro",
+        descriptionSource: "context",
+        position: { kind: "offset", at: 42 },
       }),
       expect.objectContaining({
-        id: "vault:Research/other.md#link:Assets/chart.png",
+        id: "vault:Research/vision-notes.md#link:Assets/chart.png",
         vaultSource: expect.objectContaining({ documentPath: "Assets/chart.png", locator: "file" }),
+      }),
+      expect.objectContaining({
+        id: "vault:Research/vision-notes.md#zip:word/media/image1.png",
+        vaultSource: {
+          documentPath: "Research/vision-notes.md",
+          locator: "zip:word/media/image1.png",
+          contentHash: "content-hash",
+        },
       }),
     ]);
   });
 
-  it("uses read documents even without query terms and tolerates an unavailable index manifest", async () => {
-    const selected = entry({ documentPath: "Research/unrelated.md", alt: undefined });
-    const discover = createDocumentImageCandidates(context(), {
-      listDocumentImages: vi.fn(async () => [selected]),
+  it("returns nothing for an unsafe path or an unavailable manifest", async () => {
+    const listDocumentImages = vi.fn(async () => {
+      throw new Error("manifest unavailable");
     });
+    const lookup = createDocumentImageLookup(context(), { listDocumentImages });
 
-    await expect(
-      discover({ query: "", contextPaths: [], readPaths: [selected.documentPath] }),
-    ).resolves.toEqual([expect.objectContaining({ alt: "Image 1 from unrelated.md" })]);
-    await expect(
-      createDocumentImageCandidates(context(), {
-        listDocumentImages: vi.fn(async () => {
-          throw new Error("manifest unavailable");
-        }),
-      })({ query: "vision", contextPaths: [] }),
-    ).resolves.toEqual([]);
-  });
-
-  it("returns early when a request is already cancelled", async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const indexImages = { listDocumentImages: vi.fn(async () => [entry({})]) };
-
-    await expect(
-      createDocumentImageCandidates(
-        context(),
-        indexImages,
-      )({
-        query: "vision",
-        contextPaths: ["Research/vision-notes.md"],
-        signal: controller.signal,
-      }),
-    ).resolves.toEqual([]);
-    expect(indexImages.listDocumentImages).not.toHaveBeenCalled();
+    await expect(lookup("Research/vision-notes.md")).resolves.toEqual([]);
+    await expect(lookup("../outside.md")).resolves.toEqual([]);
+    expect(listDocumentImages).toHaveBeenCalledOnce();
   });
 });
 

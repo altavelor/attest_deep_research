@@ -4,9 +4,11 @@ import { VaultWriter } from "@application/ports";
 import { normalizeVaultPath } from "@shared";
 import { Extractor } from "@application/ports";
 import { ChatToolCall, ChatToolDefinition, describeUnavailableTool } from "@core/agent";
+import type { ImageCandidate } from "@core/media";
 import { Citation } from "@core/model";
 import { ExtractedChunk, RetrievedChunk } from "@core/model";
 import { estimateTextTokens } from "@core/research";
+import { hasPositionedImages, noteChunkImages } from "./noteImages";
 import { applyNoteCitations, maxFootnoteNumber } from "./noteCitations";
 import { NOTE_MUTATION_TOOL_DEFINITIONS, NOTE_TOOL_DEFINITIONS } from "./noteToolDefinitions";
 
@@ -51,12 +53,14 @@ export interface NoteToolServiceOptions {
   noteMutationAccess?: boolean;
 
   citationProvider?: () => readonly Citation[];
+  documentImages?: (path: string, data: ArrayBuffer | string) => ImageCandidate[];
 }
 
 export interface NoteToolExecution {
   ok: boolean;
   result: string;
   diagnostic?: Record<string, unknown>;
+  images?: ImageCandidate[];
 }
 
 type NoteToolName = "read_note" | "search_notes" | "list_notes" | "get_active_note";
@@ -89,6 +93,7 @@ export class NoteToolService {
   private readonly confirmation: NoteActionConfirmation;
   private readonly noteMutationAccess: boolean;
   private citationProvider?: () => readonly Citation[];
+  private readonly documentImages?: NoteToolServiceOptions["documentImages"];
 
   constructor(options: NoteToolServiceOptions) {
     this.files = options.files;
@@ -101,6 +106,7 @@ export class NoteToolService {
     this.confirmation = options.confirmation ?? AUTO_CONFIRM;
     this.noteMutationAccess = options.noteMutationAccess ?? false;
     this.citationProvider = options.citationProvider;
+    this.documentImages = options.documentImages;
   }
 
   /**
@@ -323,7 +329,8 @@ export class NoteToolService {
         size: await this.files.getSize?.(path),
       });
       const packed = packExtractedChunks(chunks, maxChars);
-      return jsonResult(true, {
+      const images = this.listedImages(path, data, chunks, packed.chunks);
+      const execution = jsonResult(true, {
         ok: true,
         path,
         evidenceId: packed.chunks[0]?.id,
@@ -347,6 +354,7 @@ export class NoteToolService {
         truncated: packed.truncated,
         maxChars,
       });
+      return images.length > 0 ? { ...execution, images } : execution;
     } catch (error) {
       return jsonResult(false, {
         ok: false,
@@ -354,6 +362,24 @@ export class NoteToolService {
         reason: "read-failed",
         message: error instanceof Error ? error.message : String(error),
       });
+    }
+  }
+
+  private listedImages(
+    path: string,
+    data: ArrayBuffer | string,
+    chunks: ExtractedChunk[],
+    returned: RetrievedChunk[],
+  ): ImageCandidate[] {
+    if (!this.documentImages || !hasPositionedImages(path)) return [];
+    try {
+      return noteChunkImages(
+        this.documentImages(path, data),
+        chunks,
+        returned.map((chunk) => chunk.text.length),
+      );
+    } catch {
+      return [];
     }
   }
 

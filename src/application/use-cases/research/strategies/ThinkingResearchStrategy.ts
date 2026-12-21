@@ -192,15 +192,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(remoteImageSearchAllowed && this.deps.imageSearch
         ? { imageSearch: this.deps.imageSearch }
         : {}),
-      ...(this.deps.documentImageCandidates
-        ? {
-            documentImageCandidates: (query) =>
-              this.deps.documentImageCandidates!({
-                ...query,
-                contextPaths: request.contextPaths ?? [],
-              }),
-          }
-        : {}),
+      ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),

@@ -175,7 +175,7 @@ export const chat: EnChatMessages = {
   "chat.status.webSearchDisabled":
     "Websuche in den Attest-Einstellungen aktivieren, um diesen Suchmodus zu nutzen.",
   "chat.status.legacyIndexImages":
-    "Die Textsuche funktioniert mit diesem Index, doch die Bildsuche in den Dokumenten erfordert einen vollständigen Neuaufbau.",
+    "Die Textsuche funktioniert mit diesem Index, doch die Bilder Ihrer Dokumente mit Beschreibung und Position im Text lassen sich erst nach einem vollständigen Neuaufbau auflisten.",
   "chat.status.state.thinking": "Nachdenken",
   "chat.status.state.searching": "Websuche",
   "chat.status.state.fetching": "Seiten werden abgerufen",

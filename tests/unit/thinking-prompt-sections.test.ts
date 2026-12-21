@@ -364,6 +364,8 @@ describe("rich media prompt guidance", () => {
       { tools: [...gallery, ...fetch], question: general, fetched: true },
       { tools: [...gallery, "load_web_pages"], question: general, fetched: true },
       { tools: [...chart, ...gallery], question: general, chart: true },
+      { tools: [...gallery, READ_NOTE_TOOL], question: general, fetched: false, figure: true },
+      { tools: [...gallery, INDEX_SEARCH_TOOL], question: general, fetched: false, figure: true },
       { tools: [...chart, ...search], question: general, chart: true },
       { tools: fetch, question: "Show an image" },
     ];
@@ -384,7 +386,7 @@ describe("rich media prompt guidance", () => {
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
-        figure: testCase.search === true || testCase.fetched === true,
+        figure: testCase.search === true || testCase.fetched === true || testCase.figure === true,
       };
 
       expect
@@ -400,7 +402,9 @@ describe("rich media prompt guidance", () => {
         )
         .toEqual(expected);
       expect.soft(content.includes(`"variant": "dumbbell"`)).toBe(expected.block);
-      expect.soft(Boolean(richMedia)).toBe(expected.block || expected.search || expected.fetched);
+      expect
+        .soft(Boolean(richMedia))
+        .toBe(expected.block || expected.search || expected.fetched || expected.figure);
       expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
       for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);

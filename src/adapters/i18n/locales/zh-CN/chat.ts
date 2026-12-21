@@ -168,7 +168,8 @@ export const chat: EnChatMessages = {
   "chat.status.noChatModel": "请在 Attest 设置中创建并选择聊天模型配置。",
   "chat.status.noIndex": "请在 Attest 设置中创建并选择一个启用中的索引。",
   "chat.status.webSearchDisabled": "请在 Attest 设置中启用网络搜索以使用该搜索模式。",
-  "chat.status.legacyIndexImages": "该索引支持文本搜索，但要从文档中发现图片需要完整重建索引。",
+  "chat.status.legacyIndexImages":
+    "该索引支持文本搜索，但要列出文档中的图片及其描述和在文本中的位置，需要完整重建索引。",
   "chat.status.state.thinking": "思考中",
   "chat.status.state.searching": "正在搜索网页",
   "chat.status.state.fetching": "正在获取页面",

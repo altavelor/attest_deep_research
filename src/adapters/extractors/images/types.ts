@@ -1,4 +1,4 @@
-import type { EligibleImageFormat } from "@core/media";
+import type { EligibleImageFormat, ImageDescriptionSource, ImagePosition } from "@core/media";
 
 export interface DocumentImageRef {
   locator: string;
@@ -8,6 +8,9 @@ export interface DocumentImageRef {
   caption?: string;
   width?: number;
   height?: number;
+  description?: string;
+  descriptionSource?: ImageDescriptionSource;
+  position?: ImagePosition;
   data?: Uint8Array;
 }
 

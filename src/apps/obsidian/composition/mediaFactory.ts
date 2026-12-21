@@ -8,22 +8,14 @@ import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import type {
   DocumentImageManifestEntry,
   DocumentImageManifestReader,
-  DocumentImageQuery,
+  DocumentImageLookup,
   DocumentImageResolver,
   ImageSearchRegistry,
   ResolvedDocumentImage,
 } from "@application/ports";
 import type { EligibleImageFormat, ImageCandidate } from "@core/media";
-import {
-  ELIGIBLE_IMAGE_FORMATS,
-  isSafeVaultImagePath,
-  queryTerms,
-  vaultFileFingerprint,
-} from "@core/media";
+import { ELIGIBLE_IMAGE_FORMATS, isSafeVaultImagePath, vaultFileFingerprint } from "@core/media";
 import type { CompositionContext } from "./CompositionContext";
-
-const MAX_CONTEXT_DOCUMENTS = 8;
-const MAX_INDEX_CANDIDATES = 40;
 
 /** Undefined when the user enabled no image resource. */
 export function createImageSearchRegistry(
@@ -36,108 +28,52 @@ export function createImageSearchRegistry(
 }
 
 /**
- * Image candidates for a run: the documents attached to the request are read
- * directly, and the rebuilt index contributes documents the user never
- * attached. Index candidates are filtered by the query before any file is read,
- * so discovery stays bounded.
+ * Looks up the images of one indexed document from the rebuilt index manifest, so the vault tools
+ * can list those beside the text they return. A document the manifest does not know, an unsafe
+ * path or an unreadable manifest yield no candidates.
  */
-export function createDocumentImageCandidates(
+export function createDocumentImageLookup(
   ctx: CompositionContext,
-  indexImages?: DocumentImageManifestReader,
-): (request: DocumentImageQuery) => Promise<ImageCandidate[]> {
-  return async ({ query, contextPaths, signal, readPaths }) => {
-    const candidates: ImageCandidate[] = [];
-    const seenDocuments = new Set<string>();
-
-    for (const path of contextPaths.slice(0, MAX_CONTEXT_DOCUMENTS)) {
-      if (signal?.aborted) return candidates;
-      const data = await readVaultDocument(ctx, path);
-      if (!data) continue;
-      seenDocuments.add(path);
-      candidates.push(
-        ...withLinkedFileFingerprints(
-          ctx,
-          documentImageCandidates(
-            path,
-            extractDocumentImages({
-              path,
-              data,
-              resolveLinkedPath: createLinkedImagePathResolver(ctx),
-            }),
-            hashFileData(data),
-          ),
-        ),
-      );
+  indexImages: DocumentImageManifestReader,
+): DocumentImageLookup {
+  return async (documentPath) => {
+    if (!isSafeVaultImagePath(documentPath)) return [];
+    let entries: DocumentImageManifestEntry[];
+    try {
+      entries = await indexImages.listDocumentImages(documentPath);
+    } catch {
+      return [];
     }
-
-    if (!indexImages || signal?.aborted) return candidates;
-    candidates.push(
-      ...withLinkedFileFingerprints(
-        ctx,
-        await indexImageCandidates(indexImages, query, seenDocuments, readPaths ?? []),
-      ),
+    const refs = entries
+      .filter((entry) => entry.documentPath === documentPath)
+      .flatMap((entry) => toDocumentImageRef(entry) ?? []);
+    if (refs.length === 0) return [];
+    const contentHash = entries.find((entry) => entry.contentHash)?.contentHash;
+    return withLinkedFileFingerprints(
+      ctx,
+      documentImageCandidates(documentPath, refs, contentHash),
     );
-    return candidates;
   };
 }
 
-/**
- * Turns manifest records into per-run candidates. Every image of a document the
- * run already read or retrieved is eligible; other documents must match the
- * query text so discovery never turns the whole vault into candidates.
- */
-async function indexImageCandidates(
-  indexImages: DocumentImageManifestReader,
-  query: string,
-  excludedDocuments: ReadonlySet<string>,
-  readPaths: readonly string[],
-): Promise<ImageCandidate[]> {
-  let entries: DocumentImageManifestEntry[];
-  try {
-    entries = await indexImages.listDocumentImages();
-  } catch {
-    return [];
-  }
-  if (entries.length === 0) return [];
-
-  const terms = queryTerms(query);
-  const readDocuments = new Set(readPaths);
-  if (terms.size === 0 && readDocuments.size === 0) return [];
-
-  const byDocument = new Map<string, DocumentImageRef[]>();
-  const hashByDocument = new Map<string, string>();
-  let matched = 0;
-  for (const entry of entries) {
-    if (matched >= MAX_INDEX_CANDIDATES) break;
-    if (excludedDocuments.has(entry.documentPath)) continue;
-    if (!isSafeVaultImagePath(entry.documentPath)) continue;
-    if (!readDocuments.has(entry.documentPath) && !matchesQuery(entry, terms)) continue;
-    const ref = toDocumentImageRef(entry);
-    if (!ref) continue;
-    matched += 1;
-    if (entry.contentHash) hashByDocument.set(entry.documentPath, entry.contentHash);
-    const existing = byDocument.get(entry.documentPath) ?? [];
-    existing.push(ref);
-    byDocument.set(entry.documentPath, existing);
-  }
-
-  const candidates: ImageCandidate[] = [];
-  for (const [documentPath, refs] of byDocument) {
-    candidates.push(
-      ...documentImageCandidates(documentPath, refs, hashByDocument.get(documentPath)),
+/** Lists the images a document read directly from the vault references, without the index. */
+export function createNoteImageExtractor(
+  ctx: CompositionContext,
+): (path: string, data: ArrayBuffer | string) => ImageCandidate[] {
+  return (path, data) =>
+    withLinkedFileFingerprints(
+      ctx,
+      documentImageCandidates(
+        path,
+        extractDocumentImages({
+          path,
+          data,
+          metadataOnly: true,
+          resolveLinkedPath: createLinkedImagePathResolver(ctx),
+        }),
+        hashFileData(data),
+      ),
     );
-  }
-  return candidates;
-}
-
-/** Cheap pre-filter over manifest text so the whole vault is never turned into candidates. */
-function matchesQuery(entry: DocumentImageManifestEntry, terms: ReadonlySet<string>): boolean {
-  const haystack =
-    `${entry.documentPath} ${entry.locator} ${entry.alt ?? ""} ${entry.caption ?? ""}`.toLowerCase();
-  for (const term of terms) {
-    if (haystack.includes(term)) return true;
-  }
-  return false;
 }
 
 function toDocumentImageRef(entry: DocumentImageManifestEntry): DocumentImageRef | undefined {
@@ -152,6 +88,10 @@ function toDocumentImageRef(entry: DocumentImageManifestEntry): DocumentImageRef
     ...(entry.caption ? { caption: entry.caption } : {}),
     ...(entry.width ? { width: entry.width } : {}),
     ...(entry.height ? { height: entry.height } : {}),
+    ...(entry.description && entry.descriptionSource
+      ? { description: entry.description, descriptionSource: entry.descriptionSource }
+      : {}),
+    ...(entry.position ? { position: entry.position } : {}),
   };
 }
 

@@ -73,7 +73,11 @@ export function createResearchToolRegistry(
 
   if (options.noteTools) {
     options.noteTools.setCitationProvider(() => evidence.snapshot().citations);
-    sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
+    sources.register(
+      new AttachmentSource({
+        tools: createNoteTools(options.noteTools, evidence, answerMedia ? artifacts : undefined),
+      }),
+    );
   }
 
   let retriever = vault;
@@ -103,6 +107,9 @@ export function createResearchToolRegistry(
         indexSourcePaths: options.indexSourcePaths,
         evidence,
         ...(pages ? { pages } : {}),
+        ...(answerMedia && options.documentImages
+          ? { documentImages: options.documentImages, artifacts }
+          : {}),
       }),
     );
   }
@@ -185,10 +192,6 @@ export function createResearchToolRegistry(
       new MediaSource({
         artifacts,
         ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
-        ...(options.documentImageCandidates
-          ? { documentCandidates: options.documentImageCandidates }
-          : {}),
-        readDocumentPaths: () => vaultEvidencePaths(evidence),
       }),
     );
   }
@@ -213,18 +216,4 @@ function grantedPermissions(availability: ResearchToolAvailability): ReadonlySet
     granted.add(DOWNLOAD_PERMISSIONS.write);
   }
   return granted;
-}
-
-/**
- * Vault documents the run already read or retrieved. Image discovery treats
- * their indexed images as eligible even when the query matches only the text.
- */
-function vaultEvidencePaths(evidence: ResearchEvidenceRegistry): string[] {
-  const paths: string[] = [];
-  for (const chunk of evidence.snapshot().evidence) {
-    const source = chunk.source as { path?: string };
-    const path = typeof source.path === "string" ? source.path : "";
-    if (path && !paths.includes(path)) paths.push(path);
-  }
-  return paths;
 }

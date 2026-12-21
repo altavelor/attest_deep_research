@@ -2,9 +2,9 @@ import type { SearchProvider } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
 import type { PageExtractor } from "@application/ports/pageExtractor";
 import type {
+  DocumentImageLookup,
   FigureRegistry,
   ImageSearchRegistry,
-  ToolDocumentImageQuery,
 } from "@application/ports/images";
 import type { ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
@@ -41,6 +41,7 @@ export interface NoteToolExecution {
   ok: boolean;
   result: string;
   diagnostic?: Record<string, unknown>;
+  images?: ImageCandidate[];
 }
 
 export interface NoteToolService {
@@ -89,9 +90,7 @@ export interface ResearchToolsetOptions {
 
   imageSearch?: ImageSearchRegistry;
 
-  documentImageCandidates?: (
-    request: ToolDocumentImageQuery,
-  ) => Promise<ImageCandidate[]> | ImageCandidate[];
+  documentImages?: DocumentImageLookup;
 }
 
 export type { ArtifactSnapshotProvider } from "@application/ports/images";

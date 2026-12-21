@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { App } from "obsidian";
-import type { IndexProfile } from "@adapters/indexing";
+import { REQUIRED_INDEX_VERSION, type IndexProfile } from "@adapters/indexing";
 import { DEFAULT_SETTINGS, MAX_INDEX_PROFILE_COUNT } from "@adapters/settings";
 import type { AttestSettings } from "@adapters/settings";
 import type AttestPlugin from "@apps/obsidian/main";
@@ -80,7 +80,7 @@ describe("index profiles section rendering", () => {
             id: "a",
             name: "Alpha",
             lastIndexedAt: "2026-01-02T00:00:00.000Z",
-            indexVersion: 1,
+            indexVersion: REQUIRED_INDEX_VERSION,
           }),
         ],
         "does-not-exist",
@@ -108,7 +108,7 @@ describe("index profiles section rendering", () => {
             isSuspended: true,
             suspendedReason: "Select an embedding model profile.",
             lastIndexedAt: "2026-01-02T00:00:00.000Z",
-            indexVersion: 1,
+            indexVersion: REQUIRED_INDEX_VERSION,
           }),
         ],
         "a",
@@ -201,13 +201,13 @@ describe("index profiles section rendering", () => {
             id: "a",
             name: "Alpha",
             lastIndexedAt: "2026-01-02T00:00:00.000Z",
-            indexVersion: 1,
+            indexVersion: REQUIRED_INDEX_VERSION,
           }),
           indexProfile({
             id: "b",
             name: "Beta",
             lastIndexedAt: "2026-01-02T00:00:00.000Z",
-            indexVersion: 1,
+            indexVersion: REQUIRED_INDEX_VERSION,
           }),
         ],
         "b",
