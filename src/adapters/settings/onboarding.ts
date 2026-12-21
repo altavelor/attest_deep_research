@@ -11,7 +11,11 @@ import type {
   ModelCapability,
   ServerProfile,
 } from "./types";
-import { advertisedToolCapabilities, reasoningCapabilitiesFromSnapshot } from "./capabilities";
+import {
+  advertisedToolCapabilities,
+  advertisedVisionCapability,
+  reasoningCapabilitiesFromSnapshot,
+} from "./capabilities";
 import type { ModelCapabilitySnapshot } from "./capabilities";
 import {
   EMPTY_ONBOARDING_PROFILE_IDS,
@@ -318,6 +322,7 @@ function upsertChatModelProfile(
       capabilities: draft.capabilities ?? {},
       capabilitySnapshot: draft.capabilitySnapshot,
     }),
+    vision: advertisedVisionCapability({ capabilitySnapshot: draft.capabilitySnapshot }),
   };
   const reasoningCapabilities = reasoningCapabilitiesFromSnapshot(draft.capabilitySnapshot);
   if (!existing) {

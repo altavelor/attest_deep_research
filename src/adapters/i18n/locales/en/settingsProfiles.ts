@@ -6,12 +6,14 @@ export const settingsProfiles = {
 
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "Tools",
+  "settings.profileList.tag.vision": "Vision",
   "settings.profileList.tag.instant": "Instant",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Tools support",
   "settings.capability.subject.agent": "Agent mode support",
+  "settings.capability.subject.vision": "Vision support",
   "settings.capability.phase.testing": "Testing…",
   "settings.capability.phase.verified": "Verified",
   "settings.capability.phase.advertised": "Reported by provider",
@@ -47,6 +49,8 @@ export const settingsProfiles = {
   "settings.prober.capabilityDetectionFailed": "Capability detection failed for {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Tool capability detection failed for {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Vision capability detection failed for {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Agent mode capability detection failed for {profile}.",
 
@@ -115,6 +119,9 @@ export const settingsProfiles = {
   "settings.capabilityControls.tools.name": "Tools",
   "settings.capabilityControls.tools.desc":
     "Let this model call note tools — read, search, and (with edit access) modify vault notes. Index and web research tools in Thinking mode are governed separately.",
+  "settings.capabilityControls.images.name": "Images",
+  "settings.capabilityControls.images.desc":
+    "Let this model receive images — attached pictures, pictures found in pages and documents, and rendered PDF pages. Turn off to keep images from being sent to this provider.",
   "settings.capabilityControls.notVerified": "Not verified by the capability test.",
   "settings.capabilityControls.notTested": "Not tested yet.",
 

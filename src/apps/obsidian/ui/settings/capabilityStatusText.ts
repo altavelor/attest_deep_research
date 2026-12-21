@@ -15,6 +15,7 @@ export function capabilityStatusLines(t: Translate, state: CapabilityVerificatio
   return [
     capabilityEntry(t, "settings.capability.subject.tools", state.tools),
     capabilityEntry(t, "settings.capability.subject.agent", state.agent),
+    capabilityEntry(t, "settings.capability.subject.vision", state.vision),
   ];
 }
 
@@ -23,6 +24,7 @@ export function formatCapabilityStatus(t: Translate, state: CapabilityVerificati
   return t("settings.capability.status", {
     tools: capabilityEntry(t, "settings.capability.subject.tools", state.tools),
     agent: capabilityEntry(t, "settings.capability.subject.agent", state.agent),
+    vision: capabilityEntry(t, "settings.capability.subject.vision", state.vision),
   });
 }
 

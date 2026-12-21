@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "وكيل",
   "settings.profileList.tag.tools": "أدوات",
+  "settings.profileList.tag.vision": "رؤية",
   "settings.profileList.tag.instant": "فوري",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "دعم الأدوات",
   "settings.capability.subject.agent": "دعم وضع الوكيل",
+  "settings.capability.subject.vision": "دعم الصور",
   "settings.capability.phase.testing": "جارٍ الاختبار…",
   "settings.capability.phase.verified": "تم التحقق",
   "settings.capability.phase.advertised": "حسب بيانات المزوّد",
@@ -47,6 +49,7 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.prober.capabilityDetectionFailed": "أخفق اكتشاف القدرات لـ {profile}.",
   "settings.prober.toolCapabilityDetectionFailed": "أخفق اكتشاف قدرة الأدوات لـ {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed": "أخفق اكتشاف دعم الصور لـ {profile}.",
   "settings.prober.agentCapabilityDetectionFailed": "أخفق اكتشاف قدرة وضع الوكيل لـ {profile}.",
 
   "settings.profileModal.error.requiredFields": "املأ جميع الحقول المطلوبة.",
@@ -113,6 +116,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.tools.name": "الأدوات",
   "settings.capabilityControls.tools.desc":
     "السماح لهذا النموذج باستدعاء أدوات الملاحظات — القراءة والبحث وتعديل ملاحظات الخزنة (عند منح صلاحية التحرير). تُدار أدوات بحث الفهرس والويب في وضع التفكير بشكل منفصل.",
+  "settings.capabilityControls.images.name": "الصور",
+  "settings.capabilityControls.images.desc":
+    "السماح لهذا النموذج باستقبال الصور — الصور المرفقة والصور الموجودة في الصفحات والمستندات وصفحات PDF المعروضة. أوقفه لمنع إرسال الصور إلى هذا المزوّد.",
   "settings.capabilityControls.notVerified": "لم يتم التحقق منه في اختبار القدرات.",
   "settings.capabilityControls.notTested": "لم يُختبر بعد.",
 

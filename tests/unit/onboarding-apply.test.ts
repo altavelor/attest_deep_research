@@ -506,7 +506,7 @@ describe("onboarding persistence", () => {
     expect(settings.onboardingProfileIds.indexProfileId).toBe(first.indexProfileId);
   });
 
-  it("carries the advertised tool and reasoning capabilities into the chat profile", () => {
+  it("carries the advertised tool, vision and reasoning capabilities into the chat profile", () => {
     const settings = freshSettings();
 
     applyOnboardingResult(settings, {
@@ -517,6 +517,7 @@ describe("onboarding persistence", () => {
         capabilitySnapshot: {
           checkedAt: "2026-01-01T00:00:00.000Z",
           tools: "supported",
+          vision: "supported",
           toolControls: { choiceRequired: true, choiceSpecific: true, parallelCalls: false },
           protocols: { responses: "supported", chatCompletions: "supported" },
           reasoning: { defaultEffort: "medium" },
@@ -527,9 +528,10 @@ describe("onboarding persistence", () => {
     });
 
     const profile = settings.chatModelProfiles[0];
-    expect(capabilityTags(profile)).toEqual(["Agent", "Tools"]);
+    expect(capabilityTags(profile)).toEqual(["Agent", "Tools", "Vision"]);
     expect(profile.capabilities?.toolCalling?.advertised?.calls).toBe(true);
     expect(profile.capabilities?.toolCalling?.advertised?.choiceRequired).toBe(true);
+    expect(profile.capabilities?.vision).toEqual({ formatDefault: false, advertised: true });
     expect(profile.reasoningCapabilities?.source).toBe("metadata");
     expect(profile.reasoning.effort).toBe("medium");
     expect(profile.reasoning.summary).toBe("auto");

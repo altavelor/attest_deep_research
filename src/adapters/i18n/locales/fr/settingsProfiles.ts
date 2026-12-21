@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "Outils",
+  "settings.profileList.tag.vision": "Vision",
   "settings.profileList.tag.instant": "Instantané",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject} : {phase}",
   "settings.capability.subject.tools": "Prise en charge des outils",
   "settings.capability.subject.agent": "Prise en charge du mode agent",
+  "settings.capability.subject.vision": "Prise en charge des images",
   "settings.capability.phase.testing": "Test en cours…",
   "settings.capability.phase.verified": "Vérifiée",
   "settings.capability.phase.advertised": "Annoncé par le fournisseur",
@@ -51,6 +53,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.prober.capabilityDetectionFailed": "Échec de la détection des capacités de {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Échec de la détection de la capacité outils de {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Échec de la détection de la prise en charge des images de {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Échec de la détection de la capacité mode agent de {profile}.",
 
@@ -123,6 +127,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.tools.name": "Outils",
   "settings.capabilityControls.tools.desc":
     "Autoriser ce modèle à appeler les outils de notes — lire, rechercher et, avec un accès en écriture, modifier les notes du coffre. Les outils de recherche index et web du mode Réflexion sont régis séparément.",
+  "settings.capabilityControls.images.name": "Images",
+  "settings.capabilityControls.images.desc":
+    "Autoriser ce modèle à recevoir des images : images jointes, images de pages et de documents, et pages PDF rendues. Désactivez pour qu'aucune image ne soit envoyée à ce fournisseur.",
   "settings.capabilityControls.notVerified": "Non vérifiée par le test de capacités.",
   "settings.capabilityControls.notTested": "Pas encore testée.",
 
