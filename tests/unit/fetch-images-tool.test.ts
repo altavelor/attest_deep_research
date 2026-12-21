@@ -150,32 +150,183 @@ describe("fetch_images", () => {
     expect(loader.load).toHaveBeenCalledTimes(4);
   });
 
-  it("reports a picture that a parallel call used up as refused, not delivered", async () => {
-    const { artifacts, queue, run } = setup({ limit: 1 });
-    const [a, b] = artifacts.register([candidate("a"), candidate("b")]);
-    Object.defineProperty(queue, "remaining", { get: () => 2 });
+  it("splits the cap between two parallel calls without delivering more than it holds", async () => {
+    const { artifacts, queue, run } = setup({ limit: 2 });
+    const [a, b, c, d] = artifacts.register(["a", "b", "c", "d"].map((id) => candidate(id)));
 
-    const output = valueOf(await run({ imageIds: [a!.handle, b!.handle] }));
+    const [first, second] = await Promise.all([
+      run({ imageIds: [a!.handle, b!.handle] }),
+      run({ imageIds: [c!.handle, d!.handle] }),
+    ]).then((results) => results.map(valueOf));
 
-    expect(output.delivered.map((item) => item.imageId)).toEqual([a!.handle]);
-    expect(output.failed).toMatchObject([{ imageId: b!.handle, code: "picture-limit" }]);
+    expect(first.delivered.map((item) => item.imageId)).toEqual([a!.handle, b!.handle]);
+    expect(first.failed).toEqual([]);
+    expect(second.delivered).toEqual([]);
+    expect(second.failed.map((item) => [item.imageId, item.code])).toEqual([
+      [c!.handle, "picture-limit"],
+      [d!.handle, "picture-limit"],
+    ]);
+    expect(queue.remaining).toBe(0);
+    expect(queue.take()?.images?.map((part) => part.handle)).toEqual([a!.handle, b!.handle]);
   });
 
-  it("refuses more than four items at parse, refuses addresses where the web is closed and stops on cancel", async () => {
-    const { run, loader } = setup({ addresses: false });
-    const controller = new AbortController();
-    controller.abort();
+  it("does not load or queue a picture already in view again and loads a failed one afresh", async () => {
+    const down = "url:https://flaky.example.org/x.png";
+    const { artifacts, queue, loader, run } = setup({ limit: 3 });
+    const [a, b] = artifacts.register([
+      candidate("a"),
+      candidate("b", { description: undefined, alt: "Bridge\u202e" }),
+    ]);
 
-    const tooMany = await run({
-      imageIds: ["a", "b", "c"],
-      urls: ["https://x.example.org/1.png", "https://x.example.org/2.png"],
+    const one = valueOf(await run({ imageIds: [a!.handle] }));
+    const firstMessage = queue.take();
+    const two = valueOf(await run({ imageIds: [a!.handle, b!.handle] }));
+    const secondMessage = queue.take();
+    const only = valueOf(await run({ imageIds: [a!.handle] }));
+    loader.load.mockResolvedValueOnce({
+      ok: false,
+      code: "image-download-failed",
+      message: "The server answered 503.",
+      retryable: true,
     });
-    const closed = valueOf(await run({ urls: ["https://x.example.org/1.png"] }));
-    const cancelled = await run({ imageIds: ["img_1"] }, controller.signal);
+    const failed = valueOf(await run({ urls: [down.slice(4)] }));
+    const retried = valueOf(await run({ urls: [down.slice(4)] }));
 
-    expect(tooMany).toMatchObject({ ok: false, error: { code: "too-many-images" } });
-    expect(closed.failed[0]).toMatchObject({ code: "image-url-not-allowed" });
-    expect(cancelled).toMatchObject({ ok: false, error: { code: "fetch-images-cancelled" } });
-    expect(loader.load).not.toHaveBeenCalled();
+    expect(one.delivered).toHaveLength(1);
+    expect(firstMessage?.images?.map((part) => part.handle)).toEqual([a!.handle]);
+    expect(two.delivered.map((item) => item.imageId)).toEqual([a!.handle, b!.handle]);
+    expect(two.note).toBe(
+      "The pictures arrive in the next message. The pictures already in view are not sent again.",
+    );
+    expect(secondMessage?.images?.map((part) => part.handle)).toEqual([b!.handle]);
+    expect(secondMessage?.content).toContain(`${b!.handle}: Bridge\n`.trimEnd());
+    expect(secondMessage?.content).not.toContain("\u202e");
+    expect(only).toMatchObject({
+      delivered: [{ imageId: a!.handle, width: 40, height: 30 }],
+      note: "The pictures are already in view.",
+    });
+    expect(loader.load.mock.calls.map(([picked]) => picked.id)).toEqual(["a", "b", down, down]);
+    expect(failed.failed[0]).toMatchObject({ code: "image-download-failed", retryable: true });
+    expect(retried.delivered).toHaveLength(1);
+    expect(queue.remaining).toBe(0);
+  });
+
+  it("loads once a picture that a handle and an address both name in one call", async () => {
+    const { artifacts, queue, loader, run } = setup();
+    const url = "https://images.example.org/dup.png";
+    artifacts.register([candidate(`url:${url}`)]);
+
+    const output = valueOf(await run({ imageIds: ["img_1"], urls: [url] }));
+
+    expect(output.delivered.map((item) => item.imageId)).toEqual(["img_1"]);
+    expect(loader.load).toHaveBeenCalledTimes(1);
+    expect(queue.remaining).toBe(11);
+  });
+
+  it("refuses a malformed call at parse with its code and message", () => {
+    const handle = "h".repeat(64);
+    const table: Array<[Record<string, unknown>, unknown]> = [
+      [
+        { imageIds: ["a"], extra: 1 },
+        "unknown-property: fetch_images accepts imageIds, urls and question.",
+      ],
+      [{}, "no-images: Pass at least one imageId or url."],
+      [
+        { imageIds: ["a"], question: "q".repeat(301) },
+        "invalid-input: imageIds and urls are lists of strings and question is a short text.",
+      ],
+      [
+        { imageIds: [" "] },
+        "invalid-input: imageIds and urls are lists of strings and question is a short text.",
+      ],
+      [
+        { imageIds: ["h".repeat(65)] },
+        "invalid-input: imageIds and urls are lists of strings and question is a short text.",
+      ],
+      [
+        {
+          imageIds: ["a", "b", "c"],
+          urls: ["https://x.example.org/1.png", "https://x.example.org/2.png"],
+        },
+        "too-many-images: One call views at most 4 images in all; ask for the rest in a later call.",
+      ],
+      [{ imageIds: ["a", "a", "b"], urls: ["u"], question: ` ${"q".repeat(300)} ` }, "ok"],
+      [{ imageIds: [handle] }, "ok"],
+    ];
+    const tool = new FetchImagesTool({} as never);
+
+    const results = table.map(([input]) => {
+      const parsed = tool.parseInput(input);
+      return parsed.ok ? "ok" : `${parsed.error.code}: ${parsed.error.message}`;
+    });
+    const deduped = tool.parseInput({ imageIds: ["a", "a", "b"], urls: ["u"] });
+
+    expect(results).toEqual(table.map(([, expected]) => expected));
+    expect(deduped).toEqual({ ok: true, value: { imageIds: ["a", "b"], urls: ["u"] } });
+  });
+
+  it("refuses every unsafe or unusable address form before any request", async () => {
+    const { loader, run } = setup();
+    const table: Array<[string, string]> = [
+      [
+        "https://user:pw@images.example.org/a.png",
+        "The URL is not allowed (credentials-not-allowed).",
+      ],
+      ["https://[::7f00:1]/a.png", "The image address is not allowed (non-public-address)."],
+      ["https://[::ffff:7f00:1]/a.png", "The URL is not allowed (non-public-address)."],
+      ["https://intranet/a.png", "The image address is not allowed (local-hostname)."],
+      [
+        "https://x.example.org/pic.php?id=1",
+        "The image address is not allowed (unsupported-format).",
+      ],
+    ];
+
+    const failures = [];
+    for (const [url] of table) failures.push(valueOf(await run({ urls: [url] })).failed[0]);
+    const punycode = valueOf(await run({ urls: ["https://xn--80ak6aa92e.com/a.png"] }));
+
+    expect(failures.map((failure) => failure?.message)).toEqual(
+      table.map(([, message]) => message),
+    );
+    expect(failures.every((failure) => failure?.code === "image-url-not-allowed")).toBe(true);
+    expect(punycode.delivered).toHaveLength(1);
+    expect(loader.load).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses addresses where the web is closed and queues nothing when cancelled mid-call", async () => {
+    const closed = setup({ addresses: false });
+    const open = setup();
+    const [a, b] = open.artifacts.register([candidate("a"), candidate("b")]);
+    const controller = new AbortController();
+    open.loader.load.mockImplementationOnce(async () => ({
+      ok: true,
+      bytes: new Uint8Array([1]),
+      format: "png",
+    }));
+    open.loader.load.mockImplementationOnce(async () => {
+      controller.abort();
+      throw new DOMException("Cancelled", "AbortError");
+    });
+    const before = controller.signal;
+    const preAborted = new AbortController();
+    preAborted.abort();
+
+    const refused = valueOf(await closed.run({ urls: ["https://x.example.org/1.png"] }));
+    const midCall = await open.run({ imageIds: [a!.handle, b!.handle] }, before);
+    const early = await open.run({ imageIds: [a!.handle] }, preAborted.signal);
+
+    expect(refused.failed[0]).toMatchObject({
+      code: "image-url-not-allowed",
+      message: "Images by address are not available in this search mode; use an imageId.",
+    });
+    for (const cancelled of [midCall, early]) {
+      expect(cancelled).toMatchObject({
+        ok: false,
+        error: { code: "fetch-images-cancelled", message: "Viewing images was cancelled." },
+      });
+    }
+    expect(open.queue.take()).toBeUndefined();
+    expect(open.queue.remaining).toBe(12);
+    expect(closed.loader.load).not.toHaveBeenCalled();
   });
 });

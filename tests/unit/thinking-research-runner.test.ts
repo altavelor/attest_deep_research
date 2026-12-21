@@ -199,15 +199,28 @@ describe("ThinkingResearchRunner", () => {
         },
       };
 
-      await new ThinkingResearchRunner({
+      const result = await new ThinkingResearchRunner({
         modelRound,
         model: "m",
         messages: [{ role: "user", content: "q" }],
         tools: new ToolManager([search.handler]),
         policy: policy(["search_index"]),
+        roundHooks: {
+          beforeModelRound: async () => (requests.length === 1 ? "child results" : null),
+          afterRoundAccepted: () => {},
+          beforeFinalize: async () => "ready",
+        },
         imageDelivery: { take: () => queued.shift() },
       }).run();
 
+      const second = requests[1]!;
+      const tail = resumed ? (second.continuationMessages ?? []) : second.messages.slice(-2);
+      expect(tail.map((message) => message.content)).toEqual(["child results", "pictures"]);
+      expect(resumed ? second.toolOutputs : second.messages.at(-3)).toMatchObject(
+        resumed ? [{ callId: "c1" }] : { role: "tool", toolCallId: "c1" },
+      );
+      const marked = result.promptRounds[1]!.messages.find((message) => message.images === 1);
+      expect(marked).toEqual({ role: "user", chars: "pictures".length, images: 1 });
       const sent = requests.map((request) => ({
         transcript: request.messages.filter((message) => message === picture).length,
         resumed: (request.continuationMessages ?? []).filter((message) => message === picture)
@@ -228,6 +241,41 @@ describe("ThinkingResearchRunner", () => {
       );
     },
   );
+
+  it("runs an identical fetch_images call again instead of replaying its cached result", async () => {
+    const view = tool("fetch_images");
+    let rounds = 0;
+    const modelRound: ModelRoundProvider = {
+      listModels: async () => ["m"],
+      runRound: async () =>
+        ++rounds < 3
+          ? {
+              items: [
+                {
+                  type: "toolCall" as const,
+                  call: {
+                    id: `v${rounds}`,
+                    name: "fetch_images",
+                    arguments: { imageIds: ["img_1"] },
+                  },
+                },
+              ],
+              stopReason: "tool_calls" as const,
+            }
+          : { items: [{ type: "text" as const, text: "final" }], stopReason: "complete" as const },
+    };
+
+    const result = await new ThinkingResearchRunner({
+      modelRound,
+      model: "m",
+      messages: [{ role: "user", content: "q" }],
+      tools: new ToolManager([view.handler]),
+      policy: policy([]),
+    }).run();
+
+    expect(view.execute).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ ok: true, duplicateCalls: 0 });
+  });
 
   it("carries a review in the continuation messages, and skips it once the continuation is gone", async () => {
     const continuation: ProviderContinuationState = {

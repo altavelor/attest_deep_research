@@ -1,5 +1,11 @@
 import { FETCH_IMAGES_TOOL, ToolParseResult, toolFailure } from "@core/agent";
-import { MAX_PICTURES_PER_CALL, validatePublicHttpsUrl, type ImageCandidate } from "@core/media";
+import {
+  cleanDescription,
+  MAX_PICTURE_QUESTION_CHARS,
+  MAX_PICTURES_PER_CALL,
+  validateImageUrl,
+  type ImageCandidate,
+} from "@core/media";
 import type { PictureServices } from "@application/ports";
 import type { ImageDeliveryQueue, QueuedPicture } from "@application/research";
 import { describeUnsafeWebUrl, validatePublicWebUrl } from "@application/sources";
@@ -8,7 +14,6 @@ import type { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 
 const MAX_HANDLE_CHARS = 64;
 const MAX_URL_CHARS = 2_048;
-const MAX_QUESTION_CHARS = 300;
 const NO_PICTURES_LEFT = "This run has no pictures left to view.";
 
 export interface FetchImagesDeps {
@@ -67,8 +72,14 @@ function parseFetchImages(input: Record<string, unknown>): ToolParseResult<Fetch
   }
   const imageIds = readItems(input.imageIds, MAX_HANDLE_CHARS);
   const urls = readItems(input.urls, MAX_URL_CHARS);
-  const question = input.question === undefined ? "" : input.question;
-  if (!imageIds || !urls || typeof question !== "string" || question.length > MAX_QUESTION_CHARS) {
+  const asked = input.question === undefined ? "" : input.question;
+  const question = typeof asked === "string" ? asked.trim() : undefined;
+  if (
+    !imageIds ||
+    !urls ||
+    question === undefined ||
+    question.length > MAX_PICTURE_QUESTION_CHARS
+  ) {
     return toolFailure(
       "invalid-input",
       "imageIds and urls are lists of strings and question is a short text.",
@@ -84,7 +95,7 @@ function parseFetchImages(input: Record<string, unknown>): ToolParseResult<Fetch
   }
   return {
     ok: true,
-    value: { imageIds, urls, ...(question.trim() ? { question: question.trim() } : {}) },
+    value: { imageIds, urls, ...(question ? { question } : {}) },
   };
 }
 
@@ -111,7 +122,7 @@ function addressCandidate(subject: Subject, allowed: boolean): Step<ImageCandida
   if (!checked.ok) {
     return refused(subject, "image-url-not-allowed", describeUnsafeWebUrl(checked.reason));
   }
-  const image = validatePublicHttpsUrl(checked.url);
+  const image = validateImageUrl(checked.url);
   if (!image.ok) {
     return refused(
       subject,
@@ -159,7 +170,7 @@ async function prepare(
         handle,
         picture: {
           part: { handle, mimeType, base64, width, height },
-          description: candidate.description ?? candidate.alt,
+          description: cleanDescription(candidate.description ?? candidate.alt) ?? "",
         },
       },
     };
@@ -179,7 +190,7 @@ export const FetchImagesTool = defineTool<FetchImagesDeps, FetchImagesInput, Fet
     urls: strArray(MAX_PICTURES_PER_CALL, MAX_URL_CHARS, {
       description: "Public https addresses of images, when no handle exists.",
     }),
-    question: str(MAX_QUESTION_CHARS, {
+    question: str(MAX_PICTURE_QUESTION_CHARS, {
       description: "What to look for in the pictures, in a short sentence.",
     }),
   },
@@ -192,6 +203,7 @@ export const FetchImagesTool = defineTool<FetchImagesDeps, FetchImagesInput, Fet
       ...input.urls.map((url) => ({ url })),
     ];
     const ready: Array<{ subject: Subject; handle: string; picture: QueuedPicture }> = [];
+    const inView: FetchImagesOutput["delivered"] = [];
     const failed: PictureFailure[] = [];
     for (const subject of subjects) {
       if (signal?.aborted)
@@ -203,14 +215,24 @@ export const FetchImagesTool = defineTool<FetchImagesDeps, FetchImagesInput, Fet
         failed.push(candidate.failure);
         continue;
       }
+      const known = subject.imageId ?? deps.artifacts.handleFor(candidate.value.id);
+      const size = known ? queue.view(known) : undefined;
+      if (known && ready.some((entry) => entry.handle === known)) continue;
+      if (known && size) {
+        if (!inView.some((item) => item.imageId === known))
+          inView.push({ imageId: known, ...size });
+        continue;
+      }
       if (ready.length >= queue.remaining) {
         failed.push(refused(subject, "picture-limit", NO_PICTURES_LEFT).failure);
         continue;
       }
       try {
         const outcome = await prepare(deps, subject, candidate.value, signal);
-        if (outcome.ok) ready.push({ subject, ...outcome.value });
-        else failed.push(outcome.failure);
+        if (!outcome.ok) failed.push(outcome.failure);
+        else if (!ready.some((entry) => entry.handle === outcome.value.handle)) {
+          ready.push({ subject, ...outcome.value });
+        }
       } catch {
         return toolFailure("fetch-images-cancelled", "Viewing images was cancelled.");
       }
@@ -222,20 +244,25 @@ export const FetchImagesTool = defineTool<FetchImagesDeps, FetchImagesInput, Fet
     for (const entry of ready.slice(accepted)) {
       failed.push(refused(entry.subject, "picture-limit", NO_PICTURES_LEFT).failure);
     }
-    const delivered = ready.slice(0, accepted).map(({ handle, picture }) => {
+    const fresh = ready.slice(0, accepted).map(({ handle, picture }) => {
       deps.artifacts.pin(handle);
       return { imageId: handle, width: picture.part.width, height: picture.part.height };
     });
     return {
       ok: true,
       value: {
-        delivered,
+        delivered: [...inView, ...fresh],
         failed,
-        note:
-          delivered.length > 0
-            ? "The pictures arrive in the next message."
-            : "No picture was delivered.",
+        note: deliveryNote(fresh.length, inView.length),
       },
     };
   },
 });
+
+function deliveryNote(fresh: number, inView: number): string {
+  if (fresh === 0 && inView === 0) return "No picture was delivered.";
+  const already = inView > 0 ? " The pictures already in view are not sent again." : "";
+  return fresh > 0
+    ? `The pictures arrive in the next message.${already}`
+    : "The pictures are already in view.";
+}
