@@ -419,6 +419,8 @@ describe("answer artifact placement", () => {
       "%%attest-artifact report-chart-1%%",
       "%%attest-artifact chart_1%%",
       "Last.",
+      "%%attest-artifact report-chart-3%%",
+      "End.",
     ].join("\n");
     const message: ChatDisplayMessage = {
       role: "assistant",
@@ -446,6 +448,21 @@ describe("answer artifact placement", () => {
             ]),
             id: "report-gallery-1",
           },
+          {
+            type: "image-gallery",
+            id: "report-chart-3",
+            images: [
+              {
+                ...embeddedImage,
+                id: "report-chart-3",
+                alt: "Cropped bridge",
+                sourceUrl: "https://example.org/page",
+                fullUrl: "https://example.org/bridge.png",
+                vaultSource: undefined,
+                crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.4 },
+              },
+            ],
+          },
         ],
       },
     };
@@ -467,7 +484,7 @@ describe("answer artifact placement", () => {
     const answerEl = container.querySelector(".attest-chat__answer-content")!;
     const layout = Array.from(answerEl.children, (child) =>
       child.matches(".attest-chat__answer-artifact-slot")
-        ? `chart: ${child.querySelector(".attest-artifact__title")?.textContent}`
+        ? `chart: ${child.querySelector(".attest-artifact__title")?.textContent ?? child.querySelector("img")?.alt}`
         : child.matches(".attest-artifacts")
           ? Array.from(child.children, (artifact) => artifact.className).join(" + ")
           : `text: ${child.textContent}`,
@@ -477,9 +494,17 @@ describe("answer artifact placement", () => {
       "chart: Second chart",
       "text: \nSecond.\nThird.\nFourth.\n",
       "chart: Rate [web-source-1]",
-      "text: %%attest-artifact chart_1%%\nLast.",
+      "text: %%attest-artifact chart_1%%\nLast.\n",
+      "chart: Cropped bridge",
+      "text: End.",
       "attest-artifact attest-chart + attest-artifact attest-gallery",
     ]);
+    const crop = answerEl.querySelector<HTMLElement>(".attest-gallery__crop")!;
+    expect(
+      ["x", "y", "w", "h"].map((side) => crop.style.getPropertyValue(`--attest-crop-${side}`)),
+    ).toEqual(["0.25", "0.5", "0.5", "0.4"]);
+    expect(crop.querySelector("img")?.className).toBe("");
+    expect(answerEl.querySelectorAll(".attest-gallery__crop")).toHaveLength(1);
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
     expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
   });
