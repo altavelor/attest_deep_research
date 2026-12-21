@@ -376,6 +376,7 @@ describe("ModelProfileModal", () => {
       .click();
 
     await eventually(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("imagesEnabled");
     expect(onSave.mock.lastCall?.[0].capabilities?.toolCalling?.formatDefault).toEqual({
       calls: true,
       choiceRequired: true,

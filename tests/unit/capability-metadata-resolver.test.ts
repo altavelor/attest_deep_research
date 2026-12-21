@@ -50,6 +50,19 @@ describe("capability metadata resolvers", () => {
         { capabilities: { image_input: { supported: false } } },
         "unsupported",
       ],
+      [
+        "modalities of other types",
+        {
+          supported_endpoints: ["/v1/chat/completions"],
+          architecture: { input_modalities: [null, 7] },
+        },
+        "unknown",
+      ],
+      [
+        "image among other types",
+        { architecture: { input_modalities: [7, "image"] } },
+        "supported",
+      ],
       ["capability list", { capabilities: ["tool_use", "vision"] }, "supported"],
       ["lm studio type", { type: "vlm" }, "supported"],
       ["capability list without vision", { capabilities: ["tool_use"] }, undefined],
