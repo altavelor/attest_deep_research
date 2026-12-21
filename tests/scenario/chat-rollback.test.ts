@@ -1,0 +1,405 @@
+import { expect, it, vi } from "vitest";
+import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
+import { ChatStorageError, type ChatWebPagesStore } from "@application/ports";
+import { webEvidenceId } from "@application/sources";
+import type { ChatRunRequest } from "@application/use-cases/chat";
+import type { ResearchAnswer } from "@core/answer";
+import {
+  createConversationSourceRegistry,
+  recordConversationCitationUsages,
+  registerConversationEvidence,
+} from "@core/chat/sourceRegistry";
+import { answerMessageId, type ChatDisplayMessage } from "@core/conversation";
+import { settle } from "../support/async";
+import { chatInput, DOCUMENT_CHAT_SETTINGS, subAgentSection } from "../support/chatDocuments";
+import { createTestSessionManager, gatedResearch } from "../support/chatSessions";
+import { realSubAgentChat } from "../support/chatSubAgentWiring";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { retrieved, webSource } from "../support/factories";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
+import { deferred, subAgentSessionWithRun } from "../support/subAgentSessions";
+
+const startedAt = "2026-10-26T10:01:00.000Z";
+const question: ChatDisplayMessage = {
+  role: "user",
+  content: "Last question",
+  createdAt: startedAt,
+  contextPaths: ["First.md", "Second.md"],
+};
+const keptAnswer: ResearchAnswer = {
+  question: "Question?",
+  answer: "First answer",
+  citations: [],
+  followUpQuestions: [],
+  createdAt: "2026-10-26T10:00:05.000Z",
+};
+const keptMessage: ChatDisplayMessage = {
+  role: "assistant",
+  id: answerMessageId("parent-kept"),
+  content: keptAnswer.answer,
+  createdAt: keptAnswer.createdAt,
+  answer: keptAnswer,
+};
+const lastMessage: ChatDisplayMessage = {
+  role: "assistant",
+  id: answerMessageId("parent-last"),
+  content: "Last reply",
+  createdAt: "2026-10-26T10:01:05.000Z",
+};
+const keptMessages = [...chatInput().messages, keptMessage];
+const chatPath = "chats/chat-1.json";
+
+function twoTurnChat() {
+  return chatInput({
+    messages: [...keptMessages, question, lastMessage],
+    attachedContextPaths: ["First.md"],
+    lastRun: { runId: "parent-last", startedAt, status: "failed" },
+    unreadCompletion: true,
+    timelineSequence: 6,
+  });
+}
+
+function indexedPages() {
+  const pages = fakeChatWebPages(undefined, () => new Date(startedAt));
+  const store: ChatWebPagesStore = { open: () => pages, delete: vi.fn(), dispose: vi.fn() };
+  const keptUrl = "https://example.com/kept";
+  const lastUrl = "https://example.com/last";
+  const keptId = webEvidenceId(keptUrl);
+  const lastId = webEvidenceId(lastUrl);
+  const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
+    createConversationSourceRegistry(),
+    [
+      retrieved(keptId, webSource(keptUrl), "Kept text"),
+      retrieved(lastId, webSource(lastUrl), "Last text"),
+    ],
+    startedAt,
+  );
+  const keptRegistry = recordConversationCitationUsages(registry, keptMessage.id!, "", new Map(), [
+    revisionIdByEvidenceId.get(keptId)!,
+  ]);
+  const sourceRegistry = recordConversationCitationUsages(
+    keptRegistry,
+    lastMessage.id!,
+    "",
+    new Map(),
+    [revisionIdByEvidenceId.get(lastId)!],
+  );
+  const seed = async () => {
+    for (const [evidenceId, url] of [
+      [keptId, keptUrl],
+      [lastId, lastUrl],
+    ]) {
+      await pages.save({
+        evidenceId,
+        url,
+        finalUrl: url,
+        title: "Example",
+        snippet: "",
+        contentType: "text/html",
+        version: "fetch",
+        truncated: false,
+        status: "read",
+        text: "Stored page",
+      });
+    }
+  };
+  return { pages, store, sourceRegistry, keptRegistry, keptId, lastId, seed };
+}
+
+it("previews the live turn without writes and refuses research, first turns and continued children", async () => {
+  const web = indexedPages();
+  await web.seed();
+  const { manager, repository } = createTestSessionManager({ webPages: web.store });
+  const saved = await repository.saveChat({ ...twoTurnChat(), sourceRegistry: web.sourceRegistry });
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const preview = {
+    question: question.content,
+    counts: { messages: 2, subAgentSessions: 0, webPages: 1 },
+  };
+
+  expect(await manager.previewRollback(sessionId)).toEqual({ ok: true, preview });
+  expect(await repository.loadChat(saved.id)).toEqual(saved);
+  expect(manager.getSession(sessionId)?.draft).toBe("");
+  expect(await web.pages.get(web.lastId)).toBeDefined();
+
+  manager.update(sessionId, {
+    messages: [...keptMessages, { ...question, researchTurn: true }, lastMessage],
+  });
+  await expect(manager.previewRollback(sessionId)).resolves.toEqual({
+    ok: false,
+    refusal: "research-turn",
+  });
+  manager.update(sessionId, { messages: keptMessages });
+  await expect(manager.previewRollback(sessionId)).resolves.toEqual({
+    ok: false,
+    refusal: "first-turn",
+  });
+
+  const children = realSubAgentChat(new MemoryFileSystem());
+  const chat = await children.repository.saveChat(twoTurnChat());
+  const { base } = (await children.repository.loadChatDocument(chat.id))!;
+  const child = subAgentSessionWithRun("session-last", "parent-last", "child-last");
+  const [run] = child.runs;
+  await children.repository.commitChatDocument({
+    chatId: chat.id,
+    base,
+    subAgents: subAgentSection([
+      {
+        ...child,
+        session: { ...child.session, runCount: 2 },
+        runs: [{ ...run, subAgentRunId: "child-kept", parentRunId: "parent-kept" }, run],
+      },
+    ]),
+  });
+  const childSessionId = children.manager.adoptChat(chat, DOCUMENT_CHAT_SETTINGS).sessionId;
+  await expect(children.manager.previewRollback(childSessionId)).resolves.toEqual({
+    ok: false,
+    refusal: "sub-agent-continued",
+  });
+});
+
+it("keeps the run guard through the terminal save", async () => {
+  const research = gatedResearch();
+  const { manager, repository } = createTestSessionManager({
+    createResearchService: research.service,
+  });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const run: ChatRunRequest = {
+    question: "New question",
+    chatHistory: [],
+    appendQuestion: true,
+    contextPaths: [],
+    includeActiveFile: false,
+    includeContextDiagnostics: false,
+    modelLabel: "Model",
+  };
+  const entered = deferred<void>();
+  const released = deferred<void>();
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementation(async (change) => {
+    if (change.chat?.lastRun?.status === "completed") {
+      entered.resolve();
+      await released.promise;
+    }
+    return commit(change);
+  });
+
+  await manager.start(sessionId, run);
+  await settle();
+  const refusal = { ok: false, refusal: "run-active" };
+  try {
+    expect(await manager.previewRollback(sessionId)).toEqual(refusal);
+    research.emit(0, { type: "complete", answer: keptAnswer });
+    research.end(0);
+    await entered.promise;
+    expect(manager.getSession(sessionId)?.status).toBe("completed");
+    expect(await manager.previewRollback(sessionId)).toEqual(refusal);
+    expect(await manager.rollbackLastTurn(sessionId)).toEqual(refusal);
+  } finally {
+    research.end(0);
+    released.resolve();
+    await settle();
+  }
+});
+
+it("commits the rolled-back chat, restores its question, and keeps pages cited by earlier answers", async () => {
+  for (const draft of ["", "Already written"]) {
+    const web = indexedPages();
+    await web.seed();
+    const { manager, repository } = createTestSessionManager({ webPages: web.store });
+    const saved = await repository.saveChat({
+      ...twoTurnChat(),
+      sourceRegistry: web.sourceRegistry,
+      subAgentDispatches: [
+        {
+          parentRunId: "parent-last",
+          sessionId: "session-last",
+          runId: "child-last",
+          eventKey: "dispatch-last",
+          commandKind: "initial",
+          body: "Task",
+          createdAt: startedAt,
+          attempt: 1,
+          sequence: 5,
+        },
+      ],
+    });
+    const { base } = (await repository.loadChatDocument(saved.id))!;
+    await repository.commitChatDocument({
+      chatId: saved.id,
+      base,
+      subAgents: subAgentSection([
+        subAgentSessionWithRun("session-last", "parent-last", "child-last"),
+      ]),
+    });
+    const resolvedSettings = { ...DOCUMENT_CHAT_SETTINGS, researchMode: "instant" as const };
+    const { sessionId } = manager.adoptChat(saved, resolvedSettings);
+    manager.update(sessionId, { draft });
+    const attachedContextPaths = ["First.md", "Second.md"];
+    let save: Promise<void> | undefined;
+    if (draft) {
+      manager.update(sessionId, { attachedContextPaths: ["First.md", "While editing.md"] });
+      save = manager.save(sessionId);
+      attachedContextPaths.splice(1, 0, "While editing.md");
+    }
+
+    const outcome = await manager.rollbackLastTurn(sessionId);
+    await save;
+    expect(outcome).toEqual({
+      ok: true,
+      preview: {
+        question: question.content,
+        counts: { messages: 2, subAgentSessions: 1, webPages: 1 },
+      },
+    });
+    const rolledBack = {
+      messages: keptMessages,
+      lastAnswer: keptAnswer,
+      attachedContextPaths,
+      subAgentDispatches: [],
+      sourceRegistry: web.keptRegistry,
+      timelineSequence: 6,
+      unreadCompletion: false,
+    };
+    expect(await repository.loadChat(saved.id)).toMatchObject({
+      ...rolledBack,
+      lastRun: {
+        runId: "parent-kept",
+        status: "completed",
+        startedAt: keptAnswer.createdAt,
+        completedAt: keptAnswer.createdAt,
+      },
+      subAgents: { status: "ready", snapshot: { records: [] } },
+    });
+    expect(manager.getSession(sessionId)).toMatchObject({
+      ...rolledBack,
+      status: "completed",
+      draft: draft ? `${question.content}\n\n${draft}` : question.content,
+    });
+    expect((await web.pages.list()).map((page) => page.evidenceId)).toEqual([web.keptId]);
+  }
+});
+
+it("leaves the draft, pages and chat intact on refusal or failed commit and logs page failures after commit", async () => {
+  for (const failure of [
+    "refused",
+    "unsaved",
+    "unsaved-settings",
+    "commit",
+    "recovered",
+    "late-recovery",
+    "concurrent",
+    "page",
+  ] as const) {
+    const web = indexedPages();
+    await web.seed();
+    const logError = vi.fn();
+    const files = new MemoryFileSystem();
+    const repository = new FileChatRepository({ fileSystem: files, folder: "chats" });
+    const { manager } = createTestSessionManager({ repository, webPages: web.store, logError });
+    const saved = await repository.saveChat({
+      ...twoTurnChat(),
+      sourceRegistry: web.sourceRegistry,
+    });
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    manager.update(sessionId, { draft: "Already written" });
+    const error = new Error("Write failed");
+    const commit = repository.commitChatDocument.bind(repository);
+    const intact = await files.readText(chatPath);
+    if (failure === "refused") {
+      await repository.saveChat(chatInput({ messages: keptMessages }));
+    } else if (failure === "unsaved") {
+      manager.update(sessionId, { attachedContextPaths: ["Unsaved.md"] });
+    } else if (failure === "unsaved-settings") {
+      manager.update(sessionId, {
+        chatSettings: { ...DOCUMENT_CHAT_SETTINGS, researchMode: "thinking" },
+      });
+    } else if (failure === "commit") {
+      vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(error);
+    } else if (failure === "recovered" || failure === "late-recovery") {
+      await files.writeText(`${chatPath}.prev`, intact);
+      if (failure === "recovered") {
+        await files.writeText(chatPath, "{broken");
+      } else {
+        vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+          await files.writeText(chatPath, "{broken");
+          return commit(change);
+        });
+      }
+    } else if (failure === "concurrent") {
+      vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+        await commit({
+          chatId: saved.id,
+          base: change.base,
+          subAgents: subAgentSection([
+            subAgentSessionWithRun("session-last", "parent-last", "child-last"),
+          ]),
+        });
+        return commit(change);
+      });
+    } else {
+      vi.spyOn(web.pages, "remove").mockRejectedValueOnce(error);
+    }
+    const before = await files.readText(chatPath);
+    const result = await manager.rollbackLastTurn(sessionId);
+
+    if (failure === "page") {
+      expect(result).toMatchObject({ ok: true, preview: { counts: { webPages: 0 } } });
+      expect(logError).toHaveBeenCalledExactlyOnceWith(error);
+      expect(await repository.loadChat(saved.id)).toMatchObject({ messages: keptMessages });
+    } else {
+      const recovered = {
+        ok: false,
+        error: expect.objectContaining({
+          code: "unreadable-section",
+          message: "The saved chat could not be read in full and was left unchanged.",
+        }),
+      };
+      const unsaved = {
+        ok: false,
+        error: expect.objectContaining({
+          code: "document-conflict",
+          message:
+            "The open chat differs from the saved chat. Save or reload it before rolling back.",
+        }),
+      };
+      const outcomes = {
+        refused: { ok: false, refusal: "first-turn" },
+        unsaved,
+        "unsaved-settings": unsaved,
+        commit: { ok: false, error },
+        recovered,
+        "late-recovery": recovered,
+        concurrent: {
+          ok: false,
+          error: new ChatStorageError(
+            "document-conflict",
+            "The chat file was changed outside this window; reload it or keep this chat.",
+          ),
+        },
+      };
+      expect(result).toEqual(outcomes[failure]);
+      expect(manager.getSession(sessionId)?.draft).toBe("Already written");
+      if (failure === "unsaved") {
+        expect(manager.getSession(sessionId)?.attachedContextPaths).toEqual(["Unsaved.md"]);
+      }
+      if (failure === "unsaved-settings") {
+        expect(manager.getSession(sessionId)?.chatSettings.researchMode).toBe("thinking");
+      }
+      if (failure === "recovered" || failure === "late-recovery") {
+        expect(await files.readText(chatPath)).toBe("{broken");
+        expect(await files.readText(`${chatPath}.prev`)).toBe(intact);
+        expect((await repository.loadChat(saved.id))?.recoveredFrom).toBe("previous");
+      } else if (failure === "concurrent") {
+        expect(await repository.loadChat(saved.id)).toMatchObject({
+          messages: saved.messages,
+          subAgents: { status: "ready" },
+        });
+      } else {
+        expect(await files.readText(chatPath)).toBe(before);
+      }
+    }
+    expect(await web.pages.get(web.lastId)).toBeDefined();
+  }
+});

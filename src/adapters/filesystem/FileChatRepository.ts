@@ -136,7 +136,18 @@ export class FileChatRepository implements ChatRepository {
       if (!creating && !current) {
         throw new ChatStorageError("chat-missing", "The chat file no longer exists.");
       }
-      if (current && change.base) assertBaseline(current.document, change);
+      if (current && change.base) {
+        if (
+          change.requireCompleteBaseline &&
+          (current.recovered || current.document.chat.subAgents?.status === "unreadable")
+        ) {
+          throw new ChatStorageError(
+            "unreadable-section",
+            "The saved chat could not be read in full and was left unchanged.",
+          );
+        }
+        assertBaseline(current.document, change);
+      }
       if (change.subAgents) assertWritableSection(id, current, change.subAgents);
       return this.write(id, current, change.chat, change.subAgents, change.base);
     });
@@ -309,8 +320,9 @@ function summarizeChat(chat: SavedChat): SavedChatSummary {
 function assertBaseline(document: ChatDocument, change: ChatDocumentChange): void {
   const base = change.base!;
   if (
-    (change.chat && document.base.content !== base.content) ||
-    (change.subAgents && document.base.subAgents !== base.subAgents)
+    ((change.chat || change.requireCompleteBaseline) && document.base.content !== base.content) ||
+    ((change.subAgents || change.requireCompleteBaseline) &&
+      document.base.subAgents !== base.subAgents)
   ) {
     throw new ChatStorageError(
       "document-conflict",

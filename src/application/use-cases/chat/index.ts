@@ -10,7 +10,12 @@ export type {
   SessionAfter,
   SessionRewrite,
 } from "./chatSessionRewrite";
-export * from "./chatSessionSnapshots";
+export type { RollbackOutcome, RollbackPreview } from "./rollbackLastTurn";
+export {
+  createIdleSessionState,
+  resolveRunInput,
+  sessionStateFromSavedChat,
+} from "./chatSessionSnapshots";
 export * from "./chatSessionTypes";
 export * from "./ChatWriteBuffer";
 export * from "./ChatSubAgentBridge";

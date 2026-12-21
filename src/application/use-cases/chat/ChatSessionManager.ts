@@ -1,4 +1,4 @@
-import type { ChatRepository } from "@application/ports/chat";
+import { ChatStorageError, type ChatRepository } from "@application/ports/chat";
 import {
   researchSectionView,
   type SaveChatInput,
@@ -25,7 +25,7 @@ import {
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
-import { chatSaveInput } from "./chatSaveInput";
+import { chatSaveInput, sessionContentMatchesSavedChat } from "./chatSaveInput";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
@@ -39,6 +39,12 @@ import {
   type SessionAfter,
   type SessionRewrite,
 } from "./chatSessionRewrite";
+import {
+  previewRollback,
+  rollbackLastTurnOf,
+  type RollbackContext,
+  type RollbackOutcome,
+} from "./rollbackLastTurn";
 import {
   createIdleSessionState,
   resolveRunInput,
@@ -228,6 +234,62 @@ export class ChatSessionManager {
     rewrite: SessionRewrite,
     after?: SessionAfter,
   ): Promise<RewriteOutcome> {
+    return this.runSessionRewrite(sessionId, rewrite, after, "persist-live");
+  }
+
+  previewRollback(sessionId: string): Promise<RollbackOutcome> {
+    return previewRollback(this.rollbackContext(), sessionId);
+  }
+
+  rollbackLastTurn(sessionId: string): Promise<RollbackOutcome> {
+    return rollbackLastTurnOf(this.rollbackContext(), sessionId);
+  }
+
+  private rollbackContext(): RollbackContext {
+    return {
+      repository: this.options.repository,
+      webPages: this.options.environment.webPages,
+      sessionState: (id) => this.getSession(id),
+      isBusy: (id) => this.sessionBusy(id),
+      rewrite: (id, rewrite, after) => this.rewriteStoredChat(id, rewrite, after),
+      setDraft: (id, draft) => this.update(id, { draft }),
+      logError: (error) => this.options.environment.logError?.(error),
+    };
+  }
+
+  private rewriteStoredChat(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after?: SessionAfter,
+  ): Promise<RewriteOutcome> {
+    return this.runSessionRewrite(
+      sessionId,
+      async (document) => {
+        const change = await rewrite(document);
+        const state = this.getSession(sessionId);
+        if (
+          change &&
+          state &&
+          !sessionContentMatchesSavedChat(state, document.chat, this.options.persistDiagnostics())
+        ) {
+          throw new ChatStorageError(
+            "document-conflict",
+            "The open chat differs from the saved chat. Save or reload it before rolling back.",
+          );
+        }
+        return change;
+      },
+      after,
+      "stored-only",
+    );
+  }
+
+  private runSessionRewrite(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after: SessionAfter | undefined,
+    preparation: "persist-live" | "stored-only",
+  ): Promise<RewriteOutcome> {
     return rewriteSession(
       {
         repository: this.options.repository,
@@ -235,10 +297,14 @@ export class ChatSessionManager {
         replaceRuntime: (id, runtime) => this.sessions.set(id, runtime),
         isBusy: (id) => this.sessionBusy(id),
         isDisposed: () => this.disposed,
-        persist: async (id) => {
-          const runtime = this.sessions.get(id);
-          if (runtime) await runtime.persist(this.saveInput(runtime.state));
-        },
+        ...(preparation === "persist-live"
+          ? {
+              persist: async (id: string) => {
+                const runtime = this.sessions.get(id);
+                if (runtime) await runtime.persist(this.saveInput(runtime.state));
+              },
+            }
+          : { preserveStateWithoutCommit: true }),
         settle: (chatId) => this.awaitPendingWrites(chatId),
         createRuntime: (state) => new ChatSessionRuntime(state, this.runtimeHost()),
         begin: (id) => this.rewriting.add(id),

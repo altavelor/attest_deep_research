@@ -21,7 +21,8 @@ export interface RewriteContext {
   replaceRuntime(sessionId: string, runtime: ChatSessionRuntime): void;
   isBusy(sessionId: string): boolean;
   isDisposed(): boolean;
-  persist(sessionId: string): Promise<void>;
+  persist?(sessionId: string): Promise<void>;
+  preserveStateWithoutCommit?: boolean;
   settle(chatId: string): Promise<void>;
   createRuntime(state: ChatSessionState): ChatSessionRuntime;
   begin(sessionId: string): void;
@@ -46,7 +47,7 @@ export async function rewriteSession(
 
   context.begin(sessionId);
   try {
-    await context.persist(sessionId);
+    await context.persist?.(sessionId);
     await context.settle(chatId);
 
     if (context.isDisposed()) return { ok: false, refusal: "missing" };
@@ -130,19 +131,17 @@ async function rebuildRuntime(
   committed: SavedChat | undefined,
 ): Promise<SavedChat | null> {
   let chat: SavedChat | null = null;
-  try {
-    chat = await context.repository.loadChat(chatId);
-  } catch (error) {
-    context.logError(error);
+  if (!context.preserveStateWithoutCommit || committed) {
+    try {
+      chat = await context.repository.loadChat(chatId);
+    } catch (error) {
+      context.logError(error);
+    }
   }
   if (committed && (!chat || chat.recoveredFrom === "previous")) chat = committed;
   if (context.isDisposed()) return chat;
-  const state = chat
-    ? {
-        ...sessionStateFromSavedChat(sessionId, chat, previous.chatSettings),
-        draft: previous.draft,
-      }
-    : previous;
+  const state = chat ? sessionStateFromSavedChat(sessionId, chat, previous.chatSettings) : previous;
+  state.draft = previous.draft;
   context.replaceRuntime(sessionId, context.createRuntime(state));
   context.emit(sessionId, "messages");
   context.emit(sessionId, "status");

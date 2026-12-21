@@ -16,6 +16,7 @@ export interface ChatFileBaseline {
 export interface ChatDocumentChange {
   chatId: string | null;
   base?: ChatFileBaseline;
+  requireCompleteBaseline?: boolean;
   chat?: SaveChatInput;
   subAgents?: SubAgentStateSnapshot;
 }
