@@ -104,6 +104,7 @@ export class ChatSessionRuntime {
       },
       base: null,
       baseline: null,
+      titleOnCreateOnly: true,
       now: () => environment.now(),
       scheduleTimeout: environment.scheduleTimeout ?? scheduleTimeout,
       onStorageError: (error) => environment.logError?.(error),
