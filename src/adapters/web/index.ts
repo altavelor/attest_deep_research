@@ -6,11 +6,14 @@ export type { FetchUrlStatusCheckerOptions } from "./FetchUrlStatusChecker";
 
 export {
   extractPageMetadata,
+  extractReadablePage,
   extractReadableText,
   isDuckDuckGoChallengePage,
   parseDuckDuckGoResults,
 } from "./DuckDuckGoParser";
-export type { DuckDuckGoResult, PageMetadata } from "./DuckDuckGoParser";
+export type { DuckDuckGoResult, PageMetadata, ReadablePage } from "./DuckDuckGoParser";
+export { anchorFor, stripImageAnchors } from "./images/imageAnchors";
+export type { ImageTagSink, PageImageTag } from "./images/imageAnchors";
 export { cleanMarkdown } from "./mainContent";
 
 export {

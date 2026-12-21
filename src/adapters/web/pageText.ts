@@ -1,6 +1,7 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, PageTagReader, VOID_TAG } from "./htmlText";
+import { normalizeWithAnchors, type ImageTagSink } from "./images/imageAnchors";
 import { markInlineMeaning } from "./inlineMarks";
 import { OpenTags } from "./openTags";
 import { dataTableSpans, tableText } from "./tableText";
@@ -30,13 +31,13 @@ export function isPageTextBoundary(name: string): boolean {
 }
 
 /** Renders ordinary HTML and ignores unmatched closing tags during the text pass. */
-export function textWithoutTables(html: string): string {
-  return renderText(html, new OpenTags());
+export function textWithoutTables(html: string, sink?: ImageTagSink): string {
+  return renderText(html, new OpenTags(), sink);
 }
 
 /** Renders prose and recognised data tables in reading order. */
-export function textWithTables(html: string): string {
-  return renderText(html);
+export function textWithTables(html: string, sink?: ImageTagSink): string {
+  return renderText(html, undefined, sink);
 }
 
 /** Returns the offset of the last closing `pre` tag, so that an unclosed one opens no code block. */
@@ -48,21 +49,30 @@ function lastCodeEnd(html: string): number {
   return last;
 }
 
-function renderText(html: string, open?: OpenTags): string {
+function plainText(raw: string): { text: string; visible: boolean } {
+  const text = normalizeInlineWhitespace(raw);
+  return { text, visible: text.length > 0 };
+}
+
+function renderText(html: string, open?: OpenTags, sink?: ImageTagSink): string {
   const blocks: string[] = [];
   let fragments: string[] = [];
   let heading = "";
   let separator = 0;
+  let waiting = "";
   const emit = (text: string) => {
     if (!text) return;
     if (blocks.length) blocks.push("\n".repeat(separator));
-    blocks.push(text);
+    blocks.push(waiting + text);
+    waiting = "";
     separator = 0;
   };
   const boundary = (lines: number) => {
     if (fragments.length) {
-      const text = normalizeInlineWhitespace(fragments.join(""));
-      if (text) emit(heading + text);
+      const raw = fragments.join("");
+      const { text, visible } = sink ? normalizeWithAnchors(raw) : plainText(raw);
+      if (visible) emit(heading + text);
+      else waiting += text;
       fragments = [];
     }
     heading = "";
@@ -84,7 +94,7 @@ function renderText(html: string, open?: OpenTags): string {
     }
   };
   const prose = (source: string) => {
-    const part = markInlineMeaning(source);
+    const part = markInlineMeaning(source, sink);
     let cursor = 0;
     const codeEnd = lastCodeEnd(part);
     const reader = new PageTagReader(part);
@@ -136,5 +146,6 @@ function renderText(html: string, open?: OpenTags): string {
   }
   prose(html.slice(cursor));
   boundary(0);
+  if (waiting && blocks.length) blocks[blocks.length - 1] += waiting;
   return blocks.join("");
 }

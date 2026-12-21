@@ -1,7 +1,8 @@
 import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
-import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
+import { ELIGIBLE_IMAGE_FORMATS, MAX_STORED_PAGE_IMAGES } from "@core/media/imagePolicy";
+import { readStoredImage } from "./chatWebPageImages";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
 
 const SCHEMA_VERSION = 1;
@@ -301,7 +302,12 @@ function parsePages(text: string, maxPageChars: number): PageManifest {
       digests.set(page.evidenceId, contentDigest);
     }
     if (removed.has(page.evidenceId)) throw new Error("Invalid chat web page record.");
-    pages.set(page.evidenceId, record);
+    pages.set(
+      page.evidenceId,
+      record.images
+        ? { ...record, images: record.images.slice(0, MAX_STORED_PAGE_IMAGES).map(readStoredImage) }
+        : record,
+    );
   }
   return { pages, digests, removed };
 }

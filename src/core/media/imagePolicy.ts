@@ -16,6 +16,10 @@ export const IMAGE_EXTRACTION_LIMITS = {
   minEdgePixels: 24,
 } as const;
 
+export const MAX_PAGE_IMAGE_TAGS = 2000;
+
+export const MAX_STORED_PAGE_IMAGES = 500;
+
 const EXTENSION_FORMATS: Record<string, EligibleImageFormat> = {
   png: "png",
   jpg: "jpeg",

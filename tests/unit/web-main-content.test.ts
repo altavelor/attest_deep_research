@@ -1,4 +1,5 @@
-import { cleanMarkdown, extractReadableText } from "@adapters/web";
+import { cleanMarkdown, extractReadablePage, extractReadableText } from "@adapters/web";
+import { MAX_PAGE_IMAGE_TAGS } from "@core/media";
 import { readTextPage } from "@adapters/web/pageContent";
 
 const read = (html: string) => extractReadableText(html, 100_000);
@@ -466,5 +467,107 @@ describe("provider markdown", () => {
     expect(cleanMarkdown(markdown)).toBe(
       "# Heading\nText  continues.\n\nA sentence with a [link](/four).\n[Five](/five)\n[Six](/six)",
     );
+  });
+});
+
+describe("image positions in page text", () => {
+  const images = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, index) => `<img src="/i${from + index}.jpg">`).join("");
+  const marks = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, index) => `{/i${from + index}.jpg}`).join("");
+  const pages: Array<[string, string]> = [
+    [
+      '<p>Intro line.</p><img src="/a.jpg" alt="IMG_1"><p>Second <img src="/b.jpg" alt="Harbour at dusk with boats"> paragraph.</p>',
+      "Intro line.\n\n{/a.jpg}[image: IMG_1]\n\nSecond {/b.jpg}[image: Harbour at dusk with boats] paragraph.",
+    ],
+    [
+      '<p>Walk <img src="/c.jpg"> along the <img src="/d.jpg"> shore.</p>',
+      "Walk {/c.jpg}along the {/d.jpg}shore.",
+    ],
+    [
+      '<ul><li>One <img src="/e.jpg" alt="x"></li><li><img src="/f.jpg"></li><li>Three</li></ul><p>Last.</p><img src="/k.jpg">',
+      "One{/e.jpg}\n{/f.jpg}Three\n\nLast.{/k.jpg}",
+    ],
+    ['<h2>Beach</h2><img src="/j.jpg"><p>Sand and sea.</p>', "## Beach\n\n{/j.jpg}Sand and sea."],
+    [
+      '<nav><a href="/1">One</a><a href="/2">Two</a><img src="/n.jpg"></nav><main><p>Body text of the article</p><img src="/h.jpg" hidden><table><tr><td>Tea</td><td>4.5</td></tr><tr><td>Cake <img src="/g.jpg"></td><td>7</td></tr></table><pre>line one\n<img src="/l.jpg">  line two</pre></main>',
+      "Body text of the article\n\nTea|4.5\nCake|7\n\n```\nline one\n  line two\n```",
+    ],
+    [
+      '<script type="application/ld+json">{"datePublished":"2025-11-02"}</script><p>Body</p><img src="/m.jpg">',
+      "Published: 2025-11-02\n\nBody{/m.jpg}",
+    ],
+    [
+      '<p>Seventy characters of ordinary prose that keeps the first attempt short enough.<img src="/p.jpg"></p><form>Short form note<img src="/z.jpg"></form>',
+      "Seventy characters of ordinary prose that keeps the first attempt short enough.{/p.jpg}\n\nShort form note{/z.jpg}",
+    ],
+    [
+      '<p>icon \uE000\uE001 here \uE0003\uE001 end\uE000</p><img src="/a.jpg">',
+      "icon \uE000\uE001 here \uE0003\uE001 end\uE000",
+    ],
+    ['<p>a &#x00E000; b</p><img src="/c.jpg">', "a \uE000 b"],
+    ['<p>a &#57345; b</p><img src="/c.jpg">', "a \uE001 b"],
+    ['<p>a &#xe001; b</p><img src="/c.jpg">', "a \uE001 b"],
+    ['<p>a &#0057344; b</p><img src="/c.jpg">', "a \uE000 b"],
+    [
+      `<p>${"w".repeat(98)}${images(0, 6)}${"w".repeat(98)}${images(6, 12)}</p><form>Short form note</form>`,
+      `${"w".repeat(98)}${marks(0, 6)}${"w".repeat(98)}${marks(6, 12)}\n\nShort form note`,
+    ],
+    [`<p>${"w".repeat(150)}</p><form><img src="/z.jpg"></form>`, "w".repeat(150)],
+  ];
+
+  it("leaves the page text as it was and places each visible image where it stood", () => {
+    for (const [html, marked] of pages) {
+      const page = extractReadablePage(html, 100_000);
+      let text = page.text;
+      for (const { tag, offset } of [...page.images].reverse()) {
+        text = `${text.slice(0, offset)}{${tag.src}}${text.slice(offset)}`;
+      }
+      expect(text).toBe(marked);
+      expect(extractReadableText(html, 100_000)).toBe(marked.replace(/\{[^}]*\}/g, ""));
+    }
+  });
+
+  it("drops an image whose position the cut leaves out and bounds the tags it reads", () => {
+    const cut = '<p>Hello world</p><img src="/a.jpg"><p>Next</p>';
+    expect(extractReadablePage(cut, 13).images).toEqual([]);
+    expect(extractReadablePage(cut, 14).images).toHaveLength(1);
+    const tags = (count: number) =>
+      `<p>${Array.from({ length: count }, (_, index) => `<img src="/i${index}.jpg">`).join("")}Text</p>`;
+    const kept = extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS), 100_000);
+    expect(kept.images).toHaveLength(MAX_PAGE_IMAGE_TAGS);
+    expect(kept.text).toBe("Text");
+    expect(extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS + 1), 100_000).images).toHaveLength(
+      MAX_PAGE_IMAGE_TAGS,
+    );
+  });
+
+  it("gives a fetched page the positions of its images within the stored text", () => {
+    const html = '<p>First paragraph.</p><img src="/a.jpg" alt="IMG_9"><p>Second paragraph.</p>';
+    const result = readTextPage(
+      {
+        ok: true,
+        url: "https://example.com/",
+        finalUrl: "https://example.com/",
+        rawText: html,
+        bytes: new Uint8Array(),
+        truncated: false,
+        contentType: "text/html",
+        byteLength: html.length,
+        redirects: [],
+      },
+      100_000,
+    );
+    expect(result).toMatchObject({
+      content: "First paragraph.\n\n[image: IMG_9]\n\nSecond paragraph.",
+      pageImages: [
+        {
+          fullUrl: "https://example.com/a.jpg",
+          position: { kind: "offset", at: 18 },
+          description: "First paragraph. Second paragraph.",
+          descriptionSource: "context",
+        },
+      ],
+    });
   });
 });
