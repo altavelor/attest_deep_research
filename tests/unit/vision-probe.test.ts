@@ -1,5 +1,8 @@
 import { crc32, inflateSync } from "node:zlib";
 
+import { probeVisionCapability } from "@adapters/settings";
+import type { ChatModelProvider, ChatRequest, ChatResponseChunk } from "@core/agent";
+import { AttestError } from "@core/errors";
 import { VISION_PROBE_COLORS, checkVisionReply, createVisionProbe } from "@core/media";
 import { encodePng } from "@core/media/pngEncode";
 
@@ -83,5 +86,100 @@ describe("checkVisionReply", () => {
     expect(checkVisionReply("green, red, red, white", expected)).toBe(false);
     expect(checkVisionReply("red, green, red", expected)).toBe(false);
     expect(checkVisionReply("red, green, red, white, blue", expected)).toBe(false);
+  });
+});
+
+class FakeProvider implements ChatModelProvider {
+  readonly requests: ChatRequest[] = [];
+  constructor(private readonly respond: () => ChatResponseChunk[] | Error) {}
+  async listModels(): Promise<string[]> {
+    return ["m"];
+  }
+  async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
+    this.requests.push(request);
+    const result = this.respond();
+    if (result instanceof Error) throw result;
+    yield* result;
+  }
+}
+
+const FIXED_RANDOM = () => 0;
+const EXPECTED_REPLY = "red, red, red, red";
+
+function httpError(status: number, providerMessage?: string): AttestError {
+  return new AttestError({
+    code: "MODEL_PROVIDER_UNAVAILABLE",
+    message: `Provider returned HTTP ${status}.`,
+    details: { status, ...(providerMessage ? { providerMessage } : {}) },
+  });
+}
+
+describe("probeVisionCapability", () => {
+  it("sends the probe image as one deterministic request and judges the reply", async () => {
+    const correct = new FakeProvider(() => [
+      { content: "red, red", isComplete: false },
+      { content: ", red, red", isComplete: true },
+    ]);
+    const supported = await probeVisionCapability({
+      provider: correct,
+      model: "m",
+      random: FIXED_RANDOM,
+    });
+    const [request] = correct.requests;
+    expect(request).toMatchObject({
+      model: "m",
+      maxTokens: 256,
+      temperature: 0,
+      reasoningEnabled: false,
+    });
+    expect(request.messages).toHaveLength(1);
+    expect(request.messages[0].images).toMatchObject([
+      { mimeType: "image/png", width: 64, height: 64 },
+    ]);
+    expect(supported).toMatchObject({
+      supported: true,
+      audit: {
+        outcome: "supported",
+        modelName: "m",
+        apiFormat: "openai-compatible",
+        expected: ["red", "red", "red", "red"],
+        reply: EXPECTED_REPLY,
+      },
+    });
+
+    const ignored = await probeVisionCapability({
+      provider: new FakeProvider(() => [{ content: "I cannot see images.", isComplete: true }]),
+      model: "m",
+      random: FIXED_RANDOM,
+    });
+    expect(ignored).toMatchObject({
+      supported: false,
+      audit: { outcome: "unsupported-ignored", reply: "I cannot see images." },
+    });
+  });
+
+  it("treats a rejected image as unsupported and every other failure as no answer", async () => {
+    for (const status of [400, 415, 422]) {
+      const result = await probeVisionCapability({
+        provider: new FakeProvider(() => httpError(status, "image input is not supported")),
+        model: "m",
+      });
+      expect(result).toMatchObject({
+        supported: false,
+        audit: { outcome: "unsupported-rejected", reply: "image input is not supported" },
+      });
+    }
+    const failures = [httpError(429), httpError(500), httpError(404), new Error("offline")];
+    for (const failure of failures) {
+      await expect(
+        probeVisionCapability({ provider: new FakeProvider(() => failure), model: "m" }),
+      ).rejects.toBe(failure);
+    }
+    const cutOff = new FakeProvider(() => [
+      { content: "", isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
+    ]);
+    await expect(probeVisionCapability({ provider: cutOff, model: "m" })).rejects.toThrow(
+      "The vision probe ended before the model answered.",
+    );
   });
 });
