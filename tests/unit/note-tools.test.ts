@@ -12,6 +12,7 @@ import {
 } from "@adapters/research-tools";
 import { createNoteTools, NOTE_PERMISSIONS } from "@adapters/research-tools/note/createNoteTools";
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { hasPositionedImages } from "@adapters/research-tools/note/noteImages";
 import { ToolManager } from "@application/tools/ToolManager";
 import { MemoryContextFiles } from "../support/noteFakes";
 
@@ -49,7 +50,7 @@ describe("NoteToolService", () => {
   });
 
   it("lists the images inside the returned text of a Markdown note only", async () => {
-    const front = "---\ntitle: T\n---\n\nIntro text.\n\n![Diagram of flow](d.png)\n\nOutro.";
+    const front = `---\ntitle: ${"T".repeat(80)}\n---\n\nIntro text.\n\n![Diagram of flow](d.png)\n\nOutro.`;
     const cut = `![a](a.png)${"x".repeat(89)}![b](b.png)`;
     const files = {
       "Notes/Front.md": front,
@@ -95,6 +96,8 @@ describe("NoteToolService", () => {
     documentImages.mockClear();
     expect(await read("Docs/Scan.pdf")).toMatchObject({ ok: true });
     expect(documentImages).not.toHaveBeenCalled();
+    expect(["a.md", "a.markdown", "A.MD", "A.MARKDOWN"].every(hasPositionedImages)).toBe(true);
+    expect(hasPositionedImages("a.pdf")).toBe(false);
   });
 
   it("searches notes by path keyword and returns editingOnly marker", async () => {

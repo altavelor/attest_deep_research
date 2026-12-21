@@ -2,6 +2,7 @@ import {
   describeImage,
   IMAGE_EXTRACTION_LIMITS,
   imageFormatFromPath,
+  isJunkAlt,
   isSafeVaultImagePath,
 } from "@core/media";
 import { readInputText } from "../common";
@@ -13,9 +14,9 @@ import type {
   LinkedPathResolver,
 } from "./types";
 
-const WIKI_EMBED = /!\[\[([^\]|\n]{1,400}?)(?:\|([^\]\n]{0,300}))?\]\]/g;
+const WIKI_EMBED = /!\[\[([^\]|\n]{1,1024}?)(?:\|([^\]\n]{0,1000}))?\]\]/g;
 const MARKDOWN_IMAGE =
-  /!\[([^\]\n]{0,300})\]\(\s{0,16}<?([^\s)>]{1,400})>?(?:\s{1,16}"[^"\n]{0,300}")?\s{0,16}\)/g;
+  /!\[([^\]\n]{0,1000})\]\(\s{0,16}<?([^\s)>]{1,1024})>?(?:\s{1,16}"[^"\n]{0,1000}")?\s{0,16}\)/g;
 
 export interface MarkdownImageOptions {
   documentPath?: string;
@@ -78,9 +79,10 @@ export function extractMarkdownImageRefs(
     if (!linkedPath || !isSafeVaultImagePath(linkedPath)) return;
     if (seen.has(linkedPath)) return;
     seen.add(linkedPath);
+    const needsContext = !alt?.trim() || isJunkAlt(alt);
     const description = describeImage({
       ...(alt ? { alt } : {}),
-      ...markdownImageNeighbours(source, at, at + match[0].length, budget),
+      ...(needsContext ? markdownImageNeighbours(source, at, at + match[0].length, budget) : {}),
     });
     refs.push({
       locator: `link:${linkedPath}`,

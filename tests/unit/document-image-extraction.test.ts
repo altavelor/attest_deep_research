@@ -221,17 +221,50 @@ describe("markdown and text image extraction", () => {
     expect([before!.description!.length, after!.description!.length]).toEqual([160, 160]);
   });
 
-  it("ignores over-long embeds and a hostile run of unclosed brackets", () => {
-    const long = "a".repeat(600);
-    const data = [
-      `![[${long}.png]]`,
-      `![x](${long}.png)`,
-      `![${long}](a.png)`,
+  it("keeps long alt, title, alias and path text and ignores embeds beyond the bounds", () => {
+    const long = "a".repeat(350);
+    const kept = extractDocumentImages({
+      path: "notes/long.md",
+      data: [
+        `![${long}](a.png)`,
+        `![ok](b.png "${long}")`,
+        `![[c.png|${long}]]`,
+        `![ok](${"d/".repeat(300)}d.png)`,
+      ].join("\n\n"),
+    });
+    const over = "a".repeat(1_500);
+    const hostile = [
+      `![[${over}.png]]`,
+      `![x](${over}.png)`,
+      `![${over}](a.png)`,
       `![[${"![[".repeat(3_000)}`,
       `![x](${"![x](".repeat(3_000)}`,
     ].join("\n");
 
-    expect(extractDocumentImages({ path: "notes/hostile.md", data })).toEqual([]);
+    expect(kept.map((ref) => ref.linkedPath)).toEqual([
+      "notes/a.png",
+      "notes/b.png",
+      "c.png",
+      `notes/${"d/".repeat(300)}d.png`,
+    ]);
+    expect(extractDocumentImages({ path: "notes/hostile.md", data: hostile })).toEqual([]);
+  });
+
+  it("spends the scan budget on an embed only when its alt text cannot describe it", () => {
+    const { maxContextScanChars } = IMAGE_EXTRACTION_LIMITS;
+    const described = Array.from(
+      { length: Math.ceil(maxContextScanChars / 1_000) },
+      (_, index) => `Intro ${index}.\n\n![Chart of totals ${index}](d/${index}.png)\n\n`,
+    ).join("");
+    const refs = extractDocumentImages({
+      path: "notes/n.md",
+      data: `${described}Lead text.\n\n![](bare.png)`,
+    });
+
+    expect(refs.at(-1)).toMatchObject({
+      linkedPath: "notes/bare.png",
+      descriptionSource: "context",
+    });
   });
 
   it("returns no images for plain text", () => {
