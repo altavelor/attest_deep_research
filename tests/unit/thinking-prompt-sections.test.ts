@@ -6,6 +6,7 @@ import {
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
   buildThinkingResearchPrompt,
+  FIGURE_RULE,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
   PRESENTATION_RULE,
@@ -383,6 +384,7 @@ describe("rich media prompt guidance", () => {
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
+        figure: testCase.search === true || testCase.fetched === true,
       };
 
       expect
@@ -392,6 +394,7 @@ describe("rich media prompt guidance", () => {
             search: content.includes(PROACTIVE_IMAGE_RULE),
             fetched: content.includes("from fetched pages"),
             asked: content.includes(ASKED_VISUAL_RULE),
+            figure: content.includes(FIGURE_RULE),
           },
           `${tools.join(", ")} | ${question}`,
         )

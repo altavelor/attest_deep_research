@@ -9,6 +9,7 @@ import {
   WEB_FETCH_TOOL,
 } from "@core/agent";
 import { ARTIFACT_LIMITS } from "@core/media";
+import { MAX_ANSWER_FIGURES } from "@core/research/deepResearch";
 import {
   MAX_WEB_FETCH_RESULT_IDS,
   MAX_WEB_QUERIES_PER_CALL,
@@ -163,6 +164,7 @@ describe("numeric limit drift guard", () => {
       ARTIFACT_LIMITS.timelineItems,
       ARTIFACT_LIMITS.tableColumns,
       ARTIFACT_LIMITS.tableRows,
+      MAX_ANSWER_FIGURES,
     ].map(String),
   );
 
