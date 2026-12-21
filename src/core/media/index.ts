@@ -77,6 +77,17 @@ export type { ImageDimensions } from "./imageHeader";
 
 export { isVaultFileFingerprint, vaultFileFingerprint } from "./vaultFingerprint";
 
+export {
+  flagPages,
+  MAX_INSPECTED_PAGES,
+  MAX_LISTED_PAGES,
+  PAGE_SIGN_LIMITS,
+  replacementRatio,
+} from "./pageSigns";
+export type { PageFacts, PageSignReason } from "./pageSigns";
+export { pageRenderLocator, parsePageRenderLocator } from "./pageLocator";
+export { fitPageToEdge } from "./pageRenderSize";
+
 export { imageQueryVariants, MAX_IMAGE_QUERY_CHARS } from "./imageQuery";
 export {
   queryTerms,
