@@ -7,7 +7,7 @@ import {
   supportsDocumentImages,
 } from "@adapters/extractors";
 import { extractPageImages } from "@adapters/web";
-import { MAX_PAGE_IMAGE_TAGS } from "@core/media";
+import { IMAGE_EXTRACTION_LIMITS, MAX_PAGE_IMAGE_TAGS } from "@core/media";
 
 function zip(entries: Record<string, Buffer | string>): ArrayBuffer {
   const files = Object.entries(entries).map(([name, content]) => {
@@ -185,10 +185,53 @@ describe("markdown and text image extraction", () => {
     ]);
   });
 
-  it("keeps every embed of a long document", () => {
-    const data = Array.from({ length: 30 }, (_, index) => `![](img/${index}.png)`).join("\n\n");
+  it("keeps every embed of a long document up to the hostile-file guard, in file order", () => {
+    const { maxRefsPerDocument } = IMAGE_EXTRACTION_LIMITS;
+    const data = Array.from({ length: maxRefsPerDocument + 20 }, (_, index) =>
+      index % 2 === 0 ? `![[img/${index}.png]]` : `![](img/${index}.png)`,
+    ).join("\n\n");
 
-    expect(extractDocumentImages({ path: "notes/long.md", data })).toHaveLength(30);
+    const refs = extractDocumentImages({ path: "notes/long.md", data });
+
+    const at = refs.map((ref) => ref.position!.at);
+    expect(at).toEqual([...at].sort((first, second) => first - second));
+    expect(refs).toHaveLength(maxRefsPerDocument);
+    expect(refs.at(-1)!.linkedPath).toBe(`notes/img/${maxRefsPerDocument - 1}.png`);
+    expect(refs[0]!.linkedPath).toBe("img/0.png");
+    expect(refs[1]!.linkedPath).toBe("notes/img/1.png");
+  });
+
+  it("reads neighbour text only within the scan budget of a document", () => {
+    const data = Array.from(
+      { length: IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument },
+      (_, index) => `Paragraph ${index}.\n\n![](img/${index}.png)\n\nAfter ${index}.\n\n`,
+    ).join("");
+
+    const refs = extractDocumentImages({ path: "notes/long.md", data });
+
+    expect(refs[0]!.descriptionSource).toBe("context");
+    expect(refs.at(-1)).not.toHaveProperty("description");
+  });
+
+  it("takes exactly 160 characters of neighbour text from each side", () => {
+    const text = "a".repeat(200);
+    const [before] = extractDocumentImages({ path: "n.md", data: `${text}\n\n![](x.png)` });
+    const [after] = extractDocumentImages({ path: "n.md", data: `![](x.png)\n\n${text}` });
+
+    expect([before!.description!.length, after!.description!.length]).toEqual([160, 160]);
+  });
+
+  it("ignores over-long embeds and a hostile run of unclosed brackets", () => {
+    const long = "a".repeat(600);
+    const data = [
+      `![[${long}.png]]`,
+      `![x](${long}.png)`,
+      `![${long}](a.png)`,
+      `![[${"![[".repeat(3_000)}`,
+      `![x](${"![x](".repeat(3_000)}`,
+    ].join("\n");
+
+    expect(extractDocumentImages({ path: "notes/hostile.md", data })).toEqual([]);
   });
 
   it("returns no images for plain text", () => {
@@ -319,6 +362,29 @@ describe("pdf image extraction", () => {
     expect(extractDocumentImages({ path: "docs/scan.pdf", data, metadataOnly: true })).toEqual([
       { locator: "page:1:0", format: "png", width: 64, height: 64 },
     ]);
+  });
+
+  it("stops at the hostile-file guard, numbers the images of a page and survives a digit run", () => {
+    const { maxRefsPerDocument } = IMAGE_EXTRACTION_LIMITS;
+    const objects = Array.from(
+      { length: maxRefsPerDocument + 5 },
+      (_, index) =>
+        `${index + 2} 0 obj\n<< /Subtype /Image /Filter /DCTDecode /Width 64 /Height 64 >>\nstream\nx\nendstream\nendobj\n`,
+    ).join("");
+    const pdf = Buffer.from(`%PDF-1.4\n${objects}`, "latin1");
+    const data = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
+    const digits = Buffer.from("1".repeat(300_000), "latin1");
+    const digitData = digits.buffer.slice(
+      digits.byteOffset,
+      digits.byteOffset + digits.byteLength,
+    ) as ArrayBuffer;
+
+    const refs = extractDocumentImages({ path: "docs/many.pdf", data, metadataOnly: true });
+
+    expect(refs).toHaveLength(maxRefsPerDocument);
+    expect(new Set(refs.map((ref) => ref.locator)).size).toBe(maxRefsPerDocument);
+    expect(refs.at(-1)!.locator).toBe(`page:0:${maxRefsPerDocument - 1}`);
+    expect(extractDocumentImages({ path: "docs/digits.pdf", data: digitData })).toEqual([]);
   });
 
   it("re-encodes flate rasters as png so non-jpeg pdfs still yield images", () => {

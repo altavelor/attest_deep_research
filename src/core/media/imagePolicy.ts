@@ -14,6 +14,10 @@ export const IMAGE_EXTRACTION_LIMITS = {
   maxArchiveEntries: 4000,
 
   minEdgePixels: 24,
+
+  maxRefsPerDocument: 5000,
+
+  maxContextScanChars: 1_000_000,
 } as const;
 
 export const MAX_PAGE_IMAGE_TAGS = 2000;

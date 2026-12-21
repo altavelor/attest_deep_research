@@ -1,6 +1,11 @@
-import { describeImage, imageFormatFromPath, isSafeVaultImagePath } from "@core/media";
+import {
+  describeImage,
+  IMAGE_EXTRACTION_LIMITS,
+  imageFormatFromPath,
+  isSafeVaultImagePath,
+} from "@core/media";
 import { readInputText } from "../common";
-import { markdownImageNeighbours } from "./markdownImageContext";
+import { markdownImageNeighbours, newContextBudget } from "./markdownImageContext";
 import type {
   DocumentImageExtractor,
   DocumentImageInput,
@@ -8,8 +13,9 @@ import type {
   LinkedPathResolver,
 } from "./types";
 
-const WIKI_EMBED = /!\[\[([^\]|\n]+?)(?:\|([^\]\n]*))?\]\]/g;
-const MARKDOWN_IMAGE = /!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+const WIKI_EMBED = /!\[\[([^\]|\n]{1,400}?)(?:\|([^\]\n]{0,300}))?\]\]/g;
+const MARKDOWN_IMAGE =
+  /!\[([^\]\n]{0,300})\]\(\s{0,16}<?([^\s)>]{1,400})>?(?:\s{1,16}"[^"\n]{0,300}")?\s{0,16}\)/g;
 
 export interface MarkdownImageOptions {
   documentPath?: string;
@@ -53,6 +59,7 @@ export function extractMarkdownImageRefs(
   const refs: DocumentImageRef[] = [];
   const seen = new Set<string>();
   const documentPath = options.documentPath ?? "";
+  const budget = newContextBudget();
 
   const push = (match: RegExpMatchArray, wikiEmbed: boolean): void => {
     const rawTarget = (wikiEmbed ? match[1] : match[2]) ?? "";
@@ -73,7 +80,7 @@ export function extractMarkdownImageRefs(
     seen.add(linkedPath);
     const description = describeImage({
       ...(alt ? { alt } : {}),
-      ...markdownImageNeighbours(source, at, at + match[0].length),
+      ...markdownImageNeighbours(source, at, at + match[0].length, budget),
     });
     refs.push({
       locator: `link:${linkedPath}`,
@@ -87,11 +94,24 @@ export function extractMarkdownImageRefs(
     });
   };
 
-  const embeds = [
-    ...Array.from(source.matchAll(WIKI_EMBED), (match) => ({ match, wikiEmbed: true })),
-    ...Array.from(source.matchAll(MARKDOWN_IMAGE), (match) => ({ match, wikiEmbed: false })),
-  ].sort((first, second) => (first.match.index ?? 0) - (second.match.index ?? 0));
-  for (const { match, wikiEmbed } of embeds) push(match, wikiEmbed);
+  const wiki = source.matchAll(WIKI_EMBED);
+  const links = source.matchAll(MARKDOWN_IMAGE);
+  let nextWiki = wiki.next();
+  let nextLink = links.next();
+  while (refs.length < IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument) {
+    if (
+      !nextWiki.done &&
+      (nextLink.done || (nextWiki.value.index ?? 0) <= (nextLink.value.index ?? 0))
+    ) {
+      push(nextWiki.value, true);
+      nextWiki = wiki.next();
+    } else if (!nextLink.done) {
+      push(nextLink.value, false);
+      nextLink = links.next();
+    } else {
+      break;
+    }
+  }
   return refs;
 }
 

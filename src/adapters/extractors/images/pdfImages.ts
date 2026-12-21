@@ -4,7 +4,7 @@ import { readInputBuffer } from "../common";
 import { pdfRasterToPng, type PdfRasterSpec } from "./pdfRasterPng";
 import type { DocumentImageExtractor, DocumentImageInput, DocumentImageRef } from "./types";
 
-const OBJECT_HEADER = /(\d+)\s+(\d+)\s+obj\b/g;
+const OBJECT_HEADER = /(\d{1,10})\s{1,16}(\d{1,10})\s{1,16}obj\b/g;
 const PAGE_MARKER = /\/Type\s*\/Page[^s]/;
 const XOBJECT_REF = /\/XObject\s*<<([\s\S]{0,4000}?)>>/;
 const OBJECT_REFERENCE = /(\d+)\s+\d+\s+R/g;
@@ -39,6 +39,7 @@ export function extractPdfImageRefs(buffer: Uint8Array, metadataOnly: boolean): 
   let totalBytes = 0;
 
   for (const object of objects) {
+    if (refs.length >= IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument) break;
     const header = decodeLatin1(
       buffer,
       object.headerEnd,
