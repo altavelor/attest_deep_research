@@ -20,7 +20,7 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.name": "حذف كل المحادثات",
   "settings.advanced.deleteChats.desc":
     "يحذف نهائيًا كل المحادثات المحفوظة وصفحات الويب المحفوظة معها. تبقى المحادثات الجارية. لا يمكن التراجع عن ذلك.",
-  "settings.advanced.deleteChats.action": "حذف كل المحادثات",
+  "settings.advanced.deleteChats.action": "حذف",
   "settings.advanced.deleteChats.confirmTitle": "حذف كل المحادثات؟",
   "settings.advanced.deleteChats.confirmText":
     "ستُحذف كل المحادثات المحفوظة نهائيًا. تبقى المحادثات الجارية.",

@@ -22,7 +22,7 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.name": "Eliminar todos los chats",
   "settings.advanced.deleteChats.desc":
     "Elimina de forma permanente todos los chats guardados y sus páginas web guardadas. Los chats en ejecución se conservan. No se puede deshacer.",
-  "settings.advanced.deleteChats.action": "Eliminar todos los chats",
+  "settings.advanced.deleteChats.action": "Eliminar",
   "settings.advanced.deleteChats.confirmTitle": "¿Eliminar todos los chats?",
   "settings.advanced.deleteChats.confirmText":
     "Todos los chats guardados se eliminarán de forma permanente. Los chats en ejecución se conservan.",

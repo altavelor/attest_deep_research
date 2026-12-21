@@ -22,7 +22,7 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.name": "Удалить все чаты",
   "settings.advanced.deleteChats.desc":
     "Безвозвратно удаляет все сохранённые чаты и их сохранённые веб-страницы. Выполняющиеся чаты остаются. Действие нельзя отменить.",
-  "settings.advanced.deleteChats.action": "Удалить все чаты",
+  "settings.advanced.deleteChats.action": "Удалить",
   "settings.advanced.deleteChats.confirmTitle": "Удалить все чаты?",
   "settings.advanced.deleteChats.confirmText":
     "Все сохранённые чаты будут удалены безвозвратно. Выполняющиеся чаты останутся.",

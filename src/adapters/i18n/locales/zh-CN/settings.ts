@@ -19,7 +19,7 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.name": "删除所有聊天",
   "settings.advanced.deleteChats.desc":
     "永久删除所有已保存的聊天及其保存的网页。正在运行的聊天会保留。此操作无法撤销。",
-  "settings.advanced.deleteChats.action": "删除所有聊天",
+  "settings.advanced.deleteChats.action": "删除",
   "settings.advanced.deleteChats.confirmTitle": "删除所有聊天？",
   "settings.advanced.deleteChats.confirmText":
     "所有已保存的聊天将被永久删除。正在运行的聊天会保留。",

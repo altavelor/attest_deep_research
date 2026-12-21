@@ -21,7 +21,7 @@ export const settings = {
   "settings.advanced.deleteChats.name": "Delete all chats",
   "settings.advanced.deleteChats.desc":
     "Permanently removes every saved chat and its saved web pages. Running chats are kept. This cannot be undone.",
-  "settings.advanced.deleteChats.action": "Delete all chats",
+  "settings.advanced.deleteChats.action": "Delete",
   "settings.advanced.deleteChats.confirmTitle": "Delete all chats?",
   "settings.advanced.deleteChats.confirmText":
     "Every saved chat will be deleted permanently. Chats that are running are kept.",
