@@ -155,6 +155,7 @@ export interface EstimateResearchRequestTokensOptions extends BuildResearchPromp
 const APPROX_CHARS_PER_TOKEN = 4;
 const CHAT_MESSAGE_OVERHEAD_TOKENS = 4;
 const CHAT_REQUEST_OVERHEAD_TOKENS = 8;
+export const IMAGE_TOKEN_ESTIMATE = 1_568;
 
 /** Returns the blocks of the user prompt in order, each with the id under which a run records it. */
 export function buildResearchPromptParts(options: BuildResearchPromptOptions): PromptPart[] {
@@ -264,7 +265,8 @@ export function estimateChatMessagesTokens(messages: ChatMessage[]): number {
         total +
         CHAT_MESSAGE_OVERHEAD_TOKENS +
         estimateTextTokens(message.role) +
-        estimateTextTokens(message.content),
+        estimateTextTokens(message.content) +
+        (message.images?.length ?? 0) * IMAGE_TOKEN_ESTIMATE,
       0,
     )
   );

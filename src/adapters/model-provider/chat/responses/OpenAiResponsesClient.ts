@@ -13,6 +13,7 @@ import {
 import { ChatToolChoice, ChatToolDefinition } from "@core/agent";
 import type { PluginRequestLogger } from "@adapters/settings/debugLogger";
 import { AttestError } from "@core/errors";
+import { imageDataUrl } from "../providers/messageMappers";
 import { parseResponsesTerminalEvent, protocolError } from "./OpenAiResponsesStreamParser";
 
 export interface OpenAiResponsesClientOptions {
@@ -304,11 +305,16 @@ function mapMessages(messages: ChatMessage[]): unknown[] {
     input.push({
       type: "message",
       role: message.role,
-      content: [
+      content:
         message.role === "assistant"
-          ? { type: "output_text", text: message.content, annotations: [] }
-          : { type: "input_text", text: message.content },
-      ],
+          ? [{ type: "output_text", text: message.content, annotations: [] }]
+          : [
+              { type: "input_text", text: message.content },
+              ...(message.images ?? []).map((image) => ({
+                type: "input_image",
+                image_url: imageDataUrl(image),
+              })),
+            ],
       ...(message.role === "assistant" ? { status: "completed" } : {}),
     });
     for (const call of message.toolCalls ?? []) {
