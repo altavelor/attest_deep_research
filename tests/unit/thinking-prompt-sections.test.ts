@@ -13,6 +13,7 @@ import {
   PROACTIVE_IMAGE_RULE,
   PromptProfileId,
   PromptSection,
+  VIEW_IMAGES_RULE,
 } from "@core/research";
 import {
   ASK_CLARIFICATION_TOOL,
@@ -20,6 +21,7 @@ import {
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
   FIND_CLAIMS_TOOL,
   FIND_IN_PAGES_TOOL,
   GET_ACTIVE_NOTE_TOOL,
@@ -71,6 +73,7 @@ const WORKFLOW_TOOLS = [
   MAP_SOURCES_TOOL,
   FIND_CLAIMS_TOOL,
   IMAGE_SEARCH_TOOL,
+  FETCH_IMAGES_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   RUN_JS_TOOL,
@@ -362,6 +365,12 @@ describe("rich media prompt guidance", () => {
       },
       { tools: [...chart, ...gallery, ...fetch], question: general, chart: true, fetched: true },
       { tools: [...gallery, ...fetch], question: general, fetched: true },
+      {
+        tools: [...gallery, ...fetch, FETCH_IMAGES_TOOL],
+        question: general,
+        fetched: true,
+        view: true,
+      },
       { tools: [...gallery, "load_web_pages"], question: general, fetched: true },
       { tools: [...chart, ...gallery], question: general, chart: true },
       { tools: [...gallery, READ_NOTE_TOOL], question: general, fetched: false, figure: true },
@@ -386,6 +395,7 @@ describe("rich media prompt guidance", () => {
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
+        view: testCase.view === true,
         figure: testCase.search === true || testCase.fetched === true || testCase.figure === true,
       };
 
@@ -396,6 +406,7 @@ describe("rich media prompt guidance", () => {
             search: content.includes(PROACTIVE_IMAGE_RULE),
             fetched: content.includes("from pages the run read"),
             asked: content.includes(ASKED_VISUAL_RULE),
+            view: content.includes(VIEW_IMAGES_RULE),
             figure: content.includes(FIGURE_RULE),
           },
           `${tools.join(", ")} | ${question}`,
@@ -406,7 +417,12 @@ describe("rich media prompt guidance", () => {
         .soft(Boolean(richMedia))
         .toBe(expected.block || expected.search || expected.fetched || expected.figure);
       expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
-      for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
+      for (const name of [
+        PRESENT_CHART_TOOL,
+        IMAGE_SEARCH_TOOL,
+        PRESENT_IMAGE_GALLERY_TOOL,
+        FETCH_IMAGES_TOOL,
+      ]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);
       }
       const finalCheck = sections.find((candidate) => candidate.id === "final-check")?.content;

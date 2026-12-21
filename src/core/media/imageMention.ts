@@ -1,3 +1,4 @@
+import { FETCH_IMAGES_TOOL } from "@core/agent/toolNames";
 import { toAnswerImage, type ImageCandidate } from "./imageCandidate";
 import { validatePublicHttpsUrl } from "./imagePolicy";
 import type { ImageDescriptionSource } from "./imageDescriptionTypes";
@@ -14,7 +15,8 @@ export interface ImageMention {
 export const MAX_IMAGE_MENTIONS = 8;
 
 export const IMAGE_LISTING_NOTE =
-  "Results may list `images`, each with a description and an `imageId` to place in the answer with attest-figure.";
+  "Results may list `images`, each with a description and an `imageId` to place in the answer with attest-figure or, when " +
+  `${FETCH_IMAGES_TOOL} is available, to look at before describing it.`;
 
 function isPublicSource(sourceUrl: string): boolean {
   if (!/^https?:/i.test(sourceUrl)) return true;

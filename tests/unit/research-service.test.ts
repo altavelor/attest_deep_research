@@ -32,6 +32,7 @@ import type { SearchProvider, SearchProviderResult } from "@application/ports/we
 import { ChatModelProvider } from "@core/agent";
 import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { MemoryContextFiles } from "../support/noteFakes";
+import { fakePictureServices } from "../support/pictureServices";
 function usageEvent(inputTokens: number, cachedInputTokens: number) {
   return {
     type: "usage" as const,
@@ -1046,6 +1047,38 @@ describe("ResearchService", () => {
 
     expect(availability).not.toHaveLength(0);
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
+  });
+
+  it("offers picture services to the thinking toolset only when the availability flag is set", async () => {
+    const answer = async (available: boolean) => {
+      const images: unknown[] = [];
+      const service = new ResearchService({
+        toolsetFactory: (options) => {
+          images.push(options.images);
+          return createResearchToolRegistry(options);
+        },
+        runToolLoop,
+        modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+        searchProvider: new FakeSearchProvider([]),
+        chatModel: new FakeChatModel([[{ content: "Answer.", isComplete: true }]]),
+        chatModelName: "qwen",
+        toolCapabilities: {
+          calls: true,
+          choiceRequired: true,
+          choiceSpecific: true,
+          parallelCalls: true,
+        },
+        picturesAvailable: available,
+        pictureServices: fakePictureServices(),
+        now: fixedNow,
+      });
+      await collectAsync(
+        service.answer({ question: "q", mode: "thinking", searchMode: "webOnly" }),
+      );
+      return images[0] !== undefined;
+    };
+
+    expect([await answer(true), await answer(false)]).toEqual([true, false]);
   });
 
   it("builds the page extractor on the page reading model when one is given", async () => {

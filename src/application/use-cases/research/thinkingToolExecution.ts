@@ -9,6 +9,7 @@ import {
 } from "@core/agent";
 import {
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_INDEX_CHUNK_TOOL,
   READ_INDEX_SECTION_TOOL,
@@ -142,6 +143,7 @@ export function uncachedTool(name: string): boolean {
   return (
     mutationTool(name) ||
     pageStateTool(name) ||
+    name === FETCH_IMAGES_TOOL ||
     name === WEB_PAGE_LINKS_TOOL ||
     name === SUB_AGENT_RESULT_TOOL ||
     name === SUB_AGENT_WAIT_TOOL

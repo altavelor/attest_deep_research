@@ -228,6 +228,32 @@ describe("research service composition", () => {
     expect(options.pageReaderChatModel !== undefined).toBe(own);
   });
 
+  it.each([
+    ["a verified vision model", { vision: { formatDefault: false, probe: true } }, undefined, true],
+    [
+      "a model with its images switched off",
+      { vision: { formatDefault: false, probe: true } },
+      false,
+      false,
+    ],
+  ])("offers picture services for %s only when it can see", (_, capabilities, enabled, offered) => {
+    const context = createContext();
+    const pictures = { loader: {}, normalizer: {}, downloader: {} };
+    context.pictures = pictures as never;
+    context.getSettings().chatModelProfiles = [
+      {
+        ...chatProfile,
+        capabilities,
+        ...(enabled === undefined ? {} : { imagesEnabled: enabled }),
+      } as never,
+    ];
+
+    const options = composedOptions(context, "webOnly");
+
+    expect(options.picturesAvailable).toBe(offered ? true : undefined);
+    expect(options.pictureServices).toBe(offered ? pictures : undefined);
+  });
+
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };

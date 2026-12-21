@@ -88,3 +88,18 @@ export interface ImageNormalizer {
     options?: { signal?: AbortSignal },
   ): Promise<ImagePrepareResult>;
 }
+
+export type PictureLoadResult =
+  | { ok: true; bytes: Uint8Array; format: EligibleImageFormat; width?: number; height?: number }
+  | { ok: false; code: ImageFailureCode; message: string; retryable: boolean };
+
+/** Reads the bytes of an image candidate; an abort through `signal` is thrown, not returned. */
+export interface PictureLoader {
+  load(candidate: ImageCandidate, options?: { signal?: AbortSignal }): Promise<PictureLoadResult>;
+}
+
+export interface PictureServices {
+  loader: PictureLoader;
+  normalizer: ImageNormalizer;
+  downloader: ImageDownloader;
+}

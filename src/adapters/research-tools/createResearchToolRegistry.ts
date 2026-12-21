@@ -192,6 +192,9 @@ export function createResearchToolRegistry(
       new MediaSource({
         artifacts,
         ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
+        ...(options.images
+          ? { pictures: { pictures: options.images, addresses: searchesWeb } }
+          : {}),
       }),
     );
   }

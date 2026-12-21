@@ -32,6 +32,7 @@ import { isResponsesCapabilityCurrent } from "@adapters/settings";
 import { capabilityCacheKey } from "@adapters/settings";
 import {
   resolveEffectiveChatApiProtocol,
+  resolveEffectiveImages,
   resolveEffectiveReasoning,
   resolveEffectiveTools,
 } from "@adapters/settings";
@@ -231,6 +232,9 @@ export function createResearchService(
         model: chatProfile.modelName,
       }),
     ),
+    ...(ctx.pictures && resolveEffectiveImages(chatProfile)
+      ? { picturesAvailable: true, pictureServices: ctx.pictures }
+      : {}),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
       ? {

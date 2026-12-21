@@ -47,6 +47,10 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     return registered;
   }
 
+  handleFor(candidateId: string): string | undefined {
+    return this.handleByCandidateId.get(candidateId);
+  }
+
   resolve(handle: string): ImageCandidate | undefined {
     return this.candidates.get(handle);
   }

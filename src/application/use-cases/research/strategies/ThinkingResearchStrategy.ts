@@ -59,6 +59,7 @@ import {
 import { verifyCitations } from "./citationVerification";
 import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
+import { createRunPictures, figureResolver } from "./thinkingImages";
 
 import {
   thinkingBudgets,
@@ -160,6 +161,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const searchProvider = this.deps.searchProvider?.scoped?.() ?? this.deps.searchProvider;
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
+    const pictures = createRunPictures(level, this.deps.pictures);
     const remoteImageSearchAllowed =
       searchMode === "webOnly" ||
       searchMode === "indexAndWeb" ||
@@ -193,6 +195,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         ? { imageSearch: this.deps.imageSearch }
         : {}),
       ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
+      ...(pictures ? { images: pictures.images } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),
@@ -318,6 +321,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
             resultJson,
           }),
         ...(roundHooks ? { roundHooks } : {}),
+        ...(pictures ? { imageDelivery: pictures.queue } : {}),
       }).run();
       result = await answerFromCleanContext({
         result,
@@ -335,13 +339,18 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         reasoning: this.deps.reasoning,
         signal: request.signal,
         ...(this.deps.translate ? { translate: this.deps.translate } : {}),
+        ...(pictures ? { picturesOutOfView: true } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
     }
     const collected = created.evidence.snapshot();
-    const written = extractAnswerBlocks(result.ok ? result.answerText : "", (request) =>
-      created.artifacts.figure(request),
+    const written = extractAnswerBlocks(
+      result.ok ? result.answerText : "",
+      figureResolver(
+        created.artifacts,
+        result.ok && result.finalAnswerSource === "clean-synthesis",
+      ),
     );
     const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];
     const artifacts =

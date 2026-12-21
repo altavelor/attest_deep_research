@@ -3,11 +3,13 @@ import type { ImageSearchRegistry } from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 import { PresentChartTool } from "./ChartTool";
+import { FetchImagesTool, type FetchImagesDeps } from "./FetchImagesTool";
 import { ImageSearchTool, PresentImageGalleryTool } from "./MediaTools";
 
 export interface MediaSourceOptions {
   artifacts: AnswerArtifactRegistry;
   imageSearch?: ImageSearchRegistry;
+  pictures?: Omit<FetchImagesDeps, "artifacts">;
   available?: boolean;
 }
 
@@ -33,6 +35,8 @@ export class MediaSource implements DataSource {
     if (imageSearch && imageSearch.enabledImageSources().length > 0) {
       tools.unshift(new ImageSearchTool({ registry: imageSearch, artifacts }));
     }
+    if (this.options.pictures)
+      tools.push(new FetchImagesTool({ artifacts, ...this.options.pictures }));
     return tools;
   }
 }
