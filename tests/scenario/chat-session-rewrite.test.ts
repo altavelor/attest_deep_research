@@ -5,6 +5,7 @@ import { chatInput, DOCUMENT_CHAT_SETTINGS, subAgentSection } from "../support/c
 import { createTestSessionManager } from "../support/chatSessions";
 import { realSubAgentChat } from "../support/chatSubAgentWiring";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
+import { deferred } from "../support/subAgentSessions";
 
 describe("session rewrite", () => {
   it("commits the live snapshot, then rebuilds the writer under the same session id", async () => {
@@ -48,6 +49,166 @@ describe("session rewrite", () => {
       messages: chatInput().messages,
       attachedContextPaths: ["After rewrite.md"],
     });
+  });
+
+  it("keeps the committed state when the rewrite cannot be reloaded", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(
+      chatInput({
+        messages: [
+          ...chatInput().messages,
+          { role: "user", content: "Last question", createdAt: "2026-10-26T10:01:00.000Z" },
+        ],
+      }),
+    );
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const after = vi.fn();
+
+    const outcome = await manager.rewriteSession(
+      sessionId,
+      ({ chat, base }) => {
+        vi.spyOn(repository, "loadChat").mockRejectedValueOnce(new Error("Reload failed"));
+        return { chatId: chat.id, base, chat: { ...chat, messages: chat.messages.slice(0, -1) } };
+      },
+      after,
+    );
+
+    expect(outcome).toMatchObject({ ok: true, chat: { messages: chatInput().messages } });
+    if (!outcome.ok) throw new Error("Expected a successful rewrite");
+    expect(after).toHaveBeenCalledExactlyOnceWith(outcome.chat);
+    expect(manager.getSession(sessionId)?.messages.map((message) => message.content)).toEqual([
+      "Question?",
+    ]);
+    await manager.save(sessionId);
+    expect(
+      (await repository.loadChat(saved.id))?.messages.map((message) => message.content),
+    ).toEqual(["Question?"]);
+  });
+
+  it("refuses a rewrite targeting a different chat", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const other = await repository.saveChat(chatInput({ id: "other-chat", title: "Other chat" }));
+    const { chat, base } = (await repository.loadChatDocument(other.id))!;
+
+    const outcome = await manager.rewriteSession(sessionId, () => ({
+      chatId: other.id,
+      base,
+      chat: { ...chat, attachedContextPaths: ["Other.md"] },
+    }));
+
+    expect(outcome).toMatchObject({ ok: false, error: expect.any(Error) });
+    expect((await repository.loadChat(other.id))?.attachedContextPaths).toEqual([]);
+  });
+
+  it("refuses a rewrite based on a later document than the one supplied", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+
+    const outcome = await manager.rewriteSession(sessionId, async ({ chat }) => {
+      await repository.saveChat({ ...chat, attachedContextPaths: ["Concurrent.md"] });
+      const { base } = (await repository.loadChatDocument(chat.id))!;
+      return { chatId: chat.id, base, chat: { ...chat, attachedContextPaths: ["Rewrite.md"] } };
+    });
+
+    expect(outcome).toMatchObject({ ok: false, error: expect.any(Error) });
+    expect((await repository.loadChat(saved.id))?.attachedContextPaths).toEqual(["Concurrent.md"]);
+  });
+
+  it("drops a pending rewrite when the session manager is disposed", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const after = vi.fn();
+    const rewriting = manager.rewriteSession(
+      sessionId,
+      async ({ chat, base }) => {
+        entered.resolve();
+        await release.promise;
+        return { chatId: chat.id, base, chat: { ...chat, messages: [] } };
+      },
+      after,
+    );
+
+    await entered.promise;
+    await manager.dispose();
+    release.resolve();
+
+    expect(await rewriting).toEqual({ ok: false, refusal: "missing" });
+    expect((await repository.loadChat(saved.id))?.messages).toMatchObject(saved.messages);
+    expect(manager.getSession(sessionId)).toBeUndefined();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("preserves concurrent rename and read changes when the rewrite carries the old values", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput({ unreadCompletion: true }));
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+
+    const outcome = await manager.rewriteSession(sessionId, async ({ chat, base }) => {
+      await repository.renameChat(saved.id, "Renamed during rewrite");
+      await manager.markViewed(sessionId);
+      return { chatId: chat.id, base, chat: { ...chat, attachedContextPaths: ["Rewritten.md"] } };
+    });
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      chat: {
+        title: "Renamed during rewrite",
+        unreadCompletion: false,
+        attachedContextPaths: ["Rewritten.md"],
+      },
+    });
+    expect(manager.getSession(sessionId)?.unreadCompletion).toBe(false);
+  });
+
+  it("saves metadata the rewrite intentionally changes", async () => {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+
+    const outcome = await manager.rewriteSession(sessionId, async ({ chat, base }) => {
+      await repository.renameChat(saved.id, "Concurrent title");
+      return {
+        chatId: chat.id,
+        base,
+        chat: { ...chat, title: "Explicit rewrite title", unreadCompletion: true },
+      };
+    });
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      chat: { title: "Explicit rewrite title", unreadCompletion: true },
+    });
+  });
+
+  it("runs the hook and notifies other subscribers when a rewrite subscriber throws", async () => {
+    const logError = vi.fn();
+    const { manager, repository } = createTestSessionManager({ logError });
+    const saved = await repository.saveChat(chatInput());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const listenerError = new Error("Listener failed");
+    manager.subscribe(({ kind }) => {
+      if (kind === "messages") throw listenerError;
+    });
+    const kinds: string[] = [];
+    manager.subscribe(({ kind }) => kinds.push(kind));
+    const after = vi.fn();
+
+    const outcome = await manager.rewriteSession(
+      sessionId,
+      ({ chat, base }) => ({ chatId: chat.id, base, chat: { ...chat, messages: [] } }),
+      after,
+    );
+
+    expect(outcome).toMatchObject({ ok: true, chat: { messages: [] } });
+    expect(kinds).toEqual(["messages", "status", "sub-agents"]);
+    expect(logError).toHaveBeenCalledExactlyOnceWith(listenerError);
+    expect(after).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messages: [] }));
   });
 
   it("reopens sub-agent inspection over the rewritten section", async () => {

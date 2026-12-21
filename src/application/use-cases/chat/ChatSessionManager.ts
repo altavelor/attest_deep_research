@@ -232,16 +232,9 @@ export class ChatSessionManager {
       {
         repository: this.options.repository,
         getRuntime: (id) => this.sessions.get(id),
-        replaceRuntime: (id, runtime) => {
-          if (this.disposed) {
-            void runtime
-              .dispose()
-              .catch((error: unknown) => this.options.environment.logError?.(error));
-          } else {
-            this.sessions.set(id, runtime);
-          }
-        },
+        replaceRuntime: (id, runtime) => this.sessions.set(id, runtime),
         isBusy: (id) => this.sessionBusy(id),
+        isDisposed: () => this.disposed,
         persist: async (id) => {
           const runtime = this.sessions.get(id);
           if (runtime) await runtime.persist(this.saveInput(runtime.state));
@@ -846,7 +839,11 @@ export class ChatSessionManager {
   private emit(sessionId: string, kind: ChatSessionChangeKind): void {
     const chatId = this.getSession(sessionId)?.chatId ?? null;
     for (const listener of [...this.listeners]) {
-      listener({ sessionId, chatId, kind });
+      try {
+        listener({ sessionId, chatId, kind });
+      } catch (error) {
+        this.options.environment.logError?.(error);
+      }
     }
   }
 

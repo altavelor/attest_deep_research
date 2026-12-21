@@ -1,5 +1,5 @@
 import type { ChatDocumentChange, ChatFileBaseline, ChatRepository } from "@application/ports/chat";
-import type { SavedChat } from "@core/chat/savedChat";
+import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
 import type { ChatSessionRuntime } from "./ChatSessionRuntime";
 import { sessionStateFromSavedChat } from "./chatSessionSnapshots";
 import type { ChatSessionChangeKind, ChatSessionState } from "./chatSessionTypes";
@@ -20,6 +20,7 @@ export interface RewriteContext {
   getRuntime(sessionId: string): ChatSessionRuntime | undefined;
   replaceRuntime(sessionId: string, runtime: ChatSessionRuntime): void;
   isBusy(sessionId: string): boolean;
+  isDisposed(): boolean;
   persist(sessionId: string): Promise<void>;
   settle(chatId: string): Promise<void>;
   createRuntime(state: ChatSessionState): ChatSessionRuntime;
@@ -35,6 +36,7 @@ export async function rewriteSession(
   rewrite: SessionRewrite,
   after?: SessionAfter,
 ): Promise<RewriteOutcome> {
+  if (context.isDisposed()) return { ok: false, refusal: "missing" };
   if (context.isBusy(sessionId)) return { ok: false, refusal: "run-active" };
   const runtime = context.getRuntime(sessionId);
   if (!runtime) return { ok: false, refusal: "missing" };
@@ -47,29 +49,40 @@ export async function rewriteSession(
     await context.persist(sessionId);
     await context.settle(chatId);
 
-    let committed = false;
+    if (context.isDisposed()) return { ok: false, refusal: "missing" };
+
+    let committed: SavedChat | undefined;
     let outcome: RewriteOutcome;
     try {
       await runtime.dispose();
+      if (context.isDisposed()) return { ok: false, refusal: "missing" };
       const document = await context.repository.loadChatDocument(chatId);
+      if (context.isDisposed()) return { ok: false, refusal: "missing" };
       if (!document) {
         outcome = { ok: false, refusal: "missing" };
       } else {
+        const base = { ...document.base };
+        const metadata = { ...document.chat };
         const change = await rewrite(document);
-        const chat = change
-          ? (await context.repository.commitChatDocument(change)).chat
-          : document.chat;
-        committed = change !== null;
-        outcome = { ok: true, chat };
+        if (context.isDisposed()) return { ok: false, refusal: "missing" };
+        if (change) {
+          committed = (
+            await context.repository.commitChatDocument(
+              checkedChange(chatId, base, metadata, change),
+            )
+          ).chat;
+        }
+        outcome = { ok: true, chat: committed ?? document.chat };
       }
     } catch (error) {
       outcome = { ok: false, error };
     }
 
-    const reloaded = await rebuildRuntime(context, sessionId, chatId, state);
+    if (context.isDisposed()) return outcome;
+    const reloaded = await rebuildRuntime(context, sessionId, chatId, state, committed);
     if (!outcome.ok) return outcome;
     const chat = reloaded ?? outcome.chat;
-    if (committed && after) {
+    if (committed && after && !context.isDisposed()) {
       try {
         await after(chat);
       } catch (error) {
@@ -84,11 +97,36 @@ export async function rewriteSession(
   }
 }
 
+function checkedChange(
+  chatId: string,
+  base: ChatFileBaseline,
+  original: SavedChat,
+  change: ChatDocumentChange,
+): ChatDocumentChange {
+  if (change.chatId !== chatId || (change.chat?.id !== undefined && change.chat.id !== chatId)) {
+    throw new Error("A session rewrite must target the current chat.");
+  }
+  if (change.base?.content !== base.content || change.base.subAgents !== base.subAgents) {
+    throw new Error("A session rewrite must use the loaded chat document baseline.");
+  }
+  if (!change.chat) return { ...change, base };
+  return { ...change, base, chat: changedMetadata(change.chat, original) };
+}
+
+function changedMetadata(input: SaveChatInput, original: SavedChat): SaveChatInput {
+  const chat = { ...input };
+  if (chat.title === original.title) delete chat.title;
+  if (chat.unreadCompletion === original.unreadCompletion) delete chat.unreadCompletion;
+  if (chat.updatedAt === original.updatedAt) delete chat.updatedAt;
+  return chat;
+}
+
 async function rebuildRuntime(
   context: RewriteContext,
   sessionId: string,
   chatId: string,
   previous: ChatSessionState,
+  committed: SavedChat | undefined,
 ): Promise<SavedChat | null> {
   let chat: SavedChat | null = null;
   try {
@@ -96,6 +134,8 @@ async function rebuildRuntime(
   } catch (error) {
     context.logError(error);
   }
+  if (committed && (!chat || chat.recoveredFrom === "previous")) chat = committed;
+  if (context.isDisposed()) return chat;
   const state = chat
     ? {
         ...sessionStateFromSavedChat(sessionId, chat, previous.chatSettings),
