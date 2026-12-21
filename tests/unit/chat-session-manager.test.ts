@@ -110,6 +110,77 @@ function newSession(manager: ChatSessionManager): ChatSessionState {
 }
 
 describe("chat session manager concurrency", () => {
+  it("refuses rewrites without opening a document or saving live changes", async () => {
+    const gated = createGatedService();
+    const storage = createUnorderedRepository();
+    const { manager } = createTestSessionManager({
+      repository: storage.repository,
+      createResearchService: gated.service,
+    });
+    const rewrite = vi.fn(() => null);
+    const save = vi.spyOn(storage.repository, "commitChatDocument");
+    const load = vi.spyOn(storage.repository, "loadChatDocument");
+    const expectRefusal = async (sessionId: string, refusal: string) => {
+      const writes = save.mock.calls.length;
+      const loads = load.mock.calls.length;
+      await expect(manager.rewriteSession(sessionId, rewrite)).resolves.toEqual({
+        ok: false,
+        refusal,
+      });
+      expect(save).toHaveBeenCalledTimes(writes);
+      expect(load).toHaveBeenCalledTimes(loads);
+      expect(rewrite).not.toHaveBeenCalled();
+    };
+
+    const running = Array.from({ length: MAX_CONCURRENT_CHAT_SESSIONS }, () => newSession(manager));
+    const queued = newSession(manager);
+    await expectRefusal("missing-session", "missing");
+    await expectRefusal(queued.sessionId, "unsaved");
+
+    for (const session of running) await manager.start(session.sessionId, request("Running"));
+    await settle();
+    await expectRefusal(running[0]!.sessionId, "run-active");
+
+    storage.holdNextSave();
+    const start = manager.start(queued.sessionId, request("Waiting for a slot"));
+    await settle();
+    expect(queued.status).toBe("idle");
+    await expectRefusal(queued.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await start;
+    expect(queued.status).toBe("queued");
+
+    storage.holdNextSave();
+    manager.stop(queued.sessionId);
+    await settle();
+    expect(queued.status).toBe("interrupted");
+    await expectRefusal(queued.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await settle();
+
+    storage.holdNextSave();
+    gated.gates[0]!.emit({ type: "complete", answer: answerFor("Finished") });
+    gated.gates[0]!.end();
+    await settle();
+    expect(running[0]!.status).toBe("completed");
+    await expectRefusal(running[0]!.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await settle();
+
+    let releaseRewrite = (): void => {};
+    const held = new Promise<null>((resolve) => (releaseRewrite = () => resolve(null)));
+    const blockedRewrite = vi.fn(() => held);
+    const first = manager.rewriteSession(queued.sessionId, blockedRewrite);
+    await settle();
+    expect(blockedRewrite).toHaveBeenCalledOnce();
+    await expectRefusal(queued.sessionId, "run-active");
+    releaseRewrite();
+    await expect(first).resolves.toMatchObject({ ok: true });
+    for (const gate of gated.gates.slice(1)) gate.end();
+    await settle();
+    await manager.dispose();
+  });
+
   it("runs two chats independently and routes each stream to its own session", async () => {
     const gated = createGatedService();
     const { manager } = createTestSessionManager({ createResearchService: gated.service });

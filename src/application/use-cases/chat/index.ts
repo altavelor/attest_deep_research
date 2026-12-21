@@ -4,6 +4,12 @@ export * from "./ChatSessionManager";
 export type { DeleteAllChatsResult } from "./deleteAllChats";
 export * from "./ChatSessionRuntime";
 export * from "./ChatSubAgentEvidenceBridge";
+export type {
+  RewriteOutcome,
+  RewriteRefusal,
+  SessionAfter,
+  SessionRewrite,
+} from "./chatSessionRewrite";
 export * from "./chatSessionSnapshots";
 export * from "./chatSessionTypes";
 export * from "./ChatWriteBuffer";
