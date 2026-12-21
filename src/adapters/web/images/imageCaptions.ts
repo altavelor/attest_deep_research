@@ -1,4 +1,6 @@
 import { PageTagReader, stripHtml, tagAttributes } from "../htmlText";
+import { validateImageUrl } from "@core/media";
+
 import { PictureSources, readImageTag, resolveUrl, tagUrl } from "./imageTag";
 
 const MAX_CAPTION_SOURCE_CHARS = 4000;
@@ -6,6 +8,12 @@ const MAX_JSON_LD_BLOCKS = 20;
 const MAX_JSON_LD_CHARS = 200_000;
 const MAX_JSON_LD_NODES = 5000;
 const MAX_JSON_LD_DEPTH = 8;
+
+function keyOf(value: string | undefined, baseUrl: string): string | undefined {
+  const resolved = resolveUrl(value, baseUrl);
+  const checked = resolved ? validateImageUrl(resolved) : undefined;
+  return checked?.ok ? checked.url : undefined;
+}
 
 export interface ImageCaptions {
   figure: Map<string, string>;
@@ -34,10 +42,7 @@ function figureCaptions(html: string, baseUrl: string, into: Map<string, string>
     } else if (name === "picture" || name === "source") {
       pictures.see(name, closing, () => html.slice(start, end));
     } else if (name === "img" && !closing) {
-      const url = resolveUrl(
-        tagUrl(readImageTag(html.slice(start, end), pictures.current)),
-        baseUrl,
-      );
+      const url = keyOf(tagUrl(readImageTag(html.slice(start, end), pictures.current)), baseUrl);
       if (url) urls.push(url);
     } else if (name === "figcaption") {
       if (closing) {
@@ -78,7 +83,7 @@ function collectImageObjects(
     const text = [node.caption, node.description].find(
       (entry): entry is string => typeof entry === "string" && entry.trim().length > 0,
     );
-    const url = resolveUrl(address, baseUrl);
+    const url = keyOf(address, baseUrl);
     if (url && text && !into.has(url)) into.set(url, text);
   }
   for (const child of Object.values(node)) {

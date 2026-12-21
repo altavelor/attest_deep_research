@@ -1,4 +1,5 @@
 import { cleanMarkdown, extractReadablePage, extractReadableText } from "@adapters/web";
+import { MAX_PAGE_IMAGE_TAGS } from "@core/media";
 import { readTextPage } from "@adapters/web/pageContent";
 
 const read = (html: string) => extractReadableText(html, 100_000);
@@ -470,6 +471,10 @@ describe("provider markdown", () => {
 });
 
 describe("image positions in page text", () => {
+  const images = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, index) => `<img src="/i${from + index}.jpg">`).join("");
+  const marks = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, index) => `{/i${from + index}.jpg}`).join("");
   const pages: Array<[string, string]> = [
     [
       '<p>Intro line.</p><img src="/a.jpg" alt="IMG_1"><p>Second <img src="/b.jpg" alt="Harbour at dusk with boats"> paragraph.</p>',
@@ -496,6 +501,19 @@ describe("image positions in page text", () => {
       '<p>Seventy characters of ordinary prose that keeps the first attempt short enough.<img src="/p.jpg"></p><form>Short form note<img src="/z.jpg"></form>',
       "Seventy characters of ordinary prose that keeps the first attempt short enough.{/p.jpg}\n\nShort form note{/z.jpg}",
     ],
+    [
+      '<p>icon \uE000\uE001 here \uE0003\uE001 end\uE000</p><img src="/a.jpg">',
+      "icon \uE000\uE001 here \uE0003\uE001 end\uE000",
+    ],
+    ['<p>a &#x00E000; b</p><img src="/c.jpg">', "a \uE000 b"],
+    ['<p>a &#57345; b</p><img src="/c.jpg">', "a \uE001 b"],
+    ['<p>a &#xe001; b</p><img src="/c.jpg">', "a \uE001 b"],
+    ['<p>a &#0057344; b</p><img src="/c.jpg">', "a \uE000 b"],
+    [
+      `<p>${"w".repeat(98)}${images(0, 6)}${"w".repeat(98)}${images(6, 12)}</p><form>Short form note</form>`,
+      `${"w".repeat(98)}${marks(0, 6)}${"w".repeat(98)}${marks(6, 12)}\n\nShort form note`,
+    ],
+    [`<p>${"w".repeat(150)}</p><form><img src="/z.jpg"></form>`, "w".repeat(150)],
   ];
 
   it("leaves the page text as it was and places each visible image where it stood", () => {
@@ -508,6 +526,20 @@ describe("image positions in page text", () => {
       expect(text).toBe(marked);
       expect(extractReadableText(html, 100_000)).toBe(marked.replace(/\{[^}]*\}/g, ""));
     }
+  });
+
+  it("drops an image whose position the cut leaves out and bounds the tags it reads", () => {
+    const cut = '<p>Hello world</p><img src="/a.jpg"><p>Next</p>';
+    expect(extractReadablePage(cut, 13).images).toEqual([]);
+    expect(extractReadablePage(cut, 14).images).toHaveLength(1);
+    const tags = (count: number) =>
+      `<p>${Array.from({ length: count }, (_, index) => `<img src="/i${index}.jpg">`).join("")}Text</p>`;
+    const kept = extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS), 100_000);
+    expect(kept.images).toHaveLength(MAX_PAGE_IMAGE_TAGS);
+    expect(kept.text).toBe("Text");
+    expect(extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS + 1), 100_000).images).toHaveLength(
+      MAX_PAGE_IMAGE_TAGS,
+    );
   });
 
   it("gives a fetched page the positions of its images within the stored text", () => {

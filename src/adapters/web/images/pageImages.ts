@@ -4,6 +4,7 @@ import {
   hasDisplayableDimensions,
   ImageCandidate,
   imageFormatFromPath,
+  MAX_PAGE_IMAGE_TAGS,
   validateImageUrl,
 } from "@core/media";
 
@@ -92,11 +93,13 @@ export function extractPageImages(input: PageImageExtractionInput): ImageCandida
     byUrl.set(checked.url, candidate);
   };
 
-  for (const token of input.html.match(META_TAG) ?? []) {
+  let metas = 0;
+  for (const [token] of input.html.matchAll(META_TAG)) {
     const key = (attribute(token, "property") ?? attribute(token, "name") ?? "").toLowerCase();
-    if (key === "og:image" || key === "og:image:secure_url" || key === "twitter:image") {
-      push(attribute(token, "content"), { alt: pageTitle });
-    }
+    if (key !== "og:image" && key !== "og:image:secure_url" && key !== "twitter:image") continue;
+    if (metas >= MAX_PAGE_IMAGE_TAGS) break;
+    metas += 1;
+    push(attribute(token, "content"), { alt: pageTitle });
   }
 
   const limit = input.text?.length;

@@ -7,6 +7,7 @@ import {
   supportsDocumentImages,
 } from "@adapters/extractors";
 import { extractPageImages } from "@adapters/web";
+import { MAX_PAGE_IMAGE_TAGS } from "@core/media";
 
 function zip(entries: Record<string, Buffer | string>): ArrayBuffer {
   const files = Object.entries(entries).map(([name, content]) => {
@@ -461,21 +462,25 @@ describe("fetched page image extraction", () => {
     const lazy = '<img data-src="/i/lazy.png" src="data:image/gif;base64,R0lGODlh" alt="Lazy">';
     const picture =
       '<picture><source srcset="/i/wide.webp 2x, /i/small.webp 1x"><img alt="Pictured"></picture>';
+    const both = '<img data-src="/i/real.png" src="/i/placeholder.png">';
+    const set = '<img src="data:image/gif;base64,AAAA" srcset="/i/set.png 1x">';
     const urls = extractPageImages({
-      html: many + lazy + picture,
+      html: many + lazy + picture + both + set,
       baseUrl: "https://example.com/",
     }).map((candidate) => candidate.fullUrl);
-    expect(urls).toHaveLength(14);
+    expect(urls).toHaveLength(16);
     expect(urls.slice(12)).toEqual([
       "https://example.com/i/lazy.png",
       "https://example.com/i/wide.webp",
+      "https://example.com/i/real.png",
+      "https://example.com/i/set.png",
     ]);
   });
 
   it("describes a positioned image from its figure, structured data or surrounding text", () => {
     const html = `<meta property="og:image" content="/i/hero.jpg">
       <script type="application/ld+json">{"@graph":[{"@type":["ImageObject"],"contentUrl":"/i/data.jpg","caption":"Described by data"}]}</script>
-      <figure><img src="/i/figure.jpg" alt="DSC_0412"><figcaption>The <b>old</b> harbour</figcaption></figure>
+      <figure><img src="/i/figure.jpg#part" alt="DSC_0412"><figcaption>The <b>old</b> harbour</figcaption></figure>
       <img src="/i/data.jpg"><img src="/i/hero.jpg"><img src="/i/bare.jpg" alt="IMG_1234"><img src="/i/late.jpg">`;
     const text = "## Harbour\n\nIntro paragraph.\n\nOutro paragraph.";
     const at = text.indexOf("Outro");
@@ -492,6 +497,8 @@ describe("fetched page image extraction", () => {
         { tag: tag("data"), offset: 4 },
         { tag: tag("hero"), offset: 5 },
         { tag: tag("bare"), offset: at },
+        { tag: tag("end"), offset: text.length },
+        { tag: { src: "/i/ctrl.jpg", alt: "Old\u202Eharbour\u0000view\uE000here" }, offset: 6 },
         { tag: tag("late"), offset: text.length + 1 },
       ],
     });
@@ -517,10 +524,51 @@ describe("fetched page image extraction", () => {
       "figure.jpg",
       "data.jpg",
       "bare.jpg",
+      "end.jpg",
+      "ctrl.jpg",
       "late.jpg",
     ]);
+    expect(byName["end.jpg"]?.position).toEqual({ kind: "offset", at: text.length });
+    expect(byName["ctrl.jpg"]).toMatchObject({
+      description: "Old harbour view here",
+      descriptionSource: "alt",
+    });
     expect(byName["hero.jpg"]?.position).toEqual({ kind: "offset", at: 5 });
     expect(byName["late.jpg"]).not.toHaveProperty("position");
+  });
+
+  it("takes at most 160 characters of context from each side and stops at a heading", () => {
+    const text = `${"B".repeat(200)}\n\n${"A".repeat(200)}`;
+    const placed = (name: string, offset: number) => ({
+      tag: { src: `/i/${name}.jpg`, alt: "IMG_1" },
+      offset,
+    });
+    const describe = (body: string, ...positioned: ReturnType<typeof placed>[]) =>
+      extractPageImages({
+        html: "",
+        baseUrl: "https://example.com/",
+        text: body,
+        positioned,
+      }).map((candidate) => candidate.description);
+    expect(describe(text, placed("a", 0), placed("b", 202), placed("c", text.length))).toEqual([
+      "B".repeat(160),
+      `${"B".repeat(160)} ${"A".repeat(138)}…`,
+      "A".repeat(160),
+    ]);
+    const sectioned = "Old para.\n\n## Section\n\nOutro para.";
+    expect(describe(sectioned, placed("d", sectioned.indexOf("Outro")))).toEqual(["Outro para."]);
+  });
+
+  it("bounds what a hostile page contributes in image tags and meta images", () => {
+    const over = MAX_PAGE_IMAGE_TAGS + 1;
+    const metas = Array.from(
+      { length: over },
+      (_, index) => `<meta property="og:image" content="/m/${index}.png">`,
+    ).join("");
+    const imgs = Array.from({ length: over }, (_, index) => `<img src="/i/${index}.png">`).join("");
+    const base = "https://example.com/";
+    expect(extractPageImages({ html: metas, baseUrl: base })).toHaveLength(MAX_PAGE_IMAGE_TAGS);
+    expect(extractPageImages({ html: imgs, baseUrl: base })).toHaveLength(MAX_PAGE_IMAGE_TAGS);
   });
 
   it("survives out-of-range numeric entities in page metadata", () => {

@@ -293,11 +293,15 @@ describe("chat web pages", () => {
     const current = JSON.parse(await fileSystem.readText(manifest));
     expect(current.pages[0].images).toHaveLength(500);
 
-    const [valid, badKind, badOffset, badSource, badText] = current.pages[0].images;
+    const [valid, badKind, badOffset, badSource, badText, tooLong, longest] =
+      current.pages[0].images;
+    tooLong.description = "x".repeat(301);
+    longest.description = "x".repeat(300);
     badKind.position = { kind: "line", at: 1 };
     badOffset.position = { kind: "offset", at: -1 };
     badSource.descriptionSource = "guess";
     badText.description = 7;
+    current.pages[0].images.push(...structuredClone(current.pages[0].images.slice(0, 100)));
     await fileSystem.writeText(manifest, JSON.stringify(current));
     const stored = (await reopen().open(chatId).get("pictured"))?.images ?? [];
     expect(stored[0]).toEqual(valid);
@@ -311,6 +315,8 @@ describe("chat web pages", () => {
     );
     expect(stored.slice(1, 3).map((image) => image.position)).toEqual([undefined, undefined]);
     expect(stored[3]?.position).toEqual({ kind: "offset", at: 3 });
+    expect([stored[5]?.description, stored[6]?.description]).toEqual([undefined, "x".repeat(300)]);
+    expect(stored).toHaveLength(500);
   });
 
   it("counts an orphaned text file and preserves it while its manifest is missing", async () => {
