@@ -43,6 +43,7 @@ describe("createImageDownloader", () => {
     expect(transport).toHaveBeenCalledTimes(6);
     expect(transport.mock.calls[0]?.[1]).toMatchObject({
       headers: { accept: expect.stringContaining("image/avif") },
+      redirect: "manual",
     });
   });
 });

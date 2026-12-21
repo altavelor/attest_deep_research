@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { HostRequestThrottle } from "@adapters/web/HostRequestThrottle";
 import { WebImageDownloader } from "@adapters/web/images/WebImageDownloader";
 import { WebPageFetcher } from "@adapters/web/WebPageFetcher";
-import { pngBytes } from "../support/imageBytes";
+import { pngBytes, webpLossyBytes } from "../support/imageBytes";
 
 const URL_OK = "https://images.example.com/photo.png";
 
@@ -21,7 +21,7 @@ function respond(
 
 async function download(
   reply: () => Response | Promise<Response>,
-  options: { url?: string; maxBytes?: number } = {},
+  options: { url?: string; maxBytes?: number; signal?: AbortSignal } = {},
 ) {
   const requestPage = vi.fn(async () => reply());
   const fetcher = new WebPageFetcher({
@@ -30,7 +30,7 @@ async function download(
     defaultTimeoutMs: 1_000,
   });
   const downloader = new WebImageDownloader({ fetcher, maxBytes: options.maxBytes });
-  const result = await downloader.download(options.url ?? URL_OK);
+  const result = await downloader.download(options.url ?? URL_OK, { signal: options.signal });
   return { result, requestPage };
 }
 
@@ -81,7 +81,9 @@ describe("WebImageDownloader", () => {
       (await download(respond(pngBytes(10, 10, 200), "image/png"), { maxBytes: 100 })).result,
       (await download(respond(pngBytes(8001, 5000), "image/png"))).result,
       (await download(respond(pngBytes(0, 0), "image/png"))).result,
+      (await download(respond(webpLossyBytes(0x4000, 16), "image/webp"))).result,
     ];
+    expect((await download(respond(pngBytes(8000, 5000), "image/png"))).result.ok).toBe(true);
     expect(results).toEqual([
       {
         ok: false,
@@ -93,6 +95,12 @@ describe("WebImageDownloader", () => {
         ok: false,
         code: "image-too-large",
         message: "The image has more pixels than the limit allows.",
+        retryable: false,
+      },
+      {
+        ok: false,
+        code: "image-undecodable",
+        message: "The image header does not state a readable size.",
         retryable: false,
       },
       {
@@ -116,9 +124,26 @@ describe("WebImageDownloader", () => {
       retryable: false,
     });
 
+    const controller = new AbortController();
+    const before = new AbortController();
+    before.abort();
+    const refused = vi.fn(() => new Response());
+    await expect(download(refused, { signal: before.signal })).rejects.toThrow();
+    expect(refused).not.toHaveBeenCalled();
+    await expect(
+      download(
+        () => {
+          controller.abort();
+          throw abortError();
+        },
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow();
+
     const failures = [
       (await download(respond("", "text/html", 503))).result,
       (await download(respond("", "text/html", 429))).result,
+      (await download(respond("", "text/html", 500))).result,
       (await download(respond("", "text/html", 404))).result,
       (
         await download(() => {
@@ -142,6 +167,12 @@ describe("WebImageDownloader", () => {
         ok: false,
         code: "image-download-failed",
         message: "The image server answered HTTP 429.",
+        retryable: true,
+      },
+      {
+        ok: false,
+        code: "image-download-failed",
+        message: "The image server answered HTTP 500.",
         retryable: true,
       },
       {

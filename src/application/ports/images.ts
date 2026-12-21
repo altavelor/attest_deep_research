@@ -66,6 +66,7 @@ export type ImageFailureCode =
   | "image-unsupported-format"
   | "image-undecodable";
 
+/** `finalUrl` is the validated first URL; a redirect followed by the transport is not reported. */
 export interface DownloadedImage {
   bytes: Uint8Array;
   format: EligibleImageFormat;

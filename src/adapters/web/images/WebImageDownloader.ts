@@ -35,19 +35,23 @@ export class WebImageDownloader implements ImageDownloader {
   }
 
   async download(url: string, options?: { signal?: AbortSignal }): Promise<ImageDownloadResult> {
+    options?.signal?.throwIfAborted();
     const raw = await this.fetcher.fetch(
       url,
       { maxResponseBytes: this.maxBytes, signal: options?.signal },
       isImageContentType,
     );
-    if (!raw.ok) return this.mapFailure(raw.result.error.code, raw.result.error.details);
+    if (!raw.ok) {
+      options?.signal?.throwIfAborted();
+      return this.mapFailure(raw.result.error.code, raw.result.error.details);
+    }
 
     const declared = imageFormatFromMimeType(raw.contentType);
     if (!declared || sniffImageFormat(raw.bytes) !== declared) {
       return failure("image-not-image", "The response is not the image its content type declares.");
     }
     const dimensions = readImageDimensions(raw.bytes, declared);
-    if (!dimensions) {
+    if (!dimensions || dimensions.width < 1 || dimensions.height < 1) {
       return failure("image-undecodable", "The image header does not state a readable size.");
     }
     if (dimensions.width * dimensions.height > IMAGE_EXTRACTION_LIMITS.maxPixels) {

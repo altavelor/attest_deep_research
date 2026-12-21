@@ -68,3 +68,47 @@ export function webpBytes(width: number, height: number): Uint8Array<ArrayBuffer
     (bits >> 24) & 0xff,
   ]);
 }
+
+/** A lossy WebP header whose raw 16-bit width field is set, so the 14-bit size can come out as zero. */
+export function webpLossyBytes(rawWidth: number, rawHeight: number): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from([
+    ...ascii("RIFF"),
+    0,
+    0,
+    0,
+    0,
+    ...ascii("WEBPVP8 "),
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0x9d,
+    0x01,
+    0x2a,
+    rawWidth & 0xff,
+    rawWidth >> 8,
+    rawHeight & 0xff,
+    rawHeight >> 8,
+  ]);
+}
+
+/** A file-type box with the given brands, padded with zero bytes after the compatible brands to the requested size. */
+export function ftypBytes(
+  major: string,
+  minorVersion: number,
+  compatible: string[],
+  size = 16 + compatible.length * 4,
+): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  bytes.set([
+    ...u32(size),
+    ...ascii("ftyp"),
+    ...ascii(major),
+    ...u32(minorVersion),
+    ...compatible.flatMap(ascii),
+  ]);
+  return bytes;
+}
