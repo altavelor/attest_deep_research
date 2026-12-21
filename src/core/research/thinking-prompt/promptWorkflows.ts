@@ -26,7 +26,7 @@ import {
 } from "@core/agent";
 import { ANSWER_FIGURE_FENCE, MAX_ANSWER_FIGURES } from "../deepResearch/answerFigures";
 import { ANSWER_BLOCK_RULE, BLOCK_FORMAT_RULE } from "../answerBlockRules";
-import { PromptCapabilities, registered } from "./promptCapabilities";
+import { hasImageHandles, PromptCapabilities, registered } from "./promptCapabilities";
 
 function humanJoin(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
@@ -217,7 +217,7 @@ export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: 
     lines.push(`- ${ANSWER_BLOCK_RULE}`, `- ${BLOCK_FORMAT_RULE}`);
   }
   if (capabilities.tools.has(PRESENT_IMAGE_GALLERY_TOOL)) {
-    if (capabilities.imageSearch || capabilities.webFetch) lines.push(`- ${FIGURE_RULE}`);
+    if (hasImageHandles(capabilities)) lines.push(`- ${FIGURE_RULE}`);
     if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
     else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
   }

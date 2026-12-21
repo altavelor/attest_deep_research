@@ -62,15 +62,17 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
   const webFetch = tools.has(WEB_FETCH_TOOL) || tools.has(WEB_LOAD_TOOL);
   const imageSearch = tools.has(IMAGE_SEARCH_TOOL);
   const pageIndex = tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== undefined;
+  const index = tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== "pages";
+  const noteRead = tools.has(READ_NOTE_TOOL) || tools.has(GET_ACTIVE_NOTE_TOOL);
   return {
     tools,
     web: tools.has(WEB_SEARCH_TOOL),
     webFetch,
-    index: tools.has(INDEX_SEARCH_TOOL) && input.pageScope !== "pages",
+    index,
     pageIndex,
     pageSections: pageIndex && input.pageToolSet === "full",
     indexUrlAudit: tools.has(LIST_INDEX_URLS_TOOL) || tools.has(CHECK_URLS_TOOL),
-    noteRead: tools.has(READ_NOTE_TOOL) || tools.has(GET_ACTIVE_NOTE_TOOL),
+    noteRead,
     noteMutation: NOTE_MUTATION_TOOLS.some((name) => tools.has(name)),
     download: tools.has(DOWNLOAD_DOCUMENT_TOOL),
     downloadProbe: tools.has(PROBE_DOCUMENT_URL_TOOL),
@@ -79,12 +81,22 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
     findClaims: tools.has(FIND_CLAIMS_TOOL),
     richMedia:
       tools.has(PRESENT_CHART_TOOL) ||
-      (tools.has(PRESENT_IMAGE_GALLERY_TOOL) && (imageSearch || webFetch)),
+      (tools.has(PRESENT_IMAGE_GALLERY_TOOL) &&
+        hasImageHandles({ imageSearch, webFetch, noteRead, index })),
     imageSearch,
     clarification: tools.has(ASK_CLARIFICATION_TOOL),
     calculations: tools.has(RUN_JS_TOOL),
     parallelToolCalls: input.parallelToolCalls === true,
   };
+}
+
+/** Tells whether any registered tool can return an image handle for the answer to place. */
+export function hasImageHandles(
+  capabilities: Pick<PromptCapabilities, "imageSearch" | "webFetch" | "noteRead" | "index">,
+): boolean {
+  return (
+    capabilities.imageSearch || capabilities.webFetch || capabilities.noteRead || capabilities.index
+  );
 }
 
 /** Keeps only the names the profile actually registered, preserving the given order. */
