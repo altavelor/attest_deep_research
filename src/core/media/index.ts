@@ -102,6 +102,7 @@ export {
   toImageMention,
 } from "./imageMention";
 export type { ImageMention } from "./imageMention";
+export { MAX_PICTURES_PER_CALL, PICTURE_LIMITS, pictureLimitFor } from "./pictureLimits";
 export { clampText, toAnswerImage } from "./imageCandidate";
 export type { ImageCandidate, ImageCandidateOrigin } from "./imageCandidate";
 
