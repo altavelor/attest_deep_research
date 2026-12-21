@@ -10,8 +10,9 @@ import { FIND_IN_INDEX_TOOL, READ_INDEX_CHUNK_TOOL, READ_INDEX_SECTION_TOOL } fr
 import type { PageSearchDeps } from "../web/recordPagePassages";
 import { citingFinder, citingReader } from "./citingReaders";
 import { forPages, reachesPages, vaultBelowDepth, vaultOnly } from "./pageTools";
+import type { VaultImageDeps } from "./vaultImages";
 
-export interface RagSourceOptions {
+export interface RagSourceOptions extends VaultImageDeps {
   retriever: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
   indexSourcePaths?: readonly string[];
@@ -30,6 +31,7 @@ export class RagSource implements DataSource {
   private readonly indexSourcePaths: readonly string[];
   private readonly evidence: EvidenceRegistry;
   private readonly pages?: RagSourceOptions["pages"];
+  private readonly images: VaultImageDeps;
 
   constructor(options: RagSourceOptions) {
     this.retriever = options.retriever;
@@ -37,6 +39,10 @@ export class RagSource implements DataSource {
     this.indexSourcePaths = options.indexSourcePaths ?? [];
     this.evidence = options.evidence;
     this.pages = options.pages;
+    this.images = {
+      ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+      ...(options.artifacts ? { artifacts: options.artifacts } : {}),
+    };
     this.descriptor = {
       id: "rag",
       kind: "rag",
@@ -66,7 +72,7 @@ export class RagSource implements DataSource {
     const { evidence } = this;
     const search = pages ? { pages, pageSearchChars: PAGE_SET_LIMITS[pages.set].searchChars } : {};
     return [
-      new IndexResearchTool({ retriever, evidence, ...search }),
+      new IndexResearchTool({ retriever, evidence, ...search, ...this.images }),
       ...INDEX_INVENTORY_TOOLS.map((InventoryTool) => new InventoryTool(retriever)),
       new ListIndexUrlsTool(retriever, { allowedSourcePaths: this.indexSourcePaths }),
       ...(this.urlStatusChecker ? [new CheckUrlsTool(this.urlStatusChecker)] : []),
@@ -79,6 +85,7 @@ export class RagSource implements DataSource {
       return citingReader(tool, {
         evidence: this.evidence,
         ...(pages ? { pages } : {}),
+        ...this.images,
       });
     }
     return name === FIND_IN_INDEX_TOOL && pages ? citingFinder(tool, pages) : tool;

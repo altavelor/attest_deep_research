@@ -38,8 +38,8 @@ function allToolDefinitions(): ChatToolDefinition[] {
       subAgentParent: fakeParentRun().parent,
       subAgentMapSources: mapSourcesContext().context,
       vaultWriter: { write: async () => {} },
-      imageSearch: { enabledImageSources: () => [] },
-      documentImageCandidates: async () => [],
+      imageSearch: { enabledImageSources: () => [{}] },
+      documentImages: async () => [],
       availability: {
         searchMode: "indexAndWeb",
         noteAccess: true,

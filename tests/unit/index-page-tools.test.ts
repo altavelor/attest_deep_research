@@ -5,6 +5,7 @@ import type { ResearchRetriever } from "@application/contracts";
 import { compositeRetriever } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 import { executeTool } from "@core/agent";
+import type { MarkdownSourceReference } from "@core/model";
 import { IMAGE_LISTING_NOTE, type ImageCandidate } from "@core/media";
 import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
 import { markdownSource, retrieved } from "../support/factories";
@@ -97,9 +98,15 @@ async function withRoom(page: Awaited<ReturnType<typeof pageTools>>, text: strin
   );
 }
 
-function vaultTools(retriever: Partial<ResearchRetriever>) {
+function vaultTools(retriever: Partial<ResearchRetriever>, images?: ImageCandidate[]) {
   const evidence = new ResearchEvidenceRegistry();
-  const tools = new RagSource({ retriever: retriever as ResearchRetriever, evidence }).tools();
+  const tools = new RagSource({
+    retriever: retriever as ResearchRetriever,
+    evidence,
+    ...(images
+      ? { documentImages: async () => images, artifacts: new AnswerArtifactRegistry() }
+      : {}),
+  }).tools();
   return { evidence, tools };
 }
 
@@ -110,7 +117,11 @@ const vaultRead = (text: string) => ({
   text,
   charCount: 20,
   truncated: false,
-  source: markdownSource("Notes/A.md"),
+  source: {
+    ...(markdownSource("Notes/A.md") as MarkdownSourceReference),
+    startOffset: 10,
+    endOffset: 20,
+  },
   contentHash: "file-hash",
 });
 
@@ -119,13 +130,26 @@ describe("index tools over the vault", () => {
     ["read_index_chunk", { chunks: [vaultRead("Read text.")] }],
     ["read_index_section", { headingPath: [], chunks: [vaultRead("Read text.")] }],
   ])("registers the fragment %s returns, so it can be cited", async (name, read) => {
-    const { evidence, tools } = vaultTools({
-      readIndexChunk: async () => read as never,
-      readIndexSection: async () => read as never,
+    const noteFigure = (id: string, at: number): ImageCandidate => ({
+      ...figure(id, at),
+      origin: "document",
+      fullUrl: undefined,
+      vaultSource: { documentPath: "Notes/A.md", locator: `link:${id}.png` },
+      sourceUrl: "Notes/A.md",
     });
+    const { evidence, tools } = vaultTools(
+      {
+        readIndexChunk: async () => read as never,
+        readIndexSection: async () => read as never,
+      },
+      [noteFigure("inside", 10), noteFigure("outside", 20)],
+    );
 
     const result = await runTool(tools, name, { chunkId: "Notes/A.md#1" });
 
+    expect(result.value.images).toEqual([
+      expect.objectContaining({ description: "Picture inside" }),
+    ]);
     const output = result.value.section ?? result.value;
     expect(output.chunks[0]).toMatchObject({ evidenceId: "Notes/A.md#1" });
     expect(output.chunks[0]).not.toHaveProperty("contentHash");

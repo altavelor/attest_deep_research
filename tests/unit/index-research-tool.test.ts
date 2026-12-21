@@ -4,6 +4,7 @@ import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArt
 import { compositeRetriever } from "@application/research";
 import { executeTool } from "@core/agent";
 import type { ImageCandidate } from "@core/media";
+import type { MarkdownSourceReference } from "@core/model";
 import { AttestError } from "@core/errors";
 import { ResearchRetriever } from "@application/contracts";
 import { markdownSource, retrieved } from "../support/factories";
@@ -50,7 +51,7 @@ describe("IndexResearchTool", () => {
     expect(registry.snapshot().evidence.map((item) => item.id)).toEqual(["chunk-a", "chunk-b"]);
   });
 
-  it("lists the images inside the passage of a page hit and none for a vault hit", async () => {
+  it("lists the images inside the passage of a page hit and inside the offsets of a vault hit", async () => {
     const url = "https://example.com/bridge";
     const filler = "filler ".repeat(200);
     const text = `Alpha opens the guide.\n\n${filler}\n\nThe bridge spans the river.\n\n${filler}\n\nGamma closes it.`;
@@ -75,15 +76,43 @@ describe("IndexResearchTool", () => {
     });
     const vault: ResearchRetriever = {
       search: async () => ({
-        chunks: [retrieved("note", markdownSource("Notes/A.md"), "bridge in the vault")],
+        chunks: [
+          retrieved(
+            "note",
+            {
+              ...(markdownSource("Notes/A.md") as MarkdownSourceReference),
+              startOffset: 100,
+              endOffset: 160,
+            },
+            "bridge in the vault",
+          ),
+        ],
         citations: [],
         usedFallback: false,
       }),
     };
+    const noteFigure = (id: string, at: number): ImageCandidate => ({
+      id,
+      origin: "document",
+      vaultSource: { documentPath: "Notes/A.md", locator: `link:${id}.png` },
+      alt: id,
+      sourceUrl: "Notes/A.md",
+      sourceLabel: "A.md",
+      description: `Picture ${id}`,
+      descriptionSource: "alt",
+      position: { kind: "offset", at },
+    });
+    const documentImages = vi.fn(async () => [
+      noteFigure("inside", 100),
+      noteFigure("outside", 160),
+    ]);
+    const artifacts = new AnswerArtifactRegistry();
     const tool = new IndexResearchTool({
       retriever: compositeRetriever(run.retriever, vault),
       evidence: run.evidence,
-      pages: { ...run.pages, artifacts: new AnswerArtifactRegistry() },
+      pages: { ...run.pages, artifacts },
+      documentImages,
+      artifacts,
     });
 
     const execution = await executeTool(tool, {
@@ -94,8 +123,9 @@ describe("IndexResearchTool", () => {
 
     expect(execution).toMatchObject({
       ok: true,
-      value: { images: [{ description: "Picture bridge" }] },
+      value: { images: [{ description: "Picture bridge" }, { description: "Picture inside" }] },
     });
+    expect(documentImages).toHaveBeenCalledExactlyOnceWith("Notes/A.md");
     expect(execution.ok && execution.value.results.map((result) => result.path)).toContain(
       "Notes/A.md",
     );

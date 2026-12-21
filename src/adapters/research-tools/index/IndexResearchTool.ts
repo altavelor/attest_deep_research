@@ -13,6 +13,13 @@ import { splitsSurrogatePair } from "@core/web";
 import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
 import { citePagePassages, type PageSearchDeps } from "../web/recordPagePassages";
 import { passageImages, type PassageSpan } from "../web/pageSearchImages";
+import {
+  listedImages,
+  vaultFragmentImages,
+  vaultSpanOf,
+  type VaultImageDeps,
+  type VaultSpan,
+} from "./vaultImages";
 import { bool, defineTool, int, str } from "@application/sources/tools";
 
 const MAX_SOURCE_PATH_CHARS = 500;
@@ -88,7 +95,7 @@ export interface SearchIndexOutput {
   };
 }
 
-export interface IndexResearchToolOptions {
+export interface IndexResearchToolOptions extends VaultImageDeps {
   retriever: ResearchRetriever;
   evidence: EvidenceRegistry;
   snippetChars?: number;
@@ -179,6 +186,7 @@ export const IndexResearchTool = defineTool<
     const cited = passages.values();
     let refusedResults = 0;
     const spans: PassageSpan[] = [];
+    const vaultSpans: VaultSpan[] = [];
     const results = visibleChunks.flatMap((chunk, index) => {
       let snippet = snippets[index];
       let registered: { evidenceId: string; resultId?: string };
@@ -196,6 +204,11 @@ export const IndexResearchTool = defineTool<
         });
         registered = { evidenceId: passage.evidenceId, resultId: passage.resultId };
       } else {
+        const span = vaultSpanOf(
+          chunk.source,
+          snippet.length < chunk.text.length ? snippet.length : undefined,
+        );
+        if (span) vaultSpans.push(span);
         registered = {
           evidenceId: deps.evidence.registerIndexChunk(chunk, {
             callId: context.callId,
@@ -224,7 +237,10 @@ export const IndexResearchTool = defineTool<
       value: {
         query: input.query,
         results,
-        ...(await passageImages(deps.pages, spans)),
+        ...listedImages(
+          (await passageImages(deps.pages, spans)).images,
+          await vaultFragmentImages(deps, vaultSpans),
+        ),
         diagnostics: {
           resultCount: results.length,
           snippetsTruncated,

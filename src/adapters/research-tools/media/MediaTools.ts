@@ -12,7 +12,7 @@ import {
   toAnswerImage,
 } from "@core/media";
 import { PRESENTATION_RULE } from "@core/research";
-import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports";
+import type { ImageSearchRegistry } from "@application/ports";
 import { defineTool, int, str, strArray } from "@application/sources/tools";
 import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 
@@ -23,10 +23,6 @@ export const PRESENTATION_NOTE: string = PRESENTATION_RULE;
 export interface ImageSearchDeps {
   registry: ImageSearchRegistry;
   artifacts: AnswerArtifactRegistry;
-  documentCandidates?: (
-    request: ToolDocumentImageQuery,
-  ) => Promise<ImageCandidate[]> | ImageCandidate[];
-  readDocumentPaths?: () => readonly string[];
 }
 
 interface SearchImagesInput {
@@ -56,7 +52,7 @@ export interface SearchImagesOutput {
 export const ImageSearchTool = defineTool<ImageSearchDeps, SearchImagesInput, SearchImagesOutput>({
   name: IMAGE_SEARCH_TOOL,
   description:
-    "Find images for the answer from the enabled image resources, and from documents read in this run. Use two or three concrete subject words rather than a full question — resources index short file metadata, and English matches best. Returns opaque imageIds to pass to present_image_gallery; it never returns URLs you can invent.",
+    "Find images for the answer from the enabled image resources. Use two or three concrete subject words rather than a full question — resources index short file metadata, and English matches best. Returns opaque imageIds to pass to present_image_gallery; it never returns URLs you can invent.",
   schema: {
     query: str(MAX_QUERY_LENGTH, {
       required: true,
@@ -73,18 +69,6 @@ export const ImageSearchTool = defineTool<ImageSearchDeps, SearchImagesInput, Se
 
     if (signal?.aborted)
       return toolFailure("image-search-cancelled", "Image search was cancelled.");
-
-    const local = await Promise.resolve(
-      deps.documentCandidates?.({
-        query: input.query,
-        ...(signal ? { signal } : {}),
-        ...(deps.readDocumentPaths ? { readPaths: deps.readDocumentPaths() } : {}),
-      }) ?? [],
-    );
-    if (local.length > 0) {
-      queried.push("vault documents");
-      collected.push(...local.slice(0, input.limit));
-    }
 
     let effectiveQuery = input.query;
     for (const variant of imageQueryVariants(input.query)) {
@@ -119,7 +103,7 @@ export const ImageSearchTool = defineTool<ImageSearchDeps, SearchImagesInput, Se
       if (signal?.aborted) {
         return toolFailure("image-search-cancelled", "Image search was cancelled.");
       }
-      return imageSearchFailure(sources.length, failedSources, local.length);
+      return imageSearchFailure(sources.length, failedSources);
     }
 
     return {
@@ -149,15 +133,11 @@ export const ImageSearchTool = defineTool<ImageSearchDeps, SearchImagesInput, Se
 });
 
 /** Distinguishes "nothing enabled", "provider broke" and "genuinely no match". */
-function imageSearchFailure(
-  sourceCount: number,
-  failedSources: readonly string[],
-  localCount: number,
-) {
-  if (sourceCount === 0 && localCount === 0) {
+function imageSearchFailure(sourceCount: number, failedSources: readonly string[]) {
+  if (sourceCount === 0) {
     return toolFailure(
       "no-image-sources",
-      "No image resource is enabled, and no read document contains images. Enable Wikimedia Commons or Openverse under External sources.",
+      "No image resource is enabled. Enable Wikimedia Commons or Openverse under External sources.",
     );
   }
   if (failedSources.length > 0 && failedSources.length === sourceCount) {

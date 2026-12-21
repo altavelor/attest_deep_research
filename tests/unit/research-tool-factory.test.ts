@@ -173,7 +173,7 @@ describe("createResearchToolRegistry", () => {
         retrieverAvailable: false,
         webProviderAvailable: true,
       },
-      documentImageCandidates: vi.fn(async () => []),
+      documentImages: vi.fn(async () => []),
       searchProvider: {
         search: vi.fn(),
         fetchPage: vi.fn().mockResolvedValue({
@@ -207,6 +207,33 @@ describe("createResearchToolRegistry", () => {
       .toEqual([]);
     expect(result).toMatchObject({ ok: true, value: { content } });
     if (result.ok) expect(result.value).not.toHaveProperty("imageIds");
+  });
+
+  it("offers search_images only while an image resource is enabled", () => {
+    const names = (sources: unknown[]) =>
+      createResearchToolRegistry({
+        availability: {
+          searchMode: "none",
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: false,
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: vi.fn(),
+        },
+        imageSearch: { enabledImageSources: () => sources as never },
+        documentImages: async () => [],
+      })
+        .tools.definitions()
+        .map((definition) => definition.function.name);
+
+    expect(names([])).not.toContain("search_images");
+    expect(names([{}])).toContain("search_images");
   });
 
   it("does not expose or report index and web tools when dependencies are absent", () => {

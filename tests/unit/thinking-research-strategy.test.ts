@@ -1096,7 +1096,6 @@ describe("ThinkingResearchStrategy media tool availability", () => {
           : { items: [{ type: "text", text: "Done." }], stopReason: "complete" },
       );
       const searchImages = vi.fn(async () => []);
-      const documentImageCandidates = vi.fn(async () => []);
       const imageSearch = {
         enabledImageSources: () => [
           { descriptor: findWebSourceDescriptor(WIKIMEDIA_COMMONS_SOURCE_ID)!, searchImages },
@@ -1104,38 +1103,33 @@ describe("ThinkingResearchStrategy media tool availability", () => {
       };
 
       await drain(
-        strategy(
-          rounds,
-          { search: vi.fn().mockResolvedValue([]) },
-          {
-            imageSearch,
-            documentImageCandidates,
-          },
-        ).execute(context({ question, searchMode })),
+        strategy(rounds, { search: vi.fn().mockResolvedValue([]) }, { imageSearch }).execute(
+          context({ question, searchMode }),
+        ),
       );
 
       expect
         .soft(searchImages.mock.calls.length > 0, `${searchMode}: ${question}`)
         .toBe(allowsRemote);
-      expect(documentImageCandidates).toHaveBeenCalledOnce();
     }
   });
 
-  it("offers image search for indexed document images without enabling a web image source", async () => {
+  it("does not offer image search for indexed document images without an enabled image resource", async () => {
     const rounds = scriptedRounds(() => ({
       items: [{ type: "text" as const, text: "done" }],
       stopReason: "complete" as const,
     }));
-    const documentImageCandidates = vi.fn(async () => []);
+    const documentImages = vi.fn(async () => []);
 
     await drain(
-      strategy(rounds, undefined, {
-        documentImageCandidates,
-      }).execute(context({ contextPaths: ["Notes/diagram.md"] })),
+      strategy(rounds, undefined, { documentImages }).execute(
+        context({ contextPaths: ["Notes/diagram.md"] }),
+      ),
     );
 
-    expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).toContain("search_images");
-    expect(documentImageCandidates).not.toHaveBeenCalled();
+    expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).not.toContain(
+      "search_images",
+    );
   });
 });
 
