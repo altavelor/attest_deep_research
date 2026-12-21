@@ -30,17 +30,23 @@ export class ChatWebTotalQuota {
     return total(await this.measure());
   }
 
-  async written(chatId: string, bytes: number): Promise<void> {
+  async written(chatId: string, bytes: number, copySource?: string): Promise<void> {
     try {
-      const sizes = await this.sizes();
-      sizes.set(chatId, bytes);
-      await this.enforcement.run(() => this.enforce(sizes, chatId));
+      await this.enforcement.run(async () => {
+        const sizes = await this.sizes();
+        sizes.set(chatId, bytes);
+        await this.enforce(sizes, chatId, copySource);
+      });
     } catch (error) {
       this.context.onWarning(error);
     }
   }
 
-  private async enforce(sizes: Map<string, number>, writer: string): Promise<void> {
+  private async enforce(
+    sizes: Map<string, number>,
+    writer: string,
+    copySource?: string,
+  ): Promise<void> {
     const excess = () => total(sizes) - this.context.limits.totalBytes;
     if (excess() > 0 && !this.context.disposed()) await this.refresh(sizes, writer);
     if (this.context.disposed()) return;
@@ -48,7 +54,7 @@ export class ChatWebTotalQuota {
       this.exceeded = false;
       return;
     }
-    for (const chatId of await this.leastRecentlyUsed(sizes, writer)) {
+    for (const chatId of await this.leastRecentlyUsed(sizes, writer, copySource)) {
       if (excess() <= 0 || this.context.disposed()) break;
       if (this.context.isCopyTarget(chatId)) continue;
       try {
@@ -77,7 +83,11 @@ export class ChatWebTotalQuota {
     }
   }
 
-  private async leastRecentlyUsed(sizes: Map<string, number>, writer: string): Promise<string[]> {
+  private async leastRecentlyUsed(
+    sizes: Map<string, number>,
+    writer: string,
+    copySource?: string,
+  ): Promise<string[]> {
     const chats: { chatId: string; lastUse: string }[] = [];
     for (const [chatId, size] of sizes) {
       if (chatId === writer || size <= 0 || this.context.isCopyTarget(chatId)) continue;
@@ -88,7 +98,11 @@ export class ChatWebTotalQuota {
       if (lastUse) chats.push({ chatId, lastUse });
     }
     return chats
-      .sort((left, right) => left.lastUse.localeCompare(right.lastUse))
+      .sort(
+        (left, right) =>
+          Number(left.chatId === copySource) - Number(right.chatId === copySource) ||
+          left.lastUse.localeCompare(right.lastUse),
+      )
       .map(({ chatId }) => chatId);
   }
 

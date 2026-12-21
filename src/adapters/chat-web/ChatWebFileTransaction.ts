@@ -1,5 +1,6 @@
 import type { FileSystemEntry, FileSystemPort, FileSystemStat } from "@application/ports";
 import { resolveInsideVaultFolder } from "@shared";
+import { CHAT_WEB_VECTOR_FILE_BYTES, chatWebVectorFileLimit } from "./chatWebFileLimits";
 
 interface JournalEntry {
   path: string;
@@ -7,8 +8,6 @@ interface JournalEntry {
 }
 
 const JOURNAL_BYTES = 8_000_000;
-const VECTOR_FILE_BYTES = 50_000_000;
-const VECTOR_MANIFEST_BYTES = 64_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -23,7 +22,7 @@ export class ChatWebFileTransaction {
   private queue: Promise<unknown> = Promise.resolve();
   private staging = false;
   private recovered = false;
-  private vectorReadBudget = 2 * VECTOR_FILE_BYTES;
+  private vectorReadBudget = 2 * CHAT_WEB_VECTOR_FILE_BYTES;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
@@ -89,7 +88,7 @@ export class ChatWebFileTransaction {
       this.staging = false;
       this.changes.clear();
       this.droppedFolders.clear();
-      this.vectorReadBudget = 2 * VECTOR_FILE_BYTES;
+      this.vectorReadBudget = 2 * CHAT_WEB_VECTOR_FILE_BYTES;
     }
   }
 
@@ -285,7 +284,7 @@ export class ChatWebFileTransaction {
 
   private vectorLimit(path: string): number {
     if (!path.startsWith(this.vectorPrefix)) return Infinity;
-    return path === this.vectorPrefix + "manifest.json" ? VECTOR_MANIFEST_BYTES : VECTOR_FILE_BYTES;
+    return chatWebVectorFileLimit(path.slice(this.vectorPrefix.length));
   }
 
   private async unlinkJournal(): Promise<void> {

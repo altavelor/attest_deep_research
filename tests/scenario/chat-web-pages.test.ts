@@ -198,6 +198,65 @@ describe("chat web page copies", () => {
     expect(fileSystem.filePaths().filter((path) => path.startsWith(`${target}/`))).toEqual([other]);
     expect(await fileSystem.readText(other)).toBe("independent data");
   });
+
+  it.each([target, `${target}/pages`])(
+    "cleans up when creating %s takes effect before rejecting",
+    async (failedPath) => {
+      const { store, fileSystem, pages } = setup();
+      await pages.save(page("source"));
+      const other = `${target}-unrelated/keep.txt`;
+      await fileSystem.writeText(other, "independent data");
+      const create = fileSystem.createFolder.bind(fileSystem);
+      const failure = new Error("Folder creation failed.");
+      const failing = vi.spyOn(fileSystem, "createFolder").mockImplementation(async (path) => {
+        await create(path);
+        if (path === failedPath) throw failure;
+      });
+
+      await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+      expect(await fileSystem.exists(target)).toBe(false);
+      expect(await pages.text("source")).toBe(page("source").text);
+      expect(await fileSystem.readText(other)).toBe("independent data");
+
+      failing.mockRestore();
+      await store.copy(chatId, "fork");
+      expect(await store.open("fork").text("source")).toBe(page("source").text);
+    },
+  );
+
+  it.each([
+    ["pages.json", 50_000_000],
+    ["pages/61.txt", 12_000_000],
+    ["vectors/manifest.json", 64_000],
+    ["vectors/shard.bin", 50_000_000],
+  ])("refuses an oversized %s before reading it", async (path, limit) => {
+    const { store, fileSystem } = setup();
+    const source = `${folder}/${path}`;
+    await fileSystem.writeText(source, "a");
+    const stat = fileSystem.stat.bind(fileSystem);
+    vi.spyOn(fileSystem, "stat").mockImplementation(async (path) =>
+      path === source ? { kind: "file", size: limit + 1, modifiedTime: 0 } : stat(path),
+    );
+    const read = vi.spyOn(fileSystem, "readBinary");
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow("Invalid chat web file size.");
+
+    expect(read).not.toHaveBeenCalledWith(source);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("refuses a source whose read returns a different byte count than its stat", async () => {
+    const { store, fileSystem } = setup();
+    const source = `${folder}/pages.json`;
+    await fileSystem.writeText(source, "a");
+    vi.spyOn(fileSystem, "readBinary").mockResolvedValueOnce(Uint8Array.of(1, 2));
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web file size changed during copy.",
+    );
+
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
 });
 
 describe("chat web page vector storage", () => {

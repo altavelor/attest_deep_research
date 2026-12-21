@@ -52,7 +52,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     this.copyTargets.set(toChatId, copying);
     try {
       const bytes = await copying;
-      if (bytes > 0) await this.total.written(toChatId, bytes);
+      if (bytes > 0) await this.total.written(toChatId, bytes, fromChatId);
     } finally {
       this.copyTargets.delete(toChatId);
     }
