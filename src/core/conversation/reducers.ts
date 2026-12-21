@@ -4,7 +4,7 @@ import { ClarificationReply, ResearchAnswer } from "@core/answer";
 import { RetrievedChunk } from "@core/model/source";
 import { createMessageId } from "./messageIds";
 
-export { answerMessageId } from "./messageIds";
+export { answerMessageId, runIdOfAnswerMessage } from "./messageIds";
 
 import { ChatDisplayMessage } from "./model";
 
