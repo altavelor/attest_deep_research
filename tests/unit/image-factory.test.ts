@@ -174,36 +174,71 @@ describe("createPictureLoader", () => {
     expect(none).toMatchObject({ ok: false, code: "image-url-not-allowed" });
   });
 
-  it("reads vault images: a linked file by its extension, an embedded one from its document, and refuses what changed", async () => {
+  it("reads vault images by what each is, and refuses an unsafe path, a stale or unstamped file and a document that lost its image", async () => {
+    const limit = IMAGE_EXTRACTION_LIMITS.maxTotalEncodedBytes;
+    const stamped = (size = 2) => vaultFileFingerprint(size, 5);
     const files = {
       "Pics/a.PNG": linked("Pics/a.PNG", 2, 5),
       "Pics/b.txt": linked("Pics/b.txt", 2, 5),
-      "Pics/big.png": linked("Pics/big.png", IMAGE_EXTRACTION_LIMITS.maxTotalEncodedBytes + 1, 5),
+      "Pics/edge.png": linked("Pics/edge.png", limit, 5),
+      "Pics/big.png": linked("Pics/big.png", limit + 1, 5),
+      "../x.png": linked("../x.png", 2, 5),
+      ".attest/x.png": linked(".attest/x.png", 2, 5),
+      "/abs.png": linked("/abs.png", 2, 5),
     };
-    const loader = createPictureLoader(vault(files), downloader());
-    const source = (documentPath: string, contentHash?: string) =>
+    const context = vault(files);
+    const getFile = vi.spyOn(context.app.vault, "getAbstractFileByPath");
+    const loader = createPictureLoader(context, downloader());
+    const linkedSource = (documentPath: string, contentHash?: string) =>
       candidate({
         vaultSource: { documentPath, locator: "file", ...(contentHash ? { contentHash } : {}) },
       });
+    const gone = "The image is no longer available in the vault.";
 
-    const read = await loader.load(source("Pics/a.PNG", vaultFileFingerprint(2, 5)));
-    const changed = await loader.load(source("Pics/a.PNG", vaultFileFingerprint(2, 6)));
-    const text = await loader.load(source("Pics/b.txt"));
-    const missing = await loader.load(source("Pics/none.png"));
-    const big = await loader.load(source("Pics/big.png"));
+    const read = await loader.load(linkedSource("Pics/a.PNG", stamped()));
+    const edge = await loader.load(linkedSource("Pics/edge.png", stamped(limit)));
+    const refused = [
+      await loader.load(linkedSource("Pics/a.PNG", vaultFileFingerprint(2, 6))),
+      await loader.load(linkedSource("Pics/a.PNG")),
+      await loader.load(linkedSource("Pics/none.png", stamped())),
+    ];
+    const callsBeforeUnsafe = getFile.mock.calls.length;
+    const unsafe = [];
+    for (const path of ["../x.png", ".attest/x.png", "/abs.png"]) {
+      unsafe.push(await loader.load(linkedSource(path, stamped())));
+    }
+    const callsAfterUnsafe = getFile.mock.calls.length;
+    const text = await loader.load(linkedSource("Pics/b.txt", stamped()));
+    const big = await loader.load(linkedSource("Pics/big.png", stamped(limit + 1)));
+    embedded.mockResolvedValueOnce({ format: "jpeg", data: new Uint8Array([9]) });
+    embedded.mockResolvedValueOnce(undefined);
+    const embeddedSource = candidate({
+      vaultSource: { documentPath: "Notes/a.md", locator: "embedded:1", contentHash: "h" },
+    });
+    const found = await loader.load(embeddedSource);
+    const lost = await loader.load(embeddedSource);
 
     expect(read).toEqual({ ok: true, bytes: new Uint8Array([7, 8]), format: "png" });
-    expect(changed).toMatchObject({ ok: false, code: "image-download-failed" });
-    expect(text).toMatchObject({ ok: false, code: "image-unsupported-format" });
-    expect(missing).toMatchObject({ ok: false, code: "image-download-failed" });
-    expect(big).toMatchObject({ ok: false, code: "image-too-large" });
-
-    embedded.mockResolvedValueOnce({ format: "jpeg", data: new Uint8Array([9]) });
-    const found = await loader.load(
-      candidate({
-        vaultSource: { documentPath: "Notes/a.md", locator: "embedded:1", contentHash: "h" },
-      }),
-    );
+    expect(edge).toMatchObject({ ok: true, format: "png" });
+    for (const result of [...refused, ...unsafe, lost]) {
+      expect(result).toEqual({
+        ok: false,
+        code: "image-download-failed",
+        message: gone,
+        retryable: false,
+      });
+    }
+    expect(callsAfterUnsafe).toBe(callsBeforeUnsafe);
+    expect(text).toMatchObject({
+      ok: false,
+      code: "image-unsupported-format",
+      message: "The file is not an image format the model can view.",
+    });
+    expect(big).toMatchObject({
+      ok: false,
+      code: "image-too-large",
+      message: "The image file is larger than the plugin reads.",
+    });
     expect(embedded).toHaveBeenCalledWith("Notes/a.md", "embedded:1", "h");
     expect(found).toEqual({ ok: true, bytes: new Uint8Array([9]), format: "jpeg" });
   });

@@ -25,11 +25,10 @@ async function readLinkedFile(
   path: string,
   contentHash: string | undefined,
 ): Promise<PictureLoadResult> {
-  if (!isSafeVaultImagePath(path)) return unavailable();
   const file = ctx.app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return unavailable();
   if (
-    isVaultFileFingerprint(contentHash) &&
+    !isVaultFileFingerprint(contentHash) ||
     contentHash !== vaultFileFingerprint(file.stat.size, file.stat.mtime)
   ) {
     return unavailable();
@@ -58,12 +57,16 @@ async function readLinkedFile(
   }
 }
 
-/** Reads the bytes of a vault image: a linked file as it is, an embedded image from its document. */
+/**
+ * Reads the bytes of a vault image: a linked file as it is, an embedded image from its document.
+ * A path outside the vault and a linked file without a matching fingerprint are refused.
+ */
 export async function loadVaultPicture(
   ctx: CompositionContext,
   documents: DocumentImageResolver,
   source: NonNullable<ImageCandidate["vaultSource"]>,
 ): Promise<PictureLoadResult> {
+  if (!isSafeVaultImagePath(source.documentPath)) return unavailable();
   if (source.locator === "file")
     return readLinkedFile(ctx, source.documentPath, source.contentHash);
   const resolved = await documents.resolve(source.documentPath, source.locator, source.contentHash);
