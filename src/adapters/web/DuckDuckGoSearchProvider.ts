@@ -232,7 +232,9 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
 
     const maxContentChars = positiveInteger(options.maxContentChars, this.maxExtractedTextLength);
     return pdfPage && isPdfPageContentType(raw.contentType)
-      ? readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal)
+      ? readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal, {
+          acceptNoText: options.acceptNoText === true,
+        })
       : isDataPageContentType(raw.contentType)
         ? readDataPage(raw, maxContentChars)
         : readTextPage(raw, maxContentChars);

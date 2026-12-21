@@ -77,6 +77,7 @@ export class WebPageFetcher {
 
     const timeoutMs = positiveInteger(options.timeoutMs, this.defaultTimeoutMs);
     const maxResponseBytes = positiveInteger(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
+    const maxPdfResponseBytes = positiveInteger(options.maxPdfResponseBytes, maxResponseBytes);
     const maxRedirects = nonNegativeInteger(options.maxRedirects, DEFAULT_MAX_REDIRECTS);
     const redirects: string[] = [];
     let currentUrl = initial.url;
@@ -155,7 +156,7 @@ export class WebPageFetcher {
       try {
         body = await readBoundedBody(
           response,
-          maxResponseBytes,
+          isPdfPageContentType(contentType) ? maxPdfResponseBytes : maxResponseBytes,
           allowTruncation && !pdfContentType,
         );
       } catch {

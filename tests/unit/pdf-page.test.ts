@@ -112,6 +112,23 @@ describe("readPdfPage", () => {
         retryable: false,
       },
     });
+    await expect(
+      readPdfPage(data, empty, 12_000, undefined, { acceptNoText: true }),
+    ).resolves.toEqual({
+      ok: true,
+      content: "[page 1]\n(no text layer)",
+      truncated: false,
+      pdf: { pages: 1, fileBytes: 5, flagged: [{ page: 1, reasons: ["text-gap"] }], noText: true },
+    });
+    await expect(
+      readPdfPage(data, empty, 5, undefined, { acceptNoText: true }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "The PDF text could not fit within the size limit.",
+      },
+    });
     await expect(readPdfPage(data, broken, 12_000)).resolves.toEqual({
       ok: false,
       error: {
@@ -120,6 +137,31 @@ describe("readPdfPage", () => {
         retryable: false,
       },
     });
+  });
+
+  it("returns the pages whose text cannot be read with the text it keeps", async () => {
+    const parser: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "a".repeat(300), hasMore: true };
+        yield { pageNumber: 2, text: " ", hasMore: true };
+        yield { pageNumber: 3, text: `${"\uFFFD".repeat(31)}${"a".repeat(270)}`, hasMore: false };
+      },
+    };
+
+    const result = await readPdfPage(data, parser, 12_000);
+
+    expect(result).toMatchObject({
+      ok: true,
+      pdf: {
+        pages: 3,
+        fileBytes: 5,
+        flagged: [
+          { page: 2, reasons: ["text-gap"] },
+          { page: 3, reasons: ["garbled-text"] },
+        ],
+      },
+    });
+    if (result.ok) expect(result.content).not.toContain("[page 2]");
   });
 
   it("reports a stalled or aborted parse as a timeout", async () => {

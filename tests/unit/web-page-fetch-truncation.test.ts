@@ -158,6 +158,26 @@ describe("WebPageFetcher size handling for binary documents", () => {
     });
   });
 
+  it("lets the PDF limit replace the size limit for a PDF content type only", async () => {
+    const options = { maxResponseBytes: 5_000, maxPdfResponseBytes: 20_000 };
+    const chunks = [new Uint8Array(4_000), new Uint8Array(4_000)];
+
+    const pdf = await fetcherFor(chunks, "application/pdf").fetcher.fetch(
+      "https://example.com/a.pdf",
+      options,
+      isDocumentContentType,
+    );
+    const html = await fetcherFor(chunks, "text/html").fetcher.fetch(
+      "https://example.com/a",
+      options,
+      undefined,
+      true,
+    );
+
+    expect(pdf).toMatchObject({ ok: true, byteLength: 8_000 });
+    expect(html).toMatchObject({ ok: true, truncated: true, byteLength: 5_000 });
+  });
+
   it("returns an image as bytes without decoding text and never truncates it", async () => {
     const accept = (contentType: string) => contentType === "image/png";
     const { fetcher } = fetcherFor([new Uint8Array(4_000), new Uint8Array(4_000)], "image/png");
@@ -347,6 +367,7 @@ describe("PDF page fetches", () => {
           content: "[page 1]\nAnnual report",
           contentType: pdf,
           truncated: false,
+          pdf: { pages: 1, fileBytes: body.length, flagged: [] },
         });
         expect(parsePages).toHaveBeenCalledOnce();
         expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).toContain(pdf);
