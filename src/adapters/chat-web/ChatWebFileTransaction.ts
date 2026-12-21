@@ -47,8 +47,10 @@ export class ChatWebFileTransaction {
   enqueue<T>(
     run: () => T | Promise<T>,
     mode: "read" | "write" | "clear" | "copy" = "read",
+    destination?: ChatWebFileTransaction,
   ): Promise<T> {
-    const result = this.queue.then(async () => {
+    const ready = destination ? Promise.all([this.queue, destination.queue]) : this.queue;
+    const result = ready.then(async () => {
       if (mode !== "clear") {
         this.onUse();
         if (mode === "copy") {
@@ -62,6 +64,7 @@ export class ChatWebFileTransaction {
       return run();
     });
     this.queue = result.catch(() => undefined);
+    if (destination) destination.queue = this.queue;
     return result;
   }
 

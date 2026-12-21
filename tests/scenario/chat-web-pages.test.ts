@@ -115,6 +115,89 @@ describe("chat web page copies", () => {
 
     expect(await fileSystem.readBinary(`${target}/pages.json`)).toEqual(manifest);
   });
+
+  it("lets an existing handle and a chained copy read the complete destination", async () => {
+    const { store, fileSystem, pages } = setup();
+    const destination = store.open("fork");
+    expect(await destination.text("source")).toBeUndefined();
+    await pages.save(page("source"));
+    const expectedSize = 2 * (await store.totalSize());
+    const started = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/pages/`)) {
+        started.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await started.promise;
+    const reading = destination.text("source");
+    const measuring = store.totalSize();
+    const chaining = store.copy("fork", "next-fork");
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, chaining]);
+
+    expect(await reading).toBe(page("source").text);
+    expect(await measuring).toBeGreaterThanOrEqual(expectedSize);
+    expect(await store.open("next-fork").text("source")).toBe(page("source").text);
+  });
+
+  it("preserves a destination save queued during a failing copy", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const reading = deferred<void>();
+    const finish = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      if (path === folder) {
+        reading.resolve();
+        await finish.promise;
+      }
+      return list(path);
+    });
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    const failure = new Error("Index copy failed.");
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/pages/`)) throw failure;
+      await write(path, bytes);
+    });
+
+    const copying = expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+    await reading.promise;
+    const destination = store.open("fork");
+    const saving = destination.recordFailure({ ...page("own"), error: "Fetch failed." });
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, saving]);
+
+    expect(await destination.get("own")).toMatchObject({ state: "failed" });
+    expect(await destination.get("source")).toBeUndefined();
+  });
+
+  it("removes only the files the failed copy created", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    const other = `${target}/independent.txt`;
+    const failure = new Error("Index copy failed after writing.");
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      await write(path, bytes);
+      if (path === `${target}/pages.json`) {
+        await write(other, new TextEncoder().encode("independent data"));
+        throw failure;
+      }
+    });
+
+    await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+
+    expect(fileSystem.filePaths().filter((path) => path.startsWith(`${target}/`))).toEqual([other]);
+    expect(await fileSystem.readText(other)).toBe("independent data");
+  });
 });
 
 describe("chat web page vector storage", () => {

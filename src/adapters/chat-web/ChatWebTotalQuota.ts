@@ -12,6 +12,7 @@ export interface ChatWebTotalQuotaContext {
     release(bytes: number): Promise<number | undefined>;
   };
   isCopyTarget(chatId: string): boolean;
+  isCopyingFolder: (chatId: string) => boolean;
   disposed(): boolean;
   onWarning: (error: unknown) => void;
 }
@@ -99,14 +100,15 @@ export class ChatWebTotalQuota {
   }
 
   private async measure(): Promise<Map<string, number>> {
-    const { fileSystem, root, onWarning } = this.context;
+    const { fileSystem, root, onWarning, isCopyingFolder } = this.context;
     const sizes = new Map<string, number>();
     if (!(await fileSystem.exists(root))) return sizes;
     for (const { kind, name } of await fileSystem.list(root)) {
-      if (kind !== "folder" || !isSafeChatId(name)) continue;
+      if (kind !== "folder" || !isSafeChatId(name) || isCopyingFolder(name)) continue;
       try {
         const folder = resolveInsideVaultFolder(root, name);
-        sizes.set(name, await chatIndexSize(fileSystem, folder));
+        const size = await chatIndexSize(fileSystem, folder);
+        if (!isCopyingFolder(name)) sizes.set(name, size);
       } catch (error) {
         onWarning(error);
       }

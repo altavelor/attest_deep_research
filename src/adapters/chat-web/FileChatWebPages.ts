@@ -356,12 +356,21 @@ export class FileChatWebPages implements ChatWebPages {
     return this.transaction.enqueue(() => this.clearFiles(), "clear");
   }
 
-  copyFilesTo(target: string): Promise<number> {
+  copyFilesTo(
+    target: string,
+    destination?: FileChatWebPages,
+    creating?: () => void,
+  ): Promise<number> {
     return copyChatWebFolderInTransaction(
       this.transaction,
       this.options.fileSystem,
       this.folder,
       target,
+      destination && {
+        transaction: destination.transaction,
+        invalidate: () => destination.forgetCaches(),
+      },
+      { creating, onWarning: this.options.onWarning },
     );
   }
 
@@ -422,13 +431,16 @@ export class FileChatWebPages implements ChatWebPages {
   releaseCaches(shouldRelease: () => boolean = () => true): void {
     void this.transaction
       .enqueue(() => {
-        if (!shouldRelease()) return;
-        this.files.forget();
-        this.vectors.forget();
-        this.searchIndex.releaseCache();
-        this.citations.forgetDurable();
+        if (shouldRelease()) this.forgetCaches();
       }, "clear")
       .catch(this.options.onWarning);
+  }
+
+  private forgetCaches(): void {
+    this.files.forget();
+    this.vectors.forget();
+    this.searchIndex.releaseCache();
+    this.citations.forgetDurable();
   }
 
   private write<T>(

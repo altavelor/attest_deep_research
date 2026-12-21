@@ -14,7 +14,8 @@ export interface FileChatWebPagesStoreOptions extends FileChatWebPageOptions {
 export class FileChatWebPagesStore implements ChatWebPagesStore {
   private readonly chats = new Map<string, FileChatWebPages>();
   private readonly retained = new Set<FileChatWebPages>();
-  private readonly copyTargets = new Set<string>();
+  private readonly copyTargets = new Map<string, Promise<number>>();
+  private readonly copyingFolders = new Set<string>();
   private readonly backgroundEmbeddings = new ConcurrencyLimiter(1);
   private readonly total: ChatWebTotalQuota;
   private disposed = false;
@@ -26,6 +27,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
       limits: options.limits,
       chat: (chatId) => this.chat(chatId),
       isCopyTarget: (chatId) => this.copyTargets.has(chatId),
+      isCopyingFolder: (chatId) => this.copyingFolders.has(chatId),
       disposed: () => this.disposed,
       onWarning: options.onWarning,
     });
@@ -41,13 +43,16 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     if (this.copyTargets.has(toChatId))
       throw new Error("Chat web page destination already exists.");
 
-    const { fileSystem, root } = this.options;
-    const target = resolveInsideVaultFolder(root, toChatId);
-    this.copyTargets.add(toChatId);
+    const target = resolveInsideVaultFolder(this.options.root, toChatId);
+    const copying = this.chat(fromChatId)
+      .copyFilesTo(target, this.chat(toChatId), () => {
+        this.copyingFolders.add(toChatId);
+      })
+      .finally(() => this.copyingFolders.delete(toChatId));
+    this.copyTargets.set(toChatId, copying);
     try {
-      if (await fileSystem.exists(target))
-        throw new Error("Chat web page destination already exists.");
-      await this.copyToNewFolder(fromChatId, toChatId, target);
+      const bytes = await copying;
+      if (bytes > 0) await this.total.written(toChatId, bytes);
     } finally {
       this.copyTargets.delete(toChatId);
     }
@@ -58,7 +63,8 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     await this.chat(chatId).delete();
   }
 
-  totalSize(): Promise<number> {
+  async totalSize(): Promise<number> {
+    await Promise.allSettled(this.copyTargets.values());
     return this.total.size();
   }
 
@@ -66,27 +72,6 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     this.disposed = true;
     for (const chat of this.chats.values()) chat.close();
     this.retained.clear();
-  }
-
-  private async copyToNewFolder(
-    fromChatId: string,
-    toChatId: string,
-    target: string,
-  ): Promise<void> {
-    const { fileSystem, onWarning } = this.options;
-    try {
-      const bytes = await this.chat(fromChatId).copyFilesTo(target);
-      if (bytes > 0) await this.total.written(toChatId, bytes);
-    } catch (error) {
-      try {
-        if (await fileSystem.exists(target)) {
-          await fileSystem.removeFolder(target, { recursive: true });
-        }
-      } catch (cleanupError) {
-        onWarning(cleanupError);
-      }
-      throw error;
-    }
   }
 
   private chat(chatId: string): FileChatWebPages {
