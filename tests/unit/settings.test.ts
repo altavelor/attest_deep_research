@@ -24,7 +24,7 @@ import {
 } from "@adapters/settings";
 import { isIndexProfileSelectable } from "@adapters/settings";
 import { createToolCapabilitySettings, withProbeResults } from "@adapters/settings";
-import { AttestSettings } from "@adapters/settings";
+import { AttestSettings, ChatModelProfile } from "@adapters/settings";
 import { normalizeSettingsState } from "@adapters/settings/state/normalization";
 
 describe("Attest settings", () => {
@@ -297,6 +297,63 @@ describe("Attest settings", () => {
       effort: "medium",
       summary: "off",
     });
+  });
+
+  it("drops the legacy boolean vision flag on load and round-trips vision layers and imagesEnabled", () => {
+    const base = {
+      serverProfileId: "s",
+      modelName: "model",
+      toolsEnabled: true,
+      noteMutationAccess: true,
+      reasoning: { mode: "off" as const, summary: "off" as const },
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z",
+    };
+    const audit = {
+      ranAt: "2026-06-01T00:00:00.000Z",
+      modelName: "model",
+      apiFormat: "openai-compatible" as const,
+      outcome: "supported" as const,
+      expected: ["red", "green", "blue", "white"],
+      reply: "red, green, blue, white",
+    };
+    const vision = { formatDefault: false, advertised: false, probe: true, probeAudit: audit };
+    const [legacy, current, malformed] = readSettings(
+      currentSettings({
+        chatModelProfiles: [
+          {
+            ...base,
+            id: "legacy",
+            name: "Legacy",
+            capabilities: { chat: true, embeddings: false, vision: true, detectionSource: "probe" },
+          },
+          {
+            ...base,
+            id: "current",
+            name: "Current",
+            imagesEnabled: false,
+            capabilities: { chat: true, embeddings: false, vision, detectionSource: "probe" },
+          },
+          {
+            ...base,
+            id: "malformed",
+            name: "Malformed",
+            capabilities: {
+              chat: true,
+              embeddings: false,
+              vision: { probe: false, probeAudit: { expected: "red" } },
+              detectionSource: "probe",
+            },
+          },
+        ] as unknown as ChatModelProfile[],
+      }),
+    ).chatModelProfiles;
+
+    expect(legacy.capabilities?.vision).toBeUndefined();
+    expect(current.capabilities?.vision).toEqual(vision);
+    expect(current.capabilities?.vision?.probeAudit?.expected).not.toBe(audit.expected);
+    expect(current.imagesEnabled).toBe(false);
+    expect(malformed.capabilities?.vision).toEqual({ formatDefault: false, probe: false });
   });
 
   it("normalizes active index updates and validates index names", () => {
